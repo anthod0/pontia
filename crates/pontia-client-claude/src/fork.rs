@@ -164,7 +164,6 @@ impl Adapter {
                             session_instructions: instructions,
                             launch_mode: queries.session_launch_mode(parent).await?,
                             runtime_environment: json!(settings.runtime_environment),
-                            credential_env: settings.credential_env,
                         },
                         Some(child),
                     )

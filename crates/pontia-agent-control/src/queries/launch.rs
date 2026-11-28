@@ -1,7 +1,17 @@
 use crate::ControlQueryService;
 use pontia_core::{Error, Result, SessionMode};
+use std::collections::BTreeMap;
 
 impl ControlQueryService {
+    pub async fn runtime_environment(&self, session: &str) -> Result<BTreeMap<String, String>> {
+        let stored: String =
+            sqlx::query_scalar("SELECT runtime_environment FROM sessions WHERE session_id=?")
+                .bind(session)
+                .fetch_one(&self.pool)
+                .await?;
+        Ok(serde_json::from_str(&stored)?)
+    }
+
     pub async fn session_mode(&self, session: &str) -> Result<SessionMode> {
         self.launch_attribute(session, "$.mode").await
     }

@@ -70,18 +70,18 @@ fn ids(group: &Value) -> Vec<&str> {
 }
 
 #[tokio::test]
-async fn get_session_redacts_bot_tool_token() {
+async fn get_session_keeps_runtime_environment_private() {
     let app = TestApp::builder().in_memory_db().build().await;
     let metadata = serde_json::json!({
-        "model":"test-model",
-        "PONTIA_BOT_TOOL_TOKEN":"fixture-secret"
+        "model":"test-model"
     });
-    sqlx::query("INSERT INTO sessions(session_id,client_type,state,credential_env,metadata) VALUES ('legacy','codex','exited','PONTIA_BOT_TOOL_TOKEN',?)")
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state,runtime_environment,metadata) VALUES ('bot-session','codex','exited',?,?)")
+        .bind(serde_json::json!({"PONTIA_BOT_TOOL_TOKEN":"fixture-secret"}))
         .bind(metadata.to_string())
         .execute(&app.db)
         .await
         .unwrap();
-    let (status, body) = get(app.state, "/api/v1/sessions/legacy").await;
+    let (status, body) = get(app.state, "/api/v1/sessions/bot-session").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body["data"]["session"]["metadata"],

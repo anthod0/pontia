@@ -364,7 +364,6 @@ impl ConversationService {
             include_standalone_session_instructions: false,
             metadata,
             initial_task: None,
-            credential_env: None,
             runtime_environment: self.tool_environment(bot_id).await?,
             ownership: Some(ownership),
         })
@@ -857,7 +856,6 @@ impl ConversationService {
                     .session_metadata(&bot.client_type, &bot.client_key)
                     .await?,
                 initial_task: None,
-                credential_env: None,
                 runtime_environment: self.tool_environment(&bot.bot_id).await?,
                 ownership: Some(SessionOwnership {
                     application_id: APPLICATION_ID.into(),

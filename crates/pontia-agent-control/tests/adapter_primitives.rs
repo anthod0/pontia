@@ -29,7 +29,7 @@ async fn database() -> (TempDir, SqlitePool) {
 #[tokio::test]
 async fn session_reads_filter_state_client_and_literal_metadata_key() {
     let (_root, pool) = database().await;
-    sqlx::raw_sql(r#"UPDATE sessions SET metadata='{"model":"m","reasoning_effort":"high","root.dir":"a"}',runtime_environment='{"X":"v"}',credential_env='TOKEN',workspace_ref='/work';
+    sqlx::raw_sql(r#"UPDATE sessions SET metadata='{"model":"m","reasoning_effort":"high","root.dir":"a"}',runtime_environment='{"X":"v"}',workspace_ref='/work';
         INSERT INTO sessions(session_id,client_type,state,metadata) VALUES ('done','client','exited','{"root.dir":"a"}'),('different','other','starting','{"root.dir":"a"}');"#)
     .execute(&pool).await.unwrap();
     let queries = ControlQueryService::new(pool);
@@ -42,7 +42,6 @@ async fn session_reads_filter_state_client_and_literal_metadata_key() {
     assert_eq!(settings.model.as_deref(), Some("m"));
     assert_eq!(settings.reasoning_effort.as_deref(), Some("high"));
     assert_eq!(settings.runtime_environment["X"], "v");
-    assert_eq!(settings.credential_env.as_deref(), Some("TOKEN"));
     assert_eq!(
         queries
             .list_sessions_by_client("client", &[SessionState::Starting], Some(("root.dir", "a")))

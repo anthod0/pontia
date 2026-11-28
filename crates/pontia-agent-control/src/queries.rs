@@ -1,4 +1,3 @@
-mod credentials;
 mod launch;
 mod snapshots;
 pub use snapshots::{

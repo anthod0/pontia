@@ -25,9 +25,17 @@ async fn existing_sessions_relaunch_with_their_bots_token() {
                ('reader','pi','idle','bot','helper:bot_b:launch','{"KEEP":"value"}',NULL),
                ('dream','pi','idle','bot','dreaming:round','{"KEEP":"value"}','PONTIA_BOT_TOOL_TOKEN'),
                ('foreign','pi','idle','other','bot_a:launch','{"KEEP":"value"}','OTHER_TOKEN');
-        UPDATE sessions SET metadata='{"model":"test","PONTIA_BOT_TOOL_TOKEN":"stale"}' WHERE session_id='main';"#)
+        UPDATE sessions SET metadata='{"model":"test","PONTIA_BOT_TOOL_TOKEN":"stale"}' WHERE session_id='main';
+        UPDATE sessions SET metadata='{"OTHER_TOKEN":"stale","model":"other"}' WHERE session_id='foreign';"#)
         .execute(&pool).await.unwrap();
     run_migrations(&pool).await.unwrap();
+    let obsolete_columns: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pragma_table_info('sessions') WHERE name IN ('credential_env', 'credential_sha256')",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(obsolete_columns, 0);
     let tokens: Vec<String> = sqlx::query_scalar("SELECT tool_token FROM bots ORDER BY bot_id")
         .fetch_all(&pool)
         .await
@@ -56,9 +64,13 @@ async fn existing_sessions_relaunch_with_their_bots_token() {
         ("dream", "dreaming:bot_a:round", Some(&tokens[0])),
         ("foreign", "bot_a:launch", None),
     ] {
-        let (reference, environment, credential): (String, String, Option<String>) = sqlx::query_as(
-            "SELECT application_ref, runtime_environment, credential_env FROM sessions WHERE session_id=?"
-        ).bind(session).fetch_one(&pool).await.unwrap();
+        let (reference, environment): (String, String) = sqlx::query_as(
+            "SELECT application_ref, runtime_environment FROM sessions WHERE session_id=?",
+        )
+        .bind(session)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         assert_eq!(reference, expected_ref);
         let mut expected = json!({"KEEP":"value"});
         if let Some(token) = token {
@@ -68,9 +80,11 @@ async fn existing_sessions_relaunch_with_their_bots_token() {
             serde_json::from_str::<Value>(&environment).unwrap(),
             expected
         );
-        assert_eq!(
-            credential.as_deref(),
-            token.is_none().then_some("OTHER_TOKEN")
-        );
     }
+    let foreign_metadata: sqlx::types::Json<Value> =
+        sqlx::query_scalar("SELECT metadata FROM sessions WHERE session_id='foreign'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(foreign_metadata.0, json!({"model":"other"}));
 }

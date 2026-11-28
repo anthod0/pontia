@@ -10,7 +10,6 @@ pub struct SessionLaunchFields {
     pub reasoning_effort: Option<String>,
     #[sqlx(json)]
     pub runtime_environment: BTreeMap<String, String>,
-    pub credential_env: Option<String>,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -43,12 +42,12 @@ impl SqliteSessionRepository {
     pub async fn get_launch_fields(&self, session: &str) -> Result<Option<SessionLaunchFields>> {
         Ok(sqlx::query_as(
             "SELECT workspace_ref,metadata ->> '$.model' AS model,
-                metadata ->> '$.reasoning_effort' AS reasoning_effort,runtime_environment,credential_env
+                metadata ->> '$.reasoning_effort' AS reasoning_effort,runtime_environment
              FROM sessions WHERE session_id=?",
         )
-            .bind(session)
-            .fetch_optional(&self.pool)
-            .await?)
+        .bind(session)
+        .fetch_optional(&self.pool)
+        .await?)
     }
 
     pub async fn list_by_client_type(

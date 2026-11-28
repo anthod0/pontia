@@ -24,7 +24,6 @@ pub struct NativeSubscription {
     pub session_instructions: Option<Value>,
     pub launch_mode: pontia_core::LaunchMode,
     pub runtime_environment: Value,
-    pub credential_env: Option<String>,
 }
 
 impl Default for NativeSubscription {
@@ -35,7 +34,6 @@ impl Default for NativeSubscription {
             session_instructions: None,
             launch_mode: Default::default(),
             runtime_environment: json!({}),
-            credential_env: None,
         }
     }
 }
@@ -92,7 +90,6 @@ impl NativeSessionService {
             session_instructions,
             launch_mode,
             runtime_environment,
-            credential_env,
         } = subscription;
         let workspace =
             crate::workspaces::require_active_workspace(&self.pool, &identity.launch_cwd).await?;
@@ -116,7 +113,7 @@ impl NativeSessionService {
                     PontiaEventSource::RuntimeManager,
                     client,
                     PontiaEventType::SessionCreated,
-                    json!({"workspace":workspace.canonical_path,"metadata":metadata,"session_instructions":session_instructions,"launch_mode":launch_mode,"runtime_environment":runtime_environment,"credential_env":credential_env}),
+                    json!({"workspace":workspace.canonical_path,"metadata":metadata,"session_instructions":session_instructions,"launch_mode":launch_mode,"runtime_environment":runtime_environment}),
                 ),
                 UpsertAgentBindingRequest {
                     session_id: session.clone(),

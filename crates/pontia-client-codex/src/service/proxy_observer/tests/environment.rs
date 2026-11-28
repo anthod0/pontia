@@ -39,7 +39,8 @@ async fn first_input_resume_and_fork_have_the_bound_session_environment() {
     f.session(native, "busy").await;
     f.complete(native).await;
     f.session(native, "idle").await;
-    sqlx::query("UPDATE sessions SET credential_env='PONTIA_BOT_TOOL_TOKEN',metadata=json_set(metadata,'$.codex_environment',json(?)) WHERE session_id=?")
+    sqlx::query("UPDATE sessions SET runtime_environment=?,metadata=json_set(metadata,'$.codex_environment',json(?)) WHERE session_id=?")
+        .bind(json!({"PONTIA_BOT_TOOL_TOKEN":"persisted-token"}))
         .bind(json!({"PONTIA_BOT_TOOL_TOKEN":"stale-token"}).to_string())
         .bind(&session)
         .execute(&f.app.db())
@@ -54,13 +55,7 @@ async fn first_input_resume_and_fork_have_the_bound_session_environment() {
     let token = config["shell_environment_policy"]["set"]["PONTIA_BOT_TOOL_TOKEN"]
         .as_str()
         .unwrap();
-    assert!(
-        f.app
-            .queries()
-            .verify_session_credential(&session, "PONTIA_BOT_TOOL_TOKEN", token)
-            .await
-            .unwrap()
-    );
+    assert_eq!(token, "persisted-token");
     let fork = rpc(&mut cli, "thread/fork", json!({"threadId":native})).await;
     let child = fork["result"]["thread"]["id"].as_str().unwrap();
     let child_session = AgentBindingService::new(f.app.db())

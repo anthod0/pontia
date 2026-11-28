@@ -172,7 +172,6 @@ impl SessionCommandService {
                     "metadata": request.metadata,
                     "ownership": request.ownership,
                     "runtime_environment": request.runtime_environment,
-                    "credential_env": request.credential_env,
                     "mode": request.mode,
                     "launch_mode": request.launch_mode,
                 }),
