@@ -1,7 +1,6 @@
 use super::{common::test_app::TestApp, support::http::get_json};
 use axum::http::StatusCode;
 use serde_json::{Value, json};
-use sha2::Digest;
 
 async fn fixture() -> TestApp {
     let app = TestApp::new().await;
@@ -237,29 +236,26 @@ async fn chat_tool(
 
 async fn retrieval_fixture() -> TestApp {
     let app = fixture().await;
-    sqlx::query(r#"INSERT INTO sessions(session_id,client_type,state,role,credential_env, credential_sha256)
-        VALUES ('reader','generic','idle','retrieval','PONTIA_BOT_TOOL_TOKEN', x'dd722eebece24666ffa703d6678b8b0562b384f78c6cf4c19372e4bef7d197d2'),
-               ('other-reader','generic','idle','retrieval','PONTIA_BOT_TOOL_TOKEN', x'fa4b5f8f6c17e2865852fbaee0ae55fbed9f9e2a9a6d51e88591f790a3796654'),
-               ('helper','generic','idle',NULL,'PONTIA_BOT_TOOL_TOKEN', x'f9e34ac7187d217f096f93dcd488d76004f4872c60a0b0a586c4561018249e04');
+    sqlx::query(r#"INSERT INTO sessions(session_id,client_type,state,role,application_id,application_ref)
+        VALUES ('reader','generic','idle','retrieval','bot','helper:a:r'),
+               ('other-reader','generic','idle','retrieval','bot','helper:b:r'),
+               ('helper','generic','idle',NULL,'bot','helper:a:h');
         INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES
             ('helper:a:r','a','reader'), ('helper:b:r','b','other-reader'), ('helper:a:h','a','helper');"#)
         .execute(&app.db).await.unwrap();
-    for (session, bot, credential) in [
-        ("main-a", "a", "main-cred-a"),
-        ("main-b", "b", "main-cred-b"),
-    ] {
+    for (session, bot, credential) in [("main-a", "a", "cred-a"), ("main-b", "b", "cred-b")] {
         sqlx::query(
-            "INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,credential_env,credential_sha256)
-             VALUES (?,'generic','idle','bot',?,'PONTIA_BOT_TOOL_TOKEN',?)",
+            "INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
+             VALUES (?,'generic','idle','bot',?)",
         )
         .bind(session)
         .bind(format!("{bot}:current"))
-        .bind(sha2::Sha256::digest(credential).to_vec())
         .execute(&app.db)
         .await
         .unwrap();
-        sqlx::query("UPDATE bots SET current_session_id = ? WHERE bot_id = ?")
+        sqlx::query("UPDATE bots SET current_session_id = ?, tool_token = ? WHERE bot_id = ?")
             .bind(session)
+            .bind(credential)
             .bind(bot)
             .execute(&app.db)
             .await
@@ -338,7 +334,7 @@ async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_c
 async fn chat_reads_require_a_live_retrieval_credential_and_grant_no_write_permission() {
     let app = retrieval_fixture().await;
     let search = json!({"action":"search","query":"部署","limit":1});
-    for (session, credential) in [("other-reader", "cred-a"), ("helper", "cred-h")] {
+    for (session, credential) in [("other-reader", "cred-a"), ("helper", "cred-a")] {
         assert_eq!(
             chat_tool(&app, "chat-history", session, credential, search.clone())
                 .await
@@ -375,7 +371,7 @@ async fn chat_reads_require_a_live_retrieval_credential_and_grant_no_write_permi
 async fn current_bot_search_returns_message_identity_sender_time_and_content() {
     let app = retrieval_fixture().await;
     let search = json!({"action":"search","query":"部署","limit":10});
-    let (status, body) = chat_tool(&app, "chat-history", "main-a", "main-cred-a", search).await;
+    let (status, body) = chat_tool(&app, "chat-history", "main-a", "cred-a", search).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["data"]["messages"][0]["id"], "m2");
     assert_eq!(body["data"]["messages"][0]["sender"], "bot");
@@ -402,17 +398,17 @@ async fn current_bot_search_pages_and_filters_attachments() {
     .await;
 
     let first = json!({"action":"search","query":"部署","limit":1});
-    let (_, body) = chat_tool(&app, "chat-history", "main-a", "main-cred-a", first).await;
+    let (_, body) = chat_tool(&app, "chat-history", "main-a", "cred-a", first).await;
     assert_eq!(body["data"]["messages"][0]["id"], "m2");
     assert_eq!(body["data"]["next_before"], "m2");
 
     let second = json!({"action":"search","query":"部署","before":"m2","limit":1});
-    let (_, body) = chat_tool(&app, "chat-history", "main-a", "main-cred-a", second).await;
+    let (_, body) = chat_tool(&app, "chat-history", "main-a", "cred-a", second).await;
     assert_eq!(body["data"]["messages"][0]["id"], "m1");
     assert!(body["data"]["next_before"].is_null());
 
     let files = json!({"action":"search","query":"release","type":"file","limit":10});
-    let (_, body) = chat_tool(&app, "chat-history", "main-a", "main-cred-a", files).await;
+    let (_, body) = chat_tool(&app, "chat-history", "main-a", "cred-a", files).await;
     assert_eq!(body["data"]["messages"].as_array().unwrap().len(), 1);
     assert_eq!(body["data"]["messages"][0]["id"], "file-a");
     assert_eq!(
@@ -429,7 +425,7 @@ async fn chat_history_rejects_foreign_credentials_and_never_crosses_bot_chats() 
         &app,
         "chat-history",
         "main-b",
-        "main-cred-b",
+        "cred-b",
         json!({"action":"search","query":"部署","limit":10}),
     )
     .await;
@@ -446,7 +442,7 @@ async fn chat_history_rejects_foreign_credentials_and_never_crosses_bot_chats() 
             &app,
             "chat-history",
             "main-a",
-            "main-cred-b",
+            "cred-b",
             json!({"action":"search","query":"部署","limit":10}),
         )
         .await

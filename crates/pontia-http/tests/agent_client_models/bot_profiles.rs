@@ -1,5 +1,4 @@
 use super::*;
-use sha2::Digest;
 
 async fn profile_tool(
     app: &Router,
@@ -35,13 +34,13 @@ async fn bot_fixture() -> (Router, sqlx::SqlitePool, tempfile::TempDir, EnvGuard
         ("old", "bot-a:old"),
         ("helper", "helper:bot-a:1"),
         ("retrieval", "helper:bot-a:2"),
-        ("dream", "dreaming:bot-a"),
+        ("dream", "dreaming:bot-a:round"),
     ] {
-        sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,credential_env, credential_sha256) VALUES (?, 'pi', 'idle', 'bot', ?, 'PONTIA_BOT_TOOL_TOKEN', ?)")
-            .bind(session).bind(owner).bind(sha2::Sha256::digest(session).to_vec())
+        sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES (?, 'pi', 'idle', 'bot', ?)")
+            .bind(session).bind(owner)
             .execute(&db).await.unwrap();
     }
-    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES ('bot-a','Bot','pi','default','p/one','current')")
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token) VALUES ('bot-a','Bot','pi','default','p/one','current','current')")
         .execute(&db).await.unwrap();
     (app, db, root, _env)
 }
@@ -51,10 +50,10 @@ async fn only_the_current_bot_can_read_or_change_profiles() {
     let (app, _, _root, _env) = bot_fixture().await;
     for (session, token) in [
         ("current", "wrong"),
-        ("old", "old"),
-        ("helper", "helper"),
-        ("retrieval", "retrieval"),
-        ("dream", "dream"),
+        ("old", "current"),
+        ("helper", "current"),
+        ("retrieval", "current"),
+        ("dream", "current"),
     ] {
         for command in [
             json!({"action":"list"}),

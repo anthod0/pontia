@@ -1,7 +1,6 @@
 use super::*;
 use pontia_bot::identity::{BotAccess, BotIdentity, BotRole, IdentityError};
 use pontia_http as http;
-use sha2::Digest;
 use std::{future::Future, pin::Pin};
 
 struct Fixture {
@@ -238,10 +237,6 @@ async fn missing_failed_sources_and_invalid_queries_do_not_look_like_empty_histo
     assert!(body["data"].is_null());
 }
 
-async fn seed_caller_credential(state: &AppState) {
-    sqlx::query("UPDATE sessions SET credential_env='PONTIA_BOT_TOOL_TOKEN', credential_sha256=? WHERE session_id='caller'").bind(sha2::Sha256::digest("fixture-token").to_vec()).execute(&state.db()).await.unwrap();
-}
-
 struct Identity(BotRole);
 impl BotIdentity for Identity {
     fn resolve<'a>(
@@ -265,7 +260,7 @@ async fn bot_readers_share_defaults_and_require_authorized_identity() {
     let f = fixture().await;
     let input = json!({"session_id":"caller", "input":{"session_id":"sess_messages", "limit":1}});
     seed_session(&f.state, "caller").await;
-    seed_caller_credential(&f.state).await;
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model,tool_token) VALUES ('fixture','Bot','pi','default','test','fixture-token'); UPDATE sessions SET application_id='bot', application_ref='fixture:launch' WHERE session_id='caller'").execute(&f.state.db()).await.unwrap();
     let expected = read(&f.state, input["input"].clone()).await;
     for role in [
         BotRole::Bot,
@@ -334,9 +329,9 @@ async fn helper_check_reads_paginated_native_history_without_changing_execution(
     let f = fixture().await;
     seed_session(&f.state, "caller").await;
     let pool = f.state.db();
-    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES ('bot-check','Bot','pi','default','test','caller')").execute(&pool).await.unwrap();
-    sqlx::query("UPDATE sessions SET application_id='bot', application_ref='bot-check:launch', credential_env='PONTIA_BOT_TOOL_TOKEN', credential_sha256=? WHERE session_id='caller'")
-        .bind(sha2::Sha256::digest("caller-credential").to_vec()).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token) VALUES ('bot-check','Bot','pi','default','test','caller','caller-credential')").execute(&pool).await.unwrap();
+    sqlx::query("UPDATE sessions SET application_id='bot', application_ref='bot-check:launch' WHERE session_id='caller'")
+        .execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:check','bot-check','sess_messages')").execute(&pool).await.unwrap();
     let state = f.state.clone();
     let before = f
@@ -406,10 +401,9 @@ async fn startup_failure_can_be_checked_without_history_and_closed_without_a_con
     use pontia_agent_control::{PontiaEvent, PontiaEventSource, PontiaEventType};
     let (state, _pontia_home) = test_state().await;
     seed_session(&state, "caller").await;
-    seed_caller_credential(&state).await;
     seed_session(&state, "failed-helper").await;
     let pool = state.db();
-    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES ('bot-check','Bot','pi','default','test','caller')").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token) VALUES ('bot-check','Bot','pi','default','test','caller','fixture-token')").execute(&pool).await.unwrap();
     sqlx::query("UPDATE sessions SET application_id='bot', application_ref='bot-check:launch' WHERE session_id='caller'").execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:check','bot-check','failed-helper')").execute(&pool).await.unwrap();
     state.control().event_ingest_service().ingest_pontia_event(PontiaEvent::new(
@@ -450,10 +444,10 @@ async fn retrieval_helper_reads_arbitrary_sessions_without_memory_associations()
     let f = fixture().await;
     seed_session(&f.state, "retrieval-caller").await;
     let pool = f.state.db();
-    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('reader-bot','Bot','pi','default','test')").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,tool_token) VALUES ('reader-bot','Bot','pi','default','test','reader-credential')").execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:reader','reader-bot','retrieval-caller')").execute(&pool).await.unwrap();
-    sqlx::query("UPDATE sessions SET role='retrieval', credential_env='PONTIA_BOT_TOOL_TOKEN', credential_sha256=? WHERE session_id='retrieval-caller'")
-        .bind(sha2::Sha256::digest("reader-credential").to_vec()).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE sessions SET role='retrieval', application_id='bot', application_ref='helper:reader-bot:r' WHERE session_id='retrieval-caller'")
+        .execute(&pool).await.unwrap();
     let request =
         json!({"session_id":"retrieval-caller", "input":{"session_id":"sess_messages", "limit":1}});
     let expected = read(&f.state, request["input"].clone()).await;

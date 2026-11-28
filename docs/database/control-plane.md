@@ -19,7 +19,8 @@ CREATE TABLE bots (
     avatar_color TEXT NOT NULL DEFAULT 'blue',
     idle_since TEXT,
     idle_turn_id TEXT,
-    reasoning_effort TEXT
+    reasoning_effort TEXT,
+    tool_token TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE bot_messages (

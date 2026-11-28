@@ -4,7 +4,6 @@ use pontia_bot::identity::{BotAccess, BotIdentity, BotRole, IdentityError};
 use pontia_config::{WorkspaceBrowserConfig, WorkspaceRootConfig};
 use pontia_http::{BotState, bot_router, core_router};
 use serde_json::{Value, json};
-use sha2::Digest;
 use std::{
     future::Future,
     pin::Pin,
@@ -55,9 +54,10 @@ impl Fixture {
         .unwrap();
         pontia_storage_sqlite::run_migrations(&db).await.unwrap();
         if bound {
+            sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,tool_token) VALUES ('fixture','Bot','generic','test','test','fixture-token')").execute(&db).await.unwrap();
             for session in ["bot", "helper", "dreaming"] {
-                sqlx::query("INSERT INTO sessions(session_id,client_type,state,credential_env,credential_sha256) VALUES (?,'generic','idle','PONTIA_BOT_TOOL_TOKEN',?)")
-                    .bind(session).bind(sha2::Sha256::digest(session).to_vec()).execute(&db).await.unwrap();
+                sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES (?,'generic','idle','bot',?)")
+                    .bind(session).bind(format!("fixture:{session}")).execute(&db).await.unwrap();
             }
         }
         let control =
@@ -106,7 +106,7 @@ impl Fixture {
                 .args(args)
                 .env("PONTIA_BOT_API_ADDR", addr)
                 .env("PONTIA_HOME", root)
-                .env("PONTIA_BOT_TOOL_TOKEN", &session)
+                .env("PONTIA_BOT_TOOL_TOKEN", "fixture-token")
                 .env("PONTIA_SESSION_ID", session)
                 .output()
                 .unwrap()

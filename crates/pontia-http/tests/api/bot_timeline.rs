@@ -9,14 +9,13 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
-use sha2::Digest;
 use tower::ServiceExt;
 
 async fn fixture() -> TestApp {
     let app = TestApp::new().await;
     sqlx::query(
-        "INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id)
-        VALUES ('a','A','missing','test','model','s'), ('b','B','missing','test','model','t')",
+        "INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token)
+        VALUES ('a','A','missing','test','model','s','s'), ('b','B','missing','test','model','t','t')",
     )
     .execute(&app.db)
     .await
@@ -594,10 +593,15 @@ async fn linking_a_message_requires_the_current_bot_session_and_its_credential()
     message(&app, "a", "previous", "2026-01-01T00:00:00Z", "normal").await;
     message(&app, "a", "follow", "2026-01-02T00:00:00Z", "normal").await;
     for session in ["s", "old"] {
-        sqlx::query("INSERT INTO sessions(session_id, client_type, state, application_id, application_ref, credential_env, credential_sha256)
-            VALUES (?, 'generic', 'idle', 'bot', ?, 'PONTIA_BOT_TOOL_TOKEN', ?)")
-            .bind(session).bind(format!("a:{session}")).bind(sha2::Sha256::digest(session).to_vec())
-            .execute(&app.db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO sessions(session_id, client_type, state, application_id, application_ref)
+            VALUES (?, 'generic', 'idle', 'bot', ?)",
+        )
+        .bind(session)
+        .bind(format!("a:{session}"))
+        .execute(&app.db)
+        .await
+        .unwrap();
     }
     let router = crate::common::http::router(app.state.clone());
     let before = page(&app, &[]).await;
@@ -605,7 +609,7 @@ async fn linking_a_message_requires_the_current_bot_session_and_its_credential()
     assert_eq!(next_update(&mut live).await, json!({"type":"reset"}));
     for (session, credential, expected) in [
         ("s", "old", StatusCode::FORBIDDEN),
-        ("old", "old", StatusCode::FORBIDDEN),
+        ("old", "s", StatusCode::FORBIDDEN),
         ("s", "s", StatusCode::OK),
     ] {
         let body = json!({

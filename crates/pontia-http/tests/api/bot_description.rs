@@ -8,7 +8,6 @@ use axum::{
     http::{Request, StatusCode},
 };
 use serde_json::{Value, json};
-use sha2::Digest;
 use tower::ServiceExt;
 
 fn configuration() -> Value {
@@ -38,6 +37,7 @@ async fn creating_a_bot_opens_an_idle_chat_in_the_requested_language() {
         let (status, body) = post_json(app.state.clone(), "/api/v1/bots", config).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let bot = &body["data"]["bot"];
+        assert!(bot.get("tool_token").is_none());
         assert_eq!(bot["name"], "Atlas");
         assert!(bot["description"].is_null());
         assert!(bot["current_session_id"].is_null());
@@ -110,23 +110,25 @@ async fn only_the_current_bot_can_fill_its_empty_description() {
         ("current", format!("{id}:current")),
         ("old", format!("{id}:old")),
         ("helper", format!("helper:{id}:1")),
-        ("dream", format!("dreaming:{id}")),
+        ("dream", format!("dreaming:{id}:round")),
     ] {
-        sqlx::query("INSERT INTO sessions(session_id, client_type, state, application_id, application_ref, credential_env, credential_sha256) VALUES (?, 'pi', 'idle', 'bot', ?, 'PONTIA_BOT_TOOL_TOKEN', ?)")
-            .bind(session).bind(owner).bind(sha2::Sha256::digest(session).to_vec())
+        sqlx::query("INSERT INTO sessions(session_id, client_type, state, application_id, application_ref) VALUES (?, 'pi', 'idle', 'bot', ?)")
+            .bind(session).bind(owner)
             .execute(&app.db).await.unwrap();
     }
-    sqlx::query("UPDATE bots SET current_session_id = 'current' WHERE bot_id = ?")
-        .bind(id)
-        .execute(&app.db)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE bots SET current_session_id = 'current', tool_token = 'current' WHERE bot_id = ?",
+    )
+    .bind(id)
+    .execute(&app.db)
+    .await
+    .unwrap();
     for (session, token) in [
         ("current", None),
         ("current", Some("old")),
-        ("old", Some("old")),
-        ("helper", Some("helper")),
-        ("dream", Some("dream")),
+        ("old", Some("current")),
+        ("helper", Some("current")),
+        ("dream", Some("current")),
     ] {
         assert_eq!(
             set_description(&router, session, token, "test").await.0,

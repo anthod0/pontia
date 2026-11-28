@@ -680,3 +680,55 @@ async fn failed_launch_is_cleaned_up_before_the_next_round() {
         "exited"
     );
 }
+
+#[tokio::test]
+async fn bot_tool_sessions_share_a_persistent_token_after_reopening_the_database() {
+    let (root, pool, client, control, conversation) = fixture().await;
+    let (id, main) = bot(&conversation).await;
+    let (_, foreign) = bot(&conversation).await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let helper = helper(&helpers, &main).await;
+    let reader = super::retrieval::retrieve(&helpers, &main, None).await;
+    seed_pending_memory(pool, &conversation, &main).await;
+    let dream = DreamingService::new(control, conversation)
+        .start()
+        .await
+        .unwrap()
+        .unwrap();
+
+    let db = connect_sqlite(&format!(
+        "sqlite://{}",
+        root.path().join("state.db").display()
+    ))
+    .await
+    .unwrap();
+    let control = AgentControl::builder(db.clone(), root.path().to_owned()).build();
+    let restarted = test_conversation(control.clone());
+    let token: String = sqlx::query_scalar("SELECT tool_token FROM bots WHERE bot_id=?")
+        .bind(id)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(token.len(), 64);
+    for session in [&main, &helper, &reader, &dream] {
+        assert_eq!(client.tokens.lock().unwrap()[session], token);
+        assert_eq!(
+            control
+                .queries()
+                .runtime_environment(session)
+                .await
+                .unwrap()[TOOL_TOKEN_ENV],
+            token
+        );
+        restarted
+            .authenticate_tool(session, Some(&token))
+            .await
+            .unwrap();
+    }
+    assert!(
+        restarted
+            .authenticate_tool(&foreign, Some(&token))
+            .await
+            .is_err()
+    );
+}

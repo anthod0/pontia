@@ -85,7 +85,7 @@ impl DreamingService {
                 &bot.model,
                 SessionOwnership {
                     application_id: "bot".into(),
-                    reference: format!("dreaming:{round}"),
+                    reference: format!("dreaming:{}:{round}", bot.bot_id),
                 },
                 include_str!("dreaming/instructions.md"),
                 pontia_core::SessionMode::Restricted,

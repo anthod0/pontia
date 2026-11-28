@@ -5,7 +5,11 @@ use pontia_bot::{
     memory::{Memory, MemoryCommands, MemoryRequest, MemoryService},
 };
 
-async fn retrieve(helpers: &HelperService, bot_session: &str, workspace: Option<&str>) -> String {
+pub(super) async fn retrieve(
+    helpers: &HelperService,
+    bot_session: &str,
+    workspace: Option<&str>,
+) -> String {
     let response = helpers
         .execute(HelperRequest {
             session_id: bot_session.into(),

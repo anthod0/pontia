@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -10,6 +10,7 @@ use pontia_agent_control::{
 };
 use pontia_core::{Error, Result};
 use serde::{Deserialize, Serialize};
+use subtle::ConstantTimeEq;
 use tokio::sync::{Mutex as AsyncMutex, broadcast};
 
 use crate::{
@@ -175,6 +176,15 @@ pub struct ConversationService {
     generation_limits: GenerationLimits,
 }
 
+fn tool_bot_id(reference: &str) -> Option<&str> {
+    reference
+        .strip_prefix("helper:")
+        .or_else(|| reference.strip_prefix("dreaming:"))
+        .unwrap_or(reference)
+        .split_once(':')
+        .map(|(bot_id, _)| bot_id)
+}
+
 impl ConversationService {
     pub fn new(
         control: AgentControl,
@@ -203,13 +213,37 @@ impl ConversationService {
         token: Option<&str>,
     ) -> std::result::Result<(), IdentityError> {
         let token = token.ok_or(IdentityError)?;
-        self.control
+        let ownership = self
+            .control
             .queries()
-            .verify_session_credential(session, TOOL_TOKEN_ENV, token)
+            .session_ownership(session)
             .await
             .map_err(|_| IdentityError)?
+            .filter(|owner| owner.application_id == APPLICATION_ID)
+            .ok_or(IdentityError)?;
+        let bot_id = tool_bot_id(&ownership.reference).ok_or(IdentityError)?;
+        let expected = self
+            .records
+            .tool_token(bot_id)
+            .await
+            .map_err(|_| IdentityError)?;
+        bool::from(expected.as_bytes().ct_eq(token.as_bytes()))
             .then_some(())
             .ok_or(IdentityError)
+    }
+
+    async fn tool_environment(&self, bot_id: &str) -> Result<BTreeMap<String, String>> {
+        Ok([
+            (
+                crate::identity::TOOL_ADDR_ENV.into(),
+                self.tool_addr.to_string(),
+            ),
+            (
+                TOOL_TOKEN_ENV.into(),
+                self.records.tool_token(bot_id).await?,
+            ),
+        ]
+        .into())
     }
 
     pub fn with_tool_address(mut self, addr: std::net::SocketAddr) -> Self {
@@ -312,6 +346,8 @@ impl ConversationService {
             ));
         }
         let metadata = self.session_metadata(client_type, client_key).await?;
+        let bot_id = tool_bot_id(&ownership.reference)
+            .ok_or_else(|| Error::Domain("Missing Bot in Session ownership".into()))?;
         Ok(CreateSessionRequest {
             reasoning_effort: None,
             launch_mode: Default::default(),
@@ -328,12 +364,8 @@ impl ConversationService {
             include_standalone_session_instructions: false,
             metadata,
             initial_task: None,
-            credential_env: Some(TOOL_TOKEN_ENV.into()),
-            runtime_environment: [(
-                crate::identity::TOOL_ADDR_ENV.into(),
-                self.tool_addr.to_string(),
-            )]
-            .into(),
+            credential_env: None,
+            runtime_environment: self.tool_environment(bot_id).await?,
             ownership: Some(ownership),
         })
     }
@@ -825,12 +857,8 @@ impl ConversationService {
                     .session_metadata(&bot.client_type, &bot.client_key)
                     .await?,
                 initial_task: None,
-                credential_env: Some(TOOL_TOKEN_ENV.into()),
-                runtime_environment: [(
-                    crate::identity::TOOL_ADDR_ENV.into(),
-                    self.tool_addr.to_string(),
-                )]
-                .into(),
+                credential_env: None,
+                runtime_environment: self.tool_environment(&bot.bot_id).await?,
                 ownership: Some(SessionOwnership {
                     application_id: APPLICATION_ID.into(),
                     reference: format!("{ownership_prefix}{launch}"),
@@ -985,4 +1013,19 @@ impl BotIdentity for ConversationService {
 enum Input {
     New(String),
     Retry(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tool_bot_id;
+
+    #[test]
+    fn tool_owner_requires_a_bot_id_in_each_creation_reference() {
+        assert_eq!(tool_bot_id("bot_a:launch"), Some("bot_a"));
+        assert_eq!(tool_bot_id("helper:bot_b:launch"), Some("bot_b"));
+        assert_eq!(tool_bot_id("dreaming:bot_c:round"), Some("bot_c"));
+        for reference in ["unbound", "helper:launch", "dreaming:round"] {
+            assert_eq!(tool_bot_id(reference), None);
+        }
+    }
 }
