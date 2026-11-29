@@ -10,11 +10,12 @@
     unpushed?: boolean
     fade?: boolean
   } = $props()
-  let height = $state(0)
+  let bounds = $state<DOMRectReadOnly>()
+  const height = $derived(bounds?.height ?? 0)
   const drawing = $derived(row && drawRow(row, geometry, height, focus))
 </script>
 
-<span aria-hidden="true" class="cell" class:fade class:focused={focus.size > 0} bind:clientHeight={height}>
+<span aria-hidden="true" class="cell" class:fade class:focused={focus.size > 0} bind:contentRect={bounds}>
   {#if row && drawing && height}
     <svg width={geometry.width} {height} viewBox={`0 0 ${geometry.width} ${height}`}>
       {#snippet marker()}

@@ -19,6 +19,7 @@
   const width = $derived(discardable ? 136 : 68)
   const enabled = $derived(!busy && file.group !== 'conflicted')
   let row: HTMLLIElement
+  let actionsMounted = $state(false)
   let drag = $state<number | null>(null)
   const offset = $derived(touch && enabled ? drag ?? (expanded ? width : 0) : 0)
   let start: { x: number; y: number; offset: number } | null = null
@@ -79,19 +80,19 @@
     return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('scroll', close, true) }
   })
 </script>
-<li bind:this={row} class={['group/row relative', touch && 'overflow-hidden rounded-item']}>
+<li bind:this={row} onpointerenter={() => actionsMounted = true} onfocusin={() => actionsMounted = true} class={['group/row relative', touch && 'overflow-hidden rounded-item']}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class={['touch-pan-y', offset && 'bg-muted', touch && 'select-none']} style:clip-path={offset ? `inset(0 ${offset}px 0 0)` : undefined}
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel}
     oncontextmenu={(e) => { if (touch && enabled) { e.preventDefault(); cancel(); suppressClick = true; onsheet() } }}>
     <GitFileRow {file} rowKey={changeKey(file)} {label} {selected} onopen={open} />
   </div>
-  {#if enabled && !touch}
+  {#if enabled && !touch && actionsMounted}
     <div class="absolute top-[3px] right-1 hidden gap-0.5 rounded-full bg-muted pl-2 group-focus-within/row:flex group-hover/row:flex">
       {#if discardable}<GitActionIcon action="discard" label={$t('git.discard')} path={file.path} onclick={ondiscard} />{/if}
       <GitActionIcon {action} label={$t(`git.${action}`)} path={file.path} onclick={onstage} />
     </div>
-  {:else if enabled}
+  {:else if enabled && touch}
     <button class="sr-only focus-visible:not-sr-only" aria-haspopup="dialog" aria-label={$t('git.fileActions', { path: file.path })} onclick={onsheet}>{$t('git.moreActions')}</button>
     {#if offset}
       <div class="absolute inset-y-0 right-0 flex overflow-hidden" style:width={`${offset}px`}>

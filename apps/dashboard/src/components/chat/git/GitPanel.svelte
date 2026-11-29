@@ -56,14 +56,14 @@
   let element = $state<HTMLElement>()
   let scrollRoot = $state<HTMLElement>()
   let history = $state<GitHistory>()
-  let panelWidth = $state(0)
+  let bounds = $state<DOMRectReadOnly>()
   let now = $state(Date.now())
   let sectionsLoaded = $state(false)
   let refreshing = $state(false)
   let selectedCommitFiles = $state.raw<GitCommitFile[]>([])
   let refreshController: AbortController | undefined
   let previousScroll = 0
-  const wide = $derived(panelWidth >= 720)
+  const wide = $derived((bounds?.width ?? 0) >= 720)
   const minutes = $derived(Math.max(0, Math.floor((now - changesQuery.dataUpdatedAt) / 60_000)))
   const branchName = $derived(status?.branch ?? $t('git.detachedHead'))
   const branchTooltip = $derived([
@@ -330,7 +330,7 @@
 {/snippet}
 
 <Tooltip.Provider>
-<div bind:this={element} bind:clientWidth={panelWidth} tabindex="-1" class="git-panel flex h-full min-h-0 flex-1 flex-col outline-none">
+<div bind:this={element} bind:contentRect={bounds} tabindex="-1" class="git-panel flex h-full min-h-0 flex-1 flex-col outline-none">
   {#if !wide && canReadRepository && git.diff && !onopen}
     <GitDiffView {device} {workspaceId} file={git.diff} files={orderedFiles} {change} onback={closeDiff} onselect={selectChange} />
   {:else if !wide && canReadRepository && git.commit && git.commitFile && !oncommitfile}

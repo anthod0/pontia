@@ -200,6 +200,38 @@ test("the sidebar button opens the panel on Files and shows no change count", as
   expect(button).toHaveFocus();
 });
 
+test("reopens cached Git history without synchronously measuring each commit row", async () => {
+  render(SessionPanelHarness);
+  const first = within(await openTab("Git"));
+  await first.findByRole("button", { name: /add history view/ });
+  await fireEvent.click(first.getByRole("button", { name: "Close" }));
+
+  const rowReads: Element[] = [];
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    if (this.closest("[data-git-section=history]")) rowReads.push(this);
+    return 0;
+  });
+  await fireEvent.click(sidebarButton());
+  await within(sidePanel()).findByRole("button", { name: /add history view/ });
+  expect(rowReads).toHaveLength(0);
+});
+
+test("reopening Git mounts file actions on demand and exposes them to keyboard users", async () => {
+  render(SessionPanelHarness);
+  const first = within(await openTab("Git"));
+  await first.findByRole("button", { name: "Staged: src/lib.rs" });
+  await fireEvent.click(first.getByRole("button", { name: "Close" }));
+  await fireEvent.click(sidebarButton());
+
+  const panel = within(sidePanel());
+  const file = await panel.findByRole("button", { name: "Staged: src/lib.rs" });
+  const action = { name: "Unstage: src/lib.rs" };
+  expect(panel.queryByRole("button", action)).toBeNull();
+  file.focus();
+  expect(await panel.findByRole("button", action)).toBeEnabled();
+  expect(panel.queryByRole("button", { name: "Unstage: docs/new.md" })).toBeNull();
+});
+
 test("restores the splitter on restore and after closing an expanded panel", async () => {
   render(SessionPanelHarness);
   const panel = within(await openTab("Files"));

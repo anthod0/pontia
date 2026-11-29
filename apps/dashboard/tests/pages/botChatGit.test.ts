@@ -272,6 +272,8 @@ test("requires confirmation before discarding an unstaged file and updates the l
   render(BotChatPreviewHarness, { botId: bot.bot_id });
   const panel = await openGitTab();
   await fireEvent.click(await within(panel).findByRole("button", { name: /^pontia / }));
+  const row = await within(panel).findByRole("button", { name: "Unstaged: src/lib.rs" });
+  await fireEvent.pointerEnter(row.closest("li")!);
   const discard = await within(panel).findByRole("button", { name: "Discard changes: src/lib.rs" });
   await fireEvent.click(discard);
   await fireEvent.click(

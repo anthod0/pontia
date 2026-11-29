@@ -9,9 +9,8 @@
   let currentWidth = $state<number | null>(null)
 
   onMount(() => {
-    const observer = new ResizeObserver(() => { currentWidth = Math.round(panelWidth()) })
-    observer.observe(handle.parentElement!)
-    currentWidth = Math.round(panelWidth())
+    const observer = new ResizeObserver(([entry]) => { currentWidth = Math.round(entry.borderBoxSize[0].inlineSize) })
+    observer.observe(handle.parentElement!, { box: 'border-box' })
     return () => observer.disconnect()
   })
 

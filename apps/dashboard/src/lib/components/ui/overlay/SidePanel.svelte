@@ -92,9 +92,20 @@
   <div bind:this={dock} data-docked-panel-open={open || undefined} data-docked-panel-fullscreen={(open && fullscreen) || undefined} inert={!open} aria-hidden={!open}
     class="fixed inset-y-0 right-0 z-(--layer-panel) w-(--file-preview-width) overflow-hidden">
     {#if renderDock}
-      <aside bind:this={ref} {...props} class={panelClass + ' relative h-full w-(--file-preview-target-width) shrink-0'}>
+      <aside bind:this={ref} {...props} class={panelClass + ' dock-content relative h-full w-(--file-preview-target-width) shrink-0'}>
         {@render children(fullscreen, fullscreenButton)}
       </aside>
     {/if}
   </div>
 {/if}
+
+<style>
+  /* The dock clips a fixed-width panel. Its contents don't use the animated
+     shell width or the chat inset measured for toasts on each frame. */
+  .dock-content {
+    --file-preview-open: 1;
+    --file-preview-width: 0px;
+    --desktop-content-left: 0px;
+    --desktop-content-right: 0px;
+  }
+</style>
