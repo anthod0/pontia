@@ -132,10 +132,8 @@ export function createBotChat(botId: string) {
       else toast.info(translate("bots.queuedAfterTurn"));
     }
   }
-  // The composer and a todo's reply box both send through here, so a reply matches quoting first and sending from the composer.
-  async function post(content: string, sentQuote: BotQuote | null) {
-    toast.dismiss(actionToastId);
-    actionError = null;
+  let exclusiveOperation: Promise<void> | null = null;
+  async function deliver(content: string, sentQuote: BotQuote | null) {
     feed?.followSend();
     const message = await device.api.sendBotMessage(
       botId,
@@ -143,6 +141,13 @@ export function createBotChat(botId: string) {
     );
     showDelivery(message);
     if (sentQuote && message.status === "failed") throw new Error(translate("bots.sendFailed"));
+  }
+  // The composer and a todo's reply box both send through here, so a reply matches quoting first and sending from the composer.
+  async function post(content: string, sentQuote: BotQuote | null) {
+    toast.dismiss(actionToastId);
+    actionError = null;
+    await exclusiveOperation?.catch(() => undefined);
+    await deliver(content, sentQuote);
   }
 
   const latestReply = $derived(timeline.entries.findLast((row) => row.kind === "bot_reply"));
@@ -152,27 +157,66 @@ export function createBotChat(botId: string) {
   const activeNoReplyId = $derived(
     latestOutcome?.kind === "bot.no_reply" ? latestOutcome.id : null,
   );
-  let reloadedNoticeId = $state<string | null>(null);
+  const noReplyRetry = $derived.by(() => {
+    const noticeIndex = timeline.entries.findIndex((row) => row.id === activeNoReplyId);
+    if (noticeIndex < 0) return { message: undefined, retried: false };
+    const message = timeline.entries
+      .slice(0, noticeIndex)
+      .findLast((row) => row.kind === "user_input");
+    const userMessage = message?.kind === "user_input" ? message : undefined;
+    const retried =
+      userMessage !== undefined &&
+      timeline.entries
+        .slice(noticeIndex + 1)
+        .some((row) => row.kind === "user_input" && row.content === userMessage.content);
+    return { message: userMessage, retried };
+  });
+  let retriedNoticeId = $state<string | null>(null);
   let reloading = $state(false);
+  function showReloadError(error: unknown) {
+    toast.error(
+      error instanceof ApiError && error.code === "state_conflict"
+        ? translate("bots.reloadBusy")
+        : error instanceof Error
+          ? error.message
+          : String(error),
+      { duration: 6000 },
+    );
+  }
   async function reload() {
     if (reloading) return;
-    const noticeId = activeNoReplyId;
     reloading = true;
+    const operation = device.api.reloadBot(botId);
+    exclusiveOperation = operation;
     try {
-      await device.api.reloadBot(botId);
-      reloadedNoticeId = noticeId;
+      await operation;
       if (draft.trim() === "/reload") draft = "";
       toast.success(translate("bots.reloadReady"));
     } catch (error) {
-      toast.error(
-        error instanceof ApiError && error.code === "state_conflict"
-          ? translate("bots.reloadBusy")
-          : error instanceof Error
-            ? error.message
-            : String(error),
-        { duration: 6000 },
-      );
+      showReloadError(error);
     } finally {
+      if (exclusiveOperation === operation) exclusiveOperation = null;
+      reloading = false;
+    }
+  }
+
+  async function retryNoReply() {
+    const { message, retried } = noReplyRetry;
+    const noticeId = activeNoReplyId;
+    if (reloading || retried || !message || !noticeId) return;
+    reloading = true;
+    const operation = (async () => {
+      await device.api.reloadBot(botId);
+      await deliver(message.content, null);
+      retriedNoticeId = noticeId;
+    })();
+    exclusiveOperation = operation;
+    try {
+      await operation;
+    } catch (error) {
+      showReloadError(error);
+    } finally {
+      if (exclusiveOperation === operation) exclusiveOperation = null;
       reloading = false;
     }
   }
@@ -286,11 +330,14 @@ export function createBotChat(botId: string) {
     get latestReply() {
       return latestReply;
     },
-    get reloadedNoticeId() {
-      return reloadedNoticeId;
+    get noReplyRetried() {
+      return noReplyRetry.retried || retriedNoticeId === activeNoReplyId;
     },
     get reloading() {
       return reloading;
+    },
+    get canRetryNoReply() {
+      return noReplyRetry.message !== undefined && !noReplyRetry.retried;
     },
     get actionError() {
       return actionError;
@@ -331,6 +378,7 @@ export function createBotChat(botId: string) {
     replyTodo,
     send,
     reload,
+    retryNoReply,
   };
 }
 export type BotChatController = ReturnType<typeof createBotChat>;

@@ -643,14 +643,10 @@ test("on narrower screens Back closes the side panel and closing it goes back", 
   expect(localStorage.length).toBe(0);
 });
 
-test("only the latest unanswered turn can reload, and a later reply removes the action", async () => {
-  const page: BotMessagePage = {
+function unansweredPage(entries: BotMessagePage["entries"]): BotMessagePage {
+  return {
     bot,
-    entries: ["first", "second"].map((id, i) => ({
-      id,
-      kind: "bot.no_reply",
-      created_at: `2026-11-20T00:00:0${i}Z`,
-    })),
+    entries,
     generation_notice: null,
     notice_session_id: "s",
     file_link_session: null,
@@ -658,35 +654,47 @@ test("only the latest unanswered turn can reload, and a later reply removes the 
     open_todo_count: 0,
     status: { kind: "idle" },
   };
+}
+
+const firstUnanswered = [
+  {
+    id: "first-input",
+    kind: "user_input" as const,
+    content: "Earlier message",
+    status: "normal" as const,
+    created_at: "2026-11-20T00:00:00Z",
+  },
+  {
+    id: "first",
+    kind: "bot.no_reply" as const,
+    created_at: "2026-11-20T00:00:01Z",
+  },
+];
+
+test("offers retry only for the latest unanswered turn while the Bot is idle", async () => {
+  const page = unansweredPage([
+    ...firstUnanswered,
+    {
+      id: "second-input",
+      kind: "user_input",
+      content: "Latest message",
+      status: "normal",
+      created_at: "2026-11-20T00:00:02Z",
+    },
+    { id: "second", kind: "bot.no_reply", created_at: "2026-11-20T00:00:03Z" },
+  ]);
   vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () => structuredClone(page));
-  const reload = vi.spyOn(testDevice.api, "reloadBot");
-  let finish!: () => void;
-  reload.mockRejectedValueOnce(new Error("busy")).mockImplementationOnce(
-    () =>
-      new Promise<void>((resolve) => {
-        finish = resolve;
-      }),
-  );
   render(BotChatPage, { botId: bot.bot_id });
   const log = within(await screen.findByRole("log"));
-  const action = await log.findByRole("button", { name: "Reload" });
+  const action = await log.findByRole("button", { name: "Retry" });
   expect(action.closest("[data-bot-entry-id]")).toHaveAttribute("data-bot-entry-id", "second");
-  await fireEvent.click(action);
-  await waitFor(() => expect(action).toBeEnabled());
-  await fireEvent.click(action);
-  await waitFor(() => expect(action).toBeDisabled());
-  finish();
-  await waitFor(() => expect(log.queryByRole("button", { name: "Reload" })).toBeNull());
-  page.entries.push({ id: "third", kind: "bot.no_reply", created_at: "2026-11-20T00:00:03Z" });
+
   page.status = { kind: "processing" };
   stream.push({ type: "changed" });
-  await waitFor(() =>
-    expect(screen.getByRole("log").querySelector('[data-bot-entry-id="third"]')).not.toBeNull(),
-  );
-  expect(log.queryByRole("button", { name: "Reload" })).toBeNull();
+  await waitFor(() => expect(log.queryByRole("button", { name: "Retry" })).toBeNull());
   page.status = { kind: "idle" };
   stream.push({ type: "changed" });
-  await log.findByRole("button", { name: "Reload" });
+  await log.findByRole("button", { name: "Retry" });
   page.entries.push({
     id: "reply",
     kind: "bot_reply",
@@ -695,5 +703,74 @@ test("only the latest unanswered turn can reload, and a later reply removes the 
     created_at: "2026-11-20T00:00:04Z",
   });
   stream.push({ type: "changed" });
-  await waitFor(() => expect(log.queryByRole("button", { name: "Reload" })).toBeNull());
+  await waitFor(() => expect(log.queryByRole("button", { name: "Retry" })).toBeNull());
+});
+
+test("reloads before visibly resending the unanswered input with its quote and attachment", async () => {
+  const input =
+    '<user_quote message_id="bmsg_0193a000-0000-7000-8000-000000000002" speaker="Bot">Review this</user_quote>\n' +
+    '<user_uploads note="Temporary files; copy any you need into the workspace.">\n' +
+    '<user_upload path="/device/report.txt">report.txt</user_upload>\n' +
+    "</user_uploads>\nLooks good";
+  const page = unansweredPage([
+    {
+      id: "input",
+      kind: "user_input",
+      content: input,
+      status: "normal",
+      created_at: "2026-11-20T00:00:00Z",
+    },
+    { id: "notice", kind: "bot.no_reply", created_at: "2026-11-20T00:00:01Z" },
+  ]);
+  vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () => structuredClone(page));
+  const reload = vi.spyOn(testDevice.api, "reloadBot").mockResolvedValue();
+  const retriedInput = {
+    id: "retried-input",
+    kind: "user_input" as const,
+    content: input,
+    status: "normal" as const,
+    created_at: "2026-11-20T00:00:02Z",
+  };
+  const send = vi.spyOn(testDevice.api, "sendBotMessage").mockImplementation(async () => {
+    page.entries.push(retriedInput);
+    return retriedInput;
+  });
+  render(BotChatPage, { botId: bot.bot_id });
+
+  await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith(bot.bot_id, input));
+  expect(reload.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[0]);
+  await waitFor(() =>
+    expect(
+      screen.getByRole("log").querySelector('[data-bot-entry-id="retried-input"]'),
+    ).not.toBeNull(),
+  );
+});
+
+test("ignores repeated retry clicks while reload is pending", async () => {
+  const page = unansweredPage([...firstUnanswered]);
+  vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () => structuredClone(page));
+  let finish!: () => void;
+  const reload = vi.spyOn(testDevice.api, "reloadBot").mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const send = vi.spyOn(testDevice.api, "sendBotMessage").mockResolvedValue({
+    id: "retried-input",
+    kind: "user_input",
+    content: "Earlier message",
+    status: "normal",
+    created_at: "2026-11-20T00:00:02Z",
+  });
+  render(BotChatPage, { botId: bot.bot_id });
+  const action = await screen.findByRole("button", { name: "Retry" });
+  await fireEvent.click(action);
+  await waitFor(() => expect(action).toBeDisabled());
+  await fireEvent.click(action);
+  expect(reload).toHaveBeenCalledOnce();
+  expect(send).not.toHaveBeenCalled();
+  finish();
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
 });

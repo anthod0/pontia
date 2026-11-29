@@ -123,8 +123,8 @@
           {/if}
         {:else if entry.kind === 'bot.no_reply'}
           <BotNoReplyNotice createdAt={entry.created_at} active={entry.id === chat.activeNoReplyId}
-            historical={!!chat.latestReply && compareBotEntries(entry, chat.latestReply) < 0} idle={timeline.status.kind === 'idle'} reloading={chat.reloading}
-            reloaded={entry.reloaded || chat.reloadedNoticeId === entry.id} {mobile} reload={chat.reload} />
+            historical={!!chat.latestReply && compareBotEntries(entry, chat.latestReply) < 0} idle={timeline.status.kind === 'idle'} retrying={chat.reloading}
+            retried={entry.id === chat.activeNoReplyId && chat.noReplyRetried} retryable={chat.canRetryNoReply} {mobile} retry={chat.retryNoReply} />
         {:else}
           <p class="flex items-center justify-center gap-2 text-center text-xs text-muted-foreground">
             <WarningCircleIcon class="size-4 shrink-0" />
