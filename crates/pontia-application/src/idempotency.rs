@@ -122,6 +122,19 @@ impl IdempotencyCoordinator {
         F: FnOnce() -> Fut,
         Fut: Future<Output = Result<Value>>,
     {
+        self.run_with_error(operation, key, action).await
+    }
+
+    pub async fn run_with_error<F, Fut, E>(
+        &self,
+        operation: impl Into<String>,
+        key: Option<&str>,
+        action: F,
+    ) -> std::result::Result<IdempotencyOutcome, E>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = std::result::Result<Value, E>>,
+    {
         let Some(key) = key else {
             return action().await.map(|data| IdempotencyOutcome {
                 data,

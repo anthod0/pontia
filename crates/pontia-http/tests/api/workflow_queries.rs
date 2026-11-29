@@ -57,6 +57,7 @@ async fn external_workflow_context_returns_active_node_details() {
     let app = TestApp::new().await;
     let mut current = node("node_context", 0, "Build", "Implement");
     current.instructions = "Implement the requested change.".to_string();
+    current.execution_profile_id = Some("writer".to_string());
     app.workflows
         .clone()
         .create_definition(
@@ -89,6 +90,14 @@ async fn external_workflow_context_returns_active_node_details() {
     assert_eq!(context["active_nodes"][0]["node_id"], "node_context");
     assert_eq!(context["workflow"]["active_node_ids"][0], "node_context");
     assert_eq!(context["workflow"]["nodes"][0]["id"], "node_context");
+    assert_eq!(
+        context["workflow"]["nodes"][0]["instructions"],
+        "Implement the requested change."
+    );
+    assert_eq!(
+        context["workflow"]["nodes"][0]["execution_profile_id"],
+        "writer"
+    );
     assert_eq!(
         context["workflow"]["nodes"][0]["depends_on"],
         serde_json::json!([])

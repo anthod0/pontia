@@ -71,24 +71,31 @@ async fn bot_post(
     } else {
         format!("/api/v1/workflows/{path}")
     };
+    let session_id = input
+        .get("_session_id")
+        .or_else(|| input.get("session_id"))
+        .and_then(Value::as_str)
+        .unwrap();
+    let mut payload = input.clone();
+    payload.as_object_mut().unwrap().remove("_session_id");
+    let method = if path.ends_with("/context") {
+        "GET"
+    } else if path.ends_with("/definition") {
+        "PATCH"
+    } else {
+        "POST"
+    };
     let mut request = Request::builder()
-        .method(if path.ends_with("/context") {
-            "GET"
-        } else {
-            "POST"
-        })
+        .method(method)
         .uri(uri)
-        .header(
-            pontia_bot::identity::TOOL_SESSION_HEADER,
-            input["session_id"].as_str().unwrap(),
-        )
+        .header(pontia_bot::identity::TOOL_SESSION_HEADER, session_id)
         .header(header::CONTENT_TYPE, "application/json");
     if let Some(token) = token {
         request = request.header(pontia_bot::identity::TOOL_TOKEN_HEADER, token);
     }
     json_response(
         app.router()
-            .oneshot(request.body(Body::from(input.to_string())).unwrap())
+            .oneshot(request.body(Body::from(payload.to_string())).unwrap())
             .await
             .unwrap(),
     )
@@ -108,7 +115,10 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
         "profile_id":"writer", "name":"Writer", "client_type":"codex","client_key":"default","model":"writer-model"
     })).unwrap(), None).await.unwrap();
     let run = json!({"session_id":"sess_http_node","workflow_id":"wf_alpha","title":"Bot task","cwd":app.workspace().path(),
-        "nodes":[{"id":"build","phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"}]});
+    "nodes":[
+        {"id":"build","phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"},
+        {"id":"review","phase":"Review","title":"Review","instructions":"Review","execution_profile_id":"writer","depends_on":["build"]}
+    ]});
     for (token, expected) in [
         (None, StatusCode::UNAUTHORIZED),
         (Some("beta-token"), StatusCode::FORBIDDEN),
@@ -149,7 +159,7 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
 
     let caller = json!({"session_id":"sess_http_node"});
     let other = json!({"session_id":"other"});
-    for action in ["context", "pause", "resume"] {
+    for action in ["context", "pause", "resume", "definition", "cancel"] {
         let path = format!("wf_alpha/{action}");
         assert_eq!(
             bot_post(&app, &path, Some("beta-token"), &other).await.0,
@@ -187,4 +197,17 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
         };
         assert_eq!(workflow["state"], expected);
     }
+
+    let edit = json!({
+        "_session_id": "sess_http_node",
+        "expected_revision": 1,
+        "update_nodes": [{"id": "review", "title": "Revised review"}]
+    });
+    bot_post(&app, "wf_alpha/pause", Some("alpha-token"), &caller).await;
+    let (status, data) = bot_post(&app, "wf_alpha/definition", Some("alpha-token"), &edit).await;
+    assert_eq!(status, StatusCode::OK, "{data}");
+    assert_eq!(data["data"]["workflow"]["definition_revision"], 2);
+    let (status, data) = bot_post(&app, "wf_alpha/cancel", Some("alpha-token"), &caller).await;
+    assert_eq!(status, StatusCode::OK, "{data}");
+    assert_eq!(data["data"]["workflow"]["state"], "cancelled");
 }

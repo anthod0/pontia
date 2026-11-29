@@ -4,21 +4,36 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use pontia_workflow::repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord, WorkflowState};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use crate::common::test_app::TestApp;
 
 async fn post(app: &TestApp, uri: &str, key: &str) -> (StatusCode, Value) {
+    request(app, "POST", uri, key, Value::Null).await
+}
+
+async fn request(
+    app: &TestApp,
+    method: &str,
+    uri: &str,
+    key: &str,
+    body: Value,
+) -> (StatusCode, Value) {
     let response = app
         .router()
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method(method)
                 .uri(uri)
                 .header(header::AUTHORIZATION, "Bearer test-token")
                 .header("Idempotency-Key", key)
-                .body(Body::empty())
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(if body.is_null() {
+                    Body::empty()
+                } else {
+                    Body::from(body.to_string())
+                })
                 .expect("request"),
         )
         .await
@@ -34,6 +49,17 @@ async fn post(app: &TestApp, uri: &str, key: &str) -> (StatusCode, Value) {
         status,
         serde_json::from_slice(&bytes).expect("JSON response"),
     )
+}
+
+async fn patch_definition(app: &TestApp, key: &str, body: Value) -> (StatusCode, Value) {
+    request(
+        app,
+        "PATCH",
+        "/api/v1/workflows/wf_control/definition",
+        key,
+        body,
+    )
+    .await
 }
 
 async fn seed_running_workflow(app: &TestApp) -> WorkflowState {
@@ -56,7 +82,7 @@ async fn seed_running_workflow(app: &TestApp) -> WorkflowState {
                 phase: "Build".to_string(),
                 title: "Worker".to_string(),
                 instructions: "Work".to_string(),
-                execution_profile_id: None,
+                execution_profile_id: Some("writer".to_string()),
             }],
         )
         .await
@@ -101,6 +127,140 @@ async fn external_workflow_controls_reject_invalid_source_states() {
 
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["code"], "state_conflict");
+}
+
+#[tokio::test]
+async fn external_workflow_cancel_is_persisted_and_idempotent() {
+    let app = TestApp::new().await;
+    seed_running_workflow(&app).await;
+
+    let (status, body) = post(&app, "/api/v1/workflows/wf_control/cancel", "cancel-once").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["workflow"]["workflow_id"], "wf_control");
+    assert_eq!(body["data"]["workflow"]["state"], "cancelled");
+    assert_eq!(
+        body["data"]["control"]["exit_requested_session_ids"],
+        json!([])
+    );
+
+    let (retry_status, retry) =
+        post(&app, "/api/v1/workflows/wf_control/cancel", "cancel-once").await;
+    assert_eq!(retry_status, StatusCode::OK, "{retry}");
+    assert_eq!(retry["data"], body["data"]);
+    let state: String =
+        sqlx::query_scalar("SELECT state FROM workflows WHERE workflow_id='wf_control'")
+            .fetch_one(&app.db)
+            .await
+            .unwrap();
+    assert_eq!(state, "cancelled");
+}
+
+#[tokio::test]
+async fn external_workflow_cancel_rejects_a_completed_workflow() {
+    let app = TestApp::new().await;
+    seed_running_workflow(&app).await;
+    sqlx::query("UPDATE workflows SET state='completed', completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE workflow_id='wf_control'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+
+    let (status, body) = post(
+        &app,
+        "/api/v1/workflows/wf_control/cancel",
+        "cancel-completed",
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "state_conflict");
+}
+
+#[tokio::test]
+async fn external_workflow_definition_edit_applies_operations_and_is_idempotent() {
+    let app = TestApp::new().await;
+    let repository = seed_running_workflow(&app).await;
+    repository.pause_workflow("wf_control").await.unwrap();
+    let operations = json!({
+        "expected_revision": 1,
+        "update_nodes": [{
+            "id": "control",
+            "title": "Revised worker"
+        }],
+        "add_nodes": [{
+            "id": "review",
+            "phase": "Review",
+            "title": "Review",
+            "instructions": "Review the work.",
+            "execution_profile_id": "reviewer",
+            "depends_on": ["control"]
+        }]
+    });
+
+    let (status, body) = patch_definition(&app, "edit-once", operations.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["workflow"]["state"], "paused");
+    assert_eq!(body["data"]["workflow"]["definition_revision"], 2);
+    assert_eq!(body["data"]["changes"]["updated"], json!(["control"]));
+    assert_eq!(body["data"]["changes"]["added"], json!(["review"]));
+
+    let (retry_status, retry) = patch_definition(&app, "edit-once", operations).await;
+    assert_eq!(retry_status, StatusCode::OK, "{retry}");
+    assert_eq!(retry["data"], body["data"]);
+    let nodes = repository.list_nodes("wf_control").await.unwrap();
+    assert_eq!(nodes.len(), 2);
+    assert_eq!(nodes[0].title, "Revised worker");
+    assert_eq!(nodes[1].node_key, "review");
+}
+
+#[tokio::test]
+async fn external_workflow_definition_edit_maps_contract_errors() {
+    let app = TestApp::new().await;
+    let repository = seed_running_workflow(&app).await;
+
+    let (status, body) = patch_definition(
+        &app,
+        "edit-running",
+        json!({"expected_revision": 1, "remove_nodes": ["control"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "state_conflict");
+
+    repository.pause_workflow("wf_control").await.unwrap();
+    let (status, body) = patch_definition(
+        &app,
+        "edit-stale",
+        json!({"expected_revision": 2, "remove_nodes": ["control"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "revision_conflict");
+    assert_eq!(body["meta"]["current_revision"], 1);
+
+    let (status, body) = patch_definition(
+        &app,
+        "edit-invalid",
+        json!({"expected_revision": 1, "add_nodes": [{
+            "id": "cycle",
+            "phase": "Build",
+            "title": "Cycle",
+            "instructions": "Cycle.",
+            "execution_profile_id": "writer",
+            "depends_on": ["missing"]
+        }]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"]["code"], "invalid_request");
+
+    let (status, body) = patch_definition(
+        &app,
+        "edit-missing",
+        json!({"expected_revision": 1, "remove_nodes": ["missing"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["error"]["code"], "not_found");
 }
 
 #[tokio::test]

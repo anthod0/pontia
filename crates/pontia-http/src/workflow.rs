@@ -1,7 +1,7 @@
 use crate::api;
 use axum::{
     Router, middleware,
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 
 pub fn workflow_router(bot: crate::BotState, workflows: pontia_workflow::WorkflowState) -> Router {
@@ -19,6 +19,14 @@ pub fn workflow_router(bot: crate::BotState, workflows: pontia_workflow::Workflo
         .route(
             "/api/v1/workflows/{workflow_id}/resume",
             post(api::resume_workflow),
+        )
+        .route(
+            "/api/v1/workflows/{workflow_id}/cancel",
+            post(api::cancel_workflow),
+        )
+        .route(
+            "/api/v1/workflows/{workflow_id}/definition",
+            patch(api::edit_workflow_definition),
         )
         .route_layer(middleware::from_fn_with_state(
             (bot, workflows.clone()),

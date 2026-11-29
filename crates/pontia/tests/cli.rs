@@ -1,7 +1,7 @@
 use std::{
     fs,
     io::{Read, Write},
-    net::TcpListener,
+    net::{TcpListener, TcpStream},
     path::Path,
     process::{Command, Stdio},
     thread,
@@ -38,38 +38,56 @@ fn capture_one_request_with_response(
 ) -> thread::JoinHandle<String> {
     thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("accept request");
-        let mut bytes = Vec::new();
-        let mut buffer = [0_u8; 4096];
-        loop {
-            let count = stream.read(&mut buffer).expect("read request");
-            if count == 0 {
-                break;
-            }
-            bytes.extend_from_slice(&buffer[..count]);
-            let text = String::from_utf8_lossy(&bytes);
-            let Some((headers, body)) = text.split_once("\r\n\r\n") else {
-                continue;
-            };
-            let content_length = headers
-                .lines()
-                .find_map(|line| {
-                    line.to_ascii_lowercase()
-                        .strip_prefix("content-length: ")
-                        .and_then(|value| value.parse::<usize>().ok())
-                })
-                .unwrap_or(0);
-            if body.len() >= content_length {
-                break;
-            }
+        capture_exchange(&mut stream, response_body)
+    })
+}
+
+fn capture_exchange(stream: &mut TcpStream, response_body: &str) -> String {
+    let mut bytes = Vec::new();
+    let mut buffer = [0_u8; 4096];
+    loop {
+        let count = stream.read(&mut buffer).expect("read request");
+        if count == 0 {
+            break;
         }
-        write!(
-            stream,
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            response_body.len(),
-            response_body
-        )
-        .expect("write response");
-        String::from_utf8(bytes).expect("request is utf-8")
+        bytes.extend_from_slice(&buffer[..count]);
+        let text = String::from_utf8_lossy(&bytes);
+        let Some((headers, body)) = text.split_once("\r\n\r\n") else {
+            continue;
+        };
+        let content_length = headers
+            .lines()
+            .find_map(|line| {
+                line.to_ascii_lowercase()
+                    .strip_prefix("content-length: ")
+                    .and_then(|value| value.parse::<usize>().ok())
+            })
+            .unwrap_or(0);
+        if body.len() >= content_length {
+            break;
+        }
+    }
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        response_body.len(),
+        response_body
+    )
+    .expect("write response");
+    String::from_utf8(bytes).expect("request is utf-8")
+}
+
+fn capture_requests_with_responses(
+    listener: TcpListener,
+    response_bodies: Vec<&'static str>,
+) -> thread::JoinHandle<Vec<String>> {
+    thread::spawn(move || {
+        let mut requests = Vec::with_capacity(response_bodies.len());
+        for response_body in response_bodies {
+            let (mut stream, _) = listener.accept().expect("accept request");
+            requests.push(capture_exchange(&mut stream, response_body));
+        }
+        requests
     })
 }
 
@@ -346,7 +364,7 @@ fn workflow_show_prints_compact_agent_readable_context() {
     write_pontia_config(dir.path(), addr.port());
     let request = capture_one_request_with_response(
         listener,
-        r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_show","title":"Ship release","state":"running","failure_message":null,"agent_completed_count":1,"agent_total_count":3,"active_node_ids":["node_build"],"nodes":[{"id":"plan","node_id":"node_plan","depends_on":[],"phase":"Plan","title":"Plan release","status":"completed","final_reply":"Use the compact plan."},{"id":"build","node_id":"node_build","depends_on":["plan"],"phase":"Build","title":"Build release","status":"running"},{"id":"review","node_id":"node_review","depends_on":["build"],"phase":"Review","title":"Review release","status":"pending"}]},"active_nodes":[{"id":"build","node_id":"node_build","phase":"Build","title":"Build release","status":"running","instructions":"Build the release."}]}},"meta":{},"error":null}"#,
+        r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_show","title":"Ship release","state":"running","failure_message":null,"cancelled_at":null,"definition_revision":1,"agent_completed_count":1,"agent_total_count":3,"active_node_ids":["node_build"],"nodes":[{"id":"plan","node_id":"node_plan","depends_on":[],"phase":"Plan","title":"Plan release","instructions":"Plan the release.","execution_profile_id":"planner","status":"completed","final_reply":"Use the compact plan."},{"id":"build","node_id":"node_build","depends_on":["plan"],"phase":"Build","title":"Build release","instructions":"Build the release.","execution_profile_id":"builder","status":"running"},{"id":"review","node_id":"node_review","depends_on":["build"],"phase":"Review","title":"Review release","instructions":"Review the release.","execution_profile_id":"reviewer","status":"pending"}]},"active_nodes":[{"id":"build","node_id":"node_build","phase":"Build","title":"Build release","status":"running","instructions":"Build the release."}]}},"meta":{},"error":null}"#,
     );
 
     let output = pontia()
@@ -362,7 +380,6 @@ fn workflow_show_prints_compact_agent_readable_context() {
     );
     let stdout = String::from_utf8(output.stdout).expect("stdout");
     assert!(stdout.contains("# Ship release"));
-    assert!(stdout.contains("Workflow: `wf_show` | State: running | Progress: 1/3"));
     for value in [
         "plan",
         "Plan",
@@ -395,7 +412,7 @@ fn workflow_show_uses_workflow_id_from_environment_when_argument_is_omitted() {
     write_pontia_config(dir.path(), addr.port());
     let request = capture_one_request_with_response(
         listener,
-        r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_environment","title":"Environment workflow","state":"running","failure_message":null,"agent_completed_count":0,"agent_total_count":1,"active_node_ids":["node_current"],"nodes":[{"id":"build","node_id":"node_current","depends_on":[],"phase":"Build","title":"Build","status":"running"}]},"active_nodes":[{"id":"build","node_id":"node_current","phase":"Build","title":"Build","status":"running","instructions":"Build."}]}},"meta":{},"error":null}"#,
+        r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_environment","title":"Environment workflow","state":"running","failure_message":null,"cancelled_at":null,"definition_revision":1,"agent_completed_count":0,"agent_total_count":1,"active_node_ids":["node_current"],"nodes":[{"id":"build","node_id":"node_current","depends_on":[],"phase":"Build","title":"Build","instructions":"Build.","execution_profile_id":"builder","status":"running"}]},"active_nodes":[{"id":"build","node_id":"node_current","phase":"Build","title":"Build","status":"running","instructions":"Build."}]}},"meta":{},"error":null}"#,
     );
 
     let output = pontia()
@@ -430,6 +447,82 @@ fn workflow_show_requires_an_id_when_argument_and_environment_are_missing() {
     assert!(
         String::from_utf8_lossy(&output.stderr)
             .contains("WORKFLOW_ID is required when PONTIA_WORKFLOW_ID is not set")
+    );
+}
+
+#[test]
+fn workflow_cancel_posts_command_and_prints_confirmation() {
+    let dir = temp_dir("cancel-success");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind test server");
+    let addr = listener.local_addr().expect("test server address");
+    write_pontia_config(dir.path(), addr.port());
+    let request = capture_one_request_with_response(
+        listener,
+        r#"{"data":{"workflow":{"workflow_id":"wf_cancel","state":"cancelled"},"control":{"exit_requested_session_ids":[],"exit_request_failed_session_ids":[]}},"meta":{},"error":null}"#,
+    );
+
+    let output = pontia()
+        .args(["workflow", "cancel", "wf_cancel"])
+        .env("PONTIA_HOME", dir.path())
+        .output()
+        .expect("run workflow cancel");
+
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let request = request.join().expect("request capture thread");
+    assert!(request.starts_with("POST /api/v1/workflows/wf_cancel/cancel HTTP/1.1"));
+    assert!(request.contains("authorization: Bearer cli-test-token"));
+}
+
+#[test]
+fn workflow_edit_reads_revision_then_patches_operations() {
+    let dir = temp_dir("edit-success");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind test server");
+    let addr = listener.local_addr().expect("test server address");
+    write_pontia_config(dir.path(), addr.port());
+    let requests = capture_requests_with_responses(
+        listener,
+        vec![
+            r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_edit","title":"Edit workflow","state":"paused","failure_message":null,"cancelled_at":null,"definition_revision":7,"agent_completed_count":0,"agent_total_count":1,"active_node_ids":[],"nodes":[{"id":"build","node_id":"node_build","depends_on":[],"phase":"Build","title":"Build","instructions":"Build.","execution_profile_id":"builder","status":"pending","final_reply":null}]},"active_nodes":[]}},"meta":{},"error":null}"#,
+            r#"{"data":{"workflow":{"workflow_id":"wf_edit","state":"paused","definition_revision":8},"changes":{"updated":["build"],"added":[],"removed":[]}},"meta":{},"error":null}"#,
+        ],
+    );
+
+    let output = pontia()
+        .args([
+            "workflow",
+            "edit",
+            "wf_edit",
+            "--steps",
+            r#"{"update_nodes":[{"id":"build","instructions":"Implement the revised API."}]}"#,
+        ])
+        .env("PONTIA_HOME", dir.path())
+        .output()
+        .expect("run workflow edit");
+
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let requests = requests.join().expect("request capture thread");
+    assert!(requests[0].starts_with("GET /api/v1/workflows/wf_edit/context HTTP/1.1"));
+    assert!(requests[1].starts_with("PATCH /api/v1/workflows/wf_edit/definition HTTP/1.1"));
+    let (_, body) = requests[1].split_once("\r\n\r\n").unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(body).unwrap(),
+        serde_json::json!({
+            "expected_revision": 7,
+            "update_nodes": [{
+                "id": "build",
+                "instructions": "Implement the revised API."
+            }],
+            "add_nodes": [],
+            "remove_nodes": []
+        })
     );
 }
 

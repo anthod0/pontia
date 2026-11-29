@@ -34,6 +34,7 @@ pub struct ApiError {
     status: StatusCode,
     code: &'static str,
     message: String,
+    meta: Value,
 }
 
 impl ApiError {
@@ -46,6 +47,7 @@ impl ApiError {
             status: StatusCode::UNAUTHORIZED,
             code: "authentication_failed",
             message: message.into(),
+            meta: json!({}),
         }
     }
 
@@ -54,6 +56,7 @@ impl ApiError {
             status: StatusCode::NOT_FOUND,
             code: "not_found",
             message: message.into(),
+            meta: json!({}),
         }
     }
 
@@ -62,6 +65,7 @@ impl ApiError {
             status: StatusCode::CONFLICT,
             code: "state_conflict",
             message: message.into(),
+            meta: json!({}),
         }
     }
 
@@ -74,6 +78,21 @@ impl ApiError {
             status,
             code,
             message: message.into(),
+            meta: json!({}),
+        }
+    }
+
+    pub(super) fn custom_with_meta(
+        status: StatusCode,
+        code: &'static str,
+        message: impl Into<String>,
+        meta: Value,
+    ) -> Self {
+        Self {
+            status,
+            code,
+            message: message.into(),
+            meta,
         }
     }
 }
@@ -86,6 +105,7 @@ impl From<Error> for ApiError {
                 status: StatusCode::CONFLICT,
                 code,
                 message,
+                meta: json!({}),
             },
             Error::Unsupported(message) => {
                 Self::custom(StatusCode::UNPROCESSABLE_ENTITY, "unsupported", message)
@@ -97,17 +117,20 @@ impl From<Error> for ApiError {
                 status: StatusCode::SERVICE_UNAVAILABLE,
                 code: "control_unknown",
                 message,
+                meta: json!({}),
             },
             Error::NotFound(message) => Self::not_found(message),
             Error::Domain(message) => Self {
                 status: StatusCode::BAD_REQUEST,
                 code: "invalid_request",
                 message,
+                meta: json!({}),
             },
             other => Self {
                 status: StatusCode::INTERNAL_SERVER_ERROR,
                 code: "internal_error",
                 message: other.to_string(),
+                meta: json!({}),
             },
         }
     }
@@ -117,7 +140,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = Json(ApiResponse::<Value> {
             data: None,
-            meta: json!({}),
+            meta: self.meta,
             error: Some(ApiErrorBody {
                 code: self.code,
                 message: self.message,

@@ -30,3 +30,19 @@ where
         .await
         .map_err(Into::into)
 }
+
+pub(super) async fn idempotent_api<F, Fut>(
+    state: &AppState,
+    headers: &HeaderMap,
+    operation: impl Into<String>,
+    action: F,
+) -> Result<IdempotencyOutcome, ApiError>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = Result<Value, ApiError>>,
+{
+    state
+        .idempotency()
+        .run_with_error(operation, idempotency_key(headers), action)
+        .await
+}

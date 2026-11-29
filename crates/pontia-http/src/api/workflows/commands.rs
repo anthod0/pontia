@@ -83,7 +83,7 @@ pub async fn block_workflow_node(
     Ok(ok(json!({"blocked":true})))
 }
 
-fn map_command_error(error: pontia_workflow::Error) -> ApiError {
+pub(super) fn map_command_error(error: pontia_workflow::Error) -> ApiError {
     use axum::http::StatusCode;
     use pontia_core::Error as CoreError;
     use pontia_workflow::Error as WorkflowError;
@@ -99,10 +99,11 @@ fn map_command_error(error: pontia_workflow::Error) -> ApiError {
         WorkflowError::WorkflowNodeNotFound(node_id) => {
             ApiError::not_found(format!("workflow Agent Node {node_id} not found"))
         }
-        conflict @ WorkflowError::RevisionConflict { .. } => ApiError::custom(
+        conflict @ WorkflowError::RevisionConflict { current, .. } => ApiError::custom_with_meta(
             StatusCode::CONFLICT,
             "revision_conflict",
             conflict.to_string(),
+            json!({"current_revision": current}),
         ),
         WorkflowError::NodeForSessionNotFound(session_id) => ApiError::not_found(format!(
             "session {session_id} is not bound to a workflow Agent Node"

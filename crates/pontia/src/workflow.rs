@@ -62,6 +62,10 @@ enum WorkflowCommandKind {
     Pause(ShowArgs),
     /// Resume a Workflow
     Resume(ShowArgs),
+    /// Cancel a Workflow
+    Cancel(ShowArgs),
+    /// Edit the unstarted nodes of a paused Workflow
+    Edit(EditArgs),
     /// Stop Workflow progression and report the reason to the initiator
     Block {
         #[arg(long, value_name = "TEXT")]
@@ -83,6 +87,16 @@ struct ShowArgs {
     workflow_id: Option<String>,
 }
 
+#[derive(Debug, Args)]
+struct EditArgs {
+    /// Workflow ID [default: $PONTIA_WORKFLOW_ID]
+    #[arg(value_name = "WORKFLOW_ID")]
+    workflow_id: Option<String>,
+    /// Definition operations as inline JSON, or - to read JSON from stdin
+    #[arg(long, value_name = "JSON")]
+    steps: String,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WorkflowDefinition {
@@ -101,6 +115,40 @@ struct NodeDefinition {
     execution_profile_id: String,
     #[serde(default)]
     depends_on: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct NodeUpdate {
+    id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    phase: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    instructions: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    execution_profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    depends_on: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct EditOperations {
+    #[serde(default)]
+    update_nodes: Vec<NodeUpdate>,
+    #[serde(default)]
+    add_nodes: Vec<NodeDefinition>,
+    #[serde(default)]
+    remove_nodes: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct EditWorkflowRequest<'a> {
+    expected_revision: i64,
+    #[serde(flatten)]
+    operations: &'a EditOperations,
 }
 
 #[derive(Debug, Serialize)]
@@ -134,6 +182,23 @@ struct WorkflowContextResponseData {
 }
 
 #[derive(Debug, Deserialize)]
+struct WorkflowErrorResponse {
+    meta: WorkflowErrorMeta,
+    error: WorkflowErrorBody,
+}
+
+#[derive(Debug, Deserialize)]
+struct WorkflowErrorMeta {
+    current_revision: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct WorkflowErrorBody {
+    code: String,
+    message: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct WorkflowContext {
     workflow: WorkflowContextSummary,
     active_nodes: Vec<WorkflowNodeContext>,
@@ -147,6 +212,8 @@ struct WorkflowContextSummary {
     initiator_session_id: String,
     blocked_reason: Option<String>,
     failure_message: Option<String>,
+    cancelled_at: Option<String>,
+    definition_revision: i64,
     agent_completed_count: usize,
     agent_total_count: usize,
     active_node_ids: Vec<String>,
@@ -160,6 +227,8 @@ struct WorkflowNodeSummary {
     depends_on: Vec<String>,
     phase: String,
     title: String,
+    instructions: String,
+    execution_profile_id: Option<String>,
     status: String,
     final_reply: Option<String>,
 }
@@ -258,6 +327,8 @@ pub(crate) async fn run(workflow: WorkflowCommand) -> Result<(), String> {
         WorkflowCommandKind::Show(args) => show_workflow(&api, args).await,
         WorkflowCommandKind::Pause(args) => control(&api, args, "pause").await,
         WorkflowCommandKind::Resume(args) => control(&api, args, "resume").await,
+        WorkflowCommandKind::Cancel(args) => cancel(&api, args).await,
+        WorkflowCommandKind::Edit(args) => edit(&api, args).await,
         WorkflowCommandKind::Block { reason } => block(&api, &reason).await,
     }
 }
@@ -311,8 +382,14 @@ fn workflow_id(args: ShowArgs) -> Result<String, String> {
 
 async fn show_workflow(api: &WorkflowApi, args: ShowArgs) -> Result<(), String> {
     let id = workflow_id(args)?;
+    let context = get_workflow_context(api, &id).await?;
+    println!("{}", render_workflow_context(&context));
+    Ok(())
+}
+
+async fn get_workflow_context(api: &WorkflowApi, id: &str) -> Result<WorkflowContext, String> {
     let response = api
-        .operate(&id, "context")?
+        .operate(id, "context")?
         .send()
         .await
         .map_err(|error| format!("failed to show Workflow: {error}"))?;
@@ -325,17 +402,17 @@ async fn show_workflow(api: &WorkflowApi, args: ShowArgs) -> Result<(), String> 
         .json::<WorkflowContextResponse>()
         .await
         .map_err(|error| format!("failed to decode Workflow context response: {error}"))?;
-    println!("{}", render_workflow_context(&response.data.context));
-    Ok(())
+    Ok(response.data.context)
 }
 
 fn render_workflow_context(context: &WorkflowContext) -> String {
     let workflow = &context.workflow;
     let mut document = format!(
-        "# {}\nWorkflow: `{}` | State: {} | Progress: {}/{} | Initiating Session: {}",
+        "# {}\nWorkflow: `{}` | State: {} | Revision: {} | Progress: {}/{} | Initiating Session: {}",
         workflow.title,
         workflow.workflow_id,
         workflow.state,
+        workflow.definition_revision,
         workflow.agent_completed_count,
         workflow.agent_total_count,
         workflow.initiator_session_id,
@@ -345,6 +422,9 @@ fn render_workflow_context(context: &WorkflowContext) -> String {
     }
     if let Some(message) = workflow.failure_message.as_deref() {
         document.push_str(&format!("\nFailure: {message}"));
+    }
+    if let Some(cancelled_at) = workflow.cancelled_at.as_deref() {
+        document.push_str(&format!("\nCancelled at: {cancelled_at}"));
     }
     if !context.active_nodes.is_empty() {
         document.push_str("\n\n## Active nodes");
@@ -376,6 +456,13 @@ fn render_workflow_context(context: &WorkflowContext) -> String {
         if !node.depends_on.is_empty() {
             document.push_str(&format!(", depends on: {}", node.depends_on.join(", ")));
         }
+        if let Some(profile) = node.execution_profile_id.as_deref() {
+            document.push_str(&format!("\n  Profile: {profile}"));
+        }
+        document.push_str(&format!(
+            "\n  Instructions: {}",
+            node.instructions.trim().replace('\n', "\n  ")
+        ));
     }
     let outputs: Vec<_> = workflow
         .nodes
@@ -408,6 +495,58 @@ fn resolve_existing_path(path: &Path, description: &str) -> Result<PathBuf, Stri
 async fn control(api: &WorkflowApi, args: ShowArgs, action: &str) -> Result<(), String> {
     let id = workflow_id(args)?;
     send_command(api.operate(&id, action)?).await
+}
+
+async fn cancel(api: &WorkflowApi, args: ShowArgs) -> Result<(), String> {
+    let id = workflow_id(args)?;
+    send_command(api.operate(&id, "cancel")?).await?;
+    println!("cancelled {id}");
+    Ok(())
+}
+
+async fn edit(api: &WorkflowApi, args: EditArgs) -> Result<(), String> {
+    let id = workflow_id(ShowArgs {
+        workflow_id: args.workflow_id,
+    })?;
+    let operations: EditOperations = if args.steps == "-" {
+        serde_json::from_reader(std::io::stdin().lock())
+    } else {
+        serde_json::from_str(&args.steps)
+    }
+    .map_err(|error| format!("failed to parse Workflow edit JSON: {error}"))?;
+    let revision = get_workflow_context(api, &id)
+        .await?
+        .workflow
+        .definition_revision;
+    let response = api
+        .request(reqwest::Method::PATCH, &["workflows", &id, "definition"])?
+        .json(&EditWorkflowRequest {
+            expected_revision: revision,
+            operations: &operations,
+        })
+        .send()
+        .await
+        .map_err(|error| format!("failed to edit Workflow: {error}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        let body = response.text().await.unwrap_or_default();
+        let error: WorkflowErrorResponse = serde_json::from_str(&body)
+            .map_err(|decode| format!("failed to decode Workflow edit error response: {decode}"))?;
+        if error.error.code == "revision_conflict" {
+            let current = error.meta.current_revision.ok_or_else(|| {
+                "Workflow revision conflict response is missing current_revision".to_string()
+            })?;
+            return Err(format!(
+                "Workflow definition is now at revision {current}; run `pontia workflow show {id}` and retry with updated operations"
+            ));
+        }
+        return Err(format!(
+            "Workflow edit failed with HTTP {status} ({}): {}",
+            error.error.code, error.error.message
+        ));
+    }
+    println!("edited {id}");
+    Ok(())
 }
 
 async fn block(api: &WorkflowApi, reason: &str) -> Result<(), String> {
