@@ -230,3 +230,20 @@ fn example_covers_project_temporary_retrieval_and_failed_delivery() {
     assert!(context.contains("(`msg-failed`) [Delivery failed; history only]"));
     println!("{doc}");
 }
+
+#[test]
+fn omitted_records_count_toward_the_section_ceiling() {
+    for (header, budget, chronological) in [(CHAT, 12_000, true), (MEMORY, 4_000, false)] {
+        let ceiling = budget * 11 / 10;
+        let oversized = "x".repeat(3 * ceiling);
+        // This final entry fits with the header and older body alone, but not the placeholder.
+        let remaining = ceiling - estimate_tokens(header).ceil() as usize - 20;
+        let entries = [oversized.as_str(), "older body", &"z".repeat(3 * remaining)]
+            .map(|body| (record("id", body), "id".into()));
+        let section = bounded_section(header, budget, entries.into_iter(), chronological);
+
+        assert!(section.contains("Body omitted"));
+        assert!(section.contains("older body"));
+        assert!(estimate_tokens(&section) <= ceiling as f64);
+    }
+}

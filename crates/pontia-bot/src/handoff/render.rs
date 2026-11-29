@@ -300,12 +300,14 @@ fn bounded_section(
         if tokens + estimate_tokens(header) > ceiling {
             let omitted = record(
                 &metadata,
-                "Body omitted: this single record exceeds the section budget. Selection stops here; no partial body is included.",
+                "Body omitted: this single record exceeds the section budget. No partial body is included.",
             );
-            if used + estimate_tokens(&omitted) <= ceiling {
+            let omitted_tokens = estimate_tokens(&omitted);
+            if used + omitted_tokens <= ceiling {
+                used += omitted_tokens;
                 selected.push(omitted);
             }
-            break;
+            continue;
         }
         if used + tokens > ceiling {
             break;

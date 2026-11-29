@@ -444,26 +444,26 @@ async fn soft_budget_allows_small_overrun_then_stops_before_another_small_record
 }
 
 #[tokio::test]
-async fn extreme_single_records_leave_only_a_reference_without_truncation_or_skipping_to_older_data()
- {
+async fn oversized_records_keep_their_reference_and_allow_older_bodies() {
     let f = Fixture::new().await;
     f.memory(0, "older-memory").await;
     f.memory(1, &"huge-memory".repeat(6000)).await;
     f.message("a", 0, "older-message").await;
     f.message("a", 1, &"huge-message".repeat(10000)).await;
     let doc = f.generate().await;
-    assert_eq!(ids(section(&doc, "Memory"), "- `"), ["mem-01"]);
-    assert_eq!(ids(section(&doc, "Recent Chat"), "- ["), ["msg-a-01"]);
-    for body in [
-        "huge-memory",
-        "huge-message",
-        "older-memory",
-        "older-message",
+    let memories = section(&doc, "Memory");
+    let chat = section(&doc, "Recent Chat");
+    assert_eq!(ids(memories, "- `"), ["mem-01", "mem-00"]);
+    assert_eq!(ids(chat, "- ["), ["msg-a-00", "msg-a-01"]);
+    for (text, older, oversized, ceiling) in [
+        (memories, "older-memory", "huge-memory", 4400.0),
+        (chat, "older-message", "huge-message", 13200.0),
     ] {
-        assert!(!doc.contains(body));
+        assert!(text.contains(older));
+        assert!(text.contains("Body omitted"));
+        assert!(!text.contains(oversized));
+        assert!(estimate_tokens(text) <= ceiling);
     }
-    assert!(estimate_tokens(section(&doc, "Memory")) < 4000.0);
-    assert!(estimate_tokens(section(&doc, "Recent Chat")) < 12000.0);
 }
 
 #[tokio::test]
