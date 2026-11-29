@@ -73,8 +73,6 @@ Bot 的通用 helper 会继承该 Bot 的 Kiro 模型和 reasoning effort。如�
   "phase": "Research",
   "title": "Kiro researcher",
   "instructions": "Inspect the project and prepare the requested handoff.",
-  "inputs": [],
-  "output": "research.md",
   "execution_profile_id": "kiro-researcher"
 }
 ```

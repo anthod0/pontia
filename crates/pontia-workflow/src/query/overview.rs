@@ -14,7 +14,7 @@ pub struct WorkflowListItemView {
     pub state: String,
     pub initiator_session_id: String,
     pub failure_message: Option<String>,
-    pub agent_submitted_count: usize,
+    pub agent_completed_count: usize,
     pub agent_total_count: usize,
     pub current_phase_name: Option<String>,
     pub started_at: Option<String>,
@@ -33,8 +33,8 @@ pub struct WorkflowDetailView {
     pub initiator_session_id: String,
     pub failure_message: Option<String>,
     pub cwd: String,
-    pub termination_reason: Option<String>,
-    pub agent_submitted_count: usize,
+    pub blocked_reason: Option<String>,
+    pub agent_completed_count: usize,
     pub agent_total_count: usize,
     pub current_node_id: Option<String>,
     pub started_at: Option<String>,
@@ -53,7 +53,8 @@ pub struct WorkflowNodeView {
     pub status: WorkflowAgentStatus,
     pub session_id: Option<String>,
     pub session_state: Option<String>,
-    pub submitted_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub final_reply: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -64,9 +65,8 @@ pub enum WorkflowAgentStatus {
     Running,
     WaitingForInteraction,
     Paused,
-    Idle,
-    Exiting,
-    Submitted,
+    Blocked,
+    Completed,
     Failed,
     Unknown,
 }
@@ -91,7 +91,7 @@ impl WorkflowQueryService {
         Ok(Some(
             failed_node_id
                 .and_then(|node_id| nodes.iter().position(|node| node.node_id == node_id))
-                .or_else(|| nodes.iter().position(|node| node.submitted_at.is_none()))
+                .or_else(|| nodes.iter().position(|node| node.completed_at.is_none()))
                 .unwrap_or_else(|| nodes.len().saturating_sub(1)),
         ))
     }
@@ -105,9 +105,9 @@ impl WorkflowQueryService {
         let mut views = Vec::with_capacity(workflows.len());
         for workflow in workflows {
             let nodes = self.workflows.list_nodes(&workflow.workflow_id).await?;
-            let submitted = nodes
+            let completed = nodes
                 .iter()
-                .filter(|node| node.submitted_at.is_some())
+                .filter(|node| node.completed_at.is_some())
                 .count();
             let total = nodes.len();
             if valid_nodes(&nodes) {
@@ -117,7 +117,7 @@ impl WorkflowQueryService {
                     .or_else(|| current_node(&nodes));
                 views.push(list_item(
                     workflow,
-                    submitted,
+                    completed,
                     nodes.len(),
                     current.map(|node| node.phase.clone()),
                     None,
@@ -125,7 +125,7 @@ impl WorkflowQueryService {
             } else {
                 views.push(list_item(
                     workflow,
-                    submitted,
+                    completed,
                     total,
                     None,
                     Some("invalid_definition".to_string()),
@@ -169,12 +169,13 @@ impl WorkflowQueryService {
                 status,
                 session_id: node.session_id.clone(),
                 session_state,
-                submitted_at: node.submitted_at.clone(),
+                completed_at: node.completed_at.clone(),
+                final_reply: node.final_reply.clone(),
             });
         }
-        let submitted = nodes
+        let completed = nodes
             .iter()
-            .filter(|node| node.submitted_at.is_some())
+            .filter(|node| node.completed_at.is_some())
             .count();
         Ok(Some(WorkflowDetailView {
             workflow_id: workflow.workflow_id.clone(),
@@ -183,8 +184,8 @@ impl WorkflowQueryService {
             initiator_session_id: workflow.initiator_session_id.clone(),
             failure_message: workflow.failure_message.clone(),
             cwd: workflow.cwd.clone(),
-            termination_reason: self.workflows.termination_reason(workflow_id).await?,
-            agent_submitted_count: submitted,
+            blocked_reason: nodes.iter().find_map(|node| node.blocked_reason.clone()),
+            agent_completed_count: completed,
             agent_total_count: nodes.len(),
             current_node_id,
             started_at: workflow.started_at.clone(),
@@ -199,7 +200,7 @@ impl WorkflowQueryService {
 
 fn list_item(
     workflow: WorkflowRow,
-    submitted: usize,
+    completed: usize,
     total: usize,
     current_phase_name: Option<String>,
     observation_error: Option<String>,
@@ -210,7 +211,7 @@ fn list_item(
         state: workflow.state.clone(),
         initiator_session_id: workflow.initiator_session_id.clone(),
         failure_message: workflow.failure_message.clone(),
-        agent_submitted_count: submitted,
+        agent_completed_count: completed,
         agent_total_count: total,
         current_phase_name,
         started_at: workflow.started_at.clone(),
@@ -225,7 +226,7 @@ fn list_item(
 fn current_node(nodes: &[WorkflowNodeRow]) -> Option<&WorkflowNodeRow> {
     nodes
         .iter()
-        .find(|node| node.submitted_at.is_none())
+        .find(|node| node.completed_at.is_none())
         .or_else(|| nodes.last())
 }
 
@@ -245,12 +246,11 @@ fn derive_status(
     if current && session_state == Some("interrupted") && workflow.state == "paused" {
         return WorkflowAgentStatus::Paused;
     }
-    if node.submitted_at.is_some() {
-        return if session_state == Some("exited") || workflow.state == "completed" {
-            WorkflowAgentStatus::Submitted
-        } else {
-            WorkflowAgentStatus::Exiting
-        };
+    if node.blocked_reason.is_some() {
+        return WorkflowAgentStatus::Blocked;
+    }
+    if node.completed_at.is_some() {
+        return WorkflowAgentStatus::Completed;
     }
     if node.session_id.is_none() {
         return WorkflowAgentStatus::Pending;
@@ -260,7 +260,6 @@ fn derive_status(
         Some("busy") => WorkflowAgentStatus::Running,
         Some("waiting_for_interaction") => WorkflowAgentStatus::WaitingForInteraction,
         Some("interrupted" | "error" | "exited") => WorkflowAgentStatus::Failed,
-        Some("idle") if workflow.state == "idle" && current => WorkflowAgentStatus::Idle,
         Some("idle") => WorkflowAgentStatus::Running,
         _ => WorkflowAgentStatus::Unknown,
     }
@@ -273,7 +272,7 @@ fn elapsed_ms(workflow: &WorkflowRow) -> u64 {
     let end = match workflow.state.as_str() {
         "completed" => parse_time(workflow.completed_at.as_deref())
             .or_else(|| parse_time(Some(&workflow.updated_at))),
-        "failed" | "idle" => parse_time(Some(&workflow.updated_at)),
+        "failed" | "blocked" => parse_time(Some(&workflow.updated_at)),
         _ => Some(utc_now()),
     }
     .unwrap_or(started);

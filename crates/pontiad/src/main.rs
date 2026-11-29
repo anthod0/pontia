@@ -99,11 +99,11 @@ async fn serve(
     let schedule_shutdown = shutdown.subscribe();
     background.spawn_service(async move { schedule_events.run(schedule_shutdown).await });
     background.spawn_service(schedules.clone().run_scheduler(shutdown.subscribe()));
-    background.spawn(workflows.clone().run_delivery(
-        config.pontia_home.clone(),
-        dispatcher,
-        shutdown.subscribe(),
-    ));
+    background.spawn(
+        workflows
+            .clone()
+            .run_delivery(dispatcher, shutdown.subscribe()),
+    );
     let bot = http::BotState::new(app_state.clone(), bots);
 
     info!(addr = %bound_addr, "starting pontia control plane");

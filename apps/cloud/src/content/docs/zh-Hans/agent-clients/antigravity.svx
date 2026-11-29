@@ -62,8 +62,6 @@ Bot 的通用 helper 会继承该 Bot 的 Antigravity 模型和 reasoning effort
   "phase": "Implementation",
   "title": "Antigravity implementer",
   "instructions": "Implement the accepted change and write the result.",
-  "inputs": [],
-  "output": "result.md",
   "execution_profile_id": "antigravity-implementer"
 }
 ```

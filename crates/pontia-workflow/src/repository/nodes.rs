@@ -130,84 +130,16 @@ impl WorkflowState {
         Ok(())
     }
 
-    pub async fn record_node_submission(
-        &self,
-        node_id: &str,
-        runtime_id: &str,
-        event_id: &str,
-    ) -> Result<()> {
-        self.record_node_submission_for_target(node_id, Some(runtime_id), event_id)
-            .await
-    }
-
-    pub async fn record_node_submission_for_target(
-        &self,
-        node_id: &str,
-        runtime_id: Option<&str>,
-        event_id: &str,
-    ) -> Result<()> {
-        let conflict = || {
-            Error::StateConflict(format!(
-                "workflow node {node_id} must be unsubmitted in a running workflow without a Session error"
-            ))
-        };
-        let node = self.get_node(node_id).await?.ok_or_else(conflict)?;
-        let snapshot = match &node.session_id {
-            Some(id) => self.queries.session_snapshot(id).await?,
-            None => None,
-        };
-        if snapshot.as_ref().is_some_and(|s| s.state == "error") {
-            return Err(conflict());
-        }
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let result = sqlx::query(
-            r#"UPDATE workflow_nodes
-               SET submitted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-               WHERE node_id = ?
-                 AND submitted_at IS NULL
-                 AND session_id IS ?
-                 AND EXISTS (
-                     SELECT 1 FROM workflows
-                     WHERE workflows.workflow_id = workflow_nodes.workflow_id
-                       AND workflows.state = 'running'
-                 )"#,
-        )
-        .bind(node_id)
-        .bind(&node.session_id)
-        .execute(&mut *tx)
-        .await?;
+    pub(crate) async fn record_reply(&self, node_id: &str, reply: &str) -> Result<()> {
+        let result = sqlx::query("UPDATE workflow_nodes SET final_reply=?, completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE node_id=? AND final_reply IS NULL AND blocked_reason IS NULL
+            AND EXISTS (SELECT 1 FROM workflows w WHERE w.workflow_id=workflow_nodes.workflow_id AND w.state='running')")
+            .bind(reply).bind(node_id).execute(&self.pool).await?;
         if result.rows_affected() != 1 {
-            return Err(conflict());
+            return Err(Error::StateConflict(format!(
+                "workflow node {node_id} cannot complete"
+            )));
         }
-        let workflow_id = node.workflow_id;
-        let session_id = node.session_id;
-        let turn_id = snapshot.and_then(|s| s.current_turn_id);
-        let sequence: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(MAX(sequence), 0) + 1 FROM workflow_events WHERE workflow_id = ?",
-        )
-        .bind(&workflow_id)
-        .fetch_one(&mut *tx)
-        .await?;
-        sqlx::query(
-            r#"INSERT INTO workflow_events
-               (event_id, workflow_id, sequence, event_type, payload)
-               VALUES (?, ?, ?, 'workflow.node_submitted', ?)"#,
-        )
-        .bind(event_id)
-        .bind(&workflow_id)
-        .bind(sequence)
-        .bind(
-            serde_json::json!({
-                "node_id": node_id,
-                "session_id": session_id,
-                "turn_id": turn_id,
-                "runtime_id": runtime_id,
-            })
-            .to_string(),
-        )
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
         self.changed.notify_one();
         Ok(())
     }

@@ -1,6 +1,6 @@
 use pontia_core::domain::EventType;
+use pontia_workflow::WorkflowScheduler;
 use pontia_workflow::repository::WorkflowState;
-use pontia_workflow::{SubmitWorkflowNodeRequest, WorkflowScheduler};
 
 use crate::{
     fixture::{assert_transition, seed_linear_workflow, test_pool, wait_for_state},
@@ -8,71 +8,34 @@ use crate::{
 };
 
 #[tokio::test]
-async fn activation_errors_fail_with_clear_messages() {
-    for (workflow_id, input_setup, outcomes, expected_message) in [
-        (
-            "wf_missing_input",
-            "missing",
-            vec![Some("session_unused")],
-            "missing.md",
-        ),
-        (
-            "wf_non_utf8_input",
-            "non_utf8",
-            vec![Some("session_unused")],
-            "UTF-8",
-        ),
-        (
-            "wf_session_creation",
-            "none",
-            vec![None],
-            "Session creation",
-        ),
-    ] {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let pool = test_pool(&temp.path().join(format!("{workflow_id}.db"))).await;
-        let repository = WorkflowState::new(
-            pool.clone(),
-            &pontia_agent_control::AgentControl::builder(pool.clone(), temp.path().into()).build(),
-        )
-        .await
-        .unwrap();
-        let inputs = if input_setup == "none" {
-            "[]"
-        } else {
-            "[\"missing.md\"]"
-        };
-        seed_linear_workflow(&repository, workflow_id, inputs, false).await;
-        let handoff_dir = temp
-            .path()
-            .join("pontia-home/workflows")
-            .join(workflow_id)
-            .join("handoff");
-        std::fs::create_dir_all(&handoff_dir).expect("create handoff dir");
-        if input_setup == "non_utf8" {
-            std::fs::write(handoff_dir.join("missing.md"), [0xff, 0xfe])
-                .expect("write non-UTF-8 input");
-        }
-        let scheduler = WorkflowScheduler::with_services(
-            repository.clone(),
-            SequencedSessionCreator::new(outcomes),
-            crate::control::commands(&pool, temp.path()),
-            temp.path().join("pontia-home"),
-        );
+async fn root_session_creation_failure_stops_the_workflow() {
+    let workflow_id = "wf_session_creation";
+    let temp = tempfile::tempdir().expect("tempdir");
+    let pool = test_pool(&temp.path().join(format!("{workflow_id}.db"))).await;
+    let repository = WorkflowState::new(
+        pool.clone(),
+        &pontia_agent_control::AgentControl::builder(pool.clone(), temp.path().into()).build(),
+    )
+    .await
+    .unwrap();
+    seed_linear_workflow(&repository, workflow_id, false).await;
+    let scheduler = WorkflowScheduler::with_services(
+        repository.clone(),
+        SequencedSessionCreator::new([None]),
+        crate::control::commands(&pool, temp.path()),
+    );
 
-        let error = scheduler
-            .start(workflow_id)
-            .await
-            .expect_err("activation must fail");
-        let failure_message =
-            assert_transition(&repository, workflow_id, "failed", "workflow.failed")
-                .await
-                .expect("failure message");
-        assert!(
-            failure_message.contains(expected_message),
-            "{failure_message}; {error}"
-        );
-    }
+    let error = scheduler
+        .start(workflow_id)
+        .await
+        .expect_err("activation must fail");
+    let failure_message = assert_transition(&repository, workflow_id, "failed", "workflow.failed")
+        .await
+        .expect("failure message");
+    assert!(
+        failure_message.contains("Session creation"),
+        "{failure_message}; {error}"
+    );
 }
 
 #[tokio::test]
@@ -85,7 +48,7 @@ async fn downstream_session_creation_failure_stops_the_workflow() {
     )
     .await
     .unwrap();
-    seed_linear_workflow(&repository, "wf_downstream_failure", "[]", true).await;
+    seed_linear_workflow(&repository, "wf_downstream_failure", true).await;
     let sessions = SequencedSessionCreator::new([Some("session_root"), None]);
     let events = TestAgentEvents::new(pool.clone(), repository.clone());
     let pontia_home = temp.path().join("pontia-home");
@@ -99,26 +62,12 @@ async fn downstream_session_creation_failure_stops_the_workflow() {
         repository.clone(),
         sessions.clone(),
         crate::control::commands(&pool, temp.path()),
-        pontia_home.clone(),
     );
     scheduler
         .start("wf_downstream_failure")
         .await
         .expect("start workflow");
-    std::fs::write(
-        pontia_home.join("workflows/wf_downstream_failure/handoff/root.md"),
-        "root output",
-    )
-    .expect("write root output");
-    sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('session_root','generic','busy','workflow','session_root')").execute(&pool).await.unwrap();
-    scheduler
-        .submit(SubmitWorkflowNodeRequest {
-            session_id: "session_root".to_string(),
-            runtime_id: None,
-        })
-        .await
-        .expect("submit root output");
-
+    sqlx::query("UPDATE workflow_nodes SET final_reply='root output', completed_at=CURRENT_TIMESTAMP WHERE node_id='wf_downstream_failure_root'").execute(&pool).await.unwrap();
     events
         .publish("session_root", EventType::SessionExited)
         .await;

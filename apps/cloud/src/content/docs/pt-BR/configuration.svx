@@ -119,7 +119,6 @@ O diretório de estado padrão contém dados sensíveis e duráveis:
 | `auth.json` | Credencial da CLI do Pontia Cloud |
 | `e2e-identity.json` | Chave privada da identidade do dispositivo remoto e versão da chave |
 | `data/pontia-e1.db` | Banco de dados local do plano de controle |
-| `workflows/` | Handoffs de Workflows, definições aceitas e documentos de Patch |
 | `state/` | Sockets de runtime, arquivos de inicialização e logs de integração |
 | `cache/dashboard/` | Bundle do Dashboard remoto em cache |
 

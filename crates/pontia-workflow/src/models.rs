@@ -20,11 +20,11 @@ pub struct WorkflowNodeRow {
     pub phase: String,
     pub title: String,
     pub instructions: String,
-    pub inputs: String,
-    pub output: String,
     pub execution_profile_id: Option<String>,
     pub session_id: Option<String>,
-    pub submitted_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub final_reply: Option<String>,
+    pub blocked_reason: Option<String>,
     pub created_at: String,
 }
 

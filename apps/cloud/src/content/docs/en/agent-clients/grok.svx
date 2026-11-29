@@ -70,8 +70,6 @@ The same Agent Profile can run a Workflow node. Set its ID in the Workflow defin
   "phase": "Review",
   "title": "Grok reviewer",
   "instructions": "Review the current changes and write the findings.",
-  "inputs": [],
-  "output": "review.md",
   "execution_profile_id": "grok-reviewer"
 }
 ```

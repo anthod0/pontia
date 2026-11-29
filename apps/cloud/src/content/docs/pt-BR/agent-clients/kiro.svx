@@ -73,8 +73,6 @@ O mesmo Agent Profile pode executar um nó ao definir `execution_profile_id` no 
   "phase": "Research",
   "title": "Kiro researcher",
   "instructions": "Inspect the project and prepare the requested handoff.",
-  "inputs": [],
-  "output": "research.md",
   "execution_profile_id": "kiro-researcher"
 }
 ```

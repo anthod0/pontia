@@ -1,5 +1,3 @@
-use std::fs;
-
 use axum::{
     body::Body,
     http::{Request, StatusCode, header},
@@ -44,7 +42,7 @@ async fn workflow_run_rejects_unsupported_node_types_before_creation() {
     let (status, body) = post_run(
         &app,
         json!({
-            "session_id":"sess_http_submit", "runtime_id":"rtinst_http_submit", "workflow_id": "wf_unsupported_type",
+            "session_id":"sess_http_node", "runtime_id":"rtinst_http_node", "workflow_id": "wf_unsupported_type",
             "title": "Unsupported node",
             "cwd": app.workspace().path().display().to_string(),
             "nodes": [{
@@ -52,8 +50,8 @@ async fn workflow_run_rejects_unsupported_node_types_before_creation() {
                 "phase": "Control",
                 "title": "Sequence",
                 "instructions": "Run children.",
-                "inputs": [],
-                "output": "result.md",
+
+
                 "execution_profile_id": "writer"
             }]
         }),
@@ -78,51 +76,9 @@ async fn workflow_run_rejects_unsupported_node_types_before_creation() {
 }
 
 #[tokio::test]
-async fn workflow_run_rejects_duplicate_output_owners_with_an_actionable_error() {
-    let app = TestApp::new().await;
-
-    let (status, body) = post_run(
-        &app,
-        json!({
-            "session_id":"sess_http_submit", "runtime_id":"rtinst_http_submit", "workflow_id": "wf_duplicate_outputs",
-            "title": "Duplicate outputs",
-            "cwd": app.workspace().path().display().to_string(),
-            "nodes": [
-                {
-                    "phase": "Build",
-                    "title": "First writer",
-                    "instructions": "Write the first result.",
-                    "inputs": [],
-                    "output": "result.md",
-                    "execution_profile_id": "writer"
-                },
-                {
-                    "phase": "Review",
-                    "title": "Second writer",
-                    "instructions": "Write the second result.",
-                    "inputs": ["result.md"],
-                    "output": "result.md",
-                    "execution_profile_id": "writer"
-                }
-            ]
-        }),
-    )
-    .await;
-
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    let message = body["error"]["message"].as_str().expect("error message");
-    assert!(
-        message.contains("Second writer output result.md"),
-        "{message}"
-    );
-    assert!(message.contains("First writer"), "{message}");
-    assert!(message.contains("unique output name"), "{message}");
-}
-
-#[tokio::test]
 async fn workflow_run_creates_and_starts_a_linear_agent_workflow() {
     let app = TestApp::new().await;
-    let _peer = super::workflow_submission::seed_running_workflow(&app).await;
+    let _peer = super::workflow_block::seed_running_workflow(&app).await;
     app.state
         .control()
         .agent_profiles()
@@ -139,33 +95,33 @@ async fn workflow_run_creates_and_starts_a_linear_agent_workflow() {
     let (status, body) = post_run(
         &app,
         json!({
-            "session_id":"sess_http_submit", "runtime_id":"rtinst_http_submit", "workflow_id": "wf_http_run",
+            "session_id":"sess_http_node", "runtime_id":"rtinst_http_node", "workflow_id": "wf_http_run",
             "title": "HTTP Workflow run",
             "cwd": cwd,
-            "handoffs": [{"name": "requirements.md", "content": "Build it.\n"}],
+
             "nodes": [
                 {
                     "phase": "  Discovery  ",
                     "title": "Research",
                     "instructions": "Research the implementation.",
-                    "inputs": ["requirements.md"],
-                    "output": "research.md",
+
+
                     "execution_profile_id": "writer",
                 },
                 {
                     "phase": "Delivery",
                     "title": "Implement",
                     "instructions": "Implement the feature.",
-                    "inputs": ["research.md"],
-                    "output": "result.md",
+
+
                     "execution_profile_id": "writer",
                 },
                 {
                     "phase": "Discovery",
                     "title": "Review",
                     "instructions": "Review the result.",
-                    "inputs": ["result.md"],
-                    "output": "review.md",
+
+
                     "execution_profile_id": "writer",
                 }
             ]
@@ -202,13 +158,7 @@ async fn workflow_run_creates_and_starts_a_linear_agent_workflow() {
         nodes[0].session_id.as_deref(),
         body["data"]["session_id"].as_str()
     );
-    let workflow_dir = app.pontia_home().path().join("workflows/wf_http_run");
-    assert_eq!(
-        fs::read_to_string(workflow_dir.join("handoff/requirements.md"))
-            .expect("read initial handoff"),
-        "Build it.\n"
-    );
-    assert_eq!(workflow.initiator_session_id, "sess_http_submit");
+    assert_eq!(workflow.initiator_session_id, "sess_http_node");
 }
 
 #[tokio::test]
@@ -230,15 +180,15 @@ async fn workflow_run_requires_a_valid_phase() {
         let (status, body) = post_run(
             &app,
             json!({
-                "session_id":"sess_http_submit", "runtime_id":"rtinst_http_submit", "workflow_id": workflow_id,
+                "session_id":"sess_http_node", "runtime_id":"rtinst_http_node", "workflow_id": workflow_id,
                 "title": "Invalid phase",
                 "cwd": app.workspace().path().display().to_string(),
                 "nodes": [{
                     "phase": phase,
                     "title": "Worker",
                     "instructions": "Do the work.",
-                    "inputs": [],
-                    "output": "result.md",
+
+
                     "execution_profile_id": "writer",
                 }]
             }),
@@ -260,14 +210,14 @@ async fn workflow_run_rejects_a_missing_phase_during_json_decoding() {
     let (status, body) = post_run(
         &app,
         json!({
-            "session_id":"sess_http_submit", "runtime_id":"rtinst_http_submit", "workflow_id": "wf_missing_phase",
+            "session_id":"sess_http_node", "runtime_id":"rtinst_http_node", "workflow_id": "wf_missing_phase",
             "title": "Missing phase",
             "cwd": app.workspace().path().display().to_string(),
             "nodes": [{
                 "title": "Worker",
                 "instructions": "Do the work.",
-                "inputs": [],
-                "output": "result.md",
+
+
                 "execution_profile_id": "writer",
             }]
         }),
@@ -309,11 +259,11 @@ async fn workflow_resolves_profile_launch_settings_and_pins_instructions() {
     assert_eq!(launch.client_type, "codex");
     assert_eq!(launch.model.as_deref(), Some("review-model"));
     assert_eq!(launch.metadata, json!({}));
-    let _origin = super::workflow_submission::seed_running_workflow(&app).await;
+    let _origin = super::workflow_block::seed_running_workflow(&app).await;
     let (status, body) = post_run(&app, json!({
-        "session_id":"sess_http_submit", "runtime_id":"rtinst_http_submit", "workflow_id":"wf_profile", "title":"Review", "cwd":app.workspace().path(),
+        "session_id":"sess_http_node", "runtime_id":"rtinst_http_node", "workflow_id":"wf_profile", "title":"Review", "cwd":app.workspace().path(),
         "nodes":[{ "phase":"Review", "title":"Reviewer", "instructions":"Review the files",
-            "inputs":[], "output":"review.md", "execution_profile_id":"reviewer"}]
+            "execution_profile_id":"reviewer"}]
     })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let repository = app.workflows.clone();
@@ -390,11 +340,11 @@ async fn workflow_rejects_profiles_without_a_client() {
 #[tokio::test]
 async fn workflow_missing_profile_fails_node_activation_with_configuration_error() {
     let app = TestApp::new().await;
-    let _origin = super::workflow_submission::seed_running_workflow(&app).await;
+    let _origin = super::workflow_block::seed_running_workflow(&app).await;
     let (status, body) = post_run(&app, json!({
-        "session_id":"sess_http_submit", "runtime_id":"rtinst_http_submit", "workflow_id":"wf_missing_profile", "title":"Missing Profile", "cwd":app.workspace().path(),
+        "session_id":"sess_http_node", "runtime_id":"rtinst_http_node", "workflow_id":"wf_missing_profile", "title":"Missing Profile", "cwd":app.workspace().path(),
         "nodes":[{ "phase":"Review", "title":"Reviewer", "instructions":"Review the files",
-            "inputs":[], "output":"review.md", "execution_profile_id":"missing"}]
+            "execution_profile_id":"missing"}]
     })).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert!(
@@ -431,25 +381,29 @@ async fn workflow_missing_profile_fails_node_activation_with_configuration_error
 #[tokio::test]
 async fn workflow_rejects_removed_profile_version_field() {
     let app = TestApp::new().await;
-    let (status, _) = post_run(&app, json!({
-        "workflow_id":"wf_old_profile", "title":"Review", "cwd":app.workspace().path(),
-        "nodes":[{ "phase":"Review", "title":"Reviewer", "instructions":"Review",
-            "inputs":[], "output":"review.md", "execution_profile_id":"reviewer", "execution_profile_version":"1"}]
-    })).await;
+    let (status, _) = post_run(
+        &app,
+        json!({
+            "workflow_id":"wf_old_profile", "title":"Review", "cwd":app.workspace().path(),
+            "nodes":[{ "phase":"Review", "title":"Reviewer", "instructions":"Review",
+                "execution_profile_id":"reviewer", "execution_profile_version":"1"}]
+        }),
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
 async fn workflow_run_requires_the_current_session_runtime() {
     let app = TestApp::new().await;
-    let _origin = super::workflow_submission::seed_running_workflow(&app).await;
+    let _origin = super::workflow_block::seed_running_workflow(&app).await;
     let mut request = json!({"workflow_id":"wf_denied","title":"Denied","cwd":app.workspace().path(),
-        "nodes":[{"phase":"Build","title":"Build","instructions":"Work","output":"out.md","execution_profile_id":"writer"}]});
+        "nodes":[{"phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"}]});
     assert_eq!(
         post_run(&app, request.clone()).await.0,
         StatusCode::BAD_REQUEST
     );
-    request["session_id"] = json!("sess_http_submit");
+    request["session_id"] = json!("sess_http_node");
     request["runtime_id"] = json!("stale");
     assert!(post_run(&app, request).await.0.is_client_error());
     assert!(
@@ -476,7 +430,7 @@ async fn codex_session_without_a_runtime_id_starts_a_workflow() {
         "profile_id":"writer", "name":"Writer", "client_type":"generic", "client_key":"default","model":"writer-model"
     })).unwrap(), None).await.unwrap();
     let (status, data) = post_run(&app, json!({"session_id":"codex-origin","workflow_id":"wf_codex","title":"Build","cwd":app.workspace().path(),
-        "nodes":[{"phase":"Build","title":"Build","instructions":"Work","output":"out.md","execution_profile_id":"writer"}]})).await;
+        "nodes":[{"phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"}]})).await;
     assert_eq!(status, StatusCode::OK, "{data}");
     let row = app
         .workflows

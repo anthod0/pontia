@@ -4,7 +4,7 @@ mod timeline;
 
 use crate::repository::WorkflowState;
 
-pub use context::{WorkflowContextView, WorkflowInputView, WorkflowNodeContextView};
+pub use context::{WorkflowContextView, WorkflowNodeContextView};
 pub use overview::{
     WorkflowAgentStatus, WorkflowDetailView, WorkflowListItemView, WorkflowNodeView,
 };

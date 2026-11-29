@@ -70,8 +70,6 @@ O mesmo Agent Profile pode executar um nó de Workflow. Informe o ID na definiç
   "phase": "Review",
   "title": "Grok reviewer",
   "instructions": "Review the current changes and write the findings.",
-  "inputs": [],
-  "output": "review.md",
   "execution_profile_id": "grok-reviewer"
 }
 ```

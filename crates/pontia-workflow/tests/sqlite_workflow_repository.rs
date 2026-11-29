@@ -1,6 +1,5 @@
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 use pontia_workflow::repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord, WorkflowState};
-use serde_json::json;
 
 async fn test_pool() -> (sqlx::SqlitePool, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -12,7 +11,7 @@ async fn test_pool() -> (sqlx::SqlitePool, tempfile::TempDir) {
 }
 
 #[tokio::test]
-async fn repository_persists_workflow_nodes_bindings_submissions_and_ordered_events() {
+async fn repository_persists_workflow_nodes_bindings_and_ordered_events() {
     let (pool, pontia_home) = test_pool().await;
     let repository = WorkflowState::new(
         pool.clone(),
@@ -45,8 +44,6 @@ async fn repository_persists_workflow_nodes_bindings_submissions_and_ordered_eve
             phase: "Drafting".to_string(),
             title: "Writer".to_string(),
             instructions: "Write the release notes.".to_string(),
-            inputs: json!(["brief.md", "changes.md"]).to_string(),
-            output: "release.md".to_string(),
             execution_profile_id: Some("writer".to_string()),
         })
         .await
@@ -59,8 +56,6 @@ async fn repository_persists_workflow_nodes_bindings_submissions_and_ordered_eve
             phase: "Review".to_string(),
             title: "Reviewer".to_string(),
             instructions: "Review the release notes.".to_string(),
-            inputs: json!(["release.md"]).to_string(),
-            output: "approved.md".to_string(),
             execution_profile_id: None,
         })
         .await
@@ -74,10 +69,6 @@ async fn repository_persists_workflow_nodes_bindings_submissions_and_ordered_eve
         .bind_node_session("node_1", "session_1")
         .await
         .expect("bind session");
-    repository
-        .record_node_submission("node_1", "runtime_session_1", "evt_node_1_submitted")
-        .await
-        .expect("record submission");
     repository
         .append_event("evt_2", "wf_1", "workflow.note", r#"{"order":2}"#)
         .await
@@ -101,12 +92,9 @@ async fn repository_persists_workflow_nodes_bindings_submissions_and_ordered_eve
     assert_eq!(nodes.len(), 2);
     assert_eq!(nodes[0].node_id, "node_1");
     assert_eq!(nodes[0].phase, "Drafting");
-    assert_eq!(nodes[0].inputs, r#"["brief.md","changes.md"]"#);
     assert_eq!(nodes[0].session_id.as_deref(), Some("session_1"));
-    assert!(nodes[0].submitted_at.is_some());
     assert_eq!(nodes[1].step_index, 1);
     assert_eq!(nodes[1].phase, "Review");
-    assert_eq!(nodes[1].output, "approved.md");
     assert_eq!(
         repository
             .get_node("node_1")
@@ -127,17 +115,14 @@ async fn repository_persists_workflow_nodes_bindings_submissions_and_ordered_eve
     );
 
     let events = repository.list_events("wf_1").await.expect("list events");
-    assert_eq!(events.len(), 4);
+    assert_eq!(events.len(), 3);
     assert_eq!(events[0].sequence, 1);
     assert_eq!(events[0].event_id, "evt_1");
     assert_eq!(events[0].event_type, "workflow.started");
     assert_eq!(events[1].sequence, 2);
-    assert_eq!(events[1].event_id, "evt_node_1_submitted");
-    assert_eq!(events[1].event_type, "workflow.node_submitted");
+    assert_eq!(events[1].event_id, "evt_2");
     assert_eq!(events[2].sequence, 3);
-    assert_eq!(events[2].event_id, "evt_2");
-    assert_eq!(events[3].sequence, 4);
-    assert_eq!(events[3].event_id, "evt_3");
+    assert_eq!(events[2].event_id, "evt_3");
 }
 
 #[tokio::test]
@@ -262,7 +247,6 @@ async fn completing_a_running_workflow_atomically_updates_state_and_appends_comp
         .await
         .expect("list events");
     assert_eq!(events.len(), 2);
-    assert_eq!(events[1].sequence, 2);
     assert_eq!(events[1].event_type, "workflow.completed");
 
     repository
@@ -321,8 +305,6 @@ async fn node_activation_claim_blocks_pause_until_the_session_is_bound() {
             phase: "Build".to_string(),
             title: "Builder".to_string(),
             instructions: "Build it".to_string(),
-            inputs: "[]".to_string(),
-            output: "result.md".to_string(),
             execution_profile_id: None,
         })
         .await

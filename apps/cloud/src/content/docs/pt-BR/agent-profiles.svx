@@ -38,7 +38,7 @@ O Dashboard pode mostrar um cartão sugerindo Profiles especializados. Escolha u
 
 ## Reutilize um Profile em Workflows
 
-Ao criar ou editar um Workflow, selecione o Profile de cada Agent Node. O nó inicia com o Client, o modelo, o modo de permissões e as instruções do Profile, além de sua própria tarefa e das entradas de Handoff.
+Ao criar ou editar um Workflow, selecione o Profile de cada Agent Node. O nó inicia com o Client, o modelo, o modo de permissões e as instruções do Profile, além de sua própria tarefa e da resposta do Node anterior.
 
 ## Saiba quando as alterações se aplicam
 

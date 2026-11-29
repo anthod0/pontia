@@ -5,7 +5,7 @@
 
 # Workflows
 
-Um Workflow é uma orquestração durável de Agent Nodes em direção a um objetivo comum. Cada Agent Node recebe uma nova Session do Pontia, lê as entradas de Handoff declaradas, grava uma saída de Handoff e faz o envio explicitamente quando o trabalho atribuído a ele está pronto.
+Cada Agent Node executa em uma nova Session do Pontia.
 
 Use um Workflow para um processo repetível cujas etapas, entradas, saídas e pontos de conclusão são conhecidos com antecedência. Use um [Bot](/docs/bots) para um objetivo aberto no qual o agente decide como delegar e adapta o plano pela conversa. Ambos podem reutilizar [Agent Profiles](/docs/agent-profiles): um Workflow os atribui aos Nodes, enquanto um Bot os seleciona para helpers especialistas.
 
@@ -17,23 +17,18 @@ Passe a definição JSON diretamente em `--steps` ou use `--steps -` para ler da
 {
   "title": "Implement search",
   "cwd": ".",
-  "handoffs": [{"name": "requirements.md", "source": "./requirements.md"}],
   "nodes": [
     {
       "phase": "Discovery",
       "title": "Research",
       "instructions": "Inspect the current search implementation and propose a plan.",
-      "execution_profile_id": "researcher",
-      "inputs": ["requirements.md"],
-      "output": "research.md"
+      "execution_profile_id": "researcher"
     },
     {
       "phase": "Delivery",
       "title": "Implement",
       "instructions": "Implement and verify the accepted plan.",
-      "execution_profile_id": "coder",
-      "inputs": ["research.md"],
-      "output": "result.md"
+      "execution_profile_id": "coder"
     }
   ]
 }
@@ -41,9 +36,9 @@ Passe a definição JSON diretamente em `--steps` ou use `--steps -` para ler da
 
 Defina `cwd` como um diretório existente que você tenha [ativado como uma Workspace](/docs/workspaces). Todos os Agent Clients do Workflow são iniciados nele.
 
-Os Nodes são executados na ordem da definição. Cada entrada indica um Handoff inicial ou a saída de um Node anterior. Dê a cada saída um nome de arquivo único, sem componentes de diretório.
+Os Nodes executam na ordem da definição. A partir do segundo, cada Node recebe a resposta final do Node anterior.
 
-Cada Node deve definir `execution_profile_id` com o ID de um Agent Profile existente que tenha um Client configurado. O Node usa o Client, o modelo, o nível de raciocínio, o modo de permissões e o system prompt desse Profile. As instructions e os Handoffs do Node são acrescentados para a tarefa específica. Uma atualização do Profile vale para os Nodes iniciados depois dela.
+Cada Node deve definir `execution_profile_id` com o ID de um Agent Profile existente que tenha um Client configurado. O Node usa o Client, o modelo, o nível de raciocínio, o modo de permissões e o system prompt desse Profile. As instructions e a resposta do Node anterior do Node são acrescentados para a tarefa específica. Uma atualização do Profile vale para os Nodes iniciados depois dela.
 
 ## Executar e inspecionar
 
@@ -65,13 +60,7 @@ Dentro de uma Agent Session gerenciada por um Workflow, `PONTIA_WORKFLOW_ID` for
 
 ## Concluir um Agent Node
 
-Grave o resultado completo no caminho do arquivo de saída fornecido pelo Pontia e depois envie-o na Session do Agent Node:
-
-```sh
-pontia workflow submit
-```
-
-Um envio bem-sucedido marca a saída do Node como pronta. Se o Turn terminar antes do envio, o Workflow fica ocioso e aguarda intervenção.
+Inclua o resultado na resposta final. Quando o Turn termina, o Pontia salva a resposta e inicia o próximo Node.
 
 ## Pausar e retomar
 
@@ -79,6 +68,6 @@ Use a página de detalhes do Workflow para pausar um Workflow em execução ou r
 
 ## Relatar um impedimento
 
-Escreva o motivo no arquivo `termination.md` indicado nas instruções do Node e execute `pontia workflow terminate`. Encerre o trabalho após o comando ser aceito. O Pontia envia o motivo à Session que iniciou o Workflow e mantém o estado do Workflow.
+Execute `pontia workflow block --reason "faltam os dados de origem"` na Session do Node. Ao fim do Turn, o Workflow para e envia o motivo ao Bot ou à Session de origem.
 
-A Session de origem também recebe um aviso quando o Workflow falha, fica ocioso ou termina. O aviso inclui o ID do Workflow, o diretório de Handoff e os caminhos das saídas entregues. Use `pontia workflow show ID` para consultar o progresso.
+A origem também recebe um aviso quando o Workflow termina ou falha. O aviso de conclusão inclui a resposta final do último Node.

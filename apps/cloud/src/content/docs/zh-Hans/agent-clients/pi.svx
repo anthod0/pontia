@@ -45,7 +45,7 @@ pi install npm:@pontia/pi-client-plugin
 
 你可以在已注册且处于活跃状态的 Workspace 中，从普通终端直接运行 `pi`。首条消息开始执行时，Pontia 会创建 Session；这个流程不需要 `tmux`。要继续从 Dashboard 控制它，请保持 Pi TUI 运行。
 
-通过 Pontia 创建或恢复 Session 时，Pontia 仍会在所选 Workspace 中通过 `tmux` 启动 Pi。请在当前 Workflow Agent Node 的 Pi Session 内运行 `pontia workflow submit` 等 Workflow 命令。
+通过 Pontia 创建或恢复 Session 时，Pontia 仍会在所选 Workspace 中通过 `tmux` 启动 Pi。请在当前 Workflow Agent Node 的 Pi Session 内运行 `pontia workflow block --reason "..."` 等 Workflow 命令。
 
 对话历史从 Pi 的原生数据中读取。请保留这些数据，以便通过 Pontia 浏览和恢复对话。
 

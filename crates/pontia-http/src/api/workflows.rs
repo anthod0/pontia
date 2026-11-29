@@ -1,10 +1,7 @@
 pub(crate) mod bot;
 mod commands;
 
-pub use commands::{
-    WorkflowRunRequest, WorkflowSubmissionRequest, WorkflowTerminationRequest, run_workflow,
-    submit_workflow_output, terminate_workflow_node,
-};
+pub use commands::{WorkflowBlockRequest, WorkflowRunRequest, block_workflow_node, run_workflow};
 
 use axum::{
     Json,
@@ -72,11 +69,11 @@ async fn control_workflow(
 }
 
 pub async fn get_workflow_context(
-    State((state, workflows)): State<(AppState, WorkflowState)>,
+    State((_, workflows)): State<(AppState, WorkflowState)>,
     Path(workflow_id): Path<String>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let context = WorkflowQueryService::new(workflows)
-        .get_workflow_context(&workflow_id, state.pontia_home())
+        .get_workflow_context(&workflow_id)
         .await
         .map_err(map_workflow_error)?
         .ok_or_else(|| ApiError::not_found(format!("workflow {workflow_id} not found")))?;

@@ -26,18 +26,9 @@ pub enum Error {
     #[error("workflow {0} cannot be observed because its definition is invalid")]
     InvalidObservation(String),
 
-    #[error("invalid Handoff file name: {0}")]
-    InvalidHandoffFileName(String),
-
     #[error("session {0} is not bound to a workflow Agent Node")]
     NodeForSessionNotFound(String),
 
-    #[error("workflow {workflow_id} must be running, but is {state}")]
-    WorkflowNotRunning { workflow_id: String, state: String },
-
     #[error("runtime control is unavailable for session {session_id}: {message}")]
     RuntimeControlUnavailable { session_id: String, message: String },
-
-    #[error("Pontia-managed Agent file {path} is unavailable: {message}")]
-    AgentFileUnavailable { path: String, message: String },
 }

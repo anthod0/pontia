@@ -20,14 +20,7 @@ pub fn bot_workflow_router(
 
 pub fn workflow_router(state: AppState, workflows: pontia_workflow::WorkflowState) -> Router {
     Router::new()
-        .route(
-            "/api/v1/workflow/submissions",
-            post(api::submit_workflow_output),
-        )
-        .route(
-            "/api/v1/workflow/terminate",
-            post(api::terminate_workflow_node),
-        )
+        .route("/api/v1/workflow/block", post(api::block_workflow_node))
         .route("/api/v1/workflows", post(api::run_workflow))
         .route(
             "/api/v1/workflows/{workflow_id}/context",

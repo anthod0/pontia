@@ -5,7 +5,7 @@
 
 # Workflows
 
-A Workflow is a durable orchestration of Agent Nodes toward a shared goal. Each Agent Node gets a new Pontia Session, reads declared Handoff inputs, writes one Handoff output, and explicitly submits when its assigned work is ready.
+Each Agent Node runs in a new Pontia Session.
 
 Use a Workflow for a repeatable process whose stages, inputs, outputs, and completion points are known in advance. Use a [Bot](/docs/bots) for an open-ended goal where the agent decides how to delegate and adapts the plan through conversation. Both can reuse [Agent Profiles](/docs/agent-profiles): a Workflow assigns them to Nodes, while a Bot selects them for specialist helpers.
 
@@ -17,23 +17,18 @@ Pass the JSON definition to `--steps` inline, or use `--steps -` to read it from
 {
   "title": "Implement search",
   "cwd": ".",
-  "handoffs": [{"name": "requirements.md", "source": "./requirements.md"}],
   "nodes": [
     {
       "phase": "Discovery",
       "title": "Research",
       "instructions": "Inspect the current search implementation and propose a plan.",
-      "execution_profile_id": "researcher",
-      "inputs": ["requirements.md"],
-      "output": "research.md"
+      "execution_profile_id": "researcher"
     },
     {
       "phase": "Delivery",
       "title": "Implement",
       "instructions": "Implement and verify the accepted plan.",
-      "execution_profile_id": "coder",
-      "inputs": ["research.md"],
-      "output": "result.md"
+      "execution_profile_id": "coder"
     }
   ]
 }
@@ -41,9 +36,9 @@ Pass the JSON definition to `--steps` inline, or use `--steps -` to read it from
 
 Set `cwd` to an existing directory that you have [activated as a Workspace](/docs/workspaces). Every Agent Client in the Workflow launches there.
 
-Nodes execute in definition order. Each input names an initial Handoff or an earlier Node output. Give every output a unique file name without directory components.
+Nodes run in definition order. Each node after the first receives the preceding node’s final reply.
 
-Every Node requires an `execution_profile_id` that identifies an existing Agent Profile with a configured Client. The Node uses the Profile's Client, model, reasoning effort, permissions mode, and system prompt. The Node instructions and Handoff inputs are added for that specific task. A Profile update applies to Nodes that start afterward.
+Every Node requires an `execution_profile_id` that identifies an existing Agent Profile with a configured Client. The Node uses the Profile's Client, model, reasoning effort, permissions mode, and system prompt. The Node instructions and the preceding Node’s reply are added for that specific task. A Profile update applies to Nodes that start afterward.
 
 ## Run and inspect
 
@@ -65,13 +60,7 @@ Inside a Workflow-managed Agent Session, `PONTIA_WORKFLOW_ID` supplies the curre
 
 ## Complete an Agent Node
 
-Write the complete result to the output-file path provided by Pontia, then submit it from the Agent Node’s Session:
-
-```sh
-pontia workflow submit
-```
-
-A successful submission marks the Node's output ready. If the Turn completes before submission, the Workflow becomes idle and awaits intervention.
+Return the result in your final reply. Pontia saves it when the Turn completes and starts the next Node.
 
 ## Pause and resume
 
@@ -79,6 +68,6 @@ Use the Workflow detail page to pause a running Workflow or resume a paused one.
 
 ## Report a blocking problem
 
-Write the reason to the `termination.md` path in the Node instructions and run `pontia workflow terminate`. Stop work after the command succeeds. Pontia sends the reason to the initiating Session. The command leaves the Workflow state unchanged.
+Run `pontia workflow block --reason "missing source data"` from the Node Session. When the Turn ends, the Workflow stops and sends the reason to the initiating Bot or Session.
 
-The initiating Session also receives a report when the Workflow fails, becomes idle, or completes. Reports include the Workflow ID, Handoff directory, and submitted output paths. Use `pontia workflow show ID` to inspect the Workflow.
+The initiator also receives a report when the Workflow completes or fails. Completion reports include the last Node’s final reply.

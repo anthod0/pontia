@@ -1,5 +1,5 @@
 use std::{
-    env, fs,
+    env,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     path::{Path, PathBuf},
 };
@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 const WORKFLOW_HELP: &str = "\
 Requires a running service.
-Start a Workflow from a Pontia Session. Submit output or report a blocking problem from its Agent Node Session.
+Start a Workflow from a Pontia Session. Report a blocking problem from its Agent Node Session.
 
 For Workflows, see https://pontia.dev/docs/workflows.md";
 
@@ -22,14 +22,11 @@ Example:
   {
     "title": "Implement search",
     "cwd": ".",
-    "handoffs": [{"name": "requirements.md", "source": "./requirements.md"}],
     "nodes": [{
       "phase": "Build",
       "title": "Implement",
       "instructions": "Implement and verify the requirements.",
-      "execution_profile_id": "coder",
-      "inputs": ["requirements.md"],
-      "output": "result.md"
+      "execution_profile_id": "coder"
     }]
   }
 JSON
@@ -54,10 +51,11 @@ enum WorkflowCommandKind {
     Pause(ShowArgs),
     /// Resume a Workflow
     Resume(ShowArgs),
-    /// Submit the current Agent Node's output
-    Submit,
-    /// Report a blocking problem to the initiating Session
-    Terminate,
+    /// Stop Workflow progression and report the reason to the initiator
+    Block {
+        #[arg(long, value_name = "TEXT")]
+        reason: String,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -79,16 +77,7 @@ struct ShowArgs {
 struct WorkflowDefinition {
     title: String,
     cwd: PathBuf,
-    #[serde(default)]
-    handoffs: Vec<HandoffDefinition>,
     nodes: Vec<NodeDefinition>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct HandoffDefinition {
-    name: String,
-    source: PathBuf,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -97,9 +86,6 @@ struct NodeDefinition {
     phase: String,
     title: String,
     instructions: String,
-    #[serde(default)]
-    inputs: Vec<String>,
-    output: String,
     execution_profile_id: String,
 }
 
@@ -110,14 +96,7 @@ struct RunWorkflowRequest {
     workflow_id: String,
     title: String,
     cwd: String,
-    handoffs: Vec<InitialHandoff>,
     nodes: Vec<NodeDefinition>,
-}
-
-#[derive(Debug, Serialize)]
-struct InitialHandoff {
-    name: String,
-    content: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -152,9 +131,9 @@ struct WorkflowContextSummary {
     title: String,
     state: String,
     initiator_session_id: String,
-    termination_reason: Option<String>,
+    blocked_reason: Option<String>,
     failure_message: Option<String>,
-    agent_submitted_count: usize,
+    agent_completed_count: usize,
     agent_total_count: usize,
     current_node_id: Option<String>,
     nodes: Vec<WorkflowNodeSummary>,
@@ -166,19 +145,12 @@ struct WorkflowNodeSummary {
     phase: String,
     title: String,
     status: String,
+    final_reply: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct WorkflowNodeContext {
     instructions: String,
-    inputs: Vec<WorkflowInput>,
-    output: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct WorkflowInput {
-    name: String,
-    content: Option<String>,
 }
 
 enum WorkflowApi {
@@ -268,8 +240,7 @@ pub(crate) async fn run(workflow: WorkflowCommand) -> Result<(), String> {
         WorkflowCommandKind::Show(args) => show_workflow(&api, args).await,
         WorkflowCommandKind::Pause(args) => control(&api, args, "pause").await,
         WorkflowCommandKind::Resume(args) => control(&api, args, "resume").await,
-        WorkflowCommandKind::Submit => node_command(&api, "submissions").await,
-        WorkflowCommandKind::Terminate => node_command(&api, "terminate").await,
+        WorkflowCommandKind::Block { reason } => block(&api, &reason).await,
     }
 }
 
@@ -283,30 +254,12 @@ async fn run_workflow(api: &WorkflowApi, args: RunArgs) -> Result<(), String> {
     }
     .map_err(|error| format!("failed to parse Workflow JSON: {error}"))?;
     let cwd = resolve_existing_path(&definition.cwd, "Workflow cwd")?;
-    let handoffs = definition
-        .handoffs
-        .into_iter()
-        .map(|handoff| {
-            let source = resolve_existing_path(&handoff.source, "Handoff source")?;
-            let content = fs::read_to_string(&source).map_err(|error| {
-                format!(
-                    "failed to read UTF-8 Handoff source {}: {error}",
-                    source.display()
-                )
-            })?;
-            Ok(InitialHandoff {
-                name: handoff.name,
-                content,
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
     let request = RunWorkflowRequest {
         session_id,
         runtime_id,
         workflow_id: format!("wf_{}", Uuid::now_v7()),
         title: definition.title,
         cwd: cwd.display().to_string(),
-        handoffs,
         nodes: definition.nodes,
     };
     let path = match api {
@@ -373,32 +326,31 @@ fn render_workflow_context(context: &WorkflowContext) -> String {
         workflow.title,
         workflow.workflow_id,
         workflow.state,
-        workflow.agent_submitted_count,
+        workflow.agent_completed_count,
         workflow.agent_total_count,
         workflow.initiator_session_id,
     );
-    if let Some(reason) = &workflow.termination_reason {
-        document.push_str(&format!("\nTermination reason: {reason}"));
+    if let Some(reason) = &workflow.blocked_reason {
+        document.push_str(&format!("\nBlocked: {reason}"));
     }
     if let Some(message) = workflow.failure_message.as_deref() {
         document.push_str(&format!("\nFailure: {message}"));
     }
     if let Some(node) = current {
         document.push_str(&format!(
-            "\n\n## Current node: {} — {}\nStatus: {} | Output: `{}`",
-            node.phase, node.title, node.status, context.current_node.output
+            "\n\n## Current node: {} — {}\nStatus: {}",
+            node.phase, node.title, node.status
         ));
     }
     document.push_str("\n\n### Instructions\n");
     document.push_str(context.current_node.instructions.trim());
-    document.push_str("\n\n### Inputs");
-    if context.current_node.inputs.is_empty() {
-        document.push_str("\nNone.");
-    } else {
-        for input in &context.current_node.inputs {
-            document.push_str(&format!("\n\n#### `{}`\n", input.name));
-            document.push_str(input.content.as_deref().unwrap_or("Unavailable.").trim());
-        }
+    if let Some((title, reply)) = workflow
+        .nodes
+        .iter()
+        .rev()
+        .find_map(|node| node.final_reply.as_ref().map(|reply| (&node.title, reply)))
+    {
+        document.push_str(&format!("\n\n### Latest result — {title}\n{reply}"));
     }
     document.push_str("\n\n## Progress");
     for node in &workflow.nodes {
@@ -406,7 +358,7 @@ fn render_workflow_context(context: &WorkflowContext) -> String {
             "→"
         } else {
             match node.status.as_str() {
-                "submitted" => "✓",
+                "completed" => "✓",
                 "failed" => "✗",
                 _ => "·",
             }
@@ -433,15 +385,15 @@ async fn control(api: &WorkflowApi, args: ShowArgs, action: &str) -> Result<(), 
     send_command(api.operate(&id, action)?).await
 }
 
-async fn node_command(api: &WorkflowApi, command: &str) -> Result<(), String> {
+async fn block(api: &WorkflowApi, reason: &str) -> Result<(), String> {
     let session_id = current_session_id()?;
     if matches!(api, WorkflowApi::Bot { .. }) {
         return Err("Run this command inside the Workflow Agent Node Session".into());
     }
     send_command(
-        api.request(reqwest::Method::POST, &["workflow", command])?
+        api.request(reqwest::Method::POST, &["workflow", "block"])?
             .json(
-                &serde_json::json!({"session_id": session_id, "runtime_id":current_runtime_id()}),
+                &serde_json::json!({"session_id": session_id, "runtime_id":current_runtime_id(), "reason":reason}),
             ),
     )
     .await

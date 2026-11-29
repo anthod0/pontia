@@ -3,12 +3,7 @@ use pontia_core::{
     Error, Result,
     delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher},
 };
-use std::{
-    collections::HashSet,
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::HashSet, sync::Arc, time::Duration};
 use tokio::{sync::watch, task::JoinSet};
 
 #[derive(sqlx::FromRow)]
@@ -16,7 +11,6 @@ pub(crate) struct PendingReport {
     #[sqlx(flatten)]
     event: WorkflowEventRow,
     title: String,
-    follows_termination: bool,
     target_kind: String,
     target_application_id: Option<String>,
     target_id: String,
@@ -39,10 +33,9 @@ impl PendingReport {
         }
     }
 
-    async fn input(&self, state: &WorkflowState, home: &Path) -> Result<String> {
+    async fn input(&self, state: &WorkflowState) -> Result<String> {
         let event = &self.event;
         let id = &event.workflow_id;
-        let handoff = home.join("workflows").join(id).join("handoff");
         let payload: serde_json::Value = serde_json::from_str(&event.payload)?;
         let nodes = state.list_nodes(id).await?;
         let mut input = format!("Workflow {} ({id}): {}", self.title, event.event_type);
@@ -61,12 +54,8 @@ impl PendingReport {
         {
             input.push_str(&format!("\n{reason}"));
         }
-        input.push_str(&format!("\nHandoff directory: {}", handoff.display()));
-        for node in nodes.iter().filter(|node| node.submitted_at.is_some()) {
-            input.push_str(&format!(
-                "\nSubmitted output: {}",
-                handoff.join(&node.output).display()
-            ));
+        if let Some(reply) = nodes.last().and_then(|node| node.final_reply.as_deref()) {
+            input.push_str(&format!("\n{reply}"));
         }
         input.push_str(&format!("\nInspect: pontia workflow show {id}"));
         Ok(input)
@@ -75,17 +64,11 @@ impl PendingReport {
     async fn deliver(
         &self,
         state: &WorkflowState,
-        home: &Path,
         dispatcher: &impl TargetDispatcher,
         mut shutdown: watch::Receiver<bool>,
     ) -> Result<()> {
-        if self.follows_termination {
-            return state
-                .advance_report_cursor(&self.event.workflow_id, self.event.sequence)
-                .await;
-        }
         let target = self.target()?;
-        let input = self.input(state, home).await?;
+        let input = self.input(state).await?;
         let mut delay = Duration::from_secs(1);
         loop {
             let outcome = dispatcher.dispatch(&target, &input).await;
@@ -122,7 +105,6 @@ impl PendingReport {
 impl WorkflowState {
     pub async fn run_delivery(
         self,
-        home: PathBuf,
         dispatcher: impl TargetDispatcher,
         mut shutdown: watch::Receiver<bool>,
     ) {
@@ -138,11 +120,10 @@ impl WorkflowState {
                         let id = report.event.workflow_id.clone();
                         if active.insert(id.clone()) {
                             let state = self.clone();
-                            let home = home.clone();
                             let dispatcher = dispatcher.clone();
                             let shutdown = shutdown.clone();
                             workers.spawn(async move {
-                                if let Err(error) = report.deliver(&state, &home, &*dispatcher, shutdown).await {
+                                if let Err(error) = report.deliver(&state, &*dispatcher, shutdown).await {
                                     tracing::error!(%error, workflow_id = %id, "Workflow report preparation failed");
                                     tokio::time::sleep(Duration::from_secs(1)).await;
                                 }

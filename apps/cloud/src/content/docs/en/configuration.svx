@@ -119,7 +119,6 @@ The default state directory contains sensitive and durable data:
 | `auth.json` | Pontia Cloud CLI credential |
 | `e2e-identity.json` | Remote device identity private key and key version |
 | `data/pontia-e1.db` | Local control-plane database |
-| `workflows/` | Workflow Handoffs, accepted definitions, and Patch documents |
 | `state/` | Runtime sockets, launch files, and integration logs |
 | `cache/dashboard/` | Cached remote Dashboard bundle |
 

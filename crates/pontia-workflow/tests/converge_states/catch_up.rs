@@ -10,7 +10,7 @@ use crate::{
 #[tokio::test]
 async fn catch_up_reconciles_persisted_turn_terminal_facts() {
     for (event_type, expected_state) in [
-        (EventType::TurnCompleted, "idle"),
+        (EventType::TurnCompleted, "failed"),
         (EventType::TurnFailed, "failed"),
         (EventType::TurnInterrupted, "failed"),
     ] {
@@ -22,7 +22,7 @@ async fn catch_up_reconciles_persisted_turn_terminal_facts() {
         )
         .await
         .unwrap();
-        seed_linear_workflow(&repository, "wf_lagged_terminal", "[]", false).await;
+        seed_linear_workflow(&repository, "wf_lagged_terminal", false).await;
         let sessions = SequencedSessionCreator::new([Some("session_root")]);
         let events = TestAgentEvents::new(pool.clone(), repository.clone());
         let pontia_home = temp.path().join("pontia-home");
@@ -36,7 +36,6 @@ async fn catch_up_reconciles_persisted_turn_terminal_facts() {
             repository.clone(),
             sessions,
             crate::control::commands(&pool, temp.path()),
-            pontia_home,
         );
         scheduler
             .start("wf_lagged_terminal")

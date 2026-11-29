@@ -17,8 +17,6 @@ fn node(id: &str, step_index: i64, phase: &str, title: &str) -> CreateWorkflowNo
         phase: phase.to_string(),
         title: title.to_string(),
         instructions: "Observe it".to_string(),
-        inputs: "[]".to_string(),
-        output: format!("{id}.md"),
         execution_profile_id: None,
     }
 }
@@ -49,12 +47,10 @@ async fn get(app: &TestApp, uri: &str) -> (StatusCode, Value) {
 }
 
 #[tokio::test]
-async fn external_workflow_context_returns_current_node_instructions_and_handoffs() {
+async fn external_workflow_context_returns_current_node_instructions() {
     let app = TestApp::new().await;
     let mut current = node("node_context", 0, "Build", "Implement");
     current.instructions = "Implement the requested change.".to_string();
-    current.inputs = r#"["requirements.md"]"#.to_string();
-    current.output = "result.md".to_string();
     app.workflows
         .clone()
         .create_definition(
@@ -69,14 +65,6 @@ async fn external_workflow_context_returns_current_node_instructions_and_handoff
         )
         .await
         .expect("create workflow");
-    let handoff_dir = app
-        .pontia_home()
-        .path()
-        .join("workflows/wf_observe/handoff");
-    std::fs::create_dir_all(&handoff_dir).expect("create handoff directory");
-    std::fs::write(handoff_dir.join("requirements.md"), "Build it compactly.\n")
-        .expect("write handoff");
-
     let (status, body) = get(&app, "/api/v1/workflows/wf_observe/context").await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -86,14 +74,6 @@ async fn external_workflow_context_returns_current_node_instructions_and_handoff
     assert_eq!(
         context["current_node"]["instructions"],
         "Implement the requested change."
-    );
-    assert_eq!(context["current_node"]["output"], "result.md");
-    assert_eq!(
-        context["current_node"]["inputs"][0],
-        serde_json::json!({
-            "name": "requirements.md",
-            "content": "Build it compactly.\n"
-        })
     );
 }
 

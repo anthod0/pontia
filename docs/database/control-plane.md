@@ -376,13 +376,11 @@ CREATE TABLE workflow_nodes (
   step_index INTEGER NOT NULL CHECK (step_index >= 0),
   title TEXT NOT NULL,
   instructions TEXT NOT NULL,
-  inputs TEXT NOT NULL DEFAULT '[]',
-  output TEXT NOT NULL,
   execution_profile_id TEXT,
   session_id TEXT,
-  submitted_at TEXT,
+  completed_at TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  phase TEXT NOT NULL DEFAULT '',
+  phase TEXT NOT NULL DEFAULT '', final_reply TEXT, blocked_reason TEXT,
   FOREIGN KEY (workflow_id) REFERENCES workflows (workflow_id),
   UNIQUE (workflow_id, step_index)
 );
@@ -543,8 +541,6 @@ WHEN OLD.workflow_id IS NOT NEW.workflow_id
   OR OLD.phase IS NOT NEW.phase
   OR OLD.title IS NOT NEW.title
   OR OLD.instructions IS NOT NEW.instructions
-  OR OLD.inputs IS NOT NEW.inputs
-  OR OLD.output IS NOT NEW.output
   OR OLD.execution_profile_id IS NOT NEW.execution_profile_id
 BEGIN
     SELECT RAISE(ABORT, 'accepted workflow node definitions are immutable');

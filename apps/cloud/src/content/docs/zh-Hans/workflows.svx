@@ -5,7 +5,7 @@
 
 # Workflow
 
-Workflow 是围绕共同目标对多个 Agent Node 进行的持久编排。每个 Agent Node 获得一个新的 Pontia Session，读取声明的 Handoff 输入，写入一个 Handoff 输出，并在分配的工作完成后显式提交。
+每个 Agent Node 都在新的 Pontia 会话中运行。
 
 对于阶段、输入、输出和完成点预先明确的固定流程，请使用 Workflow。对于由 Agent 决定如何委派、并通过对话持续调整计划的开放目标，请使用 [Bot](/docs/bots)。两者都能复用 [Agent Profile](/docs/agent-profiles)：Workflow 将 Profile 分配给 Node，Bot 则为专业 helper 选择 Profile。
 
@@ -17,23 +17,18 @@ Workflow 是围绕共同目标对多个 Agent Node 进行的持久编排。每�
 {
   "title": "Implement search",
   "cwd": ".",
-  "handoffs": [{"name": "requirements.md", "source": "./requirements.md"}],
   "nodes": [
     {
       "phase": "Discovery",
       "title": "Research",
       "instructions": "Inspect the current search implementation and propose a plan.",
-      "execution_profile_id": "researcher",
-      "inputs": ["requirements.md"],
-      "output": "research.md"
+      "execution_profile_id": "researcher"
     },
     {
       "phase": "Delivery",
       "title": "Implement",
       "instructions": "Implement and verify the accepted plan.",
-      "execution_profile_id": "coder",
-      "inputs": ["research.md"],
-      "output": "result.md"
+      "execution_profile_id": "coder"
     }
   ]
 }
@@ -41,9 +36,9 @@ Workflow 是围绕共同目标对多个 Agent Node 进行的持久编排。每�
 
 将 `cwd` 设为一个已存在且已[激活为 Workspace](/docs/workspaces) 的目录。Workflow 中的每个 Agent Client 都在该目录中启动。
 
-Node 按定义顺序执行。每个输入指向一个初始 Handoff 或之前某个 Node 的输出。为每个输出指定一个唯一的、不含目录部分的文件名。
+Node 按定义顺序执行。从第二个 Node 开始，启动提示词会包含前一个 Node 的最终回复。
 
-每个 Node 都必须通过 `execution_profile_id` 指定一个已配置 Client 的现有 Agent Profile。Node 会使用该 Profile 的 Client、模型、推理强度、权限模式和系统提示词。该 Node 自己的 instructions 和 Handoff 输入会作为本次任务的补充。Profile 更新会应用于之后启动的 Node。
+每个 Node 都必须通过 `execution_profile_id` 指定一个已配置 Client 的现有 Agent Profile。Node 会使用该 Profile 的 Client、模型、推理强度、权限模式和系统提示词。该 Node 自己的 instructions 和 上一节点的最终回复会作为本次任务的补充。Profile 更新会应用于之后启动的 Node。
 
 ## 运行和查看
 
@@ -65,13 +60,7 @@ pontia workflow show wf_...
 
 ## 完成 Agent Node
 
-将完整结果写入 Pontia 提供的输出文件路径，然后在该 Agent Node 的会话中提交：
-
-```sh
-pontia workflow submit
-```
-
-提交成功后，该 Node 的输出会被标记为就绪。如果 Turn 在提交之前就已完成，Workflow 会变为空闲并等待干预。
+在最终回复中给出结果。Turn 正常结束时，Pontia 保存该回复并启动下一个 Node。
 
 ## 暂停和恢复
 
@@ -79,6 +68,6 @@ pontia workflow submit
 
 ## 报告阻塞原因
 
-将原因写入节点指令指定的 `termination.md`，运行 `pontia workflow terminate`，成功后停止工作。Pontia 会把原因投递给发起会话，命令本身不改变 Workflow 状态。
+在节点会话中运行 `pontia workflow block --reason "缺少源数据"`。Turn 结束时，Workflow 停止推进，并将原因发送给发起的 Bot 或会话。
 
-Workflow 失败、空闲或正常完成时，发起会话也会收到消息，其中包含 Workflow ID、Handoff 目录和已提交的输出路径。使用 `pontia workflow show ID` 查看进展。
+Workflow 完成或失败时，发起方也会收到通知。完成通知包含最后一个节点的最终回复。

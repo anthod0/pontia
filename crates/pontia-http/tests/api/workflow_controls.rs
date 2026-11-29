@@ -54,8 +54,6 @@ async fn seed_running_workflow(app: &TestApp) -> WorkflowState {
                 phase: "Build".to_string(),
                 title: "Worker".to_string(),
                 instructions: "Work".to_string(),
-                inputs: "[]".to_string(),
-                output: "result.md".to_string(),
                 execution_profile_id: None,
             }],
         )

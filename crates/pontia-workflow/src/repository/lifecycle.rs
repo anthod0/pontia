@@ -4,7 +4,7 @@ use super::WorkflowState;
 
 struct RunningWorkflowTransition<'a> {
     workflow_id: &'a str,
-    unsubmitted_node_id: Option<&'a str>,
+    unfinished_node_id: Option<&'a str>,
     event_id: &'a str,
     state: &'a str,
     event_type: &'a str,
@@ -153,21 +153,21 @@ impl WorkflowState {
         Ok(())
     }
 
-    pub async fn idle_unsubmitted_workflow_node(
+    pub async fn finish_blocked_node(
         &self,
         workflow_id: &str,
         node_id: &str,
         event_id: &str,
-        turn_id: Option<&str>,
+        reason: &str,
     ) -> Result<()> {
         self.transition_running_workflow(RunningWorkflowTransition {
             workflow_id,
-            unsubmitted_node_id: Some(node_id),
+            unfinished_node_id: Some(node_id),
             event_id,
-            state: "idle",
-            event_type: "workflow.idle",
+            state: "blocked",
+            event_type: "workflow.blocked",
             failure_message: None,
-            payload: &serde_json::json!({"node_id":node_id, "turn_id":turn_id}).to_string(),
+            payload: &serde_json::json!({"node_id":node_id, "reason":reason}).to_string(),
         })
         .await
     }
@@ -183,7 +183,7 @@ impl WorkflowState {
             .to_string();
         self.transition_running_workflow(RunningWorkflowTransition {
             workflow_id,
-            unsubmitted_node_id: None,
+            unfinished_node_id: None,
             event_id,
             state: "failed",
             event_type: "workflow.failed",
@@ -193,7 +193,7 @@ impl WorkflowState {
         .await
     }
 
-    pub async fn fail_unsubmitted_workflow_node(
+    pub async fn fail_unfinished_workflow_node(
         &self,
         workflow_id: &str,
         node_id: &str,
@@ -204,7 +204,7 @@ impl WorkflowState {
         let payload = serde_json::json!({ "failure_message": failure_message, "node_id": node_id, "cause_event_id": cause_event_id }).to_string();
         self.transition_running_workflow(RunningWorkflowTransition {
             workflow_id,
-            unsubmitted_node_id: Some(node_id),
+            unfinished_node_id: Some(node_id),
             event_id,
             state: "failed",
             event_type: "workflow.failed",
@@ -232,21 +232,23 @@ impl WorkflowState {
                          SELECT 1 FROM workflow_nodes
                          WHERE workflow_nodes.workflow_id = workflows.workflow_id
                            AND workflow_nodes.node_id = ?
-                           AND workflow_nodes.submitted_at IS NULL
+                           AND workflow_nodes.completed_at IS NULL
+                           AND (workflow_nodes.blocked_reason IS NOT NULL) = (? = 'blocked')
                      )
                  )"#,
         )
         .bind(transition.state)
         .bind(transition.failure_message)
         .bind(transition.workflow_id)
-        .bind(transition.unsubmitted_node_id)
-        .bind(transition.unsubmitted_node_id)
+        .bind(transition.unfinished_node_id)
+        .bind(transition.unfinished_node_id)
+        .bind(transition.state)
         .execute(&mut *tx)
         .await?;
         if result.rows_affected() != 1 {
-            let expected = transition.unsubmitted_node_id.map_or_else(
+            let expected = transition.unfinished_node_id.map_or_else(
                 || "running state".to_string(),
-                |node_id| format!("running state with unsubmitted node {node_id}"),
+                |node_id| format!("running state with unfinished node {node_id}"),
             );
             return Err(Error::StateConflict(format!(
                 "workflow {} must exist in {expected}",

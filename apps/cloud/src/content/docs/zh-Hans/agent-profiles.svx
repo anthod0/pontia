@@ -38,7 +38,7 @@ Dashboard 可能显示建议专业 Profile 的提示卡。可以直接选择模�
 
 ## 在 Workflow 中复用
 
-创建或编辑 Workflow 时，为每个 Agent Node 选择 Profile。节点启动时会取得该 Profile 的 Client、模型、权限模式和指令，以及节点自身的任务和 Handoff 输入。
+创建或编辑 Workflow 时，为每个 Agent Node 选择 Profile。节点启动时会取得该 Profile 的 Client、模型、权限模式和指令，以及节点自身的任务和 上一节点的最终回复。
 
 ## 修改何时生效
 

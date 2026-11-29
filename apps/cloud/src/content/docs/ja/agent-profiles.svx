@@ -38,7 +38,7 @@ Dashboard に専門 Profile の提案カードが表示されることがあり�
 
 ## Workflow で再利用する
 
-Workflow の作成または編集時に、Agent Node ごとに Profile を選びます。Node はその Client、モデル、権限モード、指示と、Node 固有のタスクおよび Handoff 入力を使って開始します。
+Workflow の作成または編集時に、Agent Node ごとに Profile を選びます。Node はその Client、モデル、権限モード、指示と、Node 固有のタスクおよび 直前の Node の最終返信を使って開始します。
 
 ## 変更が適用される範囲
 

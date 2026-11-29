@@ -19,12 +19,11 @@ pub use coordinator::WorkflowRuntime;
 pub use error::{Error, Result};
 pub use ports::{ProfileSessionConfig, SessionCreator};
 pub use query::{
-    WorkflowAgentStatus, WorkflowContextView, WorkflowDetailView, WorkflowInputView,
-    WorkflowListItemView, WorkflowNodeContextView, WorkflowNodeView, WorkflowQueryService,
-    WorkflowTimelineEntryView, WorkflowTimelineView,
+    WorkflowAgentStatus, WorkflowContextView, WorkflowDetailView, WorkflowListItemView,
+    WorkflowNodeContextView, WorkflowNodeView, WorkflowQueryService, WorkflowTimelineEntryView,
+    WorkflowTimelineView,
 };
 pub use scheduler::WorkflowScheduler;
 pub use types::{
-    InitialHandoff, RunWorkflowOutcome, RunWorkflowRequest, StartWorkflowOutcome,
-    SubmitWorkflowNodeRequest, WorkflowNodeDefinition,
+    RunWorkflowOutcome, RunWorkflowRequest, StartWorkflowOutcome, WorkflowNodeDefinition,
 };

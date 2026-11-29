@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, path::Path};
+use std::collections::BTreeMap;
 
 use crate::{
     models::{WorkflowNodeRow, WorkflowRow},
@@ -7,7 +7,7 @@ use crate::{
 use pontia_agent_control::{CreateSessionRequest, InitialTaskRequest};
 use serde_json::json;
 
-use crate::{Error, SessionCreator, validation::validate_handoff_file_name};
+use crate::{Error, SessionCreator};
 
 #[derive(Debug)]
 pub(crate) struct ActivationFailure {
@@ -20,7 +20,7 @@ pub(crate) async fn activate_node<S: SessionCreator>(
     repository: &WorkflowState,
     workflow: &WorkflowRow,
     node: &WorkflowNodeRow,
-    handoff_dir: &Path,
+    previous_reply: Option<&str>,
 ) -> std::result::Result<String, ActivationFailure> {
     repository
         .claim_node_activation(
@@ -37,7 +37,7 @@ pub(crate) async fn activate_node<S: SessionCreator>(
             error: error.into(),
         })?;
 
-    let result = activate_claimed_node(sessions, repository, workflow, node, handoff_dir).await;
+    let result = activate_claimed_node(sessions, repository, workflow, node, previous_reply).await;
     if result.is_err()
         && let Err(error) = repository
             .release_node_activation(&workflow.workflow_id, &node.node_id)
@@ -58,39 +58,15 @@ async fn activate_claimed_node<S: SessionCreator>(
     repository: &WorkflowState,
     workflow: &WorkflowRow,
     node: &WorkflowNodeRow,
-    handoff_dir: &Path,
+    previous_reply: Option<&str>,
 ) -> std::result::Result<String, ActivationFailure> {
-    let output_file = handoff_dir.join(&node.output);
-    match tokio::fs::remove_file(&output_file).await {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => {
-            return Err(ActivationFailure {
-                failure_message: format!(
-                    "failed to prepare output file for Workflow Agent Node {}: {error}",
-                    node.node_id
-                ),
-                error: error.into(),
-            });
-        }
+    let mut initial_task = format!(
+        "You are an Agent Node in a workflow, managed by pontia.\n\n{}\n\nReturn your result in your final reply. If blocked, run `pontia workflow block --reason <TEXT>` and finish your turn.",
+        node.instructions
+    );
+    if let Some(reply) = previous_reply {
+        initial_task.push_str(&format!("\n\n## Previous node reply\n\n{reply}"));
     }
-    let node_dir = handoff_dir
-        .parent()
-        .expect("Handoff directory has a Workflow parent")
-        .join("nodes")
-        .join(&node.node_id);
-    tokio::fs::create_dir_all(&node_dir)
-        .await
-        .map_err(|error| ActivationFailure {
-            failure_message: format!(
-                "failed to prepare files for Workflow Agent Node {}: {error}",
-                node.node_id
-            ),
-            error: error.into(),
-        })?;
-    let termination_file = node_dir.join("termination.md");
-    let initial_task =
-        render_initial_task(node, handoff_dir, &output_file, &termination_file).await?;
     let launch = match node.execution_profile_id.as_deref() {
         Some(id) => sessions.resolve_profile(id).await,
         None => Err(Error::InvalidDefinition(format!(
@@ -163,78 +139,4 @@ fn session_request(
         }),
         runtime_environment,
     }
-}
-
-async fn render_initial_task(
-    node: &WorkflowNodeRow,
-    handoff_dir: &Path,
-    output_file: &Path,
-    termination_file: &Path,
-) -> std::result::Result<String, ActivationFailure> {
-    let inputs: Vec<String> =
-        serde_json::from_str(&node.inputs).map_err(|error| ActivationFailure {
-            failure_message: format!(
-                "Workflow Agent Node {} has invalid declared Handoff inputs: {error}",
-                node.node_id
-            ),
-            error: error.into(),
-        })?;
-    let mut rendered_inputs = String::new();
-    for input in inputs {
-        validate_handoff_file_name(&input).map_err(|error| ActivationFailure {
-            failure_message: format!(
-                "Workflow Agent Node {} declared invalid Handoff input {input}: {error}",
-                node.node_id
-            ),
-            error,
-        })?;
-        let bytes = tokio::fs::read(handoff_dir.join(&input))
-            .await
-            .map_err(|error| ActivationFailure {
-                failure_message: format!(
-                    "failed to read declared Handoff input {input} for Workflow Agent Node {}: {error}",
-                    node.node_id
-                ),
-                error: error.into(),
-            })?;
-        let content = String::from_utf8(bytes).map_err(|error| ActivationFailure {
-            failure_message: format!(
-                "declared Handoff input {input} for Workflow Agent Node {} is not valid UTF-8",
-                node.node_id
-            ),
-            error: std::io::Error::new(std::io::ErrorKind::InvalidData, error).into(),
-        })?;
-        rendered_inputs.push_str(&format!("\n## Input file: {input}\n\n{content}\n"));
-    }
-    validate_handoff_file_name(&node.output).map_err(|error| ActivationFailure {
-        failure_message: format!(
-            "Workflow Agent Node {} declared invalid Handoff output {}: {error}",
-            node.node_id, node.output
-        ),
-        error,
-    })?;
-
-    Ok(format!(
-        "You are an Agent Node in a workflow, managed by pontia\n\n\
-         ## Instructions\n\n{}\n\
-         {}\n\
-         ## If blocked\n\n\
-         If blocked by an unexpected issue, write the reason you cannot continue to:\n\n\
-         `{}`\n\n\
-         Then run:\n\n\
-         pontia workflow terminate\n\n\
-         After reporting, stop work and wait for the initiating Session.\n\n\
-         ## Task completion\n\n\
-         Expected output: {}\n\n\
-         Write the full output directly to:\n\n\
-         `{}`\n\n\
-         The task is not complete until that file exists and you successfully run:\n\n\
-         pontia workflow submit\n\n\
-         After the command succeeds, stop work.\n",
-        node.instructions,
-        rendered_inputs,
-        termination_file.display(),
-        node.output,
-        output_file.display()
-    ))
 }

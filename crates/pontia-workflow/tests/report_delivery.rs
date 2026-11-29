@@ -52,7 +52,7 @@ async fn only_retryable_reports_back_off_and_other_workflows_settle_independentl
     }
     let dispatcher = Dispatcher::default();
     let (stop, shutdown) = tokio::sync::watch::channel(false);
-    let worker = tokio::spawn(state.run_delivery(home.path().into(), dispatcher.clone(), shutdown));
+    let worker = tokio::spawn(state.run_delivery(dispatcher.clone(), shutdown));
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             let settled: i64 =

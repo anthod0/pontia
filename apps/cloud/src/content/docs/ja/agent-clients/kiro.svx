@@ -73,8 +73,6 @@ Workflow の JSON 定義で `execution_profile_id` を設定すると、同じ A
   "phase": "Research",
   "title": "Kiro researcher",
   "instructions": "Inspect the project and prepare the requested handoff.",
-  "inputs": [],
-  "output": "research.md",
   "execution_profile_id": "kiro-researcher"
 }
 ```

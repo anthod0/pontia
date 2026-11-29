@@ -143,15 +143,14 @@ def check_bot_and_helper(request, marker):
 def check_workflow(request, marker):
     profile = "writer-" + marker
     request("agent-profiles", {**CLIENT, "profile_id": profile, "name": "Claude Workflow writer",
-                               "system_prompt": "Follow the node instructions and submit the assigned output."})
+                               "system_prompt": "Follow the node instructions and return the result in your final reply."})
     workspace = request("workspaces", {"root_id": "e2e"})["workspace"]
     directory = Path(workspace["canonical_path"])
     result = directory / f"workflow-{marker}.id"
-    command = f'printf "%s" {marker} > "/home/e2e/.pontia/workflows/$PONTIA_WORKFLOW_ID/handoff/result.md" && pontia workflow submit'
     steps = json.dumps({
         "title": "Claude single node", "cwd": ".",
-        "nodes": [{"phase": "Test", "title": "Write result", "output": "result.md",
-                   "execution_profile_id": profile, "instructions": bash_task(command)}],
+        "nodes": [{"phase": "Test", "title": "Write result",
+                   "execution_profile_id": profile, "instructions": f"Reply with exactly {marker}."}],
     })
     launch_command = f"pontia workflow run --steps {shlex.quote(steps)} > {shlex.quote(str(result))}"
     origin = request("sessions", {
@@ -161,7 +160,6 @@ def check_workflow(request, marker):
     })["session"]["session_id"]
     workflow = wait_for("initiating Session did not start the Workflow",
                         lambda: result.read_text().strip() if result.exists() else None)
-    handoff = Path("/home/e2e/.pontia/workflows") / workflow / "handoff/result.md"
     session_id = request(f"workflows/{workflow}/context")["context"]["workflow"]["nodes"][0]["session_id"]
     session = "sessions/" + session_id
 
@@ -169,27 +167,26 @@ def check_workflow(request, marker):
         detail = request(f"workflows/{workflow}/context")["context"]["workflow"]
         if detail["state"] == "completed":
             return detail
-        assert detail["state"] not in ("failed", "idle"), (workflow, detail["state"], detail["failure_message"])
-        for interaction in request(session + "/interactions?state=pending")["interactions"]:
-            summary = interaction["description"]
-            assert str(handoff) in summary or "pontia workflow submit" in summary, summary
-            request(f'{session}/interactions/{interaction["interaction_id"]}/response', {"option_key": "allow"}, "PUT")
+        assert detail["state"] not in ("failed", "blocked"), (workflow, detail["state"], detail["failure_message"])
 
     detail = wait_for(f"{workflow} did not complete", completed)
     node, = detail["nodes"]
-    assert node["session_id"] == session_id and detail["initiator_session_id"] == origin and node["submitted_at"]
+    assert node["session_id"] == session_id and detail["initiator_session_id"] == origin and node["completed_at"]
     actual = request(session)["session"]
     assert actual["client_type"] == CLIENT["client_type"] and actual["model"] == CLIENT["model"]
     runtime, = actual["runtimes"]
     assert runtime["role"] == "claude_sdk_host"
-    assert handoff.read_text().strip() == marker
+    replies = [block["text"] for record in transcript(request, session_id) if record["type"] == "assistant"
+               for block in record["message"]["content"] if block["type"] == "text" and block["text"].strip()]
+    assert replies and node["final_reply"] == replies[-1], (node["final_reply"], replies[-1:])
+    assert marker in replies[-1], (marker, replies[-1])
 
     def report():
         return next((record for record in transcript(request, origin)
-                     if record["type"] == "user" and str(handoff) in json.dumps(record)), None)
+                     if record["type"] == "user" and workflow in json.dumps(record) and replies[-1] in str(record["message"]["content"])), None)
 
-    wait_for("initiating Session did not receive output paths", report)
-    print(f'{workflow} completed, {session_id} submitted {marker} via {runtime["role"]} {runtime["runtime_id"]}',
+    wait_for("initiating Session did not receive the final reply", report)
+    print(f'{workflow} completed, {session_id} returned {marker} via {runtime["role"]} {runtime["runtime_id"]}',
           flush=True)
 
 

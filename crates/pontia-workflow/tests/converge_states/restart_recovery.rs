@@ -16,7 +16,7 @@ async fn startup_recovers_a_running_workflow_from_persisted_session_exit() {
     )
     .await
     .unwrap();
-    seed_linear_workflow(&repository, "wf_restart", "[]", false).await;
+    seed_linear_workflow(&repository, "wf_restart", false).await;
     repository
         .start_workflow("wf_restart", "evt_workflow_started")
         .await
@@ -25,14 +25,8 @@ async fn startup_recovers_a_running_workflow_from_persisted_session_exit() {
         .bind_node_session("wf_restart_root", "session_root")
         .await
         .expect("bind existing Session");
-    repository
-        .record_node_submission(
-            "wf_restart_root",
-            "runtime_session_root",
-            "evt_submit_restart",
-        )
-        .await
-        .expect("record existing submission");
+    sqlx::query("UPDATE workflow_nodes SET final_reply='root reply', completed_at=CURRENT_TIMESTAMP WHERE node_id=?")
+        .bind("wf_restart_root").execute(&pool).await.unwrap();
     sqlx::query(
         r#"INSERT INTO events
            (event_id, session_id, source, client_type, event_type, occurred_at, payload)
@@ -51,7 +45,6 @@ async fn startup_recovers_a_running_workflow_from_persisted_session_exit() {
             .clients(crate::test_doubles::clients())
             .build(),
         SequencedSessionCreator::new([]),
-        temp.path().join("pontia-home"),
     );
     let task = tokio::spawn(coordinator.run(shutdown_rx));
 
@@ -68,11 +61,7 @@ async fn startup_recovers_a_running_workflow_from_persisted_session_exit() {
             .iter()
             .map(|event| event.event_type.as_str())
             .collect::<Vec<_>>(),
-        vec![
-            "workflow.started",
-            "workflow.node_submitted",
-            "workflow.completed",
-        ]
+        vec!["workflow.started", "workflow.completed",]
     );
 }
 
@@ -86,7 +75,7 @@ async fn repeated_reconciliation_activates_a_downstream_node_once() {
     )
     .await
     .unwrap();
-    seed_linear_workflow(&repository, "wf_repeat", "[]", true).await;
+    seed_linear_workflow(&repository, "wf_repeat", true).await;
     repository
         .start_workflow("wf_repeat", "evt_workflow_started")
         .await
@@ -95,14 +84,8 @@ async fn repeated_reconciliation_activates_a_downstream_node_once() {
         .bind_node_session("wf_repeat_root", "session_root")
         .await
         .expect("bind existing Session");
-    repository
-        .record_node_submission(
-            "wf_repeat_root",
-            "runtime_session_root",
-            "evt_submit_repeat",
-        )
-        .await
-        .expect("record existing submission");
+    sqlx::query("UPDATE workflow_nodes SET final_reply='root reply', completed_at=CURRENT_TIMESTAMP WHERE node_id=?")
+        .bind("wf_repeat_root").execute(&pool).await.unwrap();
     sqlx::query(
         r#"INSERT INTO events
            (event_id, session_id, source, client_type, event_type, occurred_at, payload)
@@ -112,11 +95,6 @@ async fn repeated_reconciliation_activates_a_downstream_node_once() {
     .execute(&pool)
     .await
     .expect("persist confirmed Session exit");
-    let pontia_home = temp.path().join("pontia-home");
-    let handoff_dir = pontia_home.join("workflows/wf_repeat/handoff");
-    std::fs::create_dir_all(&handoff_dir).expect("create isolated Handoff directory");
-    std::fs::write(handoff_dir.join("root.md"), "root output").expect("write downstream input");
-
     let sessions = SequencedSessionCreator::new([Some("session_child")]);
     let coordinator = WorkflowRuntime::with_services(
         repository.clone(),
@@ -124,7 +102,6 @@ async fn repeated_reconciliation_activates_a_downstream_node_once() {
             .clients(crate::test_doubles::clients())
             .build(),
         sessions.clone(),
-        pontia_home,
     );
 
     coordinator
@@ -166,7 +143,7 @@ async fn restart_recovery_does_not_treat_a_pause_interruption_as_failure() {
     )
     .await
     .unwrap();
-    seed_linear_workflow(&repository, "wf_paused_restart", "[]", false).await;
+    seed_linear_workflow(&repository, "wf_paused_restart", false).await;
     repository
         .start_workflow("wf_paused_restart", "evt_workflow_started")
         .await
@@ -200,7 +177,6 @@ async fn restart_recovery_does_not_treat_a_pause_interruption_as_failure() {
             .clients(crate::test_doubles::clients())
             .build(),
         SequencedSessionCreator::new([]),
-        temp.path().join("pontia-home"),
     );
     coordinator
         .reconcile("wf_paused_restart")
@@ -226,7 +202,7 @@ async fn committed_session_exit_wakes_the_idle_workflow_runtime() {
         .clients(crate::test_doubles::clients())
         .build();
     let repository = WorkflowState::new(pool.clone(), &app).await.unwrap();
-    seed_linear_workflow(&repository, "wf_missed", "[]", false).await;
+    seed_linear_workflow(&repository, "wf_missed", false).await;
     repository
         .start_workflow("wf_missed", "evt_workflow_started")
         .await
@@ -235,31 +211,15 @@ async fn committed_session_exit_wakes_the_idle_workflow_runtime() {
         .bind_node_session("wf_missed_root", "session_root")
         .await
         .expect("bind existing Session");
-    repository
-        .record_node_submission(
-            "wf_missed_root",
-            "runtime_session_root",
-            "evt_submit_missed",
-        )
-        .await
-        .expect("record existing submission");
+    sqlx::query("UPDATE workflow_nodes SET final_reply='root reply', completed_at=CURRENT_TIMESTAMP WHERE node_id=?")
+        .bind("wf_missed_root").execute(&pool).await.unwrap();
 
     let (shutdown, shutdown_rx) = tokio::sync::watch::channel(false);
-    let coordinator = WorkflowRuntime::with_services(
-        repository.clone(),
-        &app,
-        SequencedSessionCreator::new([]),
-        temp.path().join("pontia-home"),
-    );
+    let coordinator =
+        WorkflowRuntime::with_services(repository.clone(), &app, SequencedSessionCreator::new([]));
     sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('session_root','pi','busy','workflow','node:wf_missed_root')")
         .execute(&pool).await.unwrap();
     coordinator.reconcile("wf_missed").await.unwrap();
-    let armed: bool =
-        sqlx::query_scalar("SELECT exit_when_done FROM sessions WHERE session_id='session_root'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert!(armed);
     let task = tokio::spawn(coordinator.run(shutdown_rx));
     use pontia_core::domain::{EventSource, EventType, ReportedEvent};
     let ingest = app.event_ingest_service();

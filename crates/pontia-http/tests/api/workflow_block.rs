@@ -1,7 +1,7 @@
 #[path = "../../../pontia-workflow/tests/support/session_dispatcher.rs"]
 mod session_dispatcher;
 use pontia_workflow::repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord};
-use std::{fs, sync::Arc};
+use std::sync::Arc;
 
 use pontia_agent_control::ipc::rpc::{PROTOCOL_VERSION, RpcRequest};
 use pontia_client_pi::rpc::PiRpcPeer;
@@ -27,8 +27,8 @@ pub(super) async fn seed_running_workflow(
     workflows
         .create_workflow(CreateWorkflowRecord {
             initiator_session_id: "origin".into(),
-            workflow_id: "wf_http_submit".to_string(),
-            title: "HTTP submission".to_string(),
+            workflow_id: "wf_http_node".to_string(),
+            title: "HTTP block".to_string(),
             cwd: app.workspace().path().display().to_string(),
             state: "running".to_string(),
         })
@@ -36,31 +36,29 @@ pub(super) async fn seed_running_workflow(
         .expect("create workflow");
     workflows
         .create_node(CreateWorkflowNodeRecord {
-            node_id: "node_http_submit".to_string(),
-            workflow_id: "wf_http_submit".to_string(),
+            node_id: "node_http_node".to_string(),
+            workflow_id: "wf_http_node".to_string(),
             step_index: 0,
             phase: "Test Phase".to_string(),
             title: "Writer".to_string(),
             instructions: "Write the handoff".to_string(),
-            inputs: "[]".to_string(),
-            output: "result.md".to_string(),
             execution_profile_id: None,
         })
         .await
         .expect("create node");
     sqlx::query("INSERT INTO sessions (session_id, client_type, state) VALUES (?, 'pi', 'busy')")
-        .bind("sess_http_submit")
+        .bind("sess_http_node")
         .execute(&app.db)
         .await
         .expect("create session");
     workflows
-        .bind_node_session("node_http_submit", "sess_http_submit")
+        .bind_node_session("node_http_node", "sess_http_node")
         .await
         .expect("bind node session");
     SqliteSessionRuntimeRepository::new(app.db.clone())
         .upsert_binding(SessionRuntimeRecord {
-            session_id: "sess_http_submit".to_string(),
-            runtime_id: "rtinst_http_submit".to_string(),
+            session_id: "sess_http_node".to_string(),
+            runtime_id: "rtinst_http_node".to_string(),
             start_command: None,
             tmux_socket_path: Some("/tmp/fake-pontia-tmux.sock".to_string()),
             tmux_pane_id: Some("%42".to_string()),
@@ -76,14 +74,7 @@ pub(super) async fn seed_running_workflow(
         })
         .await
         .expect("create runtime binding");
-    fs::create_dir_all(
-        app.pontia_home()
-            .path()
-            .join("workflows/wf_http_submit/handoff"),
-    )
-    .expect("create handoff directory");
-
-    sqlx::query("INSERT INTO agent_bindings (id, session_id, client_type, launch_cwd, client_session_key, metadata) VALUES ('binding_http_submit', 'sess_http_submit', 'pi', ?, 'native_http_submit', '{}')")
+    sqlx::query("INSERT INTO agent_bindings (id, session_id, client_type, launch_cwd, client_session_key, metadata) VALUES ('binding_http_node', 'sess_http_node', 'pi', ?, 'native_http_node', '{}')")
         .bind(app.workspace().path().display().to_string())
         .execute(&app.db)
         .await
@@ -99,9 +90,9 @@ pub(super) async fn seed_running_workflow(
             "runtime.attach",
             json!({
                 "version": PROTOCOL_VERSION,
-                "session_id": "sess_http_submit",
-                "runtime_id": "rtinst_http_submit",
-                "client_session_key": "native_http_submit",
+                "session_id": "sess_http_node",
+                "runtime_id": "rtinst_http_node",
+                "client_session_key": "native_http_node",
             }),
         )
         .await
@@ -134,152 +125,111 @@ async fn post_node_command(app: &TestApp, path: &str, body: Value) -> (StatusCod
 }
 
 #[tokio::test]
-async fn workflow_submission_accepts_the_node_owned_output_file() {
-    let app = TestApp::new().await;
-    let (_pi, mut requests) = seed_running_workflow(&app).await;
-    fs::write(
-        app.pontia_home()
-            .path()
-            .join("workflows/wf_http_submit/handoff/result.md"),
-        "Submitted through HTTP: 完成\n",
-    )
-    .expect("write Agent output");
-
-    let (status, body) = post_node_command(
-        &app,
-        "submissions",
-        json!({
-            "session_id": "sess_http_submit",
-            "runtime_id": "rtinst_http_submit"
-        }),
-    )
-    .await;
-
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(
-        body,
-        json!({ "data": { "submitted": true }, "meta": {}, "error": null })
-    );
-    assert_eq!(
-        fs::read_to_string(
-            app.pontia_home()
-                .path()
-                .join("workflows/wf_http_submit/handoff/result.md")
-        )
-        .expect("read handoff"),
-        "Submitted through HTTP: 完成\n"
-    );
-    let workflows = app.workflows.clone();
-    let workflow = workflows
-        .get_workflow("wf_http_submit")
-        .await
-        .expect("load workflow")
-        .expect("workflow exists");
-    assert_eq!(workflow.state, "running");
-    let node = workflows
-        .get_node("node_http_submit")
-        .await
-        .expect("load node")
-        .expect("node exists");
-    assert!(node.submitted_at.is_some());
-    assert!(matches!(
-        requests.try_recv(),
-        Err(tokio::sync::mpsc::error::TryRecvError::Empty)
-    ));
-}
-
-#[tokio::test]
-async fn workflow_submission_preserves_service_conflicts() {
-    let app = TestApp::new().await;
-    let (_pi, _requests) = seed_running_workflow(&app).await;
-
-    let (status, body) = post_node_command(
-        &app,
-        "submissions",
-        json!({
-            "session_id": "sess_http_submit",
-            "runtime_id": "rtinst_http_submit"
-        }),
-    )
-    .await;
-
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["error"]["code"], "state_conflict");
-    assert!(
-        body["error"]["message"]
-            .as_str()
-            .expect("error message")
-            .contains("is unavailable")
-    );
-    assert!(
-        !app.pontia_home()
-            .path()
-            .join("workflows/wf_http_submit/handoff/result.md")
-            .exists()
-    );
-}
-
-#[tokio::test]
-async fn workflow_termination_reports_once_to_the_origin_and_preserves_running_state() {
+async fn block_reports_once_to_the_origin_after_turn_completion() {
     let app = TestApp::new().await;
     let (_pi, _requests) = seed_running_workflow(&app).await;
     sqlx::raw_sql(
         "INSERT INTO sessions(session_id,client_type,state) VALUES ('origin','pi','busy');
-        INSERT INTO turns(turn_id,session_id,state) VALUES ('turn','sess_http_submit','running');",
+        INSERT INTO turns(turn_id,session_id,state) VALUES ('turn','sess_http_node','running');",
     )
     .execute(&app.db)
     .await
     .unwrap();
-    let dir = app
-        .pontia_home()
-        .path()
-        .join("workflows/wf_http_submit/nodes/node_http_submit");
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(
-        dir.join("termination.md"),
-        "The required source file is missing.",
-    )
-    .unwrap();
-    let mut request = json!({"session_id":"sess_http_submit","runtime_id":"wrong"});
+    app.workflows
+        .create_node(CreateWorkflowNodeRecord {
+            node_id: "next".into(),
+            workflow_id: "wf_http_node".into(),
+            step_index: 1,
+            phase: "Review".into(),
+            title: "Review".into(),
+            instructions: "Review result".into(),
+            execution_profile_id: None,
+        })
+        .await
+        .unwrap();
+    let mut request = json!({"session_id":"sess_http_node","runtime_id":"wrong","reason":"The required source file is missing."});
     assert!(
-        post_node_command(&app, "terminate", request.clone())
+        post_node_command(&app, "block", request.clone())
             .await
             .0
             .is_client_error()
     );
-    for runtime in [None, Some("rtinst_http_submit")] {
+    for runtime in [None, Some("rtinst_http_node")] {
         request["runtime_id"] = json!(runtime);
-        let (status, body) = post_node_command(&app, "terminate", request.clone()).await;
+        let (status, body) = post_node_command(&app, "block", request.clone()).await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
     let snapshot = pontia_workflow::WorkflowQueryService::new(app.workflows.clone())
-        .get_workflow("wf_http_submit")
+        .get_workflow("wf_http_node")
         .await
         .unwrap()
         .unwrap();
     assert_eq!(snapshot.state, "running");
     assert_eq!(
-        snapshot.termination_reason.as_deref(),
+        snapshot.nodes[0].status,
+        pontia_workflow::WorkflowAgentStatus::Blocked
+    );
+    assert_eq!(
+        snapshot.blocked_reason.as_deref(),
         Some("The required source file is missing.")
     );
-    assert!(snapshot.nodes[0].submitted_at.is_none());
+    assert!(snapshot.nodes[0].completed_at.is_none());
 
-    app.workflows
-        .idle_unsubmitted_workflow_node("wf_http_submit", "node_http_submit", "idle", Some("turn"))
-        .await
-        .unwrap();
+    assert!(
+        app.workflows
+            .list_events("wf_http_node")
+            .await
+            .unwrap()
+            .iter()
+            .all(|event| event.event_type != "workflow.blocked")
+    );
     let control = app.state.control();
-
+    assert!(
+        control
+            .inbox_commands()
+            .list_messages("origin")
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    sqlx::raw_sql(
+        "UPDATE turns SET state='completed' WHERE turn_id='turn';
+        INSERT INTO events(event_id,session_id,turn_id,source,client_type,event_type,occurred_at)
+        VALUES ('done','sess_http_node','turn','agent_client','pi','turn.completed','2026-01-01')",
+    )
+    .execute(&app.db)
+    .await
+    .unwrap();
+    let runtime = pontia_workflow::WorkflowRuntime::new(app.workflows.clone(), control);
+    runtime.reconcile("wf_http_node").await.unwrap();
+    runtime.reconcile("wf_http_node").await.unwrap();
+    assert_eq!(
+        app.workflows
+            .get_workflow("wf_http_node")
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
+        "blocked"
+    );
+    assert!(
+        app.workflows
+            .get_node("next")
+            .await
+            .unwrap()
+            .unwrap()
+            .session_id
+            .is_none()
+    );
     let (stop, shutdown) = tokio::sync::watch::channel(false);
     let delivery = app.workflows.clone().run_delivery(
-        app.pontia_home().path().into(),
         session_dispatcher::SessionDispatcher(control.clone()),
         shutdown,
     );
     let worker = tokio::spawn(delivery);
     let messages = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
-            let settled: bool = sqlx::query_scalar("SELECT last_report_sequence >= (SELECT sequence FROM workflow_events WHERE event_id='idle') FROM workflows WHERE workflow_id='wf_http_submit'")
+            let settled: bool = sqlx::query_scalar("SELECT last_report_sequence >= (SELECT sequence FROM workflow_events WHERE event_type='workflow.blocked') FROM workflows WHERE workflow_id='wf_http_node'")
                 .fetch_one(&app.db).await.unwrap();
             if settled {
                 break control.inbox_commands().list_messages("origin").await.unwrap();
@@ -293,11 +243,11 @@ async fn workflow_termination_reports_once_to_the_origin_and_preserves_running_s
     worker.await.unwrap();
     assert_eq!(messages.len(), 1);
     for text in [
-        "wf_http_submit",
-        "node_http_submit",
-        "sess_http_submit",
+        "wf_http_node",
+        "node_http_node",
+        "sess_http_node",
         "The required source file is missing.",
-        "pontia workflow show wf_http_submit",
+        "pontia workflow show wf_http_node",
     ] {
         assert!(messages[0].input.contains(text));
     }

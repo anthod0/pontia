@@ -29,7 +29,7 @@ async fn timeline_reads_session_history_from_a_separate_control_database() {
     .await
     .unwrap();
     sqlx::raw_sql("INSERT INTO workflows(workflow_id,title,cwd,state,initiator_session_id) VALUES ('w','Title','/workspace','running','origin');
-        INSERT INTO workflow_nodes(node_id,workflow_id,step_index,title,instructions,output,session_id) VALUES ('n','w',0,'Node','Work','result.md','s')")
+        INSERT INTO workflow_nodes(node_id,workflow_id,step_index,title,instructions,session_id) VALUES ('n','w',0,'Node','Work','s')")
         .execute(&application).await.unwrap();
     let timeline = pontia_workflow::WorkflowQueryService::new(repository)
         .get_workflow_timeline("w")

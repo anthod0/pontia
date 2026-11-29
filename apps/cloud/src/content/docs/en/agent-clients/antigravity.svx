@@ -62,8 +62,6 @@ The same Agent Profile can run a Workflow node by setting `execution_profile_id`
   "phase": "Implementation",
   "title": "Antigravity implementer",
   "instructions": "Implement the accepted change and write the result.",
-  "inputs": [],
-  "output": "result.md",
   "execution_profile_id": "antigravity-implementer"
 }
 ```

@@ -74,27 +74,17 @@ async fn start_launches_first_node_with_required_task_completion_instructions() 
             phase: "Test Phase".to_string(),
             title: "Release writer".to_string(),
             instructions: "Turn the brief into concise release notes.".to_string(),
-            inputs: json!(["brief.md"]).to_string(),
-            output: "release.md".to_string(),
             execution_profile_id: Some("writer".to_string()),
         })
         .await
         .expect("create node");
 
     let pontia_home = temp.path().join("pontia-home");
-    let handoff = pontia_home.join("workflows/wf_start/handoff");
-    std::fs::create_dir_all(&handoff).expect("create handoff fixtures");
-    std::fs::write(
-        handoff.join("brief.md"),
-        "Ship the workflow scheduler.\nKeep the notes short.",
-    )
-    .expect("write handoff input");
     let sessions = RecordingSessionCreator::default();
     let exits = pontia_agent_control::AgentControl::builder(pool.clone(), pontia_home.clone())
         .build()
         .session_commands();
-    let scheduler =
-        WorkflowScheduler::with_services(repository.clone(), sessions.clone(), exits, pontia_home);
+    let scheduler = WorkflowScheduler::with_services(repository.clone(), sessions.clone(), exits);
 
     let outcome = scheduler.start("wf_start").await.expect("start workflow");
 
@@ -126,18 +116,8 @@ async fn start_launches_first_node_with_required_task_completion_instructions() 
         Some("wf_start")
     );
     let task = request.initial_task.unwrap().input;
-    for expected in [
-        "Ship the workflow scheduler.",
-        "Keep the notes short.",
-        "Turn the brief into concise release notes.",
-        "pontia workflow submit",
-        "pontia workflow terminate",
-        "nodes/node_writer/termination.md",
-        "handoff/release.md",
-    ] {
-        assert!(task.contains(expected));
-    }
-
+    assert!(task.contains("Turn the brief into concise release notes."));
+    assert!(task.contains("pontia workflow block"));
     let workflow = repository
         .get_workflow("wf_start")
         .await
@@ -158,121 +138,4 @@ async fn start_launches_first_node_with_required_task_completion_instructions() 
         .expect("load node")
         .expect("node exists");
     assert_eq!(node.session_id.as_deref(), Some("session_workflow_1"));
-}
-
-#[tokio::test]
-async fn start_creates_the_workflow_handoff_directory() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let pontia_home = temp.path().join("pontia-home");
-    let pool = test_pool(&pontia_home.join("data/workflow-directory.db")).await;
-    let repository = WorkflowState::new(
-        pool.clone(),
-        &pontia_agent_control::AgentControl::builder(pool.clone(), temp.path().into()).build(),
-    )
-    .await
-    .unwrap();
-    repository
-        .create_workflow(CreateWorkflowRecord {
-            initiator_session_id: "origin".into(),
-            workflow_id: "wf_directory".to_string(),
-            title: "Directory workflow".to_string(),
-            cwd: "/workspace/project".to_string(),
-            state: "pending".to_string(),
-        })
-        .await
-        .expect("create workflow");
-    repository
-        .create_node(CreateWorkflowNodeRecord {
-            node_id: "node_no_inputs".to_string(),
-            workflow_id: "wf_directory".to_string(),
-            step_index: 0,
-            phase: "Test Phase".to_string(),
-            title: "Standalone writer".to_string(),
-            instructions: "Write a standalone result.".to_string(),
-            inputs: "[]".to_string(),
-            output: "result.md".to_string(),
-            execution_profile_id: Some("writer".into()),
-        })
-        .await
-        .expect("create node");
-    let exits = pontia_agent_control::AgentControl::builder(pool.clone(), pontia_home.clone())
-        .build()
-        .session_commands();
-    let scheduler = WorkflowScheduler::with_services(
-        repository.clone(),
-        RecordingSessionCreator::default(),
-        exits,
-        pontia_home.clone(),
-    );
-
-    scheduler
-        .start("wf_directory")
-        .await
-        .expect("start workflow");
-
-    assert!(pontia_home.join("workflows/wf_directory/handoff").is_dir());
-}
-
-#[tokio::test]
-async fn start_rejects_handoff_input_names_that_escape_the_handoff_directory() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let pool = test_pool(&temp.path().join("workflow-paths.db")).await;
-    let repository = WorkflowState::new(
-        pool.clone(),
-        &pontia_agent_control::AgentControl::builder(pool.clone(), temp.path().into()).build(),
-    )
-    .await
-    .unwrap();
-    let pontia_home = temp.path().join("pontia-home");
-    let secret = temp.path().join("outside.md");
-    std::fs::write(&secret, "must not be read").expect("write outside file");
-
-    for (suffix, input) in [
-        ("parent", "../outside.md".to_string()),
-        ("absolute", secret.display().to_string()),
-    ] {
-        let workflow_id = format!("wf_{suffix}");
-        repository
-            .create_workflow(CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
-                workflow_id: workflow_id.clone(),
-                title: "Unsafe input workflow".to_string(),
-                cwd: "/workspace/project".to_string(),
-                state: "pending".to_string(),
-            })
-            .await
-            .expect("create workflow");
-        repository
-            .create_node(CreateWorkflowNodeRecord {
-                node_id: format!("node_{suffix}"),
-                workflow_id: workflow_id.clone(),
-                step_index: 0,
-                phase: "Test Phase".to_string(),
-                title: "Reader".to_string(),
-                instructions: "Read the input.".to_string(),
-                inputs: json!([input]).to_string(),
-                output: "result.md".to_string(),
-                execution_profile_id: Some("writer".into()),
-            })
-            .await
-            .expect("create node");
-        let sessions = RecordingSessionCreator::default();
-        let exits = pontia_agent_control::AgentControl::builder(pool.clone(), pontia_home.clone())
-            .build()
-            .session_commands();
-        let scheduler = WorkflowScheduler::with_services(
-            repository.clone(),
-            sessions.clone(),
-            exits,
-            pontia_home.clone(),
-        );
-
-        let error = scheduler
-            .start(&workflow_id)
-            .await
-            .expect_err("escaping handoff path must be rejected");
-
-        assert!(error.to_string().contains("invalid Handoff file name"));
-        assert!(sessions.requests.lock().expect("requests lock").is_empty());
-    }
 }

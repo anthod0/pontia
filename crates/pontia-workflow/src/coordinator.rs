@@ -1,6 +1,6 @@
 mod node_execution;
 
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 
 use crate::repository::WorkflowState;
 use pontia_agent_control::SessionCommandService;
@@ -42,12 +42,12 @@ pub struct WorkflowRuntime<S> {
     repository: WorkflowState,
     sessions: S,
     commands: SessionCommandService,
-    pontia_home: PathBuf,
+    timeline: pontia_agent_control::TurnTimelineService,
 }
 
 impl WorkflowRuntime<pontia_agent_control::AgentControl> {
     pub fn new(repository: WorkflowState, app: &pontia_agent_control::AgentControl) -> Self {
-        Self::with_services(repository, app, app.clone(), app.pontia_home().into())
+        Self::with_services(repository, app, app.clone())
     }
 }
 
@@ -59,13 +59,12 @@ where
         repository: WorkflowState,
         app: &pontia_agent_control::AgentControl,
         sessions: S,
-        pontia_home: PathBuf,
     ) -> Self {
         Self {
             repository,
             sessions,
             commands: app.session_commands(),
-            pontia_home,
+            timeline: pontia_agent_control::TurnTimelineService::new(app.event_ingest_service()),
         }
     }
 

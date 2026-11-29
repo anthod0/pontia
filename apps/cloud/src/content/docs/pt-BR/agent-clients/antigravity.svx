@@ -62,8 +62,6 @@ O mesmo Agent Profile pode executar um nó ao definir `execution_profile_id` no 
   "phase": "Implementation",
   "title": "Antigravity implementer",
   "instructions": "Implement the accepted change and write the result.",
-  "inputs": [],
-  "output": "result.md",
   "execution_profile_id": "antigravity-implementer"
 }
 ```

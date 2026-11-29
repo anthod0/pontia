@@ -70,8 +70,6 @@ Bot の汎用 helper は、その Bot の Grok モデルと reasoning effort を
   "phase": "Review",
   "title": "Grok reviewer",
   "instructions": "Review the current changes and write the findings.",
-  "inputs": [],
-  "output": "review.md",
   "execution_profile_id": "grok-reviewer"
 }
 ```

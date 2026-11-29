@@ -119,7 +119,6 @@ cleanup_interval_hours = 24
 | `auth.json` | Pontia Cloud の CLI 認証情報 |
 | `e2e-identity.json` | リモートデバイス ID の秘密鍵と鍵のバージョン |
 | `data/pontia-e1.db` | ローカルのコントロールプレーンのデータベース |
-| `workflows/` | Workflow の Handoff、承認済みの定義、Patch ドキュメント |
 | `state/` | ランタイムのソケット、起動ファイル、連携のログ |
 | `cache/dashboard/` | キャッシュされたリモートの Dashboard バンドル |
 

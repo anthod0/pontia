@@ -114,8 +114,7 @@ pontia completions powershell | Out-String | Invoke-Expression
 | --- | --- | --- |
 | `pontia workflow run --steps <JSON>` | Session do Pontia | Interpretar uma definição JSON e iniciar um Workflow pela API local |
 | `pontia workflow show [WORKFLOW_ID]` | Qualquer shell local; ID opcional dentro de um Node gerenciado | Mostrar o progresso, a Session de origem, o Node atual e suas entradas e saída |
-| `pontia workflow submit` | Session atual do Agent Node | Declarar que a saída do Node está pronta |
-| `pontia workflow terminate` | Session atual do Agent Node | Enviar o motivo à Session de origem |
+| `pontia workflow block --reason "..."` | Session atual do Agent Node | Enviar o motivo à Session de origem |
 
 ## Login no Cloud e acesso remoto
 

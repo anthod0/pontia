@@ -90,7 +90,7 @@ impl WorkflowControlService {
         let nodes = self.workflows.list_nodes(workflow_id).await?;
         Ok(nodes
             .iter()
-            .find(|node| node.submitted_at.is_none())
+            .find(|node| node.completed_at.is_none())
             .or_else(|| nodes.last())
             .and_then(|node| node.session_id.clone()))
     }

@@ -17,6 +17,7 @@ tracing = "0.1"
 uuid = { workspace = true, features = ["v7"] }
 
 [dev-dependencies]
+pontia-client-pi = { path = "../pontia-client-pi" }
 pontia-storage-sqlite.workspace = true
 pontia-agent-control = { workspace = true, features = ["generic-test-client"] }
 pontia-runtime.workspace = true

@@ -5,7 +5,7 @@
 
 # Workflow
 
-Workflow は、共通の目標に向けて Agent Node を永続的にオーケストレーションするものです。各 Agent Node は新しい Pontia の Session を受け取り、宣言された Handoff の入力を読み込み、Handoff の出力を 1 つ書き込み、割り当てられた作業の準備ができたら明示的に提出します。
+各 Agent Node は新しい Pontia Session で実行されます。
 
 段階、入力、出力、完了点があらかじめ決まっている反復可能な手順には Workflow を使います。Agent が委任方法を判断し、会話を通じて計画を調整する自由度の高い目標には [Bot](/docs/bots) を使います。どちらも [Agent Profile](/docs/agent-profiles) を再利用でき、Workflow は Profile を Node に割り当て、Bot は専門 helper に選択します。
 
@@ -17,23 +17,18 @@ JSON 定義は `--steps` に直接渡すか、`--steps -` で標準入力から�
 {
   "title": "Implement search",
   "cwd": ".",
-  "handoffs": [{"name": "requirements.md", "source": "./requirements.md"}],
   "nodes": [
     {
       "phase": "Discovery",
       "title": "Research",
       "instructions": "Inspect the current search implementation and propose a plan.",
-      "execution_profile_id": "researcher",
-      "inputs": ["requirements.md"],
-      "output": "research.md"
+      "execution_profile_id": "researcher"
     },
     {
       "phase": "Delivery",
       "title": "Implement",
       "instructions": "Implement and verify the accepted plan.",
-      "execution_profile_id": "coder",
-      "inputs": ["research.md"],
-      "output": "result.md"
+      "execution_profile_id": "coder"
     }
   ]
 }
@@ -41,9 +36,9 @@ JSON 定義は `--steps` に直接渡すか、`--steps -` で標準入力から�
 
 `cwd` には、既存のディレクトリで、[Workspace として有効にしたもの](/docs/workspaces)を設定します。Workflow 内のすべての Agent Client はそこで起動します。
 
-Node は定義の順に実行されます。各入力には、初期の Handoff か、それより前の Node の出力を指定します。すべての出力には、ディレクトリ部分を含まない一意のファイル名を付けてください。
+Node は定義順に実行され、2 番目以降の Node には直前の Node の最終返信が渡されます。
 
-各 Node の `execution_profile_id` には、Client を設定した既存の Agent Profile の ID を指定します。Node はその Profile の Client、モデル、推論レベル、権限モード、システムプロンプトを使用します。その Node 固有の instructions と Handoff 入力が今回のタスク用に追加されます。Profile の更新は、その後に開始する Node へ適用されます。
+各 Node の `execution_profile_id` には、Client を設定した既存の Agent Profile の ID を指定します。Node はその Profile の Client、モデル、推論レベル、権限モード、システムプロンプトを使用します。その Node 固有の instructions と 直前の Node の最終返信が今回のタスク用に追加されます。Profile の更新は、その後に開始する Node へ適用されます。
 
 ## 実行して確認する
 
@@ -65,13 +60,7 @@ Workflow が管理する Agent の Session 内では、`PONTIA_WORKFLOW_ID` が�
 
 ## Agent Node を完了する
 
-Pontia が指定した出力ファイルのパスに完全な結果を書き込み、Agent Node の Session から提出します。
-
-```sh
-pontia workflow submit
-```
-
-提出に成功すると、Node の出力は準備完了になります。提出前に Turn が完了した場合、Workflow はアイドル状態になり、介入を待ちます。
+最終返信に結果を書いてください。Turn が完了すると、Pontia は返信を保存して次の Node を開始します。
 
 ## 一時停止と再開
 
@@ -79,6 +68,6 @@ Workflow の詳細ページで、実行中の Workflow を一時停止したり�
 
 ## 進行を妨げる問題を報告する
 
-Node の指示で指定された `termination.md` に理由を書き、`pontia workflow terminate` を実行します。成功したら作業を止めてください。理由は Workflow を開始した Session に届きます。この操作で Workflow の状態は変わりません。
+Node の Session で `pontia workflow block --reason "必要な資料がありません"` を実行します。Turn が終了すると、Workflow は進行を停止し、開始元の Bot または Session に理由を通知します。
 
-Workflow の失敗、アイドルへの移行、完了も開始元の Session に通知されます。通知には Workflow ID、Handoff ディレクトリ、提出済みの出力パスが含まれます。`pontia workflow show ID` で状況を確認できます。
+Workflow が完了または失敗した場合も開始元に通知されます。完了通知には最後の Node の最終返信が含まれます。

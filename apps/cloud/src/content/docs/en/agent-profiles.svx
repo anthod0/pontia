@@ -38,7 +38,7 @@ The Dashboard may show a card suggesting specialist Profiles. Choose a template 
 
 ## Reuse a Profile in Workflows
 
-When creating or editing a Workflow, select the Profile for each Agent Node. The node starts with that Profile's Client, model, permissions mode, and instructions, alongside the node's own task and Handoff inputs.
+When creating or editing a Workflow, select the Profile for each Agent Node. The node starts with that Profile's Client, model, permissions mode, and instructions, alongside the node's own task and the preceding Node’s reply.
 
 ## Understand when edits apply
 

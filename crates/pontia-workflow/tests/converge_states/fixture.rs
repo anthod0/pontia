@@ -17,7 +17,6 @@ pub(super) async fn test_pool(path: &Path) -> sqlx::SqlitePool {
 pub(super) async fn seed_linear_workflow(
     repository: &WorkflowState,
     workflow_id: &str,
-    root_inputs: &str,
     with_child: bool,
 ) {
     repository
@@ -38,8 +37,6 @@ pub(super) async fn seed_linear_workflow(
             phase: "Test Phase".to_string(),
             title: "Root".to_string(),
             instructions: "Produce the root output.".to_string(),
-            inputs: root_inputs.to_string(),
-            output: "root.md".to_string(),
             execution_profile_id: Some("writer".into()),
         })
         .await
@@ -53,8 +50,6 @@ pub(super) async fn seed_linear_workflow(
                 phase: "Test Phase".to_string(),
                 title: "Child".to_string(),
                 instructions: "Produce the child output.".to_string(),
-                inputs: "[\"root.md\"]".to_string(),
-                output: "child.md".to_string(),
                 execution_profile_id: Some("writer".into()),
             })
             .await

@@ -4,10 +4,7 @@ use axum::{
 };
 use pontia_application::AppState;
 use pontia_workflow::WorkflowState;
-use pontia_workflow::{
-    InitialHandoff, RunWorkflowRequest, SubmitWorkflowNodeRequest, WorkflowNodeDefinition,
-    WorkflowScheduler,
-};
+use pontia_workflow::{RunWorkflowRequest, WorkflowNodeDefinition, WorkflowScheduler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -21,28 +18,13 @@ pub struct WorkflowRunRequest {
     workflow_id: String,
     title: String,
     cwd: String,
-    #[serde(default)]
-    handoffs: Vec<WorkflowRunHandoff>,
     nodes: Vec<WorkflowNodeDefinition>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct WorkflowRunHandoff {
-    name: String,
-    content: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct WorkflowSubmissionRequest {
-    session_id: String,
-    runtime_id: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct WorkflowTerminationRequest {
+pub struct WorkflowBlockRequest {
+    reason: String,
     session_id: String,
     runtime_id: Option<String>,
 }
@@ -62,11 +44,7 @@ pub(super) async fn launch(
     target: Option<pontia_core::delivery::DeliveryTarget>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let workflow_id = request.workflow_id;
-    let scheduler = WorkflowScheduler::new(
-        workflows,
-        state.control().clone(),
-        state.pontia_home().to_path_buf(),
-    );
+    let scheduler = WorkflowScheduler::new(workflows, state.control().clone());
     let outcome = scheduler
         .run(RunWorkflowRequest {
             target,
@@ -75,14 +53,6 @@ pub(super) async fn launch(
             runtime_id: request.runtime_id,
             title: request.title,
             cwd: request.cwd,
-            handoffs: request
-                .handoffs
-                .into_iter()
-                .map(|handoff| InitialHandoff {
-                    name: handoff.name,
-                    content: handoff.content,
-                })
-                .collect(),
             nodes: request.nodes,
         })
         .await
@@ -94,40 +64,20 @@ pub(super) async fn launch(
     })))
 }
 
-pub async fn terminate_workflow_node(
+pub async fn block_workflow_node(
     State((state, workflows)): State<(AppState, WorkflowState)>,
-    request: Result<Json<WorkflowTerminationRequest>, JsonRejection>,
+    request: Result<Json<WorkflowBlockRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|err| ApiError::invalid_request(err.body_text()))?;
-    WorkflowScheduler::new(
-        workflows,
-        state.control().clone(),
-        state.pontia_home().to_path_buf(),
-    )
-    .terminate(&request.session_id, request.runtime_id.as_deref())
-    .await
-    .map_err(map_command_error)?;
-    Ok(ok(json!({"reported":true})))
-}
-
-pub async fn submit_workflow_output(
-    State((state, workflows)): State<(AppState, WorkflowState)>,
-    request: Result<Json<WorkflowSubmissionRequest>, JsonRejection>,
-) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let Json(request) = request.map_err(|err| ApiError::invalid_request(err.body_text()))?;
-    let scheduler = WorkflowScheduler::new(
-        workflows,
-        state.control().clone(),
-        state.pontia_home().to_path_buf(),
-    );
-    scheduler
-        .submit(SubmitWorkflowNodeRequest {
-            session_id: request.session_id,
-            runtime_id: request.runtime_id,
-        })
+    WorkflowScheduler::new(workflows, state.control().clone())
+        .block(
+            &request.session_id,
+            request.runtime_id.as_deref(),
+            &request.reason,
+        )
         .await
         .map_err(map_command_error)?;
-    Ok(ok(json!({ "submitted": true })))
+    Ok(ok(json!({"blocked":true})))
 }
 
 fn map_command_error(error: pontia_workflow::Error) -> ApiError {
@@ -150,12 +100,7 @@ fn map_command_error(error: pontia_workflow::Error) -> ApiError {
         WorkflowError::InvalidWorkflowId(workflow_id) => {
             ApiError::invalid_request(format!("invalid Workflow ID: {workflow_id}"))
         }
-        WorkflowError::InvalidHandoffFileName(message) => {
-            ApiError::invalid_request(format!("invalid Handoff file name: {message}"))
-        }
-        WorkflowError::WorkflowNotRunning { .. }
-        | WorkflowError::RuntimeControlUnavailable { .. }
-        | WorkflowError::AgentFileUnavailable { .. } => {
+        WorkflowError::RuntimeControlUnavailable { .. } => {
             ApiError::custom(StatusCode::CONFLICT, "state_conflict", error.to_string())
         }
         WorkflowError::RootNodeNotFound(_)

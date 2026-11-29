@@ -122,13 +122,11 @@ where
             .clients(crate::test_doubles::clients())
             .build();
         let delivery = events.state.clone().run_delivery(
-            pontia_home.clone(),
             crate::session_dispatcher::SessionDispatcher(app.clone()),
             shutdown.clone(),
         );
         let runtime =
-            WorkflowRuntime::with_services(events.state.clone(), &app, sessions, pontia_home)
-                .run(shutdown);
+            WorkflowRuntime::with_services(events.state.clone(), &app, sessions).run(shutdown);
         tokio::join!(delivery, runtime).1.unwrap();
     })
 }

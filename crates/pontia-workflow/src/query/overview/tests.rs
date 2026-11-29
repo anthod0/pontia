@@ -17,7 +17,7 @@ fn workflow(state: &str) -> WorkflowRow {
     }
 }
 
-fn node(session_id: Option<&str>, submitted: bool) -> WorkflowNodeRow {
+fn node(session_id: Option<&str>, completed: bool) -> WorkflowNodeRow {
     WorkflowNodeRow {
         node_id: "node_test".to_string(),
         workflow_id: "wf_test".to_string(),
@@ -25,11 +25,11 @@ fn node(session_id: Option<&str>, submitted: bool) -> WorkflowNodeRow {
         phase: "Test".to_string(),
         title: "Test".to_string(),
         instructions: String::new(),
-        inputs: "[]".to_string(),
-        output: "out.md".to_string(),
         execution_profile_id: None,
         session_id: session_id.map(str::to_string),
-        submitted_at: submitted.then(|| "2026-08-14T00:00:30Z".to_string()),
+        final_reply: None,
+        blocked_reason: None,
+        completed_at: completed.then(|| "2026-08-14T00:00:30Z".to_string()),
         created_at: "2026-08-14T00:00:00Z".to_string(),
     }
 }
@@ -82,13 +82,13 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
     );
     assert_eq!(
         derive_status(
-            &workflow("idle"),
+            &workflow("running"),
             &node(Some("s"), false),
             Some("idle"),
             false,
             true
         ),
-        WorkflowAgentStatus::Idle
+        WorkflowAgentStatus::Running
     );
     assert_eq!(
         derive_status(
@@ -98,7 +98,7 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
             false,
             true
         ),
-        WorkflowAgentStatus::Exiting
+        WorkflowAgentStatus::Completed
     );
     assert_eq!(
         derive_status(
@@ -108,7 +108,7 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
             false,
             true
         ),
-        WorkflowAgentStatus::Submitted
+        WorkflowAgentStatus::Completed
     );
     assert_eq!(
         derive_status(&workflow("failed"), &node(None, false), None, true, true),

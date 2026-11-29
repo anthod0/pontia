@@ -28,7 +28,7 @@ fn write_pontia_config(home: &Path, port: u16) {
 fn capture_one_request(listener: TcpListener) -> thread::JoinHandle<String> {
     capture_one_request_with_response(
         listener,
-        r#"{"data":{"submitted":true},"meta":{},"error":null}"#,
+        r#"{"data":{"completed":true},"meta":{},"error":null}"#,
     )
 }
 
@@ -171,27 +171,21 @@ fn workflow_run_posts_multiline_json_from_stdin() {
 
 fn assert_workflow_run(from_stdin: bool) {
     let dir = temp_dir("run-success");
-    fs::write(dir.path().join("requirements.md"), "Build Workflow run.\n").expect("write handoff");
     let definition = r#"{
   "title": "Implement Workflow run",
   "cwd": ".",
-  "handoffs": [{"name": "requirements.md", "source": "./requirements.md"}],
   "nodes": [
     {
       "phase": "Discovery",
       "title": "Research",
       "instructions": "Research the implementation.",
-      "inputs": ["requirements.md"],
-      "output": "research.md",
       "execution_profile_id": "researcher"
     },
     {
       "phase": "Delivery",
       "title": "Implement",
       "instructions": "Implement the feature.",
-      "execution_profile_id": "coder",
-      "inputs": ["research.md"],
-      "output": "result.md"
+      "execution_profile_id": "coder"
     }
   ]
 }"#;
@@ -263,17 +257,9 @@ fn assert_workflow_run(from_stdin: bool) {
             .display()
             .to_string()
     );
-    assert_eq!(
-        body["handoffs"],
-        serde_json::json!([{"name":"requirements.md", "content":"Build Workflow run.\n"}])
-    );
     assert_eq!(body["nodes"][0]["phase"], "Discovery");
     assert_eq!(body["nodes"][1]["phase"], "Delivery");
     assert_eq!(body["nodes"][0]["execution_profile_id"], "researcher");
-    assert_eq!(
-        body["nodes"][1]["inputs"],
-        serde_json::json!(["research.md"])
-    );
 }
 
 #[test]
@@ -283,7 +269,7 @@ fn workflow_run_rejects_invalid_definitions() {
         ("missing-phase", r#"{}"#, "missing field `phase`"),
         (
             "missing-profile",
-            r#"{"phase":"Build","title":"Worker","instructions":"Work.","output":"result.md"}"#,
+            r#"{"phase":"Build","title":"Worker","instructions":"Work."}"#,
             "missing field `execution_profile_id`",
         ),
         (
@@ -348,7 +334,7 @@ fn workflow_show_prints_compact_agent_readable_context() {
     write_pontia_config(dir.path(), addr.port());
     let request = capture_one_request_with_response(
         listener,
-        r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_show","title":"Ship release","state":"running","failure_message":null,"agent_submitted_count":1,"agent_total_count":3,"current_node_id":"node_build","nodes":[{"node_id":"node_plan","phase":"Plan","title":"Plan release","status":"submitted"},{"node_id":"node_build","phase":"Build","title":"Build release","status":"running"},{"node_id":"node_review","phase":"Review","title":"Review release","status":"pending"}]},"current_node":{"instructions":"Build the release.","inputs":[{"name":"plan.md","content":"Use the compact plan.\n"}],"output":"result.md"}}},"meta":{},"error":null}"#,
+        r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_show","title":"Ship release","state":"running","failure_message":null,"agent_completed_count":1,"agent_total_count":3,"current_node_id":"node_build","nodes":[{"node_id":"node_plan","phase":"Plan","title":"Plan release","status":"completed","final_reply":"Use the compact plan."},{"node_id":"node_build","phase":"Build","title":"Build release","status":"running"},{"node_id":"node_review","phase":"Review","title":"Review release","status":"pending"}]},"current_node":{"instructions":"Build the release."}}},"meta":{},"error":null}"#,
     );
 
     let output = pontia()
@@ -367,8 +353,8 @@ fn workflow_show_prints_compact_agent_readable_context() {
     assert!(stdout.contains("Workflow: `wf_show` | State: running | Progress: 1/3"));
     assert!(stdout.contains("## Current node: Build — Build release"));
     assert!(stdout.contains("### Instructions\nBuild the release."));
-    assert!(stdout.contains("#### `plan.md`\nUse the compact plan."));
-    assert!(stdout.contains("- ✓ Plan — Plan release (submitted)"));
+    assert!(stdout.contains("Use the compact plan."));
+    assert!(stdout.contains("- ✓ Plan — Plan release (completed)"));
     assert!(stdout.contains("- → Build — Build release (running)"));
     assert!(stdout.contains("- · Review — Review release (pending)"));
 
@@ -385,7 +371,7 @@ fn workflow_show_uses_workflow_id_from_environment_when_argument_is_omitted() {
     write_pontia_config(dir.path(), addr.port());
     let request = capture_one_request_with_response(
         listener,
-        r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_environment","title":"Environment workflow","state":"running","failure_message":null,"agent_submitted_count":0,"agent_total_count":1,"current_node_id":"node_current","nodes":[{"node_id":"node_current","phase":"Build","title":"Build","status":"running"}]},"current_node":{"instructions":"Build.","inputs":[],"output":"result.md"}}},"meta":{},"error":null}"#,
+        r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_environment","title":"Environment workflow","state":"running","failure_message":null,"agent_completed_count":0,"agent_total_count":1,"current_node_id":"node_current","nodes":[{"node_id":"node_current","phase":"Build","title":"Build","status":"running"}]},"current_node":{"instructions":"Build."}}},"meta":{},"error":null}"#,
     );
 
     let output = pontia()
@@ -424,22 +410,22 @@ fn workflow_show_requires_an_id_when_argument_and_environment_are_missing() {
 }
 
 #[test]
-fn workflow_submit_posts_registered_session_identity_without_tmux() {
-    let dir = temp_dir("submit-success");
+fn workflow_block_posts_registered_session_identity_without_tmux() {
+    let dir = temp_dir("block-success");
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind test server");
     let addr = listener.local_addr().expect("test server address");
     write_pontia_config(dir.path(), addr.port());
     let request = capture_one_request(listener);
 
     let output = pontia()
-        .args(["workflow", "submit"])
+        .args(["workflow", "block", "--reason", "missing source"])
         .env_remove("TMUX")
         .env_remove("TMUX_PANE")
         .env("PONTIA_SESSION_ID", "sess_workflow_cli")
         .env("PONTIA_RUNTIME_INSTANCE_ID", "rtinst_workflow_cli")
         .env("PONTIA_HOME", dir.path())
         .output()
-        .expect("run workflow submit");
+        .expect("run workflow block");
 
     assert!(
         output.status.success(),
@@ -447,13 +433,13 @@ fn workflow_submit_posts_registered_session_identity_without_tmux() {
         String::from_utf8_lossy(&output.stderr)
     );
     let request = request.join().expect("request capture thread");
-    assert!(request.starts_with("POST /api/v1/workflow/submissions HTTP/1.1"));
+    assert!(request.starts_with("POST /api/v1/workflow/block HTTP/1.1"));
     assert!(request.contains(&format!("host: 127.0.0.1:{}", addr.port())));
     assert!(request.contains("authorization: Bearer cli-test-token"));
     let (_, body) = request.split_once("\r\n\r\n").unwrap();
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(body).unwrap(),
-        serde_json::json!({"session_id":"sess_workflow_cli","runtime_id":"rtinst_workflow_cli"})
+        serde_json::json!({"session_id":"sess_workflow_cli","runtime_id":"rtinst_workflow_cli","reason":"missing source"})
     );
 }
 
@@ -541,8 +527,7 @@ fn remote_disable_requires_login_without_removing_the_device_id() {
 fn workflow_session_commands_reject_missing_identity() {
     let dir = temp_dir("unmanaged-session");
     for args in [
-        &["workflow", "submit"][..],
-        &["workflow", "terminate"],
+        &["workflow", "block", "--reason", "missing source"][..],
         &["workflow", "run", "--steps", "-"],
     ] {
         let output = pontia()

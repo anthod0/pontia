@@ -34,7 +34,19 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
             })
             .await
             .unwrap();
-        workflows.complete_workflow(origin, origin).await.unwrap();
+        if origin == "old" {
+            workflows
+                .append_event(
+                    "blocked",
+                    origin,
+                    "workflow.blocked",
+                    r#"{"node_id":"node","reason":"missing approval"}"#,
+                )
+                .await
+                .unwrap();
+        } else {
+            workflows.complete_workflow(origin, origin).await.unwrap();
+        }
     }
     sqlx::raw_sql("UPDATE bots SET current_session_id='new'; UPDATE sessions SET state='exited' WHERE session_id='old';")
         .execute(&pool).await.unwrap();
@@ -52,7 +64,7 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
         );
     }
     let (stop, shutdown) = tokio::sync::watch::channel(false);
-    let delivery = tokio::spawn(workflows.run_delivery(home.path().into(), dispatcher, shutdown));
+    let delivery = tokio::spawn(workflows.run_delivery(dispatcher, shutdown));
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
             let settled: i64 =
@@ -82,6 +94,12 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
         ("ordinary", "ordinary"),
     ]) {
         assert_eq!(recipient, expected);
-        assert!(input.contains(&format!("({origin}): workflow.completed")));
+        if recipient == "new" {
+            assert!(
+                input.contains("(old): workflow.blocked") && input.contains("missing approval")
+            );
+        } else {
+            assert!(input.contains(&format!("({origin}): workflow.completed")));
+        }
     }
 }

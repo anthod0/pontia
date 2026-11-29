@@ -3074,6 +3074,7 @@ name = "pontia-workflow"
 version = "0.0.0"
 dependencies = [
  "pontia-agent-control",
+ "pontia-client-pi",
  "pontia-core",
  "pontia-runtime",
  "pontia-storage-sqlite",

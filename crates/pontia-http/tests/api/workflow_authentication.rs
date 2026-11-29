@@ -8,11 +8,7 @@ use tower::ServiceExt;
 use super::support::http::json_response;
 use crate::common::test_app::TestApp;
 
-const COMMAND_PATHS: [&str; 3] = [
-    "/api/v1/workflows",
-    "/api/v1/workflow/submissions",
-    "/api/v1/workflow/terminate",
-];
+const COMMAND_PATHS: [&str; 2] = ["/api/v1/workflows", "/api/v1/workflow/block"];
 
 async fn post(app: &TestApp, path: &str, authorization: Option<&str>) -> (StatusCode, Value) {
     let mut request = Request::builder()
@@ -89,17 +85,17 @@ async fn bot_post(
 #[tokio::test]
 async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
     let app = TestApp::new().await;
-    let _origin = super::workflow_submission::seed_running_workflow(&app).await;
-    sqlx::raw_sql("UPDATE sessions SET application_id='bot', application_ref='alpha:launch' WHERE session_id='sess_http_submit';
+    let _origin = super::workflow_block::seed_running_workflow(&app).await;
+    sqlx::raw_sql("UPDATE sessions SET application_id='bot', application_ref='alpha:launch' WHERE session_id='sess_http_node';
         INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('other','generic','busy','bot','beta:launch'), ('retired','pi','exited','bot','alpha:old');
         INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token) VALUES
-        ('alpha','Alpha','pi','default','model','sess_http_submit','alpha-token'),
+        ('alpha','Alpha','pi','default','model','sess_http_node','alpha-token'),
         ('beta','Beta','generic','default','model','other','beta-token');").execute(&app.db).await.unwrap();
     app.state.control().agent_profiles().create(serde_json::from_value(json!({
         "profile_id":"writer", "name":"Writer", "client_type":"codex","client_key":"default","model":"writer-model"
     })).unwrap(), None).await.unwrap();
-    let run = json!({"session_id":"sess_http_submit","workflow_id":"wf_alpha","title":"Bot task","cwd":app.workspace().path(),
-        "nodes":[{"phase":"Build","title":"Build","instructions":"Work","output":"out.md","execution_profile_id":"writer"}]});
+    let run = json!({"session_id":"sess_http_node","workflow_id":"wf_alpha","title":"Bot task","cwd":app.workspace().path(),
+        "nodes":[{"phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"}]});
     for token in [None, Some("beta-token")] {
         assert_eq!(
             bot_post(&app, "run", token, &run).await.0,
@@ -123,7 +119,7 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
     let owner: (String, String, String) = sqlx::query_as("SELECT target_kind,target_application_id,target_id FROM workflows WHERE workflow_id='wf_alpha'").fetch_one(&app.db).await.unwrap();
     assert_eq!(owner, ("application".into(), "bot".into(), "alpha".into()));
 
-    let caller = json!({"session_id":"sess_http_submit"});
+    let caller = json!({"session_id":"sess_http_node"});
     let other = json!({"session_id":"other"});
     for action in ["context", "pause", "resume"] {
         let path = format!("wf_alpha/{action}");
@@ -134,7 +130,7 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
         assert_eq!(
             bot_post(
                 &app,
-                &format!("wf_http_submit/{action}"),
+                &format!("wf_http_node/{action}"),
                 Some("alpha-token"),
                 &caller
             )

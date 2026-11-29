@@ -64,8 +64,8 @@ impl WorkflowState {
     pub async fn list_nodes(&self, workflow_id: &str) -> Result<Vec<WorkflowNodeRow>> {
         Ok(sqlx::query_as::<_, WorkflowNodeRow>(
             r#"SELECT node_id, workflow_id, step_index, phase, title, instructions,
-                      inputs, output, execution_profile_id,
-                      session_id, submitted_at,
+                      final_reply, blocked_reason, execution_profile_id,
+                      session_id, completed_at,
                       created_at
                FROM workflow_nodes WHERE workflow_id = ? ORDER BY step_index"#,
         )
@@ -77,8 +77,8 @@ impl WorkflowState {
     pub async fn get_node(&self, node_id: &str) -> Result<Option<WorkflowNodeRow>> {
         Ok(sqlx::query_as::<_, WorkflowNodeRow>(
             r#"SELECT node_id, workflow_id, step_index, phase, title, instructions,
-                      inputs, output, execution_profile_id,
-                      session_id, submitted_at,
+                      final_reply, blocked_reason, execution_profile_id,
+                      session_id, completed_at,
                       created_at
                FROM workflow_nodes WHERE node_id = ?"#,
         )
@@ -100,8 +100,8 @@ impl WorkflowState {
     pub async fn get_node_by_session(&self, session_id: &str) -> Result<Option<WorkflowNodeRow>> {
         let nodes = sqlx::query_as::<_, WorkflowNodeRow>(
             r#"SELECT node_id, workflow_id, step_index, phase, title, instructions,
-                      inputs, output, execution_profile_id,
-                      session_id, submitted_at,
+                      final_reply, blocked_reason, execution_profile_id,
+                      session_id, completed_at,
                       created_at
                FROM workflow_nodes WHERE session_id = ?
                ORDER BY created_at, node_id

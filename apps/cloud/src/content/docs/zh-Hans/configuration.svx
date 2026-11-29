@@ -119,7 +119,6 @@ cleanup_interval_hours = 24
 | `auth.json` | Pontia Cloud CLI 凭据 |
 | `e2e-identity.json` | 远程设备身份私钥和密钥版本 |
 | `data/pontia-e1.db` | 本地控制平面数据库 |
-| `workflows/` | Workflow Handoff、已接受的定义和 Patch 文档 |
 | `state/` | 运行时 socket、启动文件和集成日志 |
 | `cache/dashboard/` | 缓存的远程 Dashboard 包 |
 

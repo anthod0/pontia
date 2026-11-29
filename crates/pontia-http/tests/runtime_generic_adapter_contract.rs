@@ -332,8 +332,6 @@ async fn workflow_resume_sends_continue_through_the_interrupted_session_inbox() 
                 phase: "Build".to_string(),
                 title: "Worker".to_string(),
                 instructions: "Continue work".to_string(),
-                inputs: "[]".to_string(),
-                output: "result.md".to_string(),
                 execution_profile_id: None,
             }],
         )

@@ -39,8 +39,6 @@ pub struct CreateWorkflowNodeRecord {
     pub phase: String,
     pub title: String,
     pub instructions: String,
-    pub inputs: String,
-    pub output: String,
     pub execution_profile_id: Option<String>,
 }
 
