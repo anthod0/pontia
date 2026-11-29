@@ -445,14 +445,6 @@ body {
   padding-block: 3px;
   padding-right: 3px;
 }
-:root:has(.mobile-shell) [data-sonner-toast] [data-button]::before {
-  content: "";
-  position: absolute;
-  left: -7px;
-  width: 1px;
-  height: 16px;
-  background: var(--border);
-}
 :root:has(.mobile-shell) [data-sonner-toast] [data-button]::after {
   content: "";
   position: absolute;
