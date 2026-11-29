@@ -138,6 +138,66 @@ async fn completion_wakes_the_generation_check_before_the_next_tick() {
 }
 
 #[tokio::test]
+async fn context_usage_event_reconciles_only_its_bot() {
+    let (_root, pool, _client, control, conversation) = fixture().await;
+    let (first_bot, first_session) = bot(&conversation).await;
+    let (second_bot, second_session) = bot(&conversation).await;
+    usage(&control, &first_session, 80_000, 1_000_000).await;
+    usage(&control, &second_session, 80_000, 1_000_000).await;
+    finish(&control, &first_session, EventType::TurnCompleted).await;
+    finish(&control, &second_session, EventType::TurnCompleted).await;
+    let (shutdown, stopped) = tokio::sync::watch::channel(false);
+    let runner = tokio::spawn(conversation.clone().run_generations(stopped));
+
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let initialized: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM bots WHERE bot_id IN (?, ?) AND idle_since IS NOT NULL",
+            )
+            .bind(&first_bot)
+            .bind(&second_bot)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if initialized == 2 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        sqlx::query("UPDATE bots SET idle_since = NULL WHERE bot_id IN (?, ?)")
+            .bind(&first_bot)
+            .bind(&second_bot)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        usage(&control, &first_session, 81_000, 1_000_000).await;
+        while !sqlx::query_scalar::<_, bool>(
+            "SELECT idle_since IS NOT NULL FROM bots WHERE bot_id = ?",
+        )
+        .bind(&first_bot)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+
+    assert!(
+        !sqlx::query_scalar::<_, bool>("SELECT idle_since IS NOT NULL FROM bots WHERE bot_id = ?",)
+            .bind(&second_bot)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    );
+    shutdown.send(true).unwrap();
+    runner.await.unwrap();
+}
+
+#[tokio::test]
 async fn helper_compaction_does_not_rotate_its_bot() {
     let (_root, _pool, _client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);
@@ -583,6 +643,49 @@ async fn recovery_retires_uncommitted_sessions_and_never_revives_them_from_an_em
     assert_eq!(
         client.inputs.lock().unwrap().last().unwrap().session_id,
         new
+    );
+}
+
+#[tokio::test]
+async fn retirement_exits_only_obsolete_sessions_for_each_bot() {
+    let (_root, _pool, _client, control, conversation) = fixture().await;
+    let _exits = report_exits(&control);
+    let (retired_bot, obsolete) = bot(&conversation).await;
+    finish(&control, &obsolete, EventType::TurnCompleted).await;
+    conversation
+        .records()
+        .set_current_session(&retired_bot, None)
+        .await
+        .unwrap();
+    let (active_bot, current_session) = bot(&conversation).await;
+    finish(&control, &current_session, EventType::TurnCompleted).await;
+
+    reconcile(&conversation).await;
+
+    assert_eq!(current(&conversation, &retired_bot).await, None);
+    assert_eq!(
+        control
+            .queries()
+            .get_session(&obsolete)
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
+        "exited"
+    );
+    assert_eq!(
+        current(&conversation, &active_bot).await.as_deref(),
+        Some(current_session.as_str())
+    );
+    assert_eq!(
+        control
+            .queries()
+            .get_session(&current_session)
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
+        "idle"
     );
 }
 

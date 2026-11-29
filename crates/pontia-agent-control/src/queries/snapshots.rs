@@ -16,6 +16,12 @@ pub struct OwnedSession {
     pub workspace: Option<String>,
 }
 
+#[derive(Debug, FromRow, PartialEq, Eq)]
+pub struct OwnedSessionCandidate {
+    pub session_id: String,
+    pub state: String,
+}
+
 #[derive(Debug, Clone, FromRow)]
 pub struct BusySessionSummary {
     pub session_id: String,
@@ -217,6 +223,39 @@ impl ControlQueryService {
         .fetch_all(&self.pool)
         .await?)
     }
+
+    pub async fn owned_session_candidates(
+        &self,
+        application_id: &str,
+        reference_prefix: &str,
+        current_session_id: Option<&str>,
+    ) -> Result<Vec<OwnedSessionCandidate>> {
+        let mut reference_end = reference_prefix.to_owned();
+        let (index, character) = reference_end
+            .char_indices()
+            .next_back()
+            .expect("ownership reference prefix is not empty");
+        reference_end.truncate(index);
+        reference_end.push(
+            char::from_u32(character as u32 + 1)
+                .expect("ownership reference prefix has an upper bound"),
+        );
+        Ok(sqlx::query_as(
+            "SELECT session_id, state FROM sessions
+             WHERE application_id = ?
+               AND application_ref >= ? AND application_ref < ?
+               AND state != 'exited'
+               AND (? IS NULL OR session_id != ?)
+             ORDER BY application_ref",
+        )
+        .bind(application_id)
+        .bind(reference_prefix)
+        .bind(reference_end)
+        .bind(current_session_id)
+        .bind(current_session_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
 }
 
 #[cfg(test)]
@@ -251,5 +290,42 @@ mod tests {
             queries.verify_active_turn("s", Some("stale")).await,
             Err(pontia_core::Error::StateConflict(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn owned_session_candidates_select_only_obsolete_open_sessions_for_prefix() {
+        let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+        run_migrations(&pool).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO sessions(session_id, client_type, state, application_id, application_ref) VALUES
+             ('current', 'pi', 'idle', 'bot', 'bot-1:current'),
+             ('idle', 'pi', 'idle', 'bot', 'bot-1:idle'),
+             ('error', 'pi', 'error', 'bot', 'bot-1:error'),
+             ('exited', 'pi', 'exited', 'bot', 'bot-1:exited'),
+             ('adjacent', 'pi', 'idle', 'bot', 'bot-10:idle'),
+             ('other-app', 'pi', 'idle', 'workflow', 'bot-1:idle');",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let candidates = ControlQueryService::new(pool)
+            .owned_session_candidates("bot", "bot-1:", Some("current"))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            candidates,
+            vec![
+                OwnedSessionCandidate {
+                    session_id: "error".into(),
+                    state: "error".into(),
+                },
+                OwnedSessionCandidate {
+                    session_id: "idle".into(),
+                    state: "idle".into(),
+                },
+            ]
+        );
     }
 }

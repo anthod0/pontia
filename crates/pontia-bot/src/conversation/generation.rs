@@ -114,16 +114,24 @@ impl ConversationService {
             if *shutdown.borrow() {
                 break;
             }
-            tokio::select! {
+            let session_id = tokio::select! {
                 _ = shutdown.changed() => break,
-                _ = tick.tick() => (),
+                _ = tick.tick() => None,
                 event = events.recv() => match event {
                     Ok(event) if !should_reconcile(&event) => continue,
-                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => (),
+                    Ok(event) => Some(event.session_id),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => None,
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
-            }
-            if let Err(error) = self.reconcile_generations(OffsetDateTime::now_utc()).await {
+            };
+            let result = match session_id {
+                Some(session_id) => {
+                    self.reconcile_session_generation(&session_id, OffsetDateTime::now_utc())
+                        .await
+                }
+                None => self.reconcile_generations(OffsetDateTime::now_utc()).await,
+            };
+            if let Err(error) = result {
                 tracing::warn!(%error, "Bot generation reconciliation failed");
             }
         }
@@ -131,17 +139,32 @@ impl ConversationService {
 
     pub async fn reconcile_generations(&self, now: OffsetDateTime) -> Result<()> {
         for bot in self.records.list().await? {
-            let activity = self.activity(&bot.bot_id);
-            // Input delivery owns the same gate; skip Bots already handling an operation.
-            let Ok(_delivery) = activity.delivery.try_lock() else {
-                continue;
-            };
-            self.settle_reply_checks(&bot.bot_id, &activity).await?;
-            // rotate exposes failures through the conversation notice and log.
-            let _ = self.rotate(&bot.bot_id, &activity, now).await;
-            self.retire_obsolete(&bot.bot_id, &activity).await?;
+            self.reconcile_generation(&bot.bot_id, now).await?;
         }
         Ok(())
+    }
+
+    async fn reconcile_session_generation(
+        &self,
+        session_id: &str,
+        now: OffsetDateTime,
+    ) -> Result<()> {
+        let Some(bot_id) = self.owner_bot_id(session_id).await? else {
+            return Ok(());
+        };
+        self.reconcile_generation(&bot_id, now).await
+    }
+
+    async fn reconcile_generation(&self, bot_id: &str, now: OffsetDateTime) -> Result<()> {
+        let activity = self.activity(bot_id);
+        // Input delivery owns the same gate; skip Bots already handling an operation.
+        let Ok(_delivery) = activity.delivery.try_lock() else {
+            return Ok(());
+        };
+        self.settle_reply_checks(bot_id, &activity).await?;
+        // rotate exposes failures through the conversation notice and log.
+        let _ = self.rotate(bot_id, &activity, now).await;
+        self.retire_obsolete(bot_id, &activity).await
     }
 
     pub(super) async fn rotate(
@@ -300,35 +323,23 @@ impl ConversationService {
 
     async fn retire_obsolete(&self, bot_id: &str, activity: &Activity) -> Result<()> {
         let current = self.records.get(bot_id).await?.current_session_id;
-        for session in self.control.queries().list_owned_sessions("bot").await? {
-            if current.as_deref() == Some(&session) {
-                continue;
-            }
-            let ownership = self
-                .control
-                .queries()
-                .session_ownership(&session)
-                .await?
-                .expect("owned Session has ownership");
-            if !ownership.reference.starts_with(&format!("{bot_id}:")) {
-                continue;
-            }
-            let snapshot = self
-                .control
-                .queries()
-                .session_snapshot(&session)
-                .await?
-                .expect("owned Session exists");
-            let result = if matches!(snapshot.state.as_str(), "error" | "interrupted") {
+        let prefix = format!("{bot_id}:");
+        for session in self
+            .control
+            .queries()
+            .owned_session_candidates("bot", &prefix, current.as_deref())
+            .await?
+        {
+            let result = if matches!(session.state.as_str(), "error" | "interrupted") {
                 self.control
                     .session_commands()
-                    .terminate_session(&session)
+                    .terminate_session(&session.session_id)
                     .await
                     .map(|_| ())
             } else {
                 self.control
                     .session_commands()
-                    .exit_if_idle(&session)
+                    .exit_if_idle(&session.session_id)
                     .await
                     .map(|_| ())
             };
