@@ -58,8 +58,3 @@ export function runStatus(state: string, t: Translator) {
       return statusLabel(state, t);
   }
 }
-
-export function updateCommand(id: string, cron: string) {
-  const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
-  return `pontia schedule update ${/^[\w-]+$/.test(id) ? id : quote(id)} --cron ${quote(cron)}`;
-}

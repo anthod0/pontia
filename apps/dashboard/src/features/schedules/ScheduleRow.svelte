@@ -2,13 +2,11 @@
   import MobileScheduleHeading from './MobileScheduleHeading.svelte'
   import CircleNotch from 'phosphor-svelte/lib/CircleNotchIcon'
   import { createQuery } from '@tanstack/svelte-query'
-  import { toast } from 'svelte-sonner'
   import Caret from 'phosphor-svelte/lib/CaretRightIcon'
   import More from 'phosphor-svelte/lib/DotsThreeIcon'
   import { t, currentLocale } from '$lib/i18n'
   import { statusLabel, botWorkStatusLabel } from '$lib/i18n/status'
   import { navigate } from '$lib/navigation'
-  import { copyText } from '$lib/copyText'
   import { Switch } from '$lib/components/ui/switch'
   import * as Menu from '$lib/components/ui/dropdown-menu'
   import * as Alert from '$lib/components/ui/alert-dialog'
@@ -18,7 +16,7 @@
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import type { Schedule, ScheduleRun } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
-  import { cadence, runStatus, scheduleTitle, slot, updateCommand } from './format'
+  import { cadence, runStatus, scheduleTitle, slot } from './format'
   import { scheduleActions } from './queries'
   let { task, expanded, onexpand }: { task: Schedule; expanded: boolean; onexpand: () => void } = $props()
   const device = useDeviceRuntime()
@@ -57,10 +55,6 @@
           : botWorkStatusLabel(task.target_state, $t),
   )
   const abnormal = $derived(task.target_state === null || task.target_state === 'exited')
-  async function copy() {
-    if (await copyText(updateCommand(task.schedule_id, task.cron_expr))) toast.success($t('common.copied'))
-    else toast.error($t('files.copyFailed'))
-  }
 </script>
 
 {#snippet toggle()}
@@ -78,7 +72,7 @@
 {/snippet}
 <article class="group border-b py-3">
   {#if isMobileShell() && expanded}
-    <MobileScheduleHeading {title} {copy} />
+    <MobileScheduleHeading {title} />
     <p class="text-xs text-muted-foreground">{$t('schedule.next')}</p>
     <p class="mt-1 text-28 font-semibold tabular-nums">
       {slot(task.next_run_at, task.device_timezone, $currentLocale)}
@@ -133,7 +127,7 @@
             <Menu.Item disabled={actions.isPending} onSelect={() => actions.mutate('run')}>
               {$t('schedule.run')}
             </Menu.Item>
-            <Menu.Item onSelect={copy}>{$t('schedule.copy')}</Menu.Item><Menu.Separator />
+            <Menu.Separator />
             <Menu.Item variant="destructive" onSelect={() => (confirming = true)}>
               {$t('schedule.delete')}
             </Menu.Item>
@@ -213,7 +207,6 @@
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-4 text-xs">
-        <button class="hidden text-primary md:block" onclick={copy}>{$t('schedule.copy')}</button>
         <button class="text-destructive" onclick={() => (confirming = true)}>{$t('schedule.delete')}…</button>
       </div>
     </div>

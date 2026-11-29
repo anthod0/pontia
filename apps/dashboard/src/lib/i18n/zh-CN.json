@@ -1220,7 +1220,6 @@
   "schedule.run": "立即运行",
   "schedule.enable": "启用",
   "schedule.disable": "停用",
-  "schedule.copy": "复制修改命令",
   "schedule.delete": "删除定时任务",
   "schedule.confirm": "将删除任务及其运行关联，执行会话会保留。",
   "schedule.bound": "绑定到这个会话的定时任务",

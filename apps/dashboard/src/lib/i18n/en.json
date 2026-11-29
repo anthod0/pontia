@@ -1220,7 +1220,6 @@
   "schedule.run": "Run now",
   "schedule.enable": "Enable",
   "schedule.disable": "Disable",
-  "schedule.copy": "Copy update command",
   "schedule.delete": "Delete schedule",
   "schedule.confirm": "This deletes the schedule and its run history. Execution sessions are kept.",
   "schedule.bound": "Schedules bound to this session",

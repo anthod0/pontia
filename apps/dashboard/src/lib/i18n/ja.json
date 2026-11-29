@@ -1220,7 +1220,6 @@
   "schedule.run": "今すぐ実行",
   "schedule.enable": "有効にする",
   "schedule.disable": "無効にする",
-  "schedule.copy": "更新コマンドをコピー",
   "schedule.delete": "スケジュールを削除",
   "schedule.confirm": "スケジュールと実行履歴を削除します。実行セッションは保持されます。",
   "schedule.bound": "このセッションのスケジュール",
