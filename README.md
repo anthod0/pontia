@@ -49,25 +49,32 @@ See the [Client setup guide](https://pontia.dev/docs/agent-clients) for setup de
 
 ## Screenshots
 
-**1. TODO** — Answer a question from your Bot in the sidebar.
-
-![Juniper asks which trail name to print, with a reply drafted below](https://files.pontia.dev/cloud/sidebar-todo-1120-91689148538f.webp)
-
-**2. Context** — Follow the messages behind a decision.
-
-![The original trail question, survey findings and selected naming decision](https://files.pontia.dev/cloud/sidebar-context-1120-9e2bed519e8c.webp)
-
-**3. Preview** — Open a local dev server alongside the chat.
-
-![The local Luma field guide showing the Cedar Spur route](https://files.pontia.dev/cloud/sidebar-preview-1120-dc9f6355c8d9.webp)
-
-**4. Files** — Browse workspace files and preview code, Markdown, HTML, JSON/YAML, CSV/TSV tables, and images.
-
-![Trail survey table showing Cedar Spur on the trail sign and North Fork in the survey](https://files.pontia.dev/cloud/sidebar-files-1120-a0085ef90962.webp)
-
-**5. Git** — Review staged, unstaged and untracked files in a workspace.
-
-![Git changes on main grouped by staging status](https://files.pontia.dev/cloud/sidebar-git-1120-bf16b149ad76.webp)
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>TODO</strong><br>
+      Review and reply to questions from your Bot.<br><br>
+      <img src="https://files.pontia.dev/cloud/sidebar-todo-1120-ebb71a079b53.webp" alt="Two questions from Juniper in the TODO sidebar">
+    </td>
+    <td width="50%" valign="top">
+      <strong>Context</strong><br>
+      Follow the messages behind a decision.<br><br>
+      <img src="https://files.pontia.dev/cloud/sidebar-context-1120-ceb96e279035.webp" alt="The original trail question, survey findings and selected naming decision">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Preview</strong><br>
+      Open a local dev server alongside the chat.<br><br>
+      <img src="https://files.pontia.dev/cloud/sidebar-preview-1120-6a627b49a1f9.webp" alt="The local Luma field guide showing the Cedar Spur route">
+    </td>
+    <td width="50%" valign="top">
+      <strong>Git</strong><br>
+      Review and commit workspace changes.<br><br>
+      <img src="https://files.pontia.dev/cloud/sidebar-git-1120-eb4c8275bc05.webp" alt="Git changes on main grouped by staging status">
+    </td>
+  </tr>
+</table>
 
 ## Documentation
 

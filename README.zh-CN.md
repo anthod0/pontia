@@ -49,25 +49,32 @@ Pontia 直接在本机运行受支持的官方 CLI 和 Claude Agent SDK，复用
 
 ## 界面截图
 
-**1. TODO** — 直接在侧栏回复待确认的问题。
-
-![Juniper 询问地图上应使用哪个地名，下方是正在编辑的回复](https://files.pontia.dev/cloud/sidebar-todo-1120-91689148538f.webp)
-
-**2. Context** — 查看一项决定的来龙去脉。
-
-![最初的路线问题、调查结果，以及当前选中的命名决策](https://files.pontia.dev/cloud/sidebar-context-1120-9e2bed519e8c.webp)
-
-**3. Preview** — 在聊天侧栏打开本地开发服务。
-
-![本地运行的 Luma 指南展示 Cedar Spur 路线](https://files.pontia.dev/cloud/sidebar-preview-1120-dc9f6355c8d9.webp)
-
-**4. Files** — 浏览工作区文件，预览代码、Markdown、HTML、JSON/YAML、CSV/TSV 表格和图片。
-
-![路线调查表显示，12 号路口的路牌写着 Cedar Spur，调查记录中则是 North Fork](https://files.pontia.dev/cloud/sidebar-files-1120-a0085ef90962.webp)
-
-**5. Git** — 查看工作区中已暂存、未暂存和未跟踪的文件。
-
-![Git 侧栏按暂存状态展示 main 分支上的文件改动](https://files.pontia.dev/cloud/sidebar-git-1120-bf16b149ad76.webp)
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>TODO</strong><br>
+      查看并回复 Bot 提出的问题。<br><br>
+      <img src="https://files.pontia.dev/cloud/sidebar-todo-1120-ebb71a079b53.webp" alt="TODO 侧栏中来自 Juniper 的两个问题">
+    </td>
+    <td width="50%" valign="top">
+      <strong>Context</strong><br>
+      查看一项决定的来龙去脉。<br><br>
+      <img src="https://files.pontia.dev/cloud/sidebar-context-1120-ceb96e279035.webp" alt="最初的路线问题、调查结果，以及当前选中的命名决策">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Preview</strong><br>
+      在聊天侧栏打开本地开发服务。<br><br>
+      <img src="https://files.pontia.dev/cloud/sidebar-preview-1120-6a627b49a1f9.webp" alt="本地运行的 Luma 指南展示 Cedar Spur 路线">
+    </td>
+    <td width="50%" valign="top">
+      <strong>Git</strong><br>
+      查看并提交工作区改动。<br><br>
+      <img src="https://files.pontia.dev/cloud/sidebar-git-1120-eb4c8275bc05.webp" alt="Git 侧栏按暂存状态展示 main 分支上的文件改动">
+    </td>
+  </tr>
+</table>
 
 ## 文档
 
