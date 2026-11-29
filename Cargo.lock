@@ -2986,6 +2986,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "pontia-schedule"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "pontia-agent-control",
+ "pontia-client-acp",
+ "pontia-core",
+ "pontia-storage-sqlite",
+ "serde",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "pontia-storage-sqlite"
 version = "0.0.0"
 dependencies = [

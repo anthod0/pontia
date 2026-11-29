@@ -1,0 +1,114 @@
+use crate::{
+    CreateSchedule, ScheduleRow, ScheduleView, UpdateSchedule, cron::Cron,
+    repository::ScheduleRepository, utc_millis,
+};
+use jiff::Timestamp;
+use pontia_agent_control::{AgentControl, workspaces::require_active_workspace_id};
+use pontia_core::{Error, Result};
+
+pub struct ScheduleService {
+    control: AgentControl,
+    repository: ScheduleRepository,
+}
+
+impl ScheduleService {
+    pub fn new(control: AgentControl) -> Self {
+        Self {
+            repository: ScheduleRepository::new(control.db()),
+            control,
+        }
+    }
+
+    pub async fn create(&self, request: CreateSchedule) -> Result<String> {
+        if request.delivery_target_id.trim().is_empty() {
+            return Err(Error::Domain("delivery target ID is required".into()));
+        }
+        self.validate(
+            &request.cron_expr,
+            &request.profile_id,
+            &request.workspace_id,
+            &request.prompt,
+        )
+        .await?;
+        self.repository.create(&request).await
+    }
+
+    async fn validate(
+        &self,
+        expr: &str,
+        profile_id: &str,
+        workspace_id: &str,
+        prompt: &str,
+    ) -> Result<()> {
+        Cron::parse(expr)?;
+        if prompt.trim().is_empty() {
+            return Err(Error::Domain("schedule prompt is required".into()));
+        }
+        let profiles = self.control.agent_profiles();
+        let profile = profiles.resolve_launch(profile_id).await?;
+        let (Some(client), Some(key)) = (profile.client_type, profile.client_key) else {
+            return Err(Error::Domain(format!(
+                "Agent Profile {profile_id} must specify a Client"
+            )));
+        };
+        if let Some(reason) = profiles
+            .launch_client_unavailable_reason(&client, &key, true)
+            .await?
+        {
+            return Err(Error::Unsupported(reason));
+        }
+        require_active_workspace_id(&self.control.db(), workspace_id).await?;
+        Ok(())
+    }
+
+    pub async fn list(&self) -> Result<Vec<ScheduleRow>> {
+        self.repository.list().await
+    }
+
+    pub async fn show(&self, id: &str) -> Result<ScheduleView> {
+        let schedule = self.repository.get(id).await?;
+        let next_run_at = if schedule.enabled {
+            Some(utc_millis(
+                Cron::parse(&schedule.cron_expr)?.next_after(Timestamp::now())?,
+            ))
+        } else {
+            None
+        };
+        let last_run = self.repository.runs(id, 1).await?.pop();
+        Ok(ScheduleView {
+            schedule,
+            next_run_at,
+            last_run,
+        })
+    }
+
+    pub async fn update(&self, id: &str, patch: UpdateSchedule) -> Result<()> {
+        if patch == UpdateSchedule::default() {
+            return Err(Error::Domain(
+                "schedule update requires at least one field".into(),
+            ));
+        }
+        let row = self.repository.get(id).await?;
+        self.validate(
+            patch.cron_expr.as_deref().unwrap_or(&row.cron_expr),
+            patch.profile_id.as_deref().unwrap_or(&row.profile_id),
+            patch.workspace_id.as_deref().unwrap_or(&row.workspace_id),
+            patch.prompt.as_deref().unwrap_or(&row.prompt),
+        )
+        .await?;
+        self.repository.update(id, &patch).await
+    }
+
+    pub async fn enable(&self, id: &str) -> Result<()> {
+        self.repository.set_enabled(id, true).await
+    }
+    pub async fn disable(&self, id: &str) -> Result<()> {
+        self.repository.set_enabled(id, false).await
+    }
+    pub async fn delete(&self, id: &str) -> Result<()> {
+        self.repository.delete(id).await
+    }
+}
+
+#[cfg(test)]
+mod tests;

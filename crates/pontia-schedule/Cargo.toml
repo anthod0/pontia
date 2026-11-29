@@ -1,0 +1,19 @@
+[package]
+name = "pontia-schedule"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+jiff = "0.2"
+pontia-agent-control.workspace = true
+pontia-core.workspace = true
+serde = { workspace = true, features = ["derive"] }
+sqlx.workspace = true
+uuid = { workspace = true, features = ["v7"] }
+
+[dev-dependencies]
+pontia-storage-sqlite.workspace = true
+pontia-client-acp = { path = "../pontia-client-acp" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
