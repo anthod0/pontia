@@ -669,6 +669,8 @@
   "account.loadFailed": "Could not load your Pontia Cloud account.",
   "account.loading": "Loading account",
   "devices.switch": "Switch",
+  "devices.switchPrevious": "Switch to previous device",
+  "devices.switchDevice": "Switch device",
   "devices.title": "Devices",
   "devices.empty": "No devices registered.",
   "devices.sidebarDevice": "Sidebar device",

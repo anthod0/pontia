@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MobileDeviceMenuItems from '../../../shell/mobile/MobileDeviceMenuItems.svelte'
   import { onDestroy, onMount } from 'svelte'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import {
@@ -112,6 +113,7 @@
       <span class="truncate">{clientSessionLabel(session)} · {session.workspace}</span>
     </p>
     <div class="overflow-auto">
+      {#if !fromList}<MobileDeviceMenuItems />{/if}
       <MobileSessionActionItems
         {session}
         fileCount={sessionRecentFiles(recent.current, session.session_id).length}

@@ -669,6 +669,8 @@
   "account.loadFailed": "Pontia Cloud アカウントを読み込めませんでした。",
   "account.loading": "アカウントを読み込み中",
   "devices.switch": "切り替え",
+  "devices.switchPrevious": "前のデバイスに戻る",
+  "devices.switchDevice": "デバイスを切り替える",
   "devices.title": "デバイス",
   "devices.empty": "登録済みのデバイスはありません。",
   "devices.sidebarDevice": "サイドバーのデバイス",

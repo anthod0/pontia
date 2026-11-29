@@ -669,6 +669,8 @@
   "account.loadFailed": "无法加载 Pontia Cloud 账号。",
   "account.loading": "正在加载账号",
   "devices.switch": "切换",
+  "devices.switchPrevious": "切换到上一个设备",
+  "devices.switchDevice": "切换设备",
   "devices.title": "设备",
   "devices.empty": "尚未登记设备。",
   "devices.sidebarDevice": "侧栏设备",

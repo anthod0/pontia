@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MobileDeviceMenuItems from '../../../shell/mobile/MobileDeviceMenuItems.svelte'
   import type { Bot } from '../../../api/types'
   import { useDeviceRuntime } from '../../../device/context'
   import { ApiError } from '../../../api/errors'
@@ -48,6 +49,7 @@
     <BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-9" />{bot.client_key} · {bot.model}
   </p>
   {#if onselect}
+    <MobileDeviceMenuItems />
     {#each [['todos', 'bots.todos'], ['search', 'bots.search'], ['files', 'files.title'], ['git', 'git.title']] as const as [key, label]}
       <button class="mobile-row" onclick={() => stack.back(() => onselect?.(key))}>{$t(label)}</button>
     {/each}
