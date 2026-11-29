@@ -14,6 +14,7 @@
         <ToggleGroup.Root
           type="single"
           variant="outline"
+          class="w-full"
           value={$themePreference}
           aria-label={$t('settings.theme')}
           onValueChange={(value) => {
@@ -21,7 +22,7 @@
           }}
         >
           {#each ['system', 'light', 'dark'] as const as theme (theme)}
-            <ToggleGroup.Item value={theme} class="flex-1">{$t(`settings.${theme}`)}</ToggleGroup.Item>
+            <ToggleGroup.Item value={theme} class="flex-auto">{$t(`settings.${theme}`)}</ToggleGroup.Item>
           {/each}
         </ToggleGroup.Root>
         <p class="text-xs text-muted-foreground">{$t('settings.systemThemeHint')}</p>
@@ -29,16 +30,17 @@
         <ToggleGroup.Root
           type="single"
           variant="outline"
-          class="flex-wrap"
+          spacing={1}
+          class="w-full flex-wrap"
           value={$languagePreference}
           aria-label={$t('settings.language')}
           onValueChange={(value) => {
             if (value) languagePreference.set(value as LanguagePreference)
           }}
         >
-          <ToggleGroup.Item value="system" class="flex-1">{$t('settings.browserLanguage')}</ToggleGroup.Item>
+          <ToggleGroup.Item value="system" class="flex-auto">{$t('settings.browserLanguage')}</ToggleGroup.Item>
           {#each languages as language (language.value)}
-            <ToggleGroup.Item value={language.value} class="flex-1">{language.label}</ToggleGroup.Item>
+            <ToggleGroup.Item value={language.value} class="flex-auto">{language.label}</ToggleGroup.Item>
           {/each}
         </ToggleGroup.Root>
         <p class="text-xs text-muted-foreground">{$t('settings.languageHint')}</p>

@@ -46,7 +46,7 @@
       <p class="text-xs text-muted-foreground">{$t('settings.languageHint')}</p>
     </div>
     <ResponsiveSelect value={$languagePreference} onValueChange={(value) => languagePreference.set(value as LanguagePreference)}
-      label={$t('settings.language')} triggerClass="w-40"
+      label={$t('settings.language')} triggerClass="min-w-40"
       options={languageOptions} keyOf={language => language.value} labelOf={language => language.label}>
       {#snippet trigger()}
         {languageOptions.find((language) => language.value === $languagePreference)?.label}
