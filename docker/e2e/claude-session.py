@@ -162,11 +162,11 @@ def check_workflow(request, marker):
     workflow = wait_for("initiating Session did not start the Workflow",
                         lambda: result.read_text().strip() if result.exists() else None)
     handoff = Path("/home/e2e/.pontia/workflows") / workflow / "handoff/result.md"
-    session_id = request("workflows/" + workflow)["workflow"]["nodes"][0]["session_id"]
+    session_id = request(f"workflows/{workflow}/context")["context"]["workflow"]["nodes"][0]["session_id"]
     session = "sessions/" + session_id
 
     def completed():
-        detail = request("workflows/" + workflow)["workflow"]
+        detail = request(f"workflows/{workflow}/context")["context"]["workflow"]
         if detail["state"] == "completed":
             return detail
         assert detail["state"] not in ("failed", "idle"), (workflow, detail["state"], detail["failure_message"])

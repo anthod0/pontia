@@ -3,34 +3,12 @@ import type { DashboardStreamEvent } from "../api/types";
 type RefreshOptions = {
   delayMs?: number;
   getSelectedSessionId: () => string | null;
-  getSelectedWorkflowId: () => string | null;
-  getSelectedWorkflowSessionIds: () => string[];
-  loadWorkflows: () => Promise<unknown>;
   refreshSession: (sessionId: string) => Promise<unknown>;
-  refreshWorkflow: (workflowId: string) => Promise<unknown>;
 };
-
-type PendingRefresh = {
-  workflows: boolean;
-  sessionIds: Set<string>;
-  workflowIds: Set<string>;
-};
-
-function emptyPending(): PendingRefresh {
-  return {
-    workflows: false,
-    sessionIds: new Set(),
-    workflowIds: new Set(),
-  };
-}
-
-function hasPending(pending: PendingRefresh): boolean {
-  return pending.workflows || pending.sessionIds.size > 0 || pending.workflowIds.size > 0;
-}
 
 export function createDashboardRefreshScheduler(options: RefreshOptions) {
   const delayMs = options.delayMs ?? 250;
-  let pending = emptyPending();
+  let pending = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let flushing = false;
 
@@ -52,27 +30,22 @@ export function createDashboardRefreshScheduler(options: RefreshOptions) {
   async function flushNow(): Promise<void> {
     clearTimer();
     if (flushing) return;
-    if (!hasPending(pending)) return;
+    if (pending.size === 0) return;
 
     flushing = true;
     const batch = pending;
-    pending = emptyPending();
+    pending = new Set<string>();
 
     try {
       const refreshes: Promise<unknown>[] = [];
-      if (batch.workflows) refreshes.push(options.loadWorkflows());
-      for (const sessionId of batch.sessionIds) {
+      for (const sessionId of batch) {
         if (sessionId === options.getSelectedSessionId())
           refreshes.push(options.refreshSession(sessionId));
-      }
-      for (const workflowId of batch.workflowIds) {
-        if (workflowId === options.getSelectedWorkflowId())
-          refreshes.push(options.refreshWorkflow(workflowId));
       }
       await Promise.allSettled(refreshes);
     } finally {
       flushing = false;
-      if (hasPending(pending)) schedule();
+      if (pending.size > 0) schedule();
     }
   }
 
@@ -81,23 +54,14 @@ export function createDashboardRefreshScheduler(options: RefreshOptions) {
 
     const selected = options.getSelectedSessionId();
     if (selected && streamEvent.event.session_id === selected) {
-      pending.sessionIds.add(selected);
+      pending.add(selected);
+      schedule();
     }
-    pending.workflows = true;
-    const selectedWorkflow = options.getSelectedWorkflowId();
-    if (
-      selectedWorkflow &&
-      options.getSelectedWorkflowSessionIds().includes(streamEvent.event.session_id)
-    ) {
-      pending.workflowIds.add(selectedWorkflow);
-    }
-
-    schedule();
   }
 
   function reset(): void {
     clearTimer();
-    pending = emptyPending();
+    pending = new Set<string>();
   }
 
   return { handleEvent, flushNow, reset };

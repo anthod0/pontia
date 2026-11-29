@@ -8,10 +8,8 @@ const { loadSessionDetail, selectSession, sessionDetail } = testDevice.sessions;
 const { fetchWorkspaces } = testDevice.workspaceQueries;
 const { startEventStream, stopEventStream } = testDevice.events;
 const { refreshDashboardSnapshot } = testDevice.snapshotRefresh;
-const { selectedWorkflowId } = testDevice.workflows;
-const { workflowKeys } = testDevice.workflowQueries;
 const { sessionKeys } = testDevice.sessionQueries;
-import type { TurnTimelineItem, WorkflowDetailView } from "../src/api/types";
+import type { TurnTimelineItem } from "../src/api/types";
 const timeline = testDevice.timeline;
 const { queryClient } = testDevice;
 import type { SessionOverviewSnapshot } from "../src/queries/sessionOverview";
@@ -90,10 +88,6 @@ beforeEach(() => {
       const data: Record<string, unknown> = {
         "/workspaces": { workspaces: [{ workspace_id: "workspace" }] },
         "/agent-profiles": { agent_profiles: [] },
-        "/workflows": { workflows: [] },
-        "/workflows/workflow": {
-          workflow: { workflow_id: "workflow", nodes: [], state: "completed" },
-        },
         "/sessions/current": { session },
         "/sessions/current/turns": {
           turns: [{ turn_id: "turn-2", state: state === "busy" ? "running" : "completed" }],
@@ -122,7 +116,6 @@ afterEach(async () => {
   stopEventStream();
   selectSession(null);
   timeline.resetTimelineState();
-  selectedWorkflowId.set(null);
   token.set("");
   queryClient.clear();
   vi.restoreAllMocks();
@@ -182,16 +175,6 @@ test.each(["idle", "busy"])(
     expect(requests.filter((path) => path === "/sessions/current")).toHaveLength(2);
   },
 );
-
-test("recovery refreshes shared workflow consumers", async () => {
-  online = true;
-  selectedWorkflowId.set("workflow");
-  await refreshDashboardSnapshot({ reason: "sse_open" });
-  expect(
-    queryClient.getQueryData<WorkflowDetailView>(workflowKeys.detail("workflow"))?.workflow_id,
-  ).toBe("workflow");
-  expect(requests).toContain("/workflows");
-});
 
 test("recovers the Session independently of native history failure and uses its declared topology", async () => {
   online = true;

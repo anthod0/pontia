@@ -8,7 +8,7 @@ pub use commands::{
 
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -16,54 +16,12 @@ use pontia_application::AppState;
 use pontia_core::Error as CoreError;
 use pontia_workflow::WorkflowState;
 use pontia_workflow::{Error as WorkflowError, WorkflowControlService, WorkflowQueryService};
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
     idempotency::idempotent,
     response::{ApiError, ApiResponse, ok},
 };
-
-#[derive(Debug, Deserialize)]
-pub struct ListWorkflowsQuery {
-    limit: Option<String>,
-}
-
-pub async fn list_workflows(
-    State((_, workflows)): State<(AppState, WorkflowState)>,
-    Query(query): Query<ListWorkflowsQuery>,
-) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let limit = parse_limit(query.limit.as_deref())?;
-    let workflows = WorkflowQueryService::new(workflows)
-        .list_workflows(limit, None)
-        .await
-        .map_err(map_workflow_error)?;
-    Ok(ok(json!({ "workflows": workflows })))
-}
-
-pub async fn get_workflow(
-    State((_, workflows)): State<(AppState, WorkflowState)>,
-    Path(workflow_id): Path<String>,
-) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let workflow = WorkflowQueryService::new(workflows)
-        .get_workflow(&workflow_id)
-        .await
-        .map_err(map_workflow_error)?
-        .ok_or_else(|| ApiError::not_found(format!("workflow {workflow_id} not found")))?;
-    Ok(ok(json!({ "workflow": workflow })))
-}
-
-pub async fn get_workflow_timeline(
-    State((_, workflows)): State<(AppState, WorkflowState)>,
-    Path(workflow_id): Path<String>,
-) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let timeline = WorkflowQueryService::new(workflows)
-        .get_workflow_timeline(&workflow_id)
-        .await
-        .map_err(map_workflow_error)?
-        .ok_or_else(|| ApiError::not_found(format!("workflow {workflow_id} not found")))?;
-    Ok(ok(json!({ "timeline": timeline })))
-}
 
 pub async fn pause_workflow(
     State((state, workflows)): State<(AppState, WorkflowState)>,
@@ -123,27 +81,6 @@ pub async fn get_workflow_context(
         .map_err(map_workflow_error)?
         .ok_or_else(|| ApiError::not_found(format!("workflow {workflow_id} not found")))?;
     Ok(ok(json!({ "context": context })))
-}
-
-fn parse_limit(limit: Option<&str>) -> Result<u32, ApiError> {
-    let limit = match limit {
-        None => 50,
-        Some(value) => value.parse::<u32>().map_err(|_| {
-            ApiError::custom(
-                StatusCode::BAD_REQUEST,
-                "invalid_request",
-                "limit must be an integer from 1 to 100",
-            )
-        })?,
-    };
-    if !(1..=100).contains(&limit) {
-        return Err(ApiError::custom(
-            StatusCode::BAD_REQUEST,
-            "invalid_request",
-            "limit must be an integer from 1 to 100",
-        ));
-    }
-    Ok(limit)
 }
 
 fn workflow_core_error(error: WorkflowError) -> CoreError {

@@ -51,13 +51,10 @@ export function createSnapshotRefresh(device: DeviceRuntime) {
 
   async function refreshDashboardSnapshotNow(): Promise<void> {
     const sessionId = get(device.sessions.selectedSessionId);
-    const workflowId = get(device.workflows.selectedWorkflowId);
     const refreshes: Promise<unknown>[] = [
       device.invalidation.invalidateQueriesAfterConnectionRecovery(),
-      device.workflowQueries.fetchWorkflows(),
     ];
 
-    if (workflowId) refreshes.push(device.workflowQueries.fetchWorkflow(workflowId));
     if (sessionId) refreshes.push(refreshSelectedSession(sessionId));
 
     await Promise.allSettled(refreshes);

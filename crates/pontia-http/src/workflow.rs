@@ -10,7 +10,6 @@ pub fn bot_workflow_router(
     workflows: pontia_workflow::WorkflowState,
 ) -> Router {
     Router::new()
-        .route("/api/v1/bot/workflow/list", post(api::workflows::bot::list))
         .route("/api/v1/bot/workflow/run", post(api::workflows::bot::run))
         .route(
             "/api/v1/bot/workflow/{id}/{action}",
@@ -29,18 +28,10 @@ pub fn workflow_router(state: AppState, workflows: pontia_workflow::WorkflowStat
             "/api/v1/workflow/terminate",
             post(api::terminate_workflow_node),
         )
-        .route(
-            "/api/v1/workflows",
-            get(api::list_workflows).post(api::run_workflow),
-        )
-        .route("/api/v1/workflows/{workflow_id}", get(api::get_workflow))
+        .route("/api/v1/workflows", post(api::run_workflow))
         .route(
             "/api/v1/workflows/{workflow_id}/context",
             get(api::get_workflow_context),
-        )
-        .route(
-            "/api/v1/workflows/{workflow_id}/timeline",
-            get(api::get_workflow_timeline),
         )
         .route(
             "/api/v1/workflows/{workflow_id}/pause",

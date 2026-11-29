@@ -10,7 +10,6 @@ const { queryClient } = testDevice;
 const { sessionOverviewKeys } = testDevice.sessionOverview;
 const { sessionKeys } = testDevice.sessionQueries;
 const { timelineKeys } = testDevice.timelineQueries;
-const { workflowKeys } = testDevice.workflowQueries;
 
 function sessionEvent(type: string, sessionId = "session-1"): DashboardStreamEvent {
   return {
@@ -80,22 +79,19 @@ test("a session event invalidates its session snapshots and every overview varia
 
 test("connection recovery invalidates mutable snapshots without expiring immutable or optimistic data", async () => {
   const sessionKey = sessionKeys.detail("session-1");
-  const workflowDetailKey = workflowKeys.detail("workflow-1");
   const optimisticKey = sessionKeys.optimisticChat();
-  for (const key of [sessionKey, workflowDetailKey, optimisticKey]) {
+  for (const key of [sessionKey, optimisticKey]) {
     queryClient.setQueryData(key, {});
   }
 
   await invalidateQueriesAfterConnectionRecovery();
 
   expect(isInvalidated(sessionKey)).toBe(true);
-  expect(isInvalidated(workflowDetailKey)).toBe(true);
   expect(isInvalidated(optimisticKey)).toBe(false);
 });
 
 test("dashboard query cleanup removes all cached queries", () => {
   queryClient.setQueryData(sessionKeys.detail("session-1"), {});
-  queryClient.setQueryData(workflowKeys.detail("workflow-1"), {});
 
   clearDashboardQueries();
 

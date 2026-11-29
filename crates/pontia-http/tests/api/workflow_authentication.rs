@@ -125,21 +125,7 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
 
     let caller = json!({"session_id":"sess_http_submit"});
     let other = json!({"session_id":"other"});
-    for (token, session, expected) in [
-        ("alpha-token", &caller, vec!["wf_alpha"]),
-        ("beta-token", &other, vec![]),
-    ] {
-        let (status, data) = bot_post(&app, "list", Some(token), session).await;
-        assert_eq!(status, StatusCode::OK, "{data}");
-        let ids: Vec<_> = data["data"]["workflows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|w| w["workflow_id"].as_str().unwrap())
-            .collect();
-        assert_eq!(ids, expected);
-    }
-    for action in ["context", "detail", "timeline", "pause", "resume"] {
+    for action in ["context", "pause", "resume"] {
         let path = format!("wf_alpha/{action}");
         assert_eq!(
             bot_post(&app, &path, Some("beta-token"), &other).await.0,

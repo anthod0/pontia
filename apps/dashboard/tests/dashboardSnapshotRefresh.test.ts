@@ -52,7 +52,6 @@ beforeEach(() => {
   timeline.resetTimelineState();
   sessions.selectSession("session-1");
   vi.spyOn(testDevice.invalidation, "invalidateQueriesAfterConnectionRecovery").mockResolvedValue();
-  vi.spyOn(testDevice.workflowQueries, "fetchWorkflows").mockResolvedValue([]);
 });
 
 afterEach(() => {

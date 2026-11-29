@@ -76,9 +76,9 @@ pub use timeline::{
 };
 pub use turns::{get_turn, interrupt_turn, list_session_events, list_turn_events, list_turns};
 pub use workflows::{
-    WorkflowRunRequest, WorkflowSubmissionRequest, WorkflowTerminationRequest, get_workflow,
-    get_workflow_context, get_workflow_timeline, list_workflows, pause_workflow, resume_workflow,
-    run_workflow, submit_workflow_output, terminate_workflow_node,
+    WorkflowRunRequest, WorkflowSubmissionRequest, WorkflowTerminationRequest,
+    get_workflow_context, pause_workflow, resume_workflow, run_workflow, submit_workflow_output,
+    terminate_workflow_node,
 };
 pub use workspaces::{
     delete_workspace, get_workspace, list_workspace_root_entries, list_workspace_roots,

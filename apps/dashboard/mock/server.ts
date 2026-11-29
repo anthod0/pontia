@@ -10,7 +10,6 @@ import type {
   TurnTimelineGroup,
   TurnView,
   UpsertAgentProfileInput,
-  WorkflowListItemView,
   WorkspaceView,
 } from "../src/api/types.ts";
 import {
@@ -93,13 +92,6 @@ function findWorkspace(device: MockDevice, workspaceId: string): WorkspaceView {
   return (
     device.data.workspaces.find((workspace) => workspace.workspace_id === workspaceId) ??
     notFound("Workspace")
-  );
-}
-
-function findWorkflow(device: MockDevice, workflowId: string) {
-  return (
-    device.data.workflows.find((workflow) => workflow.detail.workflow_id === workflowId) ??
-    notFound("Workflow")
   );
 }
 
@@ -383,26 +375,6 @@ function sessionOverview(device: MockDevice, query: URLSearchParams): SessionOve
     };
   }
   return { groups };
-}
-
-function workflowListItem(detail: MockData["workflows"][number]["detail"]): WorkflowListItemView {
-  return {
-    workflow_id: detail.workflow_id,
-    title: detail.title,
-    state: detail.state,
-    initiator_session_id: detail.initiator_session_id,
-    failure_message: detail.failure_message,
-    agent_submitted_count: detail.agent_submitted_count,
-    agent_total_count: detail.agent_total_count,
-    current_phase_name:
-      detail.nodes.find((node) => node.node_id === detail.current_node_id)?.phase ?? null,
-    started_at: detail.started_at,
-    completed_at: detail.completed_at,
-    created_at: detail.created_at,
-    updated_at: detail.updated_at,
-    elapsed_ms: detail.elapsed_ms,
-    observation_error: null,
-  };
 }
 
 function profileFromInput(input: UpsertAgentProfileInput): AgentProfileView {
@@ -780,38 +752,6 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     },
   ],
 
-  [
-    "GET",
-    "/workflows",
-    ({ device, query }) => ({
-      workflows: device.data.workflows
-        .slice(0, limitParam(query, 50))
-        .map((workflow) => workflowListItem(workflow.detail)),
-    }),
-  ],
-  [
-    "GET",
-    "/workflows/:id",
-    ({ device, params: [id] }) => ({ workflow: findWorkflow(device, id).detail }),
-  ],
-  [
-    "POST",
-    "/workflows/:id/pause",
-    ({ device, params: [id] }) => {
-      const workflow = findWorkflow(device, id);
-      Object.assign(workflow.detail, { state: "paused", updated_at: now() });
-      return { workflow: workflow.detail };
-    },
-  ],
-  [
-    "POST",
-    "/workflows/:id/resume",
-    ({ device, params: [id] }) => {
-      const workflow = findWorkflow(device, id);
-      Object.assign(workflow.detail, { state: "running", updated_at: now() });
-      return { workflow: workflow.detail };
-    },
-  ],
   ["GET", "/workspaces", ({ device }) => ({ workspaces: device.data.workspaces })],
   [
     "POST",

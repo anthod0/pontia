@@ -14,7 +14,7 @@
   <span class="text-muted-foreground" role="status">{labels[step.executionStatus ?? 'generated']}</span>
   {#if step.processOutput && (!step.result || step.processOutput.text !== step.result.content)}
     <Collapsible.Root open={!step.result}>
-      <Collapsible.Trigger class="text-muted-foreground">{$t('workflow.output')}{step.processOutput.truncated ? $t('chat.partialOutput') : ''}</Collapsible.Trigger>
+      <Collapsible.Trigger class="text-muted-foreground">{$t('chat.output')}{step.processOutput.truncated ? $t('chat.partialOutput') : ''}</Collapsible.Trigger>
       <Collapsible.Content>
         <pre class="max-h-96 overflow-auto whitespace-pre-wrap break-words font-mono">{step.processOutput.text}</pre>
       </Collapsible.Content>

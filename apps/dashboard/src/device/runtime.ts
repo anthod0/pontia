@@ -8,11 +8,9 @@ import { createChatDraft } from "../stores/chatDraft";
 import { createHistoryForks } from "../stores/historyForks";
 import { createSidebarSessionFilter } from "../stores/sidebarSessionFilter";
 import { createSessions } from "../stores/sessions";
-import { createWorkflows } from "../stores/workflows";
 import { createTimeline } from "../stores/timeline";
 import { createSessionQueries } from "../queries/sessions";
 import { createWorkspaceQueries } from "../queries/workspaces";
-import { createWorkflowQueries } from "../queries/workflows";
 import { createQueueQueries } from "../queries/queue";
 import { createOptimisticChat } from "../queries/optimisticChat";
 import { createAgentProfileQueries } from "../queries/agentProfiles";
@@ -82,11 +80,6 @@ export class DeviceRuntime {
     return (this._sessions ??= createSessions(this));
   }
 
-  private _workflows?: ReturnType<typeof createWorkflows>;
-  get workflows(): ReturnType<typeof createWorkflows> {
-    return (this._workflows ??= createWorkflows(this));
-  }
-
   private _timeline?: ReturnType<typeof createTimeline>;
   get timeline(): ReturnType<typeof createTimeline> {
     return (this._timeline ??= createTimeline(this));
@@ -100,11 +93,6 @@ export class DeviceRuntime {
   private _workspaceQueries?: ReturnType<typeof createWorkspaceQueries>;
   get workspaceQueries(): ReturnType<typeof createWorkspaceQueries> {
     return (this._workspaceQueries ??= createWorkspaceQueries(this));
-  }
-
-  private _workflowQueries?: ReturnType<typeof createWorkflowQueries>;
-  get workflowQueries(): ReturnType<typeof createWorkflowQueries> {
-    return (this._workflowQueries ??= createWorkflowQueries(this));
   }
 
   private _queueQueries?: ReturnType<typeof createQueueQueries>;

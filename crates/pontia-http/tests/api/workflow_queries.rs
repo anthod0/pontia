@@ -48,59 +48,6 @@ async fn get(app: &TestApp, uri: &str) -> (StatusCode, Value) {
     )
 }
 
-async fn create_observable_workflow(app: &TestApp) {
-    app.workflows
-        .clone()
-        .create_definition(
-            CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
-                workflow_id: "wf_observe".to_string(),
-                title: "Observe workflow".to_string(),
-                cwd: app.workspace().path().display().to_string(),
-                state: "pending".to_string(),
-            },
-            vec![
-                node("node_a", 0, "Research", "Research one"),
-                node("node_b", 1, "Research", "Research two"),
-                node("node_c", 2, "Review", "Review"),
-                node("node_d", 3, "Research", "Research again"),
-            ],
-        )
-        .await
-        .expect("create workflow");
-}
-
-#[tokio::test]
-async fn external_workflow_queries_return_ordered_nodes_for_frontend_phase_grouping() {
-    let app = TestApp::new().await;
-    create_observable_workflow(&app).await;
-
-    let (list_status, list) = get(&app, "/api/v1/workflows").await;
-    assert_eq!(list_status, StatusCode::OK, "{list}");
-    assert_eq!(list["data"]["workflows"][0]["workflow_id"], "wf_observe");
-    assert_eq!(
-        list["data"]["workflows"][0]["initiator_session_id"],
-        "origin"
-    );
-    assert_eq!(
-        list["data"]["workflows"][0]["current_phase_name"],
-        "Research"
-    );
-
-    let (detail_status, detail) = get(&app, "/api/v1/workflows/wf_observe").await;
-    assert_eq!(detail_status, StatusCode::OK, "{detail}");
-    assert_eq!(detail["data"]["workflow"]["initiator_session_id"], "origin");
-    let nodes = detail["data"]["workflow"]["nodes"]
-        .as_array()
-        .expect("nodes");
-    assert_eq!(nodes.len(), 4);
-    assert_eq!(nodes[0]["node_id"], "node_a");
-    assert_eq!(nodes[1]["phase"], "Research");
-    assert_eq!(nodes[2]["phase"], "Review");
-    assert_eq!(nodes[3]["phase"], "Research");
-    assert_eq!(nodes[0]["status"], "pending");
-}
-
 #[tokio::test]
 async fn external_workflow_context_returns_current_node_instructions_and_handoffs() {
     let app = TestApp::new().await;
@@ -151,17 +98,7 @@ async fn external_workflow_context_returns_current_node_instructions_and_handoff
 }
 
 #[tokio::test]
-async fn external_workflow_queries_reject_invalid_limits() {
-    let app = TestApp::new().await;
-    for value in ["0", "101", "nope", "-1"] {
-        let (status, body) = get(&app, &format!("/api/v1/workflows?limit={value}")).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-        assert_eq!(body["error"]["code"], "invalid_request");
-    }
-}
-
-#[tokio::test]
-async fn invalid_legacy_phase_is_visible_in_list_but_detail_conflicts() {
+async fn invalid_legacy_phase_returns_a_context_conflict() {
     let app = TestApp::new().await;
     app.workflows
         .clone()
@@ -178,14 +115,7 @@ async fn invalid_legacy_phase_is_visible_in_list_but_detail_conflicts() {
         .await
         .expect("create legacy workflow");
 
-    let (list_status, list) = get(&app, "/api/v1/workflows").await;
-    assert_eq!(list_status, StatusCode::OK, "{list}");
-    assert_eq!(
-        list["data"]["workflows"][0]["observation_error"],
-        "invalid_definition"
-    );
-
-    let (detail_status, detail) = get(&app, "/api/v1/workflows/wf_observe").await;
-    assert_eq!(detail_status, StatusCode::CONFLICT, "{detail}");
-    assert_eq!(detail["error"]["code"], "state_conflict");
+    let (status, body) = get(&app, "/api/v1/workflows/wf_observe/context").await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "state_conflict");
 }

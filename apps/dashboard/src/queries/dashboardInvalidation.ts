@@ -40,12 +40,6 @@ export function createInvalidation(device: DeviceRuntime) {
       if (queryKey[2] === "timeline") return queryKey[3] === "snapshot";
       return queryKey[2] === "overview" || queryKey[2] === "detail";
     }
-    if (queryKey[1] === device.workflowQueries.workflowKeys.all[1]) {
-      return (
-        queryKey[2] === "list" ||
-        (queryKey[2] === "detail" && (queryKey.length === 4 || queryKey[4] === "patches"))
-      );
-    }
     return (
       queryKey[1] === device.workspaceQueries.workspaceKeys.all[1] ||
       queryKey[1] === device.workspaceQueries.workspaceRootKeys.all[1] ||

@@ -112,7 +112,7 @@ async fn external_workflow_controls_reject_invalid_source_states() {
 }
 
 #[tokio::test]
-async fn workflow_detail_with_a_bound_session_can_be_read_while_a_writer_is_active() {
+async fn workflow_context_with_a_bound_session_can_be_read_while_a_writer_is_active() {
     let app = TestApp::new().await;
     let repo = seed_running_workflow(&app).await;
     sqlx::query(
@@ -128,7 +128,7 @@ async fn workflow_detail_with_a_bound_session_can_be_read_while_a_writer_is_acti
     let response = app
         .router()
         .oneshot(
-            Request::get("/api/v1/workflows/wf_control")
+            Request::get("/api/v1/workflows/wf_control/context")
                 .header(header::AUTHORIZATION, "Bearer test-token")
                 .body(Body::empty())
                 .unwrap(),
@@ -139,7 +139,7 @@ async fn workflow_detail_with_a_bound_session_can_be_read_while_a_writer_is_acti
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(
-        body["data"]["workflow"]["nodes"][0]["session_state"],
+        body["data"]["context"]["workflow"]["nodes"][0]["session_state"],
         "idle"
     );
     writer.rollback().await.unwrap();

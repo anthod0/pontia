@@ -59,8 +59,6 @@ import type {
   GitDiffView,
   WorkspaceRootView,
   WorkspaceView,
-  WorkflowDetailView,
-  WorkflowListItemView,
   MemoryListQuery,
   MemoryPage,
   UserFileView,
@@ -715,48 +713,6 @@ export function createApi(device: DeviceRuntime) {
     });
   }
 
-  async function listWorkflows(
-    limit = 50,
-    options: ReadRequestOptions = {},
-  ): Promise<WorkflowListItemView[]> {
-    return (
-      await boundedReadRequest<{ workflows: WorkflowListItemView[] }>(
-        `/workflows?limit=${limit}`,
-        options,
-      )
-    ).workflows;
-  }
-
-  async function getWorkflow(
-    workflowId: string,
-    options: ReadRequestOptions = {},
-  ): Promise<WorkflowDetailView> {
-    return (
-      await boundedReadRequest<{ workflow: WorkflowDetailView }>(
-        `/workflows/${encodeURIComponent(workflowId)}`,
-        options,
-      )
-    ).workflow;
-  }
-
-  async function pauseWorkflow(workflowId: string): Promise<WorkflowDetailView> {
-    return (
-      await request<{ workflow: WorkflowDetailView }>(
-        `/workflows/${encodeURIComponent(workflowId)}/pause`,
-        { method: "POST", mutating: true },
-      )
-    ).workflow;
-  }
-
-  async function resumeWorkflow(workflowId: string): Promise<WorkflowDetailView> {
-    return (
-      await request<{ workflow: WorkflowDetailView }>(
-        `/workflows/${encodeURIComponent(workflowId)}/resume`,
-        { method: "POST", mutating: true },
-      )
-    ).workflow;
-  }
-
   async function getSessionOverview(
     options: GetSessionOverviewOptions,
     readOptions: ReadRequestOptions = {},
@@ -1238,10 +1194,6 @@ export function createApi(device: DeviceRuntime) {
     deleteAgentProfile,
     getAgentProfile,
     updateAgentProfile,
-    listWorkflows,
-    getWorkflow,
-    pauseWorkflow,
-    resumeWorkflow,
     getSessionOverview,
     listWorkspaces,
     registerWorkspace,

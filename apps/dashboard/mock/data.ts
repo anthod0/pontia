@@ -12,7 +12,6 @@ import type {
   TurnState,
   TurnTimelineItem,
   TurnView,
-  WorkflowDetailView,
   WorkspaceRootView,
   WorkspaceView,
 } from "../src/api/types.ts";
@@ -27,16 +26,11 @@ export interface MockSession {
   interactions: Interaction[];
 }
 
-export interface MockWorkflow {
-  detail: WorkflowDetailView;
-}
-
 export interface MockData {
   roots: WorkspaceRootView[];
   directories: Record<string, string[]>;
   workspaces: WorkspaceView[];
   sessions: MockSession[];
-  workflows: MockWorkflow[];
   agentProfiles: AgentProfileView[];
   agentClients: AgentClientView[];
   clientSetup: AgentClientSetupOperation | null;
@@ -423,60 +417,6 @@ function agentProfile(
   };
 }
 
-function workflow(
-  initiatorSessionId: string,
-  nextId: (prefix: string) => string,
-  spec: {
-    title: string;
-    state: WorkflowDetailView["state"];
-    cwd: string;
-    startedMinutesAgo: number;
-    phases: { name: string; nodes: { title: string; status: string }[] }[];
-    failure?: string;
-  },
-): MockWorkflow {
-  const workflowId = nextId("wf");
-  const nodes: WorkflowDetailView["nodes"] = [];
-  for (const phase of spec.phases) {
-    for (const node of phase.nodes) {
-      const nodeId = nextId("node");
-      const submitted = node.status === "submitted";
-      nodes.push({
-        node_id: nodeId,
-        phase: phase.name,
-        title: node.title,
-        status: node.status as WorkflowDetailView["nodes"][number]["status"],
-        session_id: node.status === "pending" ? null : nextId("sess"),
-        session_state: submitted ? "exited" : node.status === "running" ? "busy" : null,
-        submitted_at: submitted ? ago(spec.startedMinutesAgo - 10) : null,
-      });
-    }
-  }
-  const finished = spec.state === "completed" || spec.state === "failed";
-  return {
-    detail: {
-      workflow_id: workflowId,
-      title: spec.title,
-      state: spec.state,
-      initiator_session_id: initiatorSessionId,
-      failure_message: spec.failure ?? null,
-      cwd: spec.cwd,
-      termination_reason: null,
-      agent_submitted_count: nodes.filter((node) => node.status === "submitted").length,
-      agent_total_count: nodes.length,
-      current_node_id:
-        nodes.find((node) => node.status === "running" || node.status === "failed")?.node_id ??
-        null,
-      started_at: ago(spec.startedMinutesAgo),
-      completed_at: finished ? ago(spec.startedMinutesAgo - 40) : null,
-      created_at: ago(spec.startedMinutesAgo + 1),
-      updated_at: ago(finished ? spec.startedMinutesAgo - 40 : 1),
-      elapsed_ms: (finished ? 40 : spec.startedMinutesAgo) * 60_000,
-      nodes,
-    },
-  };
-}
-
 const sidebarReply = `I tightened the sidebar spacing and aligned the session rows with the device header.
 
 **Changes**
@@ -693,61 +633,6 @@ export function createSampleData(): MockData {
     }),
   ];
 
-  const workflows = [
-    workflow(sessions[0].view.session_id, nextId, {
-      title: "Add device labels end to end",
-      state: "running",
-      cwd: pontia.canonical_path,
-      startedMinutesAgo: 25,
-      phases: [
-        {
-          name: "Design",
-          nodes: [{ title: "Write the spec", status: "submitted" }],
-        },
-        {
-          name: "Implement",
-          nodes: [
-            { title: "Storage and migration", status: "submitted" },
-            { title: "HTTP API", status: "running" },
-            { title: "Dashboard UI", status: "pending" },
-          ],
-        },
-        { name: "Review", nodes: [{ title: "Code review", status: "pending" }] },
-      ],
-    }),
-    workflow(sessions[0].view.session_id, nextId, {
-      title: "Translate docs to Chinese",
-      state: "completed",
-      cwd: website.canonical_path,
-      startedMinutesAgo: 60 * 30,
-      phases: [
-        {
-          name: "Translate",
-          nodes: [
-            { title: "Quick start", status: "submitted" },
-            { title: "Configuration", status: "submitted" },
-          ],
-        },
-      ],
-    }),
-    workflow(sessions[0].view.session_id, nextId, {
-      title: "Upgrade Svelte dependencies",
-      state: "failed",
-      cwd: pontia.canonical_path,
-      startedMinutesAgo: 60 * 6,
-      failure: 'Agent for "Run tests" exited before submitting a result.',
-      phases: [
-        {
-          name: "Upgrade",
-          nodes: [
-            { title: "Bump packages", status: "submitted" },
-            { title: "Run tests", status: "failed" },
-          ],
-        },
-      ],
-    }),
-  ];
-
   return {
     roots: [{ root_id: "home", label: "Home", canonical_path: "/home/dev", state: "available" }],
     directories: {
@@ -760,7 +645,6 @@ export function createSampleData(): MockData {
     },
     workspaces: [pontia, website, notes],
     sessions,
-    workflows,
     agentProfiles: [
       agentProfile(
         "executor",
@@ -801,8 +685,8 @@ export function createSampleData(): MockData {
   };
 }
 
-/** A device that has just been set up: no workspaces, sessions or workflows. */
+/** A device that has just been set up: no workspaces or sessions. */
 export function createEmptyData(): MockData {
   const data = createSampleData();
-  return { ...data, workspaces: [], sessions: [], workflows: [], memory: createEmptyMemoryData() };
+  return { ...data, workspaces: [], sessions: [], memory: createEmptyMemoryData() };
 }

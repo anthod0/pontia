@@ -37,9 +37,7 @@ export function createRemoteAccessFixture() {
     }
     const data = path.endsWith("/workspaces")
       ? { workspaces: [] }
-      : path.includes("/overview")
-        ? { active: [], pinned: [], list: [], next_cursor: null }
-        : { workflows: [] };
+      : { active: [], pinned: [], list: [], next_cursor: null };
     return new Response(JSON.stringify({ data }));
   });
   const remote: RemoteAccess = {

@@ -188,11 +188,7 @@ test("a completion refresh waits for a snapshot newer than the in-flight running
   const unsubscribe = sessionDetail.subscribe(() => {});
   const scheduler = createDashboardRefreshScheduler({
     getSelectedSessionId: () => "a",
-    getSelectedWorkflowId: () => null,
-    getSelectedWorkflowSessionIds: () => [],
-    loadWorkflows: async () => {},
     refreshSession: (id) => loadSessionDetail(id, { showLoading: false }),
-    refreshWorkflow: async () => {},
   });
   try {
     await loadSessionDetail("a");

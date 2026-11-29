@@ -19,12 +19,8 @@ export function createEvents(device: DeviceRuntime) {
 
   const refreshScheduler = createDashboardRefreshScheduler({
     getSelectedSessionId: () => get(device.sessions.selectedSessionId),
-    getSelectedWorkflowId: () => get(device.workflows.selectedWorkflowId),
-    getSelectedWorkflowSessionIds: device.workflows.selectedWorkflowSessionIds,
-    loadWorkflows: device.workflowQueries.invalidateWorkflowLists,
     refreshSession: (sessionId) =>
       device.sessions.loadSessionDetail(sessionId, { showLoading: false }),
-    refreshWorkflow: device.workflowQueries.invalidateWorkflow,
   });
 
   let controller: AbortController | null = null;

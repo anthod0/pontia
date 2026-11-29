@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   startEventStream: vi.fn(),
   stopEventStream: vi.fn(),
   loadWorkspaces: vi.fn(async () => undefined),
-  loadWorkflows: vi.fn(async () => undefined),
 }));
 
 vi.mock("../src/services/eventStream", async (importOriginal) => {
@@ -70,28 +69,6 @@ vi.mock("../src/queries/workspaces", async (importOriginal) => {
     ...original,
     ...mocked,
     createWorkspaceQueries: (device) => ({ ...original.createWorkspaceQueries(device), ...mocked }),
-  };
-});
-vi.mock("../src/stores/workflows", async (importOriginal) => {
-  const original = await importOriginal();
-  const mocked = {
-    resetWorkflows: vi.fn(),
-  };
-  return {
-    ...original,
-    ...mocked,
-    createWorkflows: (device) => ({ ...original.createWorkflows(device), ...mocked }),
-  };
-});
-vi.mock("../src/queries/workflows", async (importOriginal) => {
-  const original = await importOriginal();
-  const mocked = {
-    fetchWorkflows: mocks.loadWorkflows,
-  };
-  return {
-    ...original,
-    ...mocked,
-    createWorkflowQueries: (device) => ({ ...original.createWorkflowQueries(device), ...mocked }),
   };
 });
 

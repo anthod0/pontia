@@ -1,17 +1,15 @@
 use axum::{
     Json,
-    extract::{Path, Query, State, rejection::JsonRejection},
+    extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
     response::{IntoResponse, Response},
 };
 use pontia_core::delivery::DeliveryTarget;
 use pontia_workflow::WorkflowState;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use super::{
-    commands, control_workflow, get_workflow, get_workflow_context, get_workflow_timeline,
-};
+use super::{commands, control_workflow, get_workflow_context};
 use crate::{
     BotState,
     api::{ApiError, ApiResponse, bot_context::authorize_tool, bots::bot_tool_error},
@@ -55,9 +53,7 @@ pub(crate) struct Caller {
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Action {
-    Detail,
     Context,
-    Timeline,
     Pause,
     Resume,
 }
@@ -75,13 +71,7 @@ pub(crate) async fn operate(
     }
     let state = bot.app().clone();
     match action {
-        Action::Detail => Ok(get_workflow(State((state, workflows)), Path(id))
-            .await?
-            .into_response()),
         Action::Context => Ok(get_workflow_context(State((state, workflows)), Path(id))
-            .await?
-            .into_response()),
-        Action::Timeline => Ok(get_workflow_timeline(State((state, workflows)), Path(id))
             .await?
             .into_response()),
         Action::Pause | Action::Resume => {
@@ -95,20 +85,4 @@ pub(crate) async fn operate(
             .await
         }
     }
-}
-
-pub(crate) async fn list(
-    State((bot, workflows)): State<Services>,
-    headers: HeaderMap,
-    Query(query): Query<super::ListWorkflowsQuery>,
-    request: Result<Json<Caller>, JsonRejection>,
-) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let Json(caller) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
-    let target = target(&bot, &headers, &caller.session_id).await?;
-    let limit = super::parse_limit(query.limit.as_deref())?;
-    let workflows = pontia_workflow::WorkflowQueryService::new(workflows)
-        .list_workflows(limit, Some(&target))
-        .await
-        .map_err(super::map_workflow_error)?;
-    Ok(super::ok(json!({"workflows": workflows})))
 }

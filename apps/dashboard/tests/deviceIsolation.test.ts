@@ -104,7 +104,7 @@ test("events update only their device cursor and cache, and stopping one stream 
   const streams = new Map<string, ReadableStreamDefaultController<Uint8Array>>();
   const request = vi.fn(async (url: string, init: RequestInit) => {
     const id = new URL(url).pathname.split("/")[2];
-    if (!url.includes("/events/stream")) return response({ workflows: [] });
+    if (!url.includes("/events/stream")) return response({ workspaces: [] });
     return new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
