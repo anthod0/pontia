@@ -2,6 +2,7 @@ mod bot;
 mod diagnostics;
 mod login;
 mod remote;
+mod schedule;
 mod shutdown;
 mod update;
 mod workflow;
@@ -49,7 +50,7 @@ Configuration and state live in $PONTIA_HOME (default: ~/.pontia).
 
 For documentation, see https://pontia.dev/llms.txt";
 
-const AGENT_TOOLS: [&str; 2] = ["workflow", "bot"];
+const AGENT_TOOLS: [&str; 3] = ["workflow", "bot", "schedule"];
 
 const INIT_HELP: &str = "\
 Prompts on the terminal. Rerunning checks the service and defaults to enabled clients.
@@ -167,6 +168,8 @@ enum Command {
         /// Shell to generate the script for
         shell: clap_complete::Shell,
     },
+    /// Manage local cron schedules
+    Schedule(schedule::ScheduleCommand),
     /// Run and interact with Workflows
     Workflow(workflow::WorkflowCommand),
     /// Use tools for the current Bot, retrieval or dreaming Session
@@ -319,6 +322,10 @@ async fn execute(command: Command) -> Result<bool, String> {
         }
         Command::Bot(command) => {
             bot::run(command).await?;
+            Ok(true)
+        }
+        Command::Schedule(command) => {
+            schedule::run(command).await?;
             Ok(true)
         }
         Command::Workflow(command) => {

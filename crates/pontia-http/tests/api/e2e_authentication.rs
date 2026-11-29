@@ -53,44 +53,52 @@ async fn verified_e2e_and_local_token_access_the_same_business_router() {
     assert_eq!(confirmation.status(), StatusCode::OK);
     let confirmation = confirmation.into_body().collect().await.unwrap().to_bytes();
     let session = handshake.confirm(&confirmation).unwrap();
-    let (context, mut upload, mut download) = session.request().unwrap();
-    let (mut bhttp, head) = Encoder::new(&Head::Request {
-        method: Method::GET,
-        uri: "/api/v1/sessions/overview?sections=list".parse().unwrap(),
-        headers: HeaderMap::new(),
-    })
-    .unwrap();
-    let mut wire = vec![1];
-    wire.extend_from_slice(&context.session_id);
-    wire.extend_from_slice(&context.request_id);
-    wire.extend_from_slice(&upload.seal(&head).unwrap());
-    wire.extend_from_slice(&upload.seal(&bhttp.finish().unwrap()).unwrap());
-    wire.extend_from_slice(&upload.finish().unwrap());
-    let response = e2e.handle(outer(REQUESTS_PATH, wire)).await;
-    assert_eq!(response.status(), StatusCode::OK);
-    let encrypted = response.into_body().collect().await.unwrap().to_bytes();
-    let mut remaining = encrypted.as_ref();
-    let mut bhttp = Decoder::new(Kind::Response);
-    let mut status = None;
-    let mut content = Vec::new();
-    while !remaining.is_empty() {
-        let (used, plaintext) = download.feed(remaining).unwrap();
-        remaining = &remaining[used..];
-        if let Some(plaintext) = plaintext {
-            let mut remaining = plaintext.as_slice();
-            while !remaining.is_empty() {
-                let (used, event) = bhttp.feed(remaining).unwrap();
-                remaining = &remaining[used..];
-                match event {
-                    Some(Event::Head(Head::Response { status: code, .. })) => status = Some(code),
-                    Some(Event::Content(bytes)) => content.extend_from_slice(&bytes),
-                    _ => {}
+    let tunnel_get = async |path: &str| {
+        let (context, mut upload, mut download) = session.request().unwrap();
+        let (mut bhttp, head) = Encoder::new(&Head::Request {
+            method: Method::GET,
+            uri: path.parse().unwrap(),
+            headers: HeaderMap::new(),
+        })
+        .unwrap();
+        let mut wire = vec![1];
+        wire.extend_from_slice(&context.session_id);
+        wire.extend_from_slice(&context.request_id);
+        wire.extend_from_slice(&upload.seal(&head).unwrap());
+        wire.extend_from_slice(&upload.seal(&bhttp.finish().unwrap()).unwrap());
+        wire.extend_from_slice(&upload.finish().unwrap());
+        let response = e2e.handle(outer(REQUESTS_PATH, wire)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let encrypted = response.into_body().collect().await.unwrap().to_bytes();
+        let mut remaining = encrypted.as_ref();
+        let mut bhttp = Decoder::new(Kind::Response);
+        let mut status = None;
+        let mut content = Vec::new();
+        while !remaining.is_empty() {
+            let (used, plaintext) = download.feed(remaining).unwrap();
+            remaining = &remaining[used..];
+            if let Some(plaintext) = plaintext {
+                let mut remaining = plaintext.as_slice();
+                while !remaining.is_empty() {
+                    let (used, event) = bhttp.feed(remaining).unwrap();
+                    remaining = &remaining[used..];
+                    match event {
+                        Some(Event::Head(Head::Response { status: code, .. })) => {
+                            status = Some(code)
+                        }
+                        Some(Event::Content(bytes)) => content.extend_from_slice(&bytes),
+                        _ => {}
+                    }
                 }
             }
         }
-    }
-    download.finish().unwrap();
-    bhttp.finish().unwrap();
+        download.finish().unwrap();
+        bhttp.finish().unwrap();
+        (status, content)
+    };
+    let (status, _) = tunnel_get("/api/v1/local/schedules").await;
+    assert_eq!(status, Some(404));
+    let (status, content) = tunnel_get("/api/v1/sessions/overview?sections=list").await;
     assert_eq!(status, Some(200));
     let local = endpoints
         .local_http()

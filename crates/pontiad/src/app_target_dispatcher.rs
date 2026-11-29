@@ -3,6 +3,7 @@ use pontia_bot::conversation::ConversationService;
 use pontia_core::Error;
 use pontia_core::delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher};
 
+#[derive(Clone)]
 pub(crate) struct AppTargetDispatcher {
     pub control: AgentControl,
     pub bots: ConversationService,
@@ -31,7 +32,7 @@ impl TargetDispatcher for AppTargetDispatcher {
             Ok(true) => DeliveryOutcome::Delivered,
             Ok(false) => DeliveryOutcome::PermanentFailure,
             Err(error) => {
-                tracing::warn!(?target, %error, "Workflow dispatch failed");
+                tracing::warn!(?target, %error, "Target dispatch failed");
                 match error {
                     Error::ControlUnknown(_) => DeliveryOutcome::Uncertain,
                     Error::NotFound(_)

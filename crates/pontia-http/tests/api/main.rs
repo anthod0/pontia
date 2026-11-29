@@ -20,6 +20,7 @@ mod memory;
 mod raw_transcript;
 mod runtime_binding;
 mod runtime_lifecycle;
+mod schedules;
 mod session_create;
 mod session_messages;
 mod session_overview;

@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+pontia-schedule.workspace = true
 bytes = "1"
 futures-util = { version = "0.3", features = ["sink"] }
 hyper = { version = "1", features = ["client", "http1"] }

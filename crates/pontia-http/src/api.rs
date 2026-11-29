@@ -38,6 +38,7 @@ mod messages;
 pub use interactions::{get_interaction, list_interactions, respond_interaction};
 mod live_output;
 mod response;
+pub(crate) mod schedules;
 mod session_guard;
 mod sessions;
 mod shutdown;

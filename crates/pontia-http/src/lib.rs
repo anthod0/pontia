@@ -19,6 +19,7 @@ use pontia_application::AppState;
 mod bot;
 pub use bot::{BotState, bot_router};
 pub use state::HttpState;
+mod schedule;
 mod workflow;
 pub use workflow::{bot_workflow_router, workflow_router};
 
@@ -74,7 +75,11 @@ pub struct HttpEntrypoints {
 }
 
 impl HttpEntrypoints {
-    pub fn new(state: HttpState, external_api: Router) -> Self {
+    pub fn new(
+        state: HttpState,
+        external_api: Router,
+        schedules: pontia_schedule::ScheduleService,
+    ) -> Self {
         let external_api =
             external_api.layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
         let shutdown_api = Router::new()
@@ -84,6 +89,7 @@ impl HttpEntrypoints {
                 api::authenticate,
             ))
             .with_state(state.clone());
+        let schedule_api = schedule::schedule_local_router(state.app().clone(), schedules);
         let local_http = Router::new()
             .route("/dashboard", get(dashboard::dashboard))
             .route("/dashboard/", get(dashboard::dashboard))
@@ -93,7 +99,8 @@ impl HttpEntrypoints {
             .route("/healthz", get(health::healthz))
             .with_state(state)
             .merge(external_api.clone())
-            .merge(shutdown_api);
+            .merge(shutdown_api)
+            .merge(schedule_api);
 
         Self {
             external_api,

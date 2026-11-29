@@ -13,7 +13,7 @@ pub use service::ScheduleService;
 pub const APPLICATION_ID: &str = "schedule";
 pub const RESULTS_SUBSCRIBER_ID: &str = "schedule.results";
 
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ScheduleRunView {
     pub run_id: String,
     pub scheduled_for: String,
@@ -29,8 +29,10 @@ pub enum DeliveryTargetKind {
     Session,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateSchedule {
+    #[serde(default)]
     pub disabled: bool,
     pub cron_expr: String,
     pub profile_id: String,
@@ -40,7 +42,8 @@ pub struct CreateSchedule {
     pub delivery_target_id: String,
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct UpdateSchedule {
     pub cron_expr: Option<String>,
     pub profile_id: Option<String>,
@@ -48,7 +51,7 @@ pub struct UpdateSchedule {
     pub prompt: Option<String>,
 }
 
-#[derive(Debug, sqlx::FromRow)]
+#[derive(Debug, sqlx::FromRow, Serialize, Deserialize)]
 pub struct ScheduleRow {
     pub schedule_id: String,
     pub cron_expr: String,
@@ -62,7 +65,7 @@ pub struct ScheduleRow {
     pub updated_at: String,
 }
 
-#[derive(Debug, PartialEq, Eq, sqlx::FromRow)]
+#[derive(Debug, PartialEq, Eq, sqlx::FromRow, Serialize, Deserialize)]
 pub struct ScheduleRunRow {
     pub run_id: String,
     pub schedule_id: String,
@@ -71,7 +74,7 @@ pub struct ScheduleRunRow {
     pub created_at: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ScheduleView {
     pub schedule: ScheduleRow,
     pub next_run_at: Option<String>,

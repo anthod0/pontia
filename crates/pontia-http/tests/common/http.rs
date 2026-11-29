@@ -21,7 +21,8 @@ pub(crate) fn entrypoints_with_routes(state: HttpState, routes: Router) -> HttpE
     let external_api = core_router(app.clone())
         .merge(bot_router(bot))
         .merge(routes);
-    HttpEntrypoints::new(state, external_api)
+    let schedules = pontia_schedule::ScheduleService::new(app.control().clone());
+    HttpEntrypoints::new(state, external_api, schedules)
 }
 
 pub(crate) fn router(state: impl Into<HttpState>) -> Router {

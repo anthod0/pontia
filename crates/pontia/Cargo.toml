@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+pontia-schedule.workspace = true
 tokio-util = { version = "0.7", features = ["io"] }
 tokio-stream = "0.1"
 base64 = "0.22"

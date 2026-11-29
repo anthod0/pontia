@@ -88,20 +88,27 @@ async fn serve(
         config.bot.context_token_limit.get(),
         config.bot.context_window_percent,
     )?);
+    let shutdown = app_state.control().shutdown();
+    let dispatcher = app_target_dispatcher::AppTargetDispatcher {
+        control: app_state.control().clone(),
+        bots: bots.clone(),
+    };
+    let schedules = pontia_schedule::ScheduleService::new(app_state.control().clone());
+    schedules.recover().await?;
+    let schedule_events = schedules.register_events(dispatcher.clone()).await?;
+    let schedule_shutdown = shutdown.subscribe();
+    background.spawn_service(async move { schedule_events.run(schedule_shutdown).await });
+    background.spawn_service(schedules.clone().run_scheduler(shutdown.subscribe()));
     background.spawn(workflows.clone().run_delivery(
         config.pontia_home.clone(),
-        app_target_dispatcher::AppTargetDispatcher {
-            control: app_state.control().clone(),
-            bots: bots.clone(),
-        },
-        app_state.control().shutdown().subscribe(),
+        dispatcher,
+        shutdown.subscribe(),
     ));
     let bot = http::BotState::new(app_state.clone(), bots);
 
     info!(addr = %bound_addr, "starting pontia control plane");
     info!(url = %dashboard_url(bound_addr), "dashboard available");
 
-    let shutdown = app_state.control().shutdown();
     background.spawn(bot.bots().clone().run_generations(shutdown.subscribe()));
     background.spawn(bot.system_notices().run(shutdown.subscribe()));
     let helper_events = bot.helpers().register_events().await?;
@@ -118,8 +125,11 @@ async fn serve(
         .merge(http::bot_workflow_router(bot.clone(), workflows.clone()))
         .merge(http::bot_router(bot))
         .merge(http::workflow_router(app_state.clone(), workflows));
-    let http_entrypoints =
-        http::HttpEntrypoints::new(http::HttpState::new(app_state, dashboard), external_api);
+    let http_entrypoints = http::HttpEntrypoints::new(
+        http::HttpState::new(app_state, dashboard),
+        external_api,
+        schedules,
+    );
     let remote = config
         .remote
         .as_ref()
