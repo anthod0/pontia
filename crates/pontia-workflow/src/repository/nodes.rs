@@ -103,11 +103,14 @@ impl WorkflowState {
     }
 
     pub async fn release_node_activation(&self, workflow_id: &str, node_id: &str) -> Result<()> {
-        sqlx::query("UPDATE workflow_nodes SET activating=0 WHERE workflow_id=? AND node_id=? AND activating=1 AND session_id IS NULL")
+        let result = sqlx::query("UPDATE workflow_nodes SET activating=0 WHERE workflow_id=? AND node_id=? AND activating=1 AND session_id IS NULL")
         .bind(workflow_id)
         .bind(node_id)
         .execute(&self.pool)
         .await?;
+        if result.rows_affected() == 1 {
+            self.changed.notify_one();
+        }
         Ok(())
     }
 

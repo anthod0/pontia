@@ -43,6 +43,12 @@ pub struct CreateWorkflowNodeRecord {
     pub execution_profile_id: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CancelWorkflowRecordOutcome {
+    pub session_ids: Vec<String>,
+    pub cancelled_at: String,
+}
+
 #[derive(Clone)]
 pub struct WorkflowState {
     pool: SqlitePool,
@@ -135,5 +141,43 @@ mod tests {
             };
             assert_eq!(notified, wakes, "{session} {kind}");
         }
+    }
+
+    #[tokio::test]
+    async fn stale_report_settlement_cannot_cover_a_newer_revision() {
+        let root = tempfile::tempdir().unwrap();
+        let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+        run_migrations(&pool).await.unwrap();
+        let app = AgentControl::builder(pool.clone(), root.path().into()).build();
+        let workflows = WorkflowState::new(pool.clone(), &app).await.unwrap();
+        sqlx::query(
+            "INSERT INTO workflows(workflow_id,title,cwd,state,initiator_session_id,report_revision) VALUES ('wf_report','Report','/work','blocked','origin',1)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        workflows.settle_report("wf_report", 1).await.unwrap();
+        sqlx::query("UPDATE workflows SET state='cancelled', cancelled_at='2026-01-01T00:00:00Z', report_revision=2 WHERE workflow_id='wf_report'")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        workflows.settle_report("wf_report", 1).await.unwrap();
+        let delivered: i64 = sqlx::query_scalar(
+            "SELECT delivered_report_revision FROM workflows WHERE workflow_id='wf_report'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(delivered, 1);
+
+        workflows.settle_report("wf_report", 2).await.unwrap();
+        let delivered: i64 = sqlx::query_scalar(
+            "SELECT delivered_report_revision FROM workflows WHERE workflow_id='wf_report'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(delivered, 2);
     }
 }

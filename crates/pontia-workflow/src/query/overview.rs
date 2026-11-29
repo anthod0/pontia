@@ -19,6 +19,8 @@ pub struct WorkflowListItemView {
     pub current_phase_name: Option<String>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
+    pub cancelled_at: Option<String>,
+    pub definition_revision: i64,
     pub created_at: String,
     pub updated_at: String,
     pub elapsed_ms: u64,
@@ -39,6 +41,8 @@ pub struct WorkflowDetailView {
     pub active_node_ids: Vec<String>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
+    pub cancelled_at: Option<String>,
+    pub definition_revision: i64,
     pub created_at: String,
     pub updated_at: String,
     pub elapsed_ms: u64,
@@ -169,6 +173,8 @@ impl WorkflowQueryService {
             active_node_ids,
             started_at: workflow.started_at.clone(),
             completed_at: workflow.completed_at.clone(),
+            cancelled_at: workflow.cancelled_at.clone(),
+            definition_revision: workflow.definition_revision,
             created_at: workflow.created_at.clone(),
             updated_at: workflow.updated_at.clone(),
             elapsed_ms: elapsed_ms(&workflow),
@@ -195,6 +201,8 @@ fn list_item(
         current_phase_name,
         started_at: workflow.started_at.clone(),
         completed_at: workflow.completed_at.clone(),
+        cancelled_at: workflow.cancelled_at.clone(),
+        definition_revision: workflow.definition_revision,
         created_at: workflow.created_at.clone(),
         updated_at: workflow.updated_at.clone(),
         elapsed_ms: elapsed_ms(&workflow),
@@ -214,9 +222,6 @@ fn derive_status(
     node: &WorkflowNodeRow,
     session_state: Option<&str>,
 ) -> WorkflowAgentStatus {
-    if node.session_id.is_some() && session_state.is_none() {
-        return WorkflowAgentStatus::Unknown;
-    }
     if node.blocked_reason.is_some() {
         return WorkflowAgentStatus::Blocked;
     }
@@ -225,6 +230,12 @@ fn derive_status(
     }
     if node.completed_at.is_some() {
         return WorkflowAgentStatus::Completed;
+    }
+    if workflow.state == "cancelled" {
+        return WorkflowAgentStatus::Cancelled;
+    }
+    if node.session_id.is_some() && session_state.is_none() {
+        return WorkflowAgentStatus::Unknown;
     }
     if node.activating {
         return WorkflowAgentStatus::Starting;
@@ -265,6 +276,8 @@ fn elapsed_ms(workflow: &WorkflowRow) -> u64 {
     };
     let end = match workflow.state.as_str() {
         "completed" => parse_time(workflow.completed_at.as_deref())
+            .or_else(|| parse_time(Some(&workflow.updated_at))),
+        "cancelled" => parse_time(workflow.cancelled_at.as_deref())
             .or_else(|| parse_time(Some(&workflow.updated_at))),
         "failed" | "blocked" => parse_time(Some(&workflow.updated_at)),
         _ => Some(utc_now()),

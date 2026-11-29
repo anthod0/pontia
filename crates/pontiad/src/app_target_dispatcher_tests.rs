@@ -62,7 +62,7 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
             let settled: i64 =
-                sqlx::query_scalar("SELECT count(*) FROM workflows WHERE last_report_sequence > 0")
+                sqlx::query_scalar("SELECT count(*) FROM workflows WHERE delivered_report_revision = report_revision AND report_revision > 0")
                     .fetch_one(&pool)
                     .await
                     .unwrap();

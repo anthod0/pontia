@@ -3,7 +3,7 @@ use std::{
     path::{Component, Path},
 };
 
-use crate::{Error, Result, RunWorkflowRequest};
+use crate::{Error, Result, RunWorkflowRequest, WorkflowNodeDefinition};
 
 pub(crate) fn validate_run_request(request: &RunWorkflowRequest) -> Result<()> {
     validate_workflow_id(&request.workflow_id)?;
@@ -12,26 +12,20 @@ pub(crate) fn validate_run_request(request: &RunWorkflowRequest) -> Result<()> {
             "title must not be empty".to_string(),
         ));
     }
-    if request.nodes.is_empty() {
+    validate_node_definitions(&request.nodes)
+}
+
+pub(crate) fn validate_node_definitions(nodes: &[WorkflowNodeDefinition]) -> Result<()> {
+    if nodes.is_empty() {
         return Err(Error::InvalidDefinition(
             "at least one Agent Node is required".to_string(),
         ));
     }
 
-    let mut node_indexes = HashMap::with_capacity(request.nodes.len());
-    for (index, node) in request.nodes.iter().enumerate() {
+    let mut node_indexes = HashMap::with_capacity(nodes.len());
+    for (index, node) in nodes.iter().enumerate() {
         let id = node.id.trim();
-        if id.is_empty()
-            || id.len() > 64
-            || !id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-        {
-            return Err(Error::InvalidDefinition(format!(
-                "Agent Node id {:?} must contain 1 to 64 ASCII letters, digits, underscores, or hyphens",
-                node.id
-            )));
-        }
+        validate_node_id(id)?;
         if node_indexes.insert(id, index).is_some() {
             return Err(Error::InvalidDefinition(format!(
                 "Agent Node id {id} is duplicated"
@@ -60,17 +54,30 @@ pub(crate) fn validate_run_request(request: &RunWorkflowRequest) -> Result<()> {
             )));
         }
     }
-    validate_dependencies(request, &node_indexes)?;
+    validate_dependencies(nodes, &node_indexes)
+}
+
+pub(crate) fn validate_node_id(id: &str) -> Result<()> {
+    if id.is_empty()
+        || id.len() > 64
+        || !id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    {
+        return Err(Error::InvalidDefinition(format!(
+            "Agent Node id {id:?} must contain 1 to 64 ASCII letters, digits, underscores, or hyphens"
+        )));
+    }
     Ok(())
 }
 
 fn validate_dependencies(
-    request: &RunWorkflowRequest,
+    nodes: &[WorkflowNodeDefinition],
     node_indexes: &HashMap<&str, usize>,
 ) -> Result<()> {
-    let mut indegrees = vec![0usize; request.nodes.len()];
-    let mut downstream = vec![Vec::new(); request.nodes.len()];
-    for (index, node) in request.nodes.iter().enumerate() {
+    let mut indegrees = vec![0usize; nodes.len()];
+    let mut downstream = vec![Vec::new(); nodes.len()];
+    for (index, node) in nodes.iter().enumerate() {
         let mut dependencies = HashSet::with_capacity(node.depends_on.len());
         for dependency in &node.depends_on {
             let dependency = dependency.trim();
@@ -118,13 +125,13 @@ fn validate_dependencies(
             }
         }
     }
-    if visited != request.nodes.len() {
+    if visited != nodes.len() {
         let cycle = indegrees
             .iter()
             .enumerate()
             .filter_map(|(index, &degree)| {
                 (degree > 0 && reaches(index, index, &downstream, &mut HashSet::new()))
-                    .then_some(request.nodes[index].id.as_str())
+                    .then_some(nodes[index].id.as_str())
             })
             .collect::<Vec<_>>()
             .join(", ");

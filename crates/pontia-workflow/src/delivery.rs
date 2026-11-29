@@ -11,6 +11,8 @@ pub(crate) struct PendingReport {
     workflow_id: String,
     state: String,
     failure_message: Option<String>,
+    cancelled_at: Option<String>,
+    report_revision: i64,
     title: String,
     target_kind: String,
     target_application_id: Option<String>,
@@ -74,6 +76,16 @@ impl PendingReport {
                     }
                 }
             }
+            "cancelled" => {
+                if let Some(cancelled_at) = self.cancelled_at.as_deref() {
+                    input.push_str(&format!("\nCancelled at: {cancelled_at}"));
+                }
+                let completed = nodes
+                    .iter()
+                    .filter(|node| node.completed_at.is_some())
+                    .count();
+                input.push_str(&format!("\nCompleted nodes: {completed}/{}", nodes.len()));
+            }
             _ => {}
         }
         input.push_str(&format!("\nInspect: pontia workflow show {id}"));
@@ -106,7 +118,10 @@ impl PendingReport {
         }
         // Retry the cursor write independently once the target has settled the report.
         loop {
-            match state.settle_report(&self.workflow_id).await {
+            match state
+                .settle_report(&self.workflow_id, self.report_revision)
+                .await
+            {
                 Ok(()) => return Ok(()),
                 Err(error) => tracing::error!(%error, "Workflow report cursor update failed"),
             }

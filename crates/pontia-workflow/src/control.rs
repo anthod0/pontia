@@ -1,6 +1,7 @@
 use crate::repository::WorkflowState;
 use pontia_agent_control::{
-    ControlQueryService, InboxCommandService, InputPayload, SendMode, TurnCommandService,
+    ControlQueryService, InboxCommandService, InputPayload, SendMode, SessionCommandService,
+    TurnCommandService,
 };
 use serde::Serialize;
 
@@ -14,11 +15,21 @@ pub struct WorkflowControlOutcome {
     pub continue_sent: bool,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct CancelWorkflowOutcome {
+    pub workflow_id: String,
+    pub state: String,
+    pub cancelled_at: String,
+    pub exit_requested_session_ids: Vec<String>,
+    pub exit_request_failed_session_ids: Vec<String>,
+}
+
 #[derive(Clone)]
 pub struct WorkflowControlService {
     queries: ControlQueryService,
     turns: TurnCommandService,
     inbox: std::sync::Arc<InboxCommandService>,
+    sessions: SessionCommandService,
     workflows: WorkflowState,
 }
 
@@ -29,6 +40,7 @@ impl WorkflowControlService {
             queries: app.queries(),
             turns: app.turn_commands(),
             inbox: app.inbox_commands(),
+            sessions: app.session_commands(),
         }
     }
 
@@ -81,6 +93,80 @@ impl WorkflowControlService {
             state: "running".to_string(),
             interrupt_requested: false,
             continue_sent,
+        })
+    }
+
+    pub async fn cancel(&self, workflow_id: &str) -> Result<CancelWorkflowOutcome> {
+        let cancelled = loop {
+            let workflow = self
+                .workflows
+                .get_workflow(workflow_id)
+                .await?
+                .ok_or_else(|| Error::WorkflowNotFound(workflow_id.to_string()))?;
+            match workflow.state.as_str() {
+                "running" => match self.pause(workflow_id).await {
+                    Ok(_) => continue,
+                    Err(error) => {
+                        let concurrent_conflict =
+                            matches!(&error, Error::Pontia(pontia_core::Error::StateConflict(_)));
+                        let state = self
+                            .workflows
+                            .get_workflow(workflow_id)
+                            .await?
+                            .ok_or_else(|| Error::WorkflowNotFound(workflow_id.to_string()))?
+                            .state;
+                        if state == "paused" {
+                            tracing::warn!(workflow_id, %error, "Workflow paused during cancellation with an interruption error");
+                            continue;
+                        }
+                        if concurrent_conflict {
+                            if state == "running" {
+                                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                            }
+                            continue;
+                        }
+                        return Err(error);
+                    }
+                },
+                "pending" | "paused" | "blocked" | "cancelled" => {
+                    match self.workflows.cancel_workflow(workflow_id).await {
+                        Ok(cancelled) => break cancelled,
+                        Err(pontia_core::Error::StateConflict(_)) => continue,
+                        Err(error) => return Err(error.into()),
+                    }
+                }
+                "completed" | "failed" => {
+                    return Err(pontia_core::Error::StateConflict(format!(
+                        "workflow {workflow_id} cannot be cancelled from {}",
+                        workflow.state
+                    ))
+                    .into());
+                }
+                state => {
+                    return Err(pontia_core::Error::StateConflict(format!(
+                        "workflow {workflow_id} has unknown state {state}"
+                    ))
+                    .into());
+                }
+            }
+        };
+        let mut requested = Vec::with_capacity(cancelled.session_ids.len());
+        let mut failed = Vec::new();
+        for session_id in cancelled.session_ids {
+            match self.sessions.request_exit(&session_id, None).await {
+                Ok(_) => requested.push(session_id),
+                Err(error) => {
+                    tracing::warn!(workflow_id, %session_id, %error, "failed to request Workflow Session exit during cancellation");
+                    failed.push(session_id);
+                }
+            }
+        }
+        Ok(CancelWorkflowOutcome {
+            workflow_id: workflow_id.to_string(),
+            state: "cancelled".to_string(),
+            cancelled_at: cancelled.cancelled_at,
+            exit_requested_session_ids: requested,
+            exit_request_failed_session_ids: failed,
         })
     }
 

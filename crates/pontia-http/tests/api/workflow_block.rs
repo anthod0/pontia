@@ -226,7 +226,7 @@ async fn block_reports_once_to_the_origin_after_turn_completion() {
     let messages = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
             let settled: bool = sqlx::query_scalar(
-                "SELECT last_report_sequence=1 FROM workflows WHERE workflow_id='wf_http_node'",
+                "SELECT delivered_report_revision=report_revision AND report_revision=1 FROM workflows WHERE workflow_id='wf_http_node'",
             )
             .fetch_one(&app.db)
             .await

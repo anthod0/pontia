@@ -66,8 +66,9 @@ async fn only_retryable_reports_back_off_and_other_workflows_settle_independentl
     let worker = tokio::spawn(state.run_delivery(dispatcher.clone(), shutdown));
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
-            let settled: i64 =
-                sqlx::query_scalar("SELECT count(*) FROM workflows WHERE last_report_sequence=1")
+            let settled: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM workflows WHERE delivered_report_revision=report_revision AND report_revision=1",
+            )
                     .fetch_one(&pool)
                     .await
                     .unwrap();
@@ -235,7 +236,7 @@ async fn terminal_reports_include_all_nodes_with_owned_reasons() {
             .await
             .unwrap();
         sqlx::query(
-            "UPDATE workflows SET state=?, failure_message='workflow fallback' WHERE workflow_id=?",
+            "UPDATE workflows SET state=?, failure_message='workflow fallback', report_revision=1 WHERE workflow_id=?",
         )
         .bind(terminal_state)
         .bind(workflow_id)
@@ -251,4 +252,46 @@ async fn terminal_reports_include_all_nodes_with_owned_reasons() {
             assert!(input.contains(&format!("{branch} reason")));
         }
     }
+}
+
+#[tokio::test]
+async fn cancelled_report_identifies_the_terminal_state_and_progress() {
+    let home = tempfile::tempdir().unwrap();
+    let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+    run_migrations(&pool).await.unwrap();
+    let control = AgentControl::builder(pool.clone(), home.path().into()).build();
+    let state = WorkflowState::new(pool.clone(), &control).await.unwrap();
+    state
+        .create_definition(
+            CreateWorkflowRecord {
+                initiator_session_id: "cancelled_target".into(),
+                workflow_id: "wf_cancelled_report".into(),
+                title: "Cancelled report".into(),
+                cwd: "/work".into(),
+                state: "paused".into(),
+            },
+            vec![
+                node("wf_cancelled_report", "node_done", "done", &[], 0),
+                node(
+                    "wf_cancelled_report",
+                    "node_pending",
+                    "pending",
+                    &["done"],
+                    1,
+                ),
+            ],
+        )
+        .await
+        .unwrap();
+    sqlx::query("UPDATE workflow_nodes SET completed_at='2026-01-01T00:00:00Z', final_reply='completed output' WHERE node_id='node_done'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    state.cancel_workflow("wf_cancelled_report").await.unwrap();
+
+    let input = delivered_input(state, Dispatcher::default(), "cancelled_target").await;
+    assert!(input.contains("workflow.cancelled"));
+    assert!(input.contains("Cancelled at:"));
+    assert!(input.contains("Completed nodes: 1/2"));
+    assert!(!input.contains("completed output"));
 }

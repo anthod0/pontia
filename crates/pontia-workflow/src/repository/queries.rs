@@ -40,7 +40,7 @@ impl WorkflowState {
         let columns = target.map(super::target_columns);
         Ok(sqlx::query_as::<_, WorkflowRow>(
             r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
-                      updated_at, started_at, completed_at
+                      updated_at, started_at, completed_at, cancelled_at, definition_revision
                FROM workflows
                WHERE (?1 IS NULL OR (target_kind=?1 AND target_application_id IS ?2 AND target_id=?3))
                ORDER BY created_at DESC, workflow_id DESC
@@ -57,7 +57,7 @@ impl WorkflowState {
     pub async fn list_workflows_requiring_convergence(&self) -> Result<Vec<WorkflowRow>> {
         Ok(sqlx::query_as::<_, WorkflowRow>(
             r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
-                      updated_at, started_at, completed_at
+                      updated_at, started_at, completed_at, cancelled_at, definition_revision
                FROM workflows
                WHERE state = 'running'
                ORDER BY created_at, workflow_id"#,
@@ -69,7 +69,7 @@ impl WorkflowState {
     pub async fn get_workflow(&self, workflow_id: &str) -> Result<Option<WorkflowRow>> {
         Ok(sqlx::query_as::<_, WorkflowRow>(
             r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
-                      updated_at, started_at, completed_at
+                      updated_at, started_at, completed_at, cancelled_at, definition_revision
                FROM workflows WHERE workflow_id = ?"#,
         )
         .bind(workflow_id)

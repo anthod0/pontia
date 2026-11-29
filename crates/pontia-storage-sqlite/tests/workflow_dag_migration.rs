@@ -62,10 +62,17 @@ async fn backfills_linear_dependencies_and_moves_the_activation_claim() {
         ]
     );
     let old_column_count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pragma_table_info('workflows') WHERE name='activating_node_id'",
+        "SELECT count(*) FROM pragma_table_info('workflows') WHERE name IN ('activating_node_id','last_report_sequence')",
     )
     .fetch_one(&pool)
     .await
     .unwrap();
     assert_eq!(old_column_count, 0);
+    let revisions: (i64, Option<String>, i64, i64) = sqlx::query_as(
+        "SELECT definition_revision,cancelled_at,report_revision,delivered_report_revision FROM workflows WHERE workflow_id='running'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(revisions, (1, None, 0, 0));
 }

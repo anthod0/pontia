@@ -33,16 +33,21 @@ impl WorkflowState {
 
     pub(crate) async fn pending_reports(&self) -> Result<Vec<crate::delivery::PendingReport>> {
         Ok(sqlx::query_as(
-            "SELECT workflow_id, title, state, failure_message, target_kind, target_application_id, target_id
-             FROM workflows WHERE last_report_sequence=0 AND state IN ('blocked','completed','failed')",
+            "SELECT workflow_id, title, state, failure_message, cancelled_at, report_revision, target_kind, target_application_id, target_id
+             FROM workflows WHERE delivered_report_revision < report_revision AND state IN ('blocked','completed','failed','cancelled')",
         )
         .fetch_all(&self.pool)
         .await?)
     }
 
-    pub(crate) async fn settle_report(&self, workflow_id: &str) -> Result<()> {
-        sqlx::query("UPDATE workflows SET last_report_sequence=1 WHERE workflow_id=?")
+    pub(crate) async fn settle_report(&self, workflow_id: &str, revision: i64) -> Result<()> {
+        sqlx::query(
+            "UPDATE workflows SET delivered_report_revision=? WHERE workflow_id=? AND report_revision=? AND delivered_report_revision < ?",
+        )
+            .bind(revision)
             .bind(workflow_id)
+            .bind(revision)
+            .bind(revision)
             .execute(&self.pool)
             .await?;
         Ok(())

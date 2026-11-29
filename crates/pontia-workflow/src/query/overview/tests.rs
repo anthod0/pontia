@@ -1,6 +1,6 @@
 use crate::models::{WorkflowNodeRow, WorkflowRow};
 
-use super::{WorkflowAgentStatus, derive_status};
+use super::{WorkflowAgentStatus, derive_status, elapsed_ms};
 
 fn workflow(state: &str) -> WorkflowRow {
     WorkflowRow {
@@ -14,6 +14,8 @@ fn workflow(state: &str) -> WorkflowRow {
         updated_at: "2026-08-14T00:01:00Z".to_string(),
         started_at: Some("2026-08-14T00:00:00Z".to_string()),
         completed_at: None,
+        cancelled_at: None,
+        definition_revision: 1,
     }
 }
 
@@ -89,9 +91,33 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
         WorkflowAgentStatus::Pending
     );
     assert_eq!(
+        derive_status(&workflow("cancelled"), &node(None, false), None),
+        WorkflowAgentStatus::Cancelled
+    );
+    assert_eq!(
+        derive_status(
+            &workflow("cancelled"),
+            &node(Some("s"), false),
+            Some("idle")
+        ),
+        WorkflowAgentStatus::Cancelled
+    );
+    assert_eq!(
+        derive_status(&workflow("cancelled"), &node(Some("missing"), false), None),
+        WorkflowAgentStatus::Cancelled
+    );
+    assert_eq!(
         derive_status(&workflow("running"), &node(Some("missing"), false), None),
         WorkflowAgentStatus::Unknown
     );
+}
+
+#[test]
+fn cancelled_workflow_elapsed_time_stops_at_cancellation() {
+    let mut cancelled = workflow("cancelled");
+    cancelled.cancelled_at = Some("2026-08-14T00:00:30Z".into());
+    cancelled.updated_at = "2026-08-14T00:01:00Z".into();
+    assert_eq!(elapsed_ms(&cancelled), 30_000);
 }
 
 #[test]

@@ -20,6 +20,18 @@ pub enum Error {
     #[error("workflow {0} not found")]
     WorkflowNotFound(String),
 
+    #[error("workflow Agent Node {0} not found")]
+    WorkflowNodeNotFound(String),
+
+    #[error(
+        "workflow {workflow_id} definition revision conflict: expected {expected}, current {current}"
+    )]
+    RevisionConflict {
+        workflow_id: String,
+        expected: i64,
+        current: i64,
+    },
+
     #[error("workflow {0} has no root node")]
     RootNodeNotFound(String),
 
@@ -31,4 +43,10 @@ pub enum Error {
 
     #[error("runtime control is unavailable for session {session_id}: {message}")]
     RuntimeControlUnavailable { session_id: String, message: String },
+}
+
+impl From<sqlx::Error> for Error {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Pontia(error.into())
+    }
 }

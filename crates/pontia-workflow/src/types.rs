@@ -40,3 +40,36 @@ pub struct RunWorkflowOutcome {
 pub struct StartWorkflowOutcome {
     pub started_nodes: Vec<StartedWorkflowNode>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditWorkflowRequest {
+    pub expected_revision: i64,
+    #[serde(default)]
+    pub update_nodes: Vec<WorkflowNodeUpdate>,
+    #[serde(default)]
+    pub add_nodes: Vec<WorkflowNodeDefinition>,
+    #[serde(default)]
+    pub remove_nodes: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowNodeUpdate {
+    pub id: String,
+    pub phase: Option<String>,
+    pub title: Option<String>,
+    pub instructions: Option<String>,
+    pub execution_profile_id: Option<String>,
+    pub depends_on: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct EditWorkflowOutcome {
+    pub workflow_id: String,
+    pub state: String,
+    pub definition_revision: i64,
+    pub updated: Vec<String>,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+}

@@ -1,6 +1,6 @@
 use pontia_core::{Error, Result};
 
-use super::WorkflowState;
+use super::{CancelWorkflowRecordOutcome, WorkflowState};
 
 impl WorkflowState {
     pub async fn start_workflow(&self, workflow_id: &str) -> Result<()> {
@@ -83,6 +83,7 @@ impl WorkflowState {
             r#"UPDATE workflows
                SET state = 'completed',
                    completed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                   report_revision = report_revision + 1,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                WHERE workflow_id = ? AND state = 'running'"#,
         )
@@ -136,6 +137,7 @@ impl WorkflowState {
             r#"UPDATE workflows
                SET state = ?,
                    failure_message = ?,
+                   report_revision = report_revision + 1,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                WHERE workflow_id = ?
                  AND state = 'running'
@@ -163,5 +165,65 @@ impl WorkflowState {
         self.reports_changed.notify_one();
         self.changed.notify_one();
         Ok(())
+    }
+
+    pub async fn cancel_workflow(&self, workflow_id: &str) -> Result<CancelWorkflowRecordOutcome> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let current = sqlx::query_as::<_, (String, Option<String>)>(
+            "SELECT state, cancelled_at FROM workflows WHERE workflow_id=?",
+        )
+        .bind(workflow_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| Error::NotFound(format!("workflow {workflow_id} not found")))?;
+        let session_ids = sqlx::query_scalar(
+            "SELECT session_id FROM workflow_nodes WHERE workflow_id=? AND session_id IS NOT NULL ORDER BY step_index",
+        )
+        .bind(workflow_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        if current.0 == "cancelled" {
+            let cancelled_at = current.1.ok_or_else(|| {
+                Error::Domain(format!(
+                    "workflow {workflow_id} is cancelled without a cancellation time"
+                ))
+            })?;
+            tx.commit().await?;
+            return Ok(CancelWorkflowRecordOutcome {
+                session_ids,
+                cancelled_at,
+            });
+        }
+        if !matches!(current.0.as_str(), "pending" | "paused" | "blocked") {
+            return Err(Error::StateConflict(format!(
+                "workflow {workflow_id} cannot be cancelled from {}",
+                current.0
+            )));
+        }
+        let cancelled_at = pontia_core::time::utc_now()
+            .format(&time::format_description::well_known::Iso8601::DEFAULT)
+            .expect("UTC timestamp");
+        let result = sqlx::query(
+            r#"UPDATE workflows
+               SET state='cancelled', cancelled_at=?, report_revision=report_revision+1, updated_at=?
+               WHERE workflow_id=? AND state IN ('pending','paused','blocked')"#,
+        )
+        .bind(&cancelled_at)
+        .bind(&cancelled_at)
+        .bind(workflow_id)
+        .execute(&mut *tx)
+        .await?;
+        if result.rows_affected() != 1 {
+            return Err(Error::StateConflict(format!(
+                "workflow {workflow_id} changed while it was being cancelled"
+            )));
+        }
+        tx.commit().await?;
+        self.reports_changed.notify_one();
+        self.changed.notify_one();
+        Ok(CancelWorkflowRecordOutcome {
+            session_ids,
+            cancelled_at,
+        })
     }
 }

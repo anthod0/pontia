@@ -10,6 +10,8 @@ pub struct WorkflowRow {
     pub updated_at: String,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
+    pub cancelled_at: Option<String>,
+    pub definition_revision: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
