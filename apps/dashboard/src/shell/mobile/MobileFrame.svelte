@@ -48,7 +48,7 @@
   })
   function back() {
     if (stack.layers.length) stack.back()
-    else if (page.state.mobileBack) history.back()
+    else if (page.state.mobileBack && !path.startsWith('/bots/')) history.back()
     else void navigate(parentTab(path), undefined, {scope: host.routeScope, replaceState: true})
   }
   $effect(() => {
