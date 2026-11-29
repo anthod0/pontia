@@ -72,7 +72,13 @@ impl Fixture {
 }
 
 fn section<'a>(document: &'a str, name: &str) -> &'a str {
-    let start = document.find(&format!("## {name}\n")).unwrap();
+    let heading = format!("## {name}\n");
+    let start = document
+        .match_indices(&heading)
+        .find_map(|(start, _)| {
+            (start == 0 || document.as_bytes()[start - 1] == b'\n').then_some(start)
+        })
+        .unwrap();
     let text = &document[start..];
     &text[..text[3..]
         .find("\n## ")

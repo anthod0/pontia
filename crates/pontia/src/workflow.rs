@@ -17,6 +17,17 @@ For Workflows, see https://pontia.dev/docs/workflows.md";
 
 const RUN_HELP: &str = r#"Prints the Workflow ID. Paths are relative to the current directory.
 
+JSON fields:
+  Top level (all required):
+    title: string
+    cwd: path string
+    nodes: array of node objects
+  Node fields:
+    Required strings: id, phase, title, instructions, execution_profile_id
+    Optional: depends_on (array of node IDs; defaults to [])
+
+Unknown fields are rejected.
+
 Example:
   pontia workflow run --steps - <<'JSON'
   {
@@ -44,6 +55,47 @@ JSON
 
 For the definition format, see https://pontia.dev/docs/workflows.md#create-a-definition"#;
 
+const EDIT_HELP: &str = r#"The Workflow must be paused. Only unstarted nodes can be changed.
+
+JSON fields (all top-level fields are optional; unknown fields are rejected):
+  update_nodes: array of node updates
+    Required: id (string)
+    Optional: phase, title, instructions, execution_profile_id (strings)
+    Optional: depends_on (array of node IDs)
+  add_nodes: array of node objects
+    Required strings: id, phase, title, instructions, execution_profile_id
+    Optional: depends_on (array of node IDs; defaults to [])
+  remove_nodes: array of node IDs
+
+Do not pass expected_revision. This command reads the current revision and includes it automatically.
+
+Example:
+  pontia workflow edit wf_release --steps - <<'JSON'
+  {
+    "update_nodes": [
+      {
+        "id": "build",
+        "phase": "Build",
+        "title": "Build release",
+        "instructions": "Implement the revised release.",
+        "execution_profile_id": "coder",
+        "depends_on": ["research"]
+      }
+    ],
+    "add_nodes": [
+      {
+        "id": "review",
+        "phase": "Review",
+        "title": "Review release",
+        "instructions": "Review the implementation.",
+        "execution_profile_id": "reviewer",
+        "depends_on": ["build"]
+      }
+    ],
+    "remove_nodes": ["obsolete"]
+  }
+JSON"#;
+
 #[derive(Debug, Args)]
 #[command(after_help = WORKFLOW_HELP)]
 pub(crate) struct WorkflowCommand {
@@ -65,6 +117,7 @@ enum WorkflowCommandKind {
     /// Cancel a Workflow
     Cancel(ShowArgs),
     /// Edit the unstarted nodes of a paused Workflow
+    #[command(after_help = EDIT_HELP)]
     Edit(EditArgs),
     /// Stop Workflow progression and report the reason to the initiator
     Block {

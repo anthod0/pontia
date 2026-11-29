@@ -527,6 +527,39 @@ fn workflow_edit_reads_revision_then_patches_operations() {
 }
 
 #[test]
+fn workflow_edit_rejects_revision_and_unknown_operation_fields() {
+    let dir = temp_dir("edit-invalid-operations");
+    write_pontia_config(dir.path(), 9);
+
+    for (name, operations, field) in [
+        (
+            "caller-supplied-revision",
+            r#"{"expected_revision":7}"#,
+            "expected_revision",
+        ),
+        (
+            "unknown-node-update",
+            r#"{"update_nodes":[{"id":"build","priority":1}]}"#,
+            "priority",
+        ),
+    ] {
+        let output = pontia()
+            .args(["workflow", "edit", "wf_edit", "--steps", operations])
+            .env("PONTIA_HOME", dir.path())
+            .output()
+            .expect("run workflow edit");
+
+        assert!(!output.status.success(), "{name}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("failed to parse Workflow edit JSON"),
+            "{name}"
+        );
+        assert!(stderr.contains(field), "{name}: {stderr}");
+    }
+}
+
+#[test]
 fn workflow_block_posts_registered_session_identity_without_tmux() {
     let dir = temp_dir("block-success");
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind test server");
