@@ -19,7 +19,7 @@
   const unhealthy = $derived(offline || (lost && (host.connecting || $stream === 'error' || $stream === 'reconnecting' || $stream === 'connecting')))
   let visible = $state(false)
   $effect(() => {
-    if (!unhealthy) { visible = false; return }
+    if (!unhealthy || host.activeDevice?.update?.pendingTarget) { visible = false; return }
     const timer = setTimeout(() => visible = true, offline ? 0 : 3000)
     return () => clearTimeout(timer)
   })

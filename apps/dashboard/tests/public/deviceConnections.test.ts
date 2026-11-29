@@ -493,13 +493,97 @@ test("reads device versions at stream open and rechecks after reconnection", asy
   );
   await manager.refreshDevices();
   await settle();
-  expect(device().version).toBe("1.2.0");
+  expect(device().update.version).toBe("1.2.0");
   version = "1.3.0";
   manager.focus();
   await settle();
-  expect(device().version).toBe("1.2.0");
+  expect(device().update.version).toBe("1.2.0");
   fixture.streams.get("office-mac")!.close();
   await vi.advanceTimersByTimeAsync(1500);
-  expect(device().version).toBe("1.3.0");
-  expect(device("travel-laptop").version).toBe("1.2.0");
+  expect(device().update.version).toBe("1.3.0");
+  expect(device("travel-laptop").update.version).toBe("1.2.0");
+});
+
+test.each([
+  ["succeeded", null, "succeeded"],
+  ["failed", "Verification failed", "failed"],
+  ["failed", "Restart failed; restored the previous binaries", "rolledBack"],
+] as const)(
+  "resumes a detached update after reload and reports %s (%s)",
+  async (status, error, expected) => {
+    const original = fixture.request.getMockImplementation()!;
+    let operation:
+      | { operation_id: string; status: string; target_version: string; error: string | null }
+      | undefined;
+    const target = "1.2.3";
+    fixture.request.mockImplementation(async (handle, path, init) => {
+      if (handle !== "office-mac") return original(handle, path, init);
+      if (path === "/api/v1/system/version")
+        return Response.json({
+          version: operation?.status === "succeeded" ? target : "0.0.1",
+          can_self_update: true,
+          update_operation: operation,
+        });
+      if (path === "/api/v1/system/update" && init.method === "POST") {
+        operation = {
+          operation_id: "example-id",
+          status: "running",
+          target_version: target,
+          error: null,
+        };
+        return Response.json({ operation }, { status: 202 });
+      }
+      if (path === "/api/v1/system/update/example-id") return Response.json({ operation });
+      return original(handle, path, init);
+    });
+    await manager.refreshDevices();
+    await settle();
+    await Promise.all([device().update.start(), device().update.start()]);
+    expect(device().update.pendingTarget).toBe(target);
+    manager.dispose();
+    manager = createDeviceConnections(fixture.remote);
+    fixture.connect.mockRejectedValueOnce(new Error("device restarting"));
+    await manager.refreshDevices();
+    await settle();
+    expect(device().state).toBe("offline");
+    expect(device().update.pendingTarget).toBe(target);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(device().state).toBe("online");
+    expect(device().update.pendingTarget).toBe(target);
+    operation = { ...operation!, status, error };
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(device().update.result?.status).toBe(expected);
+    expect(device().update.pendingTarget).toBeNull();
+    expect(device().update.version).toBe(status === "succeeded" ? target : "0.0.1");
+    expect(
+      fixture.request.mock.calls.filter(([, path]) => path === "/api/v1/system/update"),
+    ).toHaveLength(1);
+    expect(
+      fixture.request.mock.calls.some(([, path]) => path === "/api/v1/system/update/example-id"),
+    ).toBe(true);
+  },
+);
+
+test("adopts an update started elsewhere without submitting another request", async () => {
+  const original = fixture.request.getMockImplementation()!;
+  fixture.request.mockImplementation(async (handle, path, init) =>
+    path === "/api/v1/system/version"
+      ? Response.json({
+          version: "0.0.1",
+          can_self_update: true,
+          update_operation: {
+            operation_id: "remote-id",
+            status: "running",
+            target_version: "1.0.0",
+          },
+        })
+      : original(handle, path, init),
+  );
+  await manager.refreshDevices();
+  await settle();
+  expect(device().update.pendingTarget).toBe("1.0.0");
+  await device().update.start();
+  expect(fixture.request.mock.calls.some(([, path]) => path === "/api/v1/system/update")).toBe(
+    false,
+  );
 });

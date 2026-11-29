@@ -50,7 +50,7 @@
                 <DeviceSessionList handle={active.handle} onNewChat={host.openNewChat} />
               </DeviceProvider>
             {/key}
-          {:else if active?.state === 'offline'}
+          {:else if active?.state === 'offline' && !active.update?.pendingTarget}
             <div class="flex items-center justify-between gap-2 px-4 py-2 text-xs text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden">
               <span>{active.name} {$t('devices.offlineSuffix')}</span>
               <Button variant="outline" size="xs" onclick={() => host.retryDevice(active.handle)}>{$t('common.retry')}</Button>
@@ -68,7 +68,7 @@
         {/snippet}
       </AppSidebar>
       {#if device}
-        {#key device}<DeviceProvider {device}><ChatShortcuts newChatHandle={active?.handle} /><ConnectionNotice /></DeviceProvider>{/key}
+        {#key device}<DeviceProvider {device}><ChatShortcuts newChatHandle={active?.handle} />{#if !active?.update?.pendingTarget}<ConnectionNotice />{/if}</DeviceProvider>{/key}
       {/if}
     {/if}
   {/snippet}

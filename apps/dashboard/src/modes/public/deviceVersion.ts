@@ -3,16 +3,29 @@ import valid from "semver/functions/valid";
 
 export const dashboardVersion: string = import.meta.env.VITE_PONTIA_VERSION;
 
+export interface UpdateOperation {
+  operation_id: string;
+  status: "running" | "succeeded" | "failed";
+  target_version: string | null;
+  error: string | null;
+}
+
+interface DeviceVersion {
+  version: string;
+  can_self_update?: boolean;
+  update_operation?: UpdateOperation;
+}
+
 // A missing endpoint identifies an older daemon. Other failures leave its version unknown.
 export async function readDeviceVersion(
   fetchVersion: () => Promise<Response>,
-): Promise<string | null | undefined> {
+): Promise<DeviceVersion | null | undefined> {
   try {
     const response = await fetchVersion();
     if (response.status === 404) return null;
     if (!response.ok) return undefined;
     const data = await response.json();
-    return typeof data?.version === "string" ? data.version : undefined;
+    return typeof data?.version === "string" ? data : undefined;
   } catch {
     return undefined;
   }

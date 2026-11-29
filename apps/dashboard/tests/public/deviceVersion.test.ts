@@ -18,5 +18,5 @@ test.each([
   [503, undefined],
 ] as const)("handles a device returning HTTP %i", async (status, expected) => {
   const version = await readDeviceVersion(async () => new Response(null, { status }));
-  expect(versionNotice(version, "1.0.0")).toBe(expected);
+  expect(versionNotice(version === null ? null : version?.version, "1.0.0")).toBe(expected);
 });

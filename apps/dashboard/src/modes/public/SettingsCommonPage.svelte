@@ -16,6 +16,7 @@
 
   let {appearance}: {appearance?: Snippet} = $props()
   const host = useDashboardHost();
+  const update = $derived(host.activeDevice?.update);
   const devices = $derived(host.devices);
   let profile = $state<Awaited<ReturnType<RemoteAccess['getCloudProfile']>> | null>(null);
   let accountUrl = $state<string | null>(null);
@@ -42,7 +43,13 @@
     <h2 id="settings-versions-title" class="text-sm font-semibold text-heading">{$t('common.versions')}</h2>
     <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
       <dt>Dashboard</dt><dd class="font-mono text-muted-foreground">{dashboardVersion}</dd>
-      <dt>pontiad</dt><dd class="font-mono text-muted-foreground">{host.activeDevice?.version || '—'}</dd>
+      <dt>pontiad</dt><dd class="font-mono text-muted-foreground">{update?.version || '—'}
+        {#if update?.pendingTarget}
+          <span class="ml-2 font-sans">{$t('version.updating')}</span>
+        {:else if update?.canUpdate}
+          <Button size="xs" variant="outline" onclick={() => { if (update) update.confirming = true }}>{$t('version.now')}</Button>
+        {/if}
+      </dd>
     </dl>
   </section>
   {#if appearance}{@render appearance()}{:else}<AppearanceSettings />{/if}

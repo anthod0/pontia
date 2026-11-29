@@ -1,4 +1,4 @@
-import { readDeviceVersion } from "./deviceVersion";
+import { DeviceUpdate } from "./deviceUpdate.svelte";
 import { toast } from "svelte-sonner";
 import { translate } from "$lib/i18n";
 import { get, writable } from "svelte/store";
@@ -11,7 +11,7 @@ type PublicDevice = Awaited<ReturnType<RemoteAccess["listPublicDevices"]>>["devi
 export type DeviceConnectionState = "connecting" | "online" | "offline" | "sign-in-required";
 export type ConnectedDevice = PublicDevice & {
   state: DeviceConnectionState;
-  version?: string | null;
+  update: DeviceUpdate;
   runtime: DeviceRuntime | null;
 };
 
@@ -37,14 +37,14 @@ export function createDeviceConnections(remote: RemoteAccess) {
 
   function publish(): void {
     devices.set(
-      [...entries.values()].map(({ handle, deviceId, edgeId, name, state, runtime, version }) => ({
+      [...entries.values()].map(({ handle, deviceId, edgeId, name, state, runtime, update }) => ({
         handle,
         deviceId,
         edgeId,
         name,
         state,
         runtime,
-        version,
+        update,
       })),
     );
   }
@@ -59,7 +59,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
     entry.edgeApiOrigin = null;
     entry.runtime?.dispose();
     entry.runtime = null;
-    entry.version = undefined;
+    entry.update.disconnect();
   }
 
   function requireSignIn(): void {
@@ -80,7 +80,10 @@ export function createDeviceConnections(remote: RemoteAccess) {
   function offline(entry: Entry): void {
     stop(entry);
     entry.state = "offline";
-    entry.retryTimer = setTimeout(() => void connect(entry), entry.retryDelay);
+    entry.retryTimer = setTimeout(
+      () => void connect(entry),
+      entry.update.pendingTarget ? 2000 : entry.retryDelay,
+    );
     entry.retryDelay = Math.min(entry.retryDelay * 2, 60_000);
     publish();
   }
@@ -137,17 +140,12 @@ export function createDeviceConnections(remote: RemoteAccess) {
     );
     const runtime = new DeviceRuntime(connection.storageScope, access, entry.name);
     entry.runtime = runtime;
-    let check = 0;
     entry.unsubscribe = runtime.connection.sseStatus.subscribe((status) => {
-      const current = ++check;
-      if (status !== "open") return;
-      void readDeviceVersion(() => connection.e2eFetch("/api/v1/system/version", {})).then(
-        (version) => {
-          if (connection.signal.aborted || check !== current) return;
-          entry.version = version;
-          publish();
-        },
-      );
+      if (status !== "open") {
+        entry.update.disconnect();
+        return;
+      }
+      entry.update.connected((path, init) => connection.e2eFetch(path, init));
       entry.state = "online";
       entry.retryDelay = 5000;
       publish();
@@ -187,6 +185,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
         if (existing) stop(existing);
         const entry: Entry = {
           ...device,
+          update: new DeviceUpdate(device.deviceId),
           state: "connecting",
           runtime: null,
           connection: null,

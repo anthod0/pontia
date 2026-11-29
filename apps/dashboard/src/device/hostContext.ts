@@ -2,12 +2,19 @@ import { createContext } from "svelte";
 import type { DeviceStatusView } from "../components/devices/DeviceStatus.svelte";
 import type { DeviceRuntime } from "./runtime";
 
+export interface HostDeviceUpdate {
+  readonly version: string | null | undefined;
+  readonly canUpdate: boolean;
+  readonly pendingTarget: string | null;
+  confirming: boolean;
+}
+
 export interface HostDevice {
   id: string;
   handle: string;
   name: string;
   state: "online" | "offline" | "connecting" | "sign_in_required";
-  version?: string | null;
+  update?: HostDeviceUpdate;
   runtime: DeviceRuntime | null;
 }
 

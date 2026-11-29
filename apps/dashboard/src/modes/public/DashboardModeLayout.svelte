@@ -9,6 +9,7 @@
   import { returnToLastPage } from '$lib/lastPage';
   import { PersistedState, textSerializer } from '$lib/storage';
   import type { DeviceStatusView } from "../../components/devices/DeviceStatus.svelte";
+  import UpdateNotifications from "./UpdateNotifications.svelte";
   import DashboardContent from "./DashboardContent.svelte";
   import AppShell from '../../shell/AppShell.svelte';
   import { createDeviceConnections, type ConnectedDevice } from './deviceConnections';
@@ -35,12 +36,13 @@
   // The device shown before the active one changed; starts from the last device of the previous visit.
   let shownHandle = lastHandle.current;
   const hostDevices = $derived($devices.map((target): HostDevice => ({
-    id: target.deviceId, version: target.version, handle: target.handle, name: target.name, runtime: target.runtime,
+    id: target.deviceId, update: target.update, handle: target.handle, name: target.name, runtime: target.runtime,
     state: target.state === 'sign-in-required' ? 'sign_in_required' : target.state,
   })));
   // The routed device is active; the root uses the last routed device, then the first listed one.
   const activeHandle = $derived(handle ||
     (hostDevices.some(target => target.handle === lastHandle.current) ? lastHandle.current! : hostDevices[0]?.handle));
+  const activeUpdate = $derived($devices.find(target => target.handle === activeHandle)?.update);
   const active = $derived(hostDevices.find(target => target.handle === activeHandle));
   // The device shown before the active one, while it is still listed.
   const previous = $derived(previousHandle.current === activeHandle ? undefined
@@ -55,6 +57,11 @@
 
   // Connection progress or failure for the device the page is waiting on.
   const deviceStatus = $derived.by((): DeviceStatusView | null => {
+    if (active?.update?.pendingTarget && active.state !== 'online' && !signInUrl) return {
+      mood: 'loading',
+      title: $t('version.progress', {target: active.update.pendingTarget}),
+      description: '',
+    };
     if (dashboardState === 'connecting' && (!checkingDevices || activeHandle)) return {
       mood: 'loading',
       title: $loading ? $t('devices.loading') : $t('devices.connectingNamed', { name: active?.name ?? activeHandle }),
@@ -184,6 +191,10 @@
 <svelte:document onvisibilitychange={() => {
   if (document.visibilityState === 'visible') connections?.focus();
 }} />
+
+{#if activeUpdate}
+  {#key activeUpdate}<UpdateNotifications update={activeUpdate} online={active?.state === 'online'} />{/key}
+{/if}
 
 <AppShell>
   <DashboardContent {handle}>{@render children()}</DashboardContent>
