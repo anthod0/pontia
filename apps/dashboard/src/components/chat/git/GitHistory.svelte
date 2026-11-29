@@ -12,7 +12,7 @@
   import type { GitCommitFile, GitCommitSummary } from '../../../api/types'
   import GitCommitDetail from './GitCommitDetail.svelte'
   import GitRefChip from './GitRefChip.svelte'
-  import { commitTime } from './gitHistory'
+  import { commitTime, shortAuthor } from './gitHistory'
   import { shortSha } from './gitChanges'
 
   let { device, workspaceId, ref, now, commitsQuery, historyRows, onparent, selected, inline, selectFirst = false, oncommit, onfile }: {
@@ -78,8 +78,7 @@
               <GitRefChip refs={commit.refs ?? []} color={row.color} compact />
             </span>
             <span class="flex shrink-0 items-center gap-2 text-right text-11 text-muted-foreground">
-              <span class="hidden size-4 place-items-center rounded-full bg-muted text-10 @min-[400px]:grid @min-[560px]:hidden" title={commit.author_name}>{commit.author_name.slice(0, 1).toUpperCase()}</span>
-              <span class="hidden w-[92px] truncate @min-[560px]:block" title={commit.author_name}>{commit.author_name}</span>
+              <span class="hidden min-w-[2em] whitespace-pre @min-[400px]:block" title={commit.author_name}>{shortAuthor(commit.author_name)}</span>
               <span class="hidden w-[7ch] font-mono group-hover:text-foreground @min-[400px]:block">{shortSha(commit.sha)}</span>
               <time class="w-[4.8em] whitespace-nowrap tabular-nums" datetime={commit.authored_at} title={formatDateTime(commit.authored_at, $currentLocale)}>{commitTime(new Date(commit.authored_at), new Date(now), $currentLocale, $t)}</time>
             </span>

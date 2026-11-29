@@ -1,6 +1,16 @@
 import { expect, test } from "vitest";
-import { commitTime, groupRefs } from "../src/components/chat/git/gitHistory";
+import { commitTime, groupRefs, shortAuthor } from "../src/components/chat/git/gitHistory";
 import type { Translator } from "../src/lib/i18n";
+
+test.each([
+  ["Alice Smith", "Al"],
+  ["王小明", "王小"],
+  ["e\u0301👩🏽‍💻Lee", "e\u0301👩🏽‍💻"],
+  ["李", "李"],
+  ["", ""],
+])("shortens author %s to its first two graphemes", (name, expected) => {
+  expect(shortAuthor(name)).toBe(expected);
+});
 
 test("combines matching remote branches and ranks the current branch first", () => {
   const refs = [

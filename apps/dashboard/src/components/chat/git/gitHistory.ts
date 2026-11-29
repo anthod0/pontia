@@ -3,6 +3,14 @@ import type { Locale, Translator } from "$lib/i18n";
 
 const rank = { head: 0, branch: 1, remote: 2, tag: 3 };
 
+const authorGraphemes = new Intl.Segmenter();
+
+export function shortAuthor(name: string) {
+  return Array.from(authorGraphemes.segment(name), ({ segment }) => segment)
+    .slice(0, 2)
+    .join("");
+}
+
 export function groupRefs(refs: GitCommitRef[]) {
   const sorted = refs.toSorted((a, b) => rank[a.kind] - rank[b.kind]);
   const groups: { ref: GitCommitRef; remotes: string[] }[] = [];
