@@ -33,6 +33,8 @@ export class SessionPanel {
   file = $state.raw<FilePreviewTarget | null>(null);
   /** What the Git tab shows for the Session's Workspace. */
   readonly git = new GitPanelState();
+  /** The Workflow detail kept open while navigating among its Agent Node Sessions. */
+  workflowId = $state<string | null>(null);
   #recentFiles = new Map<string, PersistedState<RecentFile[]>>();
   /** Set when the panel is opened by hand, telling it to take focus. Remounts leave focus where it is. */
   focusPending = $state(false);
@@ -115,6 +117,11 @@ export class SessionPanel {
 
   closeFile(): void {
     this.file = null;
+  }
+
+  openWorkflow(workflowId: string): void {
+    this.workflowId = workflowId;
+    this.#show("workflows", false);
   }
 
   #show(tab: SessionPanelTab, focus: boolean): void {

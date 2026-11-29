@@ -13,6 +13,7 @@
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
   import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
+  import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
@@ -42,6 +43,10 @@
   import { promptValueAfterEnter } from '$lib/promptEnterBehavior'
   import { registerShortcut } from '$lib/shortcuts/dispatch'
   import { adjacentValue } from '$lib/shortcuts/sessionNavigation'
+  import WorkflowPanel from '../../../features/workflows/WorkflowPanel.svelte'
+  import { useSessionPanel } from '../../../components/chat/sessionPanel/sessionPanelContext.svelte'
+  import { navigate } from '$lib/navigation'
+  import { unreadWorkflowAttentionCount, workflowAttentionKey } from '../../../features/workflows/model'
 
   let { bot, count, fileLinkSession, onjump, onquote, onreply, ontodochange }: {
     bot: Bot
@@ -62,6 +67,7 @@
     return () => action?.set(null)
   })
   const device = useDeviceRuntime()
+  const sessionPanel = useSessionPanel()
   // The Bot chat page's URL says whether the panel is open and on which tab.
   const panel = new SidePanelRoute<PanelTab>(botPanelTabs, 'todo')
   registerShortcut('switchBotPanelTab', event => {
@@ -88,6 +94,24 @@
     enabled: panel.open && panel.tab === 'todo',
     staleTime: 0,
   }), () => device.queryClient)
+  const workflows = createQuery(() => ({
+    queryKey: ['workflows', device.id, 'bot', bot.bot_id],
+    queryFn: ({ signal }) => device.api.listWorkflows({ botId: bot.bot_id }, signal),
+    staleTime: 3000,
+    refetchInterval: panel.open && panel.tab === 'workflows' ? 3000 : false,
+  }), () => device.queryClient)
+  let selectedWorkflowId = $state<string | null>(null)
+  let readWorkflowAttention = $state(new Set<string>())
+  const workflowAttentionCount = $derived(unreadWorkflowAttentionCount(workflows.data, readWorkflowAttention))
+  const totalAttentionCount = $derived(count + workflowAttentionCount)
+
+  $effect(() => {
+    if (!panel.open || panel.tab !== 'workflows' || !selectedWorkflowId) return
+    const workflow = workflows.data?.find(item => item.workflow_id === selectedWorkflowId)
+    if (!workflow || (workflow.state !== 'blocked' && workflow.state !== 'failed')) return
+    const key = workflowAttentionKey(workflow)
+    if (!readWorkflowAttention.has(key)) readWorkflowAttention = new Set([...readWorkflowAttention, key])
+  })
 
   export function openPreview(target: LocalhostPreviewTarget) {
     preview = { ...target }
@@ -107,6 +131,11 @@
 
   export function viewTodos() {
     void panel.show('todo')
+  }
+
+  function openWorkflowSession(sessionId: string, workflowId: string): void {
+    sessionPanel?.openWorkflow(workflowId)
+    void navigate(`/chat/${encodeURIComponent(sessionId)}`, undefined, { preserveSidePanel: true })
   }
 
   async function closeOverlay() {
@@ -181,8 +210,8 @@
 
 {#snippet sidebarButton()}
   <Button variant="ghost" size="icon-circle" class={['pointer-events-auto mr-3 relative size-8 p-0 ring-1 ring-foreground/10', panel.open ? 'bg-muted text-heading' : 'bg-popover']}
-    aria-label={count > 0 ? $t('bots.sidebarWithTodos', { count }) : $t('nav.sidebar')} title={$t('nav.sidebar')} aria-pressed={panel.open} onclick={() => { void (panel.open ? panel.close() : panel.show()) }}>
-    {#if panel.open}<CaretRightIcon class="size-4" />{:else}<CaretLeftIcon class="size-4" />{/if}{@render badge(true)}
+    aria-label={workflowAttentionCount > 0 ? $t('workflows.sidebarWithAttention', { count: totalAttentionCount }) : count > 0 ? $t('bots.sidebarWithTodos', { count }) : $t('nav.sidebar')} title={$t('nav.sidebar')} aria-pressed={panel.open} onclick={() => { void (panel.open ? panel.close() : panel.show()) }}>
+    {#if panel.open}<CaretRightIcon class="size-4" />{:else}<CaretLeftIcon class="size-4" />{/if}{#if totalAttentionCount > 0}<Badge class="pointer-events-none absolute -top-1 -right-1 h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{totalAttentionCount > 99 ? '99+' : totalAttentionCount}</Badge>{/if}
   </Button>
 {/snippet}
 
@@ -235,6 +264,7 @@
         <Tabs.Trigger value="preview" class="h-full px-2.5"><GlobeIcon />{$t('preview.title')}</Tabs.Trigger>
         <Tabs.Trigger value="context" class="h-full px-2.5"><TreeStructureIcon />{$t('bots.context')}</Tabs.Trigger>
         <Tabs.Trigger value="todo" class="h-full px-2.5"><ListChecksIcon />{$t('bots.todos')}{@render badge()}</Tabs.Trigger>
+        <Tabs.Trigger value="workflows" class="h-full px-2.5"><GraphIcon />{$t('workflows.title')}{#if workflowAttentionCount > 0}<Badge class="h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{workflowAttentionCount > 99 ? '99+' : workflowAttentionCount}</Badge>{/if}</Tabs.Trigger>
         <Tabs.Trigger value="search" class="h-full px-2.5"><MagnifyingGlassIcon />{$t('bots.searchTab')}</Tabs.Trigger>
         <Tabs.Trigger value="git" class="h-full px-2.5"><GitBranchIcon />{$t('git.title')}</Tabs.Trigger>
       </Tabs.List>
@@ -277,6 +307,9 @@
     </Tabs.Content>
     <Tabs.Content value="git" class="flex min-h-0 flex-col">
       {#if panel.tab === 'git'}<BotGitTab botId={bot.bot_id} />{/if}
+    </Tabs.Content>
+    <Tabs.Content value="workflows" class="flex min-h-0 flex-col">
+      <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} bind:selectedId={selectedWorkflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} />
     </Tabs.Content>
     <Tabs.Content value="todo" class="flex min-h-0 flex-col">
       <div class="min-h-0 flex-1 overflow-auto overscroll-contain p-3">

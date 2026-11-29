@@ -65,6 +65,9 @@ import type {
   MemoryPage,
   UserFileView,
   ReplaceUserFileInput,
+  WorkflowListItemView,
+  WorkflowDetailView,
+  WorkflowCancelResult,
 } from "./types";
 import type { DeviceRuntime } from "../device/runtime";
 
@@ -1165,6 +1168,49 @@ export function createApi(device: DeviceRuntime) {
     });
   }
 
+  async function listWorkflows(
+    filters: { botId?: string; sessionId?: string },
+    signal?: AbortSignal,
+  ): Promise<WorkflowListItemView[]> {
+    const query = new URLSearchParams();
+    if (filters.botId) query.set("bot_id", filters.botId);
+    if (filters.sessionId) query.set("session_id", filters.sessionId);
+    const search = query.size ? `?${query.toString()}` : "";
+    return (await request<{ workflows: WorkflowListItemView[] }>(`/workflows${search}`, { signal }))
+      .workflows;
+  }
+
+  async function getWorkflow(
+    workflowId: string,
+    signal?: AbortSignal,
+  ): Promise<WorkflowDetailView> {
+    return (
+      await request<{ context: { workflow: WorkflowDetailView } }>(
+        `/workflows/${encodeURIComponent(workflowId)}/context`,
+        { signal },
+      )
+    ).context.workflow;
+  }
+
+  async function controlWorkflow(
+    workflowId: string,
+    action: "pause" | "resume",
+  ): Promise<WorkflowDetailView> {
+    return (
+      await request<{ workflow: WorkflowDetailView }>(
+        `/workflows/${encodeURIComponent(workflowId)}/${action}`,
+        { method: "POST", retryNetworkErrors: false },
+      )
+    ).workflow;
+  }
+
+  function cancelWorkflow(workflowId: string): Promise<WorkflowCancelResult> {
+    return request(`/workflows/${encodeURIComponent(workflowId)}/cancel`, {
+      method: "POST",
+      retryNetworkErrors: false,
+    });
+  }
+
   return {
     listSchedules: (signal?: AbortSignal) => request<Schedule[]>("/schedules", { signal }),
     getSchedule: (id: string, signal?: AbortSignal) =>
@@ -1271,5 +1317,9 @@ export function createApi(device: DeviceRuntime) {
     compactSession,
     resumeSession,
     terminateSession,
+    listWorkflows,
+    getWorkflow,
+    controlWorkflow,
+    cancelWorkflow,
   };
 }

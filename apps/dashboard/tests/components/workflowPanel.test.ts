@@ -1,0 +1,190 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import WorkflowPanel from "../../src/features/workflows/WorkflowPanel.svelte";
+import type { WorkflowDetailView, WorkflowListItemView } from "../../src/api/types";
+import { testDevice } from "../deviceFixture";
+
+const listItem: WorkflowListItemView = {
+  workflow_id: "wf_release",
+  title: "Ship release",
+  state: "running",
+  initiator_session_id: "origin",
+  failure_message: null,
+  agent_completed_count: 1,
+  agent_total_count: 2,
+  current_phase_name: "Build",
+  started_at: "2026-11-30T01:00:00Z",
+  completed_at: null,
+  cancelled_at: null,
+  definition_revision: 1,
+  created_at: "2026-11-30T01:00:00Z",
+  updated_at: "2026-11-30T01:05:00Z",
+  elapsed_ms: 300_000,
+  observation_error: null,
+};
+
+const detail: WorkflowDetailView = {
+  ...listItem,
+  cwd: "/work/pontia",
+  blocked_reason: null,
+  active_node_ids: ["node_build"],
+  nodes: [
+    {
+      id: "plan",
+      node_id: "node_plan",
+      depends_on: [],
+      phase: "Plan",
+      title: "Plan release",
+      instructions: "Plan the release.",
+      execution_profile_id: "planner",
+      status: "completed",
+      session_id: "session_plan",
+      session_state: "exited",
+      completed_at: "2026-11-30T01:02:00Z",
+      final_reply: "Release plan ready.",
+      blocked_reason: null,
+      failure_message: null,
+    },
+    {
+      id: "build",
+      node_id: "node_build",
+      depends_on: ["plan"],
+      phase: "Build",
+      title: "Build release",
+      instructions: "Build the release.",
+      execution_profile_id: "builder",
+      status: "running",
+      session_id: "session_build",
+      session_state: "busy",
+      completed_at: null,
+      final_reply: null,
+      blocked_reason: null,
+      failure_message: null,
+    },
+  ],
+};
+
+const originalClipboard = navigator.clipboard;
+
+function renderPanel(overrides: Record<string, unknown> = {}) {
+  return render(WorkflowPanel, {
+    device: testDevice,
+    items: [listItem],
+    listLoading: false,
+    listError: null,
+    active: true,
+    onretry: vi.fn(),
+    onopensession: vi.fn(),
+    ...overrides,
+  });
+}
+
+beforeEach(() => {
+  vi.spyOn(testDevice.api, "getWorkflow").mockResolvedValue(detail);
+  vi.spyOn(testDevice.api, "controlWorkflow").mockResolvedValue({ ...detail, state: "paused" });
+  vi.spyOn(testDevice.api, "cancelWorkflow").mockResolvedValue({
+    workflow: { workflow_id: detail.workflow_id, state: "cancelled" },
+    control: { exit_requested_session_ids: [], exit_request_failed_session_ids: [] },
+  });
+});
+
+afterEach(() => {
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: originalClipboard,
+  });
+  cleanup();
+  testDevice.queryClient.clear();
+  vi.restoreAllMocks();
+});
+
+describe("WorkflowPanel", () => {
+  test("collapses list sections and reveals finished workflows older than seven days", async () => {
+    const oldFinished: WorkflowListItemView = {
+      ...listItem,
+      workflow_id: "wf_old",
+      title: "Old finished workflow",
+      state: "completed",
+      completed_at: "2026-11-01T01:05:00Z",
+      updated_at: "2026-11-01T01:05:00Z",
+    };
+    renderPanel({ items: [listItem, oldFinished] });
+
+    expect(screen.queryByRole("img", { name: /nodes done/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Old finished workflow/ })).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Show older" }));
+    expect(screen.getByRole("button", { name: /Old finished workflow/ })).toBeVisible();
+
+    await fireEvent.click(screen.getByRole("button", { name: /Active/ }));
+    expect(screen.queryByRole("button", { name: /Ship release/ })).toBeNull();
+  });
+
+  test("opens a workflow detail without exposing workflow or node ID copy actions", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    renderPanel();
+    await fireEvent.click(screen.getByRole("button", { name: /Ship release/ }));
+
+    expect(await screen.findByRole("heading", { name: "Ship release" })).toBeVisible();
+    await fireEvent.click(screen.getByRole("button", { name: "More workflow actions" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Copy pontia workflow show" }));
+    expect(writeText).toHaveBeenCalledWith("pontia workflow show wf_release");
+    expect(screen.queryByText(/Copy workflow ID/i)).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: /Plan release/ }));
+    expect(screen.getByText("Release plan ready.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Copy ID/i })).toBeNull();
+  });
+
+  test("pauses a running workflow through the workflow control API", async () => {
+    renderPanel({ selectedId: detail.workflow_id });
+    await screen.findByRole("heading", { name: "Ship release" });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+
+    await waitFor(() => {
+      expect(testDevice.api.controlWorkflow).toHaveBeenCalledWith("wf_release", "pause");
+    });
+  });
+
+  test("requires confirmation before cancelling a workflow", async () => {
+    renderPanel({ selectedId: detail.workflow_id });
+    await screen.findByRole("heading", { name: "Ship release" });
+    await fireEvent.click(screen.getByRole("button", { name: "More workflow actions" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Cancel workflow…" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(testDevice.api.cancelWorkflow).not.toHaveBeenCalled();
+    await fireEvent.click(within(dialog).getByRole("button", { name: "Cancel workflow" }));
+
+    await waitFor(() => {
+      expect(testDevice.api.cancelWorkflow).toHaveBeenCalledWith("wf_release");
+    });
+  });
+
+  test("opens an Agent Node Session while retaining the workflow context", async () => {
+    const onopensession = vi.fn();
+    renderPanel({ selectedId: detail.workflow_id, onopensession });
+    await screen.findByRole("heading", { name: "Ship release" });
+    await fireEvent.click(screen.getByRole("button", { name: /Build release/ }));
+    const openAction = screen
+      .getAllByRole("button", { name: "Open session" })
+      .find((button) => button.textContent?.trim() === "Open session");
+    expect(openAction).toBeDefined();
+    await fireEvent.click(openAction!);
+
+    expect(onopensession).toHaveBeenCalledWith("session_build", "wf_release");
+  });
+
+  test("shows dependency output when the current session node is expanded", async () => {
+    renderPanel({ selectedId: detail.workflow_id, currentSessionId: "session_build" });
+    await screen.findByRole("heading", { name: "Ship release" });
+    await fireEvent.click(screen.getByRole("button", { name: /Build release/ }));
+    await fireEvent.click(screen.getByText("Input from plan"));
+
+    expect(screen.getByText("Release plan ready.")).toBeVisible();
+  });
+});

@@ -6,8 +6,10 @@
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
+  import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import { Button } from '$lib/components/ui/button/index.js'
+  import { Badge } from '$lib/components/ui/badge/index.js'
   import * as Empty from '$lib/components/ui/empty/index.js'
   import * as Tabs from '$lib/components/ui/tabs/index.js'
   import { sessionRecentFiles, withoutSessionRecentFiles } from '$lib/sessionRecentFiles'
@@ -17,6 +19,10 @@
   import RecentFileList from '../files/RecentFileList.svelte'
   import GitPanel from '../git/GitPanel.svelte'
   import type { SessionPanel, SessionPanelSource, SessionPanelTab } from './sessionPanelContext.svelte'
+  import WorkflowPanel from '../../../features/workflows/WorkflowPanel.svelte'
+  import { createQuery } from '@tanstack/svelte-query'
+  import { navigate } from '$lib/navigation'
+  import { unreadWorkflowAttentionCount, workflowAttentionKey } from '../../../features/workflows/model'
 
   let { panel, source }: { panel: SessionPanel; source: SessionPanelSource } = $props()
 
@@ -28,6 +34,28 @@
   const sessionFiles = $derived(sessionRecentFiles(recentFiles.current, source.sessionId))
   let element = $state<HTMLElement | null>(null)
   let git = $state<GitPanel>()
+  const workflows = createQuery(() => ({
+    queryKey: ['workflows', device.id, 'session', source.sessionId],
+    queryFn: ({ signal }) => device.api.listWorkflows({ sessionId: source.sessionId }, signal),
+    staleTime: 3000,
+    refetchInterval: panel.open && panel.tab === 'workflows' ? 3000 : false,
+  }), () => device.queryClient)
+  const showWorkflows = $derived(Boolean(panel.workflowId || workflows.data?.length))
+  let readWorkflowAttention = $state(new Set<string>())
+  const workflowAttentionCount = $derived(unreadWorkflowAttentionCount(workflows.data, readWorkflowAttention))
+
+  $effect(() => {
+    if (!panel.open || panel.tab !== 'workflows' || !panel.workflowId) return
+    const workflow = workflows.data?.find(item => item.workflow_id === panel.workflowId)
+    if (!workflow || (workflow.state !== 'blocked' && workflow.state !== 'failed')) return
+    const key = workflowAttentionKey(workflow)
+    if (!readWorkflowAttention.has(key)) readWorkflowAttention = new Set([...readWorkflowAttention, key])
+  })
+
+  function openWorkflowSession(sessionId: string, workflowId: string): void {
+    panel.workflowId = workflowId
+    void navigate(`/chat/${encodeURIComponent(sessionId)}`, undefined, { preserveSidePanel: true })
+  }
 
   // Opening the panel by hand moves focus into it, so the keyboard works there right away.
   $effect(() => {
@@ -45,6 +73,7 @@
         <Tabs.Trigger value="files" class="h-full px-2.5"><FileTextIcon />{$t('files.title')}</Tabs.Trigger>
         <Tabs.Trigger value="preview" class="h-full px-2.5"><GlobeIcon />{$t('preview.title')}</Tabs.Trigger>
         <Tabs.Trigger value="git" class="h-full px-2.5"><GitBranchIcon />{$t('git.title')}</Tabs.Trigger>
+        {#if showWorkflows}<Tabs.Trigger value="workflows" class="h-full px-2.5"><GraphIcon />{$t('workflows.title')}{#if workflowAttentionCount > 0}<Badge class="h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{workflowAttentionCount > 99 ? '99+' : workflowAttentionCount}</Badge>{/if}</Tabs.Trigger>{/if}
       </Tabs.List>
       <div class="flex shrink-0 items-center gap-1">
         {@render fullscreenButton()}
@@ -85,6 +114,9 @@
           </Empty.Header>
         </Empty.Root>
       {/if}
+    </Tabs.Content>
+    <Tabs.Content value="workflows" class="flex min-h-0 flex-col">
+      <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} currentSessionId={source.sessionId} bind:selectedId={panel.workflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} />
     </Tabs.Content>
   </Tabs.Root>
 {/snippet}

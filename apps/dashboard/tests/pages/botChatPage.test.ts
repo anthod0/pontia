@@ -30,6 +30,7 @@ const bot: Bot = {
 };
 
 beforeEach(() => {
+  vi.spyOn(testDevice.api, "listWorkflows").mockResolvedValue([]);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (
     this: HTMLElement,
@@ -559,7 +560,7 @@ test("Bot panel shortcut opens the panel and cycles its tabs in both directions"
 
   await fireEvent.keyDown(window, { code: "KeyP", altKey: true });
   await waitFor(() =>
-    expect(screen.getByRole("tab", { name: "Search" })).toHaveAttribute("aria-selected", "true"),
+    expect(screen.getByRole("tab", { name: "Workflows" })).toHaveAttribute("aria-selected", "true"),
   );
   await fireEvent.keyDown(window, { code: "KeyP", altKey: true, shiftKey: true });
   await waitFor(() =>

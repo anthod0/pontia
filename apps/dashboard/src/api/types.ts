@@ -47,6 +47,81 @@ export type BotWorkStatus =
   | { kind: "busy" }
   | { kind: "idle" };
 
+export type WorkflowState =
+  | "pending"
+  | "running"
+  | "paused"
+  | "blocked"
+  | "failed"
+  | "completed"
+  | "cancelled";
+
+export type WorkflowNodeStatus =
+  | "pending"
+  | "starting"
+  | "running"
+  | "waiting_for_interaction"
+  | "paused"
+  | "blocked"
+  | "cancelled"
+  | "completed"
+  | "failed"
+  | "unknown";
+
+export interface WorkflowListItemView {
+  workflow_id: string;
+  title: string;
+  state: WorkflowState;
+  initiator_session_id: string;
+  failure_message: string | null;
+  agent_completed_count: number;
+  agent_total_count: number;
+  current_phase_name: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  definition_revision: number;
+  created_at: string;
+  updated_at: string;
+  elapsed_ms: number;
+  observation_error: string | null;
+}
+
+export interface WorkflowNodeView {
+  id: string;
+  node_id: string;
+  depends_on: string[];
+  phase: string;
+  title: string;
+  instructions: string;
+  execution_profile_id: string | null;
+  status: WorkflowNodeStatus;
+  session_id: string | null;
+  session_state: string | null;
+  completed_at: string | null;
+  final_reply: string | null;
+  blocked_reason: string | null;
+  failure_message: string | null;
+}
+
+export interface WorkflowDetailView extends Omit<
+  WorkflowListItemView,
+  "current_phase_name" | "observation_error"
+> {
+  cwd: string;
+  blocked_reason: string | null;
+  active_node_ids: string[];
+  nodes: WorkflowNodeView[];
+}
+
+export interface WorkflowCancelResult {
+  workflow: Pick<WorkflowDetailView, "workflow_id" | "state">;
+  control: {
+    exit_requested_session_ids: string[];
+    exit_request_failed_session_ids: string[];
+  };
+}
+
 // What the sidebar shows for each Bot, taken from its latest message page.
 export type BotSummary = Pick<BotMessagePage, "status" | "open_todo_count">;
 
