@@ -1,4 +1,11 @@
 {
+  "star.action": "Star on GitHub",
+  "star.title": "Is Pontia useful to you?",
+  "star.body": "A star on GitHub helps more developers find it.",
+  "star.dismiss": "Don't show again",
+  "star.thanks": "Thanks for the support!",
+  "about.title": "About Pontia",
+  "about.description": "Pontia is open source under the Apache-2.0 license.",
   "version.available": "Version v{target} is available. The connection will drop briefly. Agents will keep running.",
   "version.now": "Update now",
   "version.install": "Update",

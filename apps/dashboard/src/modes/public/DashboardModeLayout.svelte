@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suppressStarPrompt } from "$lib/githubStar.svelte"
   import { t } from '$lib/i18n';
   import { onMount, type Snippet } from 'svelte';
   import { writable } from 'svelte/store';
@@ -44,6 +45,7 @@
     (hostDevices.some(target => target.handle === lastHandle.current) ? lastHandle.current! : hostDevices[0]?.handle));
   const activeUpdate = $derived($devices.find(target => target.handle === activeHandle)?.update);
   const active = $derived(hostDevices.find(target => target.handle === activeHandle));
+  $effect(() => { if (active?.state === "offline") return suppressStarPrompt() })
   // The device shown before the active one, while it is still listed.
   const previous = $derived(previousHandle.current === activeHandle ? undefined
     : hostDevices.find(target => target.handle === previousHandle.current));

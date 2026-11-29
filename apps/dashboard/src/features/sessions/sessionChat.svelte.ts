@@ -1,3 +1,4 @@
+import { githubStar } from "$lib/githubStar.svelte";
 import type { ChatCommand } from "$lib/chatCommands";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import { t } from "$lib/i18n";
@@ -1253,6 +1254,7 @@ export function createSessionChat(routeSessionId: () => string | null) {
         mode,
         metadata: { source: "dashboard_chat" },
       });
+      void githubStar.recordSend();
       return true;
     } catch (error) {
       pendingPromptScrolls = pendingPromptScrolls.filter((request) => request !== scrollRequest);

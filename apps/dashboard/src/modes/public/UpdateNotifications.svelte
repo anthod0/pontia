@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suppressStarPrompt } from '$lib/githubStar.svelte'
   import { untrack } from 'svelte'
   import { toast } from 'svelte-sonner'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
@@ -49,7 +50,8 @@
         cancel: {label: translate('version.dismiss'), onClick: ignore},
       })
     })
-    return () => { mounted = false; if (id !== undefined) toast.dismiss(id) }
+    const endSuppression = id !== undefined ? suppressStarPrompt() : undefined
+    return () => { endSuppression?.(); mounted = false; if (id !== undefined) toast.dismiss(id) }
   })
 </script>
 

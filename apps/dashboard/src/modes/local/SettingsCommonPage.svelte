@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StarButton from '../../components/layout/StarButton.svelte'
   import { statusLabel } from '$lib/i18n/status';
   import { t } from '$lib/i18n';
   import { useDeviceRuntime } from '../../device/context';
@@ -119,4 +120,11 @@
       <p>{$t('settings.serveWith')} <code class="rounded-tooltip bg-muted px-1 py-0.5">[dashboard].source = "apps/dashboard/dist"</code> {$t('common.or')} <code class="rounded-tooltip bg-muted px-1 py-0.5">PONTIA_DASHBOARD_SOURCE=apps/dashboard/dist</code>.</p>
     </Card.Content>
   </Card.Root>{/if}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>{$t('about.title')}</Card.Title>
+      <Card.Description>{$t('about.description')}</Card.Description>
+    </Card.Header>
+    <Card.Content><StarButton /></Card.Content>
+  </Card.Root>
 </section>

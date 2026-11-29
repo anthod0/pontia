@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { githubStar } from '$lib/githubStar.svelte'
   import { onMount, type Snippet } from 'svelte';
   import { currentLocale, updateBrowserLanguage } from '$lib/i18n';
   import { cleanupDownloads } from '$lib/downloads/save';
   import { openDashboardTab } from '$lib/lastPage';
 
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
+  import { afterNavigate } from '$app/navigation'
+  afterNavigate(() => { githubStar.thanks = false })
   openDashboardTab();
 
   onMount(() => { void cleanupDownloads().catch(console.error); });
@@ -18,7 +21,7 @@
   $effect(() => { document.documentElement.lang = $currentLocale; });
 </script>
 
-<svelte:window onlanguagechange={updateBrowserLanguage} />
+<svelte:window onstorage={githubStar.sync} onlanguagechange={updateBrowserLanguage} />
 
 <Toaster
   position={isMobileShell() ? 'bottom-center' : 'top-center'}

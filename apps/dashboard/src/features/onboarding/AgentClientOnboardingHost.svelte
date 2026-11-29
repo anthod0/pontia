@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suppressStarPrompt } from '$lib/githubStar.svelte'
   import { onMount } from 'svelte'
   import { toast } from 'svelte-sonner'
   import { t } from '$lib/i18n'
@@ -19,6 +20,8 @@
   let open = $state(false)
   let clients = $state<AgentClientView[]>([])
   let initialAuth = $state<Array<{ client: AgentClientView; auth: AgentClientAuthStatus }>>([])
+
+  $effect(() => { if (status?.probing || open) return suppressStarPrompt() })
 
   function delay(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms))

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { githubStar } from '$lib/githubStar.svelte'
+  import StarPrompt from '../../components/layout/StarPrompt.svelte'
   import { useMobileHeader } from '../../shell/mobile/header'
   import { onMount, onDestroy } from 'svelte'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
@@ -173,6 +175,8 @@
     </section>
   {/if}
 {/each}
+
+{#if (githubStar.pending || githubStar.thanks) && !stack.layers.length && directory.bots}<StarPrompt />{/if}
 
 {#if selected}<MobileBotMenuSheet bot={selected} bind:open={menu} />{/if}
 {#if deleting}<BotDeleteDialog bot={deleting} onclose={() => { deleting = undefined }} ondone={() => { deleting = undefined }} />{/if}

@@ -1,3 +1,4 @@
+import { githubStar } from "$lib/githubStar.svelte";
 import type { Locale } from "$lib/i18n";
 import { ApiError } from "./errors";
 
@@ -204,17 +205,19 @@ export function createApi(device: DeviceRuntime) {
   type SentBotMessage = BotMessage & { delivery?: "accepted" | "queued" };
 
   async function sendBotMessage(id: string, content: string): Promise<SentBotMessage> {
-    return (
+    const message = (
       await request<{ message: SentBotMessage }>(`${botPath(id)}/messages`, {
         method: "POST",
         body: { content },
         retryNetworkErrors: false,
       })
     ).message;
+    if (message.status !== "failed") void githubStar.recordSend();
+    return message;
   }
 
   async function retryBotMessage(id: string, messageId: string): Promise<SentBotMessage> {
-    return (
+    const message = (
       await request<{ message: SentBotMessage }>(
         `${botPath(id)}/messages/${encodeURIComponent(messageId)}/retry`,
         {
@@ -223,6 +226,8 @@ export function createApi(device: DeviceRuntime) {
         },
       )
     ).message;
+    if (message.status !== "failed") void githubStar.recordSend();
+    return message;
   }
 
   function agentClientPath(target: Pick<AgentClientView, "client_type" | "client_key">): string {

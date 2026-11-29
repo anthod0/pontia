@@ -1,4 +1,11 @@
 {
+  "star.action": "GitHub でスター",
+  "star.title": "Pontia を気に入ったら",
+  "star.body": "GitHub のスターで、ほかの開発者にも届きやすくなります。",
+  "star.dismiss": "今後表示しない",
+  "star.thanks": "応援ありがとうございます！",
+  "about.title": "Pontia について",
+  "about.description": "Pontia は Apache-2.0 ライセンスのオープンソースです。",
   "version.available": "新しいバージョン v{target} があります。接続は一時的に切れますが、Agent には影響しません。",
   "version.now": "今すぐ更新",
   "version.install": "更新",

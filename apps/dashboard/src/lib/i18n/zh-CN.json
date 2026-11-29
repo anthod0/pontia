@@ -1,4 +1,11 @@
 {
+  "star.action": "在 GitHub 上点 Star",
+  "star.title": "Pontia 对你有帮助吗？",
+  "star.body": "在 GitHub 上点个 Star，能让更多开发者发现它。",
+  "star.dismiss": "不再提示",
+  "star.thanks": "感谢支持！",
+  "about.title": "关于 Pontia",
+  "about.description": "Pontia 以 Apache-2.0 许可证开源。",
   "version.available": "发现新版本 v{target}，更新期间连接会短暂断开，Agent 不受影响。",
   "version.now": "立即更新",
   "version.install": "更新",

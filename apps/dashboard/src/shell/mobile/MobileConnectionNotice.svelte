@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { suppressStarPrompt } from '$lib/githubStar.svelte'
   import { useDashboardHost } from '../../device/hostContext'
   import { readable } from 'svelte/store'
   import { toast } from 'svelte-sonner'
@@ -25,6 +26,7 @@
   })
   $effect(() => {
     if (!visible) return
+    const endSuppression = suppressStarPrompt()
     const id = toast.warning($t('connection.lost'), {
       id: 'mobile-connection-lost',
       duration: Infinity,
@@ -37,6 +39,6 @@
         },
       },
     })
-    return () => { toast.dismiss(id) }
+    return () => { endSuppression(); toast.dismiss(id) }
   })
 </script>

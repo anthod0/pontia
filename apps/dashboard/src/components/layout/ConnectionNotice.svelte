@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suppressStarPrompt } from '$lib/githubStar.svelte'
   import { t } from '$lib/i18n';
   import { useDeviceRuntime } from '../../device/context';
   import { toast } from 'svelte-sonner'
@@ -13,7 +14,9 @@
   $effect(() => {
     if (!unhealthy) return
     const message = $t('connection.lost')
+    let endSuppression: (() => void) | undefined
     const timer = setTimeout(() => {
+      endSuppression = suppressStarPrompt()
       toast.warning(message, {
         id: toastId,
         duration: Number.POSITIVE_INFINITY,
@@ -21,6 +24,7 @@
       })
     }, graceMs)
     return () => {
+      endSuppression?.()
       clearTimeout(timer)
       toast.dismiss(toastId)
     }

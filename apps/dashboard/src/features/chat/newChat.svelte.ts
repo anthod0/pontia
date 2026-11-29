@@ -1,3 +1,4 @@
+import { githubStar } from "$lib/githubStar.svelte";
 import { onDestroy, onMount, untrack } from "svelte";
 import { fromStore } from "svelte/store";
 import { toast } from "svelte-sonner";
@@ -143,6 +144,7 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
           title_source: "input",
         },
       });
+      void githubStar.recordSend();
       if (!mounted) return true;
       writeStored(workspaceKey, workspaceId);
       clearChatDraft();

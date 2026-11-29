@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { githubStar, repositoryUrl } from '$lib/githubStar.svelte'
+  import StarIcon from 'phosphor-svelte/lib/StarIcon'
+  import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon'
   import DownloadIcon from 'phosphor-svelte/lib/DownloadSimpleIcon'
@@ -45,5 +48,10 @@
         >{$t('downloads.activeCount', { count: activeCount })}</small
       >{/if}<CaretRightIcon class="ml-auto" /></button
   >{/if}
+
+<h2 class="mt-5 mb-2 text-sm font-medium text-muted-foreground">{$t('about.title')}</h2>
+<a href={repositoryUrl} target="_blank" rel="noopener" class="mobile-row min-h-[52px] rounded-panel border bg-card px-3" onclick={() => void githubStar.finish('clicked')}>
+  <StarIcon class="text-warning" />{$t('star.action')}<ArrowSquareOutIcon class="ml-auto text-muted-foreground" />
+</a>
 
 <MobileDownloadsSheet bind:open={downloadsOpen} />
