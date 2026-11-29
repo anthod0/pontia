@@ -383,9 +383,7 @@ body {
 :root:has(.mobile-shell) [data-sonner-toast] [data-icon] {
   width: 14px;
   height: 14px;
-  margin-top: 0;
-  align-self: flex-start;
-  margin-block: 2px;
+  margin-block: 0;
 }
 :root:has(.mobile-shell) [data-sonner-toast] [data-icon] > svg,
 :root:has(.mobile-shell) [data-sonner-toast] [data-icon] > .sonner-loader {
