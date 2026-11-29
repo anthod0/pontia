@@ -58,13 +58,29 @@ test.each(["demo.html", "demo.HTM"])(
     const frame = await panel.findByTitle(`Preview ${name}`);
     expect(frame).toBeInstanceOf(HTMLIFrameElement);
     const shell = (frame as HTMLIFrameElement).contentDocument!;
+    const shellWindow = shell.defaultView!;
+    const createUrl = vi
+      .fn<(_blob: Blob) => string>()
+      .mockReturnValueOnce("blob:http://localhost/first")
+      .mockReturnValueOnce("blob:http://localhost/second");
+    const revokeUrl = vi.fn();
+    Object.assign(shellWindow.URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl });
     shell.open();
     shell.write(readFileSync("public/file-preview.htm", "utf8"));
     shell.close();
     const sandbox = shell.querySelector("iframe")!;
     expect(sandbox.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
     await fireEvent.load(frame);
-    expect(sandbox.srcdoc).toBe(html);
+    expect(sandbox.src).toBe("blob:http://localhost/first");
+    const [blob] = createUrl.mock.calls[0];
+    expect(blob.type).toBe("text/html;charset=utf-8");
+    expect(await blob.text()).toBe(html);
+    await fireEvent.load(frame);
+    expect(revokeUrl).toHaveBeenCalledWith("blob:http://localhost/first");
+    expect(sandbox.src).toBe("blob:http://localhost/second");
+    expect(revokeUrl).not.toHaveBeenCalledWith(sandbox.src);
+    shellWindow.dispatchEvent(new shellWindow.PageTransitionEvent("pagehide"));
+    expect(revokeUrl).toHaveBeenCalledWith(sandbox.src);
 
     await fireEvent.click(panel.getByRole("tab", { name: "Source" }));
     expect(frame).not.toBeInTheDocument();

@@ -114,8 +114,8 @@ const preview = untrack(() => createFilePreview(target, openFile))
             {#key preview.text}
               <iframe title={$t('files.previewNamed', {name: preview.name})} src={base + '/file-preview.htm'}
                 onload={(event) => {
-                  const frame = (event.currentTarget as HTMLIFrameElement).contentDocument?.querySelector<HTMLIFrameElement>('iframe[sandbox]')
-                  if (frame) frame.srcdoc = preview.text ?? ''
+                  const shell = (event.currentTarget as HTMLIFrameElement).contentDocument
+                  shell?.dispatchEvent(new CustomEvent('preview-html', { detail: preview.text }))
                 }}
                 class="block size-full border-0 bg-white"></iframe>
             {/key}

@@ -17,5 +17,25 @@
   </head>
   <body>
     <iframe title="HTML preview" sandbox="allow-scripts allow-forms"></iframe>
+    <script>
+      const frame = document.querySelector("iframe");
+      let previewUrl;
+
+      function releasePreview() {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = undefined;
+      }
+
+      document.addEventListener("preview-html", (event) => {
+        releasePreview();
+        previewUrl = URL.createObjectURL(
+          new Blob([event.detail], { type: "text/html;charset=utf-8" }),
+        );
+        frame.src = previewUrl;
+      });
+      window.addEventListener("pagehide", (event) => {
+        if (!event.persisted) releasePreview();
+      });
+    </script>
   </body>
 </html>
