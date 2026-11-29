@@ -28,6 +28,40 @@ import yaml from "shiki/langs/yaml.mjs";
 import gruvboxDark from "shiki/themes/gruvbox-dark-soft.mjs";
 import gruvboxLight from "shiki/themes/gruvbox-light-soft.mjs";
 
+const lightTheme = "gruvbox-light-soft";
+const darkTheme = "pontia-dark";
+
+// Gruvbox's dim variants are intended for an editor canvas. Raise the few colors that do not
+// remain readable when code is rendered over Dashboard surfaces and diff backgrounds.
+const darkForegrounds = new Map([
+  ["#cc241d", "#ff6b5b"],
+  ["#458588", "#83a598"],
+  ["#b16286", "#d3869b"],
+  ["#d65d0e", "#fe8019"],
+  ["#928374", "#a89984"],
+  ["#fb4934", "#ff6b5b"],
+  ["#689d6a", "#8ec07c"],
+  ["#98971a", "#b8bb26"],
+]);
+
+const accessibleGruvboxDark = {
+  ...gruvboxDark,
+  name: darkTheme,
+  tokenColors: gruvboxDark.tokenColors?.map((rule) => {
+    const foreground = rule.settings.foreground;
+    const replacement = foreground && darkForegrounds.get(foreground.toLowerCase());
+    return replacement
+      ? { ...rule, settings: { ...rule.settings, foreground: replacement } }
+      : rule;
+  }),
+  semanticTokenColors: Object.fromEntries(
+    Object.entries(gruvboxDark.semanticTokenColors ?? {}).map(([scope, foreground]) => [
+      scope,
+      darkForegrounds.get(foreground.toLowerCase()) ?? foreground,
+    ]),
+  ),
+};
+
 const highlighter = createHighlighterCoreSync({
   engine: createJavaScriptRegexEngine(),
   langs: [
@@ -53,7 +87,7 @@ const highlighter = createHighlighterCoreSync({
     xml,
     yaml,
   ] as unknown as LanguageRegistration[],
-  themes: [gruvboxLight, gruvboxDark] as unknown as ThemeRegistrationAny[],
+  themes: [gruvboxLight, accessibleGruvboxDark] as unknown as ThemeRegistrationAny[],
 });
 
 const loadedLanguages = new Set(highlighter.getLoadedLanguages());
@@ -66,7 +100,7 @@ export function highlightMarkdownCode(code: string, language: string): string {
     return highlighter.codeToHtml(code, {
       lang: normalizedLanguage,
       // Both themes are emitted inline; app.css switches to the dark colors under `.dark`.
-      themes: { light: "gruvbox-light-soft", dark: "gruvbox-dark-soft" },
+      themes: { light: lightTheme, dark: darkTheme },
     });
   } catch {
     return fallbackCode(code);
@@ -84,7 +118,7 @@ export function highlightCodeLines(code: string, language: string): string[] | n
   try {
     const { tokens } = highlighter.codeToTokens(code, {
       lang: normalizedLanguage,
-      themes: { light: "gruvbox-light-soft", dark: "gruvbox-dark-soft" },
+      themes: { light: lightTheme, dark: darkTheme },
     });
     return tokens.map((line) =>
       line
