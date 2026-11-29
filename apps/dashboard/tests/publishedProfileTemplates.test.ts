@@ -56,6 +56,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+test("uses Claude Opus for the built-in copywriter and architect", () => {
+  const assignments = builtInProfileTemplates
+    .filter((template) => ["copywriter", "architect"].includes(template.id))
+    .map(({ id, client_type, client_key, model }) => ({ id, client_type, client_key, model }));
+  expect(assignments).toEqual([
+    { id: "copywriter", client_type: "claude-agent", client_key: undefined, model: "opus" },
+    { id: "architect", client_type: "claude-agent", client_key: undefined, model: "opus" },
+  ]);
+});
+
 test("accepts a keyed ACP template and requires a nonempty ACP key", () => {
   const acp = { ...remoteTemplate, client_type: "acp" };
   const parse = (template: unknown) =>

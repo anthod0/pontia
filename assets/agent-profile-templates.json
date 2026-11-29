@@ -20,9 +20,8 @@
     {
       "id": "copywriter",
       "icon": "pen-nib",
-      "client_type": "acp",
-      "client_key": "antigravity",
-      "model": "gemini-4-neon",
+      "client_type": "claude-agent",
+      "model": "opus",
       "reasoning_effort": "medium",
       "use_yolo": true,
       "text": {
@@ -36,9 +35,8 @@
     {
       "id": "architect",
       "icon": "tree-structure",
-      "client_type": "acp",
-      "client_key": "antigravity",
-      "model": "gemini-4-neon",
+      "client_type": "claude-agent",
+      "model": "opus",
       "reasoning_effort": "high",
       "use_yolo": true,
       "text": {
