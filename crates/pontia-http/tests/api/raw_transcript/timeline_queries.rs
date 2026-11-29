@@ -187,7 +187,7 @@ async fn turn_timeline_only_allows_the_globally_newest_active_turn() {
 }
 
 #[tokio::test]
-async fn turn_timeline_maps_capability_invalid_cursor_and_source_errors() {
+async fn turn_timeline_isolates_invalid_ranges_and_maps_other_errors() {
     let (state, _pontia_home) = test_state().await;
     for (client_type, session_id, turn_id, expected_status, expected_code) in [
         (
@@ -195,14 +195,14 @@ async fn turn_timeline_maps_capability_invalid_cursor_and_source_errors() {
             "sess_turn_timeline_generic",
             "turn_generic",
             StatusCode::UNPROCESSABLE_ENTITY,
-            "timeline_capability_unavailable",
+            Some("timeline_capability_unavailable"),
         ),
         (
             "pi",
             "sess_turn_timeline_pi",
             "turn_pi",
-            StatusCode::CONFLICT,
-            "turn_timeline_invalid",
+            StatusCode::OK,
+            None,
         ),
     ] {
         if client_type == "pi" {
@@ -228,7 +228,11 @@ async fn turn_timeline_maps_capability_invalid_cursor_and_source_errors() {
         )
         .await;
         assert_eq!(status, expected_status, "{body:?}");
-        assert_eq!(body["error"]["code"], expected_code);
+        if let Some(code) = expected_code {
+            assert_eq!(body["error"]["code"], code);
+        } else {
+            assert_eq!(body["data"]["items"], json!([]));
+        }
     }
 
     let temp = tempdir().unwrap();
@@ -263,14 +267,8 @@ async fn turn_timeline_maps_capability_invalid_cursor_and_source_errors() {
         &format!("/api/v1/sessions/{pi_session}/turns/timeline?direction=forward"),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
-    assert_eq!(body["error"]["code"], "turn_timeline_invalid");
-    assert!(
-        body["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("turn_invalid_cursor")
-    );
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["data"]["items"], json!([]));
 
     let stale_bound_path = temp.path().join("stale-bound-source.jsonl");
     sqlx::query("UPDATE agent_bindings SET client_session_file = ? WHERE id = ?")

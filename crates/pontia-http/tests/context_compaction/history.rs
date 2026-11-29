@@ -136,17 +136,40 @@ impl TurnTimelineReader for Reader {
         &self,
         request: SessionTimelineReadRequest,
     ) -> std::result::Result<Vec<TurnTimelineItem>, TurnTimelineReadError> {
+        if let Some(turn) = request
+            .selection
+            .turns
+            .iter()
+            .find(|turn| turn.tail_cursor.as_deref() == Some("invalid"))
+        {
+            return Err(TurnTimelineReadError::InvalidRange {
+                turn_id: turn.turn_id.clone(),
+                message: "invalid test range".into(),
+            });
+        }
         Ok(selected(request.selection))
     }
     fn read_turn_ranges(
         &self,
         request: TurnTimelineReadRequest,
     ) -> std::result::Result<Vec<TurnTimelineItem>, TurnTimelineReadError> {
-        Ok(request
+        request
             .ranges
             .into_iter()
-            .map(|range| item(&range.turn_id, "assistant_message", Some(&range.turn_id)))
-            .collect())
+            .map(|range| {
+                if range.tail_cursor.as_deref() == Some("invalid") {
+                    return Err(TurnTimelineReadError::InvalidRange {
+                        turn_id: range.turn_id,
+                        message: "invalid test range".into(),
+                    });
+                }
+                Ok(item(
+                    &range.turn_id,
+                    "assistant_message",
+                    Some(&range.turn_id),
+                ))
+            })
+            .collect()
     }
 }
 pub struct NativeReader(pub Arc<AtomicUsize>);
@@ -257,6 +280,30 @@ async fn paginated_history_keeps_gap_checkpoints_with_the_following_turn() {
         .map(|item| item["item_id"].as_str().unwrap())
         .collect();
     assert_eq!(ids, ["gap", "b", "inside-b", "tail"]);
+}
+
+#[tokio::test]
+async fn linear_history_keeps_later_turns_when_an_earlier_session_range_is_invalid() {
+    let fixture = Fixture::new(&SPEC, false).await;
+    fixture.seed().await;
+    turns(&fixture).await;
+    sqlx::query("UPDATE turns SET tail_cursor='invalid' WHERE turn_id='turn_a'")
+        .execute(&fixture.state.db())
+        .await
+        .unwrap();
+
+    let (status, body) = fixture
+        .request(
+            "GET",
+            "/api/v1/sessions/session/turns/timeline?direction=forward",
+            None,
+            true,
+        )
+        .await;
+
+    assert_eq!(status, axum::http::StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["items"].as_array().unwrap().len(), 1);
+    assert_eq!(body["data"]["items"][0]["turn_id"], "turn_b");
 }
 #[tokio::test]
 async fn native_checkpoints_can_be_read_without_any_pontia_turns_or_writable_channel() {

@@ -110,9 +110,34 @@ impl TurnTimelineService {
         if direction == TurnTimelineDirection::Backward {
             selected.reverse();
         }
-        let items = service
-            .read_session_page(&session_id, &turns, &selected)
-            .await?;
+        let mut readable = selected;
+        let mut session_page = true;
+        let items = loop {
+            let result = if session_page {
+                service
+                    .read_session_page(&session_id, &turns, &readable)
+                    .await
+            } else {
+                service
+                    .read_selected_turns(&session_id, &turns, &readable)
+                    .await
+            };
+            match result {
+                Ok(items) => break items,
+                Err(TurnTimelineServiceError::TimelineInvalid { turn_id }) => {
+                    let Some(index) = readable.iter().position(|turn| turn.turn_id == turn_id)
+                    else {
+                        return Err(TurnTimelineServiceError::TimelineInvalid { turn_id });
+                    };
+                    readable.remove(index);
+                    if readable.is_empty() {
+                        break Vec::new();
+                    }
+                    session_page = false;
+                }
+                Err(error) => return Err(error),
+            }
+        };
 
         Ok(TurnTimelinePage {
             session_id,

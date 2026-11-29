@@ -208,6 +208,25 @@ async fn turn_timeline_reads_sealed_pi_ranges_and_pages_by_turn_id() {
         turn_ids,
         vec!["turn_one", "turn_one", "turn_one", "turn_two", "turn_two"]
     );
+
+    sqlx::query("UPDATE turns SET tail_cursor = 'invalid' WHERE turn_id = 'turn_one'")
+        .execute(&state.db())
+        .await
+        .unwrap();
+    let (status, partial) = get_json(
+        state,
+        &format!("/api/v1/sessions/{session_id}/turns/timeline?direction=forward"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{partial:?}");
+    assert_eq!(partial["data"]["items"].as_array().unwrap().len(), 2);
+    assert!(
+        partial["data"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["turn_id"] == "turn_two")
+    );
 }
 
 #[tokio::test]
