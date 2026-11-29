@@ -44,7 +44,7 @@ mod shutdown;
 pub(crate) use shutdown::shutdown_agents;
 mod timeline;
 mod turns;
-mod workflows;
+pub(crate) mod workflows;
 mod workspaces;
 
 pub use agent_profiles::{

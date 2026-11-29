@@ -25,6 +25,16 @@ impl WorkflowState {
                 session_id: workflow.initiator_session_id.clone(),
             }
         };
+        self.create_definition_for_target(workflow, nodes, target)
+            .await
+    }
+
+    pub(crate) async fn create_definition_for_target(
+        &self,
+        workflow: CreateWorkflowRecord,
+        nodes: Vec<CreateWorkflowNodeRecord>,
+        target: DeliveryTarget,
+    ) -> Result<()> {
         let (kind, application, id) = target.columns();
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query(

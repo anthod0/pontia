@@ -900,7 +900,7 @@ impl ConversationService {
         Ok((bot.current_session_id.as_deref() == Some(session_id)).then_some(bot))
     }
 
-    pub(crate) async fn require_bot(&self, session_id: &str) -> Result<Bot> {
+    pub async fn require_bot(&self, session_id: &str) -> Result<Bot> {
         self.bot_for_session(session_id)
             .await?
             .ok_or_else(|| Error::Conflict {

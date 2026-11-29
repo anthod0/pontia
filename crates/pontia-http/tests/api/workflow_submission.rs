@@ -247,8 +247,8 @@ async fn workflow_termination_reports_once_to_the_origin_and_preserves_running_s
             .0
             .is_client_error()
     );
-    request["runtime_id"] = json!("rtinst_http_submit");
-    for _ in 0..2 {
+    for runtime in [None, Some("rtinst_http_submit")] {
+        request["runtime_id"] = json!(runtime);
         let (status, body) = post_node_command(&app, "terminate", request.clone()).await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }

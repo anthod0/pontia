@@ -8,7 +8,9 @@ use std::{
 };
 
 fn pontia() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_pontia"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pontia"));
+    command.env_remove("PONTIA_BOT_TOOL_TOKEN");
+    command
 }
 
 fn temp_dir(_name: &str) -> tempfile::TempDir {
@@ -200,7 +202,7 @@ output = "result.md"
     let output = pontia()
         .args(["workflow", "run", definition.to_str().expect("utf-8 path")])
         .env("PONTIA_SESSION_ID", "origin")
-        .env("PONTIA_RUNTIME_INSTANCE_ID", "origin_runtime")
+        .env_remove("PONTIA_RUNTIME_INSTANCE_ID")
         .env("PONTIA_HOME", dir.path())
         .output()
         .expect("run workflow");
@@ -226,7 +228,7 @@ output = "result.md"
     );
     assert_eq!(body["title"], "Implement Workflow run");
     assert_eq!(body["session_id"], "origin");
-    assert_eq!(body["runtime_id"], "origin_runtime");
+    assert!(body["runtime_id"].is_null());
     assert_eq!(
         body["cwd"],
         dir.path()
@@ -523,4 +525,35 @@ fn setup_rejects_unknown_clients_and_extra_options_without_writing_configuration
         assert!(!output.status.success());
         assert!(!root.path().join("config.toml").exists());
     }
+}
+
+#[test]
+fn workflow_pause_uses_only_bot_credentials_in_a_restricted_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let request = capture_one_request(listener);
+    let output = pontia()
+        .args(["workflow", "pause", "wf_owned"])
+        .env("PONTIA_BOT_TOOL_TOKEN", "bot-tool")
+        .env("PONTIA_BOT_API_ADDR", addr.to_string())
+        .env("PONTIA_SESSION_ID", "bot-session")
+        .env_remove("PONTIA_RUNTIME_INSTANCE_ID")
+        .env("PONTIA_HOME", dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let request = request.join().unwrap();
+    assert!(request.starts_with("POST /api/v1/bot/workflow/wf_owned/pause HTTP/1.1"));
+    assert!(request.contains("x-pontia-bot-tool-token: bot-tool"));
+    assert!(!request.contains("authorization:"));
+    let (_, body) = request.split_once("\r\n\r\n").unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(body).unwrap(),
+        serde_json::json!({"session_id":"bot-session"})
+    );
 }

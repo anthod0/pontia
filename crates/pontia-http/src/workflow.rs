@@ -5,6 +5,20 @@ use axum::{
 };
 use pontia_application::AppState;
 
+pub fn bot_workflow_router(
+    bot: crate::BotState,
+    workflows: pontia_workflow::WorkflowState,
+) -> Router {
+    Router::new()
+        .route("/api/v1/bot/workflow/list", post(api::workflows::bot::list))
+        .route("/api/v1/bot/workflow/run", post(api::workflows::bot::run))
+        .route(
+            "/api/v1/bot/workflow/{id}/{action}",
+            post(api::workflows::bot::operate),
+        )
+        .with_state((bot, workflows))
+}
+
 pub fn workflow_router(state: AppState, workflows: pontia_workflow::WorkflowState) -> Router {
     Router::new()
         .route(

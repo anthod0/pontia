@@ -16,8 +16,8 @@ use super::super::response::{ApiError, ApiResponse, ok};
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkflowRunRequest {
-    session_id: String,
-    runtime_id: String,
+    pub(super) session_id: String,
+    runtime_id: Option<String>,
     workflow_id: String,
     title: String,
     cwd: String,
@@ -44,7 +44,7 @@ pub struct WorkflowSubmissionRequest {
 #[serde(deny_unknown_fields)]
 pub struct WorkflowTerminationRequest {
     session_id: String,
-    runtime_id: String,
+    runtime_id: Option<String>,
 }
 
 pub async fn run_workflow(
@@ -52,7 +52,16 @@ pub async fn run_workflow(
     request: Result<Json<WorkflowRunRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|err| ApiError::invalid_request(err.body_text()))?;
-    let workflow_id = request.workflow_id.clone();
+    launch(state, workflows, request, None).await
+}
+
+pub(super) async fn launch(
+    state: AppState,
+    workflows: WorkflowState,
+    request: WorkflowRunRequest,
+    target: Option<pontia_workflow::DeliveryTarget>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let workflow_id = request.workflow_id;
     let scheduler = WorkflowScheduler::new(
         workflows,
         state.control().clone(),
@@ -60,6 +69,7 @@ pub async fn run_workflow(
     );
     let outcome = scheduler
         .run(RunWorkflowRequest {
+            target,
             workflow_id,
             session_id: request.session_id,
             runtime_id: request.runtime_id,
@@ -94,7 +104,7 @@ pub async fn terminate_workflow_node(
         state.control().clone(),
         state.pontia_home().to_path_buf(),
     )
-    .terminate(&request.session_id, &request.runtime_id)
+    .terminate(&request.session_id, request.runtime_id.as_deref())
     .await
     .map_err(map_command_error)?;
     Ok(ok(json!({"reported":true})))

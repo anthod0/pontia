@@ -7,7 +7,7 @@ impl WorkflowState {
         &self,
         node_id: &str,
         session_id: &str,
-        runtime_id: &str,
+        runtime_id: Option<&str>,
         reason: &str,
     ) -> Result<()> {
         let snapshot = self

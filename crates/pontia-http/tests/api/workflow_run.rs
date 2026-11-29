@@ -459,3 +459,31 @@ async fn workflow_run_requires_the_current_session_runtime() {
             .exists()
     );
 }
+
+#[tokio::test]
+async fn codex_session_without_a_runtime_id_starts_a_workflow() {
+    let mut clients = crate::common::clients::clients();
+    let mut codex = pontia_client_codex::registration();
+    codex.session = pontia_agent_control::client_contract::test_registration().session;
+    clients.register(codex);
+    let mut worker = pontia_agent_control::client_contract::test_registration();
+    worker.configuration = pontia_client_codex::registration().configuration;
+    clients.register(worker);
+    let app = TestApp::builder().clients(clients).build().await;
+    sqlx::query("INSERT INTO sessions(session_id, client_type, state) VALUES ('codex-origin','codex','busy')")
+        .execute(&app.db).await.unwrap();
+    app.state.control().agent_profiles().create(serde_json::from_value(json!({
+        "profile_id":"writer", "name":"Writer", "client_type":"generic", "client_key":"default","model":"writer-model"
+    })).unwrap(), None).await.unwrap();
+    let (status, data) = post_run(&app, json!({"session_id":"codex-origin","workflow_id":"wf_codex","title":"Build","cwd":app.workspace().path(),
+        "nodes":[{"phase":"Build","title":"Build","instructions":"Work","output":"out.md","execution_profile_id":"writer"}]})).await;
+    assert_eq!(status, StatusCode::OK, "{data}");
+    let row = app
+        .workflows
+        .get_workflow("wf_codex")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.initiator_session_id, "codex-origin");
+    assert_eq!(row.state, "running");
+}

@@ -75,15 +75,17 @@ impl ControlQueryService {
     pub async fn verify_active_turn(
         &self,
         session_id: &str,
-        runtime_id: &str,
+        runtime_id: Option<&str>,
     ) -> Result<SessionSnapshot> {
         let snapshot = self.session_snapshot(session_id).await?.ok_or_else(|| {
             pontia_core::Error::NotFound(format!("Session {session_id} not found"))
         })?;
         if matches!(snapshot.state.as_str(), "exited" | "error")
-            || !snapshot.runtimes.iter().any(|runtime| {
-                runtime.runtime_id == runtime_id
-                    && matches!(runtime.state.as_str(), "starting" | "running")
+            || runtime_id.is_some_and(|id| {
+                !snapshot.runtimes.iter().any(|runtime| {
+                    runtime.runtime_id == id
+                        && matches!(runtime.state.as_str(), "starting" | "running")
+                })
             })
             || snapshot
                 .turns
@@ -214,5 +216,40 @@ impl ControlQueryService {
         .bind(application_id)
         .fetch_all(&self.pool)
         .await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+
+    #[tokio::test]
+    async fn runtime_less_session_requires_one_active_turn_to_report() {
+        let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+        run_migrations(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO sessions(session_id, client_type, state) VALUES ('s','codex','busy')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let queries = ControlQueryService::new(pool.clone());
+        assert!(matches!(
+            queries.verify_active_turn("s", None).await,
+            Err(pontia_core::Error::StateConflict(_))
+        ));
+        sqlx::query(
+            "INSERT INTO turns(turn_id, session_id, state) VALUES ('active','s','running')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let snapshot = queries.verify_active_turn("s", None).await.unwrap();
+        assert_eq!(snapshot.turns[0].turn_id, "active");
+        assert!(matches!(
+            queries.verify_active_turn("s", Some("stale")).await,
+            Err(pontia_core::Error::StateConflict(_))
+        ));
     }
 }

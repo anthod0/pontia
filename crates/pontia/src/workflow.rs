@@ -50,6 +50,10 @@ enum WorkflowCommandKind {
     Run(RunArgs),
     /// Show the Workflow context and current Node as Markdown
     Show(ShowArgs),
+    /// Pause a Workflow
+    Pause(ShowArgs),
+    /// Resume a Workflow
+    Resume(ShowArgs),
     /// Submit the current Agent Node's output
     Submit,
     /// Report a blocking problem to the initiating Session
@@ -102,7 +106,7 @@ struct NodeDefinition {
 #[derive(Debug, Serialize)]
 struct RunWorkflowRequest {
     session_id: String,
-    runtime_id: String,
+    runtime_id: Option<String>,
     workflow_id: String,
     title: String,
     cwd: String,
@@ -177,17 +181,101 @@ struct WorkflowInput {
     content: Option<String>,
 }
 
-pub(crate) async fn run(workflow: WorkflowCommand, config: &AppConfig) -> Result<(), String> {
-    match workflow.command {
-        WorkflowCommandKind::Run(args) => run_workflow(args, config).await,
-        WorkflowCommandKind::Show(args) => show_workflow(args, config).await,
-        WorkflowCommandKind::Submit => node_command(config, "submissions").await,
-        WorkflowCommandKind::Terminate => node_command(config, "terminate").await,
+enum WorkflowApi {
+    Local {
+        addr: SocketAddr,
+        token: Option<String>,
+    },
+    Bot {
+        addr: SocketAddr,
+        token: String,
+        session_id: String,
+    },
+}
+
+impl WorkflowApi {
+    fn from_env() -> Result<Self, String> {
+        use pontia_bot::identity::{TOOL_ADDR_ENV, TOOL_TOKEN_ENV};
+        if env::var_os(TOOL_TOKEN_ENV).is_some() {
+            let token = env::var(TOOL_TOKEN_ENV).map_err(|_| "Invalid PONTIA_BOT_TOOL_TOKEN")?;
+            let addr = env::var(TOOL_ADDR_ENV)
+                .map_err(|_| "Missing PONTIA_BOT_API_ADDR")?
+                .parse()
+                .map_err(|_| "Invalid PONTIA_BOT_API_ADDR")?;
+            return Ok(Self::Bot {
+                addr,
+                token,
+                session_id: current_session_id()?,
+            });
+        }
+        let config = AppConfig::from_env().map_err(|error| error.to_string())?;
+        Ok(Self::Local {
+            addr: local_api_addr(config.bind_addr),
+            token: config.external_api_token,
+        })
+    }
+
+    fn request(
+        &self,
+        method: reqwest::Method,
+        segments: &[&str],
+    ) -> Result<reqwest::RequestBuilder, String> {
+        let (addr, base) = match self {
+            Self::Bot { addr, .. } => (addr, "bot/workflow"),
+            Self::Local { addr, .. } => (addr, ""),
+        };
+        let mut url = reqwest::Url::parse(&format!("http://{addr}/api/v1/{base}"))
+            .expect("socket address URL");
+        url.path_segments_mut()
+            .expect("HTTP URL")
+            .pop_if_empty()
+            .extend(segments);
+        let request = reqwest::Client::new().request(method, url);
+        Ok(match self {
+            Self::Bot { token, .. } => {
+                request.header(pontia_bot::identity::TOOL_TOKEN_HEADER, token)
+            }
+            Self::Local { token, .. } => request.bearer_auth(
+                token
+                    .as_deref()
+                    .ok_or("Pontia local API token is not configured")?,
+            ),
+        })
+    }
+
+    fn operate(&self, workflow_id: &str, action: &str) -> Result<reqwest::RequestBuilder, String> {
+        use reqwest::Method;
+        match self {
+            Self::Bot { session_id, .. } => Ok(self
+                .request(Method::POST, &[workflow_id, action])?
+                .json(&serde_json::json!({"session_id": session_id}))),
+            Self::Local { .. } => self.request(
+                if action == "context" {
+                    Method::GET
+                } else {
+                    Method::POST
+                },
+                &["workflows", workflow_id, action],
+            ),
+        }
     }
 }
 
-async fn run_workflow(args: RunArgs, config: &AppConfig) -> Result<(), String> {
-    let (session_id, runtime_id) = current_session_identity()?;
+pub(crate) async fn run(workflow: WorkflowCommand) -> Result<(), String> {
+    let api = WorkflowApi::from_env()?;
+    match workflow.command {
+        WorkflowCommandKind::Run(args) => run_workflow(&api, args).await,
+        WorkflowCommandKind::Show(args) => show_workflow(&api, args).await,
+        WorkflowCommandKind::Pause(args) => control(&api, args, "pause").await,
+        WorkflowCommandKind::Resume(args) => control(&api, args, "resume").await,
+        WorkflowCommandKind::Submit => node_command(&api, "submissions").await,
+        WorkflowCommandKind::Terminate => node_command(&api, "terminate").await,
+    }
+}
+
+async fn run_workflow(api: &WorkflowApi, args: RunArgs) -> Result<(), String> {
+    let session_id = current_session_id()?;
+    let runtime_id = current_runtime_id();
     let definition_path = args.workflow_file.canonicalize().map_err(|error| {
         format!(
             "failed to resolve Workflow file {}: {error}",
@@ -239,17 +327,12 @@ async fn run_workflow(args: RunArgs, config: &AppConfig) -> Result<(), String> {
         handoffs,
         nodes: definition.nodes,
     };
-    let token = config
-        .external_api_token
-        .as_deref()
-        .ok_or_else(|| "Pontia local API token is not configured".to_string())?;
-    let url = format!(
-        "http://{}/api/v1/workflows",
-        local_api_addr(config.bind_addr)
-    );
-    let response = reqwest::Client::new()
-        .post(url)
-        .bearer_auth(token)
+    let path = match api {
+        WorkflowApi::Bot { .. } => "run",
+        WorkflowApi::Local { .. } => "workflows",
+    };
+    let response = api
+        .request(reqwest::Method::POST, &[path])?
         .json(&request)
         .send()
         .await
@@ -267,32 +350,20 @@ async fn run_workflow(args: RunArgs, config: &AppConfig) -> Result<(), String> {
     Ok(())
 }
 
-async fn show_workflow(args: ShowArgs, config: &AppConfig) -> Result<(), String> {
-    let workflow_id = args
-        .workflow_id
+fn workflow_id(args: ShowArgs) -> Result<String, String> {
+    args.workflow_id
         .or_else(|| {
             env::var("PONTIA_WORKFLOW_ID")
                 .ok()
-                .filter(|value| !value.trim().is_empty())
+                .filter(|id| !id.trim().is_empty())
         })
-        .ok_or_else(|| "WORKFLOW_ID is required when PONTIA_WORKFLOW_ID is not set".to_string())?;
-    let token = config
-        .external_api_token
-        .as_deref()
-        .ok_or_else(|| "Pontia local API token is not configured".to_string())?;
-    let base = format!(
-        "http://{}/api/v1/workflows",
-        local_api_addr(config.bind_addr)
-    );
-    let mut url = reqwest::Url::parse(&base)
-        .map_err(|error| format!("failed to build Workflow URL: {error}"))?;
-    url.path_segments_mut()
-        .map_err(|_| "failed to build Workflow URL".to_string())?
-        .push(&workflow_id)
-        .push("context");
-    let response = reqwest::Client::new()
-        .get(url)
-        .bearer_auth(token)
+        .ok_or_else(|| "WORKFLOW_ID is required when PONTIA_WORKFLOW_ID is not set".to_string())
+}
+
+async fn show_workflow(api: &WorkflowApi, args: ShowArgs) -> Result<(), String> {
+    let id = workflow_id(args)?;
+    let response = api
+        .operate(&id, "context")?
         .send()
         .await
         .map_err(|error| format!("failed to show Workflow: {error}"))?;
@@ -380,33 +451,27 @@ fn resolve_existing_path(base: &Path, path: &Path, description: &str) -> Result<
     })
 }
 
-async fn node_command(config: &AppConfig, command: &str) -> Result<(), String> {
-    let (session_id, runtime_id) = current_session_identity()?;
-    post_command(
-        config,
-        &format!("workflow/{command}"),
-        serde_json::json!({"session_id": session_id,"runtime_id":runtime_id}),
+async fn control(api: &WorkflowApi, args: ShowArgs, action: &str) -> Result<(), String> {
+    let id = workflow_id(args)?;
+    send_command(api.operate(&id, action)?).await
+}
+
+async fn node_command(api: &WorkflowApi, command: &str) -> Result<(), String> {
+    let session_id = current_session_id()?;
+    if matches!(api, WorkflowApi::Bot { .. }) {
+        return Err("Run this command inside the Workflow Agent Node Session".into());
+    }
+    send_command(
+        api.request(reqwest::Method::POST, &["workflow", command])?
+            .json(
+                &serde_json::json!({"session_id": session_id, "runtime_id":current_runtime_id()}),
+            ),
     )
     .await
 }
 
-async fn post_command(
-    config: &AppConfig,
-    path: &str,
-    body: serde_json::Value,
-) -> Result<(), String> {
-    let token = config
-        .external_api_token
-        .as_deref()
-        .ok_or("Pontia local API token is not configured")?;
-    let url = format!("http://{}/api/v1/{path}", local_api_addr(config.bind_addr));
-    let response = reqwest::Client::new()
-        .post(url)
-        .bearer_auth(token)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+async fn send_command(request: reqwest::RequestBuilder) -> Result<(), String> {
+    let response = request.send().await.map_err(|e| e.to_string())?;
     let status = response.status();
     if !status.is_success() {
         return Err(format!(
@@ -429,15 +494,15 @@ fn local_api_addr(bind_addr: SocketAddr) -> SocketAddr {
     SocketAddr::new(ip, bind_addr.port())
 }
 
-fn current_session_identity() -> Result<(String, String), String> {
-    let read = |name: &str| {
-        env::var(name)
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .ok_or_else(|| format!("Missing {name}; run this command inside a Pontia Session"))
-    };
-    Ok((
-        read("PONTIA_SESSION_ID")?,
-        read("PONTIA_RUNTIME_INSTANCE_ID")?,
-    ))
+fn current_session_id() -> Result<String, String> {
+    env::var("PONTIA_SESSION_ID")
+        .ok()
+        .filter(|id| !id.trim().is_empty())
+        .ok_or_else(|| "Missing PONTIA_SESSION_ID; run this command inside a Pontia Session".into())
+}
+
+fn current_runtime_id() -> Option<String> {
+    env::var("PONTIA_RUNTIME_INSTANCE_ID")
+        .ok()
+        .filter(|id| !id.trim().is_empty())
 }

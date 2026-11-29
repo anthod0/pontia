@@ -322,8 +322,7 @@ async fn execute(command: Command) -> Result<bool, String> {
             Ok(true)
         }
         Command::Workflow(command) => {
-            let config = pontia_config::AppConfig::from_env().map_err(|error| error.to_string())?;
-            workflow::run(command, &config).await?;
+            workflow::run(command).await?;
             Ok(true)
         }
         Command::Remote(command) => {

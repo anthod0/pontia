@@ -53,13 +53,13 @@ async fn snapshots_include_unsettled_input_without_client_probes() {
     assert_eq!(snapshot.turns[0].state, "running");
     assert_eq!(snapshot.runtimes[0].runtime_id, "r");
     assert!(snapshot.has_unsettled_input);
-    assert!(query.verify_active_turn("s", "r").await.is_ok());
+    assert!(query.verify_active_turn("s", Some("r")).await.is_ok());
     sqlx::query("UPDATE session_runtimes SET state='exited' WHERE runtime_id='r'")
         .execute(&pool)
         .await
         .unwrap();
     assert!(matches!(
-        query.verify_active_turn("s", "r").await,
+        query.verify_active_turn("s", Some("r")).await,
         Err(pontia_core::Error::StateConflict(_))
     ));
 

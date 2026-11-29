@@ -50,7 +50,7 @@ where
 
     pub async fn run(&self, mut request: RunWorkflowRequest) -> Result<RunWorkflowOutcome> {
         validate_run_request(&request)?;
-        self.ensure_control_target(&request.session_id, Some(&request.runtime_id))
+        self.ensure_control_target(&request.session_id, request.runtime_id.as_deref())
             .await?;
         validate_pontia_home_boundary(&self.pontia_home)?;
         for node in &mut request.nodes {
@@ -100,20 +100,22 @@ where
                 return Err(error.into());
             }
         }
-        if let Err(error) = self
-            .repository
-            .create_definition(
-                CreateWorkflowRecord {
-                    initiator_session_id: request.session_id,
-                    workflow_id: request.workflow_id.clone(),
-                    title: request.title,
-                    cwd: request.cwd,
-                    state: "pending".to_string(),
-                },
-                nodes,
-            )
-            .await
-        {
+        let record = CreateWorkflowRecord {
+            initiator_session_id: request.session_id,
+            workflow_id: request.workflow_id.clone(),
+            title: request.title,
+            cwd: request.cwd,
+            state: "pending".to_string(),
+        };
+        let created = match request.target {
+            Some(target) => {
+                self.repository
+                    .create_definition_for_target(record, nodes, target)
+                    .await
+            }
+            None => self.repository.create_definition(record, nodes).await,
+        };
+        if let Err(error) = created {
             let _ = self.remove_workflow_tree(&workflow_dir).await;
             return Err(error.into());
         }
@@ -187,9 +189,8 @@ where
         })
     }
 
-    pub async fn terminate(&self, session_id: &str, runtime_id: &str) -> Result<()> {
-        self.ensure_control_target(session_id, Some(runtime_id))
-            .await?;
+    pub async fn terminate(&self, session_id: &str, runtime_id: Option<&str>) -> Result<()> {
+        self.ensure_control_target(session_id, runtime_id).await?;
         let node = self
             .repository
             .get_node_by_session(session_id)

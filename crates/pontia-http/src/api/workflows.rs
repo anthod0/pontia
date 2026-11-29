@@ -1,3 +1,4 @@
+pub(crate) mod bot;
 mod commands;
 
 pub use commands::{
@@ -34,7 +35,7 @@ pub async fn list_workflows(
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let limit = parse_limit(query.limit.as_deref())?;
     let workflows = WorkflowQueryService::new(workflows)
-        .list_workflows(limit)
+        .list_workflows(limit, None)
         .await
         .map_err(map_workflow_error)?;
     Ok(ok(json!({ "workflows": workflows })))

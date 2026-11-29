@@ -37,6 +37,12 @@ impl TestApp {
 
     pub(crate) fn router(&self) -> axum::Router {
         let routes = pontia_http::workflow_router(self.state.clone(), self.workflows.clone());
+        let bot =
+            pontia_http::BotState::new(self.state.clone(), super::http::conversations(&self.state));
+        let routes = routes.merge(pontia_http::bot_workflow_router(
+            bot,
+            self.workflows.clone(),
+        ));
         super::http::entrypoints_with_routes(self.state.clone().into(), routes).local_http()
     }
 
@@ -68,11 +74,20 @@ pub(crate) struct TestAppBuilder {
     file_picker: Option<FilePickerConfig>,
     in_memory_db: bool,
     database_name: Option<String>,
+    clients: Option<pontia_agent_control::clients::ClientRegistry>,
 }
 
 impl TestAppBuilder {
     pub(crate) fn external_api_token(mut self, token: Option<String>) -> Self {
         self.external_api_token = Some(token);
+        self
+    }
+
+    pub(crate) fn clients(
+        mut self,
+        clients: pontia_agent_control::clients::ClientRegistry,
+    ) -> Self {
+        self.clients = Some(clients);
         self
     }
 
@@ -165,7 +180,7 @@ impl TestAppBuilder {
         let mut builder = AppState::builder(
             pontia_agent_control::AgentControl::builder(db.clone(), pontia_home.clone())
                 .managed_private_root(pontia_home.join("bot"))
-                .clients(crate::common::clients::clients())
+                .clients(self.clients.unwrap_or_else(crate::common::clients::clients))
                 .build(),
         )
         .external_api_token(

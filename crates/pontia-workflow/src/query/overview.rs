@@ -95,8 +95,12 @@ impl WorkflowQueryService {
         ))
     }
 
-    pub async fn list_workflows(&self, limit: u32) -> Result<Vec<WorkflowListItemView>> {
-        let workflows = self.workflows.list_workflows(limit).await?;
+    pub async fn list_workflows(
+        &self,
+        limit: u32,
+        target: Option<&crate::DeliveryTarget>,
+    ) -> Result<Vec<WorkflowListItemView>> {
+        let workflows = self.workflows.list_workflows(limit, target).await?;
         let mut views = Vec::with_capacity(workflows.len());
         for workflow in workflows {
             let nodes = self.workflows.list_nodes(&workflow.workflow_id).await?;

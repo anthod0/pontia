@@ -1,7 +1,8 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunWorkflowRequest {
+    pub target: Option<crate::DeliveryTarget>,
     pub session_id: String,
-    pub runtime_id: String,
+    pub runtime_id: Option<String>,
     pub workflow_id: String,
     pub title: String,
     pub cwd: String,
