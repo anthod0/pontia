@@ -18,7 +18,7 @@ async fn startup_recovers_a_running_workflow_from_persisted_session_exit() {
     .unwrap();
     seed_linear_workflow(&repository, "wf_restart", false).await;
     repository
-        .start_workflow("wf_restart", "evt_workflow_started")
+        .start_workflow("wf_restart")
         .await
         .expect("start workflow");
     repository
@@ -51,18 +51,6 @@ async fn startup_recovers_a_running_workflow_from_persisted_session_exit() {
     wait_for_state(&repository, "wf_restart", "completed").await;
     shutdown.send(true).expect("signal shutdown");
     task.await.expect("coordinator task").unwrap();
-
-    let events = repository
-        .list_events("wf_restart")
-        .await
-        .expect("list Workflow events");
-    assert_eq!(
-        events
-            .iter()
-            .map(|event| event.event_type.as_str())
-            .collect::<Vec<_>>(),
-        vec!["workflow.started", "workflow.completed",]
-    );
 }
 
 #[tokio::test]
@@ -77,7 +65,7 @@ async fn repeated_reconciliation_activates_a_downstream_node_once() {
     .unwrap();
     seed_linear_workflow(&repository, "wf_repeat", true).await;
     repository
-        .start_workflow("wf_repeat", "evt_workflow_started")
+        .start_workflow("wf_repeat")
         .await
         .expect("start workflow");
     repository
@@ -145,7 +133,7 @@ async fn restart_recovery_does_not_treat_a_pause_interruption_as_failure() {
     .unwrap();
     seed_linear_workflow(&repository, "wf_paused_restart", false).await;
     repository
-        .start_workflow("wf_paused_restart", "evt_workflow_started")
+        .start_workflow("wf_paused_restart")
         .await
         .expect("start workflow");
     repository
@@ -153,7 +141,7 @@ async fn restart_recovery_does_not_treat_a_pause_interruption_as_failure() {
         .await
         .expect("bind existing Session");
     repository
-        .pause_workflow("wf_paused_restart", "evt_workflow_paused")
+        .pause_workflow("wf_paused_restart")
         .await
         .expect("pause workflow");
     sqlx::query(
@@ -167,9 +155,13 @@ async fn restart_recovery_does_not_treat_a_pause_interruption_as_failure() {
     .await
     .expect("persist pause interruption");
     repository
-        .resume_workflow("wf_paused_restart", "evt_workflow_resumed")
+        .resume_workflow("wf_paused_restart")
         .await
         .expect("resume workflow");
+    // Exercise an interruption persisted in the same millisecond as start and resume.
+    sqlx::raw_sql("UPDATE workflows SET started_at=substr(updated_at,1,23) || 'Z' WHERE workflow_id='wf_paused_restart';
+        UPDATE events SET created_at=(SELECT started_at FROM workflows WHERE workflow_id='wf_paused_restart') WHERE event_id='evt_turn_interrupted'")
+        .execute(&pool).await.unwrap();
 
     let coordinator = WorkflowRuntime::with_services(
         repository.clone(),
@@ -204,7 +196,7 @@ async fn committed_session_exit_wakes_the_idle_workflow_runtime() {
     let repository = WorkflowState::new(pool.clone(), &app).await.unwrap();
     seed_linear_workflow(&repository, "wf_missed", false).await;
     repository
-        .start_workflow("wf_missed", "evt_workflow_started")
+        .start_workflow("wf_missed")
         .await
         .expect("start workflow");
     repository

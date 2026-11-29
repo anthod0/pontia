@@ -6,7 +6,6 @@ use std::sync::Arc;
 use tokio::sync::Notify;
 
 mod definition;
-mod events;
 mod lifecycle;
 mod nodes;
 mod queries;

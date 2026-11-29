@@ -35,17 +35,11 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
             .await
             .unwrap();
         if origin == "old" {
-            workflows
-                .append_event(
-                    "blocked",
-                    origin,
-                    "workflow.blocked",
-                    r#"{"node_id":"node","reason":"missing approval"}"#,
-                )
-                .await
-                .unwrap();
+            sqlx::query("INSERT INTO workflow_nodes(node_id,workflow_id,step_index,title,instructions,blocked_reason) VALUES ('node','old',0,'Build','Work','missing approval')")
+                .execute(&pool).await.unwrap();
+            workflows.finish_blocked_node(origin, "node").await.unwrap();
         } else {
-            workflows.complete_workflow(origin, origin).await.unwrap();
+            workflows.complete_workflow(origin).await.unwrap();
         }
     }
     sqlx::raw_sql("UPDATE bots SET current_session_id='new'; UPDATE sessions SET state='exited' WHERE session_id='old';")

@@ -581,12 +581,8 @@ fn workflow_pause_uses_only_bot_credentials_in_a_restricted_session() {
         String::from_utf8_lossy(&output.stderr)
     );
     let request = request.join().unwrap();
-    assert!(request.starts_with("POST /api/v1/bot/workflow/wf_owned/pause HTTP/1.1"));
+    assert!(request.starts_with("POST /api/v1/workflows/wf_owned/pause HTTP/1.1"));
     assert!(request.contains("x-pontia-bot-tool-token: bot-tool"));
     assert!(!request.contains("authorization:"));
-    let (_, body) = request.split_once("\r\n\r\n").unwrap();
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(body).unwrap(),
-        serde_json::json!({"session_id":"bot-session"})
-    );
+    assert!(request.contains("x-pontia-bot-session: bot-session"));
 }

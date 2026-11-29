@@ -18,7 +18,7 @@ async fn completed_turn_hands_its_last_assistant_reply_to_the_next_node() {
         .build();
     let state = WorkflowState::new(pool.clone(), &control).await.unwrap();
     seed_linear_workflow(&state, "wf_chain", true).await;
-    state.start_workflow("wf_chain", "started").await.unwrap();
+    state.start_workflow("wf_chain").await.unwrap();
     state
         .bind_node_session("wf_chain_root", "writer")
         .await

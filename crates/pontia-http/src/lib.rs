@@ -21,7 +21,7 @@ pub use bot::{BotState, bot_router};
 pub use state::HttpState;
 mod schedule;
 mod workflow;
-pub use workflow::{bot_workflow_router, workflow_router};
+pub use workflow::workflow_router;
 
 pub mod api;
 pub mod dashboard;

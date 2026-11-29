@@ -19,7 +19,6 @@ pub struct WorkflowTimelineEntryView {
     pub event_type: String,
     pub persisted_at: String,
     pub occurred_at: Option<String>,
-    pub workflow_sequence: Option<i64>,
     pub agent_event_order: Option<i64>,
     pub session_id: Option<String>,
     pub turn_id: Option<String>,
@@ -44,38 +43,7 @@ impl WorkflowQueryService {
                     .map(|session_id| (session_id, node.node_id.as_str()))
             })
             .collect();
-        let workflow_events = self.workflows.list_events(workflow_id).await?;
-        let mut entries = Vec::with_capacity(workflow_events.len());
-
-        for event in workflow_events {
-            let payload: serde_json::Value = serde_json::from_str(&event.payload)?;
-            let node_id = payload
-                .get("node_id")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_string);
-            let session_id = payload
-                .get("session_id")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_string);
-            let turn_id = payload
-                .get("turn_id")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_string);
-            entries.push(WorkflowTimelineEntryView {
-                fact_kind: "pontia_orchestration".to_string(),
-                source: "pontia_workflow".to_string(),
-                event_id: event.event_id,
-                event_type: event.event_type,
-                persisted_at: event.created_at,
-                occurred_at: None,
-                workflow_sequence: Some(event.sequence),
-                agent_event_order: None,
-                session_id,
-                turn_id,
-                node_id,
-                payload,
-            });
-        }
+        let mut entries = Vec::new();
         for (session, node) in node_by_session {
             for event in self.queries.positioned_session_events(session).await? {
                 let fact_kind = if matches!(
@@ -93,7 +61,6 @@ impl WorkflowQueryService {
                     event_type: event.event_type,
                     persisted_at: event.created_at,
                     occurred_at: Some(event.occurred_at),
-                    workflow_sequence: None,
                     agent_event_order: Some(event.position),
                     node_id: Some(node.to_string()),
                     session_id: Some(event.session_id),

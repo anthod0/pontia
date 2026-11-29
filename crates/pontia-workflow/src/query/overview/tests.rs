@@ -37,7 +37,7 @@ fn node(session_id: Option<&str>, completed: bool) -> WorkflowNodeRow {
 #[test]
 fn derives_agent_status_from_workflow_facts_and_session_state() {
     assert_eq!(
-        derive_status(&workflow("running"), &node(None, false), None, false, true),
+        derive_status(&workflow("running"), &node(None, false), None, true),
         WorkflowAgentStatus::Pending
     );
     assert_eq!(
@@ -45,7 +45,6 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
             &workflow("running"),
             &node(Some("s"), false),
             Some("starting"),
-            false,
             true
         ),
         WorkflowAgentStatus::Starting
@@ -55,7 +54,6 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
             &workflow("running"),
             &node(Some("s"), false),
             Some("busy"),
-            false,
             true
         ),
         WorkflowAgentStatus::Running
@@ -65,7 +63,6 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
             &workflow("paused"),
             &node(Some("s"), false),
             Some("interrupted"),
-            false,
             true
         ),
         WorkflowAgentStatus::Paused
@@ -75,7 +72,6 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
             &workflow("paused"),
             &node(Some("s"), true),
             Some("interrupted"),
-            false,
             true
         ),
         WorkflowAgentStatus::Paused
@@ -85,7 +81,6 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
             &workflow("running"),
             &node(Some("s"), false),
             Some("idle"),
-            false,
             true
         ),
         WorkflowAgentStatus::Running
@@ -95,7 +90,6 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
             &workflow("running"),
             &node(Some("s"), true),
             Some("idle"),
-            false,
             true
         ),
         WorkflowAgentStatus::Completed
@@ -105,13 +99,12 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
             &workflow("running"),
             &node(Some("s"), true),
             Some("exited"),
-            false,
             true
         ),
         WorkflowAgentStatus::Completed
     );
     assert_eq!(
-        derive_status(&workflow("failed"), &node(None, false), None, true, true),
+        derive_status(&workflow("failed"), &node(None, false), None, true),
         WorkflowAgentStatus::Failed
     );
     assert_eq!(
@@ -119,7 +112,6 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
             &workflow("running"),
             &node(Some("missing"), false),
             None,
-            false,
             true
         ),
         WorkflowAgentStatus::Unknown
@@ -133,7 +125,6 @@ fn missing_bound_session_remains_unknown_even_at_failure_location() {
             &workflow("failed"),
             &node(Some("missing"), false),
             None,
-            true,
             true
         ),
         WorkflowAgentStatus::Unknown,

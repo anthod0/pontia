@@ -1,6 +1,5 @@
 use crate::models::WorkflowRow;
 use pontia_agent_control::TurnTimelineServiceError as TimelineError;
-use uuid::Uuid;
 
 use super::{AgentTerminal, WorkflowRuntime};
 use crate::{Result, SessionCreator, activation::activate_node};
@@ -82,13 +81,7 @@ where
             )
         };
         self.repository
-            .fail_unfinished_workflow_node(
-                workflow_id,
-                node_id,
-                &Uuid::now_v7().to_string(),
-                &failure,
-                &event.event_id,
-            )
+            .fail_unfinished_workflow_node(workflow_id, node_id, &failure)
             .await?;
         if terminal != AgentTerminal::SessionExited
             && let Err(error) = self
@@ -130,13 +123,12 @@ where
         if terminal == AgentTerminal::TurnInterrupted
             && self
                 .repository
-                .terminal_event_precedes_latest_resume(workflow_id, &event.created_at)
+                .interrupted_before_resume(workflow_id, &event.created_at)
                 .await?
         {
             return Ok(());
         }
 
-        let id = || Uuid::now_v7().to_string();
         let turns = self.repository.queries.list_turns(session_id).await?;
         let last = turns.last();
         if terminal != AgentTerminal::SessionExited
@@ -144,9 +136,9 @@ where
         {
             return Ok(());
         }
-        if let Some(reason) = &node.blocked_reason {
+        if node.blocked_reason.is_some() {
             self.repository
-                .finish_blocked_node(workflow_id, &node.node_id, &id(), reason)
+                .finish_blocked_node(workflow_id, &node.node_id)
                 .await?;
             return Ok(());
         }
@@ -183,9 +175,7 @@ where
             self.commands.exit_when_done(session_id).await?;
         }
         let Some(downstream) = nodes.get(index + 1) else {
-            self.repository
-                .complete_workflow(workflow_id, &Uuid::now_v7().to_string())
-                .await?;
+            self.repository.complete_workflow(workflow_id).await?;
             return Ok(());
         };
 
@@ -200,12 +190,7 @@ where
         {
             tracing::error!(workflow_id, node_id = %downstream.node_id, error = %failure.error, "failed to activate downstream Workflow Agent Node");
             self.repository
-                .fail_workflow(
-                    workflow_id,
-                    &downstream.node_id,
-                    &Uuid::now_v7().to_string(),
-                    &failure.failure_message,
-                )
+                .fail_workflow(workflow_id, &failure.failure_message)
                 .await?;
         }
         Ok(())

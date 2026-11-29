@@ -29,7 +29,7 @@ async fn root_session_creation_failure_stops_the_workflow() {
         .start(workflow_id)
         .await
         .expect_err("activation must fail");
-    let failure_message = assert_transition(&repository, workflow_id, "failed", "workflow.failed")
+    let failure_message = assert_transition(&repository, workflow_id, "failed")
         .await
         .expect("failure message");
     assert!(
@@ -73,14 +73,9 @@ async fn downstream_session_creation_failure_stops_the_workflow() {
         .await;
     wait_for_state(&repository, "wf_downstream_failure", "failed").await;
 
-    let failure_message = assert_transition(
-        &repository,
-        "wf_downstream_failure",
-        "failed",
-        "workflow.failed",
-    )
-    .await
-    .expect("failure message");
+    let failure_message = assert_transition(&repository, "wf_downstream_failure", "failed")
+        .await
+        .expect("failure message");
     assert!(
         failure_message.contains("Session creation"),
         "{failure_message}"

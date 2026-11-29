@@ -76,7 +76,6 @@ pub(super) async fn assert_transition(
     repository: &WorkflowState,
     workflow_id: &str,
     expected_state: &str,
-    expected_event: &str,
 ) -> Option<String> {
     let workflow = repository
         .get_workflow(workflow_id)
@@ -84,21 +83,6 @@ pub(super) async fn assert_transition(
         .expect("load workflow")
         .expect("workflow exists");
     assert_eq!(workflow.state, expected_state);
-    let events = repository
-        .list_events(workflow_id)
-        .await
-        .expect("list workflow events");
-    assert_eq!(
-        events
-            .iter()
-            .filter(|event| event.event_type == expected_event)
-            .count(),
-        1
-    );
-    assert_eq!(
-        events.last().expect("terminal Workflow event").event_type,
-        expected_event
-    );
     workflow.failure_message
 }
 

@@ -1,12 +1,13 @@
-pub(crate) mod bot;
 mod commands;
 
-pub use commands::{WorkflowBlockRequest, WorkflowRunRequest, block_workflow_node, run_workflow};
+pub(crate) use commands::run_workflow;
+pub use commands::{WorkflowBlockRequest, WorkflowRunRequest, block_workflow_node};
 
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Request, State},
     http::{HeaderMap, StatusCode},
+    middleware::Next,
     response::{IntoResponse, Response},
 };
 use pontia_application::AppState;
@@ -16,9 +17,57 @@ use pontia_workflow::{Error as WorkflowError, WorkflowControlService, WorkflowQu
 use serde_json::{Value, json};
 
 use super::{
+    bot_context::authorize_tool,
+    bots::bot_tool_error,
     idempotency::idempotent,
     response::{ApiError, ApiResponse, ok},
 };
+
+use pontia_bot::identity::{TOOL_SESSION_HEADER, TOOL_TOKEN_HEADER};
+use pontia_core::delivery::DeliveryTarget;
+
+#[derive(Clone)]
+pub(crate) struct BotCaller {
+    session_id: String,
+    target: DeliveryTarget,
+}
+
+pub(crate) async fn authenticate_workflow(
+    State((bot, workflows)): State<(crate::BotState, WorkflowState)>,
+    Path(params): Path<std::collections::HashMap<String, String>>,
+    mut request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let headers = request.headers();
+    if !headers.contains_key(TOOL_TOKEN_HEADER) {
+        return super::authenticate(State(bot.app().clone()), request, next).await;
+    }
+    let session = headers
+        .get(TOOL_SESSION_HEADER)
+        .and_then(|s| s.to_str().ok())
+        .unwrap_or_default();
+    authorize_tool(&bot, headers, session).await?;
+    let owner = bot
+        .bots()
+        .require_bot(session)
+        .await
+        .map_err(bot_tool_error)?;
+    let target = DeliveryTarget::Application {
+        application_id: "bot".into(),
+        target_id: owner.bot_id,
+    };
+    if let Some(id) = params.get("workflow_id")
+        && !workflows.has_delivery_target(id, &target).await?
+    {
+        return Err(ApiError::not_found(format!("workflow {id} not found")));
+    }
+    let caller = BotCaller {
+        session_id: session.into(),
+        target,
+    };
+    request.extensions_mut().insert(caller);
+    Ok(next.run(request).await)
+}
 
 pub async fn pause_workflow(
     State((state, workflows)): State<(AppState, WorkflowState)>,

@@ -13,7 +13,7 @@ use super::super::response::{ApiError, ApiResponse, ok};
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkflowRunRequest {
-    pub(super) session_id: String,
+    session_id: String,
     runtime_id: Option<String>,
     workflow_id: String,
     title: String,
@@ -29,20 +29,24 @@ pub struct WorkflowBlockRequest {
     runtime_id: Option<String>,
 }
 
-pub async fn run_workflow(
+pub(crate) async fn run_workflow(
     State((state, workflows)): State<(AppState, WorkflowState)>,
+    caller: Option<axum::Extension<super::BotCaller>>,
     request: Result<Json<WorkflowRunRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|err| ApiError::invalid_request(err.body_text()))?;
-    launch(state, workflows, request, None).await
-}
-
-pub(super) async fn launch(
-    state: AppState,
-    workflows: WorkflowState,
-    request: WorkflowRunRequest,
-    target: Option<pontia_core::delivery::DeliveryTarget>,
-) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let target = if let Some(axum::Extension(caller)) = caller {
+        if request.session_id != caller.session_id {
+            return Err(ApiError::custom(
+                axum::http::StatusCode::FORBIDDEN,
+                "forbidden",
+                "Workflow initiator must match the authenticated Bot Session",
+            ));
+        }
+        Some(caller.target)
+    } else {
+        None
+    };
     let workflow_id = request.workflow_id;
     let scheduler = WorkflowScheduler::new(workflows, state.control().clone());
     let outcome = scheduler

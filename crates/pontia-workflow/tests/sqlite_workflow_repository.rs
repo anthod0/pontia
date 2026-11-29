@@ -11,7 +11,7 @@ async fn test_pool() -> (sqlx::SqlitePool, tempfile::TempDir) {
 }
 
 #[tokio::test]
-async fn repository_persists_workflow_nodes_bindings_and_ordered_events() {
+async fn repository_persists_workflow_nodes_bindings() {
     let (pool, pontia_home) = test_pool().await;
     let repository = WorkflowState::new(
         pool.clone(),
@@ -61,7 +61,7 @@ async fn repository_persists_workflow_nodes_bindings_and_ordered_events() {
         .await
         .expect("create child node");
     repository
-        .start_workflow("wf_1", "evt_1")
+        .start_workflow("wf_1")
         .await
         .expect("start workflow");
 
@@ -69,14 +69,6 @@ async fn repository_persists_workflow_nodes_bindings_and_ordered_events() {
         .bind_node_session("node_1", "session_1")
         .await
         .expect("bind session");
-    repository
-        .append_event("evt_2", "wf_1", "workflow.note", r#"{"order":2}"#)
-        .await
-        .expect("append second event");
-    repository
-        .append_event("evt_3", "wf_1", "workflow.note", r#"{"order":3}"#)
-        .await
-        .expect("append third event");
 
     let workflow = repository
         .get_workflow("wf_1")
@@ -113,20 +105,10 @@ async fn repository_persists_workflow_nodes_bindings_and_ordered_events() {
             .phase,
         "Drafting"
     );
-
-    let events = repository.list_events("wf_1").await.expect("list events");
-    assert_eq!(events.len(), 3);
-    assert_eq!(events[0].sequence, 1);
-    assert_eq!(events[0].event_id, "evt_1");
-    assert_eq!(events[0].event_type, "workflow.started");
-    assert_eq!(events[1].sequence, 2);
-    assert_eq!(events[1].event_id, "evt_2");
-    assert_eq!(events[2].sequence, 3);
-    assert_eq!(events[2].event_id, "evt_3");
 }
 
 #[tokio::test]
-async fn starting_a_pending_workflow_atomically_updates_state_and_appends_started_event() {
+async fn starting_a_pending_workflow_sets_the_start_time() {
     let (pool, pontia_home) = test_pool().await;
     let repository = WorkflowState::new(
         pool.clone(),
@@ -147,7 +129,7 @@ async fn starting_a_pending_workflow_atomically_updates_state_and_appends_starte
         .expect("create workflow");
 
     repository
-        .start_workflow("wf_start", "evt_started")
+        .start_workflow("wf_start")
         .await
         .expect("start workflow");
 
@@ -158,55 +140,15 @@ async fn starting_a_pending_workflow_atomically_updates_state_and_appends_starte
         .expect("workflow exists");
     assert_eq!(workflow.state, "running");
     assert!(workflow.started_at.is_some());
-    let events = repository
-        .list_events("wf_start")
-        .await
-        .expect("list events");
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0].sequence, 1);
-    assert_eq!(events[0].event_type, "workflow.started");
-    assert_eq!(events[0].payload, "{}");
-
     let error = repository
-        .start_workflow("wf_start", "evt_duplicate")
+        .start_workflow("wf_start")
         .await
         .expect_err("running workflow cannot start twice");
     assert!(error.to_string().contains("pending"));
-    assert_eq!(
-        repository
-            .list_events("wf_start")
-            .await
-            .expect("list events after rejected start")
-            .len(),
-        1
-    );
-
-    repository
-        .create_workflow(CreateWorkflowRecord {
-            initiator_session_id: "origin".into(),
-            workflow_id: "wf_rollback".to_string(),
-            title: "Rollback me".to_string(),
-            cwd: "/work/project".to_string(),
-            state: "pending".to_string(),
-        })
-        .await
-        .expect("create rollback workflow");
-    let error = repository
-        .start_workflow("wf_rollback", "evt_started")
-        .await
-        .expect_err("duplicate event id rejects transition");
-    assert!(error.to_string().contains("UNIQUE"));
-    let workflow = repository
-        .get_workflow("wf_rollback")
-        .await
-        .expect("load rollback workflow")
-        .expect("rollback workflow exists");
-    assert_eq!(workflow.state, "pending");
-    assert_eq!(workflow.started_at, None);
 }
 
 #[tokio::test]
-async fn completing_a_running_workflow_atomically_updates_state_and_appends_completed_event() {
+async fn completing_a_running_workflow_sets_the_completion_time() {
     let (pool, pontia_home) = test_pool().await;
     let repository = WorkflowState::new(
         pool.clone(),
@@ -226,12 +168,12 @@ async fn completing_a_running_workflow_atomically_updates_state_and_appends_comp
         .await
         .expect("create workflow");
     repository
-        .start_workflow("wf_complete", "evt_started")
+        .start_workflow("wf_complete")
         .await
         .expect("start workflow");
 
     repository
-        .complete_workflow("wf_complete", "evt_completed")
+        .complete_workflow("wf_complete")
         .await
         .expect("complete workflow");
 
@@ -242,39 +184,6 @@ async fn completing_a_running_workflow_atomically_updates_state_and_appends_comp
         .expect("workflow exists");
     assert_eq!(workflow.state, "completed");
     assert!(workflow.completed_at.is_some());
-    let events = repository
-        .list_events("wf_complete")
-        .await
-        .expect("list events");
-    assert_eq!(events.len(), 2);
-    assert_eq!(events[1].event_type, "workflow.completed");
-
-    repository
-        .create_workflow(CreateWorkflowRecord {
-            initiator_session_id: "origin".into(),
-            workflow_id: "wf_complete_rollback".to_string(),
-            title: "Rollback completion".to_string(),
-            cwd: "/work/project".to_string(),
-            state: "pending".to_string(),
-        })
-        .await
-        .expect("create rollback workflow");
-    repository
-        .start_workflow("wf_complete_rollback", "evt_rollback_started")
-        .await
-        .expect("start rollback workflow");
-    let error = repository
-        .complete_workflow("wf_complete_rollback", "evt_completed")
-        .await
-        .expect_err("duplicate event id must roll back completion");
-    assert!(error.to_string().contains("UNIQUE"));
-    let workflow = repository
-        .get_workflow("wf_complete_rollback")
-        .await
-        .expect("load rollback workflow")
-        .expect("workflow exists");
-    assert_eq!(workflow.state, "running");
-    assert_eq!(workflow.completed_at, None);
 }
 
 #[tokio::test]
@@ -311,16 +220,12 @@ async fn node_activation_claim_blocks_pause_until_the_session_is_bound() {
         .expect("create node");
 
     repository
-        .claim_node_activation(
-            "wf_activation_gate",
-            "node_activation_gate",
-            "evt_activation_gate",
-        )
+        .claim_node_activation("wf_activation_gate", "node_activation_gate")
         .await
         .expect("claim activation");
     assert!(
         repository
-            .pause_workflow("wf_activation_gate", "evt_pause_blocked")
+            .pause_workflow("wf_activation_gate")
             .await
             .is_err()
     );
@@ -330,7 +235,7 @@ async fn node_activation_claim_blocks_pause_until_the_session_is_bound() {
         .await
         .expect("finish activation");
     repository
-        .pause_workflow("wf_activation_gate", "evt_paused")
+        .pause_workflow("wf_activation_gate")
         .await
         .expect("pause after activation");
     assert_eq!(

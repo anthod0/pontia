@@ -36,9 +36,6 @@ async fn migration_preserves_sessions_native_identity_history_and_runtime_refere
         INSERT INTO turns(turn_id,session_id,state) VALUES ('turn','pi','running');
         INSERT INTO workflow_patches(patch_id,workflow_id,requesting_node_id,requesting_session_id,requesting_turn_id,requesting_runtime_instance_id,replanner_creation_token,base_revision,state,request_document_ref,request_size_bytes)
             VALUES ('patch','workflow','node','pi','turn','launch-old','token',1,'requested','request.md',1);
-        INSERT INTO workflow_events(event_id,workflow_id,event_type,payload,sequence) VALUES ('failure','workflow','workflow.failed','{"session_id":"pi","runtime_instance_id":"launch-old"}',1);
-        INSERT INTO workflow_recoveries(recovery_id,workflow_id,failure_event_id,exit_event_id,node_id,session_id,message_id,state,runtime_instance_id)
-            VALUES ('recovery','workflow','failure','old-ready','node','pi','recovery-message','completed','launch-new');
     "#).execute(&pool).await.unwrap();
     let fingerprint = json!({"boot_id":"boot", "pane_pid":11, "pane_start_time_ticks":12, "agent_pid":13, "agent_start_time_ticks":14, "agent_comm":"pi", "agent_argv0":"pi"});
     sqlx::query("UPDATE runtime_bindings SET process_fingerprint=? WHERE session_id='pi'")
@@ -70,8 +67,6 @@ async fn migration_preserves_sessions_native_identity_history_and_runtime_refere
         "SELECT required_runtime_id FROM inbox_messages WHERE message_id='message'",
         "SELECT submitted_runtime_id FROM workflow_nodes WHERE node_id='node'",
         "SELECT requesting_runtime_id FROM workflow_patches WHERE patch_id='patch'",
-        "SELECT runtime_id FROM workflow_recoveries WHERE recovery_id='recovery'",
-        "SELECT json_extract(payload,'$.runtime_id') FROM workflow_events WHERE event_id='failure'",
     ] {
         assert_eq!(
             sqlx::query_scalar::<_, String>(query)

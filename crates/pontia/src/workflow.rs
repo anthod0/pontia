@@ -192,21 +192,22 @@ impl WorkflowApi {
         method: reqwest::Method,
         segments: &[&str],
     ) -> Result<reqwest::RequestBuilder, String> {
-        let (addr, base) = match self {
-            Self::Bot { addr, .. } => (addr, "bot/workflow"),
-            Self::Local { addr, .. } => (addr, ""),
+        let addr = match self {
+            Self::Bot { addr, .. } | Self::Local { addr, .. } => addr,
         };
-        let mut url = reqwest::Url::parse(&format!("http://{addr}/api/v1/{base}"))
-            .expect("socket address URL");
+        let mut url =
+            reqwest::Url::parse(&format!("http://{addr}/api/v1/")).expect("socket address URL");
         url.path_segments_mut()
             .expect("HTTP URL")
             .pop_if_empty()
             .extend(segments);
         let request = reqwest::Client::new().request(method, url);
         Ok(match self {
-            Self::Bot { token, .. } => {
-                request.header(pontia_bot::identity::TOOL_TOKEN_HEADER, token)
-            }
+            Self::Bot {
+                token, session_id, ..
+            } => request
+                .header(pontia_bot::identity::TOOL_TOKEN_HEADER, token)
+                .header(pontia_bot::identity::TOOL_SESSION_HEADER, session_id),
             Self::Local { token, .. } => request.bearer_auth(
                 token
                     .as_deref()
@@ -217,19 +218,14 @@ impl WorkflowApi {
 
     fn operate(&self, workflow_id: &str, action: &str) -> Result<reqwest::RequestBuilder, String> {
         use reqwest::Method;
-        match self {
-            Self::Bot { session_id, .. } => Ok(self
-                .request(Method::POST, &[workflow_id, action])?
-                .json(&serde_json::json!({"session_id": session_id}))),
-            Self::Local { .. } => self.request(
-                if action == "context" {
-                    Method::GET
-                } else {
-                    Method::POST
-                },
-                &["workflows", workflow_id, action],
-            ),
-        }
+        self.request(
+            if action == "context" {
+                Method::GET
+            } else {
+                Method::POST
+            },
+            &["workflows", workflow_id, action],
+        )
     }
 }
 
@@ -262,12 +258,8 @@ async fn run_workflow(api: &WorkflowApi, args: RunArgs) -> Result<(), String> {
         cwd: cwd.display().to_string(),
         nodes: definition.nodes,
     };
-    let path = match api {
-        WorkflowApi::Bot { .. } => "run",
-        WorkflowApi::Local { .. } => "workflows",
-    };
     let response = api
-        .request(reqwest::Method::POST, &[path])?
+        .request(reqwest::Method::POST, &["workflows"])?
         .json(&request)
         .send()
         .await

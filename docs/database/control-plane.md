@@ -385,17 +385,6 @@ CREATE TABLE workflow_nodes (
   UNIQUE (workflow_id, step_index)
 );
 
-CREATE TABLE workflow_events (
-  event_id TEXT PRIMARY KEY NOT NULL,
-  workflow_id TEXT NOT NULL,
-  sequence INTEGER NOT NULL,
-  event_type TEXT NOT NULL,
-  payload TEXT NOT NULL DEFAULT '{}',
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  FOREIGN KEY (workflow_id) REFERENCES workflows (workflow_id),
-  UNIQUE (workflow_id, sequence)
-);
-
 CREATE TABLE native_turn_bindings (
   session_id TEXT NOT NULL REFERENCES sessions (session_id) ON DELETE CASCADE,
   client_turn_id TEXT NOT NULL,
@@ -500,8 +489,6 @@ CREATE INDEX idx_workflow_nodes_session ON workflow_nodes (session_id)
 WHERE
   session_id IS NOT NULL;
 
-CREATE INDEX idx_workflow_events_workflow_sequence ON workflow_events (workflow_id, sequence);
-
 CREATE INDEX idx_session_runtimes_session ON session_runtimes (session_id);
 
 CREATE INDEX idx_session_runtimes_tmux ON session_runtimes (tmux_socket_path, tmux_pane_id);
@@ -533,18 +520,6 @@ CREATE TABLE domain_event_positions (
     position INTEGER PRIMARY KEY AUTOINCREMENT,
     event_id TEXT NOT NULL UNIQUE
 );
-
-CREATE TRIGGER workflow_nodes_immutable_definition
-BEFORE UPDATE ON workflow_nodes
-WHEN OLD.workflow_id IS NOT NEW.workflow_id
-  OR OLD.step_index IS NOT NEW.step_index
-  OR OLD.phase IS NOT NEW.phase
-  OR OLD.title IS NOT NEW.title
-  OR OLD.instructions IS NOT NEW.instructions
-  OR OLD.execution_profile_id IS NOT NEW.execution_profile_id
-BEGIN
-    SELECT RAISE(ABORT, 'accepted workflow node definitions are immutable');
-END;
 
 CREATE TRIGGER events_assign_position AFTER INSERT ON events BEGIN
     INSERT INTO domain_event_positions(event_id) VALUES (NEW.event_id);

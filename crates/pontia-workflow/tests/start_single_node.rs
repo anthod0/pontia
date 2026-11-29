@@ -125,13 +125,6 @@ async fn start_launches_first_node_with_required_task_completion_instructions() 
         .expect("workflow exists");
     assert_eq!(workflow.state, "running");
     assert!(workflow.started_at.is_some());
-    let events = repository
-        .list_events("wf_start")
-        .await
-        .expect("list workflow events");
-    assert_eq!(events.len(), 2);
-    assert_eq!(events[0].event_type, "workflow.started");
-    assert_eq!(events[1].event_type, "workflow.node_activation_requested");
     let node = repository
         .get_node("node_writer")
         .await

@@ -26,13 +26,7 @@ impl WorkflowState {
         Ok(())
     }
 
-    pub async fn claim_node_activation(
-        &self,
-        workflow_id: &str,
-        node_id: &str,
-        event_id: &str,
-    ) -> Result<()> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+    pub async fn claim_node_activation(&self, workflow_id: &str, node_id: &str) -> Result<()> {
         let result = sqlx::query(
             r#"UPDATE workflows
                SET activating_node_id = ?
@@ -49,31 +43,13 @@ impl WorkflowState {
         .bind(node_id)
         .bind(workflow_id)
         .bind(node_id)
-        .execute(&mut *tx)
+        .execute(&self.pool)
         .await?;
         if result.rows_affected() != 1 {
             return Err(Error::StateConflict(format!(
                 "workflow {workflow_id} must be running without another node activation"
             )));
         }
-        let sequence: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(MAX(sequence), 0) + 1 FROM workflow_events WHERE workflow_id = ?",
-        )
-        .bind(workflow_id)
-        .fetch_one(&mut *tx)
-        .await?;
-        sqlx::query(
-            r#"INSERT INTO workflow_events
-               (event_id, workflow_id, sequence, event_type, payload)
-               VALUES (?, ?, ?, 'workflow.node_activation_requested', ?)"#,
-        )
-        .bind(event_id)
-        .bind(workflow_id)
-        .bind(sequence)
-        .bind(serde_json::json!({ "node_id": node_id }).to_string())
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
         self.changed.notify_one();
         Ok(())
     }

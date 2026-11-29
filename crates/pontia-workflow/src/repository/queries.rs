@@ -6,6 +6,22 @@ use crate::models::{WorkflowNodeRow, WorkflowRow};
 use super::WorkflowState;
 
 impl WorkflowState {
+    pub(crate) async fn interrupted_before_resume(
+        &self,
+        workflow_id: &str,
+        interrupted_at: &str,
+    ) -> Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT state != 'running' OR (started_at IS NOT updated_at
+                AND substr(?, 1, 23) <= substr(updated_at, 1, 23))
+             FROM workflows WHERE workflow_id = ?",
+        )
+        .bind(interrupted_at)
+        .bind(workflow_id)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     pub async fn has_delivery_target(
         &self,
         workflow_id: &str,
@@ -85,16 +101,6 @@ impl WorkflowState {
         .bind(node_id)
         .fetch_optional(&self.pool)
         .await?)
-    }
-
-    pub async fn failure_node_id(&self, workflow_id: &str) -> Result<Option<String>> {
-        Ok(sqlx::query_scalar::<_, Option<String>>(
-            "SELECT json_extract(payload, '$.node_id') FROM workflow_events WHERE workflow_id = ? AND event_type = 'workflow.failed' ORDER BY sequence DESC LIMIT 1",
-        )
-        .bind(workflow_id)
-        .fetch_optional(&self.pool)
-        .await?
-        .flatten())
     }
 
     pub async fn get_node_by_session(&self, session_id: &str) -> Result<Option<WorkflowNodeRow>> {

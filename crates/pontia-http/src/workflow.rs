@@ -3,24 +3,10 @@ use axum::{
     Router, middleware,
     routing::{get, post},
 };
-use pontia_application::AppState;
 
-pub fn bot_workflow_router(
-    bot: crate::BotState,
-    workflows: pontia_workflow::WorkflowState,
-) -> Router {
-    Router::new()
-        .route("/api/v1/bot/workflow/run", post(api::workflows::bot::run))
-        .route(
-            "/api/v1/bot/workflow/{id}/{action}",
-            post(api::workflows::bot::operate),
-        )
-        .with_state((bot, workflows))
-}
-
-pub fn workflow_router(state: AppState, workflows: pontia_workflow::WorkflowState) -> Router {
-    Router::new()
-        .route("/api/v1/workflow/block", post(api::block_workflow_node))
+pub fn workflow_router(bot: crate::BotState, workflows: pontia_workflow::WorkflowState) -> Router {
+    let state = bot.app().clone();
+    let commands = Router::new()
         .route("/api/v1/workflows", post(api::run_workflow))
         .route(
             "/api/v1/workflows/{workflow_id}/context",
@@ -35,8 +21,17 @@ pub fn workflow_router(state: AppState, workflows: pontia_workflow::WorkflowStat
             post(api::resume_workflow),
         )
         .route_layer(middleware::from_fn_with_state(
-            state.clone(),
-            api::authenticate,
-        ))
+            (bot, workflows.clone()),
+            api::workflows::authenticate_workflow,
+        ));
+    commands
+        .merge(
+            Router::new()
+                .route("/api/v1/workflow/block", post(api::block_workflow_node))
+                .route_layer(middleware::from_fn_with_state(
+                    state.clone(),
+                    api::authenticate,
+                )),
+        )
         .with_state((state, workflows))
 }

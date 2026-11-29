@@ -1,4 +1,4 @@
-use crate::{WorkflowState, models::WorkflowEventRow};
+use crate::WorkflowState;
 use pontia_core::{
     Error, Result,
     delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher},
@@ -8,8 +8,9 @@ use tokio::{sync::watch, task::JoinSet};
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct PendingReport {
-    #[sqlx(flatten)]
-    event: WorkflowEventRow,
+    workflow_id: String,
+    state: String,
+    failure_message: Option<String>,
     title: String,
     target_kind: String,
     target_application_id: Option<String>,
@@ -34,23 +35,26 @@ impl PendingReport {
     }
 
     async fn input(&self, state: &WorkflowState) -> Result<String> {
-        let event = &self.event;
-        let id = &event.workflow_id;
-        let payload: serde_json::Value = serde_json::from_str(&event.payload)?;
+        let id = &self.workflow_id;
         let nodes = state.list_nodes(id).await?;
-        let mut input = format!("Workflow {} ({id}): {}", self.title, event.event_type);
-        if let Some(node) = nodes
-            .iter()
-            .find(|node| Some(node.node_id.as_str()) == payload["node_id"].as_str())
-        {
+        let mut input = format!("Workflow {} ({id}): workflow.{}", self.title, self.state);
+        let node = match self.state.as_str() {
+            "blocked" => nodes.iter().find(|n| n.blocked_reason.is_some()),
+            "failed" => nodes
+                .iter()
+                .find(|n| n.completed_at.is_none())
+                .or(nodes.last()),
+            _ => None,
+        };
+        if let Some(node) = node {
             input.push_str(&format!("\nNode: {} ({})", node.title, node.node_id));
             if let Some(session) = &node.session_id {
                 input.push_str(&format!("\nNode Session: {session}"));
             }
         }
-        if let Some(reason) = payload["reason"]
-            .as_str()
-            .or_else(|| payload["failure_message"].as_str())
+        if let Some(reason) = node
+            .and_then(|n| n.blocked_reason.as_deref())
+            .or(self.failure_message.as_deref())
         {
             input.push_str(&format!("\n{reason}"));
         }
@@ -73,7 +77,7 @@ impl PendingReport {
         loop {
             let outcome = dispatcher.dispatch(&target, &input).await;
             if outcome != DeliveryOutcome::Delivered {
-                tracing::warn!(workflow_id = %self.event.workflow_id, sequence = self.event.sequence, ?outcome, "Workflow notification delivery");
+                tracing::warn!(workflow_id = %self.workflow_id, ?outcome, "Workflow notification delivery");
             }
             if outcome != DeliveryOutcome::RetryableFailure {
                 break;
@@ -87,10 +91,7 @@ impl PendingReport {
         }
         // Retry the cursor write independently once the target has settled the report.
         loop {
-            match state
-                .advance_report_cursor(&self.event.workflow_id, self.event.sequence)
-                .await
-            {
+            match state.settle_report(&self.workflow_id).await {
                 Ok(()) => return Ok(()),
                 Err(error) => tracing::error!(%error, "Workflow report cursor update failed"),
             }
@@ -117,7 +118,7 @@ impl WorkflowState {
             match pending {
                 Ok(reports) => {
                     for report in reports {
-                        let id = report.event.workflow_id.clone();
+                        let id = report.workflow_id.clone();
                         if active.insert(id.clone()) {
                             let state = self.clone();
                             let dispatcher = dispatcher.clone();

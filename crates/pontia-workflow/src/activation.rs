@@ -23,11 +23,7 @@ pub(crate) async fn activate_node<S: SessionCreator>(
     previous_reply: Option<&str>,
 ) -> std::result::Result<String, ActivationFailure> {
     repository
-        .claim_node_activation(
-            &workflow.workflow_id,
-            &node.node_id,
-            &uuid::Uuid::now_v7().to_string(),
-        )
+        .claim_node_activation(&workflow.workflow_id, &node.node_id)
         .await
         .map_err(|error| ActivationFailure {
             failure_message: format!(

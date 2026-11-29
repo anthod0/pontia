@@ -48,7 +48,7 @@ async fn only_retryable_reports_back_off_and_other_workflows_settle_independentl
             })
             .await
             .unwrap();
-        state.complete_workflow(id, id).await.unwrap();
+        state.complete_workflow(id).await.unwrap();
     }
     let dispatcher = Dispatcher::default();
     let (stop, shutdown) = tokio::sync::watch::channel(false);

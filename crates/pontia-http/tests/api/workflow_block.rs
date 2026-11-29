@@ -175,14 +175,6 @@ async fn block_reports_once_to_the_origin_after_turn_completion() {
     );
     assert!(snapshot.nodes[0].completed_at.is_none());
 
-    assert!(
-        app.workflows
-            .list_events("wf_http_node")
-            .await
-            .unwrap()
-            .iter()
-            .all(|event| event.event_type != "workflow.blocked")
-    );
     let control = app.state.control();
     assert!(
         control
@@ -229,10 +221,18 @@ async fn block_reports_once_to_the_origin_after_turn_completion() {
     let worker = tokio::spawn(delivery);
     let messages = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
-            let settled: bool = sqlx::query_scalar("SELECT last_report_sequence >= (SELECT sequence FROM workflow_events WHERE event_type='workflow.blocked') FROM workflows WHERE workflow_id='wf_http_node'")
-                .fetch_one(&app.db).await.unwrap();
+            let settled: bool = sqlx::query_scalar(
+                "SELECT last_report_sequence=1 FROM workflows WHERE workflow_id='wf_http_node'",
+            )
+            .fetch_one(&app.db)
+            .await
+            .unwrap();
             if settled {
-                break control.inbox_commands().list_messages("origin").await.unwrap();
+                break control
+                    .inbox_commands()
+                    .list_messages("origin")
+                    .await
+                    .unwrap();
             }
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }

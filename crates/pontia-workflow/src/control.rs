@@ -3,7 +3,6 @@ use pontia_agent_control::{
     ControlQueryService, InboxCommandService, InputPayload, SendMode, TurnCommandService,
 };
 use serde::Serialize;
-use uuid::Uuid;
 
 use crate::{Error, Result};
 
@@ -35,9 +34,7 @@ impl WorkflowControlService {
 
     pub async fn pause(&self, workflow_id: &str) -> Result<WorkflowControlOutcome> {
         self.require_state(workflow_id, "running").await?;
-        self.workflows
-            .pause_workflow(workflow_id, &Uuid::now_v7().to_string())
-            .await?;
+        self.workflows.pause_workflow(workflow_id).await?;
 
         let mut interrupt_requested = false;
         if let Some(session_id) = self.current_session_id(workflow_id).await? {
@@ -75,9 +72,7 @@ impl WorkflowControlService {
             }
         }
 
-        self.workflows
-            .resume_workflow(workflow_id, &Uuid::now_v7().to_string())
-            .await?;
+        self.workflows.resume_workflow(workflow_id).await?;
         Ok(WorkflowControlOutcome {
             workflow_id: workflow_id.to_string(),
             state: "running".to_string(),

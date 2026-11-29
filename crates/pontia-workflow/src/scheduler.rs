@@ -93,20 +93,13 @@ where
             .next()
             .ok_or_else(|| Error::RootNodeNotFound(workflow_id.to_string()))?;
 
-        self.repository
-            .start_workflow(workflow_id, &Uuid::now_v7().to_string())
-            .await?;
+        self.repository.start_workflow(workflow_id).await?;
         let session_id =
             match activate_node(&self.sessions, &self.repository, &workflow, &root, None).await {
                 Ok(session_id) => session_id,
                 Err(failure) => {
                     self.repository
-                        .fail_workflow(
-                            workflow_id,
-                            &root.node_id,
-                            &Uuid::now_v7().to_string(),
-                            &failure.failure_message,
-                        )
+                        .fail_workflow(workflow_id, &failure.failure_message)
                         .await?;
                     return Err(failure.error);
                 }

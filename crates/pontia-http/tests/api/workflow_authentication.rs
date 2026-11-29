@@ -66,9 +66,22 @@ async fn bot_post(
     token: Option<&str>,
     input: &Value,
 ) -> (StatusCode, Value) {
+    let uri = if path == "run" {
+        "/api/v1/workflows".into()
+    } else {
+        format!("/api/v1/workflows/{path}")
+    };
     let mut request = Request::builder()
-        .method("POST")
-        .uri(format!("/api/v1/bot/workflow/{path}"))
+        .method(if path.ends_with("/context") {
+            "GET"
+        } else {
+            "POST"
+        })
+        .uri(uri)
+        .header(
+            pontia_bot::identity::TOOL_SESSION_HEADER,
+            input["session_id"].as_str().unwrap(),
+        )
         .header(header::CONTENT_TYPE, "application/json");
     if let Some(token) = token {
         request = request.header(pontia_bot::identity::TOOL_TOKEN_HEADER, token);
@@ -96,12 +109,27 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
     })).unwrap(), None).await.unwrap();
     let run = json!({"session_id":"sess_http_node","workflow_id":"wf_alpha","title":"Bot task","cwd":app.workspace().path(),
         "nodes":[{"phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"}]});
-    for token in [None, Some("beta-token")] {
-        assert_eq!(
-            bot_post(&app, "run", token, &run).await.0,
-            StatusCode::FORBIDDEN
-        );
+    for (token, expected) in [
+        (None, StatusCode::UNAUTHORIZED),
+        (Some("beta-token"), StatusCode::FORBIDDEN),
+    ] {
+        assert_eq!(bot_post(&app, "run", token, &run).await.0, expected);
     }
+    let mut impersonated = run.clone();
+    impersonated["session_id"] = json!("other");
+    let response = app
+        .router()
+        .oneshot(
+            Request::post("/api/v1/workflows")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(pontia_bot::identity::TOOL_TOKEN_HEADER, "alpha-token")
+                .header(pontia_bot::identity::TOOL_SESSION_HEADER, "sess_http_node")
+                .body(Body::from(impersonated.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let mut forged = run.clone();
     forged["target"] = json!({"application_id":"bot", "target_id":"beta"});
     assert_eq!(

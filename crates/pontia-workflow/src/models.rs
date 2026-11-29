@@ -27,13 +27,3 @@ pub struct WorkflowNodeRow {
     pub blocked_reason: Option<String>,
     pub created_at: String,
 }
-
-#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
-pub struct WorkflowEventRow {
-    pub event_id: String,
-    pub workflow_id: String,
-    pub sequence: i64,
-    pub event_type: String,
-    pub payload: String,
-    pub created_at: String,
-}

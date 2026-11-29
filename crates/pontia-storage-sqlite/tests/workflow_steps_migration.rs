@@ -59,7 +59,7 @@ async fn preserves_chain_order_submission_and_in_flight_activation() {
 }
 
 #[tokio::test]
-async fn idle_workflows_recover_unless_the_node_reported_a_blocker() {
+async fn idle_workflow_recovers_its_unfinished_node() {
     let pool = connect_sqlite("sqlite::memory:").await.unwrap();
     Migrator {
         migrations: Cow::Owned(
@@ -75,23 +75,11 @@ async fn idle_workflows_recover_unless_the_node_reported_a_blocker() {
     .await
     .unwrap();
     sqlx::raw_sql(r#"INSERT INTO workflows(workflow_id,title,cwd,state,initiator_session_id)
-        VALUES ('waiting','Work','/work','idle','origin'), ('ready','Work','/work','idle','origin');
+        VALUES ('ready','Work','/work','idle','origin');
         INSERT INTO workflow_nodes(node_id,workflow_id,step_index,title,instructions,output,session_id)
-        VALUES ('one','waiting',0,'Work','Review','one.md','s1'), ('two','ready',0,'Work','Review','two.md','s2');
-        INSERT INTO workflow_events(event_id,workflow_id,sequence,event_type,payload)
-        VALUES ('reason','waiting',1,'workflow.termination_requested','{"node_id":"one","reason":"missing requirements"}');"#)
+        VALUES ('two','ready',0,'Work','Review','two.md','s2');"#)
         .execute(&pool).await.unwrap();
     run_migrations(&pool).await.unwrap();
     let records: Vec<(String, String, Option<String>)> = sqlx::query_as("SELECT workflow_id,state,blocked_reason FROM workflows JOIN workflow_nodes USING(workflow_id) ORDER BY workflow_id").fetch_all(&pool).await.unwrap();
-    assert_eq!(
-        records,
-        vec![
-            ("ready".into(), "running".into(), None),
-            (
-                "waiting".into(),
-                "blocked".into(),
-                Some("missing requirements".into())
-            )
-        ]
-    );
+    assert_eq!(records, vec![("ready".into(), "running".into(), None)]);
 }
