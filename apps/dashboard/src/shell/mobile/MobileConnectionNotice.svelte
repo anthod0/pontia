@@ -7,8 +7,7 @@
 <script lang="ts">
   import { useDashboardHost } from '../../device/hostContext'
   import { readable } from 'svelte/store'
-  import WifiSlashIcon from 'phosphor-svelte/lib/WifiSlashIcon'
-  import { Button } from '$lib/components/ui/button'
+  import { toast } from 'svelte-sonner'
   import { t } from '$lib/i18n'
   const host = useDashboardHost()
   const stream = $derived(host.activeDevice?.runtime?.connection.sseStatus ?? readable(null))
@@ -24,16 +23,20 @@
     const timer = setTimeout(() => visible = true, offline ? 0 : 3000)
     return () => clearTimeout(timer)
   })
+  $effect(() => {
+    if (!visible) return
+    const id = toast.warning($t('connection.lost'), {
+      id: 'mobile-connection-lost',
+      duration: Infinity,
+      dismissible: false,
+      action: {
+        label: $t('common.retry'),
+        onClick(event) {
+          event.preventDefault()
+          host.retryActiveOrRefresh()
+        },
+      },
+    })
+    return () => { toast.dismiss(id) }
+  })
 </script>
-
-{#if visible}
-  <div class="flex justify-center px-4 pb-2">
-    <div class="mobile-glass flex max-w-full items-center gap-2 rounded-full pl-3 pr-1">
-      <WifiSlashIcon aria-hidden="true" class="size-4 shrink-0 text-warning" />
-      <span role="status" class="min-w-0 text-13 leading-snug text-foreground">{$t('connection.lost')}</span>
-      <Button variant="ghost" size="sm" class="min-h-11 min-w-11 rounded-full text-primary" onclick={host.retryActiveOrRefresh}>
-        {$t('common.retry')}
-      </Button>
-    </div>
-  </div>
-{/if}

@@ -16,7 +16,7 @@
   import { settingsSections } from '../../components/settings/sections'
   import type { DeviceRuntime } from '../../device/runtime'
   import { useDashboardHost } from '../../device/hostContext'
-  import MobileConnectionBanner from './MobileConnectionBanner.svelte'
+  import MobileConnectionNotice from './MobileConnectionNotice.svelte'
   import MobileDeviceSheet from './MobileDeviceSheet.svelte'
   import MobileHeader from './MobileHeader.svelte'
   import MobileOverlayHost from './MobileOverlayHost.svelte'
@@ -59,13 +59,13 @@
 
 {#snippet pendingTitle()}<MobileBotTitlePlaceholder />{/snippet}
 
+<MobileConnectionNotice />
 <div class="mobile-shell" data-tabs={hasTabs} data-keyboard={$keyboardOpen}>
   <div inert={stack.layers.some(layer => layer.content)} class="relative isolate flex h-full flex-col" use:edgeSwipeBack={!tab && path !== '/new' && !stack.layers.length ? back : undefined}>
     <div class="mobile-chrome" data-scrolled={scrolled} use:chromeMetrics={'--mobile-header-h'}>
       <MobileHeader customTitle={$heading ?? (titlePending ? pendingTitle : null)} {title} device={tab ? host.activeDevice : null} back={tab ? undefined : back}
         modal={path === '/new'}
         switchDevice={tab && host.canSwitchDevice ? () => switchOpen = true : undefined} action={$action} />
-      <MobileConnectionBanner />
     </div>
     <main bind:this={scroller} onscroll={() => scrolled = scroller.scrollTop > 0} class="mobile-body" class:mobile-root={!!tab}>{@render children()}</main>
     {#if hasTabs}
