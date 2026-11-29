@@ -29,7 +29,7 @@ enum DashboardStreamEvent {
 }
 
 pub async fn stream_dashboard_events(
-    State(state): State<AppState>,
+    State((state, workflows)): State<(AppState, pontia_workflow::WorkflowState)>,
     headers: HeaderMap,
     Query(query): Query<EventStreamQuery>,
 ) -> std::result::Result<Sse<impl Stream<Item = std::result::Result<Event, Infallible>>>, ApiError>
@@ -41,7 +41,7 @@ pub async fn stream_dashboard_events(
     };
     let stream_once = is_test_stream_once(&headers);
 
-    Ok(dashboard_sse_stream(state, cursor, stream_once))
+    Ok(dashboard_sse_stream(state, workflows, cursor, stream_once))
 }
 
 fn parse_dashboard_stream_cursor(cursor: &str) -> AppResult<i64> {
@@ -73,14 +73,34 @@ fn interaction_stream_event(
         .ok()
 }
 
+fn workflow_stream_event(
+    change: Result<pontia_workflow::WorkflowChanged, tokio::sync::broadcast::error::RecvError>,
+) -> Option<Event> {
+    let data = match change {
+        Ok(change) => {
+            serde_json::json!({"kind":"workflow_changed", "workflow_id":change.workflow_id})
+        }
+        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+            serde_json::json!({"kind":"workflows_resync"})
+        }
+        Err(_) => return None,
+    };
+    Event::default()
+        .event("dashboard_event")
+        .json_data(data)
+        .ok()
+}
+
 fn dashboard_sse_stream(
     state: AppState,
+    workflows: pontia_workflow::WorkflowState,
     after_cursor: i64,
     stream_once: bool,
 ) -> Sse<impl Stream<Item = std::result::Result<Event, Infallible>>> {
     let events = state.control().events();
     let mut interactions = state.control().interactions().subscribe();
     let mut history = events.subscribe_history();
+    let mut workflow_changes = workflows.subscribe_changes();
     let mut shutdown = state.control().shutdown().subscribe();
     let stream = async_stream::stream! {
         let mut tail = state.control().events().tail(EventScope::All, after_cursor, stream_once);
@@ -100,6 +120,10 @@ fn dashboard_sse_stream(
                             serde_json::json!({"kind":"history_changed", "session_id":session_id})
                         ).expect("history notification"));
                     }
+                    change = workflow_changes.recv() => {
+                        let Some(event) = workflow_stream_event(change) else { break 'tail };
+                        yield Ok(event);
+                    }
                     item = &mut next => {
                         let Ok(Some(item)) = item else { break 'tail };
                         let position = item.position;
@@ -118,6 +142,7 @@ fn dashboard_sse_stream(
                 }
             }
         }
+        drop(workflows);
     };
     Sse::new(stream).keep_alive(KeepAlive::default())
 }

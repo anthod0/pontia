@@ -17,12 +17,19 @@ use tower::ServiceExt;
 const TOKEN: &str = "test-token";
 const STREAM_ONCE_HEADER: &str = "x-pontia-test-stream-once";
 
-async fn test_state(name: &str) -> (AppState, tempfile::TempDir) {
-    TestApp::builder()
+async fn test_state(name: &str) -> (AppState, axum::Router, tempfile::TempDir) {
+    let (state, home) = TestApp::builder()
         .database_name(format!("{name}.db"))
         .external_api_token(Some(TOKEN.to_string()))
         .build_state()
+        .await;
+    let workflows = pontia_workflow::WorkflowState::new(state.db(), state.control())
         .await
+        .unwrap();
+    let routes = pontia_http::dashboard_events_router(state.clone(), workflows);
+    let router =
+        crate::common::http::entrypoints_with_routes(state.clone().into(), routes).local_http();
+    (state, router, home)
 }
 
 fn event(
@@ -81,7 +88,7 @@ async fn seed_session_events(state: &AppState) {
 }
 
 async fn stream_get(
-    state: AppState,
+    router: axum::Router,
     uri: &str,
     token: Option<&str>,
 ) -> (StatusCode, String, String) {
@@ -93,7 +100,7 @@ async fn stream_get(
         builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
     }
 
-    let response = crate::common::http::router(state)
+    let response = router
         .oneshot(builder.body(Body::empty()).expect("request"))
         .await
         .expect("response");
@@ -120,7 +127,7 @@ async fn stream_get(
 #[tokio::test]
 async fn interaction_facts_reach_queries_subscribers_and_cursor_replay() {
     use pontia_agent_control::ReportedFact;
-    let (state, _pontia_home) = test_state("blocking").await;
+    let (state, router, _pontia_home) = test_state("blocking").await;
     seed_session_events(&state).await;
     sqlx::query("INSERT INTO session_runtimes(session_id,runtime_id,role,state,created_at) VALUES ('sess_stream_1','blocking-runtime','generic_control','running','2026-01-01T00:00:00Z')")
         .execute(&state.db()).await.unwrap();
@@ -141,13 +148,17 @@ async fn interaction_facts_reach_queries_subscribers_and_cursor_replay() {
     );
     assert!(service.report_fact(fact).await.unwrap().duplicate);
     assert!(subscriber.try_recv().is_err());
-    let (status, _, body) =
-        stream_get(state.clone(), "/api/v1/sessions/sess_stream_1", Some(TOKEN)).await;
+    let (status, _, body) = stream_get(
+        router.clone(),
+        "/api/v1/sessions/sess_stream_1",
+        Some(TOKEN),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let body: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(body["data"]["session"]["state"], "waiting_for_interaction");
     let (status, _, body) = stream_get(
-        state.clone(),
+        router.clone(),
         "/api/v1/sessions/sess_stream_1/events",
         Some(TOKEN),
     )
@@ -155,7 +166,7 @@ async fn interaction_facts_reach_queries_subscribers_and_cursor_replay() {
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains(&blocked.event_id));
     let (_, _, body) = stream_get(
-        state.clone(),
+        router.clone(),
         "/api/v1/sessions/sess_stream_1/events/stream?after=evt_stream_2",
         Some(TOKEN),
     )
@@ -176,7 +187,7 @@ async fn interaction_facts_reach_queries_subscribers_and_cursor_replay() {
         EventType::InteractionUnblocked
     );
     let (_, _, body) = stream_get(
-        state,
+        router,
         &format!(
             "/api/v1/sessions/sess_stream_1/events/stream?after={}",
             blocked.event_id
@@ -200,7 +211,7 @@ async fn interaction_facts_reach_queries_subscribers_and_cursor_replay() {
 #[tokio::test]
 async fn interaction_reporting_rejects_invalid_ids_and_foreign_turns_without_committing() {
     use pontia_agent_control::{EventReportError, ReportedFact};
-    let (state, _pontia_home) = test_state("blocking-invalid").await;
+    let (state, _router, _pontia_home) = test_state("blocking-invalid").await;
     seed_session_events(&state).await;
     let service = state.control().event_ingest_service();
     let before = service.list_events("sess_stream_1").await.unwrap().len();
@@ -262,16 +273,16 @@ async fn interaction_reporting_rejects_invalid_ids_and_foreign_turns_without_com
 
 #[tokio::test]
 async fn event_stream_rejects_missing_or_wrong_bearer_token() {
-    let (state, _pontia_home) = test_state("auth").await;
+    let (_state, router, _pontia_home) = test_state("auth").await;
 
     let missing = stream_get(
-        state.clone(),
+        router.clone(),
         "/api/v1/sessions/sess_stream_1/events/stream",
         None,
     )
     .await;
     let wrong = stream_get(
-        state,
+        router,
         "/api/v1/sessions/sess_stream_1/events/stream",
         Some("wrong-token"),
     )
@@ -285,11 +296,11 @@ async fn event_stream_rejects_missing_or_wrong_bearer_token() {
 
 #[tokio::test]
 async fn dashboard_event_stream_rejects_missing_or_wrong_bearer_token() {
-    let (state, _pontia_home) = test_state("dashboard_auth").await;
+    let (_state, router, _pontia_home) = test_state("dashboard_auth").await;
 
-    let missing = stream_get(state.clone(), "/api/v1/dashboard/events/stream", None).await;
+    let missing = stream_get(router.clone(), "/api/v1/dashboard/events/stream", None).await;
     let wrong = stream_get(
-        state,
+        router,
         "/api/v1/dashboard/events/stream",
         Some("wrong-token"),
     )
@@ -303,11 +314,11 @@ async fn dashboard_event_stream_rejects_missing_or_wrong_bearer_token() {
 
 #[tokio::test]
 async fn dashboard_event_stream_without_cursor_starts_at_current_tail() {
-    let (state, _pontia_home) = test_state("dashboard_tail").await;
+    let (state, router, _pontia_home) = test_state("dashboard_tail").await;
     seed_session_events(&state).await;
 
     let (status, content_type, body) =
-        stream_get(state, "/api/v1/dashboard/events/stream", Some(TOKEN)).await;
+        stream_get(router, "/api/v1/dashboard/events/stream", Some(TOKEN)).await;
 
     assert_eq!(status, StatusCode::OK);
     assert!(content_type.starts_with("text/event-stream"));
@@ -317,11 +328,11 @@ async fn dashboard_event_stream_without_cursor_starts_at_current_tail() {
 
 #[tokio::test]
 async fn dashboard_event_stream_emits_session_events_after_explicit_zero_cursor() {
-    let (state, _pontia_home) = test_state("dashboard_session").await;
+    let (state, router, _pontia_home) = test_state("dashboard_session").await;
     seed_session_events(&state).await;
 
     let (status, content_type, body) = stream_get(
-        state,
+        router,
         "/api/v1/dashboard/events/stream?after=session:0",
         Some(TOKEN),
     )
@@ -338,11 +349,11 @@ async fn dashboard_event_stream_emits_session_events_after_explicit_zero_cursor(
 
 #[tokio::test]
 async fn dashboard_event_stream_after_cursor_does_not_repeat_read_events() {
-    let (state, _pontia_home) = test_state("dashboard_after").await;
+    let (state, router, _pontia_home) = test_state("dashboard_after").await;
     seed_session_events(&state).await;
 
     let (status, _, first_body) = stream_get(
-        state.clone(),
+        router.clone(),
         "/api/v1/dashboard/events/stream?after=session:0",
         Some(TOKEN),
     )
@@ -355,7 +366,7 @@ async fn dashboard_event_stream_after_cursor_does_not_repeat_read_events() {
         .expect("stream cursor");
 
     let (status, _, second_body) = stream_get(
-        state,
+        router,
         &format!("/api/v1/dashboard/events/stream?after={cursor}"),
         Some(TOKEN),
     )
@@ -368,7 +379,7 @@ async fn dashboard_event_stream_after_cursor_does_not_repeat_read_events() {
 
 #[tokio::test]
 async fn dashboard_event_stream_replays_batches_and_resumes_in_persistence_order() {
-    let (state, _pontia_home) = test_state("dashboard_batches").await;
+    let (state, router, _pontia_home) = test_state("dashboard_batches").await;
     for index in 0..105 {
         let mut reported = event(
             &format!("evt_batch_{index}"),
@@ -387,7 +398,7 @@ async fn dashboard_event_stream_replays_batches_and_resumes_in_persistence_order
         .await
         .unwrap();
     let (status, _, body) = stream_get(
-        state.clone(),
+        router.clone(),
         "/api/v1/dashboard/events/stream?after=session:0",
         Some(TOKEN),
     )
@@ -416,7 +427,7 @@ async fn dashboard_event_stream_replays_batches_and_resumes_in_persistence_order
         .nth(49)
         .unwrap();
     let (status, _, resumed) = stream_get(
-        state,
+        router,
         &format!("/api/v1/dashboard/events/stream?after={cursor}"),
         Some(TOKEN),
     )
@@ -437,7 +448,7 @@ async fn dashboard_event_stream_replays_batches_and_resumes_in_persistence_order
 
 #[tokio::test]
 async fn dashboard_event_stream_rejects_invalid_cursors() {
-    let (state, _pontia_home) = test_state("dashboard_invalid_cursor").await;
+    let (_state, router, _pontia_home) = test_state("dashboard_invalid_cursor").await;
     for cursor in [
         "invalid",
         "session:",
@@ -446,7 +457,7 @@ async fn dashboard_event_stream_rejects_invalid_cursors() {
         "session:1;session:2",
     ] {
         let (status, _, body) = stream_get(
-            state.clone(),
+            router.clone(),
             &format!("/api/v1/dashboard/events/stream?after={cursor}"),
             Some(TOKEN),
         )
@@ -458,11 +469,11 @@ async fn dashboard_event_stream_rejects_invalid_cursors() {
 
 #[tokio::test]
 async fn session_event_stream_emits_existing_events_as_sse_frames() {
-    let (state, _pontia_home) = test_state("session_frames").await;
+    let (state, router, _pontia_home) = test_state("session_frames").await;
     seed_session_events(&state).await;
 
     let (status, content_type, body) = stream_get(
-        state,
+        router,
         "/api/v1/sessions/sess_stream_1/events/stream",
         Some(TOKEN),
     )
@@ -479,7 +490,7 @@ async fn session_event_stream_emits_existing_events_as_sse_frames() {
 
 #[tokio::test]
 async fn session_event_stream_after_cursor_resumes_with_later_events_only() {
-    let (state, _pontia_home) = test_state("after_cursor").await;
+    let (state, router, _pontia_home) = test_state("after_cursor").await;
     seed_session_events(&state).await;
 
     sqlx::query("UPDATE events SET rowid = -rowid")
@@ -487,7 +498,7 @@ async fn session_event_stream_after_cursor_resumes_with_later_events_only() {
         .await
         .unwrap();
     let (status, _, body) = stream_get(
-        state,
+        router,
         "/api/v1/sessions/sess_stream_1/events/stream?after=evt_stream_1",
         Some(TOKEN),
     )
@@ -500,7 +511,7 @@ async fn session_event_stream_after_cursor_resumes_with_later_events_only() {
 
 #[tokio::test]
 async fn turn_event_stream_only_emits_events_for_requested_turn() {
-    let (state, _pontia_home) = test_state("turn_scope").await;
+    let (state, router, _pontia_home) = test_state("turn_scope").await;
     seed_session_events(&state).await;
     ingest(
         &state,
@@ -537,7 +548,7 @@ async fn turn_event_stream_only_emits_events_for_requested_turn() {
     .await;
 
     let (status, _, body) = stream_get(
-        state,
+        router,
         "/api/v1/sessions/sess_stream_1/turns/turn_stream_1/events/stream",
         Some(TOKEN),
     )
@@ -551,7 +562,7 @@ async fn turn_event_stream_only_emits_events_for_requested_turn() {
 
 #[tokio::test]
 async fn session_stream_follows_new_commits_after_replay() {
-    let (state, _home) = test_state("follow").await;
+    let (state, _router, _home) = test_state("follow").await;
     seed_session_events(&state).await;
     let response = crate::common::http::router(state.clone())
         .oneshot(
@@ -603,7 +614,7 @@ async fn session_stream_follows_new_commits_after_replay() {
 
 #[tokio::test]
 async fn event_stream_rejects_cursor_outside_requested_scope() {
-    let (state, _pontia_home) = test_state("invalid_cursor").await;
+    let (state, router, _pontia_home) = test_state("invalid_cursor").await;
     seed_session_events(&state).await;
     ingest(
         &state,
@@ -618,7 +629,7 @@ async fn event_stream_rejects_cursor_outside_requested_scope() {
     .await;
 
     let (status, _, body) = stream_get(
-        state,
+        router,
         "/api/v1/sessions/sess_stream_1/events/stream?after=evt_other_session",
         Some(TOKEN),
     )
@@ -630,7 +641,7 @@ async fn event_stream_rejects_cursor_outside_requested_scope() {
 
 #[tokio::test]
 async fn graceful_shutdown_closes_event_stream_without_waiting_for_timeout() {
-    let (state, _pontia_home) = test_state("shutdown_with_stream").await;
+    let (state, _router, _pontia_home) = test_state("shutdown_with_stream").await;
     seed_session_events(&state).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await

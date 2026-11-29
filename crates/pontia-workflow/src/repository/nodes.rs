@@ -4,7 +4,7 @@ use super::WorkflowState;
 
 impl WorkflowState {
     pub async fn bind_node_session(&self, node_id: &str, session_id: &str) -> Result<()> {
-        let result = sqlx::query(
+        let workflow_id: Option<String> = sqlx::query_scalar(
             r#"UPDATE workflow_nodes
                SET session_id = ?, activating = 0
                WHERE node_id = ?
@@ -12,17 +12,19 @@ impl WorkflowState {
                  AND EXISTS (
                      SELECT 1 FROM workflows
                      WHERE workflows.workflow_id = workflow_nodes.workflow_id
-                 )"#,
+                 )
+               RETURNING workflow_id"#,
         )
         .bind(session_id)
         .bind(node_id)
-        .execute(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-        if result.rows_affected() != 1 {
+        let Some(workflow_id) = workflow_id else {
             return Err(Error::StateConflict(format!(
                 "workflow node {node_id} is missing or already has a session"
             )));
-        }
+        };
+        self.notify_changed(&workflow_id);
         Ok(())
     }
 
@@ -49,7 +51,7 @@ impl WorkflowState {
         .execute(&self.pool)
         .await?;
         if result.rows_affected() == 1 {
-            self.changed.notify_one();
+            self.notify_changed(workflow_id);
         }
         Ok(result.rows_affected() == 1)
     }
@@ -58,7 +60,11 @@ impl WorkflowState {
         let state = self
             .finish_node_activation_inner(node_id, session_id)
             .await?;
-        self.changed.notify_one();
+        let node = self
+            .get_node(node_id)
+            .await?
+            .expect("activated workflow node must exist");
+        self.notify_changed(&node.workflow_id);
         Ok(state)
     }
 
@@ -109,18 +115,21 @@ impl WorkflowState {
         .execute(&self.pool)
         .await?;
         if result.rows_affected() == 1 {
-            self.changed.notify_one();
+            self.notify_changed(workflow_id);
         }
         Ok(())
     }
 
     pub async fn release_workflow_activations(&self, workflow_id: &str) -> Result<()> {
-        sqlx::query(
+        let result = sqlx::query(
             "UPDATE workflow_nodes SET activating=0 WHERE workflow_id=? AND activating=1 AND session_id IS NULL",
         )
         .bind(workflow_id)
         .execute(&self.pool)
         .await?;
+        if result.rows_affected() > 0 {
+            self.notify_changed(workflow_id);
+        }
         Ok(())
     }
 
@@ -134,16 +143,17 @@ impl WorkflowState {
     }
 
     pub(crate) async fn record_reply(&self, node_id: &str, reply: &str) -> Result<()> {
-        let result = sqlx::query("UPDATE workflow_nodes SET final_reply=?, completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        let workflow_id: Option<String> = sqlx::query_scalar("UPDATE workflow_nodes SET final_reply=?, completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
             WHERE node_id=? AND final_reply IS NULL AND blocked_reason IS NULL
-            AND EXISTS (SELECT 1 FROM workflows w WHERE w.workflow_id=workflow_nodes.workflow_id AND w.state='running')")
-            .bind(reply).bind(node_id).execute(&self.pool).await?;
-        if result.rows_affected() != 1 {
+            AND EXISTS (SELECT 1 FROM workflows w WHERE w.workflow_id=workflow_nodes.workflow_id AND w.state='running')
+            RETURNING workflow_id")
+            .bind(reply).bind(node_id).fetch_optional(&self.pool).await?;
+        let Some(workflow_id) = workflow_id else {
             return Err(Error::StateConflict(format!(
                 "workflow node {node_id} cannot complete"
             )));
-        }
-        self.changed.notify_one();
+        };
+        self.notify_changed(&workflow_id);
         Ok(())
     }
 }

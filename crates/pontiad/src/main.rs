@@ -122,6 +122,10 @@ async fn serve(
     background.spawn(bot.dreaming().clone().run(shutdown.subscribe()));
     let cleanup_shutdown = shutdown.clone();
     let external_api = http::core_router(app_state.clone())
+        .merge(http::dashboard_events_router(
+            app_state.clone(),
+            workflows.clone(),
+        ))
         .merge(http::bot_router(bot.clone()))
         .merge(http::workflow_router(bot, workflows));
     let http_entrypoints = http::HttpEntrypoints::new(

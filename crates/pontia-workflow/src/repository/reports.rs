@@ -12,22 +12,24 @@ impl WorkflowState {
         self.queries
             .verify_active_turn(session_id, runtime_id)
             .await?;
-        let result = sqlx::query(
+        let workflow_id: Option<String> = sqlx::query_scalar(
             "UPDATE workflow_nodes SET blocked_reason=?1
              WHERE node_id=?2 AND session_id=?3 AND completed_at IS NULL
                AND (blocked_reason IS NULL OR blocked_reason=?1)
-               AND EXISTS (SELECT 1 FROM workflows w WHERE w.workflow_id=workflow_nodes.workflow_id AND w.state='running')"
+               AND EXISTS (SELECT 1 FROM workflows w WHERE w.workflow_id=workflow_nodes.workflow_id AND w.state='running')
+             RETURNING workflow_id"
         )
         .bind(reason)
         .bind(node_id)
         .bind(session_id)
-        .execute(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-        if result.rows_affected() != 1 {
+        let Some(workflow_id) = workflow_id else {
             return Err(Error::StateConflict(
                 "Blocking requires an active workflow node".into(),
             ));
-        }
+        };
+        self.notify_changed(&workflow_id);
         Ok(())
     }
 

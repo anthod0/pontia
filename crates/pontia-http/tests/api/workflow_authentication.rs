@@ -60,6 +60,21 @@ async fn workflow_commands_return_the_api_envelope_for_invalid_payloads() {
     }
 }
 
+#[tokio::test]
+async fn session_workflow_relationship_requires_dashboard_authentication() {
+    let app = TestApp::new().await;
+    let response = app
+        .router()
+        .oneshot(
+            Request::get("/api/v1/sessions/session/workflow")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
 async fn bot_post(
     app: &TestApp,
     path: &str,

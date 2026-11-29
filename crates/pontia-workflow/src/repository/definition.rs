@@ -43,6 +43,7 @@ impl WorkflowState {
         target: DeliveryTarget,
     ) -> Result<()> {
         let (kind, application, id) = super::target_columns(&target);
+        let workflow_id = workflow.workflow_id.clone();
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query(
             r#"INSERT INTO workflows (workflow_id, title, cwd, state, initiator_session_id, target_kind, target_application_id, target_id)
@@ -77,6 +78,7 @@ impl WorkflowState {
             .await?;
         }
         tx.commit().await?;
+        self.notify_changed(&workflow_id);
         Ok(())
     }
 
@@ -85,6 +87,7 @@ impl WorkflowState {
     }
 
     pub async fn create_node(&self, node: CreateWorkflowNodeRecord) -> Result<()> {
+        let workflow_id = node.workflow_id.clone();
         sqlx::query(
             r#"INSERT INTO workflow_nodes
                (node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions, execution_profile_id)
@@ -101,6 +104,7 @@ impl WorkflowState {
         .bind(node.execution_profile_id)
         .execute(&self.pool)
         .await?;
+        self.notify_changed(&workflow_id);
         Ok(())
     }
 
@@ -299,6 +303,7 @@ impl WorkflowState {
             .into());
         }
         tx.commit().await?;
+        self.notify_changed(workflow_id);
         Ok(EditWorkflowOutcome {
             workflow_id: workflow_id.to_string(),
             state: "paused".into(),

@@ -356,6 +356,18 @@ pub async fn get_workflow_context(
     Ok(ok(json!({ "context": context })))
 }
 
+pub async fn get_session_workflow(
+    State((_, workflows)): State<(AppState, WorkflowState)>,
+    Path(session_id): Path<String>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let workflow = WorkflowQueryService::new(workflows)
+        .get_session_workflow(&session_id)
+        .await
+        .map_err(map_workflow_error)?
+        .ok_or_else(|| ApiError::not_found(format!("session {session_id} not found")))?;
+    Ok(ok(json!({ "workflow": workflow })))
+}
+
 fn map_workflow_error(error: WorkflowError) -> ApiError {
     match error {
         WorkflowError::Pontia(error) => error.into(),

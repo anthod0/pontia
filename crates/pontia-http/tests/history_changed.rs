@@ -19,7 +19,10 @@ async fn history_changes_use_the_dashboard_stream_without_persisting_execution_f
     )
     .external_api_token(Some("test".into()))
     .build();
-    let response = pontia_http::core_router(app.clone())
+    let workflows = pontia_workflow::WorkflowState::new(app.db(), app.control())
+        .await
+        .unwrap();
+    let response = pontia_http::dashboard_events_router(app.clone(), workflows)
         .oneshot(
             Request::builder()
                 .uri("/api/v1/dashboard/events/stream")

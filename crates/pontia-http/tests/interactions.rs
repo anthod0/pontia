@@ -44,6 +44,7 @@ impl ClientInteractions for Resolver {
 }
 struct Fixture {
     app: AppState,
+    workflows: pontia_workflow::WorkflowState,
     session: String,
     resolver: Arc<Resolver>,
     root: tempfile::TempDir,
@@ -98,8 +99,12 @@ impl Fixture {
             .unwrap()
             .session
             .session_id;
+        let workflows = pontia_workflow::WorkflowState::new(app.db(), app.control())
+            .await
+            .unwrap();
         Self {
             app,
+            workflows,
             session,
             resolver,
             root,
@@ -338,7 +343,7 @@ async fn transient_notifications_are_delivered_before_a_durable_backlog_is_drain
         .header("authorization", "Bearer interaction-test")
         .body(Body::empty())
         .unwrap();
-    let response = pontia_http::core_router(f.app.clone())
+    let response = pontia_http::dashboard_events_router(f.app.clone(), f.workflows.clone())
         .oneshot(request)
         .await
         .unwrap();
@@ -603,7 +608,7 @@ async fn transient_interaction_sse_does_not_replace_the_durable_cursor() {
         .header("authorization", "Bearer interaction-test")
         .body(Body::empty())
         .unwrap();
-    let response = pontia_http::core_router(f.app.clone())
+    let response = pontia_http::dashboard_events_router(f.app.clone(), f.workflows.clone())
         .oneshot(request)
         .await
         .unwrap();

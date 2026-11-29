@@ -27,6 +27,7 @@ impl WorkflowState {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        self.notify_changed(workflow_id);
         Ok(())
     }
 
@@ -73,7 +74,7 @@ impl WorkflowState {
             )));
         }
         tx.commit().await?;
-        self.changed.notify_one();
+        self.notify_changed(workflow_id);
         Ok(())
     }
 
@@ -97,7 +98,7 @@ impl WorkflowState {
         }
         tx.commit().await?;
         self.reports_changed.notify_one();
-        self.changed.notify_one();
+        self.notify_changed(workflow_id);
         Ok(())
     }
 
@@ -163,7 +164,7 @@ impl WorkflowState {
         }
         tx.commit().await?;
         self.reports_changed.notify_one();
-        self.changed.notify_one();
+        self.notify_changed(workflow_id);
         Ok(())
     }
 
@@ -220,7 +221,7 @@ impl WorkflowState {
         }
         tx.commit().await?;
         self.reports_changed.notify_one();
-        self.changed.notify_one();
+        self.notify_changed(workflow_id);
         Ok(CancelWorkflowRecordOutcome {
             session_ids,
             cancelled_at,

@@ -156,7 +156,7 @@ where
                 session_id: activated.session_id,
             });
         }
-        self.repository.changed.notify_one();
+        self.repository.notify_changed(workflow_id);
         Ok(StartWorkflowOutcome { started_nodes })
     }
 

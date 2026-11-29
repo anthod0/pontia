@@ -299,10 +299,6 @@ pub fn core_router(state: AppState) -> Router {
             get(api::list_workspace_root_entries),
         )
         .route(
-            "/api/v1/dashboard/events/stream",
-            get(api::stream_dashboard_events),
-        )
-        .route(
             "/api/v1/session-creation-options",
             get(api::session_creation_options),
         )
@@ -430,4 +426,20 @@ pub fn core_router(state: AppState) -> Router {
             api::authenticate,
         ))
         .with_state(state)
+}
+
+pub fn dashboard_events_router(
+    state: AppState,
+    workflows: pontia_workflow::WorkflowState,
+) -> Router {
+    Router::new()
+        .route(
+            "/api/v1/dashboard/events/stream",
+            get(api::stream_dashboard_events),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            api::authenticate,
+        ))
+        .with_state((state, workflows))
 }

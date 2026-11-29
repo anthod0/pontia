@@ -3,7 +3,7 @@ use pontia_agent_control::{AgentControl, DurableSubscription, EventScope, Subscr
 use pontia_core::delivery::DeliveryTarget;
 use sqlx::SqlitePool;
 use std::sync::Arc;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, broadcast};
 
 mod definition;
 mod lifecycle;
@@ -49,6 +49,11 @@ pub struct CancelWorkflowRecordOutcome {
     pub cancelled_at: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkflowChanged {
+    pub workflow_id: String,
+}
+
 #[derive(Clone)]
 pub struct WorkflowState {
     pool: SqlitePool,
@@ -57,12 +62,14 @@ pub struct WorkflowState {
     pub(crate) queries: ControlQueryService,
     pub(crate) subscription: Arc<DurableSubscription>,
     pub(crate) changed: Arc<Notify>,
+    dashboard_changes: broadcast::Sender<WorkflowChanged>,
 }
 
 impl WorkflowState {
     pub async fn new(pool: SqlitePool, control: &AgentControl) -> pontia_core::Result<Self> {
         let queries = control.queries();
         let changed = Arc::new(Notify::new());
+        let dashboard_changes = broadcast::channel(1024).0;
         let notify = changed.clone();
         let config = SubscriptionConfig {
             scope: EventScope::Application("workflow".into()),
@@ -90,6 +97,7 @@ impl WorkflowState {
             application_target: |_| None,
             reports_changed: Arc::new(Notify::new()),
             subscription: Arc::new(subscription),
+            dashboard_changes,
         })
     }
 
@@ -104,12 +112,32 @@ impl WorkflowState {
     pub async fn catch_up(&self) -> pontia_core::Result<()> {
         self.subscription.catch_up().await
     }
+
+    pub fn subscribe_changes(&self) -> broadcast::Receiver<WorkflowChanged> {
+        self.dashboard_changes.subscribe()
+    }
+
+    pub(crate) fn notify_changed(&self, workflow_id: &str) {
+        self.changed.notify_one();
+        let _ = self.dashboard_changes.send(WorkflowChanged {
+            workflow_id: workflow_id.to_string(),
+        });
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+
+    async fn next_change(
+        changes: &mut tokio::sync::broadcast::Receiver<WorkflowChanged>,
+    ) -> WorkflowChanged {
+        tokio::time::timeout(std::time::Duration::from_secs(3), changes.recv())
+            .await
+            .expect("workflow change timeout")
+            .expect("workflow change channel closed")
+    }
 
     #[tokio::test]
     async fn only_workflow_terminal_events_wake_reconciliation() {
@@ -179,5 +207,53 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(delivered, 2);
+    }
+
+    #[tokio::test]
+    async fn lifecycle_mutations_publish_dashboard_changes() {
+        let root = tempfile::tempdir().unwrap();
+        let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+        run_migrations(&pool).await.unwrap();
+        let app = AgentControl::builder(pool.clone(), root.path().into()).build();
+        let workflows = WorkflowState::new(pool.clone(), &app).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO workflows(workflow_id,title,cwd,state,initiator_session_id) VALUES
+                ('start','Start','/work','pending','origin'),
+                ('pause','Pause','/work','running','origin'),
+                ('complete','Complete','/work','running','origin'),
+                ('failed','Failed','/work','running','origin'),
+                ('blocked','Blocked','/work','running','origin'),
+                ('cancel','Cancel','/work','pending','origin');
+             INSERT INTO workflow_nodes(node_id,workflow_id,node_key,depends_on,step_index,phase,title,instructions) VALUES
+                ('start_node','start','start','[]',0,'Work','Start','Start'),
+                ('failed_node','failed','failed','[]',0,'Work','Fail','Fail'),
+                ('blocked_node','blocked','blocked','[]',0,'Work','Block','Block');
+             UPDATE workflow_nodes SET blocked_reason='needs input' WHERE node_id='blocked_node';",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mut changes = workflows.subscribe_changes();
+
+        workflows.start_workflow("start").await.unwrap();
+        assert_eq!(next_change(&mut changes).await.workflow_id, "start");
+        workflows.pause_workflow("pause").await.unwrap();
+        assert_eq!(next_change(&mut changes).await.workflow_id, "pause");
+        workflows.resume_workflow("pause").await.unwrap();
+        assert_eq!(next_change(&mut changes).await.workflow_id, "pause");
+        workflows.complete_workflow("complete").await.unwrap();
+        assert_eq!(next_change(&mut changes).await.workflow_id, "complete");
+        workflows
+            .fail_unfinished_workflow_node("failed", "failed_node", "failure")
+            .await
+            .unwrap();
+        assert_eq!(next_change(&mut changes).await.workflow_id, "failed");
+        workflows
+            .finish_blocked_node("blocked", "blocked_node")
+            .await
+            .unwrap();
+        assert_eq!(next_change(&mut changes).await.workflow_id, "blocked");
+        workflows.cancel_workflow("cancel").await.unwrap();
+        assert_eq!(next_change(&mut changes).await.workflow_id, "cancel");
     }
 }

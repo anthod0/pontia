@@ -33,6 +33,7 @@ mod turn_submit;
 mod workflow_authentication;
 mod workflow_block;
 mod workflow_controls;
+mod workflow_dashboard_events;
 mod workflow_queries;
 mod workflow_run;
 mod workspace;

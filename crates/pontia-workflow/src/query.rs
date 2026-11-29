@@ -1,5 +1,6 @@
 mod context;
 mod overview;
+mod session;
 mod timeline;
 
 use crate::repository::WorkflowState;
@@ -8,6 +9,7 @@ pub use context::{WorkflowContextView, WorkflowNodeContextView};
 pub use overview::{
     WorkflowAgentStatus, WorkflowDetailView, WorkflowListItemView, WorkflowNodeView,
 };
+pub use session::{SessionWorkflowAgentNodeView, SessionWorkflowView};
 pub use timeline::{WorkflowTimelineEntryView, WorkflowTimelineView};
 
 #[derive(Clone)]

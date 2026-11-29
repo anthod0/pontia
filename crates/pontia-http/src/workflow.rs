@@ -6,6 +6,15 @@ use axum::{
 
 pub fn workflow_router(bot: crate::BotState, workflows: pontia_workflow::WorkflowState) -> Router {
     let state = bot.app().clone();
+    let dashboard = Router::new()
+        .route(
+            "/api/v1/sessions/{session_id}/workflow",
+            get(api::get_session_workflow),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            api::authenticate,
+        ));
     let commands = Router::new()
         .route(
             "/api/v1/workflows",
@@ -36,6 +45,7 @@ pub fn workflow_router(bot: crate::BotState, workflows: pontia_workflow::Workflo
             api::workflows::authenticate_workflow,
         ));
     commands
+        .merge(dashboard)
         .merge(
             Router::new()
                 .route("/api/v1/workflow/block", post(api::block_workflow_node))

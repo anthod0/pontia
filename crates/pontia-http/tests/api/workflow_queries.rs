@@ -218,3 +218,55 @@ async fn workflow_list_filters_by_bot_and_initiating_session() {
     assert_eq!(body["data"]["workflows"][0]["workflow_id"], "wf_alpha_a");
     assert_eq!(body["data"]["workflows"][0]["agent_total_count"], 1);
 }
+
+#[tokio::test]
+async fn session_workflow_relationship_distinguishes_initiators_and_agent_nodes() {
+    let app = TestApp::new().await;
+    sqlx::raw_sql(
+        "INSERT INTO sessions(session_id, client_type, state) VALUES
+         ('ordinary', 'generic', 'idle'),
+         ('origin', 'generic', 'idle'),
+         ('agent', 'generic', 'busy')",
+    )
+    .execute(&app.db)
+    .await
+    .expect("create sessions");
+    app.workflows
+        .create_definition(
+            CreateWorkflowRecord {
+                initiator_session_id: "origin".into(),
+                workflow_id: "wf_observe".into(),
+                title: "Related workflow".into(),
+                cwd: app.workspace().path().display().to_string(),
+                state: "running".into(),
+            },
+            vec![node("node_a", 0, "Build", "Build")],
+        )
+        .await
+        .expect("create workflow");
+    app.workflows
+        .bind_node_session("node_a", "agent")
+        .await
+        .expect("bind Agent Node Session");
+
+    let (status, body) = get(&app, "/api/v1/sessions/ordinary/workflow").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["workflow"]["has_related_workflows"], false);
+    assert_eq!(body["data"]["workflow"]["agent_node"], Value::Null);
+
+    let (status, body) = get(&app, "/api/v1/sessions/origin/workflow").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["workflow"]["has_related_workflows"], true);
+    assert_eq!(body["data"]["workflow"]["agent_node"], Value::Null);
+
+    let (status, body) = get(&app, "/api/v1/sessions/agent/workflow").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["workflow"]["has_related_workflows"], true);
+    assert_eq!(
+        body["data"]["workflow"]["agent_node"],
+        serde_json::json!({"workflow_id":"wf_observe", "node_id":"node_a"})
+    );
+
+    let (status, body) = get(&app, "/api/v1/sessions/missing/workflow").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}

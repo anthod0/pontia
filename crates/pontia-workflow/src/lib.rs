@@ -1,7 +1,7 @@
 //! Workflow orchestration over Agent Control.
 pub mod models;
 pub mod repository;
-pub use repository::WorkflowState;
+pub use repository::{WorkflowChanged, WorkflowState};
 
 mod activation;
 mod control;
@@ -19,9 +19,9 @@ pub use coordinator::WorkflowRuntime;
 pub use error::{Error, Result};
 pub use ports::{ProfileSessionConfig, SessionCreator};
 pub use query::{
-    WorkflowAgentStatus, WorkflowContextView, WorkflowDetailView, WorkflowListItemView,
-    WorkflowNodeContextView, WorkflowNodeView, WorkflowQueryService, WorkflowTimelineEntryView,
-    WorkflowTimelineView,
+    SessionWorkflowAgentNodeView, SessionWorkflowView, WorkflowAgentStatus, WorkflowContextView,
+    WorkflowDetailView, WorkflowListItemView, WorkflowNodeContextView, WorkflowNodeView,
+    WorkflowQueryService, WorkflowTimelineEntryView, WorkflowTimelineView,
 };
 pub use scheduler::WorkflowScheduler;
 pub use types::{

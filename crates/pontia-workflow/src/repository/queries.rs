@@ -6,6 +6,20 @@ use crate::models::{WorkflowNodeRow, WorkflowRow};
 use super::WorkflowState;
 
 impl WorkflowState {
+    pub(crate) async fn session_has_related_workflows(&self, session_id: &str) -> Result<bool> {
+        Ok(sqlx::query_scalar(
+            r#"SELECT EXISTS(
+                   SELECT 1 FROM workflows WHERE initiator_session_id = ?
+                   UNION ALL
+                   SELECT 1 FROM workflow_nodes WHERE session_id = ?
+               )"#,
+        )
+        .bind(session_id)
+        .bind(session_id)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     pub(crate) async fn interrupted_before_resume(
         &self,
         workflow_id: &str,
