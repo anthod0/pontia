@@ -109,7 +109,7 @@
         commandSide="bottom"
         autofocus
         {placeholder}
-        class="min-h-32 max-h-none p-3 text-base"
+        class="min-h-32 max-h-none p-3"
       />
     </div>
     <button
@@ -137,7 +137,7 @@
 {@render tray?.()}
 <div class={['mobile-glass flex flex-col rounded-composer p-1', tray && 'relative z-1']}>
   {#if prefix}<div class="ml-12 mr-2 mt-1">{@render prefix()}</div>{/if}
-  <div class="flex items-end">
+  <div class="flex items-end [&>.mobile-icon]:mb-0.5">
     <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={({value,label}) => controller.uploads?.addSecret(value,label)} onClose={focusInput}/>
   <div class="min-w-0 flex-1 [&_[role=listbox]]:max-w-full" bind:clientHeight={height} onpastecapture={paste}>
     <ChatCommandInput
@@ -151,7 +151,7 @@
       onCommand={controller.executeCommand}
       {autofocus}
       {placeholder}
-      class="max-h-36 px-1 py-2.5 text-base leading-6"
+      class="max-h-36 px-1"
     />
   </div>
   {#if height > 72}<button

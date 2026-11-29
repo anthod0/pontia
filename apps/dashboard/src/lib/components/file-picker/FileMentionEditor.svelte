@@ -184,7 +184,7 @@
 
   function editorClass(): string {
     return cn(
-      'tiptap-prompt block max-h-48 min-h-10 w-full overflow-y-auto border-0 bg-transparent px-2 py-2 text-sm outline-none focus-visible:ring-0',
+      'tiptap-prompt block max-h-48 min-h-12 w-full overflow-y-auto border-0 bg-transparent px-2 py-3 text-base outline-none focus-visible:ring-0',
       className,
     )
   }
