@@ -5,6 +5,24 @@ All notable changes to Pontia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.11] - 2026-11-29
+
+### Added
+
+- When a Bot finishes a turn without replying, choose Reload to start a new Session with your next message.
+
+### Changed
+
+- The Public Dashboard keeps the current Session open while a device reconnects. Connection notifications show when the device is back online and offer a retry when the connection fails.
+- Mobile Dashboard settings use the same language selector as desktop. Composer actions open in the standard mobile sheet.
+- File mentions, slash commands, and Agent Client settings use the standard Dashboard overlays.
+
+### Fixed
+
+- On mobile, going back from a Bot chat returns to the Bot list.
+- The Git panel reopens faster.
+- Appearance controls fit their labels, and loading icons line up with notification text.
+
 ## [0.9.10] - 2026-11-29
 
 ### Added
@@ -1419,6 +1437,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.9.11]: https://github.com/anthod0/pontia/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/anthod0/pontia/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/anthod0/pontia/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/anthod0/pontia/compare/v0.9.7...v0.9.8
