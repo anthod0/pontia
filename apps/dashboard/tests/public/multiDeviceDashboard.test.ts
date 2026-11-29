@@ -213,6 +213,59 @@ test("switching devices restores each device's last opened chat after a reload",
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat/same"));
 });
 
+test("switching between Bot chats loads the destination conversation before enabling its composer", async () => {
+  const destination = "travel-laptop";
+  localStorage.setItem(
+    "pontia.lastPage:travel-laptop",
+    JSON.stringify({ kind: "bot", id: "travel" }),
+  );
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const request = fixture.request.getMockImplementation()!;
+  fixture.request.mockImplementation(async (handle, path, init) => {
+    const bot = {
+      bot_id: handle === destination ? "travel" : "office",
+      name: handle,
+      avatar_shape: "classic",
+      avatar_color: "blue",
+      client_type: "pi",
+      client_key: "default",
+      model: "test",
+      description: null,
+      reasoning_effort: null,
+    };
+    if (path.endsWith("/bots")) return response({ bots: [bot] });
+    if (path.includes("/messages?")) {
+      if (handle === destination) await pending;
+      return response({
+        bot,
+        entries: [],
+        next_before: null,
+        open_todo_count: 0,
+        file_link_session: null,
+        notice_session_id: null,
+        generation_notice: null,
+        status: { kind: "idle" },
+      });
+    }
+    return request(handle, path, init);
+  });
+  window.history.replaceState({}, "", "/office-mac/bots/office");
+  render(MultiDeviceDashboardHarness);
+  await screen.findByRole("textbox", { name: "Message" });
+  await chooseSidebarDevice("Travel Laptop");
+  await waitFor(() => expect(location.pathname).toBe("/travel-laptop/bots/travel"));
+  expect(await screen.findByRole("status", { name: "Loading conversation" })).toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument();
+  release();
+  const editor = await screen.findByRole("textbox", { name: "Message" });
+  await userEvent.type(editor, "first{Shift>}{Enter}{/Shift}second");
+  expect(editor).toHaveTextContent("second");
+  expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+});
+
 test("switching devices preserves a side panel supported by the restored chat", async () => {
   localStorage.setItem(
     "pontia.lastPage:travel-laptop",
@@ -235,7 +288,7 @@ test("switching devices drops a panel tab unsupported by the restored chat", asy
   );
   window.history.replaceState({}, "", "/office-mac/bots/pontia?panel=context");
   render(MultiDeviceDashboardHarness);
-  await screen.findByText("Device page");
+  await screen.findByRole("button", { name: "Sidebar device" });
 
   await chooseSidebarDevice("Travel Laptop");
 

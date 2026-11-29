@@ -4,6 +4,7 @@
   import DashboardEntryPage from '../../src/pages/DashboardEntryPage.svelte'
   import { isValidDeviceHandle } from '../../src/lib/deviceHandle'
   import ShortcutSettings from '../../src/components/settings/ShortcutSettings.svelte'
+  import BotChatPage from '../../src/pages/BotChatPage.svelte'
   import ChatRouteStub from './ChatRouteStub.svelte'
   let pathname = $state(window.location.pathname)
   const parts = $derived(pathname.split('/').filter(Boolean))
@@ -15,5 +16,6 @@
   {#if pathname.endsWith('/settings/shortcuts')}<ShortcutSettings />
   {:else if parts.length === 1}<DashboardEntryPage />
   {:else if parts[1] === 'chat'}{#key parts[2]}<ChatRouteStub sessionId={parts[2]} />{/key}
+  {:else if parts[1] === 'bots' && parts[2]}<BotChatPage botId={parts[2]} />
   {:else}<p>Device page</p>{/if}
 </DashboardModeLayout>

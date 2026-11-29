@@ -17,6 +17,7 @@
   import { cn } from '$lib/utils.js'
   import { promptDocumentFromText, promptTextFromDocument } from '../../file-picker/fileMention'
   import { createFileMentionExtension } from '../../file-picker/fileMentionExtension'
+  import { promptLineClass } from './promptLine'
   const device = useDeviceRuntime();
   const { fetchWorkspaceFilePickerEntries } = device.workspaceQueries;
 
@@ -184,7 +185,8 @@
 
   function editorClass(): string {
     return cn(
-      'tiptap-prompt block max-h-48 min-h-12 w-full overflow-y-auto border-0 bg-transparent px-2 py-3 text-base outline-none focus-visible:ring-0',
+      'tiptap-prompt block max-h-48 w-full overflow-y-auto border-0 bg-transparent px-2 outline-none focus-visible:ring-0',
+      promptLineClass,
       className,
     )
   }
