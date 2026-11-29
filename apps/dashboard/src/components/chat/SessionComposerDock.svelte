@@ -3,6 +3,7 @@
   import type { MessageMode, QueuedMessageView, SessionView, WorkspaceGitStatusView } from '../../api/types'
   import { canSendSessionMessage } from '$lib/session-chat/sessionChat'
   import MessageComposer from './MessageComposer.svelte'
+  import SessionInteractions from './SessionInteractions.svelte'
   import QueuedMessages from './QueuedMessages.svelte'
   import SessionMetadata from './SessionMetadata.svelte'
   import { type SessionMetadataItem } from './sessionMetadata'
@@ -64,6 +65,7 @@
     {#if compaction?.phase === 'failed'}
       <p role="alert" class="mb-2 text-xs text-destructive">{compaction.message}</p>
     {/if}
+    <SessionInteractions sessionId={session.session_id} />
     <QueuedMessages
       sessionId={session.session_id}
       messages={queuedMessages}

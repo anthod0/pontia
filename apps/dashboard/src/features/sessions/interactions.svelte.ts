@@ -1,5 +1,6 @@
 import { translate } from "$lib/i18n";
 import { onMount, untrack } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 import { fromStore } from "svelte/store";
 import { toast } from "svelte-sonner";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
@@ -13,7 +14,7 @@ export function createInteractions(sessionId: () => string) {
   const { sseStatus } = device.connection;
 
   let interactions = $state.raw<Interaction[]>([]);
-  let submitting = $state.raw(new Set<string>());
+  const dismissed = new SvelteSet<string>();
   let error = $state<string | null>(null);
   let lastToastedError: string | null = null;
   let mounted = $state(false);
@@ -34,25 +35,8 @@ export function createInteractions(sessionId: () => string) {
         if (!session) continue;
         try {
           const snapshot = await listPendingInteractions(session);
-          const resolving = interactions.filter((i) => i.state === "resolving");
-          const updates = await Promise.all(
-            resolving.map((i) => getInteraction(session, i.interaction_id)),
-          );
           if (current === generation) {
-            for (const update of updates) {
-              if (
-                interactions.find((i) => i.interaction_id === update.interaction_id)?.state ===
-                "resolving"
-              )
-                recordResult(update);
-            }
-            const outcomes = interactions.filter((i) => i.state !== "pending");
-            interactions = [
-              ...snapshot.filter(
-                (i) => !outcomes.some((o) => o.interaction_id === i.interaction_id),
-              ),
-              ...outcomes,
-            ];
+            interactions = snapshot;
             error = null;
           }
         } catch (cause) {
@@ -65,48 +49,45 @@ export function createInteractions(sessionId: () => string) {
     }
   }
 
-  function recordResult(result: Interaction) {
-    const index = interactions.findIndex((i) => i.interaction_id === result.interaction_id);
-    interactions =
-      index < 0
-        ? [...interactions, result]
-        : interactions.map((i) => (i.interaction_id === result.interaction_id ? result : i));
+  function notifyFailure(description: string) {
+    toast.error(translate("interaction.failed"), { description, duration: 6000 });
   }
 
   async function respond(interaction: Interaction, key: string) {
-    if (submitting.has(interaction.interaction_id)) return;
+    const id = interaction.interaction_id;
+    if (dismissed.has(id)) return;
     const current = generation;
     const session = sessionId();
-    submitting = new Set(submitting).add(interaction.interaction_id);
+    dismissed.add(id);
     error = null;
     try {
-      const result = await respondInteraction(session, interaction.interaction_id, {
-        option_key: key,
-      });
-      if (current === generation) recordResult(result);
+      await respondInteraction(session, id, { option_key: key });
     } catch (cause) {
       if (current !== generation) return;
+      let failure = cause;
       if (cause instanceof ApiError && cause.status === 409) {
         try {
-          const result = await getInteraction(session, interaction.interaction_id);
-          if (current === generation) recordResult(result);
+          const result = await getInteraction(session, id);
+          if (current !== generation) return;
+          if (result.state !== "pending") {
+            if (result.state === "expired") notifyFailure(translate("interaction.unavailable"));
+            return;
+          }
         } catch (readError) {
-          if (current === generation)
-            error = readError instanceof Error ? readError.message : String(readError);
+          if (current !== generation) return;
+          failure = readError;
         }
-      } else error = cause instanceof Error ? cause.message : String(cause);
-    } finally {
-      if (current === generation) {
-        const next = new Set(submitting);
-        next.delete(interaction.interaction_id);
-        submitting = next;
       }
+      if (!interactions.some((item) => item.interaction_id === id))
+        interactions = [...interactions, interaction];
+      dismissed.delete(id);
+      notifyFailure(failure instanceof Error ? failure.message : String(failure));
     }
   }
 
   $effect(() => {
     if (!isMobileShell() && error && error !== lastToastedError) {
-      toast.error(translate("interaction.failed"), { description: error, duration: 6000 });
+      notifyFailure(error);
       lastToastedError = error;
     }
     if (!error) lastToastedError = null;
@@ -119,7 +100,7 @@ export function createInteractions(sessionId: () => string) {
       activeSession = session;
       generation += 1;
       interactions = [];
-      submitting = new Set();
+      dismissed.clear();
       error = null;
       void refresh();
     });
@@ -154,10 +135,7 @@ export function createInteractions(sessionId: () => string) {
 
   return {
     get interactions() {
-      return interactions;
-    },
-    get submitting() {
-      return submitting;
+      return interactions.filter((item) => !dismissed.has(item.interaction_id));
     },
     get error() {
       return error;

@@ -2,7 +2,6 @@
   import ChatRuler from '$lib/components/session-chat/ChatRuler.svelte'
   import SessionComposerDock from '../../../components/chat/SessionComposerDock.svelte'
   import SessionPanelSession from '../../../components/chat/sessionPanel/SessionPanelSession.svelte'
-  import SessionInteractions from '../../../components/chat/SessionInteractions.svelte'
   import type { SessionChatController } from '../../../features/sessions/sessionChat.svelte'
   import SessionFeed from '../../shared/sessions/SessionFeed.svelte'
   import { provideLocalhostPreview } from '../../../components/chat/localhostPreviewContext'
@@ -19,34 +18,30 @@
   <SessionPanelSession sessionId={selectedSession.session_id} workspaceId={selectedSession.workspace_id} />
 {/if}
 
-<SessionFeed {chat} {composerHeight}>
-  {#snippet interactions()}<SessionInteractions sessionId={chat.selectedSessionId} />{/snippet}
-  {#snippet dock()}
-    {#if selectedSession}
-      <SessionComposerDock
-        commands={chat.commands}
-        bind:height={composerHeight}
-        bind:input={$chatDraft}
-        session={selectedSession}
-        gitStatus={chat.selectedSessionGitStatus}
-        metadataItems={chat.selectedSessionMetadataItems}
-        metadataSummary={chat.selectedSessionMetadataSummary}
-        queuedMessages={chat.queuedMessages}
-        queueBusyMessageId={chat.queueActionMessageId}
-        submitting={chat.submitting}
-        actionBusy={chat.actionBusy}
-        compaction={chat.selectedCompaction}
-        canSend={chat.canSend}
-        autofocus={chat.autofocusComposer}
-        onCancelQueuedMessage={(message) => void chat.cancelQueueMessage(message)}
-        onSend={chat.sendMessage}
-        onInterrupt={() => void chat.interruptSelectedSession()}
-        onFocus={() => void chat.refreshCurrentSessionGitStatus()}
-        onRefreshGitStatus={() => void chat.refreshCurrentSessionGitStatus()}
-      />
-    {/if}
-  {/snippet}
-</SessionFeed>
+<SessionFeed {chat} {composerHeight} />
+{#if selectedSession}
+  <SessionComposerDock
+    commands={chat.commands}
+    bind:height={composerHeight}
+    bind:input={$chatDraft}
+    session={selectedSession}
+    gitStatus={chat.selectedSessionGitStatus}
+    metadataItems={chat.selectedSessionMetadataItems}
+    metadataSummary={chat.selectedSessionMetadataSummary}
+    queuedMessages={chat.queuedMessages}
+    queueBusyMessageId={chat.queueActionMessageId}
+    submitting={chat.submitting}
+    actionBusy={chat.actionBusy}
+    compaction={chat.selectedCompaction}
+    canSend={chat.canSend}
+    autofocus={chat.autofocusComposer}
+    onCancelQueuedMessage={(message) => void chat.cancelQueueMessage(message)}
+    onSend={chat.sendMessage}
+    onInterrupt={() => void chat.interruptSelectedSession()}
+    onFocus={() => void chat.refreshCurrentSessionGitStatus()}
+    onRefreshGitStatus={() => void chat.refreshCurrentSessionGitStatus()}
+  />
+{/if}
 {#if selectedSession && !chat.initialChatScrollPending && !chat.transcriptResolving && chat.rulerTurns.length}
   <ChatRuler
     turns={chat.rulerTurns}

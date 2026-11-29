@@ -84,12 +84,26 @@ test("renders untrusted text safely and submits only the selected arbitrary opti
   const button = await screen.findByRole("button", { name: "Proceed now" });
   expect(container.querySelector("img, script")).toBeNull();
   await fireEvent.click(button);
-  expect(button).toBeDisabled();
+  expect(screen.queryByRole("region")).toBeNull();
   expect(mocks.respond).toHaveBeenCalledExactlyOnceWith("session-1", "choice-1", {
     option_key: "execute-once",
   });
+  const other = {
+    ...interaction(),
+    interaction_id: "choice-2",
+    title: "Another request",
+    options: [],
+  };
+  mocks.list.mockResolvedValue([interaction(), other]);
+  mocks.listener?.({ kind: "interactions_resync" });
+  await screen.findByText("Another request");
+  expect(screen.queryByText(interaction().title)).toBeNull();
+
   resolve({ ...interaction(), state: "resolved", response: { option_key: "execute-once" } });
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Proceed now" })).toBeNull());
+  mocks.list.mockResolvedValue([interaction()]);
+  mocks.listener?.({ kind: "interactions_resync" });
+  await waitFor(() => expect(screen.queryByText("Another request")).toBeNull());
+  expect(screen.queryByRole("region")).toBeNull();
 });
 
 test("a conflicting response re-reads the authoritative interaction and disables further choices", async () => {
@@ -141,9 +155,21 @@ test("suppresses offline refresh errors and reports repeated failures once after
 });
 
 test("notifies on a failed response and lets the user retry the pending choice", async () => {
-  mocks.respond.mockRejectedValueOnce(new Error("Response failed"));
+  const response = Promise.withResolvers<Interaction>();
+  mocks.respond.mockReturnValueOnce(response.promise);
   render(SessionInteractions, { sessionId: "session-1" });
   await fireEvent.click(await screen.findByRole("button", { name: "Skip" }));
+  mocks.list.mockResolvedValue([
+    {
+      ...interaction(),
+      interaction_id: "choice-2",
+      title: "Another request",
+      options: [],
+    },
+  ]);
+  mocks.listener?.({ kind: "interactions_resync" });
+  await screen.findByText("Another request");
+  response.reject(new Error("Response failed"));
   await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
   expect(screen.getByRole("button", { name: "Skip" })).toBeEnabled();
 
@@ -175,14 +201,14 @@ test("keeps the authoritative conflict outcome when pending refresh races with i
   });
   await waitFor(() => expect(screen.queryByRole("button", { name: "Skip" })).toBeNull());
   resolve({ ...interaction(), state: "expired" });
-  await screen.findByRole("status");
-  mocks.listener?.({
-    kind: "interaction_changed",
-    session_id: "session-1",
-    interaction_id: "choice-1",
-  });
-  await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
-  expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+  await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
+  mocks.list.mockResolvedValue([
+    interaction(),
+    { ...interaction(), interaction_id: "choice-2", title: "Another request", options: [] },
+  ]);
+  mocks.listener?.({ kind: "interactions_resync" });
+  await screen.findByText("Another request");
+  expect(screen.queryByText(interaction().title)).toBeNull();
 });
 
 test("submits a long permission scope by its option key", async () => {

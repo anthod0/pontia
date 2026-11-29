@@ -9,7 +9,7 @@
   import AgentStatus from '$lib/components/session-chat/AgentStatus.svelte'
   import ScrollToBottomButton from '../../../components/chat/ScrollToBottomButton.svelte'
   import type { SessionChatController } from '../../../features/sessions/sessionChat.svelte'
-  import type { Snippet, ComponentProps } from 'svelte'
+  import type { ComponentProps } from 'svelte'
   let bottomSentinel = $state<HTMLElement | null>(null)
   let scrollDownButton = $state<ScrollToBottomButton>()
   let pinnedToBottom = $state(true)
@@ -21,14 +21,10 @@
   let {
     chat,
     composerHeight,
-    dock,
-    interactions,
     stepsCard,
   }: {
     chat: SessionChatController
     composerHeight: number
-    dock?: Snippet
-    interactions?: Snippet
     stepsCard?: ComponentProps<typeof SessionConversation>['stepsCard']
   } = $props()
   const pendingHistoryForks = $derived(chat.pendingHistoryForks)
@@ -225,7 +221,6 @@
             {/if}
           </div>
         </div>
-        {@render interactions?.()}
         {#each $pendingHistoryForks.filter((operation) => operation.sourceSessionId === chat.selectedSessionId || operation.sessionId === chat.selectedSessionId) as operation (operation.operationId)}
           <Alert.Root variant="destructive" class="mx-4 my-2">
             <WarningCircleIcon class="size-4" />
@@ -281,8 +276,6 @@
           onclick={chat.scrollChatToBottom}
           class="chat-scroll-button fixed bottom-[calc(var(--chat-composer-height)+0.5rem)] left-0 right-0 lg:right-[var(--file-preview-width,0px)] z-40 px-4 transition-[left] duration-200 ease-linear md:left-[var(--sidebar-width)] md:px-8 group-has-data-[state=collapsed]/sidebar-wrapper:md:left-[var(--sidebar-width-icon)]"
         />
-
-        {@render dock?.()}
       {/if}
     </div>
   </div>
