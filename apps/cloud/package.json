@@ -27,6 +27,7 @@
     "drizzle-orm": "1.0.0-rc.4",
     "jose": "6.2.12",
     "phosphor-svelte": "^3.1.1",
+    "posthog-js": "^1.455.4",
     "uuid": "14.0.2"
   },
   "devDependencies": {
