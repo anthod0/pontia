@@ -8,6 +8,9 @@
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import ClockCounterClockwiseIcon from 'phosphor-svelte/lib/ClockCounterClockwiseIcon'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
+  import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
+  import CircleNotchIcon from 'phosphor-svelte/lib/CircleNotchIcon'
+  import { Button } from '$lib/components/ui/button'
   import FunnelIcon from 'phosphor-svelte/lib/FunnelIcon'
   import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon'
   import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon'
@@ -48,6 +51,10 @@
   const overviewQuery = sessions.query
   const overview = $derived(sessions.overview)
   const sidebarRecentSessions = $derived(sessions.recent)
+  let retryingEmpty = $state<{ error: Error; workspace: string } | null>(null)
+  const refreshError = $derived(overviewQuery.isFetchNextPageError ? null : overviewQuery.error ??
+    (overviewQuery.isPending && retryingEmpty?.workspace === $selectedWorkspaceId ? retryingEmpty.error : null))
+  const emptyFailure = $derived(refreshError && !overview.pinned.length && !sidebarRecentSessions.length)
   const hasClosedSessions = $derived(sessions.hasClosed)
   const headerButtonClass = 'inline-flex size-6 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-hidden [&>svg]:size-[15px]'
   const filterApplied = $derived(Boolean($selectedWorkspaceId) || $sessionScope === 'all')
@@ -59,6 +66,16 @@
   $effect(() => {
     if (!renameDialogOpen && renamingSession && renamingSessionId === null) cancelRenameSession()
   })
+
+  async function retryEmptyList(error: Error) {
+    const retry = { error, workspace: $selectedWorkspaceId }
+    retryingEmpty = retry
+    try {
+      await overviewQuery.refetch()
+    } finally {
+      if (retryingEmpty?.error === error) retryingEmpty = null
+    }
+  }
 
   function activeSessionIdFromPath(): string | null {
     const match = dashboardRelativePath(currentPath).match(/^\/chat\/([^/?#]+)/)
@@ -221,6 +238,38 @@
   </Sidebar.MenuItem>
 {/snippet}
 
+{#snippet failureRow(error: Error, nextPage: boolean)}
+  {@const label = nextPage ? $t('sessions.loadMoreFailed') : $t('sessions.refreshFailed')}
+  <Sidebar.MenuItem>
+    <div role="alert">
+      <Tooltip.Root>
+        <Tooltip.Trigger>
+          {#snippet child({ props })}
+            <Sidebar.MenuButton
+              {...props}
+              class="text-13 text-muted-foreground focus-visible:bg-sidebar-accent focus-visible:text-sidebar-accent-foreground"
+              aria-label={overviewQuery.isFetching ? $t('sessions.refreshing') : $t('sessions.retryLabel', { label, retry: $t('common.retry') })}
+              aria-busy={overviewQuery.isFetching}
+              disabled={overviewQuery.isFetching}
+              onclick={() => nextPage ? sessions.loadNextPage() : void overviewQuery.refetch()}
+            >
+              {#if overviewQuery.isFetching}
+                <CircleNotchIcon class="animate-spin text-muted-foreground" />
+                <span>{$t('sessions.refreshing')}</span>
+              {:else}
+                <WarningCircleIcon class="text-git-modified dark:text-warning" />
+                <span class="truncate">{label}</span>
+                <span class="ml-auto shrink-0 font-medium text-primary">{$t('common.retry')}</span>
+              {/if}
+            </Sidebar.MenuButton>
+          {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content side="right">{error.message}</Tooltip.Content>
+      </Tooltip.Root>
+    </div>
+  </Sidebar.MenuItem>
+{/snippet}
+
 <!-- The icon rail has no session list; New Chat follows the Bot avatars instead. -->
 {#if sidebar.state === 'collapsed'}
 <Sidebar.Group class="pt-0">
@@ -237,9 +286,6 @@
 {/if}
 
 <div class="group-data-[collapsible=icon]:hidden">
-  {#if overviewQuery.error}
-    <p role="alert" class="px-4 py-2 text-xs text-destructive">{$t('sessions.sidebarFailed')} {overviewQuery.error.message}</p>
-  {/if}
   <Sidebar.Group class="pt-3.5">
     <Sidebar.GroupLabel class="sticky top-0 z-10 flex h-8 items-center gap-1 bg-sidebar p-0 pr-0.5 pl-2">
       <button
@@ -320,24 +366,48 @@
   {#if sessionsOpen}
     <Sidebar.GroupContent class="pr-1">
       <Sidebar.Menu>
+        {#if refreshError}
+          {#if emptyFailure}
+            <Sidebar.MenuItem>
+              <div role="alert" class="grid gap-2 rounded-item border bg-surface p-3">
+                <div class="flex items-center gap-2 text-13 font-semibold text-heading">
+                  <WarningCircleIcon class="size-4 shrink-0 text-destructive" />
+                  {$t('sessions.loadFailed')}
+                </div>
+                <p class="line-clamp-2 wrap-anywhere text-xs text-muted-foreground">{refreshError.message}</p>
+                <Button variant="outline" size="sm" class="w-full" disabled={overviewQuery.isFetching}
+                  aria-busy={overviewQuery.isFetching} onclick={() => retryEmptyList(refreshError!)}>
+                  {#if overviewQuery.isFetching}
+                    <CircleNotchIcon class="animate-spin" />
+                    {$t('sessions.refreshing')}
+                  {:else}
+                    {$t('common.retry')}
+                  {/if}
+                </Button>
+              </div>
+            </Sidebar.MenuItem>
+          {:else}
+            {@render failureRow(refreshError, false)}
+          {/if}
+        {/if}
         {#each overview.pinned as session}
           {@render sessionMenuItem(session, `pinned:${session.session_id}`)}
         {/each}
-        {#if overviewQuery.isPending && !sidebarRecentSessions.length}
+        {#if overviewQuery.isPending && !emptyFailure && !sidebarRecentSessions.length}
           <Sidebar.MenuSkeleton />
           <Sidebar.MenuSkeleton />
         {:else if sidebarRecentSessions.length}
           {#each sidebarRecentSessions as session}
             {@render sessionMenuItem(session, `recent:${session.session_id}`)}
           {/each}
-        {:else if !overviewQuery.error}
+        {:else if !refreshError && !overviewQuery.isFetchNextPageError}
           <Sidebar.MenuItem>
             <p class="px-2 py-1.5 text-13 leading-5 text-muted-foreground">
               {$sessionScope === 'active' ? $t('sessions.noActive') : $t('sessions.noRecent')}
             </p>
           </Sidebar.MenuItem>
         {/if}
-        {#if hasClosedSessions}
+        {#if hasClosedSessions && !emptyFailure}
           <Sidebar.MenuItem>
             <Sidebar.MenuButton class="text-13 text-muted-foreground touch-target:h-11" onclick={() => sessionScope.set('all')}>
               <ClockCounterClockwiseIcon class="size-3.5 shrink-0" />
@@ -345,7 +415,9 @@
             </Sidebar.MenuButton>
           </Sidebar.MenuItem>
         {/if}
-        {#if overviewQuery.isFetchingNextPage}
+        {#if $sessionScope === 'all' && overviewQuery.isFetchNextPageError && overviewQuery.error}
+          {@render failureRow(overviewQuery.error, true)}
+        {:else if overviewQuery.isFetchingNextPage}
           <Sidebar.MenuSkeleton />
         {/if}
       </Sidebar.Menu>

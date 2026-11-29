@@ -52,9 +52,11 @@ const mocks = vi.hoisted(() => {
     sidebarSessionsLoading: loading,
     sidebarSessionsLoadingMore: writableStore(false),
     sidebarSessionsError: error,
+    sidebarNextPageError: writableStore(false),
     sidebarSessionsNextCursor: writableStore<string | null>(null),
     sessionDetail: writableStore(null),
     sessionDetailError: writableStore<string | null>(null),
+    refetchSidebarSessions: vi.fn(),
     loadMoreSidebarSessions: vi.fn(async () => []),
     updateSessionTitle: vi.fn(async () => undefined),
     pinSession: vi.fn(async () => undefined),
@@ -152,6 +154,10 @@ vi.mock("../src/queries/sessionOverview", async (importOriginal) => {
         const message = mocks.sidebarSessionsError.value;
         return message ? new Error(message) : null;
       },
+      refetch: mocks.refetchSidebarSessions,
+      get isFetchNextPageError() {
+        return mocks.sidebarNextPageError.value;
+      },
       fetchNextPage: mocks.loadMoreSidebarSessions,
     }),
     snapshotSessionOverview: (data: unknown) => data,
@@ -171,6 +177,7 @@ beforeEach(() => {
   mocks.sidebarSessionsLoadingMore.set(false);
   mocks.sidebarSessionsLoading.set(false);
   mocks.sidebarSessionsError.set(null);
+  mocks.sidebarNextPageError.set(false);
   testDevice.sidebarSessionFilter.selectedWorkspaceId.set("");
   testDevice.sidebarSessionFilter.sessionScope.set("active");
   vi.clearAllMocks();
@@ -1144,8 +1151,23 @@ test("settings shell renders the current settings page content", () => {
 test("shows a sidebar loading failure instead of claiming there are no sessions", async () => {
   mocks.sidebarSessionsError.set("Failed to fetch");
   render(AppSidebarHost);
-  expect(screen.getByRole("alert")).toHaveTextContent("Sidebar refresh failed");
+  await fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" }));
+  expect(mocks.refetchSidebarSessions).toHaveBeenCalledOnce();
   expect(screen.queryByText("No active sessions")).not.toBeInTheDocument();
+});
+
+test("retrying a failed next page keeps loaded sessions usable and requests the next page", async () => {
+  mocks.sessions.set([chatSession("existing", "idle", "2026-05-14T04:00:00Z")]);
+  mocks.sidebarSessionsNextCursor.set("next-page");
+  mocks.sidebarSessionsError.set("Failed to fetch");
+  mocks.sidebarNextPageError.set(true);
+  testDevice.sidebarSessionFilter.sessionScope.set("all");
+  render(AppSidebarHost);
+
+  await fireEvent.click(screen.getByRole("button", { name: "existing" }));
+  expect(mocks.navigate).toHaveBeenCalledWith("/chat/existing");
+  await fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: /Retry/ }));
+  expect(mocks.loadMoreSidebarSessions).toHaveBeenCalledOnce();
 });
 
 function mockCurrentBot() {
