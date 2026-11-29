@@ -1,5 +1,7 @@
 pub mod cron;
+mod events;
 pub mod repository;
+mod scheduler;
 pub mod service;
 
 use jiff::Timestamp;
@@ -7,6 +9,17 @@ use pontia_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 pub use service::ScheduleService;
+
+pub const APPLICATION_ID: &str = "schedule";
+pub const RESULTS_SUBSCRIBER_ID: &str = "schedule.results";
+
+#[derive(Debug)]
+pub struct ScheduleRunView {
+    pub run_id: String,
+    pub scheduled_for: String,
+    pub session_id: String,
+    pub session_state: Option<String>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
 #[serde(rename_all = "snake_case")]

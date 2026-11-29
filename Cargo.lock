@@ -2993,11 +2993,14 @@ dependencies = [
  "pontia-agent-control",
  "pontia-client-acp",
  "pontia-core",
+ "pontia-runtime",
  "pontia-storage-sqlite",
  "serde",
+ "serde_json",
  "sqlx",
  "tempfile",
  "tokio",
+ "tracing",
  "uuid",
 ]
 

@@ -97,7 +97,7 @@ impl Cron {
         Ok(cron)
     }
 
-    fn matches(&self, local: DateTime) -> bool {
+    pub(crate) fn matches(&self, local: DateTime) -> bool {
         let weekday = local.weekday().to_sunday_zero_offset();
         let weekday =
             self.weekdays.contains(weekday) || (weekday == 0 && self.weekdays.contains(7));

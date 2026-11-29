@@ -6,6 +6,7 @@ use pontia_core::{Error, Result};
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
+#[derive(Clone)]
 pub struct ScheduleRepository {
     pool: SqlitePool,
 }
@@ -53,6 +54,12 @@ impl ScheduleRepository {
         )
     }
 
+    pub(crate) async fn enabled(&self) -> Result<Vec<ScheduleRow>> {
+        Ok(sqlx::query_as("SELECT * FROM schedules WHERE enabled = 1")
+            .fetch_all(&self.pool)
+            .await?)
+    }
+
     pub(crate) async fn update(&self, id: &str, patch: &UpdateSchedule) -> Result<()> {
         let result = sqlx::query(
             "UPDATE schedules
@@ -89,6 +96,16 @@ impl ScheduleRepository {
             .execute(&self.pool)
             .await?;
         require_row(id, result)
+    }
+
+    pub(crate) async fn run(&self, reference: &RunReference) -> Result<Option<ScheduleRunRow>> {
+        Ok(sqlx::query_as(
+            "SELECT * FROM schedule_runs WHERE schedule_id = ? AND scheduled_for = ?",
+        )
+        .bind(reference.schedule_id())
+        .bind(utc_millis(reference.scheduled_for()))
+        .fetch_optional(&self.pool)
+        .await?)
     }
 
     pub async fn record_run(

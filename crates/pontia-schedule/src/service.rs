@@ -6,14 +6,22 @@ use jiff::Timestamp;
 use pontia_agent_control::{AgentControl, workspaces::require_active_workspace_id};
 use pontia_core::{Error, Result};
 
+mod execution;
+use crate::scheduler::ScheduleRuntime;
+pub(crate) use execution::TriggerOrigin;
+use std::sync::Arc;
+
+#[derive(Clone)]
 pub struct ScheduleService {
-    control: AgentControl,
-    repository: ScheduleRepository,
+    pub(crate) runtime: Arc<ScheduleRuntime>,
+    pub(crate) control: AgentControl,
+    pub(crate) repository: ScheduleRepository,
 }
 
 impl ScheduleService {
     pub fn new(control: AgentControl) -> Self {
         Self {
+            runtime: Arc::default(),
             repository: ScheduleRepository::new(control.db()),
             control,
         }
@@ -30,7 +38,9 @@ impl ScheduleService {
             &request.prompt,
         )
         .await?;
-        self.repository.create(&request).await
+        let id = self.repository.create(&request).await?;
+        self.runtime.wakeup.notify_one();
+        Ok(id)
     }
 
     async fn validate(
@@ -96,17 +106,26 @@ impl ScheduleService {
             patch.prompt.as_deref().unwrap_or(&row.prompt),
         )
         .await?;
-        self.repository.update(id, &patch).await
+        self.repository.update(id, &patch).await?;
+        self.runtime.wakeup.notify_one();
+        Ok(())
     }
 
     pub async fn enable(&self, id: &str) -> Result<()> {
-        self.repository.set_enabled(id, true).await
+        self.repository.set_enabled(id, true).await?;
+        self.runtime.wakeup.notify_one();
+        Ok(())
     }
     pub async fn disable(&self, id: &str) -> Result<()> {
-        self.repository.set_enabled(id, false).await
+        self.repository.set_enabled(id, false).await?;
+        self.runtime.wakeup.notify_one();
+        Ok(())
     }
     pub async fn delete(&self, id: &str) -> Result<()> {
-        self.repository.delete(id).await
+        let _lock = self.runtime.lock(id).await;
+        self.repository.delete(id).await?;
+        self.runtime.wakeup.notify_one();
+        Ok(())
     }
 }
 

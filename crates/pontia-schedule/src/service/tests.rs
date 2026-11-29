@@ -9,6 +9,9 @@ use pontia_agent_control::{
 use pontia_client_acp::AcpAgents;
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 
+#[path = "../../tests/support/client.rs"]
+mod client;
+
 struct Fixture {
     service: ScheduleService,
     request: CreateSchedule,
@@ -25,10 +28,10 @@ impl Fixture {
         plain.restricted_execution = None;
         let agents = AcpAgents::new([("kiro".into(), kiro), ("plain".into(), plain)]);
         let mut clients = ClientRegistry::default();
-        clients.register(pontia_client_acp::registration_with_relay(
-            agents,
-            root.path().join("relay"),
-        ));
+        let mut registration =
+            pontia_client_acp::registration_with_relay(agents, root.path().join("relay"));
+        registration.session = Some(std::sync::Arc::new(client::Client::default()));
+        clients.register(registration);
         let client_service = AgentClientService::new(pool.clone(), clients.clone());
         let control = AgentControl::builder(pool.clone(), root.path().to_owned())
             .clients(clients)
@@ -204,4 +207,111 @@ async fn revalidates_workspace_and_rejects_empty_updates() {
         Err(Error::StateConflict(_))
     ));
     assert_eq!(service.show(&id).await.unwrap().schedule.prompt, "report");
+}
+
+#[tokio::test]
+async fn cron_and_manual_share_one_session_per_slot_and_delete_serializes_with_creation() {
+    let f = Fixture::new().await;
+    let id = f.service.create(f.request).await.unwrap();
+    let slot = crate::scheduler::minute(Timestamp::now());
+    let revision = f.service.repository.get(&id).await.unwrap().updated_at;
+    let (cron, manual) = tokio::join!(
+        f.service.trigger_slot(
+            &id,
+            slot,
+            TriggerOrigin::Cron {
+                updated_at: revision.clone()
+            }
+        ),
+        f.service.trigger_slot(&id, slot, TriggerOrigin::Manual),
+    );
+    assert_eq!(cron.unwrap().unwrap(), manual.unwrap().unwrap());
+    let sessions = f
+        .service
+        .control
+        .queries()
+        .list_owned_sessions(crate::APPLICATION_ID)
+        .await
+        .unwrap();
+    assert_eq!(sessions.len(), 1);
+
+    let next = Timestamp::from_second(slot.as_second() + 60).unwrap();
+    let (new_run, deleted) = tokio::join!(biased;
+        f.service.trigger_slot(&id, next, TriggerOrigin::Cron { updated_at: revision.clone() }),
+        f.service.delete(&id),
+    );
+    assert_ne!(new_run.unwrap().unwrap().session_id, sessions[0]);
+    deleted.unwrap();
+    assert!(f.service.repository.runs(&id, 10).await.unwrap().is_empty());
+    assert!(
+        f.service
+            .trigger_slot(
+                &id,
+                next,
+                TriggerOrigin::Cron {
+                    updated_at: revision
+                }
+            )
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(matches!(
+        f.service.trigger_now(&id).await,
+        Err(Error::NotFound(_))
+    ));
+}
+
+#[tokio::test]
+async fn scheduler_wakes_on_enable_skips_missed_minutes_and_joins_dispatched_work() {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    use tokio::sync::{mpsc, watch};
+    let f = Fixture::new().await;
+    let id = f
+        .service
+        .create(CreateSchedule {
+            disabled: true,
+            ..f.request
+        })
+        .await
+        .unwrap();
+    let start = crate::scheduler::minute(Timestamp::now()).as_second() + 60;
+    let clock = Arc::new(AtomicI64::new(start));
+    // Consume the notification left by create so enable is the only wakeup.
+    f.service.runtime.wakeup.notified().await;
+    let (sampled, mut samples) = mpsc::unbounded_channel();
+    let read_clock = {
+        let clock = clock.clone();
+        move || {
+            let seconds = clock.load(Ordering::SeqCst);
+            sampled.send(()).unwrap();
+            Timestamp::from_second(seconds).unwrap()
+        }
+    };
+    let (stop, shutdown) = watch::channel(false);
+    let worker = tokio::spawn(f.service.clone().run_with_clock(shutdown, read_clock));
+    // Startup watermark, first check, then computation of the sleep deadline.
+    for _ in 0..3 {
+        samples.recv().await.unwrap();
+    }
+    let slot = start + 600;
+    clock.store(slot, Ordering::SeqCst);
+    f.service.enable(&id).await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let rows = f.service.repository.runs(&id, 20).await.unwrap();
+            if rows
+                .iter()
+                .any(|r| r.scheduled_for == utc_millis(Timestamp::from_second(slot).unwrap()))
+            {
+                assert_eq!(rows.len(), 1);
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    stop.send(true).unwrap();
+    worker.await.unwrap().unwrap();
 }
