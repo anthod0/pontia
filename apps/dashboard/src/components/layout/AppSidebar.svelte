@@ -1,7 +1,5 @@
 <script lang="ts">
-  import StarIcon from 'phosphor-svelte/lib/StarIcon'
-  import * as Tooltip from '$lib/components/ui/tooltip'
-  import { githubStar, repositoryUrl } from '$lib/githubStar.svelte'
+  import { githubStar } from '$lib/githubStar.svelte'
   import StarPrompt from './StarPrompt.svelte'
   import { t } from '$lib/i18n';
   import type { Snippet } from 'svelte'
@@ -105,7 +103,7 @@
       <DeviceSessionList {onNewChat} />
     {/if}
   </Sidebar.Content>
-  <Sidebar.Footer class="group/footer">
+  <Sidebar.Footer>
     {#if (githubStar.pending || githubStar.thanks) && sidebar.open && !settingsPath}<StarPrompt />{/if}
     <Sidebar.Menu>
       <Sidebar.MenuItem>
@@ -118,21 +116,6 @@
           <GearIcon />
           <span>{$t('settings.title')}</span>
         </Sidebar.MenuButton>
-        <Tooltip.Root>
-          <Tooltip.Trigger>
-            {#snippet child({ props: trigger })}
-              <Sidebar.MenuAction class="group/star peer-data-[size=default]/menu-button:top-2 right-7 hidden text-muted-foreground hover:bg-muted hover:text-warning focus-visible:bg-muted focus-visible:text-warning md:flex group-has-[[data-star-prompt]]/footer:hidden">
-                {#snippet child({ props })}
-                  <a {...trigger} {...props} href={repositoryUrl} target="_blank" rel="noopener" aria-label={$t('star.action')} onclick={() => void githubStar.finish('clicked')}>
-                    <StarIcon class="group-hover/star:hidden group-focus-visible/star:hidden" />
-                    <StarIcon weight="fill" class="hidden group-hover/star:block group-focus-visible/star:block" />
-                  </a>
-                {/snippet}
-              </Sidebar.MenuAction>
-            {/snippet}
-          </Tooltip.Trigger>
-          <Tooltip.Content>{$t('star.action')}</Tooltip.Content>
-        </Tooltip.Root>
         <Sidebar.MenuAction
           class="peer-data-[size=default]/menu-button:top-2 hidden md:flex"
           aria-label={$t('shortcuts.title')}
