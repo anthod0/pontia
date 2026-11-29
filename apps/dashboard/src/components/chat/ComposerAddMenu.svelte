@@ -1,35 +1,60 @@
 <script lang="ts">
-  import ResponsiveMenu from '$lib/components/ui/overlay/ResponsiveMenu.svelte'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { Button } from '$lib/components/ui/button'
   import { t } from '$lib/i18n'
+  import * as Sheet from '$lib/components/ui/sheet'
+  import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
+  import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import FileIcon from 'phosphor-svelte/lib/FileIcon'
   import KeyIcon from 'phosphor-svelte/lib/KeyIcon'
   import SecretInputDialog from './SecretInputDialog.svelte'
 
-  let {disabled, onSelectFile, onConfirm, onClose, mobile = false}: {
+  let {disabled, onSelectFile, onConfirm, onClose}: {
     disabled: boolean
     onSelectFile: () => void
     onConfirm: (input: {value: string; label?: string}) => void
     onClose: () => void
-    mobile?: boolean
   } = $props()
   let menuOpen = $state(false)
   let secretOpen = $state(false)
+  const stack = useMobileStack()
 </script>
-<ResponsiveMenu bind:open={menuOpen} label={$t('common.add')} side="top" align="start" onCloseAutoFocus={event => {if (secretOpen) event.preventDefault()}}>
-  {#snippet trigger()}
+
+{#if stack}
+  <Sheet.Root bind:open={menuOpen}>
+    <Sheet.Trigger {disabled}>
+      {#snippet child({ props })}
+        <Button {...props} type="button" variant="ghost" size="icon-sm" class="mobile-icon shrink-0" aria-label={$t('common.add')}>
+          <PlusIcon class="size-4" />
+        </Button>
+      {/snippet}
+    </Sheet.Trigger>
+    <BottomSheet dismiss={() => (menuOpen = false)} aria-describedby={undefined}
+      onCloseAutoFocus={event => { if (secretOpen) event.preventDefault() }}>
+      <Sheet.Title class="mb-2 pr-12 text-lg font-semibold">{$t('common.add')}</Sheet.Title>
+      <button type="button" class="mobile-row" onclick={() => { menuOpen = false; onSelectFile() }}>
+        <FileIcon />{$t('secrets.file')}
+      </button>
+      <button type="button" class="mobile-row" onclick={() => stack.back(() => (secretOpen = true))}>
+        <KeyIcon />{$t('secrets.secret')}
+      </button>
+    </BottomSheet>
+  </Sheet.Root>
+{:else}
+  <DropdownMenu.Root>
     <DropdownMenu.Trigger {disabled}>
-      {#snippet child({props})}
-        <!-- Wait for the click to finish before covering the mobile trigger with menu items. -->
-        <Button {...props}
-          {...mobile ? {onpointerdown: undefined, onpointerup: undefined, onclick: () => menuOpen = !menuOpen} : {}}
-          type="button" variant="ghost" size="icon-sm" class={mobile ? 'mobile-icon shrink-0' : ''} aria-label={$t('common.add')} title={$t('common.add')} {disabled}><PlusIcon class="size-4"/></Button>
+      {#snippet child({ props })}
+        <Button {...props} type="button" variant="ghost" size="icon-sm" aria-label={$t('common.add')} title={$t('common.add')}>
+          <PlusIcon class="size-4" />
+        </Button>
       {/snippet}
     </DropdownMenu.Trigger>
-  {/snippet}
-  <DropdownMenu.Item onSelect={onSelectFile}><FileIcon/>{$t('secrets.file')}</DropdownMenu.Item>
-  <DropdownMenu.Item onSelect={() => secretOpen = true}><KeyIcon/>{$t('secrets.secret')}</DropdownMenu.Item>
-</ResponsiveMenu>
-<SecretInputDialog bind:open={secretOpen} {onConfirm} {onClose}/>
+    <DropdownMenu.Content aria-label={$t('common.add')} side="top" align="start"
+      onCloseAutoFocus={event => { if (secretOpen) event.preventDefault() }}>
+      <DropdownMenu.Item onSelect={onSelectFile}><FileIcon />{$t('secrets.file')}</DropdownMenu.Item>
+      <DropdownMenu.Item onSelect={() => (secretOpen = true)}><KeyIcon />{$t('secrets.secret')}</DropdownMenu.Item>
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>
+{/if}
+<SecretInputDialog bind:open={secretOpen} {onConfirm} {onClose} />

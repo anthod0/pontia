@@ -303,7 +303,7 @@ body {
   .bottom-sheet {
     bottom: var(--visual-viewport-bottom, 0px);
     max-height: min(
-      var(--menu-room, 100dvh),
+      100dvh,
       calc(var(--visual-viewport-height) - env(safe-area-inset-top) - 3.5rem)
     );
     overflow-y: auto;

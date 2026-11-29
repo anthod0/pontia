@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ResponsiveMenu from '$lib/components/ui/overlay/ResponsiveMenu.svelte'
   import { createBotDirectory } from '../../features/bots/botDirectory.svelte'
   import { toast } from 'svelte-sonner'
   import { page } from '$app/state'
@@ -152,13 +151,15 @@
   </Sidebar.GroupContent>
 </Sidebar.Group>
 
-<ResponsiveMenu bind:open={menuOpen} label={menu?.bot.name ?? $t('bots.actions')} aria-label={$t('bots.actions')} side="bottom" align="start" sideOffset={2} class="w-auto min-w-44"
+<DropdownMenu.Root bind:open={menuOpen}>
+  <DropdownMenu.Content aria-label={$t('bots.actions')} side="bottom" align="start" sideOffset={2} class="w-auto min-w-44"
     onCloseAutoFocus={(event) => { event.preventDefault(); if (!editing && !deleting && menu?.row.isConnected) menu.row.focus() }}>
-  {#if menu}
-    {@const bot = menu.bot}
-    {@render botMenuItems(DropdownMenu.Item, DropdownMenu.Separator, bot)}
-  {/if}
-</ResponsiveMenu>
+    {#if menu}
+      {@const bot = menu.bot}
+      {@render botMenuItems(DropdownMenu.Item, DropdownMenu.Separator, bot)}
+    {/if}
+  </DropdownMenu.Content>
+</DropdownMenu.Root>
 
 {#if editing}
   <BotSettingsDialog bot={editing} onclose={() => { editing = null }} onsaved={() => { editing = null }} />

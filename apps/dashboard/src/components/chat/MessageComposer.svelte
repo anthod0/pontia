@@ -1,7 +1,6 @@
 <script lang="ts">
   import { createComposer } from "../../features/chat/composer.svelte"
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
-  import ResponsiveMenu from '$lib/components/ui/overlay/ResponsiveMenu.svelte'
   import { t, translate } from '$lib/i18n';
   import { tick, type Snippet } from 'svelte'
   import ArrowsOutIcon from 'phosphor-svelte/lib/ArrowsOutIcon'
@@ -254,30 +253,30 @@
 {#snippet actions()}
   {#if visibleMenuGroups.length > 0}
     <div class="shrink-0">
-      <ResponsiveMenu label={$t('chat.actions')} side="top" align="end" class="w-64" preventScroll={false} onCloseAutoFocus={restoreCommandFocus}>
-        {#snippet trigger()}
-          <DropdownMenu.Trigger>
-            {#snippet child({ props })}
-              <Button {...props} type="button" variant="ghost" size="icon-sm" aria-label={$t('chat.actions')} title={$t('chat.actions')} disabled={disabled || busy}>
-                <DotsThreeVerticalIcon class="size-5" />
-              </Button>
-            {/snippet}
-          </DropdownMenu.Trigger>
-        {/snippet}
-        {#each visibleMenuGroups as group, index}
-          {#if index > 0}<DropdownMenu.Separator />{/if}
-          {#each group.commands as item (item.name)}
-            {@const action = commandActionFor(item)}
-            <DropdownMenu.Item variant={item.name === '/exit' ? 'destructive' : 'default'} onSelect={() => chooseMenuCommand(item)}>
-              <action.icon class="size-4" />
-              <span class="min-w-0 flex-1">
-                <span class="block">{action.label}</span>
-              </span>
-              <span class="font-mono text-xs text-muted-foreground">{item.name}</span>
-            </DropdownMenu.Item>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger>
+          {#snippet child({ props })}
+            <Button {...props} type="button" variant="ghost" size="icon-sm" aria-label={$t('chat.actions')} title={$t('chat.actions')} disabled={disabled || busy}>
+              <DotsThreeVerticalIcon class="size-5" />
+            </Button>
+          {/snippet}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content aria-label={$t('chat.actions')} side="top" align="end" class="w-64" preventScroll={false} onCloseAutoFocus={restoreCommandFocus}>
+          {#each visibleMenuGroups as group, index}
+            {#if index > 0}<DropdownMenu.Separator />{/if}
+            {#each group.commands as item (item.name)}
+              {@const action = commandActionFor(item)}
+              <DropdownMenu.Item variant={item.name === '/exit' ? 'destructive' : 'default'} onSelect={() => chooseMenuCommand(item)}>
+                <action.icon class="size-4" />
+                <span class="min-w-0 flex-1">
+                  <span class="block">{action.label}</span>
+                </span>
+                <span class="font-mono text-xs text-muted-foreground">{item.name}</span>
+              </DropdownMenu.Item>
+            {/each}
           {/each}
-        {/each}
-      </ResponsiveMenu>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
     </div>
   {/if}
 {/snippet}
