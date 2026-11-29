@@ -4,9 +4,7 @@ use pontia_workflow::{SubmitWorkflowNodeRequest, WorkflowScheduler};
 
 use crate::{
     fixture::{assert_transition, seed_linear_workflow, test_pool, wait_for_state},
-    test_doubles::{
-        RecordingExitRequester, SequencedSessionCreator, TestAgentEvents, spawn_coordinator,
-    },
+    test_doubles::{SequencedSessionCreator, TestAgentEvents, spawn_coordinator},
 };
 
 #[tokio::test]
@@ -58,7 +56,7 @@ async fn activation_errors_fail_with_clear_messages() {
         let scheduler = WorkflowScheduler::with_services(
             repository.clone(),
             SequencedSessionCreator::new(outcomes),
-            RecordingExitRequester::default(),
+            crate::control::commands(&pool, temp.path()),
             temp.path().join("pontia-home"),
         );
 
@@ -89,20 +87,18 @@ async fn downstream_session_creation_failure_stops_the_workflow() {
     .unwrap();
     seed_linear_workflow(&repository, "wf_downstream_failure", "[]", true).await;
     let sessions = SequencedSessionCreator::new([Some("session_root"), None]);
-    let exits = RecordingExitRequester::default();
     let events = TestAgentEvents::new(pool.clone(), repository.clone());
     let pontia_home = temp.path().join("pontia-home");
     let _coordinator = spawn_coordinator(
         pool.clone(),
         sessions.clone(),
-        exits.clone(),
         events.clone(),
         pontia_home.clone(),
     );
     let scheduler = WorkflowScheduler::with_services(
         repository.clone(),
         sessions.clone(),
-        exits.clone(),
+        crate::control::commands(&pool, temp.path()),
         pontia_home.clone(),
     );
     scheduler
@@ -114,10 +110,11 @@ async fn downstream_session_creation_failure_stops_the_workflow() {
         "root output",
     )
     .expect("write root output");
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('session_root','generic','busy','workflow','session_root')").execute(&pool).await.unwrap();
     scheduler
         .submit(SubmitWorkflowNodeRequest {
             session_id: "session_root".to_string(),
-            runtime_id: Some("runtime_session_root".to_string()),
+            runtime_id: None,
         })
         .await
         .expect("submit root output");
@@ -146,14 +143,6 @@ async fn downstream_session_creation_failure_stops_the_workflow() {
             .expect("session requests lock")
             .len(),
         2
-    );
-    assert!(
-        exits
-            .requests
-            .lock()
-            .expect("exit requests lock")
-            .is_empty(),
-        "a confirmed Session exit needs no graceful-exit request"
     );
     assert!(
         repository

@@ -1,15 +1,11 @@
 use std::{
     collections::VecDeque,
-    future::Future,
     sync::{Arc, Mutex},
 };
 
 use pontia_agent_control::CreateSessionRequest;
-use pontia_core::{
-    Error as PontiaError,
-    domain::{EventSource, EventType},
-};
-use pontia_workflow::{GracefulExitRequester, SessionCreator, WorkflowRuntime};
+use pontia_core::domain::{EventSource, EventType};
+use pontia_workflow::{SessionCreator, WorkflowRuntime};
 use serde_json::json;
 
 #[derive(Clone)]
@@ -65,69 +61,6 @@ impl SessionCreator for SequencedSessionCreator {
     }
 }
 
-#[derive(Clone, Default)]
-pub(super) struct RecordingExitRequester {
-    ensure_missing_binding: bool,
-    request_error: Arc<Mutex<Option<PontiaError>>>,
-    pub(super) requests: Arc<Mutex<Vec<(String, String)>>>,
-}
-
-impl RecordingExitRequester {
-    pub(super) fn missing_runtime_binding() -> Self {
-        Self {
-            ensure_missing_binding: true,
-            ..Self::default()
-        }
-    }
-
-    pub(super) fn failing_request() -> Self {
-        Self {
-            request_error: Arc::new(Mutex::new(Some(PontiaError::Io(std::io::Error::other(
-                "configured graceful exit failure",
-            ))))),
-            ..Self::default()
-        }
-    }
-}
-
-impl GracefulExitRequester for RecordingExitRequester {
-    fn ensure_current_runtime(
-        &self,
-        _session_id: &str,
-        _runtime_id: &str,
-    ) -> impl Future<Output = pontia_workflow::Result<()>> + Send {
-        let missing = self.ensure_missing_binding;
-        let session_id = _session_id.to_string();
-        async move {
-            if missing {
-                Err(pontia_workflow::Error::RuntimeControlUnavailable {
-                    session_id,
-                    message: "no current runtime binding".to_string(),
-                })
-            } else {
-                Ok(())
-            }
-        }
-    }
-
-    fn request_graceful_exit(
-        &self,
-        session_id: &str,
-        runtime_id: &str,
-    ) -> impl Future<Output = pontia_workflow::Result<()>> + Send {
-        self.requests
-            .lock()
-            .expect("exit requests lock")
-            .push((session_id.to_string(), runtime_id.to_string()));
-        let error = self
-            .request_error
-            .lock()
-            .expect("request error lock")
-            .take();
-        async move { error.map_or(Ok(()), |error| Err(error.into())) }
-    }
-}
-
 #[derive(Clone)]
 pub(super) struct TestAgentEvents {
     pool: sqlx::SqlitePool,
@@ -173,16 +106,14 @@ impl TestAgentEvents {
     }
 }
 
-pub(super) fn spawn_coordinator<S, X>(
+pub(super) fn spawn_coordinator<S>(
     pool: sqlx::SqlitePool,
     sessions: S,
-    exits: X,
     events: TestAgentEvents,
     pontia_home: std::path::PathBuf,
 ) -> tokio::task::JoinHandle<()>
 where
     S: SessionCreator + Clone + Send + Sync + 'static,
-    X: GracefulExitRequester + Clone + Send + Sync + 'static,
 {
     let (shutdown_tx, shutdown) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {
@@ -193,7 +124,6 @@ where
                 .clients(crate::test_doubles::clients())
                 .build(),
             sessions,
-            exits,
             pontia_home,
         )
         .run(shutdown)

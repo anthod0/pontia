@@ -3,7 +3,7 @@ use pontia_core::time::utc_now;
 use serde::Serialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::{WorkflowQueryService, graph::ordered_nodes};
+use super::WorkflowQueryService;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Serialize)]
@@ -70,6 +70,10 @@ pub enum WorkflowAgentStatus {
     Unknown,
 }
 
+fn valid_nodes(nodes: &[WorkflowNodeRow]) -> bool {
+    !nodes.is_empty() && nodes.iter().all(|node| !node.phase.trim().is_empty())
+}
+
 impl WorkflowQueryService {
     async fn failure_index(
         &self,
@@ -101,28 +105,26 @@ impl WorkflowQueryService {
                 .filter(|node| node.submitted_at.is_some())
                 .count();
             let total = nodes.len();
-            match ordered_nodes(&workflow.workflow_id, nodes) {
-                Ok(nodes) => {
-                    let failed_index = self.failure_index(&workflow, &nodes).await?;
-                    let current = failed_index
-                        .and_then(|index| nodes.get(index))
-                        .or_else(|| current_node(&nodes));
-                    views.push(list_item(
-                        workflow,
-                        submitted,
-                        nodes.len(),
-                        current.map(|node| node.phase.clone()),
-                        None,
-                    ));
-                }
-                Err(Error::InvalidObservation(_)) => views.push(list_item(
+            if valid_nodes(&nodes) {
+                let failed_index = self.failure_index(&workflow, &nodes).await?;
+                let current = failed_index
+                    .and_then(|index| nodes.get(index))
+                    .or_else(|| current_node(&nodes));
+                views.push(list_item(
+                    workflow,
+                    submitted,
+                    nodes.len(),
+                    current.map(|node| node.phase.clone()),
+                    None,
+                ));
+            } else {
+                views.push(list_item(
                     workflow,
                     submitted,
                     total,
                     None,
                     Some("invalid_definition".to_string()),
-                )),
-                Err(error) => return Err(error),
+                ));
             }
         }
         Ok(views)
@@ -132,7 +134,10 @@ impl WorkflowQueryService {
         let Some(workflow) = self.workflows.get_workflow(workflow_id).await? else {
             return Ok(None);
         };
-        let nodes = ordered_nodes(workflow_id, self.workflows.list_nodes(workflow_id).await?)?;
+        let nodes = self.workflows.list_nodes(workflow_id).await?;
+        if !valid_nodes(&nodes) {
+            return Err(Error::InvalidObservation(workflow_id.to_string()));
+        }
         let failure_index = self.failure_index(&workflow, &nodes).await?;
         let current_node_id = failure_index
             .and_then(|index| nodes.get(index))

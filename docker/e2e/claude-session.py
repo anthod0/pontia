@@ -150,7 +150,7 @@ def check_workflow(request, marker):
     result = directory / f"workflow-{marker}.id"
     command = f'printf "%s" {marker} > "/home/e2e/.pontia/workflows/$PONTIA_WORKFLOW_ID/handoff/result.md" && pontia workflow submit'
     definition.write_text(
-        f'title = "Claude single node"\ncwd = "."\n[[nodes]]\ntype = "agent"\n'
+        f'title = "Claude single node"\ncwd = "."\n[[nodes]]\n'
         f'phase = "Test"\ntitle = "Write result"\noutput = "result.md"\n'
         f'execution_profile_id = "{profile}"\ninstructions = {json.dumps(bash_task(command))}\n'
     )

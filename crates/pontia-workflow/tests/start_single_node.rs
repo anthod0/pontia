@@ -70,7 +70,7 @@ async fn start_launches_first_node_with_required_task_completion_instructions() 
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_writer".to_string(),
             workflow_id: "wf_start".to_string(),
-            parent_node_id: None,
+            step_index: 0,
             phase: "Test Phase".to_string(),
             title: "Release writer".to_string(),
             instructions: "Turn the brief into concise release notes.".to_string(),
@@ -185,7 +185,7 @@ async fn start_creates_the_workflow_handoff_directory() {
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_no_inputs".to_string(),
             workflow_id: "wf_directory".to_string(),
-            parent_node_id: None,
+            step_index: 0,
             phase: "Test Phase".to_string(),
             title: "Standalone writer".to_string(),
             instructions: "Write a standalone result.".to_string(),
@@ -246,7 +246,7 @@ async fn start_rejects_handoff_input_names_that_escape_the_handoff_directory() {
             .create_node(CreateWorkflowNodeRecord {
                 node_id: format!("node_{suffix}"),
                 workflow_id: workflow_id.clone(),
-                parent_node_id: None,
+                step_index: 0,
                 phase: "Test Phase".to_string(),
                 title: "Reader".to_string(),
                 instructions: "Read the input.".to_string(),

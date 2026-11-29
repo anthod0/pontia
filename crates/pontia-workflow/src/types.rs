@@ -18,8 +18,6 @@ pub struct InitialHandoff {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkflowNodeDefinition {
-    #[serde(rename = "type")]
-    pub node_type: String,
     pub phase: String,
     pub title: String,
     pub instructions: String,

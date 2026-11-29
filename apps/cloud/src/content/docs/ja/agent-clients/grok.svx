@@ -67,7 +67,6 @@ Bot の汎用 helper は、その Bot の Grok モデルと reasoning effort を
 
 ```toml
 [[nodes]]
-type = "agent"
 phase = "Review"
 title = "Grok reviewer"
 instructions = "Review the current changes and write the findings."

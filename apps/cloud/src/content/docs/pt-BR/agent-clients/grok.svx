@@ -67,7 +67,6 @@ O mesmo Agent Profile pode executar um nó de Workflow. Informe o ID na definiç
 
 ```toml
 [[nodes]]
-type = "agent"
 phase = "Review"
 title = "Grok reviewer"
 instructions = "Review the current changes and write the findings."

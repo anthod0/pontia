@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use pontia_agent_control::{AgentControl, CreateSessionRequest, SessionCommandService};
+use pontia_agent_control::{AgentControl, CreateSessionRequest};
 
 use crate::{Error, Result};
 
@@ -51,99 +51,5 @@ impl SessionCreator for AgentControl {
     async fn create_session(&self, request: CreateSessionRequest) -> Result<String> {
         let outcome = self.session_commands().create_session(request).await?;
         Ok(outcome.session.session_id)
-    }
-}
-
-pub trait GracefulExitRequester: Sync {
-    fn ensure_current_runtime(
-        &self,
-        session_id: &str,
-        runtime_id: &str,
-    ) -> impl Future<Output = Result<()>> + Send;
-
-    fn ensure_control_target(
-        &self,
-        session_id: &str,
-        runtime_id: Option<&str>,
-    ) -> impl Future<Output = Result<()>> + Send {
-        async move {
-            let runtime_id = runtime_id.ok_or_else(|| Error::RuntimeControlUnavailable {
-                session_id: session_id.to_string(),
-                message: "runtime identity is required".into(),
-            })?;
-            self.ensure_current_runtime(session_id, runtime_id).await
-        }
-    }
-
-    fn request_graceful_exit(
-        &self,
-        session_id: &str,
-        runtime_id: &str,
-    ) -> impl Future<Output = Result<()>> + Send;
-
-    fn request_graceful_session_exit(
-        &self,
-        session_id: &str,
-        runtime_id: Option<&str>,
-    ) -> impl Future<Output = Result<()>> + Send {
-        async move {
-            let runtime_id = runtime_id.ok_or_else(|| Error::RuntimeControlUnavailable {
-                session_id: session_id.to_string(),
-                message: "runtime identity is required".into(),
-            })?;
-            self.request_graceful_exit(session_id, runtime_id).await
-        }
-    }
-}
-
-impl GracefulExitRequester for SessionCommandService {
-    async fn ensure_current_runtime(&self, session_id: &str, runtime_id: &str) -> Result<()> {
-        SessionCommandService::ensure_current_runtime(self, session_id, runtime_id)
-            .await
-            .map_err(|error| match error {
-                pontia_core::Error::Unavailable(message)
-                | pontia_core::Error::Unsupported(message)
-                | pontia_core::Error::NotFound(message) => Error::RuntimeControlUnavailable {
-                    session_id: session_id.to_string(),
-                    message,
-                },
-                error => error.into(),
-            })
-    }
-
-    async fn ensure_control_target(
-        &self,
-        session_id: &str,
-        runtime_id: Option<&str>,
-    ) -> Result<()> {
-        SessionCommandService::ensure_control_target(self, session_id, runtime_id)
-            .await
-            .map_err(|error| match error {
-                pontia_core::Error::Unavailable(message)
-                | pontia_core::Error::Unsupported(message)
-                | pontia_core::Error::NotFound(message) => Error::RuntimeControlUnavailable {
-                    session_id: session_id.to_string(),
-                    message,
-                },
-                error => error.into(),
-            })
-    }
-
-    async fn request_graceful_exit(&self, session_id: &str, runtime_id: &str) -> Result<()> {
-        self.request_exit(session_id, Some(runtime_id))
-            .await
-            .map(|_| ())
-            .map_err(Into::into)
-    }
-
-    async fn request_graceful_session_exit(
-        &self,
-        session_id: &str,
-        runtime_id: Option<&str>,
-    ) -> Result<()> {
-        self.request_exit(session_id, runtime_id)
-            .await
-            .map(|_| ())
-            .map_err(Into::into)
     }
 }

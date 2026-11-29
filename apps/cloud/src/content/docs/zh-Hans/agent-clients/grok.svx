@@ -67,7 +67,6 @@ Bot 的通用 helper 会继承该 Bot 的 Grok 模型和 reasoning effort。如�
 
 ```toml
 [[nodes]]
-type = "agent"
 phase = "Review"
 title = "Grok reviewer"
 instructions = "Review the current changes and write the findings."

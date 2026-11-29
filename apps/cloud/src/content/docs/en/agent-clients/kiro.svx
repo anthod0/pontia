@@ -70,7 +70,6 @@ The same Agent Profile can run a Workflow node by setting `execution_profile_id`
 
 ```toml
 [[nodes]]
-type = "agent"
 phase = "Research"
 title = "Kiro researcher"
 instructions = "Inspect the project and prepare the requested handoff."

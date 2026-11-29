@@ -340,7 +340,7 @@ CREATE TABLE workflows (
 CREATE TABLE workflow_nodes (
   node_id TEXT PRIMARY KEY NOT NULL,
   workflow_id TEXT NOT NULL,
-  parent_node_id TEXT,
+  step_index INTEGER NOT NULL CHECK (step_index >= 0),
   title TEXT NOT NULL,
   instructions TEXT NOT NULL,
   inputs TEXT NOT NULL DEFAULT '[]',
@@ -349,12 +349,9 @@ CREATE TABLE workflow_nodes (
   session_id TEXT,
   submitted_at TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  node_type TEXT NOT NULL DEFAULT 'agent',
   phase TEXT NOT NULL DEFAULT '',
-  submitted_runtime_id TEXT,
-  exit_request_started_at TEXT,
   FOREIGN KEY (workflow_id) REFERENCES workflows (workflow_id),
-  FOREIGN KEY (parent_node_id) REFERENCES workflow_nodes (node_id)
+  UNIQUE (workflow_id, step_index)
 );
 
 CREATE TABLE workflow_events (
@@ -468,8 +465,6 @@ CREATE UNIQUE INDEX idx_agent_bindings_one_per_session ON agent_bindings (sessio
 
 CREATE UNIQUE INDEX idx_agent_bindings_unique_client_identity ON agent_bindings (client_type, client_session_key);
 
-CREATE INDEX idx_workflow_nodes_workflow_parent ON workflow_nodes (workflow_id, parent_node_id, created_at, node_id);
-
 CREATE INDEX idx_workflow_nodes_session ON workflow_nodes (session_id)
 WHERE
   session_id IS NOT NULL;
@@ -511,8 +506,7 @@ CREATE TABLE domain_event_positions (
 CREATE TRIGGER workflow_nodes_immutable_definition
 BEFORE UPDATE ON workflow_nodes
 WHEN OLD.workflow_id IS NOT NEW.workflow_id
-  OR OLD.parent_node_id IS NOT NEW.parent_node_id
-  OR OLD.node_type IS NOT NEW.node_type
+  OR OLD.step_index IS NOT NEW.step_index
   OR OLD.phase IS NOT NEW.phase
   OR OLD.title IS NOT NEW.title
   OR OLD.instructions IS NOT NEW.instructions

@@ -328,7 +328,7 @@ async fn workflow_resume_sends_continue_through_the_interrupted_session_inbox() 
             vec![CreateWorkflowNodeRecord {
                 node_id: "node_generic_resume".to_string(),
                 workflow_id: "wf_generic_resume".to_string(),
-                parent_node_id: None,
+                step_index: 0,
                 phase: "Build".to_string(),
                 title: "Worker".to_string(),
                 instructions: "Continue work".to_string(),

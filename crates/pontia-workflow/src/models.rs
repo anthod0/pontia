@@ -16,8 +16,7 @@ pub struct WorkflowRow {
 pub struct WorkflowNodeRow {
     pub node_id: String,
     pub workflow_id: String,
-    pub parent_node_id: Option<String>,
-    pub node_type: String,
+    pub step_index: i64,
     pub phase: String,
     pub title: String,
     pub instructions: String,
@@ -26,8 +25,6 @@ pub struct WorkflowNodeRow {
     pub execution_profile_id: Option<String>,
     pub session_id: Option<String>,
     pub submitted_at: Option<String>,
-    pub submitted_runtime_id: Option<String>,
-    pub exit_request_started_at: Option<String>,
     pub created_at: String,
 }
 

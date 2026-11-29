@@ -1,9 +1,7 @@
+#[path = "support/commands.rs"]
+mod control;
 use pontia_workflow::repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord, WorkflowState};
-use std::{
-    future::Future,
-    path::Path,
-    sync::{Arc, Mutex},
-};
+use std::path::Path;
 
 use pontia_agent_control::CreateSessionRequest;
 use pontia_core::domain::{DomainEvent, EventSource, EventType};
@@ -13,8 +11,7 @@ use pontia_storage_sqlite::{
     run_migrations,
 };
 use pontia_workflow::{
-    GracefulExitRequester, SessionCreator, SubmitWorkflowNodeRequest, WorkflowRuntime,
-    WorkflowScheduler,
+    SessionCreator, SubmitWorkflowNodeRequest, WorkflowRuntime, WorkflowScheduler,
 };
 use serde_json::json;
 
@@ -46,7 +43,7 @@ impl SessionCreator for BoundSessionCreator {
         _request: CreateSessionRequest,
     ) -> pontia_workflow::Result<String> {
         sqlx::query(
-            "INSERT INTO sessions (session_id, client_type, state, application_id, application_ref) VALUES (?1, 'pi', 'working', 'workflow', ?1)",
+            "INSERT INTO sessions (session_id, client_type, state, application_id, application_ref) VALUES (?1, 'generic', 'working', 'workflow', ?1)",
         )
         .bind(&self.session_id)
         .execute(&self.pool)
@@ -67,80 +64,6 @@ impl SessionCreator for BoundSessionCreator {
             .await
             .expect("bind workflow runtime");
         Ok(self.session_id.clone())
-    }
-}
-
-#[derive(Clone, Default)]
-struct RecordingExitRequester {
-    requests: Arc<Mutex<Vec<(String, String)>>>,
-}
-
-impl GracefulExitRequester for RecordingExitRequester {
-    fn ensure_current_runtime(
-        &self,
-        session_id: &str,
-        runtime_id: &str,
-    ) -> impl Future<Output = pontia_workflow::Result<()>> + Send {
-        let session_id = session_id.to_string();
-        let runtime_id = runtime_id.to_string();
-        async move {
-            if session_id == "session_submit" && runtime_id == "rtinst_submit" {
-                Ok(())
-            } else {
-                Err(pontia_workflow::Error::RuntimeMismatch {
-                    session_id,
-                    runtime_id,
-                })
-            }
-        }
-    }
-
-    fn request_graceful_exit(
-        &self,
-        session_id: &str,
-        runtime_id: &str,
-    ) -> impl Future<Output = pontia_workflow::Result<()>> + Send {
-        let requests = self.requests.clone();
-        let session_id = session_id.to_string();
-        let runtime_id = runtime_id.to_string();
-        async move {
-            requests
-                .lock()
-                .expect("exit requests lock")
-                .push((session_id, runtime_id));
-            Ok(())
-        }
-    }
-}
-
-#[derive(Clone, Default)]
-struct SharedBackendExitRequester;
-
-impl GracefulExitRequester for SharedBackendExitRequester {
-    async fn ensure_current_runtime(
-        &self,
-        _session_id: &str,
-        _runtime_id: &str,
-    ) -> pontia_workflow::Result<()> {
-        panic!("shared-backend control must not require a runtime")
-    }
-
-    async fn ensure_control_target(
-        &self,
-        session_id: &str,
-        runtime_id: Option<&str>,
-    ) -> pontia_workflow::Result<()> {
-        assert_eq!(session_id, "session_submit");
-        assert!(runtime_id.is_none());
-        Ok(())
-    }
-
-    async fn request_graceful_exit(
-        &self,
-        _session_id: &str,
-        _runtime_id: &str,
-    ) -> pontia_workflow::Result<()> {
-        panic!("unexpected exit request")
     }
 }
 
@@ -184,7 +107,6 @@ impl TestAgentEvents {
 fn spawn_coordinator(
     pool: sqlx::SqlitePool,
     sessions: BoundSessionCreator,
-    exits: RecordingExitRequester,
     events: TestAgentEvents,
     pontia_home: std::path::PathBuf,
 ) -> tokio::task::JoinHandle<()> {
@@ -195,7 +117,6 @@ fn spawn_coordinator(
             events.state.clone(),
             &pontia_agent_control::AgentControl::builder(pool, pontia_home.clone()).build(),
             sessions,
-            exits,
             pontia_home,
         )
         .run(shutdown)
@@ -237,7 +158,7 @@ async fn seed_running_single_node(repository: &WorkflowState, workflow_id: &str,
         .create_node(CreateWorkflowNodeRecord {
             node_id: node_id.to_string(),
             workflow_id: workflow_id.to_string(),
-            parent_node_id: None,
+            step_index: 0,
             phase: "Test Phase".to_string(),
             title: "Writer".to_string(),
             instructions: "Write the result.".to_string(),
@@ -264,24 +185,6 @@ fn event(event_id: &str, session_id: &str, event_type: EventType, runtime_id: &s
         event_type,
         json!({ "runtime_id": runtime_id }),
     )
-}
-
-async fn wait_for_exit_request(exits: &RecordingExitRequester) {
-    tokio::time::timeout(std::time::Duration::from_secs(1), async {
-        loop {
-            if !exits
-                .requests
-                .lock()
-                .expect("exit requests lock")
-                .is_empty()
-            {
-                return;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-        }
-    })
-    .await
-    .expect("workflow did not request graceful exit");
 }
 
 async fn wait_for_state(repository: &WorkflowState, expected: &str) {
@@ -320,20 +223,18 @@ async fn submission_accepts_the_output_file_and_waits_for_confirmed_session_exit
         session_id: "session_submit".to_string(),
         runtime_id: "rtinst_submit".to_string(),
     };
-    let exits = RecordingExitRequester::default();
     let events = TestAgentEvents::new(pool.clone(), repository.clone());
     let pontia_home = temp.path().join("pontia-home");
     let _coordinator = spawn_coordinator(
         pool.clone(),
         sessions.clone(),
-        exits.clone(),
         events.clone(),
         pontia_home.clone(),
     );
     let scheduler = WorkflowScheduler::with_services(
         repository.clone(),
         sessions,
-        exits.clone(),
+        control::commands(&pool, temp.path()),
         pontia_home.clone(),
     );
     scheduler.start("wf_submit").await.expect("start workflow");
@@ -354,14 +255,6 @@ async fn submission_accepts_the_output_file_and_waits_for_confirmed_session_exit
         )
         .expect("read handoff"),
         "Complete UTF-8 handoff: 完成\n"
-    );
-    assert!(
-        exits
-            .requests
-            .lock()
-            .expect("exit requests lock")
-            .is_empty(),
-        "submission must not exit pi before turn.completed timeline enrichment"
     );
     let node = repository
         .get_node("node_submit")
@@ -387,22 +280,7 @@ async fn submission_accepts_the_output_file_and_waits_for_confirmed_session_exit
             "rtinst_submit",
         ))
         .await;
-    wait_for_exit_request(&exits).await;
-    assert_eq!(
-        exits
-            .requests
-            .lock()
-            .expect("exit requests lock")
-            .as_slice(),
-        &[("session_submit".to_string(), "rtinst_submit".to_string())]
-    );
-    let node = repository
-        .get_node("node_submit")
-        .await
-        .expect("load node after Turn completion")
-        .expect("node exists");
-    assert_eq!(node.submitted_runtime_id.as_deref(), Some("rtinst_submit"));
-    assert!(node.exit_request_started_at.is_some());
+
     events
         .publish(event(
             "evt_turn_completed_duplicate",
@@ -428,15 +306,6 @@ async fn submission_accepts_the_output_file_and_waits_for_confirmed_session_exit
         ))
         .await;
     tokio::task::yield_now().await;
-    assert_eq!(
-        exits
-            .requests
-            .lock()
-            .expect("exit requests lock")
-            .as_slice(),
-        &[("session_submit".to_string(), "rtinst_submit".to_string())],
-        "terminal duplicates must not request exit again or target a replacement runtime"
-    );
     assert_eq!(
         repository
             .get_workflow("wf_submit")
@@ -538,10 +407,14 @@ async fn shared_backend_submission_does_not_require_a_runtime_identity() {
     let scheduler = WorkflowScheduler::with_services(
         repository.clone(),
         sessions,
-        SharedBackendExitRequester,
+        control::commands(&pool, temp.path()),
         temp.path().join("pontia-home"),
     );
     scheduler.start("wf_submit").await.expect("start workflow");
+    sqlx::query("DELETE FROM session_runtimes WHERE session_id='session_submit'")
+        .execute(&pool)
+        .await
+        .unwrap();
     write_output(&temp.path().join("pontia-home"), "wf_submit", "result");
 
     scheduler
@@ -558,7 +431,6 @@ async fn shared_backend_submission_does_not_require_a_runtime_identity() {
         .expect("load node")
         .expect("node exists");
     assert!(node.submitted_at.is_some());
-    assert!(node.submitted_runtime_id.is_none());
 }
 
 #[tokio::test]
@@ -577,11 +449,10 @@ async fn submission_rejects_wrong_identity_missing_output_and_duplicate_ownershi
         session_id: "session_submit".to_string(),
         runtime_id: "rtinst_submit".to_string(),
     };
-    let exits = RecordingExitRequester::default();
     let scheduler = WorkflowScheduler::with_services(
         repository.clone(),
         sessions,
-        exits.clone(),
+        control::commands(&pool, temp.path()),
         temp.path().join("pontia-home"),
     );
     scheduler.start("wf_submit").await.expect("start workflow");
@@ -605,7 +476,7 @@ async fn submission_rejects_wrong_identity_missing_output_and_duplicate_ownershi
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_conflict".to_string(),
             workflow_id: "wf_submit".to_string(),
-            parent_node_id: Some("node_submit".to_string()),
+            step_index: 1,
             phase: "Test Phase".to_string(),
             title: "Conflicting writer".to_string(),
             instructions: "Produce output".to_string(),
@@ -630,13 +501,6 @@ async fn submission_rejects_wrong_identity_missing_output_and_duplicate_ownershi
             .path()
             .join("pontia-home/workflows/wf_submit/handoff/result.md")
             .exists()
-    );
-    assert!(
-        exits
-            .requests
-            .lock()
-            .expect("exit requests lock")
-            .is_empty()
     );
 }
 
@@ -682,11 +546,10 @@ async fn submission_rejects_a_node_whose_workflow_is_not_running() {
         .bind_node_session("node_submit", "session_submit")
         .await
         .expect("bind node session");
-    let exits = RecordingExitRequester::default();
     let scheduler = WorkflowScheduler::with_services(
         repository.clone(),
         sessions,
-        exits.clone(),
+        control::commands(&pool, temp.path()),
         temp.path().join("pontia-home"),
     );
 
@@ -699,11 +562,4 @@ async fn submission_rejects_a_node_whose_workflow_is_not_running() {
         .expect_err("pending workflow submission must fail");
 
     assert!(error.to_string().contains("must be running"), "{error}");
-    assert!(
-        exits
-            .requests
-            .lock()
-            .expect("exit requests lock")
-            .is_empty()
-    );
 }

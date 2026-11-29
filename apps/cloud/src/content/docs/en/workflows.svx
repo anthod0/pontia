@@ -22,7 +22,6 @@ name = "requirements.md"
 source = "./requirements.md"
 
 [[nodes]]
-type = "agent"
 phase = "Discovery"
 title = "Research"
 instructions = "Inspect the current search implementation and propose a plan."
@@ -31,7 +30,6 @@ inputs = ["requirements.md"]
 output = "research.md"
 
 [[nodes]]
-type = "agent"
 phase = "Delivery"
 title = "Implement"
 instructions = "Implement and verify the accepted plan."
@@ -42,7 +40,7 @@ output = "result.md"
 
 Set `cwd` to an existing directory that you have [activated as a Workspace](/docs/workspaces). Every Agent Client in the Workflow launches there.
 
-Use `type = "agent"` for each Node. Nodes execute in definition order. Each input names an initial Handoff or an earlier Node output. Give every output a unique file name without directory components.
+Nodes execute in definition order. Each input names an initial Handoff or an earlier Node output. Give every output a unique file name without directory components.
 
 Every Node requires an `execution_profile_id` that identifies an existing Agent Profile with a configured Client. The Node uses the Profile's Client, model, reasoning effort, permissions mode, and system prompt. The Node instructions and Handoff inputs are added for that specific task. A Profile update applies to Nodes that start afterward.
 

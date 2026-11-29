@@ -172,7 +172,6 @@ name = "requirements.md"
 source = "./requirements.md"
 
 [[nodes]]
-type = "agent"
 phase = "Discovery"
 title = "Research"
 instructions = "Research the implementation."
@@ -181,7 +180,6 @@ output = "research.md"
 execution_profile_id = "researcher"
 
 [[nodes]]
-type = "agent"
 phase = "Delivery"
 title = "Implement"
 instructions = "Implement the feature."
@@ -241,7 +239,6 @@ output = "result.md"
         body["handoffs"],
         serde_json::json!([{"name":"requirements.md", "content":"Build Workflow run.\n"}])
     );
-    assert_eq!(body["nodes"][0]["type"], "agent");
     assert_eq!(body["nodes"][0]["phase"], "Discovery");
     assert_eq!(body["nodes"][1]["phase"], "Delivery");
     assert_eq!(body["nodes"][0]["execution_profile_id"], "researcher");
@@ -271,7 +268,7 @@ fn workflow_run_rejects_missing_phase_and_unknown_fields_in_toml() {
         fs::write(
             &definition,
             format!(
-                "title = \"Invalid\"\ncwd = \".\"\n\n[[nodes]]\ntype = \"agent\"\n{extra}title = \"Worker\"\ninstructions = \"Work.\"\noutput = \"result.md\"\n"
+                "title = \"Invalid\"\ncwd = \".\"\n\n[[nodes]]\n{extra}title = \"Worker\"\ninstructions = \"Work.\"\noutput = \"result.md\"\n"
             ),
         )
         .expect("write invalid workflow definition");

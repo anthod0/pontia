@@ -7,7 +7,7 @@ use pontia_agent_control::{InboxCommandService, InputPayload, SendMode, SessionC
 use pontia_core::domain::EventType;
 use tokio::sync::watch;
 
-use crate::{GracefulExitRequester, Result, SessionCreator};
+use crate::{Result, SessionCreator};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AgentTerminal {
@@ -38,43 +38,35 @@ impl AgentTerminal {
     }
 }
 
-pub struct WorkflowRuntime<S, X> {
+pub struct WorkflowRuntime<S> {
     repository: WorkflowState,
     sessions: S,
-    exits: X,
+    commands: SessionCommandService,
     inbox: std::sync::Arc<InboxCommandService>,
     pontia_home: PathBuf,
 }
 
-impl WorkflowRuntime<pontia_agent_control::AgentControl, SessionCommandService> {
+impl WorkflowRuntime<pontia_agent_control::AgentControl> {
     pub fn new(repository: WorkflowState, app: &pontia_agent_control::AgentControl) -> Self {
-        Self::with_services(
-            repository,
-            app,
-            app.clone(),
-            app.session_commands(),
-            app.pontia_home().into(),
-        )
+        Self::with_services(repository, app, app.clone(), app.pontia_home().into())
     }
 }
 
-impl<S, X> WorkflowRuntime<S, X>
+impl<S> WorkflowRuntime<S>
 where
     S: SessionCreator + Send + Sync + 'static,
-    X: GracefulExitRequester + Send + Sync + 'static,
 {
     pub fn with_services(
         repository: WorkflowState,
         app: &pontia_agent_control::AgentControl,
         sessions: S,
-        exits: X,
         pontia_home: PathBuf,
     ) -> Self {
         Self {
             repository,
             inbox: app.inbox_commands(),
             sessions,
-            exits,
+            commands: app.session_commands(),
             pontia_home,
         }
     }

@@ -6,69 +6,64 @@ use pontia_agent_control::SessionCommandService;
 use uuid::Uuid;
 
 use crate::{
-    Error, GracefulExitRequester, Result, RunWorkflowOutcome, RunWorkflowRequest, SessionCreator,
-    StartWorkflowOutcome, SubmitWorkflowNodeRequest,
+    Error, Result, RunWorkflowOutcome, RunWorkflowRequest, SessionCreator, StartWorkflowOutcome,
+    SubmitWorkflowNodeRequest,
     activation::activate_node,
-    validation::{
-        is_runtime_control_unavailable, validate_handoff_file_name, validate_run_request,
-    },
+    validation::{validate_handoff_file_name, validate_run_request},
 };
 
-pub struct WorkflowScheduler<S, X> {
+pub struct WorkflowScheduler<S> {
     repository: WorkflowState,
     sessions: S,
-    exits: X,
+    commands: SessionCommandService,
     pontia_home: PathBuf,
 }
 
-impl WorkflowScheduler<pontia_agent_control::AgentControl, SessionCommandService> {
+impl WorkflowScheduler<pontia_agent_control::AgentControl> {
     pub fn new(
         repository: WorkflowState,
         sessions: pontia_agent_control::AgentControl,
         pontia_home: PathBuf,
     ) -> Self {
-        let exits = sessions.session_commands();
-        Self::with_services(repository, sessions, exits, pontia_home)
+        let commands = sessions.session_commands();
+        Self::with_services(repository, sessions, commands, pontia_home)
     }
 }
 
-impl<S, X> WorkflowScheduler<S, X>
+impl<S> WorkflowScheduler<S>
 where
     S: SessionCreator,
-    X: GracefulExitRequester,
 {
     pub fn with_services(
         repository: WorkflowState,
         sessions: S,
-        exits: X,
+        commands: SessionCommandService,
         pontia_home: PathBuf,
     ) -> Self {
         Self {
             repository,
             sessions,
-            exits,
+            commands,
             pontia_home,
         }
     }
 
     pub async fn run(&self, mut request: RunWorkflowRequest) -> Result<RunWorkflowOutcome> {
         validate_run_request(&request)?;
-        self.exits
-            .ensure_current_runtime(&request.session_id, &request.runtime_id)
+        self.ensure_control_target(&request.session_id, Some(&request.runtime_id))
             .await?;
         validate_pontia_home_boundary(&self.pontia_home)?;
         for node in &mut request.nodes {
             node.phase = node.phase.trim().to_string();
             node.inputs.sort();
         }
-        let mut parent_node_id = None;
         let mut nodes = Vec::with_capacity(request.nodes.len());
-        for definition in &request.nodes {
+        for (index, definition) in request.nodes.iter().enumerate() {
             let node_id = format!("node_{}", Uuid::now_v7());
             nodes.push(CreateWorkflowNodeRecord {
-                node_id: node_id.clone(),
+                node_id,
                 workflow_id: request.workflow_id.clone(),
-                parent_node_id: parent_node_id.clone(),
+                step_index: index as i64,
                 phase: definition.phase.clone(),
                 title: definition.title.clone(),
                 instructions: definition.instructions.clone(),
@@ -76,7 +71,6 @@ where
                 output: definition.output.clone(),
                 execution_profile_id: Some(definition.execution_profile_id.clone()),
             });
-            parent_node_id = Some(node_id);
         }
         let workflow_dir = self
             .pontia_home
@@ -141,7 +135,7 @@ where
         let nodes = self.repository.list_nodes(workflow_id).await?;
         let root = nodes
             .into_iter()
-            .find(|node| node.parent_node_id.is_none())
+            .next()
             .ok_or_else(|| Error::RootNodeNotFound(workflow_id.to_string()))?;
 
         self.repository
@@ -194,8 +188,7 @@ where
     }
 
     pub async fn terminate(&self, session_id: &str, runtime_id: &str) -> Result<()> {
-        self.exits
-            .ensure_current_runtime(session_id, runtime_id)
+        self.ensure_control_target(session_id, Some(runtime_id))
             .await?;
         let node = self
             .repository
@@ -266,11 +259,10 @@ where
             )));
         }
         if let Err(error) = self
-            .exits
             .ensure_control_target(&request.session_id, request.runtime_id.as_deref())
             .await
         {
-            if is_runtime_control_unavailable(&error) {
+            if matches!(error, Error::RuntimeControlUnavailable { .. }) {
                 let failure_message = format!(
                     "runtime binding is unavailable for Workflow Session {}: {error}",
                     request.session_id
@@ -309,6 +301,25 @@ where
             )
             .await?;
         Ok(())
+    }
+
+    async fn ensure_control_target(
+        &self,
+        session_id: &str,
+        runtime_id: Option<&str>,
+    ) -> Result<()> {
+        self.commands
+            .ensure_control_target(session_id, runtime_id)
+            .await
+            .map_err(|error| match error {
+                pontia_core::Error::Unavailable(message)
+                | pontia_core::Error::Unsupported(message)
+                | pontia_core::Error::NotFound(message) => Error::RuntimeControlUnavailable {
+                    session_id: session_id.into(),
+                    message,
+                },
+                other => other.into(),
+            })
     }
 
     async fn remove_workflow_tree(&self, target: &Path) -> Result<()> {

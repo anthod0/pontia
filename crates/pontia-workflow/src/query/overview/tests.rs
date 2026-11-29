@@ -21,8 +21,7 @@ fn node(session_id: Option<&str>, submitted: bool) -> WorkflowNodeRow {
     WorkflowNodeRow {
         node_id: "node_test".to_string(),
         workflow_id: "wf_test".to_string(),
-        parent_node_id: None,
-        node_type: "agent".to_string(),
+        step_index: 0,
         phase: "Test".to_string(),
         title: "Test".to_string(),
         instructions: String::new(),
@@ -31,8 +30,6 @@ fn node(session_id: Option<&str>, submitted: bool) -> WorkflowNodeRow {
         execution_profile_id: None,
         session_id: session_id.map(str::to_string),
         submitted_at: submitted.then(|| "2026-08-14T00:00:30Z".to_string()),
-        submitted_runtime_id: submitted.then(|| "rtinst_test".to_string()),
-        exit_request_started_at: None,
         created_at: "2026-08-14T00:00:00Z".to_string(),
     }
 }

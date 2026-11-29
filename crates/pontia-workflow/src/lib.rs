@@ -16,7 +16,7 @@ mod validation;
 pub use control::{WorkflowControlOutcome, WorkflowControlService};
 pub use coordinator::WorkflowRuntime;
 pub use error::{Error, Result};
-pub use ports::{GracefulExitRequester, ProfileSessionConfig, SessionCreator};
+pub use ports::{ProfileSessionConfig, SessionCreator};
 pub use query::{
     WorkflowAgentStatus, WorkflowContextView, WorkflowDetailView, WorkflowInputView,
     WorkflowListItemView, WorkflowNodeContextView, WorkflowNodeView, WorkflowQueryService,

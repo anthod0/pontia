@@ -59,7 +59,6 @@ Workflow の TOML 定義で `execution_profile_id` を設定すると、同じ A
 
 ```toml
 [[nodes]]
-type = "agent"
 phase = "Implementation"
 title = "Antigravity implementer"
 instructions = "Implement the accepted change and write the result."

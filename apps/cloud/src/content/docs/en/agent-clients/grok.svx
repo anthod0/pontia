@@ -67,7 +67,6 @@ The same Agent Profile can run a Workflow node. Set its ID in the Workflow defin
 
 ```toml
 [[nodes]]
-type = "agent"
 phase = "Review"
 title = "Grok reviewer"
 instructions = "Review the current changes and write the findings."

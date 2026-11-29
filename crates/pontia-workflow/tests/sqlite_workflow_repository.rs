@@ -41,7 +41,7 @@ async fn repository_persists_workflow_nodes_bindings_submissions_and_ordered_eve
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_1".to_string(),
             workflow_id: "wf_1".to_string(),
-            parent_node_id: None,
+            step_index: 0,
             phase: "Drafting".to_string(),
             title: "Writer".to_string(),
             instructions: "Write the release notes.".to_string(),
@@ -55,7 +55,7 @@ async fn repository_persists_workflow_nodes_bindings_submissions_and_ordered_eve
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_2".to_string(),
             workflow_id: "wf_1".to_string(),
-            parent_node_id: Some("node_1".to_string()),
+            step_index: 1,
             phase: "Review".to_string(),
             title: "Reviewer".to_string(),
             instructions: "Review the release notes.".to_string(),
@@ -104,11 +104,7 @@ async fn repository_persists_workflow_nodes_bindings_submissions_and_ordered_eve
     assert_eq!(nodes[0].inputs, r#"["brief.md","changes.md"]"#);
     assert_eq!(nodes[0].session_id.as_deref(), Some("session_1"));
     assert!(nodes[0].submitted_at.is_some());
-    assert_eq!(
-        nodes[0].submitted_runtime_id.as_deref(),
-        Some("runtime_session_1")
-    );
-    assert_eq!(nodes[1].parent_node_id.as_deref(), Some("node_1"));
+    assert_eq!(nodes[1].step_index, 1);
     assert_eq!(nodes[1].phase, "Review");
     assert_eq!(nodes[1].output, "approved.md");
     assert_eq!(
@@ -321,7 +317,7 @@ async fn node_activation_claim_blocks_pause_until_the_session_is_bound() {
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_activation_gate".to_string(),
             workflow_id: "wf_activation_gate".to_string(),
-            parent_node_id: None,
+            step_index: 0,
             phase: "Build".to_string(),
             title: "Builder".to_string(),
             instructions: "Build it".to_string(),

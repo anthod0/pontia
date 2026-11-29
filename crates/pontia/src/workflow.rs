@@ -27,7 +27,6 @@ Example definition:
   source = \"./requirements.md\"
 
   [[nodes]]
-  type = \"agent\"
   phase = \"Build\"
   title = \"Implement\"
   instructions = \"Implement and verify the requirements.\"
@@ -91,8 +90,6 @@ struct HandoffDefinition {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct NodeDefinition {
-    #[serde(rename = "type")]
-    node_type: String,
     phase: String,
     title: String,
     instructions: String,

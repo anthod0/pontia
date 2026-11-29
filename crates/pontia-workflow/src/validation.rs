@@ -32,9 +32,6 @@ pub(crate) fn validate_run_request(request: &RunWorkflowRequest) -> Result<()> {
         }
     }
     for node in &request.nodes {
-        if node.node_type != "agent" {
-            return Err(Error::UnsupportedNodeType(node.node_type.clone()));
-        }
         if node.title.trim().is_empty() {
             return Err(Error::InvalidDefinition(
                 "Agent Node title must not be empty".to_string(),
@@ -95,8 +92,4 @@ pub(crate) fn validate_handoff_file_name(name: &str) -> Result<()> {
         return Ok(());
     }
     Err(Error::InvalidHandoffFileName(name.to_string()))
-}
-
-pub(crate) fn is_runtime_control_unavailable(error: &Error) -> bool {
-    matches!(error, Error::RuntimeControlUnavailable { .. })
 }

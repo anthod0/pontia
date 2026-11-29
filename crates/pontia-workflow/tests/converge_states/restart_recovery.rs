@@ -3,7 +3,7 @@ use pontia_workflow::repository::WorkflowState;
 
 use crate::{
     fixture::{seed_linear_workflow, test_pool, wait_for_state},
-    test_doubles::{RecordingExitRequester, SequencedSessionCreator},
+    test_doubles::SequencedSessionCreator,
 };
 
 #[tokio::test]
@@ -51,7 +51,6 @@ async fn startup_recovers_a_running_workflow_from_persisted_session_exit() {
             .clients(crate::test_doubles::clients())
             .build(),
         SequencedSessionCreator::new([]),
-        RecordingExitRequester::default(),
         temp.path().join("pontia-home"),
     );
     let task = tokio::spawn(coordinator.run(shutdown_rx));
@@ -125,7 +124,6 @@ async fn repeated_reconciliation_activates_a_downstream_node_once() {
             .clients(crate::test_doubles::clients())
             .build(),
         sessions.clone(),
-        RecordingExitRequester::default(),
         pontia_home,
     );
 
@@ -202,7 +200,6 @@ async fn restart_recovery_does_not_treat_a_pause_interruption_as_failure() {
             .clients(crate::test_doubles::clients())
             .build(),
         SequencedSessionCreator::new([]),
-        RecordingExitRequester::default(),
         temp.path().join("pontia-home"),
     );
     coordinator
@@ -252,14 +249,20 @@ async fn committed_session_exit_wakes_the_idle_workflow_runtime() {
         repository.clone(),
         &app,
         SequencedSessionCreator::new([]),
-        RecordingExitRequester::default(),
         temp.path().join("pontia-home"),
     );
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('session_root','pi','busy','workflow','node:wf_missed_root')")
+        .execute(&pool).await.unwrap();
+    coordinator.reconcile("wf_missed").await.unwrap();
+    let armed: bool =
+        sqlx::query_scalar("SELECT exit_when_done FROM sessions WHERE session_id='session_root'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(armed);
     let task = tokio::spawn(coordinator.run(shutdown_rx));
     use pontia_core::domain::{EventSource, EventType, ReportedEvent};
     let ingest = app.event_ingest_service();
-    sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('session_root','pi','busy','workflow','node:wf_missed_root')")
-        .execute(&pool).await.unwrap();
     ingest
         .ingest_reported_event(ReportedEvent::new(
             "exited".into(),

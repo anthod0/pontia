@@ -22,7 +22,6 @@ name = "requirements.md"
 source = "./requirements.md"
 
 [[nodes]]
-type = "agent"
 phase = "Discovery"
 title = "Research"
 instructions = "Inspect the current search implementation and propose a plan."
@@ -31,7 +30,6 @@ inputs = ["requirements.md"]
 output = "research.md"
 
 [[nodes]]
-type = "agent"
 phase = "Delivery"
 title = "Implement"
 instructions = "Implement and verify the accepted plan."
@@ -42,7 +40,7 @@ output = "result.md"
 
 将 `cwd` 设为一个已存在且已[激活为 Workspace](/docs/workspaces) 的目录。Workflow 中的每个 Agent Client 都在该目录中启动。
 
-每个 Node 都使用 `type = "agent"`。Node 按定义顺序执行。每个输入指向一个初始 Handoff 或之前某个 Node 的输出。为每个输出指定一个唯一的、不含目录部分的文件名。
+Node 按定义顺序执行。每个输入指向一个初始 Handoff 或之前某个 Node 的输出。为每个输出指定一个唯一的、不含目录部分的文件名。
 
 每个 Node 都必须通过 `execution_profile_id` 指定一个已配置 Client 的现有 Agent Profile。Node 会使用该 Profile 的 Client、模型、推理强度、权限模式和系统提示词。该 Node 自己的 instructions 和 Handoff 输入会作为本次任务的补充。Profile 更新会应用于之后启动的 Node。
 

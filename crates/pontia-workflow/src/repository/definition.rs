@@ -23,13 +23,13 @@ impl WorkflowState {
         for node in nodes {
             sqlx::query(
                 r#"INSERT INTO workflow_nodes
-                   (node_id, workflow_id, parent_node_id, node_type, phase, title, instructions,
+                   (node_id, workflow_id, step_index, phase, title, instructions,
                     inputs, output, execution_profile_id)
-                   VALUES (?, ?, ?, 'agent', ?, ?, ?, ?, ?, ?)"#,
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
             )
             .bind(node.node_id)
             .bind(node.workflow_id)
-            .bind(node.parent_node_id)
+            .bind(node.step_index)
             .bind(node.phase)
             .bind(node.title)
             .bind(node.instructions)
@@ -61,14 +61,13 @@ impl WorkflowState {
     pub async fn create_node(&self, node: CreateWorkflowNodeRecord) -> Result<()> {
         sqlx::query(
             r#"INSERT INTO workflow_nodes
-               (node_id, workflow_id, parent_node_id, node_type, phase, title, instructions, inputs,
+               (node_id, workflow_id, step_index, phase, title, instructions, inputs,
                 output, execution_profile_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
         )
         .bind(node.node_id)
         .bind(node.workflow_id)
-        .bind(node.parent_node_id)
-        .bind("agent")
+        .bind(node.step_index)
         .bind(node.phase)
         .bind(node.title)
         .bind(node.instructions)

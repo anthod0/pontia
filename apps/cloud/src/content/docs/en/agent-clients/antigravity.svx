@@ -59,7 +59,6 @@ The same Agent Profile can run a Workflow node by setting `execution_profile_id`
 
 ```toml
 [[nodes]]
-type = "agent"
 phase = "Implementation"
 title = "Antigravity implementer"
 instructions = "Implement the accepted change and write the result."

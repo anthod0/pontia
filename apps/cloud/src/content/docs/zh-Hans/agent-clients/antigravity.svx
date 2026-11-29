@@ -59,7 +59,6 @@ Bot 的通用 helper 会继承该 Bot 的 Antigravity 模型和 reasoning effort
 
 ```toml
 [[nodes]]
-type = "agent"
 phase = "Implementation"
 title = "Antigravity implementer"
 instructions = "Implement the accepted change and write the result."

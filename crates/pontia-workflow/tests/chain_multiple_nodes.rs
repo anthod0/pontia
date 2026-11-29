@@ -1,6 +1,7 @@
+#[path = "support/commands.rs"]
+mod control;
 use pontia_workflow::repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord, WorkflowState};
 use std::{
-    future::Future,
     path::Path,
     sync::{Arc, Mutex},
 };
@@ -9,20 +10,21 @@ use pontia_agent_control::CreateSessionRequest;
 use pontia_core::domain::{EventSource, EventType};
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 use pontia_workflow::{
-    GracefulExitRequester, SessionCreator, SubmitWorkflowNodeRequest, WorkflowRuntime,
-    WorkflowScheduler,
+    SessionCreator, SubmitWorkflowNodeRequest, WorkflowRuntime, WorkflowScheduler,
 };
 use serde_json::json;
 
 #[derive(Clone)]
 struct SequencedSessionCreator {
+    pool: sqlx::SqlitePool,
     session_ids: Arc<Mutex<Vec<String>>>,
     requests: Arc<Mutex<Vec<CreateSessionRequest>>>,
 }
 
 impl SequencedSessionCreator {
-    fn new(session_ids: &[&str]) -> Self {
+    fn new(pool: &sqlx::SqlitePool, session_ids: &[&str]) -> Self {
         Self {
+            pool: pool.clone(),
             session_ids: Arc::new(Mutex::new(
                 session_ids.iter().map(|id| (*id).to_string()).collect(),
             )),
@@ -56,50 +58,9 @@ impl SessionCreator for SequencedSessionCreator {
             requests.push(request);
             index
         };
-        Ok(self.session_ids.lock().expect("session ids lock")[index].clone())
-    }
-}
-
-#[derive(Clone, Default)]
-struct RecordingExitRequester {
-    requests: Arc<Mutex<Vec<(String, String)>>>,
-}
-
-impl GracefulExitRequester for RecordingExitRequester {
-    fn ensure_current_runtime(
-        &self,
-        session_id: &str,
-        runtime_id: &str,
-    ) -> impl Future<Output = pontia_workflow::Result<()>> + Send {
-        let session_id = session_id.to_string();
-        let runtime_id = runtime_id.to_string();
-        async move {
-            if runtime_id == format!("runtime_{session_id}") {
-                Ok(())
-            } else {
-                Err(pontia_workflow::Error::RuntimeMismatch {
-                    session_id,
-                    runtime_id,
-                })
-            }
-        }
-    }
-
-    fn request_graceful_exit(
-        &self,
-        session_id: &str,
-        runtime_id: &str,
-    ) -> impl Future<Output = pontia_workflow::Result<()>> + Send {
-        let requests = self.requests.clone();
-        let session_id = session_id.to_string();
-        let runtime_id = runtime_id.to_string();
-        async move {
-            requests
-                .lock()
-                .expect("exit requests lock")
-                .push((session_id, runtime_id));
-            Ok(())
-        }
+        let session = self.session_ids.lock().unwrap()[index].clone();
+        sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES (?1,'generic','busy','workflow',?1)").bind(&session).execute(&self.pool).await.unwrap();
+        Ok(session)
     }
 }
 
@@ -145,7 +106,6 @@ impl TestAgentEvents {
 fn spawn_coordinator(
     pool: sqlx::SqlitePool,
     sessions: SequencedSessionCreator,
-    exits: RecordingExitRequester,
     events: TestAgentEvents,
     pontia_home: std::path::PathBuf,
 ) -> tokio::task::JoinHandle<()> {
@@ -156,7 +116,6 @@ fn spawn_coordinator(
             events.state.clone(),
             &pontia_agent_control::AgentControl::builder(pool, pontia_home.clone()).build(),
             sessions,
-            exits,
             pontia_home,
         )
         .run(shutdown)
@@ -200,16 +159,6 @@ async fn wait_for_session(repository: &WorkflowState, node_id: &str, expected_se
     panic!("node {node_id} did not bind session {expected_session_id}");
 }
 
-async fn wait_for_exit_count(exits: &RecordingExitRequester, expected: usize) {
-    for _ in 0..100 {
-        if exits.requests.lock().expect("exit requests lock").len() == expected {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
-    panic!("Workflow Coordinator did not request {expected} graceful exits");
-}
-
 async fn wait_for_completed(repository: &WorkflowState, workflow_id: &str) {
     for _ in 0..100 {
         let state = repository
@@ -251,7 +200,7 @@ async fn confirmed_exits_chain_three_agent_nodes_with_declared_handoff_inputs() 
         CreateWorkflowNodeRecord {
             node_id: "node_research".to_string(),
             workflow_id: "wf_chain".to_string(),
-            parent_node_id: None,
+            step_index: 0,
             phase: "Test Phase".to_string(),
             title: "Researcher".to_string(),
             instructions: "Produce the research handoff.".to_string(),
@@ -262,7 +211,7 @@ async fn confirmed_exits_chain_three_agent_nodes_with_declared_handoff_inputs() 
         CreateWorkflowNodeRecord {
             node_id: "node_draft".to_string(),
             workflow_id: "wf_chain".to_string(),
-            parent_node_id: Some("node_research".to_string()),
+            step_index: 1,
             phase: "Test Phase".to_string(),
             title: "Drafter".to_string(),
             instructions: "Draft from all declared evidence.".to_string(),
@@ -273,7 +222,7 @@ async fn confirmed_exits_chain_three_agent_nodes_with_declared_handoff_inputs() 
         CreateWorkflowNodeRecord {
             node_id: "node_review".to_string(),
             workflow_id: "wf_chain".to_string(),
-            parent_node_id: Some("node_draft".to_string()),
+            step_index: 2,
             phase: "Test Phase".to_string(),
             title: "Reviewer".to_string(),
             instructions: "Review only the declared checklist.".to_string(),
@@ -294,21 +243,21 @@ async fn confirmed_exits_chain_three_agent_nodes_with_declared_handoff_inputs() 
     std::fs::write(handoff.join("checklist.md"), "检查：引用与结论。")
         .expect("write independent checklist input");
 
-    let sessions =
-        SequencedSessionCreator::new(&["session_research", "session_draft", "session_review"]);
-    let exits = RecordingExitRequester::default();
+    let sessions = SequencedSessionCreator::new(
+        &pool,
+        &["session_research", "session_draft", "session_review"],
+    );
     let events = TestAgentEvents::new(pool.clone(), repository.clone());
     let _coordinator = spawn_coordinator(
         pool.clone(),
         sessions.clone(),
-        exits.clone(),
         events.clone(),
         pontia_home.clone(),
     );
     let scheduler = WorkflowScheduler::with_services(
         repository.clone(),
         sessions.clone(),
-        exits.clone(),
+        control::commands(&pool, temp.path()),
         pontia_home.clone(),
     );
 
@@ -333,7 +282,7 @@ async fn confirmed_exits_chain_three_agent_nodes_with_declared_handoff_inputs() 
     scheduler
         .submit(SubmitWorkflowNodeRequest {
             session_id: "session_research".to_string(),
-            runtime_id: Some("runtime_session_research".to_string()),
+            runtime_id: None,
         })
         .await
         .expect("submit research");
@@ -347,7 +296,6 @@ async fn confirmed_exits_chain_three_agent_nodes_with_declared_handoff_inputs() 
             EventType::TurnCompleted,
         )
         .await;
-    wait_for_exit_count(&exits, 1).await;
     events
         .publish(
             "evt_research_exit",
@@ -367,7 +315,7 @@ async fn confirmed_exits_chain_three_agent_nodes_with_declared_handoff_inputs() 
     scheduler
         .submit(SubmitWorkflowNodeRequest {
             session_id: "session_draft".to_string(),
-            runtime_id: Some("runtime_session_draft".to_string()),
+            runtime_id: None,
         })
         .await
         .expect("submit draft");
@@ -381,7 +329,6 @@ async fn confirmed_exits_chain_three_agent_nodes_with_declared_handoff_inputs() 
             EventType::TurnCompleted,
         )
         .await;
-    wait_for_exit_count(&exits, 2).await;
     events
         .publish("evt_draft_exit", "session_draft", EventType::SessionExited)
         .await;
@@ -430,7 +377,7 @@ async fn confirmed_exits_chain_three_agent_nodes_with_declared_handoff_inputs() 
     scheduler
         .submit(SubmitWorkflowNodeRequest {
             session_id: "session_review".to_string(),
-            runtime_id: Some("runtime_session_review".to_string()),
+            runtime_id: None,
         })
         .await
         .expect("submit review");
@@ -451,7 +398,6 @@ async fn confirmed_exits_chain_three_agent_nodes_with_declared_handoff_inputs() 
             EventType::TurnCompleted,
         )
         .await;
-    wait_for_exit_count(&exits, 3).await;
     events
         .publish(
             "evt_review_exit",
@@ -507,7 +453,6 @@ async fn confirmed_exits_chain_three_agent_nodes_with_declared_handoff_inputs() 
             "workflow.completed",
         ]
     );
-    assert_eq!(exits.requests.lock().expect("exit requests lock").len(), 3);
 }
 
 #[tokio::test]
@@ -530,19 +475,19 @@ async fn paused_coordinator_ignores_expected_interrupt_and_defers_downstream_dis
         })
         .await
         .expect("create workflow");
-    for (node_id, parent_node_id, output) in [
-        ("node_paused_root", None, "root.md"),
-        ("node_paused_child", Some("node_paused_root"), "child.md"),
+    for (node_id, step_index, output) in [
+        ("node_paused_root", 0, "root.md"),
+        ("node_paused_child", 1, "child.md"),
     ] {
         repository
             .create_node(CreateWorkflowNodeRecord {
                 node_id: node_id.to_string(),
                 workflow_id: "wf_paused".to_string(),
-                parent_node_id: parent_node_id.map(str::to_string),
+                step_index,
                 phase: "Test Phase".to_string(),
                 title: node_id.to_string(),
                 instructions: "Produce output".to_string(),
-                inputs: if parent_node_id.is_some() {
+                inputs: if step_index > 0 {
                     r#"["root.md"]"#.to_string()
                 } else {
                     "[]".to_string()
@@ -554,25 +499,28 @@ async fn paused_coordinator_ignores_expected_interrupt_and_defers_downstream_dis
             .expect("create node");
     }
 
-    let sessions = SequencedSessionCreator::new(&["session_paused_root", "session_paused_child"]);
-    let exits = RecordingExitRequester::default();
+    let sessions =
+        SequencedSessionCreator::new(&pool, &["session_paused_root", "session_paused_child"]);
     let events = TestAgentEvents::new(pool.clone(), repository.clone());
     let pontia_home = temp.path().join("pontia-home");
     let _coordinator = spawn_coordinator(
         pool.clone(),
         sessions.clone(),
-        exits.clone(),
         events.clone(),
         pontia_home.clone(),
     );
-    let scheduler =
-        WorkflowScheduler::with_services(repository.clone(), sessions, exits, pontia_home.clone());
+    let scheduler = WorkflowScheduler::with_services(
+        repository.clone(),
+        sessions,
+        control::commands(&pool, temp.path()),
+        pontia_home.clone(),
+    );
     scheduler.start("wf_paused").await.expect("start workflow");
     write_output(&pontia_home, "wf_paused", "root.md", "Root output");
     scheduler
         .submit(SubmitWorkflowNodeRequest {
             session_id: "session_paused_root".to_string(),
-            runtime_id: Some("runtime_session_paused_root".to_string()),
+            runtime_id: None,
         })
         .await
         .expect("submit root");
@@ -647,7 +595,7 @@ async fn catch_up_reconciles_a_persisted_confirmed_session_exit() {
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_lagged".to_string(),
             workflow_id: "wf_lagged".to_string(),
-            parent_node_id: None,
+            step_index: 0,
             phase: "Test Phase".to_string(),
             title: "Lagged worker".to_string(),
             instructions: "Produce the result.".to_string(),
@@ -658,25 +606,27 @@ async fn catch_up_reconciles_a_persisted_confirmed_session_exit() {
         .await
         .expect("create node");
 
-    let sessions = SequencedSessionCreator::new(&["session_lagged"]);
-    let exits = RecordingExitRequester::default();
+    let sessions = SequencedSessionCreator::new(&pool, &["session_lagged"]);
     let events = TestAgentEvents::new(pool.clone(), repository.clone());
     let pontia_home = temp.path().join("pontia-home");
     let _coordinator = spawn_coordinator(
         pool.clone(),
         sessions.clone(),
-        exits.clone(),
         events.clone(),
         pontia_home.clone(),
     );
-    let scheduler =
-        WorkflowScheduler::with_services(repository.clone(), sessions, exits, pontia_home.clone());
+    let scheduler = WorkflowScheduler::with_services(
+        repository.clone(),
+        sessions,
+        control::commands(&pool, temp.path()),
+        pontia_home.clone(),
+    );
     scheduler.start("wf_lagged").await.expect("start workflow");
     write_output(&pontia_home, "wf_lagged", "result.md", "Done.");
     scheduler
         .submit(SubmitWorkflowNodeRequest {
             session_id: "session_lagged".to_string(),
-            runtime_id: Some("runtime_session_lagged".to_string()),
+            runtime_id: None,
         })
         .await
         .expect("submit output");

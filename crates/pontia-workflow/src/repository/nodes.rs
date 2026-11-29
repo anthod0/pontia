@@ -162,8 +162,7 @@ impl WorkflowState {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let result = sqlx::query(
             r#"UPDATE workflow_nodes
-               SET submitted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-                   submitted_runtime_id = ?
+               SET submitted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                WHERE node_id = ?
                  AND submitted_at IS NULL
                  AND session_id IS ?
@@ -173,7 +172,6 @@ impl WorkflowState {
                        AND workflows.state = 'running'
                  )"#,
         )
-        .bind(runtime_id)
         .bind(node_id)
         .bind(&node.session_id)
         .execute(&mut *tx)
@@ -212,29 +210,5 @@ impl WorkflowState {
         tx.commit().await?;
         self.changed.notify_one();
         Ok(())
-    }
-
-    pub async fn claim_node_exit_request(
-        &self,
-        node_id: &str,
-        runtime_id: Option<&str>,
-    ) -> Result<bool> {
-        let result = sqlx::query(
-            r#"UPDATE workflow_nodes
-               SET exit_request_started_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-               WHERE node_id = ?
-                 AND submitted_runtime_id IS ?
-                 AND exit_request_started_at IS NULL
-                 AND EXISTS (
-                     SELECT 1 FROM workflows
-                     WHERE workflows.workflow_id = workflow_nodes.workflow_id
-                       AND workflows.state = 'running'
-                 )"#,
-        )
-        .bind(node_id)
-        .bind(runtime_id)
-        .execute(&self.pool)
-        .await?;
-        Ok(result.rows_affected() == 1)
     }
 }

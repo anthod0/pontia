@@ -36,7 +36,7 @@ pub(super) async fn seed_running_workflow(
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_http_submit".to_string(),
             workflow_id: "wf_http_submit".to_string(),
-            parent_node_id: None,
+            step_index: 0,
             phase: "Test Phase".to_string(),
             title: "Writer".to_string(),
             instructions: "Write the handoff".to_string(),

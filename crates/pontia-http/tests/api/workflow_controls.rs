@@ -50,7 +50,7 @@ async fn seed_running_workflow(app: &TestApp) -> WorkflowState {
             vec![CreateWorkflowNodeRecord {
                 node_id: "node_control".to_string(),
                 workflow_id: "wf_control".to_string(),
-                parent_node_id: None,
+                step_index: 0,
                 phase: "Build".to_string(),
                 title: "Worker".to_string(),
                 instructions: "Work".to_string(),

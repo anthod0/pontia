@@ -70,7 +70,6 @@ Workflow の TOML 定義で `execution_profile_id` を設定すると、同じ A
 
 ```toml
 [[nodes]]
-type = "agent"
 phase = "Research"
 title = "Kiro researcher"
 instructions = "Inspect the project and prepare the requested handoff."

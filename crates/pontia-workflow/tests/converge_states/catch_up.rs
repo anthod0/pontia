@@ -4,9 +4,7 @@ use pontia_workflow::repository::WorkflowState;
 
 use crate::{
     fixture::{seed_linear_workflow, test_pool, wait_for_state},
-    test_doubles::{
-        RecordingExitRequester, SequencedSessionCreator, TestAgentEvents, spawn_coordinator,
-    },
+    test_doubles::{SequencedSessionCreator, TestAgentEvents, spawn_coordinator},
 };
 
 #[tokio::test]
@@ -26,18 +24,20 @@ async fn catch_up_reconciles_persisted_turn_terminal_facts() {
         .unwrap();
         seed_linear_workflow(&repository, "wf_lagged_terminal", "[]", false).await;
         let sessions = SequencedSessionCreator::new([Some("session_root")]);
-        let exits = RecordingExitRequester::default();
         let events = TestAgentEvents::new(pool.clone(), repository.clone());
         let pontia_home = temp.path().join("pontia-home");
         let _coordinator = spawn_coordinator(
             pool.clone(),
             sessions.clone(),
-            exits.clone(),
             events.clone(),
             pontia_home.clone(),
         );
-        let scheduler =
-            WorkflowScheduler::with_services(repository.clone(), sessions, exits, pontia_home);
+        let scheduler = WorkflowScheduler::with_services(
+            repository.clone(),
+            sessions,
+            crate::control::commands(&pool, temp.path()),
+            pontia_home,
+        );
         scheduler
             .start("wf_lagged_terminal")
             .await

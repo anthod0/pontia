@@ -14,9 +14,6 @@ pub enum Error {
     #[error("invalid Workflow definition: {0}")]
     InvalidDefinition(String),
 
-    #[error("unsupported Workflow Node type: {0}")]
-    UnsupportedNodeType(String),
-
     #[error("invalid Workflow ID: {0}")]
     InvalidWorkflowId(String),
 
@@ -37,12 +34,6 @@ pub enum Error {
 
     #[error("workflow {workflow_id} must be running, but is {state}")]
     WorkflowNotRunning { workflow_id: String, state: String },
-
-    #[error("runtime {runtime_id} is not the current runtime for session {session_id}")]
-    RuntimeMismatch {
-        session_id: String,
-        runtime_id: String,
-    },
 
     #[error("runtime control is unavailable for session {session_id}: {message}")]
     RuntimeControlUnavailable { session_id: String, message: String },
