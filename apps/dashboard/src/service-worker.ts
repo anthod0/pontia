@@ -5,12 +5,11 @@ import { base, build, files, version } from "$service-worker";
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const CACHE_NAME = `pontia-dashboard-${version}`;
 const APP_SHELL = `${base}/`;
-const PRECACHED_ASSETS = new Set([...build, ...files]);
+const assets = new Set([...build, ...files]);
+const precache = [...assets].filter((path) => !path.startsWith(`${base}/_app/immutable/mermaid/`));
 
 worker.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll([...PRECACHED_ASSETS, APP_SHELL])),
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll([...precache, APP_SHELL])));
 });
 
 worker.addEventListener("activate", (event) => {
@@ -49,7 +48,7 @@ worker.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (PRECACHED_ASSETS.has(url.pathname)) {
+  if (assets.has(url.pathname)) {
     event.respondWith(cacheFirst(url.pathname));
   }
 });
@@ -73,5 +72,8 @@ async function networkFirstNavigation(request: Request): Promise<Response> {
 async function cacheFirst(pathname: string): Promise<Response> {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(pathname);
-  return cached ?? fetch(pathname);
+  if (cached) return cached;
+  const response = await fetch(pathname);
+  if (response.ok) await cache.put(pathname, response.clone());
+  return response;
 }

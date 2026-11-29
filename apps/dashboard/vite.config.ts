@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import valid from "semver/functions/valid";
 import adapter from "@sveltejs/adapter-static";
 import tailwindcss from "@tailwindcss/vite";
@@ -30,6 +31,21 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      {
+        name: "dashboard-mermaid-chunks",
+        apply: "build",
+        outputOptions(options) {
+          const pattern = options.chunkFileNames;
+          if (typeof pattern !== "string" || !pattern.includes("/immutable/chunks/")) return;
+          return {
+            ...options,
+            chunkFileNames: (chunk) =>
+              chunk.moduleIds.some((id) => id.includes("/mermaid/dist/"))
+                ? pattern.replace("/chunks/", "/mermaid/")
+                : pattern,
+          };
+        },
+      },
       ...(process.env.VITEST || devBackend ? [] : [mockApi({ publicDashboard, version })]),
       tailwindcss(),
       sveltekit({
@@ -66,6 +82,13 @@ export default defineConfig(({ mode }) => {
       "import.meta.env.VITE_DASHBOARD_MODE": JSON.stringify(dashboardMode),
     },
     resolve: {
+      // The browser distribution keeps all diagram-only dependencies under mermaid/dist.
+      alias: [
+        {
+          find: /^mermaid$/,
+          replacement: fileURLToPath(import.meta.resolve("mermaid/dist/mermaid.esm.min.mjs")),
+        },
+      ],
       conditions: process.env.VITEST ? ["browser"] : undefined,
     },
     test: {
