@@ -1,6 +1,6 @@
 use crate::models::{WorkflowNodeRow, WorkflowRow};
 
-use super::{WorkflowAgentStatus, derive_status, elapsed_ms};
+use super::{WorkflowAgentStatus, WorkflowQueryService, derive_status, elapsed_ms};
 
 fn workflow(state: &str) -> WorkflowRow {
     WorkflowRow {
@@ -125,5 +125,58 @@ fn missing_bound_session_remains_unknown_even_at_failure_location() {
     assert_eq!(
         derive_status(&workflow("failed"), &node(Some("missing"), false), None),
         WorkflowAgentStatus::Unknown,
+    );
+}
+
+#[tokio::test]
+async fn workflow_list_includes_the_trigger_node_and_two_reason_lines() {
+    let home = tempfile::tempdir().expect("Pontia home");
+    let pool = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")
+        .await
+        .expect("connect database");
+    pontia_storage_sqlite::run_migrations(&pool)
+        .await
+        .expect("run migrations");
+    let control =
+        pontia_agent_control::AgentControl::builder(pool.clone(), home.path().to_path_buf())
+            .build();
+    let workflows = crate::WorkflowState::new(pool.clone(), &control)
+        .await
+        .expect("create workflow state");
+    sqlx::raw_sql(
+        "INSERT INTO workflows(workflow_id,title,cwd,state,initiator_session_id)
+         VALUES ('wf_test','Test','/work','blocked','origin');
+         INSERT INTO workflow_nodes
+         (node_id,workflow_id,node_key,depends_on,step_index,phase,title,instructions,blocked_reason)
+         VALUES ('node_blocked','wf_test','blocked','[]',0,'Build','Build','Work','placeholder');",
+    )
+    .execute(&pool)
+    .await
+    .expect("create blocked workflow");
+    sqlx::query("UPDATE workflow_nodes SET blocked_reason=? WHERE node_id='node_blocked'")
+        .bind("First line\nSecond line\nThird line")
+        .execute(&pool)
+        .await
+        .expect("set blocked reason");
+
+    let workflows = WorkflowQueryService::new(workflows)
+        .list_workflows(10, None, None)
+        .await
+        .expect("list workflows");
+    let workflow = workflows.first().expect("workflow summary");
+    assert_eq!(workflow.agent_active_count, 1);
+    assert_eq!(workflow.node_statuses.len(), 1);
+    assert_eq!(workflow.node_statuses[0].id, "blocked");
+    assert_eq!(
+        workflow.node_statuses[0].status,
+        WorkflowAgentStatus::Blocked
+    );
+    let attention = workflow.attention.as_ref().expect("attention summary");
+    assert_eq!(attention.id, "blocked");
+    assert_eq!(attention.node_id, "node_blocked");
+    assert_eq!(attention.status, WorkflowAgentStatus::Blocked);
+    assert_eq!(
+        attention.reason_summary.as_deref(),
+        Some("First line\nSecond line")
     );
 }

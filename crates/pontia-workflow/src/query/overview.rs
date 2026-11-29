@@ -15,8 +15,11 @@ pub struct WorkflowListItemView {
     pub initiator_session_id: String,
     pub failure_message: Option<String>,
     pub agent_completed_count: usize,
+    pub agent_active_count: usize,
     pub agent_total_count: usize,
     pub current_phase_name: Option<String>,
+    pub node_statuses: Vec<WorkflowListNodeStatusView>,
+    pub attention: Option<WorkflowListAttentionView>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
     pub cancelled_at: Option<String>,
@@ -25,6 +28,21 @@ pub struct WorkflowListItemView {
     pub updated_at: String,
     pub elapsed_ms: u64,
     pub observation_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct WorkflowListNodeStatusView {
+    pub id: String,
+    pub node_id: String,
+    pub status: WorkflowAgentStatus,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct WorkflowListAttentionView {
+    pub id: String,
+    pub node_id: String,
+    pub status: WorkflowAgentStatus,
+    pub reason_summary: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -100,24 +118,15 @@ impl WorkflowQueryService {
         let mut views = Vec::with_capacity(workflows.len());
         for workflow in workflows {
             let nodes = self.workflows.list_nodes(&workflow.workflow_id).await?;
-            let completed = nodes
-                .iter()
-                .filter(|node| node.completed_at.is_some())
-                .count();
-            let total = nodes.len();
             if valid_nodes(&nodes) {
-                views.push(list_item(
-                    workflow,
-                    completed,
-                    nodes.len(),
-                    current_node(&nodes).map(|node| node.phase.clone()),
-                    None,
-                ));
+                let node_statuses = self.list_node_statuses(&workflow, &nodes).await?;
+                let attention = list_attention(&nodes, &node_statuses);
+                views.push(list_item(workflow, &nodes, node_statuses, attention, None));
             } else {
                 views.push(list_item(
                     workflow,
-                    completed,
-                    total,
+                    &nodes,
+                    Vec::new(),
                     None,
                     Some("invalid_definition".to_string()),
                 ));
@@ -189,24 +198,68 @@ impl WorkflowQueryService {
             nodes: views,
         }))
     }
+
+    async fn list_node_statuses(
+        &self,
+        workflow: &WorkflowRow,
+        nodes: &[WorkflowNodeRow],
+    ) -> Result<Vec<WorkflowListNodeStatusView>> {
+        let mut statuses = Vec::with_capacity(nodes.len());
+        for node in nodes {
+            let session = match node.session_id.as_deref() {
+                Some(session_id) => self.queries.session_snapshot(session_id).await?,
+                None => None,
+            };
+            statuses.push(WorkflowListNodeStatusView {
+                id: node.node_key.clone(),
+                node_id: node.node_id.clone(),
+                status: derive_status(
+                    workflow,
+                    node,
+                    session.as_ref().map(|session| session.state.as_str()),
+                ),
+            });
+        }
+        Ok(statuses)
+    }
 }
 
 fn list_item(
     workflow: WorkflowRow,
-    completed: usize,
-    total: usize,
-    current_phase_name: Option<String>,
+    nodes: &[WorkflowNodeRow],
+    node_statuses: Vec<WorkflowListNodeStatusView>,
+    attention: Option<WorkflowListAttentionView>,
     observation_error: Option<String>,
 ) -> WorkflowListItemView {
+    let valid = observation_error.is_none();
+    let active = if valid {
+        nodes
+            .iter()
+            .filter(|node| is_active_node(&workflow, node))
+            .count()
+    } else {
+        0
+    };
+    let current_phase_name = if valid {
+        current_node(nodes).map(|node| node.phase.clone())
+    } else {
+        None
+    };
     WorkflowListItemView {
         workflow_id: workflow.workflow_id.clone(),
         title: workflow.title.clone(),
         state: workflow.state.clone(),
         initiator_session_id: workflow.initiator_session_id.clone(),
         failure_message: workflow.failure_message.clone(),
-        agent_completed_count: completed,
-        agent_total_count: total,
+        agent_completed_count: nodes
+            .iter()
+            .filter(|node| node.completed_at.is_some())
+            .count(),
+        agent_active_count: active,
+        agent_total_count: nodes.len(),
         current_phase_name,
+        node_statuses,
+        attention,
         started_at: workflow.started_at.clone(),
         completed_at: workflow.completed_at.clone(),
         cancelled_at: workflow.cancelled_at.clone(),
@@ -216,6 +269,36 @@ fn list_item(
         elapsed_ms: elapsed_ms(&workflow),
         observation_error,
     }
+}
+
+fn list_attention(
+    nodes: &[WorkflowNodeRow],
+    statuses: &[WorkflowListNodeStatusView],
+) -> Option<WorkflowListAttentionView> {
+    nodes.iter().zip(statuses).find_map(|(node, status)| {
+        let reason_summary = match status.status {
+            WorkflowAgentStatus::WaitingForInteraction => None,
+            WorkflowAgentStatus::Blocked => reason_summary(node.blocked_reason.as_deref()),
+            WorkflowAgentStatus::Failed => reason_summary(node.failure_message.as_deref()),
+            _ => return None,
+        };
+        Some(WorkflowListAttentionView {
+            id: status.id.clone(),
+            node_id: status.node_id.clone(),
+            status: status.status,
+            reason_summary,
+        })
+    })
+}
+
+fn reason_summary(reason: Option<&str>) -> Option<String> {
+    let summary = reason?
+        .trim()
+        .lines()
+        .take(2)
+        .collect::<Vec<_>>()
+        .join("\n");
+    (!summary.is_empty()).then_some(summary)
 }
 
 fn current_node(nodes: &[WorkflowNodeRow]) -> Option<&WorkflowNodeRow> {

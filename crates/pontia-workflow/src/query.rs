@@ -7,7 +7,8 @@ use crate::repository::WorkflowState;
 
 pub use context::{WorkflowContextView, WorkflowNodeContextView};
 pub use overview::{
-    WorkflowAgentStatus, WorkflowDetailView, WorkflowListItemView, WorkflowNodeView,
+    WorkflowAgentStatus, WorkflowDetailView, WorkflowListAttentionView, WorkflowListItemView,
+    WorkflowListNodeStatusView, WorkflowNodeView,
 };
 pub use session::{SessionWorkflowAgentNodeView, SessionWorkflowView};
 pub use timeline::{WorkflowTimelineEntryView, WorkflowTimelineView};

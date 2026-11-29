@@ -412,7 +412,7 @@ fn workflow_list_requests_filters_and_prints_workflow_summaries() {
     write_pontia_config(dir.path(), addr.port());
     let request = capture_one_request_with_response(
         listener,
-        r#"{"data":{"workflows":[{"workflow_id":"wf_release","title":"Ship release","state":"running","agent_completed_count":1,"agent_total_count":3,"current_phase_name":"Build","created_at":"2026-11-30T10:00:00Z"}]},"meta":{},"error":null}"#,
+        r#"{"data":{"workflows":[{"workflow_id":"wf_release","title":"Ship release","state":"running","agent_completed_count":1,"agent_active_count":1,"agent_total_count":3,"current_phase_name":"Build","node_statuses":[{"id":"build","node_id":"node_build","status":"running"}],"attention":null,"created_at":"2026-11-30T10:00:00Z"}]},"meta":{},"error":null}"#,
     );
 
     let output = pontia()
@@ -434,9 +434,21 @@ fn workflow_list_requests_filters_and_prints_workflow_summaries() {
         String::from_utf8_lossy(&output.stderr)
     );
     let stdout = String::from_utf8(output.stdout).unwrap();
-    for field in ["wf_release", "Ship release", "running", "1/3", "Build"] {
-        assert!(stdout.contains(field), "missing {field}: {stdout}");
-    }
+    let mut lines = stdout.lines();
+    assert_eq!(lines.next().unwrap().split('\t').count(), 6);
+    assert_eq!(
+        lines.next().unwrap().split('\t').collect::<Vec<_>>(),
+        [
+            "wf_release",
+            "Ship release",
+            "running",
+            "1/3",
+            "Build",
+            "2026-11-30T10:00:00Z"
+        ]
+    );
+    assert!(lines.next().is_none());
+    assert!(!stdout.contains("node_build"));
     let request = request.join().unwrap();
     assert!(
         request.starts_with("GET /api/v1/workflows?bot_id=alpha&session_id=session_a HTTP/1.1")

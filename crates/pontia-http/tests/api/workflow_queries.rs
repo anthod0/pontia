@@ -270,3 +270,90 @@ async fn session_workflow_relationship_distinguishes_initiators_and_agent_nodes(
     let (status, body) = get(&app, "/api/v1/sessions/missing/workflow").await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }
+
+#[tokio::test]
+async fn workflow_list_returns_node_statuses_and_attention_summaries() {
+    let app = TestApp::new().await;
+    sqlx::raw_sql(
+        "INSERT INTO workflows
+         (workflow_id,title,cwd,state,initiator_session_id,target_kind,target_id)
+         VALUES
+         ('wf_running','Running','/work','running','origin','session','origin'),
+         ('wf_blocked','Blocked','/work','blocked','origin','session','origin'),
+         ('wf_failed','Failed','/work','failed','origin','session','origin');
+         INSERT INTO sessions(session_id,client_type,state,application_id)
+         VALUES ('session_waiting','generic','waiting_for_interaction','workflow');
+         INSERT INTO workflow_nodes
+         (node_id,workflow_id,node_key,depends_on,step_index,phase,title,instructions,session_id,completed_at,blocked_reason,failure_message)
+         VALUES
+         ('node_done','wf_running','done','[]',0,'Plan','Plan','Work',NULL,CURRENT_TIMESTAMP,NULL,NULL),
+         ('node_waiting','wf_running','waiting','[\"done\"]',1,'Build','Build','Work','session_waiting',NULL,NULL,NULL),
+         ('node_pending','wf_running','pending','[\"waiting\"]',2,'Review','Review','Work',NULL,NULL,NULL,NULL),
+         ('node_blocked','wf_blocked','blocked','[]',0,'Build','Build','Work',NULL,NULL,'placeholder',NULL),
+         ('node_failed','wf_failed','failed','[]',0,'Test','Test','Work',NULL,NULL,NULL,'placeholder');",
+    )
+    .execute(&app.db)
+    .await
+    .expect("create workflow list fixtures");
+    sqlx::query("UPDATE workflow_nodes SET blocked_reason=? WHERE node_id='node_blocked'")
+        .bind("Blocked first\nBlocked second\nBlocked third")
+        .execute(&app.db)
+        .await
+        .expect("set blocked reason");
+    sqlx::query("UPDATE workflow_nodes SET failure_message=? WHERE node_id='node_failed'")
+        .bind("Failed first\nFailed second\nFailed third")
+        .execute(&app.db)
+        .await
+        .expect("set failure reason");
+
+    let (status, body) = get(&app, "/api/v1/workflows?session_id=origin").await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let workflows = body["data"]["workflows"].as_array().expect("workflows");
+    let workflow = |id: &str| {
+        workflows
+            .iter()
+            .find(|workflow| workflow["workflow_id"] == id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+    };
+    let running = workflow("wf_running");
+    assert_eq!(running["agent_completed_count"], 1);
+    assert_eq!(running["agent_active_count"], 1);
+    assert_eq!(running["agent_total_count"], 3);
+    assert_eq!(running["current_phase_name"], "Build");
+    assert_eq!(
+        running["node_statuses"],
+        serde_json::json!([
+            {"id": "done", "node_id": "node_done", "status": "completed"},
+            {"id": "waiting", "node_id": "node_waiting", "status": "waiting_for_interaction"},
+            {"id": "pending", "node_id": "node_pending", "status": "pending"}
+        ])
+    );
+    assert_eq!(
+        running["attention"],
+        serde_json::json!({
+            "id": "waiting",
+            "node_id": "node_waiting",
+            "status": "waiting_for_interaction",
+            "reason_summary": null
+        })
+    );
+    assert_eq!(
+        workflow("wf_blocked")["attention"],
+        serde_json::json!({
+            "id": "blocked",
+            "node_id": "node_blocked",
+            "status": "blocked",
+            "reason_summary": "Blocked first\nBlocked second"
+        })
+    );
+    assert_eq!(
+        workflow("wf_failed")["attention"],
+        serde_json::json!({
+            "id": "failed",
+            "node_id": "node_failed",
+            "status": "failed",
+            "reason_summary": "Failed first\nFailed second"
+        })
+    );
+}
