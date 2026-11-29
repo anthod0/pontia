@@ -45,8 +45,8 @@
   <DropdownMenu.Root>
     <DropdownMenu.Trigger {disabled}>
       {#snippet child({ props })}
-        <Button {...props} type="button" variant="ghost" size="icon-sm" aria-label={$t('common.add')} title={$t('common.add')}>
-          <PlusIcon class="size-4" />
+        <Button {...props} type="button" variant="ghost" size="icon-circle-lg" aria-label={$t('common.add')} title={$t('common.add')}>
+          <PlusIcon class="size-5" />
         </Button>
       {/snippet}
     </DropdownMenu.Trigger>

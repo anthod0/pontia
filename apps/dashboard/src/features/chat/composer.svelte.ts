@@ -49,6 +49,14 @@ export function createComposer(options: {
     Boolean(options.draftId) &&
       (!attachments.ready || attachments.items.some((item) => item.status !== "complete")),
   );
+  const uploadInProgress = $derived(
+    Boolean(options.draftId) &&
+      (!attachments.ready ||
+        attachments.items.some((item) => item.status === "hashing" || item.status === "uploading")),
+  );
+  const uploadFailed = $derived(
+    attachments.items.some((item) => item.status === "failed" || item.status === "select"),
+  );
   const completedFiles = $derived(
     attachments.items.flatMap((item) =>
       !item.secret && item.status === "complete" && item.upload?.path
@@ -161,6 +169,12 @@ export function createComposer(options: {
     },
     get uploadUnavailable() {
       return uploadUnavailable;
+    },
+    get uploadInProgress() {
+      return uploadInProgress;
+    },
+    get uploadFailed() {
+      return uploadFailed;
     },
     get cannotSubmit() {
       return cannotSubmit;

@@ -56,7 +56,7 @@ test("sends attachment-only messages and clears recovery only after successful s
   const draftId = await seed(true);
   const onSubmit = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   render(MessageComposer, { value: "", draftId, onSubmit });
-  const submit = screen.getByRole("button", { name: "Send" });
+  const submit = await screen.findByRole("button", { name: "Send" });
   await waitFor(() => expect(submit).toBeEnabled());
   await fireEvent.click(submit);
   await waitFor(() =>
@@ -76,7 +76,7 @@ test("blocks sending unfinished attachments until they are removed", async () =>
   const onSubmit = vi.fn();
   render(MessageComposer, { value: "Read the report", draftId, onSubmit });
   await screen.findByRole("button", { name: "Remove attachment report.txt" });
-  const submit = screen.getByRole("button", { name: "Send" });
+  const submit = await screen.findByRole("button", { name: "Send" });
   expect(submit).toBeDisabled();
   await fireEvent.click(screen.getByRole("button", { name: "Remove attachment report.txt" }));
   await waitFor(() => expect(submit).toBeEnabled());
@@ -119,7 +119,7 @@ test("uploads files pasted into the input", async () => {
   );
   const draftId = crypto.randomUUID();
   render(MessageComposer, { value: "", draftId, onSubmit: vi.fn() });
-  const send = screen.getByRole("button", { name: "Send" });
+  const send = await screen.findByRole("button", { name: "Send" });
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Add", exact: true })).toBeEnabled(),
   );
@@ -324,7 +324,7 @@ test("reports a failed attachment cleanup in a persistent toast whose Retry acti
   const draftId = await seed(true);
   const onSubmit = vi.fn().mockResolvedValue(true);
   const view = render(MessageComposer, { value: "", draftId, onSubmit });
-  const submit = screen.getByRole("button", { name: "Send" });
+  const submit = await screen.findByRole("button", { name: "Send" });
   await waitFor(() => expect(submit).toBeEnabled());
   const records = await import("../../src/lib/uploads/records");
   const remove = vi

@@ -57,7 +57,10 @@
   }: Props = $props()
 
   let composerDisabled = $derived(submitting || actionBusy)
-  let interruptMode = $derived(isExecutingSessionState(session.state) && session.capabilities?.interrupt === true && input.trim() === '')
+  let executing = $derived(isExecutingSessionState(session.state))
+  let interruptMode = $derived(executing && session.capabilities?.interrupt === true && input.trim() === '')
+  let submitIntent: 'send' | 'steer' | 'queue' = $derived(executing ? (session.capabilities?.steer === true ? 'steer' : 'queue') : 'send')
+  let cannotAcceptMessages = $derived(canSendSessionMessage(session, 'x') === false)
 </script>
 
 <div bind:clientHeight={height} data-chat-composer-dock="fixed" class="fixed bottom-0 left-0 right-0 lg:right-[var(--file-preview-width,0px)] z-30 bg-surface px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pb-[max(1.25rem,env(safe-area-inset-bottom))] md:left-[var(--sidebar-width)] md:px-8 transition-[left] duration-200 ease-linear group-has-data-[state=collapsed]/sidebar-wrapper:md:left-[var(--sidebar-width-icon)]">
@@ -72,7 +75,7 @@
       busyMessageId={queueBusyMessageId}
       onCancel={onCancelQueuedMessage}
     />
-    <MessageComposer draftId={`session:${session.session_id}`} bind:value={input} {commands} workspaceId={session.workspace_id} busy={submitting} disabled={composerDisabled} submitDisabled={!canSend} fullscreen {autofocus} {interruptMode} interruptBusy={actionBusy} onSubmit={onSend} {onInterrupt} {onFocus}>
+    <MessageComposer draftId={`session:${session.session_id}`} bind:value={input} {commands} workspaceId={session.workspace_id} busy={submitting} busyKind={session.state === 'exited' || session.state === 'starting' ? 'resuming' : 'sending'} disabled={composerDisabled} submitDisabled={!canSend} submitDisabledHint={cannotAcceptMessages ? $t('chat.cannotAcceptMessages') : undefined} {submitIntent} fullscreen {autofocus} {interruptMode} interruptBusy={actionBusy} onSubmit={onSend} {onInterrupt} {onFocus}>
       {#snippet tray()}<SessionInteractions sessionId={session.session_id} />{/snippet}
       {#snippet header()}
         <div class="flex min-w-0 flex-1 items-center">
@@ -81,7 +84,7 @@
         </div>
       {/snippet}
     </MessageComposer>
-    {#if canSendSessionMessage(session, 'x') === false}
+    {#if cannotAcceptMessages}
       <p class="mt-2 text-xs text-muted-foreground">{$t('chat.cannotAcceptMessages')}</p>
     {/if}
   </div>

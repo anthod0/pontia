@@ -92,7 +92,8 @@
       disabled={promptDisabled}
       submitDisabled={!canCreate}
       busy={creating}
-      submitLabel={creating ? $t('chat.starting') : $t('chat.startSession')}
+      busyKind="starting"
+      submitLabel={$t('chat.startSession')}
       startSession
       onSubmit={onStartChat}
     />

@@ -295,6 +295,10 @@ test("keeps loaded conversation visible while native history is pending", async 
 });
 
 test("replaces Send with Interrupt in the empty composer for a busy interruptible session", async () => {
+  let finishInterrupt: (() => void) | undefined;
+  mocks.interruptSession.mockImplementationOnce(
+    () => new Promise<void>((resolve) => (finishInterrupt = resolve)),
+  );
   const busySession = session({
     state: "busy",
     current_turn_id: "turn-1",
@@ -328,6 +332,12 @@ test("replaces Send with Interrupt in the empty composer for a busy interruptibl
 
   await fireEvent.click(interruptButton);
   await waitFor(() => expect(mocks.interruptSession).toHaveBeenCalledWith("session-1"));
+  await waitFor(() => expect(interruptButton).toHaveAttribute("aria-busy", "true"));
+  expect(interruptButton).toBeDisabled();
+  await fireEvent.click(interruptButton);
+  expect(mocks.interruptSession).toHaveBeenCalledTimes(1);
+  finishInterrupt?.();
+  await waitFor(() => expect(interruptButton).not.toHaveAttribute("aria-busy", "true"));
 });
 
 test("waiting for interaction still permits interrupting the active Turn", async () => {
@@ -352,14 +362,15 @@ test("waiting for interaction still permits interrupting the active Turn", async
 });
 
 test.each([
-  ["idle session", { state: "idle", capabilities: { interrupt: true, timeline: true } }],
+  ["idle session", { state: "idle", capabilities: { interrupt: true, timeline: true } }, "Send"],
   [
     "runtime without interrupt capability",
     { state: "busy", capabilities: { interrupt: false, timeline: true } },
+    "Queue",
   ],
 ] as const)(
-  "keeps Send for an empty composer when the %s is not interruptible",
-  async (_label, overrides) => {
+  "shows the pending submission action for an empty composer when the %s is not interruptible",
+  async (_label, overrides, action) => {
     const selected = session(overrides);
     mocks.loadedSessions = [selected];
     mocks.sessions.set([selected]);
@@ -371,7 +382,7 @@ test.each([
 
     await screen.findByPlaceholderText("Follow up…");
     expect(screen.queryByRole("button", { name: /interrupt agent/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^send$/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: action })).toBeDisabled();
   },
 );
 
@@ -409,7 +420,7 @@ test.each(["busy", "waiting_for_interaction"])(
     await userEvent.type(input, "Queue this follow-up");
 
     expect(screen.queryByRole("button", { name: /interrupt agent/i })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /^send$/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Queue" }));
     await waitFor(() =>
       expect(mocks.sendMessage).toHaveBeenCalledWith("session-1", {
         input: "Queue this follow-up",
@@ -444,6 +455,38 @@ test.each(["busy", "waiting_for_interaction"])(
     await waitFor(() => expect(screen.getAllByText("Queue this follow-up")).toHaveLength(1));
   },
 );
+
+test("steers input into an active Turn when the Session exposes steer", async () => {
+  const busySession = session({
+    state: "busy",
+    current_turn_id: "turn-1",
+    capabilities: { accept_task: true, interrupt: true, steer: true, timeline: true },
+  });
+  mocks.loadedSessions = [busySession];
+  mocks.sessions.set([busySession]);
+  mocks.sessionDetail.set({
+    session: busySession,
+    turns: [turn({ state: "running", output: null, completed_at: null })],
+    queuedMessages: [],
+    events: [],
+  });
+  mocks.pathParams = { sessionId: "session-1" };
+  window.history.pushState({}, "", "/dashboard/chat/session-1");
+  mocks.sendMessage.mockResolvedValue({ status: "delivered" });
+  render(SessionChatPage);
+
+  await userEvent.type(await screen.findByPlaceholderText("Follow up…"), "Add this constraint");
+  expect(screen.queryByRole("button", { name: /interrupt agent/i })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Steer" }));
+
+  await waitFor(() =>
+    expect(mocks.sendMessage).toHaveBeenCalledWith("session-1", {
+      input: "Add this constraint",
+      mode: "immediate",
+      metadata: { source: "dashboard_chat" },
+    }),
+  );
+});
 
 test("selects tree timeline loading when the Session advertises timeline and topology", async () => {
   const selected = session({
@@ -2414,16 +2457,15 @@ test.each(["idle", "busy"])(
         screen.getByText("continue this session").closest('[data-chat-role="user"]'),
       ).toBeInTheDocument();
     });
-    await user.click(screen.getByRole("button", { name: /send/i }));
+    await user.click(screen.getByRole("button", { name: state === "busy" ? "Queue" : "Send" }));
 
     expect(document.querySelector('[data-chat-role="user"]')).not.toBeInTheDocument();
     expect(scrollTo).not.toHaveBeenCalled();
     accept({ status: "delivered" });
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /^send$/i })).not.toHaveAttribute(
-        "aria-busy",
-        "true",
-      ),
+      expect(
+        screen.getByRole("button", { name: state === "busy" ? "Queue" : "Send" }),
+      ).not.toHaveAttribute("aria-busy", "true"),
     );
     await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
     expect(scrollTo).toHaveBeenCalledWith({ top: 4096 });
@@ -2493,12 +2535,12 @@ test("scrolls once for each dispatched submission, not on unrelated assistant up
   const followUpInput = screen.getByPlaceholderText("Follow up…");
   await user.type(followUpInput, "first queued question");
   scrollTo.mockClear();
-  await user.click(screen.getByRole("button", { name: /send/i }));
+  await user.click(screen.getByRole("button", { name: "Queue" }));
   await waitFor(() => expect(mocks.sendMessage).toHaveBeenCalled());
   expect(screen.getByText("first queued question")).toBeInTheDocument();
   await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
   await user.type(followUpInput, "another queued question");
-  await user.click(screen.getByRole("button", { name: /send/i }));
+  await user.click(screen.getByRole("button", { name: "Queue" }));
   await waitFor(() => expect(mocks.sendMessage).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(2));
   mocks.timelineState.set(
@@ -2814,7 +2856,7 @@ test("hides exit on exited sessions and waits for idle after automatic resume be
   await waitFor(() => expect(mocks.resumeSession).toHaveBeenCalledWith("session-2"));
   expect(followUpInput).toHaveTextContent("continue this session");
   expect(followUpInput).toHaveAttribute("contenteditable", "false");
-  expect(screen.getByRole("button", { name: /send/i })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Resuming" })).toBeDisabled();
   await Promise.resolve();
   expect(mocks.sendMessage).not.toHaveBeenCalled();
 
@@ -3156,7 +3198,7 @@ test("refreshes independent control health and disables input without ending an 
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Interrupt agent" })).not.toBeInTheDocument(),
     );
-    expect(screen.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Queue" })).toBeDisabled();
     expect(screen.getByRole("alert")).toBeVisible();
     expect(mocks.sessionDetail.get()?.turns[0].state).toBe("running");
     view.unmount();

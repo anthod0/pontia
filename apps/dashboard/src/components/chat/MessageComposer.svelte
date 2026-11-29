@@ -14,8 +14,10 @@
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import PushPinSlashIcon from 'phosphor-svelte/lib/PushPinSlashIcon'
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
+  import BroomIcon from 'phosphor-svelte/lib/BroomIcon'
   import BoxArrowUpIcon from 'phosphor-svelte/lib/BoxArrowUpIcon'
   import GaugeIcon from 'phosphor-svelte/lib/GaugeIcon'
+  import ListPlusIcon from 'phosphor-svelte/lib/ListPlusIcon'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import ComposerAddMenu from './ComposerAddMenu.svelte'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js'
@@ -42,6 +44,9 @@
     fullscreen?: boolean
     submitLabel?: string
     startSession?: boolean
+    submitIntent?: 'send' | 'steer' | 'queue'
+    busyKind?: 'sending' | 'resuming' | 'starting'
+    submitDisabledHint?: string
     interruptMode?: boolean
     interruptBusy?: boolean
     autofocus?: boolean
@@ -68,6 +73,9 @@
     fullscreen = false,
     submitLabel = $t('common.send'),
     startSession = false,
+    submitIntent = 'send',
+    busyKind = startSession ? 'starting' : 'sending',
+    submitDisabledHint,
     interruptMode = false,
     interruptBusy = false,
     autofocus = false,
@@ -97,6 +105,7 @@
     closeExpanded: () => { fullscreenOpen = false },
   })
   const command = $derived(controller.command)
+  const commandArgumentMissing = $derived(command?.name === '/rename' && value.trim() === '/rename')
   const hasPrefix = $derived(Boolean(prefix))
   let inlineInput = $state<HTMLDivElement | null>(null)
   // Sticky until the draft is cleared, so a line that only wraps in the narrow compact row cannot flip layouts back and forth.
@@ -135,6 +144,48 @@
     }))
     .filter(group => group.commands.length > 0))
   const commandAction = $derived(command ? commandActionFor(command) : undefined)
+  const commandBusy = $derived(disabled && Boolean(command))
+  const submitBusy = $derived(controller.sending || busy || commandBusy || (controller.uploadInProgress && !command))
+  const submitLabelText = $derived.by(() => {
+    if (controller.sentAwaitingCleanup) return $t('files.clearSent')
+    if (commandAction) return commandAction.label
+    if (controller.uploadInProgress) return $t('files.uploadingShort')
+    if ((controller.sending || busy) && busyKind === 'resuming') return $t('chat.resuming')
+    if ((controller.sending || busy) && busyKind === 'starting') return $t('chat.startingShort')
+    if (controller.sending) return $t('chat.sendingShort')
+    if (busy) {
+      return $t('chat.sendingShort')
+    }
+    if (submitIntent === 'steer') return $t('chat.steer')
+    if (submitIntent === 'queue') return $t('chat.queue')
+    return submitLabel
+  })
+  const submitAriaLabel = $derived.by(() => {
+    if (controller.sentAwaitingCleanup) return $t('files.dismissSent')
+    if ((controller.sending || busy) && busyKind === 'resuming') return $t('chat.resuming')
+    if ((controller.sending || busy) && busyKind === 'starting') return $t('chat.starting')
+    if (controller.sending || (busy && busyKind === 'sending')) return $t('chat.sending')
+    return submitLabelText
+  })
+  const submitIcon = $derived(
+    controller.sentAwaitingCleanup
+      ? BroomIcon
+      : commandAction?.icon ?? (submitIntent === 'queue' ? ListPlusIcon : undefined),
+  )
+  const submitVariant = $derived(command?.name === '/exit' ? 'destructive' : 'default')
+  const tooltipSide = $derived(controller.attachments.items.length > 0 || hasPrefix ? 'left' : 'top')
+  const submitTooltip = $derived.by(() => {
+    if (controller.sentAwaitingCleanup) return $t('files.dismissSentHint')
+    if (controller.uploadFailed) return $t('files.retryOrRemove')
+    if (commandArgumentMissing) return $t('chat.renameArgument')
+    if (controller.cannotSubmit) return submitDisabledHint
+    if (submitBusy) return undefined
+    if (submitIntent === 'queue') return $t('shortcuts.queueMessage')
+    return submitLabelText
+  })
+  const submitShortcut = $derived(submitTooltip && !controller.cannotSubmit && !submitBusy ? 'Enter' : undefined)
+  const secondaryTooltip = $derived(submitIntent === 'steer' && !controller.cannotSubmit && !submitBusy ? $t('chat.queue') : undefined)
+  const secondaryShortcut = $derived(secondaryTooltip ? 'Tab' : undefined)
   $effect(() => {
     if (!value) multiline = false
   })
@@ -252,6 +303,41 @@
   {/if}
 {/snippet}
 
+{#snippet primaryAction(closeFullscreen = false)}
+  {#if interruptMode && controller.attachments.items.length === 0}
+    <PromptInput.Submit
+      type="button"
+      pill={fullscreen}
+      disabled={interruptBusy}
+      busy={interruptBusy}
+      label={interruptBusy ? $t('chat.stopping') : $t('chat.stop')}
+      ariaLabel={$t('chat.interrupt')}
+      tooltip={$t('chat.interrupt')}
+      {tooltipSide}
+      icon={StopIcon}
+      iconWeight="fill"
+      labelClass={compact && !closeFullscreen ? 'max-sm:sr-only' : undefined}
+      onclick={() => interrupt(closeFullscreen)}
+    />
+  {:else}
+    <PromptInput.Submit
+      pill={fullscreen}
+      disabled={controller.cannotSubmit}
+      busy={submitBusy}
+      label={submitLabelText}
+      ariaLabel={submitAriaLabel}
+      icon={submitIcon}
+      variant={submitVariant}
+      tooltip={submitTooltip}
+      shortcut={submitShortcut}
+      {secondaryTooltip}
+      {secondaryShortcut}
+      {tooltipSide}
+      labelClass={compact && !closeFullscreen ? 'max-sm:sr-only' : undefined}
+    />
+  {/if}
+{/snippet}
+
 {#snippet actions()}
   {#if visibleMenuGroups.length > 0}
     <div class="shrink-0">
@@ -305,7 +391,7 @@
   {/if}
   <PromptInput.Body class={compact ? `col-start-2 ${hasPrefix ? 'row-start-3' : 'row-start-2'}` : undefined} onpastecapture={pasteFiles}>
     <div bind:this={inlineInput} class="relative">
-      <ChatCommandInput bind:this={editor} id={inputId} bind:value {hasPrefix} {onRemovePrefix} {commands} onCommand={controller.executeCommand} {workspaceId} {placeholder} {disabled} {mentionIdentities} shortcutFocusTarget {autofocus} onkeydown={handleKeydown} onfocus={onFocus} class={fullscreen ? (compact ? 'px-0' : 'pl-3 pr-10 sm:pr-3') : 'min-h-14 px-4 py-4'} />
+      <ChatCommandInput bind:this={editor} id={inputId} bind:value {hasPrefix} {onRemovePrefix} {commands} onCommand={controller.executeCommand} {workspaceId} {placeholder} {disabled} {mentionIdentities} shortcutFocusTarget {autofocus} onkeydown={handleKeydown} onfocus={onFocus} class={fullscreen ? (compact ? 'pl-1.5 pr-0' : 'px-4') : 'min-h-14 px-4 py-4'} />
       {#if fullscreen && !compact}
         <Button type="button" variant="ghost" size="icon-sm" class="absolute right-1 top-1 sm:hidden" aria-label={$t('chat.expandComposer')} onclick={() => void openFullscreen()}>
           <ArrowsOutIcon class="size-4" />
@@ -316,18 +402,12 @@
   <div class={compact ? 'col-span-3' : 'contents'}>
     {#if command?.disabledReason}<p role="status" class="px-4 pb-2 text-xs text-muted-foreground">{command.disabledReason}</p>{/if}
   </div>
-  <PromptInput.Toolbar class={compact ? 'contents' : cn(fullscreen && 'px-1 pb-1', controller.uploads ? 'pt-0' : 'justify-end pt-0')}>
-    <div class={compact ? `col-start-1 ${hasPrefix ? 'row-start-3' : 'row-start-2'} py-1 pl-1` : 'contents'}>
+  <PromptInput.Toolbar class={compact ? 'contents' : cn(fullscreen && 'px-1.5 pb-1.5', controller.uploads ? 'pt-0' : 'justify-end pt-0')}>
+    <div class={compact ? `col-start-1 ${hasPrefix ? 'row-start-3' : 'row-start-2'} py-1.5 pl-1.5` : 'contents'}>
       {@render uploadButton(uploadPicker)}
     </div>
-    <div class={compact ? `col-start-3 ${hasPrefix ? 'row-start-3' : 'row-start-2'} p-1` : 'contents'}>
-      {#if interruptMode && controller.attachments.items.length === 0}
-        <Button type="button" size={fullscreen ? 'icon-sm' : 'icon'} disabled={interruptBusy} aria-label={$t('chat.interrupt')} title={$t('chat.interrupt')} onclick={() => interrupt()}>
-          <StopIcon class="size-4" />
-        </Button>
-      {:else}
-        <PromptInput.Submit disabled={controller.cannotSubmit} {busy} label={controller.sentAwaitingCleanup ? $t('files.dismissSent') : commandAction?.label ?? submitLabel} icon={commandAction?.icon} startSession={startSession && !command} class={fullscreen ? cn('h-7 gap-1.5 px-3 text-xs font-semibold', compact && 'max-sm:w-7 max-sm:px-0') : undefined} labelClass={compact ? 'max-sm:sr-only' : undefined} />
-      {/if}
+    <div class={compact ? `col-start-3 ${hasPrefix ? 'row-start-3' : 'row-start-2'} p-1.5` : 'contents'}>
+      {@render primaryAction()}
     </div>
   </PromptInput.Toolbar>
 </PromptInput.Root>
@@ -357,13 +437,7 @@
         {#if command?.disabledReason}<p role="status" class="pb-2 text-xs text-muted-foreground">{command.disabledReason}</p>{/if}
         <PromptInput.Toolbar class={controller.uploads ? 'shrink-0 pt-0' : 'shrink-0 justify-end pt-0'}>
           {@render uploadButton(fullscreenUploadPicker)}
-          {#if interruptMode && controller.attachments.items.length === 0}
-            <Button type="button" size="icon" disabled={interruptBusy} aria-label={$t('chat.interrupt')} title={$t('chat.interrupt')} onclick={() => interrupt(true)}>
-              <StopIcon class="size-4" />
-            </Button>
-          {:else}
-            <PromptInput.Submit disabled={controller.cannotSubmit} {busy} label={controller.sentAwaitingCleanup ? $t('files.dismissSent') : commandAction?.label ?? submitLabel} icon={commandAction?.icon} startSession={startSession && !command} />
-          {/if}
+          {@render primaryAction(true)}
         </PromptInput.Toolbar>
       </PromptInput.Root>
     </ResponsiveDialog>
