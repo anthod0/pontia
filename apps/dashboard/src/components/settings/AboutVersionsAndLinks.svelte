@@ -7,13 +7,12 @@
   import { t } from '$lib/i18n'
   import { useDashboardHost } from '../../device/hostContext'
 
-  let { list = false }: { list?: boolean } = $props()
   const host = useDashboardHost()
   const update = $derived(host.activeDevice?.update)
   const dashboardVersion = import.meta.env.VITE_PONTIA_VERSION
 </script>
 
-<dl class="space-y-2 text-sm" class:px-3={list}>
+<dl class="space-y-2 text-sm">
   <div class="flex items-center justify-between gap-3">
     <dt>Dashboard</dt>
     <dd class="font-mono text-muted-foreground">{dashboardVersion}</dd>
@@ -37,10 +36,10 @@
       <Alert.Description class="col-start-2 text-xs">{$t('version.reconnect')}</Alert.Description>
       {#if !update.pendingTarget}
         <Alert.Action class="static col-start-3 row-start-1 row-span-2">
-          <Button size="sm" class={list ? "min-h-11" : undefined} onclick={() => { if (update) update.confirming = true }}>{$t('version.now')}</Button>
+          <Button size="sm" onclick={() => { if (update) update.confirming = true }}>{$t('version.now')}</Button>
         </Alert.Action>
       {/if}
     </Alert.Root>
   {/if}
-  <AboutLinks {list} version={update?.version} />
+  <AboutLinks version={update?.version} />
 </div>

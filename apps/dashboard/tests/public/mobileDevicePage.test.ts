@@ -17,8 +17,18 @@ test("shows the selected device version and opens its update confirmation", asyn
   expect(update.confirming).toBe(true);
 });
 
+test("shows the current device version without offering an update", () => {
+  const update = new DeviceUpdate("studio");
+  update.version = import.meta.env.VITE_PONTIA_VERSION;
+  render(MobileDeviceHarness, { update });
+  const about = within(screen.getByRole("region", { name: "About Pontia" }));
+  expect(about.getAllByRole("definition")[1]).toHaveTextContent(update.version);
+  expect(about.queryByRole("button")).toBeNull();
+});
+
 test("shows the pending target while the device updates", () => {
   const update = new DeviceUpdate("studio");
+  update.canUpdate = true;
   update.pendingTarget = "0.9.0";
   render(MobileDeviceHarness, { update });
   const about = within(screen.getByRole("region", { name: "About Pontia" }));

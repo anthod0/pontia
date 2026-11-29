@@ -1,11 +1,13 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
   import ChatCircleDotsIcon from 'phosphor-svelte/lib/ChatCircleDotsIcon'
   import StarIcon from 'phosphor-svelte/lib/StarIcon'
   import { githubStar, repositoryUrl } from '$lib/githubStar.svelte'
   import { t } from '$lib/i18n'
 
-  let { version, list = false }: { version?: string | null; list?: boolean } = $props()
+  let { version, firstRow }: { version?: string | null; firstRow?: Snippet } = $props()
+  const list = $derived(!!firstRow)
   const mode = import.meta.env.VITE_DASHBOARD_MODE === 'public' ? 'Public' : 'Local'
   const feedbackUrl = $derived.by(() => {
     const url = new URL(repositoryUrl + '/issues/new')
@@ -19,7 +21,8 @@
   const trailingClass = $derived(list ? 'ml-auto text-muted-foreground' : 'size-3 opacity-60')
 </script>
 
-<div class={list ? 'rounded-panel border bg-card px-3' : 'flex flex-wrap items-center gap-x-4'}>
+<div class={list ? 'divide-y rounded-panel border bg-card px-3' : 'flex flex-wrap items-center gap-x-4'}>
+  {@render firstRow?.()}
   <a href={repositoryUrl} target="_blank" rel="noopener" class={linkClass} onclick={() => void githubStar.finish('clicked')}>
     <StarIcon class={list ? 'text-warning' : 'size-4 text-warning group-hover:hidden'} />
     {#if !list}<StarIcon weight="fill" class="hidden size-4 text-warning group-hover:block" />{/if}

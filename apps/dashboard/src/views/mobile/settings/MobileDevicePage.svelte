@@ -1,6 +1,8 @@
 <script lang="ts">
   import ScheduleEntry from '../../../features/schedules/ScheduleEntry.svelte'
-  import AboutVersionsAndLinks from '../../../components/settings/AboutVersionsAndLinks.svelte'
+  import AboutLinks from '../../../components/settings/AboutLinks.svelte'
+  import TagIcon from 'phosphor-svelte/lib/TagIcon'
+  import CircleNotchIcon from 'phosphor-svelte/lib/CircleNotchIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon'
   import DownloadIcon from 'phosphor-svelte/lib/DownloadSimpleIcon'
@@ -15,6 +17,7 @@
   const { switchDevice } = useMobileHeader()
   const activeCount = $derived($downloads.filter((task) => task.status === 'receiving').length)
   const host = useDashboardHost()
+  const update = $derived(host.activeDevice?.update)
   let downloadsOpen = $state(false)
   $effect(() => {
     if (!$downloads.length) downloadsOpen = false
@@ -51,7 +54,33 @@
 
 <section class="mt-5 space-y-3" aria-labelledby="mobile-about-title">
   <h2 id="mobile-about-title" class="text-sm font-medium text-muted-foreground">{$t('about.title')}</h2>
-  <AboutVersionsAndLinks list />
+  <AboutLinks version={update?.version}>
+    {#snippet firstRow()}
+      <div class="mobile-row">
+        <TagIcon class="shrink-0 text-muted-foreground" />
+        <dl class="flex min-w-0 items-center gap-3">
+          <div class="flex min-w-0 items-baseline gap-1">
+            <dt>Dashboard</dt>
+            <dd class="truncate text-sm tabular-nums text-muted-foreground" title={import.meta.env.VITE_PONTIA_VERSION}>{import.meta.env.VITE_PONTIA_VERSION}</dd>
+          </div>
+          {#if host.mode === 'public'}
+            <div class="flex min-w-0 items-baseline gap-1">
+              <dt>pontiad</dt>
+              <dd class="truncate text-sm tabular-nums text-muted-foreground" title={update?.version ?? undefined}>{update?.version || '—'}</dd>
+            </div>
+          {/if}
+        </dl>
+        {#if update?.pendingTarget}
+          <span role="status" class="ml-auto shrink-0 text-primary">
+            <CircleNotchIcon class="size-4 animate-spin" />
+            <span class="sr-only">{$t('about.updating', { target: update.pendingTarget })}</span>
+          </span>
+        {:else if update?.canUpdate}
+          <button class="ml-auto min-h-11 min-w-11 shrink-0 text-end text-sm font-medium text-primary" onclick={() => { if (update) update.confirming = true }}>{$t('version.install')}</button>
+        {/if}
+      </div>
+    {/snippet}
+  </AboutLinks>
 </section>
 
 <MobileDownloadsSheet bind:open={downloadsOpen} />
