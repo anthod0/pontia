@@ -11,12 +11,33 @@ const mutableResources = new Set<unknown>([
   "bot-message-context",
   "bot-message-search",
   "bot-deletion-blockers",
+  "workflows",
+  "workflow",
+  "session-workflow",
 ]);
 
 export function createInvalidation(device: DeviceRuntime) {
   async function invalidateQueriesForDashboardEvent(
     streamEvent: DashboardStreamEvent,
   ): Promise<void> {
+    if (streamEvent.kind === "workflow_changed") {
+      await Promise.all([
+        device.queryClient.invalidateQueries({ queryKey: ["workflows", device.id] }),
+        device.queryClient.invalidateQueries({
+          queryKey: ["workflow", device.id, streamEvent.workflow_id],
+        }),
+        device.queryClient.invalidateQueries({ queryKey: ["session-workflow", device.id] }),
+      ]);
+      return;
+    }
+    if (streamEvent.kind === "workflows_resync") {
+      await Promise.all([
+        device.queryClient.invalidateQueries({ queryKey: ["workflows", device.id] }),
+        device.queryClient.invalidateQueries({ queryKey: ["workflow", device.id] }),
+        device.queryClient.invalidateQueries({ queryKey: ["session-workflow", device.id] }),
+      ]);
+      return;
+    }
     if (streamEvent.kind !== "session_event") return;
 
     const sessionId = streamEvent.event.session_id;

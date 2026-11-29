@@ -47,16 +47,26 @@ describe("workflowStages", () => {
   });
 });
 
-test("counts only unread blocked and failed workflow states", () => {
+test("counts unread workflows with waiting, blocked, or failed node attention", () => {
   const blocked = {
     workflow_id: "wf_blocked",
-    state: "blocked" as const,
     updated_at: "2026-11-30T01:00:00Z",
+    attention: {
+      id: "blocked",
+      node_id: "node_blocked",
+      status: "blocked" as const,
+      reason_summary: "Needs a decision",
+    },
   };
-  const running = { ...blocked, workflow_id: "wf_running", state: "running" as const };
+  const waiting = {
+    ...blocked,
+    workflow_id: "wf_running",
+    attention: { ...blocked.attention, status: "waiting_for_interaction" as const },
+  };
+  const normal = { ...blocked, workflow_id: "wf_normal", attention: null };
   const readKeys = new Set([workflowAttentionKey(blocked)]);
 
-  expect(unreadWorkflowAttentionCount([blocked, running], readKeys)).toBe(0);
+  expect(unreadWorkflowAttentionCount([blocked, waiting, normal], readKeys)).toBe(1);
   expect(
     unreadWorkflowAttentionCount([{ ...blocked, updated_at: "2026-11-30T02:00:00Z" }], readKeys),
   ).toBe(1);

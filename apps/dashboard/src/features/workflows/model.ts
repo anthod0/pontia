@@ -20,10 +20,10 @@ export const cancellableWorkflowStates = new Set<WorkflowState>([
   "blocked",
 ]);
 
-type WorkflowAttentionItem = Pick<WorkflowListItemView, "workflow_id" | "state" | "updated_at">;
+type WorkflowAttentionItem = Pick<WorkflowListItemView, "workflow_id" | "updated_at" | "attention">;
 
 export function workflowAttentionKey(workflow: WorkflowAttentionItem): string {
-  return `${workflow.workflow_id}:${workflow.state}:${workflow.updated_at}`;
+  return `${workflow.workflow_id}:${workflow.attention?.node_id ?? "none"}:${workflow.attention?.status ?? "none"}:${workflow.updated_at}`;
 }
 
 export function unreadWorkflowAttentionCount(
@@ -32,9 +32,7 @@ export function unreadWorkflowAttentionCount(
 ): number {
   return (
     workflows?.filter(
-      (workflow) =>
-        (workflow.state === "blocked" || workflow.state === "failed") &&
-        !readKeys.has(workflowAttentionKey(workflow)),
+      (workflow) => workflow.attention !== null && !readKeys.has(workflowAttentionKey(workflow)),
     ).length ?? 0
   );
 }
@@ -53,7 +51,7 @@ export function workflowGroups(items: WorkflowListItemView[]): {
 }
 
 function attentionRank(item: WorkflowListItemView): number {
-  return item.state === "blocked" || item.state === "failed" ? 0 : 1;
+  return item.attention ? 0 : 1;
 }
 
 export interface WorkflowStage {

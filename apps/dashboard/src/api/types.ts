@@ -75,8 +75,11 @@ export interface WorkflowListItemView {
   initiator_session_id: string;
   failure_message: string | null;
   agent_completed_count: number;
+  agent_active_count: number;
   agent_total_count: number;
   current_phase_name: string | null;
+  node_statuses: WorkflowListNodeStatusView[];
+  attention: WorkflowListAttentionView | null;
   started_at: string | null;
   completed_at: string | null;
   cancelled_at: string | null;
@@ -85,6 +88,21 @@ export interface WorkflowListItemView {
   updated_at: string;
   elapsed_ms: number;
   observation_error: string | null;
+}
+
+export interface WorkflowListNodeStatusView {
+  id: string;
+  node_id: string;
+  status: WorkflowNodeStatus;
+}
+
+export interface WorkflowListAttentionView extends WorkflowListNodeStatusView {
+  reason_summary: string | null;
+}
+
+export interface SessionWorkflowView {
+  has_related_workflows: boolean;
+  agent_node: { workflow_id: string; node_id: string } | null;
 }
 
 export interface WorkflowNodeView {
@@ -106,7 +124,7 @@ export interface WorkflowNodeView {
 
 export interface WorkflowDetailView extends Omit<
   WorkflowListItemView,
-  "current_phase_name" | "observation_error"
+  "agent_active_count" | "attention" | "current_phase_name" | "node_statuses" | "observation_error"
 > {
   cwd: string;
   blocked_reason: string | null;
@@ -860,7 +878,9 @@ export type DashboardStreamEvent =
   | { kind: "session_event"; id: string; occurred_at: string; event: EventView }
   | { kind: "history_changed"; session_id: string }
   | { kind: "interaction_changed"; session_id: string; interaction_id: string }
-  | { kind: "interactions_resync" };
+  | { kind: "interactions_resync" }
+  | { kind: "workflow_changed"; workflow_id: string }
+  | { kind: "workflows_resync" };
 
 export interface Interaction {
   interaction_id: string;

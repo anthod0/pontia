@@ -37,19 +37,26 @@
   const workflows = createQuery(() => ({
     queryKey: ['workflows', device.id, 'session', source.sessionId],
     queryFn: ({ signal }) => device.api.listWorkflows({ sessionId: source.sessionId }, signal),
-    staleTime: 3000,
-    refetchInterval: panel.open && panel.tab === 'workflows' ? 3000 : false,
   }), () => device.queryClient)
-  const showWorkflows = $derived(Boolean(panel.workflowId || workflows.data?.length))
+  const sessionWorkflow = createQuery(() => ({
+    queryKey: ['session-workflow', device.id, source.sessionId],
+    queryFn: ({ signal }) => device.api.getSessionWorkflow(source.sessionId, signal),
+  }), () => device.queryClient)
+  const showWorkflows = $derived(sessionWorkflow.data?.has_related_workflows === true)
   let readWorkflowAttention = $state(new Set<string>())
   const workflowAttentionCount = $derived(unreadWorkflowAttentionCount(workflows.data, readWorkflowAttention))
 
   $effect(() => {
     if (!panel.open || panel.tab !== 'workflows' || !panel.workflowId) return
     const workflow = workflows.data?.find(item => item.workflow_id === panel.workflowId)
-    if (!workflow || (workflow.state !== 'blocked' && workflow.state !== 'failed')) return
+    if (!workflow?.attention) return
     const key = workflowAttentionKey(workflow)
     if (!readWorkflowAttention.has(key)) readWorkflowAttention = new Set([...readWorkflowAttention, key])
+  })
+
+  $effect(() => {
+    const agentNode = sessionWorkflow.data?.agent_node
+    if (agentNode) panel.workflowId = agentNode.workflow_id
   })
 
   function openWorkflowSession(sessionId: string, workflowId: string): void {
@@ -116,7 +123,7 @@
       {/if}
     </Tabs.Content>
     <Tabs.Content value="workflows" class="flex min-h-0 flex-col">
-      <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} currentSessionId={source.sessionId} bind:selectedId={panel.workflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} />
+      <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} currentSessionId={source.sessionId} currentSessionNodeId={sessionWorkflow.data?.agent_node?.node_id} bind:selectedId={panel.workflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} />
     </Tabs.Content>
   </Tabs.Root>
 {/snippet}

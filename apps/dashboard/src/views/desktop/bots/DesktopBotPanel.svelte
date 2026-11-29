@@ -97,8 +97,6 @@
   const workflows = createQuery(() => ({
     queryKey: ['workflows', device.id, 'bot', bot.bot_id],
     queryFn: ({ signal }) => device.api.listWorkflows({ botId: bot.bot_id }, signal),
-    staleTime: 3000,
-    refetchInterval: panel.open && panel.tab === 'workflows' ? 3000 : false,
   }), () => device.queryClient)
   let selectedWorkflowId = $state<string | null>(null)
   let readWorkflowAttention = $state(new Set<string>())
@@ -108,7 +106,7 @@
   $effect(() => {
     if (!panel.open || panel.tab !== 'workflows' || !selectedWorkflowId) return
     const workflow = workflows.data?.find(item => item.workflow_id === selectedWorkflowId)
-    if (!workflow || (workflow.state !== 'blocked' && workflow.state !== 'failed')) return
+    if (!workflow?.attention) return
     const key = workflowAttentionKey(workflow)
     if (!readWorkflowAttention.has(key)) readWorkflowAttention = new Set([...readWorkflowAttention, key])
   })

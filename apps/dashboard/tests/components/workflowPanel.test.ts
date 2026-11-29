@@ -11,8 +11,14 @@ const listItem: WorkflowListItemView = {
   initiator_session_id: "origin",
   failure_message: null,
   agent_completed_count: 1,
+  agent_active_count: 1,
   agent_total_count: 2,
   current_phase_name: "Build",
+  node_statuses: [
+    { id: "plan", node_id: "node_plan", status: "completed" },
+    { id: "build", node_id: "node_build", status: "running" },
+  ],
+  attention: null,
   started_at: "2026-11-30T01:00:00Z",
   completed_at: null,
   cancelled_at: null,
@@ -110,13 +116,38 @@ describe("WorkflowPanel", () => {
     };
     renderPanel({ items: [listItem, oldFinished] });
 
-    expect(screen.queryByRole("img", { name: /nodes done/ })).toBeNull();
+    expect(screen.getAllByRole("img", { name: /nodes done/ })).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /Old finished workflow/ })).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Show older" }));
     expect(screen.getByRole("button", { name: /Old finished workflow/ })).toBeVisible();
 
     await fireEvent.click(screen.getByRole("button", { name: /Active/ }));
     expect(screen.queryByRole("button", { name: /Ship release/ })).toBeNull();
+  });
+
+  test("summarizes active node progress and attention from the workflow list", () => {
+    renderPanel({
+      items: [
+        {
+          ...listItem,
+          agent_active_count: 1,
+          node_statuses: [
+            { id: "plan", node_id: "node_plan", status: "completed" },
+            { id: "build", node_id: "node_build", status: "waiting_for_interaction" },
+          ],
+          attention: {
+            id: "build",
+            node_id: "node_build",
+            status: "waiting_for_interaction",
+            reason_summary: null,
+          },
+        },
+      ],
+    });
+
+    expect(screen.getByRole("img", { name: "1 of 2 nodes done" }).children).toHaveLength(2);
+    expect(screen.getByText("1 active")).toBeVisible();
+    expect(screen.getByText("build · Needs input")).toBeVisible();
   });
 
   test("opens a workflow detail without exposing workflow or node ID copy actions", async () => {
@@ -186,5 +217,17 @@ describe("WorkflowPanel", () => {
     await fireEvent.click(screen.getByText("Input from plan"));
 
     expect(screen.getByText("Release plan ready.")).toBeVisible();
+  });
+
+  test("marks an Agent Node from the session workflow relationship", async () => {
+    renderPanel({
+      selectedId: detail.workflow_id,
+      currentSessionId: "another-session",
+      currentSessionNodeId: "node_build",
+    });
+    await screen.findByRole("heading", { name: "Ship release" });
+
+    expect(screen.getByText("This session")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Workflows" })).toBeNull();
   });
 });

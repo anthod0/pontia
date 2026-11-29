@@ -68,6 +68,7 @@ import type {
   WorkflowListItemView,
   WorkflowDetailView,
   WorkflowCancelResult,
+  SessionWorkflowView,
 } from "./types";
 import type { DeviceRuntime } from "../device/runtime";
 
@@ -1180,6 +1181,18 @@ export function createApi(device: DeviceRuntime) {
       .workflows;
   }
 
+  async function getSessionWorkflow(
+    sessionId: string,
+    signal?: AbortSignal,
+  ): Promise<SessionWorkflowView> {
+    return (
+      await request<{ workflow: SessionWorkflowView }>(
+        `/sessions/${encodeURIComponent(sessionId)}/workflow`,
+        { signal },
+      )
+    ).workflow;
+  }
+
   async function getWorkflow(
     workflowId: string,
     signal?: AbortSignal,
@@ -1318,6 +1331,7 @@ export function createApi(device: DeviceRuntime) {
     resumeSession,
     terminateSession,
     listWorkflows,
+    getSessionWorkflow,
     getWorkflow,
     controlWorkflow,
     cancelWorkflow,
