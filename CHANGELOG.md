@@ -5,6 +5,23 @@ All notable changes to Pontia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.1] - 2026-11-30
+
+### Added
+
+- View live Workflow progress in the Dashboard sidebar, open linked Sessions, and cancel or edit a Workflow.
+- Choose the Dashboard font size and manage Agent Client authentication from settings.
+
+### Changed
+
+- Workflows can run independent branches in parallel and show their definition and current state in the Dashboard.
+- Mobile device settings combine Pontia versions, update controls, and feedback links in one About section.
+
+### Fixed
+
+- Bot chats retry unanswered messages and keep the side panel open when switching Sessions.
+- Timeline history handles invalid ranges without affecting other history requests.
+
 ## [0.10.0] - 2026-11-30
 
 ### Added
@@ -1454,6 +1471,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.10.1]: https://github.com/anthod0/pontia/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/anthod0/pontia/compare/v0.9.11...v0.10.0
 [0.9.11]: https://github.com/anthod0/pontia/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/anthod0/pontia/compare/v0.9.9...v0.9.10
