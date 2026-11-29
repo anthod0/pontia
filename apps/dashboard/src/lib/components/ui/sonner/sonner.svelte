@@ -76,11 +76,11 @@
     toastOptions={{
       unstyled: true,
       classes: {
-        toast: 'flex w-full items-start gap-2.5 overflow-hidden rounded-panel border border-border bg-popover px-3.5 py-3 font-sans text-13 leading-[18px] text-foreground shadow-[var(--glass-shadow)]',
+        toast: 'flex w-full items-center gap-2.5 overflow-hidden rounded-panel border border-border bg-popover px-3.5 py-3 font-sans text-13 leading-[18px] text-foreground shadow-[var(--glass-shadow)]',
         content: 'flex min-w-0 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]',
         title: 'font-medium text-heading',
         description: 'text-muted-foreground',
-        icon: 'mt-px flex size-4 shrink-0 items-center justify-center',
+        icon: 'flex size-4 shrink-0 items-center justify-center',
         actionButton: buttonVariants({ variant: 'secondary', size: 'sm' }),
         closeButton: `${buttonVariants({ variant: 'ghost', size: 'icon-xs' })} order-3 text-muted-foreground`,
       },
