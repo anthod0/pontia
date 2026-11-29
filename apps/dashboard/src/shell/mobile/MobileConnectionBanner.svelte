@@ -7,6 +7,8 @@
 <script lang="ts">
   import { useDashboardHost } from '../../device/hostContext'
   import { readable } from 'svelte/store'
+  import WifiSlashIcon from 'phosphor-svelte/lib/WifiSlashIcon'
+  import { Button } from '$lib/components/ui/button'
   import { t } from '$lib/i18n'
   const host = useDashboardHost()
   const stream = $derived(host.activeDevice?.runtime?.connection.sseStatus ?? readable(null))
@@ -25,7 +27,13 @@
 </script>
 
 {#if visible}
-  <div role="status" class="flex items-center justify-between gap-2 bg-muted px-4 text-xs">
-    {$t('connection.lost')}<button class="min-h-9 text-primary" onclick={host.retryActiveOrRefresh}>{$t('common.retry')}</button>
+  <div class="flex justify-center px-4 pb-2">
+    <div class="mobile-glass flex max-w-full items-center gap-2 rounded-full pl-3 pr-1">
+      <WifiSlashIcon aria-hidden="true" class="size-4 shrink-0 text-warning" />
+      <span role="status" class="min-w-0 text-13 leading-snug text-foreground">{$t('connection.lost')}</span>
+      <Button variant="ghost" size="sm" class="min-h-11 min-w-11 rounded-full text-primary" onclick={host.retryActiveOrRefresh}>
+        {$t('common.retry')}
+      </Button>
+    </div>
   </div>
 {/if}
