@@ -123,11 +123,20 @@ impl WorkflowState {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(|| Error::WorkflowNotFound(workflow_id.to_string()))?;
-        if workflow.0 != "paused" {
-            return Err(pontia_core::Error::StateConflict(format!(
-                "workflow {workflow_id} must be paused before editing"
-            ))
-            .into());
+        match workflow.0.as_str() {
+            "paused" => {}
+            "running" => {
+                return Err(pontia_core::Error::StateConflict(format!(
+                    "workflow {workflow_id} must be paused before editing; pause it first"
+                ))
+                .into());
+            }
+            state => {
+                return Err(pontia_core::Error::StateConflict(format!(
+                    "workflow {workflow_id} cannot be edited from {state}"
+                ))
+                .into());
+            }
         }
         if workflow.1 != operations.expected_revision {
             return Err(Error::RevisionConflict {

@@ -5,7 +5,10 @@ use pontia_agent_control::{
 };
 use serde::Serialize;
 
-use crate::{Error, Result};
+use crate::{EditWorkflowOutcome, EditWorkflowRequest, Error, Result};
+
+const CANCEL_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_millis(10);
+const CANCEL_STATE_CONFLICT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct WorkflowControlOutcome {
@@ -97,6 +100,7 @@ impl WorkflowControlService {
     }
 
     pub async fn cancel(&self, workflow_id: &str) -> Result<CancelWorkflowOutcome> {
+        let mut conflict_deadline = None;
         let cancelled = loop {
             let workflow = self
                 .workflows
@@ -120,9 +124,7 @@ impl WorkflowControlService {
                             continue;
                         }
                         if concurrent_conflict {
-                            if state == "running" {
-                                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-                            }
+                            wait_for_cancel_retry(workflow_id, &mut conflict_deadline).await?;
                             continue;
                         }
                         return Err(error);
@@ -131,7 +133,9 @@ impl WorkflowControlService {
                 "pending" | "paused" | "blocked" | "cancelled" => {
                     match self.workflows.cancel_workflow(workflow_id).await {
                         Ok(cancelled) => break cancelled,
-                        Err(pontia_core::Error::StateConflict(_)) => continue,
+                        Err(pontia_core::Error::StateConflict(_)) => {
+                            wait_for_cancel_retry(workflow_id, &mut conflict_deadline).await?;
+                        }
                         Err(error) => return Err(error.into()),
                     }
                 }
@@ -170,6 +174,14 @@ impl WorkflowControlService {
         })
     }
 
+    pub async fn edit(
+        &self,
+        workflow_id: &str,
+        request: EditWorkflowRequest,
+    ) -> Result<EditWorkflowOutcome> {
+        self.workflows.edit_definition(workflow_id, request).await
+    }
+
     async fn active_session_ids(&self, workflow_id: &str) -> Result<Vec<String>> {
         let nodes = self.workflows.list_nodes(workflow_id).await?;
         Ok(nodes
@@ -198,4 +210,21 @@ impl WorkflowControlService {
         }
         Ok(())
     }
+}
+
+async fn wait_for_cancel_retry(
+    workflow_id: &str,
+    deadline: &mut Option<tokio::time::Instant>,
+) -> Result<()> {
+    let deadline = *deadline
+        .get_or_insert_with(|| tokio::time::Instant::now() + CANCEL_STATE_CONFLICT_TIMEOUT);
+    let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+    if remaining.is_zero() {
+        return Err(pontia_core::Error::StateConflict(format!(
+            "timed out waiting for workflow {workflow_id} state conflict to clear during cancellation"
+        ))
+        .into());
+    }
+    tokio::time::sleep(remaining.min(CANCEL_RETRY_INTERVAL)).await;
+    Ok(())
 }

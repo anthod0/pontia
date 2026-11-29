@@ -16,6 +16,7 @@ ALTER TABLE workflows DROP COLUMN active_patch_id;
 ALTER TABLE workflows DROP COLUMN active_replanner_session_id;
 ALTER TABLE workflows DROP COLUMN current_revision;
 ALTER TABLE workflows ADD COLUMN initiator_session_id TEXT NOT NULL;
+ALTER TABLE workflows ADD COLUMN last_report_sequence INTEGER NOT NULL DEFAULT 0;
 DROP TABLE workflow_patches;
 ALTER TABLE workflow_nodes DROP COLUMN retired_revision;
 ALTER TABLE workflow_nodes DROP COLUMN introduced_revision;

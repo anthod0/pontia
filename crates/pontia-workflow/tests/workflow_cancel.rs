@@ -170,6 +170,36 @@ async fn cancel_waits_for_claimed_activation_then_exits_every_bound_session_best
 }
 
 #[tokio::test]
+async fn cancel_stops_waiting_when_an_activation_remains_claimed() {
+    let (_pool, _home, control, repository) = fixture().await;
+    seed(&repository, "wf_stuck_activation", "running").await;
+    repository
+        .claim_node_activation("wf_stuck_activation", "node_wf_stuck_activation")
+        .await
+        .unwrap();
+    tokio::time::pause();
+
+    let error = WorkflowControlService::new(repository.clone(), &control)
+        .cancel("wf_stuck_activation")
+        .await
+        .unwrap_err();
+
+    assert!(matches!(
+        error,
+        Error::Pontia(pontia_core::Error::StateConflict(_))
+    ));
+    assert_eq!(
+        repository
+            .get_workflow("wf_stuck_activation")
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
+        "running"
+    );
+}
+
+#[tokio::test]
 async fn cancel_rejects_completed_and_failed_workflows() {
     let (_pool, _home, control, repository) = fixture().await;
     let service = WorkflowControlService::new(repository.clone(), &control);

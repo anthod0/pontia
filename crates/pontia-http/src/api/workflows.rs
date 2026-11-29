@@ -13,8 +13,7 @@ use axum::{
 use pontia_application::AppState;
 use pontia_workflow::WorkflowState;
 use pontia_workflow::{
-    EditWorkflowRequest, Error as WorkflowError, WorkflowControlService, WorkflowDefinitionService,
-    WorkflowQueryService,
+    EditWorkflowRequest, Error as WorkflowError, WorkflowControlService, WorkflowQueryService,
 };
 use serde_json::{Value, json};
 
@@ -123,9 +122,10 @@ pub async fn edit_workflow_definition(
 ) -> Result<Response, ApiError> {
     let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
     let operation = format!("edit_workflow_definition:{workflow_id}");
+    let action_state = state.clone();
     let action_workflow_id = workflow_id.clone();
     let outcome = idempotent_api(&state, &headers, operation, || async move {
-        let outcome = WorkflowDefinitionService::new(workflows)
+        let outcome = WorkflowControlService::new(workflows, action_state.control())
             .edit(&action_workflow_id, request)
             .await
             .map_err(commands::map_command_error)?;

@@ -1,7 +1,6 @@
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 use pontia_workflow::{
-    EditWorkflowRequest, Error, WorkflowDefinitionService, WorkflowNodeDefinition,
-    WorkflowNodeUpdate,
+    EditWorkflowRequest, Error, WorkflowControlService, WorkflowNodeDefinition, WorkflowNodeUpdate,
     repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord, WorkflowState},
 };
 
@@ -11,7 +10,7 @@ async fn fixture(
     sqlx::SqlitePool,
     tempfile::TempDir,
     WorkflowState,
-    WorkflowDefinitionService,
+    WorkflowControlService,
 ) {
     let home = tempfile::tempdir().unwrap();
     let pool = connect_sqlite("sqlite::memory:").await.unwrap();
@@ -40,7 +39,7 @@ async fn fixture(
         .execute(&pool)
         .await
         .unwrap();
-    let service = WorkflowDefinitionService::new(repository.clone());
+    let service = WorkflowControlService::new(repository.clone(), &control);
     (pool, home, repository, service)
 }
 

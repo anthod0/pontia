@@ -5,14 +5,6 @@ ALTER TABLE workflow_nodes ADD COLUMN activating INTEGER NOT NULL DEFAULT 0
     CHECK (activating IN (0, 1));
 ALTER TABLE workflow_nodes ADD COLUMN failure_message TEXT;
 
-ALTER TABLE workflows ADD COLUMN definition_revision INTEGER NOT NULL DEFAULT 1
-    CHECK (definition_revision >= 1);
-ALTER TABLE workflows ADD COLUMN cancelled_at TEXT;
-ALTER TABLE workflows ADD COLUMN report_revision INTEGER NOT NULL DEFAULT 0
-    CHECK (report_revision >= 0);
-ALTER TABLE workflows ADD COLUMN delivered_report_revision INTEGER NOT NULL DEFAULT 0
-    CHECK (delivered_report_revision >= 0 AND delivered_report_revision <= report_revision);
-
 UPDATE workflow_nodes
 SET node_key = 'step_' || step_index,
     depends_on = CASE
