@@ -93,7 +93,8 @@ impl NativeSessionService {
         } = subscription;
         let workspace =
             crate::workspaces::require_active_workspace(&self.pool, &identity.launch_cwd).await?;
-        if let Some(binding) = crate::AgentBindingService::new(self.pool.clone())
+        let bindings = crate::AgentBindingService::new(self.pool.clone());
+        if let Some(binding) = bindings
             .binding_for_client_session(client, native_key)
             .await?
         {
@@ -105,15 +106,15 @@ impl NativeSessionService {
         let session = reserved_session
             .map(str::to_owned)
             .unwrap_or_else(|| new_session_id().to_string());
-        self.events
-            .ingest_pontia_event_with_agent_binding(
+        let created = self.events
+            .create_subscription_if_unbound(
                 PontiaEvent::new(
                     &session,
                     None,
                     PontiaEventSource::RuntimeManager,
                     client,
                     PontiaEventType::SessionCreated,
-                    json!({"workspace":workspace.canonical_path,"metadata":metadata,"session_instructions":session_instructions,"launch_mode":launch_mode,"runtime_environment":runtime_environment}),
+                    json!({"workspace":workspace.canonical_path,"workspace_id":workspace.workspace_id,"metadata":metadata,"session_instructions":session_instructions,"launch_mode":launch_mode,"runtime_environment":runtime_environment}),
                 ),
                 UpsertAgentBindingRequest {
                     session_id: session.clone(),
@@ -125,15 +126,17 @@ impl NativeSessionService {
                 },
             )
             .await?;
-        pontia_storage_sqlite::repositories::sessions::SqliteSessionRepository::new(
-            self.pool.clone(),
-        )
-        .update_session_workspace(
-            &session,
-            Some(&workspace.canonical_path),
-            Some(&workspace.workspace_id),
-        )
-        .await?;
+        if !created {
+            return bindings
+                .binding_for_client_session(client, native_key)
+                .await?
+                .map(|binding| binding.session_id)
+                .ok_or_else(|| {
+                    Error::StateConflict(
+                        "Native session binding disappeared during adoption".into(),
+                    )
+                });
+        }
         Ok(session)
     }
 

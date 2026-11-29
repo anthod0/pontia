@@ -22,6 +22,13 @@ async fn concurrent_subscription_adoption_creates_one_session_without_a_runtime(
     let (first, second) = tokio::join!(adopt(), adopt());
     let session = first.unwrap();
     assert_eq!(second.unwrap(), session);
+    let adopted_sessions: Vec<String> =
+        sqlx::query_scalar("SELECT session_id FROM sessions WHERE session_id != ?")
+            .bind(&fixture.session)
+            .fetch_all(&fixture.state.db())
+            .await
+            .unwrap();
+    assert_eq!(adopted_sessions, [session.as_str()]);
     let events = fixture
         .state
         .event_ingest_service()

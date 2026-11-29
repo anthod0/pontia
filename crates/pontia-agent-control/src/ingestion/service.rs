@@ -173,7 +173,9 @@ impl EventIngestService {
                 event.into_reported_event().into(),
                 None,
                 false,
-                Some(SessionState::Starting),
+                Some(commit::CommitCondition::SessionState(
+                    SessionState::Starting,
+                )),
             )
             .await?
             .is_some())
@@ -274,19 +276,35 @@ impl EventIngestService {
         .map(|result| result.expect("unconditional event ingestion returns a result"))
     }
 
+    pub(crate) async fn create_subscription_if_unbound(
+        &self,
+        event: PontiaEvent,
+        binding: UpsertAgentBindingRequest,
+    ) -> Result<bool> {
+        Ok(self
+            .ingest_domain_event(
+                event.into_reported_event().into(),
+                Some(binding),
+                false,
+                Some(commit::CommitCondition::NativeSessionUnbound),
+            )
+            .await?
+            .is_some())
+    }
+
     async fn ingest_domain_event(
         &self,
         event: DomainEvent,
         initial_agent_binding: Option<UpsertAgentBindingRequest>,
         enforce_runtime_fence: bool,
-        expected_session_state: Option<SessionState>,
+        condition: Option<commit::CommitCondition>,
     ) -> Result<Option<EventIngestResult>> {
         let outcome = commit::EventCommitter::new(self.db(), self.clients.clone())
             .commit(
                 event,
                 initial_agent_binding,
                 enforce_runtime_fence,
-                expected_session_state,
+                condition,
                 None,
             )
             .await?;

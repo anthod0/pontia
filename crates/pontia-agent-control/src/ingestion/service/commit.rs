@@ -17,6 +17,11 @@ use pontia_storage_sqlite::repositories::{
 };
 use sqlx::SqlitePool;
 
+pub(super) enum CommitCondition {
+    SessionState(SessionState),
+    NativeSessionUnbound,
+}
+
 pub(super) enum CommitOutcome {
     Skipped,
     Duplicate {
@@ -43,7 +48,7 @@ impl EventCommitter {
         mut event: DomainEvent,
         initial_agent_binding: Option<UpsertAgentBindingRequest>,
         enforce_runtime_fence: bool,
-        expected_session_state: Option<SessionState>,
+        condition: Option<CommitCondition>,
         interaction: Option<crate::interactions::InteractionWrite<'_>>,
     ) -> Result<CommitOutcome> {
         event.validate_runtime_shape()?;
@@ -122,6 +127,20 @@ impl EventCommitter {
         };
 
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        if let (Some(CommitCondition::NativeSessionUnbound), Some(binding)) =
+            (&condition, &initial_agent_binding)
+        {
+            let bound: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM agent_bindings WHERE client_type=? AND client_session_key=?)",
+            )
+            .bind(&binding.client_type)
+            .bind(&binding.client_session_key)
+            .fetch_one(&mut *tx)
+            .await?;
+            if bound {
+                return Ok(CommitOutcome::Skipped);
+            }
+        }
         if event.event_type != EventType::SessionCreated {
             let session_exists =
                 SqliteTurnRepository::serialize_session_turn_writes_if_exists_in_tx(
@@ -204,7 +223,7 @@ impl EventCommitter {
                 .into_iter()
                 .map(session_from_row)
                 .collect::<Result<Vec<_>>>()?;
-        if let Some(expected_state) = expected_session_state
+        if let Some(CommitCondition::SessionState(expected_state)) = condition
             && !sessions
                 .first()
                 .is_some_and(|session| session.state == expected_state)
