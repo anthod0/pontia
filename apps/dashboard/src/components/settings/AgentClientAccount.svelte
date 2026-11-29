@@ -11,12 +11,15 @@
   import { useDeviceRuntime } from '../../device/context'
   import { cn } from '$lib/utils'
   import type { AgentClientAuthStatus, AgentClientView } from '../../api/types'
+  import AgentClientLoginDialog from './AgentClientLoginDialog.svelte'
 
   let { client, mobile = false }: { client: AgentClientView; mobile?: boolean } = $props()
   const device = useDeviceRuntime()
   let auth = $state<AgentClientAuthStatus | null>(null)
   let loading = $state(false)
   let error = $state('')
+  let signingOut = $state(false)
+  let loginOpen = $state(false)
   const copyFeedback = createCopyFeedback()
 
   const guidance = $derived(client.install?.auth)
@@ -41,6 +44,19 @@
   async function copyCommand() {
     await copyFeedback.copy(command)
   }
+
+  async function signOut() {
+    if (signingOut) return
+    signingOut = true
+    error = ''
+    try {
+      auth = await device.api.logoutAgentClient(client)
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause)
+    } finally {
+      signingOut = false
+    }
+  }
 </script>
 
 <Item.Root class="min-h-14 flex-nowrap items-start gap-3 rounded-none px-0 py-2.5">
@@ -49,6 +65,8 @@
     <Item.Description class={description}>
       {#if loading}
         <span class="inline-flex items-center gap-1.5"><CircleNotchIcon class="size-3 animate-spin" />{$t('clients.account.checking')}</span>
+      {:else if error}
+        <span class="text-warning">{error}</span>
       {:else if auth?.state === 'authenticated'}
         {$t('clients.account.authenticated', { account: auth.account?.label ?? auth.account?.plan ?? client.name })}
       {:else if auth?.state === 'unauthenticated' || auth?.state === 'expired'}
@@ -57,8 +75,8 @@
         {$t('clients.account.configured')}
       {:else if command}
         {$t('clients.account.terminal')}
-      {:else if error || auth?.detail}
-        <span class="text-warning">{auth?.detail ?? error}</span>
+      {:else if auth?.detail}
+        <span class="text-warning">{auth.detail}</span>
       {:else}
         {$t('clients.account.unknown')}
       {/if}
@@ -71,9 +89,20 @@
       {#if guidance?.env_vars.length}<p class="mt-1">{$t('clients.account.env', { vars: guidance.env_vars.join('、') })}</p>{/if}
     {/if}
   </Item.Content>
-  {#if guidance?.docs_url}
-    <Item.Actions>
+  {#if (auth?.state === 'authenticated' && auth.supports_logout) || ((auth?.state === 'unauthenticated' || auth?.state === 'expired') && auth.methods.length) || guidance?.docs_url}
+    <Item.Actions class="gap-1">
+      {#if auth?.state === 'authenticated' && auth.supports_logout}
+        <Button variant="ghost" size="sm" disabled={signingOut} onclick={signOut}>{#if signingOut}<CircleNotchIcon data-icon="inline-start" class="animate-spin" />{/if}{$t('clients.account.signOut')}</Button>
+      {:else if (auth?.state === 'unauthenticated' || auth?.state === 'expired') && auth.methods.length}
+        <Button size="sm" onclick={() => (loginOpen = true)}>{$t('clients.account.signIn')}</Button>
+      {/if}
+      {#if guidance?.docs_url}
       <Button variant="ghost" size="sm" href={guidance.docs_url} target="_blank" rel="noreferrer">{$t('clients.account.docs')}<ArrowSquareOutIcon data-icon="inline-end" /></Button>
+      {/if}
     </Item.Actions>
   {/if}
 </Item.Root>
+
+{#if auth && auth.methods.length}
+  <AgentClientLoginDialog bind:open={loginOpen} {client} {auth} onSignedIn={(status) => (auth = status)} />
+{/if}

@@ -16,6 +16,7 @@ const {
   listWorkspaceRootEntries,
   listWorkspaceRoots,
   listWorkspaces,
+  logoutAgentClient,
   refreshWorkspaceGitStatus,
   setSessionReasoningEffort,
   terminateSession,
@@ -148,6 +149,25 @@ test("requests session exit through the lifecycle command endpoint", async () =>
 
   expect(fetchMock).toHaveBeenCalledWith(
     "/api/v1/sessions/session%2F1/exit",
+    expect.objectContaining({ method: "POST" }),
+  );
+});
+
+test("requests agent client logout through the authentication endpoint", async () => {
+  const auth = {
+    state: "unauthenticated" as const,
+    checked_at: "2026-11-30T00:00:00.000Z",
+    methods: [],
+    supports_logout: false,
+  };
+  const fetchMock = vi.fn(async () => jsonResponse({ auth }));
+  vi.stubGlobal("fetch", fetchMock);
+
+  await expect(logoutAgentClient({ client_type: "codex", client_key: "default" })).resolves.toEqual(
+    auth,
+  );
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/v1/agent-clients/codex/default/auth/logout",
     expect.objectContaining({ method: "POST" }),
   );
 });

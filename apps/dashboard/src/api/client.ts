@@ -374,6 +374,19 @@ export function createApi(device: DeviceRuntime) {
     ).auth;
   }
 
+  async function logoutAgentClient(
+    target: Pick<AgentClientView, "client_type" | "client_key">,
+  ): Promise<AgentClientAuthStatus> {
+    return (
+      await request<{ auth: AgentClientAuthStatus }>(`${agentClientPath(target)}/auth/logout`, {
+        method: "POST",
+        mutating: true,
+        idempotency: false,
+        retryNetworkErrors: false,
+      })
+    ).auth;
+  }
+
   async function probeAgentClientAuth(
     options: ReadRequestOptions = {},
   ): Promise<AgentClientAuthProbe> {
@@ -1200,6 +1213,7 @@ export function createApi(device: DeviceRuntime) {
     cancelAgentClientOperation,
     streamAgentClientOperation,
     getAgentClientAuth,
+    logoutAgentClient,
     probeAgentClientAuth,
     startAgentClientLogin,
     getAgentClientLoginSession,

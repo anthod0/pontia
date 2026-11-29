@@ -20,6 +20,12 @@ const api = vi.hoisted(() => ({
   cancelAgentClientOperation: vi.fn(),
   streamAgentClientOperation: vi.fn(),
   getAgentClientAuth: vi.fn(),
+  logoutAgentClient: vi.fn(),
+  startAgentClientLogin: vi.fn(),
+  getAgentClientLoginSession: vi.fn(),
+  streamAgentClientLoginSession: vi.fn(),
+  cancelAgentClientLogin: vi.fn(),
+  submitAgentClientLoginInput: vi.fn(),
 }));
 vi.mock("../src/api/client", async (importOriginal) => {
   const original = await importOriginal();
@@ -112,6 +118,198 @@ test("status-only authentication keeps the terminal login command available", as
   expect(api.getAgentClientAuth).toHaveBeenCalledWith(
     expect.objectContaining({ client_type: "pi", client_key: "default" }),
     expect.objectContaining({ signal: expect.any(AbortSignal) }),
+  );
+});
+
+const loginMethod = {
+  id: "chatgpt",
+  label: "ChatGPT",
+  kind: "device_code" as const,
+  recommended: true,
+  remote_compatible: true,
+  start_fields: [],
+};
+
+const clientAuth = (
+  state: "authenticated" | "unauthenticated",
+  overrides: Record<string, unknown> = {},
+) => ({
+  state,
+  checked_at: "2026-11-30T00:00:00.000Z",
+  methods: [loginMethod],
+  supports_logout: false,
+  ...overrides,
+});
+
+test("a managed signed-in account can sign out and shows the refreshed status", async () => {
+  const user = userEvent.setup();
+  const client = {
+    ...pi,
+    name: "Codex",
+    client_type: "codex",
+    auth_supported: true,
+    detection: { status: "detected" as const, detail: "/usr/bin/codex" },
+  };
+  api.listAgentClients.mockResolvedValue([client]);
+  api.getAgentClientAuth.mockResolvedValue(
+    clientAuth("authenticated", {
+      account: { label: "user@example.com" },
+      supports_logout: true,
+    }),
+  );
+  api.logoutAgentClient.mockResolvedValue(clientAuth("unauthenticated"));
+
+  render(AgentClientsPage);
+  await user.click(await screen.findByRole("button", { name: "Sign out" }));
+
+  expect(await screen.findByRole("button", { name: "Sign in" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+});
+
+test("an available online login starts a session and refreshes the account after success", async () => {
+  const user = userEvent.setup();
+  const client = {
+    ...pi,
+    name: "Codex",
+    client_type: "codex",
+    auth_supported: true,
+    detection: { status: "detected" as const, detail: "/usr/bin/codex" },
+  };
+  const signedOut = clientAuth("unauthenticated");
+  const signedIn = clientAuth("authenticated", {
+    account: { label: "user@example.com" },
+    supports_logout: true,
+  });
+  api.listAgentClients.mockResolvedValue([client]);
+  api.getAgentClientAuth.mockResolvedValueOnce(signedOut).mockResolvedValue(signedIn);
+  api.startAgentClientLogin.mockResolvedValue({
+    session_id: "login-1",
+    client_type: "codex",
+    client_key: "default",
+    method_id: "chatgpt",
+    state: "succeeded",
+    step: {
+      type: "succeeded",
+      status: clientAuth("authenticated", { account: { label: "stale" } }),
+    },
+    sequence: 1,
+    created_at: "2026-11-30T00:00:00.000Z",
+    updated_at: "2026-11-30T00:00:01.000Z",
+    expires_at: "2026-11-30T00:05:00.000Z",
+    terminal_at: "2026-11-30T00:00:01.000Z",
+  });
+
+  render(AgentClientsPage);
+  await user.click(await screen.findByRole("button", { name: "Sign in" }));
+  const dialog = screen.getByRole("dialog");
+  await user.click(within(dialog).getByRole("button", { name: "Sign in" }));
+
+  expect(await screen.findByRole("button", { name: "Sign out" })).toBeEnabled();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("interactive login input refreshes the account when the input completes the session", async () => {
+  const user = userEvent.setup();
+  const client = {
+    ...pi,
+    name: "Codex",
+    client_type: "codex",
+    auth_supported: true,
+    detection: { status: "detected" as const, detail: "/usr/bin/codex" },
+  };
+  const signedOut = clientAuth("unauthenticated");
+  const signedIn = clientAuth("authenticated", { supports_logout: true });
+  const inputSession = {
+    session_id: "login-1",
+    client_type: "codex",
+    client_key: "default",
+    method_id: "chatgpt",
+    state: "awaiting_user" as const,
+    step: {
+      type: "await_input" as const,
+      prompt: "Paste the authorization code",
+      fields: [
+        {
+          name: "code",
+          label: "Authorization code",
+          kind: { type: "text" as const },
+          required: true,
+        },
+      ],
+    },
+    sequence: 2,
+    created_at: "2026-11-30T00:00:00.000Z",
+    updated_at: "2026-11-30T00:00:01.000Z",
+    expires_at: "2026-11-30T00:05:00.000Z",
+  };
+  api.listAgentClients.mockResolvedValue([client]);
+  api.getAgentClientAuth.mockResolvedValueOnce(signedOut).mockResolvedValue(signedIn);
+  api.startAgentClientLogin.mockResolvedValue({
+    ...inputSession,
+    state: "starting",
+    step: { type: "pending" },
+    sequence: 1,
+  });
+  api.streamAgentClientLoginSession.mockResolvedValue(
+    new Response(`event: updated\ndata: ${JSON.stringify(inputSession)}\n\n`, {
+      headers: { "Content-Type": "text/event-stream" },
+    }),
+  );
+  api.getAgentClientLoginSession.mockResolvedValue(inputSession);
+  api.submitAgentClientLoginInput.mockResolvedValue({
+    ...inputSession,
+    state: "succeeded",
+    step: { type: "succeeded", status: signedIn },
+    sequence: 3,
+  });
+
+  render(AgentClientsPage);
+  await user.click(await screen.findByRole("button", { name: "Sign in" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign in" }));
+  await user.type(await screen.findByRole("textbox", { name: "Authorization code" }), "code-123");
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+
+  expect(await screen.findByRole("button", { name: "Sign out" })).toBeEnabled();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("an online login exposes device-code instructions while the session is active", async () => {
+  const user = userEvent.setup();
+  const client = {
+    ...pi,
+    name: "Codex",
+    client_type: "codex",
+    auth_supported: true,
+    detection: { status: "detected" as const, detail: "/usr/bin/codex" },
+  };
+  api.listAgentClients.mockResolvedValue([client]);
+  api.getAgentClientAuth.mockResolvedValue(clientAuth("unauthenticated"));
+  api.startAgentClientLogin.mockResolvedValue({
+    session_id: "login-1",
+    client_type: "codex",
+    client_key: "default",
+    method_id: "chatgpt",
+    state: "awaiting_user",
+    step: {
+      type: "device_code",
+      verification_url: "https://example.test/device",
+      user_code: "ABCD-EFGH",
+    },
+    sequence: 1,
+    created_at: "2026-11-30T00:00:00.000Z",
+    updated_at: "2026-11-30T00:00:00.000Z",
+    expires_at: "2026-11-30T00:05:00.000Z",
+  });
+  api.streamAgentClientLoginSession.mockImplementation(() => new Promise(() => {}));
+
+  render(AgentClientsPage);
+  await user.click(await screen.findByRole("button", { name: "Sign in" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign in" }));
+
+  expect(await screen.findByText("ABCD-EFGH")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Open sign-in page" })).toHaveAttribute(
+    "href",
+    "https://example.test/device",
   );
 });
 
