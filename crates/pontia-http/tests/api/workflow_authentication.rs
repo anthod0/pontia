@@ -68,6 +68,8 @@ async fn bot_post(
 ) -> (StatusCode, Value) {
     let uri = if path == "run" {
         "/api/v1/workflows".into()
+    } else if let Some(query) = path.strip_prefix("list") {
+        format!("/api/v1/workflows{query}")
     } else {
         format!("/api/v1/workflows/{path}")
     };
@@ -78,7 +80,7 @@ async fn bot_post(
         .unwrap();
     let mut payload = input.clone();
     payload.as_object_mut().unwrap().remove("_session_id");
-    let method = if path.ends_with("/context") {
+    let method = if path.ends_with("/context") || path.starts_with("list") {
         "GET"
     } else if path.ends_with("/definition") {
         "PATCH"
@@ -159,6 +161,13 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
 
     let caller = json!({"session_id":"sess_http_node"});
     let other = json!({"session_id":"other"});
+    let (status, data) = bot_post(&app, "list", Some("alpha-token"), &caller).await;
+    assert_eq!(status, StatusCode::OK, "{data}");
+    assert_eq!(data["data"]["workflows"].as_array().unwrap().len(), 1);
+    assert_eq!(data["data"]["workflows"][0]["workflow_id"], "wf_alpha");
+    let (status, data) = bot_post(&app, "list?bot_id=beta", Some("alpha-token"), &caller).await;
+    assert_eq!(status, StatusCode::OK, "{data}");
+    assert_eq!(data["data"]["workflows"], json!([]));
     for action in ["context", "pause", "resume", "definition", "cancel"] {
         let path = format!("wf_alpha/{action}");
         assert_eq!(

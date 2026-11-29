@@ -32,10 +32,34 @@ impl WorkflowState {
             .bind(workflow_id).bind(kind).bind(application).bind(id).fetch_one(&self.pool).await?)
     }
 
+    pub async fn delivery_target(&self, workflow_id: &str) -> Result<Option<DeliveryTarget>> {
+        let target: Option<(String, Option<String>, String)> = sqlx::query_as(
+            "SELECT target_kind, target_application_id, target_id FROM workflows WHERE workflow_id=?",
+        )
+        .bind(workflow_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        target
+            .map(
+                |(kind, application, id)| match (kind.as_str(), application) {
+                    ("session", None) => Ok(DeliveryTarget::Session { session_id: id }),
+                    ("application", Some(application_id)) => Ok(DeliveryTarget::Application {
+                        application_id,
+                        target_id: id,
+                    }),
+                    _ => Err(Error::Domain(format!(
+                        "invalid Workflow delivery target {kind}"
+                    ))),
+                },
+            )
+            .transpose()
+    }
+
     pub(crate) async fn list_workflows(
         &self,
         limit: u32,
         target: Option<&DeliveryTarget>,
+        initiator_session_id: Option<&str>,
     ) -> Result<Vec<WorkflowRow>> {
         let columns = target.map(super::target_columns);
         Ok(sqlx::query_as::<_, WorkflowRow>(
@@ -43,12 +67,14 @@ impl WorkflowState {
                       updated_at, started_at, completed_at, cancelled_at, definition_revision
                FROM workflows
                WHERE (?1 IS NULL OR (target_kind=?1 AND target_application_id IS ?2 AND target_id=?3))
+                 AND (?4 IS NULL OR initiator_session_id=?4)
                ORDER BY created_at DESC, workflow_id DESC
-               LIMIT ?4"#,
+               LIMIT ?5"#,
         )
         .bind(columns.map(|c| c.0))
         .bind(columns.and_then(|c| c.1))
         .bind(columns.map(|c| c.2))
+        .bind(initiator_session_id)
         .bind(i64::from(limit))
         .fetch_all(&self.pool)
         .await?)

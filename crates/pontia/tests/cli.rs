@@ -405,6 +405,71 @@ fn workflow_show_prints_compact_agent_readable_context() {
 }
 
 #[test]
+fn workflow_list_requests_filters_and_prints_workflow_summaries() {
+    let dir = temp_dir("workflow-list");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    write_pontia_config(dir.path(), addr.port());
+    let request = capture_one_request_with_response(
+        listener,
+        r#"{"data":{"workflows":[{"workflow_id":"wf_release","title":"Ship release","state":"running","agent_completed_count":1,"agent_total_count":3,"current_phase_name":"Build","created_at":"2026-11-30T10:00:00Z"}]},"meta":{},"error":null}"#,
+    );
+
+    let output = pontia()
+        .args([
+            "workflow",
+            "list",
+            "--bot",
+            "alpha",
+            "--session",
+            "session_a",
+        ])
+        .env("PONTIA_HOME", dir.path())
+        .output()
+        .unwrap();
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    for field in ["wf_release", "Ship release", "running", "1/3", "Build"] {
+        assert!(stdout.contains(field), "missing {field}: {stdout}");
+    }
+    let request = request.join().unwrap();
+    assert!(
+        request.starts_with("GET /api/v1/workflows?bot_id=alpha&session_id=session_a HTTP/1.1")
+    );
+    assert!(request.contains("authorization: Bearer cli-test-token"));
+}
+
+#[test]
+fn workflow_list_uses_bot_credentials_in_a_restricted_session() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let request = capture_one_request_with_response(
+        listener,
+        r#"{"data":{"workflows":[]},"meta":{},"error":null}"#,
+    );
+
+    let output = pontia()
+        .args(["workflow", "list"])
+        .env("PONTIA_BOT_TOOL_TOKEN", "bot-tool")
+        .env("PONTIA_BOT_API_ADDR", addr.to_string())
+        .env("PONTIA_SESSION_ID", "bot-session")
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let request = request.join().unwrap();
+    assert!(request.starts_with("GET /api/v1/workflows HTTP/1.1"));
+    assert!(request.contains("x-pontia-bot-tool-token: bot-tool"));
+    assert!(request.contains("x-pontia-bot-session: bot-session"));
+    assert!(!request.contains("authorization:"));
+}
+
+#[test]
 fn workflow_show_uses_workflow_id_from_environment_when_argument_is_omitted() {
     let dir = temp_dir("show-environment");
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind test server");

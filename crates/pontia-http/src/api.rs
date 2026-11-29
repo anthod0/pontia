@@ -78,7 +78,8 @@ pub use turns::{get_turn, interrupt_turn, list_session_events, list_turn_events,
 pub(crate) use workflows::run_workflow;
 pub use workflows::{
     WorkflowBlockRequest, WorkflowRunRequest, block_workflow_node, cancel_workflow,
-    edit_workflow_definition, get_workflow_context, pause_workflow, resume_workflow,
+    edit_workflow_definition, get_workflow_context, list_workflows, pause_workflow,
+    resume_workflow,
 };
 pub use workspaces::{
     delete_workspace, get_workspace, list_workspace_root_entries, list_workspace_roots,

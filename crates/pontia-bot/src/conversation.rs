@@ -278,6 +278,14 @@ impl ConversationService {
         )
     }
 
+    pub fn notify_system(&self, bot_id: &str, key: &str, text: String) {
+        let _ = self.notices.send(crate::system_notices::BotNotice {
+            bot_id: Some(bot_id.into()),
+            key: key.into(),
+            text,
+        });
+    }
+
     pub fn records(&self) -> &BotService {
         &self.records
     }

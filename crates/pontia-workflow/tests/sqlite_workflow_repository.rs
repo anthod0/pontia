@@ -1,4 +1,6 @@
+use pontia_core::delivery::DeliveryTarget;
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+use pontia_workflow::WorkflowQueryService;
 use pontia_workflow::repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord, WorkflowState};
 
 async fn test_pool() -> (sqlx::SqlitePool, tempfile::TempDir) {
@@ -304,4 +306,99 @@ async fn phase_migration_backfills_existing_workflow_nodes_with_an_empty_label()
             .await
             .expect("load migrated phase");
     assert_eq!(phase, "");
+}
+
+async fn workflow_query_fixture() -> (WorkflowState, tempfile::TempDir) {
+    let (pool, pontia_home) = test_pool().await;
+    let control =
+        pontia_agent_control::AgentControl::builder(pool.clone(), pontia_home.path().into())
+            .build();
+    let repository = WorkflowState::new(pool.clone(), &control).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO workflows
+         (workflow_id,title,cwd,state,initiator_session_id,target_kind,target_application_id,target_id)
+         VALUES
+         ('wf_a1','A one','/work','running','session_a','application','bot','bot_a'),
+         ('wf_a2','A two','/work','running','session_b','application','bot','bot_a'),
+         ('wf_b1','B one','/work','running','session_a','application','bot','bot_b');
+         INSERT INTO workflow_nodes
+         (node_id,workflow_id,node_key,depends_on,step_index,phase,title,instructions)
+         VALUES
+         ('node_a1','wf_a1','a1','[]',0,'Build','A one','Work'),
+         ('node_a2','wf_a2','a2','[]',0,'Review','A two','Work'),
+         ('node_b1','wf_b1','b1','[]',0,'Plan','B one','Work');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    (repository, pontia_home)
+}
+
+fn bot_a_target() -> DeliveryTarget {
+    DeliveryTarget::Application {
+        application_id: "bot".into(),
+        target_id: "bot_a".into(),
+    }
+}
+
+#[tokio::test]
+async fn workflow_queries_filter_by_delivery_target() {
+    let (repository, _pontia_home) = workflow_query_fixture().await;
+    let target = bot_a_target();
+    let workflows = WorkflowQueryService::new(repository)
+        .list_workflows(10, Some(&target), None)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        workflows
+            .iter()
+            .map(|workflow| workflow.workflow_id.as_str())
+            .collect::<Vec<_>>(),
+        ["wf_a2", "wf_a1"]
+    );
+}
+
+#[tokio::test]
+async fn workflow_queries_filter_by_initiating_session() {
+    let (repository, _pontia_home) = workflow_query_fixture().await;
+    let workflows = WorkflowQueryService::new(repository)
+        .list_workflows(10, None, Some("session_a"))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        workflows
+            .iter()
+            .map(|workflow| workflow.workflow_id.as_str())
+            .collect::<Vec<_>>(),
+        ["wf_b1", "wf_a1"]
+    );
+}
+
+#[tokio::test]
+async fn workflow_queries_combine_delivery_target_and_session_filters() {
+    let (repository, _pontia_home) = workflow_query_fixture().await;
+    let target = bot_a_target();
+    let workflows = WorkflowQueryService::new(repository)
+        .list_workflows(10, Some(&target), Some("session_a"))
+        .await
+        .unwrap();
+
+    assert_eq!(workflows.len(), 1);
+    assert_eq!(workflows[0].workflow_id, "wf_a1");
+}
+
+#[tokio::test]
+async fn workflow_delivery_target_is_decoded_from_persistence() {
+    let (repository, _pontia_home) = workflow_query_fixture().await;
+    let target = DeliveryTarget::Application {
+        application_id: "bot".into(),
+        target_id: "bot_a".into(),
+    };
+
+    assert_eq!(
+        repository.delivery_target("wf_a1").await.unwrap(),
+        Some(target)
+    );
 }

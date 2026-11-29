@@ -184,3 +184,37 @@ async fn invalid_legacy_phase_returns_a_context_conflict() {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["code"], "state_conflict");
 }
+
+#[tokio::test]
+async fn workflow_list_filters_by_bot_and_initiating_session() {
+    let app = TestApp::new().await;
+    sqlx::raw_sql(
+        "INSERT INTO workflows
+         (workflow_id,title,cwd,state,initiator_session_id,target_kind,target_application_id,target_id)
+         VALUES
+         ('wf_alpha_a','Alpha A','/work','running','session_a','application','bot','alpha'),
+         ('wf_alpha_b','Alpha B','/work','paused','session_b','application','bot','alpha'),
+         ('wf_beta_a','Beta A','/work','running','session_a','application','bot','beta');
+         INSERT INTO workflow_nodes
+         (node_id,workflow_id,node_key,depends_on,step_index,phase,title,instructions,completed_at)
+         VALUES
+         ('node_alpha_a','wf_alpha_a','build','[]',0,'Build','Build','Work',NULL),
+         ('node_alpha_b','wf_alpha_b','review','[]',0,'Review','Review','Work',NULL),
+         ('node_beta_a','wf_beta_a','plan','[]',0,'Plan','Plan','Work',CURRENT_TIMESTAMP);",
+    )
+    .execute(&app.db)
+    .await
+    .unwrap();
+
+    let (status, body) = get(&app, "/api/v1/workflows?bot_id=alpha").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["workflows"].as_array().unwrap().len(), 2);
+    assert_eq!(body["data"]["workflows"][0]["workflow_id"], "wf_alpha_b");
+    assert_eq!(body["data"]["workflows"][1]["current_phase_name"], "Build");
+
+    let (status, body) = get(&app, "/api/v1/workflows?bot_id=alpha&session_id=session_a").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["workflows"].as_array().unwrap().len(), 1);
+    assert_eq!(body["data"]["workflows"][0]["workflow_id"], "wf_alpha_a");
+    assert_eq!(body["data"]["workflows"][0]["agent_total_count"], 1);
+}

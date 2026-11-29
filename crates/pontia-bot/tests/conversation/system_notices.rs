@@ -311,6 +311,32 @@ async fn profile_changes_reach_other_bots_and_skip_the_source() {
 }
 
 #[tokio::test]
+async fn targeted_system_notices_reach_only_the_selected_bot() {
+    let (_root, _pool, client, _control, service) = fixture().await;
+    let (selected_bot, selected_session) = bot(&service).await;
+    let (_, other_session) = bot(&service).await;
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let notices = tokio::spawn(service.system_notices().run(receiver));
+    let before = client.inputs.lock().unwrap().len();
+
+    service.notify_system(
+        &selected_bot,
+        "workflow-user-control:wf_release:pause",
+        "User paused Workflow Release (wf_release).\nCurrent state: paused".into(),
+    );
+
+    wait_for_inputs(&client, before + 1).await;
+    stop.send(true).unwrap();
+    notices.await.unwrap();
+    let inputs = client.inputs.lock().unwrap();
+    assert_eq!(inputs.len(), before + 1);
+    assert_eq!(inputs[before].session_id, selected_session);
+    assert_ne!(inputs[before].session_id, other_session);
+    assert!(inputs[before].input.contains("wf_release"));
+    assert!(inputs[before].input.contains("paused"));
+}
+
+#[tokio::test]
 async fn user_file_edits_reach_every_live_bot_only_when_the_text_changes() {
     let (_root, _pool, client, control, service) = fixture().await;
     let (_, first) = bot(&service).await;

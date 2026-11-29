@@ -7,7 +7,10 @@ use axum::{
 pub fn workflow_router(bot: crate::BotState, workflows: pontia_workflow::WorkflowState) -> Router {
     let state = bot.app().clone();
     let commands = Router::new()
-        .route("/api/v1/workflows", post(api::run_workflow))
+        .route(
+            "/api/v1/workflows",
+            get(api::list_workflows).post(api::run_workflow),
+        )
         .route(
             "/api/v1/workflows/{workflow_id}/context",
             get(api::get_workflow_context),

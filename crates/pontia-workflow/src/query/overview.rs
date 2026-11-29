@@ -91,8 +91,12 @@ impl WorkflowQueryService {
         &self,
         limit: u32,
         target: Option<&DeliveryTarget>,
+        initiator_session_id: Option<&str>,
     ) -> Result<Vec<WorkflowListItemView>> {
-        let workflows = self.workflows.list_workflows(limit, target).await?;
+        let workflows = self
+            .workflows
+            .list_workflows(limit, target, initiator_session_id)
+            .await?;
         let mut views = Vec::with_capacity(workflows.len());
         for workflow in workflows {
             let nodes = self.workflows.list_nodes(&workflow.workflow_id).await?;

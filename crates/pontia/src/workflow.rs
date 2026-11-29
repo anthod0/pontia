@@ -108,6 +108,8 @@ enum WorkflowCommandKind {
     /// Start a Workflow from a JSON definition
     #[command(after_help = RUN_HELP)]
     Run(RunArgs),
+    /// List Workflows
+    List(ListArgs),
     /// Show the Workflow context and active Nodes as Markdown
     Show(ShowArgs),
     /// Pause a Workflow
@@ -131,6 +133,16 @@ struct RunArgs {
     /// Workflow definition as inline JSON, or - to read JSON from stdin
     #[arg(long, value_name = "JSON")]
     steps: String,
+}
+
+#[derive(Debug, Args)]
+struct ListArgs {
+    /// Only Workflows belonging to this Bot
+    #[arg(long, value_name = "BOT_ID")]
+    bot: Option<String>,
+    /// Only Workflows initiated by this Session
+    #[arg(long, value_name = "SESSION_ID")]
+    session: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -222,6 +234,27 @@ struct RunWorkflowResponse {
 #[derive(Debug, Deserialize)]
 struct RunWorkflowResponseData {
     workflow_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct WorkflowListResponse {
+    data: WorkflowListResponseData,
+}
+
+#[derive(Debug, Deserialize)]
+struct WorkflowListResponseData {
+    workflows: Vec<WorkflowListItem>,
+}
+
+#[derive(Debug, Deserialize)]
+struct WorkflowListItem {
+    workflow_id: String,
+    title: String,
+    state: String,
+    agent_completed_count: usize,
+    agent_total_count: usize,
+    current_phase_name: Option<String>,
+    created_at: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -377,6 +410,7 @@ pub(crate) async fn run(workflow: WorkflowCommand) -> Result<(), String> {
     let api = WorkflowApi::from_env()?;
     match workflow.command {
         WorkflowCommandKind::Run(args) => run_workflow(&api, args).await,
+        WorkflowCommandKind::List(args) => list_workflows(&api, args).await,
         WorkflowCommandKind::Show(args) => show_workflow(&api, args).await,
         WorkflowCommandKind::Pause(args) => control(&api, args, "pause").await,
         WorkflowCommandKind::Resume(args) => control(&api, args, "resume").await,
@@ -384,6 +418,51 @@ pub(crate) async fn run(workflow: WorkflowCommand) -> Result<(), String> {
         WorkflowCommandKind::Edit(args) => edit(&api, args).await,
         WorkflowCommandKind::Block { reason } => block(&api, &reason).await,
     }
+}
+
+async fn list_workflows(api: &WorkflowApi, args: ListArgs) -> Result<(), String> {
+    let mut query = Vec::new();
+    if let Some(bot) = args.bot.as_deref() {
+        query.push(("bot_id", bot));
+    }
+    if let Some(session) = args.session.as_deref() {
+        query.push(("session_id", session));
+    }
+    let response = api
+        .request(reqwest::Method::GET, &["workflows"])?
+        .query(&query)
+        .send()
+        .await
+        .map_err(|error| format!("failed to list Workflows: {error}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!(
+            "Workflow list failed with HTTP {status}: {}",
+            response.text().await.unwrap_or_default()
+        ));
+    }
+    let response = response
+        .json::<WorkflowListResponse>()
+        .await
+        .map_err(|error| format!("failed to decode Workflow list response: {error}"))?;
+    println!("WORKFLOW ID\tTITLE\tSTATE\tPROGRESS\tACTIVE PHASE\tCREATED");
+    for workflow in response.data.workflows {
+        println!(
+            "{}\t{}\t{}\t{}/{}\t{}\t{}",
+            workflow.workflow_id,
+            workflow
+                .title
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" "),
+            workflow.state,
+            workflow.agent_completed_count,
+            workflow.agent_total_count,
+            workflow.current_phase_name.as_deref().unwrap_or("-"),
+            workflow.created_at,
+        );
+    }
+    Ok(())
 }
 
 async fn run_workflow(api: &WorkflowApi, args: RunArgs) -> Result<(), String> {
