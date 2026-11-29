@@ -76,7 +76,10 @@ impl ScheduleService {
     }
 
     pub async fn show(&self, id: &str) -> Result<ScheduleView> {
-        let schedule = self.repository.get(id).await?;
+        self.describe(self.repository.get(id).await?).await
+    }
+
+    pub async fn describe(&self, schedule: ScheduleRow) -> Result<ScheduleView> {
         let next_run_at = if schedule.enabled {
             Some(utc_millis(
                 Cron::parse(&schedule.cron_expr)?.next_after(Timestamp::now())?,
@@ -84,7 +87,7 @@ impl ScheduleService {
         } else {
             None
         };
-        let last_run = self.repository.runs(id, 1).await?.pop();
+        let last_run = self.repository.runs(&schedule.schedule_id, 1).await?.pop();
         Ok(ScheduleView {
             schedule,
             next_run_at,

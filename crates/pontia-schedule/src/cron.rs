@@ -1,6 +1,18 @@
 use jiff::{Timestamp, civil::DateTime, tz::TimeZone};
 use pontia_core::{Error, Result};
 
+/// Browser time zone for a device-local schedule slot. A POSIX zone may
+/// have no IANA name and its offset can differ between slots.
+pub fn device_timezone(slot: Timestamp) -> String {
+    timezone_at(&TimeZone::system(), slot)
+}
+
+fn timezone_at(zone: &TimeZone, slot: Timestamp) -> String {
+    zone.iana_name()
+        .map(str::to_owned)
+        .unwrap_or_else(|| slot.to_zoned(zone.clone()).strftime("%:z").to_string())
+}
+
 #[derive(Debug)]
 pub struct Cron {
     minutes: Field,
@@ -139,6 +151,19 @@ mod tests {
             .next_in(after.parse().unwrap(), &TimeZone::get(zone).unwrap())
             .unwrap()
             .to_string()
+    }
+
+    #[test]
+    fn unnamed_device_zone_uses_the_offset_at_the_slot() {
+        let zone = TimeZone::posix("EST5EDT,M3.2.0,M11.1.0").unwrap();
+        assert_eq!(
+            timezone_at(&zone, "2026-01-01T00:00Z".parse().unwrap()),
+            "-05:00"
+        );
+        assert_eq!(
+            timezone_at(&zone, "2026-07-01T00:00Z".parse().unwrap()),
+            "-04:00"
+        );
     }
 
     #[test]

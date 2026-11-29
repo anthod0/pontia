@@ -104,7 +104,7 @@ async fn serve(
             .clone()
             .run_delivery(dispatcher, shutdown.subscribe()),
     );
-    let bot = http::BotState::new(app_state.clone(), bots);
+    let bot = http::BotState::new(app_state.clone(), bots.clone());
 
     info!(addr = %bound_addr, "starting pontia control plane");
     info!(url = %dashboard_url(bound_addr), "dashboard available");
@@ -128,6 +128,7 @@ async fn serve(
         http::HttpState::new(app_state, dashboard),
         external_api,
         schedules,
+        bots,
     );
     let remote = config
         .remote

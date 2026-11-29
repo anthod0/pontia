@@ -79,9 +79,15 @@ impl HttpEntrypoints {
         state: HttpState,
         external_api: Router,
         schedules: pontia_schedule::ScheduleService,
+        bots: pontia_bot::conversation::ConversationService,
     ) -> Self {
-        let external_api =
-            external_api.layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
+        let external_api = external_api
+            .merge(schedule::dashboard_router(
+                state.app().clone(),
+                schedules.clone(),
+                bots,
+            ))
+            .layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
         let shutdown_api = Router::new()
             .route("/api/v1/shutdown", post(api::shutdown_agents))
             .route_layer(middleware::from_fn_with_state(

@@ -10,6 +10,8 @@ use pontia_schedule::{CreateSchedule, ScheduleService, UpdateSchedule};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+pub(crate) mod dashboard;
+
 type Reply = Result<Json<ApiResponse<Value>>, ApiError>;
 
 pub(crate) async fn create(
@@ -71,15 +73,17 @@ pub(crate) struct RunQuery {
     limit: Option<std::num::NonZeroU32>,
 }
 
+impl RunQuery {
+    fn limit(&self) -> u32 {
+        self.limit.map_or(20, |n| n.get())
+    }
+}
+
 pub(crate) async fn runs(
     State(service): State<ScheduleService>,
     Path(id): Path<String>,
     query: Result<Query<RunQuery>, QueryRejection>,
 ) -> Reply {
     let Query(query) = query.map_err(|err| ApiError::invalid_request(err.body_text()))?;
-    Ok(ok(json!(
-        service
-            .list_runs(&id, query.limit.map_or(20, |n| n.get()))
-            .await?
-    )))
+    Ok(ok(json!(service.list_runs(&id, query.limit()).await?)))
 }

@@ -109,10 +109,14 @@ impl ScheduleService {
         })
     }
 
-    pub async fn list_runs(&self, id: &str, limit: u32) -> Result<Vec<ScheduleRunView>> {
+    pub async fn run_history(&self, id: &str, limit: u32) -> Result<Vec<ScheduleRunRow>> {
         self.repository.get(id).await?;
+        self.repository.runs(id, limit).await
+    }
+
+    pub async fn list_runs(&self, id: &str, limit: u32) -> Result<Vec<ScheduleRunView>> {
         let mut runs = Vec::new();
-        for run in self.repository.runs(id, limit).await? {
+        for run in self.run_history(id, limit).await? {
             let state = self
                 .control
                 .queries()

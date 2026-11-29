@@ -53,10 +53,10 @@ async fn verified_e2e_and_local_token_access_the_same_business_router() {
     assert_eq!(confirmation.status(), StatusCode::OK);
     let confirmation = confirmation.into_body().collect().await.unwrap().to_bytes();
     let session = handshake.confirm(&confirmation).unwrap();
-    let tunnel_get = async |path: &str| {
+    let tunnel_request = async |method: Method, path: &str| {
         let (context, mut upload, mut download) = session.request().unwrap();
         let (mut bhttp, head) = Encoder::new(&Head::Request {
-            method: Method::GET,
+            method,
             uri: path.parse().unwrap(),
             headers: HeaderMap::new(),
         })
@@ -96,9 +96,28 @@ async fn verified_e2e_and_local_token_access_the_same_business_router() {
         bhttp.finish().unwrap();
         (status, content)
     };
-    let (status, _) = tunnel_get("/api/v1/local/schedules").await;
+    let (status, _) = tunnel_request(Method::GET, "/api/v1/local/schedules").await;
     assert_eq!(status, Some(404));
-    let (status, content) = tunnel_get("/api/v1/sessions/overview?sections=list").await;
+    for (method, path, expected) in [
+        (Method::GET, "/api/v1/schedules", 200),
+        (Method::POST, "/api/v1/schedules", 405),
+        (Method::PATCH, "/api/v1/schedules/missing", 405),
+        (Method::GET, "/api/v1/schedules/missing", 404),
+        (Method::GET, "/api/v1/schedules/missing/runs", 404),
+        (Method::POST, "/api/v1/schedules/missing/run", 404),
+        (Method::POST, "/api/v1/schedules/missing/enable", 404),
+        (Method::POST, "/api/v1/schedules/missing/disable", 404),
+        (Method::DELETE, "/api/v1/schedules/missing", 404),
+    ] {
+        let (status, body) = tunnel_request(method, path).await;
+        assert_eq!(status, Some(expected), "{path}");
+        if expected == 404 {
+            let reply: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(reply["error"]["code"], "not_found");
+        }
+    }
+    let (status, content) =
+        tunnel_request(Method::GET, "/api/v1/sessions/overview?sections=list").await;
     assert_eq!(status, Some(200));
     let local = endpoints
         .local_http()

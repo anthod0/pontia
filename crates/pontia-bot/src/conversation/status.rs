@@ -28,6 +28,10 @@ impl ConversationService {
         Ok(())
     }
 
+    pub async fn status(&self, bot: &Bot) -> Result<WorkStatus> {
+        self.work_status(bot, &self.activity(&bot.bot_id)).await
+    }
+
     pub(super) async fn work_status(&self, bot: &Bot, activity: &Activity) -> Result<WorkStatus> {
         if self.processing(bot, activity).await? {
             return Ok(WorkStatus::Processing);

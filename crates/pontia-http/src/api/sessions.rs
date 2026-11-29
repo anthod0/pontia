@@ -128,7 +128,9 @@ pub async fn get_session(
         .get_session(&session_id)
         .await?
         .ok_or_else(|| ApiError::not_found(format!("session {session_id} not found")))?;
-    Ok(ok(json!({ "session": session })))
+    Ok(ok(
+        json!({ "session": state.queries().dashboard_session(session).await? }),
+    ))
 }
 
 #[derive(Serialize, Deserialize)]

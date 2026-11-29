@@ -13,6 +13,7 @@ use pontia_agent_control::{UpsertAgentProfileRequest, client_contract, clients::
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+const DASHBOARD: &str = "/api/v1/schedules";
 const BASE: &str = "/api/v1/local/schedules";
 
 #[tokio::test]
@@ -37,6 +38,15 @@ async fn schedules_require_local_credentials_and_reject_bot_credentials() {
 
 #[tokio::test]
 async fn local_schedule_lifecycle() {
+    lifecycle(BASE).await;
+}
+
+#[tokio::test]
+async fn dashboard_schedule_lifecycle_and_execution_session_ownership() {
+    lifecycle(DASHBOARD).await;
+}
+
+async fn lifecycle(base: &str) {
     let _scope = GenericClientTestScope::new().await;
     let mut generic = client_contract::test_registration();
     generic.configuration = pontia_client_pi::registration().configuration;
@@ -49,7 +59,7 @@ async fn local_schedule_lifecycle() {
         .create(
             UpsertAgentProfileRequest {
                 profile_id: "worker".into(),
-                name: "worker".into(),
+                name: "Scheduled worker".into(),
                 description: None,
                 client_type: Some("generic".into()),
                 client_key: Some("default".into()),
@@ -62,39 +72,87 @@ async fn local_schedule_lifecycle() {
         )
         .await
         .unwrap();
+    let workspace = workspace_id(&app.state).await;
+    sqlx::query("UPDATE workspaces SET name='Test workspace' WHERE workspace_id=?")
+        .bind(&workspace)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO sessions(session_id,client_type,title,state) VALUES ('parent','generic','Target session','idle')")
+        .execute(&app.db).await.unwrap();
     let router = app.router();
     let call = async |method: &str, path: &str, body: Value, status| {
         let req = Request::builder()
             .method(method)
-            .uri(format!("{BASE}{path}"))
+            .uri(if path.starts_with("/api/") {
+                path.into()
+            } else {
+                format!("{base}{path}")
+            })
             .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))
             .unwrap();
         let (actual, reply) = json_response(router.clone().oneshot(req).await.unwrap()).await;
         assert_eq!(actual, status, "{method} {path}: {reply}");
-        reply["data"].clone()
+        reply.get("data").cloned().unwrap_or(reply)
     };
     let ok = StatusCode::OK;
-    let id = call("POST", "", json!({
-        "cron_expr": "* * * * *", "profile_id": "worker", "workspace_id": workspace_id(&app.state).await,
-        "prompt": "original", "delivery_target_kind": "session", "delivery_target_id": "parent"
-    }), ok).await;
+    let id = call(
+        "POST",
+        BASE,
+        json!({
+            "cron_expr": "* * * * *", "profile_id": "worker", "workspace_id": workspace,
+            "prompt": "original", "delivery_target_kind": "session", "delivery_target_id": "parent"
+        }),
+        ok,
+    )
+    .await;
     let path = format!("/{}", id.as_str().unwrap());
     assert_eq!(call("GET", "", Value::Null, ok).await[0]["schedule_id"], id);
+    if base == DASHBOARD {
+        let listed = &call("GET", "", Value::Null, ok).await[0];
+        let detail = call("GET", &path, Value::Null, ok).await;
+        for schedule in [listed, &detail] {
+            assert_eq!(schedule["target_name"], "Target session");
+            assert_eq!(schedule["target_state"], "idle");
+            assert_eq!(schedule["profile_name"], "Scheduled worker");
+            assert_eq!(schedule["workspace_name"], "Test workspace");
+            assert_eq!(schedule["workspace_id"], workspace);
+            assert_eq!(schedule["last_run"], Value::Null);
+            assert!(schedule["next_run_at"].is_string());
+            assert_eq!(
+                schedule["device_timezone"],
+                pontia_schedule::cron::device_timezone(
+                    schedule["next_run_at"].as_str().unwrap().parse().unwrap()
+                )
+            );
+        }
+    }
     call("POST", &format!("{path}/disable"), Value::Null, ok).await;
-    call("PATCH", &path, json!({"prompt":"updated"}), ok).await;
     call(
         "PATCH",
-        &path,
+        &format!("{BASE}{path}"),
+        json!({"prompt":"updated"}),
+        ok,
+    )
+    .await;
+    call(
+        "PATCH",
+        &format!("{BASE}{path}"),
         json!({"delivery_target_id":"other"}),
         StatusCode::BAD_REQUEST,
     )
     .await;
     let view = call("GET", &path, Value::Null, ok).await;
-    assert_eq!(view["schedule"]["enabled"], false);
-    assert_eq!(view["schedule"]["prompt"], "updated");
-    assert_eq!(view["schedule"]["delivery_target_id"], "parent");
+    let task = if base == BASE {
+        &view["schedule"]
+    } else {
+        &view
+    };
+    assert_eq!(task["enabled"], false);
+    assert_eq!(task["prompt"], "updated");
+    assert_eq!(task["delivery_target_id"], "parent");
     assert!(view["next_run_at"].is_null());
     let run = call("POST", &format!("{path}/run"), Value::Null, ok).await;
     let run_id = run["run_id"].as_str().unwrap();
@@ -115,4 +173,123 @@ async fn local_schedule_lifecycle() {
     assert_eq!(view["last_run"]["run_id"], run_id);
     call("DELETE", &path, Value::Null, ok).await;
     call("GET", &path, Value::Null, StatusCode::NOT_FOUND).await;
+    if base == DASHBOARD {
+        let ownership = json!({"application_id":"schedule", "schedule_id":id, "scheduled_for":run["scheduled_for"], "device_timezone":run["device_timezone"]});
+        let session = call(
+            "GET",
+            &format!("/api/v1/sessions/{session_id}"),
+            Value::Null,
+            ok,
+        )
+        .await;
+        assert_eq!(session["session"]["ownership"], ownership);
+        let overview = call(
+            "GET",
+            "/api/v1/sessions/overview?sections=list",
+            Value::Null,
+            ok,
+        )
+        .await;
+        let sessions = overview["groups"]["list"]["sessions"].as_array().unwrap();
+        let owner = |id| {
+            sessions
+                .iter()
+                .find(|s| s["session_id"] == id)
+                .unwrap()
+                .get("ownership")
+        };
+        assert_eq!(owner(session_id), Some(&ownership));
+        assert_eq!(owner("parent"), Some(&Value::Null));
+        let parent = call("GET", "/api/v1/sessions/parent", Value::Null, ok).await;
+        assert_eq!(parent["session"].get("ownership"), Some(&Value::Null));
+    }
+}
+
+#[tokio::test]
+async fn dashboard_schedule_routes_require_authentication() {
+    let app = TestApp::new().await;
+    let router = app.router();
+    for (method, path) in [
+        ("GET", ""),
+        ("GET", "/id"),
+        ("GET", "/id/runs"),
+        ("POST", "/id/run"),
+        ("POST", "/id/enable"),
+        ("POST", "/id/disable"),
+        ("DELETE", "/id"),
+    ] {
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("{DASHBOARD}{path}"))
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            router.clone().oneshot(request).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+}
+
+#[tokio::test]
+async fn dashboard_bot_target_and_run_history_use_persisted_outcomes() {
+    use crate::support::http::get_json;
+    let app = TestApp::new().await;
+    sqlx::raw_sql("
+        INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('b','Night watch','generic','default','test');
+        INSERT INTO schedules VALUES ('s','* * * * *','p','w','prompt','bot','b',0,'a','a');
+        INSERT INTO sessions(session_id,client_type,state) VALUES
+            ('r','generic','busy'), ('c','generic','exited'), ('f','generic','exited'),
+            ('i','generic','exited'), ('e','generic','exited');
+        INSERT INTO turns(turn_id,session_id,state) VALUES
+            ('r','r','running'), ('old','r','completed'), ('c','c','completed'),
+            ('f','f','failed'), ('i','i','interrupted');
+        INSERT INTO events(event_id,session_id,turn_id,source,client_type,event_type,occurred_at) VALUES
+            ('cs','c','c','test','generic','turn.started','2026-01-01T10:00:00Z'),
+            ('ce','c','c','test','generic','turn.completed','2026-01-01T10:00:01.250Z'),
+            ('fs','f','f','test','generic','turn.started','2026-01-01T10:00:00Z'),
+            ('fe','f','f','test','generic','turn.failed','2026-01-01T10:00:02Z'),
+            ('ie','i','i','test','generic','turn.interrupted','2026-01-01T10:00:03Z');
+    ").execute(&app.db).await.unwrap();
+    for (minute, session) in ["missing", "e", "i", "f", "c", "r"].iter().enumerate() {
+        sqlx::query("INSERT INTO schedule_runs VALUES (?, 's', ?, ?, 'a')")
+            .bind(format!("run-{session}"))
+            .bind(session)
+            .bind(format!("2026-01-01T10:{minute:02}:00.000Z"))
+            .execute(&app.db)
+            .await
+            .unwrap();
+    }
+    let read = async |suffix: &str| {
+        let (status, body) = get_json(app.state.clone(), &format!("{DASHBOARD}/s{suffix}")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["data"].clone()
+    };
+    let view = read("").await;
+    assert_eq!(view["target_name"], "Night watch");
+    assert_eq!(view["target_state"], json!({"kind":"idle"}));
+    let runs = read("/runs").await;
+    let rows = runs.as_array().unwrap();
+    assert_eq!(rows.len(), 6);
+    assert_eq!(view["last_run"], rows[0]);
+    for (row, (id, status, duration)) in rows.iter().zip([
+        ("r", "running", None),
+        ("c", "completed", Some(1250)),
+        ("f", "failed", Some(2000)),
+        ("i", "interrupted", None),
+        ("e", "exited", None),
+        ("missing", "session_unavailable", None),
+    ]) {
+        assert_eq!(row["session_id"], id);
+        assert_eq!(row["status"], status);
+        assert_eq!(row.get("duration_ms"), Some(&json!(duration)));
+    }
+    assert_eq!(read("/runs?limit=2").await, json!(&rows[..2]));
+    sqlx::query("DELETE FROM bots WHERE bot_id='b'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    let deleted = read("").await;
+    assert_eq!(deleted["delivery_target_id"], "b");
+    assert_eq!(deleted.get("target_state"), Some(&Value::Null));
+    assert_eq!(deleted.get("target_name"), Some(&Value::Null));
 }

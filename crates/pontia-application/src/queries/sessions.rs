@@ -26,6 +26,24 @@ pub struct SessionOverviewRequest {
     pub cursor: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct DashboardSessionView {
+    #[serde(flatten)]
+    session: SessionView,
+    ownership: Option<OwnershipView>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct OwnershipView {
+    application_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    schedule_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scheduled_for: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    device_timezone: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct SessionOverviewView {
     pub groups: SessionOverviewGroupsView,
@@ -45,12 +63,12 @@ pub struct SessionOverviewGroupsView {
 
 #[derive(Debug, Serialize)]
 pub struct SessionOverviewGroupView {
-    pub sessions: Vec<SessionView>,
+    pub sessions: Vec<DashboardSessionView>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct SessionOverviewListGroupView {
-    pub sessions: Vec<SessionView>,
+    pub sessions: Vec<DashboardSessionView>,
     pub next_cursor: Option<String>,
 }
 
@@ -157,11 +175,35 @@ impl ExternalQueryService {
         })
     }
 
+    pub async fn dashboard_session(&self, session: SessionView) -> Result<DashboardSessionView> {
+        let owner = self.control.session_ownership(&session.session_id).await?;
+        let ownership = owner.map(|owner| {
+            let run = if owner.application_id == pontia_schedule::APPLICATION_ID {
+                match pontia_schedule::RunReference::decode(&owner.reference) {
+                    Ok(run) => Some(run),
+                    Err(err) => {
+                        tracing::warn!(session_id = %session.session_id, %err, "Invalid schedule run reference");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            OwnershipView {
+                application_id: owner.application_id,
+                schedule_id: run.as_ref().map(|r| r.schedule_id().to_owned()),
+                device_timezone: run.as_ref().map(|r| pontia_schedule::cron::device_timezone(r.scheduled_for())),
+                scheduled_for: run.map(|r| format!("{:.3}", r.scheduled_for())),
+            }
+        });
+        Ok(DashboardSessionView { session, ownership })
+    }
+
     async fn enrich_overview_rows(
         &self,
         rows: Vec<SessionRow>,
-        enriched: &mut HashMap<String, SessionView>,
-    ) -> Result<Vec<SessionView>> {
+        enriched: &mut HashMap<String, DashboardSessionView>,
+    ) -> Result<Vec<DashboardSessionView>> {
         let mut sessions = Vec::with_capacity(rows.len());
         for row in rows {
             if let Some(session) = enriched.get(&row.session_id) {
@@ -169,7 +211,8 @@ impl ExternalQueryService {
                 continue;
             }
             let session = self.control.session_view(row).await?;
-            enriched.insert(session.session_id.clone(), session.clone());
+            let session = self.dashboard_session(session).await?;
+            enriched.insert(session.session.session_id.clone(), session.clone());
             sessions.push(session);
         }
         Ok(sessions)

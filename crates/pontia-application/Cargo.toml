@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+pontia-schedule.workspace = true
 pontia-agent-control.workspace = true
 base64 = "0.22"
 pontia-config.workspace = true

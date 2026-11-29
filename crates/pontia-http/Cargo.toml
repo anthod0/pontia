@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+jiff = "0.2"
 pontia-schedule.workspace = true
 pontia-runtime.workspace = true
 pontia-bot.workspace = true
