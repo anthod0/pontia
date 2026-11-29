@@ -65,14 +65,15 @@ A Bot's general helper inherits the Bot's Grok model and reasoning effort. For a
 
 The same Agent Profile can run a Workflow node. Set its ID in the Workflow definition:
 
-```toml
-[[nodes]]
-phase = "Review"
-title = "Grok reviewer"
-instructions = "Review the current changes and write the findings."
-inputs = []
-output = "review.md"
-execution_profile_id = "grok-reviewer"
+```json
+{
+  "phase": "Review",
+  "title": "Grok reviewer",
+  "instructions": "Review the current changes and write the findings.",
+  "inputs": [],
+  "output": "review.md",
+  "execution_profile_id": "grok-reviewer"
+}
 ```
 
 Enable **YOLO** on an Agent Profile when that helper or Workflow node should use Grok's usual tools without approval prompts. Ordinary API-created Sessions can select `default`, `yolo`, or `restricted` with the `mode` field described in [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).

@@ -15,26 +15,26 @@ Start a Workflow from a Pontia Session. Submit output or report a blocking probl
 
 For Workflows, see https://pontia.dev/docs/workflows.md";
 
-const RUN_HELP: &str = "\
-Prints the Workflow ID. Paths are relative to the definition file.
+const RUN_HELP: &str = r#"Prints the Workflow ID. Paths are relative to the current directory.
 
-Example definition:
-  title = \"Implement search\"
-  cwd = \".\"
+Example:
+  pontia workflow run --steps - <<'JSON'
+  {
+    "title": "Implement search",
+    "cwd": ".",
+    "handoffs": [{"name": "requirements.md", "source": "./requirements.md"}],
+    "nodes": [{
+      "phase": "Build",
+      "title": "Implement",
+      "instructions": "Implement and verify the requirements.",
+      "execution_profile_id": "coder",
+      "inputs": ["requirements.md"],
+      "output": "result.md"
+    }]
+  }
+JSON
 
-  [[handoffs]]
-  name = \"requirements.md\"
-  source = \"./requirements.md\"
-
-  [[nodes]]
-  phase = \"Build\"
-  title = \"Implement\"
-  instructions = \"Implement and verify the requirements.\"
-  execution_profile_id = \"coder\"
-  inputs = [\"requirements.md\"]
-  output = \"result.md\"
-
-For the definition format, see https://pontia.dev/docs/workflows.md#create-a-definition";
+For the definition format, see https://pontia.dev/docs/workflows.md#create-a-definition"#;
 
 #[derive(Debug, Args)]
 #[command(after_help = WORKFLOW_HELP)]
@@ -45,7 +45,7 @@ pub(crate) struct WorkflowCommand {
 
 #[derive(Debug, Subcommand)]
 enum WorkflowCommandKind {
-    /// Start a Workflow from a TOML definition
+    /// Start a Workflow from a JSON definition
     #[command(after_help = RUN_HELP)]
     Run(RunArgs),
     /// Show the Workflow context and current Node as Markdown
@@ -62,9 +62,9 @@ enum WorkflowCommandKind {
 
 #[derive(Debug, Args)]
 struct RunArgs {
-    /// Workflow definition TOML file
-    #[arg(value_name = "WORKFLOW_FILE")]
-    workflow_file: PathBuf,
+    /// Workflow definition as inline JSON, or - to read JSON from stdin
+    #[arg(long, value_name = "JSON")]
+    steps: String,
 }
 
 #[derive(Debug, Args)]
@@ -276,36 +276,18 @@ pub(crate) async fn run(workflow: WorkflowCommand) -> Result<(), String> {
 async fn run_workflow(api: &WorkflowApi, args: RunArgs) -> Result<(), String> {
     let session_id = current_session_id()?;
     let runtime_id = current_runtime_id();
-    let definition_path = args.workflow_file.canonicalize().map_err(|error| {
-        format!(
-            "failed to resolve Workflow file {}: {error}",
-            args.workflow_file.display()
-        )
-    })?;
-    let definition_dir = definition_path.parent().ok_or_else(|| {
-        format!(
-            "Workflow file {} has no parent directory",
-            definition_path.display()
-        )
-    })?;
-    let source = fs::read_to_string(&definition_path).map_err(|error| {
-        format!(
-            "failed to read UTF-8 Workflow file {}: {error}",
-            definition_path.display()
-        )
-    })?;
-    let definition: WorkflowDefinition = toml::from_str(&source).map_err(|error| {
-        format!(
-            "failed to parse Workflow file {}: {error}",
-            definition_path.display()
-        )
-    })?;
-    let cwd = resolve_existing_path(definition_dir, &definition.cwd, "Workflow cwd")?;
+    let definition: WorkflowDefinition = if args.steps == "-" {
+        serde_json::from_reader(std::io::stdin().lock())
+    } else {
+        serde_json::from_str(&args.steps)
+    }
+    .map_err(|error| format!("failed to parse Workflow JSON: {error}"))?;
+    let cwd = resolve_existing_path(&definition.cwd, "Workflow cwd")?;
     let handoffs = definition
         .handoffs
         .into_iter()
         .map(|handoff| {
-            let source = resolve_existing_path(definition_dir, &handoff.source, "Handoff source")?;
+            let source = resolve_existing_path(&handoff.source, "Handoff source")?;
             let content = fs::read_to_string(&source).map_err(|error| {
                 format!(
                     "failed to read UTF-8 Handoff source {}: {error}",
@@ -437,12 +419,7 @@ fn render_workflow_context(context: &WorkflowContext) -> String {
     document
 }
 
-fn resolve_existing_path(base: &Path, path: &Path, description: &str) -> Result<PathBuf, String> {
-    let path = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        base.join(path)
-    };
+fn resolve_existing_path(path: &Path, description: &str) -> Result<PathBuf, String> {
     path.canonicalize().map_err(|error| {
         format!(
             "failed to resolve {description} {}: {error}",

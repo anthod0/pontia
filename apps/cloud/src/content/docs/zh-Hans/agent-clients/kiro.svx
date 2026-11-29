@@ -66,16 +66,17 @@ Session 顶部会显示 Kiro 报告的实际模型和 reasoning effort。
 
 Bot 的通用 helper 会继承该 Bot 的 Kiro 模型和 reasoning effort。如需专用 helper，可创建一个选择 Kiro、模型、可选 reasoning effort 和任务指令的 **Agent Profile**。Bot 随后可以通过 `pontia bot helper create --profile-id ID` 启动该 Profile。
 
-在 Workflow TOML 定义中设置 `execution_profile_id`，即可让同一个 Agent Profile 运行节点：
+在 Workflow JSON 定义中设置 `execution_profile_id`，即可让同一个 Agent Profile 运行节点：
 
-```toml
-[[nodes]]
-phase = "Research"
-title = "Kiro researcher"
-instructions = "Inspect the project and prepare the requested handoff."
-inputs = []
-output = "research.md"
-execution_profile_id = "kiro-researcher"
+```json
+{
+  "phase": "Research",
+  "title": "Kiro researcher",
+  "instructions": "Inspect the project and prepare the requested handoff.",
+  "inputs": [],
+  "output": "research.md",
+  "execution_profile_id": "kiro-researcher"
+}
 ```
 
 如果 helper 或 Workflow 节点需要使用 Kiro 的常规工具、MCP Server 和 skill 并跳过审批，可在 Agent Profile 中启用 **YOLO**。通过 API 创建的普通 Session 可以用 `mode` 字段选择 `default`、`yolo` 或 `restricted`；详见 [Agent Client](/docs/agent-clients#client-credentials-and-permissions)。

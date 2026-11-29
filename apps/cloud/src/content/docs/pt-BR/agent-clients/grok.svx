@@ -65,14 +65,15 @@ O helper geral de um Bot herda o modelo e o reasoning effort do Grok configurado
 
 O mesmo Agent Profile pode executar um nó de Workflow. Informe o ID na definição:
 
-```toml
-[[nodes]]
-phase = "Review"
-title = "Grok reviewer"
-instructions = "Review the current changes and write the findings."
-inputs = []
-output = "review.md"
-execution_profile_id = "grok-reviewer"
+```json
+{
+  "phase": "Review",
+  "title": "Grok reviewer",
+  "instructions": "Review the current changes and write the findings.",
+  "inputs": [],
+  "output": "review.md",
+  "execution_profile_id": "grok-reviewer"
+}
 ```
 
 Ative **YOLO** no Agent Profile quando o helper ou nó de Workflow deve usar as ferramentas habituais do Grok sem pedidos de aprovação. Sessions comuns criadas pela API podem escolher `default`, `yolo` ou `restricted` no campo `mode`, descrito em [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).

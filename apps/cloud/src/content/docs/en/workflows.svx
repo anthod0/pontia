@@ -11,31 +11,32 @@ Use a Workflow for a repeatable process whose stages, inputs, outputs, and compl
 
 ## Create a definition
 
-Workflow definitions use TOML. Paths are resolved relative to the definition file:
+Pass the JSON definition to `--steps` inline, or use `--steps -` to read it from stdin. Relative paths start in the current directory.
 
-```toml
-title = "Implement search"
-cwd = "."
-
-[[handoffs]]
-name = "requirements.md"
-source = "./requirements.md"
-
-[[nodes]]
-phase = "Discovery"
-title = "Research"
-instructions = "Inspect the current search implementation and propose a plan."
-execution_profile_id = "researcher"
-inputs = ["requirements.md"]
-output = "research.md"
-
-[[nodes]]
-phase = "Delivery"
-title = "Implement"
-instructions = "Implement and verify the accepted plan."
-execution_profile_id = "coder"
-inputs = ["research.md"]
-output = "result.md"
+```json
+{
+  "title": "Implement search",
+  "cwd": ".",
+  "handoffs": [{"name": "requirements.md", "source": "./requirements.md"}],
+  "nodes": [
+    {
+      "phase": "Discovery",
+      "title": "Research",
+      "instructions": "Inspect the current search implementation and propose a plan.",
+      "execution_profile_id": "researcher",
+      "inputs": ["requirements.md"],
+      "output": "research.md"
+    },
+    {
+      "phase": "Delivery",
+      "title": "Implement",
+      "instructions": "Implement and verify the accepted plan.",
+      "execution_profile_id": "coder",
+      "inputs": ["research.md"],
+      "output": "result.md"
+    }
+  ]
+}
 ```
 
 Set `cwd` to an existing directory that you have [activated as a Workspace](/docs/workspaces). Every Agent Client in the Workflow launches there.
@@ -49,7 +50,7 @@ Every Node requires an `execution_profile_id` that identifies an existing Agent 
 Start the Workflow from a Pontia Session while `pontiad` is running.
 
 ```sh
-pontia workflow run ./workflow.toml
+pontia workflow run --steps - < workflow.json
 ```
 
 The command prints the new Workflow ID. [Workflows](https://app.pontia.dev/workflows) shows phases, Agent Node states, elapsed time, and the Session created for each active Node.

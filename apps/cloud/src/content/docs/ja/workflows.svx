@@ -11,31 +11,32 @@ Workflow は、共通の目標に向けて Agent Node を永続的にオーケ�
 
 ## 定義を作成する
 
-Workflow の定義には TOML を使います。パスは定義ファイルからの相対パスとして解決されます。
+JSON 定義は `--steps` に直接渡すか、`--steps -` で標準入力から読み込みます。相対パスの基準はコマンドの実行ディレクトリです。
 
-```toml
-title = "Implement search"
-cwd = "."
-
-[[handoffs]]
-name = "requirements.md"
-source = "./requirements.md"
-
-[[nodes]]
-phase = "Discovery"
-title = "Research"
-instructions = "Inspect the current search implementation and propose a plan."
-execution_profile_id = "researcher"
-inputs = ["requirements.md"]
-output = "research.md"
-
-[[nodes]]
-phase = "Delivery"
-title = "Implement"
-instructions = "Implement and verify the accepted plan."
-execution_profile_id = "coder"
-inputs = ["research.md"]
-output = "result.md"
+```json
+{
+  "title": "Implement search",
+  "cwd": ".",
+  "handoffs": [{"name": "requirements.md", "source": "./requirements.md"}],
+  "nodes": [
+    {
+      "phase": "Discovery",
+      "title": "Research",
+      "instructions": "Inspect the current search implementation and propose a plan.",
+      "execution_profile_id": "researcher",
+      "inputs": ["requirements.md"],
+      "output": "research.md"
+    },
+    {
+      "phase": "Delivery",
+      "title": "Implement",
+      "instructions": "Implement and verify the accepted plan.",
+      "execution_profile_id": "coder",
+      "inputs": ["research.md"],
+      "output": "result.md"
+    }
+  ]
+}
 ```
 
 `cwd` には、既存のディレクトリで、[Workspace として有効にしたもの](/docs/workspaces)を設定します。Workflow 内のすべての Agent Client はそこで起動します。
@@ -49,7 +50,7 @@ Node は定義の順に実行されます。各入力には、初期の Handoff 
 `pontiad` の実行中に、Pontia Session から Workflow を開始します。
 
 ```sh
-pontia workflow run ./workflow.toml
+pontia workflow run --steps - < workflow.json
 ```
 
 このコマンドは新しい Workflow ID を表示します。[Workflow](https://app.pontia.dev/workflows) には、フェーズ、Agent Node の状態、経過時間、アクティブな各 Node 用に作成された Session が表示されます。

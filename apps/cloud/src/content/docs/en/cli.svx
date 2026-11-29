@@ -132,7 +132,7 @@ pontia completions powershell | Out-String | Invoke-Expression
 
 | Command | Context | Purpose |
 | --- | --- | --- |
-| `pontia workflow run FILE` | Pontia Session | Parse a TOML definition and start a Workflow through the local API |
+| `pontia workflow run --steps <JSON>` | Pontia Session | Parse a JSON definition and start a Workflow through the local API |
 | `pontia workflow show [WORKFLOW_ID]` | Any local shell; ID optional inside a managed Node | Show progress, the initiating Session, current Node, inputs, and output |
 | `pontia workflow submit` | Current Agent Node Session | Declare the Node's output ready |
 | `pontia workflow terminate` | Current Agent Node Session | Send the blocking reason to the initiating Session |

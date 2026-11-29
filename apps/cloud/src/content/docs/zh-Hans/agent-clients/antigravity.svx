@@ -55,16 +55,17 @@ Session 顶部会显示 Antigravity 报告的实际模型和 reasoning effort。
 
 Bot 的通用 helper 会继承该 Bot 的 Antigravity 模型和 reasoning effort。如需专用 helper，可创建一个选择 Antigravity、模型、可选 reasoning effort 和任务指令的 **Agent Profile**。Bot 随后可以通过 `pontia bot helper create --profile-id ID` 启动该 Profile。
 
-在 Workflow TOML 定义中设置 `execution_profile_id`，即可让同一个 Agent Profile 运行节点：
+在 Workflow JSON 定义中设置 `execution_profile_id`，即可让同一个 Agent Profile 运行节点：
 
-```toml
-[[nodes]]
-phase = "Implementation"
-title = "Antigravity implementer"
-instructions = "Implement the accepted change and write the result."
-inputs = []
-output = "result.md"
-execution_profile_id = "antigravity-implementer"
+```json
+{
+  "phase": "Implementation",
+  "title": "Antigravity implementer",
+  "instructions": "Implement the accepted change and write the result.",
+  "inputs": [],
+  "output": "result.md",
+  "execution_profile_id": "antigravity-implementer"
+}
 ```
 
 如果 helper 或 Workflow 节点需要使用 Antigravity 的常规工具、MCP Server 和 skill 并跳过审批，可在 Agent Profile 中启用 **YOLO**。通过 API 创建的普通 Session 可以用 `mode` 字段选择 `default`、`yolo` 或 `restricted`；详见 [Agent Client](/docs/agent-clients#client-credentials-and-permissions)。

@@ -65,14 +65,15 @@ Bot 的通用 helper 会继承该 Bot 的 Grok 模型和 reasoning effort。如�
 
 同一个 Agent Profile 也可以运行 Workflow 节点。在 Workflow 定义中填写其 ID：
 
-```toml
-[[nodes]]
-phase = "Review"
-title = "Grok reviewer"
-instructions = "Review the current changes and write the findings."
-inputs = []
-output = "review.md"
-execution_profile_id = "grok-reviewer"
+```json
+{
+  "phase": "Review",
+  "title": "Grok reviewer",
+  "instructions": "Review the current changes and write the findings.",
+  "inputs": [],
+  "output": "review.md",
+  "execution_profile_id": "grok-reviewer"
+}
 ```
 
 如果 helper 或 Workflow 节点需要使用 Grok 的常规工具并跳过审批，可在 Agent Profile 中启用 **YOLO**。通过 API 创建的普通 Session 可以用 `mode` 字段选择 `default`、`yolo` 或 `restricted`；详见 [Agent Client](/docs/agent-clients#client-credentials-and-permissions)。

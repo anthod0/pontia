@@ -112,7 +112,7 @@ pontia completions powershell | Out-String | Invoke-Expression
 
 | コマンド | 実行場所 | 用途 |
 | --- | --- | --- |
-| `pontia workflow run FILE` | Pontia Session | TOML 定義を解析し、ローカル API 経由で Workflow を開始します |
+| `pontia workflow run --steps <JSON>` | Pontia Session | JSON 定義を解析し、ローカル API 経由で Workflow を開始します |
 | `pontia workflow show [WORKFLOW_ID]` | 任意のローカルシェル。管理対象 Node 内では ID は省略可能 | 進捗、開始元の Session、現在の Node とその入出力を表示します |
 | `pontia workflow submit` | 現在の Agent Node の Session | Node の出力の準備ができたことを宣言します |
 | `pontia workflow terminate` | 現在の Agent Node の Session | 開始元の Session に理由を送信します |

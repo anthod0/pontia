@@ -66,16 +66,17 @@ Bot の作成時に Kiro を選択できます。Bot Session、メモリ取得�
 
 Bot の汎用 helper は、その Bot の Kiro モデルと reasoning effort を引き継ぎます。専門 helper には、Kiro、モデル、任意の reasoning effort、指示を指定した **Agent Profile** を作成します。Bot は `pontia bot helper create --profile-id ID` でその Profile を起動できます。
 
-Workflow の TOML 定義で `execution_profile_id` を設定すると、同じ Agent Profile でノードを実行できます。
+Workflow の JSON 定義で `execution_profile_id` を設定すると、同じ Agent Profile でノードを実行できます。
 
-```toml
-[[nodes]]
-phase = "Research"
-title = "Kiro researcher"
-instructions = "Inspect the project and prepare the requested handoff."
-inputs = []
-output = "research.md"
-execution_profile_id = "kiro-researcher"
+```json
+{
+  "phase": "Research",
+  "title": "Kiro researcher",
+  "instructions": "Inspect the project and prepare the requested handoff.",
+  "inputs": [],
+  "output": "research.md",
+  "execution_profile_id": "kiro-researcher"
+}
 ```
 
 helper または Workflow ノードで Kiro の通常のツール、MCP サーバー、skill を承認なしで使う場合は、Agent Profile で **YOLO** を有効にします。API で作成する通常の Session は、[Agent Client](/docs/agent-clients#client-credentials-and-permissions)で説明する `mode` フィールドにより `default`、`yolo`、`restricted` を選択できます。

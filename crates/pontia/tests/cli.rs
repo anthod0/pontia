@@ -3,7 +3,7 @@ use std::{
     io::{Read, Write},
     net::TcpListener,
     path::Path,
-    process::Command,
+    process::{Command, Stdio},
     thread,
 };
 
@@ -148,49 +148,53 @@ fn workflow_commands_reject_invalid_pontia_home_before_reading_inputs() {
     ] {
         let mut command = pontia();
         command
-            .args(["workflow", "run", "/input/must-not-be-read.toml"])
+            .args(["workflow", "run", "--steps", "invalid"])
             .env("PONTIA_HOME", pontia_home);
         let output = command.output().expect("run pontia");
         assert!(!output.status.success(), "{name}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.starts_with("pontia: "), "{name}: {stderr}");
         assert!(stderr.contains("PONTIA_HOME"), "{name}: {stderr}");
-        assert!(!stderr.contains("Workflow file"), "{name}: {stderr}");
+        assert!(!stderr.contains("Workflow JSON"), "{name}: {stderr}");
     }
 }
 
 #[test]
-fn workflow_run_posts_a_linear_agent_workflow_from_toml() {
+fn workflow_run_posts_inline_json() {
+    assert_workflow_run(false);
+}
+
+#[test]
+fn workflow_run_posts_multiline_json_from_stdin() {
+    assert_workflow_run(true);
+}
+
+fn assert_workflow_run(from_stdin: bool) {
     let dir = temp_dir("run-success");
-    let definition = dir.path().join("workflow.toml");
     fs::write(dir.path().join("requirements.md"), "Build Workflow run.\n").expect("write handoff");
-    fs::write(
-        &definition,
-        r#"title = "Implement Workflow run"
-cwd = "."
-
-[[handoffs]]
-name = "requirements.md"
-source = "./requirements.md"
-
-[[nodes]]
-phase = "Discovery"
-title = "Research"
-instructions = "Research the implementation."
-inputs = ["requirements.md"]
-output = "research.md"
-execution_profile_id = "researcher"
-
-[[nodes]]
-phase = "Delivery"
-title = "Implement"
-instructions = "Implement the feature."
-execution_profile_id = "coder"
-inputs = ["research.md"]
-output = "result.md"
-"#,
-    )
-    .expect("write workflow definition");
+    let definition = r#"{
+  "title": "Implement Workflow run",
+  "cwd": ".",
+  "handoffs": [{"name": "requirements.md", "source": "./requirements.md"}],
+  "nodes": [
+    {
+      "phase": "Discovery",
+      "title": "Research",
+      "instructions": "Research the implementation.",
+      "inputs": ["requirements.md"],
+      "output": "research.md",
+      "execution_profile_id": "researcher"
+    },
+    {
+      "phase": "Delivery",
+      "title": "Implement",
+      "instructions": "Implement the feature.",
+      "execution_profile_id": "coder",
+      "inputs": ["research.md"],
+      "output": "result.md"
+    }
+  ]
+}"#;
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind test server");
     let addr = listener.local_addr().expect("test server address");
     write_pontia_config(dir.path(), addr.port());
@@ -199,13 +203,35 @@ output = "result.md"
         r#"{"data":{"workflow_id":"wf_created","node_id":"node_root","session_id":"sess_root"},"meta":{},"error":null}"#,
     );
 
-    let output = pontia()
-        .args(["workflow", "run", definition.to_str().expect("utf-8 path")])
+    let mut command = pontia();
+    command
+        .args([
+            "workflow",
+            "run",
+            "--steps",
+            if from_stdin { "-" } else { definition },
+        ])
+        .current_dir(dir.path())
         .env("PONTIA_SESSION_ID", "origin")
         .env_remove("PONTIA_RUNTIME_INSTANCE_ID")
-        .env("PONTIA_HOME", dir.path())
-        .output()
-        .expect("run workflow");
+        .env("PONTIA_HOME", dir.path());
+    let output = if from_stdin {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(definition.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    } else {
+        command.output().expect("run workflow")
+    };
 
     assert!(
         output.status.success(),
@@ -251,32 +277,24 @@ output = "result.md"
 }
 
 #[test]
-fn workflow_run_rejects_missing_phase_and_unknown_fields_in_toml() {
+fn workflow_run_rejects_invalid_definitions() {
     let dir = temp_dir("run-invalid-definition");
-    for (name, extra, expected) in [
-        ("missing-phase", "", "missing field `phase`"),
+    for (name, node, expected) in [
+        ("missing-phase", r#"{}"#, "missing field `phase`"),
         (
             "missing-profile",
-            "phase = \"Build\"\n",
+            r#"{"phase":"Build","title":"Worker","instructions":"Work.","output":"result.md"}"#,
             "missing field `execution_profile_id`",
         ),
         (
             "unknown-field",
-            "phase = \"Build\"\npriority = 1\n",
+            r#"{"priority":1}"#,
             "unknown field `priority`",
         ),
     ] {
-        let definition = dir.path().join(format!("{name}.toml"));
-        fs::write(
-            &definition,
-            format!(
-                "title = \"Invalid\"\ncwd = \".\"\n\n[[nodes]]\n{extra}title = \"Worker\"\ninstructions = \"Work.\"\noutput = \"result.md\"\n"
-            ),
-        )
-        .expect("write invalid workflow definition");
-
+        let definition = format!(r#"{{"title":"Invalid","cwd":".","nodes":[{node}]}}"#);
         let output = pontia()
-            .args(["workflow", "run", definition.to_str().expect("utf-8 path")])
+            .args(["workflow", "run", "--steps", &definition])
             .env("PONTIA_SESSION_ID", "origin")
             .env("PONTIA_RUNTIME_INSTANCE_ID", "origin_runtime")
             .env("PONTIA_HOME", dir.path())
@@ -289,6 +307,36 @@ fn workflow_run_rejects_missing_phase_and_unknown_fields_in_toml() {
             "{name}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
+    }
+}
+
+#[test]
+fn workflow_run_rejects_positional_files_and_toml_input() {
+    let dir = temp_dir("run-obsolete-input");
+    let path = dir.path().join("workflow.json");
+    fs::write(&path, r#"{"title":"Test","cwd":".","nodes":[]}"#).unwrap();
+
+    let positional = pontia()
+        .args(["workflow", "run"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert_eq!(positional.status.code(), Some(2));
+
+    for steps in [
+        path.to_str().unwrap(),
+        r#"title = "Test"
+cwd = "."
+nodes = []"#,
+    ] {
+        let output = pontia()
+            .args(["workflow", "run", "--steps", steps])
+            .env("PONTIA_SESSION_ID", "origin")
+            .env("PONTIA_HOME", dir.path())
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("failed to parse Workflow JSON"));
     }
 }
 
@@ -495,7 +543,7 @@ fn workflow_session_commands_reject_missing_identity() {
     for args in [
         &["workflow", "submit"][..],
         &["workflow", "terminate"],
-        &["workflow", "run", "workflow.toml"],
+        &["workflow", "run", "--steps", "-"],
     ] {
         let output = pontia()
             .args(args)

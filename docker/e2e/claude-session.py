@@ -146,15 +146,14 @@ def check_workflow(request, marker):
                                "system_prompt": "Follow the node instructions and submit the assigned output."})
     workspace = request("workspaces", {"root_id": "e2e"})["workspace"]
     directory = Path(workspace["canonical_path"])
-    definition = directory / f"workflow-{marker}.toml"
     result = directory / f"workflow-{marker}.id"
     command = f'printf "%s" {marker} > "/home/e2e/.pontia/workflows/$PONTIA_WORKFLOW_ID/handoff/result.md" && pontia workflow submit'
-    definition.write_text(
-        f'title = "Claude single node"\ncwd = "."\n[[nodes]]\n'
-        f'phase = "Test"\ntitle = "Write result"\noutput = "result.md"\n'
-        f'execution_profile_id = "{profile}"\ninstructions = {json.dumps(bash_task(command))}\n'
-    )
-    launch_command = f"pontia workflow run {shlex.quote(str(definition))} > {shlex.quote(str(result))}"
+    steps = json.dumps({
+        "title": "Claude single node", "cwd": ".",
+        "nodes": [{"phase": "Test", "title": "Write result", "output": "result.md",
+                   "execution_profile_id": profile, "instructions": bash_task(command)}],
+    })
+    launch_command = f"pontia workflow run --steps {shlex.quote(steps)} > {shlex.quote(str(result))}"
     origin = request("sessions", {
         "client_type": CLIENT["client_type"], "model": CLIENT["model"],
         "workspace": str(directory), "mode": "yolo",

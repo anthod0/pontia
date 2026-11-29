@@ -11,31 +11,32 @@ Use um Workflow para um processo repetível cujas etapas, entradas, saídas e po
 
 ## Criar uma definição
 
-As definições de Workflow usam TOML. Os caminhos são resolvidos em relação ao arquivo de definição:
+Passe a definição JSON diretamente em `--steps` ou use `--steps -` para ler da entrada padrão. Os caminhos relativos partem do diretório atual.
 
-```toml
-title = "Implement search"
-cwd = "."
-
-[[handoffs]]
-name = "requirements.md"
-source = "./requirements.md"
-
-[[nodes]]
-phase = "Discovery"
-title = "Research"
-instructions = "Inspect the current search implementation and propose a plan."
-execution_profile_id = "researcher"
-inputs = ["requirements.md"]
-output = "research.md"
-
-[[nodes]]
-phase = "Delivery"
-title = "Implement"
-instructions = "Implement and verify the accepted plan."
-execution_profile_id = "coder"
-inputs = ["research.md"]
-output = "result.md"
+```json
+{
+  "title": "Implement search",
+  "cwd": ".",
+  "handoffs": [{"name": "requirements.md", "source": "./requirements.md"}],
+  "nodes": [
+    {
+      "phase": "Discovery",
+      "title": "Research",
+      "instructions": "Inspect the current search implementation and propose a plan.",
+      "execution_profile_id": "researcher",
+      "inputs": ["requirements.md"],
+      "output": "research.md"
+    },
+    {
+      "phase": "Delivery",
+      "title": "Implement",
+      "instructions": "Implement and verify the accepted plan.",
+      "execution_profile_id": "coder",
+      "inputs": ["research.md"],
+      "output": "result.md"
+    }
+  ]
+}
 ```
 
 Defina `cwd` como um diretório existente que você tenha [ativado como uma Workspace](/docs/workspaces). Todos os Agent Clients do Workflow são iniciados nele.
@@ -49,7 +50,7 @@ Cada Node deve definir `execution_profile_id` com o ID de um Agent Profile exist
 Inicie o Workflow em uma Session do Pontia com o `pontiad` em execução.
 
 ```sh
-pontia workflow run ./workflow.toml
+pontia workflow run --steps - < workflow.json
 ```
 
 O comando imprime o ID do novo Workflow. [Workflows](https://app.pontia.dev/workflows) mostra as fases, os estados dos Agent Nodes, o tempo decorrido e a Session criada para cada Node ativo.

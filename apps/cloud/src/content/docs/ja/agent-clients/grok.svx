@@ -65,14 +65,15 @@ Bot の汎用 helper は、その Bot の Grok モデルと reasoning effort を
 
 同じ Agent Profile を Workflow ノードでも利用できます。Workflow 定義に ID を指定します。
 
-```toml
-[[nodes]]
-phase = "Review"
-title = "Grok reviewer"
-instructions = "Review the current changes and write the findings."
-inputs = []
-output = "review.md"
-execution_profile_id = "grok-reviewer"
+```json
+{
+  "phase": "Review",
+  "title": "Grok reviewer",
+  "instructions": "Review the current changes and write the findings.",
+  "inputs": [],
+  "output": "review.md",
+  "execution_profile_id": "grok-reviewer"
+}
 ```
 
 helper または Workflow ノードで Grok の通常のツールを承認なしで使う場合は、Agent Profile で **YOLO** を有効にします。API で作成する通常の Session は、[Agent Client](/docs/agent-clients#client-credentials-and-permissions)で説明する `mode` フィールドにより `default`、`yolo`、`restricted` を選択できます。

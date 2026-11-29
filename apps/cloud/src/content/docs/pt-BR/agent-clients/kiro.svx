@@ -66,16 +66,17 @@ Você pode selecionar o Kiro ao criar um Bot. Sessions de Bot, recuperação de 
 
 O helper geral de um Bot herda o modelo e o reasoning effort do Kiro configurados no Bot. Para um helper especializado, crie um **Agent Profile** que selecione Kiro, um modelo, um reasoning effort opcional e suas instruções. O Bot pode iniciar esse Profile com `pontia bot helper create --profile-id ID`.
 
-O mesmo Agent Profile pode executar um nó ao definir `execution_profile_id` no TOML do Workflow:
+O mesmo Agent Profile pode executar um nó ao definir `execution_profile_id` no JSON do Workflow:
 
-```toml
-[[nodes]]
-phase = "Research"
-title = "Kiro researcher"
-instructions = "Inspect the project and prepare the requested handoff."
-inputs = []
-output = "research.md"
-execution_profile_id = "kiro-researcher"
+```json
+{
+  "phase": "Research",
+  "title": "Kiro researcher",
+  "instructions": "Inspect the project and prepare the requested handoff.",
+  "inputs": [],
+  "output": "research.md",
+  "execution_profile_id": "kiro-researcher"
+}
 ```
 
 Ative **YOLO** no Agent Profile quando o helper ou nó de Workflow deve usar as ferramentas, servidores MCP e skills habituais do Kiro sem pedidos de aprovação. Sessions comuns criadas pela API podem escolher `default`, `yolo` ou `restricted` no campo `mode`, descrito em [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).
