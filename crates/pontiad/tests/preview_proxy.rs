@@ -327,7 +327,20 @@ async fn denies_daemon_and_bad_ports_and_classifies_refused_connections() {
         .local_addr()
         .unwrap()
         .port();
-    for port in [own_port, 22, 25, 4190, 6000, 6679, 2375, 9222, unused] {
+    let invalid_token = (StatusCode::UNAUTHORIZED, None);
+    let forbidden = (StatusCode::FORBIDDEN, Some("port_forbidden"));
+    let refused = (StatusCode::BAD_GATEWAY, Some("connection_refused"));
+    for (port, (status, reason)) in [
+        (22, invalid_token),
+        (25, invalid_token),
+        (6000, invalid_token),
+        (own_port, forbidden),
+        (4190, forbidden),
+        (6679, forbidden),
+        (2375, forbidden),
+        (9222, forbidden),
+        (unused, refused),
+    ] {
         for kind in ["http", "ws"] {
             let req = request(Method::POST, kind, port, "/")
                 .body(Body::empty())
@@ -338,13 +351,14 @@ async fn denies_daemon_and_bad_ports_and_classifies_refused_connections() {
                 tunnel.connection.open_preview_ws(req).await
             }
             .unwrap();
-            let (status, reason) = if port == unused {
-                (502, "connection_refused")
-            } else {
-                (403, "port_forbidden")
-            };
-            assert_eq!(res.status(), status);
-            assert_eq!(res.headers()["x-pontia-preview-error"], reason);
+            assert_eq!(res.status(), status, "{kind} port {port}");
+            assert_eq!(
+                res.headers()
+                    .get("x-pontia-preview-error")
+                    .map(|value| value.to_str().unwrap()),
+                reason,
+                "{kind} port {port}"
+            );
         }
     }
 }
