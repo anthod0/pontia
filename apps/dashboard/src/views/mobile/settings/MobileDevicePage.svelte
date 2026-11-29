@@ -1,6 +1,6 @@
 <script lang="ts">
   import ScheduleEntry from '../../../features/schedules/ScheduleEntry.svelte'
-  import AboutLinks from '../../../components/settings/AboutLinks.svelte'
+  import AboutVersionsAndLinks from '../../../components/settings/AboutVersionsAndLinks.svelte'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon'
   import DownloadIcon from 'phosphor-svelte/lib/DownloadSimpleIcon'
@@ -49,7 +49,9 @@
       >{/if}<CaretRightIcon class="ml-auto" /></button
   >{/if}
 
-<h2 class="mt-5 mb-2 text-sm font-medium text-muted-foreground">{$t('about.title')}</h2>
-<AboutLinks list version={host.activeDevice?.update?.version} />
+<section class="mt-5 space-y-3" aria-labelledby="mobile-about-title">
+  <h2 id="mobile-about-title" class="text-sm font-medium text-muted-foreground">{$t('about.title')}</h2>
+  <AboutVersionsAndLinks list />
+</section>
 
 <MobileDownloadsSheet bind:open={downloadsOpen} />
