@@ -1,4 +1,8 @@
 <script lang="ts">
+  import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
+  import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
+  import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
+  import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
   import MobileDeviceMenuItems from '../../../shell/mobile/MobileDeviceMenuItems.svelte'
   import type { Bot } from '../../../api/types'
   import { useDeviceRuntime } from '../../../device/context'
@@ -50,8 +54,15 @@
   </p>
   {#if onselect}
     <MobileDeviceMenuItems />
-    {#each [['todos', 'bots.todos'], ['search', 'bots.search'], ['files', 'files.title'], ['git', 'git.title']] as const as [key, label]}
-      <button class="mobile-row" onclick={() => stack.back(() => onselect?.(key))}>{$t(label)}</button>
+    {#each [
+      ['todos', 'bots.todos', ListChecksIcon],
+      ['search', 'bots.search', MagnifyingGlassIcon],
+      ['files', 'files.title', FileTextIcon],
+      ['git', 'git.title', GitBranchIcon],
+    ] as const as [key, label, Icon]}
+      <button class="mobile-row" onclick={() => stack.back(() => onselect?.(key))}>
+        <Icon class="size-5 shrink-0" />{$t(label)}
+      </button>
     {/each}
   {/if}
   <BotActionItems
@@ -60,7 +71,7 @@
     remove={() => stack.back(() => (deleting = true))}
   >
     {#snippet item(action, children)}
-      <button class:!text-destructive={action.destructive} class="mobile-row" disabled={action.disabled} onclick={action.select}>
+      <button class:!text-destructive={action.destructive} class="mobile-row [&>svg]:size-5 [&>svg]:shrink-0" disabled={action.disabled} onclick={action.select}>
         {@render children()}
       </button>
     {/snippet}
