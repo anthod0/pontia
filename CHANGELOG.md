@@ -5,6 +5,23 @@ All notable changes to Pontia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-11-30
+
+### Added
+
+- Schedule recurring Sessions with cron, trigger a run on demand, and inspect run history from the Dashboard or `pontia schedule`.
+- Copy a file path from its Dashboard file card. Git history now shows commit refs alongside each commit.
+
+### Changed
+
+- The Workflow Dashboard has been removed. Use `pontia workflow run --steps` to supply a JSON definition inline or pass `--steps -` to read it from standard input.
+- Session interactions appear above the chat composer and close after submission. Claude interactions accept custom text answers.
+
+### Fixed
+
+- Bot handoffs retain the latest helper reply and preserve older records when an entry is oversized.
+- The Dashboard can recover device update status after the event stream disconnects.
+
 ## [0.9.11] - 2026-11-29
 
 ### Added
@@ -1437,6 +1454,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.10.0]: https://github.com/anthod0/pontia/compare/v0.9.11...v0.10.0
 [0.9.11]: https://github.com/anthod0/pontia/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/anthod0/pontia/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/anthod0/pontia/compare/v0.9.8...v0.9.9
