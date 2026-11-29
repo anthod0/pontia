@@ -314,7 +314,6 @@
   "common.state": "State",
   "common.active": "Active",
   "common.updated": "Updated",
-  "common.versions": "Versions",
   "profiles.useYolo": "Use YOLO mode",
   "profiles.yoloMode": "YOLO mode",
   "profiles.systemPrompt": "System prompt",

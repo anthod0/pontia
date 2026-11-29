@@ -314,7 +314,6 @@
   "common.state": "状態",
   "common.active": "アクティブ",
   "common.updated": "更新済み",
-  "common.versions": "バージョン一覧",
   "profiles.useYolo": "YOLO モードを使用",
   "profiles.yoloMode": "YOLO モード",
   "profiles.systemPrompt": "システムプロンプト",

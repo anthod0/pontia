@@ -40,19 +40,6 @@
 </script>
 
 <div class="space-y-10">
-  <section class="space-y-3" aria-labelledby="settings-versions-title">
-    <h2 id="settings-versions-title" class="text-sm font-semibold text-heading">{$t('common.versions')}</h2>
-    <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-      <dt>Dashboard</dt><dd class="font-mono text-muted-foreground">{dashboardVersion}</dd>
-      <dt>pontiad</dt><dd class="font-mono text-muted-foreground">{update?.version || '—'}
-        {#if update?.pendingTarget}
-          <span class="ml-2 font-sans">{$t('version.updating')}</span>
-        {:else if update?.canUpdate}
-          <Button size="xs" variant="outline" onclick={() => { if (update) update.confirming = true }}>{$t('version.now')}</Button>
-        {/if}
-      </dd>
-    </dl>
-  </section>
   {#if appearance}{@render appearance()}{:else}<AppearanceSettings />{/if}
 
   <section class="space-y-4" aria-labelledby="settings-account-title">
@@ -116,6 +103,23 @@
   <section class="space-y-4" aria-labelledby="settings-about-title">
     <h2 id="settings-about-title" class="text-sm font-semibold text-heading">{$t('about.title')}</h2>
     <p class="text-sm text-muted-foreground">{$t('about.description')}</p>
+    <dl class="divide-y rounded-panel border bg-card px-3 text-sm">
+      <div class="flex items-center justify-between gap-3 py-2.5">
+        <dt>Dashboard</dt>
+        <dd class="font-mono text-muted-foreground">{dashboardVersion}</dd>
+      </div>
+      <div class="flex items-center justify-between gap-3 py-2.5">
+        <dt>pontiad</dt>
+        <dd class="flex flex-wrap items-center justify-end gap-2 text-muted-foreground">
+          <span class="font-mono">{update?.version || '—'}</span>
+          {#if update?.pendingTarget}
+            <span>{$t('version.updating')}</span>
+          {:else if update?.canUpdate}
+            <Button size="xs" variant="outline" onclick={() => { if (update) update.confirming = true }}>{$t('version.now')}</Button>
+          {/if}
+        </dd>
+      </div>
+    </dl>
     <StarButton />
   </section>
 </div>
