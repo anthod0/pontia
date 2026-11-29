@@ -119,13 +119,16 @@ test("refreshes pending choices on notifications, reconnect and page visibility 
   await waitFor(() => expect(screen.queryByRole("button", { name: "Skip" })).toBeNull());
 });
 
-test("notifies once for repeated refresh failures and recovers pending choices", async () => {
+test("suppresses offline refresh errors and reports repeated failures once after reconnect", async () => {
   mocks.list.mockRejectedValue(new ApiError("Not Found", "request_failed", 404));
   render(SessionInteractions, { sessionId: "session-1" });
-  await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(1));
+  expect(mocks.toastError).not.toHaveBeenCalled();
 
   sseStatus.set("open");
-  await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
+  document.dispatchEvent(new Event("visibilitychange"));
+  await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(3));
   expect(mocks.toastError).toHaveBeenCalledTimes(1);
 
   mocks.list.mockResolvedValue([interaction()]);

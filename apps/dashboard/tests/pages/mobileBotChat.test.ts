@@ -41,6 +41,7 @@ const data: BotMessagePage = {
 };
 
 function openChat(botId = "review") {
+  testDevice.connection.sseStatus.set("open");
   vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue(data);
   vi.spyOn(testDevice.access, "uploadStorageScope").mockResolvedValue("mobile-draft");
   return render(MobileBotChatHarness, { botId });

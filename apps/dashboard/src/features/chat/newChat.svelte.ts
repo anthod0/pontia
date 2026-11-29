@@ -18,10 +18,10 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
   const { chatDraft, clearChatDraft } = device.chatDraft;
   const workspaceKey = scopedKey("pontia.chat.lastWorkspaceId", device.id);
   const clientKey = scopedKey("pontia.chat.lastCreationOptionId", device.id);
-  const workspaceQuery = fromStore(device.workspaceQueries.createWorkspacesStore());
-  const optionsQuery = fromStore(device.sessionCreation.createSessionCreationOptionsStore());
-  const workspaces = $derived(workspaceQuery.current.data ?? []);
-  const creationOptions = $derived(optionsQuery.current.data ?? []);
+  const workspaceQuery = device.workspaceQueries.createWorkspacesQuery();
+  const optionsQuery = device.sessionCreation.createSessionCreationOptionsQuery();
+  const workspaces = $derived(workspaceQuery.data ?? []);
+  const creationOptions = $derived(optionsQuery.data ?? []);
   let createWorkspaceId = $state("");
   let creationOptionId = $state(readStored(clientKey) ?? defaultClientType);
   let reasoningEffort = $state("");
@@ -67,8 +67,8 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
     });
   });
   $effect(() => {
-    if (deciding && !workspaceQuery.current.isPending && !workspaceQuery.current.isFetching) {
-      onboarding = !workspaces.length && !workspaceQuery.current.error;
+    if (deciding && !workspaceQuery.isPending && !workspaceQuery.isFetching) {
+      onboarding = !workspaces.length && !workspaceQuery.error;
       autofocus = Boolean(workspaces.length && claimChatEntryAutofocus(device.id + ":/"));
       deciding = false;
     }
@@ -79,26 +79,29 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
     else if (creationOptions.length) selectClient(creationOptions[0].id);
   });
   const canCreate = $derived(
-    Boolean(
-      createWorkspaceId && selectedCreationOption && !optionsQuery.current.isError && !creating,
-    ),
+    Boolean(createWorkspaceId && selectedCreationOption && !optionsQuery.isError && !creating),
   );
   const error = $derived(
     actionError ??
-      optionsQuery.current.error?.message ??
-      (workspaceQuery.current.error &&
-      !isTransientNetworkError(workspaceQuery.current.error.message)
-        ? workspaceQuery.current.error.message
+      optionsQuery.error?.message ??
+      (workspaceQuery.error && !isTransientNetworkError(workspaceQuery.error.message)
+        ? workspaceQuery.error.message
         : null),
   );
+  const stream = fromStore(device.connection.sseStatus);
   let toasted: string | null = null;
   $effect(() => {
-    if (!isMobileShell() && error && error !== toasted)
+    if (
+      !isMobileShell() &&
+      (actionError || stream.current === "open") &&
+      error &&
+      error !== toasted
+    )
       toast.error(
         translate(
           actionError
             ? "chat.startFailed"
-            : optionsQuery.current.isError
+            : optionsQuery.isError
               ? "clients.loadFailed"
               : "workspaces.loadFailed",
         ),
@@ -111,10 +114,10 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
                   label: translate("common.retry"),
                   onClick: () => {
                     toasted = null;
-                    if (optionsQuery.current.isError) void optionsQuery.current.refetch();
+                    if (optionsQuery.isError) void optionsQuery.refetch();
                     else {
                       deciding = true;
-                      void workspaceQuery.current.refetch();
+                      void workspaceQuery.refetch();
                     }
                   },
                 },
@@ -219,8 +222,8 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
         return;
       }
       deciding = true;
-      if (optionsQuery.current.isError) void optionsQuery.current.refetch();
-      else void workspaceQuery.current.refetch();
+      if (optionsQuery.isError) void optionsQuery.refetch();
+      else void workspaceQuery.refetch();
     },
     get autofocus() {
       return autofocus;
@@ -229,7 +232,7 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
       return workspaces;
     },
     get workspacesLoading() {
-      return workspaceQuery.current.isFetching;
+      return workspaceQuery.isFetching;
     },
     get selectedWorkspace() {
       return workspaces.find((w) => w.workspace_id === createWorkspaceId) ?? null;
@@ -241,7 +244,7 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
       return selectedCreationOption;
     },
     get loading() {
-      return !workspaces.length && (workspaceQuery.current.isPending || deciding);
+      return !workspaces.length && (workspaceQuery.isPending || deciding);
     },
     get onboarding() {
       return onboarding;

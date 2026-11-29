@@ -1,3 +1,4 @@
+import { toast } from "svelte-sonner";
 import { File } from "node:buffer";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -535,7 +536,7 @@ test("sidebar device selection keeps the settings section and permits an offline
   await chooseSidebarDevice("Travel Laptop");
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop/settings/clients"));
   expect(location.search).toBe("");
-  await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   await screen.findByText("Device page");
   expect(fixture.signals.get("office-mac")).toHaveLength(1);
 });
@@ -553,9 +554,9 @@ test("root settings opens the active device", async () => {
 test("an offline active device on the root can retry", async () => {
   fixture.connect.mockRejectedValue(new Error("offline"));
   render(MultiDeviceDashboardHarness);
-  const retry = await screen.findByRole("button", { name: "Try again" });
+  const retry = await screen.findByRole("button", { name: "Retry" });
   fixture.connect.mockImplementation(async (handle) => fixture.target(handle));
-  await userEvent.click(retry);
+  await fireEvent.click(retry);
   await screen.findByRole("textbox");
 });
 
@@ -637,7 +638,7 @@ test("root login expiry redirects to sign-in and cannot restart device connectio
     "href",
     redirectToSignIn.mock.calls[0][0],
   );
-  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  expect(toast.getActiveToasts().map((notice) => notice.id)).not.toContain("connection-status");
   await fireEvent.focus(window);
   expect(fixture.connect).not.toHaveBeenCalled();
   expect(fixture.remote.listPublicDevices).toHaveBeenCalledTimes(1);

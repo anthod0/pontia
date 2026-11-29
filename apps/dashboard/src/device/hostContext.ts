@@ -1,5 +1,4 @@
 import { createContext } from "svelte";
-import type { DeviceStatusView } from "../components/devices/DeviceStatus.svelte";
 import type { DeviceRuntime } from "./runtime";
 
 export interface HostDeviceUpdate {
@@ -25,12 +24,11 @@ export interface DashboardHost {
   readonly previousDevice: HostDevice | null;
   readonly canSwitchDevice: boolean;
   readonly routeScope: string | undefined;
-  readonly statusView: DeviceStatusView | null;
+  readonly listConfirmed: boolean;
   readonly signInUrl: string | undefined;
   readonly loadError: string | null;
   readonly onboarding: boolean;
   readonly loadingDevices: boolean;
-  readonly connecting: boolean;
   readonly checkingDevices: boolean;
   selectDevice(handle: string, options?: { keepMobileTab?: boolean }): void;
   retryActiveOrRefresh(): void;

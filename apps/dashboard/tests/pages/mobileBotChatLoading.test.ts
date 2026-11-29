@@ -31,7 +31,6 @@ function connectingHost(): DashboardHost {
   return {
     ...local,
     mode: "public",
-    connecting: true,
     activeDevice: {
       id: "office-mac",
       handle: "office-mac",
@@ -62,8 +61,7 @@ test("a connecting device shows the saved Bot chat read-only", async () => {
   render(MobileBotChatHarness, { botId: "review", host: connectingHost() });
   // The header and composer come from the saved Bot while its latest page is still pending.
   expect(await screen.findByRole("button", { name: "Reviewer" })).toBeInTheDocument();
-  expect(screen.getByText("Connecting to Office Mac… showing saved messages")).toBeInTheDocument();
-  await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "hello");
+  await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "/reload");
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 });
 
@@ -75,6 +73,7 @@ test("without saved messages the mobile Bot chat skeleton holds the header and c
 });
 
 test("an online device sends from the Bot chat", async () => {
+  testDevice.connection.sseStatus.set("open");
   vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue({
     bot,
     entries: [],
@@ -88,5 +87,4 @@ test("an online device sends from the Bot chat", async () => {
   render(MobileBotChatHarness, { botId: "review" });
   await userEvent.type(await screen.findByRole("textbox", { name: "Message" }), "hello");
   await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
-  expect(screen.queryByText(/showing saved messages/)).toBeNull();
 });

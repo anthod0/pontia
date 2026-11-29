@@ -33,7 +33,6 @@ vi.mock("../../src/modes/public/remote-access", async (importOriginal) => {
           deviceId: "01234567-89ab-cdef-0123-456789abcdef",
           edgeApiOrigin: "https://brave-silver-atlas.edge.pontia.dev",
         }),
-        uploadStorageScope: async () => handle,
         storageScope: handle,
         signal: controller.signal,
         dispose: () => controller.abort(),
@@ -67,7 +66,7 @@ describe("remote access loading", () => {
   test("a failed module load does not start the dashboard and can be retried", async () => {
     render(PublicDashboardHarness, { props: { handle: "office-mac" } });
 
-    const retry = await screen.findByRole("button", { name: "Try again" });
+    const retry = await screen.findByRole("button", { name: "Retry" });
     expect(mocks.startRuntime).not.toHaveBeenCalled();
     expect(screen.queryByText("Dashboard content")).not.toBeInTheDocument();
 

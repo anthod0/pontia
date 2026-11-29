@@ -1,32 +1,82 @@
 <script lang="ts">
-  import { suppressStarPrompt } from '$lib/githubStar.svelte'
-  import { t } from '$lib/i18n';
-  import { useDeviceRuntime } from '../../device/context';
+  import { readable } from 'svelte/store'
   import { toast } from 'svelte-sonner'
-  const device = useDeviceRuntime();
-  const { sseStatus } = device.connection;
+  import { suppressStarPrompt } from '$lib/githubStar.svelte'
+  import { t } from '$lib/i18n'
+  import { useDashboardHost } from '../../device/hostContext'
 
-  const graceMs = 3000
-  const toastId = 'connection-lost'
+  const host = useDashboardHost()
+  const id = 'connection-status'
+  const active = $derived(host.activeDevice)
+  const idle = readable(null)
+  const stream = $derived(active?.runtime?.connection.sseStatus ?? idle)
+  let onlineHandle = $state<string>()
+  let displayedLoss = false
+  let release: (() => void) | undefined
 
-  const unhealthy = $derived($sseStatus === 'connecting' || $sseStatus === 'reconnecting' || $sseStatus === 'error')
+  function clear() {
+    release?.()
+    release = undefined
+    displayedLoss = false
+    toast.dismiss(id)
+  }
+
+  const handle = $derived(active?.handle)
+  $effect(() => {
+    void handle
+    onlineHandle = undefined
+    return clear
+  })
+  $effect(() => {
+    if (active?.state === 'online') onlineHandle = active.handle
+  })
+
+  const deviceName = $derived(active?.name)
+  const kind = $derived.by(() => {
+    if (host.signInUrl || host.onboarding || active?.update?.pendingTarget) return 'clear'
+    if (host.loadingDevices) return 'listing'
+    if (host.loadError && !active) return 'listError'
+    if (!active) return host.routeScope && !host.listConfirmed ? 'listing' : 'clear'
+    if (active.state === 'offline') return 'offline'
+    if (onlineHandle === active.handle && (active.state === 'connecting' ||
+      $stream === 'connecting' || $stream === 'reconnecting' || $stream === 'error')) return 'lost'
+    if (active.state === 'connecting') return 'connecting'
+    return active.state === 'online' ? 'online' : 'clear'
+  })
 
   $effect(() => {
-    if (!unhealthy) return
-    const message = $t('connection.lost')
-    let endSuppression: (() => void) | undefined
-    const timer = setTimeout(() => {
-      endSuppression = suppressStarPrompt()
-      toast.warning(message, {
-        id: toastId,
-        duration: Number.POSITIVE_INFINITY,
-        dismissible: false,
-      })
-    }, graceMs)
-    return () => {
-      endSuppression?.()
-      clearTimeout(timer)
-      toast.dismiss(toastId)
+    void handle
+    const state = kind
+    if (state === 'clear') { clear(); return }
+    if (state === 'online') {
+      release?.()
+      release = undefined
+      if (displayedLoss) {
+        toast.success($t('connection.reconnected'), { id, duration: 2500, dismissible: true, action: undefined })
+        displayedLoss = false
+      } else toast.dismiss(id)
+      return
     }
+    const name = deviceName
+    const message = state === 'listing' ? $t('devices.loading')
+      : state === 'connecting' ? $t('devices.connectingNamed', { name })
+      : state === 'offline' ? $t('devices.offlineNamed', { name })
+      : state === 'lost' ? $t('connection.lost') : host.loadError!
+    const retry = $t('common.retry')
+    const delay = state === 'listing' ? 300 : state === 'lost' ? 3000
+      : state === 'connecting' ? (host.mode === 'public' ? 400 : 3000) : 0
+    const timer = setTimeout(() => {
+      release ??= suppressStarPrompt()
+      const options = { id, duration: Infinity, dismissible: false }
+      if (state === 'listing' || state === 'connecting') toast.loading(message, { ...options, action: undefined })
+      else {
+        displayedLoss = state === 'lost' || state === 'offline'
+        toast.warning(message, { ...options, action: { label: retry, onClick(event) {
+          event.preventDefault()
+          host.retryActiveOrRefresh()
+        } } })
+      }
+    }, delay)
+    return () => clearTimeout(timer)
   })
 </script>

@@ -28,6 +28,7 @@
       if (options?.action && !hasPendingError()) return original(...args)
       const id = options?.id ?? `mobile-toast-${++mobileToastId}`
       if (options?.action) deferred.push(() => original(message, { ...options, id }))
+      else if (options?.id !== undefined) toast.dismiss(id)
       return id
     }
     toast.success = (...args) => dispatch(originalSuccess, args)

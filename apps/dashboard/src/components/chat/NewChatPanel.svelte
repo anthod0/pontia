@@ -81,7 +81,7 @@
     </SessionTargetSelector>
     <MessageComposer
       bind:value={prompt}
-      draftId={`new:${workspaceId}`}
+      draftId={workspaceId ? `new:${workspaceId}` : undefined}
       retainDraft
       {workspaceId}
       {commands}

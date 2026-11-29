@@ -187,7 +187,6 @@ export function createRemoteConnection(
           sessionTarget = cached.target;
           admissionToken = cached.token;
           scheduleRefresh(cached.refreshAt);
-          storageScope = scope;
           return cached.target;
         }
       }
@@ -231,7 +230,6 @@ export function createRemoteConnection(
           session = handshake.confirm(bytes);
           sessionTarget = target;
           admissionToken = access.admissionToken;
-          storageScope = scope;
           saved = cache.save(target, admissionToken, encode(session.export()), access.refreshAt);
           scheduleRefresh(access.refreshAt);
           return target;
@@ -252,8 +250,6 @@ export function createRemoteConnection(
     establishing = { promise, controller, waiters: 0 };
     return waitForConnection(establishing, signal);
   }
-
-  let storageScope: string | null = null;
 
   function encode(value: Uint8Array): string {
     let binary = "";
@@ -456,22 +452,14 @@ export function createRemoteConnection(
     session = null;
     sessionTarget = null;
     admissionToken = null;
-    storageScope = null;
     establishing = null;
     saved = null;
-  }
-
-  async function uploadStorageScope(): Promise<string> {
-    await connectPublicDevice(lifetime.signal);
-    if (!storageScope) throw new Error("Remote device access is not ready");
-    return storageScope;
   }
 
   return {
     connect: (signal?: AbortSignal) =>
       connectPublicDevice(signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal),
     e2eFetch,
-    uploadStorageScope,
     storageScope: scope,
     signal: lifetime.signal,
     dispose() {

@@ -247,14 +247,24 @@ test("failed reauthorization during an ordinary request takes only its device of
   await manager.refreshDevices();
   await settle();
   const peer = device("travel-laptop").runtime;
+  const runtime = device().runtime!;
+  const streamSignal = runtime.access.apiSignal();
+  runtime.chatDraft.chatDraft.set("draft");
   expect(device().state).toBe("online");
   fixture.connectionFailures.get("office-mac")!(new Error("handshake failed"));
   expect(device().state).toBe("offline");
+  expect(device().runtime).toBe(runtime);
+  expect(streamSignal.aborted).toBe(false);
+  await expect(runtime.access.apiFetch("/api/v1/workspaces", {})).rejects.toMatchObject({
+    name: "DeviceOfflineError",
+  });
   expect(fixture.signals.get("office-mac")![0].aborted).toBe(true);
   expect(device("travel-laptop").runtime).toBe(peer);
   await vi.advanceTimersByTimeAsync(5000);
   expect(device().state).toBe("online");
   expect(fixture.signals.get("travel-laptop")).toHaveLength(1);
+  expect(device().runtime).toBe(runtime);
+  expect(get(runtime.chatDraft.chatDraft)).toBe("draft");
 });
 
 test("a user switch replaces active runtimes even when device handles stay the same", async () => {
@@ -329,6 +339,7 @@ test("reopening connects cached devices while the background list is pending", a
   const refresh = manager.refreshDevices();
   await settle();
   expect(get(manager.loading)).toBe(false);
+  expect(get(manager.listConfirmed)).toBe(false);
   expect(device().state).toBe("online");
   const runtime = device().runtime;
   finish({ userId: "user-one", devices: [{ ...fixture.listed[0], name: "Renamed Mac" }] });
@@ -336,6 +347,7 @@ test("reopening connects cached devices while the background list is pending", a
   expect(device().runtime).toBe(runtime);
   expect(get(manager.devices).map(({ name }) => name)).toEqual(["Renamed Mac"]);
   expect(fixture.signals.get("travel-laptop")!.every((signal) => signal.aborted)).toBe(true);
+  expect(get(manager.listConfirmed)).toBe(true);
   expect(deviceListCache.read()?.devices.map(({ name }) => name)).toEqual(["Renamed Mac"]);
 });
 

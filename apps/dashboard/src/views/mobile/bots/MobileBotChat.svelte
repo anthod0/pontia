@@ -30,7 +30,6 @@
   import MobileBotSearchScreen from './MobileBotSearchScreen.svelte'
   import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
   import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
-  import SpinnerGapIcon from 'phosphor-svelte/lib/SpinnerGapIcon'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import ClockIcon from 'phosphor-svelte/lib/ClockIcon'
   import XIcon from 'phosphor-svelte/lib/XIcon'
@@ -38,8 +37,7 @@
   const timeline = $derived(chat.timeline)
   const device = useDeviceRuntime()
   const host = useDashboardHost()
-  // Until a public device is online, the chat shows its saved messages and cannot send.
-  const connecting = $derived(host.mode === 'public' && host.activeDevice?.state === 'connecting')
+  const online = $derived(host.activeDevice?.state === 'online')
   const stack = useMobileStack()!
   const { title: heading, action } = useMobileHeader()
   const recent = createRecentFiles(
@@ -173,12 +171,7 @@
       use:chromeMetrics={'--mobile-footer-h'}
       class="bot-chat-dock pointer-events-none absolute inset-x-0 bottom-0 z-10 [&>div]:pointer-events-auto"
     >
-      {#if connecting}
-        <p class="flex min-w-0 items-center gap-2 px-3 py-1 text-sm leading-5 text-muted-foreground" role="status">
-          <SpinnerGapIcon class="size-4 shrink-0 animate-spin" aria-hidden="true" />
-          <span class="truncate">{$t('bots.connectingReadOnly', { name: host.activeDevice?.name ?? '' })}</span>
-        </p>
-      {:else if chat.queued}
+      {#if chat.queued}
         <p class="flex min-w-0 items-center gap-2 px-3 py-1 text-13 leading-5 text-muted-foreground" role="status">
           <ClockIcon class="size-4 shrink-0" aria-hidden="true" />
           <span class="truncate">{$t('bots.queuedAfterTurn')}</span>
@@ -203,10 +196,10 @@
         bind:value={chat.draft}
         draftId={'bot:' + chat.botId}
         busy={chat.reloading}
-        commands={[{ name: '/reload', description: $t('bots.reload'), run: chat.reload }]}
+        commands={online ? [{ name: '/reload', description: $t('bots.reload'), run: chat.reload }] : []}
         prefix={chat.quote ? chip : undefined}
         onRemovePrefix={() => chat.setQuote(null)}
-        submitDisabled={connecting || (!!chat.quote && !chat.draft.trim())}
+        submitDisabled={!online || (!!chat.quote && !chat.draft.trim())}
         onSubmit={chat.send}
       />
     </div>

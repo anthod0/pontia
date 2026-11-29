@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { toast } from "svelte-sonner";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import PublicDashboardHarness from "../components/PublicDashboardHarness.svelte";
@@ -58,7 +59,7 @@ test("the unscoped Bot entry opens setup for the active device", async () => {
 test("retries a failed device list request", async () => {
   vi.mocked(fixture.remote.listPublicDevices).mockRejectedValueOnce(new Error("503"));
   render(PublicDashboardHarness, { props: { handle: "" } });
-  await fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   await userEvent.click(await screen.findByRole("button", { name: "Sidebar device" }));
   const devices = await screen.findAllByRole("menuitemradio", { hidden: true });
   expect(devices.map((device) => device.textContent)).toEqual([
@@ -98,10 +99,13 @@ test("navigation within the same device preserves mounted page state", async () 
 test("a direct offline target can be retried while another device connects in the background", async () => {
   fixture.connect.mockRejectedValueOnce(new Error("handshake failed"));
   render(PublicDashboardHarness, { props: { handle: "office-mac" } });
-  const retry = await screen.findByRole("button", { name: "Try again" });
+  const offline = await screen.findByText("Office Mac is offline");
+  const retry = within(offline.closest("li")!).getByRole("button", { name: "Retry" });
   await waitFor(() => expect(fixture.streams.has("travel-laptop")).toBe(true));
-  expect(screen.queryByText("Dashboard content")).not.toBeInTheDocument();
+  const content = screen.getByText("Dashboard content");
   await fireEvent.click(retry);
+  await waitFor(() => expect(fixture.streams.has("office-mac")).toBe(true));
+  expect(screen.getByText("Dashboard content")).toBe(content);
   await screen.findByText("Dashboard content");
   expect(fixture.signals.get("travel-laptop")).toHaveLength(1);
 });
@@ -143,7 +147,7 @@ test("central login expiry redirects to sign-in and prevents UI or focus retries
     "href",
     redirectToSignIn.mock.calls[0][0],
   );
-  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  expect(toast.getActiveToasts().map((notice) => notice.id)).not.toContain("connection-status");
   await fireEvent.focus(window);
   expect(fixture.connect).toHaveBeenCalledTimes(2);
   expect([...fixture.signals.values()].flat().every((signal) => signal.aborted)).toBe(true);
@@ -157,4 +161,18 @@ test.each(["bots", "todos"])("preserves the public device entry for handle %s", 
   expect(load({ params: { handle }, route: { id: "/[[handle=handle]]/todos" } })).toEqual({
     handle,
   });
+});
+
+test("waits for the live device list before offering to leave a missing device", async () => {
+  const listing = { userId: "user-one", devices: fixture.listed };
+  vi.mocked(fixture.remote.deviceListCache.read).mockReturnValue(listing);
+  const live = Promise.withResolvers<typeof listing>();
+  vi.mocked(fixture.remote.listPublicDevices).mockReturnValueOnce(live.promise);
+  window.history.replaceState({}, "", "/missing-device");
+  render(PublicDashboardHarness, { handle: "missing-device" });
+  await waitFor(() => expect(fixture.connect).toHaveBeenCalled());
+  expect(screen.queryByRole("button", { name: /Switch to Office Mac/ })).not.toBeInTheDocument();
+  live.resolve(listing);
+  expect(await screen.findByRole("button", { name: /Switch to Office Mac/ })).toBeEnabled();
+  expect(location.pathname).toBe("/missing-device");
 });

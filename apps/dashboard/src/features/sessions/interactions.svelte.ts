@@ -56,7 +56,7 @@ export function createInteractions(sessionId: () => string) {
             error = null;
           }
         } catch (cause) {
-          if (current === generation)
+          if (current === generation && connection.current === "open")
             error = cause instanceof Error ? cause.message : String(cause);
         }
       }

@@ -46,32 +46,37 @@
 
   onMount(() => {
     let active = true
-    status!.probing = localStorage.getItem(`pontia.agentClientOnboarding.checked.${device.id}`) === null
-    void runAgentClientOnboardingProbe({
-      deviceId: device.id,
-      storage: localStorage,
-      probe: async () => {
-        const [listed, probe] = await Promise.all([
-          device.api.listAgentClients(),
-          device.api.probeAgentClientAuth(),
-        ])
-        return { listed, probe }
-      },
-    }).then(async ({ result }) => {
-      if (!active || !result || !shouldShowAgentClientOnboarding(result.listed, result.probe)) return
-      if (!(await waitUntilReady(() => active))) return
-      clients = result.listed
-      initialAuth = result.listed.flatMap(client => {
-        const auth = authForClient(client, result.probe)
-        return auth ? [{ client, auth }] : []
+    let started = false
+    const unsubscribe = device.connection.sseStatus.subscribe(stream => {
+      if (started || stream !== "open") return
+      started = true
+      status!.probing = localStorage.getItem(`pontia.agentClientOnboarding.checked.${device.id}`) === null
+      void runAgentClientOnboardingProbe({
+        deviceId: device.id,
+        storage: localStorage,
+        probe: async () => {
+          const [listed, probe] = await Promise.all([
+            device.api.listAgentClients(),
+            device.api.probeAgentClientAuth(),
+          ])
+          return { listed, probe }
+        },
+      }).then(async ({ result }) => {
+        if (!active || !result || !shouldShowAgentClientOnboarding(result.listed, result.probe)) return
+        if (!(await waitUntilReady(() => active))) return
+        clients = result.listed
+        initialAuth = result.listed.flatMap(client => {
+          const auth = authForClient(client, result.probe)
+          return auth ? [{ client, auth }] : []
+        })
+        open = true
+      }).catch(() => {
+        // A failed first probe is intentionally final for this browser and device.
+      }).finally(() => {
+        status!.probing = false
       })
-      open = true
-    }).catch(() => {
-      // A failed first probe is intentionally final for this browser and device.
-    }).finally(() => {
-      status!.probing = false
     })
-    return () => { active = false; status!.probing = false }
+    return () => { unsubscribe(); active = false; status!.probing = false }
   })
 
   async function install(client: AgentClientView, method: AgentClientInstallMethod): Promise<AgentClientView> {

@@ -32,10 +32,11 @@
     const next = adjacentValue((bots.data ?? []).map(bot => bot.bot_id), chat.botId, event.shiftKey ? -1 : 1)
     if (next && next !== chat.botId) void navigate(`/bots/${encodeURIComponent(next)}`)
   })
+  const { sseStatus } = device.connection
   // The feed stays usable after a failed refresh, so the error stays up until a refresh succeeds.
   $effect(() => {
     const message = timeline.bot ? timeline.refreshError : ''
-    if (!message) return
+    if (!message || $sseStatus !== "open") return
     toast.error(message, {
       id: 'bot-refresh-error',
       duration: Number.POSITIVE_INFINITY,

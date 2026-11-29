@@ -27,6 +27,7 @@ function lastToastAction(): ToastAction {
 }
 
 async function openChat(entries: BotEntry[] = []) {
+  testDevice.connection.sseStatus.set("open");
   const botId = crypto.randomUUID();
   const scope = `bot-test:${botId}`;
   const draft = `bot:${botId}`;

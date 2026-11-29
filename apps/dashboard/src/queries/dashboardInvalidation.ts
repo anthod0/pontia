@@ -1,6 +1,18 @@
 import type { DashboardStreamEvent } from "../api/types";
 import type { DeviceRuntime } from "../device/runtime";
 
+const mutableResources = new Set<unknown>([
+  "bots",
+  "bot-clients",
+  "agent-clients",
+  "agent-client-models",
+  "bot-summary",
+  "bot-todos",
+  "bot-message-context",
+  "bot-message-search",
+  "bot-deletion-blockers",
+]);
+
 export function createInvalidation(device: DeviceRuntime) {
   async function invalidateQueriesForDashboardEvent(
     streamEvent: DashboardStreamEvent,
@@ -21,6 +33,8 @@ export function createInvalidation(device: DeviceRuntime) {
   }
 
   function isMutableDashboardQuery(queryKey: readonly unknown[]): boolean {
+    if (mutableResources.has(queryKey[0])) return true;
+    if (queryKey[1] === "session-creation-options" || queryKey[1] === "memory") return true;
     if (queryKey[1] === device.sessionQueries.sessionKeys.all[1]) {
       if (queryKey[2] === "optimistic-chat") return false;
       if (queryKey[2] === "timeline") return queryKey[3] === "snapshot";
@@ -41,7 +55,8 @@ export function createInvalidation(device: DeviceRuntime) {
 
   function invalidateQueriesAfterConnectionRecovery(): Promise<void> {
     return device.queryClient.invalidateQueries({
-      predicate: (query) => isMutableDashboardQuery(query.queryKey),
+      predicate: (query) =>
+        query.state.status === "error" || isMutableDashboardQuery(query.queryKey),
     });
   }
 

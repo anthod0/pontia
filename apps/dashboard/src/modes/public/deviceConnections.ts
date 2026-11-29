@@ -21,10 +21,12 @@ type Entry = ConnectedDevice & {
   retryDelay: number;
   unsubscribe?: () => void;
   edgeApiOrigin: string | null;
+  entryLifetime: AbortController;
 };
 
 export function createDeviceConnections(remote: RemoteAccess) {
   const devices = writable<ConnectedDevice[]>([]);
+  const listConfirmed = writable(false);
   const loading = writable(true);
   const error = writable<string | null>(null);
   const signInRequired = writable(false);
@@ -49,27 +51,33 @@ export function createDeviceConnections(remote: RemoteAccess) {
     );
   }
 
-  function stop(entry: Entry): void {
+  function disconnectTransport(entry: Entry): void {
     clearTimeout(entry.retryTimer);
     entry.retryTimer = undefined;
     entry.unsubscribe?.();
     entry.unsubscribe = undefined;
+    entry.runtime?.lifecycle.stopDashboardRuntime();
     entry.connection?.dispose();
     entry.connection = null;
     entry.edgeApiOrigin = null;
+    entry.update.disconnect();
+  }
+
+  function destroyEntry(entry: Entry): void {
+    disconnectTransport(entry);
     entry.runtime?.dispose();
     entry.runtime = null;
-    entry.update.disconnect();
   }
 
   function requireSignIn(): void {
     if (get(signInRequired) || lifetime.signal.aborted) return;
     signInRequired.set(true);
+    listConfirmed.set(true);
     clearTimeout(refreshRetryTimer);
     remote.retainSavedConnections(null, []);
     lifetime.abort();
     for (const entry of entries.values()) {
-      stop(entry);
+      destroyEntry(entry);
       entry.state = "sign-in-required";
     }
     error.set(translate("devices.signInToContinue"));
@@ -78,7 +86,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
   }
 
   function offline(entry: Entry): void {
-    stop(entry);
+    disconnectTransport(entry);
     entry.state = "offline";
     entry.retryTimer = setTimeout(
       () => void connect(entry),
@@ -127,19 +135,27 @@ export function createDeviceConnections(remote: RemoteAccess) {
 
   async function connect(entry: Entry): Promise<void> {
     if (lifetime.signal.aborted || userId === null) return;
-    stop(entry);
+    disconnectTransport(entry);
     entry.state = "connecting";
     const connection = remote.createRemoteConnection(entry, userId, (failure) => {
+      if (entry.connection !== connection) return;
       if (failure instanceof remote.CloudRequestError && failure.status === 401) requireSignIn();
       else offline(entry);
     });
     entry.connection = connection;
-    // The runtime exists while connecting, so pages can show saved data; its requests wait for the connection.
-    const access = createApiAccess(connection, (target, frame) =>
-      openPreview(entry, target, connection.signal, frame),
-    );
-    const runtime = new DeviceRuntime(connection.storageScope, access, entry.name);
-    entry.runtime = runtime;
+    const runtime = (entry.runtime ??= new DeviceRuntime(
+      connection.storageScope,
+      createApiAccess(
+        () => entry.connection,
+        entry.entryLifetime,
+        connection.storageScope,
+        (target, frame) => {
+          if (entry.connection) void openPreview(entry, target, entry.connection.signal, frame);
+          else toast.error(translate("preview.unavailable"));
+        },
+      ),
+      entry.name,
+    ));
     entry.unsubscribe = runtime.connection.sseStatus.subscribe((status) => {
       if (status !== "open") {
         entry.update.disconnect();
@@ -165,7 +181,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
 
   function reconcile(listing: Awaited<ReturnType<RemoteAccess["listPublicDevices"]>>): void {
     if (userId !== listing.userId) {
-      for (const entry of entries.values()) stop(entry);
+      for (const entry of entries.values()) destroyEntry(entry);
       entries.clear();
     }
     userId = listing.userId;
@@ -173,7 +189,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
     const handles = new Set(listed.map((device) => device.handle));
     for (const [handle, entry] of entries) {
       if (!handles.has(handle)) {
-        stop(entry);
+        destroyEntry(entry);
         entries.delete(handle);
       }
     }
@@ -182,7 +198,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
       if (existing && existing.deviceId === device.deviceId && existing.edgeId === device.edgeId)
         existing.name = device.name;
       else {
-        if (existing) stop(existing);
+        if (existing) destroyEntry(existing);
         const entry: Entry = {
           ...device,
           update: new DeviceUpdate(device.deviceId),
@@ -191,6 +207,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
           connection: null,
           retryDelay: 5000,
           edgeApiOrigin: null,
+          entryLifetime: new AbortController(),
         };
         entries.set(device.handle, entry);
         void connect(entry);
@@ -211,6 +228,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
         remote.retainSavedConnections(listing.userId, listing.devices);
         remote.deviceListCache.save(listing);
         reconcile(listing);
+        listConfirmed.set(true);
         refreshRetryDelay = 5000;
         error.set(null);
       } catch (failure) {
@@ -231,12 +249,13 @@ export function createDeviceConnections(remote: RemoteAccess) {
 
   function retry(handle: string): void {
     const entry = entries.get(handle);
-    if (entry?.state === "offline") void connect(entry);
+    if (entry && !get(signInRequired)) void connect(entry);
   }
 
   function focus(): void {
     void refreshDevices().then(() => {
-      if (!get(error)) for (const entry of entries.values()) retry(entry.handle);
+      if (!get(error))
+        for (const entry of entries.values()) if (entry.state === "offline") retry(entry.handle);
     });
   }
 
@@ -248,6 +267,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
 
   return {
     devices,
+    listConfirmed,
     loading,
     error,
     signInRequired,
@@ -257,7 +277,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
     dispose() {
       clearTimeout(refreshRetryTimer);
       lifetime.abort();
-      for (const entry of entries.values()) stop(entry);
+      for (const entry of entries.values()) destroyEntry(entry);
       entries.clear();
     },
   };

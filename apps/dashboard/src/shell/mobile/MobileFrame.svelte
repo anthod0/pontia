@@ -16,7 +16,6 @@
   import { settingsSections } from '../../components/settings/sections'
   import type { DeviceRuntime } from '../../device/runtime'
   import { useDashboardHost } from '../../device/hostContext'
-  import MobileConnectionNotice from './MobileConnectionNotice.svelte'
   import MobileDeviceSheet from './MobileDeviceSheet.svelte'
   import MobileHeader from './MobileHeader.svelte'
   import MobileOverlayHost from './MobileOverlayHost.svelte'
@@ -41,7 +40,7 @@
   const bot = $derived(directory?.bots?.find(bot => bot.bot_id === page.params.botId))
   // The entry page usually reopens a Bot chat, so while loading it and a Bot chat hold the Bot title's place.
   const titlePending = $derived((path === '/' || (page.params.botId !== undefined && !bot))
-    && host.statusView?.mood !== 'offline' && !host.loadError && !host.onboarding)
+    && host.activeDevice?.state !== 'offline' && !host.loadError && !host.onboarding)
   const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/new' ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
   afterNavigate(() => {
     scroller?.scrollTo({top: 0})
@@ -59,7 +58,6 @@
 
 {#snippet pendingTitle()}<MobileBotTitlePlaceholder />{/snippet}
 
-<MobileConnectionNotice />
 <div class="mobile-shell" data-tabs={hasTabs} data-keyboard={$keyboardOpen}>
   <div inert={stack.layers.some(layer => layer.content)} class="relative isolate flex h-full flex-col" use:edgeSwipeBack={!tab && path !== '/new' && !stack.layers.length ? back : undefined}>
     <div class="mobile-chrome" data-scrolled={scrolled} use:chromeMetrics={'--mobile-header-h'}>

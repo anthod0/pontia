@@ -137,7 +137,6 @@ export function createRemoteConnection(
   return {
     connect,
     e2eFetch,
-    uploadStorageScope: async () => storageScope,
     storageScope,
     signal: lifetime.signal,
     dispose: () => lifetime.abort(),

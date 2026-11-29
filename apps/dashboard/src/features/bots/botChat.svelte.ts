@@ -112,8 +112,13 @@ export function createBotChat(botId: string) {
     };
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", resume);
-    timeline.refresh();
+    let first = true;
+    const unsubscribe = device.connection.sseStatus.subscribe((status) => {
+      if (first || status === "open") timeline.refresh(!first);
+      first = false;
+    });
     return () => {
+      unsubscribe();
       stream();
       timeline.destroy();
       document.removeEventListener("visibilitychange", resume);

@@ -78,7 +78,7 @@ test.each([true, false])(
       render(NewChatPage);
     });
 
-    expect(screen.queryByRole("button", { name: "Start session" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Continue to New Chat" })).not.toBeInTheDocument();
 
     resolveWorkspaces(hasWorkspace ? [workspace()] : []);
@@ -135,7 +135,7 @@ test("prefers the new chat workspace query parameter over the remembered workspa
   render(NewChatPage);
 
   await screen.findByPlaceholderText("Describe a task…");
-  expect(screen.getByLabelText(/^Workspace$/i)).toHaveTextContent("sandbox");
+  await waitFor(() => expect(screen.getByLabelText(/^Workspace$/i)).toHaveTextContent("sandbox"));
   expect(window.localStorage.getItem("pontia.chat.lastWorkspaceId:local")).toBe("workspace-1");
 });
 
@@ -341,7 +341,7 @@ test("offers Pi and Codex and requires a task before submission", async () => {
   render(NewChatPage);
 
   const clientSelector = await screen.findByLabelText("Agent client");
-  expect(clientSelector).toHaveTextContent("Pi");
+  await waitFor(() => expect(clientSelector).toHaveTextContent("Pi"));
   await userEvent.click(clientSelector);
   expect(await screen.findByText("codex")).toBeInTheDocument();
   await userEvent.keyboard("{Escape}");

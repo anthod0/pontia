@@ -266,15 +266,15 @@ export function createAgentClients() {
   }
 
   onMount(() => {
-    Promise.all([load(), loadLatestInstall()])
-      .catch((cause) => {
-        error = cause instanceof Error ? cause.message : String(cause);
-        loadFailed = clients.length === 0;
-      })
-      .finally(() => {
+    let first = true;
+    const unsubscribe = device.connection.sseStatus.subscribe((status) => {
+      if (!first && status !== "open") return;
+      first = false;
+      void refresh().finally(() => {
         loading = false;
         installLoading = false;
       });
+    });
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function pollSetup() {
@@ -300,6 +300,7 @@ export function createAgentClients() {
     }
     void pollSetup();
     return () => {
+      unsubscribe();
       controller.abort();
       streamController?.abort();
       clearTimeout(timer);

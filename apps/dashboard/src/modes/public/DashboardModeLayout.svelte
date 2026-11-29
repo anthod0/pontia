@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suppressStarPrompt } from "$lib/githubStar.svelte"
   import { t } from '$lib/i18n';
   import { onMount, type Snippet } from 'svelte';
   import { writable } from 'svelte/store';
@@ -9,7 +8,6 @@
   import { tabs } from '../../shell/mobile/tabs'
   import { returnToLastPage } from '$lib/lastPage';
   import { PersistedState, textSerializer } from '$lib/storage';
-  import type { DeviceStatusView } from "../../components/devices/DeviceStatus.svelte";
   import UpdateNotifications from "./UpdateNotifications.svelte";
   import DashboardContent from "./DashboardContent.svelte";
   import AppShell from '../../shell/AppShell.svelte';
@@ -45,7 +43,6 @@
     (hostDevices.some(target => target.handle === lastHandle.current) ? lastHandle.current! : hostDevices[0]?.handle));
   const activeUpdate = $derived($devices.find(target => target.handle === activeHandle)?.update);
   const active = $derived(hostDevices.find(target => target.handle === activeHandle));
-  $effect(() => { if (active?.state === "offline") return suppressStarPrompt() })
   // The device shown before the active one, while it is still listed.
   const previous = $derived(previousHandle.current === activeHandle ? undefined
     : hostDevices.find(target => target.handle === previousHandle.current));
@@ -53,34 +50,7 @@
   const signInUrl = $derived($signInRequired ? remote?.dashboardSignInUrl(
     `${window.location.pathname}${window.location.search}${window.location.hash}`,
   ) : undefined);
-  const dashboardState = $derived(active?.state === 'online' ? 'available'
-    : $signInRequired || active?.state === 'offline' || moduleError || (!$loading && !active)
-      ? 'unavailable' : 'connecting');
-
-  // Connection progress or failure for the device the page is waiting on.
-  const deviceStatus = $derived.by((): DeviceStatusView | null => {
-    if (active?.update?.pendingTarget && active.state !== 'online' && !signInUrl) return {
-      mood: 'loading',
-      title: $t('version.progress', {target: active.update.pendingTarget}),
-      description: '',
-    };
-    if (dashboardState === 'connecting' && (!checkingDevices || activeHandle)) return {
-      mood: 'loading',
-      title: $loading ? $t('devices.loading') : $t('devices.connectingNamed', { name: active?.name ?? activeHandle }),
-      description: $t('common.fewSeconds'),
-    };
-    if (dashboardState !== 'unavailable' || !activeHandle) return null;
-    if (active?.state === 'offline') return {
-      mood: 'offline',
-      title: $t('devices.offlineNamed', { name: active.name }),
-      description: $t('devices.checkRunning'),
-    };
-    return {
-      mood: 'offline',
-      title: $t('devices.unavailableNamed', { name: active?.name ?? activeHandle }),
-      description: loadError ?? $t('devices.connectionFailed'),
-    };
-  });
+  const confirmed = $derived(connections?.listConfirmed ?? signedIn);
 
   provideDashboardHost({
     mode: 'public',
@@ -89,13 +59,12 @@
     get previousDevice() { return previous ?? null; },
     get canSwitchDevice() { return hostDevices.length > 1; },
     get routeScope() { return activeHandle ? `/${activeHandle}` : undefined; },
-    get statusView() { return deviceStatus; },
+    get listConfirmed() { return $confirmed; },
     get signInUrl() { return signInUrl; },
     get loadError() { return loadError; },
-    get onboarding() { return dashboardState !== 'available' && !signInUrl && !deviceStatus && !loadError; },
+    get onboarding() { return !signInUrl && $confirmed && !loadError && hostDevices.length === 0; },
     get checkingDevices() { return checkingDevices; },
-    get loadingDevices() { return $loading; },
-    get connecting() { return dashboardState === 'connecting'; },
+    get loadingDevices() { return !moduleError && $loading; },
     selectDevice, retryActiveOrRefresh: retry, retryDevice: target => connections?.retry(target),
     checkDevices, openNewChat,
     openSettings() { if (activeHandle) void navigate('/settings/common', undefined, { scope: `/${activeHandle}` }); },

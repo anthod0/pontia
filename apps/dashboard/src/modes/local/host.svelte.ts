@@ -37,15 +37,12 @@ export function createLocalHost(getRuntime: () => DeviceRuntime): DashboardHost 
     previousDevice: null,
     canSwitchDevice: false,
     routeScope: undefined,
-    statusView: null,
+    listConfirmed: true,
     signInUrl: undefined,
     loadError: null,
     onboarding: false,
     loadingDevices: false,
     checkingDevices: false,
-    get connecting() {
-      return device.state === "connecting";
-    },
     selectDevice() {},
     retryActiveOrRefresh: reconnect,
     retryDevice: reconnect,

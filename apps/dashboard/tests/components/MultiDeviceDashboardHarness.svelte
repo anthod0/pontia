@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte"
   import DashboardModeLayout from '../../src/modes/public/DashboardModeLayout.svelte'
   import DashboardEntryPage from '../../src/pages/DashboardEntryPage.svelte'
   import { isValidDeviceHandle } from '../../src/lib/deviceHandle'
@@ -9,6 +10,7 @@
 </script>
 
 <svelte:window onpopstate={() => pathname = window.location.pathname} />
+<Toaster />
 <DashboardModeLayout handle={parts[0] && isValidDeviceHandle(parts[0]) ? parts[0] : undefined}>
   {#if pathname.endsWith('/settings/shortcuts')}<ShortcutSettings />
   {:else if parts.length === 1}<DashboardEntryPage />

@@ -398,6 +398,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  testDevice.connection.sseStatus.set("open");
   queryClient.clear();
   resetChatEntryAutofocus();
   if (!Element.prototype.hasPointerCapture) Element.prototype.hasPointerCapture = () => false;
