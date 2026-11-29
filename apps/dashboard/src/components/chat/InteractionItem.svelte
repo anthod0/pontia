@@ -224,7 +224,6 @@
             class={cn(
               mobile && 'relative h-10 flex-1 after:absolute after:-inset-y-0.5 after:inset-x-0',
               busy && option.key === pendingOption && 'disabled:opacity-100',
-              busy && option.key !== pendingOption && 'disabled:opacity-50',
             )}
             onclick={() => choose(option.key)}
           >
