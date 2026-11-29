@@ -530,7 +530,13 @@ export interface GitBranchesView {
   branches: GitBranch[];
 }
 
+export interface GitCommitRef {
+  name: string;
+  kind: "head" | "branch" | "remote" | "tag";
+}
+
 export interface GitCommitSummary {
+  refs?: GitCommitRef[];
   pushed?: boolean;
   sha: string;
   parents: string[];

@@ -304,6 +304,15 @@ const mockGitSubjects = [
   "Initial commit",
 ];
 
+const mockGitRefs = [
+  [{ name: "main", kind: "head" }],
+  [{ name: "feature/history", kind: "branch" }],
+  [
+    { name: "origin/main", kind: "remote" },
+    { name: "v1.0", kind: "tag" },
+  ],
+];
+
 /** A short history per branch; every commit changes the same few files. */
 function mockGitCommits(ref: string) {
   const offset = ref.includes("feature") ? 1 : 0;
@@ -312,6 +321,7 @@ function mockGitCommits(ref: string) {
     const parent = (index + offset + 2).toString(16).padStart(2, "0").repeat(20);
     return {
       sha,
+      refs: mockGitRefs[index + offset] ?? [],
       pushed: ref.startsWith("refs/remotes/") || index >= 2,
       parents: subject.startsWith("Merge")
         ? [parent, "ff".repeat(20)]

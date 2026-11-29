@@ -546,6 +546,21 @@ test("the Git refresh button tracks only requests launched by the click", async 
   await waitFor(() => expect(refresh).toBeEnabled());
 });
 
+test("opens and focuses a parent commit from the next history page", async () => {
+  vi.mocked(testDevice.api.getWorkspaceGitCommit).mockResolvedValue({
+    ...commit,
+    sha: sha(2),
+    parents: [sha(3)],
+  });
+  render(SessionPanelHarness);
+  const panel = await openTab("Git");
+  await fireEvent.click(await within(panel).findByRole("button", { name: /fix list/ }));
+  await fireEvent.click(await within(panel).findByRole("button", { name: "3333333" }));
+  const parent = await within(panel).findByRole("button", { name: /older work/ });
+  await waitFor(() => expect(parent).toHaveFocus());
+  expect(parent).toHaveAttribute("aria-expanded", "true");
+});
+
 test("reads a chosen branch's history and a commit's file diffs without checking out", async () => {
   render(SessionPanelHarness);
   const panel = await openTab("Git");

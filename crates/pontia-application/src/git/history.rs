@@ -35,7 +35,23 @@ pub struct GitBranchesView {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct GitCommitRefView {
+    pub name: String,
+    pub kind: GitRefKind,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum GitRefKind {
+    Head,
+    Branch,
+    Remote,
+    Tag,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct GitCommitSummaryView {
+    pub refs: Vec<GitCommitRefView>,
     pub sha: String,
     pub parents: Vec<String>,
     pub author_name: String,
@@ -167,7 +183,13 @@ pub(crate) async fn commits(
             "--date-order",
             &count,
             &skip,
-            "--format=%H%x1f%P%x1f%an%x1f%aI%x1f%s",
+            "--no-color",
+            "--decorate=full",
+            "--decorate-refs=HEAD",
+            "--decorate-refs=refs/heads/*",
+            "--decorate-refs=refs/remotes/*",
+            "--decorate-refs=refs/tags/*",
+            "--format=%H%x1f%P%x1f%an%x1f%aI%x1f%D%x1f%s",
             "--end-of-options",
             ref_name,
             "--",
@@ -185,13 +207,14 @@ pub(crate) async fn commits(
         .split('\0')
         .filter(|record| !record.is_empty())
         .map(|record| {
-            let fields = record.splitn(5, FIELD).collect::<Vec<_>>();
-            let [sha, parents, author_name, authored_at, subject] = fields[..] else {
+            let fields = record.splitn(6, FIELD).collect::<Vec<_>>();
+            let [sha, parents, author_name, authored_at, decorations, subject] = fields[..] else {
                 return Err(Error::Domain(format!(
                     "unexpected git log record: {record}"
                 )));
             };
             Ok(GitCommitSummaryView {
+                refs: parse_refs(decorations),
                 sha: sha.to_string(),
                 parents: split_parents(parents),
                 author_name: author_name.to_string(),
@@ -205,6 +228,33 @@ pub(crate) async fn commits(
     commits.truncate(COMMIT_PAGE_SIZE);
     mark_pushed(command, branch.unwrap_or(ref_name), &mut commits).await?;
     Ok(GitCommitsView { commits, has_more })
+}
+
+fn parse_refs(decorations: &str) -> Vec<GitCommitRefView> {
+    decorations
+        .split(", ")
+        .filter_map(|entry| {
+            let (kind, name) = if let Some(name) = entry.strip_prefix("HEAD -> refs/heads/") {
+                (GitRefKind::Head, name)
+            } else if let Some(name) = entry.strip_prefix("refs/heads/") {
+                (GitRefKind::Branch, name)
+            } else if let Some(name) = entry.strip_prefix("refs/remotes/") {
+                if name
+                    .split_once('/')
+                    .is_some_and(|(_, branch)| branch == "HEAD")
+                {
+                    return None;
+                }
+                (GitRefKind::Remote, name)
+            } else {
+                (GitRefKind::Tag, entry.strip_prefix("tag: refs/tags/")?)
+            };
+            Some(GitCommitRefView {
+                kind,
+                name: name.to_string(),
+            })
+        })
+        .collect()
 }
 
 async fn mark_pushed(
@@ -456,6 +506,52 @@ fn parse_name_status(output: &str) -> Result<Vec<GitCommitFileView>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn history_distinguishes_colliding_names_and_omits_symbolic_remote_head() {
+        let repo = tempfile::tempdir().unwrap();
+        let command = GitCommand::new(repo.path()).await.unwrap();
+        for args in [
+            &["init", "-q", "-b", "release"][..],
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.org",
+                "commit",
+                "--allow-empty",
+                "-qm",
+                "Initial",
+            ],
+            &["branch", "topic,one", "HEAD"],
+            &["tag", "release", "HEAD"],
+            &["update-ref", "refs/remotes/origin/release", "HEAD"],
+            &[
+                "symbolic-ref",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/release",
+            ],
+        ] {
+            command.run_text(args).await.unwrap();
+        }
+        let page = commits(&command, "HEAD", 0, None).await.unwrap();
+        let refs = &page.commits[0].refs;
+        assert_eq!(refs.len(), 4);
+        for (kind, name) in [
+            (GitRefKind::Head, "release"),
+            (GitRefKind::Tag, "release"),
+            (GitRefKind::Remote, "origin/release"),
+            (GitRefKind::Branch, "topic,one"),
+        ] {
+            assert!(
+                refs.contains(&GitCommitRefView {
+                    kind,
+                    name: name.into()
+                }),
+                "{refs:?}"
+            );
+        }
+    }
 
     #[test]
     fn parses_name_status_with_renames() {

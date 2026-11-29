@@ -19,8 +19,8 @@ use self::command::GitCommand;
 pub use changes::{ChangeGroup, ChangedFileView, GitChangesView, MAX_CHANGED_FILES};
 pub use diff::{DiffHunkView, DiffLineKind, DiffLineView, GitDiffView};
 pub use history::{
-    GitBranchView, GitBranchesView, GitCommitDiffView, GitCommitFileView, GitCommitSummaryView,
-    GitCommitView, GitCommitsView,
+    GitBranchView, GitBranchesView, GitCommitDiffView, GitCommitFileView, GitCommitRefView,
+    GitCommitSummaryView, GitCommitView, GitCommitsView, GitRefKind,
 };
 
 pub struct WorkspaceGitService {

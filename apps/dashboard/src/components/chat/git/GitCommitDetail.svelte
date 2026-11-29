@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { currentLocale, number, t } from '$lib/i18n'
+  import { currentLocale, t } from '$lib/i18n'
   import { formatDateTime } from '$lib/format'
   import { copyText } from '$lib/copyText'
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
@@ -11,17 +11,20 @@
   import * as Empty from '$lib/components/ui/empty/index.js'
   import { Skeleton } from '$lib/components/ui/skeleton/index.js'
   import type { DeviceRuntime } from '../../../device/runtime'
-  import type { GitCommitFile } from '../../../api/types'
+  import type { GitCommitFile, GitCommitRef } from '../../../api/types'
   import GitFileRow from './GitFileRow.svelte'
   import { shortSha } from './gitChanges'
 
-  import { laneColor, type Lane } from './gitGraph'
+  import GitRefChip from './GitRefChip.svelte'
+  import { laneColor, type GraphRow } from './gitGraph'
 
-  let { device, workspaceId, sha, merged = [], inline = false, onopen, onparent }: {
+  let { device, workspaceId, sha, row, refs = [], showTitle = true, inline = false, onopen, onparent }: {
     device: DeviceRuntime
     workspaceId: string
     sha: string
-    merged?: Lane[]
+    row?: GraphRow
+    refs?: GitCommitRef[]
+    showTitle?: boolean
     inline?: boolean
     onopen: (file: GitCommitFile, files: GitCommitFile[]) => void
     onparent?: (sha: string) => void
@@ -44,7 +47,7 @@
 {#if !inline}
   <header class="flex h-[52px] shrink-0 items-center gap-2 border-b px-2">
     <h2 class="min-w-0 flex-1 px-1 text-13 font-medium text-heading">{$t('git.commit')}</h2>
-    <button type="button" class="flex h-6 items-center gap-1 rounded-chip bg-muted px-2 font-mono text-11 hover:text-foreground" onclick={copySha} title={sha}>
+    <button type="button" class="flex h-6 items-center gap-1 rounded-chip bg-muted px-2 font-mono text-11 hover:text-foreground" onclick={copySha} aria-label={$t('git.copyHash')} title={sha}>
       {shortSha(sha)}{#if copied}<CheckIcon class="size-3 text-git-added" />{:else}<CopyIcon class="size-3" />{/if}
     </button>
   </header>
@@ -60,19 +63,22 @@
     <div role="status" aria-label={$t('common.loading')} class="space-y-2 p-3"><Skeleton class="h-4 w-[70%]" /><Skeleton class="h-3 w-[45%]" />{#each [60, 80, 52] as width}<Skeleton class="h-3" style="width: {width}%" />{/each}</div>
   {:else}
     <section class={inline ? 'space-y-2' : 'space-y-2 border-b px-4 py-3'} aria-label={$t('git.commitMessage')}>
-      {#if !inline}<p class="text-sm font-medium break-words text-heading">{commit.subject || $t('git.noSubject')}</p>{/if}
+      {#if showTitle}<p class="text-sm font-medium break-words text-heading">{commit.subject || $t('git.noSubject')}</p>{/if}
+      {#if !inline && refs.length}<GitRefChip {refs} color={row?.color ?? -1} />{/if}
       {#if commit.body}<p class={['text-xs leading-5 break-words whitespace-pre-wrap text-muted-foreground', inline && 'line-clamp-3']}>{commit.body}</p>{/if}
       <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-        {#if !inline}<span class="grid size-[18px] place-items-center rounded-full bg-muted text-10 font-medium text-foreground">{commit.author_name.slice(0, 1).toUpperCase()}</span><span>{commit.author_name}</span><span>·</span>{/if}
+        <span class="grid size-[18px] place-items-center rounded-full bg-muted text-10 font-medium text-foreground">{commit.author_name.slice(0, 1).toUpperCase()}</span><span>{commit.author_name}</span><span>·</span>
+        <time datetime={commit.authored_at}>{formatDateTime(commit.authored_at, $currentLocale)}</time>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
         {#if inline}
-          <button type="button" class="flex h-5 items-center gap-1 rounded-chip bg-surface px-2 font-mono text-11 text-foreground hover:bg-card" onclick={copySha} title={sha}>{shortSha(sha)}{#if copied}<CheckIcon class="size-3 text-git-added" />{:else}<CopyIcon class="size-3" />{/if}</button><span>·</span>
+          <button type="button" class="flex h-5 items-center gap-1 rounded-chip bg-surface px-2 font-mono text-11 text-foreground hover:bg-card" onclick={copySha} aria-label={$t('git.copyHash')} title={sha}>{shortSha(sha)}{#if copied}<CheckIcon class="size-3 text-git-added" />{:else}<CopyIcon class="size-3" />{/if}</button>
         {/if}
         {#if commit.parents.length}
           <span>{$t('git.parents')}</span>
-          {#each commit.parents as parent, index}<button type="button" class="inline-flex items-center gap-1 font-mono text-primary hover:underline" onclick={() => onparent?.(parent)}>{#if merged[index - 1]}<span class="size-[7px] rounded-full" style:background={laneColor(merged[index - 1].color)}></span>{/if}{shortSha(parent)}</button>{/each}
-          <span>·</span>
+          {#each commit.parents as parent, index}<button type="button" class="inline-flex items-center gap-1 font-mono text-primary hover:underline" onclick={() => onparent?.(parent)}>{#if row?.merged[index - 1]}<span class="size-[7px] rounded-full" style:background={laneColor(row.merged[index - 1].color)}></span>{/if}{shortSha(parent)}</button>{/each}
         {/if}
-        <time datetime={commit.authored_at} title={formatDateTime(commit.authored_at, $currentLocale)}>{formatDateTime(commit.authored_at, $currentLocale)}</time>
+        {#if inline && refs.length > 1}<GitRefChip {refs} color={row?.color ?? -1} />{/if}
       </div>
     </section>
 

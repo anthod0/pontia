@@ -23,6 +23,7 @@
   import GitCommitDetail from './GitCommitDetail.svelte'
   import GitCommitDiffView from './GitCommitDiffView.svelte'
   import GitDiffView from './GitDiffView.svelte'
+  import { layoutGraph } from './gitGraph'
   import GitHistory from './GitHistory.svelte'
   import GitSection from './GitSection.svelte'
   import { changeKey, focusRow, groupChanges, moveRowFocus, sameChange } from './gitChanges'
@@ -53,9 +54,15 @@
   const branches = $derived(branchesQuery.data?.branches ?? [])
   const head = $derived(branchesQuery.data?.head ?? null)
   const ref = $derived(git.ref && branches.some(branch => branch.ref === git.ref) ? git.ref : head)
+  const commitsQuery = queries.createWorkspaceGitCommitsQuery(() => workspaceId, () => canReadRepository && (git.historyOpen || git.commit) ? ref : null)
+  const historyRows = $derived.by(() => {
+    const commits = commitsQuery.data?.pages.flatMap(page => page.commits) ?? []
+    const rows = layoutGraph(commits)
+    return commits.map((commit, index) => ({ commit, row: rows[index]! }))
+  })
+  const selectedRow = $derived(historyRows.find(({ commit }) => commit.sha === git.commit))
   let element = $state<HTMLElement>()
   let scrollRoot = $state<HTMLElement>()
-  let history = $state<GitHistory>()
   let bounds = $state<DOMRectReadOnly>()
   let now = $state(Date.now())
   let sectionsLoaded = $state(false)
@@ -172,8 +179,7 @@
     ]
     if (canReadRepository && git.historyOpen) {
       requests.push(branchesQuery.refetch())
-      const historyRefresh = history?.refresh()
-      if (historyRefresh) requests.push(historyRefresh)
+      if (ref) requests.push(commitsQuery.refetch())
     }
     await Promise.allSettled(requests)
     if (refreshController === controller) {
@@ -220,6 +226,21 @@
     git.diff = null
     git.commitFile = null
     git.commit = !wide && git.commit === sha ? null : sha
+  }
+
+  async function jumpToParent(sha: string) {
+    const from = git.commit
+    const branch = ref
+    git.historyOpen = true
+    while (!historyRows.some(({ commit }) => commit.sha === sha) && commitsQuery.hasNextPage) {
+      const page = await commitsQuery.fetchNextPage({ cancelRefetch: false })
+      await tick()
+      if (page.isError || git.commit !== from || ref !== branch || destroyed) return
+    }
+    if (!historyRows.some(({ commit }) => commit.sha === sha)) return
+    openCommit(sha)
+    await tick()
+    focusRow(element, sha)
   }
 
   function openCommitFile(sha: string, file: GitCommitFile, files: GitCommitFile[]) {
@@ -321,7 +342,7 @@
         {:else if !branchesQuery.data}
           <div role="status" aria-label={$t('common.loading')} class="p-4"><Skeleton class="h-4 w-2/3" /></div>
         {:else}
-          <GitHistory bind:this={history} {device} {workspaceId} {ref} upstream={status?.upstream} selected={git.commit}
+          <GitHistory {commitsQuery} {historyRows} onparent={jumpToParent} {device} {workspaceId} {ref} {now} selected={git.commit}
             inline={!wide} selectFirst={wide && !orderedFiles.length} oncommit={openCommit} onfile={openCommitFile} />
         {/if}
       {/snippet}
@@ -348,7 +369,7 @@
           {:else if git.commit && git.commitFile}
             <GitCommitDiffView {device} {workspaceId} sha={git.commit} file={git.commitFile} onback={closeCommitFile} onselect={(file) => { git.commitFile = file }} />
           {:else if git.commit}
-            <GitCommitDetail {device} {workspaceId} sha={git.commit} merged={history?.mergedLanes(git.commit)} onopen={(file, files) => openCommitFile(git.commit!, file, files)} onparent={openCommit} />
+            <GitCommitDetail {device} {workspaceId} sha={git.commit} row={selectedRow?.row} refs={selectedRow?.commit.refs} onopen={(file, files) => openCommitFile(git.commit!, file, files)} onparent={jumpToParent} />
           {/if}
         </div>
       </div>

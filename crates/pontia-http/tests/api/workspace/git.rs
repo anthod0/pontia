@@ -425,7 +425,14 @@ async fn git_history_marks_commits_against_the_selected_upstream() {
         }
     };
 
+    git(&app, &["tag", "release", "main~2"]);
     let main = page("HEAD".into()).await;
+    assert_eq!(main[0]["refs"], json!([{"name": "main", "kind": "head"}]));
+    assert_eq!(
+        main[1]["refs"],
+        json!([{"name": "origin/main", "kind": "remote"}])
+    );
+    assert_eq!(main[2]["refs"], json!([{"name": "release", "kind": "tag"}]));
     assert_eq!(main[0]["pushed"], false);
     assert_eq!(main[1]["pushed"], true);
     let tip = main[0]["sha"].as_str().unwrap();
@@ -433,6 +440,10 @@ async fn git_history_marks_commits_against_the_selected_upstream() {
     assert_eq!(later, main[1..]);
 
     let feature = page("refs/heads/feature".into()).await;
+    assert_eq!(
+        feature[0]["refs"],
+        json!([{"name": "feature", "kind": "branch"}])
+    );
     assert!(feature.iter().all(|commit| commit.get("pushed").is_none()));
     git(
         &app,
