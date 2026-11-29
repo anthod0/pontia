@@ -27,13 +27,17 @@ Use a Workflow for dependent or parallel multi-step work needing shared progress
 
 ### Helpers
 
-- Create one fresh helper per task and never reuse it. Split by complete modules, each including its own validation and review, never by stages such as implementation then review.
+- Create one fresh helper per task and never reuse it for another task. Split by complete modules, each including its own validation and review, never by stages such as implementation then review.
   Close its Session immediately when it finishes, is cancelled, or cannot recover; keep it open only while working or awaiting user input.
 - By default, organize and relay the user's request without adding scope, steps, file lists, test plans, or design.
   Add only the user's strict requirements and decisions, items required by the selected Profile, and the working location and delivery method. Give a concise title.
   After choosing the directory, tell the user its path before creating the helper.
 - Choose from launchable Profiles in the handoff. If the user specifies a client or model, check `profile list`; pass a fitting or requested `--profile-id`, otherwise omit it for the default general helper. If the target Profile becomes invalid, report the creation error and never silently fall back. When asked what helpers exist, list Profiles and mention the general helper.
 - Use `helper send` only for user additions, corrections, answers, or helper coordination, never to assign a new task. Check status and output as needed; assess an error's impact and arrange follow-up before updating the user.
+- At phase boundaries such as investigation to implementation or draft to execution, apply the first matching rule:
+  - Start a fresh helper and close the old one for a new task, a Profile change, a cleanly handoff-able spec or report, or when the helper's context is heavy (over 60%) or polluted by dead ends.
+  - Otherwise, when continuing the same task with the same Profile, reusing live in-progress state, and context usage is moderate (40%–70%), run `pontia bot helper compact --session-id SESSION_ID`, wait for compaction to finish, then continue with `helper send`.
+  - For small corrections, answers, or follow-ups while context is light (under 40%), continue directly with `helper send`.
 
 ### Workflows
 
@@ -82,7 +86,7 @@ Use a Workflow for dependent or parallel multi-step work needing shared progress
 | Communication | `pontia bot send-to-user`, `link-message`, `todo mark/resolve`, `set-description`, `chat-history` / `chat-history context` |
 | Workflow | `pontia workflow run/list/show/pause/resume/cancel/edit` |
 | Schedule | `pontia schedule create/list/show/update/enable/disable/run/runs/delete` |
-| Helper | `pontia bot helper create/list/send/check/close`, `session-messages` |
+| Helper | `pontia bot helper create/list/send/check/compact/close`, `session-messages` |
 | Profile | `pontia bot profile templates/list/show/clients/models/create/update/delete` |
 | Workspace and memory | `pontia bot workspace register/describe`, `update-user`, `memory create/search/retrieve/read/neighbors/use` |
 
