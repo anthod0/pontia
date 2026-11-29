@@ -902,6 +902,7 @@
   "files.collapseAll": "Collapse all",
   "files.treeParseError": "Could not parse this {format} file. Open Source to inspect it.",
   "files.previewMode": "File view",
+  "files.copyPath": "Copy file path",
   "files.copyFailed": "Could not copy. Select the text and copy it manually.",
   "files.previewMissingDescription": "It may have been moved or deleted.",
   "files.previewTooLargeTitle": "File too large",

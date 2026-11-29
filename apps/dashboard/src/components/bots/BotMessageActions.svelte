@@ -146,7 +146,7 @@
       quote({ ...row, excerpt: null })
     } else if (event.key.toLowerCase() === 'c' && (event.ctrlKey || event.metaKey) && !document.getSelection()?.toString()) {
       event.preventDefault()
-      void copy({ ...row, excerpt: null })
+      void copyMessage({ ...row, excerpt: null })
     }
   }
 
@@ -203,9 +203,12 @@
       downloads.start(device.id, fileSessionId, { path: next.file.path }, next.file.name)
   }
 
-  async function copy(next: Target) {
+  function copyMessage(next: Target) {
+    return copy(next.excerpt ?? ('content' in next.entry ? messageText(next.entry) : ''))
+  }
+
+  async function copy(text: string) {
     menuOpen = sheetOpen = false
-    const text = next.excerpt ?? ('content' in next.entry ? messageText(next.entry) : '')
     if (await copyText(text)) toast.success($t('common.copied'), { duration: 1500 })
     else toast.error($t('files.copyFailed'), { duration: 6000 })
   }
@@ -257,13 +260,15 @@
       {/if}
       <DropdownMenu.Item onSelect={() => quote(current)}><QuoteIcon />{quoteLabel}<DropdownMenu.Shortcut>R</DropdownMenu.Shortcut></DropdownMenu.Item>
       {#if isMessage}
-        <DropdownMenu.Item onSelect={() => void copy(current)}><CopyIcon />{$t('common.copy')}</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={() => void copyMessage(current)}><CopyIcon />{$t('common.copy')}</DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => viewContext(current)}><TreeStructureIcon />{$t('bots.viewContext')}</DropdownMenu.Item>
         {#if todoMessage}
           <DropdownMenu.Separator />
           <DropdownMenu.Item disabled={pending.includes(current.entry.id)} onSelect={() => toggleTodo(current)}><ListChecksIcon />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</DropdownMenu.Item>
         {/if}
       {:else if current.file}
+        {@const path = current.file.path}
+        <DropdownMenu.Item onSelect={() => void copy(path)}><CopyIcon />{$t('files.copyPath')}</DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => download(current)}><DownloadSimpleIcon />{$t('files.download')}</DropdownMenu.Item>
       {/if}
     {/if}
@@ -282,10 +287,12 @@
       <div class="flex flex-col" role="menu" aria-label={$t('bots.messageActions')}>
         <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => quote(current)}><QuoteIcon class="size-5" />{quoteLabel}</button>
         {#if current.file}
+          {@const path = current.file.path}
+          <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => void copy(path)}><CopyIcon class="size-5" />{$t('files.copyPath')}</button>
           <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => download(current)}><DownloadSimpleIcon class="size-5" />{$t('files.download')}</button>
         {/if}
         {#if isMessage}
-          <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => void copy(current)}><CopyIcon class="size-5" />{$t('common.copy')}</button>
+          <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => void copyMessage(current)}><CopyIcon class="size-5" />{$t('common.copy')}</button>
           <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => viewContext(current)}><TreeStructureIcon class="size-5" />{$t('bots.viewContext')}</button>
           {#if todoMessage}
             <Separator class="mx-2 my-1 data-[orientation=horizontal]:w-auto" />
@@ -306,7 +313,7 @@
     onpointerdown={event => event.preventDefault()}>
     <button type="button" class="flex pointer-coarse:min-h-11 items-center gap-1.5 rounded-item px-2.5 py-1 outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => quote(current)}><QuotesIcon class="size-4" />{$t(stack ? 'bots.quoteSelection' : 'bots.quote')}</button>
     {#if !stack && !selection.touch}
-      <button type="button" class="flex pointer-coarse:min-h-11 items-center gap-1.5 rounded-item px-2.5 py-1 outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => void copy(current)}><CopyIcon class="size-4" />{$t('common.copy')}</button>
+      <button type="button" class="flex pointer-coarse:min-h-11 items-center gap-1.5 rounded-item px-2.5 py-1 outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => void copyMessage(current)}><CopyIcon class="size-4" />{$t('common.copy')}</button>
     {/if}
   </div>
 {/if}

@@ -902,6 +902,7 @@
   "files.collapseAll": "すべて折りたたむ",
   "files.treeParseError": "この {format} ファイルを解析できませんでした。「ソース」で内容を確認してください。",
   "files.previewMode": "ファイル表示",
+  "files.copyPath": "ファイルパスをコピー",
   "files.copyFailed": "コピーできませんでした。テキストを選択して手動でコピーしてください。",
   "files.previewMissingDescription": "移動または削除された可能性があります。",
   "files.previewTooLargeTitle": "ファイルが大きすぎます",

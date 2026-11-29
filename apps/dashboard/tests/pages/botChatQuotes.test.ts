@@ -411,6 +411,23 @@ test("a touch long press keeps the native text selection instead of opening the 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
+test.each(["mouse", "touch"])("copies the selected file path from the %s menu", async (pointer) => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  serve([attached(2, "draft/report.md", "final copy/report.md")]);
+  render(BotChatPage, { botId: bot.bot_id });
+  await screen.findAllByRole("button", { name: "Download report.md" });
+  const file = document.querySelector<HTMLElement>(
+    '[data-bot-file-path="/work/final copy/report.md"]',
+  )!;
+  const button = within(file).getByRole("button", { name: "Message actions" });
+  if (pointer === "touch") await tap(button);
+  else await userEvent.click(button);
+  await fireEvent.click(await screen.findByRole("menuitem", { name: "Copy file path" }));
+  expect(writeText).toHaveBeenCalledWith("/work/final copy/report.md");
+  await waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
+});
+
 test("the message actions button opens the touch menu to reply to the whole message", async () => {
   serve([reply, file]);
   render(BotChatPage, { botId: bot.bot_id });
