@@ -348,7 +348,7 @@
           {:else if git.commit && git.commitFile}
             <GitCommitDiffView {device} {workspaceId} sha={git.commit} file={git.commitFile} onback={closeCommitFile} onselect={(file) => { git.commitFile = file }} />
           {:else if git.commit}
-            <GitCommitDetail {device} {workspaceId} sha={git.commit} onopen={(file, files) => openCommitFile(git.commit!, file, files)} onparent={openCommit} />
+            <GitCommitDetail {device} {workspaceId} sha={git.commit} merged={history?.mergedLanes(git.commit)} onopen={(file, files) => openCommitFile(git.commit!, file, files)} onparent={openCommit} />
           {/if}
         </div>
       </div>

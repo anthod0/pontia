@@ -572,7 +572,15 @@ async fn git_history_handles_detached_head_merges_and_signature_config() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    // Commits made in the same second may list in either order after the merge.
+    // Even when timestamps tie, every child must precede all its parents.
+    let commits = body["data"]["commits"]["commits"].as_array().unwrap();
+    let mut seen = std::collections::HashSet::new();
+    for commit in commits {
+        for parent in commit["parents"].as_array().unwrap() {
+            assert!(!seen.contains(parent.as_str().unwrap()));
+        }
+        seen.insert(commit["sha"].as_str().unwrap());
+    }
     let mut listed = subjects(&body);
     assert_eq!(listed.remove(0), "merge feature");
     listed.sort();

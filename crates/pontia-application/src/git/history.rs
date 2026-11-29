@@ -164,6 +164,7 @@ pub(crate) async fn commits(
         .run_text(&[
             "log",
             "-z",
+            "--date-order",
             &count,
             &skip,
             "--format=%H%x1f%P%x1f%an%x1f%aI%x1f%s",

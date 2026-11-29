@@ -15,10 +15,13 @@
   import GitFileRow from './GitFileRow.svelte'
   import { shortSha } from './gitChanges'
 
-  let { device, workspaceId, sha, inline = false, onopen, onparent }: {
+  import { laneColor, type Lane } from './gitGraph'
+
+  let { device, workspaceId, sha, merged = [], inline = false, onopen, onparent }: {
     device: DeviceRuntime
     workspaceId: string
     sha: string
+    merged?: Lane[]
     inline?: boolean
     onopen: (file: GitCommitFile, files: GitCommitFile[]) => void
     onparent?: (sha: string) => void
@@ -66,7 +69,7 @@
         {/if}
         {#if commit.parents.length}
           <span>{$t('git.parents')}</span>
-          {#each commit.parents as parent}<button type="button" class="font-mono text-primary hover:underline" onclick={() => onparent?.(parent)}>{shortSha(parent)}</button>{/each}
+          {#each commit.parents as parent, index}<button type="button" class="inline-flex items-center gap-1 font-mono text-primary hover:underline" onclick={() => onparent?.(parent)}>{#if merged[index - 1]}<span class="size-[7px] rounded-full" style:background={laneColor(merged[index - 1].color)}></span>{/if}{shortSha(parent)}</button>{/each}
           <span>·</span>
         {/if}
         <time datetime={commit.authored_at} title={formatDateTime(commit.authored_at, $currentLocale)}>{formatDateTime(commit.authored_at, $currentLocale)}</time>
