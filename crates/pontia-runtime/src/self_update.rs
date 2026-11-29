@@ -226,6 +226,63 @@ done
     }
 
     #[test]
+    fn worker_finishes_after_the_launching_daemon_exits() {
+        use std::{env, process::Command, thread, time::Duration};
+
+        fn wait_until(mut ready: impl FnMut() -> bool) {
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            while !ready() {
+                assert!(std::time::Instant::now() < deadline);
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
+
+        // Run the launching daemon and its worker in separate test processes.
+        if let Ok(root) = env::var("PONTIA_TEST_UPDATE_ROOT") {
+            let home = Path::new(&root);
+            if let Ok(id) = env::var("PONTIA_TEST_WORKER_ID") {
+                let mut worker = Worker::claim(home, id.parse().unwrap()).unwrap();
+                worker.progress(Phase::Installing, "2.0").unwrap();
+                wait_until(|| home.join("restarted").exists());
+                worker.finish(None).unwrap();
+            } else {
+                let op = start(home, &home.join("pontia"), "1.0").unwrap();
+                wait_until(|| state(home, op.operation_id).unwrap().phase == Phase::Installing);
+            }
+            return;
+        }
+
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let cli = home.join("pontia");
+        std::fs::write(
+            &cli,
+            r#"#!/bin/sh
+test "$1" = update-worker || exit 1
+export PONTIA_TEST_WORKER_ID="$2"
+exec "$PONTIA_TEST_BINARY" --exact "$PONTIA_TEST_NAME"
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(cli, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let binary = env::current_exe().unwrap();
+        let current = thread::current();
+        let name = current.name().unwrap();
+        let launcher = Command::new(&binary)
+            .args(["--exact", name])
+            .env("PONTIA_TEST_UPDATE_ROOT", home)
+            .env("PONTIA_TEST_BINARY", &binary)
+            .env("PONTIA_TEST_NAME", name)
+            .status()
+            .unwrap();
+        assert!(launcher.success());
+        let running = latest(home).unwrap().unwrap();
+        assert_eq!(running.status, Status::Running);
+        std::fs::write(home.join("restarted"), "").unwrap();
+        wait_until(|| state(home, running.operation_id).unwrap().status == Status::Succeeded);
+    }
+
+    #[test]
     fn interrupted_update_can_be_retried_and_remains_queryable() {
         let (root, cli) = fixture();
         let home = root.path();

@@ -19,6 +19,7 @@ export class DeviceUpdate {
   version = $state<string | null>();
   canUpdate = $state(false);
   pendingTarget = $state<string | null>(null);
+  phase = $state<UpdateOperation["phase"]>();
   confirming = $state(false);
   result = $state<{
     status: "succeeded" | "failed" | "rolledBack";
@@ -107,6 +108,7 @@ export class DeviceUpdate {
   }
 
   #adopt(operation: UpdateOperation) {
+    this.phase = operation.phase;
     this.#operationId = operation.operation_id;
     this.#pending(operation.target_version ?? dashboardVersion);
   }
@@ -138,6 +140,7 @@ export class DeviceUpdate {
     const fetch = this.#fetch;
     if (!fetch || !this.canUpdate || this.pendingTarget) return;
     const revision = ++this.#revision;
+    this.phase = "starting";
     this.result = null;
     this.#pending(dashboardVersion);
     try {

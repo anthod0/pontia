@@ -33,7 +33,7 @@
 
   const deviceName = $derived(active?.name)
   const kind = $derived.by(() => {
-    if (host.signInUrl || host.onboarding || active?.update?.pendingTarget) return 'clear'
+    if (host.signInUrl || host.onboarding) return 'clear'
     if (host.loadingDevices) return 'listing'
     if (host.loadError && !active) return 'listError'
     if (!active) return host.routeScope && !host.listConfirmed ? 'listing' : 'clear'

@@ -11,6 +11,8 @@
   "version.install": "更新",
   "version.confirm": "更新至 v{target}？",
   "version.reconnect": "连接会短暂断开并自动重连，Agent 不受影响。",
+  "version.preparing": "正在准备 v{target} 更新…",
+  "version.maintainingClients": "Pontia v{target} 已就绪，正在更新客户端集成…",
   "version.progress": "正在更新至 v{target}… 连接会短暂断开，Agent 不受影响。",
   "version.updating": "更新中…",
   "version.succeeded": "已更新至 v{target}。",

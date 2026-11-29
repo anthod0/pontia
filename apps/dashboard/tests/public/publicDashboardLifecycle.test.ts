@@ -96,19 +96,24 @@ test("navigation within the same device preserves mounted page state", async () 
   expect(fixture.connect).toHaveBeenCalledTimes(2);
 });
 
-test("a direct offline target can be retried while another device connects in the background", async () => {
-  fixture.connect.mockRejectedValueOnce(new Error("handshake failed"));
-  render(PublicDashboardHarness, { props: { handle: "office-mac" } });
-  const offline = await screen.findByText("Office Mac is offline");
-  const retry = within(offline.closest("li")!).getByRole("button", { name: "Retry" });
-  await waitFor(() => expect(fixture.streams.has("travel-laptop")).toBe(true));
-  const content = screen.getByText("Dashboard content");
-  await fireEvent.click(retry);
-  await waitFor(() => expect(fixture.streams.has("office-mac")).toBe(true));
-  expect(screen.getByText("Dashboard content")).toBe(content);
-  await screen.findByText("Dashboard content");
-  expect(fixture.signals.get("travel-laptop")).toHaveLength(1);
-});
+test.each([false, true])(
+  "a direct offline target can be retried (pending update: %s)",
+  async (pending) => {
+    if (pending)
+      localStorage.setItem("pontia.pendingUpdate:office-mac", JSON.stringify({ target: "1.2.3" }));
+    fixture.connect.mockRejectedValueOnce(new Error("handshake failed"));
+    render(PublicDashboardHarness, { props: { handle: "office-mac" } });
+    const offline = await screen.findByText("Office Mac is offline");
+    const retry = within(offline.closest("li")!).getByRole("button", { name: "Retry" });
+    await waitFor(() => expect(fixture.streams.has("travel-laptop")).toBe(true));
+    const content = screen.getByText("Dashboard content");
+    await fireEvent.click(retry);
+    await waitFor(() => expect(fixture.streams.has("office-mac")).toBe(true));
+    expect(screen.getByText("Dashboard content")).toBe(content);
+    await screen.findByText("Dashboard content");
+    expect(fixture.signals.get("travel-laptop")).toHaveLength(1);
+  },
+);
 
 test("unmount cancels pending handshakes and ignores late results", async () => {
   let finish!: () => void;

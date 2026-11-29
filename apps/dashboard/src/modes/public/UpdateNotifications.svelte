@@ -15,6 +15,7 @@
   $effect(() => {
     const translate = $t
     const progress = update.pendingTarget
+    const phase = update.phase
     const result = update.result
     const available = actionable
     const kind = notice
@@ -22,7 +23,10 @@
     let mounted = true
     const id = untrack(() => {
       if (progress) {
-        return toast.loading(translate('version.progress', {target: progress}), {duration: Infinity})
+        if (!online) return
+        const message = phase === 'preparing' ? 'version.preparing'
+          : phase === 'maintaining_clients' ? 'version.maintainingClients' : 'version.progress'
+        return toast.loading(translate(message, {target: progress}), {duration: Infinity})
       }
       if (result) {
         const clear = () => { if (mounted && update.result === result) update.result = null }

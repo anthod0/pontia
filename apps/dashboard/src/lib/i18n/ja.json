@@ -11,6 +11,8 @@
   "version.install": "更新",
   "version.confirm": "v{target} に更新しますか？",
   "version.reconnect": "接続は一時的に切れた後、自動で再接続します。Agent には影響しません。",
+  "version.preparing": "v{target} への更新を準備しています…",
+  "version.maintainingClients": "Pontia v{target} の準備ができました。クライアント連携を更新しています…",
   "version.progress": "v{target} に更新中… 接続は一時的に切れますが、Agent には影響しません。",
   "version.updating": "更新中…",
   "version.succeeded": "v{target} に更新しました。",

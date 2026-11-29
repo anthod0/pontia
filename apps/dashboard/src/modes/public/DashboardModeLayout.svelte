@@ -43,6 +43,8 @@
     (hostDevices.some(target => target.handle === lastHandle.current) ? lastHandle.current! : hostDevices[0]?.handle));
   const activeUpdate = $derived($devices.find(target => target.handle === activeHandle)?.update);
   const active = $derived(hostDevices.find(target => target.handle === activeHandle));
+  const idleStream = writable(null);
+  const activeStream = $derived(active?.runtime?.connection.sseStatus ?? idleStream);
   // The device shown before the active one, while it is still listed.
   const previous = $derived(previousHandle.current === activeHandle ? undefined
     : hostDevices.find(target => target.handle === previousHandle.current));
@@ -164,7 +166,7 @@
 }} />
 
 {#if activeUpdate}
-  {#key activeUpdate}<UpdateNotifications update={activeUpdate} online={active?.state === 'online'} />{/key}
+  {#key activeUpdate}<UpdateNotifications update={activeUpdate} online={$activeStream === 'open'} />{/key}
 {/if}
 
 <AppShell>

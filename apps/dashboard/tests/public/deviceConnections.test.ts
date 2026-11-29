@@ -599,3 +599,44 @@ test("adopts an update started elsewhere without submitting another request", as
     false,
   );
 });
+
+test.each(["stream", "transport"])(
+  "recovers the update result while the event stream is unavailable after a %s interruption",
+  async (interruption) => {
+    const original = fixture.request.getMockImplementation()!;
+    let interrupted = false;
+    const operation = {
+      operation_id: "update-id",
+      target_version: "1.2.3",
+      status: "running",
+      phase: "preparing",
+    };
+    fixture.request.mockImplementation(async (handle, path, init) => {
+      if (handle !== "office-mac") return original(handle, path, init);
+      if (interrupted && path.includes("/events/stream"))
+        return new Response(null, { status: 503 });
+      if (path === "/api/v1/system/version")
+        return Response.json({
+          version: interrupted ? "1.2.3" : "0.0.1",
+          update_operation: operation,
+        });
+      if (path === "/api/v1/system/update/update-id") return Response.json({ operation });
+      return original(handle, path, init);
+    });
+    await manager.refreshDevices();
+    await settle();
+    expect(device().update.pendingTarget).toBe("1.2.3");
+    expect(device().update.phase).toBe("preparing");
+    interrupted = true;
+    if (interruption === "stream") fixture.streams.get("office-mac")!.close();
+    else fixture.connectionFailures.get("office-mac")!(new Error("daemon restarted"));
+    operation.phase = "maintaining_clients";
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(device().update.phase).toBe("maintaining_clients");
+    operation.status = "succeeded";
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(get(device().runtime!.connection.sseStatus)).not.toBe("open");
+    expect(device().update.result?.status).toBe("succeeded");
+    expect(device().update.pendingTarget).toBeNull();
+  },
+);

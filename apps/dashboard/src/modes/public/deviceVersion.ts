@@ -6,6 +6,7 @@ export const dashboardVersion: string = import.meta.env.VITE_PONTIA_VERSION;
 export interface UpdateOperation {
   operation_id: string;
   status: "running" | "succeeded" | "failed";
+  phase: "starting" | "preparing" | "installing" | "maintaining_clients";
   target_version: string | null;
   error: string | null;
 }

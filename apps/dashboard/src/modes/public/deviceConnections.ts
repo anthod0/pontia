@@ -156,12 +156,14 @@ export function createDeviceConnections(remote: RemoteAccess) {
       ),
       entry.name,
     ));
+    const fetchDevice = (path: string, init: RequestInit) =>
+      connection.e2eFetch(path, { ...init, signal: AbortSignal.timeout(15_000) });
     entry.unsubscribe = runtime.connection.sseStatus.subscribe((status) => {
       if (status !== "open") {
-        entry.update.disconnect();
+        entry.update.confirming = false;
         return;
       }
-      entry.update.connected((path, init) => connection.e2eFetch(path, init));
+      if (!entry.update.pendingTarget) entry.update.connected(fetchDevice);
       entry.state = "online";
       entry.retryDelay = 5000;
       publish();
@@ -171,6 +173,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
       const target = await connection.connect();
       if (connection.signal.aborted) return;
       entry.edgeApiOrigin = target.edgeApiOrigin;
+      if (entry.update.pendingTarget) entry.update.connected(fetchDevice);
       runtime.lifecycle.startDashboardRuntime(() => offline(entry));
     } catch (failure) {
       if (connection.signal.aborted) return;

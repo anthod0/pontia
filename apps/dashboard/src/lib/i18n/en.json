@@ -11,6 +11,8 @@
   "version.install": "Update",
   "version.confirm": "Update to v{target}?",
   "version.reconnect": "The device will briefly disconnect and reconnect automatically. Agents will keep running.",
+  "version.preparing": "Preparing the update to v{target}…",
+  "version.maintainingClients": "Pontia v{target} is ready. Updating client integrations…",
   "version.progress": "Updating to v{target}… The device will disconnect briefly. Agents will keep running.",
   "version.updating": "Updating…",
   "version.succeeded": "Updated to v{target}.",
