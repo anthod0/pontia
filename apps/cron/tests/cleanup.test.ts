@@ -12,20 +12,17 @@ const now = new Date("2099-01-01T01:00:00.000Z");
 type StoredTicket = ExpiredTicket & { expiresAt: string };
 
 class MemoryRepository implements TicketRepository {
-  readonly events: string[] = [];
   failDeleteFor = new Set<number>();
 
   constructor(readonly tickets: StoredTicket[]) {}
 
   async expiredTickets(deadline: string) {
-    this.events.push(`scan:${deadline}`);
     return this.tickets
       .filter((candidate) => candidate.expiresAt <= deadline)
       .map(({ id }) => ({ id }));
   }
 
   async deleteExpiredTicket(ticketId: number, deadline: string) {
-    this.events.push(`delete-ticket:${ticketId}`);
     if (this.failDeleteFor.delete(ticketId)) throw new Error("database_unavailable");
     const index = this.tickets.findIndex(
       (candidate) => candidate.id === ticketId && candidate.expiresAt <= deadline,
@@ -46,50 +43,21 @@ function logger() {
   return { value, info, errors };
 }
 
-test("the scheduled entry cleans stale ACME TXT records, then expired tickets", async () => {
-  const repository = new MemoryRepository([]);
-  const logs = logger();
-  const txtCleanups: Date[] = [];
-  const handler = createScheduledHandler({
-    now: () => now,
-    repository: () => repository,
-    dns: () => ({
-      async cleanupExpiredTxt(at: Date) {
-        txtCleanups.push(at);
-        return 2;
-      },
-    }),
-    logger: logs.value,
-  });
-
-  await handler({ scheduledTime: 0, cron: "0 * * * *", noRetry() {} }, {} as Env);
-
-  expect(txtCleanups).toEqual([now]);
-  expect(repository.events).toEqual([`scan:${now.toISOString()}`]);
-  expect(logs.info).toEqual([
-    { event: "edge_acme_txt_cleanup", deleted: 2 },
-    { event: "edge_ticket_cleanup_finished", scanned: 0, ticketsDeleted: 0, skipped: 0, failed: 0 },
-  ]);
-});
-
-test("a TXT cleanup failure does not stop ticket cleanup", async () => {
+test("the scheduled entry deletes expired tickets", async () => {
   const repository = new MemoryRepository([{ id: 1, expiresAt: now.toISOString() }]);
   const logs = logger();
   const handler = createScheduledHandler({
     now: () => now,
     repository: () => repository,
-    dns: () => ({
-      async cleanupExpiredTxt() {
-        throw new Error("provider unavailable");
-      },
-    }),
     logger: logs.value,
   });
 
   await handler({ scheduledTime: 0, cron: "0 * * * *", noRetry() {} }, {} as Env);
 
-  expect(logs.errors).toEqual([{ event: "edge_acme_txt_cleanup_failed" }]);
   expect(repository.tickets).toEqual([]);
+  expect(logs.info).toEqual([
+    { event: "edge_ticket_cleanup_finished", scanned: 1, ticketsDeleted: 1, skipped: 0, failed: 0 },
+  ]);
 });
 
 test("diagnostic output cannot replace the cleanup result", async () => {
