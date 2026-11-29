@@ -498,6 +498,31 @@ test("sidebar shows each Bot's work status and open todos", async () => {
   vi.restoreAllMocks();
 });
 
+test("switching Bots from the sidebar preserves the side panel", async () => {
+  const bots = ["first", "second"].map((id) => ({
+    bot_id: id,
+    name: id,
+    description: null,
+    avatar_shape: "classic" as const,
+    avatar_color: "blue" as const,
+    client_type: "pi",
+    client_key: "default",
+    model: "test",
+    reasoning_effort: null,
+  }));
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(bots);
+  window.history.replaceState({}, "", "/dashboard/bots/first?panel=search&message=old-message");
+  render(AppSidebarHost);
+
+  await fireEvent.click(await screen.findByRole("link", { name: "second" }));
+
+  expect(mocks.navigate).toHaveBeenCalledWith("/bots/second", undefined, {
+    scope: undefined,
+    preserveSidePanel: true,
+  });
+  vi.restoreAllMocks();
+});
+
 test("sidebar offers a setup card when the device has no Bot", async () => {
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue([]);
   render(AppSidebarHost);

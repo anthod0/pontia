@@ -526,7 +526,7 @@ test("Bot shortcuts move between Bots in directory order and wrap", async () => 
     generation_notice: null,
     status: { kind: "idle" },
   });
-  history.replaceState({}, "", "/bots/a");
+  history.replaceState({}, "", "/bots/a?panel=search&message=old-message");
   render(ShortcutManager);
   render(BotChatPage, { botId: bot.bot_id });
   await screen.findByRole("log");
@@ -534,9 +534,11 @@ test("Bot shortcuts move between Bots in directory order and wrap", async () => 
 
   await fireEvent.keyDown(window, { code: "KeyB", altKey: true });
   await waitFor(() => expect(location.pathname).toBe("/dashboard/bots/b"));
-  history.replaceState({}, "", "/bots/a");
+  expect(location.search).toBe("?panel=search");
+  history.replaceState({}, "", "/bots/a?panel=search&message=old-message");
   await fireEvent.keyDown(window, { code: "KeyB", altKey: true, shiftKey: true });
   await waitFor(() => expect(location.pathname).toBe("/dashboard/bots/b"));
+  expect(location.search).toBe("?panel=search");
 });
 
 test("Bot panel shortcut opens the panel and cycles its tabs in both directions", async () => {

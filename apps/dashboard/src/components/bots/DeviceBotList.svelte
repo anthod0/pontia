@@ -113,7 +113,7 @@
                   class="group-has-data-[sidebar=menu-action]/menu-item:pr-3.5 touch-target:pr-12! h-auto min-h-12 gap-2.5 px-2 py-1.5 max-md:min-h-15 max-md:gap-3 max-md:px-2.5 max-md:py-2 [&_svg]:size-7 max-md:[&_svg]:size-9 group-data-[collapsible=icon]:min-h-0 group-data-[collapsible=icon]:p-1! group-data-[collapsible=icon]:[&_svg]:size-6">
                   {#snippet child({ props })}
                     <a {...props} href={scope ? scope + path : dashboardPath(path)} aria-current={active ? 'page' : undefined}
-                      onclick={(event) => { event.preventDefault(); void navigate(path, undefined, { scope }) }}>
+                      onclick={(event) => { event.preventDefault(); void navigate(path, undefined, { scope, preserveSidePanel: true }) }}>
                       <span class="relative shrink-0">
                         <BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} {working} />
                         {#if todos > 0}

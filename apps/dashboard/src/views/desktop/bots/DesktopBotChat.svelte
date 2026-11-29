@@ -30,7 +30,7 @@
   provideFilePreviewNavigator({open: file => panel?.openFile(file)})
   registerShortcut('switchBot', event => {
     const next = adjacentValue((bots.data ?? []).map(bot => bot.bot_id), chat.botId, event.shiftKey ? -1 : 1)
-    if (next && next !== chat.botId) void navigate(`/bots/${encodeURIComponent(next)}`)
+    if (next && next !== chat.botId) void navigate(`/bots/${encodeURIComponent(next)}`, undefined, { preserveSidePanel: true })
   })
   const { sseStatus } = device.connection
   // The feed stays usable after a failed refresh, so the error stays up until a refresh succeeds.
