@@ -44,6 +44,26 @@ impl InboxCommandService {
         }
     }
 
+    /// Atomically enqueue a notification only while its Session can still receive input.
+    pub async fn enqueue_if_live(&self, session_id: &str, input: &str) -> Result<bool> {
+        let actor = self.scheduler.session(session_id);
+        let _guard = actor.lock().await;
+        let inserted = sqlx::query(
+            "INSERT INTO inbox_messages (message_id, session_id, input_summary)
+             SELECT ?, session_id, ? FROM sessions WHERE session_id=? AND state NOT IN ('exited','error')",
+        )
+        .bind(new_message_id().to_string())
+        .bind(input)
+        .bind(session_id)
+        .execute(&self.pool)
+        .await?
+        .rows_affected() == 1;
+        if inserted {
+            self.notify_available(session_id);
+        }
+        Ok(inserted)
+    }
+
     async fn enqueue_message_locked(
         &self,
         message_id: &str,

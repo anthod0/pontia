@@ -7,4 +7,6 @@ mod failure_cleanup;
 mod fixture;
 mod idle_convergence;
 mod restart_recovery;
+#[path = "../support/session_dispatcher.rs"]
+mod session_dispatcher;
 mod test_doubles;

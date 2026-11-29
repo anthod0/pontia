@@ -335,7 +335,9 @@ CREATE TABLE workflows (
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     started_at TEXT,
     completed_at TEXT
-, activating_node_id TEXT REFERENCES workflow_nodes(node_id), initiator_session_id TEXT NOT NULL, last_report_sequence INTEGER NOT NULL DEFAULT 0);
+, activating_node_id TEXT REFERENCES workflow_nodes(node_id), initiator_session_id TEXT NOT NULL, last_report_sequence INTEGER NOT NULL DEFAULT 0, target_kind TEXT NOT NULL DEFAULT 'session'
+    CHECK (target_kind IN ('session', 'application')), target_application_id TEXT
+    CHECK ((target_kind = 'application') = (target_application_id IS NOT NULL)), target_id TEXT NOT NULL DEFAULT '');
 
 CREATE TABLE workflow_nodes (
   node_id TEXT PRIMARY KEY NOT NULL,

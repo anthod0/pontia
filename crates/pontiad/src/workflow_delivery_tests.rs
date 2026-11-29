@@ -1,0 +1,87 @@
+use super::*;
+use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+use pontia_workflow::{WorkflowState, repository::CreateWorkflowRecord};
+
+#[tokio::test]
+async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
+    let home = tempfile::tempdir().unwrap();
+    let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+    run_migrations(&pool).await.unwrap();
+    let control = AgentControl::builder(pool.clone(), home.path().into())
+        .clients(pontia_clients::registration())
+        .build();
+    let dispatcher = WorkflowDispatcher {
+        bots: ConversationService::new(control.clone(), Some(home.path().into()), vec![]),
+        control: control.clone(),
+    };
+    sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
+        ('old','pi','busy','bot','bot_a:old'), ('new','pi','busy','bot','bot_a:new'),
+        ('helper','pi','busy','bot','helper:bot_a:one'), ('ordinary','pi','busy',NULL,NULL);
+        INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES ('bot_a','A','pi','pi','test','old');")
+        .execute(&pool).await.unwrap();
+    let workflows = WorkflowState::new(pool.clone(), &control)
+        .await
+        .unwrap()
+        .with_application_target(pontia_bot::conversation::main_session_bot_id);
+    for origin in ["old", "helper", "ordinary"] {
+        workflows
+            .create_workflow(CreateWorkflowRecord {
+                workflow_id: origin.into(),
+                initiator_session_id: origin.into(),
+                title: origin.into(),
+                cwd: "/work".into(),
+                state: "running".into(),
+            })
+            .await
+            .unwrap();
+        workflows.complete_workflow(origin, origin).await.unwrap();
+    }
+    sqlx::raw_sql("UPDATE bots SET current_session_id='new'; UPDATE sessions SET state='exited' WHERE session_id='old';")
+        .execute(&pool).await.unwrap();
+    for session_id in ["old", "missing"] {
+        assert_eq!(
+            dispatcher
+                .dispatch(
+                    &DeliveryTarget::Session {
+                        session_id: session_id.into()
+                    },
+                    "failed"
+                )
+                .await,
+            DeliveryOutcome::PermanentFailure
+        );
+    }
+    let (stop, shutdown) = tokio::sync::watch::channel(false);
+    let delivery = tokio::spawn(workflows.run_delivery(home.path().into(), dispatcher, shutdown));
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let settled: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM workflows WHERE last_report_sequence > 0")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            if settled == 3 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    stop.send(true).unwrap();
+    delivery.await.unwrap();
+    let messages: Vec<(String, String)> =
+        sqlx::query_as("SELECT session_id,input_summary FROM inbox_messages ORDER BY session_id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(messages.len(), 3, "{messages:?}");
+    for ((recipient, input), (expected, origin)) in messages.iter().zip([
+        ("helper", "helper"),
+        ("new", "old"),
+        ("ordinary", "ordinary"),
+    ]) {
+        assert_eq!(recipient, expected);
+        assert!(input.contains(&format!("({origin}): workflow.completed")));
+    }
+}

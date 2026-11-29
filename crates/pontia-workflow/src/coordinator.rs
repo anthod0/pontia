@@ -3,7 +3,7 @@ mod node_execution;
 use std::{path::PathBuf, time::Duration};
 
 use crate::repository::WorkflowState;
-use pontia_agent_control::{InboxCommandService, InputPayload, SendMode, SessionCommandService};
+use pontia_agent_control::SessionCommandService;
 use pontia_core::domain::EventType;
 use tokio::sync::watch;
 
@@ -42,7 +42,6 @@ pub struct WorkflowRuntime<S> {
     repository: WorkflowState,
     sessions: S,
     commands: SessionCommandService,
-    inbox: std::sync::Arc<InboxCommandService>,
     pontia_home: PathBuf,
 }
 
@@ -64,7 +63,6 @@ where
     ) -> Self {
         Self {
             repository,
-            inbox: app.inbox_commands(),
             sessions,
             commands: app.session_commands(),
             pontia_home,
@@ -106,62 +104,12 @@ where
             .list_workflows_requiring_convergence()
             .await?
         {
-            for result in [
-                self.reconcile(&workflow.workflow_id).await,
-                self.report_events(&workflow).await,
-            ] {
-                if let Err(error) = result {
-                    tracing::error!(workflow_id = %workflow.workflow_id, %error, "Workflow convergence failed");
-                    failure = Some(error);
-                }
+            if let Err(error) = self.reconcile(&workflow.workflow_id).await {
+                tracing::error!(workflow_id = %workflow.workflow_id, %error, "Workflow convergence failed");
+                failure = Some(error);
             }
         }
         failure.map_or(Ok(()), Err)
-    }
-
-    async fn report_events(&self, workflow: &crate::models::WorkflowRow) -> Result<()> {
-        let id = &workflow.workflow_id;
-        let handoff = self.pontia_home.join("workflows").join(id).join("handoff");
-        for event in self.repository.pending_reports(id).await? {
-            let payload: serde_json::Value = serde_json::from_str(&event.payload)?;
-            let nodes = self.repository.list_nodes(id).await?;
-            let mut input = format!("Workflow {} ({id}): {}", workflow.title, event.event_type);
-            if let Some(node) = nodes
-                .iter()
-                .find(|node| Some(node.node_id.as_str()) == payload["node_id"].as_str())
-            {
-                input.push_str(&format!("\nNode: {} ({})", node.title, node.node_id));
-                if let Some(session) = &node.session_id {
-                    input.push_str(&format!("\nNode Session: {session}"));
-                }
-            }
-            if let Some(reason) = payload["reason"]
-                .as_str()
-                .or_else(|| payload["failure_message"].as_str())
-            {
-                input.push_str(&format!("\n{reason}"));
-            }
-            input.push_str(&format!("\nHandoff directory: {}", handoff.display()));
-            for node in nodes.iter().filter(|node| node.submitted_at.is_some()) {
-                input.push_str(&format!(
-                    "\nSubmitted output: {}",
-                    handoff.join(&node.output).display()
-                ));
-            }
-            input.push_str(&format!("\nInspect: pontia workflow show {id}"));
-            self.inbox
-                .send(
-                    &workflow.initiator_session_id,
-                    InputPayload::from(input),
-                    SendMode::Queue,
-                )
-                .await
-                .map_err(pontia_core::Error::from)?;
-            self.repository
-                .mark_report_queued(id, event.sequence)
-                .await?;
-        }
-        Ok(())
     }
 
     pub async fn reconcile(&self, workflow_id: &str) -> Result<()> {

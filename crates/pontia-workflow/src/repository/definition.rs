@@ -1,3 +1,4 @@
+use crate::DeliveryTarget;
 use pontia_core::Result;
 
 use super::{CreateWorkflowNodeRecord, CreateWorkflowRecord, WorkflowState};
@@ -8,16 +9,36 @@ impl WorkflowState {
         workflow: CreateWorkflowRecord,
         nodes: Vec<CreateWorkflowNodeRecord>,
     ) -> Result<()> {
+        let ownership = self
+            .queries
+            .session_ownership(&workflow.initiator_session_id)
+            .await?;
+        let target = if let Some(owner) = &ownership
+            && let Some(id) = (self.application_target)(owner)
+        {
+            DeliveryTarget::Application {
+                application_id: owner.application_id.clone(),
+                target_id: id.to_owned(),
+            }
+        } else {
+            DeliveryTarget::Session {
+                session_id: workflow.initiator_session_id.clone(),
+            }
+        };
+        let (kind, application, id) = target.columns();
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query(
-            r#"INSERT INTO workflows (workflow_id, title, cwd, state, initiator_session_id)
-               VALUES (?, ?, ?, ?, ?)"#,
+            r#"INSERT INTO workflows (workflow_id, title, cwd, state, initiator_session_id, target_kind, target_application_id, target_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)"#,
         )
         .bind(workflow.workflow_id)
         .bind(workflow.title)
         .bind(workflow.cwd)
         .bind(workflow.state)
-        .bind(workflow.initiator_session_id)
+        .bind(&workflow.initiator_session_id)
+        .bind(kind)
+        .bind(application)
+        .bind(id)
         .execute(&mut *tx)
         .await?;
         for node in nodes {
@@ -44,18 +65,7 @@ impl WorkflowState {
     }
 
     pub async fn create_workflow(&self, workflow: CreateWorkflowRecord) -> Result<()> {
-        sqlx::query(
-            r#"INSERT INTO workflows (workflow_id, title, cwd, state, initiator_session_id)
-               VALUES (?, ?, ?, ?, ?)"#,
-        )
-        .bind(workflow.workflow_id)
-        .bind(workflow.title)
-        .bind(workflow.cwd)
-        .bind(workflow.state)
-        .bind(workflow.initiator_session_id)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
+        self.create_definition(workflow, Vec::new()).await
     }
 
     pub async fn create_node(&self, node: CreateWorkflowNodeRecord) -> Result<()> {

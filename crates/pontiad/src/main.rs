@@ -3,6 +3,7 @@ mod e2e_identity;
 mod initialization;
 mod shutdown;
 mod uploads;
+mod workflow_delivery;
 use background::BackgroundTasks;
 use pontia_agent_control::client_contract::ClientServicePhase;
 use pontia_core::error::Result;
@@ -66,8 +67,9 @@ async fn serve(
         .start_services(app_state.control().clone(), ClientServicePhase::Observation)
         .await?;
     background.spawn_service(observers.join());
-    let workflows =
-        pontia_workflow::WorkflowState::new(app_state.db(), app_state.control()).await?;
+    let workflows = pontia_workflow::WorkflowState::new(app_state.db(), app_state.control())
+        .await?
+        .with_application_target(pontia_bot::conversation::main_session_bot_id);
     let runtime = pontia_workflow::WorkflowRuntime::new(workflows.clone(), app_state.control());
     background.spawn_service(runtime.run(app_state.control().shutdown().subscribe()));
     let dashboard =
@@ -86,6 +88,14 @@ async fn serve(
         config.bot.context_token_limit.get(),
         config.bot.context_window_percent,
     )?);
+    background.spawn(workflows.clone().run_delivery(
+        config.pontia_home.clone(),
+        workflow_delivery::WorkflowDispatcher {
+            control: app_state.control().clone(),
+            bots: bots.clone(),
+        },
+        app_state.control().shutdown().subscribe(),
+    ));
     let bot = http::BotState::new(app_state.clone(), bots);
 
     info!(addr = %bound_addr, "starting pontia control plane");

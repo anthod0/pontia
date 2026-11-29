@@ -6,6 +6,8 @@ pub use repository::WorkflowState;
 mod activation;
 mod control;
 mod coordinator;
+mod delivery;
+pub use delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher};
 mod error;
 mod ports;
 mod query;

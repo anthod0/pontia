@@ -14,8 +14,7 @@ where
         node: &WorkflowNodeRow,
         session_id: &str,
         terminal: AgentTerminal,
-        runtime_id: Option<String>,
-        cause_event_id: &str,
+        event: &pontia_agent_control::queries::TerminalSessionEvent,
     ) -> Result<()> {
         match terminal {
             AgentTerminal::TurnCompleted => {
@@ -24,6 +23,7 @@ where
                         &workflow.workflow_id,
                         &node.node_id,
                         &Uuid::now_v7().to_string(),
+                        event.turn_id.as_deref(),
                     )
                     .await?;
             }
@@ -41,13 +41,13 @@ where
                         &node.node_id,
                         &Uuid::now_v7().to_string(),
                         &failure_message,
-                        cause_event_id,
+                        &event.event_id,
                     )
                     .await?;
                 if terminal != AgentTerminal::SessionExited
                     && let Err(error) = self
                         .commands
-                        .request_exit(session_id, runtime_id.as_deref())
+                        .request_exit(session_id, event.runtime_id.as_deref())
                         .await
                 {
                     tracing::warn!(workflow_id = %workflow.workflow_id, node_id = %node.node_id, session_id, %error, "failed to request graceful Session cleanup");
@@ -91,7 +91,6 @@ where
         let Some(terminal) = AgentTerminal::from_event_type(&event.event_type) else {
             return Ok(());
         };
-        let runtime_id = event.runtime_id.clone();
         if terminal == AgentTerminal::TurnInterrupted
             && self
                 .repository
@@ -102,15 +101,8 @@ where
         }
 
         if node.submitted_at.is_none() {
-            self.reconcile_unsubmitted(
-                workflow,
-                node,
-                session_id,
-                terminal,
-                runtime_id,
-                &event.event_id,
-            )
-            .await?;
+            self.reconcile_unsubmitted(workflow, node, session_id, terminal, &event)
+                .await?;
             return Ok(());
         }
 

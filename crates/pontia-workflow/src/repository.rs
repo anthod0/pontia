@@ -36,6 +36,8 @@ pub struct CreateWorkflowNodeRecord {
 #[derive(Clone)]
 pub struct WorkflowState {
     pool: SqlitePool,
+    application_target: fn(&pontia_agent_control::SessionOwnership) -> Option<&str>,
+    pub(crate) reports_changed: Arc<Notify>,
     pub(crate) queries: ControlQueryService,
     pub(crate) subscription: Arc<DurableSubscription>,
     pub(crate) changed: Arc<Notify>,
@@ -69,8 +71,18 @@ impl WorkflowState {
             pool,
             queries,
             changed,
+            application_target: |_| None,
+            reports_changed: Arc::new(Notify::new()),
             subscription: Arc::new(subscription),
         })
+    }
+
+    pub fn with_application_target(
+        mut self,
+        resolve: fn(&pontia_agent_control::SessionOwnership) -> Option<&str>,
+    ) -> Self {
+        self.application_target = resolve;
+        self
     }
 
     pub async fn catch_up(&self) -> pontia_core::Result<()> {

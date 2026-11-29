@@ -7,12 +7,10 @@ pub(super) async fn test_pool(path: &Path) -> sqlx::SqlitePool {
     let database_url = format!("sqlite://{}", path.display());
     let pool = connect_sqlite(&database_url).await.expect("connect");
     run_migrations(&pool).await.expect("migrate");
-    sqlx::query(
-        "INSERT INTO sessions(session_id,client_type,state) VALUES ('origin','pi','exited')",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state) VALUES ('origin','pi','busy')")
+        .execute(&pool)
+        .await
+        .unwrap();
     pool
 }
 

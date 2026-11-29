@@ -1,3 +1,5 @@
+#[path = "../../../pontia-workflow/tests/support/session_dispatcher.rs"]
+mod session_dispatcher;
 use pontia_workflow::repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord};
 use std::{fs, sync::Arc};
 
@@ -222,7 +224,7 @@ async fn workflow_termination_reports_once_to_the_origin_and_preserves_running_s
     let app = TestApp::new().await;
     let (_pi, _requests) = seed_running_workflow(&app).await;
     sqlx::raw_sql(
-        "INSERT INTO sessions(session_id,client_type,state) VALUES ('origin','pi','exited');
+        "INSERT INTO sessions(session_id,client_type,state) VALUES ('origin','pi','busy');
         INSERT INTO turns(turn_id,session_id,state) VALUES ('turn','sess_http_submit','running');",
     )
     .execute(&app.db)
@@ -250,37 +252,6 @@ async fn workflow_termination_reports_once_to_the_origin_and_preserves_running_s
         let (status, body) = post_node_command(&app, "terminate", request.clone()).await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
-    let control = app.state.control();
-    let coordinator = pontia_workflow::WorkflowRuntime::new(app.workflows.clone(), control);
-    let (stop, shutdown) = tokio::sync::watch::channel(false);
-    let worker = tokio::spawn(coordinator.run(shutdown));
-    let messages = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        loop {
-            let messages = control
-                .inbox_commands()
-                .list_messages("origin")
-                .await
-                .unwrap();
-            if !messages.is_empty() {
-                break messages;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
-    stop.send(true).unwrap();
-    worker.await.unwrap().unwrap();
-    assert_eq!(messages.len(), 1);
-    for text in [
-        "wf_http_submit",
-        "node_http_submit",
-        "sess_http_submit",
-        "The required source file is missing.",
-        "pontia workflow show wf_http_submit",
-    ] {
-        assert!(messages[0].input.contains(text));
-    }
     let snapshot = pontia_workflow::WorkflowQueryService::new(app.workflows.clone())
         .get_workflow("wf_http_submit")
         .await
@@ -292,4 +263,42 @@ async fn workflow_termination_reports_once_to_the_origin_and_preserves_running_s
         Some("The required source file is missing.")
     );
     assert!(snapshot.nodes[0].submitted_at.is_none());
+
+    app.workflows
+        .idle_unsubmitted_workflow_node("wf_http_submit", "node_http_submit", "idle", Some("turn"))
+        .await
+        .unwrap();
+    let control = app.state.control();
+
+    let (stop, shutdown) = tokio::sync::watch::channel(false);
+    let delivery = app.workflows.clone().run_delivery(
+        app.pontia_home().path().into(),
+        session_dispatcher::SessionDispatcher(control.clone()),
+        shutdown,
+    );
+    let worker = tokio::spawn(delivery);
+    let messages = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let settled: bool = sqlx::query_scalar("SELECT last_report_sequence >= (SELECT sequence FROM workflow_events WHERE event_id='idle') FROM workflows WHERE workflow_id='wf_http_submit'")
+                .fetch_one(&app.db).await.unwrap();
+            if settled {
+                break control.inbox_commands().list_messages("origin").await.unwrap();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    stop.send(true).unwrap();
+    worker.await.unwrap();
+    assert_eq!(messages.len(), 1);
+    for text in [
+        "wf_http_submit",
+        "node_http_submit",
+        "sess_http_submit",
+        "The required source file is missing.",
+        "pontia workflow show wf_http_submit",
+    ] {
+        assert!(messages[0].input.contains(text));
+    }
 }

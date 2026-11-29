@@ -42,6 +42,16 @@ enum DeliveryMode {
 
 const APPLICATION_ID: &str = "bot";
 
+pub fn main_session_bot_id(ownership: &SessionOwnership) -> Option<&str> {
+    if ownership.application_id != APPLICATION_ID {
+        return None;
+    }
+    match ownership.reference.split_once(':')? {
+        ("helper" | "dreaming", _) => None,
+        (bot_id, _) => Some(bot_id),
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct SentBotMessage {
     #[serde(flatten)]
@@ -875,16 +885,7 @@ impl ConversationService {
         let Some(ownership) = self.control.queries().session_ownership(session_id).await? else {
             return Ok(None);
         };
-        if ownership.application_id != APPLICATION_ID
-            || (ownership.reference.starts_with("helper:")
-                || ownership.reference.starts_with("dreaming:"))
-        {
-            return Ok(None);
-        }
-        let Some((bot_id, _)) = ownership.reference.split_once(':') else {
-            return Ok(None);
-        };
-        Ok(Some(bot_id.into()))
+        Ok(main_session_bot_id(&ownership).map(str::to_owned))
     }
 
     async fn bot_for_session(&self, session_id: &str) -> Result<Option<Bot>> {

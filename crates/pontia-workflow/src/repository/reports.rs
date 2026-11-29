@@ -1,5 +1,4 @@
 use super::WorkflowState;
-use crate::models::WorkflowEventRow;
 use pontia_core::{Error, Result};
 use serde_json::json;
 
@@ -46,6 +45,7 @@ impl WorkflowState {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        self.reports_changed.notify_one();
         self.changed.notify_one();
         Ok(())
     }
@@ -55,15 +55,30 @@ impl WorkflowState {
            .bind(workflow_id).fetch_optional(&self.pool).await?)
     }
 
-    pub(crate) async fn pending_reports(&self, workflow_id: &str) -> Result<Vec<WorkflowEventRow>> {
-        Ok(sqlx::query_as("SELECT e.* FROM workflow_events e JOIN workflows w USING(workflow_id)
-             WHERE e.workflow_id=? AND e.sequence>w.last_report_sequence
-               AND e.event_type IN ('workflow.termination_requested','workflow.completed','workflow.failed','workflow.idle')
-             ORDER BY e.sequence")
-           .bind(workflow_id).fetch_all(&self.pool).await?)
+    pub(crate) async fn pending_reports(&self) -> Result<Vec<crate::delivery::PendingReport>> {
+        Ok(sqlx::query_as(
+            "SELECT e.*, w.title, w.target_kind, w.target_application_id, w.target_id,
+                    (e.event_type='workflow.idle' AND EXISTS (
+                        SELECT 1 FROM workflow_events t WHERE t.workflow_id=e.workflow_id
+                        AND t.event_type='workflow.termination_requested' AND t.sequence < e.sequence
+                        AND json_extract(t.payload,'$.node_id')=json_extract(e.payload,'$.node_id')
+                        AND (json_extract(e.payload,'$.turn_id') IS NULL OR
+                             json_extract(t.payload,'$.turn_id')=json_extract(e.payload,'$.turn_id'))
+                    )) AS follows_termination
+             FROM workflow_events e JOIN workflows w USING(workflow_id)
+             WHERE e.sequence > w.last_report_sequence AND e.event_type IN
+                   ('workflow.termination_requested','workflow.completed','workflow.failed','workflow.idle')
+             ORDER BY e.workflow_id, e.sequence",
+        )
+        .fetch_all(&self.pool)
+        .await?)
     }
 
-    pub(crate) async fn mark_report_queued(&self, workflow_id: &str, sequence: i64) -> Result<()> {
+    pub(crate) async fn advance_report_cursor(
+        &self,
+        workflow_id: &str,
+        sequence: i64,
+    ) -> Result<()> {
         sqlx::query("UPDATE workflows SET last_report_sequence=MAX(last_report_sequence,?) WHERE workflow_id=?")
             .bind(sequence).bind(workflow_id).execute(&self.pool).await?;
         Ok(())

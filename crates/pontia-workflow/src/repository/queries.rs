@@ -23,7 +23,7 @@ impl WorkflowState {
             r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
                       updated_at, started_at, completed_at
                FROM workflows
-               WHERE state = 'running' OR EXISTS (SELECT 1 FROM workflow_events e WHERE e.workflow_id = workflows.workflow_id AND e.sequence > last_report_sequence AND e.event_type IN ('workflow.failed','workflow.idle','workflow.termination_requested','workflow.completed'))
+               WHERE state = 'running'
                ORDER BY created_at, workflow_id"#,
         )
         .fetch_all(&self.pool)

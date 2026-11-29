@@ -148,6 +148,7 @@ impl WorkflowState {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        self.reports_changed.notify_one();
         self.changed.notify_one();
         Ok(())
     }
@@ -157,6 +158,7 @@ impl WorkflowState {
         workflow_id: &str,
         node_id: &str,
         event_id: &str,
+        turn_id: Option<&str>,
     ) -> Result<()> {
         self.transition_running_workflow(RunningWorkflowTransition {
             workflow_id,
@@ -165,7 +167,7 @@ impl WorkflowState {
             state: "idle",
             event_type: "workflow.idle",
             failure_message: None,
-            payload: &serde_json::json!({"node_id":node_id}).to_string(),
+            payload: &serde_json::json!({"node_id":node_id, "turn_id":turn_id}).to_string(),
         })
         .await
     }
@@ -270,6 +272,7 @@ impl WorkflowState {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        self.reports_changed.notify_one();
         self.changed.notify_one();
         Ok(())
     }

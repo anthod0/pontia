@@ -1,0 +1,50 @@
+use pontia_agent_control::AgentControl;
+use pontia_bot::conversation::ConversationService;
+use pontia_core::Error;
+use pontia_workflow::{DeliveryOutcome, DeliveryTarget, TargetDispatcher};
+
+pub(crate) struct WorkflowDispatcher {
+    pub control: AgentControl,
+    pub bots: ConversationService,
+}
+
+impl TargetDispatcher for WorkflowDispatcher {
+    async fn dispatch(&self, target: &DeliveryTarget, input: &str) -> DeliveryOutcome {
+        let result = match target {
+            DeliveryTarget::Session { session_id } => {
+                self.control
+                    .inbox_commands()
+                    .enqueue_if_live(session_id, input)
+                    .await
+            }
+            DeliveryTarget::Application {
+                application_id,
+                target_id,
+            } if application_id == "bot" => self
+                .bots
+                .deliver_input(target_id, input)
+                .await
+                .map(|_| true),
+            DeliveryTarget::Application { .. } => return DeliveryOutcome::PermanentFailure,
+        };
+        match result {
+            Ok(true) => DeliveryOutcome::Delivered,
+            Ok(false) => DeliveryOutcome::PermanentFailure,
+            Err(error) => {
+                tracing::warn!(?target, %error, "Workflow dispatch failed");
+                match error {
+                    Error::ControlUnknown(_) => DeliveryOutcome::Uncertain,
+                    Error::NotFound(_)
+                    | Error::Domain(_)
+                    | Error::Unsupported(_)
+                    | Error::InvalidConfig { .. } => DeliveryOutcome::PermanentFailure,
+                    _ => DeliveryOutcome::RetryableFailure,
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "workflow_delivery_tests.rs"]
+mod tests;

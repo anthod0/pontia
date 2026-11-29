@@ -66,6 +66,7 @@ impl WorkflowState {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        self.reports_changed.notify_one();
         Ok(())
     }
 

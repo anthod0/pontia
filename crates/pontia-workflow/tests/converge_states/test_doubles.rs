@@ -118,17 +118,18 @@ where
     let (shutdown_tx, shutdown) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {
         let _keepalive = shutdown_tx;
-        WorkflowRuntime::with_services(
-            events.state.clone(),
-            &pontia_agent_control::AgentControl::builder(pool, pontia_home.clone())
-                .clients(crate::test_doubles::clients())
-                .build(),
-            sessions,
-            pontia_home,
-        )
-        .run(shutdown)
-        .await
-        .unwrap();
+        let app = pontia_agent_control::AgentControl::builder(pool, pontia_home.clone())
+            .clients(crate::test_doubles::clients())
+            .build();
+        let delivery = events.state.clone().run_delivery(
+            pontia_home.clone(),
+            crate::session_dispatcher::SessionDispatcher(app.clone()),
+            shutdown.clone(),
+        );
+        let runtime =
+            WorkflowRuntime::with_services(events.state.clone(), &app, sessions, pontia_home)
+                .run(shutdown);
+        tokio::join!(delivery, runtime).1.unwrap();
     })
 }
 
