@@ -50,11 +50,12 @@ async fn preserves_chain_order_submission_and_in_flight_activation() {
         target,
         ("session".into(), None, "origin".into(), "origin".into())
     );
-    let active: String =
-        sqlx::query_scalar("SELECT activating_node_id FROM workflows WHERE workflow_id='w'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let active: String = sqlx::query_scalar(
+        "SELECT node_id FROM workflow_nodes WHERE workflow_id='w' AND activating=1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(active, "a");
 }
 

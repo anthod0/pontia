@@ -54,11 +54,13 @@ impl WorkflowState {
         for node in nodes {
             sqlx::query(
                 r#"INSERT INTO workflow_nodes
-                   (node_id, workflow_id, step_index, phase, title, instructions, execution_profile_id)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)"#,
+                   (node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions, execution_profile_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
             )
             .bind(node.node_id)
             .bind(node.workflow_id)
+            .bind(node.node_key)
+            .bind(serde_json::to_string(&node.depends_on)?)
             .bind(node.step_index)
             .bind(node.phase)
             .bind(node.title)
@@ -78,11 +80,13 @@ impl WorkflowState {
     pub async fn create_node(&self, node: CreateWorkflowNodeRecord) -> Result<()> {
         sqlx::query(
             r#"INSERT INTO workflow_nodes
-               (node_id, workflow_id, step_index, phase, title, instructions, execution_profile_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?)"#,
+               (node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions, execution_profile_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
         )
         .bind(node.node_id)
         .bind(node.workflow_id)
+        .bind(node.node_key)
+        .bind(serde_json::to_string(&node.depends_on)?)
         .bind(node.step_index)
         .bind(node.phase)
         .bind(node.title)

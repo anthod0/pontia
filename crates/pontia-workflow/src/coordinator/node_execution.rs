@@ -1,5 +1,6 @@
 use crate::models::WorkflowRow;
 use pontia_agent_control::TurnTimelineServiceError as TimelineError;
+use std::collections::{HashMap, HashSet};
 
 use super::{AgentTerminal, WorkflowRuntime};
 use crate::{Result, SessionCreator, activation::activate_node};
@@ -100,51 +101,47 @@ where
         workflow: &WorkflowRow,
     ) -> Result<()> {
         let nodes = self.repository.list_nodes(workflow_id).await?;
-        let Some((index, session_id)) = nodes
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(index, node)| node.session_id.as_deref().map(|id| (index, id)))
-        else {
-            return Ok(());
-        };
-        let node = &nodes[index];
-        let event = self
-            .repository
-            .queries
-            .latest_terminal_event(session_id, None, None)
-            .await?;
-        let Some(event) = event else {
-            return Ok(());
-        };
-        let Some(terminal) = AgentTerminal::from_event_type(&event.event_type) else {
-            return Ok(());
-        };
-        if terminal == AgentTerminal::TurnInterrupted
-            && self
+        let mut convergence_error = None;
+        for node in nodes.iter().filter(|node| {
+            node.session_id.is_some()
+                && node.completed_at.is_none()
+                && node.failure_message.is_none()
+        }) {
+            let session_id = node.session_id.as_deref().expect("filtered Session");
+            let Some(event) = self
                 .repository
-                .interrupted_before_resume(workflow_id, &event.created_at)
+                .queries
+                .latest_terminal_event(session_id, None, None)
                 .await?
-        {
-            return Ok(());
-        }
-
-        let turns = self.repository.queries.list_turns(session_id).await?;
-        let last = turns.last();
-        if terminal != AgentTerminal::SessionExited
-            && last.is_some_and(|turn| Some(turn.turn_id.as_str()) != event.turn_id.as_deref())
-        {
-            return Ok(());
-        }
-        if node.blocked_reason.is_some() {
-            self.repository
-                .finish_blocked_node(workflow_id, &node.node_id)
-                .await?;
-            return Ok(());
-        }
-        let reply = match &node.final_reply {
-            Some(reply) => reply.clone(),
-            None => {
+            else {
+                continue;
+            };
+            let Some(terminal) = AgentTerminal::from_event_type(&event.event_type) else {
+                continue;
+            };
+            if terminal == AgentTerminal::TurnInterrupted
+                && self
+                    .repository
+                    .interrupted_before_resume(workflow_id, &event.created_at)
+                    .await?
+            {
+                continue;
+            }
+            let turns = self.repository.queries.list_turns(session_id).await?;
+            let last = turns.last();
+            if terminal != AgentTerminal::SessionExited
+                && last.is_some_and(|turn| Some(turn.turn_id.as_str()) != event.turn_id.as_deref())
+            {
+                continue;
+            }
+            if node.blocked_reason.is_some() {
+                self.repository
+                    .finish_blocked_node(workflow_id, &node.node_id)
+                    .await?;
+                self.exit_active_sessions(workflow_id).await;
+                return Ok(());
+            }
+            if node.final_reply.is_none() {
                 let completed_turn = last
                     .filter(|turn| {
                         turn.state == "completed"
@@ -154,7 +151,7 @@ where
                             )
                     })
                     .map(|turn| turn.turn_id.as_str());
-                let Some(reply) = self
+                match self
                     .complete_node_turn(
                         workflow_id,
                         &node.node_id,
@@ -163,36 +160,124 @@ where
                         &event,
                         completed_turn,
                     )
-                    .await?
-                else {
-                    return Ok(());
-                };
-                reply
+                    .await
+                {
+                    Ok(Some(_)) => {}
+                    Ok(None) => {
+                        self.exit_active_sessions(workflow_id).await;
+                        return Ok(());
+                    }
+                    Err(error) => {
+                        convergence_error = Some(error);
+                        continue;
+                    }
+                }
             }
-        };
-
-        if terminal != AgentTerminal::SessionExited {
-            self.commands.exit_when_done(session_id).await?;
+            if terminal != AgentTerminal::SessionExited
+                && let Err(error) = self.commands.exit_when_done(session_id).await
+            {
+                convergence_error = Some(error.into());
+            }
         }
-        let Some(downstream) = nodes.get(index + 1) else {
-            self.repository.complete_workflow(workflow_id).await?;
+        if let Some(error) = convergence_error {
+            return Err(error);
+        }
+
+        let Some(current) = self.repository.get_workflow(workflow_id).await? else {
             return Ok(());
         };
-
-        if let Err(failure) = activate_node(
-            &self.sessions,
-            &self.repository,
-            workflow,
-            downstream,
-            Some(&reply),
-        )
-        .await
-        {
-            tracing::error!(workflow_id, node_id = %downstream.node_id, error = %failure.error, "failed to activate downstream Workflow Agent Node");
-            self.repository
-                .fail_workflow(workflow_id, &failure.failure_message)
-                .await?;
+        if current.state != "running" {
+            self.exit_active_sessions(workflow_id).await;
+            return Ok(());
+        }
+        let nodes = self.repository.list_nodes(workflow_id).await?;
+        if nodes.iter().any(|node| node.blocked_reason.is_some()) {
+            return Ok(());
+        }
+        if nodes.iter().all(|node| node.completed_at.is_some()) {
+            self.repository.complete_workflow(workflow_id).await?;
+            return Ok(());
+        }
+        let completed = nodes
+            .iter()
+            .filter(|node| node.completed_at.is_some())
+            .map(|node| node.node_key.as_str())
+            .collect::<HashSet<_>>();
+        let by_key = nodes
+            .iter()
+            .map(|node| (node.node_key.as_str(), node))
+            .collect::<HashMap<_, _>>();
+        for node in nodes.iter().filter(|node| {
+            node.session_id.is_none()
+                && !node.activating
+                && node.completed_at.is_none()
+                && node.blocked_reason.is_none()
+                && node.failure_message.is_none()
+                && node
+                    .depends_on
+                    .iter()
+                    .all(|key| completed.contains(key.as_str()))
+        }) {
+            let dependencies = node
+                .depends_on
+                .iter()
+                .map(|key| by_key[key.as_str()])
+                .collect::<Vec<_>>();
+            match activate_node(
+                &self.sessions,
+                &self.repository,
+                workflow,
+                node,
+                &dependencies,
+            )
+            .await
+            {
+                Ok(Some(activated)) if !activated.workflow_running => {
+                    if let Err(error) = self
+                        .commands
+                        .request_exit(&activated.session_id, None)
+                        .await
+                    {
+                        tracing::warn!(workflow_id, session_id = %activated.session_id, %error, "failed to clean up Session created after Workflow termination");
+                    }
+                    self.exit_active_sessions(workflow_id).await;
+                    return Ok(());
+                }
+                Ok(_) => {}
+                Err(failure) => {
+                    tracing::error!(workflow_id, node_id = %node.node_id, error = %failure.error, "failed to activate ready Workflow Agent Node");
+                    self.repository
+                        .fail_unfinished_workflow_node(
+                            workflow_id,
+                            &node.node_id,
+                            &failure.failure_message,
+                        )
+                        .await?;
+                    if let Some(session_id) = failure.session_id.as_deref()
+                        && let Err(error) = self.commands.request_exit(session_id, None).await
+                    {
+                        tracing::warn!(workflow_id, %session_id, %error, "failed to stop unbound Session after Workflow activation failure");
+                    }
+                    self.exit_active_sessions(workflow_id).await;
+                    return Ok(());
+                }
+            }
         }
         Ok(())
+    }
+
+    async fn exit_active_sessions(&self, workflow_id: &str) {
+        match self.repository.active_session_ids(workflow_id).await {
+            Ok(session_ids) => {
+                for session_id in session_ids {
+                    if let Err(error) = self.commands.request_exit(&session_id, None).await {
+                        tracing::warn!(workflow_id, %session_id, %error, "failed to stop sibling Workflow Session");
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(workflow_id, %error, "failed to list active Workflow Sessions")
+            }
+        }
     }
 }

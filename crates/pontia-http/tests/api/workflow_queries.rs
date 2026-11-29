@@ -13,6 +13,12 @@ fn node(id: &str, step_index: i64, phase: &str, title: &str) -> CreateWorkflowNo
     CreateWorkflowNodeRecord {
         node_id: id.to_string(),
         workflow_id: "wf_observe".to_string(),
+        node_key: id.to_string(),
+        depends_on: if step_index > 0 {
+            vec!["node_a".to_string()]
+        } else {
+            vec![]
+        },
         step_index,
         phase: phase.to_string(),
         title: title.to_string(),

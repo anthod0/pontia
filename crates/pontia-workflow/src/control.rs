@@ -37,13 +37,16 @@ impl WorkflowControlService {
         self.workflows.pause_workflow(workflow_id).await?;
 
         let mut interrupt_requested = false;
-        if let Some(session_id) = self.current_session_id(workflow_id).await? {
+        for session_id in self.active_session_ids(workflow_id).await? {
             let session = self.queries.get_session(&session_id).await?;
             if session.as_ref().is_some_and(|session| {
                 matches!(session.state.as_str(), "busy" | "waiting_for_interaction")
             }) {
-                self.turns.interrupt_current_turn(&session_id).await?;
-                interrupt_requested = true;
+                match self.turns.interrupt_current_turn(&session_id).await {
+                    Ok(_) => interrupt_requested = true,
+                    Err(pontia_core::Error::StateConflict(_)) => {}
+                    Err(error) => return Err(error.into()),
+                }
             }
         }
 
@@ -58,7 +61,7 @@ impl WorkflowControlService {
     pub async fn resume(&self, workflow_id: &str) -> Result<WorkflowControlOutcome> {
         self.require_state(workflow_id, "paused").await?;
         let mut continue_sent = false;
-        if let Some(session_id) = self.current_session_id(workflow_id).await? {
+        for session_id in self.active_session_ids(workflow_id).await? {
             let session = self.queries.get_session(&session_id).await?;
             if session
                 .as_ref()
@@ -81,13 +84,17 @@ impl WorkflowControlService {
         })
     }
 
-    async fn current_session_id(&self, workflow_id: &str) -> Result<Option<String>> {
+    async fn active_session_ids(&self, workflow_id: &str) -> Result<Vec<String>> {
         let nodes = self.workflows.list_nodes(workflow_id).await?;
         Ok(nodes
-            .iter()
-            .find(|node| node.completed_at.is_none())
-            .or_else(|| nodes.last())
-            .and_then(|node| node.session_id.clone()))
+            .into_iter()
+            .filter(|node| {
+                node.completed_at.is_none()
+                    && node.blocked_reason.is_none()
+                    && node.failure_message.is_none()
+            })
+            .filter_map(|node| node.session_id)
+            .collect())
     }
 
     async fn require_state(&self, workflow_id: &str, expected: &str) -> Result<()> {

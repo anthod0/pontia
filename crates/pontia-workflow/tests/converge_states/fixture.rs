@@ -33,6 +33,8 @@ pub(super) async fn seed_linear_workflow(
         .create_node(CreateWorkflowNodeRecord {
             node_id: format!("{workflow_id}_root"),
             workflow_id: workflow_id.to_string(),
+            node_key: "root".to_string(),
+            depends_on: vec![],
             step_index: 0,
             phase: "Test Phase".to_string(),
             title: "Root".to_string(),
@@ -46,6 +48,8 @@ pub(super) async fn seed_linear_workflow(
             .create_node(CreateWorkflowNodeRecord {
                 node_id: format!("{workflow_id}_child"),
                 workflow_id: workflow_id.to_string(),
+                node_key: "child".to_string(),
+                depends_on: vec!["root".to_string()],
                 step_index: 1,
                 phase: "Test Phase".to_string(),
                 title: "Child".to_string(),

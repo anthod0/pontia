@@ -5,7 +5,9 @@ use uuid::Uuid;
 
 use crate::{
     Error, Result, RunWorkflowOutcome, RunWorkflowRequest, SessionCreator, StartWorkflowOutcome,
-    activation::activate_node, validation::validate_run_request,
+    StartedWorkflowNode,
+    activation::{ActivationNotification, activate_claimed_node},
+    validation::validate_run_request,
 };
 
 pub struct WorkflowScheduler<S> {
@@ -42,7 +44,11 @@ where
         self.ensure_control_target(&request.session_id, request.runtime_id.as_deref())
             .await?;
         for node in &mut request.nodes {
+            node.id = node.id.trim().to_string();
             node.phase = node.phase.trim().to_string();
+            for dependency in &mut node.depends_on {
+                *dependency = dependency.trim().to_string();
+            }
         }
         let mut nodes = Vec::with_capacity(request.nodes.len());
         for (index, definition) in request.nodes.iter().enumerate() {
@@ -50,6 +56,8 @@ where
             nodes.push(CreateWorkflowNodeRecord {
                 node_id,
                 workflow_id: request.workflow_id.clone(),
+                node_key: definition.id.clone(),
+                depends_on: definition.depends_on.clone(),
                 step_index: index as i64,
                 phase: definition.phase.clone(),
                 title: definition.title.clone(),
@@ -76,8 +84,7 @@ where
         let started = self.start(&request.workflow_id).await?;
         Ok(RunWorkflowOutcome {
             workflow_id: request.workflow_id,
-            node_id: started.node_id,
-            session_id: started.session_id,
+            started_nodes: started.started_nodes,
         })
     }
 
@@ -88,27 +95,69 @@ where
             .await?
             .ok_or_else(|| Error::WorkflowNotFound(workflow_id.to_string()))?;
         let nodes = self.repository.list_nodes(workflow_id).await?;
-        let root = nodes
-            .into_iter()
-            .next()
-            .ok_or_else(|| Error::RootNodeNotFound(workflow_id.to_string()))?;
+        let roots = nodes
+            .iter()
+            .filter(|node| node.depends_on.is_empty())
+            .collect::<Vec<_>>();
+        if roots.is_empty() {
+            return Err(Error::RootNodeNotFound(workflow_id.to_string()));
+        }
 
         self.repository.start_workflow(workflow_id).await?;
-        let session_id =
-            match activate_node(&self.sessions, &self.repository, &workflow, &root, None).await {
-                Ok(session_id) => session_id,
+        let mut started_nodes = Vec::with_capacity(roots.len());
+        for root in roots {
+            let activated = match activate_claimed_node(
+                &self.sessions,
+                &self.repository,
+                &workflow,
+                root,
+                &[],
+                ActivationNotification::Deferred,
+            )
+            .await
+            {
+                Ok(activated) => activated,
                 Err(failure) => {
                     self.repository
-                        .fail_workflow(workflow_id, &failure.failure_message)
+                        .fail_unfinished_workflow_node(
+                            workflow_id,
+                            &root.node_id,
+                            &failure.failure_message,
+                        )
                         .await?;
+                    self.repository
+                        .release_workflow_activations(workflow_id)
+                        .await?;
+                    self.exit_created_session(workflow_id, failure.session_id.as_deref())
+                        .await;
+                    self.exit_active_sessions(workflow_id).await;
                     return Err(failure.error);
                 }
             };
-
-        Ok(StartWorkflowOutcome {
-            node_id: root.node_id,
-            session_id,
-        })
+            if !activated.workflow_running {
+                if let Err(error) = self
+                    .commands
+                    .request_exit(&activated.session_id, None)
+                    .await
+                {
+                    tracing::warn!(workflow_id, session_id = %activated.session_id, %error, "failed to clean up Session created after Workflow termination");
+                }
+                self.repository
+                    .release_workflow_activations(workflow_id)
+                    .await?;
+                self.exit_active_sessions(workflow_id).await;
+                return Err(Error::Pontia(pontia_core::Error::StateConflict(format!(
+                    "workflow {workflow_id} stopped during startup"
+                ))));
+            }
+            started_nodes.push(StartedWorkflowNode {
+                id: root.node_key.clone(),
+                node_id: root.node_id.clone(),
+                session_id: activated.session_id,
+            });
+        }
+        self.repository.changed.notify_one();
+        Ok(StartWorkflowOutcome { started_nodes })
     }
 
     pub async fn block(
@@ -152,5 +201,28 @@ where
                 },
                 other => other.into(),
             })
+    }
+
+    async fn exit_active_sessions(&self, workflow_id: &str) {
+        match self.repository.active_session_ids(workflow_id).await {
+            Ok(session_ids) => {
+                for session_id in session_ids {
+                    if let Err(error) = self.commands.request_exit(&session_id, None).await {
+                        tracing::warn!(workflow_id, %session_id, %error, "failed to stop Session after Workflow startup failure");
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(workflow_id, %error, "failed to list Sessions after Workflow startup failure")
+            }
+        }
+    }
+
+    async fn exit_created_session(&self, workflow_id: &str, session_id: Option<&str>) {
+        if let Some(session_id) = session_id
+            && let Err(error) = self.commands.request_exit(session_id, None).await
+        {
+            tracing::warn!(workflow_id, %session_id, %error, "failed to stop unbound Session after Workflow startup failure");
+        }
     }
 }

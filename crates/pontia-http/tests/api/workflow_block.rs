@@ -38,6 +38,8 @@ pub(super) async fn seed_running_workflow(
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_http_node".to_string(),
             workflow_id: "wf_http_node".to_string(),
+            node_key: "current".to_string(),
+            depends_on: vec![],
             step_index: 0,
             phase: "Test Phase".to_string(),
             title: "Writer".to_string(),
@@ -139,6 +141,8 @@ async fn block_reports_once_to_the_origin_after_turn_completion() {
         .create_node(CreateWorkflowNodeRecord {
             node_id: "next".into(),
             workflow_id: "wf_http_node".into(),
+            node_key: "next".into(),
+            depends_on: vec!["current".into()],
             step_index: 1,
             phase: "Review".into(),
             title: "Review".into(),

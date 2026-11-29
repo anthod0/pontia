@@ -25,5 +25,6 @@ pub use query::{
 };
 pub use scheduler::WorkflowScheduler;
 pub use types::{
-    RunWorkflowOutcome, RunWorkflowRequest, StartWorkflowOutcome, WorkflowNodeDefinition,
+    RunWorkflowOutcome, RunWorkflowRequest, StartWorkflowOutcome, StartedWorkflowNode,
+    WorkflowNodeDefinition,
 };

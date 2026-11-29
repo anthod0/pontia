@@ -1,6 +1,6 @@
 use pontia_core::domain::EventType;
 use pontia_workflow::WorkflowScheduler;
-use pontia_workflow::repository::WorkflowState;
+use pontia_workflow::repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord, WorkflowState};
 
 use crate::{
     fixture::{assert_transition, seed_linear_workflow, test_pool, wait_for_state},
@@ -97,4 +97,54 @@ async fn downstream_session_creation_failure_stops_the_workflow() {
             .session_id
             .is_none()
     );
+}
+
+#[tokio::test]
+async fn partial_root_start_failure_releases_unfinished_activation_claims() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let pool = test_pool(&temp.path().join("partial-start.db")).await;
+    let repository = WorkflowState::new(
+        pool.clone(),
+        &pontia_agent_control::AgentControl::builder(pool.clone(), temp.path().into()).build(),
+    )
+    .await
+    .unwrap();
+    repository
+        .create_definition(
+            CreateWorkflowRecord {
+                initiator_session_id: "origin".into(),
+                workflow_id: "wf_partial_start".into(),
+                title: "Partial start".into(),
+                cwd: "/workspace".into(),
+                state: "pending".into(),
+            },
+            ["first", "failing", "unattempted"]
+                .into_iter()
+                .enumerate()
+                .map(|(index, key)| CreateWorkflowNodeRecord {
+                    node_id: format!("node_{key}"),
+                    workflow_id: "wf_partial_start".into(),
+                    node_key: key.into(),
+                    depends_on: vec![],
+                    step_index: index as i64,
+                    phase: "Build".into(),
+                    title: key.into(),
+                    instructions: "Work".into(),
+                    execution_profile_id: Some("writer".into()),
+                })
+                .collect(),
+        )
+        .await
+        .unwrap();
+    let scheduler = WorkflowScheduler::with_services(
+        repository.clone(),
+        SequencedSessionCreator::new([Some("first_session"), None]),
+        crate::control::commands(&pool, temp.path()),
+    );
+
+    scheduler.start("wf_partial_start").await.unwrap_err();
+
+    let nodes = repository.list_nodes("wf_partial_start").await.unwrap();
+    assert!(nodes.iter().all(|node| !node.activating));
+    assert!(nodes[2].session_id.is_none());
 }

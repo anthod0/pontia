@@ -366,13 +366,16 @@ CREATE TABLE workflows (
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     started_at TEXT,
     completed_at TEXT
-, activating_node_id TEXT REFERENCES workflow_nodes(node_id), initiator_session_id TEXT NOT NULL, last_report_sequence INTEGER NOT NULL DEFAULT 0, target_kind TEXT NOT NULL DEFAULT 'session'
+, initiator_session_id TEXT NOT NULL, last_report_sequence INTEGER NOT NULL DEFAULT 0, target_kind TEXT NOT NULL DEFAULT 'session'
     CHECK (target_kind IN ('session', 'application')), target_application_id TEXT
     CHECK ((target_kind = 'application') = (target_application_id IS NOT NULL)), target_id TEXT NOT NULL DEFAULT '');
 
 CREATE TABLE workflow_nodes (
   node_id TEXT PRIMARY KEY NOT NULL,
   workflow_id TEXT NOT NULL,
+  node_key TEXT NOT NULL DEFAULT '',
+  depends_on TEXT NOT NULL DEFAULT '[]'
+    CHECK (json_valid(depends_on) AND json_type(depends_on) = 'array'),
   step_index INTEGER NOT NULL CHECK (step_index >= 0),
   title TEXT NOT NULL,
   instructions TEXT NOT NULL,
@@ -381,9 +384,13 @@ CREATE TABLE workflow_nodes (
   completed_at TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   phase TEXT NOT NULL DEFAULT '', final_reply TEXT, blocked_reason TEXT,
+  activating INTEGER NOT NULL DEFAULT 0 CHECK (activating IN (0, 1)),
+  failure_message TEXT,
   FOREIGN KEY (workflow_id) REFERENCES workflows (workflow_id),
   UNIQUE (workflow_id, step_index)
 );
+
+CREATE UNIQUE INDEX idx_workflow_nodes_key ON workflow_nodes (workflow_id, node_key);
 
 CREATE TABLE native_turn_bindings (
   session_id TEXT NOT NULL REFERENCES sessions (session_id) ON DELETE CASCADE,

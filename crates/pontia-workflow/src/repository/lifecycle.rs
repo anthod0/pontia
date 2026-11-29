@@ -4,6 +4,7 @@ use super::WorkflowState;
 
 impl WorkflowState {
     pub async fn start_workflow(&self, workflow_id: &str) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let result = sqlx::query(
             r#"UPDATE workflows
                SET state = 'running',
@@ -12,14 +13,20 @@ impl WorkflowState {
                WHERE workflow_id = ? AND state = 'pending'"#,
         )
         .bind(workflow_id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
         if result.rows_affected() != 1 {
             return Err(Error::StateConflict(format!(
                 "workflow {workflow_id} must exist in pending state"
             )));
         }
-        self.changed.notify_one();
+        sqlx::query(
+            "UPDATE workflow_nodes SET activating=1 WHERE workflow_id=? AND depends_on='[]' AND session_id IS NULL",
+        )
+        .bind(workflow_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -45,7 +52,10 @@ impl WorkflowState {
                SET state = ?, updated_at = ?
                WHERE workflow_id = ?
                  AND state = ?
-                 AND activating_node_id IS NULL"#,
+                 AND NOT EXISTS (
+                     SELECT 1 FROM workflow_nodes
+                     WHERE workflow_nodes.workflow_id=workflows.workflow_id AND activating=1
+                 )"#,
         )
         .bind(state)
         .bind(
@@ -68,6 +78,7 @@ impl WorkflowState {
     }
 
     pub async fn complete_workflow(&self, workflow_id: &str) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let result = sqlx::query(
             r#"UPDATE workflows
                SET state = 'completed',
@@ -76,25 +87,21 @@ impl WorkflowState {
                WHERE workflow_id = ? AND state = 'running'"#,
         )
         .bind(workflow_id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
         if result.rows_affected() != 1 {
             return Err(Error::StateConflict(format!(
                 "workflow {workflow_id} must exist in running state"
             )));
         }
+        tx.commit().await?;
         self.reports_changed.notify_one();
         self.changed.notify_one();
         Ok(())
     }
 
     pub async fn finish_blocked_node(&self, workflow_id: &str, node_id: &str) -> Result<()> {
-        self.transition_running_workflow(workflow_id, Some(node_id), "blocked", None)
-            .await
-    }
-
-    pub async fn fail_workflow(&self, workflow_id: &str, failure_message: &str) -> Result<()> {
-        self.transition_running_workflow(workflow_id, None, "failed", Some(failure_message))
+        self.transition_running_workflow(workflow_id, node_id, "blocked", None)
             .await
     }
 
@@ -104,22 +111,27 @@ impl WorkflowState {
         node_id: &str,
         failure_message: &str,
     ) -> Result<()> {
-        self.transition_running_workflow(
-            workflow_id,
-            Some(node_id),
-            "failed",
-            Some(failure_message),
-        )
-        .await
+        self.transition_running_workflow(workflow_id, node_id, "failed", Some(failure_message))
+            .await
     }
 
     async fn transition_running_workflow(
         &self,
         workflow_id: &str,
-        unfinished_node_id: Option<&str>,
+        unfinished_node_id: &str,
         state: &str,
         failure_message: Option<&str>,
     ) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        sqlx::query(
+            "UPDATE workflow_nodes SET failure_message=? WHERE node_id=? AND workflow_id=? AND completed_at IS NULL AND ?='failed'",
+        )
+        .bind(failure_message)
+        .bind(unfinished_node_id)
+        .bind(workflow_id)
+        .bind(state)
+        .execute(&mut *tx)
+        .await?;
         let result = sqlx::query(
             r#"UPDATE workflows
                SET state = ?,
@@ -127,35 +139,27 @@ impl WorkflowState {
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                WHERE workflow_id = ?
                  AND state = 'running'
-                 AND (
-                     ? IS NULL
-                     OR EXISTS (
-                         SELECT 1 FROM workflow_nodes
-                         WHERE workflow_nodes.workflow_id = workflows.workflow_id
-                           AND workflow_nodes.node_id = ?
-                           AND workflow_nodes.completed_at IS NULL
-                           AND (workflow_nodes.blocked_reason IS NOT NULL) = (? = 'blocked')
-                     )
+                 AND EXISTS (
+                     SELECT 1 FROM workflow_nodes
+                     WHERE workflow_nodes.workflow_id = workflows.workflow_id
+                       AND workflow_nodes.node_id = ?
+                       AND workflow_nodes.completed_at IS NULL
+                       AND (workflow_nodes.blocked_reason IS NOT NULL) = (? = 'blocked')
                  )"#,
         )
         .bind(state)
         .bind(failure_message)
         .bind(workflow_id)
         .bind(unfinished_node_id)
-        .bind(unfinished_node_id)
         .bind(state)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
         if result.rows_affected() != 1 {
-            let expected = unfinished_node_id.map_or_else(
-                || "running state".to_string(),
-                |node_id| format!("running state with unfinished node {node_id}"),
-            );
             return Err(Error::StateConflict(format!(
-                "workflow {} must exist in {expected}",
-                workflow_id
+                "workflow {workflow_id} must exist in running state with unfinished node {unfinished_node_id}"
             )));
         }
+        tx.commit().await?;
         self.reports_changed.notify_one();
         self.changed.notify_one();
         Ok(())

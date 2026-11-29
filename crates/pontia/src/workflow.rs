@@ -23,6 +23,7 @@ Example:
     "title": "Implement search",
     "cwd": ".",
     "nodes": [{
+      "id": "implement",
       "phase": "Build",
       "title": "Implement",
       "instructions": "Implement and verify the requirements.",
@@ -83,10 +84,13 @@ struct WorkflowDefinition {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct NodeDefinition {
+    id: String,
     phase: String,
     title: String,
     instructions: String,
     execution_profile_id: String,
+    #[serde(default)]
+    depends_on: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]

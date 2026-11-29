@@ -46,6 +46,7 @@ async fn workflow_run_rejects_unsupported_node_types_before_creation() {
             "title": "Unsupported node",
             "cwd": app.workspace().path().display().to_string(),
             "nodes": [{
+                "id": "control",
                 "type": "control",
                 "phase": "Control",
                 "title": "Sequence",
@@ -101,6 +102,7 @@ async fn workflow_run_creates_and_starts_a_linear_agent_workflow() {
 
             "nodes": [
                 {
+                    "id": "research",
                     "phase": "  Discovery  ",
                     "title": "Research",
                     "instructions": "Research the implementation.",
@@ -109,6 +111,8 @@ async fn workflow_run_creates_and_starts_a_linear_agent_workflow() {
                     "execution_profile_id": "writer",
                 },
                 {
+                    "id": "implement",
+                    "depends_on": ["research"],
                     "phase": "Delivery",
                     "title": "Implement",
                     "instructions": "Implement the feature.",
@@ -117,6 +121,8 @@ async fn workflow_run_creates_and_starts_a_linear_agent_workflow() {
                     "execution_profile_id": "writer",
                 },
                 {
+                    "id": "review",
+                    "depends_on": ["implement"],
                     "phase": "Discovery",
                     "title": "Review",
                     "instructions": "Review the result.",
@@ -133,8 +139,17 @@ async fn workflow_run_creates_and_starts_a_linear_agent_workflow() {
     assert_eq!(body["data"]["workflow_id"], "wf_http_run");
     assert_eq!(body["meta"], json!({}));
     assert_eq!(body["error"], Value::Null);
-    assert!(body["data"]["node_id"].as_str().is_some());
-    assert!(body["data"]["session_id"].as_str().is_some());
+    assert_eq!(body["data"]["started_nodes"][0]["id"], "research");
+    assert!(
+        body["data"]["started_nodes"][0]["node_id"]
+            .as_str()
+            .is_some()
+    );
+    assert!(
+        body["data"]["started_nodes"][0]["session_id"]
+            .as_str()
+            .is_some()
+    );
 
     let repository = app.workflows.clone();
     let workflow = repository
@@ -156,7 +171,7 @@ async fn workflow_run_creates_and_starts_a_linear_agent_workflow() {
     assert_eq!(nodes[2].step_index, 2);
     assert_eq!(
         nodes[0].session_id.as_deref(),
-        body["data"]["session_id"].as_str()
+        body["data"]["started_nodes"][0]["session_id"].as_str()
     );
     assert_eq!(workflow.initiator_session_id, "sess_http_node");
 }
@@ -184,6 +199,7 @@ async fn workflow_run_requires_a_valid_phase() {
                 "title": "Invalid phase",
                 "cwd": app.workspace().path().display().to_string(),
                 "nodes": [{
+                    "id": "worker",
                     "phase": phase,
                     "title": "Worker",
                     "instructions": "Do the work.",
@@ -214,6 +230,7 @@ async fn workflow_run_rejects_a_missing_phase_during_json_decoding() {
             "title": "Missing phase",
             "cwd": app.workspace().path().display().to_string(),
             "nodes": [{
+                "id": "worker",
                 "title": "Worker",
                 "instructions": "Do the work.",
 
@@ -262,7 +279,7 @@ async fn workflow_resolves_profile_launch_settings_and_pins_instructions() {
     let _origin = super::workflow_block::seed_running_workflow(&app).await;
     let (status, body) = post_run(&app, json!({
         "session_id":"sess_http_node", "runtime_id":"rtinst_http_node", "workflow_id":"wf_profile", "title":"Review", "cwd":app.workspace().path(),
-        "nodes":[{ "phase":"Review", "title":"Reviewer", "instructions":"Review the files",
+        "nodes":[{ "id":"review", "phase":"Review", "title":"Reviewer", "instructions":"Review the files",
             "execution_profile_id":"reviewer"}]
     })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -343,7 +360,7 @@ async fn workflow_missing_profile_fails_node_activation_with_configuration_error
     let _origin = super::workflow_block::seed_running_workflow(&app).await;
     let (status, body) = post_run(&app, json!({
         "session_id":"sess_http_node", "runtime_id":"rtinst_http_node", "workflow_id":"wf_missing_profile", "title":"Missing Profile", "cwd":app.workspace().path(),
-        "nodes":[{ "phase":"Review", "title":"Reviewer", "instructions":"Review the files",
+        "nodes":[{ "id":"review", "phase":"Review", "title":"Reviewer", "instructions":"Review the files",
             "execution_profile_id":"missing"}]
     })).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
@@ -385,7 +402,7 @@ async fn workflow_rejects_removed_profile_version_field() {
         &app,
         json!({
             "workflow_id":"wf_old_profile", "title":"Review", "cwd":app.workspace().path(),
-            "nodes":[{ "phase":"Review", "title":"Reviewer", "instructions":"Review",
+            "nodes":[{ "id":"review", "phase":"Review", "title":"Reviewer", "instructions":"Review",
                 "execution_profile_id":"reviewer", "execution_profile_version":"1"}]
         }),
     )
@@ -398,7 +415,7 @@ async fn workflow_run_requires_the_current_session_runtime() {
     let app = TestApp::new().await;
     let _origin = super::workflow_block::seed_running_workflow(&app).await;
     let mut request = json!({"workflow_id":"wf_denied","title":"Denied","cwd":app.workspace().path(),
-        "nodes":[{"phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"}]});
+        "nodes":[{"id":"build","phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"}]});
     assert_eq!(
         post_run(&app, request.clone()).await.0,
         StatusCode::BAD_REQUEST
@@ -430,7 +447,7 @@ async fn codex_session_without_a_runtime_id_starts_a_workflow() {
         "profile_id":"writer", "name":"Writer", "client_type":"generic", "client_key":"default","model":"writer-model"
     })).unwrap(), None).await.unwrap();
     let (status, data) = post_run(&app, json!({"session_id":"codex-origin","workflow_id":"wf_codex","title":"Build","cwd":app.workspace().path(),
-        "nodes":[{"phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"}]})).await;
+        "nodes":[{"id":"build","phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"}]})).await;
     assert_eq!(status, StatusCode::OK, "{data}");
     let row = app
         .workflows

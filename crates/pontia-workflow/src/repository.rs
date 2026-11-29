@@ -34,6 +34,8 @@ pub struct CreateWorkflowRecord {
 pub struct CreateWorkflowNodeRecord {
     pub node_id: String,
     pub workflow_id: String,
+    pub node_key: String,
+    pub depends_on: Vec<String>,
     pub step_index: i64,
     pub phase: String,
     pub title: String,

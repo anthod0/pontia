@@ -16,6 +16,9 @@ pub struct WorkflowRow {
 pub struct WorkflowNodeRow {
     pub node_id: String,
     pub workflow_id: String,
+    pub node_key: String,
+    #[sqlx(json)]
+    pub depends_on: Vec<String>,
     pub step_index: i64,
     pub phase: String,
     pub title: String,
@@ -25,5 +28,7 @@ pub struct WorkflowNodeRow {
     pub completed_at: Option<String>,
     pub final_reply: Option<String>,
     pub blocked_reason: Option<String>,
+    pub activating: bool,
+    pub failure_message: Option<String>,
     pub created_at: String,
 }

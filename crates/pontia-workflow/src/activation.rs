@@ -13,6 +13,18 @@ use crate::{Error, SessionCreator};
 pub(crate) struct ActivationFailure {
     pub(crate) error: Error,
     pub(crate) failure_message: String,
+    pub(crate) session_id: Option<String>,
+}
+
+pub(crate) struct ActivatedNode {
+    pub(crate) session_id: String,
+    pub(crate) workflow_running: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ActivationNotification {
+    Immediate,
+    Deferred,
 }
 
 pub(crate) async fn activate_node<S: SessionCreator>(
@@ -20,9 +32,9 @@ pub(crate) async fn activate_node<S: SessionCreator>(
     repository: &WorkflowState,
     workflow: &WorkflowRow,
     node: &WorkflowNodeRow,
-    previous_reply: Option<&str>,
-) -> std::result::Result<String, ActivationFailure> {
-    repository
+    dependencies: &[&WorkflowNodeRow],
+) -> std::result::Result<Option<ActivatedNode>, ActivationFailure> {
+    let claimed = repository
         .claim_node_activation(&workflow.workflow_id, &node.node_id)
         .await
         .map_err(|error| ActivationFailure {
@@ -31,9 +43,22 @@ pub(crate) async fn activate_node<S: SessionCreator>(
                 node.node_id
             ),
             error: error.into(),
+            session_id: None,
         })?;
+    if !claimed {
+        return Ok(None);
+    }
 
-    let result = activate_claimed_node(sessions, repository, workflow, node, previous_reply).await;
+    let result = activate_claimed_node(
+        sessions,
+        repository,
+        workflow,
+        node,
+        dependencies,
+        ActivationNotification::Immediate,
+    )
+    .await
+    .map(Some);
     if result.is_err()
         && let Err(error) = repository
             .release_node_activation(&workflow.workflow_id, &node.node_id)
@@ -49,19 +74,40 @@ pub(crate) async fn activate_node<S: SessionCreator>(
     result
 }
 
-async fn activate_claimed_node<S: SessionCreator>(
+pub(crate) async fn activate_claimed_node<S: SessionCreator>(
     sessions: &S,
     repository: &WorkflowState,
     workflow: &WorkflowRow,
     node: &WorkflowNodeRow,
-    previous_reply: Option<&str>,
-) -> std::result::Result<String, ActivationFailure> {
+    dependencies: &[&WorkflowNodeRow],
+    notification: ActivationNotification,
+) -> std::result::Result<ActivatedNode, ActivationFailure> {
     let mut initial_task = format!(
         "You are an Agent Node in a workflow, managed by pontia.\n\n{}\n\nReturn your result in your final reply. If blocked, run `pontia workflow block --reason <TEXT>` and finish your turn.",
         node.instructions
     );
-    if let Some(reply) = previous_reply {
-        initial_task.push_str(&format!("\n\n## Previous node reply\n\n{reply}"));
+    if !dependencies.is_empty() {
+        initial_task.push_str("\n\n## Dependency outputs");
+        for dependency in dependencies {
+            let Some(reply) = dependency.final_reply.as_deref() else {
+                let failure_message = format!(
+                    "Completed dependency {} has no final reply",
+                    dependency.node_key
+                );
+                return Err(ActivationFailure {
+                    error: Error::InvalidDefinition(failure_message.clone()),
+                    failure_message,
+                    session_id: None,
+                });
+            };
+            initial_task.push_str(&format!(
+                "\n\n<dependency id=\"{}\" title=\"{}\" phase=\"{}\">\n{}\n</dependency>",
+                dependency.node_key,
+                escape_attribute(&dependency.title),
+                escape_attribute(&dependency.phase),
+                reply
+            ));
+        }
     }
     let launch = match node.execution_profile_id.as_deref() {
         Some(id) => sessions.resolve_profile(id).await,
@@ -76,6 +122,7 @@ async fn activate_claimed_node<S: SessionCreator>(
             node.node_id
         ),
         error,
+        session_id: None,
     })?;
     let session_id = sessions
         .create_session(session_request(workflow, node, initial_task, launch))
@@ -86,18 +133,41 @@ async fn activate_claimed_node<S: SessionCreator>(
                 node.node_id
             ),
             error,
+            session_id: None,
         })?;
-    repository
-        .finish_node_activation(&node.node_id, &session_id)
-        .await
-        .map_err(|error| ActivationFailure {
-            failure_message: format!(
-                "failed to bind Session {session_id} to Workflow Agent Node {}: {error}",
-                node.node_id
-            ),
-            error: error.into(),
-        })?;
-    Ok(session_id)
+    let state = match notification {
+        ActivationNotification::Immediate => {
+            repository
+                .finish_node_activation(&node.node_id, &session_id)
+                .await
+        }
+        ActivationNotification::Deferred => {
+            repository
+                .finish_node_activation_silently(&node.node_id, &session_id)
+                .await
+        }
+    }
+    .map_err(|error| ActivationFailure {
+        failure_message: format!(
+            "failed to bind Session {session_id} to Workflow Agent Node {}: {error}",
+            node.node_id
+        ),
+        error: error.into(),
+        session_id: Some(session_id.clone()),
+    })?;
+    Ok(ActivatedNode {
+        session_id,
+        workflow_running: state == "running",
+    })
+}
+
+fn escape_attribute(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
 }
 
 fn session_request(

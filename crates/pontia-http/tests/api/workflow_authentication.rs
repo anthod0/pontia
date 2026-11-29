@@ -108,7 +108,7 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
         "profile_id":"writer", "name":"Writer", "client_type":"codex","client_key":"default","model":"writer-model"
     })).unwrap(), None).await.unwrap();
     let run = json!({"session_id":"sess_http_node","workflow_id":"wf_alpha","title":"Bot task","cwd":app.workspace().path(),
-        "nodes":[{"phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"}]});
+        "nodes":[{"id":"build","phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"}]});
     for (token, expected) in [
         (None, StatusCode::UNAUTHORIZED),
         (Some("beta-token"), StatusCode::FORBIDDEN),

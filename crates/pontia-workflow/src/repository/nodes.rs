@@ -6,7 +6,7 @@ impl WorkflowState {
     pub async fn bind_node_session(&self, node_id: &str, session_id: &str) -> Result<()> {
         let result = sqlx::query(
             r#"UPDATE workflow_nodes
-               SET session_id = ?
+               SET session_id = ?, activating = 0
                WHERE node_id = ?
                  AND session_id IS NULL
                  AND EXISTS (
@@ -26,47 +26,62 @@ impl WorkflowState {
         Ok(())
     }
 
-    pub async fn claim_node_activation(&self, workflow_id: &str, node_id: &str) -> Result<()> {
+    pub async fn claim_node_activation(&self, workflow_id: &str, node_id: &str) -> Result<bool> {
         let result = sqlx::query(
-            r#"UPDATE workflows
-               SET activating_node_id = ?
-               WHERE workflow_id = ?
-                 AND state = 'running'
-                 AND activating_node_id IS NULL
-                 AND EXISTS (
-                     SELECT 1 FROM workflow_nodes
-                     WHERE workflow_nodes.workflow_id = workflows.workflow_id
-                       AND workflow_nodes.node_id = ?
-                       AND workflow_nodes.session_id IS NULL
-                 )"#,
-        )
-        .bind(node_id)
-        .bind(workflow_id)
-        .bind(node_id)
-        .execute(&self.pool)
-        .await?;
-        if result.rows_affected() != 1 {
-            return Err(Error::StateConflict(format!(
-                "workflow {workflow_id} must be running without another node activation"
-            )));
-        }
-        self.changed.notify_one();
-        Ok(())
-    }
-
-    pub async fn finish_node_activation(&self, node_id: &str, session_id: &str) -> Result<()> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let node_result = sqlx::query(
             r#"UPDATE workflow_nodes
-               SET session_id = ?
-               WHERE node_id = ?
-                 AND session_id IS NULL
+               SET activating = 1
+               WHERE node_id = ? AND workflow_id = ?
+                 AND activating = 0 AND session_id IS NULL
+                 AND completed_at IS NULL AND blocked_reason IS NULL AND failure_message IS NULL
                  AND EXISTS (
                      SELECT 1 FROM workflows
                      WHERE workflows.workflow_id = workflow_nodes.workflow_id
                        AND workflows.state = 'running'
-                       AND workflows.activating_node_id = workflow_nodes.node_id
+                 )
+                 AND NOT EXISTS (
+                     SELECT 1 FROM workflow_nodes blocked
+                     WHERE blocked.workflow_id = workflow_nodes.workflow_id
+                       AND blocked.blocked_reason IS NOT NULL
                  )"#,
+        )
+        .bind(node_id)
+        .bind(workflow_id)
+        .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 1 {
+            self.changed.notify_one();
+        }
+        Ok(result.rows_affected() == 1)
+    }
+
+    pub async fn finish_node_activation(&self, node_id: &str, session_id: &str) -> Result<String> {
+        let state = self
+            .finish_node_activation_inner(node_id, session_id)
+            .await?;
+        self.changed.notify_one();
+        Ok(state)
+    }
+
+    pub(crate) async fn finish_node_activation_silently(
+        &self,
+        node_id: &str,
+        session_id: &str,
+    ) -> Result<String> {
+        self.finish_node_activation_inner(node_id, session_id).await
+    }
+
+    async fn finish_node_activation_inner(
+        &self,
+        node_id: &str,
+        session_id: &str,
+    ) -> Result<String> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let node_result = sqlx::query(
+            r#"UPDATE workflow_nodes
+               SET session_id = ?, activating = 0
+               WHERE node_id = ?
+                 AND activating = 1
+                 AND session_id IS NULL"#,
         )
         .bind(session_id)
         .bind(node_id)
@@ -74,36 +89,45 @@ impl WorkflowState {
         .await?;
         if node_result.rows_affected() != 1 {
             return Err(Error::StateConflict(format!(
-                "workflow node {node_id} is not the claimed running activation"
+                "workflow node {node_id} is not a claimed activation"
             )));
         }
-        let workflow_result = sqlx::query(
-            r#"UPDATE workflows
-               SET activating_node_id = NULL
-               WHERE activating_node_id = ? AND state = 'running'"#,
+        let state: String = sqlx::query_scalar(
+            "SELECT w.state FROM workflows w JOIN workflow_nodes n ON n.workflow_id=w.workflow_id WHERE n.node_id=?",
         )
         .bind(node_id)
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await?;
-        if workflow_result.rows_affected() != 1 {
-            return Err(Error::StateConflict(format!(
-                "workflow node {node_id} activation claim disappeared"
-            )));
-        }
         tx.commit().await?;
-        self.changed.notify_one();
-        Ok(())
+        Ok(state)
     }
 
     pub async fn release_node_activation(&self, workflow_id: &str, node_id: &str) -> Result<()> {
-        sqlx::query(
-            "UPDATE workflows SET activating_node_id = NULL WHERE workflow_id = ? AND activating_node_id = ?",
-        )
+        sqlx::query("UPDATE workflow_nodes SET activating=0 WHERE workflow_id=? AND node_id=? AND activating=1 AND session_id IS NULL")
         .bind(workflow_id)
         .bind(node_id)
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    pub async fn release_workflow_activations(&self, workflow_id: &str) -> Result<()> {
+        sqlx::query(
+            "UPDATE workflow_nodes SET activating=0 WHERE workflow_id=? AND activating=1 AND session_id IS NULL",
+        )
+        .bind(workflow_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn active_session_ids(&self, workflow_id: &str) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT session_id FROM workflow_nodes WHERE workflow_id=? AND session_id IS NOT NULL AND completed_at IS NULL AND blocked_reason IS NULL AND failure_message IS NULL ORDER BY step_index",
+        )
+        .bind(workflow_id)
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     pub(crate) async fn record_reply(&self, node_id: &str, reply: &str) -> Result<()> {

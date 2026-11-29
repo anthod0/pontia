@@ -63,8 +63,7 @@ pub(crate) async fn run_workflow(
         .map_err(map_command_error)?;
     Ok(ok(json!({
         "workflow_id": outcome.workflow_id,
-        "node_id": outcome.node_id,
-        "session_id": outcome.session_id,
+        "started_nodes": outcome.started_nodes,
     })))
 }
 

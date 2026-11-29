@@ -176,12 +176,15 @@ fn assert_workflow_run(from_stdin: bool) {
   "cwd": ".",
   "nodes": [
     {
+      "id": "research",
       "phase": "Discovery",
       "title": "Research",
       "instructions": "Research the implementation.",
       "execution_profile_id": "researcher"
     },
     {
+      "id": "implement",
+      "depends_on": ["research"],
       "phase": "Delivery",
       "title": "Implement",
       "instructions": "Implement the feature.",
@@ -194,7 +197,7 @@ fn assert_workflow_run(from_stdin: bool) {
     write_pontia_config(dir.path(), addr.port());
     let request = capture_one_request_with_response(
         listener,
-        r#"{"data":{"workflow_id":"wf_created","node_id":"node_root","session_id":"sess_root"},"meta":{},"error":null}"#,
+        r#"{"data":{"workflow_id":"wf_created","started_nodes":[{"id":"research","node_id":"node_root","session_id":"sess_root"}]},"meta":{},"error":null}"#,
     );
 
     let mut command = pontia();
@@ -259,6 +262,11 @@ fn assert_workflow_run(from_stdin: bool) {
     );
     assert_eq!(body["nodes"][0]["phase"], "Discovery");
     assert_eq!(body["nodes"][1]["phase"], "Delivery");
+    assert_eq!(body["nodes"][0]["id"], "research");
+    assert_eq!(
+        body["nodes"][1]["depends_on"],
+        serde_json::json!(["research"])
+    );
     assert_eq!(body["nodes"][0]["execution_profile_id"], "researcher");
 }
 
@@ -266,15 +274,19 @@ fn assert_workflow_run(from_stdin: bool) {
 fn workflow_run_rejects_invalid_definitions() {
     let dir = temp_dir("run-invalid-definition");
     for (name, node, expected) in [
-        ("missing-phase", r#"{}"#, "missing field `phase`"),
+        (
+            "missing-phase",
+            r#"{"id":"worker"}"#,
+            "missing field `phase`",
+        ),
         (
             "missing-profile",
-            r#"{"phase":"Build","title":"Worker","instructions":"Work."}"#,
+            r#"{"id":"worker","phase":"Build","title":"Worker","instructions":"Work."}"#,
             "missing field `execution_profile_id`",
         ),
         (
             "unknown-field",
-            r#"{"priority":1}"#,
+            r#"{"id":"worker","priority":1}"#,
             "unknown field `priority`",
         ),
     ] {

@@ -21,6 +21,8 @@ fn node(session_id: Option<&str>, completed: bool) -> WorkflowNodeRow {
     WorkflowNodeRow {
         node_id: "node_test".to_string(),
         workflow_id: "wf_test".to_string(),
+        node_key: "test".to_string(),
+        depends_on: vec![],
         step_index: 0,
         phase: "Test".to_string(),
         title: "Test".to_string(),
@@ -29,6 +31,8 @@ fn node(session_id: Option<&str>, completed: bool) -> WorkflowNodeRow {
         session_id: session_id.map(str::to_string),
         final_reply: None,
         blocked_reason: None,
+        activating: false,
+        failure_message: None,
         completed_at: completed.then(|| "2026-08-14T00:00:30Z".to_string()),
         created_at: "2026-08-14T00:00:00Z".to_string(),
     }

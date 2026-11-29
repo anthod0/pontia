@@ -293,24 +293,28 @@ async fn event_source_returns_turn_facts_through_internal_event_api() {
 }
 
 #[tokio::test]
-async fn workflow_resume_sends_continue_through_the_interrupted_session_inbox() {
+async fn workflow_resume_continues_an_interrupted_node_after_its_sibling_completed() {
     let _scope = GenericClientTestScope::new().await;
     let (state, _workspace, _pontia_home) = test_state("generic_contract_workflow_resume").await;
-    let session_id = create_session(state.clone()).await;
-    let (turn_id, _) = submit_turn(state.clone(), &session_id, "initial workflow work").await;
-    let runtime_id = runtime_id(&state, &session_id).await;
-    for event_type in ["turn.started", "turn.interrupted"] {
-        let (status, body) = crate::common::reporting::report_fact(
-            state.clone(),
-            json!({
-                "session_id": session_id,
-                "turn_id": turn_id,
-                "type": event_type,
-                "data": { "runtime_id": runtime_id }
-            }),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
+    let mut session_ids = Vec::new();
+    for input in ["first workflow branch", "second workflow branch"] {
+        let session_id = create_session(state.clone()).await;
+        let (turn_id, _) = submit_turn(state.clone(), &session_id, input).await;
+        let runtime_id = runtime_id(&state, &session_id).await;
+        for event_type in ["turn.started", "turn.interrupted"] {
+            let (status, body) = crate::common::reporting::report_fact(
+                state.clone(),
+                json!({
+                    "session_id": session_id,
+                    "turn_id": turn_id,
+                    "type": event_type,
+                    "data": { "runtime_id": runtime_id }
+                }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+        session_ids.push(session_id);
     }
 
     let repository = pontia_workflow::WorkflowState::new(state.db(), state.control())
@@ -325,22 +329,39 @@ async fn workflow_resume_sends_continue_through_the_interrupted_session_inbox() 
                 cwd: "/workspace/project".to_string(),
                 state: "paused".to_string(),
             },
-            vec![CreateWorkflowNodeRecord {
-                node_id: "node_generic_resume".to_string(),
-                workflow_id: "wf_generic_resume".to_string(),
-                step_index: 0,
-                phase: "Build".to_string(),
-                title: "Worker".to_string(),
-                instructions: "Continue work".to_string(),
-                execution_profile_id: None,
-            }],
+            ["first", "second"]
+                .into_iter()
+                .enumerate()
+                .map(|(index, key)| CreateWorkflowNodeRecord {
+                    node_id: format!("node_{key}"),
+                    workflow_id: "wf_generic_resume".to_string(),
+                    node_key: key.to_string(),
+                    depends_on: vec![],
+                    step_index: index as i64,
+                    phase: "Build".to_string(),
+                    title: "Worker".to_string(),
+                    instructions: "Continue work".to_string(),
+                    execution_profile_id: None,
+                })
+                .collect(),
         )
         .await
         .expect("create paused workflow");
-    repository
-        .bind_node_session("node_generic_resume", &session_id)
+    for (node_id, session_id) in ["node_first", "node_second"].into_iter().zip(&session_ids) {
+        repository
+            .bind_node_session(node_id, session_id)
+            .await
+            .expect("bind interrupted session");
+    }
+    sqlx::query("UPDATE workflow_nodes SET completed_at=CURRENT_TIMESTAMP, final_reply='done' WHERE node_id='node_second'")
+        .execute(&state.db())
         .await
-        .expect("bind interrupted session");
+        .unwrap();
+    sqlx::query("UPDATE sessions SET state='idle' WHERE session_id=?")
+        .bind(&session_ids[1])
+        .execute(&state.db())
+        .await
+        .unwrap();
 
     let outcome = WorkflowControlService::new(repository, state.control())
         .resume("wf_generic_resume")
@@ -350,15 +371,19 @@ async fn workflow_resume_sends_continue_through_the_interrupted_session_inbox() 
     assert_eq!(outcome.state, "running");
 
     for _ in 0..20 {
-        if GenericTestClient::recorded_inputs()
+        let inputs = GenericTestClient::recorded_inputs();
+        let continued_first = inputs
             .iter()
-            .any(|input| input.session_id == session_id && input.input == "continue")
-        {
+            .any(|input| input.session_id == session_ids[0] && input.input == "continue");
+        let continued_completed = inputs
+            .iter()
+            .any(|input| input.session_id == session_ids[1] && input.input == "continue");
+        if continued_first && !continued_completed {
             return;
         }
         tokio::time::sleep(std::time::Duration::from_millis(25)).await;
     }
-    panic!("workflow resume did not dispatch continue");
+    panic!("workflow resume did not continue only the unfinished interrupted node");
 }
 
 #[tokio::test]

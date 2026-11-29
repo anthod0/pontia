@@ -34,9 +34,68 @@ impl SessionCreator for RecordingSessionCreator {
         &self,
         request: CreateSessionRequest,
     ) -> pontia_workflow::Result<String> {
-        self.requests.lock().expect("requests lock").push(request);
-        Ok("session_workflow_1".to_string())
+        let mut requests = self.requests.lock().expect("requests lock");
+        requests.push(request);
+        Ok(format!("session_workflow_{}", requests.len()))
     }
+}
+
+#[tokio::test]
+async fn start_launches_every_root_node() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let pool = test_pool(&temp.path().join("parallel.db")).await;
+    let repository = WorkflowState::new(
+        pool.clone(),
+        &pontia_agent_control::AgentControl::builder(pool.clone(), temp.path().into()).build(),
+    )
+    .await
+    .unwrap();
+    repository
+        .create_definition(
+            CreateWorkflowRecord {
+                initiator_session_id: "origin".into(),
+                workflow_id: "wf_parallel".into(),
+                title: "Parallel".into(),
+                cwd: "/workspace/project".into(),
+                state: "pending".into(),
+            },
+            ["research_api", "research_ui"]
+                .into_iter()
+                .enumerate()
+                .map(|(index, key)| CreateWorkflowNodeRecord {
+                    node_id: format!("node_{key}"),
+                    workflow_id: "wf_parallel".into(),
+                    node_key: key.into(),
+                    depends_on: vec![],
+                    step_index: index as i64,
+                    phase: "Research".into(),
+                    title: key.into(),
+                    instructions: "Research".into(),
+                    execution_profile_id: Some("writer".into()),
+                })
+                .collect(),
+        )
+        .await
+        .unwrap();
+    let sessions = RecordingSessionCreator::default();
+    let commands = pontia_agent_control::AgentControl::builder(pool, temp.path().into())
+        .build()
+        .session_commands();
+
+    let outcome = WorkflowScheduler::with_services(repository, sessions.clone(), commands)
+        .start("wf_parallel")
+        .await
+        .unwrap();
+
+    assert_eq!(
+        outcome
+            .started_nodes
+            .iter()
+            .map(|node| node.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["research_api", "research_ui"]
+    );
+    assert_eq!(sessions.requests.lock().unwrap().len(), 2);
 }
 
 async fn test_pool(path: &Path) -> sqlx::SqlitePool {
@@ -47,7 +106,7 @@ async fn test_pool(path: &Path) -> sqlx::SqlitePool {
 }
 
 #[tokio::test]
-async fn start_launches_first_node_with_required_task_completion_instructions() {
+async fn start_launches_first_node_with_its_profile_and_workflow_context() {
     let temp = tempfile::tempdir().expect("tempdir");
     let pool = test_pool(&temp.path().join("workflow.db")).await;
     let repository = WorkflowState::new(
@@ -70,6 +129,8 @@ async fn start_launches_first_node_with_required_task_completion_instructions() 
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_writer".to_string(),
             workflow_id: "wf_start".to_string(),
+            node_key: "writer".to_string(),
+            depends_on: vec![],
             step_index: 0,
             phase: "Test Phase".to_string(),
             title: "Release writer".to_string(),
@@ -88,8 +149,10 @@ async fn start_launches_first_node_with_required_task_completion_instructions() 
 
     let outcome = scheduler.start("wf_start").await.expect("start workflow");
 
-    assert_eq!(outcome.node_id, "node_writer");
-    assert_eq!(outcome.session_id, "session_workflow_1");
+    assert_eq!(outcome.started_nodes.len(), 1);
+    assert_eq!(outcome.started_nodes[0].id, "writer");
+    assert_eq!(outcome.started_nodes[0].node_id, "node_writer");
+    assert_eq!(outcome.started_nodes[0].session_id, "session_workflow_1");
     let request = {
         let requests = sessions.requests.lock().expect("requests lock");
         assert_eq!(requests.len(), 1);
@@ -117,7 +180,6 @@ async fn start_launches_first_node_with_required_task_completion_instructions() 
     );
     let task = request.initial_task.unwrap().input;
     assert!(task.contains("Turn the brief into concise release notes."));
-    assert!(task.contains("pontia workflow block"));
     let workflow = repository
         .get_workflow("wf_start")
         .await

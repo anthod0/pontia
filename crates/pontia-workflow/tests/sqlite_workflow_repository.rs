@@ -40,6 +40,8 @@ async fn repository_persists_workflow_nodes_bindings() {
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_1".to_string(),
             workflow_id: "wf_1".to_string(),
+            node_key: "first".to_string(),
+            depends_on: vec![],
             step_index: 0,
             phase: "Drafting".to_string(),
             title: "Writer".to_string(),
@@ -52,6 +54,8 @@ async fn repository_persists_workflow_nodes_bindings() {
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_2".to_string(),
             workflow_id: "wf_1".to_string(),
+            node_key: "second".to_string(),
+            depends_on: vec!["first".to_string()],
             step_index: 1,
             phase: "Review".to_string(),
             title: "Reviewer".to_string(),
@@ -210,6 +214,8 @@ async fn node_activation_claim_blocks_pause_until_the_session_is_bound() {
         .create_node(CreateWorkflowNodeRecord {
             node_id: "node_activation_gate".to_string(),
             workflow_id: "wf_activation_gate".to_string(),
+            node_key: "activation_gate".to_string(),
+            depends_on: vec![],
             step_index: 0,
             phase: "Build".to_string(),
             title: "Builder".to_string(),

@@ -4,6 +4,7 @@ use crate::{
 };
 use pontia_agent_control::clients::ClientRegistry;
 use pontia_client_pi::history::PiEntryCursor;
+use pontia_workflow::repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord};
 use pontia_workflow::{WorkflowRuntime, WorkflowState};
 use serde_json::json;
 
@@ -77,4 +78,62 @@ async fn completed_turn_hands_its_last_assistant_reply_to_the_next_node() {
     assert!(
         prompt.contains("最终结果") && !prompt.contains("tool result") && !prompt.contains("draft")
     );
+}
+
+#[tokio::test]
+async fn ready_node_receives_dependency_outputs_in_declared_order() {
+    let root = tempfile::tempdir().unwrap();
+    let pool = test_pool(&root.path().join("diamond.db")).await;
+    let control =
+        pontia_agent_control::AgentControl::builder(pool.clone(), root.path().into()).build();
+    let state = WorkflowState::new(pool.clone(), &control).await.unwrap();
+    state
+        .create_definition(
+            CreateWorkflowRecord {
+                initiator_session_id: "origin".into(),
+                workflow_id: "wf_diamond".into(),
+                title: "Diamond".into(),
+                cwd: "/workspace".into(),
+                state: "running".into(),
+            },
+            [
+                ("a", vec![]),
+                ("b", vec!["a"]),
+                ("c", vec!["a"]),
+                ("d", vec!["c", "b"]),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(index, (key, dependencies))| CreateWorkflowNodeRecord {
+                node_id: format!("node_{key}"),
+                workflow_id: "wf_diamond".into(),
+                node_key: key.into(),
+                depends_on: dependencies.into_iter().map(str::to_string).collect(),
+                step_index: index as i64,
+                phase: "Build".into(),
+                title: key.to_uppercase(),
+                instructions: format!("Run {key}"),
+                execution_profile_id: Some("writer".into()),
+            })
+            .collect(),
+        )
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE workflow_nodes SET completed_at=CURRENT_TIMESTAMP, final_reply=upper(node_key) || ' output' WHERE node_key IN ('a','b','c')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let sessions = SequencedSessionCreator::new([Some("session_d")]);
+    WorkflowRuntime::with_services(state, &control, sessions.clone())
+        .reconcile("wf_diamond")
+        .await
+        .unwrap();
+
+    let requests = sessions.requests.lock().unwrap();
+    let prompt = &requests[0].initial_task.as_ref().unwrap().input;
+    let c = prompt.find("C output").unwrap();
+    let b = prompt.find("B output").unwrap();
+    assert!(c < b);
 }
