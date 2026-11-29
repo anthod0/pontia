@@ -375,21 +375,6 @@ CREATE TABLE native_turn_bindings (
   PRIMARY KEY (session_id, client_turn_id)
 );
 
-CREATE TABLE workflow_recoveries (
-    recovery_id TEXT PRIMARY KEY NOT NULL,
-    workflow_id TEXT NOT NULL REFERENCES workflows(workflow_id),
-    failure_event_id TEXT NOT NULL UNIQUE REFERENCES workflow_events(event_id),
-    exit_event_id TEXT NOT NULL,
-    node_id TEXT NOT NULL REFERENCES workflow_nodes(node_id),
-    session_id TEXT NOT NULL,
-    message_id TEXT NOT NULL UNIQUE,
-    state TEXT NOT NULL CHECK (state IN ('requested', 'preparing', 'dispatching', 'completed', 'failed')),
-    runtime_id TEXT,
-    failure_message TEXT,
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-);
-
 CREATE TABLE interactions (
   interaction_id TEXT PRIMARY KEY,
   session_id TEXT NOT NULL REFERENCES sessions (session_id),
@@ -491,10 +476,6 @@ WHERE
 
 CREATE INDEX idx_workflow_events_workflow_sequence ON workflow_events (workflow_id, sequence);
 
-CREATE UNIQUE INDEX idx_workflow_recovery_active ON workflow_recoveries (workflow_id)
-WHERE
-  state IN ('requested', 'preparing', 'dispatching');
-
 CREATE INDEX idx_session_runtimes_session ON session_runtimes (session_id);
 
 CREATE INDEX idx_session_runtimes_tmux ON session_runtimes (tmux_socket_path, tmux_pane_id);
@@ -568,8 +549,6 @@ CREATE TABLE workflow_session_snapshots (
     state TEXT NOT NULL,
     current_turn_id TEXT,
     position INTEGER NOT NULL,
-    has_agent_binding INTEGER NOT NULL,
-    has_unsettled_input INTEGER NOT NULL DEFAULT 0,
     revision INTEGER NOT NULL DEFAULT 0
 );
 
@@ -580,16 +559,6 @@ CREATE TABLE workflow_turn_snapshots (
 );
 
 CREATE INDEX idx_workflow_turn_snapshots_session ON workflow_turn_snapshots(session_id);
-
-CREATE TABLE workflow_runtime_snapshots (
-    runtime_id TEXT PRIMARY KEY NOT NULL,
-    session_id TEXT NOT NULL,
-    role TEXT NOT NULL,
-    state TEXT NOT NULL,
-    is_control INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE INDEX idx_workflow_runtime_snapshots_session ON workflow_runtime_snapshots(session_id);
 
 CREATE TABLE control_state_revision (
     id INTEGER PRIMARY KEY CHECK (id = 1),

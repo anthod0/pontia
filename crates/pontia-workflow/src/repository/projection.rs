@@ -48,21 +48,12 @@ impl WorkflowState {
         Ok(())
     }
 
-    pub(super) async fn refresh_workflow_sessions(&self, workflow_id: &str) -> Result<()> {
-        for node in self.list_nodes(workflow_id).await? {
-            if let Some(id) = node.session_id {
-                self.refresh_session(&id).await?;
-            }
-        }
-        Ok(())
-    }
-
     async fn save_snapshot_in_tx(
         tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
         snapshot: &pontia_agent_control::SessionSnapshot,
     ) -> Result<()> {
-        let changed = sqlx::query("INSERT INTO workflow_session_snapshots(session_id,client_type,state,current_turn_id,position,has_agent_binding,has_unsettled_input,revision) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET client_type=excluded.client_type,state=excluded.state,current_turn_id=excluded.current_turn_id,position=MAX(workflow_session_snapshots.position,excluded.position),has_agent_binding=excluded.has_agent_binding,has_unsettled_input=excluded.has_unsettled_input,revision=excluded.revision WHERE excluded.revision>=workflow_session_snapshots.revision")
-            .bind(&snapshot.session_id).bind(&snapshot.client_type).bind(&snapshot.state).bind(&snapshot.current_turn_id).bind(snapshot.event_position).bind(snapshot.has_agent_binding).bind(snapshot.has_unsettled_input).bind(snapshot.revision).execute(&mut **tx).await?;
+        let changed = sqlx::query("INSERT INTO workflow_session_snapshots(session_id,client_type,state,current_turn_id,position,revision) VALUES (?,?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET client_type=excluded.client_type,state=excluded.state,current_turn_id=excluded.current_turn_id,position=MAX(workflow_session_snapshots.position,excluded.position),revision=excluded.revision WHERE excluded.revision>=workflow_session_snapshots.revision")
+            .bind(&snapshot.session_id).bind(&snapshot.client_type).bind(&snapshot.state).bind(&snapshot.current_turn_id).bind(snapshot.event_position).bind(snapshot.revision).execute(&mut **tx).await?;
         if changed.rows_affected() == 0 {
             return Ok(());
         }
@@ -79,14 +70,6 @@ impl WorkflowState {
             .bind(&turn.state)
             .execute(&mut **tx)
             .await?;
-        }
-        sqlx::query("DELETE FROM workflow_runtime_snapshots WHERE session_id=?")
-            .bind(&snapshot.session_id)
-            .execute(&mut **tx)
-            .await?;
-        for runtime in &snapshot.runtimes {
-            sqlx::query("INSERT INTO workflow_runtime_snapshots(runtime_id,session_id,role,state,is_control) VALUES (?,?,?,?,?)")
-                .bind(&runtime.runtime_id).bind(&snapshot.session_id).bind(&runtime.role).bind(&runtime.state).bind(runtime.is_control).execute(&mut **tx).await?;
         }
         Ok(())
     }

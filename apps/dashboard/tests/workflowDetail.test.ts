@@ -35,9 +35,6 @@ vi.mock("$lib/navigation", () => ({
   },
 }));
 const snapshot: WorkflowDetailView = {
-  retry_failure_event_id: null,
-  retry_unavailable_reason: null,
-  recoveries: [],
   workflow_id: "wf",
   title: "Example",
   state: "completed",

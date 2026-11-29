@@ -44,7 +44,6 @@ pub struct WorkflowRuntime<S, X> {
     exits: X,
     inbox: std::sync::Arc<InboxCommandService>,
     pontia_home: PathBuf,
-    recovery: crate::WorkflowRecoveryService,
 }
 
 impl WorkflowRuntime<pontia_agent_control::AgentControl, SessionCommandService> {
@@ -72,12 +71,11 @@ where
         pontia_home: PathBuf,
     ) -> Self {
         Self {
-            repository: repository.clone(),
+            repository,
             inbox: app.inbox_commands(),
             sessions,
             exits,
             pontia_home,
-            recovery: crate::WorkflowRecoveryService::new(repository, app),
         }
     }
 
@@ -94,16 +92,8 @@ where
         if *shutdown.borrow() {
             return;
         }
-        let mut recovering = true;
         loop {
-            let result = async {
-                if recovering {
-                    self.repository.recover_interrupted_preparations().await?;
-                    recovering = false;
-                }
-                self.reconcile_all().await
-            }
-            .await;
+            let result = self.reconcile_all().await;
             let failed = result.is_err();
             if let Err(error) = result {
                 tracing::error!(%error, "Workflow reconciliation failed");
@@ -184,9 +174,6 @@ where
 
     pub async fn reconcile(&self, workflow_id: &str) -> Result<()> {
         self.repository.projection.catch_up().await?;
-        if self.recovery.reconcile(workflow_id).await? {
-            return Ok(());
-        }
         let Some(workflow) = self.repository.get_workflow(workflow_id).await? else {
             return Ok(());
         };

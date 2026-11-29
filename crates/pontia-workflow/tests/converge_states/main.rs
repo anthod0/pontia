@@ -2,7 +2,6 @@ mod activation_failure;
 mod atomic_transition;
 mod catch_up;
 mod failure_cleanup;
-mod failure_recovery;
 mod fixture;
 mod idle_convergence;
 mod restart_recovery;

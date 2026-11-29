@@ -301,14 +301,7 @@ export type SessionState =
 export type TurnState = "queued" | "running" | "completed" | "failed" | "interrupted";
 export type TurnTopologyStatus = "unknown" | "root" | "linked";
 export type MessageMode = "immediate" | "queue" | "interrupt";
-export type WorkflowState =
-  | "pending"
-  | "running"
-  | "paused"
-  | "idle"
-  | "completed"
-  | "failed"
-  | "recovering";
+export type WorkflowState = "pending" | "running" | "paused" | "idle" | "completed" | "failed";
 export type WorkflowAgentStatus =
   | "pending"
   | "starting"
@@ -349,9 +342,6 @@ export interface WorkflowNodeView {
 }
 
 export interface WorkflowDetailView {
-  retry_failure_event_id: string | null;
-  retry_unavailable_reason: string | null;
-  recoveries: WorkflowRecovery[];
   workflow_id: string;
   title: string;
   state: WorkflowState;
@@ -368,18 +358,6 @@ export interface WorkflowDetailView {
   updated_at: string;
   elapsed_ms: number;
   nodes: WorkflowNodeView[];
-}
-
-export interface WorkflowRecovery {
-  original_failure_message: string | null;
-  recovery_id: string;
-  failure_event_id: string;
-  node_id: string;
-  session_id: string;
-  message_id: string;
-  state: "requested" | "preparing" | "dispatching" | "completed" | "failed";
-  failure_message: string | null;
-  created_at: string;
 }
 
 export type ContextUsageCapability = "unsupported" | "estimated" | "exact";

@@ -12,9 +12,7 @@ mod events;
 mod lifecycle;
 mod nodes;
 mod queries;
-mod recovery;
 mod reports;
-pub use recovery::WorkflowRecoveryCandidate;
 
 #[derive(Debug, Clone)]
 pub struct CreateWorkflowRecord {
@@ -44,7 +42,6 @@ pub struct WorkflowState {
     pub(crate) queries: ControlQueryService,
     pub(crate) projection: Arc<DurableSubscription>,
     pub(crate) changed: Arc<Notify>,
-    recovery_client_types: Vec<String>,
 }
 
 impl WorkflowState {
@@ -66,18 +63,11 @@ impl WorkflowState {
                 },
             )
             .await?;
-        let recovery_client_types = control
-            .clients()
-            .registrations()
-            .filter(|client| client.spec.adapter.lifecycle.confirmed_exit_recovery)
-            .map(|client| client.spec.client_type.to_owned())
-            .collect();
         Ok(Self {
             pool,
             queries,
             changed,
             projection: Arc::new(projection),
-            recovery_client_types,
         })
     }
 

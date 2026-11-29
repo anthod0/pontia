@@ -1,7 +1,6 @@
 <script lang="ts">
   import { statusLabel } from '$lib/i18n/status';
-  import { t, currentLocale } from '$lib/i18n';
-  import { formatDateTime } from '$lib/format';
+  import { t } from '$lib/i18n';
   import { useDeviceRuntime } from '../device/context';
   import { onMount } from 'svelte'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
@@ -118,20 +117,8 @@
     <Button variant="outline" onclick={() => void workflowQuery.refetch()}>{$t('workflow.reload')}</Button>
   {/if}
 
-  {#if snapshot && snapshot.recoveries.length > 0}
-    <Card.Root class="p-4 space-y-3">
-      <h3 class="font-semibold">{$t('workflow.recoveryHistory')}</h3>
-      {#each snapshot.recoveries as recovery (recovery.recovery_id)}
-        <div class="text-sm space-y-1">
-          <p>{formatDateTime(recovery.created_at, $currentLocale)} · {recovery.state === 'completed' ? $t('workflow.recoveryDelivered') : statusLabel(recovery.state, $t)}</p>
-          {#if recovery.original_failure_message}<p class="text-muted-foreground">{$t('workflow.originalFailure')} {recovery.original_failure_message}</p>{/if}
-          {#if recovery.failure_message}<p class="text-destructive">{recovery.failure_message}</p>{/if}
-        </div>
-      {/each}
-    </Card.Root>
-  {/if}
   {#if snapshot?.failure_message}
-    <Alert.Root variant="destructive"><WarningCircleIcon class="size-4" /><Alert.Title>{snapshot.state === 'recovering' ? $t('workflow.recovering') : $t('workflow.failed')}</Alert.Title><Alert.Description>{snapshot.failure_message}</Alert.Description></Alert.Root>
+    <Alert.Root variant="destructive"><WarningCircleIcon class="size-4" /><Alert.Title>{$t('workflow.failed')}</Alert.Title><Alert.Description>{snapshot.failure_message}</Alert.Description></Alert.Root>
   {/if}
 
   <div class="space-y-3">

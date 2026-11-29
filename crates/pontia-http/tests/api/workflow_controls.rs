@@ -112,52 +112,35 @@ async fn external_workflow_controls_reject_invalid_source_states() {
 }
 
 #[tokio::test]
-async fn workflow_retry_is_authenticated_and_persistently_deduplicated_by_failure() {
+async fn workflow_detail_with_a_bound_session_can_be_read_while_a_writer_is_active() {
     let app = TestApp::new().await;
     let repo = seed_running_workflow(&app).await;
-    sqlx::query("INSERT INTO sessions(session_id,client_type,state) VALUES ('failed-session','pi','exited')").execute(&app.db).await.unwrap();
-    sqlx::query("INSERT INTO agent_bindings(id,session_id,client_type,launch_cwd,client_session_key) VALUES ('binding','failed-session','pi','/workspace','native')").execute(&app.db).await.unwrap();
-    repo.bind_node_session("node_control", "failed-session")
-        .await
-        .unwrap();
-    sqlx::query("INSERT INTO events(event_id,session_id,source,client_type,event_type,occurred_at,payload) VALUES ('exit','failed-session','runtime_manager','pi','session.exited','2026-09-24T00:00:00Z','{\"runtime_id\":\"old\"}')").execute(&app.db).await.unwrap();
-    repo.fail_unsubmitted_workflow_node(
-        "wf_control",
-        "node_control",
-        "failure",
-        "Agent Client reported session.exited before Agent Node node_control Submission",
-        "exit",
-        Some("old"),
+    sqlx::query(
+        "INSERT INTO sessions(session_id,client_type,state) VALUES ('reader-session','pi','idle')",
     )
+    .execute(&app.db)
     .await
     .unwrap();
-    for (token, status) in [
-        ("wrong", StatusCode::UNAUTHORIZED),
-        ("test-token", StatusCode::OK),
-        ("test-token", StatusCode::OK),
-    ] {
-        let response = app
-            .router()
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v1/workflows/wf_control/retry")
-                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(r#"{"failure_event_id":"failure"}"#))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), status);
-    }
-    assert_eq!(repo.list_recoveries("wf_control").await.unwrap().len(), 1);
+    repo.bind_node_session("node_control", "reader-session")
+        .await
+        .unwrap();
+    let writer = app.db.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let response = app
+        .router()
+        .oneshot(
+            Request::get("/api/v1/workflows/wf_control")
+                .header(header::AUTHORIZATION, "Bearer test-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(
-        repo.get_workflow("wf_control")
-            .await
-            .unwrap()
-            .unwrap()
-            .state,
-        "recovering"
+        body["data"]["workflow"]["nodes"][0]["session_state"],
+        "idle"
     );
+    writer.rollback().await.unwrap();
 }

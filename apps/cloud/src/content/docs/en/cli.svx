@@ -136,7 +136,6 @@ pontia completions powershell | Out-String | Invoke-Expression
 | `pontia workflow show [WORKFLOW_ID]` | Any local shell; ID optional inside a managed Node | Show progress, the initiating Session, current Node, inputs, and output |
 | `pontia workflow submit` | Current Agent Node Session | Declare the Node's output ready |
 | `pontia workflow terminate` | Current Agent Node Session | Send the blocking reason to the initiating Session |
-| `pontia workflow retry ID FAILURE_EVENT_ID` | Pontia Session | Retry the indicated failure in the same Node Session |
 
 ## Cloud login and remote access
 

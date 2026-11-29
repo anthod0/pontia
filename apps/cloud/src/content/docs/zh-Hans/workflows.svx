@@ -74,14 +74,12 @@ pontia workflow submit
 
 提交成功后，该 Node 的输出会被标记为就绪。如果 Turn 在提交之前就已完成，Workflow 会变为空闲并等待干预。
 
-## 暂停、恢复和重试
+## 暂停和恢复
 
 在 Workflow 详情页中暂停运行中的 Workflow，或恢复已暂停的 Workflow。暂停时，如果支持，会请求中断正在进行的当前 Turn。恢复已中断的当前 Session 时，会先发送一条继续消息，然后再继续调度。
-
-当失败的 Workflow 可恢复时，`pontia workflow retry ID FAILURE_EVENT_ID` 会继续同一个 Agent Node 的对话。之前已提交的 Node 保持完成状态，现有的 Workspace 更改保持不变，未提交的输出会被归档。恢复中的 Node 会审查现有更改，并提交一份新的完整输出。
 
 ## 报告阻塞原因
 
 将原因写入节点指令指定的 `termination.md`，运行 `pontia workflow terminate`，成功后停止工作。Pontia 会把原因投递给发起会话，命令本身不改变 Workflow 状态。
 
-Workflow 失败、空闲或正常完成时，发起会话也会收到消息，其中包含 Workflow ID、Handoff 目录和已提交的输出路径。使用 `pontia workflow show ID` 查看进展，以及可恢复失败对应的重试命令。
+Workflow 失败、空闲或正常完成时，发起会话也会收到消息，其中包含 Workflow ID、Handoff 目录和已提交的输出路径。使用 `pontia workflow show ID` 查看进展。

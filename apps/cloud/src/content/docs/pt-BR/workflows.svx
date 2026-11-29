@@ -74,14 +74,12 @@ pontia workflow submit
 
 Um envio bem-sucedido marca a saída do Node como pronta. Se o Turn terminar antes do envio, o Workflow fica ocioso e aguarda intervenção.
 
-## Pausar, retomar e tentar novamente
+## Pausar e retomar
 
 Use a página de detalhes do Workflow para pausar um Workflow em execução ou retomar um pausado. Pausar solicita a interrupção do Turn atual em andamento, quando suportado. Retomar uma Session atual interrompida envia uma continuação antes que o agendamento prossiga.
-
-Quando um Workflow com falha é recuperável, `pontia workflow retry ID FAILURE_EVENT_ID` continua a mesma conversa do Agent Node. Os Nodes enviados antes continuam concluídos, as alterações existentes na Workspace permanecem e a saída não enviada é arquivada. O Node em recuperação revisa as alterações existentes e envia uma nova saída completa.
 
 ## Relatar um impedimento
 
 Escreva o motivo no arquivo `termination.md` indicado nas instruções do Node e execute `pontia workflow terminate`. Encerre o trabalho após o comando ser aceito. O Pontia envia o motivo à Session que iniciou o Workflow e mantém o estado do Workflow.
 
-A Session de origem também recebe um aviso quando o Workflow falha, fica ocioso ou termina. O aviso inclui o ID do Workflow, o diretório de Handoff e os caminhos das saídas entregues. Use `pontia workflow show ID` para consultar o progresso e o comando de nova tentativa quando a falha permitir recuperação.
+A Session de origem também recebe um aviso quando o Workflow falha, fica ocioso ou termina. O aviso inclui o ID do Workflow, o diretório de Handoff e os caminhos das saídas entregues. Use `pontia workflow show ID` para consultar o progresso.

@@ -10,7 +10,6 @@ struct RunningWorkflowTransition<'a> {
     event_type: &'a str,
     failure_message: Option<&'a str>,
     payload: &'a str,
-    runtime_id: Option<&'a str>,
 }
 
 impl WorkflowState {
@@ -81,8 +80,7 @@ impl WorkflowState {
                SET state = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                WHERE workflow_id = ?
                  AND state = ?
-                 AND activating_node_id IS NULL
-                 AND NOT EXISTS (SELECT 1 FROM workflow_recoveries r WHERE r.workflow_id=workflows.workflow_id AND r.state IN ('requested','preparing','dispatching'))"#,
+                 AND activating_node_id IS NULL"#,
         )
         .bind(state)
         .bind(workflow_id)
@@ -159,7 +157,6 @@ impl WorkflowState {
         workflow_id: &str,
         node_id: &str,
         event_id: &str,
-        runtime_id: Option<&str>,
     ) -> Result<()> {
         self.transition_running_workflow(RunningWorkflowTransition {
             workflow_id,
@@ -169,7 +166,6 @@ impl WorkflowState {
             event_type: "workflow.idle",
             failure_message: None,
             payload: &serde_json::json!({"node_id":node_id}).to_string(),
-            runtime_id,
         })
         .await
     }
@@ -191,7 +187,6 @@ impl WorkflowState {
             event_type: "workflow.failed",
             failure_message: Some(failure_message),
             payload: &payload,
-            runtime_id: None,
         })
         .await
     }
@@ -203,7 +198,6 @@ impl WorkflowState {
         event_id: &str,
         failure_message: &str,
         cause_event_id: &str,
-        runtime_id: Option<&str>,
     ) -> Result<()> {
         let payload = serde_json::json!({ "failure_message": failure_message, "node_id": node_id, "cause_event_id": cause_event_id }).to_string();
         self.transition_running_workflow(RunningWorkflowTransition {
@@ -214,7 +208,6 @@ impl WorkflowState {
             event_type: "workflow.failed",
             failure_message: Some(failure_message),
             payload: &payload,
-            runtime_id,
         })
         .await
     }
@@ -231,11 +224,6 @@ impl WorkflowState {
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                WHERE workflow_id = ?
                  AND state = 'running'
-                 AND NOT EXISTS (
-                     SELECT 1 FROM workflow_recoveries r WHERE r.node_id=? AND r.runtime_id IS NOT NULL
-                     AND r.rowid=(SELECT MAX(rowid) FROM workflow_recoveries WHERE node_id=r.node_id AND runtime_id IS NOT NULL)
-                     AND r.runtime_id IS NOT ?
-                 )
                  AND (
                      ? IS NULL
                      OR EXISTS (
@@ -249,8 +237,6 @@ impl WorkflowState {
         .bind(transition.state)
         .bind(transition.failure_message)
         .bind(transition.workflow_id)
-        .bind(transition.unsubmitted_node_id)
-        .bind(transition.runtime_id)
         .bind(transition.unsubmitted_node_id)
         .bind(transition.unsubmitted_node_id)
         .execute(&mut *tx)

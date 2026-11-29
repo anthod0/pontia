@@ -36,10 +36,6 @@ pub fn workflow_router(state: AppState, workflows: pontia_workflow::WorkflowStat
             "/api/v1/workflows/{workflow_id}/resume",
             post(api::resume_workflow),
         )
-        .route(
-            "/api/v1/workflows/{workflow_id}/retry",
-            post(api::retry_workflow),
-        )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             api::authenticate,

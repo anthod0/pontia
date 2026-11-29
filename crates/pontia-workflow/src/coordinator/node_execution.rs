@@ -25,7 +25,6 @@ where
                         &workflow.workflow_id,
                         &node.node_id,
                         &Uuid::now_v7().to_string(),
-                        runtime_id.as_deref(),
                     )
                     .await?;
             }
@@ -44,7 +43,6 @@ where
                         &Uuid::now_v7().to_string(),
                         &failure_message,
                         cause_event_id,
-                        runtime_id.as_deref(),
                     )
                     .await?;
                 if terminal != AgentTerminal::SessionExited
@@ -72,13 +70,9 @@ where
         let Some(session_id) = node.session_id.as_deref() else {
             return Ok(());
         };
-        let recovered_runtime = self
-            .repository
-            .recovered_node_runtime(&node.node_id)
-            .await?;
         let Some(event) = self
             .repository
-            .latest_workflow_terminal_event(session_id, recovered_runtime.as_deref(), None)
+            .latest_workflow_terminal_event(session_id, None, None)
             .await?
         else {
             return Ok(());

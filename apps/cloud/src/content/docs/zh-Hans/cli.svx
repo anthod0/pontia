@@ -116,7 +116,6 @@ pontia completions powershell | Out-String | Invoke-Expression
 | `pontia workflow show [WORKFLOW_ID]` | 任意本地 shell；在受管理的 Node 内 ID 可省略 | 查看进度、发起会话、当前节点及其输入与输出 |
 | `pontia workflow submit` | 当前 Agent Node 会话 | 声明该 Node 的输出已就绪 |
 | `pontia workflow terminate` | 当前 Agent Node 会话 | 将阻塞原因发送给发起会话 |
-| `pontia workflow retry ID FAILURE_EVENT_ID` | Pontia 会话 | 在同一节点会话中重试指定的失败 |
 
 ## Cloud 登录与远程访问
 

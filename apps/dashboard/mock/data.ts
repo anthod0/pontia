@@ -453,12 +453,8 @@ function workflow(
     }
   }
   const finished = spec.state === "completed" || spec.state === "failed";
-  const failureEventId = spec.state === "failed" ? nextId("evt") : null;
   return {
     detail: {
-      retry_failure_event_id: failureEventId,
-      retry_unavailable_reason: null,
-      recoveries: [],
       workflow_id: workflowId,
       title: spec.title,
       state: spec.state,

@@ -39,7 +39,6 @@ pub const SPEC: AgentClientSpec = AgentClientSpec {
     capabilities: CAPABILITIES,
     adapter: AgentClientAdapter {
         lifecycle: super::SessionLifecycleBehavior {
-            confirmed_exit_recovery: true,
             ..super::SessionLifecycleBehavior::DEFAULT
         },
         native_turn_identity: false,

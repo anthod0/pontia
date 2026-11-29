@@ -511,27 +511,6 @@ fn workflow_session_commands_reject_missing_identity() {
 }
 
 #[test]
-fn workflow_retry_posts_the_selected_failure_identity() {
-    let dir = temp_dir("workflow-retry");
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    write_pontia_config(dir.path(), listener.local_addr().unwrap().port());
-    let request = capture_one_request_with_response(listener, r#"{"data":{},"error":null}"#);
-    let output = pontia()
-        .args(["workflow", "retry", "wf_retry", "failure"])
-        .env("PONTIA_HOME", dir.path())
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let request = request.join().unwrap();
-    assert!(request.starts_with("POST /api/v1/workflows/wf_retry/retry HTTP/1.1"));
-    let (_, body) = request.split_once("\r\n\r\n").unwrap();
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(body).unwrap(),
-        serde_json::json!({"failure_event_id":"failure"})
-    );
-}
-
-#[test]
 fn setup_rejects_unknown_clients_and_extra_options_without_writing_configuration() {
     let root = tempfile::tempdir().unwrap();
     for args in [

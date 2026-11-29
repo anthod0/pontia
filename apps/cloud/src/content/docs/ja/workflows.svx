@@ -74,14 +74,12 @@ pontia workflow submit
 
 提出に成功すると、Node の出力は準備完了になります。提出前に Turn が完了した場合、Workflow はアイドル状態になり、介入を待ちます。
 
-## 一時停止、再開、再試行
+## 一時停止と再開
 
 Workflow の詳細ページで、実行中の Workflow を一時停止したり、一時停止中の Workflow を再開したりできます。一時停止すると、対応している場合は処理中の現在の Turn の中断を要求します。中断された現在の Session を再開すると、スケジューリングが進む前に続行の指示が送信されます。
-
-失敗した Workflow が回復可能な場合、`pontia workflow retry ID FAILURE_EVENT_ID` は同じ Agent Node の会話を続けます。提出済みの以前の Node は完了したままで、既存の Workspace の変更もそのまま残り、未提出の出力はアーカイブされます。回復する Node は既存の変更を確認し、新しい完全な出力を提出します。
 
 ## 進行を妨げる問題を報告する
 
 Node の指示で指定された `termination.md` に理由を書き、`pontia workflow terminate` を実行します。成功したら作業を止めてください。理由は Workflow を開始した Session に届きます。この操作で Workflow の状態は変わりません。
 
-Workflow の失敗、アイドルへの移行、完了も開始元の Session に通知されます。通知には Workflow ID、Handoff ディレクトリ、提出済みの出力パスが含まれます。`pontia workflow show ID` で状況を確認できます。復旧可能な場合は再試行コマンドも表示されます。
+Workflow の失敗、アイドルへの移行、完了も開始元の Session に通知されます。通知には Workflow ID、Handoff ディレクトリ、提出済みの出力パスが含まれます。`pontia workflow show ID` で状況を確認できます。

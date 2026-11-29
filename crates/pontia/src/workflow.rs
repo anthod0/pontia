@@ -55,11 +55,6 @@ enum WorkflowCommandKind {
     Submit,
     /// Report a blocking problem to the initiating Session
     Terminate,
-    /// Retry a failed Node in its original Session
-    Retry {
-        workflow_id: String,
-        failure_event_id: String,
-    },
 }
 
 #[derive(Debug, Args)]
@@ -157,7 +152,6 @@ struct WorkflowContextSummary {
     state: String,
     initiator_session_id: String,
     termination_reason: Option<String>,
-    retry_failure_event_id: Option<String>,
     failure_message: Option<String>,
     agent_submitted_count: usize,
     agent_total_count: usize,
@@ -192,17 +186,6 @@ pub(crate) async fn run(workflow: WorkflowCommand, config: &AppConfig) -> Result
         WorkflowCommandKind::Show(args) => show_workflow(args, config).await,
         WorkflowCommandKind::Submit => node_command(config, "submissions").await,
         WorkflowCommandKind::Terminate => node_command(config, "terminate").await,
-        WorkflowCommandKind::Retry {
-            workflow_id,
-            failure_event_id,
-        } => {
-            post_command(
-                config,
-                &format!("workflows/{workflow_id}/retry"),
-                serde_json::json!({ "failure_event_id":failure_event_id }),
-            )
-            .await
-        }
     }
 }
 
@@ -346,12 +329,6 @@ fn render_workflow_context(context: &WorkflowContext) -> String {
     );
     if let Some(reason) = &workflow.termination_reason {
         document.push_str(&format!("\nTermination reason: {reason}"));
-    }
-    if let Some(event_id) = &workflow.retry_failure_event_id {
-        document.push_str(&format!(
-            "\nRetry: pontia workflow retry {} {event_id}",
-            workflow.workflow_id
-        ));
     }
     if let Some(message) = workflow.failure_message.as_deref() {
         document.push_str(&format!("\nFailure: {message}"));

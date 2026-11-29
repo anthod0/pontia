@@ -74,14 +74,12 @@ pontia workflow submit
 
 A successful submission marks the Node's output ready. If the Turn completes before submission, the Workflow becomes idle and awaits intervention.
 
-## Pause, resume, and retry
+## Pause and resume
 
 Use the Workflow detail page to pause a running Workflow or resume a paused one. Pausing requests interruption of a busy current Turn when supported. Resuming an interrupted current Session sends a continuation before scheduling proceeds.
-
-When a failed Workflow is recoverable, `pontia workflow retry ID FAILURE_EVENT_ID` continues the same Agent Node conversation. Earlier submitted Nodes remain complete, existing Workspace changes remain in place, and unsubmitted output is archived. The recovering Node reviews the existing changes and submits a fresh complete output.
 
 ## Report a blocking problem
 
 Write the reason to the `termination.md` path in the Node instructions and run `pontia workflow terminate`. Stop work after the command succeeds. Pontia sends the reason to the initiating Session. The command leaves the Workflow state unchanged.
 
-The initiating Session also receives a report when the Workflow fails, becomes idle, or completes. Reports include the Workflow ID, Handoff directory, and submitted output paths. Use `pontia workflow show ID` to inspect the Workflow and find the Retry command for a recoverable failure.
+The initiating Session also receives a report when the Workflow fails, becomes idle, or completes. Reports include the Workflow ID, Handoff directory, and submitted output paths. Use `pontia workflow show ID` to inspect the Workflow.
