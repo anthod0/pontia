@@ -293,7 +293,7 @@ test("excludes pinned sessions from recent sessions while preserving order and w
   ]);
 });
 
-test("filters schedule executions from every overview group without losing the next page", async () => {
+test("includes schedule executions in every overview group", async () => {
   const execution = { ...session("scheduled"), ownership: { application_id: "schedule" } };
   vi.stubGlobal(
     "fetch",
@@ -310,10 +310,10 @@ test("filters schedule executions from every overview group without losing the n
   render(SessionOverviewQueryHarness, { onSnapshot: (snapshot) => (latest = snapshot) });
   await vi.waitFor(() =>
     expect(latest).toEqual({
-      active: [session("interactive")],
-      pinned: [],
-      archived: [],
-      list: [],
+      active: [execution, session("interactive")],
+      pinned: [execution],
+      archived: [execution],
+      list: [execution],
       nextCursor: "older",
     }),
   );
