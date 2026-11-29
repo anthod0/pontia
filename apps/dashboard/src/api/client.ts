@@ -3,6 +3,8 @@ import type { Locale } from "$lib/i18n";
 import { ApiError } from "./errors";
 
 import type {
+  Schedule,
+  ScheduleRun,
   Interaction,
   InteractionResponse,
   ForkSessionOutcome,
@@ -103,6 +105,8 @@ export type GetSessionOverviewOptions = {
 };
 export function createApi(device: DeviceRuntime) {
   const API_BASE = "/api/v1";
+
+  const schedulePath = (id: string) => `/schedules/${encodeURIComponent(id)}`;
 
   function botPath(id: string): string {
     return `/bots/${encodeURIComponent(id)}`;
@@ -1149,6 +1153,28 @@ export function createApi(device: DeviceRuntime) {
   }
 
   return {
+    listSchedules: (signal?: AbortSignal) => request<Schedule[]>("/schedules", { signal }),
+    getSchedule: (id: string, signal?: AbortSignal) =>
+      request<Schedule>(schedulePath(id), { signal }),
+    getScheduleRuns: (id: string, limit: number, signal?: AbortSignal) =>
+      request<ScheduleRun[]>(`${schedulePath(id)}/runs?limit=${limit}`, { signal }),
+    runSchedule: (id: string) =>
+      request<ScheduleRun>(`${schedulePath(id)}/run`, {
+        method: "POST",
+        retryNetworkErrors: false,
+      }),
+    setScheduleEnabled: (id: string, enabled: boolean) =>
+      request<string>(`${schedulePath(id)}/${enabled ? "enable" : "disable"}`, {
+        method: "POST",
+        retryNetworkErrors: false,
+      }),
+    deleteSchedule: async (id: string): Promise<void> => {
+      await request<ApiEnvelope<null>>(schedulePath(id), {
+        method: "DELETE",
+        retryNetworkErrors: false,
+        directResponse: true,
+      });
+    },
     listBots,
     listBotClients,
     listAgentClientModels,

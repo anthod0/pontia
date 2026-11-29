@@ -389,7 +389,45 @@ export interface SessionCreationOption {
   version: string | null;
 }
 
+export interface ScheduleOwnership {
+  application_id: string;
+  schedule_id?: string;
+  scheduled_for?: string;
+  device_timezone?: string;
+}
+export interface ScheduleRun {
+  run_id: string;
+  schedule_id: string;
+  session_id: string;
+  scheduled_for: string;
+  created_at: string;
+  device_timezone: string;
+  session_state: SessionState | null;
+  status: string;
+  duration_ms: number | null;
+}
+export interface Schedule {
+  schedule_id: string;
+  prompt: string;
+  cron_expr: string;
+  enabled: boolean;
+  delivery_target_kind: "bot" | "session";
+  delivery_target_id: string;
+  target_name: string | null;
+  target_state: BotWorkStatus | SessionState | null;
+  profile_id: string;
+  profile_name: string | null;
+  workspace_id: string;
+  workspace_name: string | null;
+  device_timezone: string;
+  next_run_at: string | null;
+  last_run: ScheduleRun | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface SessionView {
+  ownership?: ScheduleOwnership | null;
   [clientDetail: string]: unknown;
   session_id: string;
   client_type: string;

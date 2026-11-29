@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BoundSchedules from '../../features/schedules/BoundSchedules.svelte'
   import { t } from '$lib/i18n';
   import type { MessageMode, QueuedMessageView, SessionView, WorkspaceGitStatusView } from '../../api/types'
   import { canSendSessionMessage } from '$lib/session-chat/sessionChat'
@@ -74,7 +75,10 @@
     <MessageComposer draftId={`session:${session.session_id}`} bind:value={input} {commands} workspaceId={session.workspace_id} busy={submitting} disabled={composerDisabled} submitDisabled={!canSend} fullscreen {autofocus} {interruptMode} interruptBusy={actionBusy} onSubmit={onSend} {onInterrupt} {onFocus}>
       {#snippet tray()}<SessionInteractions sessionId={session.session_id} />{/snippet}
       {#snippet header()}
-        <SessionMetadata {session} {gitStatus} {metadataItems} {metadataSummary} {onRefreshGitStatus} />
+        <div class="flex min-w-0 flex-1 items-center">
+          <SessionMetadata {session} {gitStatus} {metadataItems} {metadataSummary} {onRefreshGitStatus} />
+          <BoundSchedules sessionId={session.session_id} />
+        </div>
       {/snippet}
     </MessageComposer>
     {#if canSendSessionMessage(session, 'x') === false}

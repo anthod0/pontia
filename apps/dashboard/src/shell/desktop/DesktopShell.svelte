@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ScheduleEntry from '../../features/schedules/ScheduleEntry.svelte'
   import type { Snippet } from 'svelte'
   import { useDashboardHost } from '../../device/hostContext'
   import DeviceProvider from '../../device/DeviceProvider.svelte'
@@ -42,6 +43,7 @@
           {#if active?.runtime}
             {#key active.runtime}
               <DeviceProvider device={active.runtime}>
+                <ScheduleEntry handle={active.handle} />
                 <DeviceBotList handle={active.handle} />
                 <DeviceSessionList handle={active.handle} onNewChat={host.openNewChat} />
               </DeviceProvider>

@@ -1,0 +1,47 @@
+import { createMutation, createQuery } from "@tanstack/svelte-query";
+import { toast } from "svelte-sonner";
+import { translate } from "$lib/i18n";
+import { useDeviceRuntime } from "../../device/context";
+import type { ScheduleRun } from "../../api/types";
+
+export function scheduleList() {
+  const device = useDeviceRuntime();
+  return createQuery(
+    () => ({
+      queryKey: [device.id, "schedules", "list"],
+      queryFn: ({ signal }) => device.api.listSchedules(signal),
+    }),
+    () => device.queryClient,
+  );
+}
+
+export function scheduleActions(id: () => string, onRun?: (run: ScheduleRun) => void) {
+  const device = useDeviceRuntime();
+  return createMutation(
+    () => ({
+      mutationFn: async (action: "run" | "enable" | "disable" | "delete") => {
+        const task = id();
+        if (action === "run") {
+          const run = await device.api.runSchedule(task);
+          onRun?.(run);
+        } else if (action === "delete") await device.api.deleteSchedule(task);
+        else await device.api.setScheduleEnabled(task, action === "enable");
+      },
+      onSuccess: async (_, action) => {
+        toast.success(
+          translate(
+            action === "run"
+              ? "schedule.started"
+              : action === "delete"
+                ? "schedule.deleted"
+                : action === "enable"
+                  ? "schedule.enabled"
+                  : "schedule.disabled",
+          ),
+        );
+        await device.queryClient.invalidateQueries({ queryKey: [device.id, "schedules"] });
+      },
+    }),
+    () => device.queryClient,
+  );
+}

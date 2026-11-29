@@ -10,7 +10,8 @@ export const tabs = [
   { path: "/settings", label: "devices.device", icon: DesktopIcon },
 ] as const;
 export function parentTab(path: string) {
-  if (path.startsWith("/settings/") || path === "/workspaces") return "/settings";
+  if (path.startsWith("/settings/") || path === "/workspaces" || path === "/schedules")
+    return "/settings";
   if (path === "/new" || path.startsWith("/chat/")) return "/sessions";
   return "/bots";
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ScheduleEntry from '../../features/schedules/ScheduleEntry.svelte'
   import { githubStar } from '$lib/githubStar.svelte'
   import StarPrompt from './StarPrompt.svelte'
   import { t } from '$lib/i18n';
@@ -99,6 +100,7 @@
     {:else if groups}
       {@render groups()}
     {:else}
+      <ScheduleEntry />
       <DeviceBotList />
       <DeviceSessionList {onNewChat} />
     {/if}

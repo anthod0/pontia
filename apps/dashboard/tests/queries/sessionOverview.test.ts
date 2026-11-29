@@ -292,3 +292,29 @@ test("excludes pinned sessions from recent sessions while preserving order and w
     "updated-earlier",
   ]);
 });
+
+test("filters schedule executions from every overview group without losing the next page", async () => {
+  const execution = { ...session("scheduled"), ownership: { application_id: "schedule" } };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      overview({
+        active: { sessions: [execution, session("interactive")] },
+        pinned: { sessions: [execution] },
+        archived: { sessions: [execution] },
+        list: { sessions: [execution], next_cursor: "older" },
+      }),
+    ),
+  );
+  let latest: SessionOverviewSnapshot | undefined;
+  render(SessionOverviewQueryHarness, { onSnapshot: (snapshot) => (latest = snapshot) });
+  await vi.waitFor(() =>
+    expect(latest).toEqual({
+      active: [session("interactive")],
+      pinned: [],
+      archived: [],
+      list: [],
+      nextCursor: "older",
+    }),
+  );
+});

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ScheduleSource from '../../../features/schedules/ScheduleSource.svelte'
   import { t } from '$lib/i18n'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -29,6 +30,7 @@
   } = $props()
   const pendingHistoryForks = $derived(chat.pendingHistoryForks)
   const selectedSession = $derived(chat.selectedSession)
+  const owner = $derived(selectedSession?.ownership)
   const sessionDetailError = $derived(chat.sessionDetailError)
   const sessionDetailErrorKind = $derived(chat.sessionDetailErrorKind)
   const sessionDetailLoading = $derived(chat.sessionDetailLoading)
@@ -39,6 +41,9 @@
   class="flex flex-col gap-4 pb-[var(--chat-bottom-padding)]"
   style={`--chat-top-offset: 4rem; --chat-bottom-padding: calc(${composerHeight + 16}px + ${pinnedToBottom ? 'var(--mobile-toast-inset, 0px)' : '0px'}); --chat-composer-height: ${composerHeight}px`}
 >
+  {#if owner?.application_id === 'schedule' && owner.schedule_id && owner.scheduled_for && owner.device_timezone}
+    <ScheduleSource id={owner.schedule_id} scheduledFor={owner.scheduled_for} zone={owner.device_timezone}/>
+  {/if}
   {#if selectedSession?.control_connected === false}
     <p class="text-sm text-destructive" role="status">
       {$t(

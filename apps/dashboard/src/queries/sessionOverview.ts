@@ -21,18 +21,19 @@ export type SessionOverviewSnapshot = {
 export function snapshotSessionOverview(
   data: InfiniteData<SessionOverviewView, unknown> | undefined,
 ): SessionOverviewSnapshot {
+  const visible = (session: SessionView) => session.ownership?.application_id !== "schedule";
   const first = data?.pages[0];
   const listById = new Map<string, SessionView>();
   for (const page of data?.pages ?? []) {
     for (const session of page.groups.list?.sessions ?? []) {
-      listById.set(session.session_id, session);
+      if (visible(session)) listById.set(session.session_id, session);
     }
   }
   return {
-    pinned: first?.groups.pinned?.sessions ?? [],
-    active: first?.groups.active?.sessions ?? [],
+    pinned: first?.groups.pinned?.sessions.filter(visible) ?? [],
+    active: first?.groups.active?.sessions.filter(visible) ?? [],
     list: [...listById.values()],
-    archived: first?.groups.archived?.sessions ?? [],
+    archived: first?.groups.archived?.sessions.filter(visible) ?? [],
     nextCursor: data?.pages.at(-1)?.groups.list?.next_cursor ?? null,
   };
 }

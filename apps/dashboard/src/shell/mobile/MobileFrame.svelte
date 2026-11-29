@@ -41,7 +41,7 @@
   // The entry page usually reopens a Bot chat, so while loading it and a Bot chat hold the Bot title's place.
   const titlePending = $derived((path === '/' || (page.params.botId !== undefined && !bot))
     && host.activeDevice?.state !== 'offline' && !host.loadError && !host.onboarding)
-  const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/new' ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
+  const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/schedules' ? 'schedule.title' : path === '/new' ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
   afterNavigate(() => {
     scroller?.scrollTo({top: 0})
   })

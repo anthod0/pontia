@@ -35,6 +35,7 @@ export function createRemoteAccessFixture() {
         }),
       );
     }
+    if (path.endsWith("/schedules")) return Response.json({ data: [] });
     const data = path.endsWith("/workspaces")
       ? { workspaces: [] }
       : { active: [], pinned: [], list: [], next_cursor: null };

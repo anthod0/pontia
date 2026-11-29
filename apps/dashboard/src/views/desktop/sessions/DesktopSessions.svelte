@@ -105,7 +105,7 @@
       </Tabs.List>
 
       <Tabs.Content value="all" class="space-y-6 pt-4">
-        {#if overview.active.length || listSessions.length}
+        {#if overview.active.length || listSessions.length || overview.nextCursor}
           {#if overview.active.length}
             <section class="space-y-2" aria-labelledby="active-sessions-title">
               <h2 id="active-sessions-title" class="text-sm font-semibold">{$t('common.active')}</h2>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BoundSchedules from '../../../features/schedules/BoundSchedules.svelte'
   import { useMobileHeader } from '../../../shell/mobile/header'
   import { onMount } from 'svelte'
   import { t } from '$lib/i18n'
@@ -71,13 +72,16 @@
       onCancel={chat.cancelQueueMessage}
     />
     {#if chat.selectedCompaction?.phase === 'failed'}<p role="alert">{chat.selectedCompaction.message}</p>{/if}
-    <MobileSessionMetaStrip
-      {session}
-      gitStatus={chat.selectedSessionGitStatus}
-      items={chat.selectedSessionMetadataItems}
-      summary={chat.selectedSessionMetadataSummary}
-      refresh={chat.refreshCurrentSessionGitStatus}
-    />
+    <div class="flex items-center">
+      <BoundSchedules mobile sessionId={session.session_id} />
+      <MobileSessionMetaStrip
+        {session}
+        gitStatus={chat.selectedSessionGitStatus}
+        items={chat.selectedSessionMetadataItems}
+        summary={chat.selectedSessionMetadataSummary}
+        refresh={chat.refreshCurrentSessionGitStatus}
+      />
+    </div>
     <MobileMessageComposer
       bind:value={$draft}
       draftId={'session:' + session.session_id}
