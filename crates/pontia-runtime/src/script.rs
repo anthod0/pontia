@@ -9,7 +9,7 @@ use pontia_core::error::{Error, Result};
 
 use super::RuntimeStartRequest;
 
-pub(super) const SESSION_ENVIRONMENT: &str = "PONTIA_SESSION_ID PONTIA_CLIENT_TYPE PONTIA_RUNTIME_INSTANCE_ID PONTIA_WORKSPACE PONTIA_RUNTIME_LOG";
+pub(super) const SESSION_ENVIRONMENT: &str = "PONTIA_SESSION_ID PONTIA_CLIENT_TYPE PONTIA_RUNTIME_INSTANCE_ID PONTIA_WORKSPACE PONTIA_RUNTIME_LOG PONTIA_BOT_ID";
 
 pub(super) struct RuntimePaths<'a> {
     pub(super) log_path: &'a Path,
@@ -155,7 +155,7 @@ mod tests {
         assert!(script.contains("export PONTIA_HOME="));
         assert!(script.contains("export CUSTOM_VAR='custom value'"));
         assert!(script.lines().any(|line| line ==
-            "unset PONTIA_SESSION_ID PONTIA_CLIENT_TYPE PONTIA_RUNTIME_INSTANCE_ID PONTIA_WORKSPACE PONTIA_RUNTIME_LOG"
+            "unset PONTIA_SESSION_ID PONTIA_CLIENT_TYPE PONTIA_RUNTIME_INSTANCE_ID PONTIA_WORKSPACE PONTIA_RUNTIME_LOG PONTIA_BOT_ID"
         ));
         for name in [
             "PONTIA_SESSION_ID",
@@ -210,5 +210,34 @@ mod tests {
         let content = std::fs::read_to_string(script_path).expect("launch script");
         assert!(content.contains("pi --resume-user-command"));
         assert!(!content.contains("--session-id sess_explicit_start"));
+    }
+
+    #[test]
+    fn runtime_script_clears_inherited_bot_id_before_applying_session_environment() {
+        let root = tempfile::tempdir().unwrap();
+        let log_path = root.path().join("runtime.log");
+        let paths = RuntimePaths {
+            log_path: &log_path,
+        };
+        let script = root.path().join("launch.sh");
+        for bot_id in [None, Some("current-bot")] {
+            let environment: std::collections::BTreeMap<_, _> =
+                bot_id.map(|id| ("PONTIA_BOT_ID", id)).into_iter().collect();
+            let request = serde_json::from_value(serde_json::json!({
+                "session_id": "session",
+                "client_type": "pi",
+                "start_command": r#"printf '%s' "${PONTIA_BOT_ID-unset}""#,
+                "environment": environment,
+            }))
+            .unwrap();
+            write_launch_script(&script, root.path(), &paths, &request, "launch").unwrap();
+            let output = std::process::Command::new("sh")
+                .arg(&script)
+                .env("PONTIA_BOT_ID", "parent-bot")
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            assert_eq!(output.stdout, bot_id.unwrap_or("unset").as_bytes());
+        }
     }
 }

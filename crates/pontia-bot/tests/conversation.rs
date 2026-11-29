@@ -1,4 +1,5 @@
 use std::{
+    collections::{BTreeMap, HashMap},
     path::Path,
     sync::{Arc, Mutex},
 };
@@ -52,7 +53,7 @@ struct Client {
             std::sync::mpsc::Receiver<()>,
         )>,
     >,
-    tokens: Mutex<std::collections::HashMap<String, String>>,
+    environments: Mutex<HashMap<String, BTreeMap<String, String>>>,
     reject_restricted: Mutex<bool>,
     launch_directories: Mutex<std::collections::HashMap<String, String>>,
     fail_next_launch: Mutex<bool>,
@@ -151,9 +152,9 @@ impl Client {
         if request.runtime.model.as_deref() != Some(MODEL) {
             return Err(Error::Unavailable("model unavailable".into()));
         }
-        self.tokens.lock().unwrap().insert(
+        self.environments.lock().unwrap().insert(
             request.runtime.session_id.clone(),
-            request.runtime.environment[TOOL_TOKEN_ENV].clone(),
+            request.runtime.environment.clone(),
         );
         GenericRuntimeManager.start_in_process(request.root, request.runtime, CAPABILITIES, 0)
     }
@@ -493,7 +494,7 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
         },
     };
     assert!(service.resolve(&a_session).await.is_ok());
-    let token = client.tokens.lock().unwrap()[&a_session].clone();
+    let token = client.environments.lock().unwrap()[&a_session][TOOL_TOKEN_ENV].clone();
     assert!(
         service
             .authenticate_tool(&a_session, Some(&token))

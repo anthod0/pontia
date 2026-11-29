@@ -881,6 +881,8 @@ impl ConversationService {
                 .map_err(|error| Error::Domain(format!("Cannot prepare Bot handoff: {error}")))?
         };
         let launch = uuid::Uuid::now_v7();
+        let mut environment = self.tool_environment(&bot.bot_id).await?;
+        environment.insert(crate::identity::BOT_ID_ENV.into(), bot.bot_id.clone());
         let outcome = self
             .control
             .session_commands()
@@ -902,7 +904,7 @@ impl ConversationService {
                     .session_metadata(&bot.client_type, &bot.client_key)
                     .await?,
                 initial_task: None,
-                runtime_environment: self.tool_environment(&bot.bot_id).await?,
+                runtime_environment: environment,
                 ownership: Some(SessionOwnership {
                     application_id: APPLICATION_ID.into(),
                     reference: format!("{ownership_prefix}{launch}"),

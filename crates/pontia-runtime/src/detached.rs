@@ -67,6 +67,7 @@ pub(crate) fn independent_command(cli: &Path, description: &str) -> std::io::Res
 /// Build a command that can outlive the service manager's cleanup of pontiad.
 pub fn detached_command(program: &Path, description: &str) -> io::Result<Command> {
     let mut command = independent_command(program, description)?;
+    command.env_remove("PONTIA_BOT_ID");
     unsafe {
         command.pre_exec(|| {
             if libc::setsid() < 0 {

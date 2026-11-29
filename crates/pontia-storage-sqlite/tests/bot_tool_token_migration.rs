@@ -73,6 +73,9 @@ async fn existing_sessions_relaunch_with_their_bots_token() {
         .unwrap();
         assert_eq!(reference, expected_ref);
         let mut expected = json!({"KEEP":"value"});
+        if session == "main" {
+            expected["PONTIA_BOT_ID"] = json!("bot_b");
+        }
         if let Some(token) = token {
             expected["PONTIA_BOT_TOOL_TOKEN"] = json!(token);
         }

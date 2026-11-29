@@ -75,7 +75,7 @@ async fn one_device_round_survives_failure_and_restart_without_becoming_a_helper
         conversation.resolve(&first).await.unwrap().role,
         BotRole::Dreaming
     );
-    let credential = client.tokens.lock().unwrap()[&first].clone();
+    let credential = client.environments.lock().unwrap()[&first][TOOL_TOKEN_ENV].clone();
     assert!(
         conversation
             .authenticate_tool(&first, Some(&credential))
@@ -705,21 +705,23 @@ async fn bot_tool_sessions_share_a_persistent_token_after_reopening_the_database
     let control = AgentControl::builder(db.clone(), root.path().to_owned()).build();
     let restarted = test_conversation(control.clone());
     let token: String = sqlx::query_scalar("SELECT tool_token FROM bots WHERE bot_id=?")
-        .bind(id)
+        .bind(&id)
         .fetch_one(&db)
         .await
         .unwrap();
     assert_eq!(token.len(), 64);
     for session in [&main, &helper, &reader, &dream] {
-        assert_eq!(client.tokens.lock().unwrap()[session], token);
+        let stored = control
+            .queries()
+            .runtime_environment(session)
+            .await
+            .unwrap();
+        assert_eq!(stored[TOOL_TOKEN_ENV], token);
         assert_eq!(
-            control
-                .queries()
-                .runtime_environment(session)
-                .await
-                .unwrap()[TOOL_TOKEN_ENV],
-            token
+            stored.get("PONTIA_BOT_ID"),
+            (session == &main).then_some(&id)
         );
+        assert_eq!(client.environments.lock().unwrap()[session], stored);
         restarted
             .authenticate_tool(session, Some(&token))
             .await
