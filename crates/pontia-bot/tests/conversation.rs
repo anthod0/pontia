@@ -1177,6 +1177,8 @@ async fn helpers_are_isolated_reusable_and_reply_to_the_current_bot() {
     let handoff = instructions(&control, &current).await;
     assert!(handoff.contains(&first));
     assert!(handoff.contains(&second));
+    assert!(handoff.contains("Last reply summary: report wakes idle Bot"));
+    assert!(handoff.contains("Last reply summary: new generation report"));
     helpers
         .execute(HelperRequest {
             session_id: current,
@@ -1279,10 +1281,12 @@ async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_rest
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let (bot_id, session) = bot(&conversation).await;
     let helper = helper(&helpers, &session).await;
-    for (message, expected) in [
-        ("accepted input", "accepted"),
-        ("reject once", "failed"),
-        ("uncertain once", "unknown"),
+    let summary_limit = "好".repeat(500);
+    let long_reply = format!("{summary_limit}！");
+    for (message, expected, expected_summary) in [
+        (long_reply.as_str(), "accepted", summary_limit.as_str()),
+        ("reject once", "failed", "reject once"),
+        ("uncertain once", "unknown", "uncertain once"),
     ] {
         for (caller, command) in [
             (
@@ -1317,6 +1321,17 @@ async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_rest
             assert_eq!(inputs.len(), before + 1);
             assert_eq!(inputs.last().unwrap().input, expected_input);
         }
+        let (summary, at): (String, String) = sqlx::query_as(
+            "SELECT last_reply_summary, last_reply_at FROM bot_helpers WHERE session_id = ?",
+        )
+        .bind(&helper)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(summary, expected_summary);
+        let at = time::OffsetDateTime::parse(&at, &time::format_description::well_known::Rfc3339)
+            .unwrap();
+        assert_eq!(at.offset(), time::UtcOffset::UTC);
     }
     *client.blocked.lock().unwrap() = Some(session.clone());
     helpers

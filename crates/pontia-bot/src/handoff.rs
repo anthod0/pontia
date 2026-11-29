@@ -41,6 +41,8 @@ pub struct HelperContext {
     pub workspace_id: Option<String>,
     pub description: Option<String>,
     pub state: SessionState,
+    pub last_reply_summary: Option<String>,
+    pub last_reply_at: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]

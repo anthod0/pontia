@@ -358,6 +358,8 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
             workspace_id: Some("project".into()),
             state,
             description: Some(format!("work-{session}")),
+            last_reply_summary: (session != "idle").then(|| format!("report from {session}")),
+            last_reply_at: (session != "idle").then(|| "2026-11-29T12:00:00.123Z".into()),
         });
     }
     let doc = f
@@ -380,6 +382,21 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
     assert!(section(&doc, "Helpers").contains(
         "- `retrieval`\n  - Type: Read\\-only retrieval\\; closes after replying\n  - State: idle"
     ));
+    let section_helpers = section(&doc, "Helpers");
+    assert_eq!(
+        section_helpers
+            .matches("Last reply at: `2026-11-29T12:00:00.123Z`")
+            .count(),
+        3
+    );
+    assert_eq!(
+        ids(section_helpers, "  - Last reply summary: "),
+        [
+            "report from error",
+            "report from retrieval",
+            "report from running"
+        ]
+    );
     assert!(!doc.contains("unbound"));
     assert!(section(&doc, "Helpers").contains("work\\-idle"));
     assert!(!section(&doc, "Recent Chat").contains("work-"));

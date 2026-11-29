@@ -217,6 +217,10 @@ pub(super) fn document(
             "Task description",
             helper.description.as_deref().unwrap_or("None yet."),
         ));
+        if let (Some(at), Some(summary)) = (&helper.last_reply_at, &helper.last_reply_summary) {
+            output.push_str(&format!("  - Last reply at: {}\n", inline_data(at)));
+            output.push_str(&field("Last reply summary", summary));
+        }
         output.push('\n');
     }
     output.push_str("## Open todos\n\n");

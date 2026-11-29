@@ -559,7 +559,9 @@ CREATE UNIQUE INDEX idx_sessions_application ON sessions(application_id, applica
 CREATE TABLE bot_helpers (
     reference TEXT PRIMARY KEY NOT NULL,
     bot_id TEXT NOT NULL REFERENCES bots(bot_id),
-    session_id TEXT UNIQUE
+    session_id TEXT UNIQUE,
+    last_reply_summary TEXT,
+    last_reply_at TEXT
 );
 CREATE INDEX idx_bot_helpers_bot ON bot_helpers(bot_id);
 

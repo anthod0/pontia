@@ -417,6 +417,16 @@ impl HelperService {
         if session.state == "exited" {
             return Err(forbidden());
         }
+        let summary: String = message.trim().chars().take(500).collect();
+        sqlx::query(
+            "UPDATE bot_helpers SET last_reply_summary = ?, last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+             WHERE session_id = ? AND bot_id = ? RETURNING session_id",
+        )
+        .bind(summary)
+        .bind(source)
+        .bind(&bot_id)
+        .fetch_one(&self.control.db())
+        .await?;
         let result = self
             .conversation
             .deliver_input(
@@ -489,10 +499,15 @@ async fn associate(pool: &SqlitePool, reference: &str, session: &str) -> Result<
 }
 
 pub(crate) async fn contexts(control: &AgentControl, bot_id: &str) -> Result<Vec<HelperContext>> {
-    let ids: Vec<String> = sqlx::query_scalar("SELECT session_id FROM bot_helpers WHERE bot_id = ? AND session_id IS NOT NULL ORDER BY session_id")
-        .bind(bot_id).fetch_all(&control.db()).await?;
+    let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT session_id, last_reply_summary, last_reply_at FROM bot_helpers
+         WHERE bot_id = ? AND session_id IS NOT NULL ORDER BY session_id",
+    )
+    .bind(bot_id)
+    .fetch_all(&control.db())
+    .await?;
     let mut helpers = Vec::new();
-    for id in ids {
+    for (id, last_reply_summary, last_reply_at) in rows {
         let session = control
             .queries()
             .get_session(&id)
@@ -504,6 +519,8 @@ pub(crate) async fn contexts(control: &AgentControl, bot_id: &str) -> Result<Vec
             role: helper_role(session.role.as_deref()),
             workspace_id: session.workspace_id,
             description: session.description,
+            last_reply_summary,
+            last_reply_at,
             state: session
                 .state
                 .parse()

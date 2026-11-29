@@ -61,6 +61,8 @@ fn helper(id: &str, role: BotRole, description: &str) -> HelperContext {
         workspace_id: Some("wks-project".into()),
         description: Some(description.into()),
         state: SessionState::Busy,
+        last_reply_summary: None,
+        last_reply_at: None,
     }
 }
 
