@@ -3,7 +3,8 @@
   import CornersInIcon from 'phosphor-svelte/lib/CornersInIcon'
   import { Button } from '$lib/components/ui/button/index.js'
   import { t } from '$lib/i18n'
-  import { Dialog } from 'bits-ui'
+  import { Dialog as DialogPrimitive } from 'bits-ui'
+  import * as Dialog from '$lib/components/ui/dialog'
   import { tick, type Snippet } from 'svelte'
   import { IsMobile } from '$lib/hooks/is-mobile.svelte'
 
@@ -80,11 +81,11 @@
 {#if mobile.current}
   <Dialog.Root {open} onOpenChange={next => { if (!next) close() }}>
     <Dialog.Portal>
-      <Dialog.Overlay class="fixed inset-0 z-(--layer-panel) bg-overlay motion-safe:[animation-duration:200ms] motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:pointer-events-none motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
-      <Dialog.Content bind:ref {...props} inert={!open} onCloseAutoFocus={restoreFocus} aria-modal="true" aria-labelledby={undefined} aria-describedby={undefined}
+      <Dialog.Overlay class="z-(--layer-panel) duration-200 motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:pointer-events-none motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
+      <DialogPrimitive.Content bind:ref {...props} inert={!open} onCloseAutoFocus={restoreFocus} aria-modal="true" aria-labelledby={undefined} aria-describedby={undefined}
         class={panelClass + ' fixed right-0 top-(--visual-viewport-top) z-(--layer-panel) h-(--visual-viewport-height) w-full pb-[env(safe-area-inset-bottom)] motion-safe:[animation-duration:200ms] motion-safe:data-[state=open]:animate-in data-[state=open]:slide-in-from-right motion-safe:data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right'}>
         {@render children(false, fullscreenButton)}
-      </Dialog.Content>
+      </DialogPrimitive.Content>
     </Dialog.Portal>
   </Dialog.Root>
 {:else}

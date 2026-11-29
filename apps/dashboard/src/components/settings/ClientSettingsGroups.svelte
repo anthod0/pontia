@@ -12,7 +12,6 @@
   import * as Dialog from '$lib/components/ui/dialog/index.js'
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
-  import SheetHandle from '$lib/components/ui/overlay/SheetHandle.svelte'
   import { createCopyFeedback } from '$lib/copyFeedback.svelte'
   import { formatRelativeTime } from '$lib/format'
   import { dashboardPath, navigate } from '$lib/navigation'
@@ -53,6 +52,11 @@
 
   async function copyLocation() {
     await copyFeedback.copy(client.detection.detail)
+  }
+
+  function restoreDefaults() {
+    resetOpen = false
+    void settings.reset(client)
   }
 </script>
 
@@ -274,26 +278,32 @@
   </Dialog.Root>
 {/if}
 
-<AlertDialog.Root bind:open={resetOpen}>
-  <AlertDialog.Content
-    class={mobile
-      ? 'inset-x-0 top-auto bottom-[var(--visual-viewport-bottom,0px)] max-w-none translate-x-0 translate-y-0 rounded-b-none data-[size=default]:max-w-none data-[size=default]:sm:max-w-none'
-      : 'ring-0 shadow-lg'}
-  >
-    {#if mobile}<SheetHandle dismiss={() => (resetOpen = false)} />{/if}
-    <AlertDialog.Header
-      ><AlertDialog.Title>{$t('clients.restoreConfirm')}</AlertDialog.Title><AlertDialog.Description
-        >{$t('clients.restoreBefore')}
-        {client.name}{$t('clients.restoreAfter')}</AlertDialog.Description
-      ></AlertDialog.Header
-    >
-    <AlertDialog.Footer
-      ><AlertDialog.Cancel>{$t('common.cancel')}</AlertDialog.Cancel><AlertDialog.Action
-        onclick={() => {
-          resetOpen = false
-          void settings.reset(client)
-        }}>{$t('clients.restoreDefault')}</AlertDialog.Action
-      ></AlertDialog.Footer
-    >
-  </AlertDialog.Content>
-</AlertDialog.Root>
+{#snippet restoreDescription()}
+  {$t('clients.restoreBefore')} {client.name}{$t('clients.restoreAfter')}
+{/snippet}
+
+{#if mobile}
+  <Sheet.Root bind:open={resetOpen}>
+    <BottomSheet dismiss={() => (resetOpen = false)}>
+      <Sheet.Title>{$t('clients.restoreConfirm')}</Sheet.Title>
+      <Sheet.Description>{@render restoreDescription()}</Sheet.Description>
+      <div class="flex justify-end gap-2 py-4">
+        <Button variant="outline" onclick={() => (resetOpen = false)}>{$t('common.cancel')}</Button>
+        <Button onclick={restoreDefaults}>{$t('clients.restoreDefault')}</Button>
+      </div>
+    </BottomSheet>
+  </Sheet.Root>
+{:else}
+  <AlertDialog.Root bind:open={resetOpen}>
+    <AlertDialog.Content>
+      <AlertDialog.Header>
+        <AlertDialog.Title>{$t('clients.restoreConfirm')}</AlertDialog.Title>
+        <AlertDialog.Description>{@render restoreDescription()}</AlertDialog.Description>
+      </AlertDialog.Header>
+      <AlertDialog.Footer>
+        <AlertDialog.Cancel>{$t('common.cancel')}</AlertDialog.Cancel>
+        <AlertDialog.Action onclick={restoreDefaults}>{$t('clients.restoreDefault')}</AlertDialog.Action>
+      </AlertDialog.Footer>
+    </AlertDialog.Content>
+  </AlertDialog.Root>
+{/if}

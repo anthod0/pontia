@@ -1,8 +1,9 @@
 import { testDevice } from "../deviceFixture";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import FileMentionEditor from "../../src/lib/components/file-picker/FileMentionEditor.svelte";
+import { stubAnchoredPopupLayout } from "./anchoredPopup";
 import FileMentionHarness from "./FileMentionHarness.svelte";
 const { listWorkspaceFilePickerEntries } = testDevice.api;
 
@@ -24,7 +25,10 @@ const files = [
   { path: "src/lib.rs", name: "lib.rs", kind: "file" },
 ];
 
+afterEach(() => vi.restoreAllMocks());
+
 beforeEach(() => {
+  stubAnchoredPopupLayout();
   vi.mocked(listWorkspaceFilePickerEntries).mockResolvedValue({
     files,
     truncated: false,
@@ -97,15 +101,20 @@ test("shows loading and empty states while searching", async () => {
 test("navigates, scrolls, and dismisses file suggestions with the keyboard", async () => {
   const { editor } = renderEditor();
   await openPicker(editor);
+  expect(editor).toHaveFocus();
+  expect(editor).toHaveAttribute("aria-controls", screen.getByRole("listbox").id);
   const options = screen.getAllByRole("option");
   expect(options[0]).toHaveAttribute("aria-selected", "true");
 
   await fireEvent.keyDown(editor, { key: "ArrowDown" });
   expect(options[1]).toHaveAttribute("aria-selected", "true");
+  expect(editor).toHaveAttribute("aria-activedescendant", options[1].id);
   expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
 
   await fireEvent.keyDown(editor, { key: "Escape" });
-  expect(screen.queryByRole("listbox", { name: "File suggestions" })).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.queryByRole("listbox", { name: "File suggestions" })).not.toBeInTheDocument(),
+  );
   await fireEvent.keyUp(editor, { key: "Escape" });
   expect(screen.queryByRole("listbox", { name: "File suggestions" })).not.toBeInTheDocument();
 });
@@ -123,7 +132,9 @@ test("inserts the selected file identity as an atomic chip followed by a separat
   const chip = editor.querySelector('[data-type="mention"]');
   expect(chip).toHaveTextContent("@src/main.rs");
   expect(screen.getByTestId("prompt-value").textContent).toBe("open @src/main.rs ");
-  expect(screen.queryByRole("listbox", { name: "File suggestions" })).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.queryByRole("listbox", { name: "File suggestions" })).not.toBeInTheDocument(),
+  );
 
   await userEvent.keyboard("{Backspace}");
   await waitFor(() =>

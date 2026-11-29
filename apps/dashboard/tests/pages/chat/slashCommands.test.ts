@@ -1,3 +1,4 @@
+import { stubAnchoredPopupLayout } from "../../components/anchoredPopup";
 import { mocks, session } from "./fixtures";
 import { testDevice } from "../../deviceFixture";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
@@ -228,6 +229,7 @@ test.each([
 );
 
 test("file mentions keep their keyboard selection before ordinary message submission", async () => {
+  stubAnchoredPopupLayout();
   vi.spyOn(api, "listWorkspaceFilePickerEntries").mockResolvedValue({
     files: [{ path: "src/main.rs", name: "main.rs", kind: "file" }],
     truncated: false,

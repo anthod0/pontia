@@ -10,6 +10,7 @@
   import Text from '@tiptap/extension-text'
   import { Plugin, PluginKey } from '@tiptap/pm/state'
   import { exitSuggestion, type SuggestionProps } from '@tiptap/suggestion'
+  import * as Popover from '$lib/components/ui/popover'
   import FileIcon from 'phosphor-svelte/lib/FileIcon'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import type { FilePickerFileView } from '../../../api/types'
@@ -57,6 +58,7 @@
     extensions = [],
   }: Props = $props()
 
+  const fileListId = $props.id()
   const suggestionPluginKey = new PluginKey('fileMentionSuggestion')
 
   let editorElement = $state<HTMLDivElement | null>(null)
@@ -294,7 +296,11 @@
   $effect(() => {
     const editor = editorState.editor
     if (!editor) return
-    for (const [name, value] of [['aria-controls', suggestionListId], ['aria-activedescendant', activeSuggestionId]] as const) {
+    const fileOptionId = files[selectedIndex] ? `${fileListId}-${selectedIndex}` : undefined
+    for (const [name, value] of [
+      ['aria-controls', open ? fileListId : suggestionListId],
+      ['aria-activedescendant', open ? fileOptionId : activeSuggestionId],
+    ] as const) {
       if (value) editor.view.dom.setAttribute(name, value)
       else editor.view.dom.removeAttribute(name)
     }
@@ -321,37 +327,52 @@
   })
 </script>
 
-<div class="relative w-full">
+<div class="w-full">
   <div bind:this={editorElement}></div>
 
-  {#if open}
-    <div bind:this={listbox} class="absolute bottom-full left-2 z-50 mb-2 max-h-64 w-[min(36rem,calc(100vw-3rem))] overflow-auto overscroll-contain rounded-item border bg-popover p-1 text-popover-foreground shadow-none" role="listbox" aria-label={$t('files.suggestions')}>
-      {#if loading && files.length === 0}
-        <div class="px-3 py-2 text-sm text-muted-foreground">{$t('files.searching')}</div>
-      {:else if files.length === 0}
-        <div class="px-3 py-2 text-sm text-muted-foreground">{$t('files.noMatches')}</div>
-      {:else}
-        {#each files as file, index (file.path)}
-          <button
-            type="button"
-            class={`flex w-full min-w-0 items-center gap-2 rounded-tooltip px-3 py-2 text-left text-sm ${index === selectedIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent hover:text-accent-foreground'}`}
-            role="option"
-            aria-selected={index === selectedIndex}
-            data-file-suggestion-index={index}
-            onmouseenter={() => (selectedIndex = index)}
-            onmousedown={(event) => { event.preventDefault(); void choose(file) }}
-          >
-            {#if file.kind === 'directory'}
-              <FolderIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            {:else}
-              <FileIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            {/if}
-            <span class="min-w-0 truncate">@{file.path}</span>
-          </button>
-        {/each}
-      {/if}
-    </div>
-  {/if}
+  <Popover.Root {open} onOpenChange={(next) => { if (!next) dismissPicker() }}>
+    <Popover.Content
+      customAnchor={editorElement}
+      side="top"
+      align="start"
+      alignOffset={8}
+      sideOffset={8}
+      trapFocus={false}
+      class="w-[min(36rem,calc(100vw-3rem))] max-h-[min(16rem,var(--bits-popover-content-available-height))] overflow-auto overscroll-contain p-1"
+      onOpenAutoFocus={(event) => event.preventDefault()}
+      onCloseAutoFocus={(event) => event.preventDefault()}
+      onInteractOutside={(event) => { if (editorElement?.contains(event.target as Node)) event.preventDefault() }}
+    >
+      <div bind:this={listbox} id={fileListId} role="listbox" aria-label={$t('files.suggestions')}>
+        {#if loading && files.length === 0}
+          <div class="px-3 py-2 text-sm text-muted-foreground">{$t('files.searching')}</div>
+        {:else if files.length === 0}
+          <div class="px-3 py-2 text-sm text-muted-foreground">{$t('files.noMatches')}</div>
+        {:else}
+          {#each files as file, index (file.path)}
+            <button
+              type="button"
+              class={`flex w-full min-w-0 items-center gap-2 rounded-tooltip px-3 py-2 text-left text-sm ${index === selectedIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent hover:text-accent-foreground'}`}
+              id={`${fileListId}-${index}`}
+              tabindex={-1}
+              role="option"
+              aria-selected={index === selectedIndex}
+              data-file-suggestion-index={index}
+              onmouseenter={() => (selectedIndex = index)}
+              onmousedown={(event) => { event.preventDefault(); void choose(file) }}
+            >
+              {#if file.kind === 'directory'}
+                <FolderIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              {:else}
+                <FileIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              {/if}
+              <span class="min-w-0 truncate">@{file.path}</span>
+            </button>
+          {/each}
+        {/if}
+      </div>
+    </Popover.Content>
+  </Popover.Root>
 </div>
 
 <style>

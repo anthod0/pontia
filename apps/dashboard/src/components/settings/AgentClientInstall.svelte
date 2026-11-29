@@ -15,7 +15,8 @@
   import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js'
   import * as RadioGroup from '$lib/components/ui/radio-group/index.js'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
-  import SheetHandle from '$lib/components/ui/overlay/SheetHandle.svelte'
+  import * as Sheet from '$lib/components/ui/sheet'
+  import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import { createCopyFeedback } from '$lib/copyFeedback.svelte'
   import { cn } from '$lib/utils'
   import type { AgentClientInstallMethod, AgentClientView } from '../../api/types'
@@ -44,6 +45,8 @@
   const copyFeedback = createCopyFeedback()
 
   const operation = $derived(settings.installOperationFor(client))
+  const cancelPending = $derived(settings.cancellingInstall || operation?.cancel_requested)
+  const cancelLabel = $derived($t(cancelPending ? 'clients.install.cancelling' : 'clients.install.cancelAction'))
   const methods = $derived(client.install?.methods ?? [])
   const preferred = $derived(preferredInstallMethod(client))
   const selectedMethod = $derived(methods.find((method) => method.id === selectedMethodId) ?? preferred)
@@ -304,10 +307,28 @@
   </ResponsiveDialog>
 </Dialog.Root>
 
-<AlertDialog.Root bind:open={cancelOpen}>
-  <AlertDialog.Content class={mobile ? 'inset-x-0 top-auto bottom-[var(--visual-viewport-bottom,0px)] max-w-none translate-x-0 translate-y-0 rounded-b-none data-[size=default]:max-w-none data-[size=default]:sm:max-w-none' : 'ring-0 shadow-lg'}>
-    {#if mobile}<SheetHandle dismiss={() => (cancelOpen = false)} />{/if}
-    <AlertDialog.Header><AlertDialog.Title>{$t('clients.install.cancelConfirm', { name: client.name })}</AlertDialog.Title><AlertDialog.Description>{$t('clients.install.cancelBody')}</AlertDialog.Description></AlertDialog.Header>
-    <AlertDialog.Footer><AlertDialog.Cancel>{$t('clients.install.keepGoing')}</AlertDialog.Cancel><AlertDialog.Action variant="destructive" disabled={settings.cancellingInstall || operation?.cancel_requested} onclick={(event) => { event.preventDefault(); void settings.cancelInstall() }}>{settings.cancellingInstall || operation?.cancel_requested ? $t('clients.install.cancelling') : $t('clients.install.cancelAction')}</AlertDialog.Action></AlertDialog.Footer>
-  </AlertDialog.Content>
-</AlertDialog.Root>
+{#if mobile}
+  <Sheet.Root bind:open={cancelOpen}>
+    <BottomSheet dismiss={() => (cancelOpen = false)}>
+      <Sheet.Title>{$t('clients.install.cancelConfirm', { name: client.name })}</Sheet.Title>
+      <Sheet.Description>{$t('clients.install.cancelBody')}</Sheet.Description>
+      <div class="flex justify-end gap-2 py-4">
+        <Button variant="outline" onclick={() => (cancelOpen = false)}>{$t('clients.install.keepGoing')}</Button>
+        <Button variant="destructive" disabled={cancelPending} onclick={() => void settings.cancelInstall()}>{cancelLabel}</Button>
+      </div>
+    </BottomSheet>
+  </Sheet.Root>
+{:else}
+  <AlertDialog.Root bind:open={cancelOpen}>
+    <AlertDialog.Content>
+      <AlertDialog.Header>
+        <AlertDialog.Title>{$t('clients.install.cancelConfirm', { name: client.name })}</AlertDialog.Title>
+        <AlertDialog.Description>{$t('clients.install.cancelBody')}</AlertDialog.Description>
+      </AlertDialog.Header>
+      <AlertDialog.Footer>
+        <AlertDialog.Cancel>{$t('clients.install.keepGoing')}</AlertDialog.Cancel>
+        <AlertDialog.Action variant="destructive" disabled={cancelPending} onclick={(event) => { event.preventDefault(); void settings.cancelInstall() }}>{cancelLabel}</AlertDialog.Action>
+      </AlertDialog.Footer>
+    </AlertDialog.Content>
+  </AlertDialog.Root>
+{/if}
