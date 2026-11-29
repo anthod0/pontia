@@ -5,7 +5,25 @@ All notable changes to Pontia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.9.10] - 2026-11-29
+
+### Added
+
+- Check a device's `pontiad` version in the Public Dashboard, start an update, and track its result when the device reconnects.
+- Choose a custom HTTPS port when deploying a self-hosted Edge from Cloud. Enrollment checks the selected port before proceeding.
+- View Mermaid diagrams in Dashboard Markdown. On mobile, open Files and Git as separate screens and switch devices from the Bot chat menu.
+
+### Changed
+
+- Git history keeps branch lines aligned with their commits across merges.
+- Workflow steps appear in execution order. Bots can inspect, pause, and resume their own Workflows, and Workflow reports go to the initiating Bot or Session.
+- The `pontia workflow retry` command has been removed. Use `pontia workflow show ID` to inspect a failed Workflow.
+
+### Fixed
+
+- Bot tools keep working after the device service restarts.
+- Concurrent attempts to adopt the same native client subscription now create a single Session.
+- Workflows can track Sessions that have no runtime ID.
 
 ## [0.9.9] - 2026-11-29
 
@@ -1401,7 +1419,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
-[Unreleased]: https://github.com/anthod0/pontia/compare/v0.9.9...HEAD
+[0.9.10]: https://github.com/anthod0/pontia/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/anthod0/pontia/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/anthod0/pontia/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/anthod0/pontia/compare/v0.9.6...v0.9.7
