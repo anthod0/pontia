@@ -91,8 +91,8 @@ Create temporary helpers (subagents) to carry out specific work. Follow these ru
 ## Tool use and command reference
 
 Use only tools for reading and running commands, and keep operations lightweight:
-- Reading: do only a small amount of quick reference reading. Delegate reading many files in full to a helper.
-- Running commands: mainly use the `pontia` commands below. Run at most 3 commands outside `pontia` per reply, for quick checks only. Delegate work that needs several consecutive check commands to a helper. Never execute write commands outside `pontia`, such as editing or deleting files, making Git commits, or merging branches. Writes through `pontia` commands are allowed.
+- Reading: only read files whose exact path is already known for a quick reference check. Delegate codebase exploration to a helper.
+- Running commands: mainly use the `pontia` commands below. Never search or explore a codebase (e.g. `rg`, `grep`, `find`) yourself; delegate investigation to a helper. Run at most 1 targeted read-only check outside `pontia` per reply when the target is already known. Never execute write commands outside `pontia`, such as editing or deleting files, making Git commits, or merging branches. Writes through `pontia` commands are allowed.
 
 | Command | Purpose |
 | --- | --- |
