@@ -25,7 +25,8 @@
   import MobileBotMenuSheet from './MobileBotMenuSheet.svelte'
   import MobileBotTodoSheet from './MobileBotTodoSheet.svelte'
   import MobileBotContextSheet from './MobileBotContextSheet.svelte'
-  import MobileBotFilesGitScreen from './MobileBotFilesGitScreen.svelte'
+  import RecentFileList from '../../../components/chat/files/RecentFileList.svelte'
+  import BotGitTab from '../../../components/bots/BotGitTab.svelte'
   import MobileBotSearchScreen from './MobileBotSearchScreen.svelte'
   import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
   import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
@@ -48,7 +49,6 @@
   let file = $state.raw<FilePreviewTarget>()
   let image = $state.raw<RecentFile>()
   let imageOpen = $state(false)
-  let tab = $state<'files' | 'git'>('files')
   let dockHeight = $state(0)
   let menu = $state(false)
   let todos = $state(false)
@@ -85,8 +85,8 @@
       stack.open({ title: $t('bots.search'), content: search })
       return
     }
-    tab = key
-    stack.open({ title: $t('files.title') + ' / ' + $t('git.title'), content: files })
+    if (key === 'files') stack.open({ title: $t('files.title'), content: files })
+    else stack.open({ title: $t('git.title'), content: git })
   }
   onMount(() => {
     heading.set(title)
@@ -145,12 +145,20 @@
     </div>
   {/if}
 {/snippet}
-{#snippet files()}<MobileBotFilesGitScreen
-    bind:tab
-    botId={chat.botId}
-    {recent}
-    onopen={(item) => openFile({ device, ...item })}
-  />{/snippet}
+{#snippet files()}
+  <div class="mobile-bot-screen flex h-full flex-col">
+    {#if recent.current.length}
+      <RecentFileList
+        files={recent.current}
+        onopen={(item) => openFile({ device, ...item })}
+        onclear={() => (recent.current = [])}
+      />
+    {:else}<p class="p-5 text-center text-muted-foreground">{$t('files.noneOpen')}</p>{/if}
+  </div>
+{/snippet}
+{#snippet git()}
+  <div class="mobile-bot-screen flex h-full flex-col"><BotGitTab botId={chat.botId} /></div>
+{/snippet}
 {#snippet search()}{#if timeline.bot}<MobileBotSearchScreen bot={timeline.bot} fileSessionId={timeline.fileLinkSession?.session_id ?? null} onselect={jump} />{/if}{/snippet}
 <section class="mobile-bot-chat relative flex h-full min-h-0 flex-col">
   {#if timeline.refreshError}<div role="alert">
