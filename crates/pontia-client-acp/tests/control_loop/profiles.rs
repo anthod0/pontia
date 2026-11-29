@@ -288,7 +288,7 @@ async fn invalid_session_instructions_are_rejected() {
 }
 
 #[tokio::test]
-async fn antigravity_prepares_its_workspace_agent_again_on_process_recovery() {
+async fn antigravity_restores_its_restricted_launch_on_process_recovery() {
     let h = Harness::new(&[("ACP_ANTIGRAVITY", "1")]).await;
     let cli = h.root.path().join("clients/antigravity/antigravity-cli");
     std::fs::create_dir_all(&cli).unwrap();
@@ -304,13 +304,9 @@ async fn antigravity_prepares_its_workspace_agent_again_on_process_recovery() {
     )
     .await
     .unwrap();
-    let agent = cwd.join(".agents/agents/pontia-restricted.md");
-    let original = std::fs::read_to_string(&agent).unwrap();
-    assert!(original.contains("tools: [read_file, run_command]"));
-    std::fs::write(&agent, "old definition").unwrap();
     h.crash_agent(&session);
     h.wait_ready(&session, 2).await;
-    assert_eq!(std::fs::read_to_string(agent).unwrap(), original);
+    assert!(!cwd.join(".agents").exists());
     assert!(!token.is_symlink());
     assert_eq!(std::fs::read_to_string(token).unwrap(), "independent");
     let wire = h.wire();
@@ -323,8 +319,6 @@ async fn antigravity_prepares_its_workspace_agent_again_on_process_recovery() {
             [
                 json!("--gemini-dir"),
                 json!(h.root.path().join("clients/antigravity")),
-                json!("--agent"),
-                json!("pontia-restricted"),
                 json!("--include-default-customizations=false"),
                 json!("--dangerously-skip-permissions")
             ]
