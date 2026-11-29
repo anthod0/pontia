@@ -1,11 +1,8 @@
 use pontia_agent_control::ControlQueryService;
-use pontia_agent_control::{AgentControl, DurableSubscription, SubscriptionConfig};
-use projection::WorkflowProjectionHandler;
+use pontia_agent_control::{AgentControl, DurableSubscription, EventScope, SubscriptionConfig};
 use sqlx::SqlitePool;
 use std::sync::Arc;
 use tokio::sync::Notify;
-mod projection;
-mod terminal;
 
 mod definition;
 mod events;
@@ -40,7 +37,7 @@ pub struct CreateWorkflowNodeRecord {
 pub struct WorkflowState {
     pool: SqlitePool,
     pub(crate) queries: ControlQueryService,
-    pub(crate) projection: Arc<DurableSubscription>,
+    pub(crate) subscription: Arc<DurableSubscription>,
     pub(crate) changed: Arc<Notify>,
 }
 
@@ -48,30 +45,73 @@ impl WorkflowState {
     pub async fn new(pool: SqlitePool, control: &AgentControl) -> pontia_core::Result<Self> {
         let queries = control.queries();
         let changed = Arc::new(Notify::new());
-        let handler = Arc::new(WorkflowProjectionHandler {
-            pool: pool.clone(),
-            queries: queries.clone(),
-            changed: changed.clone(),
-        });
-        let projection = control
+        let notify = changed.clone();
+        let config = SubscriptionConfig {
+            scope: EventScope::Application("workflow".into()),
+            event_types: [
+                "turn.completed",
+                "turn.interrupted",
+                "turn.failed",
+                "session.exited",
+            ]
+            .map(String::from)
+            .into(),
+            ..SubscriptionConfig::new("workflow.lifecycle")
+        };
+        let subscription = control
             .events()
-            .register_durable(
-                SubscriptionConfig::new("workflow.projection"),
-                move |event| {
-                    let handler = handler.clone();
-                    async move { handler.apply(event).await }
-                },
-            )
+            .register_durable(config, move |_| {
+                notify.notify_one();
+                async { Ok(()) }
+            })
             .await?;
         Ok(Self {
             pool,
             queries,
             changed,
-            projection: Arc::new(projection),
+            subscription: Arc::new(subscription),
         })
     }
 
     pub async fn catch_up(&self) -> pontia_core::Result<()> {
-        self.projection.catch_up().await
+        self.subscription.catch_up().await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+
+    #[tokio::test]
+    async fn only_workflow_terminal_events_wake_reconciliation() {
+        let root = tempfile::tempdir().unwrap();
+        let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+        run_migrations(&pool).await.unwrap();
+        let app = AgentControl::builder(pool.clone(), root.path().into()).build();
+        let workflow = WorkflowState::new(pool.clone(), &app).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO sessions(session_id, client_type, state, application_id) VALUES
+                ('helper', 'generic', 'busy', 'bot'), ('node', 'generic', 'busy', 'workflow')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        for (session, kind, wakes) in [
+            ("helper", "turn.completed", false),
+            ("node", "session.title_updated", false),
+            ("node", "turn.completed", true),
+        ] {
+            sqlx::query("INSERT INTO events(event_id, session_id, source, client_type, event_type, occurred_at)
+                         VALUES (?1 || ?2, ?1, 'agent_client', 'generic', ?2, '2026-01-01')")
+                .bind(session).bind(kind).execute(&pool).await.unwrap();
+            workflow.catch_up().await.unwrap();
+            let notified = tokio::select! {
+                biased;
+                _ = workflow.changed.notified() => true,
+                _ = std::future::ready(()) => false,
+            };
+            assert_eq!(notified, wakes, "{session} {kind}");
+        }
     }
 }

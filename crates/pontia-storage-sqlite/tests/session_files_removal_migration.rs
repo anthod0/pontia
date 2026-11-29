@@ -28,13 +28,6 @@ async fn removing_session_files_drops_shares_and_their_events() {
         sqlx::query("INSERT INTO events (event_id, session_id, source, client_type, event_type, occurred_at, payload) VALUES (?, 's', 'external_api', 'generic', ?, '2026-01-01T00:00:00Z', '{}')")
             .bind(id).bind(event_type).execute(&pool).await.unwrap();
     }
-    for (position, id, event_type) in [
-        (1, "shared", "session.files_shared"),
-        (2, "kept", "session.title_updated"),
-    ] {
-        sqlx::query("INSERT INTO workflow_agent_events (position, event_id, session_id, source, event_type, occurred_at, payload, created_at) VALUES (?, ?, 's', 'external_api', ?, '2026-01-01T00:00:00Z', '{}', '2026-01-01T00:00:00Z')")
-            .bind(position).bind(id).bind(event_type).execute(&pool).await.unwrap();
-    }
     let migration = migrations.iter().find(|m| m.version == 63).unwrap();
     sqlx::raw_sql(&migration.sql).execute(&pool).await.unwrap();
 
@@ -48,7 +41,6 @@ async fn removing_session_files_drops_shares_and_their_events() {
     for query in [
         "SELECT event_id FROM events ORDER BY event_id",
         "SELECT event_id FROM domain_event_positions ORDER BY event_id",
-        "SELECT event_id FROM workflow_agent_events ORDER BY event_id",
     ] {
         let ids: Vec<String> = sqlx::query_scalar(query).fetch_all(&pool).await.unwrap();
         assert_eq!(ids, ["kept"], "{query}");

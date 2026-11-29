@@ -22,7 +22,7 @@ async fn migration_seeds_existing_cursors_and_registration_preserves_progress() 
         sqlx::raw_sql(&migration.sql).execute(&pool).await.unwrap();
     }
     let store = EventSubscriptionRepository::new(pool.clone());
-    for (id, pos) in [("workflow.projection", 9), ("bot.helper_notifications", 3)] {
+    for (id, pos) in [("workflow.lifecycle", 9), ("bot.helper_notifications", 3)] {
         store.register(id).await.unwrap();
         store.advance(id, 1).await.unwrap();
         assert_eq!(store.cursor(id).await.unwrap(), pos);

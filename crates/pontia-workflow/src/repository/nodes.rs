@@ -146,33 +146,27 @@ impl WorkflowState {
         runtime_id: Option<&str>,
         event_id: &str,
     ) -> Result<()> {
-        if let Some(node) = self.get_node(node_id).await?
-            && let Some(id) = node.session_id
-        {
-            self.refresh_session(&id).await?;
+        let conflict = || {
+            Error::StateConflict(format!(
+                "workflow node {node_id} must be unsubmitted in a running workflow without a Session error"
+            ))
+        };
+        let node = self.get_node(node_id).await?.ok_or_else(conflict)?;
+        let snapshot = match &node.session_id {
+            Some(id) => self.queries.session_snapshot(id).await?,
+            None => None,
+        };
+        if snapshot.as_ref().is_some_and(|s| s.state == "error") {
+            return Err(conflict());
         }
-        self.projection.catch_up().await?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let context: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
-            r#"SELECT n.workflow_id, n.session_id, s.current_turn_id
-               FROM workflow_nodes AS n
-               LEFT JOIN workflow_session_snapshots AS s ON s.session_id = n.session_id
-               WHERE n.node_id = ?"#,
-        )
-        .bind(node_id)
-        .fetch_optional(&mut *tx)
-        .await?;
         let result = sqlx::query(
             r#"UPDATE workflow_nodes
                SET submitted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
                    submitted_runtime_id = ?
                WHERE node_id = ?
                  AND submitted_at IS NULL
-                 AND NOT EXISTS (
-                     SELECT 1 FROM workflow_session_snapshots
-                     WHERE workflow_session_snapshots.session_id = workflow_nodes.session_id
-                       AND workflow_session_snapshots.state = 'error'
-                 )
+                 AND session_id IS ?
                  AND EXISTS (
                      SELECT 1 FROM workflows
                      WHERE workflows.workflow_id = workflow_nodes.workflow_id
@@ -181,16 +175,15 @@ impl WorkflowState {
         )
         .bind(runtime_id)
         .bind(node_id)
+        .bind(&node.session_id)
         .execute(&mut *tx)
         .await?;
         if result.rows_affected() != 1 {
-            return Err(Error::StateConflict(format!(
-                "workflow node {node_id} must be unsubmitted in a running workflow without a Session error"
-            )));
+            return Err(conflict());
         }
-        let (workflow_id, session_id, turn_id) = context.ok_or_else(|| {
-            Error::Domain(format!("submitted Workflow Node {node_id} is missing"))
-        })?;
+        let workflow_id = node.workflow_id;
+        let session_id = node.session_id;
+        let turn_id = snapshot.and_then(|s| s.current_turn_id);
         let sequence: i64 = sqlx::query_scalar(
             "SELECT COALESCE(MAX(sequence), 0) + 1 FROM workflow_events WHERE workflow_id = ?",
         )

@@ -3,7 +3,7 @@ use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 use pontia_workflow::repository::WorkflowState;
 
 #[tokio::test]
-async fn replay_and_restart_use_only_application_storage_with_a_separate_control_database() {
+async fn timeline_reads_session_history_from_a_separate_control_database() {
     let root = tempfile::tempdir().unwrap();
     let control = connect_sqlite(&format!(
         "sqlite://{}",
@@ -28,64 +28,22 @@ async fn replay_and_restart_use_only_application_storage_with_a_separate_control
     )
     .await
     .unwrap();
-    let terminal = repository
-        .latest_workflow_terminal_event("s", Some("r"), Some("t"))
+    sqlx::raw_sql("INSERT INTO workflows(workflow_id,title,cwd,state,initiator_session_id) VALUES ('w','Title','/workspace','running','origin');
+        INSERT INTO workflow_nodes(node_id,workflow_id,title,instructions,output,session_id) VALUES ('n','w','Node','Work','result.md','s')")
+        .execute(&application).await.unwrap();
+    let timeline = pontia_workflow::WorkflowQueryService::new(repository)
+        .get_workflow_timeline("w")
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(terminal.event_id, "end");
-    drop(repository);
-    sqlx::raw_sql("CREATE TRIGGER reject_replay BEFORE INSERT ON workflow_agent_events WHEN NEW.event_id IN ('start','end') BEGIN SELECT RAISE(ABORT,'replayed confirmed event'); END;")
-        .execute(&application).await.unwrap();
-    sqlx::query("INSERT INTO events(event_id,session_id,source,client_type,event_type,occurred_at) VALUES ('next','s','agent_client','generic','session.ready','2026-01-02')")
-        .execute(&control).await.unwrap();
-    let restarted = WorkflowState::new(
-        application.clone(),
-        &AgentControl::builder(control.clone(), root.path().into()).build(),
-    )
-    .await
-    .unwrap();
-    restarted.catch_up().await.unwrap();
-    assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM workflow_agent_events")
-            .fetch_one(&application)
-            .await
-            .unwrap(),
-        3
-    );
-    assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM sessions")
-            .fetch_one(&application)
-            .await
-            .unwrap(),
-        0
-    );
-    sqlx::query("DROP TRIGGER reject_replay")
-        .execute(&application)
-        .await
+    assert_eq!(timeline.entries.len(), 2);
+    let end = timeline
+        .entries
+        .iter()
+        .find(|event| event.event_id == "end")
         .unwrap();
-    // Simulate a projection commit followed by a crash before acknowledgement.
-    sqlx::query("UPDATE event_subscriptions SET cursor_position=0 WHERE subscriber_id='workflow.projection'")
-        .execute(&control)
-        .await
-        .unwrap();
-    restarted.catch_up().await.unwrap();
-    assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM workflow_agent_events")
-            .fetch_one(&application)
-            .await
-            .unwrap(),
-        3
-    );
-    assert_eq!(
-        restarted
-            .latest_workflow_terminal_event("s", Some("r"), None)
-            .await
-            .unwrap()
-            .unwrap()
-            .event_id,
-        "end"
-    );
+    assert_eq!(end.node_id.as_deref(), Some("n"));
+    assert_eq!(end.agent_event_order, Some(2));
 }
 
 #[tokio::test]
@@ -124,13 +82,6 @@ async fn upgrade_preserves_owned_sessions_history_and_runtime_environment() {
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&owned.2).unwrap()["PONTIA_WORKFLOW_ID"],
         "w"
-    );
-    assert_eq!(
-        sqlx::query_scalar::<_, String>("SELECT event_id FROM workflow_agent_events")
-            .fetch_one(&pool)
-            .await
-            .unwrap(),
-        "event"
     );
     assert_eq!(
         sqlx::query_scalar::<_, String>(

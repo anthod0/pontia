@@ -45,7 +45,6 @@ pub struct SessionSnapshot {
     pub state: String,
     pub current_turn_id: Option<String>,
     pub event_position: i64,
-    pub revision: i64,
     pub turns: Vec<TurnSnapshot>,
     pub runtimes: Vec<RuntimeSnapshot>,
     pub has_agent_binding: bool,
@@ -116,9 +115,6 @@ impl ControlQueryService {
             sqlx::query_scalar("SELECT COALESCE(MAX(position),0) FROM domain_event_positions")
                 .fetch_one(&mut *tx)
                 .await?;
-        let revision = sqlx::query_scalar("SELECT revision FROM control_state_revision WHERE id=1")
-            .fetch_one(&mut *tx)
-            .await?;
         let turns = sqlx::query_as("SELECT turn_id,state FROM turns WHERE session_id=?")
             .bind(session_id)
             .fetch_all(&mut *tx)
@@ -148,7 +144,6 @@ impl ControlQueryService {
             state,
             current_turn_id,
             event_position,
-            revision,
             turns,
             runtimes,
             has_agent_binding,

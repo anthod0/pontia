@@ -40,26 +40,3 @@ pub struct WorkflowEventRow {
     pub payload: String,
     pub created_at: String,
 }
-
-#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
-pub struct WorkflowAgentEventRow {
-    pub rowid: i64,
-    pub event_id: String,
-    pub session_id: String,
-    pub turn_id: Option<String>,
-    pub source: String,
-    pub event_type: String,
-    pub occurred_at: String,
-    pub payload: String,
-    pub created_at: String,
-}
-
-/// Persisted lifecycle evidence with its historical Runtime correlation.
-/// Turn Runtime identity comes from the confirmed start, not the terminal payload.
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct WorkflowTerminalEventRow {
-    pub event_id: String,
-    pub turn_id: Option<String>,
-    pub event_type: String,
-    pub runtime_id: Option<String>,
-}

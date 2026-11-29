@@ -154,6 +154,8 @@ impl TestAgentEvents {
         } else {
             json!({})
         };
+        sqlx::query("INSERT OR IGNORE INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES (?1,'pi','busy','workflow',?1)")
+            .bind(session_id).execute(&self.pool).await.unwrap();
         sqlx::query(
             r#"INSERT OR IGNORE INTO events
                (event_id, session_id, turn_id, source, client_type, event_type, occurred_at, payload)

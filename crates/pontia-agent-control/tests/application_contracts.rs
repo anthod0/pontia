@@ -58,9 +58,6 @@ async fn snapshots_include_unsettled_input_without_client_probes() {
         .execute(&pool)
         .await
         .unwrap();
-    let newer = query.session_snapshot("s").await.unwrap().unwrap();
-    assert_eq!(newer.event_position, snapshot.event_position);
-    assert!(newer.revision > snapshot.revision);
     assert!(matches!(
         query.verify_active_turn("s", "r").await,
         Err(pontia_core::Error::StateConflict(_))

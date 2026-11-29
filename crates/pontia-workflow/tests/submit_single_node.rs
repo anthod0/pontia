@@ -46,7 +46,7 @@ impl SessionCreator for BoundSessionCreator {
         _request: CreateSessionRequest,
     ) -> pontia_workflow::Result<String> {
         sqlx::query(
-            "INSERT INTO sessions (session_id, client_type, state) VALUES (?, 'pi', 'working')",
+            "INSERT INTO sessions (session_id, client_type, state, application_id, application_ref) VALUES (?1, 'pi', 'working', 'workflow', ?1)",
         )
         .bind(&self.session_id)
         .execute(&self.pool)

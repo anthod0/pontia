@@ -72,7 +72,8 @@ where
         };
         let Some(event) = self
             .repository
-            .latest_workflow_terminal_event(session_id, None, None)
+            .queries
+            .latest_terminal_event(session_id, None, None)
             .await?
         else {
             return Ok(());
@@ -84,7 +85,7 @@ where
         if terminal == AgentTerminal::TurnInterrupted
             && self
                 .repository
-                .terminal_event_precedes_latest_resume(workflow_id, &event.event_id)
+                .terminal_event_precedes_latest_resume(workflow_id, &event.created_at)
                 .await?
         {
             return Ok(());

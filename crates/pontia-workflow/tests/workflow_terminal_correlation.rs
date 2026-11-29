@@ -50,12 +50,7 @@ async fn fact(
 async fn turn_terminal_runtime_comes_from_its_first_confirmed_start_not_terminal_payload() {
     let root = tempfile::tempdir().unwrap();
     let pool = test_pool(root.path()).await;
-    let events = pontia_workflow::repository::WorkflowState::new(
-        pool.clone(),
-        &pontia_agent_control::AgentControl::builder(pool.clone(), root.path().into()).build(),
-    )
-    .await
-    .unwrap();
+    let events = pontia_agent_control::ControlQueryService::new(pool.clone());
     for (id, session, turn, source, runtime) in [
         ("other_session", "other", "turn", "agent_adapter", "wrong"),
         (
@@ -97,7 +92,7 @@ async fn turn_terminal_runtime_comes_from_its_first_confirmed_start_not_terminal
     )
     .await;
     let terminal = events
-        .latest_workflow_terminal_event("session", Some("original"), Some("turn"))
+        .latest_terminal_event("session", Some("original"), Some("turn"))
         .await
         .unwrap()
         .unwrap();
@@ -105,7 +100,7 @@ async fn turn_terminal_runtime_comes_from_its_first_confirmed_start_not_terminal
     assert_eq!(terminal.runtime_id.as_deref(), Some("original"));
     assert!(
         events
-            .latest_workflow_terminal_event("session", Some("replacement"), Some("turn"))
+            .latest_terminal_event("session", Some("replacement"), Some("turn"))
             .await
             .unwrap()
             .is_none()
@@ -125,12 +120,7 @@ async fn turn_terminal_runtime_comes_from_its_first_confirmed_start_not_terminal
 async fn unstarted_turn_and_later_start_do_not_supply_fenced_terminal_evidence() {
     let root = tempfile::tempdir().unwrap();
     let pool = test_pool(root.path()).await;
-    let events = pontia_workflow::repository::WorkflowState::new(
-        pool.clone(),
-        &pontia_agent_control::AgentControl::builder(pool.clone(), root.path().into()).build(),
-    )
-    .await
-    .unwrap();
+    let events = pontia_agent_control::ControlQueryService::new(pool.clone());
     fact(
         &pool,
         "terminal",
@@ -143,7 +133,7 @@ async fn unstarted_turn_and_later_start_do_not_supply_fenced_terminal_evidence()
     .await;
     assert!(
         events
-            .latest_workflow_terminal_event("session", Some("runtime"), Some("turn"))
+            .latest_terminal_event("session", Some("runtime"), Some("turn"))
             .await
             .unwrap()
             .is_none()
@@ -160,13 +150,13 @@ async fn unstarted_turn_and_later_start_do_not_supply_fenced_terminal_evidence()
     .await;
     assert!(
         events
-            .latest_workflow_terminal_event("session", Some("runtime"), Some("turn"))
+            .latest_terminal_event("session", Some("runtime"), Some("turn"))
             .await
             .unwrap()
             .is_none()
     );
     let terminal = events
-        .latest_workflow_terminal_event("session", None, None)
+        .latest_terminal_event("session", None, None)
         .await
         .unwrap()
         .unwrap();
@@ -177,12 +167,7 @@ async fn unstarted_turn_and_later_start_do_not_supply_fenced_terminal_evidence()
 async fn runtime_and_turn_fences_are_applied_before_selecting_terminal_evidence() {
     let root = tempfile::tempdir().unwrap();
     let pool = test_pool(root.path()).await;
-    let events = pontia_workflow::repository::WorkflowState::new(
-        pool.clone(),
-        &pontia_agent_control::AgentControl::builder(pool.clone(), root.path().into()).build(),
-    )
-    .await
-    .unwrap();
+    let events = pontia_agent_control::ControlQueryService::new(pool.clone());
     fact(
         &pool,
         "old_exit",
@@ -234,7 +219,7 @@ async fn runtime_and_turn_fences_are_applied_before_selecting_terminal_evidence(
     )
     .await;
     let terminal = events
-        .latest_workflow_terminal_event("session", Some("runtime"), Some("turn"))
+        .latest_terminal_event("session", Some("runtime"), Some("turn"))
         .await
         .unwrap()
         .unwrap();
@@ -243,7 +228,7 @@ async fn runtime_and_turn_fences_are_applied_before_selecting_terminal_evidence(
         "an unrelated exit or Turn cannot mask the matching terminal"
     );
     let exited = events
-        .latest_workflow_terminal_event("session", Some("old_runtime"), Some("turn"))
+        .latest_terminal_event("session", Some("old_runtime"), Some("turn"))
         .await
         .unwrap()
         .unwrap();
@@ -257,12 +242,7 @@ async fn runtime_and_turn_fences_are_applied_before_selecting_terminal_evidence(
 async fn reused_runtime_does_not_correlate_historical_exit_or_previous_turn_to_new_start() {
     let root = tempfile::tempdir().unwrap();
     let pool = test_pool(root.path()).await;
-    let events = pontia_workflow::repository::WorkflowState::new(
-        pool.clone(),
-        &pontia_agent_control::AgentControl::builder(pool.clone(), root.path().into()).build(),
-    )
-    .await
-    .unwrap();
+    let events = pontia_agent_control::ControlQueryService::new(pool.clone());
     fact(
         &pool,
         "start",
@@ -285,7 +265,7 @@ async fn reused_runtime_does_not_correlate_historical_exit_or_previous_turn_to_n
     .await;
     assert_eq!(
         events
-            .latest_workflow_terminal_event("session", Some("stable"), None)
+            .latest_terminal_event("session", Some("stable"), None)
             .await
             .unwrap()
             .unwrap()
@@ -315,7 +295,7 @@ async fn reused_runtime_does_not_correlate_historical_exit_or_previous_turn_to_n
     .await;
     assert!(
         events
-            .latest_workflow_terminal_event("session", Some("stable"), None)
+            .latest_terminal_event("session", Some("stable"), None)
             .await
             .unwrap()
             .is_none()
@@ -342,7 +322,7 @@ async fn reused_runtime_does_not_correlate_historical_exit_or_previous_turn_to_n
     .await;
     assert_eq!(
         events
-            .latest_workflow_terminal_event("session", Some("stable"), None)
+            .latest_terminal_event("session", Some("stable"), None)
             .await
             .unwrap()
             .unwrap()

@@ -38,7 +38,7 @@ fn node(session_id: Option<&str>, submitted: bool) -> WorkflowNodeRow {
 }
 
 #[test]
-fn derives_agent_status_from_workflow_facts_and_session_projection() {
+fn derives_agent_status_from_workflow_facts_and_session_state() {
     assert_eq!(
         derive_status(&workflow("running"), &node(None, false), None, false, true),
         WorkflowAgentStatus::Pending

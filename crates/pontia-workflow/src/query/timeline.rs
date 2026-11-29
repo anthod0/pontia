@@ -45,11 +45,7 @@ impl WorkflowQueryService {
             })
             .collect();
         let workflow_events = self.workflows.list_events(workflow_id).await?;
-        let agent_events = self
-            .workflows
-            .list_workflow_agent_events(workflow_id)
-            .await?;
-        let mut entries = Vec::with_capacity(workflow_events.len() + agent_events.len());
+        let mut entries = Vec::with_capacity(workflow_events.len());
 
         for event in workflow_events {
             let payload: serde_json::Value = serde_json::from_str(&event.payload)?;
@@ -80,31 +76,31 @@ impl WorkflowQueryService {
                 payload,
             });
         }
-        for event in agent_events {
-            let fact_kind = if matches!(
-                event.source.as_str(),
-                "agent_client" | "agent_adapter" | "runtime_manager"
-            ) {
-                "agent_lifecycle"
-            } else {
-                "pontia_orchestration"
-            };
-            entries.push(WorkflowTimelineEntryView {
-                fact_kind: fact_kind.to_string(),
-                source: event.source,
-                event_id: event.event_id,
-                event_type: event.event_type,
-                persisted_at: event.created_at,
-                occurred_at: Some(event.occurred_at),
-                workflow_sequence: None,
-                agent_event_order: Some(event.rowid),
-                node_id: node_by_session
-                    .get(event.session_id.as_str())
-                    .map(|id| (*id).to_string()),
-                session_id: Some(event.session_id),
-                turn_id: event.turn_id,
-                payload: serde_json::from_str(&event.payload)?,
-            });
+        for (session, node) in node_by_session {
+            for event in self.queries.positioned_session_events(session).await? {
+                let fact_kind = if matches!(
+                    event.source.as_str(),
+                    "agent_client" | "agent_adapter" | "runtime_manager"
+                ) {
+                    "agent_lifecycle"
+                } else {
+                    "pontia_orchestration"
+                };
+                entries.push(WorkflowTimelineEntryView {
+                    fact_kind: fact_kind.to_string(),
+                    source: event.source,
+                    event_id: event.event_id,
+                    event_type: event.event_type,
+                    persisted_at: event.created_at,
+                    occurred_at: Some(event.occurred_at),
+                    workflow_sequence: None,
+                    agent_event_order: Some(event.position),
+                    node_id: Some(node.to_string()),
+                    session_id: Some(event.session_id),
+                    turn_id: event.turn_id,
+                    payload: serde_json::from_str(&event.payload)?,
+                });
+            }
         }
         entries.sort_by(|left, right| {
             let left_source = (left.fact_kind == "agent_lifecycle") as u8;

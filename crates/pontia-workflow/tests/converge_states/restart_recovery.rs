@@ -258,34 +258,8 @@ async fn committed_session_exit_wakes_the_idle_workflow_runtime() {
     let task = tokio::spawn(coordinator.run(shutdown_rx));
     use pontia_core::domain::{EventSource, EventType, ReportedEvent};
     let ingest = app.event_ingest_service();
-    ingest
-        .ingest_reported_event(ReportedEvent::new(
-            "created".into(),
-            "session_root".into(),
-            None,
-            EventSource::ExternalApi,
-            "pi".into(),
-            EventType::SessionCreated,
-            serde_json::json!({}),
-        ))
-        .await
-        .unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        loop {
-            let projected: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM workflow_agent_events WHERE event_id='created')",
-            )
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-            if projected {
-                break;
-            }
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('session_root','pi','busy','workflow','node:wf_missed_root')")
+        .execute(&pool).await.unwrap();
     ingest
         .ingest_reported_event(ReportedEvent::new(
             "exited".into(),

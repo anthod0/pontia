@@ -10,6 +10,8 @@ mod event_history;
 mod events;
 pub use event_history::{SessionEventSummary, TimePage};
 mod sessions;
+mod terminal;
+pub use terminal::TerminalSessionEvent;
 mod turns;
 mod workspaces;
 use sqlx::SqlitePool;

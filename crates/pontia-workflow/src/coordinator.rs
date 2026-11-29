@@ -80,9 +80,9 @@ where
     }
 
     pub async fn run(self, shutdown: watch::Receiver<bool>) -> pontia_core::Result<()> {
-        let projection = self.repository.projection.clone();
+        let subscription = self.repository.subscription.clone();
         let (delivery, ()) = tokio::join!(
-            projection.run(shutdown.clone()),
+            subscription.run(shutdown.clone()),
             self.run_reconciliation(shutdown)
         );
         delivery
@@ -173,7 +173,6 @@ where
     }
 
     pub async fn reconcile(&self, workflow_id: &str) -> Result<()> {
-        self.repository.projection.catch_up().await?;
         let Some(workflow) = self.repository.get_workflow(workflow_id).await? else {
             return Ok(());
         };

@@ -37,7 +37,7 @@ impl SessionMetadataStore {
             .await
     }
 
-    /// Return None for the replacement value to leave the key and revision untouched.
+    /// Return None for the replacement value to leave the key untouched.
     pub async fn modify_key<T>(
         &self,
         session: &str,

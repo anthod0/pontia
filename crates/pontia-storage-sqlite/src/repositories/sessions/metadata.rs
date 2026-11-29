@@ -99,7 +99,7 @@ mod tests {
     use serde_json::json;
 
     #[tokio::test]
-    async fn multi_key_patch_has_one_revision_and_rolls_back_with_the_caller() {
+    async fn multi_key_patch_rolls_back_with_the_caller() {
         let pool = crate::connect_sqlite("sqlite::memory:").await.unwrap();
         crate::run_migrations(&pool).await.unwrap();
         sqlx::query(
@@ -109,11 +109,6 @@ mod tests {
         .await
         .unwrap();
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
-        let revision = "SELECT revision FROM control_state_revision WHERE id=1";
-        let before: i64 = sqlx::query_scalar(revision)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
         SqliteSessionRepository::patch_metadata_keys_in_tx(
             &mut tx,
             "s",
@@ -121,11 +116,6 @@ mod tests {
         )
         .await
         .unwrap();
-        let after: i64 = sqlx::query_scalar(revision)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-        assert_eq!(after, before + 1);
         tx.rollback().await.unwrap();
         assert_eq!(
             SqliteSessionRepository::new(pool.clone())
@@ -133,13 +123,6 @@ mod tests {
                 .await
                 .unwrap(),
             Some(json!({}))
-        );
-        assert_eq!(
-            sqlx::query_scalar::<_, i64>(revision)
-                .fetch_one(&pool)
-                .await
-                .unwrap(),
-            before
         );
     }
 }
