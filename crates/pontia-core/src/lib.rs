@@ -1,3 +1,4 @@
+pub mod delivery;
 pub mod domain;
 pub mod error;
 pub mod ids;

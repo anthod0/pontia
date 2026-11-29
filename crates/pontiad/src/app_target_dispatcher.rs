@@ -1,14 +1,14 @@
 use pontia_agent_control::AgentControl;
 use pontia_bot::conversation::ConversationService;
 use pontia_core::Error;
-use pontia_workflow::{DeliveryOutcome, DeliveryTarget, TargetDispatcher};
+use pontia_core::delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher};
 
-pub(crate) struct WorkflowDispatcher {
+pub(crate) struct AppTargetDispatcher {
     pub control: AgentControl,
     pub bots: ConversationService,
 }
 
-impl TargetDispatcher for WorkflowDispatcher {
+impl TargetDispatcher for AppTargetDispatcher {
     async fn dispatch(&self, target: &DeliveryTarget, input: &str) -> DeliveryOutcome {
         let result = match target {
             DeliveryTarget::Session { session_id } => {
@@ -46,5 +46,5 @@ impl TargetDispatcher for WorkflowDispatcher {
 }
 
 #[cfg(test)]
-#[path = "workflow_delivery_tests.rs"]
+#[path = "app_target_dispatcher_tests.rs"]
 mod tests;

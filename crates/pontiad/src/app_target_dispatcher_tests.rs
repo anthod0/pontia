@@ -10,7 +10,7 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
     let control = AgentControl::builder(pool.clone(), home.path().into())
         .clients(pontia_clients::registration())
         .build();
-    let dispatcher = WorkflowDispatcher {
+    let dispatcher = AppTargetDispatcher {
         bots: ConversationService::new(control.clone(), Some(home.path().into()), vec![]),
         control: control.clone(),
     };

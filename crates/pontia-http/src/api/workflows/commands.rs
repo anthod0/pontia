@@ -59,7 +59,7 @@ pub(super) async fn launch(
     state: AppState,
     workflows: WorkflowState,
     request: WorkflowRunRequest,
-    target: Option<pontia_workflow::DeliveryTarget>,
+    target: Option<pontia_core::delivery::DeliveryTarget>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let workflow_id = request.workflow_id;
     let scheduler = WorkflowScheduler::new(

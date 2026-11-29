@@ -1,6 +1,8 @@
+use pontia_core::delivery::DeliveryTarget;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunWorkflowRequest {
-    pub target: Option<crate::DeliveryTarget>,
+    pub target: Option<DeliveryTarget>,
     pub session_id: String,
     pub runtime_id: Option<String>,
     pub workflow_id: String,

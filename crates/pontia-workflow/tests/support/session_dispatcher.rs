@@ -1,5 +1,5 @@
 use pontia_agent_control::AgentControl;
-use pontia_workflow::{DeliveryOutcome, DeliveryTarget, TargetDispatcher};
+use pontia_core::delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher};
 
 pub struct SessionDispatcher(pub AgentControl);
 

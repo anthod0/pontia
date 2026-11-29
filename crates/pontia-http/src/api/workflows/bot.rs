@@ -4,7 +4,8 @@ use axum::{
     http::HeaderMap,
     response::{IntoResponse, Response},
 };
-use pontia_workflow::{DeliveryTarget, WorkflowState};
+use pontia_core::delivery::DeliveryTarget;
+use pontia_workflow::WorkflowState;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

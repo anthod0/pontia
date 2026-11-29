@@ -1,9 +1,7 @@
 use pontia_agent_control::AgentControl;
+use pontia_core::delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher};
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
-use pontia_workflow::{
-    DeliveryOutcome, DeliveryTarget, TargetDispatcher, WorkflowState,
-    repository::CreateWorkflowRecord,
-};
+use pontia_workflow::{WorkflowState, repository::CreateWorkflowRecord};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},

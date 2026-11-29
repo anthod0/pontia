@@ -1,5 +1,5 @@
-use crate::DeliveryTarget;
 use pontia_core::Result;
+use pontia_core::delivery::DeliveryTarget;
 
 use super::{CreateWorkflowNodeRecord, CreateWorkflowRecord, WorkflowState};
 
@@ -35,7 +35,7 @@ impl WorkflowState {
         nodes: Vec<CreateWorkflowNodeRecord>,
         target: DeliveryTarget,
     ) -> Result<()> {
-        let (kind, application, id) = target.columns();
+        let (kind, application, id) = super::target_columns(&target);
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query(
             r#"INSERT INTO workflows (workflow_id, title, cwd, state, initiator_session_id, target_kind, target_application_id, target_id)

@@ -1,3 +1,4 @@
+use pontia_core::delivery::DeliveryTarget;
 use pontia_core::{Error, Result};
 
 use crate::models::{WorkflowNodeRow, WorkflowRow};
@@ -8,9 +9,9 @@ impl WorkflowState {
     pub async fn has_delivery_target(
         &self,
         workflow_id: &str,
-        target: &crate::DeliveryTarget,
+        target: &DeliveryTarget,
     ) -> Result<bool> {
-        let (kind, application, id) = target.columns();
+        let (kind, application, id) = super::target_columns(target);
         Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM workflows WHERE workflow_id=? AND target_kind=? AND target_application_id IS ? AND target_id=?)")
             .bind(workflow_id).bind(kind).bind(application).bind(id).fetch_one(&self.pool).await?)
     }
@@ -18,9 +19,9 @@ impl WorkflowState {
     pub(crate) async fn list_workflows(
         &self,
         limit: u32,
-        target: Option<&crate::DeliveryTarget>,
+        target: Option<&DeliveryTarget>,
     ) -> Result<Vec<WorkflowRow>> {
-        let columns = target.map(crate::DeliveryTarget::columns);
+        let columns = target.map(super::target_columns);
         Ok(sqlx::query_as::<_, WorkflowRow>(
             r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
                       updated_at, started_at, completed_at

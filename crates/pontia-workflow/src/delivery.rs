@@ -1,52 +1,15 @@
 use crate::{WorkflowState, models::WorkflowEventRow};
-use pontia_core::{Error, Result};
+use pontia_core::{
+    Error, Result,
+    delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher},
+};
 use std::{
     collections::HashSet,
-    future::Future,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 use tokio::{sync::watch, task::JoinSet};
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum DeliveryTarget {
-    Session {
-        session_id: String,
-    },
-    Application {
-        application_id: String,
-        target_id: String,
-    },
-}
-
-impl DeliveryTarget {
-    pub(crate) fn columns(&self) -> (&str, Option<&str>, &str) {
-        match self {
-            Self::Session { session_id } => ("session", None, session_id),
-            Self::Application {
-                application_id,
-                target_id,
-            } => ("application", Some(application_id), target_id),
-        }
-    }
-}
-
-#[derive(Debug, Copy, Clone, Eq, PartialEq)]
-pub enum DeliveryOutcome {
-    Delivered,
-    RetryableFailure,
-    PermanentFailure,
-    Uncertain,
-}
-
-pub trait TargetDispatcher: Send + Sync + 'static {
-    fn dispatch(
-        &self,
-        target: &DeliveryTarget,
-        input: &str,
-    ) -> impl Future<Output = DeliveryOutcome> + Send;
-}
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct PendingReport {

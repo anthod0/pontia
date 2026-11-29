@@ -1,5 +1,6 @@
 use pontia_agent_control::ControlQueryService;
 use pontia_agent_control::{AgentControl, DurableSubscription, EventScope, SubscriptionConfig};
+use pontia_core::delivery::DeliveryTarget;
 use sqlx::SqlitePool;
 use std::sync::Arc;
 use tokio::sync::Notify;
@@ -10,6 +11,16 @@ mod lifecycle;
 mod nodes;
 mod queries;
 mod reports;
+
+fn target_columns(target: &DeliveryTarget) -> (&str, Option<&str>, &str) {
+    match target {
+        DeliveryTarget::Session { session_id } => ("session", None, session_id),
+        DeliveryTarget::Application {
+            application_id,
+            target_id,
+        } => ("application", Some(application_id), target_id),
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct CreateWorkflowRecord {

@@ -1,9 +1,9 @@
+mod app_target_dispatcher;
 mod background;
 mod e2e_identity;
 mod initialization;
 mod shutdown;
 mod uploads;
-mod workflow_delivery;
 use background::BackgroundTasks;
 use pontia_agent_control::client_contract::ClientServicePhase;
 use pontia_core::error::Result;
@@ -90,7 +90,7 @@ async fn serve(
     )?);
     background.spawn(workflows.clone().run_delivery(
         config.pontia_home.clone(),
-        workflow_delivery::WorkflowDispatcher {
+        app_target_dispatcher::AppTargetDispatcher {
             control: app_state.control().clone(),
             bots: bots.clone(),
         },

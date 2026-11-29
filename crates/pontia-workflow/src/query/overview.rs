@@ -1,4 +1,5 @@
 use crate::models::{WorkflowNodeRow, WorkflowRow};
+use pontia_core::delivery::DeliveryTarget;
 use pontia_core::time::utc_now;
 use serde::Serialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -98,7 +99,7 @@ impl WorkflowQueryService {
     pub async fn list_workflows(
         &self,
         limit: u32,
-        target: Option<&crate::DeliveryTarget>,
+        target: Option<&DeliveryTarget>,
     ) -> Result<Vec<WorkflowListItemView>> {
         let workflows = self.workflows.list_workflows(limit, target).await?;
         let mut views = Vec::with_capacity(workflows.len());
