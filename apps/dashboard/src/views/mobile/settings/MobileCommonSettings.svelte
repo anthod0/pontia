@@ -1,6 +1,7 @@
 <script lang="ts">
   import CommonSettings from '$dashboard-mode/SettingsCommonPage.svelte'
-  import { t, languages, languagePreference, type LanguagePreference } from '$lib/i18n'
+  import LanguageSelect from '../../../components/settings/LanguageSelect.svelte'
+  import { t } from '$lib/i18n'
   import { themePreference, type ThemePreference } from '$lib/theme'
   import * as ToggleGroup from '$lib/components/ui/toggle-group'
 </script>
@@ -27,22 +28,7 @@
         </ToggleGroup.Root>
         <p class="text-xs text-muted-foreground">{$t('settings.systemThemeHint')}</p>
         <p>{$t('settings.language')}</p>
-        <ToggleGroup.Root
-          type="single"
-          variant="outline"
-          spacing={1}
-          class="w-full flex-wrap"
-          value={$languagePreference}
-          aria-label={$t('settings.language')}
-          onValueChange={(value) => {
-            if (value) languagePreference.set(value as LanguagePreference)
-          }}
-        >
-          <ToggleGroup.Item value="system" class="flex-auto">{$t('settings.browserLanguage')}</ToggleGroup.Item>
-          {#each languages as language (language.value)}
-            <ToggleGroup.Item value={language.value} class="flex-auto">{language.label}</ToggleGroup.Item>
-          {/each}
-        </ToggleGroup.Root>
+        <LanguageSelect triggerClass="w-full" />
         <p class="text-xs text-muted-foreground">{$t('settings.languageHint')}</p>
       </section>
     {/snippet}

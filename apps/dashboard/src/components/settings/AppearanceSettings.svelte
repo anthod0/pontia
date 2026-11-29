@@ -1,6 +1,6 @@
 <script lang="ts">
-  import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
-  import { t, languages, languagePreference, type LanguagePreference } from '$lib/i18n';
+  import LanguageSelect from './LanguageSelect.svelte'
+  import { t } from '$lib/i18n';
   import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon'
   import MoonIcon from 'phosphor-svelte/lib/MoonIcon'
   import SunIcon from 'phosphor-svelte/lib/SunIcon'
@@ -11,11 +11,6 @@
     { value: 'system', label: $t('settings.system'), icon: DesktopIcon },
     { value: 'light', label: $t('settings.light'), icon: SunIcon },
     { value: 'dark', label: $t('settings.dark'), icon: MoonIcon },
-  ]
-
-  $: languageOptions = [
-    { value: 'system', label: $t('settings.browserLanguage') },
-    ...languages,
   ]
 
   function select(value: string): void {
@@ -45,13 +40,6 @@
       <p class="text-sm font-medium text-heading">{$t('settings.language')}</p>
       <p class="text-xs text-muted-foreground">{$t('settings.languageHint')}</p>
     </div>
-    <ResponsiveSelect value={$languagePreference} onValueChange={(value) => languagePreference.set(value as LanguagePreference)}
-      label={$t('settings.language')} triggerClass="min-w-40"
-      options={languageOptions} keyOf={language => language.value} labelOf={language => language.label}>
-      {#snippet trigger()}
-        {languageOptions.find((language) => language.value === $languagePreference)?.label}
-      {/snippet}
-      {#snippet option(language)}{language.label}{/snippet}
-    </ResponsiveSelect>
+    <LanguageSelect triggerClass="min-w-40" />
   </div>
 </section>
