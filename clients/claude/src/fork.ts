@@ -36,8 +36,7 @@ export async function forkHistory(
   if (!source.length || source.some((message) => message.session_id !== session))
     throw new Error("source_unavailable");
   const target = source.findIndex((message) => message.uuid === targetMessageId);
-  if (target < 0 || source.at(target)?.type !== "user")
-    throw new Error("fork_target_unavailable");
+  if (target < 0 || source.at(target)?.type !== "user") throw new Error("fork_target_unavailable");
   if (target === 0) {
     return { session_id: client.uuid(), resume: false, message_ids: {} };
   }

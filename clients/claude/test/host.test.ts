@@ -99,10 +99,7 @@ test("changes effort through the SDK and reports only the applied effort", async
   await host.setReasoningEffort("max");
   assert.deepEqual(fixture.appliedEfforts, ["max"]);
   assert.deepEqual(events.at(-1), { kind: "reasoning_effort", reasoning_effort: "low" });
-  await assert.rejects(
-    host.setReasoningEffort("minimal"),
-    rejects("reasoning_effort_unavailable"),
-  );
+  await assert.rejects(host.setReasoningEffort("minimal"), rejects("reasoning_effort_unavailable"));
   assert.deepEqual(fixture.appliedEfforts, ["max"]);
 });
 

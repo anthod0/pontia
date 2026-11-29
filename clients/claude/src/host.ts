@@ -176,12 +176,7 @@ export class Host {
     if (!this.acceptsControl() || !this.native)
       throw new ControlError("rejected", "execution_unavailable");
     try {
-      return await forkHistory(
-        this.native,
-        targetMessageId,
-        messageIds,
-        this.options.cwd,
-      );
+      return await forkHistory(this.native, targetMessageId, messageIds, this.options.cwd);
     } catch (error) {
       if (
         error instanceof Error &&
