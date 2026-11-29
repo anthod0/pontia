@@ -14,7 +14,7 @@ Use a public Linux server with:
 - x86_64 or ARM64 architecture;
 - systemd as the system service manager;
 - a public IPv4 or IPv6 address, with an optional domain name you control, such as `edge.example.com`;
-- inbound TCP ports 80 and 443;
+- inbound TCP access on port 80 and your chosen HTTPS port (443 by default);
 - outbound HTTPS and DNS access;
 - `curl`, `grep`, `install`, `mktemp`, `mv`, `openssl`, `rm`, `sed`, `sha256sum`, and `tar`;
 - OpenSSL with Ed25519 verification support.
@@ -23,14 +23,14 @@ Use a public Linux server with:
 
 You can deploy the Edge directly on its public IPv4 or IPv6 address. To use a domain or subdomain such as `edge.example.com`, create an A record, an AAAA record, or both that point it to the server's public IP address.
 
-The Edge serves HTTPS and WSS on port 443 and obtains its Let's Encrypt certificate through HTTP-01 on port 80. IP address deployments use Let's Encrypt's short-lived certificate profile. Allow inbound TCP ports 80 and 443 in the host and provider firewalls. To serve on another browser-safe port, such as 8443, add `--port 8443` to the `pontia-edge init` command and open that port; port 80 continues to handle certificate issuance and renewal.
+The Edge serves HTTPS and WSS on the port you choose. Allow that port and TCP port 80 through both the host and provider firewalls. Let's Encrypt uses port 80 for HTTP-01 validation when issuing and renewing certificates. IP address deployments use short-lived certificates.
 
 ## Deploy from Cloud
 
 [Open Edge settings](/settings/edges), signing in when prompted. Then:
 
 1. Select **Deploy an edge**.
-2. Enter the public IP address or domain name and select **Generate deployment command**.
+2. Enter the public IP address or domain name, choose a browser-safe HTTPS port, and select **Generate deployment command**. For a custom port such as 8443, the generated `pontia-edge init` command includes `--port 8443`.
 3. Copy the one-time command and run it on the public Linux server.
 
 The command contains a short-lived deployment ticket bound to the address. Keep it private and run it before the expiry shown by Cloud. Initialization:

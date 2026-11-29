@@ -87,12 +87,8 @@ struct InitArgs {
     #[arg(long, value_parser = parse_edge_port)]
     port: Option<u16>,
     /// Preview listener ranges, for example 20000-20099 or 3000-9999,20000-20099; use off to disable.
-    #[arg(long, value_parser = parse_preview_ports)]
+    #[arg(long)]
     preview_ports: Option<String>,
-}
-
-fn parse_preview_ports(value: &str) -> std::result::Result<String, String> {
-    PortPreviewSetting::parse(value).map(|_| value.to_owned())
 }
 
 #[tokio::main]
@@ -129,29 +125,31 @@ impl From<InitArgs> for PendingInit {
 }
 
 async fn init(args: InitArgs) -> Result<()> {
-    if let Some(value) = args.preview_ports.as_deref()
-        && let Some(preview) = PortPreviewSetting::parse(value)
-            .map_err(anyhow::Error::msg)?
-            .enabled()
-    {
-        preview
-            .allowed_ports(args.port.unwrap_or(443))
-            .map_err(anyhow::Error::msg)?;
-    }
+    let pending = PendingInit::from(args);
+    let preview = pending.preview_setting()?;
     // Do not hold the global stdout lock across network waits or cancellation.
     let mut output = std::io::stdout();
     prepare_initialization(&mut output)?;
-    let pending = PendingInit::from(args);
+    check_https_port(pending.https_port())?;
     pending.save(Path::new(PENDING_INIT_PATH))?;
-    run_pending_initialization(pending, &mut output).await
+    run_pending_initialization(pending, preview, &mut output).await
+}
+
+fn check_https_port(port: u16) -> Result<()> {
+    bind_listener(port).map(drop).with_context(|| format!(
+        "HTTPS port {port} is unavailable. Run pontia-edge init with --port <PORT> to choose another port."
+    ))
 }
 
 async fn retry() -> Result<()> {
     let mut output = std::io::stdout();
     prepare_initialization(&mut output)?;
     let pending = PendingInit::read(Path::new(PENDING_INIT_PATH))?;
+    let preview = pending
+        .preview_setting()
+        .context("pending initialization contains invalid preview ports")?;
     status(&mut output, "Retrying the pending edge initialization...")?;
-    run_pending_initialization(pending, &mut output).await
+    run_pending_initialization(pending, preview, &mut output).await
 }
 
 fn prepare_initialization(output: &mut (impl Write + ?Sized)) -> Result<()> {
@@ -162,10 +160,14 @@ fn prepare_initialization(output: &mut (impl Write + ?Sized)) -> Result<()> {
 
 async fn run_pending_initialization<W: Write + ?Sized>(
     args: PendingInit,
+    preview: Option<PortPreviewSetting>,
     output: &mut W,
 ) -> Result<()> {
-    complete_pending_initialization(Path::new(PENDING_INIT_PATH), init_with_output(args, output))
-        .await
+    complete_pending_initialization(
+        Path::new(PENDING_INIT_PATH),
+        init_with_output(args, preview, output),
+    )
+    .await
 }
 
 async fn complete_pending_initialization(
@@ -176,7 +178,11 @@ async fn complete_pending_initialization(
     pending_init::remove(path)
 }
 
-async fn init_with_output<W: Write + ?Sized>(args: PendingInit, output: &mut W) -> Result<()> {
+async fn init_with_output<W: Write + ?Sized>(
+    args: PendingInit,
+    preview: Option<PortPreviewSetting>,
+    output: &mut W,
+) -> Result<()> {
     status(output, "Preparing edge deployment with Pontia Cloud...")?;
     let client = HttpCloudClient::new(CLOUD_ORIGIN)?;
     let enrollment = initialize_and_enroll(
@@ -197,23 +203,18 @@ async fn init_with_output<W: Write + ?Sized>(args: PendingInit, output: &mut W) 
     let hostname = hostname_from_tunnel_url(&identity.tunnel_url)?;
     let expected_config = ServiceConfig {
         hostname: hostname.clone(),
-        port: args.port.unwrap_or(443),
+        port: args.https_port(),
         acme_challenge: AcmeChallenge::Http01,
         browser_dashboard_origin: "https://app.pontia.dev".to_owned(),
         preview_base_hostname: None,
-        port_preview: match args.preview_ports.as_deref() {
-            Some(value) => PortPreviewSetting::parse(value).map_err(anyhow::Error::msg)?,
+        port_preview: match preview {
+            Some(setting) => setting,
             None if hostname.parse::<std::net::IpAddr>().is_ok() => {
                 PortPreviewSetting::Enabled(PortPreviewConfig::default_pool())
             }
             None => PortPreviewSetting::Disabled,
         },
     };
-    if let Some(preview) = expected_config.port_preview.enabled() {
-        preview
-            .allowed_ports(expected_config.port)
-            .map_err(anyhow::Error::msg)?;
-    }
     let credential = read_edge_credential(CREDENTIAL_PATH.as_ref())?;
     let systemd = Systemd::default();
     let endpoint = tunnel_url(&hostname, expected_config.port);
@@ -871,6 +872,20 @@ mod tests {
     }
 
     #[test]
+    fn https_port_preflight_rejects_an_occupied_port_and_releases_an_available_one() {
+        let listener = bind_listener(0).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let error = check_https_port(port).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::AddrInUse
+        );
+        drop(listener);
+        check_https_port(port).unwrap();
+        assert!(bind_listener(port).is_ok());
+    }
+
+    #[test]
     fn init_accepts_edge_and_preview_ports_and_always_uses_http_validation() {
         let base = [
             "pontia-edge",
@@ -904,10 +919,18 @@ mod tests {
         for port in ["0", "25", "6000", "65536"] {
             assert!(Cli::try_parse_from(base.into_iter().chain(["--port", port])).is_err());
         }
-        for ranges in ["", "80", "20001-20000", "20000,"] {
-            assert!(
-                Cli::try_parse_from(base.into_iter().chain(["--preview-ports", ranges])).is_err()
-            );
+        for ranges in ["", "80", "20001-20000", "20000,", "8443"] {
+            let cli = Cli::try_parse_from(base.into_iter().chain([
+                "--port",
+                "8443",
+                "--preview-ports",
+                ranges,
+            ]))
+            .unwrap();
+            let Some(Command::Init(args)) = cli.command else {
+                panic!("expected init")
+            };
+            assert!(PendingInit::from(args).preview_setting().is_err());
         }
     }
 

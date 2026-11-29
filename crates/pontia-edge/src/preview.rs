@@ -235,7 +235,7 @@ async fn port_dispatch(State(host): State<PortHost>, req: Request) -> Response {
         Err(status) => return status.into_response(),
     };
     if !authority_host(&authority).eq_ignore_ascii_case(&host.hostname)
-        || authority.port_u16().unwrap_or(443) != host.listen_port
+        || authority.port_u16() != Some(host.listen_port)
     {
         return StatusCode::NOT_FOUND.into_response();
     }

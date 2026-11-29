@@ -7,7 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 use crate::{acme::AcmeChallenge, files::atomic_write, port::validate_edge_port};
 
-fn default_port() -> u16 {
+pub(crate) fn default_port() -> u16 {
     443
 }
 
@@ -30,7 +30,7 @@ pub enum PortPreviewSetting {
 }
 
 impl PortPreviewSetting {
-    pub fn parse(value: &str) -> std::result::Result<Self, String> {
+    pub fn parse(value: &str, control_port: u16) -> std::result::Result<Self, String> {
         if value == "off" {
             return Ok(Self::Disabled);
         }
@@ -38,7 +38,7 @@ impl PortPreviewSetting {
             ranges: value.split(',').map(str::to_owned).collect(),
             max_listeners: DEFAULT_MAX_PREVIEW_LISTENERS,
         };
-        config.allowed_ports(443)?;
+        config.allowed_ports(control_port)?;
         Ok(Self::Enabled(config))
     }
 
@@ -345,13 +345,15 @@ mod tests {
     fn ip_edges_default_to_a_preview_pool_and_can_disable_it() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("config.json");
-        std::fs::write(&path, br#"{"hostname":"8.8.8.8"}"#).unwrap();
+        std::fs::write(&path, br#"{"hostname":"8.8.8.8","port":20050}"#).unwrap();
 
         let config = ServiceConfig::read(&path).unwrap();
         let preview = config.port_preview.enabled().unwrap();
         assert_eq!(preview.ranges, ["20000-20099"]);
         assert_eq!(preview.max_listeners, 32);
-        assert_eq!(preview.allowed_ports(443).unwrap().len(), 100);
+        let ports = preview.allowed_ports(config.port).unwrap();
+        assert_eq!(ports.len(), 99);
+        assert!(!ports.contains(&20050));
 
         std::fs::write(&path, br#"{"hostname":"8.8.8.8","port_preview":false}"#).unwrap();
         assert!(

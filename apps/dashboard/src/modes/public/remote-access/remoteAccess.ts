@@ -354,7 +354,7 @@ export async function requestPreviewToken(
     !origin ||
     origin.origin !== value.preview_origin ||
     origin.protocol !== "https:" ||
-    origin.port === "0" ||
+    !isEdgePort(Number(origin.port || 443)) ||
     !origin.hostname.startsWith(hostPrefix) ||
     !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.pontia\.run$/.test(
       origin.hostname.slice(hostPrefix.length),

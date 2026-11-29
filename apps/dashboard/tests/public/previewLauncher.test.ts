@@ -124,6 +124,7 @@ test("a blocked popup provides a second user gesture that submits without anothe
 
 test.each([
   { preview_origin: origin.replace(":8443", ":0") },
+  { preview_origin: origin.replace(":8443", ":6000") },
   { preview_origin: origin.replace("5173", "5174") },
   { preview_origin: origin.replace("0123", "9876") },
   { preview_origin: origin.replace("https:", "http:") },

@@ -4,7 +4,11 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{config::PortPreviewSetting, files::atomic_write, port::validate_edge_port};
+use crate::{
+    config::{PortPreviewSetting, default_port},
+    files::atomic_write,
+    port::validate_edge_port,
+};
 
 pub const PENDING_INIT_PATH: &str = "/etc/pontia/edge/pending-init.json";
 
@@ -19,6 +23,18 @@ pub struct PendingInit {
 }
 
 impl PendingInit {
+    pub fn https_port(&self) -> u16 {
+        self.port.unwrap_or_else(default_port)
+    }
+
+    pub fn preview_setting(&self) -> Result<Option<PortPreviewSetting>> {
+        self.preview_ports
+            .as_deref()
+            .map(|ranges| PortPreviewSetting::parse(ranges, self.https_port()))
+            .transpose()
+            .map_err(anyhow::Error::msg)
+    }
+
     pub fn save(&self, path: &Path) -> Result<()> {
         let mut contents =
             serde_json::to_vec(self).context("failed to serialize pending initialization")?;
@@ -40,11 +56,6 @@ impl PendingInit {
             validate_edge_port(port)
                 .map_err(anyhow::Error::msg)
                 .context("pending initialization contains an invalid port")?;
-        }
-        if let Some(ranges) = &pending.preview_ports {
-            PortPreviewSetting::parse(ranges)
-                .map_err(anyhow::Error::msg)
-                .context("pending initialization contains invalid preview ports")?;
         }
         Ok(pending)
     }

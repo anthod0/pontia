@@ -14,7 +14,7 @@
 - x86_64 或 ARM64 架构；
 - 以 systemd 作为系统服务管理器；
 - 一个公网 IPv4 或 IPv6 地址，可选使用由你掌控的域名，例如 `edge.example.com`；
-- 可从公网访问的入站 TCP 80 和 443 端口；
+- 可从公网访问的 TCP 80 端口和所选 HTTPS 端口（默认 443）；
 - 出站 HTTPS 和 DNS 访问；
 - `curl`、`grep`、`install`、`mktemp`、`mv`、`openssl`、`rm`、`sed`、`sha256sum` 和 `tar`；
 - 支持 Ed25519 验证的 OpenSSL。
@@ -23,14 +23,14 @@
 
 你可以直接使用服务器的公网 IPv4 或 IPv6 地址部署 Edge。如需使用 `edge.example.com` 这样的域名或子域名，请在 DNS 服务商处创建 A 记录、AAAA 记录或两者，将其指向服务器的公网 IP 地址。
 
-Edge 在 443 端口上提供 HTTPS 和 WSS，并在 80 端口上通过 HTTP-01 获取 Let's Encrypt 证书。使用 IP 地址部署时，Let's Encrypt 会签发短期证书。请在主机防火墙和服务商防火墙中放行入站 TCP 80 和 443 端口。如需使用其他浏览器允许的端口（例如 8443），请在 `pontia-edge init` 命令中加上 `--port 8443` 并开放该端口；证书的签发和续期继续通过 80 端口完成。
+Edge 在所选端口上提供 HTTPS 和 WSS。请在主机和服务商的防火墙中放行该端口和 TCP 80 端口的入站流量。Let's Encrypt 在签发和续期证书时通过 80 端口进行 HTTP-01 验证。使用 IP 地址部署时会获得短期证书。
 
 ## 从 Cloud 部署
 
 [打开 Edge 设置](/settings/edges)，按提示登录。然后：
 
 1. 选择**部署 Edge**。
-2. 输入公网 IP 地址或域名，然后选择**生成部署命令**。
+2. 输入公网 IP 地址或域名，选择浏览器允许的 HTTPS 端口，然后选择**生成部署命令**。例如，选择 8443 后，生成的 `pontia-edge init` 命令会包含 `--port 8443`。
 3. 复制一次性命令，并在公网 Linux 服务器上运行。
 
 该命令包含一个绑定到该地址的短期部署票据。请妥善保密，并在 Cloud 显示的过期时间之前运行。初始化过程会：
