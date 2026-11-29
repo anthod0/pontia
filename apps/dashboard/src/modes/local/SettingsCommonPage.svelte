@@ -1,5 +1,5 @@
 <script lang="ts">
-  import StarButton from '../../components/layout/StarButton.svelte'
+  import AboutLinks from '../../components/settings/AboutLinks.svelte'
   import { statusLabel } from '$lib/i18n/status';
   import { t } from '$lib/i18n';
   import { useDeviceRuntime } from '../../device/context';
@@ -123,6 +123,6 @@
   <section class="space-y-4" aria-labelledby="settings-about-title">
     <h2 id="settings-about-title" class="text-sm font-semibold text-heading">{$t('about.title')}</h2>
     <p class="text-sm text-muted-foreground">{$t('about.description')}</p>
-    <StarButton />
+    <AboutLinks />
   </section>
 </section>

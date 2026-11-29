@@ -1,5 +1,8 @@
 <script lang="ts">
-  import StarButton from '../../components/layout/StarButton.svelte'
+  import AboutLinks from '../../components/settings/AboutLinks.svelte'
+  import ArrowCircleUpIcon from 'phosphor-svelte/lib/ArrowCircleUpIcon'
+  import CircleNotchIcon from 'phosphor-svelte/lib/CircleNotchIcon'
+  import * as Alert from '$lib/components/ui/alert'
   import { t } from '$lib/i18n';
   import { onMount } from 'svelte';
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
@@ -110,16 +113,27 @@
       </div>
       <div class="flex items-center justify-between gap-3">
         <dt>pontiad</dt>
-        <dd class="flex flex-wrap items-center justify-end gap-2 text-muted-foreground">
-          <span class="font-mono">{update?.version || '—'}</span>
-          {#if update?.pendingTarget}
-            <span>{$t('version.updating')}</span>
-          {:else if update?.canUpdate}
-            <Button size="xs" variant="outline" onclick={() => { if (update) update.confirming = true }}>{$t('version.now')}</Button>
-          {/if}
-        </dd>
+        <dd class="font-mono text-muted-foreground">{update?.version || '—'}</dd>
       </div>
     </dl>
-    <StarButton />
+    <div class="space-y-3">
+      {#if update?.pendingTarget || update?.canUpdate}
+        <Alert.Root role="status" class="items-center gap-x-3 rounded-panel border-primary/25 bg-primary/5 px-3 py-2.5 *:[svg]:translate-y-0 *:[svg]:text-primary has-data-[slot=alert-action]:grid-cols-[auto_1fr_auto] has-data-[slot=alert-action]:pr-3">
+          {#if update.pendingTarget}
+            <CircleNotchIcon class="size-4 animate-spin" />
+          {:else}
+            <ArrowCircleUpIcon class="size-4" />
+          {/if}
+          <Alert.Title class="text-heading">{update.pendingTarget ? $t('about.updating', { target: update.pendingTarget }) : $t('about.updateAvailable', { target: dashboardVersion })}</Alert.Title>
+          <Alert.Description class="col-start-2 text-xs">{$t('version.reconnect')}</Alert.Description>
+          {#if !update.pendingTarget}
+            <Alert.Action class="static col-start-3 row-start-1 row-span-2">
+              <Button size="sm" onclick={() => { if (update) update.confirming = true }}>{$t('version.now')}</Button>
+            </Alert.Action>
+          {/if}
+        </Alert.Root>
+      {/if}
+      <AboutLinks version={update?.version} />
+    </div>
   </section>
 </div>
