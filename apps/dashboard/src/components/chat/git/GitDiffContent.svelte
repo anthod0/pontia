@@ -110,7 +110,7 @@
 
 <style>
 .diff-shell { container-type: inline-size; }
-.line-numbers { width: 8ch; font-size: 11px; }
+.line-numbers { width: 8ch; font-size: var(--text-11); }
 .line-numbers > span { width: 4ch; padding-right: .5ch; }
 .single-line { display: none; }
 .diff-add { background: color-mix(in srgb, var(--diff-add) 13%, transparent); }

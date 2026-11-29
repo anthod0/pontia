@@ -14,10 +14,12 @@
   import '../app.css';
   import { Toaster } from '$lib/components/ui/sonner/index.js';
   import { applyTheme, resolvedTheme } from '$lib/theme';
+  import { applyFontSize, fontSizePreference } from '$lib/fontSize';
 
   let { children }: { children: Snippet } = $props();
 
   $effect(() => applyTheme($resolvedTheme));
+  $effect(() => applyFontSize($fontSizePreference));
   $effect(() => { document.documentElement.lang = $currentLocale; });
 </script>
 

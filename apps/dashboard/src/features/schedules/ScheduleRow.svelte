@@ -80,7 +80,7 @@
   {#if isMobileShell() && expanded}
     <MobileScheduleHeading {title} {copy} />
     <p class="text-xs text-muted-foreground">{$t('schedule.next')}</p>
-    <p class="mt-1 text-[28px] font-semibold tabular-nums">
+    <p class="mt-1 text-28 font-semibold tabular-nums">
       {slot(task.next_run_at, task.device_timezone, $currentLocale)}
     </p>
     <p class="mt-1 text-sm text-muted-foreground">

@@ -54,7 +54,7 @@
   let row = $derived(
     [
       'flex w-full items-center gap-2.5 px-3 text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',
-      mobile ? 'min-h-11 py-2 text-[15px]' : 'min-h-8 py-1 text-13',
+      mobile ? 'min-h-11 py-2 text-15' : 'min-h-8 py-1 text-13',
     ].join(' '),
   )
 
@@ -177,13 +177,13 @@
       <span
         class={[
           'min-w-0 flex-1 font-medium text-heading wrap-anywhere',
-          mobile ? 'text-[15px]' : 'text-13',
+          mobile ? 'text-15' : 'text-13',
           collapsed && 'truncate',
         ]}
       >
         {interaction.title}
       </span>
-      <div class="flex shrink-0 items-center gap-0.5 font-mono text-[11px] text-muted-foreground">
+      <div class="flex shrink-0 items-center gap-0.5 font-mono text-11 text-muted-foreground">
         {@render controls()}
       </div>
     </div>
@@ -262,7 +262,7 @@
                   {#if busy && pendingOption === option.key}{@render spinner()}{:else}<span
                       aria-hidden="true"
                       class={[
-                        'font-mono text-[11px]',
+                        'font-mono text-11',
                         option === primary ? 'text-primary' : 'text-muted-foreground',
                       ]}
                     >

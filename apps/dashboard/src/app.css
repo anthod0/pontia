@@ -19,12 +19,19 @@
 @theme inline {
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --text-10: 0.625rem;
-  --text-11: 0.6875rem;
-  --text-13: 0.8125rem;
-  --text-15: 0.9375rem;
-  --text-22: 1.375rem;
-  --text-28: 1.75rem;
+  --text-xs: calc(0.75rem * var(--font-size-scale));
+  --text-sm: calc(0.875rem * var(--font-size-scale));
+  --text-base: calc(1rem * var(--font-size-scale));
+  --text-lg: calc(1.125rem * var(--font-size-scale));
+  --text-xl: calc(1.25rem * var(--font-size-scale));
+  --text-2xl: calc(1.5rem * var(--font-size-scale));
+  --text-3xl: calc(1.875rem * var(--font-size-scale));
+  --text-10: calc(0.625rem * var(--font-size-scale));
+  --text-11: calc(0.6875rem * var(--font-size-scale));
+  --text-13: calc(0.8125rem * var(--font-size-scale));
+  --text-15: calc(0.9375rem * var(--font-size-scale));
+  --text-22: calc(1.375rem * var(--font-size-scale));
+  --text-28: calc(1.75rem * var(--font-size-scale));
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-heading: var(--heading);
@@ -89,6 +96,7 @@
 }
 
 :root {
+  --font-size-scale: 1;
   --layer-toolbar: 40;
   --layer-panel: 50;
   --layer-modal: 60;
@@ -147,6 +155,14 @@
   --glass-shadow: 0 1px 1px rgb(0 0 0 / 4%), 0 6px 18px rgb(0 0 0 / 8%);
   --scrollbar-thumb: color-mix(in srgb, var(--border) 75%, transparent);
   --scrollbar-thumb-hover: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+}
+
+:root[data-font-size="small"] {
+  --font-size-scale: 0.9;
+}
+
+:root[data-font-size="large"] {
+  --font-size-scale: 1.1;
 }
 
 .dark {
@@ -295,6 +311,7 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  font-size: var(--text-base);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -525,7 +542,7 @@ body {
   align-content: center;
   gap: 2px;
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: var(--text-11);
 }
 .mobile-tabs button[aria-current] {
   color: var(--primary);

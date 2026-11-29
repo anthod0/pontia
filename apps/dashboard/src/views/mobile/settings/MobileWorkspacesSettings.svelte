@@ -243,7 +243,7 @@
     flex: none;
     min-height: 44px;
     color: var(--muted-foreground);
-    font-size: 15px;
+    font-size: var(--text-15);
     font-weight: 500;
   }
   .location[aria-pressed='true'] {

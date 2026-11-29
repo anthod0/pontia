@@ -45,7 +45,7 @@
 {#if ready && !modal && host.activeDevice?.state === 'online' && (githubStar.thanks || githubStar.available($today))}
   <section bind:this={section} aria-label={$t('star.title')}
     class={mobile ? 'star-card relative my-3 grid gap-2 rounded-panel border bg-card p-4' : 'star-card relative grid gap-2 rounded-item border bg-surface p-3'}>
-    <div class={`flex items-center gap-2 font-semibold text-heading ${mobile ? 'text-[15px] pr-8' : 'text-13 pr-3'}`}>
+    <div class={`flex items-center gap-2 font-semibold text-heading ${mobile ? 'text-15 pr-8' : 'text-13 pr-3'}`}>
       <StarIcon weight="fill" class="size-4 shrink-0 text-warning" />
       {githubStar.thanks ? $t('star.thanks') : $t('star.title')}
     </div>

@@ -6,6 +6,7 @@
   import SunIcon from 'phosphor-svelte/lib/SunIcon'
   import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js'
   import { themePreference, type ThemePreference } from '$lib/theme'
+  import { fontSizePreference, type FontSizePreference } from '$lib/fontSize'
 
   $: options = [
     { value: 'system', label: $t('settings.system'), icon: DesktopIcon },
@@ -13,9 +14,19 @@
     { value: 'dark', label: $t('settings.dark'), icon: MoonIcon },
   ]
 
+  $: fontSizeOptions = [
+    { value: 'small', label: $t('settings.fontSizeSmall') },
+    { value: 'medium', label: $t('settings.fontSizeMedium') },
+    { value: 'large', label: $t('settings.fontSizeLarge') },
+  ]
+
   function select(value: string): void {
     // A single toggle group emits an empty value when the active item is pressed again.
     if (value) themePreference.set(value as ThemePreference)
+  }
+
+  function selectFontSize(value: string): void {
+    if (value) fontSizePreference.set(value as FontSizePreference)
   }
 </script>
 
@@ -32,6 +43,17 @@
           <option.icon />
           {option.label}
         </ToggleGroup.Item>
+      {/each}
+    </ToggleGroup.Root>
+  </div>
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class="min-w-0">
+      <p class="text-sm font-medium text-heading">{$t('settings.fontSize')}</p>
+      <p class="text-xs text-muted-foreground">{$t('settings.fontSizeHint')}</p>
+    </div>
+    <ToggleGroup.Root type="single" variant="outline" value={$fontSizePreference} onValueChange={selectFontSize} aria-label={$t('settings.fontSize')}>
+      {#each fontSizeOptions as option (option.value)}
+        <ToggleGroup.Item value={option.value} class="px-3">{option.label}</ToggleGroup.Item>
       {/each}
     </ToggleGroup.Root>
   </div>

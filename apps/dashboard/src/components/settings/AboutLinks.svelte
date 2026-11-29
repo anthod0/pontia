@@ -17,7 +17,7 @@
   })
   const linkClass = $derived(list
     ? 'mobile-row last:border-b-0'
-    : 'group -mx-1.5 inline-flex h-7 items-center gap-1.5 rounded-action px-1.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 hover:[&>span]:underline decoration-current/40 underline-offset-3')
+    : 'group -mx-1.5 inline-flex h-7 items-center gap-1.5 rounded-action px-1.5 text-13 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 hover:[&>span]:underline decoration-current/40 underline-offset-3')
   const trailingClass = $derived(list ? 'ml-auto text-muted-foreground' : 'size-3 opacity-60')
 </script>
 
