@@ -53,7 +53,7 @@ async fn get(app: &TestApp, uri: &str) -> (StatusCode, Value) {
 }
 
 #[tokio::test]
-async fn external_workflow_context_returns_current_node_instructions() {
+async fn external_workflow_context_returns_active_node_details() {
     let app = TestApp::new().await;
     let mut current = node("node_context", 0, "Build", "Implement");
     current.instructions = "Implement the requested change.".to_string();
@@ -71,6 +71,10 @@ async fn external_workflow_context_returns_current_node_instructions() {
         )
         .await
         .expect("create workflow");
+    app.workflows
+        .bind_node_session("node_context", "session_context")
+        .await
+        .expect("bind node session");
     let (status, body) = get(&app, "/api/v1/workflows/wf_observe/context").await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -78,9 +82,75 @@ async fn external_workflow_context_returns_current_node_instructions() {
     assert_eq!(context["workflow"]["workflow_id"], "wf_observe");
     assert_eq!(context["workflow"]["initiator_session_id"], "origin");
     assert_eq!(
-        context["current_node"]["instructions"],
+        context["active_nodes"][0]["instructions"],
         "Implement the requested change."
     );
+    assert_eq!(context["active_nodes"][0]["id"], "node_context");
+    assert_eq!(context["active_nodes"][0]["node_id"], "node_context");
+    assert_eq!(context["workflow"]["active_node_ids"][0], "node_context");
+    assert_eq!(context["workflow"]["nodes"][0]["id"], "node_context");
+    assert_eq!(
+        context["workflow"]["nodes"][0]["depends_on"],
+        serde_json::json!([])
+    );
+}
+
+#[tokio::test]
+async fn failed_workflow_context_identifies_the_failed_and_cancelled_nodes() {
+    let app = TestApp::new().await;
+    let mut second = node("node_b", 1, "Build", "Second branch");
+    second.depends_on.clear();
+    app.workflows
+        .clone()
+        .create_definition(
+            CreateWorkflowRecord {
+                initiator_session_id: "origin".into(),
+                workflow_id: "wf_observe".into(),
+                title: "Failed workflow".into(),
+                cwd: app.workspace().path().display().to_string(),
+                state: "running".into(),
+            },
+            vec![node("node_a", 0, "Build", "First branch"), second],
+        )
+        .await
+        .expect("create workflow");
+    sqlx::query(
+        "INSERT INTO sessions(session_id, client_type, state, application_id) VALUES
+         ('session_a', 'generic', 'busy', 'workflow'),
+         ('session_b', 'generic', 'busy', 'workflow')",
+    )
+    .execute(&app.db)
+    .await
+    .expect("create sessions");
+    app.workflows
+        .bind_node_session("node_a", "session_a")
+        .await
+        .expect("bind first node");
+    app.workflows
+        .bind_node_session("node_b", "session_b")
+        .await
+        .expect("bind second node");
+    app.workflows
+        .fail_unfinished_workflow_node("wf_observe", "node_a", "first branch failed")
+        .await
+        .expect("fail workflow");
+
+    let (status, body) = get(&app, "/api/v1/workflows/wf_observe/context").await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let context = &body["data"]["context"];
+    assert_eq!(
+        context["workflow"]["active_node_ids"],
+        serde_json::json!(["node_a"])
+    );
+    assert_eq!(context["active_nodes"][0]["id"], "node_a");
+    assert_eq!(context["active_nodes"][0]["status"], "failed");
+    assert_eq!(context["workflow"]["nodes"][0]["status"], "failed");
+    assert_eq!(
+        context["workflow"]["nodes"][0]["failure_message"],
+        "first branch failed"
+    );
+    assert_eq!(context["workflow"]["nodes"][1]["status"], "cancelled");
 }
 
 #[tokio::test]

@@ -36,7 +36,7 @@ pub struct WorkflowDetailView {
     pub blocked_reason: Option<String>,
     pub agent_completed_count: usize,
     pub agent_total_count: usize,
-    pub current_node_id: Option<String>,
+    pub active_node_ids: Vec<String>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
     pub created_at: String,
@@ -47,7 +47,9 @@ pub struct WorkflowDetailView {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct WorkflowNodeView {
+    pub id: String,
     pub node_id: String,
+    pub depends_on: Vec<String>,
     pub phase: String,
     pub title: String,
     pub status: WorkflowAgentStatus,
@@ -55,6 +57,8 @@ pub struct WorkflowNodeView {
     pub session_state: Option<String>,
     pub completed_at: Option<String>,
     pub final_reply: Option<String>,
+    pub blocked_reason: Option<String>,
+    pub failure_message: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -66,6 +70,7 @@ pub enum WorkflowAgentStatus {
     WaitingForInteraction,
     Paused,
     Blocked,
+    Cancelled,
     Completed,
     Failed,
     Unknown,
@@ -119,7 +124,11 @@ impl WorkflowQueryService {
         if !valid_nodes(&nodes) {
             return Err(Error::InvalidObservation(workflow_id.to_string()));
         }
-        let current_node_id = current_node(&nodes).map(|node| node.node_id.clone());
+        let active_node_ids = nodes
+            .iter()
+            .filter(|node| is_active_node(&workflow, node))
+            .map(|node| node.node_id.clone())
+            .collect();
         let mut views = Vec::with_capacity(nodes.len());
         for node in &nodes {
             let session = match node.session_id.as_deref() {
@@ -127,14 +136,11 @@ impl WorkflowQueryService {
                 None => None,
             };
             let session_state = session.as_ref().map(|session| session.state.clone());
-            let status = derive_status(
-                &workflow,
-                node,
-                session_state.as_deref(),
-                current_node_id.as_deref() == Some(node.node_id.as_str()),
-            );
+            let status = derive_status(&workflow, node, session_state.as_deref());
             views.push(WorkflowNodeView {
+                id: node.node_key.clone(),
                 node_id: node.node_id.clone(),
+                depends_on: node.depends_on.clone(),
                 phase: node.phase.clone(),
                 title: node.title.clone(),
                 status,
@@ -142,6 +148,8 @@ impl WorkflowQueryService {
                 session_state,
                 completed_at: node.completed_at.clone(),
                 final_reply: node.final_reply.clone(),
+                blocked_reason: node.blocked_reason.clone(),
+                failure_message: node.failure_message.clone(),
             });
         }
         let completed = nodes
@@ -158,7 +166,7 @@ impl WorkflowQueryService {
             blocked_reason: nodes.iter().find_map(|node| node.blocked_reason.clone()),
             agent_completed_count: completed,
             agent_total_count: nodes.len(),
-            current_node_id,
+            active_node_ids,
             started_at: workflow.started_at.clone(),
             completed_at: workflow.completed_at.clone(),
             created_at: workflow.created_at.clone(),
@@ -205,25 +213,30 @@ fn derive_status(
     workflow: &WorkflowRow,
     node: &WorkflowNodeRow,
     session_state: Option<&str>,
-    current: bool,
 ) -> WorkflowAgentStatus {
     if node.session_id.is_some() && session_state.is_none() {
         return WorkflowAgentStatus::Unknown;
     }
-    if current && workflow.state == "failed" {
-        return WorkflowAgentStatus::Failed;
-    }
-    if current && session_state == Some("interrupted") && workflow.state == "paused" {
-        return WorkflowAgentStatus::Paused;
-    }
     if node.blocked_reason.is_some() {
         return WorkflowAgentStatus::Blocked;
+    }
+    if node.failure_message.is_some() {
+        return WorkflowAgentStatus::Failed;
     }
     if node.completed_at.is_some() {
         return WorkflowAgentStatus::Completed;
     }
+    if node.activating {
+        return WorkflowAgentStatus::Starting;
+    }
     if node.session_id.is_none() {
         return WorkflowAgentStatus::Pending;
+    }
+    if matches!(workflow.state.as_str(), "failed" | "blocked") {
+        return WorkflowAgentStatus::Cancelled;
+    }
+    if workflow.state == "paused" && session_state == Some("interrupted") {
+        return WorkflowAgentStatus::Paused;
     }
     match session_state {
         Some("created" | "starting") => WorkflowAgentStatus::Starting,
@@ -232,6 +245,17 @@ fn derive_status(
         Some("interrupted" | "error" | "exited") => WorkflowAgentStatus::Failed,
         Some("idle") => WorkflowAgentStatus::Running,
         _ => WorkflowAgentStatus::Unknown,
+    }
+}
+
+fn is_active_node(workflow: &WorkflowRow, node: &WorkflowNodeRow) -> bool {
+    match workflow.state.as_str() {
+        "failed" => node.failure_message.is_some(),
+        "blocked" => node.blocked_reason.is_some(),
+        "running" | "paused" => {
+            node.completed_at.is_none() && (node.activating || node.session_id.is_some())
+        }
+        _ => false,
     }
 }
 

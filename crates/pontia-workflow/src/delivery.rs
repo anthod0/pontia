@@ -38,28 +38,43 @@ impl PendingReport {
         let id = &self.workflow_id;
         let nodes = state.list_nodes(id).await?;
         let mut input = format!("Workflow {} ({id}): workflow.{}", self.title, self.state);
-        let node = match self.state.as_str() {
-            "blocked" => nodes.iter().find(|n| n.blocked_reason.is_some()),
-            "failed" => nodes
-                .iter()
-                .find(|n| n.completed_at.is_none())
-                .or(nodes.last()),
-            _ => None,
-        };
-        if let Some(node) = node {
-            input.push_str(&format!("\nNode: {} ({})", node.title, node.node_id));
-            if let Some(session) = &node.session_id {
-                input.push_str(&format!("\nNode Session: {session}"));
+        match self.state.as_str() {
+            "blocked" => {
+                for node in nodes.iter().filter(|node| node.blocked_reason.is_some()) {
+                    append_node_report(&mut input, node, node.blocked_reason.as_deref());
+                }
             }
-        }
-        if let Some(reason) = node
-            .and_then(|n| n.blocked_reason.as_deref())
-            .or(self.failure_message.as_deref())
-        {
-            input.push_str(&format!("\n{reason}"));
-        }
-        if let Some(reply) = nodes.last().and_then(|node| node.final_reply.as_deref()) {
-            input.push_str(&format!("\n{reply}"));
+            "failed" => {
+                let failed: Vec<_> = nodes
+                    .iter()
+                    .filter(|node| node.failure_message.is_some())
+                    .collect();
+                if failed.is_empty() {
+                    if let Some(message) = self.failure_message.as_deref() {
+                        input.push_str(&format!("\nFailure: {message}"));
+                    }
+                } else {
+                    for node in failed {
+                        append_node_report(&mut input, node, node.failure_message.as_deref());
+                    }
+                }
+            }
+            "completed" => {
+                let dependency_keys: HashSet<_> = nodes
+                    .iter()
+                    .flat_map(|node| node.depends_on.iter())
+                    .collect();
+                for node in nodes
+                    .iter()
+                    .filter(|node| !dependency_keys.contains(&node.node_key))
+                {
+                    input.push_str(&format!("\nNode: [{}] {}", node.node_key, node.title));
+                    if let Some(reply) = node.final_reply.as_deref() {
+                        input.push_str(&format!("\n{reply}"));
+                    }
+                }
+            }
+            _ => {}
         }
         input.push_str(&format!("\nInspect: pontia workflow show {id}"));
         Ok(input)
@@ -100,6 +115,23 @@ impl PendingReport {
                 _ = tokio::time::sleep(Duration::from_secs(1)) => {},
             }
         }
+    }
+}
+
+fn append_node_report(
+    input: &mut String,
+    node: &crate::models::WorkflowNodeRow,
+    reason: Option<&str>,
+) {
+    input.push_str(&format!(
+        "\nNode: [{}] {} ({})",
+        node.node_key, node.title, node.node_id
+    ));
+    if let Some(session) = &node.session_id {
+        input.push_str(&format!("\nNode Session: {session}"));
+    }
+    if let Some(reason) = reason {
+        input.push_str(&format!("\n{reason}"));
     }
 }
 

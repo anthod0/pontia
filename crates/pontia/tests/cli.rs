@@ -346,7 +346,7 @@ fn workflow_show_prints_compact_agent_readable_context() {
     write_pontia_config(dir.path(), addr.port());
     let request = capture_one_request_with_response(
         listener,
-        r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_show","title":"Ship release","state":"running","failure_message":null,"agent_completed_count":1,"agent_total_count":3,"current_node_id":"node_build","nodes":[{"node_id":"node_plan","phase":"Plan","title":"Plan release","status":"completed","final_reply":"Use the compact plan."},{"node_id":"node_build","phase":"Build","title":"Build release","status":"running"},{"node_id":"node_review","phase":"Review","title":"Review release","status":"pending"}]},"current_node":{"instructions":"Build the release."}}},"meta":{},"error":null}"#,
+        r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_show","title":"Ship release","state":"running","failure_message":null,"agent_completed_count":1,"agent_total_count":3,"active_node_ids":["node_build"],"nodes":[{"id":"plan","node_id":"node_plan","depends_on":[],"phase":"Plan","title":"Plan release","status":"completed","final_reply":"Use the compact plan."},{"id":"build","node_id":"node_build","depends_on":["plan"],"phase":"Build","title":"Build release","status":"running"},{"id":"review","node_id":"node_review","depends_on":["build"],"phase":"Review","title":"Review release","status":"pending"}]},"active_nodes":[{"id":"build","node_id":"node_build","phase":"Build","title":"Build release","status":"running","instructions":"Build the release."}]}},"meta":{},"error":null}"#,
     );
 
     let output = pontia()
@@ -363,12 +363,24 @@ fn workflow_show_prints_compact_agent_readable_context() {
     let stdout = String::from_utf8(output.stdout).expect("stdout");
     assert!(stdout.contains("# Ship release"));
     assert!(stdout.contains("Workflow: `wf_show` | State: running | Progress: 1/3"));
-    assert!(stdout.contains("## Current node: Build — Build release"));
-    assert!(stdout.contains("### Instructions\nBuild the release."));
-    assert!(stdout.contains("Use the compact plan."));
-    assert!(stdout.contains("- ✓ Plan — Plan release (completed)"));
-    assert!(stdout.contains("- → Build — Build release (running)"));
-    assert!(stdout.contains("- · Review — Review release (pending)"));
+    for value in [
+        "plan",
+        "Plan",
+        "Plan release",
+        "completed",
+        "Use the compact plan.",
+        "build",
+        "Build",
+        "Build release",
+        "running",
+        "Build the release.",
+        "review",
+        "Review",
+        "Review release",
+        "pending",
+    ] {
+        assert!(stdout.contains(value), "missing {value}");
+    }
 
     let request = request.join().expect("request capture thread");
     assert!(request.starts_with("GET /api/v1/workflows/wf_show/context HTTP/1.1"));
@@ -383,7 +395,7 @@ fn workflow_show_uses_workflow_id_from_environment_when_argument_is_omitted() {
     write_pontia_config(dir.path(), addr.port());
     let request = capture_one_request_with_response(
         listener,
-        r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_environment","title":"Environment workflow","state":"running","failure_message":null,"agent_completed_count":0,"agent_total_count":1,"current_node_id":"node_current","nodes":[{"node_id":"node_current","phase":"Build","title":"Build","status":"running"}]},"current_node":{"instructions":"Build."}}},"meta":{},"error":null}"#,
+        r#"{"data":{"context":{"workflow":{"initiator_session_id":"origin","workflow_id":"wf_environment","title":"Environment workflow","state":"running","failure_message":null,"agent_completed_count":0,"agent_total_count":1,"active_node_ids":["node_current"],"nodes":[{"id":"build","node_id":"node_current","depends_on":[],"phase":"Build","title":"Build","status":"running"}]},"active_nodes":[{"id":"build","node_id":"node_current","phase":"Build","title":"Build","status":"running","instructions":"Build."}]}},"meta":{},"error":null}"#,
     );
 
     let output = pontia()

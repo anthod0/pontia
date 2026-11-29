@@ -22,13 +22,23 @@ Example:
   {
     "title": "Implement search",
     "cwd": ".",
-    "nodes": [{
-      "id": "implement",
-      "phase": "Build",
-      "title": "Implement",
-      "instructions": "Implement and verify the requirements.",
-      "execution_profile_id": "coder"
-    }]
+    "nodes": [
+      {
+        "id": "research",
+        "phase": "Discovery",
+        "title": "Research",
+        "instructions": "Research the requirements.",
+        "execution_profile_id": "researcher"
+      },
+      {
+        "id": "implement",
+        "phase": "Build",
+        "title": "Implement",
+        "depends_on": ["research"],
+        "instructions": "Implement and verify the requirements.",
+        "execution_profile_id": "coder"
+      }
+    ]
   }
 JSON
 
@@ -46,7 +56,7 @@ enum WorkflowCommandKind {
     /// Start a Workflow from a JSON definition
     #[command(after_help = RUN_HELP)]
     Run(RunArgs),
-    /// Show the Workflow context and current Node as Markdown
+    /// Show the Workflow context and active Nodes as Markdown
     Show(ShowArgs),
     /// Pause a Workflow
     Pause(ShowArgs),
@@ -126,7 +136,7 @@ struct WorkflowContextResponseData {
 #[derive(Debug, Deserialize)]
 struct WorkflowContext {
     workflow: WorkflowContextSummary,
-    current_node: WorkflowNodeContext,
+    active_nodes: Vec<WorkflowNodeContext>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -139,13 +149,15 @@ struct WorkflowContextSummary {
     failure_message: Option<String>,
     agent_completed_count: usize,
     agent_total_count: usize,
-    current_node_id: Option<String>,
+    active_node_ids: Vec<String>,
     nodes: Vec<WorkflowNodeSummary>,
 }
 
 #[derive(Debug, Deserialize)]
 struct WorkflowNodeSummary {
+    id: String,
     node_id: String,
+    depends_on: Vec<String>,
     phase: String,
     title: String,
     status: String,
@@ -154,6 +166,12 @@ struct WorkflowNodeSummary {
 
 #[derive(Debug, Deserialize)]
 struct WorkflowNodeContext {
+    id: String,
+    #[serde(rename = "node_id")]
+    _node_id: String,
+    phase: String,
+    title: String,
+    status: String,
     instructions: String,
 }
 
@@ -313,10 +331,6 @@ async fn show_workflow(api: &WorkflowApi, args: ShowArgs) -> Result<(), String> 
 
 fn render_workflow_context(context: &WorkflowContext) -> String {
     let workflow = &context.workflow;
-    let current = workflow
-        .current_node_id
-        .as_deref()
-        .and_then(|id| workflow.nodes.iter().find(|node| node.node_id == id));
     let mut document = format!(
         "# {}\nWorkflow: `{}` | State: {} | Progress: {}/{} | Initiating Session: {}",
         workflow.title,
@@ -332,37 +346,52 @@ fn render_workflow_context(context: &WorkflowContext) -> String {
     if let Some(message) = workflow.failure_message.as_deref() {
         document.push_str(&format!("\nFailure: {message}"));
     }
-    if let Some(node) = current {
-        document.push_str(&format!(
-            "\n\n## Current node: {} — {}\nStatus: {}",
-            node.phase, node.title, node.status
-        ));
-    }
-    document.push_str("\n\n### Instructions\n");
-    document.push_str(context.current_node.instructions.trim());
-    if let Some((title, reply)) = workflow
-        .nodes
-        .iter()
-        .rev()
-        .find_map(|node| node.final_reply.as_ref().map(|reply| (&node.title, reply)))
-    {
-        document.push_str(&format!("\n\n### Latest result — {title}\n{reply}"));
+    if !context.active_nodes.is_empty() {
+        document.push_str("\n\n## Active nodes");
+        for node in &context.active_nodes {
+            document.push_str(&format!(
+                "\n\n### [{}] {} — {} ({})\n{}",
+                node.id,
+                node.phase,
+                node.title,
+                node.status,
+                node.instructions.trim()
+            ));
+        }
     }
     document.push_str("\n\n## Progress");
     for node in &workflow.nodes {
-        let marker = if workflow.current_node_id.as_deref() == Some(node.node_id.as_str()) {
-            "→"
-        } else {
-            match node.status.as_str() {
-                "completed" => "✓",
-                "failed" => "✗",
-                _ => "·",
-            }
+        let marker = match node.status.as_str() {
+            "completed" => "✓",
+            "failed" => "✗",
+            "blocked" => "!",
+            "cancelled" => "⊘",
+            _ if workflow.active_node_ids.contains(&node.node_id) => "→",
+            _ => "·",
         };
         document.push_str(&format!(
-            "\n- {marker} {} — {} ({})",
-            node.phase, node.title, node.status
+            "\n- {marker} [{}] {} — {} ({})",
+            node.id, node.phase, node.title, node.status
         ));
+        if !node.depends_on.is_empty() {
+            document.push_str(&format!(", depends on: {}", node.depends_on.join(", ")));
+        }
+    }
+    let outputs: Vec<_> = workflow
+        .nodes
+        .iter()
+        .filter(|node| node.status == "completed" && node.final_reply.is_some())
+        .collect();
+    if !outputs.is_empty() {
+        document.push_str("\n\n## Outputs");
+        for node in outputs {
+            document.push_str(&format!(
+                "\n\n### [{}] {}\n{}",
+                node.id,
+                node.title,
+                node.final_reply.as_deref().expect("filtered final reply")
+            ));
+        }
     }
     document
 }
