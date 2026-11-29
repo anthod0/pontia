@@ -562,8 +562,8 @@ async fn session_details_report_controller_reconnection() {
 }
 
 #[tokio::test]
-async fn session_details_keep_protocol_failure_reason_while_reconnecting() {
-    let h = Harness::new(&[("ACP_PROMPT_ERROR", "1")]).await;
+async fn confirmed_prompt_failure_releases_the_session_and_history() {
+    let h = Harness::new(&[("ACP_PROMPT_ERROR", "1"), ("ACP_NO_UPDATES", "1")]).await;
     let session = h.create("first").await.unwrap();
     h.release("hold-load");
     let turn = h
@@ -576,6 +576,7 @@ async fn session_details_keep_protocol_failure_reason_while_reconnecting() {
     h.release("update-1");
     h.release("release-1");
 
+    h.wait_turn(&session, &turn.turn_id, "failed").await;
     let view = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let view = h
@@ -585,21 +586,34 @@ async fn session_details_keep_protocol_failure_reason_while_reconnecting() {
                 .await
                 .unwrap()
                 .unwrap();
-            if view.client_details["acp"]["connection"] == "reconnecting"
-                && view.client_details["acp"]["connection_error"]
-                    .as_str()
-                    .is_some_and(|message| message.contains("model unavailable"))
-            {
+            if view.capabilities.accept_task {
                 break view;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await
-    .expect("protocol failure diagnostic must become visible");
-
+    .expect("the failed prompt must release the session");
+    assert_eq!(view.state, "idle");
     assert_eq!(view.current_turn_id.as_deref(), Some(turn.turn_id.as_str()));
-    h.release("release-load");
+    assert_eq!(view.client_details["acp"]["connection"], "connected");
+    assert!(view.client_details["acp"]["connection_error"].is_null());
+    assert_eq!(h.events(&session, "runtime.exited").await, 0);
+    let failure: String = sqlx::query_scalar(
+        "SELECT json_extract(payload,'$.failure.message') FROM events WHERE session_id=? AND event_type='turn.failed'",
+    )
+    .bind(&session)
+    .fetch_one(&h.app.db())
+    .await
+    .unwrap();
+    assert!(failure.contains("model unavailable"));
+    let history = h.history(&session).await.unwrap();
+    assert_eq!(history.items.len(), 1);
+    assert_eq!(
+        history.items[0].turn_id.as_deref(),
+        Some(turn.turn_id.as_str())
+    );
+    assert_eq!(history.items[0].item.content_preview, "end_turn");
     h.stop().await;
 }
 

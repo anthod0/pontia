@@ -1088,9 +1088,23 @@ pub(crate) async fn finish(
         return Ok(());
     }
     if let Err(error) = result {
-        let error = protocol_error(error);
-        peer.invalidate(&mut state, &error);
-        return Err(error);
+        if agent_client_protocol::is_connection_terminated(&error)
+            || agent_client_protocol::is_incoming_transport_closed(&error)
+            || error.data.as_ref().and_then(|data| data["phase"].as_str())
+                == Some("deserialization")
+        {
+            let error = protocol_error(error);
+            peer.invalidate(&mut state, &error);
+            return Err(error);
+        }
+        let prompt = state.active.as_ref().expect("checked active prompt");
+        let turn = prompt.turn.clone();
+        let started = prompt.started;
+        let head = prompt.history_index;
+        let tail = prompt.history_end;
+        let message = format!("ACP prompt failed: {error}");
+        drop(state);
+        peer.fail_turn(turn, message, started, head, tail).await?;
     }
     Ok(())
 }

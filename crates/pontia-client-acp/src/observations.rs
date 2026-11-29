@@ -329,19 +329,65 @@ impl Peer {
         reason: String,
         anchor: serde_json::Value,
     ) -> Result<()> {
-        let events = &self.events;
-        let session = &self.session;
-        let runtime = &self.runtime;
-        let kind = match reason.as_str() {
-            "end_turn" => EventType::TurnCompleted,
-            "cancelled" => EventType::TurnInterrupted,
-            "max_tokens" | "max_turn_requests" | "refusal" => EventType::TurnFailed,
+        let (kind, failure) = match reason.as_str() {
+            "end_turn" => (EventType::TurnCompleted, None),
+            "cancelled" => (EventType::TurnInterrupted, None),
+            "max_tokens" | "max_turn_requests" | "refusal" => (
+                EventType::TurnFailed,
+                Some(format!("ACP prompt stopped: {reason}")),
+            ),
             _ => {
                 return Err(Error::Domain(format!(
                     "Unknown ACP prompt stop reason: {reason}"
                 )));
             }
         };
+        self.finish_turn_as(turn, kind, failure, anchor, true).await
+    }
+
+    pub(crate) async fn fail_turn(
+        &self,
+        turn: String,
+        message: String,
+        started: bool,
+        head: usize,
+        tail: usize,
+    ) -> Result<()> {
+        if !started {
+            fact(
+                &self.events,
+                &self.session,
+                &self.runtime,
+                Some(&turn),
+                EventType::TurnStarted,
+                format!("acp:{turn}:turn.started"),
+                json!({"acp_history_anchor":head}),
+            )
+            .await?;
+        }
+        // A response error is ordered after every update for this prompt, so the
+        // resident snapshot is already complete and must remain readable.
+        self.finish_turn_as(
+            turn,
+            EventType::TurnFailed,
+            Some(message),
+            json!(tail),
+            false,
+        )
+        .await
+    }
+
+    async fn finish_turn_as(
+        &self,
+        turn: String,
+        kind: EventType,
+        failure: Option<String>,
+        anchor: serde_json::Value,
+        reload_history: bool,
+    ) -> Result<()> {
+        let events = &self.events;
+        let session = &self.session;
+        let runtime = &self.runtime;
         {
             let mut state = self.state.lock().await;
             if state.active.as_ref().is_some_and(|p| p.turn == turn) {
@@ -353,8 +399,8 @@ impl Peer {
             }
         }
         let mut data = json!({"acp_history_anchor":anchor});
-        if kind == EventType::TurnFailed {
-            data["failure"] = json!({"message":format!("ACP prompt stopped: {reason}")});
+        if let Some(message) = failure {
+            data["failure"] = json!({"message":message});
         }
         fact(
             events,
@@ -368,7 +414,7 @@ impl Peer {
         .await?;
         let mut state = self.state.lock().await;
         if state.active.as_ref().is_some_and(|p| p.turn == turn) {
-            state.history_dirty = true;
+            state.history_dirty |= reload_history;
             state.active = None;
             self.remember(&state, None).await?;
             let permissions = std::mem::take(&mut state.permissions);
