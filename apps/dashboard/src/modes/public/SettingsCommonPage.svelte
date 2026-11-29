@@ -103,12 +103,12 @@
   <section class="space-y-4" aria-labelledby="settings-about-title">
     <h2 id="settings-about-title" class="text-sm font-semibold text-heading">{$t('about.title')}</h2>
     <p class="text-sm text-muted-foreground">{$t('about.description')}</p>
-    <dl class="divide-y rounded-panel border bg-card px-3 text-sm">
-      <div class="flex items-center justify-between gap-3 py-2.5">
+    <dl class="space-y-2 text-sm">
+      <div class="flex items-center justify-between gap-3">
         <dt>Dashboard</dt>
         <dd class="font-mono text-muted-foreground">{dashboardVersion}</dd>
       </div>
-      <div class="flex items-center justify-between gap-3 py-2.5">
+      <div class="flex items-center justify-between gap-3">
         <dt>pontiad</dt>
         <dd class="flex flex-wrap items-center justify-end gap-2 text-muted-foreground">
           <span class="font-mono">{update?.version || '—'}</span>

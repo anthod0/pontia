@@ -120,11 +120,9 @@
       <p>{$t('settings.serveWith')} <code class="rounded-tooltip bg-muted px-1 py-0.5">[dashboard].source = "apps/dashboard/dist"</code> {$t('common.or')} <code class="rounded-tooltip bg-muted px-1 py-0.5">PONTIA_DASHBOARD_SOURCE=apps/dashboard/dist</code>.</p>
     </Card.Content>
   </Card.Root>{/if}
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{$t('about.title')}</Card.Title>
-      <Card.Description>{$t('about.description')}</Card.Description>
-    </Card.Header>
-    <Card.Content><StarButton /></Card.Content>
-  </Card.Root>
+  <section class="space-y-4" aria-labelledby="settings-about-title">
+    <h2 id="settings-about-title" class="text-sm font-semibold text-heading">{$t('about.title')}</h2>
+    <p class="text-sm text-muted-foreground">{$t('about.description')}</p>
+    <StarButton />
+  </section>
 </section>
