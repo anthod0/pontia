@@ -99,6 +99,7 @@ if (process.argv[2] === "history-info") {
     kind: "interaction_requested",
     authorization_digest: "a".repeat(64),
     interaction_key: id,
+    allows_custom_text: true,
     title: "Allow Write?",
     description: "fixture.txt",
     options: [
@@ -273,7 +274,7 @@ if (process.argv[2] === "history-info") {
         if (active?.text === "approval-lost") process.exit(0);
         if (
           !permissions.delete(request.interaction_key) ||
-          !["allow", "allow_always", "deny"].includes(request.option)
+          (!["allow", "allow_always", "deny"].includes(request.option) && !request.custom_text)
         ) {
           send({ type: "response", id: request.id, status: "rejected" });
           return;

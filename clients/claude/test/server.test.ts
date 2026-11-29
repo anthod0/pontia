@@ -282,17 +282,24 @@ test(
     );
     await h.wait(() => h.facts.some((f) => f.event.kind === "interaction_requested"));
     const permission = h.facts.find((f) => f.event.kind === "interaction_requested")!.event;
-    assert.equal(
-      (
-        await h.command({
-          method: "interaction",
-          interaction_key: permission.interaction_key,
-          option: "allow",
-        })
-      ).status,
-      "accepted",
-    );
-    assert.equal((await response)?.behavior, "allow");
+    assert.equal(permission.allows_custom_text, true);
+    const command = { method: "interaction", interaction_key: permission.interaction_key };
+    for (const invalid of [
+      {},
+      { option: "allow", custom_text: "reason" },
+      { custom_text: " " },
+      { custom_text: "字".repeat(4001) },
+      { custom_text: false },
+    ]) {
+      assert.equal((await h.command({ ...command, ...invalid })).status, "rejected");
+    }
+    const reason = "🚫".repeat(4000);
+    assert.equal((await h.command({ ...command, custom_text: reason })).status, "accepted");
+    assert.deepEqual(await response, {
+      behavior: "deny",
+      message: reason,
+      decisionClassification: "user_reject",
+    });
   },
 );
 

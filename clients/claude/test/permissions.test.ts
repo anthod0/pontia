@@ -233,11 +233,12 @@ for (const action of ["answer", "decline", "abort", "multi"] as const) {
     }
     assert.equal(cards.length, 2);
     if (action === "answer") {
-      host.resolveInteraction("ask:1", "option_0");
+      assert.ok(cards.every((card) => card.allows_custom_text));
+      host.resolveInteraction("ask:1", { custom_text: "decline" });
       host.resolveInteraction("ask:0", "option_1");
       assert.deepEqual(await answer, {
         behavior: "allow",
-        updatedInput: { questions, answers: { "Question 1": "Second", "Question 2": "First" } },
+        updatedInput: { questions, answers: { "Question 1": "Second", "Question 2": "decline" } },
       });
     } else {
       if (action === "abort") abort.abort();
@@ -252,7 +253,7 @@ for (const action of ["answer", "decline", "abort", "multi"] as const) {
   });
 }
 
-test("MCP form collects typed choices and omits optional free text", async (t) => {
+test("MCP form collects typed choices and free text, and can skip optional text", async (t) => {
   const { fixture, host } = await setup(t);
   const ask = fixture.options!.onElicitation!;
   const context = { signal: new AbortController().signal, requestId: "form" };
@@ -260,20 +261,27 @@ test("MCP form collects typed choices and omits optional free text", async (t) =
     serverName: "demo",
     message: "Choose",
     requestedSchema: {
+      required: ["requiredText"],
       properties: {
         flag: { type: "boolean" },
         language: { type: "string", oneOf: [{ const: "en", title: "English" }] },
         tone: { type: "string", enum: ["informal"], enumNames: ["Informal"] },
         comment: { type: "string" },
+        requiredText: { type: "string" },
       },
     },
   };
   const answer = ask(request, context);
-  for (const [index, choice] of ["option_1", "option_0", "option_0"].entries())
+  for (const index of [0, 1, 2])
+    assert.throws(() =>
+      host.resolveInteraction("elicitation:form:" + index, { custom_text: "other" }),
+    );
+  host.resolveInteraction("elicitation:form:4", { custom_text: "option_0" });
+  for (const [index, choice] of ["option_1", "option_0", "option_0", "skip"].entries())
     host.resolveInteraction("elicitation:form:" + index, choice);
   assert.deepEqual(await answer, {
     action: "accept",
-    content: { flag: false, language: "en", tone: "informal" },
+    content: { flag: false, language: "en", tone: "informal", requiredText: "option_0" },
   });
   const empty = ask({ serverName: "demo", message: "Confirm" }, context);
   host.resolveInteraction("elicitation:form", "accept");
@@ -285,7 +293,7 @@ test("MCP form collects typed choices and omits optional free text", async (t) =
   const cancelled = ask(request, context);
   host.cancelInteraction("elicitation:form:0");
   assert.deepEqual(await cancelled, { action: "cancel" });
-  for (const type of ["string", "number", "array"]) {
+  for (const type of ["number", "array"]) {
     const blocked = await ask(
       { ...request, requestedSchema: { required: ["input"], properties: { input: { type } } } },
       context,

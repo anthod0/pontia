@@ -6,8 +6,11 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { InteractionOption } from "./facts.js";
 
+export type Answer = string | { custom_text: string };
+
 export type Card = {
   index?: number;
+  allowsCustomText: boolean;
   title: string;
   description: string;
   options: InteractionOption[];
@@ -89,8 +92,15 @@ export function approval(
   return {
     results,
     card: {
+      allowsCustomText: true,
       title: context.title ?? "Allow " + (context.displayName ?? tool) + "?",
-      description: [context.description, context.decisionReason, context.blockedPath, summary]
+      description: [
+        "A custom answer denies this request and sends your reason to Claude.",
+        context.description,
+        context.decisionReason,
+        context.blockedPath,
+        summary,
+      ]
         .filter(Boolean)
         .join("\n"),
       options,
@@ -103,24 +113,36 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 
 type Choice = { label: string; value: string | boolean };
-type Field = { name: string; title: string; description: string; choices: Choice[] };
+type Field = {
+  name: string;
+  title: string;
+  description: string;
+  choices: Choice[];
+  allowsCustomText: boolean;
+  optional?: boolean;
+};
 function fields(fields: Field[], decline: string) {
   const cards = fields.map((field, index) => ({
     index,
+    allowsCustomText: field.allowsCustomText,
     title: field.title,
     description: field.description,
     options: [
       ...field.choices.slice(0, 7).map((choice, j) => positive("option_" + j, choice.label)),
+      ...(field.optional ? [positive("skip", "Skip")] : []),
       negative("decline", decline),
     ],
   }));
   return {
     cards,
-    answers: (picked: string[]) =>
+    answers: (picked: Answer[]) =>
       Object.fromEntries(
-        fields.map((field, i) => {
-          const index = cards[i]!.options.findIndex((o) => o.key === picked[i]);
-          return [field.name, field.choices[index]!.value];
+        fields.flatMap((field, i) => {
+          const answer = picked[i]!;
+          if (typeof answer !== "string") return [[field.name, answer.custom_text]];
+          if (answer === "skip") return [];
+          const index = cards[i]!.options.findIndex((o) => o.key === answer);
+          return [[field.name, field.choices[index]!.value]];
         }),
       ),
   };
@@ -156,6 +178,7 @@ export function questions(input: Record<string, unknown>) {
     }
     const prefix = questions.length > 1 ? "(" + (index + 1) + "/" + questions.length + ") " : "";
     parsed.push({
+      allowsCustomText: true,
       name: q.question,
       title: prefix + q.header + ": " + q.question,
       description: descriptions.join("\n"),
@@ -197,20 +220,23 @@ export function elicitation(request: ElicitationRequest) {
     return "URL confirmation requires a browser. Ask the user in plain text.";
   const title = request.title ?? request.displayName ?? request.serverName;
   const schema = request.requestedSchema;
+  const unsupported = "This form requires an unsupported field. Ask the user in plain text.";
   const parsed: Field[] = [];
   for (const [name, field] of Object.entries(schema?.properties ?? {})) {
-    const choices = object(field) && fieldChoices(field);
-    if (!choices || !choices.length) {
-      if (
-        object(field) &&
-        field.type === "string" &&
-        !(Array.isArray(schema?.required) && schema.required.includes(name))
-      )
-        continue;
-      return "This form requires an unsupported field. Ask the user in plain text.";
+    if (!object(field)) return unsupported;
+    const choices = fieldChoices(field) ?? [];
+    const optional = !(Array.isArray(schema?.required) && schema.required.includes(name));
+    const plainText =
+      field.type === "string" &&
+      Object.keys(field).every((key) => ["type", "title", "description", "default"].includes(key));
+    if (!plainText && !choices.length) {
+      if (field.type === "string" && optional) continue;
+      return unsupported;
     }
     parsed.push({
       name,
+      allowsCustomText: plainText,
+      optional: plainText && optional,
       title,
       description: [request.message, field.title ?? name, field.description]
         .filter(Boolean)
@@ -223,6 +249,7 @@ export function elicitation(request: ElicitationRequest) {
     cards: [
       {
         title,
+        allowsCustomText: false,
         description: request.message,
         options: [positive("accept", "Accept"), negative("decline", "Decline")],
       },

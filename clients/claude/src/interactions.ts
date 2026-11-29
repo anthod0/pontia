@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import type { CanUseTool, OnElicitation } from "@anthropic-ai/claude-agent-sdk";
 import type { Emit, InteractionOption } from "./facts.js";
-import { approval, questions, elicitation, type Card } from "./choices.js";
+import { approval, questions, elicitation, type Card, type Answer } from "./choices.js";
 
-type Answers = string[] | "decline" | undefined;
+type Answers = Answer[] | "decline" | undefined;
 
 // Object member order is immaterial. Array order, tool arguments and SDK permission
 // context are part of the authorization. The signal and correlation ID are transport state.
@@ -25,7 +25,12 @@ function shorten(value: string, limit: number) {
 export class Interactions {
   private readonly pending = new Map<
     string,
-    { options: InteractionOption[]; expire(): void; finish(key?: string): void }
+    {
+      options: InteractionOption[];
+      allowsCustomText: boolean;
+      expire(): void;
+      finish(answer?: Answer): void;
+    }
   >();
   private readonly groups = new Map<
     string,
@@ -42,6 +47,7 @@ export class Interactions {
         kind: "interaction_requested" as const,
         interaction_key: key,
         blocking,
+        allows_custom_text: card.allowsCustomText,
         authorization_digest:
           key === id
             ? digest
@@ -62,7 +68,7 @@ export class Interactions {
       }
       return existing.answer;
     }
-    const answers: string[] = [];
+    const answers: Answer[] = [];
     const keys = new Set<string>();
     let complete!: (answers: Answers) => void;
     const answer = new Promise<Answers>((resolve) => {
@@ -92,12 +98,13 @@ export class Interactions {
       };
       this.pending.set(key, {
         options: report.options,
+        allowsCustomText: report.allows_custom_text,
         expire: () => settle("expired"),
-        finish: (option) => {
-          if (option === undefined) return expire();
+        finish: (answer) => {
+          if (answer === undefined) return expire();
           settle("resolved");
-          if (option === "decline") return finishGroup(option);
-          answers[index] = option;
+          if (answer === "decline") return finishGroup(answer);
+          answers[index] = answer;
           if (!keys.size) finishGroup(answers);
         },
       });
@@ -122,14 +129,16 @@ export class Interactions {
         };
       return {
         behavior: "allow",
-        updatedInput: { questions: input.questions, answers: parsed.answers(picked) },
+        updatedInput: { ...input, answers: parsed.answers(picked) },
       };
     }
     const { card, results } = approval(tool, input, context);
     const picked = await this.wait(requestId, hash, signal, !context.agentID, [card]);
-    return Array.isArray(picked)
-      ? results.get(picked[0]!)!
-      : { behavior: "deny", message: "Tool approval expired." };
+    if (!Array.isArray(picked)) return { behavior: "deny", message: "Tool approval expired." };
+    const answer = picked[0]!;
+    return typeof answer === "string"
+      ? results.get(answer)!
+      : { behavior: "deny", message: answer.custom_text, decisionClassification: "user_reject" };
   };
 
   elicit: OnElicitation = async (request, { signal, requestId }) => {
@@ -149,10 +158,18 @@ export class Interactions {
     return { action: "accept", content: parsed.answers(picked) };
   };
 
-  resolve(id: string, option: string): boolean {
+  resolve(id: string, answer: Answer): boolean {
     const pending = this.pending.get(id);
-    if (!pending?.options.some((o) => o.key === option)) return false;
-    pending.finish(option);
+    if (!pending) return false;
+    if (typeof answer === "string") {
+      if (!pending.options.some((o) => o.key === answer)) return false;
+    } else if (
+      !pending.allowsCustomText ||
+      !answer.custom_text.trim() ||
+      Array.from(answer.custom_text).length > 4000
+    )
+      return false;
+    pending.finish(answer);
     return true;
   }
 

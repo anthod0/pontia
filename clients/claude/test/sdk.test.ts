@@ -300,7 +300,7 @@ test(
       id: string,
       text: string,
       expected = "fixture answer",
-      choice?: "allow" | "deny" | "option_1",
+      choice?: "allow" | "deny" | { custom_text: string },
     ) {
       const handled = new Set<string>();
       host.submit(id, text);
@@ -479,14 +479,16 @@ test(
         await assert.rejects(access(join(cwd, `write-${index + 1}.txt`)));
       }
       const interactive = create();
-      await finish(interactive, randomUUID(), "Choose tone", "fixture answer", "option_1");
+      await finish(interactive, randomUUID(), "Choose tone", "fixture answer", {
+        custom_text: "Conversational prose",
+      });
       const modelInput = requests[15]!.messages;
       assert.ok(Array.isArray(modelInput));
       const reply = modelInput
         .flatMap((message) => message.content)
         .find((block) => block.type === "tool_result" && block.tool_use_id === "ask-fixture");
       assert.ok(reply && !reply.is_error);
-      assert.match(JSON.stringify(reply.content), /Casual/);
+      assert.match(JSON.stringify(reply.content), /Conversational prose/);
       assert.doesNotMatch(JSON.stringify(reply.content), /Formal/);
     } finally {
       try {

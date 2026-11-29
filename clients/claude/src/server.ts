@@ -154,7 +154,14 @@ export async function serve(config: Bootstrap, factory?: QueryFactory) {
           await host.interrupt();
           break;
         case "interaction":
-          host.resolveInteraction(string(request.interaction_key), string(request.option));
+          if ((request.option === undefined) === (request.custom_text === undefined))
+            throw new ControlError("rejected", "invalid_request");
+          host.resolveInteraction(
+            string(request.interaction_key),
+            request.custom_text === undefined
+              ? string(request.option)
+              : { custom_text: string(request.custom_text) },
+          );
           break;
         case "is_idle":
           return { status: "accepted", idle: host.isIdle() };

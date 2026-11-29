@@ -1,5 +1,6 @@
 use pontia_agent_control::interactions::{
-    ChoiceInteractionRequest, InteractionBlock, InteractionOption, InteractionState,
+    InteractionBlock, InteractionInput, InteractionOption, InteractionRequest, InteractionResponse,
+    InteractionState,
 };
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
@@ -40,7 +41,7 @@ pub(crate) async fn event(
             {
                 return Err(Error::Domain("Invalid Claude interaction content".into()));
             }
-            let request = ChoiceInteractionRequest {
+            let request = InteractionRequest {
                 report_key: key.into(),
                 authorization_digest: field(event, "authorization_digest")?.into(),
                 blocked: blocking.then(|| InteractionBlock {
@@ -54,7 +55,13 @@ pub(crate) async fn event(
                 turn_id: None,
                 title: title.into(),
                 description: Some(description.into()),
-                options,
+                input: InteractionInput::Choice {
+                    options,
+                    allows_custom_text: match event.get("allows_custom_text") {
+                        Some(value) => value.as_bool().ok_or_else(expired)?,
+                        None => false,
+                    },
+                },
             };
             let interaction = {
                 match peer.interactions.register(request).await {
@@ -131,7 +138,24 @@ pub(crate) async fn event(
     Ok(json!({"accepted": true}))
 }
 
-pub(crate) async fn resolve(peer: &Peer, id: &str, option: &str) -> Result<()> {
+fn peer_answer(response: &InteractionResponse) -> Result<(&str, &str)> {
+    match response {
+        InteractionResponse::Choice {
+            option_key: Some(option),
+            custom_text: None,
+        } => Ok(("option", option)),
+        InteractionResponse::Choice {
+            option_key: None,
+            custom_text: Some(text),
+        } => Ok(("custom_text", text)),
+        _ => Err(Error::Domain(
+            "Expected a single Claude interaction answer".into(),
+        )),
+    }
+}
+
+pub(crate) async fn resolve(peer: &Peer, id: &str, response: &InteractionResponse) -> Result<()> {
+    let (field, value) = peer_answer(response)?;
     let native = {
         let mut state = peer.state.lock().await;
         if state.closed || state.closing || state.unavailable.is_some() {
@@ -146,17 +170,12 @@ pub(crate) async fn resolve(peer: &Peer, id: &str, option: &str) -> Result<()> {
         permission.native.clone()
     };
     let connection = peer.connection()?.clone();
-    let option = option.to_owned();
+    let command = json!({"method": "interaction", "interaction_key": native, (field): value});
     // Once claimed, delivery is observed independently of the HTTP caller. Never
     // replay a choice, and never hold the state lock while the reader processes facts.
-    tokio::spawn(async move {
-        connection
-            .request(json!({"method":"interaction","interaction_key":native,"option":option}))
-            .await
-            .map(|_| ())
-    })
-    .await
-    .map_err(|_| Error::ControlUnknown("Claude Code approval observer stopped".into()))?
+    tokio::spawn(async move { connection.request(command).await.map(|_| ()) })
+        .await
+        .map_err(|_| Error::ControlUnknown("Claude Code approval observer stopped".into()))?
 }
 
 pub(crate) async fn expire_all(peer: &Peer, state: &mut State) {
@@ -170,4 +189,22 @@ pub(crate) async fn expire_all(peer: &Peer, state: &mut State) {
 
 fn expired() -> Error {
     Error::StateConflict("Claude Code approval expired".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn peer_expects_one_choice_answer() {
+        for invalid in [
+            json!({}),
+            json!({"option_key": "allow", "custom_text": "deny"}),
+            json!({"option_keys": ["allow"]}),
+            json!({"text": "allow"}),
+        ] {
+            let response = serde_json::from_value(invalid).unwrap();
+            assert!(peer_answer(&response).is_err());
+        }
+    }
 }

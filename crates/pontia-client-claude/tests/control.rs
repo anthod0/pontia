@@ -1182,8 +1182,15 @@ async fn parallel_approvals_are_claimed_once_and_never_release_the_turn_boundary
     assert!(left.is_ok() || right.is_ok());
     h.interactions(&session, &["resolved", "pending"]).await;
     h.wait_session(&session, "waiting_for_interaction").await;
+    let custom = serde_json::json!({"custom_text": "Please use a different path."});
+    assert_eq!(approvals[1]["allows_custom_text"], true);
     service
-        .respond(&h.app, &session, b, "allow_always")
+        .respond_with(
+            &h.app,
+            &session,
+            b,
+            &serde_json::from_value(custom.clone()).unwrap(),
+        )
         .await
         .unwrap();
     let resolved = h.interactions(&session, &["resolved", "resolved"]).await;
@@ -1197,7 +1204,9 @@ async fn parallel_approvals_are_claimed_once_and_never_release_the_turn_boundary
     assert_eq!(choices.len(), 2);
     assert_ne!(choices[0]["interaction_key"], choices[1]["interaction_key"]);
     assert_eq!(choices[0]["option"], resolved[0]["response"]["option_key"]);
-    assert_eq!(choices[1]["option"], "allow_always");
+    assert!(choices[1].get("option").is_none());
+    assert_eq!(choices[1]["custom_text"], custom["custom_text"]);
+    assert_eq!(resolved[1]["response"], custom);
     let ingest = h.app.event_ingest_service();
     let interaction_reports: Vec<_> = ingest
         .list_events(&session)

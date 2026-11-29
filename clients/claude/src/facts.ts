@@ -42,6 +42,7 @@ export type HostEvent =
       description: string;
       options: InteractionOption[];
       blocking: boolean;
+      allows_custom_text: boolean;
       authorization_digest: string;
     }
   | {

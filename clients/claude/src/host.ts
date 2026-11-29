@@ -1,3 +1,4 @@
+import type { Answer } from "./choices.js";
 import {
   query,
   type Options,
@@ -279,8 +280,8 @@ export class Host {
     this.interactions.cancel(id);
   }
 
-  resolveInteraction(id: string, option: string): void {
-    if (!this.acceptsControl() || !this.interactions.resolve(id, option))
+  resolveInteraction(id: string, answer: Answer): void {
+    if (!this.acceptsControl() || !this.interactions.resolve(id, answer))
       throw new ControlError("rejected", "permission_expired_or_invalid");
   }
 

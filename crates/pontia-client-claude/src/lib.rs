@@ -571,7 +571,7 @@ impl ClientInteractions for Adapter {
                 return Err(unavailable());
             }
             let peer = self.peer(session).await?;
-            interactions::resolve(&peer, interaction, response.choice_option_key()?).await
+            interactions::resolve(&peer, interaction, response).await
         })
     }
 }

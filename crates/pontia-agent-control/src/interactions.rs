@@ -860,9 +860,14 @@ fn valid_response(interaction: &Interaction, response: &InteractionResponse) -> 
             let option_valid = option_key
                 .as_ref()
                 .is_some_and(|key| interaction.options.iter().any(|option| option.key == *key));
-            (option_key.is_none() || option_valid)
-                && (custom_text.is_none() || valid_custom_text(custom_text))
-                && (option_valid || valid_custom_text(custom_text))
+            match custom_text {
+                Some(text) => {
+                    option_key.is_none()
+                        && valid_custom_text(custom_text)
+                        && text.chars().count() <= 4000
+                }
+                None => option_valid,
+            }
         }
         (
             InteractionType::MultiSelect,
@@ -978,6 +983,19 @@ mod tests {
                 custom_text: Some("Another answer".into()),
             }
         ));
+        for (key, text) in [
+            (Some("first"), "details".to_owned()),
+            (None, "   ".to_owned()),
+            (None, "字".repeat(4001)),
+        ] {
+            assert!(!valid_response(
+                &choice,
+                &InteractionResponse::Choice {
+                    option_key: key.map(str::to_owned),
+                    custom_text: Some(text)
+                }
+            ));
+        }
         assert!(!valid_response(
             &choice,
             &InteractionResponse::choice("missing")
