@@ -610,6 +610,7 @@ async fn resumed_execution_rejects_the_switch_and_recovery_cleans_the_unused_rep
     let (_root, _pool, _client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);
     let (id, old) = bot(&conversation).await;
+    status::answer(&conversation, &old).await;
     usage(&control, &old, 300_000, 1_000_000).await;
     finish(&control, &old, EventType::TurnCompleted).await;
     let (waiting, release) = launch_gate(&_client);
@@ -827,6 +828,7 @@ async fn helper_wake_launch_failure_is_visible_even_with_no_current_session() {
     let (id, old) = bot(&conversation).await;
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let worker = helper(&helpers, &old).await;
+    status::answer(&conversation, &old).await;
     usage(&control, &old, 80_000, 1_000_000).await;
     finish(&control, &old, EventType::TurnCompleted).await;
     reconcile(&conversation).await;

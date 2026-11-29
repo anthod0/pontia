@@ -30,6 +30,7 @@ pub mod chat_history;
 mod deletion;
 pub use deletion::DeletionBlockers;
 mod generation;
+mod no_reply;
 pub use generation::GenerationLimits;
 mod timeline;
 pub use timeline::{NOTICE_EVENTS, TimelinePage};
@@ -141,8 +142,10 @@ pub struct Conversation {
     pub status: WorkStatus,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, sqlx::FromRow)]
 pub struct Notice {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reloaded: Option<bool>,
     pub id: String,
     pub kind: String,
     pub created_at: String,
@@ -428,6 +431,7 @@ impl ConversationService {
                     "turn.failed" | "session.error" | "session.exited"
                 ) {
                     notices.push(Notice {
+                        reloaded: None,
                         id: event.event_id,
                         kind: event.event_type,
                         created_at: event.time,
@@ -435,6 +439,17 @@ impl ConversationService {
                 }
             }
         }
+        notices.extend(
+            self.no_reply_notices(
+                bot_id,
+                pontia_agent_control::queries::TimePage::Latest,
+                i64::MAX,
+                None,
+            )
+            .await?
+            .into_iter()
+            .map(|row| row.notice),
+        );
         let status = self.work_status(&bot, &activity).await?;
         Ok(Conversation {
             bot,
@@ -612,8 +627,16 @@ impl ConversationService {
                 &activity,
                 revision,
                 DeliveryMode::StartIfNeeded,
+                Some(&message.id),
             )
             .await;
+        // The generation worker skips the Bot while delivery owns the gate. Catch
+        // a client that finished before acknowledging input; the worker retries on error.
+        if result.is_ok()
+            && let Err(error) = self.settle_reply_checks(bot_id, &activity).await
+        {
+            tracing::warn!(%bot_id, %error, "Could not settle Bot reply checks after delivery");
+        }
         let _recording = activity.recording.lock().await;
         drop(pending);
         match result {
@@ -674,7 +697,9 @@ impl ConversationService {
         let pending = activity.track_input(&id);
         self.await_reply(bot_id).await?;
         activity.notify(ConversationUpdate::Changed);
-        let result = self.deliver(bot_id, input, &activity, revision, mode).await;
+        let result = self
+            .deliver(bot_id, input, &activity, revision, mode, None)
+            .await;
         drop(pending);
         activity.notify(ConversationUpdate::Changed);
         result
@@ -687,6 +712,7 @@ impl ConversationService {
         activity: &Activity,
         revision: u64,
         mode: DeliveryMode,
+        user_message: Option<&str>,
     ) -> Result<Option<BotInputDelivery>> {
         {
             let failure = activity.switch_failure.lock().unwrap();
@@ -706,7 +732,9 @@ impl ConversationService {
         let Some(session_id) = self.delivery_session(bot, activity, mode).await? else {
             return Ok(None);
         };
-        let result = self.submit_to_session(bot_id, &session_id, input).await;
+        let result = self
+            .submit_to_session(bot_id, &session_id, input, user_message)
+            .await;
         let Err(Error::Unavailable(reason)) = &result else {
             return result.map(Some);
         };
@@ -731,7 +759,7 @@ impl ConversationService {
         let Some(session_id) = self.delivery_session(bot, activity, mode).await? else {
             return Ok(None);
         };
-        self.submit_to_session(bot_id, &session_id, input)
+        self.submit_to_session(bot_id, &session_id, input, user_message)
             .await
             .map(Some)
     }
@@ -757,14 +785,19 @@ impl ConversationService {
         bot_id: &str,
         session_id: &str,
         input: &str,
+        user_message: Option<&str>,
     ) -> Result<BotInputDelivery> {
-        let position = self
+        let snapshot = self
             .control
             .queries()
             .session_snapshot(session_id)
             .await?
-            .ok_or_else(|| Error::NotFound(format!("Session {session_id} not found")))?
-            .event_position;
+            .ok_or_else(|| Error::NotFound(format!("Session {session_id} not found")))?;
+        let position = snapshot.event_position;
+        if let Some(id) = user_message {
+            self.track_user_delivery(bot_id, session_id, id, position)
+                .await?;
+        }
         sqlx::query(
             "UPDATE bots SET awaiting_reply = 1, awaiting_reply_after = ? WHERE bot_id = ?",
         )
@@ -772,13 +805,16 @@ impl ConversationService {
         .bind(bot_id)
         .execute(&self.control.db())
         .await?;
-        let result = send_input(
-            &self.control,
-            session_id,
-            InputPayload::from(input),
-            SendMode::Immediate,
-        )
-        .await;
+        let mut payload = InputPayload::from(input);
+        if let Some(id) = user_message {
+            payload = payload.with_metadata(serde_json::json!({"correlation_id": id}));
+        }
+        let result = send_input(&self.control, session_id, payload, SendMode::Immediate).await;
+        if result.is_err()
+            && let Some(id) = user_message
+        {
+            self.drop_reply_check(id).await?;
+        }
         if result.is_err() && !matches!(&result, Err(DeliveryError::Uncertain(_))) {
             sqlx::query("UPDATE bots SET awaiting_reply = 0 WHERE bot_id = ?")
                 .bind(bot_id)

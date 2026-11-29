@@ -642,3 +642,58 @@ test("on narrower screens Back closes the side panel and closing it goes back", 
   expect(location.href).toBe(url);
   expect(localStorage.length).toBe(0);
 });
+
+test("only the latest unanswered turn can reload, and a later reply removes the action", async () => {
+  const page: BotMessagePage = {
+    bot,
+    entries: ["first", "second"].map((id, i) => ({
+      id,
+      kind: "bot.no_reply",
+      created_at: `2026-11-20T00:00:0${i}Z`,
+    })),
+    generation_notice: null,
+    notice_session_id: "s",
+    file_link_session: null,
+    next_before: null,
+    open_todo_count: 0,
+    status: { kind: "idle" },
+  };
+  vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () => structuredClone(page));
+  const reload = vi.spyOn(testDevice.api, "reloadBot");
+  let finish!: () => void;
+  reload.mockRejectedValueOnce(new Error("busy")).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  render(BotChatPage, { botId: bot.bot_id });
+  const log = within(await screen.findByRole("log"));
+  const action = await log.findByRole("button", { name: "Reload" });
+  expect(action.closest("[data-bot-entry-id]")).toHaveAttribute("data-bot-entry-id", "second");
+  await fireEvent.click(action);
+  await waitFor(() => expect(action).toBeEnabled());
+  await fireEvent.click(action);
+  await waitFor(() => expect(action).toBeDisabled());
+  finish();
+  await waitFor(() => expect(log.queryByRole("button", { name: "Reload" })).toBeNull());
+  page.entries.push({ id: "third", kind: "bot.no_reply", created_at: "2026-11-20T00:00:03Z" });
+  page.status = { kind: "processing" };
+  stream.push({ type: "changed" });
+  await waitFor(() =>
+    expect(screen.getByRole("log").querySelector('[data-bot-entry-id="third"]')).not.toBeNull(),
+  );
+  expect(log.queryByRole("button", { name: "Reload" })).toBeNull();
+  page.status = { kind: "idle" };
+  stream.push({ type: "changed" });
+  await log.findByRole("button", { name: "Reload" });
+  page.entries.push({
+    id: "reply",
+    kind: "bot_reply",
+    status: "normal",
+    content: "Done",
+    created_at: "2026-11-20T00:00:04Z",
+  });
+  stream.push({ type: "changed" });
+  await waitFor(() => expect(log.queryByRole("button", { name: "Reload" })).toBeNull());
+});

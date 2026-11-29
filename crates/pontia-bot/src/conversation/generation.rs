@@ -18,6 +18,7 @@ fn should_reconcile(event: &DomainEvent) -> bool {
             | EventType::SessionError
             | EventType::SessionCompactionCompleted
             | EventType::SessionContextUsageUpdated
+            | EventType::InboxMessageDispatched
             | EventType::TurnStarted
             | EventType::TurnCompleted
             | EventType::TurnFailed
@@ -87,17 +88,21 @@ impl ConversationService {
     pub async fn reload(&self, bot_id: &str) -> Result<()> {
         let activity = self.activity(bot_id);
         let _delivery = activity.delivery.lock().await;
-        let Some(session) = self.records.get(bot_id).await?.current_session_id else {
-            return Ok(());
-        };
-        if !self
-            .switch_if_idle(bot_id, &activity, &session, None)
-            .await
-            .inspect_err(|error| self.record_switch_failure(bot_id, &activity, error))?
+        if let Some(session) = self.records.get(bot_id).await?.current_session_id
+            && !self
+                .switch_if_idle(bot_id, &activity, &session, None)
+                .await
+                .inspect_err(|error| self.record_switch_failure(bot_id, &activity, error))?
         {
             return Err(Error::StateConflict(
                 "Bot Session is busy. Wait for it to become idle before reloading.".into(),
             ));
+        }
+        self.settle_reply_checks(bot_id, &activity).await?;
+        let updated = sqlx::query("UPDATE bot_no_reply_notices SET reloaded = 1 WHERE reloaded = 0 AND id = (SELECT id FROM bot_no_reply_notices WHERE bot_id = ? ORDER BY timeline_ms DESC, id DESC LIMIT 1)")
+            .bind(bot_id).execute(&self.control.db()).await?;
+        if updated.rows_affected() != 0 {
+            activity.notify(ConversationUpdate::Changed);
         }
         Ok(())
     }
@@ -131,6 +136,7 @@ impl ConversationService {
             let Ok(_delivery) = activity.delivery.try_lock() else {
                 continue;
             };
+            self.settle_reply_checks(&bot.bot_id, &activity).await?;
             // rotate exposes failures through the conversation notice and log.
             let _ = self.rotate(&bot.bot_id, &activity, now).await;
             self.retire_obsolete(&bot.bot_id, &activity).await?;
@@ -164,6 +170,7 @@ impl ConversationService {
         let mut notice = activity.generation_notice.lock().unwrap();
         if notice.is_none() {
             *notice = Some(Notice {
+                reloaded: None,
                 id: uuid::Uuid::now_v7().to_string(),
                 kind: "bot.generation_failed".into(),
                 created_at: pontia_core::time::utc_now()

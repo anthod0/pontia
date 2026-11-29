@@ -104,9 +104,13 @@ impl EventSubscriptionRepository {
     }
 
     pub async fn current_head_position(&self) -> Result<i64> {
+        Self::head_in(&mut *self.pool.acquire().await?).await
+    }
+
+    pub async fn head_in(connection: &mut sqlx::SqliteConnection) -> Result<i64> {
         Ok(
             sqlx::query_scalar("SELECT COALESCE(MAX(position),0) FROM domain_event_positions")
-                .fetch_one(&self.pool)
+                .fetch_one(connection)
                 .await?,
         )
     }

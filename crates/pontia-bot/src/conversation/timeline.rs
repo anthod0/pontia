@@ -38,6 +38,15 @@ impl TimedEntry {
     }
 }
 
+impl From<super::no_reply::TimedNotice> for TimedEntry {
+    fn from(row: super::no_reply::TimedNotice) -> Self {
+        Self {
+            ms: row.timeline_ms,
+            entry: TimelineEntry::Notice(row.notice),
+        }
+    }
+}
+
 impl From<TimedMessage> for TimedEntry {
     fn from(row: TimedMessage) -> Self {
         Self {
@@ -52,6 +61,7 @@ impl From<SessionEventSummary> for TimedEntry {
         Self {
             ms: row.timeline_ms,
             entry: TimelineEntry::Notice(Notice {
+                reloaded: None,
                 id: row.event_id,
                 kind: row.event_type,
                 created_at: row.occurred_at,
@@ -160,6 +170,12 @@ impl ConversationService {
     async fn around(&self, bot: &Bot, id: &str, limit: u32) -> Result<(Vec<TimedEntry>, bool)> {
         let anchor = if let Some(row) = self.messages.find(&bot.bot_id, id).await? {
             Some(TimedEntry::from(row))
+        } else if let Some(notice) = self
+            .no_reply_notices(&bot.bot_id, TimePage::Latest, 1, Some(id))
+            .await?
+            .pop()
+        {
+            Some(TimedEntry::from(notice))
         } else if let Some(session) = &bot.current_session_id {
             self.control
                 .queries()
@@ -213,6 +229,12 @@ impl ConversationService {
                 .await?;
             rows.extend(notices.into_iter().map(TimedEntry::from));
         }
+        rows.extend(
+            self.no_reply_notices(&bot.bot_id, page, i64::from(limit), None)
+                .await?
+                .into_iter()
+                .map(TimedEntry::from),
+        );
         rows.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
         if !matches!(page, TimePage::After(..)) {
             rows.reverse();

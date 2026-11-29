@@ -140,12 +140,22 @@ export function createBotChat(botId: string) {
     if (sentQuote && message.status === "failed") throw new Error(translate("bots.sendFailed"));
   }
 
+  const latestReply = $derived(timeline.entries.findLast((row) => row.kind === "bot_reply"));
+  const latestOutcome = $derived(
+    timeline.entries.findLast((row) => row.kind === "bot_reply" || row.kind === "bot.no_reply"),
+  );
+  const activeNoReplyId = $derived(
+    latestOutcome?.kind === "bot.no_reply" ? latestOutcome.id : null,
+  );
+  let reloadedNoticeId = $state<string | null>(null);
   let reloading = $state(false);
   async function reload() {
     if (reloading) return;
+    const noticeId = activeNoReplyId;
     reloading = true;
     try {
       await device.api.reloadBot(botId);
+      reloadedNoticeId = noticeId;
       if (draft.trim() === "/reload") draft = "";
       toast.success(translate("bots.reloadReady"));
     } catch (error) {
@@ -264,6 +274,15 @@ export function createBotChat(botId: string) {
     },
     get missingQuotes() {
       return missingQuotes;
+    },
+    get activeNoReplyId() {
+      return activeNoReplyId;
+    },
+    get latestReply() {
+      return latestReply;
+    },
+    get reloadedNoticeId() {
+      return reloadedNoticeId;
     },
     get reloading() {
       return reloading;

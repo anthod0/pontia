@@ -243,6 +243,18 @@ impl MessageService {
                 at,
             });
         }
+        // The reply insert holds the SQLite write lock, so terminal and dispatch facts
+        // cannot move across this watermark before the reply commits.
+        let position = pontia_agent_control::EventDeliveryService::head_in(&mut tx).await?;
+        sqlx::query(
+            "INSERT INTO bot_reply_check_replies(check_id,reply_id,event_position)
+            SELECT message_id, ?, ? FROM bot_reply_checks WHERE bot_id=?",
+        )
+        .bind(&message.id)
+        .bind(position)
+        .bind(bot_id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query("UPDATE bots SET awaiting_reply = 0 WHERE bot_id = ?")
             .bind(bot_id)
             .execute(&mut *tx)

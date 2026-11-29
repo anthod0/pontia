@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { compareBotEntries } from '$lib/botTimeline.svelte'
+  import BotNoReplyNotice from './BotNoReplyNotice.svelte'
   import BotMessageFeed from './BotMessageFeed.svelte'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -119,6 +121,10 @@
           {#if mobile && chat.retryErrors[entry.id]}
             <p role="alert" class="mt-1 text-13 text-destructive">{chat.retryErrors[entry.id]}</p>
           {/if}
+        {:else if entry.kind === 'bot.no_reply'}
+          <BotNoReplyNotice createdAt={entry.created_at} active={entry.id === chat.activeNoReplyId}
+            historical={!!chat.latestReply && compareBotEntries(entry, chat.latestReply) < 0} idle={timeline.status.kind === 'idle'} reloading={chat.reloading}
+            reloaded={entry.reloaded || chat.reloadedNoticeId === entry.id} {mobile} reload={chat.reload} />
         {:else}
           <p class="flex items-center justify-center gap-2 text-center text-xs text-muted-foreground">
             <WarningCircleIcon class="size-4 shrink-0" />

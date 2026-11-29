@@ -116,7 +116,7 @@ async fn chat_and_timeline_keep_helper_status_without_client_probes() {
     );
 }
 
-async fn answer(conversation: &ConversationService, session: &str) {
+pub(super) async fn answer(conversation: &ConversationService, session: &str) {
     conversation
         .send_to_user(ReplyRequest {
             session_id: session.into(),
@@ -422,4 +422,138 @@ async fn accepted_input_stays_processing_before_the_native_turn_arrives_and_surv
     );
     answer(&recovered, &session).await;
     assert_eq!(recovered.chat(&id).await.unwrap().status, WorkStatus::Idle);
+}
+
+#[tokio::test]
+async fn unanswered_user_turn_survives_reconciliation_restart_and_reload() {
+    let (_root, _pool, _client, control, conversation) = fixture().await;
+    let (id, session) = bot(&conversation).await;
+    finish(&control, &session, EventType::TurnCompleted).await;
+    let _exits = report_exits(&control);
+    let reader = test_conversation(control.clone());
+    let mut updates = reader.subscribe(&id);
+    reader
+        .reconcile_generations(time::OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    assert!(matches!(
+        updates.try_recv(),
+        Ok(ConversationUpdate::Changed)
+    ));
+    reader
+        .reconcile_generations(time::OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    let notices = reader.chat(&id).await.unwrap().notices;
+    assert_eq!(notices.len(), 1);
+    let notice = &notices[0];
+    assert_eq!(notice.kind, "bot.no_reply");
+    reader.reload(&id).await.unwrap();
+    let page = serde_json::to_value(
+        reader
+            .timeline(&id, None, Some(&notice.id), 1)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(page["entries"][0]["id"], notice.id);
+    assert_eq!(page["entries"][0]["reloaded"], true);
+}
+
+#[tokio::test]
+async fn replied_background_and_failed_turns_do_not_add_no_reply_notices() {
+    let (_root, _pool, _client, control, conversation) = fixture().await;
+    let (id, session) = bot(&conversation).await;
+    answer(&conversation, &session).await;
+    finish(&control, &session, EventType::TurnCompleted).await;
+    conversation
+        .deliver_input(&id, "Source: Helper\nProgress report")
+        .await
+        .unwrap();
+    finish(&control, &session, EventType::TurnCompleted).await;
+    conversation.send(&id, "next").await.unwrap();
+    finish(&control, &session, EventType::TurnFailed).await;
+    conversation
+        .reconcile_generations(time::OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    let notices = conversation.chat(&id).await.unwrap().notices;
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0].kind, "turn.failed");
+}
+
+#[tokio::test]
+async fn queued_user_check_uses_dispatch_and_terminal_positions_when_replayed() {
+    let (_root, _pool, client, control, conversation) = fixture().await;
+    let (id, session) = bot(&conversation).await;
+    *client.steer.lock().unwrap() = Some(false);
+    let queued = conversation.send(&id, "second").await.unwrap();
+    assert!(matches!(
+        queued.delivery,
+        Some(pontia_bot::BotInputDelivery::Queued)
+    ));
+    // This reply belongs to the first Turn, after enqueue but before actual dispatch.
+    answer(&conversation, &session).await;
+    finish(&control, &session, EventType::TurnCompleted).await;
+    control
+        .inbox_commands()
+        .drain_inbox(&session)
+        .await
+        .unwrap();
+    finish(&control, &session, EventType::TurnCompleted).await;
+    // Even a reply committed before the worker catches up cannot erase the completed notice.
+    answer(&conversation, &session).await;
+    conversation
+        .reconcile_generations(time::OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    let notices = conversation.chat(&id).await.unwrap().notices;
+    assert_eq!(notices.len(), 1);
+    let turns = control.queries().list_turns(&session).await.unwrap();
+    let second = turns
+        .iter()
+        .find(|t| {
+            t.input
+                .summary
+                .as_deref()
+                .is_some_and(|s| s.contains(&queued.message.id))
+        })
+        .unwrap();
+    let mut events = control.events().tail(
+        pontia_agent_control::EventScope::Turn {
+            session_id: session,
+            turn_id: second.turn_id.clone(),
+        },
+        0,
+        true,
+    );
+    while let Some(event) = events.next().await.unwrap() {
+        if event.event_type == "turn.completed" {
+            assert_eq!(notices[0].id, event.event_id);
+            return;
+        }
+    }
+    panic!("queued Turn did not finish");
+}
+
+#[tokio::test]
+async fn steering_user_input_into_background_turn_requires_a_reply_after_steering() {
+    let (_root, _pool, _client, control, conversation) = fixture().await;
+    let (id, session) = bot(&conversation).await;
+    answer(&conversation, &session).await;
+    finish(&control, &session, EventType::TurnCompleted).await;
+    conversation
+        .deliver_input(&id, "Source: Helper\nProgress")
+        .await
+        .unwrap();
+    answer(&conversation, &session).await;
+    conversation.send(&id, "Please follow up").await.unwrap();
+    finish(&control, &session, EventType::TurnCompleted).await;
+    conversation
+        .reconcile_generations(time::OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    let notices = conversation.chat(&id).await.unwrap().notices;
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0].kind, "bot.no_reply");
 }

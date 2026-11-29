@@ -140,9 +140,18 @@ impl TurnCommandService {
                 .await?
                 .map(|turn| turn.turn_id),
         };
+        let dispatch = self.dispatch_boundary(&metadata).await?;
         let receipt = adapter
             .start_turn(&target, payload, turn_id.as_deref())
             .await;
+        self.record_dispatch(
+            session_id,
+            &session.client_type,
+            turn_id.as_deref(),
+            dispatch,
+            &receipt,
+        )
+        .await;
         if let Some(turn_id) = &turn_id
             && let ControlResult::Rejected(error) = &receipt
         {
@@ -195,13 +204,53 @@ impl TurnCommandService {
             required_runtime_id,
         )
         .await?;
+        let dispatch = self.dispatch_boundary(&payload.metadata).await?;
         let receipt = self
             .clients
             .for_client(&session.client_type)?
             .steer(&target, payload)
             .await;
         let pending = matches!(&receipt, ControlResult::Accepted(r) | ControlResult::Sent(r) if r.turn_pending);
-        Ok(((!pending).then(|| expected_turn_id.to_owned()), receipt))
+        let turn = (!pending).then_some(expected_turn_id);
+        self.record_dispatch(session_id, &session.client_type, turn, dispatch, &receipt)
+            .await;
+        Ok((turn.map(str::to_owned), receipt))
+    }
+
+    async fn dispatch_boundary(&self, metadata: &Value) -> Result<Option<(String, i64)>> {
+        let Some(id) = metadata["correlation_id"].as_str() else {
+            return Ok(None);
+        };
+        let position =
+            crate::EventDeliveryService::head_in(&mut *self.pool.acquire().await?).await?;
+        Ok(Some((id.to_owned(), position)))
+    }
+
+    async fn record_dispatch(
+        &self,
+        session: &str,
+        client: &str,
+        turn: Option<&str>,
+        dispatch: Option<(String, i64)>,
+        result: &ControlResult<InputReceipt>,
+    ) {
+        let (Some((id, position)), ControlResult::Accepted(receipt) | ControlResult::Sent(receipt)) =
+            (dispatch, result)
+        else {
+            return;
+        };
+        let event = PontiaEvent::new(
+            session,
+            turn.map(str::to_owned),
+            PontiaEventSource::RuntimeManager,
+            client,
+            PontiaEventType::InboxMessageDispatched,
+            json!({"correlation_id":id, "after_position":position, "native_turn_id":receipt.native_turn_id}),
+        );
+        if let Err(error) = self.event_ingest.ingest_pontia_event(event).await {
+            // The client already accepted the input. Returning a send failure would invite duplicate delivery.
+            tracing::error!(%session, %id, %error, "Could not record accepted input dispatch");
+        }
     }
 
     pub(crate) async fn prepare_initial(

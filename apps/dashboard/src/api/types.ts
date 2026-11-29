@@ -94,7 +94,8 @@ export interface BotMessageSearchPage {
 
 export interface BotNotice {
   id: string;
-  kind: "turn.failed" | "session.error" | "session.exited";
+  kind: "turn.failed" | "session.error" | "session.exited" | "bot.no_reply";
+  reloaded?: boolean;
   created_at: string;
 }
 

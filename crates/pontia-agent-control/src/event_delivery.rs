@@ -71,6 +71,11 @@ impl EventDeliveryService {
         self.store.current_head_position().await
     }
 
+    /// Includes an application write in the same commit order as Session events.
+    pub async fn head_in(connection: &mut sqlx::SqliteConnection) -> Result<i64> {
+        EventSubscriptionRepository::head_in(connection).await
+    }
+
     pub async fn resolve_event_position(
         &self,
         scope: &EventScope,
