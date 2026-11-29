@@ -50,6 +50,18 @@ pub struct PreparedUpdate {
     _lock: File,
 }
 
+/// Whether this daemon can receive a signed update under its service manager.
+pub fn can_self_update() -> bool {
+    #[cfg(target_os = "linux")]
+    let managed = std::env::var_os("INVOCATION_ID").is_some_and(|id| !id.is_empty());
+    #[cfg(target_os = "macos")]
+    let managed = std::env::var_os("XPC_SERVICE_NAME").as_deref()
+        == Some(std::ffi::OsStr::new("dev.pontia.pontiad"));
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let managed = false;
+    managed && option_env!("PONTIA_RELEASE_PUBLIC_KEY").is_some()
+}
+
 pub async fn prepare(
     executable_name: &'static str,
     binaries: &'static [&'static str],

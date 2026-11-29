@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import valid from "semver/functions/valid";
 import adapter from "@sveltejs/adapter-static";
 import tailwindcss from "@tailwindcss/vite";
 import { sveltekit } from "@sveltejs/kit/vite";
@@ -8,6 +10,9 @@ import { mockApi } from "./mock/vitePlugin.ts";
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
+  const version = readFileSync(new URL("../../VERSION", import.meta.url), "utf8").trim();
+  if (!/^\d/.test(version) || !valid(version))
+    throw new Error(`Invalid SemVer in VERSION: ${version}`);
   const viteEnv = loadEnv(mode, process.cwd(), "");
   const dashboardMode =
     process.env.VITE_DASHBOARD_MODE?.trim() || viteEnv.VITE_DASHBOARD_MODE || "local";
@@ -25,7 +30,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
-      ...(process.env.VITEST || devBackend ? [] : [mockApi({ publicDashboard })]),
+      ...(process.env.VITEST || devBackend ? [] : [mockApi({ publicDashboard, version })]),
       tailwindcss(),
       sveltekit({
         csp: { directives: { "script-src": ["self", "wasm-unsafe-eval"] } },
@@ -54,6 +59,7 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     define: {
+      "import.meta.env.VITE_PONTIA_VERSION": JSON.stringify(version),
       "import.meta.env.VITE_DEV_BACKEND_PORT": JSON.stringify(
         backendUrl ? backendUrl.port || (backendUrl.protocol === "https:" ? "443" : "80") : "",
       ),

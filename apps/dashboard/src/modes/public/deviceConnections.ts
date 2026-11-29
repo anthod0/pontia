@@ -1,3 +1,4 @@
+import { readDeviceVersion } from "./deviceVersion";
 import { toast } from "svelte-sonner";
 import { translate } from "$lib/i18n";
 import { get, writable } from "svelte/store";
@@ -10,6 +11,7 @@ type PublicDevice = Awaited<ReturnType<RemoteAccess["listPublicDevices"]>>["devi
 export type DeviceConnectionState = "connecting" | "online" | "offline" | "sign-in-required";
 export type ConnectedDevice = PublicDevice & {
   state: DeviceConnectionState;
+  version?: string | null;
   runtime: DeviceRuntime | null;
 };
 
@@ -35,13 +37,14 @@ export function createDeviceConnections(remote: RemoteAccess) {
 
   function publish(): void {
     devices.set(
-      [...entries.values()].map(({ handle, deviceId, edgeId, name, state, runtime }) => ({
+      [...entries.values()].map(({ handle, deviceId, edgeId, name, state, runtime, version }) => ({
         handle,
         deviceId,
         edgeId,
         name,
         state,
         runtime,
+        version,
       })),
     );
   }
@@ -56,6 +59,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
     entry.edgeApiOrigin = null;
     entry.runtime?.dispose();
     entry.runtime = null;
+    entry.version = undefined;
   }
 
   function requireSignIn(): void {
@@ -133,8 +137,17 @@ export function createDeviceConnections(remote: RemoteAccess) {
     );
     const runtime = new DeviceRuntime(connection.storageScope, access, entry.name);
     entry.runtime = runtime;
+    let check = 0;
     entry.unsubscribe = runtime.connection.sseStatus.subscribe((status) => {
+      const current = ++check;
       if (status !== "open") return;
+      void readDeviceVersion(() => connection.e2eFetch("/api/v1/system/version", {})).then(
+        (version) => {
+          if (connection.signal.aborted || check !== current) return;
+          entry.version = version;
+          publish();
+        },
+      );
       entry.state = "online";
       entry.retryDelay = 5000;
       publish();

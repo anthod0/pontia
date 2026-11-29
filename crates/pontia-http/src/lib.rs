@@ -195,6 +195,7 @@ pub fn core_router(state: AppState) -> Router {
                 .patch(api::patch_agent_client)
                 .delete(api::delete_agent_client),
         )
+        .route("/api/v1/system/version", get(api::system_version))
         .route("/api/v1/auth/validate", get(api::validate_auth))
         .route("/api/v1/sessions", post(api::create_session))
         .route(

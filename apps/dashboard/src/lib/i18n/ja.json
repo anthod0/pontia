@@ -1,4 +1,9 @@
 {
+  "version.update": "端末のバージョンが古いため、pontia update を実行してください。接続は一時的に切れますが、Agent には影響しません。",
+  "version.refresh": "このページは端末のサービスより古いため、再読み込みして最新の画面を表示してください。",
+  "version.copy": "コマンドをコピー",
+  "version.dismiss": "無視",
+  "version.reload": "再読み込み",
   "chat.clientModel": "クライアントとモデル",
   "sessions.recent": "最近使用した項目",
   "mobile.chats": "チャット",

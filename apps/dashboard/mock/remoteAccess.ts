@@ -96,7 +96,7 @@ export async function launchLocalhostPreview(): Promise<never> {
 }
 
 export function createRemoteConnection(
-  { handle }: Pick<PublicDevice, "handle" | "deviceId" | "edgeId">,
+  { handle, deviceId }: Pick<PublicDevice, "handle" | "deviceId" | "edgeId">,
   _userId: string,
   _onConnectionFailure?: (error: unknown) => void,
 ) {
@@ -104,16 +104,17 @@ export function createRemoteConnection(
   const connection = mockCloudDevices.find((device) => device.handle === handle)?.connection;
 
   const storageScope = JSON.stringify([location.origin, "mock", handle]);
-  let established: Promise<void> | null = null;
+  let established: Promise<PublicDeviceTarget> | null = null;
 
-  async function establish(): Promise<void> {
+  async function establish(): Promise<PublicDeviceTarget> {
     if (connection === "connecting") await new Promise(() => {});
     await wait(CONNECT_DELAY_MS, lifetime.signal);
     if (connection !== "online") throw new CloudRequestError("Device is offline.", 503);
+    return { handle, deviceId, edgeApiOrigin: location.origin };
   }
 
   // Like the real transport, requests wait for the one connection that `connect` establishes.
-  function connect(signal?: AbortSignal): Promise<void> {
+  function connect(signal?: AbortSignal): Promise<PublicDeviceTarget> {
     established ??= establish();
     const scoped = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
     return Promise.race([

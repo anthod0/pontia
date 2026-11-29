@@ -15,6 +15,7 @@
   import NewChatLayout from '../../components/chat/NewChatLayout.svelte';
   import NewChatComposerPlaceholder from '../../components/chat/NewChatComposerPlaceholder.svelte';
   import DeviceProvider from '../../device/DeviceProvider.svelte';
+  import VersionNotice from "./VersionNotice.svelte";
   import DeviceOnboarding from './DeviceOnboarding.svelte';
   import MobileBotChatSkeleton from '../../views/mobile/bots/MobileBotChatSkeleton.svelte';
   let { handle, children }: { handle?: string; children: Snippet } = $props()
@@ -39,6 +40,10 @@
     <ComposerDeviceSelect devices={host.devices} selected={host.activeDevice} onSelect={host.selectDevice} {disabled} />
   {/if}
 {/snippet}
+
+{#if host.activeDevice?.state === 'online'}
+  {#key host.activeDevice.id}<VersionNotice device={host.activeDevice} />{/key}
+{/if}
 
 {#if currentPath === '/settings/shortcuts'}
   {@render children()}

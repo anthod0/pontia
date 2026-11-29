@@ -482,3 +482,24 @@ test.each([401, 409, 503])(
       );
   },
 );
+
+test("reads device versions at stream open and rechecks after reconnection", async () => {
+  const original = fixture.request.getMockImplementation()!;
+  let version = "1.2.0";
+  fixture.request.mockImplementation(async (handle, path, init) =>
+    path === "/api/v1/system/version"
+      ? Response.json({ version, can_self_update: false })
+      : original(handle, path, init),
+  );
+  await manager.refreshDevices();
+  await settle();
+  expect(device().version).toBe("1.2.0");
+  version = "1.3.0";
+  manager.focus();
+  await settle();
+  expect(device().version).toBe("1.2.0");
+  fixture.streams.get("office-mac")!.close();
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(device().version).toBe("1.3.0");
+  expect(device("travel-laptop").version).toBe("1.2.0");
+});

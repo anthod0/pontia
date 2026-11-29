@@ -169,6 +169,17 @@ async fn get(state: AppState, uri: &str, token: Option<&str>) -> (StatusCode, Va
 }
 
 #[tokio::test]
+async fn system_version_requires_authentication() {
+    let (state, _pontia_home) = test_state().await;
+    let path = "/api/v1/system/version";
+    let (status, body) = get(state.clone(), path, Some(TOKEN)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["version"], pontia_version::version());
+    assert!(body["can_self_update"].is_boolean());
+    assert_eq!(get(state, path, None).await.0, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn external_api_validates_bearer_token_explicitly() {
     let (state, _pontia_home) = test_state().await;
 

@@ -16,6 +16,8 @@ pontia-application.workspace = true
 pontia-config.workspace = true
 pontia-core.workspace = true
 pontia-e2e.workspace = true
+pontia-version.workspace = true
+pontia-update = { path = "../pontia-update" }
 pontia-workflow.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 serde = { workspace = true, features = ["derive"] }

@@ -80,6 +80,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM base AS dashboard-build
 WORKDIR /src/apps/dashboard
+COPY VERSION /src/VERSION
 COPY apps/dashboard ./
 COPY assets /src/assets
 COPY crates /src/crates

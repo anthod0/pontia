@@ -46,7 +46,7 @@ async function sendResponse(response: Response, res: ServerResponse): Promise<vo
  * Serves the pontiad `/api/v1` API from in-memory mock devices during `vite dev`.
  * In the Public Dashboard it also swaps remote access for a mocked Pontia cloud.
  */
-export function mockApi(options: { publicDashboard: boolean }): Plugin {
+export function mockApi(options: { publicDashboard: boolean; version: string }): Plugin {
   const devices = new Map<string, MockDevice>();
 
   function device(handle: string): MockDevice {
@@ -73,6 +73,13 @@ export function mockApi(options: { publicDashboard: boolean }): Plugin {
     configureServer(server) {
       server.middlewares.use("/api/v1", (req, res, next) => {
         const path = (req.url ?? "/").split("?")[0];
+        if (req.method === "GET" && path === "/system/version") {
+          void sendResponse(
+            Response.json({ version: options.version, can_self_update: false }),
+            res,
+          );
+          return;
+        }
         const handle = req.headers[mockDeviceHeader];
         const target = device(typeof handle === "string" ? handle : mockLocalDevice);
         const lifetime = new AbortController();

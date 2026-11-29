@@ -1,4 +1,9 @@
 {
+  "version.update": "当前版本过旧，请运行 pontia update 更新（连接会短暂断开，Agent 不受影响）。",
+  "version.refresh": "当前页面版本低于设备服务，请刷新页面加载最新界面。",
+  "version.copy": "复制命令",
+  "version.dismiss": "忽略",
+  "version.reload": "刷新页面",
   "chat.clientModel": "客户端与模型",
   "sessions.recent": "最近",
   "mobile.chats": "对话",

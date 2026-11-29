@@ -7,6 +7,7 @@ export interface HostDevice {
   handle: string;
   name: string;
   state: "online" | "offline" | "connecting" | "sign_in_required";
+  version?: string | null;
   runtime: DeviceRuntime | null;
 }
 

@@ -8,6 +8,7 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import { Skeleton } from '$lib/components/ui/skeleton/index.js';
   import type { Snippet } from 'svelte'
+  import { dashboardVersion } from "./deviceVersion";
   import AppearanceSettings from '../../components/settings/AppearanceSettings.svelte';
   import { deviceStateLabel } from '../../components/devices/deviceState';
   import { useDashboardHost } from '../../device/hostContext';
@@ -37,6 +38,13 @@
 </script>
 
 <div class="space-y-10">
+  <section class="space-y-3" aria-labelledby="settings-versions-title">
+    <h2 id="settings-versions-title" class="text-sm font-semibold text-heading">{$t('common.versions')}</h2>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+      <dt>Dashboard</dt><dd class="font-mono text-muted-foreground">{dashboardVersion}</dd>
+      <dt>pontiad</dt><dd class="font-mono text-muted-foreground">{host.activeDevice?.version || '—'}</dd>
+    </dl>
+  </section>
   {#if appearance}{@render appearance()}{:else}<AppearanceSettings />{/if}
 
   <section class="space-y-4" aria-labelledby="settings-account-title">

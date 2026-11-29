@@ -2949,6 +2949,8 @@ dependencies = [
  "pontia-e2e",
  "pontia-runtime",
  "pontia-storage-sqlite",
+ "pontia-update",
+ "pontia-version",
  "pontia-workflow",
  "reqwest",
  "serde",
