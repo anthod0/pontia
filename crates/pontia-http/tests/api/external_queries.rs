@@ -143,7 +143,16 @@ async fn seed_session_turn(state: &AppState) {
 }
 
 async fn get(state: AppState, uri: &str, token: Option<&str>) -> (StatusCode, Value) {
-    let mut builder = Request::builder().method("GET").uri(uri);
+    request(state, "GET", uri, token).await
+}
+
+async fn request(
+    state: AppState,
+    method: &str,
+    uri: &str,
+    token: Option<&str>,
+) -> (StatusCode, Value) {
+    let mut builder = Request::builder().method(method).uri(uri);
     if let Some(token) = token {
         builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
     }
@@ -177,6 +186,30 @@ async fn system_version_requires_authentication() {
     assert_eq!(body["version"], pontia_version::version());
     assert!(body["can_self_update"].is_boolean());
     assert_eq!(get(state, path, None).await.0, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn update_routes_require_authentication_before_disclosing_capability_or_state() {
+    let (state, _home) = test_state().await;
+    let start = "/api/v1/system/update";
+    let missing = format!("{start}/{}", uuid::Uuid::now_v7());
+    assert_eq!(
+        request(state.clone(), "POST", start, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        get(state.clone(), &missing, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        get(state.clone(), &missing, Some(TOKEN)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    if !pontia_update::can_self_update() {
+        let (status, body) = request(state, "POST", start, Some(TOKEN)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["error"]["code"], "self_update_unsupported");
+    }
 }
 
 #[tokio::test]

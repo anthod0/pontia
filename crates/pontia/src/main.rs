@@ -132,6 +132,8 @@ enum Command {
     /// Update pontia and pontiad to the latest stable release
     #[command(after_help = UPDATE_HELP)]
     Update,
+    #[command(hide = true)]
+    UpdateWorker { operation_id: uuid::Uuid },
     /// Manage six-hour automatic update checks (disabled by default)
     #[command(subcommand)]
     AutoUpdate(AutoUpdate),
@@ -349,7 +351,22 @@ async fn execute(command: Command) -> Result<bool, String> {
             Ok(true)
         }
         Command::AutoUpdate(command) => run_auto_update(command),
-        Command::Update => run_update().await,
+        Command::Update => run_update(|_, _| Ok(())).await,
+        Command::UpdateWorker { operation_id } => {
+            let home = env::var_os("PONTIA_HOME")
+                .map(PathBuf::from)
+                .ok_or("PONTIA_HOME is required")?;
+            let mut worker = pontia_runtime::self_update::Worker::claim(&home, operation_id)
+                .map_err(|e| e.to_string())?;
+            let result = run_update(|phase, version| {
+                worker.progress(phase, version).map_err(|e| e.to_string())
+            })
+            .await;
+            worker
+                .finish(result.as_ref().err().cloned())
+                .map_err(|e| e.to_string())?;
+            result
+        }
         Command::Uninstall { yes, force } => run_uninstall(yes, force).await,
         Command::Up => run_lifecycle(LifecycleCommand::Up).await,
         Command::Down { force } => run_lifecycle(LifecycleCommand::Down { force }).await,
@@ -469,10 +486,12 @@ fn run_auto_update(command: AutoUpdate) -> Result<bool, String> {
     ))
 }
 
-async fn run_update() -> Result<bool, String> {
+async fn run_update(
+    mut progress: impl FnMut(pontia_runtime::self_update::Phase, &str) -> Result<(), String>,
+) -> Result<bool, String> {
+    let runner = ProcessCommandRunner;
     #[cfg(target_os = "linux")]
-    {
-        let runner = ProcessCommandRunner;
+    let (manager, config) = {
         let manager = SystemdManager::with_environment_paths(
             &runner,
             pontia_clients::service_path_variables(),
@@ -484,37 +503,25 @@ async fn run_update() -> Result<bool, String> {
         } else {
             None
         };
-        let Some(update) = update::prepare().await? else {
-            maintain_updated_clients(config.as_ref(), &manager, pontia_version::version()).await?;
-            return Ok(true);
-        };
-        if config.is_some() && manager.running_executable()? != update.daemon_path() {
-            return Err("the running service belongs to another Pontia installation; run its sibling pontia update instead".into());
-        }
-        if config.is_none() {
-            update.ensure_no_unmanaged_daemon()?;
-        }
-        let version = update.install(|| {
-            if let Some(config) = &config {
-                eprintln!("Restarting Pontia and waiting for it to become healthy...");
-                Lifecycle::new(&manager, &FileDefinitionStore, &HttpHealthProbe).restart(config)?;
-            }
-            Ok(())
-        })?;
-        maintain_updated_clients(config.as_ref(), &manager, &version).await?;
-        Ok(true)
-    }
+        (manager, config)
+    };
     #[cfg(target_os = "macos")]
-    {
-        let runner = ProcessCommandRunner;
+    let (manager, config) = {
         let manager = launchd_manager(&runner, &[])?;
         // A loaded KeepAlive job can restart while its process is temporarily absent,
         // so keep treating stopped or failed loaded jobs as managed during replacement.
         let config = update_service_config(&manager, &user_home()?, true)?;
+        (manager, config)
+    };
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        use pontia_runtime::self_update::Phase;
         let Some(update) = update::prepare().await? else {
+            progress(Phase::MaintainingClients, pontia_version::version())?;
             maintain_updated_clients(config.as_ref(), &manager, pontia_version::version()).await?;
             return Ok(true);
         };
+        progress(Phase::Installing, update.product_version())?;
         if config.is_some() && manager.running_executable()? != update.daemon_path() {
             return Err("the running service belongs to another Pontia installation; run its sibling pontia update instead".into());
         }
@@ -528,6 +535,7 @@ async fn run_update() -> Result<bool, String> {
             }
             Ok(())
         })?;
+        progress(Phase::MaintainingClients, &version)?;
         maintain_updated_clients(config.as_ref(), &manager, &version).await?;
         Ok(true)
     }

@@ -13,6 +13,10 @@ pub async fn prepare() -> Result<Option<PreparedUpdate>, String> {
 }
 
 impl PreparedUpdate {
+    pub fn product_version(&self) -> &str {
+        self.0.product_version()
+    }
+
     pub fn daemon_path(&self) -> PathBuf {
         self.0.directory().join("pontiad")
     }

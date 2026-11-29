@@ -15,6 +15,7 @@ mod manager;
 mod paths;
 pub mod process;
 mod script;
+pub mod self_update;
 mod session_identifier;
 mod tmux;
 mod types;

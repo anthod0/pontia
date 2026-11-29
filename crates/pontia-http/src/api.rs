@@ -21,12 +21,8 @@ pub use client_auth::{
     probe_client_auth, start_client_auth_session, stream_client_auth_session,
     submit_client_auth_input,
 };
-pub async fn system_version() -> axum::Json<serde_json::Value> {
-    axum::Json(serde_json::json!({
-        "version": pontia_version::version(),
-        "can_self_update": pontia_update::can_self_update(),
-    }))
-}
+mod system;
+pub use system::{get_update, start_update, system_version};
 
 mod auth;
 mod authentication;
