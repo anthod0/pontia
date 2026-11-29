@@ -32,7 +32,7 @@ function dependencies(): DeploymentDependencies {
 
 async function issuedDeployment(name = hostname) {
   await database.db.insert(users).values({ id: "user-owner" }).onConflictDoNothing();
-  const result = await issueEdgeDeployment(database.db, "user-owner", name, dependencies());
+  const result = await issueEdgeDeployment(database.db, "user-owner", name, 443, dependencies());
   if (result.status !== "issued") throw new Error(`Expected a deployment, got ${result.status}`);
   return result.deployment;
 }
@@ -76,6 +76,8 @@ test("issuing a deployment binds the hostname to a one-hour ticket and copyable 
   expect(deployment).toMatchObject({
     edgeId,
     hostname,
+    port: 443,
+    endpoint: hostname,
     expiresAt: "2099-01-01T01:00:00.000Z",
   });
   expect(deployment.command).toBe(
@@ -97,7 +99,9 @@ test("issuing a deployment binds the hostname to a one-hour ticket and copyable 
 test("issuing rejects invalid hosts and hosts already registered on any port", async () => {
   await database.db.insert(users).values({ id: "user-owner" });
   for (const invalid of ["", "localhost", "edge.local", "10.0.0.1", "Edge.Example.com"]) {
-    expect(await issueEdgeDeployment(database.db, "user-owner", invalid, dependencies())).toEqual({
+    expect(
+      await issueEdgeDeployment(database.db, "user-owner", invalid, 443, dependencies()),
+    ).toEqual({
       status: "invalid",
     });
   }
@@ -108,11 +112,13 @@ test("issuing rejects invalid hosts and hosts already registered on any port", a
     tunnelUrl: `wss://${hostname}:8443/tunnel`,
     serviceCredentialHash: "unrelated",
   });
-  expect(await issueEdgeDeployment(database.db, "user-owner", hostname, dependencies())).toEqual({
+  expect(
+    await issueEdgeDeployment(database.db, "user-owner", hostname, 443, dependencies()),
+  ).toEqual({
     status: "conflict",
   });
   expect(
-    (await issueEdgeDeployment(database.db, "user-owner", `other.${hostname}`, dependencies()))
+    (await issueEdgeDeployment(database.db, "user-owner", `other.${hostname}`, 443, dependencies()))
       .status,
   ).toBe("issued");
   expect(await database.db.select().from(edgeTickets)).toHaveLength(1);
@@ -266,6 +272,31 @@ test("concurrent final confirmations deterministically return the same edge", as
 
   expect(results.map((result) => result.status).sort()).toEqual(["created", "existing"]);
   expect(await database.db.select().from(edges)).toHaveLength(1);
+});
+
+test("a competing confirmation on another port keeps its ticket when the hostname is taken", async () => {
+  const ticket = ticketFrom((await issuedDeployment()).command);
+  const second = await issueEdgeDeployment(database.db, "user-owner", hostname, 8443);
+  if (second.status !== "issued") throw new Error("Expected a second deployment");
+  const result = await confirmEdgeDeployment(database.db, ticket, credential, async () => {
+    const winner = await confirmEdgeDeployment(
+      database.db,
+      ticketFrom(second.deployment.command),
+      `pec_v1_${second.deployment.edgeId}_${credentialSecret}`,
+      verified,
+      8443,
+    );
+    expect(winner.status).toBe("created");
+    return "verified";
+  });
+  expect(result.status).toBe("conflict");
+  expect(await database.db.select().from(edges)).toHaveLength(1);
+  const losingTicket = await database.db
+    .select()
+    .from(edgeTickets)
+    .where(eq(edgeTickets.expectedEdgeId, edgeId))
+    .get();
+  expect(losingTicket?.consumedAt).toBeNull();
 });
 
 test("a different credential cannot retry or replace a completed deployment", async () => {

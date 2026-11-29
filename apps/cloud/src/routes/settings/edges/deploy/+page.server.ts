@@ -14,23 +14,42 @@ export const actions: Actions = {
   default: async (event) => {
     const user = await currentLogin(event);
     if (!user) return fail(401, { error: m.deploy_error_sign_in() });
-    const value = (await event.request.formData()).get("hostname");
-    const hostname = typeof value === "string" ? value.trim().toLowerCase() : "";
+    const data = await event.request.formData();
+    const value = data.get("hostname");
+    const hostname = typeof value === "string" ? value : "";
+    const portValue = data.get("port");
+    const port = typeof portValue === "string" ? portValue : "";
+    const portNumber =
+      portValue === null || portValue === "" ? 443 : /^[0-9]+$/.test(port) ? Number(port) : NaN;
     try {
       const result = await issueEdgeDeployment(
         database(environment(event).DB),
         user.user_id,
-        hostname,
+        hostname.trim().toLowerCase(),
+        portNumber,
       );
+      if (result.status === "invalid_port") {
+        return fail(400, { hostname, port, field: "port", error: m.deploy_error_port_invalid() });
+      }
       if (result.status === "invalid") {
-        return fail(400, { hostname, error: m.deploy_error_hostname_invalid() });
+        return fail(400, {
+          hostname,
+          port,
+          field: "hostname",
+          error: m.deploy_error_hostname_invalid(),
+        });
       }
       if (result.status === "conflict") {
-        return fail(409, { hostname, error: m.deploy_error_hostname_taken() });
+        return fail(409, {
+          hostname,
+          port,
+          field: "hostname",
+          error: m.deploy_error_hostname_taken(),
+        });
       }
       return { deployment: result.deployment };
     } catch {
-      return fail(503, { hostname, error: m.deploy_error_unavailable() });
+      return fail(503, { hostname, port, error: m.deploy_error_unavailable() });
     }
   },
 };

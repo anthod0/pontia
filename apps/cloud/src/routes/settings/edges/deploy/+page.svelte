@@ -10,6 +10,7 @@
   import type { ActionData } from "./$types";
 
   let { form }: { form: ActionData } = $props();
+  const invalidField = $derived(form && "field" in form ? form.field : undefined);
 </script>
 
 <svelte:head>
@@ -21,7 +22,7 @@
 
 {#if form?.deployment}
   <section aria-labelledby="deployment-hostname">
-    <h2 id="deployment-hostname">{form.deployment.hostname}</h2>
+    <h2 id="deployment-hostname">{form.deployment.endpoint}</h2>
     <p>{m.deploy_run()}</p>
     <p>{m.deploy_expires({ time: new Date(form.deployment.expiresAt).toLocaleString(getLocale()) })}</p>
     <div class="article-content" {@attach addCodeCopyButtons}>
@@ -46,7 +47,7 @@
 
   <form class="deployment-form" method="POST">
     <label for="edge-hostname">{m.deploy_hostname_label()}</label>
-    <div class="hostname-field">
+    <div class="deployment-field">
       <Input
         id="edge-hostname"
         name="hostname"
@@ -58,9 +59,22 @@
         placeholder="edge.example.com or 1.2.3.4"
         maxlength={253}
         value={form && "hostname" in form ? form.hostname : ""}
-        aria-invalid={form?.error ? true : undefined}
-        aria-describedby={form?.error ? "deployment-error" : undefined}
+        aria-invalid={invalidField === "hostname" ? true : undefined}
+        aria-describedby={invalidField === "hostname" ? "deployment-error" : undefined}
         required
+      />
+    </div>
+    <label for="edge-port">{m.deploy_port_label()}</label>
+    <div class="deployment-field">
+      <Input
+        id="edge-port"
+        name="port"
+        type="text"
+        inputmode="numeric"
+        placeholder="8443"
+        value={form && "port" in form ? form.port : "443"}
+        aria-invalid={invalidField === "port" ? true : undefined}
+        aria-describedby={invalidField === "port" ? "deployment-error" : undefined}
       />
     </div>
     {#if form?.error}
@@ -122,7 +136,7 @@
     font-weight: 500;
   }
 
-  .hostname-field {
+  .deployment-field {
     width: 100%;
     max-width: 420px;
   }

@@ -1,5 +1,5 @@
 import { isEdgePort, edgeAuthority } from "../edge-port";
-import { and, eq, gt, isNull, like, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, like, ne, notExists, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import { sha256Base64url } from "./crypto";
 import type { Database } from "./db";
@@ -36,8 +36,9 @@ function shellQuote(value: string) {
   return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
 
-export function deploymentCommand(edgeId: string, ticket: string) {
-  return `curl -fsSL ${shellQuote("https://get.pontia.dev/install-edge.sh")} | sudo sh &&\nsudo pontia-edge init \\\n  --edge-id ${shellQuote(edgeId)} \\\n  --ticket ${shellQuote(ticket)}`;
+export function deploymentCommand(edgeId: string, ticket: string, port = 443) {
+  const portOption = port === 443 ? "" : ` \\\n  --port ${port}`;
+  return `curl -fsSL ${shellQuote("https://get.pontia.dev/install-edge.sh")} | sudo sh &&\nsudo pontia-edge init \\\n  --edge-id ${shellQuote(edgeId)} \\\n  --ticket ${shellQuote(ticket)}${portOption}`;
 }
 
 function tunnelUrl(hostname: string, port: number) {
@@ -55,19 +56,29 @@ function registeredHostname(hostname: string) {
 
 export type DeploymentIssue =
   | { status: "invalid" }
+  | { status: "invalid_port" }
   | { status: "conflict" }
   | {
       status: "issued";
-      deployment: { edgeId: string; hostname: string; expiresAt: string; command: string };
+      deployment: {
+        edgeId: string;
+        hostname: string;
+        port: number;
+        endpoint: string;
+        expiresAt: string;
+        command: string;
+      };
     };
 
 export async function issueEdgeDeployment(
   db: Database,
   userId: string,
   hostname: string,
+  port = 443,
   dependencies: DeploymentDependencies = defaultDependencies,
 ): Promise<DeploymentIssue> {
   if (!isValidEdgeHost(hostname)) return { status: "invalid" };
+  if (!isEdgePort(port) || port === 80) return { status: "invalid_port" };
   if (await db.select({ id: edges.id }).from(edges).where(registeredHostname(hostname)).get()) {
     return { status: "conflict" };
   }
@@ -93,8 +104,10 @@ export async function issueEdgeDeployment(
     deployment: {
       edgeId,
       hostname,
+      port,
+      endpoint: edgeAuthority(hostname, port),
       expiresAt: expiresAt.toISOString(),
-      command: deploymentCommand(edgeId, ticket),
+      command: deploymentCommand(edgeId, ticket, port),
     },
   };
 }
@@ -266,12 +279,11 @@ export async function confirmEdgeDeployment(
   };
   if (authorized.consumed || (await storedEdge(db, deployment.edgeId))) return existing();
 
-  const occupied = await db
+  const otherEdge = db
     .select({ id: edges.id })
     .from(edges)
-    .where(and(eq(edges.tunnelUrl, identity.tunnelUrl), ne(edges.id, deployment.edgeId)))
-    .get();
-  if (occupied) return { status: "conflict" };
+    .where(and(registeredHostname(deployment.hostname), ne(edges.id, deployment.edgeId)));
+  if (await otherEdge.get()) return { status: "conflict" };
 
   const verification = await verifyOwnership({
     edgeId: deployment.edgeId,
@@ -282,6 +294,7 @@ export async function confirmEdgeDeployment(
   if (verification !== "verified") return { status: verification, edge: identity };
 
   const condition = and(
+    notExists(otherEdge),
     eq(edgeTickets.id, deployment.ticketId),
     eq(edgeTickets.secretHash, deployment.ticketSecretHash),
     eq(edgeTickets.purpose, "edge_deployment"),
@@ -327,5 +340,6 @@ export async function confirmEdgeDeployment(
     // The batch rolls back on failure; an identical concurrent request may have won the race.
   }
 
+  if (await otherEdge.get()) return { status: "conflict" };
   return existing();
 }

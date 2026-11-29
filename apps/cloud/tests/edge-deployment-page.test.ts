@@ -62,10 +62,10 @@ async function authenticatedEvent(userId: string): Promise<RequestEvent> {
   } as unknown as RequestEvent;
 }
 
-function deploymentRequest(event: RequestEvent, hostname: string) {
+function deploymentRequest(event: RequestEvent, hostname: string, port?: string) {
   event.request = new Request("https://pontia.example/settings/edges/deploy", {
     method: "POST",
-    body: new URLSearchParams({ hostname }),
+    body: new URLSearchParams(port === undefined ? { hostname } : { hostname, port }),
   });
   return event;
 }
@@ -349,13 +349,35 @@ test("Pontia domains can be entered like any other domain", async () => {
   }
 });
 
-test("public IP addresses can be entered without a domain", async () => {
+test("custom port endpoints use the entered IPv4 or bracketed IPv6 address", async () => {
   const event = await authenticatedEvent(ownerId);
-  for (const hostname of ["8.8.8.8", "2606:4700:4700::1111"]) {
-    const result = (await issueDeployment(deploymentRequest(event, hostname))) as {
-      deployment: { hostname: string };
-    };
-    expect(result.deployment.hostname).toBe(hostname);
+  for (const [hostname, endpoint] of [
+    ["8.8.8.8", "8.8.8.8:8443"],
+    ["2606:4700:4700::1111", "[2606:4700:4700::1111]:8443"],
+  ]) {
+    const result = await issueDeployment(deploymentRequest(event, hostname, "8443"));
+    expect(result).toMatchObject({
+      deployment: {
+        hostname,
+        port: 8443,
+        endpoint,
+        command: expect.stringMatching(/ \\\n  --port 8443$/),
+      },
+    });
+  }
+});
+
+test("blank port uses 443 and invalid ports preserve both inputs", async () => {
+  const event = await authenticatedEvent(ownerId);
+  const hostname = "Edge.Example.COM";
+  expect(await issueDeployment(deploymentRequest(event, hostname, ""))).toMatchObject({
+    deployment: { port: 443, endpoint: "edge.example.com" },
+  });
+  for (const port of ["0", "25", "80", "6000", "65536", "44.3", "abc", "0x20", "1e3", " 443"]) {
+    expect(await issueDeployment(deploymentRequest(event, hostname, port))).toMatchObject({
+      status: 400,
+      data: { hostname, port, field: "port" },
+    });
   }
 });
 

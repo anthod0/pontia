@@ -47,6 +47,7 @@ async function ticket() {
     database.db,
     "user-http",
     "silent-orion.example.com",
+    443,
     dependencies,
   );
   if (result.status !== "issued") throw new Error("Expected deployment");

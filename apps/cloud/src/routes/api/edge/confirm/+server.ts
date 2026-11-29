@@ -72,6 +72,7 @@ export const POST: RequestHandler = async (event) => {
         stage: "registration_commit",
         edge_id: result.edge.edgeId,
         hostname,
+        port: input.port,
         result: result.status,
       });
       return json({
@@ -84,6 +85,7 @@ export const POST: RequestHandler = async (event) => {
     logDeploymentEvent(status === 401 ? "error" : "warn", {
       event: "edge_registration_failed",
       stage,
+      port: input.port,
       ...("edge" in result ? { edge_id: result.edge.edgeId, hostname: result.edge.name } : {}),
       error,
     });
@@ -92,6 +94,7 @@ export const POST: RequestHandler = async (event) => {
     logDeploymentEvent("error", {
       event: "edge_registration_failed",
       stage,
+      port: input.port,
       error: "unexpected_error",
     });
     return json({ error: "service_unavailable" }, { status: 503 });

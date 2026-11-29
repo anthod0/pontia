@@ -22,7 +22,7 @@ afterEach(() => mock.restore());
 
 async function deploymentTicket(host = hostname) {
   await database.db.insert(users).values({ id: "network-owner" });
-  const result = await issueEdgeDeployment(database.db, "network-owner", host, {
+  const result = await issueEdgeDeployment(database.db, "network-owner", host, 443, {
     now: () => new Date("2099-01-01T00:00:00.000Z"),
     randomBytes: () => new Uint8Array(32).fill(72),
     edgeId: () => edgeId,
