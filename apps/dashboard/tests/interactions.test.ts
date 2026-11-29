@@ -84,7 +84,8 @@ test("renders untrusted text safely and submits only the selected arbitrary opti
   const button = await screen.findByRole("button", { name: "Proceed now" });
   expect(container.querySelector("img, script")).toBeNull();
   await fireEvent.click(button);
-  expect(screen.queryByRole("region")).toBeNull();
+  expect(button).toBeDisabled();
+  expect(screen.getByRole("region")).toHaveAttribute("aria-busy", "true");
   expect(mocks.respond).toHaveBeenCalledExactlyOnceWith("session-1", "choice-1", {
     option_key: "execute-once",
   });
@@ -96,10 +97,11 @@ test("renders untrusted text safely and submits only the selected arbitrary opti
   };
   mocks.list.mockResolvedValue([interaction(), other]);
   mocks.listener?.({ kind: "interactions_resync" });
-  await screen.findByText("Another request");
-  expect(screen.queryByText(interaction().title)).toBeNull();
+  await screen.findByRole("button", { name: "Next item" });
+  expect(button).toBeDisabled();
 
   resolve({ ...interaction(), state: "resolved", response: { option_key: "execute-once" } });
+  await screen.findByText("Another request");
   mocks.list.mockResolvedValue([interaction()]);
   mocks.listener?.({ kind: "interactions_resync" });
   await waitFor(() => expect(screen.queryByText("Another request")).toBeNull());
@@ -168,7 +170,8 @@ test("notifies on a failed response and lets the user retry the pending choice",
     },
   ]);
   mocks.listener?.({ kind: "interactions_resync" });
-  await screen.findByText("Another request");
+  await screen.findByRole("button", { name: "Next item" });
+  expect(screen.getByRole("button", { name: "Skip" })).toBeDisabled();
   response.reject(new Error("Response failed"));
   await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
   expect(screen.getByRole("button", { name: "Skip" })).toBeEnabled();
@@ -199,7 +202,8 @@ test("keeps the authoritative conflict outcome when pending refresh races with i
     session_id: "session-1",
     interaction_id: "choice-1",
   });
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Skip" })).toBeNull());
+  await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole("button", { name: "Skip" })).toBeDisabled();
   resolve({ ...interaction(), state: "expired" });
   await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
   mocks.list.mockResolvedValue([
@@ -229,5 +233,53 @@ test("submits a long permission scope by its option key", async () => {
   await fireEvent.click(await screen.findByRole("button", { name: option.label }));
   expect(mocks.respond).toHaveBeenCalledExactlyOnceWith("session-1", "choice-1", {
     option_key: "allow_always",
+  });
+});
+
+test("number keys select list choices only inside the desktop tray and outside text fields", async () => {
+  mocks.list.mockResolvedValue([{ ...interaction(), allows_custom_text: true }]);
+  mocks.respond.mockResolvedValue(interaction());
+  render(SessionInteractions, { sessionId: "session-1" });
+  const tray = await screen.findByRole("region");
+  await fireEvent.keyDown(document.body, { key: "1" });
+  await fireEvent.click(screen.getByRole("button", { name: "Other answer…" }));
+  await fireEvent.keyDown(screen.getByRole("textbox"), { key: "2" });
+  expect(mocks.respond).not.toHaveBeenCalled();
+  await fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+  tray.focus();
+  await fireEvent.keyDown(tray, { key: "2" });
+  expect(mocks.respond).toHaveBeenCalledExactlyOnceWith("session-1", "choice-1", {
+    option_key: "skip-operation",
+  });
+});
+
+test("submits checked keys and an additional answer together", async () => {
+  mocks.list.mockResolvedValue([
+    { ...interaction(), type: "multi_select", allows_custom_text: true },
+  ]);
+  render(SessionInteractions, { sessionId: "session-1" });
+  const submit = await screen.findByRole("button", { name: /Submit/ });
+  expect(submit).toBeDisabled();
+  await fireEvent.click(screen.getByRole("checkbox", { name: "Proceed now" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Other answer…" }));
+  const input = screen.getByRole("textbox");
+  await fireEvent.input(input, { target: { value: "also lint" } });
+  await fireEvent.keyDown(input, { key: "Enter" });
+  expect(mocks.respond).toHaveBeenCalledExactlyOnceWith("session-1", "choice-1", {
+    option_keys: ["execute-once"],
+    custom_text: "also lint",
+  });
+});
+
+test("submits multiline text on Enter and leaves Shift+Enter available for line breaks", async () => {
+  mocks.list.mockResolvedValue([{ ...interaction(), type: "text", options: [] }]);
+  render(SessionInteractions, { sessionId: "session-1" });
+  const input = await screen.findByRole("textbox");
+  await fireEvent.input(input, { target: { value: "First\nSecond" } });
+  await fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+  expect(mocks.respond).not.toHaveBeenCalled();
+  await fireEvent.keyDown(input, { key: "Enter" });
+  expect(mocks.respond).toHaveBeenCalledExactlyOnceWith("session-1", "choice-1", {
+    text: "First\nSecond",
   });
 });

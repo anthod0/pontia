@@ -46,6 +46,7 @@
     interruptBusy?: boolean
     autofocus?: boolean
     commands?: ChatCommand[]
+    tray?: Snippet
     header?: Snippet
     prefix?: Snippet
     onRemovePrefix?: () => void
@@ -71,6 +72,7 @@
     interruptBusy = false,
     autofocus = false,
     commands = [],
+    tray,
     header,
     prefix,
     onRemovePrefix,
@@ -288,7 +290,9 @@
   </div>
 {/if}
 
-<PromptInput.Root bind:ref={composerForm} class={cn(compact ? 'grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center' : 'w-full', dropHighlighted && 'border-primary ring-3 ring-primary/20')} onSubmit={() => submit()}>
+{@render tray?.()}
+
+<PromptInput.Root bind:ref={composerForm} class={cn(tray && 'relative z-1', compact ? 'grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center' : 'w-full', dropHighlighted && 'border-primary ring-3 ring-primary/20')} onSubmit={() => submit()}>
   {#if controller.uploads}
     <div class={compact ? 'col-span-3 row-start-1' : 'contents'}>
       <UploadAttachments bind:this={uploadPicker} draft={controller.uploads} disabled={disabled || busy || controller.sending} />

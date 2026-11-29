@@ -65,7 +65,6 @@
     {#if compaction?.phase === 'failed'}
       <p role="alert" class="mb-2 text-xs text-destructive">{compaction.message}</p>
     {/if}
-    <SessionInteractions sessionId={session.session_id} />
     <QueuedMessages
       sessionId={session.session_id}
       messages={queuedMessages}
@@ -73,6 +72,7 @@
       onCancel={onCancelQueuedMessage}
     />
     <MessageComposer draftId={`session:${session.session_id}`} bind:value={input} {commands} workspaceId={session.workspace_id} busy={submitting} disabled={composerDisabled} submitDisabled={!canSend} fullscreen {autofocus} {interruptMode} interruptBusy={actionBusy} onSubmit={onSend} {onInterrupt} {onFocus}>
+      {#snippet tray()}<SessionInteractions sessionId={session.session_id} />{/snippet}
       {#snippet header()}
         <SessionMetadata {session} {gitStatus} {metadataItems} {metadataSummary} {onRefreshGitStatus} />
       {/snippet}

@@ -15,7 +15,7 @@
   import MobileSessionActionSheet from './MobileSessionActionSheet.svelte'
   import MobileSessionStepsCard from './MobileSessionStepsCard.svelte'
   import MobileSessionMetaStrip from './MobileSessionMetaStrip.svelte'
-  import MobileSessionInteractions from './MobileSessionInteractions.svelte'
+  import SessionInteractions from '../../../components/chat/SessionInteractions.svelte'
   let { chat }: { chat: SessionChatController } = $props()
   const { title: heading, action } = useMobileHeader()
   const session = $derived(chat.selectedSession),
@@ -64,7 +64,6 @@
     bind:clientHeight={height}
     use:chromeMetrics={'--mobile-footer-h'}
   >
-    <MobileSessionInteractions sessionId={session.session_id} />
     <QueuedMessages
       sessionId={session.session_id}
       messages={chat.queuedMessages}
@@ -91,7 +90,9 @@
       onInterrupt={isExecutingSessionState(session.state) && session.capabilities.interrupt
         ? chat.interruptSelectedSession
         : undefined}
-    />
+    >
+      {#snippet tray()}<SessionInteractions sessionId={session.session_id} mobile />{/snippet}
+    </MobileMessageComposer>
   </div>{/if}
 {#if session}<MobileSessionActionSheet
     bind:this={menu}

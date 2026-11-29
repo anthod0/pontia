@@ -15,6 +15,7 @@
   import XIcon from 'phosphor-svelte/lib/XIcon'
   let {
     value = $bindable(''),
+    tray,
     prefix,
     onRemovePrefix,
     draftId,
@@ -29,6 +30,7 @@
     value: string
     autofocus?: boolean
     workspaceId?: string
+    tray?: Snippet
     prefix?: Snippet
     onRemovePrefix?: () => void
     draftId: string
@@ -132,7 +134,8 @@
     <button class="grid size-11 shrink-0 place-items-center" aria-label={$t('common.close')} onclick={() => controller.dismissSubmissionError()}><XIcon class="size-4" /></button>
   </div>
 {/if}
-<div class="mobile-glass flex flex-col rounded-composer p-1">
+{@render tray?.()}
+<div class={['mobile-glass flex flex-col rounded-composer p-1', tray && 'relative z-1']}>
   {#if prefix}<div class="ml-12 mr-2 mt-1">{@render prefix()}</div>{/if}
   <div class="flex items-end">
     <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={({value,label}) => controller.uploads?.addSecret(value,label)} onClose={focusInput}/>
