@@ -93,7 +93,7 @@
 
 {#snippet editor()}
   <div class="flex h-full flex-col gap-2">
-    {#if prefix}<div class="mx-3 mt-2">{@render prefix()}</div>{/if}
+    {#if prefix}<div class="mx-3 mt-1">{@render prefix()}</div>{/if}
     <div class="min-h-0 flex-1 overflow-auto [&_[role=listbox]]:static" onpastecapture={paste}>
       <ChatCommandInput
         bind:this={expandedInput}
@@ -133,7 +133,7 @@
   </div>
 {/if}
 <div class="mobile-glass flex flex-col rounded-composer p-1">
-  {#if prefix}<div class="ml-12 mr-2 mt-2">{@render prefix()}</div>{/if}
+  {#if prefix}<div class="ml-12 mr-2 mt-1">{@render prefix()}</div>{/if}
   <div class="flex items-end">
     <ComposerAddMenu mobile disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={({value,label}) => controller.uploads?.addSecret(value,label)} onClose={focusInput}/>
   <div class="min-w-0 flex-1 [&_[role=listbox]]:max-w-full" bind:clientHeight={height} onpastecapture={paste}>

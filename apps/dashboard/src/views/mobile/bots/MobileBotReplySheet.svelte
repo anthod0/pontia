@@ -27,7 +27,7 @@
 </script>
 
 <MobileBotSheet bind:open title={$t('bots.reply')}>
-  <p class="line-clamp-3 rounded-item bg-muted px-4 py-3">{quoteSummary(quote)}</p>
+  <p class="rounded-item bg-muted px-3 py-1.5 text-sm leading-5"><span class="line-clamp-2">{quoteSummary(quote)}</span></p>
   <textarea
     {@attach (node) => node.focus()}
     bind:value={text}

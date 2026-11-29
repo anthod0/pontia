@@ -27,7 +27,7 @@
   <span class="min-w-0 truncate">{summary}</span>
   <button
     type="button"
-    class="relative ml-auto grid size-6 shrink-0 place-items-center rounded-full hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none before:absolute before:-inset-2.5 before:content-[''] sm:size-5 sm:before:-inset-1.5"
+    class="relative ml-auto grid size-6 shrink-0 place-items-center rounded-full hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none before:absolute before:-inset-2.5 before:content-[''] md:size-5 md:before:-inset-1.5"
     aria-label={$t('bots.removeQuote', { text })}
     onmousedown={event => event.preventDefault()}
     onclick={onremove}

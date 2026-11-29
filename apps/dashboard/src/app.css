@@ -604,9 +604,8 @@ body {
 .mobile-bot-chat :is([data-shared-file], [data-shared-files]) {
   max-width: min(100%, 260px);
 }
-.mobile-bot-chat button:where(:not([data-bot-pending-quote])),
-.mobile-bot-screen button,
-[data-mobile-bot-sheet] button {
+:is(.mobile-bot-chat, .mobile-bot-screen, [data-mobile-bot-sheet])
+  button:where(:not([data-bot-quote-jump], [data-bot-pending-quote] button)) {
   min-width: 44px;
   min-height: 44px;
 }
