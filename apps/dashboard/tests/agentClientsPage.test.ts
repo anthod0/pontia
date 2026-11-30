@@ -330,7 +330,11 @@ test("the first client is selected and the list shows one status per client, det
       detection: { status: "detected", detail: null },
       enabled: false,
     },
-    { ...peer("ag"), name: "Antigravity", detection: { status: "detected", detail: null } },
+    {
+      ...peer("antigravity"),
+      name: "Antigravity",
+      detection: { status: "detected", detail: null },
+    },
   ]);
   render(AgentClientsPage);
   expect(await screen.findByRole("heading", { name: "Codex" })).toBeVisible();

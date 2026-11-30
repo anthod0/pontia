@@ -29,14 +29,14 @@ describe("registered dashboard clients", () => {
     expect(clientControlDetails(session("codex"))).toBeNull();
     expect(clientControlDetails(session("pi", { codex: details }))).toBeNull();
   });
-  it("labels an ACP session with the configured agent name only", () => {
+  it("labels an ACP session with the configured agent name and preserves historical IDs", () => {
     const acp = {
       agent_id: "antigravity",
       name: "Antigravity",
       agent_info: { name: "agy", title: "Antigravity ACP Server", version: "1.5.16" },
     };
     expect(clientSessionLabel(session("acp", { acp }))).toBe("Antigravity");
-    expect(clientSessionLabel(session("acp", { acp: { agent_id: "custom" } }))).toBe("custom");
+    expect(clientSessionLabel(session("acp", { acp: { agent_id: "opencode" } }))).toBe("opencode");
   });
   it("resolves the icon target and instruction status only for the owning client", () => {
     const acp = { agent_id: "grok", system_prompt_injected: false };
@@ -50,7 +50,7 @@ describe("registered dashboard clients", () => {
       expect(dashboardClient(type)?.instructionsInjected?.(view)).toBe(status);
     }
     expect(dashboardClient("acp")?.iconKey("grok")).toBe("grok");
-    expect(dashboardClient("acp")?.iconKey("custom")).toBeUndefined();
+    expect(dashboardClient("acp")?.iconKey("opencode")).toBeUndefined();
   });
   it("maps ACP connection diagnostics into the shared dashboard status", () => {
     expect(

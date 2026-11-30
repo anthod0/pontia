@@ -1,6 +1,6 @@
 # @pontia/cli
 
-Install [Pontia](https://pontia.dev/) from the npm registry. Pontia runs coding agents and Bots on your device and lets you control them from its local or remote Dashboard. It supports Claude Code, Codex, Grok Build, Kiro, Google Antigravity, Pi, and ACP agents.
+Install [Pontia](https://pontia.dev/) from the npm registry. Pontia runs coding agents and Bots on your device and lets you control them from its local or remote Dashboard. It supports Claude Code, Codex, Grok Build, Kiro, Google Antigravity, and Pi.
 
 The `pontia` and `pontiad` binaries come from a platform package on your configured registry, so npm mirrors and private registries work.
 

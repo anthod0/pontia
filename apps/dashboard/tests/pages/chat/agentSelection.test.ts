@@ -17,7 +17,7 @@ test.each(["desktop", "phone"])(
     }));
     onTestFinished(() => media.mockRestore());
     const user = userEvent.setup();
-    const metadata = { acp_agent_id: "company:代理", custom: { preserved: true } };
+    const metadata = { acp_agent_id: "kiro", custom: { preserved: true } };
     mocks.listSessionCreationOptions.mockResolvedValue([
       {
         id: "pi",
@@ -29,9 +29,9 @@ test.each(["desktop", "phone"])(
       },
       {
         id: "opaque-choice",
-        name: "Company Agent",
+        name: "Kiro",
         client_type: "acp",
-        client_key: "company:代理",
+        client_key: "kiro",
         version: null,
         metadata,
       },
@@ -39,7 +39,7 @@ test.each(["desktop", "phone"])(
     mocks.createSession.mockResolvedValue({ session: session(), initial_turn: turn() });
     render(NewChatPage);
     await user.click(await screen.findByLabelText("Agent client"));
-    await user.click(await screen.findByText("Company Agent"));
+    await user.click(await screen.findByText("Kiro"));
     document.body.style.pointerEvents = "";
     await user.type(screen.getByRole("textbox"), "Review the changes");
     await user.click(screen.getByRole("button", { name: "Start session" }));
@@ -86,10 +86,10 @@ test("Alt+C and Alt+W switch the agent client and workspace, with Shift going ba
       version: "0.70.2",
     },
     {
-      id: "company",
-      name: "Company Agent",
+      id: "kiro",
+      name: "Kiro",
       client_type: "acp",
-      client_key: "company",
+      client_key: "kiro",
       metadata: {},
       version: "1.2.3",
     },
@@ -107,7 +107,7 @@ test("Alt+C and Alt+W switch the agent client and workspace, with Shift going ba
   await fireEvent.keyDown(window, { key: "a", code: "KeyA", altKey: true });
   expect(clientSelect).toHaveTextContent("Pi");
   await fireEvent.keyDown(window, { key: "c", code: "KeyC", altKey: true });
-  expect(clientSelect).toHaveTextContent("Company Agent");
+  expect(clientSelect).toHaveTextContent("Kiro");
   expect(clientSelect).not.toHaveTextContent("1.2.3");
   await fireEvent.keyDown(window, { key: "C", code: "KeyC", altKey: true, shiftKey: true });
   expect(clientSelect).toHaveTextContent("Pi");
@@ -134,13 +134,13 @@ test.each([false, true])(
     });
     mocks.listSessionCreationOptions.mockResolvedValue([
       {
-        id: "company",
-        name: "Company Agent",
+        id: "kiro",
+        name: "Kiro",
         client_type: "acp",
-        client_key: "company-id",
-        model_catalog_key: "company-id",
+        client_key: "kiro",
+        model_catalog_key: "kiro",
         version: null,
-        metadata: { acp_agent_id: "company-id" },
+        metadata: { acp_agent_id: "kiro" },
       },
     ]);
     mocks.workspaces.set([
@@ -155,13 +155,7 @@ test.each([false, true])(
     await user.click(await screen.findByLabelText("Deep"));
     document.body.style.pointerEvents = "";
     await waitFor(() =>
-      expect(models).toHaveBeenCalledWith(
-        "acp",
-        "company-id",
-        expect.any(AbortSignal),
-        "ws-1",
-        true,
-      ),
+      expect(models).toHaveBeenCalledWith("acp", "kiro", expect.any(AbortSignal), "ws-1", true),
     );
     if (switchWorkspace) {
       await fireEvent.keyDown(window, { key: "w", code: "KeyW", altKey: true });
