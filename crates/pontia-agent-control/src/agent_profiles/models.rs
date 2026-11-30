@@ -15,6 +15,21 @@ pub struct AgentProfileView {
     pub updated_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ResolvedAgentProfile {
+    pub profile_id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub client_type: Option<String>,
+    pub client_key: Option<String>,
+    pub model: Option<String>,
+    pub reasoning_effort: Option<String>,
+    pub use_yolo: bool,
+    pub system_prompt: Option<String>,
+    pub builtin: bool,
+    pub updated_at: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct UpsertAgentProfileRequest {
@@ -48,6 +63,6 @@ pub struct LaunchableAgentProfile {
     pub description: Option<String>,
     pub client_type: String,
     pub client_key: String,
-    pub model: String,
+    pub model: Option<String>,
     pub reasoning_effort: Option<String>,
 }

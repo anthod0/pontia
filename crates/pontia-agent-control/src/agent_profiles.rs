@@ -8,7 +8,8 @@ mod rows;
 mod validation;
 
 pub use models::{
-    AgentProfileView, LaunchableAgentProfile, ProfileLaunchConfig, UpsertAgentProfileRequest,
+    AgentProfileView, LaunchableAgentProfile, ProfileLaunchConfig, ResolvedAgentProfile,
+    UpsertAgentProfileRequest,
 };
 
 #[derive(Clone)]

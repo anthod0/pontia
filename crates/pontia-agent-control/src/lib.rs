@@ -29,7 +29,7 @@ pub mod workspaces;
 pub use agent_events::AgentEventBroker;
 pub use agent_profiles::{
     AgentProfileService, AgentProfileView, LaunchableAgentProfile, ProfileLaunchConfig,
-    UpsertAgentProfileRequest,
+    ResolvedAgentProfile, UpsertAgentProfileRequest,
 };
 pub use branch_replay::{
     BranchReplayOutcome, BranchReplayService, ResolveBranchReplayRequest, ResolvedBranchReplay,
