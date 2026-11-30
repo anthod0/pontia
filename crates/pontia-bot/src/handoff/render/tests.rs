@@ -249,3 +249,22 @@ fn omitted_records_count_toward_the_section_ceiling() {
         assert!(estimate_tokens(&section) <= ceiling as f64);
     }
 }
+
+#[test]
+fn records_that_exceed_the_remaining_budget_do_not_hide_older_records() {
+    for (header, budget, chronological) in [(CHAT, 12_000, true), (MEMORY, 4_000, false)] {
+        let newest_body = "n".repeat(2 * budget);
+        let skipped_body = "s".repeat(3 * budget / 2);
+        let entries = [
+            (record("newest", &newest_body), "newest".into()),
+            (record("skipped", &skipped_body), "skipped".into()),
+            (record("oldest", "older body"), "oldest".into()),
+        ];
+        let section = bounded_section(header, budget, entries.into_iter(), chronological);
+
+        assert!(section.contains("- newest"));
+        assert!(!section.contains("- skipped"));
+        assert!(section.contains("older body"));
+        assert!(estimate_tokens(&section) <= budget as f64 * 1.1);
+    }
+}

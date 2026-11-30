@@ -314,7 +314,7 @@ fn bounded_section(
             continue;
         }
         if used + tokens > ceiling {
-            break;
+            continue;
         }
         used += tokens;
         selected.push(entry);
