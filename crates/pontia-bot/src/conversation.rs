@@ -183,6 +183,7 @@ pub struct ConversationService {
     records: BotService,
     messages: MessageService,
     handoff: HandoffService,
+    workflows: Option<pontia_workflow::WorkflowQueryService>,
     default_workspace: Option<PathBuf>,
     activity: Arc<Mutex<HashMap<String, Arc<Activity>>>>,
     tool_addr: std::net::SocketAddr,
@@ -212,6 +213,7 @@ impl ConversationService {
             records,
             messages: MessageService::new(pool.clone()),
             handoff: HandoffService::new(pool, user, control.queries(), roots),
+            workflows: None,
             default_workspace: user_home.map(|path| path.join("Pontia")),
             control,
             activity: Arc::default(),
@@ -221,8 +223,13 @@ impl ConversationService {
     }
 
     pub fn with_workflows(mut self, workflows: pontia_workflow::WorkflowQueryService) -> Self {
-        self.handoff = self.handoff.with_workflows(workflows);
+        self.handoff = self.handoff.with_workflows(workflows.clone());
+        self.workflows = Some(workflows);
         self
+    }
+
+    pub fn workflows(&self) -> Option<&pontia_workflow::WorkflowQueryService> {
+        self.workflows.as_ref()
     }
 
     pub async fn authenticate_tool(

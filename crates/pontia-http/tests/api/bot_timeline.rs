@@ -477,6 +477,158 @@ async fn helper_busy_idle_and_exit_events_refresh_only_the_owning_bot() {
 }
 
 #[tokio::test]
+async fn workflow_lifecycle_refreshes_only_the_target_bot_and_updates_work_status() {
+    use pontia_workflow::repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord};
+
+    let app = fixture().await;
+    for (session_id, reference) in [
+        ("operator-a", "a:workflow"),
+        ("node-a", "workflow:node-a"),
+        ("operator-b", "b:workflow"),
+    ] {
+        sqlx::query(
+            "INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
+             VALUES (?,'generic','idle','bot',?)",
+        )
+        .bind(session_id)
+        .bind(reference)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    }
+    let conversations = crate::common::http::conversations(&app.state).with_workflows(
+        pontia_workflow::WorkflowQueryService::new(app.workflows.clone()),
+    );
+    let router = pontia_http::bot_router(pontia_http::BotState::new(
+        app.state.clone(),
+        conversations.clone(),
+    ));
+    let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
+    let mut other = get_body(&router, "/api/v1/bots/b/stream?timeline=true").await;
+    next_update(&mut live).await;
+    next_update(&mut other).await;
+
+    let workflows = app
+        .workflows
+        .clone()
+        .with_application_target(pontia_bot::conversation::main_session_bot_id);
+    workflows
+        .create_definition(
+            CreateWorkflowRecord {
+                initiator_session_id: "operator-a".into(),
+                workflow_id: "workflow-a".into(),
+                title: "Workflow A".into(),
+                cwd: "/work".into(),
+                state: "pending".into(),
+            },
+            vec![
+                CreateWorkflowNodeRecord {
+                    node_id: "first-a".into(),
+                    workflow_id: "workflow-a".into(),
+                    node_key: "first".into(),
+                    depends_on: vec![],
+                    step_index: 0,
+                    phase: "Build".into(),
+                    title: "First node".into(),
+                    instructions: "Work".into(),
+                    execution_profile_id: None,
+                },
+                CreateWorkflowNodeRecord {
+                    node_id: "second-a".into(),
+                    workflow_id: "workflow-a".into(),
+                    node_key: "second".into(),
+                    depends_on: vec!["first".into()],
+                    step_index: 1,
+                    phase: "Review".into(),
+                    title: "Second node".into(),
+                    instructions: "Review".into(),
+                    execution_profile_id: None,
+                },
+            ],
+        )
+        .await
+        .unwrap();
+    assert_eq!(next_update(&mut live).await, json!({"type":"changed"}));
+    assert_eq!(
+        conversations.chat("a").await.unwrap().status,
+        pontia_bot::conversation::WorkStatus::Idle
+    );
+
+    workflows.start_workflow("workflow-a").await.unwrap();
+    assert_eq!(next_update(&mut live).await, json!({"type":"changed"}));
+    assert_eq!(
+        conversations.chat("a").await.unwrap().status,
+        pontia_bot::conversation::WorkStatus::Working {
+            title: "First node".into()
+        }
+    );
+
+    workflows
+        .finish_node_activation("first-a", "node-a")
+        .await
+        .unwrap();
+    assert_eq!(next_update(&mut live).await, json!({"type":"changed"}));
+    sqlx::query(
+        "UPDATE workflow_nodes SET completed_at='2026-12-01T00:00:00Z' WHERE node_id='first-a'",
+    )
+    .execute(&app.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        conversations.chat("a").await.unwrap().status,
+        pontia_bot::conversation::WorkStatus::Working {
+            title: "Workflow A".into()
+        }
+    );
+    assert!(
+        workflows
+            .claim_node_activation("workflow-a", "second-a")
+            .await
+            .unwrap()
+    );
+    assert_eq!(next_update(&mut live).await, json!({"type":"changed"}));
+    assert_eq!(
+        conversations.chat("a").await.unwrap().status,
+        pontia_bot::conversation::WorkStatus::Working {
+            title: "Second node".into()
+        }
+    );
+
+    sqlx::query("UPDATE workflow_nodes SET completed_at='2026-12-01T00:01:00Z',activating=0 WHERE node_id='second-a'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    workflows.complete_workflow("workflow-a").await.unwrap();
+    assert_eq!(next_update(&mut live).await, json!({"type":"changed"}));
+    assert_eq!(
+        conversations.chat("a").await.unwrap().status,
+        pontia_bot::conversation::WorkStatus::Idle
+    );
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(30), other.frame())
+            .await
+            .is_err()
+    );
+
+    workflows
+        .create_workflow(CreateWorkflowRecord {
+            initiator_session_id: "operator-b".into(),
+            workflow_id: "workflow-b".into(),
+            title: "Workflow B".into(),
+            cwd: "/work".into(),
+            state: "pending".into(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(next_update(&mut other).await, json!({"type":"changed"}));
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(30), live.frame())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
 async fn helper_api_requires_title_and_send_to_user_rejects_working_on() {
     let app = fixture().await;
     let before: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")

@@ -1,8 +1,8 @@
 mod launch;
 mod snapshots;
 pub use snapshots::{
-    BusySessionSummary, OwnedSession, OwnedSessionCandidate, RuntimeSnapshot, SessionOwnership,
-    SessionSnapshot, TurnSnapshot,
+    BusySessionSummary, OwnedSession, OwnedSessionCandidate, RuntimeSnapshot,
+    SessionCreationSummary, SessionOwnership, SessionSnapshot, TurnSnapshot,
 };
 mod control;
 pub(crate) use control::SessionControlState;

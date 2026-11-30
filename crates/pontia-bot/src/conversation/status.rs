@@ -7,6 +7,12 @@ use serde::Serialize;
 use super::{Activity, ConversationService, ConversationUpdate, NOTICE_EVENTS};
 use crate::{identity::BotRole, records::Bot};
 
+struct WorkingActivity {
+    title: Option<String>,
+    activity_at: String,
+    id: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum WorkStatus {
@@ -42,7 +48,7 @@ impl ConversationService {
         .bind(&bot.bot_id)
         .fetch_all(&self.control.db())
         .await?;
-        let latest = self
+        let helper = self
             .control
             .queries()
             .busy_session_summaries(&ids)
@@ -51,8 +57,38 @@ impl ConversationService {
             .filter(|session| {
                 crate::helpers::helper_role(session.role.as_deref()) == BotRole::Helper
             })
-            .max_by(|a, b| (&a.created_at, &a.session_id).cmp(&(&b.created_at, &b.session_id)));
-        if let Some(title) = latest.and_then(|session| session.title) {
+            .map(|session| WorkingActivity {
+                title: session.title,
+                activity_at: session.created_at,
+                id: session.session_id,
+            })
+            .max_by(|a, b| (&a.activity_at, &a.id).cmp(&(&b.activity_at, &b.id)));
+        let workflow = match &self.workflows {
+            Some(workflows) => {
+                let target = pontia_core::delivery::DeliveryTarget::Application {
+                    application_id: super::APPLICATION_ID.into(),
+                    target_id: bot.bot_id.clone(),
+                };
+                workflows
+                    .active_workflows(&target)
+                    .await
+                    .map_err(|error| pontia_core::Error::Domain(error.to_string()))?
+                    .into_iter()
+                    .map(|workflow| WorkingActivity {
+                        title: Some(workflow.node_title.unwrap_or(workflow.workflow_title)),
+                        activity_at: workflow.activity_at,
+                        id: workflow.node_id.unwrap_or(workflow.workflow_id),
+                    })
+                    .max_by(|a, b| (&a.activity_at, &a.id).cmp(&(&b.activity_at, &b.id)))
+            }
+            None => None,
+        };
+        if let Some(title) = [helper, workflow]
+            .into_iter()
+            .flatten()
+            .max_by(|a, b| (&a.activity_at, &a.id).cmp(&(&b.activity_at, &b.id)))
+            .and_then(|activity| activity.title)
+        {
             return Ok(WorkStatus::Working { title });
         }
         let Some(current) = &bot.current_session_id else {

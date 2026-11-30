@@ -383,6 +383,10 @@ pub async fn stream(
     state.bots().records().get(&bot_id).await?;
     let mut updates = state.bots().subscribe(&bot_id);
     let mut events = state.app().control().agent_events().subscribe();
+    let workflows = state.bots().workflows().cloned();
+    let mut workflow_changes = workflows
+        .as_ref()
+        .map(|service| service.subscribe_changes());
     let stream = async_stream::stream! {
         yield Ok(update_event(ConversationUpdate::Reset, options.timeline));
         loop {
@@ -392,6 +396,9 @@ pub async fn stream(
                     Err(RecvError::Lagged(_)) => {
                         updates = updates.resubscribe();
                         events = events.resubscribe();
+                        if let Some(changes) = &mut workflow_changes {
+                            *changes = changes.resubscribe();
+                        }
                         yield Ok(update_event(ConversationUpdate::Reset, options.timeline));
                     }
                     Err(RecvError::Closed) => break,
@@ -408,6 +415,36 @@ pub async fn stream(
                     Err(RecvError::Lagged(_)) => {
                         updates = updates.resubscribe();
                         events = events.resubscribe();
+                        if let Some(changes) = &mut workflow_changes {
+                            *changes = changes.resubscribe();
+                        }
+                        yield Ok(update_event(ConversationUpdate::Reset, options.timeline));
+                    }
+                    Err(RecvError::Closed) => break,
+                },
+                change = receive_workflow_change(&mut workflow_changes) => match change {
+                    Ok(change) => {
+                        let Some(workflows) = &workflows else { continue };
+                        match workflows.delivery_target(&change.workflow_id).await {
+                            Ok(Some(pontia_core::delivery::DeliveryTarget::Application {
+                                application_id,
+                                target_id,
+                            })) if application_id == "bot" && target_id == bot_id => {
+                                yield Ok(update_event(ConversationUpdate::Changed, options.timeline));
+                            }
+                            Ok(_) => (),
+                            Err(error) => {
+                                tracing::warn!(%bot_id, workflow_id = %change.workflow_id, %error, "Bot Workflow event stream lookup failed");
+                                break;
+                            }
+                        }
+                    }
+                    Err(RecvError::Lagged(_)) => {
+                        updates = updates.resubscribe();
+                        events = events.resubscribe();
+                        if let Some(changes) = &mut workflow_changes {
+                            *changes = changes.resubscribe();
+                        }
                         yield Ok(update_event(ConversationUpdate::Reset, options.timeline));
                     }
                     Err(RecvError::Closed) => break,
@@ -416,6 +453,15 @@ pub async fn stream(
         }
     };
     Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
+}
+
+async fn receive_workflow_change(
+    changes: &mut Option<tokio::sync::broadcast::Receiver<pontia_workflow::WorkflowChanged>>,
+) -> Result<pontia_workflow::WorkflowChanged, RecvError> {
+    match changes {
+        Some(changes) => changes.recv().await,
+        None => std::future::pending().await,
+    }
 }
 
 fn update_event(update: ConversationUpdate, timeline: bool) -> Event {

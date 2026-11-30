@@ -227,6 +227,75 @@ async fn unfinished_workflow_list_filters_by_target_and_terminal_state() {
 }
 
 #[tokio::test]
+async fn active_workflow_nodes_include_only_running_work_for_the_target() {
+    let home = tempfile::tempdir().expect("Pontia home");
+    let pool = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")
+        .await
+        .expect("connect database");
+    pontia_storage_sqlite::run_migrations(&pool)
+        .await
+        .expect("run migrations");
+    let control =
+        pontia_agent_control::AgentControl::builder(pool.clone(), home.path().to_path_buf())
+            .build();
+    let state = crate::WorkflowState::new(pool.clone(), &control)
+        .await
+        .expect("create workflow state");
+    sqlx::raw_sql(
+        "INSERT INTO sessions(session_id,client_type,state,created_at) VALUES
+             ('running-session','generic','idle','2026-11-29T12:00:00Z');
+         INSERT INTO workflows
+             (workflow_id,title,cwd,state,initiator_session_id,target_kind,target_application_id,target_id,updated_at)
+         VALUES
+             ('running','Running workflow','/work','running','origin','application','bot','a','2026-11-29T10:00:00Z'),
+             ('gap','Advancing workflow','/work','running','origin','application','bot','a','2026-11-29T11:00:00Z'),
+             ('paused','Paused','/work','paused','origin','application','bot','a','2026-11-29T13:00:00Z'),
+             ('blocked','Blocked','/work','blocked','origin','application','bot','a','2026-11-29T14:00:00Z'),
+             ('completed','Completed','/work','completed','origin','application','bot','a','2026-11-29T15:00:00Z'),
+             ('failed','Failed','/work','failed','origin','application','bot','a','2026-11-29T16:00:00Z'),
+             ('cancelled','Cancelled','/work','cancelled','origin','application','bot','a','2026-11-29T17:00:00Z'),
+             ('foreign','Foreign','/work','running','origin','application','bot','b','2026-11-29T18:00:00Z');
+         INSERT INTO workflow_nodes
+             (node_id,workflow_id,node_key,depends_on,step_index,phase,title,instructions,session_id,activating)
+         VALUES
+             ('running-node','running','running','[]',0,'Run','Active node','Work','running-session',0),
+             ('starting-node','running','starting','[]',1,'Start','Starting node','Work',NULL,1),
+             ('pending-node','running','pending','[]',2,'Wait','Pending node','Work',NULL,0),
+             ('gap-node','gap','gap','[]',0,'Wait','Gap node','Work',NULL,0),
+             ('paused-node','paused','paused','[]',0,'Pause','Paused node','Work','running-session',0),
+             ('blocked-node','blocked','blocked','[]',0,'Block','Blocked node','Work','running-session',0),
+             ('completed-node','completed','completed','[]',0,'Complete','Completed node','Work','running-session',0),
+             ('failed-node','failed','failed','[]',0,'Fail','Failed node','Work','running-session',0),
+             ('cancelled-node','cancelled','cancelled','[]',0,'Cancel','Cancelled node','Work','running-session',0),
+             ('foreign-node','foreign','foreign','[]',0,'Other','Foreign node','Work','running-session',0);",
+    )
+    .execute(&pool)
+    .await
+    .expect("seed workflows");
+
+    let target = pontia_core::delivery::DeliveryTarget::Application {
+        application_id: "bot".into(),
+        target_id: "a".into(),
+    };
+    let summaries = WorkflowQueryService::new(state)
+        .active_workflows(&target)
+        .await
+        .expect("query active Workflow nodes");
+
+    assert_eq!(
+        summaries
+            .iter()
+            .map(|summary| (summary.node_id.as_deref(), summary.activity_at.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (None, "2026-11-29T11:00:00Z"),
+            (Some("running-node"), "2026-11-29T12:00:00Z"),
+            (Some("starting-node"), "2026-11-29T10:00:00Z"),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn workflow_details_resolve_builtin_profile_defaults() {
     let home = tempfile::tempdir().expect("Pontia home");
     let pool = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")

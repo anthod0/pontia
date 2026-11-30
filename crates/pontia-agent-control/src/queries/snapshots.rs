@@ -31,6 +31,12 @@ pub struct BusySessionSummary {
 }
 
 #[derive(Debug, Clone, FromRow)]
+pub struct SessionCreationSummary {
+    pub session_id: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, FromRow)]
 pub struct TurnSnapshot {
     pub turn_id: String,
     pub state: String,
@@ -58,6 +64,25 @@ pub struct SessionSnapshot {
 }
 
 impl ControlQueryService {
+    /// Reads Session creation times from persisted state without probing clients.
+    pub async fn session_creation_summaries(
+        &self,
+        session_ids: &[String],
+    ) -> Result<Vec<SessionCreationSummary>> {
+        if session_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+            "SELECT session_id, created_at FROM sessions WHERE session_id IN (",
+        );
+        let mut ids = query.separated(", ");
+        for id in session_ids {
+            ids.push_bind(id);
+        }
+        query.push(")");
+        Ok(query.build_query_as().fetch_all(&self.pool).await?)
+    }
+
     /// Reads busy Sessions from persisted state without probing clients.
     pub async fn busy_session_summaries(
         &self,

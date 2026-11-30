@@ -1,3 +1,4 @@
+mod activity;
 mod context;
 mod overview;
 mod session;
@@ -5,6 +6,7 @@ mod timeline;
 
 use crate::repository::WorkflowState;
 
+pub use activity::ActiveWorkflowSummary;
 pub use context::{WorkflowContextView, WorkflowNodeContextView};
 pub use overview::{
     WorkflowAgentStatus, WorkflowDetailView, WorkflowListItemView, WorkflowListNodeStatusView,
@@ -25,5 +27,16 @@ impl WorkflowQueryService {
             queries: workflows.queries.clone(),
             workflows,
         }
+    }
+
+    pub fn subscribe_changes(&self) -> tokio::sync::broadcast::Receiver<crate::WorkflowChanged> {
+        self.workflows.subscribe_changes()
+    }
+
+    pub async fn delivery_target(
+        &self,
+        workflow_id: &str,
+    ) -> crate::Result<Option<pontia_core::delivery::DeliveryTarget>> {
+        Ok(self.workflows.delivery_target(workflow_id).await?)
     }
 }

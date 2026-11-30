@@ -101,6 +101,26 @@ impl WorkflowState {
         .await?)
     }
 
+    pub(crate) async fn list_active_workflows(
+        &self,
+        target: &DeliveryTarget,
+    ) -> Result<Vec<WorkflowRow>> {
+        let (kind, application, id) = super::target_columns(target);
+        Ok(sqlx::query_as::<_, WorkflowRow>(
+            r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
+                      updated_at, started_at, completed_at, cancelled_at, definition_revision
+               FROM workflows
+               WHERE target_kind=?1 AND target_application_id IS ?2 AND target_id=?3
+                 AND state='running'
+               ORDER BY updated_at DESC, workflow_id DESC"#,
+        )
+        .bind(kind)
+        .bind(application)
+        .bind(id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     pub(crate) async fn list_unfinished_workflows(
         &self,
         limit: u32,

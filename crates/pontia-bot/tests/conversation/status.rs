@@ -373,6 +373,94 @@ async fn answered_bot_stays_busy_until_its_own_turn_ends_unless_a_helper_is_work
 }
 
 #[tokio::test]
+async fn active_workflow_nodes_share_working_priority_with_helpers() {
+    let (_root, pool, _client, _control, conversation) = fixture().await;
+    let (id, session) = bot(&conversation).await;
+    answer(&conversation, &session).await;
+    sqlx::raw_sql(
+        "INSERT INTO workflows
+             (workflow_id,title,cwd,state,initiator_session_id,target_kind,target_application_id,target_id,updated_at)
+         VALUES
+             ('workflow','Workflow title','/work','running','origin','application','bot',
+              'placeholder','2026-01-01T10:00:00Z');
+         INSERT INTO workflow_nodes
+             (node_id,workflow_id,node_key,depends_on,step_index,phase,title,instructions,activating)
+         VALUES
+             ('workflow-node','workflow','build','[]',0,'Build','Build node','Work',1);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE workflows SET target_id=? WHERE workflow_id='workflow'")
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        conversation.chat(&id).await.unwrap().status,
+        WorkStatus::Working {
+            title: "Build node".into()
+        }
+    );
+
+    sqlx::query(
+        "INSERT INTO sessions(session_id,client_type,state,title,created_at)
+         VALUES ('helper','generic','busy','Helper task','2026-01-01T11:00:00Z')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:test',?,'helper')",
+    )
+    .bind(&id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        conversation.chat(&id).await.unwrap().status,
+        WorkStatus::Working {
+            title: "Helper task".into()
+        }
+    );
+
+    sqlx::query(
+        "INSERT INTO sessions(session_id,client_type,state,created_at)
+         VALUES ('workflow-session','generic','idle','2026-01-01T12:00:00Z')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE workflow_nodes SET activating=0,session_id='workflow-session'
+         WHERE node_id='workflow-node'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE sessions SET state='busy' WHERE session_id=?")
+        .bind(&session)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        conversation.chat(&id).await.unwrap().status,
+        WorkStatus::Working {
+            title: "Build node".into()
+        }
+    );
+
+    conversation
+        .deliver_input(&id, "Source: System Notification\nCheck Workflow")
+        .await
+        .unwrap();
+    assert_eq!(
+        conversation.chat(&id).await.unwrap().status,
+        WorkStatus::Processing
+    );
+}
+
+#[tokio::test]
 async fn helper_creation_rejects_missing_or_blank_titles_without_creating_sessions() {
     let (_root, pool, _client, control, conversation) = fixture().await;
     let (_, session) = bot(&conversation).await;
