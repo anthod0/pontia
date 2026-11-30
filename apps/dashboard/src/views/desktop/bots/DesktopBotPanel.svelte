@@ -23,7 +23,7 @@
   import { t } from '$lib/i18n'
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { entryQuote, todoSummary, type BotQuote } from '$lib/botQuote'
-  import type { Bot, BotMessage, BotSearchType } from '../../../api/types'
+  import type { Bot, BotMessage, BotSearchType, WorkflowDetailView } from '../../../api/types'
   import { useDeviceRuntime } from '../../../device/context'
   import type { LocalhostPreviewTarget } from '$lib/localhostPreview'
   import type { FilePreviewTarget } from '../../../components/chat/filePreviewContext'
@@ -48,7 +48,7 @@
   import { navigate } from '$lib/navigation'
   import { unreadWorkflowAttentionCount, workflowAttentionKey } from '../../../features/workflows/model'
 
-  let { bot, count, fileLinkSession, onjump, onquote, onreply, ontodochange }: {
+  let { bot, count, fileLinkSession, onjump, onquote, onworkflowquote, onreply, ontodochange }: {
     bot: Bot
     count: number
     /** The Session that reads the Bot's shared files and resolves their relative links. */
@@ -57,6 +57,7 @@
     /** Scrolls to a message; `path` names its shared file to highlight. */
     onjump: (id: string, path?: string | null) => Promise<void>
     onquote: (quote: BotQuote) => Promise<void>
+    onworkflowquote: (workflow: WorkflowDetailView) => Promise<void>
     /** Sends `text` quoting `quote`; `retry` resubmits the reply box and returns false when it cannot. */
     onreply: (quote: BotQuote, text: string, retry: () => boolean) => Promise<boolean>
   } = $props()
@@ -156,6 +157,11 @@
   async function quoteTodo(message: BotMessage) {
     await closeOverlay()
     await onquote(entryQuote(message)!)
+  }
+
+  async function quoteWorkflow(workflow: WorkflowDetailView) {
+    await closeOverlay()
+    await onworkflowquote(workflow)
   }
 
   // One todo at a time has its reply box open; it stays open while sending so a failure keeps the text.
@@ -307,7 +313,7 @@
       {#if panel.tab === 'git'}<BotGitTab botId={bot.bot_id} />{/if}
     </Tabs.Content>
     <Tabs.Content value="workflows" class="flex min-h-0 flex-col">
-      <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} bind:selectedId={selectedWorkflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} />
+      <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} bind:selectedId={selectedWorkflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} onquote={quoteWorkflow} />
     </Tabs.Content>
     <Tabs.Content value="todo" class="flex min-h-0 flex-col">
       <div class="min-h-0 flex-1 overflow-auto overscroll-contain p-3">

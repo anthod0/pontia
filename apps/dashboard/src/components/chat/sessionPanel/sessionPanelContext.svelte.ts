@@ -43,6 +43,10 @@ export class SessionPanel {
     return this.#route.open;
   }
 
+  get wide(): boolean {
+    return this.#route.wide;
+  }
+
   get tab(): SessionPanelTab {
     return this.#route.tab;
   }
@@ -87,9 +91,9 @@ export class SessionPanel {
     else this.#show("git", true);
   }
 
-  close(): void {
-    void this.#route.close();
+  close(): Promise<void> {
     this.focusPending = false;
+    return this.#route.close();
   }
 
   openPreview(target: LocalhostPreviewTarget) {

@@ -3,6 +3,8 @@
   import { untrack } from 'svelte'
   import { navigate } from '$lib/navigation'
   import { useDeviceRuntime } from '../../device/context'
+  import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
+  import type { WorkflowDetailView } from '../../api/types'
   import WorkflowPanel from './WorkflowPanel.svelte'
 
   type Target =
@@ -14,9 +16,10 @@
         currentSessionNodeId: string | null
       }
 
-  let { target }: { target: Target } = $props()
+  let { target, onquote }: { target: Target; onquote: (workflow: WorkflowDetailView) => void } = $props()
 
   const device = useDeviceRuntime()
+  const stack = useMobileStack()!
   const workflows = createQuery(() => ({
     queryKey: ['workflows', device.id, target.kind, target.kind === 'bot' ? target.botId : target.sessionId],
     queryFn: ({ signal }) => device.api.listWorkflows(
@@ -28,6 +31,10 @@
 
   function openSession(nodeSessionId: string): void {
     void navigate(`/chat/${encodeURIComponent(nodeSessionId)}`)
+  }
+
+  function quote(workflow: WorkflowDetailView): void {
+    stack.back(() => onquote(workflow))
   }
 </script>
 
@@ -43,5 +50,6 @@
     bind:selectedId
     onretry={() => void workflows.refetch()}
     onopensession={openSession}
+    onquote={quote}
   />
 </div>

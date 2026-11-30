@@ -14,6 +14,7 @@
   import PauseIcon from 'phosphor-svelte/lib/PauseIcon'
   import PlayIcon from 'phosphor-svelte/lib/PlayIcon'
   import ProhibitIcon from 'phosphor-svelte/lib/ProhibitIcon'
+  import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   import SpinnerGapIcon from 'phosphor-svelte/lib/SpinnerGapIcon'
   import StopIcon from 'phosphor-svelte/lib/StopIcon'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
@@ -47,6 +48,7 @@
     selectedId = $bindable(null),
     onretry,
     onopensession,
+    onquote,
   }: {
     device: DeviceRuntime
     items: WorkflowListItemView[] | undefined
@@ -58,6 +60,7 @@
     selectedId?: string | null
     onretry: () => void
     onopensession: (sessionId: string, workflowId: string) => void
+    onquote: (workflow: WorkflowDetailView) => void
   } = $props()
 
   let expandedNodeId = $state<string | null>(null)
@@ -285,6 +288,7 @@
       <Button variant="ghost" size="sm" class="h-7 pl-2 pr-3 text-13 text-heading touch-target:h-11" onclick={showWorkflowList}><ArrowLeftIcon class="size-4 touch-target:size-5" />{$t('workflows.back')}</Button>
       <span class="flex-1"></span>
       <div class="flex items-center gap-1">
+        <Button variant="ghost" size="sm" class="touch-target:h-11" onclick={() => onquote(workflow)}><QuotesIcon />{$t('bots.quote')}</Button>
         {#if workflow.state === 'running'}
           <Tooltip.Root><Tooltip.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" size="sm" class="touch-target:h-11" disabled={pendingAction !== null} onclick={() => void control('pause')}>{#if pendingAction === 'pause'}<SpinnerGapIcon class="animate-spin" />{:else}<PauseIcon weight="fill" />{/if}{$t('workflows.pause')}</Button>{/snippet}</Tooltip.Trigger><Tooltip.Content>{$t('workflows.pauseHint')}</Tooltip.Content></Tooltip.Root>
         {:else if workflow.state === 'paused'}

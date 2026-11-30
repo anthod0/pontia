@@ -159,7 +159,7 @@
 {#snippet git()}
   <div class="mobile-bot-screen flex h-full flex-col"><BotGitTab botId={chat.botId} /></div>
 {/snippet}
-{#snippet workflows()}<MobileWorkflowScreen target={{ kind: 'bot', botId: chat.botId }} />{/snippet}
+{#snippet workflows()}<MobileWorkflowScreen target={{ kind: 'bot', botId: chat.botId }} onquote={chat.addWorkflowReference} />{/snippet}
 {#snippet search()}{#if timeline.bot}<MobileBotSearchScreen bot={timeline.bot} fileSessionId={timeline.fileLinkSession?.session_id ?? null} onselect={jump} />{/if}{/snippet}
 <section class="mobile-bot-chat relative flex h-full min-h-0 flex-col">
   {#if timeline.refreshError}<div role="alert">

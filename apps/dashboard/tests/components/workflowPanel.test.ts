@@ -87,6 +87,7 @@ function renderPanel(overrides: Record<string, unknown> = {}) {
     active: true,
     onretry: vi.fn(),
     onopensession: vi.fn(),
+    onquote: vi.fn(),
     ...overrides,
   });
 }
@@ -188,6 +189,16 @@ describe("WorkflowPanel", () => {
     await waitFor(() => {
       expect(testDevice.api.controlWorkflow).toHaveBeenCalledWith("wf_release", "pause");
     });
+  });
+
+  test("quotes the open workflow into the current conversation", async () => {
+    const onquote = vi.fn();
+    renderPanel({ selectedId: detail.workflow_id, onquote });
+    await screen.findByRole("heading", { name: "Ship release" });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Quote" }));
+
+    expect(onquote).toHaveBeenCalledWith(detail);
   });
 
   test("requires confirmation before cancelling a workflow", async () => {

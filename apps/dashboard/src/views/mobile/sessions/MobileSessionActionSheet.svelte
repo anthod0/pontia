@@ -1,6 +1,6 @@
 <script lang="ts">
   import MobileDeviceMenuItems from '../../../shell/mobile/MobileDeviceMenuItems.svelte'
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, tick } from 'svelte'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import {
     useSessionPanel,
@@ -24,6 +24,8 @@
   import MobileSessionActionItems from './MobileSessionActionItems.svelte'
   import MobileWorkflowScreen from '../../../features/workflows/MobileWorkflowScreen.svelte'
   import { createQuery } from '@tanstack/svelte-query'
+  import type { WorkflowDetailView } from '../../../api/types'
+  import { withWorkflowReference } from '../../../features/workflows/reference'
   let {
     session,
     open = $bindable(false),
@@ -84,6 +86,11 @@
       content: workflows,
     })
   }
+  async function quoteWorkflow(workflow: WorkflowDetailView): Promise<void> {
+    device.chatDraft.chatDraft.update(draft => withWorkflowReference(draft, workflow))
+    await tick()
+    document.querySelector<HTMLElement>('[data-chat-shortcut-focus-target="true"]')?.focus()
+  }
   onMount(() => {
     if (!fromList && panel.mobileEntry?.sessionId === session.session_id) {
       const { tab } = panel.mobileEntry
@@ -126,7 +133,7 @@
     sessionId: session.session_id,
     workflowId: sessionWorkflow.data?.agent_node?.workflow_id ?? null,
     currentSessionNodeId: sessionWorkflow.data?.agent_node?.node_id ?? null,
-  }} />{/snippet}
+  }} onquote={quoteWorkflow} />{/snippet}
 <Sheet.Root bind:open>
   <BottomSheet dismiss={() => (open = false)} aria-describedby={undefined}>
     <Sheet.Title class="truncate pr-12 text-lg font-semibold">{sessionChatTitle(session, $t)}</Sheet.Title>

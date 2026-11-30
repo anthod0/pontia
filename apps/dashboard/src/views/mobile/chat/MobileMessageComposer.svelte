@@ -149,6 +149,7 @@
       {mentionIdentities}
       {commands}
       onCommand={controller.executeCommand}
+      shortcutFocusTarget
       {autofocus}
       {placeholder}
       class="max-h-36 px-1"

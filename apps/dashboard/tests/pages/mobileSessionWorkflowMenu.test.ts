@@ -32,6 +32,34 @@ test("opens the associated workflow detail from the mobile Session menu", async 
   expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
 });
 
+test("quotes a workflow into the mobile Session composer", async () => {
+  const selected = session({ session_id: "session-node" });
+  mocks.loadedSessions = [selected];
+  mocks.sessions.set([selected]);
+  mocks.sessionDetail.set({ session: selected, turns: [], queuedMessages: [], events: [] });
+  vi.spyOn(testDevice.api, "getSessionWorkflow").mockResolvedValue({
+    has_related_workflows: true,
+    agent_node: { workflow_id: "wf_mobile", node_id: "node-build" },
+  });
+  vi.spyOn(testDevice.api, "listWorkflows").mockResolvedValue([workflowListItem]);
+  vi.spyOn(testDevice.api, "getWorkflow").mockResolvedValue(workflowDetail);
+
+  render(MobileSessionChatHarness, { sessionId: selected.session_id });
+  await fireEvent.click(await screen.findByRole("button", { name: "Chat actions" }));
+  const menu = within(await screen.findByRole("dialog"));
+  await waitFor(() => expect(menu.getByRole("button", { name: "Workflows" })).toBeVisible());
+  await fireEvent.click(menu.getByRole("button", { name: "Workflows" }));
+  await screen.findByRole("heading", { name: "Mobile release" });
+
+  await fireEvent.click(screen.getByRole("button", { name: "Quote" }));
+
+  const editor = await screen.findByRole("textbox");
+  await waitFor(() =>
+    expect(editor).toHaveTextContent('<workflow workflow_id="wf_mobile">Mobile release</workflow>'),
+  );
+  expect(editor).toHaveFocus();
+});
+
 test("opens the related workflow list when an initiating Session has multiple workflows", async () => {
   const selected = session({ session_id: "session-origin" });
   mocks.loadedSessions = [selected];

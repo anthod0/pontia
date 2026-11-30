@@ -10,6 +10,8 @@ import { isImagePath } from "$lib/downloads/localFilePath";
 import { createQuoteDraft } from "$lib/botQuoteDraft";
 import { translate } from "$lib/i18n";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
+import type { WorkflowListItemView } from "../../api/types";
+import { withWorkflowReference } from "../workflows/reference";
 export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
 
@@ -59,6 +61,14 @@ export function createBotChat(botId: string) {
 
   async function addQuote(next: BotQuote) {
     setQuote(next);
+    await tick();
+    composer?.focusInput();
+  }
+
+  async function addWorkflowReference(
+    workflow: Pick<WorkflowListItemView, "workflow_id" | "title">,
+  ) {
+    draft = withWorkflowReference(draft, workflow);
     await tick();
     composer?.focusInput();
   }
@@ -370,6 +380,7 @@ export function createBotChat(botId: string) {
     },
     jumpTo,
     addQuote,
+    addWorkflowReference,
     setQuote,
     retry,
     quoteImage,

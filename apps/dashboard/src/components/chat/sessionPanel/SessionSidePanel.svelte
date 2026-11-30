@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
   import { t } from '$lib/i18n'
   import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon'
@@ -23,6 +23,8 @@
   import { createQuery } from '@tanstack/svelte-query'
   import { navigate } from '$lib/navigation'
   import { unreadWorkflowAttentionCount, workflowAttentionKey } from '../../../features/workflows/model'
+  import type { WorkflowDetailView } from '../../../api/types'
+  import { withWorkflowReference } from '../../../features/workflows/reference'
 
   let { panel, source }: { panel: SessionPanel; source: SessionPanelSource } = $props()
 
@@ -62,6 +64,13 @@
   function openWorkflowSession(sessionId: string, workflowId: string): void {
     panel.workflowId = workflowId
     void navigate(`/chat/${encodeURIComponent(sessionId)}`, undefined, { preserveSidePanel: true })
+  }
+
+  async function quoteWorkflow(workflow: WorkflowDetailView): Promise<void> {
+    if (!panel.wide) await panel.close()
+    device.chatDraft.chatDraft.update(draft => withWorkflowReference(draft, workflow))
+    await tick()
+    document.querySelector<HTMLElement>('[data-chat-shortcut-focus-target="true"]')?.focus()
   }
 
   // Opening the panel by hand moves focus into it, so the keyboard works there right away.
@@ -123,7 +132,7 @@
       {/if}
     </Tabs.Content>
     <Tabs.Content value="workflows" class="flex min-h-0 flex-col">
-      <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} currentSessionId={source.sessionId} currentSessionNodeId={sessionWorkflow.data?.agent_node?.node_id} bind:selectedId={panel.workflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} />
+      <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} currentSessionId={source.sessionId} currentSessionNodeId={sessionWorkflow.data?.agent_node?.node_id} bind:selectedId={panel.workflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} onquote={quoteWorkflow} />
     </Tabs.Content>
   </Tabs.Root>
 {/snippet}
