@@ -82,9 +82,11 @@ export class SharedFileState {
       .then((info) => {
         this.info = info;
         if (!canPreviewImage(info)) return;
-        return this.device.previews.imageUrl(this.sessionId, this.file.path).then((url) => {
-          this.imageUrl = url;
-        });
+        return this.device.previews
+          .imageUrl(this.sessionId, this.file.path, info.etag ?? undefined)
+          .then((url) => {
+            this.imageUrl = url;
+          });
       })
       .catch(fail);
   }

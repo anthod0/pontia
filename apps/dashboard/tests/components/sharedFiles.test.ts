@@ -133,6 +133,18 @@ test("uses the list once any file turns out not to be a previewable image", asyn
   expect(screen.queryByText("2 images")).not.toBeInTheDocument();
 });
 
+test("uses the file ETag to version an image preview", async () => {
+  mockFileInfo({ "/work/chart.png": { etag: 'W/"1024-42"' } });
+  render(SharedFilesHarness, { paths: work("chart.png") });
+  await waitFor(() =>
+    expect(testDevice.previews.imageUrl).toHaveBeenCalledWith(
+      "main",
+      "/work/chart.png",
+      'W/"1024-42"',
+    ),
+  );
+});
+
 test("switches an image card to its file list and back", async () => {
   mockFileInfo();
   render(SharedFilesHarness, { paths: work("a.png", "b.png") });

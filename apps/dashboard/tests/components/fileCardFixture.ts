@@ -25,6 +25,7 @@ export function mockFileInfo(files: Record<string, Partial<FileInfo> | null> = {
     return {
       size: 1024,
       media_type: path.endsWith(".png") ? "image/png" : "application/octet-stream",
+      etag: `W/"${path}"`,
       ...info,
     };
   });

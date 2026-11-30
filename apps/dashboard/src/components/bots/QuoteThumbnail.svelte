@@ -28,7 +28,7 @@
     let alive = true
     const preview = lazy
       ? device.fileApi.pathFileInfo(sessionId, path)
-        .then(info => canPreviewImage(info) ? device.previews.imageUrl(sessionId, path) : null)
+        .then(info => canPreviewImage(info) ? device.previews.imageUrl(sessionId, path, info.etag ?? undefined) : null)
       : device.previews.imageUrl(sessionId, path)
     void preview.then(value => { if (alive) url = value }, () => {})
     return () => { alive = false }

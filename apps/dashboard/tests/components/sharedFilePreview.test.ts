@@ -97,7 +97,11 @@ test("a card reads each file's details with a HEAD request on the path route", a
   vi.stubGlobal("IntersectionObserver", VisibleObserver);
   const fetch = vi.fn().mockResolvedValue(
     new Response(null, {
-      headers: { "Content-Length": "2048", "Content-Type": "application/pdf" },
+      headers: {
+        "Content-Length": "2048",
+        "Content-Type": "application/pdf",
+        ETag: 'W/"2048-42"',
+      },
     }),
   );
   vi.stubGlobal("fetch", fetch);
@@ -106,6 +110,29 @@ test("a card reads each file's details with a HEAD request on the path route", a
   const [url, init] = fetch.mock.calls[0];
   expect(init.method).toBe("HEAD");
   expect(new URL(url, "http://localhost").searchParams.get("path")).toBe("/tmp/out/report.pdf");
+});
+
+test("file details include the ETag from the HEAD response", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(null, {
+        headers: {
+          "Content-Length": "2048",
+          "Content-Type": "image/png",
+          ETag: 'W/"2048-42"',
+        },
+      }),
+    ),
+  );
+
+  await expect(testDevice.fileApi.pathFileInfo("session-1", "/tmp/out/chart.png")).resolves.toEqual(
+    {
+      size: 2048,
+      media_type: "image/png",
+      etag: 'W/"2048-42"',
+    },
+  );
 });
 
 test("an attached file the preview panel cannot show has no preview action", () => {

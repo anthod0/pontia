@@ -12,10 +12,22 @@ export function canPreviewImage(file: FileInfo): boolean {
 
 export function createPreviews(device: DeviceRuntime) {
   const previews = new Map<string, Promise<string | null>>();
+  const activeKeys = new Map<string, string>();
 
-  /** Object URL of an attached image, kept for the page lifetime and shared by every view of the file. */
-  async function imageUrl(sessionId: string, path: string): Promise<string | null> {
-    const key = JSON.stringify([await device.access.uploadStorageScope(), sessionId, path]);
+  /** Object URL of an attached image version, kept for the page lifetime and shared by every view. */
+  async function imageUrl(
+    sessionId: string,
+    path: string,
+    version?: string,
+  ): Promise<string | null> {
+    const scope = await device.access.uploadStorageScope();
+    const pathKey = JSON.stringify([scope, sessionId, path]);
+    const currentKey = activeKeys.get(pathKey);
+    const key =
+      version === undefined && currentKey
+        ? currentKey
+        : JSON.stringify([scope, sessionId, path, version ?? null]);
+    activeKeys.set(pathKey, key);
     let preview = previews.get(key);
     if (!preview) {
       preview = device.fileApi
@@ -23,7 +35,10 @@ export function createPreviews(device: DeviceRuntime) {
         .then(readPreview)
         .then((blob) => blob && URL.createObjectURL(blob));
       previews.set(key, preview);
-      preview.catch(() => previews.delete(key));
+      preview.catch(() => {
+        if (previews.get(key) === preview) previews.delete(key);
+        if (activeKeys.get(pathKey) === key) activeKeys.delete(pathKey);
+      });
     }
     return preview;
   }

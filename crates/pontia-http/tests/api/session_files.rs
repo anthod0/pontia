@@ -40,6 +40,7 @@ async fn path_download_reads_current_file_without_creating_events() {
     let app = fixture().await;
     let workspace = tempfile::tempdir().unwrap();
     let path = workspace.path().join("报告 #1.txt");
+    let mut etags = Vec::new();
     for bytes in [b"original".as_slice(), b"updated"] {
         std::fs::write(&path, bytes).unwrap();
         let response = path_content(&app, "s", &path, true).await;
@@ -56,11 +57,15 @@ async fn path_download_reads_current_file_without_creating_events() {
         );
         assert_eq!(response.headers()["x-content-type-options"], "nosniff");
         assert_eq!(response.headers()["cache-control"], "no-store");
+        let etag = response.headers()["etag"].to_str().unwrap().to_owned();
+        assert!(etag.starts_with(&format!("W/\"{}-", bytes.len())));
+        etags.push(etag);
         assert_eq!(
             response.into_body().collect().await.unwrap().to_bytes(),
             bytes
         );
     }
+    assert_ne!(etags[0], etags[1]);
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM events")
         .fetch_one(&app.db)
         .await
@@ -171,6 +176,14 @@ async fn path_head_reports_size_and_type_without_a_body() {
     let workspace = tempfile::tempdir().unwrap();
     let path = workspace.path().join("chart.png");
     std::fs::write(&path, b"\x89PNG\r\n\x1a\nimage bytes").unwrap();
+    let modified = path
+        .metadata()
+        .unwrap()
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    let expected_etag = format!("W/\"19-{}\"", modified.as_nanos());
     let head = |path: std::path::PathBuf| {
         let mut url =
             reqwest::Url::parse("http://localhost/api/v1/sessions/s/files/content").unwrap();
@@ -185,10 +198,13 @@ async fn path_head_reports_size_and_type_without_a_body() {
                 .unwrap(),
         )
     };
+    let get = path_content(&app, "s", &path, true).await;
+    assert_eq!(get.headers()["etag"], expected_etag);
     let response = head(path.clone()).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()["content-length"], "19");
     assert_eq!(response.headers()["content-type"], "image/png");
+    assert_eq!(response.headers()["etag"], expected_etag);
     assert!(
         response
             .into_body()

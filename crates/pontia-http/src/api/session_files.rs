@@ -10,6 +10,7 @@ use pontia_application::{
     session_files::{FileContent, FileContentError, SessionFileService},
 };
 use serde::Deserialize;
+use std::time::UNIX_EPOCH;
 use tokio::io::AsyncReadExt;
 
 #[derive(Deserialize)]
@@ -44,6 +45,14 @@ fn file_response(content: Result<FileContent, FileContentError>) -> Result<Respo
         ),
         FileContentError::Internal(error) => error.into(),
     })?;
+    let modified = content
+        .file
+        .metadata()
+        .and_then(|metadata| metadata.modified())
+        .map_err(pontia_core::Error::from)?
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| pontia_core::Error::Io(std::io::Error::other(error)))?;
+    let etag = format!("W/\"{}-{}\"", content.size, modified.as_nanos());
     let mut reader = tokio::fs::File::from_std(content.file).take(content.size);
     let stream = async_stream::try_stream! {
         let mut buffer = vec![0u8; 64 * 1024];
@@ -65,6 +74,7 @@ fn file_response(content: Result<FileContent, FileContentError>) -> Result<Respo
                 header::CONTENT_DISPOSITION,
                 format!("attachment; filename*=UTF-8''{encoded}"),
             ),
+            (header::ETAG, etag),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
             (header::CACHE_CONTROL, "no-store".into()),
         ],

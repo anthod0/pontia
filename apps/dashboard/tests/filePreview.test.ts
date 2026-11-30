@@ -65,3 +65,18 @@ test("preview caches one object URL per attached image for the page lifetime", a
   expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
   expect(pathFileContent).toHaveBeenCalledTimes(1);
 });
+
+test("preview replaces a cached object URL when the file version changes", async () => {
+  vi.mocked(pathFileContent)
+    .mockResolvedValueOnce(new Response("old-bytes", { headers: { "Content-Type": "image/png" } }))
+    .mockResolvedValueOnce(new Response("new-bytes", { headers: { "Content-Type": "image/png" } }));
+  vi.mocked(URL.createObjectURL)
+    .mockReturnValueOnce("blob:old-preview")
+    .mockReturnValueOnce("blob:new-preview");
+
+  expect(await imageUrl("s", "/work/replaced.png", 'W/"9-1"')).toBe("blob:old-preview");
+  expect(await imageUrl("s", "/work/replaced.png", 'W/"9-1"')).toBe("blob:old-preview");
+  expect(await imageUrl("s", "/work/replaced.png", 'W/"9-2"')).toBe("blob:new-preview");
+  expect(await imageUrl("s", "/work/replaced.png")).toBe("blob:new-preview");
+  expect(pathFileContent).toHaveBeenCalledTimes(2);
+});

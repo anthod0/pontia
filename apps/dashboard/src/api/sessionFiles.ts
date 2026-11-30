@@ -5,6 +5,7 @@ import type { DeviceRuntime } from "../device/runtime";
 export interface FileInfo {
   size: number;
   media_type: string;
+  etag: string | null;
 }
 
 export function createFileApi(device: DeviceRuntime) {
@@ -55,6 +56,7 @@ export function createFileApi(device: DeviceRuntime) {
     return {
       size: Number(response.headers.get("Content-Length") ?? 0),
       media_type: response.headers.get("Content-Type")?.split(";")[0] ?? "",
+      etag: response.headers.get("ETag"),
     };
   }
 
