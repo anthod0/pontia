@@ -31,6 +31,15 @@ test.each([
   expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Continue the task", policy);
 });
 
+test("does not show a tooltip for the ordinary send action", async () => {
+  const user = userEvent.setup();
+  render(MessageComposer, { value: "Continue the task", onSubmit: vi.fn() });
+
+  await user.hover(screen.getByRole("button", { name: "Send" }));
+
+  expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+});
+
 test("empty input and Shift+Tab retain keyboard focus navigation", async () => {
   const onSubmit = vi.fn();
   const component = render(MessageComposer, { value: "", onSubmit });

@@ -2240,9 +2240,6 @@ test.each([
     render(SessionChatPage);
 
     const followUpInput = await screen.findByPlaceholderText("Follow up…");
-    expect(
-      screen.queryByText("Enter to send · Shift+Enter / Ctrl+Enter for newline"),
-    ).not.toBeInTheDocument();
 
     await user.type(followUpInput, "continue this session");
     expect(await fireEvent.keyDown(followUpInput, { key: "Enter", shiftKey: true })).toBe(false);

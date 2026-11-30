@@ -181,7 +181,6 @@
     if (controller.cannotSubmit) return submitDisabledHint
     if (submitBusy) return undefined
     if (submitIntent === 'queue') return $t('shortcuts.queueMessage')
-    return submitLabelText
   })
   const submitShortcut = $derived(submitTooltip && !controller.cannotSubmit && !submitBusy ? 'Enter' : undefined)
   const secondaryTooltip = $derived(submitIntent === 'steer' && !controller.cannotSubmit && !submitBusy ? $t('chat.queue') : undefined)
