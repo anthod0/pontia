@@ -1237,7 +1237,7 @@
   "schedule.started": "実行を開始しました",
   "schedule.deleted": "削除しました。実行セッションは保持されます。",
   "workflows.title": "ワークフロー",
-  "workflows.sidebarWithAttention": "サイドバー、対応が必要な項目 {count} 件",
+  "workflows.sidebarWithActiveItems": "サイドバー、進行中のワークフローとタスク {count} 件",
   "workflows.loadFailed": "ワークフローを読み込めませんでした",
   "workflows.empty": "ワークフローはありません",
   "workflows.emptyDescription": "このセッションから開始したワークフローがここに表示されます。",

@@ -22,7 +22,7 @@
   import WorkflowPanel from '../../../features/workflows/WorkflowPanel.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { navigate } from '$lib/navigation'
-  import { unreadWorkflowAttentionCount, workflowAttentionKey } from '../../../features/workflows/model'
+  import { activeWorkflowCount } from '../../../features/workflows/model'
   import type { WorkflowDetailView } from '../../../api/types'
   import { withWorkflowReference } from '../../../features/workflows/reference'
 
@@ -45,16 +45,7 @@
     queryFn: ({ signal }) => device.api.getSessionWorkflow(source.sessionId, signal),
   }), () => device.queryClient)
   const showWorkflows = $derived(sessionWorkflow.data?.has_related_workflows === true)
-  let readWorkflowAttention = $state(new Set<string>())
-  const workflowAttentionCount = $derived(unreadWorkflowAttentionCount(workflows.data, readWorkflowAttention))
-
-  $effect(() => {
-    if (!panel.open || panel.tab !== 'workflows' || !panel.workflowId) return
-    const workflow = workflows.data?.find(item => item.workflow_id === panel.workflowId)
-    if (!workflow?.attention) return
-    const key = workflowAttentionKey(workflow)
-    if (!readWorkflowAttention.has(key)) readWorkflowAttention = new Set([...readWorkflowAttention, key])
-  })
+  const activeWorkflows = $derived(activeWorkflowCount(workflows.data))
 
   $effect(() => {
     const agentNode = sessionWorkflow.data?.agent_node
@@ -89,7 +80,7 @@
         <Tabs.Trigger value="files" class="h-full px-2.5"><FileTextIcon />{$t('files.title')}</Tabs.Trigger>
         <Tabs.Trigger value="preview" class="h-full px-2.5"><GlobeIcon />{$t('preview.title')}</Tabs.Trigger>
         <Tabs.Trigger value="git" class="h-full px-2.5"><GitBranchIcon />{$t('git.title')}</Tabs.Trigger>
-        {#if showWorkflows}<Tabs.Trigger value="workflows" class="h-full px-2.5" onclick={() => { if (panel.tab === 'workflows') panel.workflowId = null }}><GraphIcon />{$t('workflows.title')}{#if workflowAttentionCount > 0}<Badge class="h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{workflowAttentionCount > 99 ? '99+' : workflowAttentionCount}</Badge>{/if}</Tabs.Trigger>{/if}
+        {#if showWorkflows}<Tabs.Trigger value="workflows" class="h-full px-2.5" onclick={() => { if (panel.tab === 'workflows') panel.workflowId = null }}><GraphIcon />{$t('workflows.title')}{#if activeWorkflows > 0}<Badge class="h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{activeWorkflows > 99 ? '99+' : activeWorkflows}</Badge>{/if}</Tabs.Trigger>{/if}
       </Tabs.List>
       <div class="flex shrink-0 items-center gap-1">
         {@render fullscreenButton()}

@@ -506,7 +506,7 @@ async fn helper_reply_budget_keeps_recent_whole_records_in_chronological_order()
 }
 
 #[tokio::test]
-async fn unfinished_workflows_include_progress_and_node_attention_for_this_bot() {
+async fn unfinished_workflows_include_progress_and_node_status_for_this_bot() {
     let f = Fixture::new().await;
     sqlx::raw_sql(
         "INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES

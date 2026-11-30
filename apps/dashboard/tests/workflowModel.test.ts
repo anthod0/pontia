@@ -1,10 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { WorkflowNodeView } from "../src/api/types";
-import {
-  unreadWorkflowAttentionCount,
-  workflowAttentionKey,
-  workflowStages,
-} from "../src/features/workflows/model";
+import { activeWorkflowCount, workflowStages } from "../src/features/workflows/model";
 
 const node = (id: string, depends_on: string[] = []): WorkflowNodeView => ({
   id,
@@ -51,27 +47,17 @@ describe("workflowStages", () => {
   });
 });
 
-test("counts unread workflows with waiting, blocked, or failed node attention", () => {
-  const blocked = {
-    workflow_id: "wf_blocked",
-    updated_at: "2026-11-30T01:00:00Z",
-    attention: {
-      id: "blocked",
-      node_id: "node_blocked",
-      status: "blocked" as const,
-      reason_summary: "Needs a decision",
-    },
-  };
-  const waiting = {
-    ...blocked,
-    workflow_id: "wf_running",
-    attention: { ...blocked.attention, status: "waiting_for_interaction" as const },
-  };
-  const normal = { ...blocked, workflow_id: "wf_normal", attention: null };
-  const readKeys = new Set([workflowAttentionKey(blocked)]);
-
-  expect(unreadWorkflowAttentionCount([blocked, waiting, normal], readKeys)).toBe(1);
+test("counts active workflows and excludes terminal workflows", () => {
   expect(
-    unreadWorkflowAttentionCount([{ ...blocked, updated_at: "2026-11-30T02:00:00Z" }], readKeys),
-  ).toBe(1);
+    activeWorkflowCount([
+      { state: "pending" },
+      { state: "running" },
+      { state: "paused" },
+      { state: "blocked" },
+      { state: "completed" },
+      { state: "failed" },
+      { state: "cancelled" },
+    ]),
+  ).toBe(4);
+  expect(activeWorkflowCount(undefined)).toBe(0);
 });

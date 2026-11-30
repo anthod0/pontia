@@ -18,7 +18,6 @@ const listItem: WorkflowListItemView = {
     { id: "plan", node_id: "node_plan", status: "completed" },
     { id: "build", node_id: "node_build", status: "running" },
   ],
-  attention: null,
   started_at: "2026-11-30T01:00:00Z",
   completed_at: null,
   cancelled_at: null,
@@ -138,7 +137,7 @@ describe("WorkflowPanel", () => {
     expect(screen.getByRole("button", { name: /Old finished workflow/ })).toBeVisible();
   });
 
-  test("summarizes active node progress and attention from the workflow list", () => {
+  test("summarizes active node progress from the workflow list", () => {
     renderPanel({
       items: [
         {
@@ -148,19 +147,12 @@ describe("WorkflowPanel", () => {
             { id: "plan", node_id: "node_plan", status: "completed" },
             { id: "build", node_id: "node_build", status: "waiting_for_interaction" },
           ],
-          attention: {
-            id: "build",
-            node_id: "node_build",
-            status: "waiting_for_interaction",
-            reason_summary: null,
-          },
         },
       ],
     });
 
     expect(screen.getByRole("img", { name: "1 of 2 nodes done" }).children).toHaveLength(2);
     expect(screen.getByText("1 active")).toBeVisible();
-    expect(screen.getByText("build · Needs input")).toBeVisible();
   });
 
   test("shows node execution configuration without reply or instructions", async () => {

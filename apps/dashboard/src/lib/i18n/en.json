@@ -1237,7 +1237,7 @@
   "schedule.started": "Run started",
   "schedule.deleted": "Schedule deleted. Execution sessions were kept.",
   "workflows.title": "Workflows",
-  "workflows.sidebarWithAttention": "Sidebar, {count} items need attention",
+  "workflows.sidebarWithActiveItems": "Sidebar, {count} active workflows and todos",
   "workflows.loadFailed": "Could not load workflows",
   "workflows.empty": "No workflows",
   "workflows.emptyDescription": "Workflows started from this session will appear here.",

@@ -20,9 +20,8 @@ pub use error::{Error, Result};
 pub use ports::{ProfileSessionConfig, SessionCreator};
 pub use query::{
     SessionWorkflowAgentNodeView, SessionWorkflowView, WorkflowAgentStatus, WorkflowContextView,
-    WorkflowDetailView, WorkflowListAttentionView, WorkflowListItemView,
-    WorkflowListNodeStatusView, WorkflowNodeContextView, WorkflowNodeView, WorkflowQueryService,
-    WorkflowTimelineEntryView, WorkflowTimelineView,
+    WorkflowDetailView, WorkflowListItemView, WorkflowListNodeStatusView, WorkflowNodeContextView,
+    WorkflowNodeView, WorkflowQueryService, WorkflowTimelineEntryView, WorkflowTimelineView,
 };
 pub use scheduler::WorkflowScheduler;
 pub use types::{

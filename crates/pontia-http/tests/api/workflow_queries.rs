@@ -318,7 +318,7 @@ async fn session_workflow_relationship_distinguishes_initiators_and_agent_nodes(
 }
 
 #[tokio::test]
-async fn workflow_list_returns_node_statuses_and_attention_summaries() {
+async fn workflow_list_returns_node_statuses() {
     let app = TestApp::new().await;
     sqlx::raw_sql(
         "INSERT INTO workflows
@@ -341,17 +341,6 @@ async fn workflow_list_returns_node_statuses_and_attention_summaries() {
     .execute(&app.db)
     .await
     .expect("create workflow list fixtures");
-    sqlx::query("UPDATE workflow_nodes SET blocked_reason=? WHERE node_id='node_blocked'")
-        .bind("Blocked first\nBlocked second\nBlocked third")
-        .execute(&app.db)
-        .await
-        .expect("set blocked reason");
-    sqlx::query("UPDATE workflow_nodes SET failure_message=? WHERE node_id='node_failed'")
-        .bind("Failed first\nFailed second\nFailed third")
-        .execute(&app.db)
-        .await
-        .expect("set failure reason");
-
     let (status, body) = get(&app, "/api/v1/workflows?session_id=origin").await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -376,30 +365,11 @@ async fn workflow_list_returns_node_statuses_and_attention_summaries() {
         ])
     );
     assert_eq!(
-        running["attention"],
-        serde_json::json!({
-            "id": "waiting",
-            "node_id": "node_waiting",
-            "status": "waiting_for_interaction",
-            "reason_summary": null
-        })
+        workflow("wf_blocked")["node_statuses"][0]["status"],
+        "blocked"
     );
     assert_eq!(
-        workflow("wf_blocked")["attention"],
-        serde_json::json!({
-            "id": "blocked",
-            "node_id": "node_blocked",
-            "status": "blocked",
-            "reason_summary": "Blocked first\nBlocked second"
-        })
-    );
-    assert_eq!(
-        workflow("wf_failed")["attention"],
-        serde_json::json!({
-            "id": "failed",
-            "node_id": "node_failed",
-            "status": "failed",
-            "reason_summary": "Failed first\nFailed second"
-        })
+        workflow("wf_failed")["node_statuses"][0]["status"],
+        "failed"
     );
 }

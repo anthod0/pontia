@@ -11,7 +11,6 @@ export const workflowListItem: WorkflowListItemView = {
   agent_total_count: 1,
   current_phase_name: "Build",
   node_statuses: [{ id: "build", node_id: "node-build", status: "running" }],
-  attention: null,
   started_at: "2026-12-01T01:00:00Z",
   completed_at: null,
   cancelled_at: null,

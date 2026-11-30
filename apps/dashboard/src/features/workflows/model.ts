@@ -20,21 +20,10 @@ export const cancellableWorkflowStates = new Set<WorkflowState>([
   "blocked",
 ]);
 
-type WorkflowAttentionItem = Pick<WorkflowListItemView, "workflow_id" | "updated_at" | "attention">;
-
-export function workflowAttentionKey(workflow: WorkflowAttentionItem): string {
-  return `${workflow.workflow_id}:${workflow.attention?.node_id ?? "none"}:${workflow.attention?.status ?? "none"}:${workflow.updated_at}`;
-}
-
-export function unreadWorkflowAttentionCount(
-  workflows: readonly WorkflowAttentionItem[] | undefined,
-  readKeys: Set<string>,
+export function activeWorkflowCount(
+  workflows: readonly Pick<WorkflowListItemView, "state">[] | undefined,
 ): number {
-  return (
-    workflows?.filter(
-      (workflow) => workflow.attention !== null && !readKeys.has(workflowAttentionKey(workflow)),
-    ).length ?? 0
-  );
+  return workflows?.filter((workflow) => activeWorkflowStates.has(workflow.state)).length ?? 0;
 }
 
 export function workflowGroups(items: WorkflowListItemView[]): {
@@ -43,15 +32,9 @@ export function workflowGroups(items: WorkflowListItemView[]): {
 } {
   const active = items.filter((item) => activeWorkflowStates.has(item.state));
   const finished = items.filter((item) => !activeWorkflowStates.has(item.state));
-  active.sort(
-    (a, b) => attentionRank(a) - attentionRank(b) || b.updated_at.localeCompare(a.updated_at),
-  );
+  active.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   finished.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   return { active, finished };
-}
-
-function attentionRank(item: WorkflowListItemView): number {
-  return item.attention ? 0 : 1;
 }
 
 export interface WorkflowStage {

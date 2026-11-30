@@ -19,7 +19,6 @@ pub struct WorkflowListItemView {
     pub agent_total_count: usize,
     pub current_phase_name: Option<String>,
     pub node_statuses: Vec<WorkflowListNodeStatusView>,
-    pub attention: Option<WorkflowListAttentionView>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
     pub cancelled_at: Option<String>,
@@ -35,14 +34,6 @@ pub struct WorkflowListNodeStatusView {
     pub id: String,
     pub node_id: String,
     pub status: WorkflowAgentStatus,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct WorkflowListAttentionView {
-    pub id: String,
-    pub node_id: String,
-    pub status: WorkflowAgentStatus,
-    pub reason_summary: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -145,14 +136,12 @@ impl WorkflowQueryService {
             let nodes = self.workflows.list_nodes(&workflow.workflow_id).await?;
             if valid_nodes(&nodes) {
                 let node_statuses = self.list_node_statuses(&workflow, &nodes).await?;
-                let attention = list_attention(&nodes, &node_statuses);
-                views.push(list_item(workflow, &nodes, node_statuses, attention, None));
+                views.push(list_item(workflow, &nodes, node_statuses, None));
             } else {
                 views.push(list_item(
                     workflow,
                     &nodes,
                     Vec::new(),
-                    None,
                     Some("invalid_definition".to_string()),
                 ));
             }
@@ -272,7 +261,6 @@ fn list_item(
     workflow: WorkflowRow,
     nodes: &[WorkflowNodeRow],
     node_statuses: Vec<WorkflowListNodeStatusView>,
-    attention: Option<WorkflowListAttentionView>,
     observation_error: Option<String>,
 ) -> WorkflowListItemView {
     let valid = observation_error.is_none();
@@ -303,7 +291,6 @@ fn list_item(
         agent_total_count: nodes.len(),
         current_phase_name,
         node_statuses,
-        attention,
         started_at: workflow.started_at.clone(),
         completed_at: workflow.completed_at.clone(),
         cancelled_at: workflow.cancelled_at.clone(),
@@ -313,36 +300,6 @@ fn list_item(
         elapsed_ms: elapsed_ms(&workflow),
         observation_error,
     }
-}
-
-fn list_attention(
-    nodes: &[WorkflowNodeRow],
-    statuses: &[WorkflowListNodeStatusView],
-) -> Option<WorkflowListAttentionView> {
-    nodes.iter().zip(statuses).find_map(|(node, status)| {
-        let reason_summary = match status.status {
-            WorkflowAgentStatus::WaitingForInteraction => None,
-            WorkflowAgentStatus::Blocked => reason_summary(node.blocked_reason.as_deref()),
-            WorkflowAgentStatus::Failed => reason_summary(node.failure_message.as_deref()),
-            _ => return None,
-        };
-        Some(WorkflowListAttentionView {
-            id: status.id.clone(),
-            node_id: status.node_id.clone(),
-            status: status.status,
-            reason_summary,
-        })
-    })
-}
-
-fn reason_summary(reason: Option<&str>) -> Option<String> {
-    let summary = reason?
-        .trim()
-        .lines()
-        .take(2)
-        .collect::<Vec<_>>()
-        .join("\n");
-    (!summary.is_empty()).then_some(summary)
 }
 
 fn current_node(nodes: &[WorkflowNodeRow]) -> Option<&WorkflowNodeRow> {

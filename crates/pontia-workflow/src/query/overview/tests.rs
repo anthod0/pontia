@@ -129,7 +129,7 @@ fn missing_bound_session_remains_unknown_even_at_failure_location() {
 }
 
 #[tokio::test]
-async fn workflow_list_includes_the_trigger_node_and_two_reason_lines() {
+async fn workflow_list_includes_node_statuses() {
     let home = tempfile::tempdir().expect("Pontia home");
     let pool = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")
         .await
@@ -153,12 +153,6 @@ async fn workflow_list_includes_the_trigger_node_and_two_reason_lines() {
     .execute(&pool)
     .await
     .expect("create blocked workflow");
-    sqlx::query("UPDATE workflow_nodes SET blocked_reason=? WHERE node_id='node_blocked'")
-        .bind("First line\nSecond line\nThird line")
-        .execute(&pool)
-        .await
-        .expect("set blocked reason");
-
     let workflows = WorkflowQueryService::new(workflows)
         .list_workflows(10, None, None)
         .await
@@ -170,14 +164,6 @@ async fn workflow_list_includes_the_trigger_node_and_two_reason_lines() {
     assert_eq!(
         workflow.node_statuses[0].status,
         WorkflowAgentStatus::Blocked
-    );
-    let attention = workflow.attention.as_ref().expect("attention summary");
-    assert_eq!(attention.id, "blocked");
-    assert_eq!(attention.node_id, "node_blocked");
-    assert_eq!(attention.status, WorkflowAgentStatus::Blocked);
-    assert_eq!(
-        attention.reason_summary.as_deref(),
-        Some("First line\nSecond line")
     );
 }
 

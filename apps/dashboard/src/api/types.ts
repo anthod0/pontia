@@ -79,7 +79,6 @@ export interface WorkflowListItemView {
   agent_total_count: number;
   current_phase_name: string | null;
   node_statuses: WorkflowListNodeStatusView[];
-  attention: WorkflowListAttentionView | null;
   started_at: string | null;
   completed_at: string | null;
   cancelled_at: string | null;
@@ -94,10 +93,6 @@ export interface WorkflowListNodeStatusView {
   id: string;
   node_id: string;
   status: WorkflowNodeStatus;
-}
-
-export interface WorkflowListAttentionView extends WorkflowListNodeStatusView {
-  reason_summary: string | null;
 }
 
 export interface SessionWorkflowView {
@@ -128,7 +123,7 @@ export interface WorkflowNodeView {
 
 export interface WorkflowDetailView extends Omit<
   WorkflowListItemView,
-  "agent_active_count" | "attention" | "current_phase_name" | "node_statuses" | "observation_error"
+  "agent_active_count" | "current_phase_name" | "node_statuses" | "observation_error"
 > {
   cwd: string;
   blocked_reason: string | null;

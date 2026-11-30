@@ -1237,7 +1237,7 @@
   "schedule.started": "已开始运行",
   "schedule.deleted": "已删除，执行会话已保留",
   "workflows.title": "工作流",
-  "workflows.sidebarWithAttention": "侧栏，有 {count} 项需要处理",
+  "workflows.sidebarWithActiveItems": "侧栏，共 {count} 个活跃工作流和待办",
   "workflows.loadFailed": "无法加载工作流",
   "workflows.empty": "暂无工作流",
   "workflows.emptyDescription": "从此会话发起的工作流会显示在这里。",

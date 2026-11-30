@@ -412,7 +412,7 @@ fn workflow_list_requests_filters_and_prints_workflow_summaries() {
     write_pontia_config(dir.path(), addr.port());
     let request = capture_one_request_with_response(
         listener,
-        r#"{"data":{"workflows":[{"workflow_id":"wf_release","title":"Ship release","state":"running","agent_completed_count":1,"agent_active_count":1,"agent_total_count":3,"current_phase_name":"Build","node_statuses":[{"id":"build","node_id":"node_build","status":"running"}],"attention":null,"created_at":"2026-11-30T10:00:00Z"}]},"meta":{},"error":null}"#,
+        r#"{"data":{"workflows":[{"workflow_id":"wf_release","title":"Ship release","state":"running","agent_completed_count":1,"agent_active_count":1,"agent_total_count":3,"current_phase_name":"Build","node_statuses":[{"id":"build","node_id":"node_build","status":"running"}],"created_at":"2026-11-30T10:00:00Z"}]},"meta":{},"error":null}"#,
     );
 
     let output = pontia()
