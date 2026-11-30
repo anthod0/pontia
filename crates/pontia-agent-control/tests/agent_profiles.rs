@@ -43,9 +43,6 @@ impl ClientConfiguration for Presentations {
     fn key(&self, _: &Value) -> Result<String> {
         Ok(self.0[0].0.into())
     }
-    fn merged(&self, _: &str) -> Value {
-        json!({})
-    }
     fn resolve(&self, key: &str) -> Result<Value> {
         if !self.0.iter().any(|(known, _, _)| *known == key) {
             return Err(Error::Domain("Unknown client key".into()));

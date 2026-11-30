@@ -48,7 +48,7 @@ impl AgentProfileService {
             {
                 continue;
             }
-            let effective = configuration.merged(&row.client_key);
+            let effective = configuration.resolve(&row.client_key)?;
             let (name, profile_id) = configuration.presentation(&row.client_key, &effective);
             if let Err(error) = validate_new_profile_id(&profile_id) {
                 tracing::warn!(
