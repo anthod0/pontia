@@ -62,7 +62,7 @@ test("does not toast for a brief reconnect", async () => {
 });
 
 test.each([
-  ["local", 3000],
+  ["local", 400],
   ["public", 400],
 ] as const)(
   "delays first connection feedback in %s mode and silently clears it on startup",

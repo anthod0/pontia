@@ -69,7 +69,7 @@
     const retry = $t('common.retry')
     const delay = state === 'retrying' || state === 'retryFailed' ? 0
       : state === 'listing' ? 300 : state === 'lost' ? 3000
-      : state === 'connecting' ? (host.mode === 'public' ? 400 : 3000) : 0
+      : state === 'connecting' ? 400 : 0
     const timer = setTimeout(() => {
       release ??= suppressStarPrompt()
       const options = { id, duration: Infinity, dismissible: false }
