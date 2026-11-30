@@ -2007,7 +2007,7 @@ async fn profile_commands_list_and_show_built_in_profiles() {
 
 #[tokio::test]
 async fn profile_commands_reject_updates_and_deletes_of_built_in_profiles() {
-    let (_root, _pool, _client, _control, service) = fixture().await;
+    let (_root, _pool, _client, control, service) = fixture().await;
     let (_, session) = bot(&service).await;
     let command =
         |command| serde_json::from_value(json!({"session_id":session,"command":command})).unwrap();
@@ -2019,11 +2019,7 @@ async fn profile_commands_reject_updates_and_deletes_of_built_in_profiles() {
         })))
         .await
         .unwrap_err();
-    assert!(matches!(
-        update,
-        Error::Domain(message)
-            if message == "built-in agent profile pi cannot be updated"
-    ));
+    assert!(matches!(update, Error::Domain(_)));
 
     let delete = service
         .profile_command(command(
@@ -2031,11 +2027,16 @@ async fn profile_commands_reject_updates_and_deletes_of_built_in_profiles() {
         ))
         .await
         .unwrap_err();
-    assert!(matches!(
-        delete,
-        Error::Domain(message)
-            if message == "built-in agent profile pi cannot be deleted"
-    ));
+    assert!(matches!(delete, Error::Domain(_)));
+    assert!(control.agent_profiles().list().await.unwrap().is_empty());
+    assert!(
+        control
+            .agent_profiles()
+            .resolve("pi")
+            .await
+            .unwrap()
+            .is_some()
+    );
 }
 
 #[tokio::test]

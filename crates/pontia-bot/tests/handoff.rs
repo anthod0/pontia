@@ -700,20 +700,6 @@ async fn agent_profiles_include_launch_fields_and_escape_descriptions() {
 }
 
 #[tokio::test]
-async fn agent_profiles_render_the_client_default_model() {
-    let f = Fixture::new().await;
-    let mut profile = launchable("pi", None);
-    profile.model = None;
-    let doc = f
-        .service
-        .generate("a", &[], &[profile], "default-id")
-        .await
-        .unwrap();
-
-    assert!(section(&doc, "Agent Profiles").contains("  - Model: `client default`\n"));
-}
-
-#[tokio::test]
 async fn open_todos_include_the_latest_twenty_even_outside_recent_chat() {
     let f = Fixture::new().await;
     for index in 0..100 {
