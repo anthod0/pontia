@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ScheduleEntry from '../../features/schedules/ScheduleEntry.svelte'
   import type { Snippet } from 'svelte'
   import { useDashboardHost } from '../../device/hostContext'
   import DeviceProvider from '../../device/DeviceProvider.svelte'
@@ -33,7 +32,7 @@
     {:else}
       <AppSidebar onNewChat={host.openNewChat}
         settingsDisabled={!host.routeScope} settingsScope={host.routeScope}
-        onSettings={host.openSettings}>
+        onSettings={host.openSettings} showSchedule={Boolean(active?.runtime)} scheduleHandle={active?.handle}>
         {#snippet deviceSwitcher()}
           {#if host.canSwitchDevice}
             <SidebarDeviceSwitcher devices={host.devices} selected={active} previous={host.previousDevice} onSelect={host.selectDevice} />
@@ -43,7 +42,6 @@
           {#if active?.runtime}
             {#key active.runtime}
               <DeviceProvider device={active.runtime}>
-                <ScheduleEntry handle={active.handle} />
                 <DeviceBotList handle={active.handle} />
                 <DeviceSessionList handle={active.handle} onNewChat={host.openNewChat} />
               </DeviceProvider>

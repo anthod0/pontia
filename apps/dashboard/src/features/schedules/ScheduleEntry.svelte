@@ -15,17 +15,14 @@
     <Clock />{$t('schedule.title')}<Caret class="ml-auto" />
   </button>
 {:else}
-  <Sidebar.Group>
-    <Sidebar.Menu>
-      <Sidebar.MenuItem>
-        <Sidebar.MenuButton
-          tooltipContent={$t('schedule.title')}
-          isActive={dashboardRelativePath(page.url.pathname) === '/schedules'}
-          onclick={open}
-        >
-          <Clock /><span>{$t('schedule.title')}</span>
-        </Sidebar.MenuButton>
-      </Sidebar.MenuItem>
-    </Sidebar.Menu>
-  </Sidebar.Group>
+  <Sidebar.MenuItem>
+    <Sidebar.MenuButton
+      class="h-9 px-3 text-13"
+      tooltipContent={$t('schedule.title')}
+      isActive={dashboardRelativePath(page.url.pathname) === '/schedules'}
+      onclick={open}
+    >
+      <Clock /><span>{$t('schedule.title')}</span>
+    </Sidebar.MenuButton>
+  </Sidebar.MenuItem>
 {/if}

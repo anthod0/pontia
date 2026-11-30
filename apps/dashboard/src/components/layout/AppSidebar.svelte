@@ -17,13 +17,15 @@
   import DeviceBotList from '../bots/DeviceBotList.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
 
-  let { groups, deviceSwitcher, onNewChat = () => void navigate('/'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope }: {
+  let { groups, deviceSwitcher, onNewChat = () => void navigate('/'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true }: {
     groups?: Snippet
     deviceSwitcher?: Snippet
     onNewChat?: () => void
     onSettings?: () => void
     settingsScope?: string
     settingsDisabled?: boolean
+    scheduleHandle?: string
+    showSchedule?: boolean
   } = $props()
   const sidebar = Sidebar.useSidebar()
   let currentPath = $state(dashboardRelativePath())
@@ -100,7 +102,6 @@
     {:else if groups}
       {@render groups()}
     {:else}
-      <ScheduleEntry />
       <DeviceBotList />
       <DeviceSessionList {onNewChat} />
     {/if}
@@ -108,6 +109,7 @@
   <Sidebar.Footer>
     {#if (githubStar.pending || githubStar.thanks) && sidebar.open && !settingsPath}<StarPrompt />{/if}
     <Sidebar.Menu>
+      {#if showSchedule}<ScheduleEntry handle={scheduleHandle} />{/if}
       <Sidebar.MenuItem>
         <Sidebar.MenuButton
           class="h-9 px-3 text-13"

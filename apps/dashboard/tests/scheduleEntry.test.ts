@@ -29,6 +29,22 @@ test("the desktop schedule entry opens Schedules without loading the schedule li
   expect(mocks.navigate).toHaveBeenCalledWith("/schedules", undefined, { scope: undefined });
 });
 
+test("the desktop schedule entry keeps the selected device scope", async () => {
+  render(AppSidebarHost, { scheduleHandle: "remote-device" });
+
+  await fireEvent.click(screen.getByRole("button", { name: "Schedules" }));
+
+  expect(mocks.navigate).toHaveBeenCalledWith("/schedules", undefined, {
+    scope: "/remote-device",
+  });
+});
+
+test("the desktop schedule entry is unavailable without a running device", () => {
+  render(AppSidebarHost, { showSchedule: false });
+
+  expect(screen.queryByRole("button", { name: "Schedules" })).not.toBeInTheDocument();
+});
+
 test("the mobile schedule entry opens Schedules without loading the schedule list", async () => {
   const listSchedules = vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
   render(ScheduleEntry, { mobile: true });
