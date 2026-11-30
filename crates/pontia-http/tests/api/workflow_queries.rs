@@ -121,6 +121,36 @@ async fn external_workflow_context_returns_active_node_details() {
 }
 
 #[tokio::test]
+async fn external_workflow_context_resolves_builtin_profile_details() {
+    let app = TestApp::new().await;
+    let mut current = node("node_builtin", 0, "Build", "Implement");
+    current.execution_profile_id = Some("pi".to_string());
+    app.workflows
+        .clone()
+        .create_definition(
+            CreateWorkflowRecord {
+                initiator_session_id: "origin".into(),
+                workflow_id: "wf_observe".into(),
+                title: "Built-in profile".into(),
+                cwd: app.workspace().path().display().to_string(),
+                state: "pending".into(),
+            },
+            vec![current],
+        )
+        .await
+        .expect("create workflow");
+
+    let (status, body) = get(&app, "/api/v1/workflows/wf_observe/context").await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let node = &body["data"]["context"]["workflow"]["nodes"][0];
+    assert_eq!(node["execution_profile_name"], "Pi");
+    assert_eq!(node["client_type"], "pi");
+    assert_eq!(node["client_key"], "default");
+    assert_eq!(node["model"], Value::Null);
+}
+
+#[tokio::test]
 async fn failed_workflow_context_identifies_the_failed_and_cancelled_nodes() {
     let app = TestApp::new().await;
     let mut second = node("node_b", 1, "Build", "Second branch");

@@ -7,7 +7,6 @@ use super::WorkflowState;
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct WorkflowNodeExecutionDetails {
-    pub profile_name: Option<String>,
     pub client_type: Option<String>,
     pub client_key: Option<String>,
     pub model: Option<String>,
@@ -204,18 +203,12 @@ impl WorkflowState {
         node_id: &str,
     ) -> Result<WorkflowNodeExecutionDetails> {
         Ok(sqlx::query_as(
-            r#"SELECT profile.name AS profile_name,
-                      COALESCE(session.client_type, profile.client_type) AS client_type,
-                      COALESCE(
-                          CASE WHEN session.client_type = 'acp'
-                               THEN json_extract(session.metadata, '$.acp_agent_id') END,
-                          profile.client_key
-                      ) AS client_key,
-                      COALESCE(json_extract(session.metadata, '$.model'), profile.model) AS model
+            r#"SELECT session.client_type,
+                      CASE WHEN session.client_type = 'acp'
+                           THEN json_extract(session.metadata, '$.acp_agent_id') END AS client_key,
+                      json_extract(session.metadata, '$.model') AS model
                FROM workflow_nodes node
                LEFT JOIN sessions session ON session.session_id = node.session_id
-               LEFT JOIN agent_profiles profile
-                      ON profile.profile_id = node.execution_profile_id
                WHERE node.node_id = ?"#,
         )
         .bind(node_id)

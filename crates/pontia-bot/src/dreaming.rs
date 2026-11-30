@@ -82,7 +82,7 @@ impl DreamingService {
             .task_session_request(
                 &bot.client_type,
                 &bot.client_key,
-                &bot.model,
+                Some(bot.model.as_str()),
                 SessionOwnership {
                     application_id: "bot".into(),
                     reference: format!("dreaming:{}:{round}", bot.bot_id),

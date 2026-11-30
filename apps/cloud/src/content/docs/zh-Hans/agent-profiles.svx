@@ -7,6 +7,8 @@
 
 Agent Profile（Dashboard 中文名为 Agent 配置）是一组可复用的 Agent Client、模型、思考深度、权限模式和指令。Bot 用它为 helper 选择合适专长；[Workflow](/docs/workflows) 的 Agent Node 也使用同一组 Profile。
 
+每个已启用的 Client 都自带一个同名默认 Profile，例如 `pi`、`codex` 或 `claude-agent`。它使用 Client 的默认模型，不包含系统提示词，可在 Workflow、Schedule 和 Bot helper 中直接引用。
+
 ## 从模板开始
 
 打开**设置 → Agent 配置**，选择**新建配置**，再选择模板。内置模板包括 **Researcher**、**Copywriter**、**Architect**、**Designer**、**Coder** 和 **Motion designer**。模板会填写表单，创建前仍可修改全部字段。

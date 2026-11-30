@@ -7,6 +7,8 @@
 
 Agent Profile は、Agent Client、モデル、reasoning effort、権限モード、指示を再利用する設定です。Bot は helper の専門性を選ぶために使い、[Workflow](/docs/workflows) の Agent Node でも同じ Profile を使えます。
 
+有効な各 Client には、`pi`、`codex`、`claude-agent` など、同じ ID のデフォルト Profile が用意されています。Client のデフォルトモデルを使用し、System prompt は含まれません。Workflow、Schedule、Bot helper から直接参照できます。
+
 ## テンプレートから始める
 
 **Settings → Agent Profiles** を開き、**New profile** とテンプレートを選びます。組み込みテンプレートには **Researcher**、**Copywriter**、**Architect**、**Designer**、**Coder**、**Motion designer** があります。テンプレートがフォームを入力し、作成前にすべての項目を変更できます。

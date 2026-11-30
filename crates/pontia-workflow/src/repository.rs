@@ -1,5 +1,5 @@
-use pontia_agent_control::ControlQueryService;
 use pontia_agent_control::{AgentControl, DurableSubscription, EventScope, SubscriptionConfig};
+use pontia_agent_control::{AgentProfileService, ControlQueryService};
 use pontia_core::delivery::DeliveryTarget;
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -59,6 +59,7 @@ pub struct WorkflowState {
     pool: SqlitePool,
     application_target: fn(&pontia_agent_control::SessionOwnership) -> Option<&str>,
     pub(crate) reports_changed: Arc<Notify>,
+    pub(crate) profiles: AgentProfileService,
     pub(crate) queries: ControlQueryService,
     pub(crate) subscription: Arc<DurableSubscription>,
     pub(crate) changed: Arc<Notify>,
@@ -92,6 +93,7 @@ impl WorkflowState {
             .await?;
         Ok(Self {
             pool,
+            profiles: control.agent_profiles(),
             queries,
             changed,
             application_target: |_| None,

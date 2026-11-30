@@ -189,7 +189,10 @@ pub(super) fn document(
             "  - Client: {}\n",
             inline_data(&format!("{}/{}", profile.client_type, profile.client_key))
         ));
-        output.push_str(&format!("  - Model: {}\n", inline_data(&profile.model)));
+        output.push_str(&format!(
+            "  - Model: {}\n",
+            inline_data(profile.model.as_deref().unwrap_or("client default"))
+        ));
         if let Some(effort) = &profile.reasoning_effort {
             output.push_str(&format!("  - Reasoning effort: {}\n", inline_data(effort)));
         }

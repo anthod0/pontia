@@ -17,14 +17,37 @@ impl ClientConfiguration for Configuration {
     fn keys(&self) -> Vec<String> {
         vec!["default".into()]
     }
-    fn presentation(&self, key: &str, _: &Value) -> (String, String) {
-        (key.into(), key.into())
+    fn presentation(&self, _: &str, _: &Value) -> (String, String) {
+        ("Pi".into(), "pi".into())
     }
     fn key(&self, _: &Value) -> Result<String> {
         Ok("default".into())
     }
     fn resolve(&self, key: &str) -> Result<Value> {
         if key != "default" {
+            return Err(Error::Domain("Unknown client key".into()));
+        }
+        Ok(json!({}))
+    }
+}
+
+struct Presentations(Vec<(&'static str, &'static str, &'static str)>);
+impl ClientConfiguration for Presentations {
+    fn keys(&self) -> Vec<String> {
+        self.0.iter().map(|(key, _, _)| (*key).into()).collect()
+    }
+    fn presentation(&self, key: &str, _: &Value) -> (String, String) {
+        let (_, name, short_id) = self.0.iter().find(|(known, _, _)| *known == key).unwrap();
+        ((*name).into(), (*short_id).into())
+    }
+    fn key(&self, _: &Value) -> Result<String> {
+        Ok(self.0[0].0.into())
+    }
+    fn merged(&self, _: &str) -> Value {
+        json!({})
+    }
+    fn resolve(&self, key: &str) -> Result<Value> {
+        if !self.0.iter().any(|(known, _, _)| *known == key) {
             return Err(Error::Domain("Unknown client key".into()));
         }
         Ok(json!({}))
@@ -75,6 +98,22 @@ async fn fixture() -> (
     fixture_with_changes(Default::default()).await
 }
 
+async fn service_with_presentations(
+    presentations: Vec<(&'static str, &'static str, &'static str)>,
+) -> (AgentProfileService, SqliteAgentClientRepository) {
+    let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+    run_migrations(&pool).await.unwrap();
+    let settings = SqliteAgentClientRepository::new(pool.clone());
+    let mut client = test_registration();
+    client.configuration = Some(Arc::new(Presentations(presentations)));
+    let mut clients = ClientRegistry::default();
+    clients.register(client);
+    (
+        AgentProfileService::new(pool, clients, Default::default(), std::path::Path::new(".")),
+        settings,
+    )
+}
+
 #[tokio::test]
 async fn updating_only_the_model_publishes_a_profile_notice() {
     let changes = pontia_agent_control::ControlChanges::default();
@@ -122,6 +161,82 @@ fn configured() -> UpsertAgentProfileRequest {
         model: Some("model".into()),
         ..request()
     }
+}
+
+#[tokio::test]
+async fn enabled_client_provides_a_builtin_profile_without_changing_database_list() {
+    let (service, settings, _) = fixture().await;
+
+    let profile = service.resolve("pi").await.unwrap().unwrap();
+    assert_eq!(profile.profile_id, "pi");
+    assert_eq!(profile.name, "Pi");
+    assert!(profile.description.is_some());
+    assert_eq!(profile.client_type.as_deref(), Some("generic"));
+    assert_eq!(profile.client_key.as_deref(), Some("default"));
+    assert_eq!(profile.model, None);
+    assert!(profile.builtin);
+    assert_eq!(profile.updated_at, None);
+    assert!(service.list().await.unwrap().is_empty());
+    assert!(service.is_builtin("pi").await.unwrap());
+
+    settings.save("generic", "default", false).await.unwrap();
+    assert_eq!(service.resolve("pi").await.unwrap(), None);
+    assert!(!service.is_builtin("pi").await.unwrap());
+}
+
+#[tokio::test]
+async fn database_profile_overrides_builtin_with_the_same_id() {
+    let (service, _, _) = fixture().await;
+    let mut input = configured();
+    input.profile_id = "pi".into();
+    input.name = "Custom default".into();
+    let stored = service.create(input, None).await.unwrap();
+
+    let resolved = service.resolve("pi").await.unwrap().unwrap();
+    assert_eq!(resolved.name, "Custom default");
+    assert_eq!(resolved.model.as_deref(), Some("model"));
+    assert!(!resolved.builtin);
+    assert_eq!(
+        resolved.updated_at.as_deref(),
+        Some(stored.updated_at.as_str())
+    );
+    assert!(!service.is_builtin("pi").await.unwrap());
+    assert_eq!(service.list_resolved().await.unwrap(), vec![resolved]);
+}
+
+#[tokio::test]
+async fn duplicate_builtin_profile_ids_are_skipped() {
+    let (service, settings) = service_with_presentations(vec![
+        ("first", "First", "shared"),
+        ("second", "Second", "shared"),
+        ("valid", "Valid", "valid"),
+    ])
+    .await;
+    for key in ["first", "second", "valid"] {
+        settings.save("generic", key, true).await.unwrap();
+    }
+
+    assert_eq!(service.resolve("shared").await.unwrap(), None);
+    let profiles = service.list_resolved().await.unwrap();
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].profile_id, "valid");
+}
+
+#[tokio::test]
+async fn invalid_builtin_profile_ids_are_skipped() {
+    let (service, settings) = service_with_presentations(vec![
+        ("invalid", "Invalid", "Invalid ID"),
+        ("valid", "Valid", "valid"),
+    ])
+    .await;
+    for key in ["invalid", "valid"] {
+        settings.save("generic", key, true).await.unwrap();
+    }
+
+    assert_eq!(service.resolve("Invalid ID").await.unwrap(), None);
+    let profiles = service.list_resolved().await.unwrap();
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].profile_id, "valid");
 }
 
 #[tokio::test]
@@ -387,9 +502,13 @@ async fn launchable_profiles_follow_current_launch_admission_in_id_order() {
     assert_eq!(
         listed
             .iter()
-            .map(|profile| (profile.profile_id.as_str(), profile.model.as_str()))
+            .map(|profile| (profile.profile_id.as_str(), profile.model.as_deref()))
             .collect::<Vec<_>>(),
-        [("alpha", "model-a"), ("zeta", "model-z")]
+        [
+            ("alpha", Some("model-a")),
+            ("pi", None),
+            ("zeta", Some("model-z"))
+        ]
     );
     assert_eq!(listed[0].description.as_deref(), Some("Reviews code"));
     assert_eq!(
@@ -404,10 +523,10 @@ async fn launchable_profiles_follow_current_launch_admission_in_id_order() {
     service.update("zeta", updated, None).await.unwrap();
     service.delete("alpha", None).await.unwrap();
     let listed = service.list_launchable().await.unwrap();
-    assert_eq!(listed.len(), 1);
+    assert_eq!(listed.len(), 2);
     assert_eq!(
-        (listed[0].model.as_str(), listed[0].description.as_deref()),
-        ("model-new", Some("Updated"))
+        (listed[1].model.as_deref(), listed[1].description.as_deref()),
+        (Some("model-new"), Some("Updated"))
     );
     settings.save("generic", "default", false).await.unwrap();
     assert!(service.list_launchable().await.unwrap().is_empty());

@@ -354,7 +354,7 @@ async fn helper_commands_preserve_target_source_and_message_arguments() {
         }
         if action == "create" {
             args.extend(["--workspace-id", "project"]);
-            args.extend(["--description", "Task", "--profile-id", "selected-profile"]);
+            args.extend(["--description", "Task", "--profile-id", "pi"]);
             args.extend(["--title", "核对文件下载"]);
         }
         let output = f.cli(&args).await;
@@ -374,10 +374,7 @@ async fn helper_commands_preserve_target_source_and_message_arguments() {
         }
         if action == "create" {
             assert_eq!(request["command"]["input"]["workspace_id"], "project");
-            assert_eq!(
-                request["command"]["input"]["profile_id"],
-                "selected-profile"
-            );
+            assert_eq!(request["command"]["input"]["profile_id"], "pi");
             assert_eq!(request["command"]["input"]["title"], "核对文件下载");
         }
     }

@@ -106,7 +106,7 @@ impl ClientConfiguration for Client {
         vec!["default".into()]
     }
     fn presentation(&self, key: &str, _: &Value) -> (String, String) {
-        (key.into(), key.into())
+        (key.into(), "pi".into())
     }
     fn key(&self, _: &Value) -> Result<String> {
         Ok("default".into())
@@ -146,7 +146,12 @@ impl Client {
             entered.send(()).unwrap();
             release.recv().unwrap();
         }
-        if request.runtime.model.as_deref() != Some(MODEL) {
+        if request
+            .runtime
+            .model
+            .as_deref()
+            .is_some_and(|model| model != MODEL)
+        {
             return Err(Error::Unavailable("model unavailable".into()));
         }
         self.environments.lock().unwrap().insert(
@@ -1815,6 +1820,28 @@ async fn general_helper_follows_a_corrected_bot_model_and_ignores_legacy_helper_
 }
 
 #[tokio::test]
+async fn built_in_profile_helper_uses_the_client_default_model() {
+    let (_root, _pool, client, control, conversation) = fixture().await;
+    let (_, session) = bot(&conversation).await;
+    let helpers = HelperService::new(control.clone(), conversation);
+
+    let response = create_helper(&helpers, &session, Some("pi")).await.unwrap();
+    let helper = response["session_id"].as_str().unwrap();
+
+    assert_eq!(launched_model(&client, helper), None);
+    assert_eq!(
+        control
+            .queries()
+            .get_session(helper)
+            .await
+            .unwrap()
+            .unwrap()
+            .model,
+        None
+    );
+}
+
+#[tokio::test]
 async fn general_helper_launches_with_the_current_bot_client_key() {
     let (_root, pool, _client, control, conversation) = fixture().await;
     let (id, session) = bot(&conversation).await;
@@ -1933,8 +1960,80 @@ async fn profile_commands_preserve_yolo_until_explicitly_disabled() {
             .profile_command(command(json!({"action":"list"})))
             .await
             .unwrap();
-        assert_eq!(list["profiles"][0]["use_yolo"], expected);
+        let writer = list["profiles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|profile| profile["profile_id"] == "writer")
+            .unwrap();
+        assert_eq!(writer["use_yolo"], expected);
     }
+}
+
+#[tokio::test]
+async fn profile_commands_list_and_show_built_in_profiles() {
+    let (_root, _pool, _client, _control, service) = fixture().await;
+    let (_, session) = bot(&service).await;
+    let command =
+        |command| serde_json::from_value(json!({"session_id":session,"command":command})).unwrap();
+
+    let list = service
+        .profile_command(command(json!({"action":"list"})))
+        .await
+        .unwrap();
+    let profile = list["profiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|profile| profile["profile_id"] == "pi")
+        .unwrap();
+    assert_eq!(profile["builtin"], true);
+    assert_eq!(profile["model"], Value::Null);
+    assert_eq!(profile["updated_at"], Value::Null);
+
+    let show = service
+        .profile_command(command(
+            json!({"action":"show","input":{"profile_id":"pi"}}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(show["profile"]["profile_id"], "pi");
+    assert_eq!(show["profile"]["builtin"], true);
+    assert_eq!(show["profile"]["model"], Value::Null);
+}
+
+#[tokio::test]
+async fn profile_commands_reject_updates_and_deletes_of_built_in_profiles() {
+    let (_root, _pool, _client, control, service) = fixture().await;
+    let (_, session) = bot(&service).await;
+    let command =
+        |command| serde_json::from_value(json!({"session_id":session,"command":command})).unwrap();
+
+    let update = service
+        .profile_command(command(json!({
+            "action":"update",
+            "input":{"profile_id":"pi","name":"Custom Pi"}
+        })))
+        .await
+        .unwrap_err();
+    assert!(matches!(update, Error::Domain(_)));
+
+    let delete = service
+        .profile_command(command(
+            json!({"action":"delete","input":{"profile_id":"pi"}}),
+        ))
+        .await
+        .unwrap_err();
+    assert!(matches!(delete, Error::Domain(_)));
+    assert!(control.agent_profiles().list().await.unwrap().is_empty());
+    assert!(
+        control
+            .agent_profiles()
+            .resolve("pi")
+            .await
+            .unwrap()
+            .is_some()
+    );
 }
 
 #[tokio::test]
@@ -2193,7 +2292,7 @@ async fn profile_selected_from_a_handoff_launches_with_its_current_configuration
     let (_, session) = bot(&conversation).await;
     assert_eq!(
         listed_profiles(&instructions(&control, &session).await),
-        ["specialist"]
+        ["pi", "specialist"]
     );
     profiles
         .update(

@@ -231,6 +231,26 @@ async fn dashboard_schedule_routes_require_authentication() {
 }
 
 #[tokio::test]
+async fn dashboard_schedule_resolves_builtin_profile_name() {
+    use crate::support::http::get_json;
+
+    let app = TestApp::new().await;
+    sqlx::query(
+        "INSERT INTO schedules
+         (schedule_id,cron_expr,profile_id,workspace_id,prompt,delivery_target_kind,delivery_target_id,enabled,created_at,updated_at)
+         VALUES ('builtin','* * * * *','pi','missing','prompt','session','missing',0,'a','a')",
+    )
+    .execute(&app.db)
+    .await
+    .expect("create schedule");
+
+    let (status, body) = get_json(app.state, &format!("{DASHBOARD}/builtin")).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["profile_name"], "Pi");
+}
+
+#[tokio::test]
 async fn dashboard_bot_target_and_run_history_use_persisted_outcomes() {
     use crate::support::http::get_json;
     let app = TestApp::new().await;

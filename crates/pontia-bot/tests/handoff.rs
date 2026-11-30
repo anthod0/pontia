@@ -671,7 +671,7 @@ fn launchable(id: &str, description: Option<&str>) -> LaunchableAgentProfile {
         description: description.map(Into::into),
         client_type: "pi".into(),
         client_key: "default".into(),
-        model: format!("{id}/model"),
+        model: Some(format!("{id}/model")),
         reasoning_effort: None,
     }
 }

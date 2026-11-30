@@ -51,7 +51,10 @@ impl AgentProfileService {
     }
 
     pub async fn resolve_launch(&self, id: &str) -> Result<ProfileLaunchConfig> {
-        let profile = self.require_profile(id).await?;
+        let profile = self
+            .resolve(id)
+            .await?
+            .ok_or_else(|| Error::NotFound(format!("agent profile {id} not found")))?;
         if let (Some(client), Some(key)) = (&profile.client_type, &profile.client_key) {
             self.validate_launch_client(client, key).await?;
             self.validate_yolo(client, key, profile.use_yolo)?;
@@ -74,9 +77,8 @@ impl AgentProfileService {
     /// admission. Profiles with an unavailable client are omitted; storage failures are returned.
     pub async fn list_launchable(&self) -> Result<Vec<LaunchableAgentProfile>> {
         let mut launchable = Vec::new();
-        for profile in self.list().await? {
-            let (Some(client_type), Some(client_key), Some(model)) =
-                (profile.client_type, profile.client_key, profile.model)
+        for profile in self.list_resolved().await? {
+            let (Some(client_type), Some(client_key)) = (profile.client_type, profile.client_key)
             else {
                 continue;
             };
@@ -93,7 +95,7 @@ impl AgentProfileService {
                 description: profile.description,
                 client_type,
                 client_key,
-                model,
+                model: profile.model,
                 reasoning_effort: profile.reasoning_effort,
             });
         }
