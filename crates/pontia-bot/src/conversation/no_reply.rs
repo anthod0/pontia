@@ -71,6 +71,12 @@ impl ConversationService {
         while let Some(event) = events.next().await? {
             check.event_position = event.position;
             match event.event_type.as_str() {
+                "turn.created" if check.dispatch_after.is_none() && check.turn_id.is_none() => {
+                    let payload: serde_json::Value = serde_json::from_str(&event.payload)?;
+                    if payload["metadata"]["correlation_id"].as_str() == Some(&check.message_id) {
+                        check.turn_id = event.turn_id;
+                    }
+                }
                 "inbox.message_dispatched" if check.dispatch_after.is_none() => {
                     let payload: serde_json::Value = serde_json::from_str(&event.payload)?;
                     if payload["correlation_id"].as_str() != Some(&check.message_id) {

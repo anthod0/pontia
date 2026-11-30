@@ -3,12 +3,25 @@ use pontia_core::{
     Error, Result,
     domain::{DomainEvent, EventType},
 };
+use std::pin::Pin;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tokio::sync::watch;
 
 const RECONCILE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
+const REPLY_CHECK_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 const IDLE_TOKEN_LIMIT: u64 = 75_000;
 const IDLE_DURATION: time::Duration = time::Duration::minutes(5);
+
+enum GenerationWake {
+    Tick,
+    Session {
+        session_id: String,
+        settle_reply_checks: bool,
+        reconcile: bool,
+    },
+    Lagged,
+    RetryReplyChecks,
+}
 
 fn should_reconcile(event: &DomainEvent) -> bool {
     matches!(
@@ -24,6 +37,25 @@ fn should_reconcile(event: &DomainEvent) -> bool {
             | EventType::TurnFailed
             | EventType::TurnInterrupted
     )
+}
+
+fn should_settle_reply_checks(event: &DomainEvent) -> bool {
+    matches!(
+        event.event_type,
+        EventType::SessionExited
+            | EventType::SessionError
+            | EventType::InboxMessageDispatched
+            | EventType::TurnStarted
+            | EventType::TurnCompleted
+            | EventType::TurnFailed
+            | EventType::TurnDispatchFailed
+            | EventType::TurnInterrupted
+    )
+}
+
+fn schedule_reply_check_retry(retry: Pin<&mut tokio::time::Sleep>, retry_pending: &mut bool) {
+    retry.reset(tokio::time::Instant::now() + REPLY_CHECK_RETRY_INTERVAL);
+    *retry_pending = true;
 }
 
 pub(super) enum SwitchFailure {
@@ -110,31 +142,112 @@ impl ConversationService {
     pub async fn run_generations(self, mut shutdown: watch::Receiver<bool>) {
         let mut events = self.control.agent_events().subscribe();
         let mut tick = tokio::time::interval(RECONCILE_INTERVAL);
+        let reply_check_retry = tokio::time::sleep(REPLY_CHECK_RETRY_INTERVAL);
+        tokio::pin!(reply_check_retry);
+        let mut retry_pending = false;
+        if let Err(error) = self.settle_all_reply_checks().await {
+            tracing::warn!(%error, "Bot reply check recovery failed");
+            schedule_reply_check_retry(reply_check_retry.as_mut(), &mut retry_pending);
+        }
         loop {
             if *shutdown.borrow() {
                 break;
             }
-            let session_id = tokio::select! {
+            let wake = tokio::select! {
                 _ = shutdown.changed() => break,
-                _ = tick.tick() => None,
+                _ = tick.tick() => GenerationWake::Tick,
+                _ = &mut reply_check_retry, if retry_pending => GenerationWake::RetryReplyChecks,
                 event = events.recv() => match event {
-                    Ok(event) if !should_reconcile(&event) => continue,
-                    Ok(event) => Some(event.session_id),
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => None,
+                    Ok(event)
+                        if !should_reconcile(&event) && !should_settle_reply_checks(&event) =>
+                    {
+                        continue;
+                    }
+                    Ok(event) => {
+                        let settle_reply_checks = should_settle_reply_checks(&event);
+                        let reconcile = should_reconcile(&event);
+                        GenerationWake::Session {
+                            session_id: event.session_id,
+                            settle_reply_checks,
+                            reconcile,
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => GenerationWake::Lagged,
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
             };
-            let result = match session_id {
-                Some(session_id) => {
-                    self.reconcile_session_generation(&session_id, OffsetDateTime::now_utc())
-                        .await
+            match wake {
+                GenerationWake::Session {
+                    session_id,
+                    settle_reply_checks,
+                    reconcile,
+                } => {
+                    if settle_reply_checks
+                        && let Err(error) = self.settle_session_reply_checks(&session_id).await
+                    {
+                        tracing::warn!(%session_id, %error, "Bot reply check settlement failed");
+                        schedule_reply_check_retry(reply_check_retry.as_mut(), &mut retry_pending);
+                    }
+                    if reconcile
+                        && let Err(error) = self
+                            .reconcile_session_generation(&session_id, OffsetDateTime::now_utc())
+                            .await
+                    {
+                        tracing::warn!(%error, "Bot generation reconciliation failed");
+                    }
                 }
-                None => self.reconcile_generations(OffsetDateTime::now_utc()).await,
-            };
-            if let Err(error) = result {
-                tracing::warn!(%error, "Bot generation reconciliation failed");
+                GenerationWake::Tick => {
+                    if let Err(error) = self.reconcile_generations(OffsetDateTime::now_utc()).await
+                    {
+                        tracing::warn!(%error, "Bot generation reconciliation failed");
+                    }
+                }
+                GenerationWake::Lagged => {
+                    retry_pending = false;
+                    if let Err(error) = self.settle_all_reply_checks().await {
+                        tracing::warn!(%error, "Bot reply check recovery failed");
+                        schedule_reply_check_retry(reply_check_retry.as_mut(), &mut retry_pending);
+                    }
+                    if let Err(error) = self.reconcile_generations(OffsetDateTime::now_utc()).await
+                    {
+                        tracing::warn!(%error, "Bot generation reconciliation failed");
+                    }
+                }
+                GenerationWake::RetryReplyChecks => {
+                    retry_pending = false;
+                    if let Err(error) = self.settle_all_reply_checks().await {
+                        tracing::warn!(%error, "Bot reply check recovery failed");
+                        schedule_reply_check_retry(reply_check_retry.as_mut(), &mut retry_pending);
+                    }
+                }
             }
         }
+    }
+
+    async fn settle_all_reply_checks(&self) -> Result<()> {
+        let mut first_error = None;
+        for bot in self.records.list().await? {
+            let activity = self.activity(&bot.bot_id);
+            let _delivery = activity.delivery.lock().await;
+            if let Err(error) = self.settle_reply_checks(&bot.bot_id, &activity).await
+                && first_error.is_none()
+            {
+                first_error = Some(error);
+            }
+        }
+        match first_error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    async fn settle_session_reply_checks(&self, session_id: &str) -> Result<()> {
+        let Some(bot_id) = self.owner_bot_id(session_id).await? else {
+            return Ok(());
+        };
+        let activity = self.activity(&bot_id);
+        let _delivery = activity.delivery.lock().await;
+        self.settle_reply_checks(&bot_id, &activity).await
     }
 
     pub async fn reconcile_generations(&self, now: OffsetDateTime) -> Result<()> {
@@ -161,7 +274,6 @@ impl ConversationService {
         let Ok(_delivery) = activity.delivery.try_lock() else {
             return Ok(());
         };
-        self.settle_reply_checks(bot_id, &activity).await?;
         // rotate exposes failures through the conversation notice and log.
         let _ = self.rotate(bot_id, &activity, now).await;
         self.retire_obsolete(bot_id, &activity).await

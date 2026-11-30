@@ -1,5 +1,41 @@
 use super::*;
 
+fn run_generation_worker(
+    conversation: &ConversationService,
+) -> (
+    tokio::sync::watch::Sender<bool>,
+    tokio::task::JoinHandle<()>,
+) {
+    let (shutdown, stopped) = tokio::sync::watch::channel(false);
+    let runner = tokio::spawn(conversation.clone().run_generations(stopped));
+    (shutdown, runner)
+}
+
+async fn wait_for_reply_checks(pool: &sqlx::SqlitePool, expected: i64) {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bot_reply_checks")
+                .fetch_one(pool)
+                .await
+                .unwrap();
+            if count == expected {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+async fn stop_generation_worker(
+    shutdown: tokio::sync::watch::Sender<bool>,
+    runner: tokio::task::JoinHandle<()>,
+) {
+    shutdown.send(true).unwrap();
+    runner.await.unwrap();
+}
+
 struct UnavailableStatusClient;
 
 impl ClientSession for UnavailableStatusClient {
@@ -425,25 +461,20 @@ async fn accepted_input_stays_processing_before_the_native_turn_arrives_and_surv
 }
 
 #[tokio::test]
-async fn unanswered_user_turn_survives_reconciliation_restart_and_reload() {
-    let (_root, _pool, _client, control, conversation) = fixture().await;
+async fn unanswered_user_turn_is_recovered_on_worker_start_and_not_duplicated() {
+    let (_root, pool, _client, control, conversation) = fixture().await;
     let (id, session) = bot(&conversation).await;
     finish(&control, &session, EventType::TurnCompleted).await;
     let _exits = report_exits(&control);
     let reader = test_conversation(control.clone());
     let mut updates = reader.subscribe(&id);
-    reader
-        .reconcile_generations(time::OffsetDateTime::now_utc())
-        .await
-        .unwrap();
-    assert!(matches!(
-        updates.try_recv(),
-        Ok(ConversationUpdate::Changed)
-    ));
-    reader
-        .reconcile_generations(time::OffsetDateTime::now_utc())
-        .await
-        .unwrap();
+    let (shutdown, runner) = run_generation_worker(&reader);
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !matches!(updates.recv().await.unwrap(), ConversationUpdate::Changed) {}
+    })
+    .await
+    .unwrap();
+    stop_generation_worker(shutdown, runner).await;
     let notices = reader.chat(&id).await.unwrap().notices;
     assert_eq!(notices.len(), 1);
     let notice = &notices[0];
@@ -458,11 +489,18 @@ async fn unanswered_user_turn_survives_reconciliation_restart_and_reload() {
     .unwrap();
     assert_eq!(page["entries"][0]["id"], notice.id);
     assert_eq!(page["entries"][0]["reloaded"], true);
+
+    drop(reader);
+    let restarted = test_conversation(control);
+    let (shutdown, runner) = run_generation_worker(&restarted);
+    wait_for_reply_checks(&pool, 0).await;
+    assert_eq!(restarted.chat(&id).await.unwrap().notices.len(), 1);
+    stop_generation_worker(shutdown, runner).await;
 }
 
 #[tokio::test]
 async fn replied_background_and_failed_turns_do_not_add_no_reply_notices() {
-    let (_root, _pool, _client, control, conversation) = fixture().await;
+    let (_root, pool, _client, control, conversation) = fixture().await;
     let (id, session) = bot(&conversation).await;
     answer(&conversation, &session).await;
     finish(&control, &session, EventType::TurnCompleted).await;
@@ -473,13 +511,64 @@ async fn replied_background_and_failed_turns_do_not_add_no_reply_notices() {
     finish(&control, &session, EventType::TurnCompleted).await;
     conversation.send(&id, "next").await.unwrap();
     finish(&control, &session, EventType::TurnFailed).await;
-    conversation
-        .reconcile_generations(time::OffsetDateTime::now_utc())
-        .await
-        .unwrap();
+    let (shutdown, runner) = run_generation_worker(&conversation);
+    wait_for_reply_checks(&pool, 0).await;
     let notices = conversation.chat(&id).await.unwrap().notices;
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0].kind, "turn.failed");
+    stop_generation_worker(shutdown, runner).await;
+}
+
+#[tokio::test]
+async fn dispatch_failure_event_drops_reply_check_without_polling() {
+    let (_root, pool, client, control, conversation) = fixture().await;
+    let (id, session) = bot(&conversation).await;
+    *client.steer.lock().unwrap() = Some(false);
+    let queued = conversation.send(&id, "reject once").await.unwrap();
+    assert!(matches!(
+        queued.delivery,
+        Some(pontia_bot::BotInputDelivery::Queued)
+    ));
+    let (shutdown, runner) = run_generation_worker(&conversation);
+
+    finish(&control, &session, EventType::TurnCompleted).await;
+    assert!(
+        control
+            .inbox_commands()
+            .drain_inbox(&session)
+            .await
+            .is_err()
+    );
+
+    wait_for_reply_checks(&pool, 0).await;
+    stop_generation_worker(shutdown, runner).await;
+}
+
+#[tokio::test]
+async fn session_exit_event_drops_reply_check_without_polling() {
+    let (_root, pool, _client, control, conversation) = fixture().await;
+    let (_id, session) = bot(&conversation).await;
+    let (shutdown, runner) = run_generation_worker(&conversation);
+
+    let snapshot = control
+        .queries()
+        .session_snapshot(&session)
+        .await
+        .unwrap()
+        .unwrap();
+    control
+        .event_ingest_service()
+        .report_client_fact(
+            &session,
+            Some(&snapshot.runtimes[0].runtime_id),
+            EventType::SessionExited,
+            json!({}),
+        )
+        .await
+        .unwrap();
+
+    wait_for_reply_checks(&pool, 0).await;
+    stop_generation_worker(shutdown, runner).await;
 }
 
 #[tokio::test]
@@ -495,6 +584,8 @@ async fn queued_user_check_uses_dispatch_and_terminal_positions_when_replayed() 
     // This reply belongs to the first Turn, after enqueue but before actual dispatch.
     answer(&conversation, &session).await;
     finish(&control, &session, EventType::TurnCompleted).await;
+    let mut updates = conversation.subscribe(&id);
+    let (shutdown, runner) = run_generation_worker(&conversation);
     control
         .inbox_commands()
         .drain_inbox(&session)
@@ -503,10 +594,11 @@ async fn queued_user_check_uses_dispatch_and_terminal_positions_when_replayed() 
     finish(&control, &session, EventType::TurnCompleted).await;
     // Even a reply committed before the worker catches up cannot erase the completed notice.
     answer(&conversation, &session).await;
-    conversation
-        .reconcile_generations(time::OffsetDateTime::now_utc())
-        .await
-        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !matches!(updates.recv().await.unwrap(), ConversationUpdate::Changed) {}
+    })
+    .await
+    .unwrap();
     let notices = conversation.chat(&id).await.unwrap().notices;
     assert_eq!(notices.len(), 1);
     let turns = control.queries().list_turns(&session).await.unwrap();
@@ -530,6 +622,7 @@ async fn queued_user_check_uses_dispatch_and_terminal_positions_when_replayed() 
     while let Some(event) = events.next().await.unwrap() {
         if event.event_type == "turn.completed" {
             assert_eq!(notices[0].id, event.event_id);
+            stop_generation_worker(shutdown, runner).await;
             return;
         }
     }
@@ -548,12 +641,16 @@ async fn steering_user_input_into_background_turn_requires_a_reply_after_steerin
         .unwrap();
     answer(&conversation, &session).await;
     conversation.send(&id, "Please follow up").await.unwrap();
+    let mut updates = conversation.subscribe(&id);
+    let (shutdown, runner) = run_generation_worker(&conversation);
     finish(&control, &session, EventType::TurnCompleted).await;
-    conversation
-        .reconcile_generations(time::OffsetDateTime::now_utc())
-        .await
-        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !matches!(updates.recv().await.unwrap(), ConversationUpdate::Changed) {}
+    })
+    .await
+    .unwrap();
     let notices = conversation.chat(&id).await.unwrap().notices;
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0].kind, "bot.no_reply");
+    stop_generation_worker(shutdown, runner).await;
 }
