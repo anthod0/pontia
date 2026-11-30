@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { workflowReference, withWorkflowReference } from "../src/features/workflows/reference";
+import {
+  parseWorkflowReferences,
+  workflowReference,
+  withWorkflowReference,
+} from "../src/features/workflows/reference";
 
 describe("workflow references", () => {
   const workflow = {
@@ -17,5 +21,24 @@ describe("workflow references", () => {
     expect(withWorkflowReference("Please investigate", workflow)).toBe(
       '<workflow workflow_id="wf_release&amp;review&quot;">Ship &lt;release&gt; &amp; review</workflow>\nPlease investigate',
     );
+  });
+
+  test("parses multiple workflow references while preserving surrounding text", () => {
+    expect(
+      parseWorkflowReferences(
+        'Before\n<workflow workflow_id="wf_one">First &amp; ready</workflow>\nBetween\n<workflow workflow_id="wf_two">Second</workflow>\nAfter',
+      ),
+    ).toEqual([
+      { kind: "text", text: "Before\n" },
+      { kind: "workflow", workflow: { workflow_id: "wf_one", title: "First & ready" } },
+      { kind: "text", text: "\nBetween\n" },
+      { kind: "workflow", workflow: { workflow_id: "wf_two", title: "Second" } },
+      { kind: "text", text: "\nAfter" },
+    ]);
+  });
+
+  test("leaves malformed workflow elements as text", () => {
+    const content = '<workflow workflow_id="wf_one" extra="value">First</workflow>';
+    expect(parseWorkflowReferences(content)).toEqual([{ kind: "text", text: content }]);
   });
 });

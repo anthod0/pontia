@@ -20,7 +20,9 @@
   import { parseQuotedMessage } from '$lib/botQuote'
   import { splitAttachments } from '$lib/attachmentBlocks'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
-  let { chat, oncontext, ontodos, bottomInset = 0, mobile = false }: {chat: BotChatController; bottomInset?: number; mobile?: boolean; oncontext:(id:string)=>void; ontodos:()=>void} = $props()
+  import WorkflowReferenceCard from '../../features/workflows/WorkflowReferenceCard.svelte'
+  import { parseWorkflowReferences } from '../../features/workflows/reference'
+  let { chat, oncontext, onworkflowopen, ontodos, bottomInset = 0, mobile = false }: {chat: BotChatController; bottomInset?: number; mobile?: boolean; oncontext:(id:string)=>void; onworkflowopen:(id:string)=>void; ontodos:()=>void} = $props()
   const timeline = $derived(chat.timeline)
   let feedRoot = $state<HTMLElement>()
   let actions = $state<BotMessageActions>()
@@ -91,13 +93,19 @@
                   {/if}
                 {/each}
               {:else if parts.text}
-                <div class="{userBubbleClass} {highlightableClass} text-sm leading-6" {...quotableProps}>
+                <div class="{userBubbleClass} {highlightableClass} space-y-2 text-sm leading-6" {...quotableProps}>
                   {#if parts.quote}
                     {@const current = parts.quote}
                     {@const target = current.messageId}
                     <BotQuoteBlock quote={current} speaker={chat.quoteSpeaker(current)} image={chat.quoteImage(current)} missing={chat.missingQuotes.includes(target)} busy={chat.jumping === target} onjump={() => void chat.jumpTo(target, current.kind === 'file' ? current.path : null)} />
                   {/if}
-                  <p class="whitespace-pre-wrap [overflow-wrap:anywhere]" data-bot-quote-source>{parts.text}</p>
+                  {#each parseWorkflowReferences(parts.text) as part}
+                    {#if part.kind === 'workflow'}
+                      <WorkflowReferenceCard workflowId={part.workflow.workflow_id} title={part.workflow.title} onopen={onworkflowopen} />
+                    {:else if part.text.trim()}
+                      <p class="whitespace-pre-wrap [overflow-wrap:anywhere]" data-bot-quote-source>{part.text.trim()}</p>
+                    {/if}
+                  {/each}
                 </div>
               {/if}
               <div class={['-mt-1 flex items-center gap-2 text-xs text-muted-foreground', entry.kind === 'user_input' ? 'justify-end' : 'justify-start']} data-bot-message-meta>

@@ -53,6 +53,7 @@
   let todos = $state(false)
   let context = $state(false)
   let contextId = $state('')
+  let workflowId = $state<string | null>(null)
   function jump(id: string, path: string | null = null) {
     if (stack.layers.length) stack.back(() => jump(id, path))
     else void chat.jumpTo(id, path)
@@ -60,6 +61,10 @@
   function viewContext(id: string) {
     contextId = id
     context = true
+  }
+  function openWorkflow(id: string) {
+    workflowId = id
+    stack.open({ title: $t('workflows.title'), content: workflows })
   }
   function remember({ sessionId, path }: RecentFile) {
     recent.current = withRecentFile(recent.current, { sessionId, path })
@@ -86,7 +91,10 @@
     }
     if (key === 'files') stack.open({ title: $t('files.title'), content: files })
     else if (key === 'git') stack.open({ title: $t('git.title'), content: git })
-    else stack.open({ title: $t('workflows.title'), content: workflows })
+    else {
+      workflowId = null
+      stack.open({ title: $t('workflows.title'), content: workflows })
+    }
   }
   onMount(() => {
     heading.set(title)
@@ -159,7 +167,7 @@
 {#snippet git()}
   <div class="mobile-bot-screen flex h-full flex-col"><BotGitTab botId={chat.botId} /></div>
 {/snippet}
-{#snippet workflows()}<MobileWorkflowScreen target={{ kind: 'bot', botId: chat.botId }} onquote={chat.addWorkflowReference} />{/snippet}
+{#snippet workflows()}<MobileWorkflowScreen target={{ kind: 'bot', botId: chat.botId, workflowId }} onquote={chat.addWorkflowReference} />{/snippet}
 {#snippet search()}{#if timeline.bot}<MobileBotSearchScreen bot={timeline.bot} fileSessionId={timeline.fileLinkSession?.session_id ?? null} onselect={jump} />{/if}{/snippet}
 <section class="mobile-bot-chat relative flex h-full min-h-0 flex-col">
   {#if timeline.refreshError}<div role="alert">
@@ -167,7 +175,7 @@
       <button class="min-h-11" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</button>
     </div>{/if}
   {#if timeline.bot}
-    <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} ontodos={() => (todos = true)} />
+    <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={() => (todos = true)} />
     <div
       data-mobile-toast-anchor
       bind:clientHeight={dockHeight}

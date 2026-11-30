@@ -1254,6 +1254,8 @@
   "workflows.hoursAgo": "{count}h ago",
   "workflows.daysAgo": "{count}d ago",
   "workflows.back": "All workflows",
+  "workflows.reference": "Workflow",
+  "workflows.openReference": "Open workflow {title}",
   "workflows.cancelControl": "Cancel",
   "workflows.pause": "Pause",
   "workflows.pauseHint": "Interrupts the active nodes. They continue when you resume.",

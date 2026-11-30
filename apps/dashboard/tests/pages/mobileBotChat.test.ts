@@ -1,13 +1,22 @@
 import "../shallowRouting";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentClientModels, BotMessagePage } from "../../src/api/types";
 import { createSampleData } from "../../mock/data";
 import { languagePreference, translate } from "../../src/lib/i18n";
 import { testDevice } from "../deviceFixture";
 import MobileBotChatHarness from "./MobileBotChatHarness.svelte";
 import { workflowDetail, workflowListItem } from "../workflowFixture";
+
+beforeEach(() => {
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.getAttribute("role") === "log" ? 640 : 56;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
+});
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -41,9 +50,9 @@ const data: BotMessagePage = {
   status: { kind: "idle" },
 };
 
-function openChat(botId = "review") {
+function openChat(botId = "review", page = data) {
   testDevice.connection.sseStatus.set("open");
-  vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue(data);
+  vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue(page);
   vi.spyOn(testDevice.access, "uploadStorageScope").mockResolvedValue("mobile-draft");
   return render(MobileBotChatHarness, { botId });
 }
@@ -109,6 +118,33 @@ test("opens a workflow from the mobile Bot menu", async () => {
   );
   await fireEvent.click(await screen.findByRole("button", { name: /Mobile release/ }));
 
+  expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
+});
+
+test("renders workflow references in a user message and opens the selected workflow", async () => {
+  vi.spyOn(testDevice.api, "listWorkflows").mockResolvedValue([workflowListItem]);
+  vi.spyOn(testDevice.api, "getWorkflow").mockResolvedValue(workflowDetail);
+  openChat("review", {
+    ...data,
+    entries: [
+      {
+        id: "bmsg_01234567-89ab-7abc-8def-000000000002",
+        kind: "user_input",
+        status: "normal",
+        created_at: "2026-10-01T01:01:00Z",
+        content:
+          'Before\n<workflow workflow_id="wf_mobile">Mobile release</workflow>\nBetween\n<workflow workflow_id="wf_second">Second release</workflow>\nAfter',
+        todo: null,
+      },
+    ],
+  });
+
+  expect(await screen.findByText("Before")).toBeVisible();
+  expect(screen.getByText("Between")).toBeVisible();
+  expect(screen.getByText("After")).toBeVisible();
+  expect(document.querySelectorAll("[data-workflow-reference]")).toHaveLength(2);
+
+  await fireEvent.click(screen.getByRole("button", { name: "Open workflow Mobile release" }));
   expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
 });
 

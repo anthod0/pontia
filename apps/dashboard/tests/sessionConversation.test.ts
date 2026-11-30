@@ -963,3 +963,29 @@ test("malformed question reply envelopes stay as plain text", () => {
   expect(container.querySelector("[data-question-reply]")).not.toBeInTheDocument();
   expect(container).toHaveTextContent("not json");
 });
+
+test("workflow references render as cards among user text and open their workflow", async () => {
+  const onWorkflowOpen = vi.fn();
+  render(SessionConversation, {
+    messages: [
+      {
+        id: "workflow-reference",
+        turnId: "turn-1",
+        role: "user",
+        content:
+          'Before\n<workflow workflow_id="wf_one">First workflow</workflow>\nBetween\n<workflow workflow_id="wf_two">Second workflow</workflow>\nAfter',
+        status: "sent",
+        createdAt: "",
+      },
+    ],
+    onWorkflowOpen,
+  });
+
+  expect(screen.getByText("Before")).toBeVisible();
+  expect(screen.getByText("Between")).toBeVisible();
+  expect(screen.getByText("After")).toBeVisible();
+  expect(document.querySelectorAll("[data-workflow-reference]")).toHaveLength(2);
+
+  await fireEvent.click(screen.getByRole("button", { name: "Open workflow Second workflow" }));
+  expect(onWorkflowOpen).toHaveBeenCalledWith("wf_two");
+});

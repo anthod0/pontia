@@ -23,10 +23,12 @@
     chat,
     composerHeight,
     stepsCard,
+    onWorkflowOpen,
   }: {
     chat: SessionChatController
     composerHeight: number
     stepsCard?: ComponentProps<typeof SessionConversation>['stepsCard']
+    onWorkflowOpen?: ComponentProps<typeof SessionConversation>['onWorkflowOpen']
   } = $props()
   const pendingHistoryForks = $derived(chat.pendingHistoryForks)
   const selectedSession = $derived(chat.selectedSession)
@@ -221,6 +223,7 @@
                   branchActionBusy={chat.branchActionSubmitting}
                   onBranchEdit={chat.editHistoricalMessage}
                   onLoadMoreHistory={chat.loadEarlierMessages}
+                  {onWorkflowOpen}
                 />
               {/key}
             {/if}

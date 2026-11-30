@@ -24,7 +24,7 @@
   import MobileSessionActionItems from './MobileSessionActionItems.svelte'
   import MobileWorkflowScreen from '../../../features/workflows/MobileWorkflowScreen.svelte'
   import { createQuery } from '@tanstack/svelte-query'
-  import type { WorkflowDetailView } from '../../../api/types'
+  import type { WorkflowReference } from '../../../features/workflows/reference'
   import { withWorkflowReference } from '../../../features/workflows/reference'
   let {
     session,
@@ -86,7 +86,16 @@
       content: workflows,
     })
   }
-  async function quoteWorkflow(workflow: WorkflowDetailView): Promise<void> {
+  export function openWorkflow(workflowId: string) {
+    panel.tab = 'workflows'
+    panel.workflowId = workflowId
+    activeLayer = stack.open({
+      title: $t('workflows.title'),
+      subtitle: sessionChatTitle(session, $t),
+      content: workflows,
+    })
+  }
+  async function quoteWorkflow(workflow: WorkflowReference): Promise<void> {
     device.chatDraft.chatDraft.update(draft => withWorkflowReference(draft, workflow))
     await tick()
     document.querySelector<HTMLElement>('[data-chat-shortcut-focus-target="true"]')?.focus()
@@ -131,7 +140,7 @@
 {#snippet workflows()}<MobileWorkflowScreen target={{
     kind: 'session',
     sessionId: session.session_id,
-    workflowId: sessionWorkflow.data?.agent_node?.workflow_id ?? null,
+    workflowId: panel.workflowId ?? sessionWorkflow.data?.agent_node?.workflow_id ?? null,
     currentSessionNodeId: sessionWorkflow.data?.agent_node?.node_id ?? null,
   }} onquote={quoteWorkflow} />{/snippet}
 <Sheet.Root bind:open>

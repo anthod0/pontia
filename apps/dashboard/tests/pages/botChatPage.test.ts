@@ -8,6 +8,7 @@ import BotChatPage from "../../src/pages/BotChatPage.svelte";
 import BotChatPreviewHarness from "./BotChatPreviewHarness.svelte";
 import type { BotUpdate } from "../../src/services/botChatStream";
 import ShortcutManager from "../../src/lib/components/shortcuts/ShortcutManager.svelte";
+import { workflowDetail, workflowListItem } from "../workflowFixture";
 
 const stream = vi.hoisted(() => ({ push: (_update: BotUpdate) => {} }));
 vi.mock("../../src/services/botChatStream", () => ({
@@ -566,6 +567,38 @@ test("Bot panel shortcut opens the panel and cycles its tabs in both directions"
   await waitFor(() =>
     expect(screen.getByRole("tab", { name: /Todo/ })).toHaveAttribute("aria-selected", "true"),
   );
+});
+
+test("opens a workflow reference from the desktop Bot conversation", async () => {
+  vi.mocked(testDevice.api.listWorkflows).mockResolvedValue([workflowListItem]);
+  vi.spyOn(testDevice.api, "getWorkflow").mockResolvedValue(workflowDetail);
+  vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue({
+    bot,
+    entries: [
+      {
+        id: "workflow-reference",
+        kind: "user_input",
+        content: '<workflow workflow_id="wf_mobile">Mobile release</workflow>',
+        status: "normal",
+        created_at: "2026-11-20T00:00:00Z",
+      },
+    ],
+    next_before: null,
+    file_link_session: null,
+    open_todo_count: 0,
+    notice_session_id: null,
+    generation_notice: null,
+    status: { kind: "idle" },
+  });
+  history.replaceState({}, "", "/bots/a");
+  render(BotChatPage, { botId: bot.bot_id });
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "Open workflow Mobile release" }),
+  );
+
+  expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: /Workflows/ })).toHaveAttribute("aria-selected", "true");
 });
 
 function emptyBotChat() {

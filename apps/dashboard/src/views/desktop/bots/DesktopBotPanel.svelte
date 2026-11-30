@@ -23,7 +23,8 @@
   import { t } from '$lib/i18n'
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { entryQuote, todoSummary, type BotQuote } from '$lib/botQuote'
-  import type { Bot, BotMessage, BotSearchType, WorkflowDetailView } from '../../../api/types'
+  import type { Bot, BotMessage, BotSearchType } from '../../../api/types'
+  import type { WorkflowReference } from '../../../features/workflows/reference'
   import { useDeviceRuntime } from '../../../device/context'
   import type { LocalhostPreviewTarget } from '$lib/localhostPreview'
   import type { FilePreviewTarget } from '../../../components/chat/filePreviewContext'
@@ -57,7 +58,7 @@
     /** Scrolls to a message; `path` names its shared file to highlight. */
     onjump: (id: string, path?: string | null) => Promise<void>
     onquote: (quote: BotQuote) => Promise<void>
-    onworkflowquote: (workflow: WorkflowDetailView) => Promise<void>
+    onworkflowquote: (workflow: WorkflowReference) => Promise<void>
     /** Sends `text` quoting `quote`; `retry` resubmits the reply box and returns false when it cannot. */
     onreply: (quote: BotQuote, text: string, retry: () => boolean) => Promise<boolean>
   } = $props()
@@ -123,6 +124,11 @@
     void panel.show('todo')
   }
 
+  export function viewWorkflow(workflowId: string) {
+    selectedWorkflowId = workflowId
+    void panel.show('workflows')
+  }
+
   function openWorkflowSession(sessionId: string, workflowId: string): void {
     sessionPanel?.openWorkflow(workflowId)
     void navigate(`/chat/${encodeURIComponent(sessionId)}`, undefined, { preserveSidePanel: true })
@@ -150,7 +156,7 @@
     await onquote(entryQuote(message)!)
   }
 
-  async function quoteWorkflow(workflow: WorkflowDetailView) {
+  async function quoteWorkflow(workflow: WorkflowReference) {
     await closeOverlay()
     await onworkflowquote(workflow)
   }

@@ -1254,6 +1254,8 @@
   "workflows.hoursAgo": "{count} 時間前",
   "workflows.daysAgo": "{count} 日前",
   "workflows.back": "すべてのワークフロー",
+  "workflows.reference": "ワークフロー",
+  "workflows.openReference": "ワークフロー「{title}」を開く",
   "workflows.cancelControl": "キャンセル",
   "workflows.pause": "一時停止",
   "workflows.pauseHint": "実行中のノードを中断します。再開すると処理を続行します。",

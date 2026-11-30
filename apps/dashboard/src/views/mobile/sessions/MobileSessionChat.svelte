@@ -51,7 +51,7 @@
       aria-label={$t('chat.actions')}
       onclick={() => (menuOpen = true)}><DotsThreeVerticalIcon weight="bold" /></button
     >{/if}{/snippet}
-<SessionFeed {chat} composerHeight={height}>
+<SessionFeed {chat} composerHeight={height} onWorkflowOpen={(workflowId) => menu?.openWorkflow(workflowId)}>
   {#snippet stepsCard(steps, active)}{#if session}<MobileSessionStepsCard
         {steps}
         {active}

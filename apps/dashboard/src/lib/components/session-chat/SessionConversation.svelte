@@ -26,6 +26,8 @@
   import { splitAttachments } from '$lib/attachmentBlocks'
   import type { TurnView, TimelineItem } from '../../../api/types'
   import type { SessionChatMessage } from '../../session-chat/sessionChat'
+  import WorkflowReferenceCard from '../../../features/workflows/WorkflowReferenceCard.svelte'
+  import { parseWorkflowReferences } from '../../../features/workflows/reference'
 
   interface Props {
     stepsCard?: Snippet<[NonNullable<SessionChatMessage['thoughtSteps']>, boolean, TurnView | undefined]>
@@ -46,6 +48,7 @@
     branchActionBusy?: boolean
     onBranchEdit?: (message: SessionChatMessage, replacementInput: string) => boolean | Promise<boolean>
     onLoadMoreHistory?: () => void | Promise<void>
+    onWorkflowOpen?: (workflowId: string) => void
   }
 
   let {
@@ -66,6 +69,7 @@
     branchActionBusy = false,
     onBranchEdit,
     onLoadMoreHistory,
+    onWorkflowOpen = () => undefined,
   }: Props = $props()
   let scrollContainer = $state<HTMLDivElement | null>(null)
   let copiedMessageId = $state<string | null>(null)
@@ -312,6 +316,8 @@
     {@const chatMessage = displayItem.message}
     {@const uploadParts = chatMessage.role === 'user' ? parseUploadMessage(chatMessage.content) : null}
     {@const questionReplies = uploadParts ? parseQuestionReplies(uploadParts.text) : null}
+    {@const workflowParts = uploadParts ? parseWorkflowReferences(uploadParts.text) : []}
+    {@const hasWorkflowReference = workflowParts.some(part => part.kind === 'workflow')}
     {@const copyContent = questionReplies ? questionRepliesText(questionReplies) : chatMessage.content}
     <Message.Root
       from={chatMessage.role}
@@ -378,6 +384,16 @@
             </div>
           {:else if questionReplies}
             <QuestionReplyCard replies={questionReplies} />
+          {:else if hasWorkflowReference}
+            <div class="w-full space-y-2">
+              {#each workflowParts as part}
+                {#if part.kind === 'workflow'}
+                  <WorkflowReferenceCard workflowId={part.workflow.workflow_id} title={part.workflow.title} onopen={onWorkflowOpen} />
+                {:else if part.text.trim()}
+                  <Message.Response content={part.text.trim()} markdown={false} />
+                {/if}
+              {/each}
+            </div>
           {:else}
             <Message.Response content={uploadParts?.text ?? ''} markdown={false} />
           {/if}

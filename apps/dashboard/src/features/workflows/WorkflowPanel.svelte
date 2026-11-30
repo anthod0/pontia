@@ -35,6 +35,7 @@
   import * as Tooltip from '$lib/components/ui/tooltip/index.js'
   import WorkflowProgress from './WorkflowProgress.svelte'
   import WorkflowStatusIcon from './WorkflowStatusIcon.svelte'
+  import type { WorkflowReference } from './reference'
   import { activeNode, cancellableWorkflowStates, elapsedLabel, triggeringNode, waitingOn, workflowGroups, workflowStages } from './model'
 
   let {
@@ -60,7 +61,7 @@
     selectedId?: string | null
     onretry: () => void
     onopensession: (sessionId: string, workflowId: string) => void
-    onquote: (workflow: WorkflowDetailView) => void
+    onquote: (workflow: WorkflowReference) => void
   } = $props()
 
   let expandedNodeId = $state<string | null>(null)
@@ -255,12 +256,15 @@
             {#if section.key === 'finished' && !showOlderFinished}<p class="mb-1 px-1 text-xs font-medium text-muted-foreground">{$t('workflows.recent')}</p>{/if}
             <div class="-mx-1">
               {#each section.items as item (item.workflow_id)}
-              <button type="button" class="group relative block w-full rounded-item px-2 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring [&+&]:before:absolute [&+&]:before:top-0 [&+&]:before:right-2 [&+&]:before:left-2 [&+&]:before:h-px [&+&]:before:bg-border hover:before:opacity-0 hover:[&+button]:before:opacity-0" onclick={() => selectWorkflow(item.workflow_id)}>
+              <div class="group/row relative grid grid-cols-[minmax(0,1fr)_2.75rem] rounded-item hover:bg-muted [&+&]:before:absolute [&+&]:before:top-0 [&+&]:before:right-2 [&+&]:before:left-2 [&+&]:before:h-px [&+&]:before:bg-border hover:before:opacity-0 hover:[&+div]:before:opacity-0">
+              <button type="button" class="block min-w-0 rounded-l-item px-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={() => selectWorkflow(item.workflow_id)}>
                 <span class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate font-medium text-heading">{item.title}</span><span class={['inline-flex items-center gap-1.5 text-xs font-medium', workflowTone(item.state)]}><span class="size-1.5 rounded-full bg-current"></span>{workflowLabel(item.state)}</span></span>
                 {#if section.key === 'active'}<span class="mt-1.5 block"><WorkflowProgress statuses={item.node_statuses.map(node => node.status)} label={$t('workflows.progress', { completed: item.agent_completed_count, total: item.agent_total_count })} /></span>{/if}
                 <span class="mt-1.5 flex items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-muted-foreground"><span>{item.agent_completed_count}/{item.agent_total_count} {section.key === 'active' ? $t('workflows.done') : $t('workflows.nodes')}</span>{#if item.agent_active_count}<span>·</span><span>{$t('workflows.activeCount', { count: item.agent_active_count })}</span>{/if}{#if item.current_phase_name}<span>·</span><span>{item.current_phase_name}</span>{/if}<span>·</span><span>{elapsedLabel(item.elapsed_ms)}</span>{#if section.key === 'finished'}<span>·</span><span>{timeAgo(item.updated_at)}</span>{/if}</span>
                 {#if item.failure_message}<span class="mt-1.5 line-clamp-2 flex items-start gap-1.5 text-xs text-destructive"><XCircleIcon class="mt-0.5 size-3.5 shrink-0" weight="fill" />{item.failure_message}</span>{/if}
               </button>
+              <span class="flex items-center justify-center"><Button variant="ghost" size="icon-sm" class="touch-target:size-11" aria-label={$t('bots.quote')} title={item.title} onclick={() => onquote(item)}><QuotesIcon /></Button></span>
+              </div>
               {/each}
               {#if section.key === 'finished' && !showOlderFinished && recentFinished.length < groups.finished.length}<Button variant="ghost" size="sm" class="mt-1 w-full" onclick={() => { showOlderFinished = true }}>{$t('workflows.showOlder')}</Button>{/if}
             </div>

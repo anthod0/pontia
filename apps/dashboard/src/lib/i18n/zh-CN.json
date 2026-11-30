@@ -1254,6 +1254,8 @@
   "workflows.hoursAgo": "{count} 小时前",
   "workflows.daysAgo": "{count} 天前",
   "workflows.back": "全部工作流",
+  "workflows.reference": "工作流",
+  "workflows.openReference": "打开工作流“{title}”",
   "workflows.cancelControl": "取消",
   "workflows.pause": "暂停",
   "workflows.pauseHint": "中断活跃节点；恢复工作流后它们会继续。",

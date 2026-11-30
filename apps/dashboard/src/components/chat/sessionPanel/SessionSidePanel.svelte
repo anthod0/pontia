@@ -23,7 +23,7 @@
   import { createQuery } from '@tanstack/svelte-query'
   import { navigate } from '$lib/navigation'
   import { activeWorkflowCount } from '../../../features/workflows/model'
-  import type { WorkflowDetailView } from '../../../api/types'
+  import type { WorkflowReference } from '../../../features/workflows/reference'
   import { withWorkflowReference } from '../../../features/workflows/reference'
 
   let { panel, source }: { panel: SessionPanel; source: SessionPanelSource } = $props()
@@ -57,7 +57,7 @@
     void navigate(`/chat/${encodeURIComponent(sessionId)}`, undefined, { preserveSidePanel: true })
   }
 
-  async function quoteWorkflow(workflow: WorkflowDetailView): Promise<void> {
+  async function quoteWorkflow(workflow: WorkflowReference): Promise<void> {
     if (!panel.wide) await panel.close()
     device.chatDraft.chatDraft.update(draft => withWorkflowReference(draft, workflow))
     await tick()

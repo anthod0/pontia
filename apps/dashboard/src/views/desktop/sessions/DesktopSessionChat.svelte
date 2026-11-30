@@ -18,7 +18,7 @@
   <SessionPanelSession sessionId={selectedSession.session_id} workspaceId={selectedSession.workspace_id} />
 {/if}
 
-<SessionFeed {chat} {composerHeight} />
+<SessionFeed {chat} {composerHeight} onWorkflowOpen={(workflowId) => panel?.openWorkflow(workflowId)} />
 {#if selectedSession}
   <SessionComposerDock
     commands={chat.commands}

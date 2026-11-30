@@ -193,6 +193,17 @@ describe("WorkflowPanel", () => {
     expect(onquote).toHaveBeenCalledWith(detail);
   });
 
+  test("quotes a workflow directly from the list without opening its detail", async () => {
+    const onquote = vi.fn();
+    const { container } = renderPanel({ onquote });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Quote" }));
+
+    expect(onquote).toHaveBeenCalledWith(listItem);
+    expect(testDevice.api.getWorkflow).not.toHaveBeenCalled();
+    expect(container.querySelector("button button")).toBeNull();
+  });
+
   test("requires confirmation before cancelling a workflow", async () => {
     renderPanel({ selectedId: detail.workflow_id });
     await screen.findByRole("heading", { name: "Ship release" });

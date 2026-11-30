@@ -4,11 +4,11 @@
   import { navigate } from '$lib/navigation'
   import { useDeviceRuntime } from '../../device/context'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
-  import type { WorkflowDetailView } from '../../api/types'
   import WorkflowPanel from './WorkflowPanel.svelte'
+  import type { WorkflowReference } from './reference'
 
   type Target =
-    | { kind: 'bot'; botId: string }
+    | { kind: 'bot'; botId: string; workflowId?: string | null }
     | {
         kind: 'session'
         sessionId: string
@@ -16,7 +16,7 @@
         currentSessionNodeId: string | null
       }
 
-  let { target, onquote }: { target: Target; onquote: (workflow: WorkflowDetailView) => void } = $props()
+  let { target, onquote }: { target: Target; onquote: (workflow: WorkflowReference) => void } = $props()
 
   const device = useDeviceRuntime()
   const stack = useMobileStack()!
@@ -27,13 +27,13 @@
       signal,
     ),
   }), () => device.queryClient)
-  let selectedId = $state<string | null>(untrack(() => target.kind === 'session' ? target.workflowId : null))
+  let selectedId = $state<string | null>(untrack(() => target.workflowId ?? null))
 
   function openSession(nodeSessionId: string): void {
     void navigate(`/chat/${encodeURIComponent(nodeSessionId)}`)
   }
 
-  function quote(workflow: WorkflowDetailView): void {
+  function quote(workflow: WorkflowReference): void {
     stack.back(() => onquote(workflow))
   }
 </script>
