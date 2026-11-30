@@ -1,4 +1,4 @@
-use super::{HelperService, associate, notifications::NotificationQueue};
+use super::{HelperService, associate, notifications::NotificationQueue, summary};
 use pontia_agent_control::{
     DurableSubscription, EventScope, PositionedEvent, SessionOwnership, SubscriptionConfig,
 };
@@ -35,6 +35,8 @@ impl HelperService {
             EventType::TurnFailed,
             EventType::SessionError,
             EventType::SessionExited,
+            EventType::SessionCompactionCompleted,
+            EventType::SessionCompactionFailed,
         ]
         .map(|kind| kind.to_string())
         .into();
@@ -65,30 +67,83 @@ impl HelperEventHandler {
         .await?;
         let Some(bot_id) = bot_id else { return Ok(()) };
         let payload: Value = serde_json::from_str(&event.payload)?;
-        let detail = ["reason", "failure", "error"]
-            .into_iter()
-            .filter_map(|key| {
-                payload
-                    .get(key)
-                    .filter(|value| !value.is_null())
-                    .map(|value| format!("\nKnown {key}: {value}"))
-            })
-            .collect::<String>();
-        let qualification = if event.event_type == "session.exited" {
-            "\nSession exit does not establish task failure or termination of native execution or a shared client process."
-        } else {
-            ""
+        let content = match event.event_type.as_str() {
+            "session.compaction_completed" => compaction_completed(&payload),
+            "session.compaction_failed" => compaction_failed(&payload),
+            _ => lifecycle_notice(&event, &payload),
         };
         self.queue
             .enqueue(
                 &format!("event:{}", event.event_id),
                 &bot_id,
                 &event.session_id,
-                &format!(
-                    "Observed {} at {} (event {}).{detail}{qualification}",
-                    event.event_type, event.occurred_at, event.event_id
-                ),
+                &content,
             )
             .await
     }
+}
+
+fn compaction_completed(payload: &Value) -> String {
+    let operation = payload["operation_id"]
+        .as_str()
+        .expect("validated compaction event has an operation ID");
+    let trigger = payload["trigger"]
+        .as_str()
+        .expect("validated compaction event has a trigger");
+    let mut content = format!(
+        "Helper compaction completed.\nOperation ID: {operation}\nTrigger: {trigger}\nResult: completed"
+    );
+    if let Some(id) = payload["native_compaction_id"].as_str() {
+        content.push_str(&format!("\nNative compaction ID: {id}"));
+    }
+    if payload["tokens_before"].is_number() || payload["tokens_after"].is_number() {
+        let before = payload["tokens_before"]
+            .as_u64()
+            .map_or_else(|| "unknown".into(), |tokens| tokens.to_string());
+        let after = payload["tokens_after"]
+            .as_u64()
+            .map_or_else(|| "unknown".into(), |tokens| tokens.to_string());
+        content.push_str(&format!("\nTokens: {before} -> {after}"));
+    }
+    content
+}
+
+fn compaction_failed(payload: &Value) -> String {
+    let operation = payload["operation_id"]
+        .as_str()
+        .expect("validated compaction event has an operation ID");
+    let trigger = payload["trigger"]
+        .as_str()
+        .expect("validated compaction event has a trigger");
+    let aborted = payload["aborted"]
+        .as_bool()
+        .expect("validated failed compaction event has an aborted flag");
+    let error = payload["error_message"]
+        .as_str()
+        .map(summary)
+        .unwrap_or_else(|| "not reported".into());
+    format!(
+        "Helper compaction failed.\nOperation ID: {operation}\nTrigger: {trigger}\nResult: failed\nAborted: {aborted}\nError: {error}"
+    )
+}
+
+fn lifecycle_notice(event: &PositionedEvent, payload: &Value) -> String {
+    let detail = ["reason", "failure", "error"]
+        .into_iter()
+        .filter_map(|key| {
+            payload
+                .get(key)
+                .filter(|value| !value.is_null())
+                .map(|value| format!("\nKnown {key}: {value}"))
+        })
+        .collect::<String>();
+    let qualification = if event.event_type == "session.exited" {
+        "\nSession exit does not establish task failure or termination of native execution or a shared client process."
+    } else {
+        ""
+    };
+    format!(
+        "Observed {} at {} (event {}).{detail}{qualification}",
+        event.event_type, event.occurred_at, event.event_id
+    )
 }

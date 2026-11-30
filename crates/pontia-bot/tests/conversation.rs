@@ -1033,6 +1033,38 @@ async fn finish(control: &AgentControl, session: &str, event: EventType) {
     .await;
 }
 
+async fn report_compaction(
+    control: &AgentControl,
+    session: &str,
+    terminal: EventType,
+    terminal_payload: Value,
+) {
+    finish(control, session, EventType::TurnCompleted).await;
+    let runtime = control
+        .queries()
+        .session_snapshot(session)
+        .await
+        .unwrap()
+        .unwrap()
+        .runtimes[0]
+        .runtime_id
+        .clone();
+    let ingest = control.event_ingest_service();
+    ingest
+        .report_client_fact(
+            session,
+            Some(&runtime),
+            EventType::SessionCompactionStarted,
+            json!({"operation_id":"compact-operation", "trigger":"manual"}),
+        )
+        .await
+        .unwrap();
+    ingest
+        .report_client_fact(session, Some(&runtime), terminal, terminal_payload)
+        .await
+        .unwrap();
+}
+
 async fn wait_for_exit(control: &AgentControl, session: &str) {
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
@@ -1545,6 +1577,106 @@ async fn helper_subscription_filters_application_and_event_type() {
         helper_cursor(&pool).await,
         control.events().current_head_position().await.unwrap()
     );
+}
+
+#[tokio::test]
+async fn completed_helper_compaction_notifies_its_bot() {
+    let (_root, _pool, client, control, conversation) = fixture().await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let (_, bot_session) = bot(&conversation).await;
+    let helper = helper(&helpers, &bot_session).await;
+    report_compaction(
+        &control,
+        &helper,
+        EventType::SessionCompactionCompleted,
+        json!({
+            "operation_id":"compact-operation",
+            "trigger":"manual",
+            "native_compaction_id":"native-compact",
+            "tokens_before":1200,
+            "tokens_after":300
+        }),
+    )
+    .await;
+
+    let events = helpers.register_events().await.unwrap();
+    events.catch_up().await.unwrap();
+    helpers
+        .notification_delivery()
+        .deliver_pending()
+        .await
+        .unwrap();
+
+    let delivered = client.inputs.lock().unwrap().last().unwrap().clone();
+    assert_eq!(delivered.session_id, bot_session);
+    assert!(delivered.input.starts_with("Source: System Notification\n"));
+    for value in [
+        &helper,
+        "compact-operation",
+        "native-compact",
+        "1200",
+        "300",
+    ] {
+        assert!(delivered.input.contains(value));
+    }
+}
+
+#[tokio::test]
+async fn failed_helper_compaction_notifies_its_bot_with_the_error() {
+    let (_root, _pool, client, control, conversation) = fixture().await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let (_, bot_session) = bot(&conversation).await;
+    let helper = helper(&helpers, &bot_session).await;
+    report_compaction(
+        &control,
+        &helper,
+        EventType::SessionCompactionFailed,
+        json!({
+            "operation_id":"compact-operation",
+            "trigger":"manual",
+            "aborted":false,
+            "error_message":"native compactor failed"
+        }),
+    )
+    .await;
+
+    let events = helpers.register_events().await.unwrap();
+    events.catch_up().await.unwrap();
+    helpers
+        .notification_delivery()
+        .deliver_pending()
+        .await
+        .unwrap();
+
+    let delivered = client.inputs.lock().unwrap().last().unwrap().clone();
+    assert_eq!(delivered.session_id, bot_session);
+    assert!(delivered.input.starts_with("Source: System Notification\n"));
+    for value in [&helper, "compact-operation", "native compactor failed"] {
+        assert!(delivered.input.contains(value));
+    }
+}
+
+#[tokio::test]
+async fn non_helper_compaction_does_not_notify_a_bot() {
+    let (_root, pool, _client, control, conversation) = fixture().await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let (_, bot_session) = bot(&conversation).await;
+    report_compaction(
+        &control,
+        &bot_session,
+        EventType::SessionCompactionCompleted,
+        json!({"operation_id":"compact-operation", "trigger":"manual"}),
+    )
+    .await;
+
+    let events = helpers.register_events().await.unwrap();
+    events.catch_up().await.unwrap();
+
+    let notifications: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bot_notifications")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(notifications, 0);
 }
 
 #[tokio::test]
