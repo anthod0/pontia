@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-01
+
+### Added
+
+- Open Workflow details from mobile Bot and Session menus.
+- Bot generation handoffs include helper instructions, recent helper replies, and unfinished Workflow progress.
+
+### Changed
+
+- Workflow details emphasize node dependencies, Session state, and direct pause, resume, cancel, and answer actions.
+- Built-in Agent Profiles appear consistently in Bot, schedule, and Workflow views.
+
+### Fixed
+
+- Bot chats show accepted messages immediately and no longer report no reply after a reply arrives.
+- Dashboard connection notices report retry progress and recover cleanly after reconnecting.
+
 ### Removed
 
 - Removed legacy custom ACP client records and the `--id` selector from `pontia client` commands. Agent Clients are selected by their built-in short IDs.
@@ -1477,6 +1494,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.10.2]: https://github.com/anthod0/pontia/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/anthod0/pontia/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/anthod0/pontia/compare/v0.9.11...v0.10.0
 [0.9.11]: https://github.com/anthod0/pontia/compare/v0.9.10...v0.9.11
