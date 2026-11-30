@@ -80,7 +80,7 @@
         <Tabs.Trigger value="files" class="h-full px-2.5"><FileTextIcon />{$t('files.title')}</Tabs.Trigger>
         <Tabs.Trigger value="preview" class="h-full px-2.5"><GlobeIcon />{$t('preview.title')}</Tabs.Trigger>
         <Tabs.Trigger value="git" class="h-full px-2.5"><GitBranchIcon />{$t('git.title')}</Tabs.Trigger>
-        {#if showWorkflows}<Tabs.Trigger value="workflows" class="h-full px-2.5"><GraphIcon />{$t('workflows.title')}{#if workflowAttentionCount > 0}<Badge class="h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{workflowAttentionCount > 99 ? '99+' : workflowAttentionCount}</Badge>{/if}</Tabs.Trigger>{/if}
+        {#if showWorkflows}<Tabs.Trigger value="workflows" class="h-full px-2.5" onclick={() => { if (panel.tab === 'workflows') panel.workflowId = null }}><GraphIcon />{$t('workflows.title')}{#if workflowAttentionCount > 0}<Badge class="h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{workflowAttentionCount > 99 ? '99+' : workflowAttentionCount}</Badge>{/if}</Tabs.Trigger>{/if}
       </Tabs.List>
       <div class="flex shrink-0 items-center gap-1">
         {@render fullscreenButton()}

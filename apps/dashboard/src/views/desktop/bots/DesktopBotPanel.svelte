@@ -262,7 +262,7 @@
         <Tabs.Trigger value="preview" class="h-full px-2.5"><GlobeIcon />{$t('preview.title')}</Tabs.Trigger>
         <Tabs.Trigger value="context" class="h-full px-2.5"><TreeStructureIcon />{$t('bots.context')}</Tabs.Trigger>
         <Tabs.Trigger value="todo" class="h-full px-2.5"><ListChecksIcon />{$t('bots.todos')}{@render badge()}</Tabs.Trigger>
-        <Tabs.Trigger value="workflows" class="h-full px-2.5"><GraphIcon />{$t('workflows.title')}{#if workflowAttentionCount > 0}<Badge class="h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{workflowAttentionCount > 99 ? '99+' : workflowAttentionCount}</Badge>{/if}</Tabs.Trigger>
+        <Tabs.Trigger value="workflows" class="h-full px-2.5" onclick={() => { if (panel.tab === 'workflows') selectedWorkflowId = null }}><GraphIcon />{$t('workflows.title')}{#if workflowAttentionCount > 0}<Badge class="h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{workflowAttentionCount > 99 ? '99+' : workflowAttentionCount}</Badge>{/if}</Tabs.Trigger>
         <Tabs.Trigger value="search" class="h-full px-2.5"><MagnifyingGlassIcon />{$t('bots.searchTab')}</Tabs.Trigger>
         <Tabs.Trigger value="git" class="h-full px-2.5"><GitBranchIcon />{$t('git.title')}</Tabs.Trigger>
       </Tabs.List>

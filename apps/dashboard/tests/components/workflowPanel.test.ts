@@ -160,7 +160,7 @@ describe("WorkflowPanel", () => {
     expect(screen.getByText("build · Needs input")).toBeVisible();
   });
 
-  test("opens a workflow detail without exposing workflow or node ID copy actions", async () => {
+  test("copies a node final reply from workflow details", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -170,14 +170,10 @@ describe("WorkflowPanel", () => {
     await fireEvent.click(screen.getByRole("button", { name: /Ship release/ }));
 
     expect(await screen.findByRole("heading", { name: "Ship release" })).toBeVisible();
-    await fireEvent.click(screen.getByRole("button", { name: "More workflow actions" }));
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Copy pontia workflow show" }));
-    expect(writeText).toHaveBeenCalledWith("pontia workflow show wf_release");
-    expect(screen.queryByText(/Copy workflow ID/i)).toBeNull();
-
     await fireEvent.click(screen.getByRole("button", { name: /Plan release/ }));
     expect(screen.getByText("Release plan ready.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /Copy ID/i })).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Copy final reply" }));
+    expect(writeText).toHaveBeenCalledWith("Release plan ready.");
   });
 
   test("pauses a running workflow through the workflow control API", async () => {
@@ -194,8 +190,7 @@ describe("WorkflowPanel", () => {
   test("requires confirmation before cancelling a workflow", async () => {
     renderPanel({ selectedId: detail.workflow_id });
     await screen.findByRole("heading", { name: "Ship release" });
-    await fireEvent.click(screen.getByRole("button", { name: "More workflow actions" }));
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Cancel workflow…" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     const dialog = await screen.findByRole("alertdialog");
     expect(testDevice.api.cancelWorkflow).not.toHaveBeenCalled();
@@ -238,6 +233,55 @@ describe("WorkflowPanel", () => {
     await screen.findByRole("heading", { name: "Ship release" });
 
     expect(screen.getByText("This session")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Workflows" })).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "All workflows" }));
+    expect(screen.getByRole("button", { name: /Ship release/ })).toBeVisible();
+  });
+
+  test("auto-opens the related workflow again after switching sessions", async () => {
+    const view = renderPanel({ currentSessionId: "session_build" });
+    await screen.findByRole("heading", { name: "Ship release" });
+    await fireEvent.click(screen.getByRole("button", { name: "All workflows" }));
+    expect(screen.getByRole("button", { name: /Ship release/ })).toBeVisible();
+
+    await view.rerender({ currentSessionId: "session_plan" });
+
+    expect(await screen.findByRole("heading", { name: "Ship release" })).toBeVisible();
+  });
+
+  test("reveals instructions in place and follows dependency chips", async () => {
+    renderPanel({ selectedId: detail.workflow_id });
+    await screen.findByRole("heading", { name: "Ship release" });
+    await fireEvent.click(screen.getByRole("button", { name: /Plan release/ }));
+
+    await fireEvent.click(screen.getByRole("button", { name: "Instructions" }));
+    expect(screen.getByText("Plan the release.")).toBeVisible();
+    await fireEvent.click(screen.getByRole("button", { name: "build" }));
+    expect(screen.getByRole("button", { name: /Build release/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(screen.getByText("Build the release.")).toBeVisible();
+  });
+
+  test("opens a session requiring input without expanding its node", async () => {
+    const onopensession = vi.fn();
+    vi.spyOn(testDevice.api, "getWorkflow").mockResolvedValue({
+      ...detail,
+      nodes: detail.nodes.map((node) =>
+        node.id === "build"
+          ? { ...node, status: "waiting_for_interaction", session_state: "waiting_for_interaction" }
+          : node,
+      ),
+    });
+    renderPanel({ selectedId: detail.workflow_id, onopensession });
+    await screen.findByRole("heading", { name: "Ship release" });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Answer in session" }));
+
+    expect(onopensession).toHaveBeenCalledWith("session_build", "wf_release");
+    expect(screen.getByRole("button", { name: /Build release/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 });
