@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
@@ -110,6 +110,36 @@ test("acknowledges queued Bot input without offering a failed-send retry", async
   await waitFor(() => expect(toast.info).toHaveBeenCalledOnce());
   expect(toast.error).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Click to resend" })).not.toBeInTheDocument();
+});
+
+test("waits for accepted delivery before showing a pending user message", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.getAttribute("role") === "log" ? 640 : 56;
+  });
+  const { send, submit } = await openChat();
+  const delivery =
+    Promise.withResolvers<Awaited<ReturnType<typeof testDevice.api.sendBotMessage>>>();
+  send.mockReturnValue(delivery.promise);
+
+  await fireEvent.click(submit);
+
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  const log = screen.getByRole("log");
+  expect(log.querySelector('[aria-busy="true"]')).not.toBeInTheDocument();
+  expect(submit).toBeDisabled();
+  delivery.resolve({
+    id: "accepted",
+    status: "normal",
+    delivery: "accepted",
+    kind: "user_input",
+    content: attachment,
+    created_at: "2026-11-18T00:00:01Z",
+  });
+  await waitFor(() => expect(log.querySelector('[aria-busy="true"]')).toBeInTheDocument());
+  expect(within(log).getAllByTitle("/device/report.txt")).toHaveLength(1);
 });
 
 test("keeps text and attachments after a rejected send so the user can retry", async () => {

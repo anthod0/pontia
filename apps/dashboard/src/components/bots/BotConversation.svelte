@@ -57,7 +57,7 @@
           {@const quoted = entry.kind === 'user_input' ? parseQuotedMessage(entry.content) : { text: entry.content, quote: null }}
           {@const parts = entry.kind === 'user_input' ? { ...parseUploadMessage(quoted.text), quote: quoted.quote } : { ...quoted, files: [], secrets: [] }}
           {@const fileSession = timeline.fileLinkSession?.session_id}
-          <div class={['flex gap-1', entry.kind === 'user_input' ? 'justify-end' : 'justify-start']}>
+          <div class={['flex gap-1', entry.kind === 'user_input' ? 'justify-end' : 'justify-start', timeline.isPending(entry.id) ? 'opacity-60' : '']} aria-busy={timeline.isPending(entry.id)}>
             {#if !mobile && entry.kind === 'user_input'}{@render menuButton(entry.id)}{#if entry.todo?.state === 'open'}{@render todoButton()}{/if}{/if}
             {#if entry.status === 'failed' && entry.kind === 'user_input'}
               <div class="mt-1.5 self-start max-md:mt-0">

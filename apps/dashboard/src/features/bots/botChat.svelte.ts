@@ -126,7 +126,8 @@ export function createBotChat(botId: string) {
     };
   });
   function showDelivery(message: Awaited<ReturnType<typeof device.api.sendBotMessage>>) {
-    timeline.message(message);
+    if (message.delivery === "accepted") timeline.optimisticMessage(message);
+    else timeline.message(message);
     if (message.delivery === "queued") {
       if (isMobileShell()) queuedMessageId = message.id;
       else toast.info(translate("bots.queuedAfterTurn"));

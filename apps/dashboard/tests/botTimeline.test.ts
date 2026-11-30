@@ -128,6 +128,48 @@ test("a newer stream update wins over an in-flight page; switching Bot ignores a
   expect(timeline.entries.map((e) => e.id)).toEqual(["4"]);
 });
 
+test("keeps an accepted input pending until a refresh confirms its message id", async () => {
+  const confirmation = Promise.withResolvers<BotMessagePage>();
+  vi.spyOn(testDevice.api, "getBotMessages")
+    .mockResolvedValueOnce(page([], null))
+    .mockReturnValueOnce(confirmation.promise);
+  const timeline = new BotTimeline(testDevice, "bot");
+  timeline.refresh();
+  await waitFor(() => expect(timeline.bot).not.toBeNull());
+  const accepted = message(1);
+
+  timeline.optimisticMessage(accepted);
+
+  expect(timeline.entries).toEqual([accepted]);
+  expect(timeline.isPending(accepted.id)).toBe(true);
+  confirmation.resolve(page([accepted], null));
+  await waitFor(() => expect(timeline.isPending(accepted.id)).toBe(false));
+  expect(timeline.entries).toEqual([accepted]);
+  timeline.destroy();
+});
+
+test("replaces an optimistic input with an SSE message by content without duplicating it", async () => {
+  const refresh = Promise.withResolvers<BotMessagePage>();
+  vi.spyOn(testDevice.api, "getBotMessages")
+    .mockResolvedValueOnce(page([], null))
+    .mockReturnValueOnce(refresh.promise);
+  const timeline = new BotTimeline(testDevice, "bot");
+  timeline.refresh();
+  await waitFor(() => expect(timeline.bot).not.toBeNull());
+  const accepted = message(2);
+  timeline.optimisticMessage(accepted);
+  const streamed = { ...accepted, id: "server-2" };
+
+  timeline.message(streamed);
+
+  expect(timeline.entries).toEqual([streamed]);
+  expect(timeline.isPending(accepted.id)).toBe(false);
+  expect(timeline.entries).toHaveLength(1);
+  refresh.resolve(page([streamed], null));
+  await waitFor(() => expect(timeline.entries).toEqual([streamed]));
+  timeline.destroy();
+});
+
 test("orders mixed timestamps by UTC millisecond and binary ID", () => {
   const a = { ...message(1), id: "Z", created_at: "2026-11-20T10:00:00.123999+08:00" };
   const b = { ...message(2), id: "a", created_at: "2026-11-20T02:00:00.123Z" };

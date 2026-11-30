@@ -38,6 +38,15 @@ function equalEntry(a: BotEntry, b: BotEntry): boolean {
   );
 }
 
+function sameUserMessage(a: BotEntry, b: BotMessage): boolean {
+  return (
+    "content" in a &&
+    a.kind === "user_input" &&
+    a.content === b.content &&
+    a.created_at === b.created_at
+  );
+}
+
 export class BotTimeline {
   entries = $state.raw<BotEntry[]>([]);
   bot = $state.raw<Bot | null>(null);
@@ -63,6 +72,7 @@ export class BotTimeline {
   private olderRequested = false;
   private verifyRequested = false;
   private live = new Map<string, BotMessage>();
+  private optimistic = $state.raw(new Map<string, BotMessage>());
   private revealRequest: {
     id: string;
     resolve: (found: boolean) => void;
@@ -111,9 +121,32 @@ export class BotTimeline {
   }
 
   message(message: BotMessage) {
-    if (this.running) this.live.set(message.id, message);
-    if (this.known.has(message.id)) this.merge([message]);
+    const visible = this.known.has(message.id) || this.optimisticMatch(message);
     this.refresh();
+    if (this.running) this.live.set(message.id, message);
+    if (visible) this.merge([message]);
+  }
+
+  optimisticMessage(message: BotMessage) {
+    const authoritative =
+      this.live.get(message.id) ??
+      this.known.get(message.id) ??
+      [...this.live.values(), ...this.known.values()].find(
+        (entry) => sameUserMessage(entry, message) && !this.optimistic.has(entry.id),
+      );
+    if (authoritative) {
+      this.merge([authoritative]);
+    } else {
+      const optimistic = new Map(this.optimistic);
+      optimistic.set(message.id, message);
+      this.optimistic = optimistic;
+      this.insert([message]);
+    }
+    this.refresh();
+  }
+
+  isPending(id: string): boolean {
+    return this.optimistic.has(id);
   }
 
   private async restore() {
@@ -135,7 +168,7 @@ export class BotTimeline {
       bot: this.bot,
       fileLinkSession: this.fileLinkSession,
       openTodoCount: this.openTodoCount,
-      entries: this.entries,
+      entries: this.entries.filter((entry) => !this.optimistic.has(entry.id)),
     });
   }
 
@@ -146,15 +179,34 @@ export class BotTimeline {
     return page;
   }
 
-  private merge(rows: BotEntry[]) {
+  private optimisticMatch(row: BotEntry): BotMessage | undefined {
+    if (!("content" in row) || row.kind !== "user_input") return undefined;
+    return (
+      this.optimistic.get(row.id) ??
+      [...this.optimistic.values()].find((message) => sameUserMessage(row, message))
+    );
+  }
+
+  private reconcileOptimistic(row: BotEntry) {
+    const optimistic = this.optimisticMatch(row);
+    if (!optimistic) return;
+    const pending = new Map(this.optimistic);
+    pending.delete(optimistic.id);
+    this.optimistic = pending;
+    if (optimistic.id === row.id) return;
+    this.known.delete(optimistic.id);
+    this.stale.delete(optimistic.id);
+    this.entries = this.entries.filter((entry) => entry.id !== optimistic.id);
+  }
+
+  private insert(rows: BotEntry[]) {
     const added: BotEntry[] = [];
     let changed = false;
     for (const row of rows) {
-      const current = this.live.get(row.id) ?? row;
       const previous = this.known.get(row.id);
-      if (!previous || !equalEntry(previous, current)) {
-        if (!previous) added.push(current);
-        this.known.set(row.id, current);
+      if (!previous || !equalEntry(previous, row)) {
+        if (!previous) added.push(row);
+        this.known.set(row.id, row);
         changed = true;
       }
       this.stale.delete(row.id);
@@ -172,6 +224,14 @@ export class BotTimeline {
       this.entries = [...added, ...existing];
     } else {
       this.entries = [...existing, ...added].sort(compareBotEntries);
+    }
+  }
+
+  private merge(rows: BotEntry[]) {
+    for (const row of rows) {
+      const current = this.live.get(row.id) ?? row;
+      this.reconcileOptimistic(current);
+      this.insert([current]);
     }
   }
 
@@ -241,6 +301,7 @@ export class BotTimeline {
       this.known.clear();
       this.entries = [];
       this.merge(latest.entries);
+      this.insert([...this.optimistic.values()]);
       this.before = latest.next_before;
     }
     if (rotated) {
