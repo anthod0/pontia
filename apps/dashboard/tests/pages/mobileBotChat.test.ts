@@ -7,6 +7,7 @@ import { createSampleData } from "../../mock/data";
 import { languagePreference, translate } from "../../src/lib/i18n";
 import { testDevice } from "../deviceFixture";
 import MobileBotChatHarness from "./MobileBotChatHarness.svelte";
+import { workflowDetail, workflowListItem } from "../workflowFixture";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -90,6 +91,25 @@ test("quoting a todo returns to the current Bot draft and sends both together", 
       `<user_quote message_id="${id}" speaker="Bot">Review this</user_quote>\nLooks good`,
     ),
   );
+});
+
+test("opens a workflow from the mobile Bot menu", async () => {
+  vi.spyOn(testDevice.api, "listWorkflows").mockImplementation(async (filters) =>
+    filters.botId === "review" ? [workflowListItem] : [],
+  );
+  vi.spyOn(testDevice.api, "getWorkflow").mockImplementation(async (id) => {
+    if (id !== workflowDetail.workflow_id) throw new Error("Workflow not found");
+    return workflowDetail;
+  });
+  openChat();
+
+  await fireEvent.click(await screen.findByRole("button", { name: "Chat actions" }));
+  await fireEvent.click(
+    within(await screen.findByRole("dialog")).getByRole("button", { name: "Workflows" }),
+  );
+  await fireEvent.click(await screen.findByRole("button", { name: /Mobile release/ }));
+
+  expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
 });
 
 function emptyProfiles() {

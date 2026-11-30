@@ -22,6 +22,8 @@
   import MobileSessionGitScreen from './MobileSessionGitScreen.svelte'
   import MobileFilePreviewScreen from './MobileFilePreviewScreen.svelte'
   import MobileSessionActionItems from './MobileSessionActionItems.svelte'
+  import MobileWorkflowScreen from '../../../features/workflows/MobileWorkflowScreen.svelte'
+  import { createQuery } from '@tanstack/svelte-query'
   let {
     session,
     open = $bindable(false),
@@ -47,6 +49,11 @@
     stack = useMobileStack()!
   const panel = useSessionPanel()!
   const recent = panel.recentFiles(device)
+  const sessionWorkflow = createQuery(() => ({
+    queryKey: ['session-workflow', device.id, session.session_id],
+    queryFn: ({ signal }) => device.api.getSessionWorkflow(session.session_id, signal),
+    enabled: !fromList,
+  }), () => device.queryClient)
   let activeLayer: string | undefined
   $effect(() =>
     fromList
@@ -66,6 +73,15 @@
       title: $t(tab === 'files' ? 'files.title' : 'git.title'),
       subtitle: sessionChatTitle(session, $t),
       content: tab === 'files' ? files : git,
+    })
+  }
+  function openWorkflows() {
+    panel.tab = 'workflows'
+    panel.workflowId = sessionWorkflow.data?.agent_node?.workflow_id ?? null
+    activeLayer = stack.open({
+      title: $t('workflows.title'),
+      subtitle: sessionChatTitle(session, $t),
+      content: workflows,
     })
   }
   onMount(() => {
@@ -105,6 +121,12 @@
       {device}
       workspaceId={session.workspace_id}
     />{:else}<p>{$t('git.noWorkspaceDescription')}</p>{/if}{/snippet}
+{#snippet workflows()}<MobileWorkflowScreen target={{
+    kind: 'session',
+    sessionId: session.session_id,
+    workflowId: sessionWorkflow.data?.agent_node?.workflow_id ?? null,
+    currentSessionNodeId: sessionWorkflow.data?.agent_node?.node_id ?? null,
+  }} />{/snippet}
 <Sheet.Root bind:open>
   <BottomSheet dismiss={() => (open = false)} aria-describedby={undefined}>
     <Sheet.Title class="truncate pr-12 text-lg font-semibold">{sessionChatTitle(session, $t)}</Sheet.Title>
@@ -120,6 +142,7 @@
         gitSummary={`${status?.branch ?? ''} ${status?.state === 'observed' && !status.clean ? $t('git.dirty') : ''}`.trim()}
         openFiles={() => openWorkspace('files')}
         openGit={() => openWorkspace('git')}
+        openWorkflows={sessionWorkflow.data?.has_related_workflows ? openWorkflows : undefined}
         newSession={() => void navigate('/new', { workspace: session.workspace_id })}
         {rename}
         {pin}

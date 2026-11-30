@@ -1,6 +1,7 @@
 <script lang="ts">
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
+  import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
   import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon'
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import PushPinSlashIcon from 'phosphor-svelte/lib/PushPinSlashIcon'
@@ -27,6 +28,7 @@
     gitSummary,
     openFiles,
     openGit,
+    openWorkflows,
     newSession,
     rename,
     pin,
@@ -42,6 +44,7 @@
     gitSummary: string
     openFiles: () => void
     openGit: () => void
+    openWorkflows?: () => void
     newSession: () => void
     rename: () => void
     pin: () => void
@@ -59,6 +62,9 @@
 {/snippet}
 {#snippet gitContent()}
   <GitBranchIcon class="size-5 shrink-0" />{$t('git.title')}<span class="ml-auto">{gitSummary}</span>
+{/snippet}
+{#snippet workflowsContent()}
+  <GraphIcon class="size-5 shrink-0" />{$t('workflows.title')}
 {/snippet}
 {#snippet newContent()}
   <NotePencilIcon class="size-5 shrink-0" />{$t('chat.newInWorkspace')}
@@ -83,6 +89,7 @@
 
 {@render item({ select: openFiles }, filesContent)}
 {@render item({ select: openGit }, gitContent)}
+{#if openWorkflows}{@render item({ select: openWorkflows }, workflowsContent)}{/if}
 {@render item({ select: newSession }, newContent)}
 {@render item({ select: rename }, renameContent)}
 {#if !session.archived_at}

@@ -28,6 +28,7 @@
   import RecentFileList from '../../../components/chat/files/RecentFileList.svelte'
   import BotGitTab from '../../../components/bots/BotGitTab.svelte'
   import MobileBotSearchScreen from './MobileBotSearchScreen.svelte'
+  import MobileWorkflowScreen from '../../../features/workflows/MobileWorkflowScreen.svelte'
   import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
@@ -74,7 +75,7 @@
     stack.open({ content: preview, title: target.path.split('/').at(-1) })
   }
   provideFilePreviewNavigator({ open: openFile, allSharedFiles: true, rememberImage: remember })
-  function select(key: 'todos' | 'search' | 'files' | 'git') {
+  function select(key: 'todos' | 'search' | 'files' | 'git' | 'workflows') {
     if (key === 'todos') {
       todos = true
       return
@@ -84,7 +85,8 @@
       return
     }
     if (key === 'files') stack.open({ title: $t('files.title'), content: files })
-    else stack.open({ title: $t('git.title'), content: git })
+    else if (key === 'git') stack.open({ title: $t('git.title'), content: git })
+    else stack.open({ title: $t('workflows.title'), content: workflows })
   }
   onMount(() => {
     heading.set(title)
@@ -157,6 +159,7 @@
 {#snippet git()}
   <div class="mobile-bot-screen flex h-full flex-col"><BotGitTab botId={chat.botId} /></div>
 {/snippet}
+{#snippet workflows()}<MobileWorkflowScreen target={{ kind: 'bot', botId: chat.botId }} />{/snippet}
 {#snippet search()}{#if timeline.bot}<MobileBotSearchScreen bot={timeline.bot} fileSessionId={timeline.fileLinkSession?.session_id ?? null} onselect={jump} />{/if}{/snippet}
 <section class="mobile-bot-chat relative flex h-full min-h-0 flex-col">
   {#if timeline.refreshError}<div role="alert">

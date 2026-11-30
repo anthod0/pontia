@@ -1,0 +1,52 @@
+import type { WorkflowDetailView, WorkflowListItemView } from "../src/api/types";
+
+export const workflowListItem: WorkflowListItemView = {
+  workflow_id: "wf_mobile",
+  title: "Mobile release",
+  state: "running",
+  initiator_session_id: "session-origin",
+  failure_message: null,
+  agent_completed_count: 0,
+  agent_active_count: 1,
+  agent_total_count: 1,
+  current_phase_name: "Build",
+  node_statuses: [{ id: "build", node_id: "node-build", status: "running" }],
+  attention: null,
+  started_at: "2026-12-01T01:00:00Z",
+  completed_at: null,
+  cancelled_at: null,
+  definition_revision: 1,
+  created_at: "2026-12-01T01:00:00Z",
+  updated_at: "2026-12-01T01:01:00Z",
+  elapsed_ms: 60_000,
+  observation_error: null,
+};
+
+export const workflowDetail: WorkflowDetailView = {
+  ...workflowListItem,
+  cwd: "/work/pontia",
+  blocked_reason: null,
+  active_node_ids: ["node-build"],
+  nodes: [
+    {
+      id: "build",
+      node_id: "node-build",
+      depends_on: [],
+      phase: "Build",
+      title: "Build mobile release",
+      instructions: "Build the release.",
+      execution_profile_id: "builder",
+      execution_profile_name: "Builder",
+      client_type: "codex",
+      client_key: "default",
+      model: "test",
+      status: "running",
+      session_id: "session-node",
+      session_state: "busy",
+      completed_at: null,
+      final_reply: null,
+      blocked_reason: null,
+      failure_message: null,
+    },
+  ],
+};
