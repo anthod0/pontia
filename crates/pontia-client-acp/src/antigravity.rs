@@ -3,22 +3,19 @@ use pontia_agent_control::client_contract::LaunchFile;
 use pontia_core::SessionMode;
 use std::{fs, io, os::unix::fs::symlink, path::Path};
 
-pub(crate) const FILES: &[LaunchFile] = &[
-    // Temporarily disabled because agy custom agents use 4× quota.
-    // LaunchFile {
-    //     path: ".agents/agents/pontia-restricted.md",
-    //     contents: "---
-    // name: pontia-restricted
-    // description: Pontia restricted Session
-    // tools: [read_file, run_command]
-    // inheritMcp: false
-    // inheritCustomizations: false
-    // mainAgent: true
-    // subagent: false
-    // ---
-    // ",
-    // },
-];
+pub(crate) const FILES: &[LaunchFile] = &[LaunchFile {
+    path: ".agents/agents/pontia-restricted.md",
+    contents: "---
+name: pontia-restricted
+description: Pontia restricted Session
+tools: [read_file, run_command]
+inheritMcp: false
+inheritCustomizations: false
+mainAgent: true
+subagent: false
+---
+",
+}];
 
 pub(crate) fn configure_launch(
     home: &Path,
@@ -34,9 +31,8 @@ pub(crate) fn configure_launch(
         launch.args.extend([
             "--gemini-dir".into(),
             data.to_string_lossy().into_owned(),
-            // Temporarily disabled because agy custom agents use 4× quota.
-            // "--agent".into(),
-            // "pontia-restricted".into(),
+            "--agent".into(),
+            "pontia-restricted".into(),
             "--include-default-customizations=false".into(),
         ]);
     }
