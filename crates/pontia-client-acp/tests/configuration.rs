@@ -29,18 +29,24 @@ fn builtin_launch_and_management_settings() {
 }
 
 #[test]
-fn acp_validates_the_selected_definition() {
+fn acp_validates_fixture_execution_modes() {
     let agents = AcpAgents::builtin();
     let mut other = agents.get("grok").unwrap().clone();
     other.restricted_execution = None;
     let configuration = AcpConfiguration::new(AcpAgents::new([
-        ("restricted".into(), agents.get("grok").unwrap().clone()),
-        ("plain".into(), other),
+        (
+            "fixture-restricted".into(),
+            agents.get("grok").unwrap().clone(),
+        ),
+        ("fixture-default".into(), other),
     ]));
     use pontia_core::SessionMode::{Default, Restricted, Yolo};
     for mode in [Default, Restricted, Yolo] {
-        assert!(configuration.supports_mode("restricted", mode));
-        assert_eq!(configuration.supports_mode("plain", mode), mode == Default);
+        assert!(configuration.supports_mode("fixture-restricted", mode));
+        assert_eq!(
+            configuration.supports_mode("fixture-default", mode),
+            mode == Default
+        );
     }
     let builtin = AcpConfiguration::new(AcpAgents::builtin());
     for key in builtin.keys() {

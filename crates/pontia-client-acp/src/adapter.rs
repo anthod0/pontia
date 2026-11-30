@@ -133,22 +133,29 @@ impl ClientSession for AcpAdapter {
     fn creation_options(&self) -> ClientOperation<'_, Option<Vec<SessionCreationOption>>> {
         Box::pin(async move {
             let mut options = Vec::new();
-            let records = if let Some(store) = self.store.get() {
-                store.queries().enabled_client_versions("acp").await?
-            } else {
-                Vec::new()
-            };
-            for (id, version) in records {
-                let Ok(agent) = self.config.definition(&id) else {
+            let mut versions: std::collections::BTreeMap<_, _> =
+                if let Some(store) = self.store.get() {
+                    store
+                        .queries()
+                        .enabled_client_versions("acp")
+                        .await?
+                        .into_iter()
+                        .collect()
+                } else {
+                    Default::default()
+                };
+            for id in self.config.agents.ids() {
+                let Some(version) = versions.remove(id) else {
                     continue;
                 };
+                let agent = self.config.agents.get(id).unwrap();
                 options.push(SessionCreationOption {
-                    model_catalog_key: Some(id.clone()),
-                    id: serde_json::to_string(&["acp", &id])?,
+                    model_catalog_key: Some(id.into()),
+                    id: serde_json::to_string(&["acp", id])?,
                     name: agent.name.clone(),
                     client_type: "acp".into(),
                     metadata: json!({"acp_agent_id": id}),
-                    client_key: id,
+                    client_key: id.into(),
                     version,
                 });
             }
@@ -303,7 +310,7 @@ impl ClientSession for AcpAdapter {
             let setup = async {
                 {
                     let mut state = peer.state.lock().await;
-                    state.agent = AgentBounds::of(selected, Some(definition));
+                    state.agent = AgentBounds::of(selected, definition);
                     state.model_windows = model_windows;
                 }
                 let (native, metadata) = peer.initialize(
@@ -755,7 +762,7 @@ impl ClientSession for AcpAdapter {
             } else if let Some(id) = agent_id
                 && let Ok(definition) = self.config.definition(id)
             {
-                Some(AgentBounds::of(id, Some(definition)).capabilities)
+                Some(AgentBounds::of(id, definition).capabilities)
             } else {
                 None
             };

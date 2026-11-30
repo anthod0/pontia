@@ -45,6 +45,7 @@ async fn permission_replay_keeps_one_responder_and_conflict_cancels_it_once() {
         rpc,
         process: pontia_runtime::ProcessFingerprint::capture(std::process::id()).unwrap(),
     });
+    let agents = crate::AcpAgents::builtin();
     let peer = Peer::connect(
         &app,
         crate::peer::PeerIdentity {
@@ -59,7 +60,7 @@ async fn permission_replay_keeps_one_responder_and_conflict_cancels_it_once() {
             policy: Default::default(),
             peers: Default::default(),
             reconnect: mpsc::unbounded_channel().0,
-            agent: crate::capabilities::AgentBounds::of("test", None),
+            agent: crate::capabilities::AgentBounds::of("test", agents.get("antigravity").unwrap()),
         },
     )
     .await

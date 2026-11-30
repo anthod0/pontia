@@ -199,9 +199,6 @@ impl AgentClientService {
                 }
             }
         }
-        for row in self.repository.list().await? {
-            identities.insert((row.client_type, row.client_key));
-        }
         Ok(identities)
     }
 
@@ -215,10 +212,10 @@ impl AgentClientService {
             .configuration(client)
             .map_err(|_| Error::NotFound(format!("Client not found: {client}")))?;
         let record = self.repository.get(client, key).await?;
-        if record.is_none() && !configuration.keys().iter().any(|known| known == key) {
+        if !configuration.keys().iter().any(|known| known == key) {
             return Err(Error::NotFound("Client entry not found".into()));
         }
-        let effective = configuration.merged(key);
+        let effective = configuration.resolve(key)?;
         let (name, short_id) = configuration.presentation(key, &effective);
         let integration = self.clients.integration(client, key);
         let install = self
@@ -305,7 +302,8 @@ impl AgentClientService {
             if at_startup
                 && let Ok(config) = self.configuration(client)
                 && config.supports_startup_model()
-                && config.detect(&config.merged(key), &context).status == DetectionStatus::Detected
+                && let Ok(effective) = config.resolve(key)
+                && config.detect(&effective, &context).status == DetectionStatus::Detected
                 && let Err(error) = self.model_catalog(client, key, &home, true).await
             {
                 tracing::warn!(%error, %client, %key, "Cannot preload client models");
@@ -404,7 +402,6 @@ impl AgentClientService {
         Ok(())
     }
 
-    /// Disabled entries must still have a valid effective configuration.
     pub async fn save(&self, client: &str, key: &str, enabled: bool) -> Result<()> {
         self.configuration(client)?
             .resolve(key)

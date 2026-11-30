@@ -111,9 +111,6 @@ impl ClientConfiguration for Client {
     fn key(&self, _: &Value) -> Result<String> {
         Ok("default".into())
     }
-    fn merged(&self, _: &str) -> Value {
-        json!({})
-    }
     fn resolve(&self, _: &str) -> Result<Value> {
         Ok(json!({}))
     }

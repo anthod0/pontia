@@ -3,7 +3,7 @@ import { modelCatalogQuery } from "../../src/queries/modelCatalog";
 import { DeviceRuntime } from "../../src/device/runtime";
 import { testDevice } from "../deviceFixture";
 
-const client = { client_type: "acp", client_key: "example", version: "1" };
+const client = { client_type: "acp", client_key: "grok", version: "1" };
 const entry = {
   version: "1",
   fetched_at: Date.now(),

@@ -90,7 +90,7 @@ pub(super) async fn load(
         }
     }
     load.meta = (!meta.is_empty()).then_some(meta);
-    let bounds = AgentBounds::of(&agent, Some(definition));
+    let bounds = AgentBounds::of(&agent, definition);
     let mut replay = read(&launch, cwd, &bounds, load)
         .await
         .map_err(|error| match error {

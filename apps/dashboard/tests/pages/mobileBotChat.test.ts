@@ -230,7 +230,7 @@ test("saves edits made while resolving a template's model and while the Bot beco
 test("offers setup and the full catalog when an enabled client has no quick template", async () => {
   const client = createSampleData().agentClients.find((client) => client.client_type === "codex")!;
   vi.spyOn(testDevice.api, "listAgentClients").mockResolvedValue([
-    { ...client, client_type: "acp", client_key: "custom" },
+    { ...client, client_type: "acp", client_key: "kiro" },
   ]);
   vi.spyOn(testDevice.api, "listAgentProfiles").mockResolvedValue([]);
   openChat();

@@ -6,14 +6,15 @@ use std::{
     time::Duration,
 };
 
-use pontia_core::Error;
+use pontia_core::{Error, Result};
 use pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository;
+use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 
 use super::manager::{ClientAuthService, Limits};
 use crate::{
     client_contract::{
-        ClientAuth, ClientOperation,
+        ClientAuth, ClientConfiguration, ClientOperation,
         auth::{
             AuthContext, AuthErrorCode, AuthEventSink, AuthFlowHandle, AuthFlowUpdate, AuthInput,
             AuthSessionSnapshot, AuthSessionState, AuthState, AuthStep, ClientAuthStatus,
@@ -25,6 +26,32 @@ use crate::{
 };
 
 const CLIENT: &str = "generic";
+
+struct Configuration;
+
+impl ClientConfiguration for Configuration {
+    fn keys(&self) -> Vec<String> {
+        ["default", "other", "unsupported"]
+            .map(str::to_owned)
+            .into()
+    }
+
+    fn presentation(&self, key: &str, _: &Value) -> (String, String) {
+        (key.into(), key.into())
+    }
+
+    fn key(&self, _: &Value) -> Result<String> {
+        Ok("default".into())
+    }
+
+    fn resolve(&self, key: &str) -> Result<Value> {
+        if self.keys().iter().any(|known| known == key) {
+            Ok(json!({}))
+        } else {
+            Err(Error::Domain("Unknown client key".into()))
+        }
+    }
+}
 
 #[derive(Default)]
 struct Mock {
@@ -166,6 +193,7 @@ async fn fixture_with(mock: Mock, limits: Limits) -> Fixture {
     }
     let mock = Arc::new(mock);
     let mut registration = crate::client_contract::test_registration();
+    registration.configuration = Some(Arc::new(Configuration));
     registration.auth = Some(mock.clone());
     let mut clients = ClientRegistry::default();
     clients.register(registration);

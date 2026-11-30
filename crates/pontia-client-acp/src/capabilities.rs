@@ -33,11 +33,9 @@ impl AgentBounds {
         InitializeRequest::new(ProtocolVersion::V1).client_capabilities(capabilities)
     }
 
-    pub fn of(agent_id: &str, definition: Option<&AcpAgentDefinition>) -> Self {
-        let mut caps = definition.map_or(ACP_MAX_CAPABILITIES, |agent| {
-            agent.capabilities.intersection(&ACP_MAX_CAPABILITIES)
-        });
-        let compaction = definition.and_then(|agent| agent.compaction);
+    pub fn of(agent_id: &str, definition: &AcpAgentDefinition) -> Self {
+        let mut caps = definition.capabilities.intersection(&ACP_MAX_CAPABILITIES);
+        let compaction = definition.compaction;
         if compaction.is_none() {
             caps.manual_compaction = false;
             caps.compaction_events = false;
@@ -49,7 +47,7 @@ impl AgentBounds {
             capabilities: caps,
             kiro: agent_id == "kiro",
             prompt_steering: agent_id == "antigravity",
-            interjection: definition.and_then(|agent| agent.interjection),
+            interjection: definition.interjection,
         }
     }
 }
@@ -184,9 +182,15 @@ mod tests {
         }
     }
 
+    fn fixture_definition() -> AcpAgentDefinition {
+        let mut definition = AcpAgents::builtin().get("antigravity").unwrap().clone();
+        definition.capabilities = ACP_MAX_CAPABILITIES;
+        definition
+    }
+
     #[test]
     fn reasoning_effort_control_requires_a_live_thought_level_selector() {
-        let bounds = AgentBounds::of("another", None);
+        let bounds = AgentBounds::of("another", &fixture_definition());
         assert!(
             !live(&bounds, Negotiated::default(), idle())
                 .unwrap()
@@ -209,7 +213,7 @@ mod tests {
     #[test]
     fn grok_live_capabilities_follow_the_protocol_and_session_state() {
         let agents = AcpAgents::builtin();
-        let bounds = AgentBounds::of("grok", agents.get("grok"));
+        let bounds = AgentBounds::of("grok", agents.get("grok").unwrap());
         for state in [
             Live {
                 current: false,
@@ -253,7 +257,12 @@ mod tests {
             deferred_models: false,
         };
         assert!(live(&bounds, negotiated, idle()).unwrap().manual_compaction);
-        let other = live(&AgentBounds::of("another", None), negotiated, idle()).unwrap();
+        let other = live(
+            &AgentBounds::of("another", &fixture_definition()),
+            negotiated,
+            idle(),
+        )
+        .unwrap();
         assert!(!other.manual_compaction && !other.compaction_events && !other.compaction_history);
         for (state, timeline, accept_task) in [
             (
@@ -297,7 +306,7 @@ mod tests {
         let mut agent = agents.get("grok").unwrap().clone();
         agent.capabilities.steer = false;
         assert!(
-            !live(&AgentBounds::of("grok", Some(&agent)), negotiated, idle())
+            !live(&AgentBounds::of("grok", &agent), negotiated, idle())
                 .unwrap()
                 .steer
         );
@@ -330,7 +339,7 @@ mod tests {
     #[test]
     fn kiro_uses_the_advertised_extension_to_enable_manual_compaction() {
         let agents = AcpAgents::builtin();
-        let bounds = AgentBounds::of("kiro", agents.get("kiro"));
+        let bounds = AgentBounds::of("kiro", agents.get("kiro").unwrap());
         for (methods, available) in [(json!([]), false), (json!(["_kiro/session/compact"]), true)] {
             let response = serde_json::from_value(json!({"protocolVersion":1,
                 "_meta":{"availableCommands":[{"name":"compact"}]},
@@ -349,8 +358,8 @@ mod tests {
     #[test]
     fn initialize_requires_load_and_close_and_reads_steering() {
         let agents = AcpAgents::builtin();
-        let plain = AgentBounds::of("other", None);
-        let grok = AgentBounds::of("grok", agents.get("grok"));
+        let plain = AgentBounds::of("other", &fixture_definition());
+        let grok = AgentBounds::of("grok", agents.get("grok").unwrap());
         for (caps, missing) in [
             (json!({"sessionCapabilities":{"close":{}}}), "loadSession"),
             (json!({"loadSession":true}), "sessionCapabilities.close"),
@@ -384,7 +393,7 @@ mod tests {
     fn initialize_advertises_standard_compaction_only_for_supported_agents() {
         let agents = AcpAgents::builtin();
         for (agent, advertised) in [("grok", true), ("kiro", true), ("antigravity", false)] {
-            let bounds = AgentBounds::of(agent, agents.get(agent));
+            let bounds = AgentBounds::of(agent, agents.get(agent).unwrap());
             let request = serde_json::to_value(bounds.initialize_request()).unwrap();
             assert_eq!(
                 request.pointer("/clientCapabilities/session/compaction"),

@@ -34,9 +34,6 @@ impl pontia_agent_control::client_contract::ClientConfiguration for Launcher {
     fn key(&self, _: &serde_json::Value) -> Result<String> {
         Ok("default".into())
     }
-    fn merged(&self, _: &str) -> serde_json::Value {
-        json!({})
-    }
     fn resolve(&self, _: &str) -> Result<serde_json::Value> {
         Ok(json!({}))
     }

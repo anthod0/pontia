@@ -69,13 +69,10 @@ impl ClientConfiguration for PiConfiguration {
         Ok("default".into())
     }
 
-    fn merged(&self, _key: &str) -> Value {
-        json!({})
-    }
     fn resolve(&self, key: &str) -> Result<Value> {
         if key != "default" {
             return Err(Error::Domain("Pi requires the default client key".into()));
         }
-        Ok(self.merged(key))
+        Ok(json!({}))
     }
 }
