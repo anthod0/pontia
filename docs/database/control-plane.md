@@ -547,7 +547,8 @@ CREATE TABLE bot_helpers (
     last_instruction_summary TEXT,
     last_instruction_at TEXT,
     last_reply_summary TEXT,
-    last_reply_at TEXT
+    last_reply_at TEXT,
+    bot_close_requested_after_position INTEGER
 );
 CREATE INDEX idx_bot_helpers_bot ON bot_helpers(bot_id);
 

@@ -63,6 +63,7 @@ struct Client {
     session_modes: Mutex<std::collections::HashMap<String, pontia_core::SessionMode>>,
     interaction_responses: Mutex<Vec<(String, String, String)>>,
     fail_interaction_response: Mutex<bool>,
+    fail_next_exit: Mutex<bool>,
 }
 
 impl ClientConfiguration for Client {
@@ -228,6 +229,9 @@ impl ClientSession for Client {
         _mode: ClientExitMode,
     ) -> ClientOperation<'a, ClientExitOutcome> {
         Box::pin(async move {
+            if std::mem::take(&mut *self.fail_next_exit.lock().unwrap()) {
+                return Err(Error::Unavailable("injected exit failure".into()));
+            }
             GenericRuntimeManager.terminate_session(target.instance()?)?;
             Ok(ClientExitOutcome::Requested)
         })
@@ -1531,6 +1535,36 @@ async fn helper_cursor(pool: &sqlx::SqlitePool) -> i64 {
         .fetch_one(pool).await.unwrap()
 }
 
+async fn report_exit(control: &AgentControl, session: &str, reason: &str) {
+    let runtime = control
+        .queries()
+        .session_snapshot(session)
+        .await
+        .unwrap()
+        .unwrap()
+        .runtimes[0]
+        .runtime_id
+        .clone();
+    control
+        .event_ingest_service()
+        .report_client_fact(
+            session,
+            Some(&runtime),
+            EventType::SessionExited,
+            json!({"reason":reason}),
+        )
+        .await
+        .unwrap();
+}
+
+async fn helper_notifications(pool: &sqlx::SqlitePool, session: &str) -> Vec<String> {
+    sqlx::query_scalar("SELECT content FROM bot_notifications WHERE source_session_id = ?")
+        .bind(session)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
 async fn helper_subscription_filters_application_and_event_type() {
     let (_root, pool, _, control, conversation) = fixture().await;
@@ -1577,6 +1611,97 @@ async fn helper_subscription_filters_application_and_event_type() {
         helper_cursor(&pool).await,
         control.events().current_head_position().await.unwrap()
     );
+}
+
+#[tokio::test]
+async fn bot_closed_helper_exit_does_not_notify_its_bot() {
+    let (_root, pool, _client, control, conversation) = fixture().await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let (_, bot_session) = bot(&conversation).await;
+    let helper = helper(&helpers, &bot_session).await;
+    let events = helpers.register_events().await.unwrap();
+    events.catch_up().await.unwrap();
+
+    helpers
+        .execute(HelperRequest {
+            session_id: bot_session,
+            command: HelperCommand::Close {
+                session_id: helper.clone(),
+            },
+        })
+        .await
+        .unwrap();
+    report_exit(&control, &helper, "management_exit").await;
+    events.catch_up().await.unwrap();
+
+    assert!(helper_notifications(&pool, &helper).await.is_empty());
+}
+
+#[tokio::test]
+async fn externally_exited_helper_notifies_its_bot() {
+    let (_root, pool, _client, control, conversation) = fixture().await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let (_, bot_session) = bot(&conversation).await;
+    let helper = helper(&helpers, &bot_session).await;
+    let events = helpers.register_events().await.unwrap();
+    events.catch_up().await.unwrap();
+    report_exit(&control, &helper, "client_exit").await;
+    events.catch_up().await.unwrap();
+
+    let notices = helper_notifications(&pool, &helper).await;
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains("session.exited"));
+}
+
+#[tokio::test]
+async fn external_exit_before_bot_close_still_notifies_its_bot() {
+    let (_root, pool, _client, control, conversation) = fixture().await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let (_, bot_session) = bot(&conversation).await;
+    let helper = helper(&helpers, &bot_session).await;
+    report_exit(&control, &helper, "client_exit").await;
+
+    helpers
+        .execute(HelperRequest {
+            session_id: bot_session,
+            command: HelperCommand::Close {
+                session_id: helper.clone(),
+            },
+        })
+        .await
+        .unwrap();
+    let events = helpers.register_events().await.unwrap();
+    events.catch_up().await.unwrap();
+
+    let notices = helper_notifications(&pool, &helper).await;
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains("session.exited"));
+}
+
+#[tokio::test]
+async fn external_exit_after_failed_bot_close_still_notifies_its_bot() {
+    let (_root, pool, client, control, conversation) = fixture().await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let (_, bot_session) = bot(&conversation).await;
+    let helper = helper(&helpers, &bot_session).await;
+    *client.fail_next_exit.lock().unwrap() = true;
+
+    let close = helpers
+        .execute(HelperRequest {
+            session_id: bot_session,
+            command: HelperCommand::Close {
+                session_id: helper.clone(),
+            },
+        })
+        .await;
+    assert!(close.is_err());
+    report_exit(&control, &helper, "client_exit").await;
+    let events = helpers.register_events().await.unwrap();
+    events.catch_up().await.unwrap();
+
+    let notices = helper_notifications(&pool, &helper).await;
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains("session.exited"));
 }
 
 #[tokio::test]

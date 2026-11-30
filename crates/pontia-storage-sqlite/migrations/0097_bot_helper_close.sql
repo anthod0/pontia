@@ -1,0 +1,1 @@
+ALTER TABLE bot_helpers ADD COLUMN bot_close_requested_after_position INTEGER;

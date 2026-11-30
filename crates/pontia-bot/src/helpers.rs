@@ -237,11 +237,37 @@ impl HelperService {
             }
             HelperCommand::Close { session_id } => {
                 self.require_helper(&bot.bot_id, &session_id).await?;
+                let close_position: i64 = sqlx::query_scalar(
+                    "UPDATE bot_helpers
+                     SET bot_close_requested_after_position =
+                         COALESCE((SELECT MAX(position) FROM domain_event_positions), 0)
+                     WHERE session_id = ? AND bot_id = ?
+                     RETURNING bot_close_requested_after_position",
+                )
+                .bind(&session_id)
+                .bind(&bot.bot_id)
+                .fetch_one(&self.control.db())
+                .await
+                .map_err(Error::from)?;
                 let session = self
                     .control
                     .session_commands()
                     .terminate_session(&session_id)
-                    .await?;
+                    .await;
+                if session.is_err() {
+                    sqlx::query(
+                        "UPDATE bot_helpers SET bot_close_requested_after_position = NULL
+                         WHERE session_id = ? AND bot_id = ?
+                           AND bot_close_requested_after_position = ?",
+                    )
+                    .bind(&session_id)
+                    .bind(&bot.bot_id)
+                    .bind(close_position)
+                    .execute(&self.control.db())
+                    .await
+                    .map_err(Error::from)?;
+                }
+                let session = session?;
                 Ok(json!({"session": session}))
             }
             HelperCommand::Reply { .. } => unreachable!(),

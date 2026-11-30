@@ -58,14 +58,22 @@ struct HelperEventHandler {
 impl HelperEventHandler {
     async fn handle(&self, event: PositionedEvent) -> Result<()> {
         // A launch failure can arrive before create() associates the Helper Session.
-        let bot_id: Option<String> = sqlx::query_scalar(
-            "UPDATE bot_helpers SET session_id = ? WHERE reference = ? RETURNING bot_id",
+        let helper: Option<(String, Option<i64>)> = sqlx::query_as(
+            "UPDATE bot_helpers SET session_id = ? WHERE reference = ?
+             RETURNING bot_id, bot_close_requested_after_position",
         )
         .bind(&event.session_id)
         .bind(&event.application_ref)
         .fetch_optional(&self.queue.pool)
         .await?;
-        let Some(bot_id) = bot_id else { return Ok(()) };
+        let Some((bot_id, bot_close_position)) = helper else {
+            return Ok(());
+        };
+        if event.event_type == "session.exited"
+            && bot_close_position.is_some_and(|position| event.position > position)
+        {
+            return Ok(());
+        }
         let payload: Value = serde_json::from_str(&event.payload)?;
         let content = match event.event_type.as_str() {
             "session.compaction_completed" => compaction_completed(&payload),
