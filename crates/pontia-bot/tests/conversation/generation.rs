@@ -352,7 +352,7 @@ async fn setting_a_description_refreshes_the_chat_and_reaches_the_next_generatio
     assert!(
         instructions(&control, &new)
             .await
-            .contains("Description: Plan releases")
+            .contains("## Your Bot identity\n\nPlan releases\n\n## Workspace")
     );
     assert_eq!(
         control

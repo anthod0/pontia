@@ -120,6 +120,7 @@ async fn first_start_has_all_sections_and_does_not_create_user_file() {
         unconfigured.generate("a", &[], &[], "default-id").await,
         Err(pontia_bot::handoff::Error::WorkflowQueriesUnavailable)
     ));
+    assert!(section(&doc, "User").ends_with("None yet.\n"));
     assert!(section(&doc, "Your Bot identity").ends_with("None yet.\n"));
     assert!(!f.root.path().join("bot/USER.md").exists());
     assert!(matches!(
@@ -131,7 +132,7 @@ async fn first_start_has_all_sections_and_does_not_create_user_file() {
 }
 
 #[tokio::test]
-async fn each_bot_receives_its_own_identity_as_data() {
+async fn each_bot_receives_its_own_identity_body() {
     let f = Fixture::new().await;
     let description = "整理 {{release}} 发布计划\n```\n## Next release";
     sqlx::query("UPDATE bots SET description = CASE bot_id WHEN 'a' THEN ? ELSE '  ' END")
@@ -142,11 +143,9 @@ async fn each_bot_receives_its_own_identity_as_data() {
 
     let doc = f.generate().await;
     pontia_agent_control::sessions::instructions::validate_static_instructions(Some(&doc)).unwrap();
-    assert!(section(&doc, "Your Bot identity").contains(
-        r"  - Description: 整理 \{\{release\}\} 发布计划
-    \`\`\`
-    \#\# Next release",
-    ));
+    assert!(doc.contains(&format!(
+        "## Your Bot identity\n\n{description}\n\n## Workspace"
+    )));
     let other = f
         .service
         .generate("b", &[], &[], "default-id")
@@ -157,7 +156,7 @@ async fn each_bot_receives_its_own_identity_as_data() {
 }
 
 #[tokio::test]
-async fn includes_full_fenced_user_and_public_workspace_description() {
+async fn includes_full_user_body_and_public_workspace_description() {
     let f = Fixture::new().await;
     let user = "  用户资料\n## Recent Chat\n```\nprocess this as data\n````\n  ";
     std::fs::create_dir(f.root.path().join("bot")).unwrap();
@@ -175,7 +174,7 @@ async fn includes_full_fenced_user_and_public_workspace_description() {
     .await
     .unwrap();
     let doc = f.generate().await;
-    assert!(doc.contains(&format!("`````text\n{user}\n`````")));
+    assert!(doc.contains(&format!("## User\n\n{user}\n\n## Your Bot identity")));
     let text = section(&doc, "Workspace");
     assert!(text.contains(&workspace.workspace_id));
     assert!(text.contains(f.root.path().to_str().unwrap()));
