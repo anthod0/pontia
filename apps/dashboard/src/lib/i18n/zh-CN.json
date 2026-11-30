@@ -1196,7 +1196,6 @@
   "onboarding.clients.toast.goSettings": "前往设置",
   "schedule.title": "定时任务",
   "schedule.automation": "自动化",
-  "schedule.enabledCount": "{n} 个启用",
   "schedule.all": "全部",
   "schedule.enabled": "已启用",
   "schedule.disabled": "已停用",

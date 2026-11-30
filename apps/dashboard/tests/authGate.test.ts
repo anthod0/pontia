@@ -82,19 +82,17 @@ beforeEach(() => {
 
 function mockValidateToken(status: number): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn(
-    async (path: string) =>
+    async () =>
       new Response(
-        path === "/api/v1/schedules"
-          ? JSON.stringify({ data: [] })
-          : status === 200
-            ? JSON.stringify({ data: { authenticated: true }, error: null })
-            : JSON.stringify({
-                data: null,
-                error: {
-                  code: "authentication_failed",
-                  message: "missing or invalid bearer token",
-                },
-              }),
+        status === 200
+          ? JSON.stringify({ data: { authenticated: true }, error: null })
+          : JSON.stringify({
+              data: null,
+              error: {
+                code: "authentication_failed",
+                message: "missing or invalid bearer token",
+              },
+            }),
         { status },
       ),
   );
@@ -133,15 +131,12 @@ test("uses the URL credential for initial route requests even when storage has a
   const authorization: (string | null)[] = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string, init: RequestInit) => {
+    vi.fn(async (_url: string, init: RequestInit) => {
       const bearer = new Headers(init.headers).get("Authorization");
       authorization.push(bearer);
-      return new Response(
-        JSON.stringify({ data: url.endsWith("/schedules") ? [] : { options: [] }, error: null }),
-        {
-          status: bearer === "Bearer current-token" ? 200 : 401,
-        },
-      );
+      return new Response(JSON.stringify({ data: { options: [] }, error: null }), {
+        status: bearer === "Bearer current-token" ? 200 : 401,
+      });
     }),
   );
 
@@ -218,11 +213,7 @@ test("opens dashboard immediately when a saved token exists without startup vali
   localStorage.setItem("pontia.externalApiToken", "saved-token");
   token.set("saved-token");
   const fetchMock = vi.fn(
-    async (url: string) =>
-      new Response(
-        JSON.stringify({ data: url.endsWith("/schedules") ? [] : { bots: [] }, error: null }),
-        { status: 200 },
-      ),
+    async () => new Response(JSON.stringify({ data: { bots: [] }, error: null }), { status: 200 }),
   );
   vi.stubGlobal("fetch", fetchMock);
 

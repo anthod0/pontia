@@ -1196,7 +1196,6 @@
   "onboarding.clients.toast.goSettings": "設定を開く",
   "schedule.title": "スケジュール",
   "schedule.automation": "自動化",
-  "schedule.enabledCount": "有効 {n} 件",
   "schedule.all": "すべて",
   "schedule.enabled": "有効",
   "schedule.disabled": "無効",

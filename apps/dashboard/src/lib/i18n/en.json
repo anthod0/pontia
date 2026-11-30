@@ -1196,7 +1196,6 @@
   "onboarding.clients.toast.goSettings": "Open Settings",
   "schedule.title": "Schedules",
   "schedule.automation": "Automation",
-  "schedule.enabledCount": "{n} enabled",
   "schedule.all": "All",
   "schedule.enabled": "Enabled",
   "schedule.disabled": "Disabled",

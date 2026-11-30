@@ -1,0 +1,49 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { beforeEach, expect, test, vi } from "vitest";
+import ScheduleEntry from "../src/features/schedules/ScheduleEntry.svelte";
+import SchedulesPage from "../src/pages/SchedulesPage.svelte";
+import AppSidebarHost from "./components/layout/AppSidebarHost.svelte";
+import { testDevice } from "./deviceFixture";
+
+const mocks = vi.hoisted(() => ({ navigate: vi.fn() }));
+
+vi.mock("$lib/navigation", async (importOriginal) => ({
+  ...(await importOriginal()),
+  navigate: mocks.navigate,
+}));
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  window.history.pushState({}, "", "/dashboard");
+  vi.clearAllMocks();
+});
+
+test("the desktop schedule entry opens Schedules without loading the schedule list", async () => {
+  const listSchedules = vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
+  render(AppSidebarHost);
+
+  await new Promise((resolve) => window.setTimeout(resolve, 0));
+  expect(listSchedules).not.toHaveBeenCalled();
+
+  await fireEvent.click(screen.getByRole("button", { name: "Schedules" }));
+  expect(mocks.navigate).toHaveBeenCalledWith("/schedules", undefined, { scope: undefined });
+});
+
+test("the mobile schedule entry opens Schedules without loading the schedule list", async () => {
+  const listSchedules = vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
+  render(ScheduleEntry, { mobile: true });
+
+  await new Promise((resolve) => window.setTimeout(resolve, 0));
+  expect(listSchedules).not.toHaveBeenCalled();
+
+  await fireEvent.click(screen.getByRole("button", { name: "Schedules" }));
+  expect(mocks.navigate).toHaveBeenCalledWith("/schedules", undefined, { scope: undefined });
+});
+
+test("the Schedules page loads the schedule list", async () => {
+  const listSchedules = vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
+
+  render(SchedulesPage);
+
+  await waitFor(() => expect(listSchedules).toHaveBeenCalledOnce());
+});
