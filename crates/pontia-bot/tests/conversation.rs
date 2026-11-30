@@ -1276,6 +1276,82 @@ async fn helper_remains_addressable_when_first_delivery_fails_or_is_unknown() {
 }
 
 #[tokio::test]
+async fn helper_instructions_are_truncated_and_persisted_after_successful_delivery() {
+    let (_root, pool, _client, control, conversation) = fixture().await;
+    let helpers = HelperService::new(control, conversation.clone());
+    let (_bot_id, session) = bot(&conversation).await;
+    let initial_summary = "始".repeat(500);
+    let initial_message = format!(" \n{initial_summary}！\n");
+    let response = helpers
+        .execute(HelperRequest {
+            session_id: session.clone(),
+            command: HelperCommand::Create(CreateHelper {
+                location: HelperLocation::Temporary("2026-11-30_instruction-summary".into()),
+                profile_id: None,
+                title: "Assigned work".into(),
+                description: "assigned work".into(),
+                message: initial_message,
+            }),
+        })
+        .await
+        .unwrap();
+    let helper = response["session_id"].as_str().unwrap();
+    let stored: (String, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT initial_instruction_summary, last_instruction_summary, last_instruction_at
+         FROM bot_helpers WHERE session_id = ?",
+    )
+    .bind(helper)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, (initial_summary, None, None));
+
+    let last_summary = "续".repeat(500);
+    let result = helpers
+        .execute(HelperRequest {
+            session_id: session.clone(),
+            command: HelperCommand::Send {
+                session_id: helper.into(),
+                message: format!("\n{last_summary}！ "),
+            },
+        })
+        .await
+        .unwrap();
+    assert_eq!(result["delivery"]["status"], "accepted");
+    let stored: (String, String) = sqlx::query_as(
+        "SELECT last_instruction_summary, last_instruction_at
+         FROM bot_helpers WHERE session_id = ?",
+    )
+    .bind(helper)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored.0, last_summary);
+    time::OffsetDateTime::parse(&stored.1, &time::format_description::well_known::Rfc3339).unwrap();
+
+    let result = helpers
+        .execute(HelperRequest {
+            session_id: session,
+            command: HelperCommand::Send {
+                session_id: helper.into(),
+                message: "reject once".into(),
+            },
+        })
+        .await
+        .unwrap();
+    assert_eq!(result["delivery"]["status"], "failed");
+    let unchanged: (String, String) = sqlx::query_as(
+        "SELECT last_instruction_summary, last_instruction_at
+         FROM bot_helpers WHERE session_id = ?",
+    )
+    .bind(helper)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(unchanged, stored);
+}
+
+#[tokio::test]
 async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_restart() {
     let (root, pool, client, control, conversation) = fixture().await;
     let helpers = HelperService::new(control.clone(), conversation.clone());

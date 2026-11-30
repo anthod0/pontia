@@ -364,6 +364,9 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
             workspace_id: Some("project".into()),
             state,
             description: Some(format!("work-{session}")),
+            initial_instruction_summary: None,
+            last_instruction_summary: None,
+            last_instruction_at: None,
             last_reply_summary: (session != "idle").then(|| format!("report from {session}")),
             last_reply_at: (session != "idle").then(|| "2026-11-29T12:00:00.123Z".into()),
         });

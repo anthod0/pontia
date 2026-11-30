@@ -189,6 +189,20 @@ impl HelperService {
                     SendMode::Immediate,
                 )
                 .await;
+                if result.is_ok() {
+                    sqlx::query(
+                        "UPDATE bot_helpers
+                         SET last_instruction_summary = ?,
+                             last_instruction_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                         WHERE session_id = ? AND bot_id = ? RETURNING session_id",
+                    )
+                    .bind(summary(&message))
+                    .bind(&session_id)
+                    .bind(&bot.bot_id)
+                    .fetch_one(&self.control.db())
+                    .await
+                    .map_err(Error::from)?;
+                }
                 Ok(json!({"delivery": Delivery::from_result(result)}))
             }
             HelperCommand::Check(input) => {
@@ -238,6 +252,7 @@ impl HelperService {
         nonempty(&input.message)?;
         nonempty(&input.description)?;
         nonempty(&input.title)?;
+        let initial_instruction_summary = summary(&input.message);
         let bot_id = &bot.bot_id;
         let reference = format!("helper:{bot_id}:{}", uuid::Uuid::now_v7());
         let ownership = SessionOwnership {
@@ -356,11 +371,15 @@ impl HelperService {
         request.title = Some(input.title);
         request.description = Some(input.description);
         // Save the unique creation reference first so recovery can find a Session even if launch fails.
-        sqlx::query("INSERT INTO bot_helpers(reference, bot_id) VALUES (?, ?)")
-            .bind(&reference)
-            .bind(bot_id)
-            .execute(&self.control.db())
-            .await?;
+        sqlx::query(
+            "INSERT INTO bot_helpers(reference, bot_id, initial_instruction_summary)
+             VALUES (?, ?, ?)",
+        )
+        .bind(&reference)
+        .bind(bot_id)
+        .bind(initial_instruction_summary)
+        .execute(&self.control.db())
+        .await?;
         let outcome = self
             .control
             .session_commands()
@@ -417,12 +436,11 @@ impl HelperService {
         if session.state == "exited" {
             return Err(forbidden());
         }
-        let summary: String = message.trim().chars().take(500).collect();
         sqlx::query(
             "UPDATE bot_helpers SET last_reply_summary = ?, last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
              WHERE session_id = ? AND bot_id = ? RETURNING session_id",
         )
-        .bind(summary)
+        .bind(summary(message))
         .bind(source)
         .bind(&bot_id)
         .fetch_one(&self.control.db())
@@ -498,29 +516,43 @@ async fn associate(pool: &SqlitePool, reference: &str, session: &str) -> Result<
     Ok(())
 }
 
+#[derive(sqlx::FromRow)]
+struct HelperContextRow {
+    session_id: String,
+    initial_instruction_summary: Option<String>,
+    last_instruction_summary: Option<String>,
+    last_instruction_at: Option<String>,
+    last_reply_summary: Option<String>,
+    last_reply_at: Option<String>,
+}
+
 pub(crate) async fn contexts(control: &AgentControl, bot_id: &str) -> Result<Vec<HelperContext>> {
-    let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT session_id, last_reply_summary, last_reply_at FROM bot_helpers
+    let rows: Vec<HelperContextRow> = sqlx::query_as(
+        "SELECT session_id, initial_instruction_summary, last_instruction_summary,
+                last_instruction_at, last_reply_summary, last_reply_at FROM bot_helpers
          WHERE bot_id = ? AND session_id IS NOT NULL ORDER BY session_id",
     )
     .bind(bot_id)
     .fetch_all(&control.db())
     .await?;
     let mut helpers = Vec::new();
-    for (id, last_reply_summary, last_reply_at) in rows {
+    for row in rows {
         let session = control
             .queries()
-            .get_session(&id)
+            .get_session(&row.session_id)
             .await?
-            .ok_or_else(|| Error::NotFound(format!("Session {id} not found")))?;
+            .ok_or_else(|| Error::NotFound(format!("Session {} not found", row.session_id)))?;
         helpers.push(HelperContext {
             bot_id: bot_id.into(),
-            session_id: id,
+            session_id: row.session_id,
             role: helper_role(session.role.as_deref()),
             workspace_id: session.workspace_id,
             description: session.description,
-            last_reply_summary,
-            last_reply_at,
+            initial_instruction_summary: row.initial_instruction_summary,
+            last_instruction_summary: row.last_instruction_summary,
+            last_instruction_at: row.last_instruction_at,
+            last_reply_summary: row.last_reply_summary,
+            last_reply_at: row.last_reply_at,
             state: session
                 .state
                 .parse()
@@ -554,4 +586,8 @@ fn nonempty(message: &str) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+fn summary(message: &str) -> String {
+    message.trim().chars().take(500).collect()
 }

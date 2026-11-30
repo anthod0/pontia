@@ -41,6 +41,9 @@ pub struct HelperContext {
     pub workspace_id: Option<String>,
     pub description: Option<String>,
     pub state: SessionState,
+    pub initial_instruction_summary: Option<String>,
+    pub last_instruction_summary: Option<String>,
+    pub last_instruction_at: Option<String>,
     pub last_reply_summary: Option<String>,
     pub last_reply_at: Option<String>,
 }

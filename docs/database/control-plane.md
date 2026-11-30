@@ -543,6 +543,9 @@ CREATE TABLE bot_helpers (
     reference TEXT PRIMARY KEY NOT NULL,
     bot_id TEXT NOT NULL REFERENCES bots(bot_id),
     session_id TEXT UNIQUE,
+    initial_instruction_summary TEXT,
+    last_instruction_summary TEXT,
+    last_instruction_at TEXT,
     last_reply_summary TEXT,
     last_reply_at TEXT
 );
