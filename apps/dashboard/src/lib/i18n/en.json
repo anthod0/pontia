@@ -87,7 +87,6 @@
   "bots.profileHint.descriptionShort": "Pick a template. {name} uses it for matching tasks.",
   "bots.profileHint.allTemplates": "All templates",
   "bots.profileHint.askBot": "Ask {name} to set them up",
-  "bots.profileHint.dontShowAgain": "Don't show again",
   "bots.profileHint.closeForBot": "Hide in {name} only",
   "bots.profileHint.addTitle": "Add Agent Profile",
   "bots.profileHint.descriptionHint": "{name} uses this description to decide when to pick this profile.",

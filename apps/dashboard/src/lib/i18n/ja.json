@@ -87,7 +87,6 @@
   "bots.profileHint.descriptionShort": "テンプレートを選ぶと、{name} が該当するタスクで使用します。",
   "bots.profileHint.allTemplates": "すべてのテンプレート",
   "bots.profileHint.askBot": "{name} に設定を依頼",
-  "bots.profileHint.dontShowAgain": "今後表示しない",
   "bots.profileHint.closeForBot": "{name} でのみ非表示",
   "bots.profileHint.addTitle": "エージェントプロファイルを追加",
   "bots.profileHint.descriptionHint": "{name} はこの説明を基に、このプロファイルを使う場面を判断します。",

@@ -25,9 +25,8 @@
   let { chat, name }: { chat: BotChatController; name: string } = $props()
   const device = useDeviceRuntime()
   const path = '/settings/agent-profiles'
-  const deviceKey = scopedKey('pontia.agentProfileHint.dismissed', device.id)
   const botKey = scopedKey('pontia.agentProfileHint.closed', device.id, untrack(() => chat.botId))
-  const isHidden = () => !!(readStored(deviceKey) || readStored(botKey))
+  const isHidden = () => !!readStored(botKey)
   let hidden = $state(isHidden())
   let selected = $state<ProfileTemplate>()
   const eligible = $derived(chat.timeline.status.kind === 'idle' && !chat.quote && !hidden)
@@ -44,7 +43,7 @@
   }
 
   function syncDismissal(event: StorageEvent) {
-    if (event.key === deviceKey || event.key === botKey || event.key === null) hidden = isHidden()
+    if (event.key === botKey || event.key === null) hidden = isHidden()
   }
 
   async function ask() {
@@ -89,7 +88,7 @@
         {#if !isMobileShell()}<Tooltip.Content side="top">{$t('bots.profileHint.closeForBot', { name })}</Tooltip.Content>{/if}
       </Tooltip.Root>
     </Tooltip.Provider>
-    <div class="hint-templates no-scrollbar col-span-3 flex min-w-0 items-center gap-1.5 overflow-x-auto md:col-span-4 md:col-start-1 md:row-start-2 md:mr-20">
+    <div class="col-span-3 flex min-w-0 flex-wrap items-center gap-1.5 md:col-span-4 md:col-start-1 md:row-start-2">
       {#each available.slice(0, 3) as template (template.id)}
         {@const Icon = templateIcon(template)}
         {@const client = templateClient(template, settings.enabledClients)!}
@@ -100,7 +99,6 @@
       {/each}
       <button class="inline-flex h-8 shrink-0 items-center gap-1 rounded-chip border border-dashed px-3 text-xs hover:bg-muted max-md:min-h-11" onclick={() => navigate(path)}>{$t('bots.profileHint.allTemplates')}<ArrowRightIcon class="size-3"/></button>
     </div>
-    <button class="col-start-4 row-start-2 justify-self-end whitespace-nowrap rounded-item px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted max-md:col-start-2 max-md:col-end-4 max-md:row-start-3 max-md:min-h-11" onclick={() => dismiss(deviceKey)}>{$t('bots.profileHint.dontShowAgain')}</button>
     {#if askError}<p role="alert" class="col-span-full text-13 text-destructive">{askError}</p>{/if}
   </section>
 {/if}
@@ -122,7 +120,6 @@
 
 <style>
   @media (max-width: 767px) {
-    .hint-templates { padding-right: 10px; mask-image: linear-gradient(to right, black calc(100% - 10px), transparent) }
     .profile-hint { --glass: var(--glass-strong) }
     :global(.bot-chat-dock:has([contenteditable="true"]:focus)) .profile-hint { display: none }
   }

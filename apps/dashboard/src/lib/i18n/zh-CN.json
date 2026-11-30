@@ -87,7 +87,6 @@
   "bots.profileHint.descriptionShort": "选一个模板，{name} 会按任务选用。",
   "bots.profileHint.allTemplates": "全部模板",
   "bots.profileHint.askBot": "让 {name} 帮我配置",
-  "bots.profileHint.dontShowAgain": "不再提示",
   "bots.profileHint.closeForBot": "仅在 {name} 中关闭",
   "bots.profileHint.addTitle": "添加 Agent 配置",
   "bots.profileHint.descriptionHint": "{name} 根据这段描述判断何时选用这个配置。",

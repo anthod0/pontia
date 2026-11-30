@@ -99,13 +99,12 @@ function emptyProfiles() {
 
 const hint = () => screen.findByRole("region", { name: /specialist helpers/ });
 
-test.each([
-  ["Hide in Reviewer only", true],
-  ["Don't show again", false],
-])("remembers %s when reopening this Bot or another Bot", async (action, visibleElsewhere) => {
+test("closing the profile hint hides it only for the current Bot", async () => {
   emptyProfiles();
   const first = openChat();
-  await fireEvent.click(within(await hint()).getByRole("button", { name: action }));
+  await fireEvent.click(
+    within(await hint()).getByRole("button", { name: "Hide in Reviewer only" }),
+  );
   first.unmount();
   const reopened = openChat();
   await screen.findByRole("textbox");
@@ -113,7 +112,7 @@ test.each([
   reopened.unmount();
   openChat("other");
   await screen.findByRole("textbox");
-  expect(!!screen.queryByRole("region", { name: /specialist helpers/ })).toBe(visibleElsewhere);
+  expect(screen.queryByRole("region", { name: /specialist helpers/ })).toBeVisible();
 });
 
 test.each(["zh-CN", "en"] as const)(
