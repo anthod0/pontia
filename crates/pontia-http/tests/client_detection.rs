@@ -19,7 +19,7 @@ fn pi_checks_executable_without_running_it() {
         pontia_home: root.path(),
     };
     let config = pontia_client_pi::config::PiConfiguration;
-    let effective = config.merged("default");
+    let effective = config.resolve("default").unwrap();
     assert_eq!(
         config.detect(&effective, &context).status,
         DetectionStatus::NotDetected

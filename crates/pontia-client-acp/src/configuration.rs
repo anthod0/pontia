@@ -10,22 +10,12 @@ pub struct AcpConfiguration {
     pub(crate) agents: AcpAgents,
 }
 
-fn validate_agent_id(id: &str) -> Result<()> {
-    if id.is_empty() || matches!(id, "." | "..") {
-        return Err(Error::Domain(
-            "ACP Agent ID must be nonempty and cannot be . or ..".into(),
-        ));
-    }
-    Ok(())
-}
-
 impl AcpConfiguration {
     pub fn new(agents: AcpAgents) -> Self {
         Self { agents }
     }
 
     pub(crate) fn definition(&self, key: &str) -> Result<&AcpAgentDefinition> {
-        validate_agent_id(key)?;
         self.agents
             .get(key)
             .ok_or_else(|| Error::Domain(format!("Unknown ACP Agent: {key}")))
@@ -126,29 +116,15 @@ impl ClientConfiguration for AcpConfiguration {
     fn keys(&self) -> Vec<String> {
         self.agents.ids().map(str::to_owned).collect()
     }
-    fn presentation(&self, key: &str, effective: &Value) -> (String, String) {
-        (
-            effective["name"]
-                .as_str()
-                .filter(|name| !name.is_empty())
-                .unwrap_or(key)
-                .into(),
-            key.into(),
-        )
+    fn presentation(&self, key: &str, _effective: &Value) -> (String, String) {
+        (self.agents.get(key).unwrap().name.clone(), key.into())
     }
     fn key(&self, metadata: &Value) -> Result<String> {
         let key = metadata["acp_agent_id"]
             .as_str()
             .ok_or_else(|| Error::Domain("metadata.acp_agent_id must be a string".into()))?;
-        validate_agent_id(key)?;
+        self.definition(key)?;
         Ok(key.into())
-    }
-
-    fn merged(&self, key: &str) -> Value {
-        self.agents
-            .get(key)
-            .map(effective_config)
-            .unwrap_or_else(|| json!({}))
     }
 
     fn resolve(&self, key: &str) -> Result<Value> {

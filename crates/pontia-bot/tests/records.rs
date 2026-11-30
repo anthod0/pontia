@@ -32,9 +32,6 @@ impl ClientConfiguration for Configuration {
     fn key(&self, _: &Value) -> Result<String> {
         Ok("a".into())
     }
-    fn merged(&self, _: &str) -> Value {
-        json!({})
-    }
     fn resolve(&self, key: &str) -> Result<Value> {
         if !self.keys().iter().any(|known| known == key) {
             return Err(Error::Domain("Unknown client key".into()));

@@ -39,13 +39,9 @@ enum ClientCommandKind {
 }
 
 #[derive(Debug, Args)]
-#[group(required = true, multiple = false)]
 struct Target {
     /// Entry short ID, e.g. pi or codex
-    client: Option<String>,
-    /// Entry ID from 'pontia client list --json', for ambiguous short IDs
-    #[arg(long)]
-    id: Option<String>,
+    client: String,
 }
 
 pub struct ClientApi {
@@ -204,25 +200,10 @@ async fn manage(api: &ClientApi, command: ClientCommandKind) -> Result<Value, St
         | ClientCommandKind::Reset(target) => target,
     };
     let entries = api.list().await?;
-    let matches = entries
+    let entry = entries
         .iter()
-        .filter(|entry| {
-            target.id.as_ref().map_or_else(
-                || target.client.as_ref() == Some(&entry.short_id),
-                |id| id == &entry.id,
-            )
-        })
-        .collect::<Vec<_>>();
-    let entry = match matches.as_slice() {
-        [entry] => *entry,
-        [] => return Err("Client not found; use pontia client list".into()),
-        _ => {
-            return Err(
-                "Ambiguous client selector; use --id with an ID from pontia client list --json"
-                    .into(),
-            );
-        }
-    };
+        .find(|entry| target.client == entry.short_id)
+        .ok_or_else(|| "Client not found; use pontia client list".to_string())?;
     let identity = Some((entry.client_type.as_str(), entry.client_key.as_str()));
     match command {
         ClientCommandKind::Show(_) => api.request(Method::GET, identity, None).await,

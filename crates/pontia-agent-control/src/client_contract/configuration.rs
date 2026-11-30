@@ -56,13 +56,10 @@ pub trait ClientConfiguration: Send + Sync {
     ) -> super::ClientDetection {
         super::ClientDetection::unknown("No installation detector is available")
     }
-    /// Identities supplied by defaults and the startup configuration file.
+    /// Identities supplied by the client integration.
     fn keys(&self) -> Vec<String>;
     /// Display name and stable CLI selector, owned by the integration.
     fn presentation(&self, key: &str, effective: &Value) -> (String, String);
     fn key(&self, metadata: &Value) -> Result<String>;
-    /// Merged values remain inspectable even when the startup configuration makes them
-    /// invalid for launching. Writes and Session creation must use `resolve`.
-    fn merged(&self, key: &str) -> Value;
     fn resolve(&self, key: &str) -> Result<Value>;
 }

@@ -620,7 +620,7 @@ async fn set_description_requires_and_forwards_the_description() {
 async fn profile_commands_send_grouped_actions_and_reject_incomplete_updates() {
     let mut f = Fixture::new("profile", json!({})).await;
     let target = json!({"profile_id":"review"});
-    let client = json!({"client_type":"acp","client_key":"vendor/grok"});
+    let client = json!({"client_type":"acp","client_key":"grok"});
     for (args, expected) in [
         (vec!["list"], json!({"action":"list"})),
         (vec!["clients"], json!({"action":"clients"})),
@@ -633,7 +633,7 @@ async fn profile_commands_send_grouped_actions_and_reject_incomplete_updates() {
             json!({"action":"delete","input":target}),
         ),
         (
-            vec!["models", "--client", "acp/vendor/grok"],
+            vec!["models", "--client", "acp/grok"],
             json!({"action":"models","input":{"client":client}}),
         ),
         (
@@ -646,7 +646,7 @@ async fn profile_commands_send_grouped_actions_and_reject_incomplete_updates() {
                 "--description",
                 "Check code",
                 "--client",
-                "acp/vendor/grok",
+                "acp/grok",
                 "--model",
                 "m",
                 "--reasoning-effort",
@@ -685,7 +685,7 @@ async fn profile_commands_send_grouped_actions_and_reject_incomplete_updates() {
     }
     for flags in [
         vec![],
-        vec!["--client", "acp/vendor/grok"],
+        vec!["--client", "acp/grok"],
         vec!["--description", "x", "--clear-description"],
         vec!["--reasoning-effort", "low", "--clear-reasoning-effort"],
         vec!["--system-prompt", "x", "--clear-system-prompt"],

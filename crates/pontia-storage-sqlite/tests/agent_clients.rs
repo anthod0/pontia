@@ -26,7 +26,7 @@ async fn fresh_and_existing_databases_enforce_client_identity_and_setting_constr
         run_migrations(&pool).await.unwrap();
         let repository = SqliteAgentClientRepository::new(pool.clone());
         assert!(repository.list().await.unwrap().is_empty());
-        for peer in ["grok", "company"] {
+        for peer in ["grok", "kiro"] {
             repository.save("acp", peer, true).await.unwrap();
         }
         assert_eq!(repository.list().await.unwrap().len(), 2);
@@ -54,6 +54,46 @@ async fn fresh_and_existing_databases_enforce_client_identity_and_setting_constr
         }
         pool.close().await;
     }
+}
+
+#[tokio::test]
+async fn migration_deletes_removed_acp_agents() {
+    let root = tempfile::tempdir().unwrap();
+    let pool = connect_sqlite(&format!("sqlite://{}", root.path().join("db").display()))
+        .await
+        .unwrap();
+    sqlx::migrate::Migrator {
+        migrations: std::borrow::Cow::Owned(
+            sqlx::migrate!("./migrations")
+                .iter()
+                .filter(|migration| migration.version < 96)
+                .cloned()
+                .collect(),
+        ),
+        ..sqlx::migrate::Migrator::DEFAULT
+    }
+    .run(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO agent_clients(client_type,client_key,enabled) VALUES
+        ('acp','opencode',1), ('acp','grok',1), ('pi','default',1)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    run_migrations(&pool).await.unwrap();
+    let rows = SqliteAgentClientRepository::new(pool.clone())
+        .list()
+        .await
+        .unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|row| (row.client_type.as_str(), row.client_key.as_str()))
+            .collect::<Vec<_>>(),
+        [("acp", "grok"), ("pi", "default")]
+    );
+    pool.close().await;
 }
 
 #[tokio::test]

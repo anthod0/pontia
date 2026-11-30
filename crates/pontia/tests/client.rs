@@ -143,53 +143,37 @@ fn list_prints_a_table_by_default_and_full_entries_with_json() {
 }
 
 #[test]
-fn single_short_selector_and_opaque_ids_locate_without_display_names() {
-    for selector in [vec!["show", "grok"], vec!["show", "--id", "opaque-key"]] {
-        let output = run(
-            &selector,
-            vec![entry("acp", "grok", "opaque-key", "grok")],
-            Some(("GET", "/api/v1/agent-clients/acp/grok", None)),
-        );
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert_eq!(
-            serde_json::from_slice::<Value>(&output.stdout).unwrap(),
-            json!({"saved":true})
-        );
-    }
+fn short_selector_locates_without_display_names() {
+    let output = run(
+        &["show", "grok"],
+        vec![entry("acp", "grok", "opaque-key", "grok")],
+        Some(("GET", "/api/v1/agent-clients/acp/grok", None)),
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        json!({"saved":true})
+    );
 }
 
 #[test]
-fn ambiguous_and_unknown_selectors_never_mutate() {
-    for selector in ["pi", "missing", "Editable display name"] {
+fn unknown_selectors_never_mutate() {
+    for selector in ["missing", "Editable display name"] {
         let output = run(
             &["disable", selector],
             vec![
                 entry("pi", "default", "native", "pi"),
-                entry("acp", "pi", "peer", "pi"),
+                entry("acp", "grok", "peer", "grok"),
             ],
             None,
         );
         assert!(!output.status.success());
         assert!(output.stdout.is_empty());
         assert!(!output.stderr.is_empty());
-    }
-    for (id, path) in [
-        ("native", "/api/v1/agent-clients/pi/default"),
-        ("peer", "/api/v1/agent-clients/acp/pi"),
-    ] {
-        let output = run(
-            &["disable", "--id", id],
-            vec![
-                entry("pi", "default", "native", "pi"),
-                entry("acp", "pi", "peer", "pi"),
-            ],
-            Some(("PATCH", path, Some(json!({"enabled":false})))),
-        );
-        assert!(output.status.success());
     }
 }
 
@@ -217,16 +201,13 @@ fn management_commands_send_only_the_requested_database_fields() {
 }
 
 #[test]
-fn missing_or_conflicting_target_selectors_are_rejected() {
-    for args in [vec!["show"], vec!["show", "pi", "--id", "opaque"]] {
-        let output = Command::new(env!("CARGO_BIN_EXE_pontia"))
-            .arg("client")
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(!output.status.success());
-        assert!(output.stdout.is_empty());
-    }
+fn missing_target_selector_is_rejected() {
+    let output = Command::new(env!("CARGO_BIN_EXE_pontia"))
+        .args(["client", "show"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
 }
 
 #[test]

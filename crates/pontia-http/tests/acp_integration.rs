@@ -321,11 +321,11 @@ async fn acp_tools_use_existing_http_snapshot_updates_reconnect_and_closed_event
 }
 
 #[tokio::test]
-async fn configured_agent_selection_flows_through_http_creation_input_permission_cancel_history_and_exit()
+async fn fixture_agent_selection_flows_through_http_creation_input_permission_cancel_history_and_exit()
  {
     let root = tempfile::tempdir().unwrap();
     let config = AcpAgentDefinition {
-        name: "Company Agent".into(),
+        name: "Fixture Agent".into(),
         capabilities: ACP_MAX_CAPABILITIES,
         compaction: None,
         interjection: None,
@@ -347,10 +347,7 @@ async fn configured_agent_selection_flows_through_http_creation_input_permission
         },
     };
     let mut clients = ClientRegistry::default();
-    clients.register(registration(AcpAgents::new([(
-        "company-id".into(),
-        config,
-    )])));
+    clients.register(registration(AcpAgents::new([("fixture".into(), config)])));
     let pool = connect_sqlite("sqlite::memory:").await.unwrap();
     run_migrations(&pool).await.unwrap();
     pontia_agent_control::workspaces::upsert_canonical_workspace(
@@ -363,7 +360,7 @@ async fn configured_agent_selection_flows_through_http_creation_input_permission
     pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(
         pool.clone(),
     )
-    .save("acp", "company-id", true)
+    .save("acp", "fixture", true)
     .await
     .unwrap();
     let app = AppState::builder(
@@ -381,7 +378,7 @@ async fn configured_agent_selection_flows_through_http_creation_input_permission
     assert_eq!(options["options"].as_array().unwrap().len(), 1);
     let option = &options["options"][0];
     assert_eq!(option["client_type"], "acp");
-    assert_eq!(option["metadata"], json!({"acp_agent_id":"company-id"}));
+    assert_eq!(option["metadata"], json!({"acp_agent_id":"fixture"}));
     assert!(!options.to_string().contains("never-expose"));
     let workspace_path = root.path().join("project");
     std::fs::create_dir(&workspace_path).unwrap();
@@ -395,7 +392,7 @@ async fn configured_agent_selection_flows_through_http_creation_input_permission
     let catalog = get(
         &app,
         &format!(
-            "/api/v1/agent-clients/acp/company-id/models?workspace_id={}",
+            "/api/v1/agent-clients/acp/fixture/models?workspace_id={}",
             workspace.workspace_id,
         ),
     )
@@ -408,7 +405,7 @@ async fn configured_agent_selection_flows_through_http_creation_input_permission
     let (status, _) = call(
         &app,
         "GET",
-        "/api/v1/agent-clients/acp/company-id/models?workspace_id=missing",
+        "/api/v1/agent-clients/acp/fixture/models?workspace_id=missing",
         Value::Null,
     )
     .await;
@@ -424,7 +421,7 @@ async fn configured_agent_selection_flows_through_http_creation_input_permission
     let path = format!("/api/v1/sessions/{session}");
     let detail = get(&app, &path).await;
     assert_eq!(detail["session"]["model"], "deep");
-    assert_eq!(detail["session"]["acp"]["agent_id"], "company-id");
+    assert_eq!(detail["session"]["acp"]["agent_id"], "fixture");
     assert_eq!(detail["session"]["acp"]["agent_info"]["name"], "fixture");
     assert_eq!(detail["session"]["acp"]["system_prompt_injected"], true);
     let wire = std::fs::read_to_string(root.path().join("wire.jsonl")).unwrap();

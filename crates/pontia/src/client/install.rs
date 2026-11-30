@@ -90,14 +90,14 @@ pub(super) async fn run(options: Options, config: AppConfig) -> Result<Value, St
             let Some(installer) = registry.installer(registration.spec.client_type, &key) else {
                 continue;
             };
-            let effective = configuration.merged(&key);
+            let effective = configuration
+                .resolve(&key)
+                .map_err(|error| error.to_string())?;
             let (_, short_id) = configuration.presentation(&key, &effective);
             if options.list {
                 entries.push(json!({"client":short_id,"detection":configuration.detect(&effective,&context),"install":installer.inspect(&context)}));
-            } else if options.client.as_ref() == Some(&short_id)
-                && selected.replace(installer).is_some()
-            {
-                return Err(format!("Ambiguous install selector: {short_id}"));
+            } else if options.client.as_ref() == Some(&short_id) {
+                selected = Some(installer);
             }
         }
     }

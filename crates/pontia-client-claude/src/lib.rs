@@ -150,9 +150,6 @@ impl ClientConfiguration for Configuration {
     fn key(&self, _: &Value) -> Result<String> {
         Ok("default".into())
     }
-    fn merged(&self, _: &str) -> Value {
-        json!({})
-    }
     fn resolve(&self, key: &str) -> Result<Value> {
         if key != "default" {
             return Err(unsupported());

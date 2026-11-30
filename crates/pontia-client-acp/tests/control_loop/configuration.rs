@@ -65,46 +65,9 @@ async fn disabling_and_deleting_a_record_only_affects_new_sessions() {
 }
 
 #[tokio::test]
-async fn removed_definition_keeps_live_session_control_and_cold_binding_details() {
-    let mut h = Harness::new(&[]).await;
+async fn cold_binding_details_survive_without_a_live_peer() {
+    let h = Harness::new(&[]).await;
     let session = h.create("first").await.unwrap();
-    let before = h
-        .app
-        .queries()
-        .get_session(&session)
-        .await
-        .unwrap()
-        .unwrap();
-    h.config = AcpAgents::new([]);
-    h.restart().await;
-    h.wait_ready(&session, 2).await;
-    let restored = h
-        .app
-        .queries()
-        .get_session(&session)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(restored.capabilities.accept_task);
-    assert_eq!(restored.capabilities, before.capabilities);
-    let clients = h.app.clients();
-    let target = pontia_agent_control::runtime::ControlTarget::resolve(
-        &h.app.db(),
-        &clients,
-        &session,
-        None,
-    )
-    .await
-    .unwrap();
-    let result = clients
-        .get("acp")
-        .unwrap()
-        .session
-        .as_ref()
-        .unwrap()
-        .resume(h.app.event_ingest_service(), &target)
-        .await;
-    assert!(matches!(result, Err(Error::Domain(_))));
     let mut clients = ClientRegistry::default();
     clients.register(pontia_client_acp::registration());
     let cold = AgentControl::builder(h.app.db(), h.root.path().into())
@@ -118,26 +81,5 @@ async fn removed_definition_keeps_live_session_control_and_cold_binding_details(
         detail.client_details["acp"]["agent_info"]["name"],
         "fixture"
     );
-    h.stop().await;
-}
-
-#[tokio::test]
-async fn obsolete_saved_entries_do_not_hide_valid_creation_options() {
-    let h = Harness::new(&[]).await;
-    let records =
-        pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(
-            h.app.db(),
-        );
-    records.save("acp", "removed", true).await.unwrap();
-    let options = h.app.clients().creation_options(&h.app.db()).await.unwrap();
-    let keys: Vec<_> = options
-        .iter()
-        .map(|entry| {
-            assert_eq!(entry.metadata["acp_agent_id"], entry.client_key);
-            entry.client_key.as_str()
-        })
-        .collect();
-    assert_eq!(keys, ["first", "second"]);
-    assert!(h.create("removed").await.is_err());
     h.stop().await;
 }

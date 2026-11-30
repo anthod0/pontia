@@ -25,6 +25,10 @@ async fn app() -> (Router, tempfile::TempDir) {
     app_with_acp(|_| pontia_client_acp::registration()).await
 }
 
+async fn app_with_database() -> (Router, tempfile::TempDir, sqlx::SqlitePool) {
+    build_app_with_acp_and_prerequisite(|_| pontia_client_acp::registration(), true).await
+}
+
 struct TestInstaller {
     ready: bool,
 }
@@ -86,6 +90,15 @@ async fn app_with_acp_and_prerequisite(
     registration: impl FnOnce(&std::path::Path) -> pontia_agent_control::clients::ClientRegistration,
     prerequisite_ready: bool,
 ) -> (Router, tempfile::TempDir) {
+    let (app, root, _) =
+        build_app_with_acp_and_prerequisite(registration, prerequisite_ready).await;
+    (app, root)
+}
+
+async fn build_app_with_acp_and_prerequisite(
+    registration: impl FnOnce(&std::path::Path) -> pontia_agent_control::clients::ClientRegistration,
+    prerequisite_ready: bool,
+) -> (Router, tempfile::TempDir, sqlx::SqlitePool) {
     let root = tempfile::tempdir().unwrap();
     let db = connect_sqlite("sqlite::memory:").await.unwrap();
     run_migrations(&db).await.unwrap();
@@ -99,13 +112,13 @@ async fn app_with_acp_and_prerequisite(
         ready: prerequisite_ready,
     }));
     let state = AppState::builder(
-        pontia_agent_control::AgentControl::builder(db, root.path().into())
+        pontia_agent_control::AgentControl::builder(db.clone(), root.path().into())
             .clients(clients)
             .build(),
     )
     .external_api_token(Some("test-token".into()))
     .build();
-    (pontia_http::core_router(state), root)
+    (pontia_http::core_router(state), root, db)
 }
 
 async fn request(
@@ -326,8 +339,29 @@ async fn patch_updates_the_enabled_setting_and_delete_restores_defaults() {
 }
 
 #[tokio::test]
-async fn reserved_acp_ids_cannot_create_management_records_or_sessions() {
+async fn invalid_patches_are_atomic_and_unknown_queries_are_not_found() {
     let (app, root) = app().await;
+    request(
+        &app,
+        "PATCH",
+        "/codex/default",
+        Some(json!({"enabled":true})),
+        true,
+    )
+    .await;
+    let (_, original) = request(&app, "GET", "/codex/default", None, true).await;
+    for invalid in [json!({}), json!({"enabled":null}), json!({"unknown":true})] {
+        assert_eq!(
+            request(&app, "PATCH", "/codex/default", Some(invalid), true)
+                .await
+                .0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            request(&app, "GET", "/codex/default", None, true).await.1,
+            original
+        );
+    }
     let (_, before) = request(&app, "GET", "", None, true).await;
     for id in [".", "..", "%2E", "%2e%2E"] {
         assert_eq!(
@@ -350,38 +384,6 @@ async fn reserved_acp_ids_cannot_create_management_records_or_sessions() {
             .body(Body::from(json!({"client_type":"acp", "workspace":root.path(), "metadata":{"acp_agent_id":id}}).to_string())).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
-}
-
-#[tokio::test]
-async fn invalid_patches_are_atomic_and_unknown_queries_are_not_found() {
-    let (app, _root) = app().await;
-    request(
-        &app,
-        "PATCH",
-        "/codex/default",
-        Some(json!({"enabled":true})),
-        true,
-    )
-    .await;
-    let (_, original) = request(&app, "GET", "/codex/default", None, true).await;
-    for invalid in [
-        json!({}),
-        json!({"enabled":null}),
-        json!({"config_overrides":{}}),
-        json!({"enabled":true,"config_overrides":{}}),
-        json!({"unknown":true}),
-    ] {
-        assert_eq!(
-            request(&app, "PATCH", "/codex/default", Some(invalid), true)
-                .await
-                .0,
-            StatusCode::BAD_REQUEST
-        );
-        assert_eq!(
-            request(&app, "GET", "/codex/default", None, true).await.1,
-            original
-        );
-    }
     for path in ["/acp/unknown", "/pi/unknown", "/unknown/default"] {
         assert_eq!(
             request(&app, "GET", path, None, true).await.0,
@@ -399,6 +401,27 @@ async fn invalid_patches_are_atomic_and_unknown_queries_are_not_found() {
         .await
         .0,
         StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn removed_acp_records_are_hidden() {
+    let (app, _root, db) = app_with_database().await;
+    pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(db)
+        .save("acp", "removed", true)
+        .await
+        .unwrap();
+    let (_, listed) = request(&app, "GET", "", None, true).await;
+    assert!(
+        listed["data"]["agent_clients"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry["client_key"] != "removed")
+    );
+    assert_eq!(
+        request(&app, "GET", "/acp/removed", None, true).await.0,
+        StatusCode::NOT_FOUND
     );
 }
 
