@@ -7,16 +7,19 @@ use std::{future::pending, pin::Pin};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tokio::{
     sync::watch,
-    time::{Instant, sleep_until},
+    time::{Instant, sleep, sleep_until},
 };
 
-const RECONCILE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
+const IDLE_ROTATION_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
+const RECOVERY_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+const RECOVERY_ATTEMPTS: u32 = 3;
 const REPLY_CHECK_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+const RETIRE_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+const RETIRE_ATTEMPTS: u32 = 3;
 const IDLE_TOKEN_LIMIT: u64 = 75_000;
 const IDLE_DURATION: time::Duration = time::Duration::minutes(5);
 
 enum GenerationWake {
-    Tick,
     IdleRotation(OffsetDateTime),
     Session {
         session_id: String,
@@ -24,6 +27,7 @@ enum GenerationWake {
         reconcile: bool,
     },
     Lagged,
+    RetryRecovery,
     RetryReplyChecks,
 }
 
@@ -170,15 +174,17 @@ impl ConversationService {
     pub async fn reload(&self, bot_id: &str) -> Result<()> {
         let activity = self.activity(bot_id);
         let _delivery = activity.delivery.lock().await;
-        if let Some(session) = self.records.get(bot_id).await?.current_session_id
-            && !self
+        if let Some(session) = self.records.get(bot_id).await?.current_session_id {
+            if !self
                 .switch_if_idle(bot_id, &activity, &session, None)
                 .await
                 .inspect_err(|error| self.record_switch_failure(bot_id, &activity, error))?
-        {
-            return Err(Error::StateConflict(
-                "Bot Session is busy. Wait for it to become idle before reloading.".into(),
-            ));
+            {
+                return Err(Error::StateConflict(
+                    "Bot Session is busy. Wait for it to become idle before reloading.".into(),
+                ));
+            }
+            self.retire_obsolete(bot_id, &activity).await?;
         }
         self.settle_reply_checks(bot_id, &activity).await?;
         let updated = sqlx::query("UPDATE bot_no_reply_notices SET reloaded = 1 WHERE reloaded = 0 AND id = (SELECT id FROM bot_no_reply_notices WHERE bot_id = ? ORDER BY timeline_ms DESC, id DESC LIMIT 1)")
@@ -191,14 +197,23 @@ impl ConversationService {
 
     pub async fn run_generations(self, mut shutdown: watch::Receiver<bool>) {
         let mut events = self.control.agent_events().subscribe();
-        let mut tick = tokio::time::interval(RECONCILE_INTERVAL);
         let reply_check_retry = tokio::time::sleep(REPLY_CHECK_RETRY_INTERVAL);
         tokio::pin!(reply_check_retry);
+        let recovery_retry = tokio::time::sleep(RECOVERY_RETRY_INTERVAL);
+        tokio::pin!(recovery_retry);
         let mut retry_pending = false;
+        let mut recovery_attempts = 0;
         let mut idle_rotation_retry = None;
         if let Err(error) = self.settle_all_reply_checks().await {
             tracing::warn!(%error, "Bot reply check recovery failed");
             schedule_reply_check_retry(reply_check_retry.as_mut(), &mut retry_pending);
+        }
+        if let Err(error) = self.recover_generations(OffsetDateTime::now_utc()).await {
+            tracing::warn!(%error, "Bot generation recovery failed");
+            recovery_attempts = 1;
+            recovery_retry
+                .as_mut()
+                .reset(Instant::now() + RECOVERY_RETRY_INTERVAL);
         }
         loop {
             if *shutdown.borrow() {
@@ -218,7 +233,6 @@ impl ConversationService {
             }
             let wake = tokio::select! {
                 _ = shutdown.changed() => break,
-                _ = tick.tick() => GenerationWake::Tick,
                 _ = async {
                     match idle_rotation {
                         Some(deadline) => sleep_until(deadline.instant).await,
@@ -230,6 +244,11 @@ impl ConversationService {
                         .at
                         .max(OffsetDateTime::now_utc())
                 ),
+                _ = &mut recovery_retry,
+                    if recovery_attempts > 0 && recovery_attempts < RECOVERY_ATTEMPTS =>
+                {
+                    GenerationWake::RetryRecovery
+                }
                 _ = &mut reply_check_retry, if retry_pending => GenerationWake::RetryReplyChecks,
                 event = events.recv() => match event {
                     Ok(event)
@@ -271,19 +290,10 @@ impl ConversationService {
                         tracing::warn!(%error, "Bot generation reconciliation failed");
                     }
                 }
-                GenerationWake::Tick => {
-                    idle_rotation_retry = None;
-                    if let Err(error) = self
-                        .reconcile_polled_generations(OffsetDateTime::now_utc())
-                        .await
-                    {
-                        tracing::warn!(%error, "Bot generation reconciliation failed");
-                    }
-                }
                 GenerationWake::IdleRotation(now) => {
                     if let Err(error) = self.reconcile_idle_rotations(now).await {
                         tracing::warn!(%error, "Bot idle rotation failed");
-                        idle_rotation_retry = Some(Instant::now() + RECONCILE_INTERVAL);
+                        idle_rotation_retry = Some(Instant::now() + IDLE_ROTATION_RETRY_INTERVAL);
                     } else {
                         idle_rotation_retry = None;
                     }
@@ -295,11 +305,23 @@ impl ConversationService {
                         tracing::warn!(%error, "Bot reply check recovery failed");
                         schedule_reply_check_retry(reply_check_retry.as_mut(), &mut retry_pending);
                     }
-                    if let Err(error) = self
-                        .reconcile_polled_generations(OffsetDateTime::now_utc())
-                        .await
+                    if let Err(error) = self.reconcile_generations(OffsetDateTime::now_utc()).await
                     {
                         tracing::warn!(%error, "Bot generation reconciliation failed");
+                    }
+                }
+                GenerationWake::RetryRecovery => {
+                    recovery_attempts += 1;
+                    if let Err(error) = self.recover_generations(OffsetDateTime::now_utc()).await {
+                        tracing::warn!(attempt = recovery_attempts, %error, "Bot generation recovery failed");
+                        if recovery_attempts < RECOVERY_ATTEMPTS {
+                            recovery_retry.as_mut().reset(
+                                Instant::now()
+                                    + RECOVERY_RETRY_INTERVAL * 2_u32.pow(recovery_attempts - 1),
+                            );
+                        }
+                    } else {
+                        recovery_attempts = 0;
                     }
                 }
                 GenerationWake::RetryReplyChecks => {
@@ -347,12 +369,28 @@ impl ConversationService {
         Ok(())
     }
 
-    async fn reconcile_polled_generations(&self, now: OffsetDateTime) -> Result<()> {
+    async fn recover_generations(&self, now: OffsetDateTime) -> Result<()> {
+        let mut first_error = None;
         for bot in self.records.list().await? {
-            self.reconcile_generation(&bot.bot_id, now, IdleTimeoutCheck::Skip)
-                .await?;
+            if let Err(error) = self
+                .reconcile_generation(&bot.bot_id, now, IdleTimeoutCheck::Skip)
+                .await
+                && first_error.is_none()
+            {
+                first_error = Some(error);
+            }
+            let activity = self.activity(&bot.bot_id);
+            let _delivery = activity.delivery.lock().await;
+            if let Err(error) = self.retire_obsolete(&bot.bot_id, &activity).await
+                && first_error.is_none()
+            {
+                first_error = Some(error);
+            }
         }
-        Ok(())
+        match first_error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
     }
 
     async fn next_idle_rotation(&self) -> Result<Option<IdleRotationWake>> {
@@ -409,7 +447,7 @@ impl ConversationService {
             .rotate_inner(bot_id, &activity, now, idle_timeout)
             .await
             .inspect_err(|error| self.record_switch_failure(bot_id, &activity, error));
-        self.retire_obsolete(bot_id, &activity).await
+        Ok(())
     }
 
     pub(super) async fn rotate(
@@ -469,6 +507,7 @@ impl ConversationService {
         if snapshot.state == "exited" {
             self.records.set_current_session(bot_id, None).await?;
             activity.notify(ConversationUpdate::Reset);
+            self.retire_obsolete(bot_id, activity).await?;
             return Ok(());
         }
         if snapshot.state != "idle"
@@ -537,12 +576,18 @@ impl ConversationService {
         } else {
             None
         };
-        if !self
+        let switched = match self
             .switch_if_idle(bot_id, activity, session, next.as_deref())
-            .await?
+            .await
         {
+            Err(error @ Error::ControlUnknown(_)) => return Err(error),
+            result => result,
+        };
+        let retired = self.retire_obsolete(bot_id, activity).await;
+        if !switched? {
             self.records.clear_idle_timer(bot_id).await?;
         }
+        retired?;
         Ok(())
     }
 
@@ -576,19 +621,29 @@ impl ConversationService {
             .owned_session_candidates("bot", &prefix, current.as_deref())
             .await?
         {
-            let result = if matches!(session.state.as_str(), "error" | "interrupted") {
-                self.control
-                    .session_commands()
-                    .terminate_session(&session.session_id)
-                    .await
-                    .map(|_| ())
-            } else {
-                self.control
-                    .session_commands()
-                    .exit_if_idle(&session.session_id)
-                    .await
-                    .map(|_| ())
-            };
+            let mut result = Ok(());
+            for attempt in 0..RETIRE_ATTEMPTS {
+                result = if matches!(session.state.as_str(), "error" | "interrupted") {
+                    self.control
+                        .session_commands()
+                        .terminate_session(&session.session_id)
+                        .await
+                        .map(|_| ())
+                } else {
+                    self.control
+                        .session_commands()
+                        .exit_if_idle(&session.session_id)
+                        .await
+                        .map(|_| ())
+                };
+                if result.is_ok()
+                    || matches!(result, Err(Error::ControlUnknown(_)))
+                    || attempt + 1 == RETIRE_ATTEMPTS
+                {
+                    break;
+                }
+                sleep(RETIRE_RETRY_INTERVAL * 2_u32.pow(attempt)).await;
+            }
             if let Err(error) = result {
                 self.generation_error(bot_id, activity, &error);
             }

@@ -55,6 +55,26 @@ async fn wait_for_no_current_session(service: &ConversationService, bot_id: &str
     .expect("Bot did not rotate after its idle deadline");
 }
 
+async fn wait_for_session_state(control: &AgentControl, session_id: &str, expected: &str) {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let state = control
+                .queries()
+                .get_session(session_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .state;
+            if state == expected {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn exited_session_is_rebuilt_with_literal_braces_in_bot_reply() {
     let (_root, _pool, client, control, conversation) = fixture().await;
@@ -113,7 +133,7 @@ async fn completed_compaction_waits_for_idle_and_rotates_once_after_restart() {
 }
 
 #[tokio::test]
-async fn completion_wakes_the_generation_check_before_the_next_tick() {
+async fn completion_event_wakes_the_generation_check() {
     let (_root, pool, _client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);
     let (id, old) = bot(&conversation).await;
@@ -123,7 +143,7 @@ async fn completion_wakes_the_generation_check_before_the_next_tick() {
     let (shutdown, stopped) = tokio::sync::watch::channel(false);
     let runner = tokio::spawn(conversation.clone().run_generations(stopped));
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        // Wait until the initial tick has checked this Session.
+        // Wait until startup recovery has checked this Session.
         while !sqlx::query_scalar::<_, bool>(
             "SELECT idle_since IS NOT NULL FROM bots WHERE bot_id = ?",
         )
@@ -211,7 +231,7 @@ async fn context_usage_event_reconciles_only_its_bot() {
 }
 
 #[tokio::test]
-async fn expired_idle_rotation_wakes_without_waiting_for_the_next_tick() {
+async fn expired_idle_rotation_wakes_at_its_deadline() {
     let (_root, _pool, _client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);
     let (id, old) = bot(&conversation).await;
@@ -660,7 +680,11 @@ async fn recovery_retires_uncommitted_sessions_and_never_revives_them_from_an_em
         .await
         .unwrap();
     let recovered = test_conversation(control.clone());
-    reconcile(&recovered).await;
+    let (shutdown, stopped) = tokio::sync::watch::channel(false);
+    let runner = tokio::spawn(recovered.clone().run_generations(stopped));
+    wait_for_session_state(&control, &orphan, "exited").await;
+    shutdown.send(true).unwrap();
+    runner.await.unwrap();
     assert_eq!(current(&recovered, &id).await, None);
     assert_eq!(
         control
@@ -683,7 +707,7 @@ async fn recovery_retires_uncommitted_sessions_and_never_revives_them_from_an_em
 }
 
 #[tokio::test]
-async fn retirement_exits_only_obsolete_sessions_for_each_bot() {
+async fn startup_recovery_exits_only_obsolete_sessions_for_each_bot() {
     let (_root, _pool, _client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);
     let (retired_bot, obsolete) = bot(&conversation).await;
@@ -696,7 +720,12 @@ async fn retirement_exits_only_obsolete_sessions_for_each_bot() {
     let (active_bot, current_session) = bot(&conversation).await;
     finish(&control, &current_session, EventType::TurnCompleted).await;
 
-    reconcile(&conversation).await;
+    let recovered = test_conversation(control.clone());
+    let (shutdown, stopped) = tokio::sync::watch::channel(false);
+    let runner = tokio::spawn(recovered.run_generations(stopped));
+    wait_for_session_state(&control, &obsolete, "exited").await;
+    shutdown.send(true).unwrap();
+    runner.await.unwrap();
 
     assert_eq!(current(&conversation, &retired_bot).await, None);
     assert_eq!(
@@ -726,6 +755,70 @@ async fn retirement_exits_only_obsolete_sessions_for_each_bot() {
 }
 
 #[tokio::test]
+async fn worker_does_not_poll_without_events_or_idle_deadlines() {
+    let (_root, pool, _client, control, conversation) = fixture().await;
+    let (id, session) = bot(&conversation).await;
+    usage(&control, &session, 80_000, 1_000_000).await;
+    finish(&control, &session, EventType::TurnCompleted).await;
+    let (shutdown, stopped) = tokio::sync::watch::channel(false);
+    let runner = tokio::spawn(conversation.clone().run_generations(stopped));
+
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !sqlx::query_scalar::<_, bool>(
+            "SELECT idle_since IS NOT NULL FROM bots WHERE bot_id = ?",
+        )
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    usage(&control, &session, 10_000, 1_000_000).await;
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while sqlx::query_scalar::<_, bool>(
+            "SELECT idle_since IS NOT NULL FROM bots WHERE bot_id = ?",
+        )
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    conversation
+        .records()
+        .set_current_session(&id, None)
+        .await
+        .unwrap();
+    let runtime = control
+        .queries()
+        .session_snapshot(&session)
+        .await
+        .unwrap()
+        .unwrap()
+        .runtimes[0]
+        .runtime_id
+        .clone();
+
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_secs(16)).await;
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+
+    assert!(GenericRuntimeManager.is_alive(&runtime));
+    shutdown.send(true).unwrap();
+    runner.await.unwrap();
+}
+
+#[tokio::test]
 async fn configured_upper_limits_apply_without_changing_the_idle_lower_limit() {
     let (_root, _pool, _client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);
@@ -745,7 +838,7 @@ async fn configured_upper_limits_apply_without_changing_the_idle_lower_limit() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn resumed_execution_rejects_the_switch_and_recovery_cleans_the_unused_replacement() {
+async fn generation_rotation_retires_the_unused_replacement_after_resumed_execution() {
     let (_root, _pool, _client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);
     let (id, old) = bot(&conversation).await;
@@ -1034,7 +1127,12 @@ async fn recovery_releases_interrupted_and_error_orphan_runtimes() {
             .set_current_session(&id, None)
             .await
             .unwrap();
-        reconcile(&test_conversation(control.clone())).await;
+        let recovered = test_conversation(control.clone());
+        let (shutdown, stopped) = tokio::sync::watch::channel(false);
+        let runner = tokio::spawn(recovered.run_generations(stopped));
+        wait_for_session_state(&control, &orphan, "exited").await;
+        shutdown.send(true).unwrap();
+        runner.await.unwrap();
         let snapshot = control
             .queries()
             .session_snapshot(&orphan)
