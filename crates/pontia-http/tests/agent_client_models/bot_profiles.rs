@@ -95,9 +95,29 @@ async fn bot_profile_crud_uses_catalog_models_and_preserves_omitted_fields() {
     assert_eq!(status, StatusCode::OK, "{created}");
     assert_eq!(call(create).await.0, StatusCode::CONFLICT);
     let (_, shown) = call(json!({"action":"show","input":target})).await;
-    assert_eq!(shown["data"], created["data"]);
+    assert_eq!(
+        shown["data"],
+        json!({"profile": {
+            "profile_id": "reviewer",
+            "name": "Reviewer",
+            "description": "Review changes",
+            "client_type": "pi",
+            "client_key": "default",
+            "model": "p/one",
+            "reasoning_effort": null,
+            "use_yolo": false,
+            "system_prompt": "Review carefully",
+            "builtin": false,
+            "updated_at": created["data"]["profile"]["updated_at"],
+        }})
+    );
     let (_, list) = call(json!({"action":"list"})).await;
-    let summary = &list["data"]["profiles"][0];
+    let summary = list["data"]["profiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|profile| profile["profile_id"] == "reviewer")
+        .unwrap();
     assert_eq!(summary["available"], true);
     assert_eq!(summary["has_system_prompt"], true);
     assert!(summary.get("system_prompt").is_none());

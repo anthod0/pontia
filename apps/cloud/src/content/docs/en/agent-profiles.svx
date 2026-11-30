@@ -7,6 +7,8 @@
 
 An Agent Profile is a reusable choice of Agent Client, model, reasoning effort, permissions mode, and instructions. Bots use Profiles to give a helper the right specialty; [Workflows](/docs/workflows) use the same Profiles for Agent Nodes.
 
+Each enabled Client includes a default Profile with the same ID, such as `pi`, `codex`, or `claude-agent`. It uses the Client's default model without a system prompt and can be referenced directly by Workflows, Schedules, and Bot helpers.
+
 ## Start from a template
 
 Open **Settings → Agent Profiles**, choose **New profile**, and select a template. Built-in templates include **Researcher**, **Copywriter**, **Architect**, **Designer**, **Coder**, and **Motion designer**. A template fills the form; you can edit every field before creating the Profile.

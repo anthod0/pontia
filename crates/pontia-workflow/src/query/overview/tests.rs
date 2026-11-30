@@ -239,3 +239,51 @@ async fn unfinished_workflow_list_filters_by_target_and_terminal_state() {
         ["legacy", "blocked", "paused", "running"]
     );
 }
+
+#[tokio::test]
+async fn workflow_details_resolve_builtin_profile_defaults() {
+    let home = tempfile::tempdir().expect("Pontia home");
+    let pool = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")
+        .await
+        .expect("connect database");
+    pontia_storage_sqlite::run_migrations(&pool)
+        .await
+        .expect("run migrations");
+    pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(
+        pool.clone(),
+    )
+    .save("pi", "default", true)
+    .await
+    .expect("enable Pi");
+    let mut clients = pontia_agent_control::clients::ClientRegistry::default();
+    clients.register(pontia_client_pi::registration());
+    let control =
+        pontia_agent_control::AgentControl::builder(pool.clone(), home.path().to_path_buf())
+            .clients(clients)
+            .build();
+    let state = crate::WorkflowState::new(pool.clone(), &control)
+        .await
+        .expect("create workflow state");
+    sqlx::raw_sql(
+        "INSERT INTO workflows(workflow_id,title,cwd,state,initiator_session_id)
+         VALUES ('wf_builtin','Built-in profile','/work','pending','origin');
+         INSERT INTO workflow_nodes
+         (node_id,workflow_id,node_key,depends_on,step_index,phase,title,instructions,execution_profile_id)
+         VALUES ('node_builtin','wf_builtin','builtin','[]',0,'Build','Build','Work','pi');",
+    )
+    .execute(&pool)
+    .await
+    .expect("seed workflow");
+
+    let workflow = WorkflowQueryService::new(state)
+        .get_workflow("wf_builtin")
+        .await
+        .expect("get workflow")
+        .expect("workflow");
+    let node = workflow.nodes.first().expect("workflow node");
+
+    assert_eq!(node.execution_profile_name.as_deref(), Some("Pi"));
+    assert_eq!(node.client_type.as_deref(), Some("pi"));
+    assert_eq!(node.client_key.as_deref(), Some("default"));
+    assert_eq!(node.model, None);
+}

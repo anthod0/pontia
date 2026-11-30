@@ -120,7 +120,7 @@ async fn schedule_view(
     let profile_name = app
         .control()
         .agent_profiles()
-        .get(&schedule.profile_id)
+        .resolve(&schedule.profile_id)
         .await?
         .map(|p| p.name);
     let workspace_name = app
