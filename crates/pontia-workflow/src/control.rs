@@ -34,6 +34,8 @@ pub struct WorkflowControlService {
     inbox: std::sync::Arc<InboxCommandService>,
     sessions: SessionCommandService,
     workflows: WorkflowState,
+    #[cfg(test)]
+    cancel_state_conflict_timeout: std::time::Duration,
 }
 
 impl WorkflowControlService {
@@ -44,6 +46,8 @@ impl WorkflowControlService {
             turns: app.turn_commands(),
             inbox: app.inbox_commands(),
             sessions: app.session_commands(),
+            #[cfg(test)]
+            cancel_state_conflict_timeout: CANCEL_STATE_CONFLICT_TIMEOUT,
         }
     }
 
@@ -124,7 +128,12 @@ impl WorkflowControlService {
                             continue;
                         }
                         if concurrent_conflict {
-                            wait_for_cancel_retry(workflow_id, &mut conflict_deadline).await?;
+                            wait_for_cancel_retry(
+                                workflow_id,
+                                &mut conflict_deadline,
+                                self.cancel_state_conflict_timeout(),
+                            )
+                            .await?;
                             continue;
                         }
                         return Err(error);
@@ -134,7 +143,12 @@ impl WorkflowControlService {
                     match self.workflows.cancel_workflow(workflow_id).await {
                         Ok(cancelled) => break cancelled,
                         Err(pontia_core::Error::StateConflict(_)) => {
-                            wait_for_cancel_retry(workflow_id, &mut conflict_deadline).await?;
+                            wait_for_cancel_retry(
+                                workflow_id,
+                                &mut conflict_deadline,
+                                self.cancel_state_conflict_timeout(),
+                            )
+                            .await?;
                         }
                         Err(error) => return Err(error.into()),
                     }
@@ -210,14 +224,25 @@ impl WorkflowControlService {
         }
         Ok(())
     }
+
+    fn cancel_state_conflict_timeout(&self) -> std::time::Duration {
+        #[cfg(test)]
+        {
+            self.cancel_state_conflict_timeout
+        }
+        #[cfg(not(test))]
+        {
+            CANCEL_STATE_CONFLICT_TIMEOUT
+        }
+    }
 }
 
 async fn wait_for_cancel_retry(
     workflow_id: &str,
     deadline: &mut Option<tokio::time::Instant>,
+    timeout: std::time::Duration,
 ) -> Result<()> {
-    let deadline = *deadline
-        .get_or_insert_with(|| tokio::time::Instant::now() + CANCEL_STATE_CONFLICT_TIMEOUT);
+    let deadline = *deadline.get_or_insert_with(|| tokio::time::Instant::now() + timeout);
     let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
     if remaining.is_zero() {
         return Err(pontia_core::Error::StateConflict(format!(
@@ -227,4 +252,73 @@ async fn wait_for_cancel_retry(
     }
     tokio::time::sleep(remaining.min(CANCEL_RETRY_INTERVAL)).await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use pontia_agent_control::{
+        AgentControl, client_contract::test_registration, clients::ClientRegistry,
+    };
+    use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+
+    use super::*;
+    use crate::repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord};
+
+    #[tokio::test]
+    async fn cancel_stops_waiting_when_an_activation_remains_claimed() {
+        let home = tempfile::tempdir().unwrap();
+        let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+        run_migrations(&pool).await.unwrap();
+        let mut clients = ClientRegistry::default();
+        clients.register(test_registration());
+        let control = AgentControl::builder(pool.clone(), home.path().into())
+            .clients(clients)
+            .build();
+        let repository = WorkflowState::new(pool, &control).await.unwrap();
+        repository
+            .create_definition(
+                CreateWorkflowRecord {
+                    initiator_session_id: "origin".into(),
+                    workflow_id: "wf_stuck_activation".into(),
+                    title: "Stuck activation".into(),
+                    cwd: "/work".into(),
+                    state: "running".into(),
+                },
+                vec![CreateWorkflowNodeRecord {
+                    node_id: "node_wf_stuck_activation".into(),
+                    workflow_id: "wf_stuck_activation".into(),
+                    node_key: "work".into(),
+                    depends_on: vec![],
+                    step_index: 0,
+                    phase: "Build".into(),
+                    title: "Work".into(),
+                    instructions: "Work".into(),
+                    execution_profile_id: Some("coder".into()),
+                }],
+            )
+            .await
+            .unwrap();
+        repository
+            .claim_node_activation("wf_stuck_activation", "node_wf_stuck_activation")
+            .await
+            .unwrap();
+        let mut service = WorkflowControlService::new(repository.clone(), &control);
+        service.cancel_state_conflict_timeout = std::time::Duration::from_millis(50);
+
+        let error = service.cancel("wf_stuck_activation").await.unwrap_err();
+
+        assert!(matches!(
+            error,
+            Error::Pontia(pontia_core::Error::StateConflict(_))
+        ));
+        assert_eq!(
+            repository
+                .get_workflow("wf_stuck_activation")
+                .await
+                .unwrap()
+                .unwrap()
+                .state,
+            "running"
+        );
+    }
 }
