@@ -237,6 +237,43 @@ fn example_covers_project_temporary_retrieval_and_failed_delivery() {
 }
 
 #[test]
+fn helper_instruction_summaries_are_escaped_and_deduplicated() {
+    let mut active = helper("sess-active", BotRole::Helper, "Plan the release");
+    active.initial_instruction_summary = Some("  Plan the release  ".into());
+    active.last_instruction_summary = Some("Review `v2`\nthen ship".into());
+    active.last_instruction_at = Some("2026-11-30T12:00:00Z".into());
+    let mut unchanged = helper("sess-unchanged", BotRole::Helper, "Investigate failures");
+    unchanged.initial_instruction_summary = Some("Trace the failing request".into());
+    unchanged.last_instruction_summary = Some("Trace the failing request".into());
+
+    let doc = document(
+        "",
+        None,
+        &[],
+        "wks-temporary",
+        &[],
+        &[],
+        &[],
+        &[&active, &unchanged],
+        &[],
+        &[],
+    );
+    let helpers = doc.split_once("## Helpers\n").unwrap().1;
+
+    assert!(!helpers.contains("Initial instruction summary: Plan the release"));
+    assert!(helpers.contains(
+        "  - Last instruction at: `2026-11-30T12:00:00Z`\n  - Last instruction summary: Review \\`v2\\`\n    then ship"
+    ));
+    assert_eq!(
+        helpers
+            .matches("Initial instruction summary: Trace the failing request")
+            .count(),
+        1
+    );
+    assert!(!helpers.contains("Last instruction summary: Trace the failing request"));
+}
+
+#[test]
 fn omitted_records_count_toward_the_section_ceiling() {
     for (header, budget, chronological) in [(CHAT, 12_000, true), (MEMORY, 4_000, false)] {
         let ceiling = budget * 11 / 10;

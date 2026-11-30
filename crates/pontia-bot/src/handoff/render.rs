@@ -217,6 +217,32 @@ pub(super) fn document(
             "Task description",
             helper.description.as_deref().unwrap_or("None yet."),
         ));
+        let description = helper.description.as_deref().map(str::trim);
+        let initial_instruction = helper
+            .initial_instruction_summary
+            .as_deref()
+            .map(str::trim)
+            .filter(|summary| {
+                !summary.is_empty() && description.is_none_or(|description| *summary != description)
+            });
+        if let Some(summary) = initial_instruction {
+            output.push_str(&field("Initial instruction summary", summary));
+        }
+        let last_instruction = helper
+            .last_instruction_summary
+            .as_deref()
+            .map(str::trim)
+            .filter(|summary| {
+                !summary.is_empty()
+                    && description.is_none_or(|description| *summary != description)
+                    && initial_instruction != Some(*summary)
+            });
+        if let Some(summary) = last_instruction {
+            if let Some(at) = &helper.last_instruction_at {
+                output.push_str(&format!("  - Last instruction at: {}\n", inline_data(at)));
+            }
+            output.push_str(&field("Last instruction summary", summary));
+        }
         if let (Some(at), Some(summary)) = (&helper.last_reply_at, &helper.last_reply_summary) {
             output.push_str(&format!("  - Last reply at: {}\n", inline_data(at)));
             output.push_str(&field("Last reply summary", summary));

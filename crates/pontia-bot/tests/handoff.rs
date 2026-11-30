@@ -364,9 +364,19 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
             workspace_id: Some("project".into()),
             state,
             description: Some(format!("work-{session}")),
-            initial_instruction_summary: None,
-            last_instruction_summary: None,
-            last_instruction_at: None,
+            initial_instruction_summary: match session {
+                "running" => Some("start with the release checklist".into()),
+                "idle" => Some("work-idle".into()),
+                "error" => Some("diagnose the failure".into()),
+                _ => None,
+            },
+            last_instruction_summary: match session {
+                "running" => Some("also verify deployment notes".into()),
+                "error" => Some("diagnose the failure".into()),
+                "exited" => Some("exited instruction secret".into()),
+                _ => None,
+            },
+            last_instruction_at: (session == "running").then(|| "2026-11-30T12:30:00.456Z".into()),
             last_reply_summary: (session != "idle").then(|| format!("report from {session}")),
             last_reply_at: (session != "idle").then(|| "2026-11-29T12:00:00.123Z".into()),
         });
@@ -406,6 +416,16 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
             "report from running"
         ]
     );
+    assert_eq!(
+        ids(section_helpers, "  - Initial instruction summary: "),
+        ["diagnose the failure", "start with the release checklist"]
+    );
+    assert_eq!(
+        ids(section_helpers, "  - Last instruction summary: "),
+        ["also verify deployment notes"]
+    );
+    assert!(section_helpers.contains("  - Last instruction at: `2026-11-30T12:30:00.456Z`"));
+    assert!(!doc.contains("exited instruction secret"));
     assert!(!doc.contains("unbound"));
     assert!(section(&doc, "Helpers").contains("work\\-idle"));
     assert!(!section(&doc, "Recent Chat").contains("work-"));
