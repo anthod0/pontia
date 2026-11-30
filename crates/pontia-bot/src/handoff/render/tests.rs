@@ -64,8 +64,6 @@ fn helper(id: &str, role: BotRole, description: &str) -> HelperContext {
         initial_instruction_summary: None,
         last_instruction_summary: None,
         last_instruction_at: None,
-        last_reply_summary: None,
-        last_reply_at: None,
     }
 }
 
@@ -105,6 +103,8 @@ fn untrusted_markdown_stays_inside_its_record_or_field() {
         &[memory("mem-example", malicious)],
         &[profile(malicious)],
         &[&helper("sess-example", BotRole::Helper, malicious)],
+        &[],
+        &[],
         &[message(
             "msg-example",
             MessageKind::UserInput,
@@ -128,6 +128,8 @@ fn untrusted_markdown_stays_inside_its_record_or_field() {
             "## Memory",
             "## Agent Profiles",
             "## Helpers",
+            "## Recent Helper Replies",
+            "## Unfinished Workflows",
             "## Open todos",
             "## Recent Chat"
         ]
@@ -199,6 +201,8 @@ fn example_covers_project_temporary_retrieval_and_failed_delivery() {
                 "Find last week's decisions about compaction",
             ),
         ],
+        &[],
+        &[],
         &[
             message(
                 "msg-failed",
@@ -255,6 +259,8 @@ fn helper_instruction_summaries_are_escaped_and_deduplicated() {
         &[],
         &[],
         &[&active, &unchanged],
+        &[],
+        &[],
         &[],
         &[],
     );

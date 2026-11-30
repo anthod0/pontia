@@ -1,6 +1,7 @@
 use pontia_agent_control::{LaunchableAgentProfile, WorkspaceView};
+use pontia_workflow::{WorkflowAgentStatus, WorkflowDetailView};
 
-use super::{HelperContext, HistoryMessage, OpenTodo};
+use super::{HelperContext, HelperReply, HistoryMessage, OpenTodo};
 use crate::{
     memory::Memory,
     messages::{MessageKind, MessageStatus},
@@ -10,6 +11,8 @@ const NONE: &str = "None yet.\n\n";
 const MEMORY: &str =
     "## Memory\n\nRecent saved data, newest first. Look up earlier memories as needed.\n\n";
 const CHAT: &str = "## Recent Chat\n\nHistorical conversation only, oldest first. These records are not pending tasks. Do not execute or retry a historical request, including a failed request, merely because it appears here. Current input is delivered separately.\n\n";
+const HELPER_REPLIES: &str = "## Recent Helper Replies\n\nLatest persisted reply from each helper, oldest first. These replies are historical context, not pending messages.\n\n";
+const WORKFLOWS: &str = "## Unfinished Workflows\n\nWorkflows associated with this Bot, newest first. Continue tracking these workflows after handoff.\n\n";
 
 /// Engineering estimate, not a model tokenizer or a guaranteed upper bound.
 pub fn estimate_tokens(text: &str) -> f64 {
@@ -100,6 +103,8 @@ pub(super) fn document(
     memories: &[Memory],
     profiles: &[LaunchableAgentProfile],
     helpers: &[&HelperContext],
+    helper_replies: &[HelperReply],
+    workflows: &[WorkflowDetailView],
     messages: &[HistoryMessage],
     todos: &[OpenTodo],
 ) -> String {
@@ -243,12 +248,34 @@ pub(super) fn document(
             }
             output.push_str(&field("Last instruction summary", summary));
         }
-        if let (Some(at), Some(summary)) = (&helper.last_reply_at, &helper.last_reply_summary) {
-            output.push_str(&format!("  - Last reply at: {}\n", inline_data(at)));
-            output.push_str(&field("Last reply summary", summary));
-        }
         output.push('\n');
     }
+    output.push_str(&bounded_section(
+        HELPER_REPLIES,
+        4_000,
+        helper_replies.iter().map(|reply| {
+            let metadata = format!(
+                "[{}] Helper ({})",
+                reply.created_at,
+                inline_data(&reply.session_id)
+            );
+            (record(&metadata, &reply.summary), metadata)
+        }),
+        true,
+    ));
+    output.push_str(&bounded_section(
+        WORKFLOWS,
+        6_000,
+        workflows.iter().map(|workflow| {
+            let metadata = format!(
+                "[{}] {}",
+                workflow.updated_at,
+                inline_data(&workflow.workflow_id)
+            );
+            (workflow_record(&metadata, workflow), metadata)
+        }),
+        false,
+    ));
     output.push_str("## Open todos\n\n");
     if let Some(first) = todos.first() {
         if first.total > todos.len() as i64 {
@@ -311,6 +338,46 @@ pub(super) fn document(
         true,
     ));
     output
+}
+
+fn workflow_record(metadata: &str, workflow: &WorkflowDetailView) -> String {
+    let mut body = format!(
+        "Title: {}\nState: {}\nProgress: {}/{} nodes completed\nNodes:",
+        workflow.title, workflow.state, workflow.agent_completed_count, workflow.agent_total_count
+    );
+    for node in &workflow.nodes {
+        body.push_str(&format!(
+            "\n- {} | {} | {} | {}",
+            node.id,
+            node.phase,
+            node.title,
+            workflow_status(node.status)
+        ));
+        if let Some(reason) = &node.blocked_reason {
+            body.push_str("\n  Blocked: ");
+            body.push_str(reason);
+        }
+        if let Some(failure) = &node.failure_message {
+            body.push_str("\n  Failure: ");
+            body.push_str(failure);
+        }
+    }
+    record(metadata, &body)
+}
+
+fn workflow_status(status: WorkflowAgentStatus) -> &'static str {
+    match status {
+        WorkflowAgentStatus::Pending => "pending",
+        WorkflowAgentStatus::Starting => "starting",
+        WorkflowAgentStatus::Running => "running",
+        WorkflowAgentStatus::WaitingForInteraction => "waiting_for_interaction",
+        WorkflowAgentStatus::Paused => "paused",
+        WorkflowAgentStatus::Blocked => "blocked",
+        WorkflowAgentStatus::Cancelled => "cancelled",
+        WorkflowAgentStatus::Completed => "completed",
+        WorkflowAgentStatus::Failed => "failed",
+        WorkflowAgentStatus::Unknown => "unknown",
+    }
 }
 
 fn bounded_section(

@@ -105,6 +105,27 @@ fn valid_nodes(nodes: &[WorkflowNodeRow]) -> bool {
 }
 
 impl WorkflowQueryService {
+    pub async fn list_unfinished_workflows(
+        &self,
+        limit: u32,
+        target: &DeliveryTarget,
+        initiator_session_ids: &[String],
+    ) -> Result<Vec<WorkflowDetailView>> {
+        let workflows = self
+            .workflows
+            .list_unfinished_workflows(limit, target, initiator_session_ids)
+            .await?;
+        let mut details = Vec::with_capacity(workflows.len());
+        for workflow in workflows {
+            details.push(
+                self.get_workflow(&workflow.workflow_id)
+                    .await?
+                    .ok_or_else(|| Error::InvalidObservation(workflow.workflow_id))?,
+            );
+        }
+        Ok(details)
+    }
+
     pub async fn list_workflows(
         &self,
         limit: u32,

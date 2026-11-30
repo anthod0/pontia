@@ -1,7 +1,9 @@
 mod render;
 
 use pontia_agent_control::{ControlQueryService, LaunchableAgentProfile};
+use pontia_core::delivery::DeliveryTarget;
 use pontia_core::domain::SessionState;
+use pontia_workflow::{WorkflowDetailView, WorkflowQueryService};
 use sqlx::SqlitePool;
 
 use crate::{
@@ -44,8 +46,13 @@ pub struct HelperContext {
     pub initial_instruction_summary: Option<String>,
     pub last_instruction_summary: Option<String>,
     pub last_instruction_at: Option<String>,
-    pub last_reply_summary: Option<String>,
-    pub last_reply_at: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct HelperReply {
+    session_id: String,
+    summary: String,
+    created_at: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -56,6 +63,10 @@ pub enum Error {
     Control(#[from] pontia_core::Error),
     #[error(transparent)]
     Storage(#[from] sqlx::Error),
+    #[error(transparent)]
+    Workflow(#[from] pontia_workflow::Error),
+    #[error("Workflow queries are not configured for Bot handoff")]
+    WorkflowQueriesUnavailable,
 }
 
 #[derive(Clone)]
@@ -63,6 +74,7 @@ pub struct HandoffService {
     pool: SqlitePool,
     user: UserService,
     queries: ControlQueryService,
+    workflows: Option<WorkflowQueryService>,
     roots: Vec<pontia_config::WorkspaceRootConfig>,
 }
 
@@ -77,8 +89,14 @@ impl HandoffService {
             pool,
             user,
             queries,
+            workflows: None,
             roots,
         }
+    }
+
+    pub fn with_workflows(mut self, workflows: WorkflowQueryService) -> Self {
+        self.workflows = Some(workflows);
+        self
     }
 
     /// Reads historical context only. Deliver the current input separately, including retries.
@@ -138,6 +156,42 @@ impl HandoffService {
              FROM bot_messages m JOIN bot_todos t ON t.message_id = m.id
              WHERE m.bot_id = ? AND t.state = 'open' ORDER BY t.opened_at DESC, m.id DESC LIMIT 20",
         ).bind(bot_id).fetch_all(&self.pool).await?;
+        let helper_replies: Vec<HelperReply> = sqlx::query_as(
+            "SELECT session_id, last_reply_summary AS summary, last_reply_at AS created_at
+             FROM bot_helpers
+             WHERE bot_id = ? AND session_id IS NOT NULL
+               AND last_reply_summary IS NOT NULL AND last_reply_at IS NOT NULL
+             ORDER BY last_reply_at DESC, session_id DESC LIMIT 30",
+        )
+        .bind(bot_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let workflows = self
+            .workflows
+            .as_ref()
+            .ok_or(Error::WorkflowQueriesUnavailable)?;
+        let target = DeliveryTarget::Application {
+            application_id: "bot".into(),
+            target_id: bot_id.into(),
+        };
+        let mut bot_sessions = Vec::new();
+        for session_id in self.queries.list_owned_sessions("bot").await? {
+            let ownership = self
+                .queries
+                .session_ownership(&session_id)
+                .await?
+                .ok_or_else(|| {
+                    pontia_core::Error::NotFound(format!(
+                        "ownership for Bot Session {session_id} not found"
+                    ))
+                })?;
+            if crate::conversation::main_session_bot_id(&ownership) == Some(bot_id) {
+                bot_sessions.push(session_id);
+            }
+        }
+        let workflows: Vec<WorkflowDetailView> = workflows
+            .list_unfinished_workflows(20, &target, &bot_sessions)
+            .await?;
         let mut helpers: Vec<_> = helpers
             .iter()
             .filter(|helper| {
@@ -156,6 +210,8 @@ impl HandoffService {
             &memories,
             profiles,
             &helpers,
+            &helper_replies,
+            &workflows,
             &messages,
             &todos,
         ))

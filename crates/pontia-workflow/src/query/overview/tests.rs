@@ -180,3 +180,62 @@ async fn workflow_list_includes_the_trigger_node_and_two_reason_lines() {
         Some("First line\nSecond line")
     );
 }
+
+#[tokio::test]
+async fn unfinished_workflow_list_filters_by_target_and_terminal_state() {
+    let home = tempfile::tempdir().expect("Pontia home");
+    let pool = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")
+        .await
+        .expect("connect database");
+    pontia_storage_sqlite::run_migrations(&pool)
+        .await
+        .expect("run migrations");
+    let control =
+        pontia_agent_control::AgentControl::builder(pool.clone(), home.path().to_path_buf())
+            .build();
+    let state = crate::WorkflowState::new(pool.clone(), &control)
+        .await
+        .expect("create workflow state");
+    sqlx::raw_sql(
+        "INSERT INTO workflows
+             (workflow_id,title,cwd,state,initiator_session_id,target_kind,target_application_id,target_id,created_at)
+         VALUES
+             ('running','Running','/work','running','old','application','bot','a','2026-11-29T10:00:00Z'),
+             ('paused','Paused','/work','paused','older','application','bot','a','2026-11-29T11:00:00Z'),
+             ('blocked','Blocked','/work','blocked','retired','application','bot','a','2026-11-29T12:00:00Z'),
+             ('completed','Completed','/work','completed','old','application','bot','a','2026-11-29T13:00:00Z'),
+             ('failed','Failed','/work','failed','old','application','bot','a','2026-11-29T14:00:00Z'),
+             ('cancelled','Cancelled','/work','cancelled','old','application','bot','a','2026-11-29T15:00:00Z'),
+             ('legacy','Legacy','/work','running','bot-old','session',NULL,'bot-old','2026-11-29T15:30:00Z'),
+             ('foreign','Foreign','/work','running','other','application','bot','b','2026-11-29T16:00:00Z');
+         INSERT INTO workflow_nodes(node_id,workflow_id,node_key,depends_on,step_index,phase,title,instructions,blocked_reason)
+         VALUES
+             ('running-node','running','running','[]',0,'Run','Run','Work',NULL),
+             ('paused-node','paused','paused','[]',0,'Pause','Pause','Work',NULL),
+             ('blocked-node','blocked','blocked','[]',0,'Block','Block','Work','needs input'),
+             ('completed-node','completed','completed','[]',0,'Complete','Complete','Work',NULL),
+             ('failed-node','failed','failed','[]',0,'Fail','Fail','Work',NULL),
+             ('cancelled-node','cancelled','cancelled','[]',0,'Cancel','Cancel','Work',NULL),
+             ('legacy-node','legacy','legacy','[]',0,'Legacy','Legacy','Work',NULL),
+             ('foreign-node','foreign','foreign','[]',0,'Other','Other','Work',NULL);",
+    )
+    .execute(&pool)
+    .await
+    .expect("seed workflows");
+
+    let target = pontia_core::delivery::DeliveryTarget::Application {
+        application_id: "bot".into(),
+        target_id: "a".into(),
+    };
+    let workflows = WorkflowQueryService::new(state)
+        .list_unfinished_workflows(20, &target, &["bot-old".into()])
+        .await
+        .expect("list unfinished workflows");
+    assert_eq!(
+        workflows
+            .iter()
+            .map(|workflow| workflow.workflow_id.as_str())
+            .collect::<Vec<_>>(),
+        ["legacy", "blocked", "paused", "running"]
+    );
+}

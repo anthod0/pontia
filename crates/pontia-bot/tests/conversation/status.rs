@@ -127,7 +127,7 @@ async fn chat_and_timeline_keep_helper_status_without_client_probes() {
     let read_control = AgentControl::builder(pool.clone(), root.path().into())
         .clients(registry)
         .build();
-    let reader = test_conversation(read_control);
+    let reader = test_conversation(read_control).await;
     assert_eq!(reader.chat(&id).await.unwrap().status, expected);
     let page = serde_json::to_value(reader.timeline(&id, None, None, 50).await.unwrap()).unwrap();
     assert_eq!(page["status"], serde_json::to_value(expected).unwrap());
@@ -240,6 +240,7 @@ async fn newest_busy_helper_follows_processing_and_retrieval_and_dreaming_do_not
     );
     assert_eq!(
         test_conversation(control.clone())
+            .await
             .chat(&id)
             .await
             .unwrap()
@@ -290,6 +291,7 @@ async fn helper_replies_and_system_notifications_process_until_answer_or_turn_en
     );
     assert_eq!(
         test_conversation(control.clone())
+            .await
             .chat(&id)
             .await
             .unwrap()
@@ -424,7 +426,7 @@ async fn accepted_input_stays_processing_before_the_native_turn_arrives_and_surv
         conversation.chat(&id).await.unwrap().status,
         WorkStatus::Processing
     );
-    let recovered = test_conversation(control.clone());
+    let recovered = test_conversation(control.clone()).await;
     assert_eq!(
         recovered.chat(&id).await.unwrap().status,
         WorkStatus::Processing
@@ -466,7 +468,7 @@ async fn unanswered_user_turn_is_recovered_on_worker_start_and_not_duplicated() 
     let (id, session) = bot(&conversation).await;
     finish(&control, &session, EventType::TurnCompleted).await;
     let _exits = report_exits(&control);
-    let reader = test_conversation(control.clone());
+    let reader = test_conversation(control.clone()).await;
     let mut updates = reader.subscribe(&id);
     let (shutdown, runner) = run_generation_worker(&reader);
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
@@ -491,7 +493,7 @@ async fn unanswered_user_turn_is_recovered_on_worker_start_and_not_duplicated() 
     assert_eq!(page["entries"][0]["reloaded"], true);
 
     drop(reader);
-    let restarted = test_conversation(control);
+    let restarted = test_conversation(control).await;
     let (shutdown, runner) = run_generation_worker(&restarted);
     wait_for_reply_checks(&pool, 0).await;
     assert_eq!(restarted.chat(&id).await.unwrap().notices.len(), 1);

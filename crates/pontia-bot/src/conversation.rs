@@ -220,6 +220,11 @@ impl ConversationService {
         }
     }
 
+    pub fn with_workflows(mut self, workflows: pontia_workflow::WorkflowQueryService) -> Self {
+        self.handoff = self.handoff.with_workflows(workflows);
+        self
+    }
+
     pub async fn authenticate_tool(
         &self,
         session: &str,

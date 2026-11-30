@@ -241,7 +241,7 @@ async fn hourly_runner_waits_skips_overlap_and_does_not_retry_failed_rounds() {
         1
     );
     finish(&control, &next, EventType::TurnInterrupted).await;
-    let restart = DreamingService::new(control.clone(), test_conversation(control.clone()));
+    let restart = DreamingService::new(control.clone(), test_conversation(control.clone()).await);
     assert!(restart.start().await.unwrap().is_none());
     let runtime = control
         .queries()
@@ -703,7 +703,7 @@ async fn bot_tool_sessions_share_a_persistent_token_after_reopening_the_database
     .await
     .unwrap();
     let control = AgentControl::builder(db.clone(), root.path().to_owned()).build();
-    let restarted = test_conversation(control.clone());
+    let restarted = test_conversation(control.clone()).await;
     let token: String = sqlx::query_scalar("SELECT tool_token FROM bots WHERE bot_id=?")
         .bind(&id)
         .fetch_one(&db)

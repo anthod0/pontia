@@ -1,7 +1,7 @@
 use std::{
     collections::{BTreeMap, HashMap},
-    path::Path,
-    sync::{Arc, Mutex},
+    path::{Path, PathBuf},
+    sync::{Arc, LazyLock, Mutex},
 };
 
 use pontia_agent_control::{
@@ -530,7 +530,7 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
     let chat = service.chat(a).await.unwrap();
     assert_eq!(chat.messages.last().unwrap().content, "Complete\nreply");
 
-    let restarted = test_conversation(control.clone());
+    let restarted = test_conversation(control.clone()).await;
     assert_eq!(restarted.chat(a).await.unwrap().status, WorkStatus::Idle);
     service
         .send_to_user(reply(&a_session, "Done"))
@@ -545,7 +545,7 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
     assert!(!a_handoff.contains("wake A"));
     assert!(!b_handoff.contains("historical failure"));
     let delivered = client.inputs.lock().unwrap().len();
-    let recovered = test_conversation(control);
+    let recovered = test_conversation(control).await;
     let chat = recovered.chat(a).await.unwrap();
     assert_eq!(chat.messages[1].status, MessageStatus::Failed);
     assert_eq!(client.inputs.lock().unwrap().len(), delivered);
@@ -863,14 +863,32 @@ type Fixture = (
     ConversationService,
 );
 
-fn test_conversation(control: AgentControl) -> ConversationService {
+async fn test_conversation(control: AgentControl) -> ConversationService {
+    static WORKFLOWS: LazyLock<Mutex<HashMap<PathBuf, pontia_workflow::WorkflowQueryService>>> =
+        LazyLock::new(Mutex::default);
     let home = control.pontia_home().to_owned();
     let roots = vec![pontia_config::WorkspaceRootConfig {
         root_id: "projects".into(),
         label: "My projects".into(),
         path: home.join("projects").display().to_string(),
     }];
-    ConversationService::new(control, Some(home), roots)
+    let cached_workflows = { WORKFLOWS.lock().unwrap().get(&home).cloned() };
+    let workflows = match cached_workflows {
+        Some(workflows) => workflows,
+        None => {
+            let workflows = pontia_workflow::WorkflowQueryService::new(
+                pontia_workflow::WorkflowState::new(control.db(), &control)
+                    .await
+                    .unwrap(),
+            );
+            WORKFLOWS
+                .lock()
+                .unwrap()
+                .insert(home.clone(), workflows.clone());
+            workflows
+        }
+    };
+    ConversationService::new(control, Some(home), roots).with_workflows(workflows)
 }
 
 async fn fixture() -> Fixture {
@@ -915,7 +933,7 @@ async fn fixture_with_clients(
         .managed_private_root(root.path().join("bot"))
         .clients(registry)
         .build();
-    let service = test_conversation(control.clone());
+    let service = test_conversation(control.clone()).await;
 
     (root, pool, client, control, service)
 }
@@ -1177,8 +1195,8 @@ async fn helpers_are_isolated_reusable_and_reply_to_the_current_bot() {
     let handoff = instructions(&control, &current).await;
     assert!(handoff.contains(&first));
     assert!(handoff.contains(&second));
-    assert!(handoff.contains("Last reply summary: report wakes idle Bot"));
-    assert!(handoff.contains("Last reply summary: new generation report"));
+    assert!(handoff.contains("report wakes idle Bot"));
+    assert!(handoff.contains("new generation report"));
     helpers
         .execute(HelperRequest {
             session_id: current,
@@ -1440,7 +1458,7 @@ async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_rest
         .build();
     let recovered = HelperService::new(
         recovered_control.clone(),
-        test_conversation(recovered_control),
+        test_conversation(recovered_control).await,
     );
     *client.blocked.lock().unwrap() = None;
     let mut delivery = recovered.notification_delivery();

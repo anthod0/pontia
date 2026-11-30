@@ -1,5 +1,6 @@
 use pontia_agent_control::{
-    ControlQueryService, LaunchableAgentProfile, workspaces::upsert_canonical_workspace,
+    AgentControl, ControlQueryService, LaunchableAgentProfile,
+    workspaces::upsert_canonical_workspace,
 };
 use pontia_bot::{
     handoff::{HandoffService, HelperContext, estimate_tokens},
@@ -9,6 +10,7 @@ use pontia_bot::{
 };
 use pontia_core::domain::SessionState;
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+use pontia_workflow::{WorkflowQueryService, WorkflowState};
 use sqlx::SqlitePool;
 
 struct Fixture {
@@ -31,12 +33,15 @@ impl Fixture {
             sqlx::query("INSERT INTO bots (bot_id, name, client_type, client_key, model, current_session_id) VALUES (?, ?, 'generic', 'test', 'test', 'current-generation')")
                 .bind(bot).bind(bot).execute(&pool).await.unwrap();
         }
+        let control = AgentControl::builder(pool.clone(), root.path().into()).build();
+        let workflows = WorkflowState::new(pool.clone(), &control).await.unwrap();
         let service = HandoffService::new(
             pool.clone(),
             UserService::new(root.path()),
-            ControlQueryService::new(pool.clone()),
+            control.queries(),
             vec![],
-        );
+        )
+        .with_workflows(WorkflowQueryService::new(workflows));
         Self {
             root,
             pool,
@@ -103,25 +108,18 @@ fn ids<'a>(text: &'a str, prefix: &str) -> Vec<&'a str> {
 async fn first_start_has_all_sections_and_does_not_create_user_file() {
     let f = Fixture::new().await;
     let doc = f.generate().await;
-    assert_eq!(
-        doc.split("# Handoff context\n")
-            .nth(1)
-            .unwrap()
-            .lines()
-            .filter(|line| line.starts_with("## ") || line.starts_with("### "))
-            .collect::<Vec<_>>(),
-        [
-            "## User",
-            "## Your Bot identity",
-            "## Workspace",
-            "### Workspace Roots",
-            "## Memory",
-            "## Agent Profiles",
-            "## Helpers",
-            "## Open todos",
-            "## Recent Chat"
-        ]
+    assert!(ids(section(&doc, "Recent Helper Replies"), "- [").is_empty());
+    assert!(ids(section(&doc, "Unfinished Workflows"), "- [").is_empty());
+    let unconfigured = HandoffService::new(
+        f.pool.clone(),
+        UserService::new(f.root.path()),
+        ControlQueryService::new(f.pool.clone()),
+        vec![],
     );
+    assert!(matches!(
+        unconfigured.generate("a", &[], &[], "default-id").await,
+        Err(pontia_bot::handoff::Error::WorkflowQueriesUnavailable)
+    ));
     assert!(section(&doc, "Your Bot identity").ends_with("None yet.\n"));
     assert!(!f.root.path().join("bot/USER.md").exists());
     assert!(matches!(
@@ -377,8 +375,6 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
                 _ => None,
             },
             last_instruction_at: (session == "running").then(|| "2026-11-30T12:30:00.456Z".into()),
-            last_reply_summary: (session != "idle").then(|| format!("report from {session}")),
-            last_reply_at: (session != "idle").then(|| "2026-11-29T12:00:00.123Z".into()),
         });
     }
     let doc = f
@@ -403,20 +399,6 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
     ));
     let section_helpers = section(&doc, "Helpers");
     assert_eq!(
-        section_helpers
-            .matches("Last reply at: `2026-11-29T12:00:00.123Z`")
-            .count(),
-        3
-    );
-    assert_eq!(
-        ids(section_helpers, "  - Last reply summary: "),
-        [
-            "report from error",
-            "report from retrieval",
-            "report from running"
-        ]
-    );
-    assert_eq!(
         ids(section_helpers, "  - Initial instruction summary: "),
         ["diagnose the failure", "start with the release checklist"]
     );
@@ -437,6 +419,149 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
             .unwrap(),
         doc
     );
+}
+
+#[tokio::test]
+async fn persisted_helper_replies_include_closed_helpers_without_duplicating_helper_status() {
+    let f = Fixture::new().await;
+    for (bot, session, summary, at) in [
+        (
+            "a",
+            "closed",
+            "older closed helper report",
+            "2026-11-29T10:00:00Z",
+        ),
+        (
+            "a",
+            "open",
+            "newer active helper report",
+            "2026-11-29T11:00:00Z",
+        ),
+        ("b", "foreign", "other bot report", "2026-11-29T12:00:00Z"),
+    ] {
+        sqlx::query(
+            "INSERT INTO bot_helpers(reference, bot_id, session_id, last_reply_summary, last_reply_at)
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(format!("ref-{session}"))
+        .bind(bot)
+        .bind(session)
+        .bind(summary)
+        .bind(at)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+    let helpers = [HelperContext {
+        bot_id: "a".into(),
+        session_id: "open".into(),
+        role: BotRole::Helper,
+        workspace_id: Some("project".into()),
+        description: Some("active work".into()),
+        state: SessionState::Busy,
+        initial_instruction_summary: None,
+        last_instruction_summary: None,
+        last_instruction_at: None,
+    }];
+
+    let doc = f
+        .service
+        .generate("a", &helpers, &[], "default-id")
+        .await
+        .unwrap();
+    let replies = section(&doc, "Recent Helper Replies");
+    assert_eq!(ids(replies, "- ["), ["closed", "open"]);
+    assert!(replies.contains("older closed helper report"));
+    assert!(replies.contains("newer active helper report"));
+    assert!(!doc.contains("other bot report"));
+    assert!(!section(&doc, "Helpers").contains("helper report"));
+}
+
+#[tokio::test]
+async fn helper_reply_budget_keeps_recent_whole_records_in_chronological_order() {
+    let f = Fixture::new().await;
+    for index in 0..30 {
+        sqlx::query(
+            "INSERT INTO bot_helpers(reference, bot_id, session_id, last_reply_summary, last_reply_at)
+             VALUES (?, 'a', ?, ?, ?)",
+        )
+        .bind(format!("ref-{index:02}"))
+        .bind(format!("helper-{index:02}"))
+        .bind(format!("reply-{index:02}-{}", "中".repeat(350)))
+        .bind(format!("2026-11-29T00:{index:02}:00Z"))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+
+    let doc = f.generate().await;
+    let replies = section(&doc, "Recent Helper Replies");
+    let visible = ids(replies, "- [");
+    assert!(!visible.is_empty());
+    assert!(visible.len() < 30);
+    assert_eq!(visible.last(), Some(&"helper-29"));
+    assert!(visible.windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(estimate_tokens(replies) <= 4_400.0);
+    assert!(!replies.contains("reply-00-"));
+}
+
+#[tokio::test]
+async fn unfinished_workflows_include_progress_and_node_attention_for_this_bot() {
+    let f = Fixture::new().await;
+    sqlx::raw_sql(
+        "INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
+             ('run-session','generic','busy',NULL,NULL),
+             ('pause-session','generic','interrupted',NULL,NULL),
+             ('legacy-bot-session','generic','exited','bot','a:legacy-generation');
+         INSERT INTO workflows
+             (workflow_id,title,cwd,state,initiator_session_id,target_kind,target_application_id,target_id,created_at,updated_at)
+         VALUES
+             ('wf-running','Release','/work','running','old-bot-session','application','bot','a','2026-11-29T10:00:00Z','2026-11-29T10:01:00Z'),
+             ('wf-paused','Audit','/work','paused','older-bot-session','application','bot','a','2026-11-29T11:00:00Z','2026-11-29T11:01:00Z'),
+             ('wf-blocked','Deploy','/work','blocked','retired-bot-session','application','bot','a','2026-11-29T12:00:00Z','2026-11-29T12:01:00Z'),
+             ('wf-legacy','Legacy','/work','running','legacy-bot-session','session',NULL,'legacy-bot-session','2026-11-29T12:30:00Z','2026-11-29T12:31:00Z'),
+             ('wf-complete','Done','/work','completed','old-bot-session','application','bot','a','2026-11-29T13:00:00Z','2026-11-29T13:01:00Z'),
+             ('wf-foreign','Foreign','/work','running','foreign-session','application','bot','b','2026-11-29T14:00:00Z','2026-11-29T14:01:00Z');
+         INSERT INTO workflow_nodes
+             (node_id,workflow_id,node_key,depends_on,step_index,phase,title,instructions,session_id,completed_at,final_reply,blocked_reason)
+         VALUES
+             ('run-done','wf-running','plan','[]',0,'Plan','Prepare','Do it',NULL,'2026-11-29T10:00:30Z','ready',NULL),
+             ('run-active','wf-running','build','[\"plan\"]',1,'Build','Compile','Do it','run-session',NULL,NULL,NULL),
+             ('pause-active','wf-paused','review','[]',0,'Review','Inspect','Do it','pause-session',NULL,NULL,NULL),
+             ('blocked-active','wf-blocked','deploy','[]',0,'Deploy','Ship','Do it',NULL,NULL,NULL,'needs production approval'),
+             ('legacy-active','wf-legacy','legacy','[]',0,'Legacy','Continue','Do it',NULL,NULL,NULL,NULL),
+             ('complete-done','wf-complete','done','[]',0,'Done','Done','Do it',NULL,'2026-11-29T13:00:30Z','done',NULL),
+             ('foreign-active','wf-foreign','other','[]',0,'Other','Other','Do it',NULL,NULL,NULL,NULL);",
+    )
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let doc = f.generate().await;
+    let workflows = section(&doc, "Unfinished Workflows");
+    assert_eq!(
+        ids(workflows, "- ["),
+        ["wf-legacy", "wf-blocked", "wf-paused", "wf-running"]
+    );
+    for value in [
+        "1/2",
+        "build",
+        "Compile",
+        "running",
+        "review",
+        "Inspect",
+        "paused",
+        "deploy",
+        "Ship",
+        "blocked",
+        "needs production approval",
+        "legacy",
+        "Continue",
+    ] {
+        assert!(workflows.contains(value));
+    }
+    assert!(!workflows.contains("wf-complete"));
+    assert!(!workflows.contains("wf-foreign"));
 }
 
 #[test]

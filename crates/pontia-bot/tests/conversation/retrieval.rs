@@ -137,7 +137,7 @@ async fn retrieval_delivers_its_reply_then_exits_and_notifies_the_bot_once() {
             .iter()
             .any(|s| s.session_id == reader)
     );
-    let reopened = test_conversation(control.clone());
+    let reopened = test_conversation(control.clone()).await;
     assert_eq!(
         reopened.resolve(&reader).await.unwrap().role,
         BotRole::Retrieval

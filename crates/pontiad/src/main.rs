@@ -83,6 +83,9 @@ async fn serve(
         std::env::home_dir(),
         app_state.workspace_browser().roots,
     )
+    .with_workflows(pontia_workflow::WorkflowQueryService::new(
+        workflows.clone(),
+    ))
     .with_tool_address(local_addr(bound_addr))
     .with_generation_limits(pontia_bot::conversation::GenerationLimits::new(
         config.bot.context_token_limit.get(),

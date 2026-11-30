@@ -94,6 +94,32 @@ impl WorkflowState {
         .await?)
     }
 
+    pub(crate) async fn list_unfinished_workflows(
+        &self,
+        limit: u32,
+        target: &DeliveryTarget,
+        initiator_session_ids: &[String],
+    ) -> Result<Vec<WorkflowRow>> {
+        let (kind, application, id) = super::target_columns(target);
+        Ok(sqlx::query_as::<_, WorkflowRow>(
+            r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
+                      updated_at, started_at, completed_at, cancelled_at, definition_revision
+               FROM workflows
+               WHERE ((target_kind=?1 AND target_application_id IS ?2 AND target_id=?3)
+                      OR initiator_session_id IN (SELECT value FROM json_each(?4)))
+                 AND state NOT IN ('completed','failed','cancelled')
+               ORDER BY created_at DESC, workflow_id DESC
+               LIMIT ?5"#,
+        )
+        .bind(kind)
+        .bind(application)
+        .bind(id)
+        .bind(serde_json::to_string(initiator_session_ids)?)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     pub async fn list_workflows_requiring_convergence(&self) -> Result<Vec<WorkflowRow>> {
         Ok(sqlx::query_as::<_, WorkflowRow>(
             r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
