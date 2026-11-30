@@ -8,7 +8,7 @@
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
   import ClockIcon from 'phosphor-svelte/lib/ClockIcon'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
@@ -264,7 +264,7 @@
         <span class={['mt-0.5 inline-flex items-center gap-1.5 text-xs font-medium', workflowTone(workflow.state)]}><span class="size-1.5 rounded-full bg-current"></span>{workflowLabel(workflow.state)}</span>
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>
-            {#snippet child({ props })}<Button {...props} variant="ghost" size="icon-xs" class="-mt-1 -mr-1 text-muted-foreground" aria-label={$t('workflows.more')}><DotsThreeIcon weight="bold" /></Button>{/snippet}
+            {#snippet child({ props })}<Button {...props} variant="ghost" size="icon-xs" class="-mt-1 -mr-1 text-muted-foreground" aria-label={$t('workflows.more')}><DotsThreeVerticalIcon weight="bold" /></Button>{/snippet}
           </DropdownMenu.Trigger>
           <DropdownMenu.Content align="end" class="min-w-52">
             <DropdownMenu.Item onclick={() => void copyShowCommand()}><CopyIcon />{$t('workflows.copyShow')}</DropdownMenu.Item>

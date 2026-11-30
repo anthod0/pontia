@@ -7,7 +7,7 @@
   import { isExecutingSessionState } from '$lib/sessionState'
   import { chromeMetrics } from '$lib/mobile/chromeMetrics'
   import { provideFilePreviewNavigator } from '../../../components/chat/filePreviewContext'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import type { SessionChatController } from '../../../features/sessions/sessionChat.svelte'
   import SessionFeed from '../../shared/sessions/SessionFeed.svelte'
   import MobileMessageComposer from '../chat/MobileMessageComposer.svelte'
@@ -49,7 +49,7 @@
 {#snippet more()}{#if session}<button
       class="mobile-icon mobile-glass"
       aria-label={$t('chat.actions')}
-      onclick={() => (menuOpen = true)}><DotsThreeIcon weight="bold" /></button
+      onclick={() => (menuOpen = true)}><DotsThreeVerticalIcon weight="bold" /></button
     >{/if}{/snippet}
 <SessionFeed {chat} composerHeight={height}>
   {#snippet stepsCard(steps, active)}{#if session}<MobileSessionStepsCard

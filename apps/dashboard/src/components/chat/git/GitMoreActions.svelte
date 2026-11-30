@@ -4,7 +4,7 @@
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import { buttonVariants } from '$lib/components/ui/button'
   import { t } from '$lib/i18n'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import ArrowDownIcon from 'phosphor-svelte/lib/ArrowDownIcon'
   import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon'
   import MinusIcon from 'phosphor-svelte/lib/MinusIcon'
@@ -33,7 +33,7 @@
 {/snippet}
 {#if touch}
   <Sheet.Root bind:open>
-    <Sheet.Trigger class={trigger} aria-label={$t('git.moreActions')} disabled={busy}><DotsThreeIcon class="size-[22px]" /></Sheet.Trigger>
+    <Sheet.Trigger class={trigger} aria-label={$t('git.moreActions')} disabled={busy}><DotsThreeVerticalIcon class="size-[22px]" /></Sheet.Trigger>
     <BottomSheet dismiss={() => open = false}>
       <Sheet.Title>{branch}</Sheet.Title><Sheet.Description class="mb-2 font-mono text-xs">{branch}{upstream ? ` → ${upstream}` : ''}</Sheet.Description>
       {#each items as item, i (item.key)}
@@ -46,7 +46,7 @@
   </Sheet.Root>
 {:else}
   <Menu.Root>
-    <Menu.Trigger class={trigger} aria-label={$t('git.moreActions')} disabled={busy}><DotsThreeIcon class="size-[18px]" /></Menu.Trigger>
+    <Menu.Trigger class={trigger} aria-label={$t('git.moreActions')} disabled={busy}><DotsThreeVerticalIcon class="size-[18px]" /></Menu.Trigger>
     <Menu.Content align="end" class="min-w-44">
       {#each items as item, i (item.key)}
         {#if i === 2 || i === 4}<Menu.Separator />{/if}

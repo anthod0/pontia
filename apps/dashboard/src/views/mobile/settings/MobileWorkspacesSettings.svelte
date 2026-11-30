@@ -10,7 +10,7 @@
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import FolderStarIcon from 'phosphor-svelte/lib/FolderStarIcon'
   import EyeIcon from 'phosphor-svelte/lib/EyeIcon'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import RenameWorkspaceDialog from '../../../components/workspaces/RenameWorkspaceDialog.svelte'
   import { createWorkspaceBrowser } from '../../../features/settings/workspaceBrowser.svelte'
   import type { WorkspaceView } from '../../../api/types'
@@ -140,7 +140,7 @@
           <button
             class="mobile-icon"
             aria-label={workspace.name ?? workspace.display_path}
-            onclick={() => menu(workspace)}><DotsThreeIcon /></button
+            onclick={() => menu(workspace)}><DotsThreeVerticalIcon /></button
           >
         </div>
       </div>

@@ -29,7 +29,7 @@
   import BotGitTab from '../../../components/bots/BotGitTab.svelte'
   import MobileBotSearchScreen from './MobileBotSearchScreen.svelte'
   import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import ClockIcon from 'phosphor-svelte/lib/ClockIcon'
   import XIcon from 'phosphor-svelte/lib/XIcon'
@@ -129,7 +129,7 @@
       </button>
     {/if}
     <button class="mobile-icon mobile-glass" aria-label={$t('chat.actions')} onclick={() => (menu = true)}>
-      <DotsThreeIcon />
+      <DotsThreeVerticalIcon />
     </button>
   </div>
 {/snippet}

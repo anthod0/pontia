@@ -12,7 +12,7 @@
   import UploadedFiles from '../chat/files/UploadedFiles.svelte'
   import { parseUploadMessage } from '$lib/uploads/message'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import { botBubbleClass, highlightableClass, userBubbleClass } from './messageBubble'
   import BotMessageActions from './BotMessageActions.svelte'
   import BotQuoteBlock from './BotQuoteBlock.svelte'
@@ -32,7 +32,7 @@
 {#snippet menuButton(id: string)}
   <Button variant="ghost" size="icon-sm" aria-haspopup="menu" aria-label={$t('bots.messageActions')}
     class="shrink-0 self-end text-muted-foreground [.mobile-shell_&]:size-11 [.mobile-shell_&]:opacity-100 opacity-0 transition-opacity focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100 group-hover/entry:opacity-100 group-has-focus-visible/entry:opacity-100"
-    onclick={(event: MouseEvent) => actions?.openMenu(id, event)}><DotsThreeIcon weight="bold" /></Button>
+    onclick={(event: MouseEvent) => actions?.openMenu(id, event)}><DotsThreeVerticalIcon weight="bold" /></Button>
 {/snippet}
 
 {#snippet todoButton()}
@@ -47,7 +47,7 @@
 <!-- A file's menu looks like its download action and always shows; image tiles keep their own reveal. -->
 {#snippet fileMenuButton(id: string, look: FileActionLook)}
   <Button {...fileActionButton} class={fileActionClass[look]} aria-haspopup="menu" aria-label={$t('bots.messageActions')}
-    onclick={(event: MouseEvent) => actions?.openMenu(id, event)}><DotsThreeIcon weight="bold" /></Button>
+    onclick={(event: MouseEvent) => actions?.openMenu(id, event)}><DotsThreeVerticalIcon weight="bold" /></Button>
 {/snippet}
 
     <BotMessageActions root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} entry={id => timeline.entries.find(row => row.id === id)} bind:this={actions} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={quote => void chat.addQuote(quote)} />
