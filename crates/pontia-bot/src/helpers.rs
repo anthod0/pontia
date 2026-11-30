@@ -70,10 +70,35 @@ pub struct RetrieveMemories {
 pub struct CreateHelper {
     #[serde(flatten)]
     pub location: HelperLocation,
-    pub profile_id: Option<String>,
+    pub profile_id: String,
     pub title: String,
     pub description: String,
     pub message: String,
+}
+
+struct HelperCreation {
+    location: HelperLocation,
+    launch: HelperLaunch,
+    title: String,
+    description: String,
+    message: String,
+}
+
+enum HelperLaunch {
+    Profile(String),
+    Retrieval,
+}
+
+impl From<CreateHelper> for HelperCreation {
+    fn from(input: CreateHelper) -> Self {
+        Self {
+            location: input.location,
+            launch: HelperLaunch::Profile(input.profile_id),
+            title: input.title,
+            description: input.description,
+            message: input.message,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -163,9 +188,9 @@ impl HelperService {
                 };
                 self.create(
                     &bot,
-                    CreateHelper {
+                    HelperCreation {
                         location: HelperLocation::ReadOnly,
-                        profile_id: None,
+                        launch: HelperLaunch::Retrieval,
                         title: "Retrieving memories".into(),
                         description: input.message.clone(),
                         message: format!("{scope}\n\n{}", input.message),
@@ -174,7 +199,9 @@ impl HelperService {
                 .await
                 .map_err(Into::into)
             }
-            HelperCommand::Create(input) => self.create(&bot, input).await.map_err(Into::into),
+            HelperCommand::Create(input) => {
+                self.create(&bot, input.into()).await.map_err(Into::into)
+            }
             HelperCommand::List => Ok(json!({"helpers": self.list(&bot.bot_id).await?})),
             HelperCommand::Send {
                 session_id,
@@ -274,7 +301,7 @@ impl HelperService {
         }
     }
 
-    async fn create(&self, bot: &Bot, input: CreateHelper) -> Result<Value> {
+    async fn create(&self, bot: &Bot, input: HelperCreation) -> Result<Value> {
         nonempty(&input.message)?;
         nonempty(&input.description)?;
         nonempty(&input.title)?;
@@ -285,12 +312,12 @@ impl HelperService {
             application_id: "bot".into(),
             reference: reference.clone(),
         };
-        let retrieval = matches!(input.location, HelperLocation::ReadOnly);
-        let profile = match &input.profile_id {
-            Some(id) if !retrieval => {
+        let retrieval = matches!(&input.launch, HelperLaunch::Retrieval);
+        let profile = match &input.launch {
+            HelperLaunch::Profile(id) => {
                 Some((id, self.control.agent_profiles().resolve_launch(id).await?))
             }
-            _ => None,
+            HelperLaunch::Retrieval => None,
         };
         let (client_type, client_key, model, reasoning_effort, instructions, mode) =
             if let Some((id, profile)) = &profile {
@@ -312,7 +339,13 @@ impl HelperService {
                     profile.model.as_deref(),
                     &profile.reasoning_effort,
                     instructions,
-                    profile.mode,
+                    if profile.builtin {
+                        // Temporary: Bot helpers cannot answer approval prompts yet, so built-in
+                        // client Profiles use YOLO mode to avoid getting stuck.
+                        pontia_core::SessionMode::Yolo
+                    } else {
+                        profile.mode
+                    },
                 )
             } else {
                 let (instructions, mode) = if retrieval {

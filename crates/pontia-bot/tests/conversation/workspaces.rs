@@ -12,7 +12,7 @@ fn project_helper(session: &str, workspace_id: &str, title: Option<&str>) -> Hel
         session_id: session.into(),
         command: HelperCommand::Create(CreateHelper {
             location: HelperLocation::WorkspaceId(workspace_id.into()),
-            profile_id: None,
+            profile_id: "pi".into(),
             title: title.unwrap_or("Project task").into(),
             description: "Project task".into(),
             message: "Start the project task".into(),
@@ -23,7 +23,7 @@ fn project_helper(session: &str, workspace_id: &str, title: Option<&str>) -> Hel
 fn temporary_helper(session: &str, name: &str) -> HelperRequest {
     serde_json::from_value(json!({
         "session_id": session, "command": {"action": "create", "input": {
-            "temporary": name, "title": "Writing a report", "description": format!("Report for {name}"), "message": "Write a report"
+            "temporary": name, "profile_id": "pi", "title": "Writing a report", "description": format!("Report for {name}"), "message": "Write a report"
         }}
     }))
     .unwrap()

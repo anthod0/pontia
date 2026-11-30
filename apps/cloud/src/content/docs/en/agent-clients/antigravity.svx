@@ -53,7 +53,7 @@ The Session header shows the effective model and reasoning effort reported by An
 
 You can select Antigravity when creating a Bot. Bot Sessions, memory retrieval, and Dreaming use a dedicated `pontia-restricted` agent with file reading and shell commands. The restricted Session receives the Bot or task instructions and uses the service user's default OAuth login.
 
-A Bot's general helper inherits the Bot's Antigravity model and reasoning effort. For a specialist helper, create an **Agent Profile** that selects Antigravity, a model, an optional reasoning effort, and its instructions. The Bot can then launch that profile with `pontia bot helper create --profile-id ID`.
+Every Bot helper uses an **Agent Profile**. Use the built-in Antigravity Profile for its default configuration, or create a custom Profile that selects a model, an optional reasoning effort, and task instructions. The Bot launches the selected Profile with `pontia bot helper create --profile-id ID`.
 
 The same Agent Profile can run a Workflow node by setting `execution_profile_id` in its JSON definition:
 

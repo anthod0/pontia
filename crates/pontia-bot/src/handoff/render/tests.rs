@@ -44,6 +44,7 @@ fn workspace(id: &str, name: &str, path: &str, description: Option<&str>) -> Wor
 fn profile(description: &str) -> LaunchableAgentProfile {
     LaunchableAgentProfile {
         profile_id: "codex-default".into(),
+        builtin: false,
         name: "Codex default model".into(),
         description: Some(description.into()),
         client_type: "codex".into(),

@@ -469,7 +469,7 @@ async fn helper_creation_rejects_missing_or_blank_titles_without_creating_sessio
         .fetch_one(&pool)
         .await
         .unwrap();
-    let mut request = json!({"session_id":session,"command":{"action":"create","input":{"temporary":"task","description":"Task","message":"Start"}}});
+    let mut request = json!({"session_id":session,"command":{"action":"create","input":{"temporary":"task","profile_id":"pi","description":"Task","message":"Start"}}});
     assert!(serde_json::from_value::<HelperRequest>(request.clone()).is_err());
     for title in ["", "  "] {
         request["command"]["input"]["title"] = json!(title);

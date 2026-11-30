@@ -354,7 +354,7 @@ async fn seed_pending_memory(
 }
 
 #[tokio::test]
-async fn bot_and_dreaming_use_restricted_mode_while_ordinary_helper_uses_client_defaults() {
+async fn bot_and_dreaming_use_restricted_mode_while_builtin_helper_uses_yolo() {
     let (_root, pool, client, control, conversation) = fixture().await;
     let (_, bot_session) = bot(&conversation).await;
     let helpers = HelperService::new(control.clone(), conversation.clone());
@@ -364,9 +364,10 @@ async fn bot_and_dreaming_use_restricted_mode_while_ordinary_helper_uses_client_
     let dreaming_session = dreaming.start().await.unwrap().unwrap();
 
     let restricted = pontia_core::SessionMode::Restricted;
+    let yolo = pontia_core::SessionMode::Yolo;
     for (session, expected) in [
         (&bot_session, &restricted),
-        (&helper_session, &Default::default()),
+        (&helper_session, &yolo),
         (&dreaming_session, &restricted),
     ] {
         assert_eq!(

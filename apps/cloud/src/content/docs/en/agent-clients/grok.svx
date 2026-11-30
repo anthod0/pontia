@@ -61,7 +61,7 @@ The Session header shows the effective model and reasoning effort reported by Gr
 
 You can select Grok Build when creating a Bot. Bot Sessions, memory retrieval, and Dreaming use Pontia's restricted Grok profile, which provides file reading and terminal commands without approval prompts.
 
-A Bot's general helper inherits the Bot's Grok model and reasoning effort. For a specialist helper, create an **Agent Profile** that selects Grok Build, a model, an optional reasoning effort, and its instructions. The Bot can then launch that profile with `pontia bot helper create --profile-id ID`.
+Every Bot helper uses an **Agent Profile**. Use the built-in Grok Profile for Grok Build's default configuration, or create a custom Profile that selects a model, an optional reasoning effort, and task instructions. The Bot launches the selected Profile with `pontia bot helper create --profile-id ID`.
 
 The same Agent Profile can run a Workflow node. Set its ID in the Workflow definition:
 

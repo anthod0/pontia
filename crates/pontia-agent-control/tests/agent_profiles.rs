@@ -175,6 +175,7 @@ async fn enabled_client_provides_a_builtin_profile_without_changing_database_lis
     assert_eq!(profile.updated_at, None);
     assert!(service.list().await.unwrap().is_empty());
     assert!(service.is_builtin("pi").await.unwrap());
+    assert!(service.resolve_launch("pi").await.unwrap().builtin);
 
     settings.save("generic", "default", false).await.unwrap();
     assert_eq!(service.resolve("pi").await.unwrap(), None);
@@ -198,6 +199,7 @@ async fn database_profile_overrides_builtin_with_the_same_id() {
         Some(stored.updated_at.as_str())
     );
     assert!(!service.is_builtin("pi").await.unwrap());
+    assert!(!service.resolve_launch("pi").await.unwrap().builtin);
     assert_eq!(service.list_resolved().await.unwrap(), vec![resolved]);
 }
 

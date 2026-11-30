@@ -17,7 +17,7 @@ The Bot creates a fresh helper for each task, gives it a concise title and compl
 
 ## Choose the right Agent Client
 
-By default, a general helper uses the Bot's Client, model, and reasoning effort. To specialize a task, create an [Agent Profile](/docs/agent-profiles) and ask the Bot to use it. A Profile can select a different Client—such as Claude Code, Codex, or Grok Build—along with its model and task instructions.
+Every helper uses an [Agent Profile](/docs/agent-profiles). Each enabled Client has a built-in Profile for its default configuration. Create a custom Profile when a task needs a specific Client—such as Claude Code, Codex, or Grok Build—model, reasoning effort, or set of instructions.
 
 You can also request a Client or model directly in chat. The Bot checks which Profiles and Clients are currently available before starting the helper.
 

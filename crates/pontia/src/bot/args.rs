@@ -358,7 +358,7 @@ pub(super) enum MemoryCommand {
 #[derive(Debug, Subcommand, Serialize)]
 #[serde(tag = "action", content = "input", rename_all = "snake_case")]
 pub(super) enum HelperCommand {
-    /// Start a helper using an Agent Profile, or the general helper with this Bot's client and model
+    /// Start a helper using an Agent Profile
     Create {
         /// Start in this active project Workspace
         #[arg(
@@ -373,7 +373,7 @@ pub(super) enum HelperCommand {
         #[serde(skip_serializing_if = "Option::is_none")]
         temporary: Option<String>,
         #[arg(long)]
-        profile_id: Option<String>,
+        profile_id: String,
         /// Describe what the helper is doing; shown as the Bot work status
         #[arg(long, allow_hyphen_values = true)]
         title: String,

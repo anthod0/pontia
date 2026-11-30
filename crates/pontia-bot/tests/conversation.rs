@@ -68,9 +68,14 @@ struct Client {
 
 impl ClientConfiguration for Client {
     fn supports_mode(&self, key: &str, mode: pontia_core::SessionMode) -> bool {
-        key == "default"
-            && (mode == pontia_core::SessionMode::Default
-                || !*self.reject_restricted.lock().unwrap())
+        match key {
+            "default" => {
+                mode == pontia_core::SessionMode::Default
+                    || !*self.reject_restricted.lock().unwrap()
+            }
+            "default-only" => mode == pontia_core::SessionMode::Default,
+            _ => false,
+        }
     }
 
     fn supports_startup_reasoning_effort(&self) -> bool {
@@ -104,10 +109,11 @@ impl ClientConfiguration for Client {
         true
     }
     fn keys(&self) -> Vec<String> {
-        vec!["default".into()]
+        vec!["default".into(), "default-only".into()]
     }
     fn presentation(&self, key: &str, _: &Value) -> (String, String) {
-        (key.into(), "pi".into())
+        let profile_id = if key == "default" { "pi" } else { key };
+        (key.into(), profile_id.into())
     }
     fn key(&self, _: &Value) -> Result<String> {
         Ok("default".into())
@@ -991,7 +997,7 @@ async fn helper(service: &HelperService, session: &str) -> String {
             session_id: session.into(),
             command: HelperCommand::Create(CreateHelper {
                 location: HelperLocation::Temporary("2026-11-20_task".into()),
-                profile_id: None,
+                profile_id: "pi".into(),
                 title: "Assigned work".into(),
                 description: "assigned work".into(),
                 message: "first assignment".into(),
@@ -1304,7 +1310,7 @@ async fn helper_remains_addressable_when_first_delivery_fails_or_is_unknown() {
                 session_id: session.clone(),
                 command: HelperCommand::Create(CreateHelper {
                     location: HelperLocation::Temporary("2026-11-20_task".into()),
-                    profile_id: None,
+                    profile_id: "pi".into(),
                     title: "Assigned work".into(),
                     description: task.into(),
                     message: task.into(),
@@ -1343,7 +1349,7 @@ async fn helper_instructions_are_truncated_and_persisted_after_successful_delive
             session_id: session.clone(),
             command: HelperCommand::Create(CreateHelper {
                 location: HelperLocation::Temporary("2026-11-30_instruction-summary".into()),
-                profile_id: None,
+                profile_id: "pi".into(),
                 title: "Assigned work".into(),
                 description: "assigned work".into(),
                 message: initial_message,
@@ -1988,14 +1994,14 @@ fn profile(id: &str, model: &str, system_prompt: Option<&str>) -> UpsertAgentPro
 async fn create_helper(
     service: &HelperService,
     session: &str,
-    profile_id: Option<&str>,
+    profile_id: &str,
 ) -> std::result::Result<Value, pontia_bot::helpers::HelperError> {
     service
         .execute(HelperRequest {
             session_id: session.into(),
             command: HelperCommand::Create(CreateHelper {
                 location: HelperLocation::Temporary("2026-11-20_task".into()),
-                profile_id: profile_id.map(Into::into),
+                profile_id: profile_id.into(),
                 title: "Assigned work".into(),
                 description: "assigned work".into(),
                 message: "task".into(),
@@ -2010,82 +2016,35 @@ fn launched_model(client: &Client, session: &str) -> Option<String> {
 
 const HELPER_INSTRUCTIONS: &str = include_str!("../src/helpers/instructions.md");
 
-#[tokio::test]
-async fn general_helper_follows_a_corrected_bot_model_and_ignores_legacy_helper_profiles() {
-    let (_root, _pool, client, control, conversation) = fixture().await;
-    let bot = conversation
-        .records()
-        .create(
-            bot_configuration("Bot", "missing/model"),
-            Default::default(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        conversation
-            .send(&bot.bot_id, "start")
-            .await
-            .unwrap()
-            .message
-            .status,
-        MessageStatus::Failed
-    );
-    control
-        .agent_profiles()
-        .create(
-            profile(
-                &format!("{}-helper", bot.bot_id),
-                "missing/model",
-                Some("legacy prompt"),
-            ),
-            None,
-        )
-        .await
-        .unwrap();
-    conversation
-        .records()
-        .update(
-            &bot.bot_id,
-            BotConfiguration {
-                reasoning_effort: Some("low".into()),
-                ..bot_configuration("Bot", MODEL)
-            },
-        )
-        .await
-        .unwrap();
-    conversation.send(&bot.bot_id, "retry").await.unwrap();
-    let session = conversation
-        .records()
-        .get(&bot.bot_id)
-        .await
-        .unwrap()
-        .current_session_id
-        .unwrap();
-    let helpers = HelperService::new(control.clone(), conversation.clone());
-    assert_eq!(
-        client.launched_efforts.lock().unwrap()[&session].as_deref(),
-        Some("low")
-    );
-    let response = create_helper(&helpers, &session, None).await.unwrap();
-    let helper = response["session_id"].as_str().unwrap();
-    assert_eq!(launched_model(&client, helper), Some(MODEL.into()));
-    assert_eq!(
-        client.launched_efforts.lock().unwrap()[helper].as_deref(),
-        Some("low")
-    );
-    assert_eq!(instructions(&control, helper).await, HELPER_INSTRUCTIONS);
+#[test]
+fn helper_create_request_requires_a_profile_id() {
+    let request = json!({
+        "session_id": "bot-session",
+        "command": {"action": "create", "input": {
+            "temporary": "task",
+            "title": "Task",
+            "description": "Task",
+            "message": "Start"
+        }}
+    });
+
+    assert!(serde_json::from_value::<HelperRequest>(request).is_err());
 }
 
 #[tokio::test]
-async fn built_in_profile_helper_uses_the_client_default_model() {
+async fn built_in_profile_helper_uses_yolo_and_the_client_default_model() {
     let (_root, _pool, client, control, conversation) = fixture().await;
     let (_, session) = bot(&conversation).await;
     let helpers = HelperService::new(control.clone(), conversation);
 
-    let response = create_helper(&helpers, &session, Some("pi")).await.unwrap();
+    let response = create_helper(&helpers, &session, "pi").await.unwrap();
     let helper = response["session_id"].as_str().unwrap();
 
     assert_eq!(launched_model(&client, helper), None);
+    assert_eq!(
+        client.session_modes.lock().unwrap()[helper],
+        pontia_core::SessionMode::Yolo
+    );
     assert_eq!(
         control
             .queries()
@@ -2099,32 +2058,43 @@ async fn built_in_profile_helper_uses_the_client_default_model() {
 }
 
 #[tokio::test]
-async fn general_helper_launches_with_the_current_bot_client_key() {
-    let (_root, pool, _client, control, conversation) = fixture().await;
-    let (id, session) = bot(&conversation).await;
-    let helpers = HelperService::new(control.clone(), conversation.clone());
-    let mut changed = bot_configuration("Bot", MODEL);
-    changed.client_key = "unconfigured".into();
-    conversation.records().update(&id, changed).await.unwrap();
-    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
-        .fetch_one(&pool)
+async fn profile_override_of_a_builtin_id_preserves_its_permission_mode() {
+    let (_root, _pool, client, control, conversation) = fixture().await;
+    let (_, session) = bot(&conversation).await;
+    control
+        .agent_profiles()
+        .create(profile("pi", MODEL, None), None)
         .await
         .unwrap();
-    assert!(matches!(
-        create_helper(&helpers, &session, None).await,
-        Err(pontia_bot::helpers::HelperError::Control(Error::Domain(_)))
-    ));
-    conversation
-        .records()
-        .update(&id, bot_configuration("Bot", MODEL))
+    let helpers = HelperService::new(control, conversation);
+
+    let response = create_helper(&helpers, &session, "pi").await.unwrap();
+    let helper = response["session_id"].as_str().unwrap();
+
+    assert_eq!(
+        client.session_modes.lock().unwrap()[helper],
+        pontia_core::SessionMode::Default
+    );
+}
+
+#[tokio::test]
+async fn custom_profile_preserves_its_permission_mode() {
+    let (_root, _pool, client, control, conversation) = fixture().await;
+    let (_, session) = bot(&conversation).await;
+    control
+        .agent_profiles()
+        .create(profile("reviewer", MODEL, None), None)
         .await
         .unwrap();
-    create_helper(&helpers, &session, None).await.unwrap();
-    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(after, before + 1);
+    let helpers = HelperService::new(control, conversation);
+
+    let response = create_helper(&helpers, &session, "reviewer").await.unwrap();
+    let helper = response["session_id"].as_str().unwrap();
+
+    assert_eq!(
+        client.session_modes.lock().unwrap()[helper],
+        pontia_core::SessionMode::Default
+    );
 }
 
 #[tokio::test]
@@ -2313,7 +2283,7 @@ async fn profile_helper_uses_the_profile_launch_config_and_keeps_its_instruction
     let mut changed = bot_configuration("changed", "missing/model");
     changed.client_key = "unconfigured".into();
     conversation.records().update(&id, changed).await.unwrap();
-    let response = create_helper(&helpers, &session, Some("specialist"))
+    let response = create_helper(&helpers, &session, "specialist")
         .await
         .unwrap();
     let target = response["session_id"].as_str().unwrap();
@@ -2467,6 +2437,10 @@ async fn bot_handoff_lists_only_profiles_that_can_start_a_helper_at_each_launch(
         )
         .await
         .unwrap();
+    AgentClientService::new(control.db(), control.clients())
+        .save("generic", "default-only", true)
+        .await
+        .unwrap();
     let session = restart_bot(&control, &conversation, &id).await;
     let handoff = instructions(&control, &session).await;
     assert_eq!(listed_profiles(&handoff), ["reviewer", "writer"]);
@@ -2480,7 +2454,7 @@ async fn bot_handoff_lists_only_profiles_that_can_start_a_helper_at_each_launch(
         .await
         .unwrap();
     let summaries = list["profiles"].as_array().unwrap();
-    assert_eq!(summaries.len(), 4);
+    assert_eq!(summaries.len(), 5);
     for summary in summaries {
         let id = summary["profile_id"].as_str().unwrap();
         assert_eq!(
@@ -2500,13 +2474,13 @@ async fn bot_handoff_lists_only_profiles_that_can_start_a_helper_at_each_launch(
         .await
         .unwrap();
     assert!(matches!(
-        create_helper(&helpers, &session, Some("no-steer")).await,
+        create_helper(&helpers, &session, "no-steer").await,
         Err(pontia_bot::helpers::HelperError::Control(
             Error::Unsupported(_)
         ))
     ));
     assert!(matches!(
-        create_helper(&helpers, &session, Some("no-defaults")).await,
+        create_helper(&helpers, &session, "no-defaults").await,
         Err(pontia_bot::helpers::HelperError::Control(Error::Domain(_)))
     ));
     let after: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
@@ -2514,9 +2488,7 @@ async fn bot_handoff_lists_only_profiles_that_can_start_a_helper_at_each_launch(
         .await
         .unwrap();
     assert_eq!(after, before);
-    let writer = create_helper(&helpers, &session, Some("writer"))
-        .await
-        .unwrap();
+    let writer = create_helper(&helpers, &session, "writer").await.unwrap();
     assert_eq!(
         instructions(&control, writer["session_id"].as_str().unwrap()).await,
         HELPER_INSTRUCTIONS
@@ -2560,7 +2532,7 @@ async fn profile_selected_from_a_handoff_launches_with_its_current_configuration
         .await
         .unwrap();
     let helpers = HelperService::new(control.clone(), conversation.clone());
-    let response = create_helper(&helpers, &session, Some("specialist"))
+    let response = create_helper(&helpers, &session, "specialist")
         .await
         .unwrap();
     let helper = response["session_id"].as_str().unwrap();
@@ -2586,13 +2558,13 @@ async fn profile_selected_from_a_handoff_launches_with_its_current_configuration
         .await
         .unwrap();
     assert!(matches!(
-        create_helper(&helpers, &session, Some("specialist")).await,
+        create_helper(&helpers, &session, "specialist").await,
         Err(pontia_bot::helpers::HelperError::Control(Error::NotFound(
             _
         )))
     ));
     assert!(matches!(
-        create_helper(&helpers, &session, Some("disabled")).await,
+        create_helper(&helpers, &session, "disabled").await,
         Err(pontia_bot::helpers::HelperError::Control(Error::Conflict {
             code: "client_disabled",
             ..
@@ -2622,7 +2594,7 @@ async fn helper_rejects_missing_and_deleted_profiles_before_creating_a_session()
         .unwrap();
     for profile_id in ["missing", "deleted"] {
         assert!(matches!(
-            create_helper(&helpers, &session, Some(profile_id)).await,
+            create_helper(&helpers, &session, profile_id).await,
             Err(pontia_bot::helpers::HelperError::Control(Error::NotFound(
                 _
             )))

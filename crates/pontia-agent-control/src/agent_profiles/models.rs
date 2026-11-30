@@ -47,6 +47,7 @@ pub struct UpsertAgentProfileRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileLaunchConfig {
+    pub builtin: bool,
     pub mode: pontia_core::SessionMode,
     pub client_type: Option<String>,
     pub client_key: Option<String>,
@@ -59,6 +60,7 @@ pub struct ProfileLaunchConfig {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchableAgentProfile {
     pub profile_id: String,
+    pub builtin: bool,
     pub name: String,
     pub description: Option<String>,
     pub client_type: String,

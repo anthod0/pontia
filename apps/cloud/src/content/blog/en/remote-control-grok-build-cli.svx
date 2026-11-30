@@ -146,7 +146,7 @@ For example, you might keep one Profile on Claude Code or Codex for deep archite
 
 Create a long-lived [Bot](/docs/bots) backed by any enabled Client—including Grok Build (Bot Sessions, memory retrieval, and Dreaming run under Pontia's restricted profile with approval-free file reading and terminal commands).
 
-When you hand the Bot a multi-part job, it splits independent tasks across parallel [Helpers](/docs/bots/helpers). A general helper inherits the Bot's Client, model, and reasoning effort, while a specialist helper is launched from a specific Profile:
+When you hand the Bot a multi-part job, it splits independent tasks across parallel [Helpers](/docs/bots/helpers). Every helper is launched from a specific Profile:
 
 ```sh
 pontia bot helper create --profile-id grok-reviewer

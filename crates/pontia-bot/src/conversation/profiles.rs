@@ -255,7 +255,11 @@ impl ConversationService {
                 .zip(profile.client_key.as_ref());
             let reason = match client {
                 Some((client, key)) => match profiles
-                    .launch_client_unavailable_reason(client, key, profile.use_yolo)
+                    .launch_client_unavailable_reason(
+                        client,
+                        key,
+                        profile.use_yolo || profile.builtin,
+                    )
                     .await?
                 {
                     Some(reason) => Some(reason),

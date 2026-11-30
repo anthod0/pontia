@@ -670,6 +670,7 @@ async fn generation_is_deterministic_read_only_history_and_does_not_change_curre
 fn launchable(id: &str, description: Option<&str>) -> LaunchableAgentProfile {
     LaunchableAgentProfile {
         profile_id: id.into(),
+        builtin: false,
         name: format!("{id} name"),
         description: description.map(Into::into),
         client_type: "pi".into(),

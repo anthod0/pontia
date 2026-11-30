@@ -64,7 +64,7 @@ The Session header shows the effective model and reasoning effort reported by Ki
 
 You can select Kiro when creating a Bot. Bot Sessions, memory retrieval, and Dreaming use a dedicated `pontia-restricted` Kiro agent with file reading and shell commands. Kiro receives the Session's instructions and can share requested files as Dashboard attachments.
 
-A Bot's general helper inherits the Bot's Kiro model and reasoning effort. For a specialist helper, create an **Agent Profile** that selects Kiro, a model, an optional reasoning effort, and its instructions. The Bot can then launch that profile with `pontia bot helper create --profile-id ID`.
+Every Bot helper uses an **Agent Profile**. Use the built-in Kiro Profile for its default configuration, or create a custom Profile that selects a model, an optional reasoning effort, and task instructions. The Bot launches the selected Profile with `pontia bot helper create --profile-id ID`.
 
 The same Agent Profile can run a Workflow node by setting `execution_profile_id` in its JSON definition:
 

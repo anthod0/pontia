@@ -427,6 +427,8 @@ async fn temporary_helper_sends_the_task_directory_name_as_the_location() {
             "Checking exchange rates",
             "--temporary",
             name,
+            "--profile-id",
+            "pi",
             "--description",
             name,
             "--message",
@@ -438,9 +440,30 @@ async fn temporary_helper_sends_the_task_directory_name_as_the_location() {
         f.requests.try_recv().unwrap()["command"]["input"],
         json!({
             "temporary":name, "description":name, "message":"Find the exchange rate",
-            "profile_id":null, "title":"Checking exchange rates"
+            "profile_id":"pi", "title":"Checking exchange rates"
         })
     );
+}
+
+#[tokio::test]
+async fn helper_create_requires_a_profile_before_contacting_the_service() {
+    let mut f = Fixture::new("helper", json!({})).await;
+    let output = f
+        .cli(&[
+            "helper",
+            "create",
+            "--temporary",
+            "task",
+            "--title",
+            "Task",
+            "--description",
+            "Task",
+            "--message",
+            "Start",
+        ])
+        .await;
+    assert!(!output.status.success());
+    assert!(f.requests.try_recv().is_err());
 }
 
 #[tokio::test]
@@ -494,6 +517,8 @@ async fn helper_requires_a_title_before_contacting_the_service() {
             "create",
             "--temporary",
             "task",
+            "--profile-id",
+            "pi",
             "--description",
             "Task",
             "--message",

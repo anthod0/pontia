@@ -60,6 +60,7 @@ impl AgentProfileService {
             self.validate_yolo(client, key, profile.use_yolo)?;
         }
         Ok(ProfileLaunchConfig {
+            builtin: profile.builtin,
             client_type: profile.client_type,
             client_key: profile.client_key,
             model: profile.model,
@@ -91,6 +92,7 @@ impl AgentProfileService {
             }
             launchable.push(LaunchableAgentProfile {
                 profile_id: profile.profile_id,
+                builtin: profile.builtin,
                 name: profile.name,
                 description: profile.description,
                 client_type,

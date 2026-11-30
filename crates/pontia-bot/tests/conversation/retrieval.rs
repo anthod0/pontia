@@ -426,9 +426,14 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
 }
 
 #[tokio::test]
-async fn retrieval_rejects_clients_that_cannot_run_restricted_but_ordinary_helpers_still_run() {
+async fn retrieval_rejects_restricted_mode_while_a_custom_default_profile_still_runs() {
     let (root, _pool, client, control, conversation) = fixture().await;
     let (_, session) = bot(&conversation).await;
+    control
+        .agent_profiles()
+        .create(profile("ordinary", MODEL, None), None)
+        .await
+        .unwrap();
     let helpers = HelperService::new(control.clone(), conversation);
     *client.reject_restricted.lock().unwrap() = true;
 
@@ -450,7 +455,10 @@ async fn retrieval_rejects_clients_that_cannot_run_restricted_but_ordinary_helpe
     assert_eq!(client.session_modes.lock().unwrap().len(), 1);
     assert!(!root.path().join("bot/readonly").exists());
 
-    let ordinary = helper(&helpers, &session).await;
+    let ordinary = create_helper(&helpers, &session, "ordinary").await.unwrap()["session_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(
         client.session_modes.lock().unwrap()[&ordinary],
         pontia_core::SessionMode::Default
