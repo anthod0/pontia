@@ -1,5 +1,9 @@
 use pontia_agent_control::client_contract::conformance::{self, CapabilityDenial};
-use std::{collections::BTreeMap, time::Duration};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use pontia_agent_control::{
     AgentControl, CreateSessionRequest, InputPayload, SendMode, SendOutcome,
@@ -11,6 +15,10 @@ use pontia_client_acp::identity;
 use pontia_client_acp::{ACP_MAX_CAPABILITIES, AcpAgentDefinition, AcpAgents, AcpLaunch};
 use pontia_core::{Error, Result};
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+use pontia_workflow::{
+    ProfileSessionConfig, SessionCreator, WorkflowRuntime,
+    repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord, WorkflowState},
+};
 use serde_json::{Value, json};
 
 #[path = "control_loop/configuration.rs"]
@@ -45,6 +53,33 @@ struct Harness {
     tasks: Option<ClientServiceTasks>,
     root: tempfile::TempDir,
     config: AcpAgents,
+}
+
+#[derive(Clone, Default)]
+struct WorkflowSessionCreator {
+    requests: Arc<Mutex<Vec<CreateSessionRequest>>>,
+}
+
+impl SessionCreator for WorkflowSessionCreator {
+    async fn resolve_profile(&self, id: &str) -> pontia_workflow::Result<ProfileSessionConfig> {
+        assert_eq!(id, "writer");
+        Ok(ProfileSessionConfig {
+            mode: Default::default(),
+            client_type: "acp".into(),
+            model: None,
+            reasoning_effort: None,
+            metadata: json!({"acp_agent_id":"first"}),
+            system_instructions: None,
+        })
+    }
+
+    async fn create_session(
+        &self,
+        request: CreateSessionRequest,
+    ) -> pontia_workflow::Result<String> {
+        self.requests.lock().unwrap().push(request);
+        Ok("downstream-session".into())
+    }
 }
 
 impl Harness {
@@ -2153,6 +2188,96 @@ async fn failed_history_load_is_not_empty_success_and_can_be_reprobed() {
     let restored = h.history(&session).await.unwrap();
     assert_eq!(restored.items.len(), 2);
     assert_eq!(h.requests("session/new"), 1);
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn invalid_terminal_replay_keeps_the_observed_completed_turn_readable() {
+    let h = Harness::new(&[]).await;
+    let session = h.create("first").await.unwrap();
+    let turn = h
+        .app
+        .turn_commands()
+        .start_turn(&session, "end_turn".into(), json!({}))
+        .await
+        .unwrap()
+        .unwrap();
+    h.release("update-1");
+    h.release("release-1");
+    h.wait_turn(&session, &turn.turn_id, "completed").await;
+    std::fs::write(
+        h.root.path().join("history.jsonl"),
+        concat!(
+            "{\"sessionUpdate\":\"user_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"different input\"}}\n",
+            "{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"different answer\"}}\n"
+        ),
+    )
+    .unwrap();
+
+    let workflows = WorkflowState::new(h.app.db(), &h.app).await.unwrap();
+    workflows
+        .create_definition(
+            CreateWorkflowRecord {
+                initiator_session_id: "origin".into(),
+                workflow_id: "wf_invalid_replay".into(),
+                title: "Invalid replay".into(),
+                cwd: h.root.path().display().to_string(),
+                state: "running".into(),
+            },
+            vec![
+                CreateWorkflowNodeRecord {
+                    node_id: "node_root".into(),
+                    workflow_id: "wf_invalid_replay".into(),
+                    node_key: "root".into(),
+                    depends_on: vec![],
+                    step_index: 0,
+                    phase: "Research".into(),
+                    title: "Root".into(),
+                    instructions: "Produce output".into(),
+                    execution_profile_id: Some("writer".into()),
+                },
+                CreateWorkflowNodeRecord {
+                    node_id: "node_child".into(),
+                    workflow_id: "wf_invalid_replay".into(),
+                    node_key: "child".into(),
+                    depends_on: vec!["root".into()],
+                    step_index: 1,
+                    phase: "Writing".into(),
+                    title: "Child".into(),
+                    instructions: "Use the root output".into(),
+                    execution_profile_id: Some("writer".into()),
+                },
+            ],
+        )
+        .await
+        .unwrap();
+    workflows
+        .bind_node_session("node_root", &session)
+        .await
+        .unwrap();
+    let sessions = WorkflowSessionCreator::default();
+    WorkflowRuntime::with_services(workflows.clone(), &h.app, sessions.clone())
+        .reconcile("wf_invalid_replay")
+        .await
+        .unwrap();
+
+    let root = workflows.get_node("node_root").await.unwrap().unwrap();
+    assert_eq!(root.final_reply.as_deref(), Some("streamed answer"));
+    assert!(root.completed_at.is_some());
+    let child = workflows.get_node("node_child").await.unwrap().unwrap();
+    assert_eq!(child.session_id.as_deref(), Some("downstream-session"));
+    {
+        let requests = sessions.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert!(
+            requests[0]
+                .initial_task
+                .as_ref()
+                .unwrap()
+                .input
+                .contains("streamed answer")
+        );
+    }
     h.stop().await;
 }
 

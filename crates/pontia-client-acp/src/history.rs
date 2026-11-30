@@ -579,16 +579,39 @@ impl AcpHistory {
             return Err(identity_error());
         }
         drop(state);
-        if !self.resident {
+        let load_error = if self.resident {
+            None
+        } else {
             tokio::time::timeout(std::time::Duration::from_secs(1), peer.load())
                 .await
-                .map_err(|_| pending("Waiting for ACP session replay"))??;
-        }
+                .map_err(|_| pending("Waiting for ACP session replay"))?
+                .err()
+        };
         let state = peer.state.clone().lock_owned().await;
         if !state.current || state.replay.is_some() {
             return Err(pending("Waiting for ACP session replay"));
         }
-        if let Some(issue) = &state.history_error {
+        // Replay validation cannot invalidate messages already observed on this connection.
+        // Keep them readable while history_error continues to fence later input.
+        let observed_history_survives_invalid_replay = load_error.as_ref().is_some_and(|error| {
+            matches!(
+                error,
+                Error::Conflict {
+                    code: "timeline_history_invalid",
+                    ..
+                }
+            )
+        }) && state.history_dirty
+            && !state.history.is_empty()
+            && matches!(state.history_error.as_ref(), Some(HistoryIssue::Invalid(_)));
+        if let Some(error) = load_error
+            && !observed_history_survives_invalid_replay
+        {
+            return Err(error);
+        }
+        if let Some(issue) = &state.history_error
+            && !observed_history_survives_invalid_replay
+        {
             return Err(issue.clone().into());
         }
         if state.steering_history_pending || !state.interjections.is_empty() {

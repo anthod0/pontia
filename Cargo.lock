@@ -2756,6 +2756,7 @@ dependencies = [
  "pontia-core",
  "pontia-runtime",
  "pontia-storage-sqlite",
+ "pontia-workflow",
  "serde",
  "serde_json",
  "sha2 0.10.9",
