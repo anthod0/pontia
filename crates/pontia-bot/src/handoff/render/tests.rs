@@ -48,7 +48,7 @@ fn profile(description: &str) -> LaunchableAgentProfile {
         description: Some(description.into()),
         client_type: "codex".into(),
         client_key: "default".into(),
-        model: "gpt-6-astra".into(),
+        model: None,
         reasoning_effort: None,
     }
 }
@@ -237,6 +237,7 @@ fn example_covers_project_temporary_retrieval_and_failed_delivery() {
         .0;
     assert!(!retrieval.contains("Workspace ID"));
     assert!(context.contains("(`msg-failed`) [Delivery failed; history only]"));
+    assert!(context.contains("  - Model: `client default`\n"));
     println!("{doc}");
 }
 

@@ -178,7 +178,10 @@ impl ConversationService {
                     .await?
             )),
             ProfileCommand::Show { profile_id } => {
-                Ok(json!({"profile": profiles.require_profile(&profile_id).await?}))
+                let profile = profiles.resolve(&profile_id).await?.ok_or_else(|| {
+                    Error::NotFound(format!("agent profile {profile_id} not found"))
+                })?;
+                Ok(json!({"profile": profile}))
             }
             ProfileCommand::Create {
                 profile_id,
@@ -218,6 +221,12 @@ impl ConversationService {
                 Ok(json!({"profile": profiles.create(input, source).await?}))
             }
             ProfileCommand::Update(update) => {
+                if profiles.is_builtin(&update.profile_id).await? {
+                    return Err(Error::Domain(format!(
+                        "built-in agent profile {} cannot be updated",
+                        update.profile_id
+                    )));
+                }
                 let check_model = update.model.is_some() || update.reasoning_effort.is_some();
                 let input = update.merge(&profiles).await?;
                 let id = input.profile_id.clone();
@@ -226,6 +235,11 @@ impl ConversationService {
                 )
             }
             ProfileCommand::Delete { profile_id } => {
+                if profiles.is_builtin(&profile_id).await? {
+                    return Err(Error::Domain(format!(
+                        "built-in agent profile {profile_id} cannot be deleted"
+                    )));
+                }
                 profiles.delete(&profile_id, source).await?;
                 Ok(json!({"profile_id": profile_id}))
             }
@@ -234,7 +248,7 @@ impl ConversationService {
 
     async fn list_profiles(&self, profiles: &AgentProfileService) -> Result<Value> {
         let mut items = Vec::new();
-        for profile in profiles.list().await? {
+        for profile in profiles.list_resolved().await? {
             let client = profile
                 .client_type
                 .as_ref()
@@ -256,7 +270,7 @@ impl ConversationService {
                 "profile_id": profile.profile_id, "name": profile.name, "description": profile.description,
                 "client": client.map(|(client, key)| format!("{client}/{key}")), "model": profile.model, "reasoning_effort": profile.reasoning_effort,
                 "use_yolo": profile.use_yolo, "has_system_prompt": profile.system_prompt.is_some(), "available": reason.is_none(),
-                "unavailable_reason": reason, "updated_at": profile.updated_at,
+                "unavailable_reason": reason, "builtin": profile.builtin, "updated_at": profile.updated_at,
             }));
         }
         Ok(json!({"profiles": items}))

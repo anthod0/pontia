@@ -268,8 +268,8 @@ impl HelperService {
         };
         let (client_type, client_key, model, reasoning_effort, instructions, mode) =
             if let Some((id, profile)) = &profile {
-                let (Some(client_type), Some(client_key), Some(model)) =
-                    (&profile.client_type, &profile.client_key, &profile.model)
+                let (Some(client_type), Some(client_key)) =
+                    (&profile.client_type, &profile.client_key)
                 else {
                     return Err(Error::Domain(format!(
                         "agent profile {id} has no launch defaults"
@@ -283,7 +283,7 @@ impl HelperService {
                 (
                     client_type,
                     client_key,
-                    model,
+                    profile.model.as_deref(),
                     &profile.reasoning_effort,
                     instructions,
                     profile.mode,
@@ -300,7 +300,7 @@ impl HelperService {
                 (
                     &bot.client_type,
                     &bot.client_key,
-                    &bot.model,
+                    Some(bot.model.as_str()),
                     &bot.reasoning_effort,
                     instructions.into(),
                     mode,

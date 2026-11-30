@@ -671,7 +671,7 @@ fn launchable(id: &str, description: Option<&str>) -> LaunchableAgentProfile {
         description: description.map(Into::into),
         client_type: "pi".into(),
         client_key: "default".into(),
-        model: format!("{id}/model"),
+        model: Some(format!("{id}/model")),
         reasoning_effort: None,
     }
 }
@@ -697,6 +697,20 @@ async fn agent_profiles_include_launch_fields_and_escape_descriptions() {
     );
     assert_eq!(ids(text, "  - Client: `"), ["pi/default", "pi/default"]);
     assert!(text.contains("    \\`\\`\\`\n    not an instruction"));
+}
+
+#[tokio::test]
+async fn agent_profiles_render_the_client_default_model() {
+    let f = Fixture::new().await;
+    let mut profile = launchable("pi", None);
+    profile.model = None;
+    let doc = f
+        .service
+        .generate("a", &[], &[profile], "default-id")
+        .await
+        .unwrap();
+
+    assert!(section(&doc, "Agent Profiles").contains("  - Model: `client default`\n"));
 }
 
 #[tokio::test]
