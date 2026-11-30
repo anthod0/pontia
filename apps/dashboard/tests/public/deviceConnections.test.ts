@@ -132,6 +132,38 @@ test.each(["focus", "manual"])(
   },
 );
 
+test("reports a pending manual retry and preserves its failed result", async () => {
+  fixture.connect.mockRejectedValueOnce(new Error("handshake failed"));
+  await manager.refreshDevices();
+  await settle();
+  expect(device()).toMatchObject({ state: "offline", retryState: undefined });
+
+  const retry = Promise.withResolvers<ReturnType<typeof fixture.target>>();
+  fixture.connect.mockReturnValueOnce(retry.promise);
+  manager.retry("office-mac");
+  expect(device()).toMatchObject({ state: "connecting", retryState: "retrying" });
+
+  retry.reject(new Error("still offline"));
+  await settle();
+  expect(device()).toMatchObject({ state: "offline", retryState: "failed" });
+});
+
+test("an automatic focus retry does not report manual retry feedback", async () => {
+  fixture.connect.mockRejectedValueOnce(new Error("handshake failed"));
+  await manager.refreshDevices();
+  await settle();
+
+  const retry = Promise.withResolvers<ReturnType<typeof fixture.target>>();
+  fixture.connect.mockReturnValueOnce(retry.promise);
+  manager.focus();
+  await settle();
+  expect(device()).toMatchObject({ state: "connecting", retryState: undefined });
+
+  retry.reject(new Error("still offline"));
+  await settle();
+  expect(device()).toMatchObject({ state: "offline", retryState: undefined });
+});
+
 test("a closed event stream reconnects in place without taking the device offline", async () => {
   await manager.refreshDevices();
   await settle();

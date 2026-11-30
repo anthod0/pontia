@@ -37,6 +37,8 @@
     if (host.loadingDevices) return 'listing'
     if (host.loadError && !active) return 'listError'
     if (!active) return host.routeScope && !host.listConfirmed ? 'listing' : 'clear'
+    if (active.retryState === 'retrying') return 'retrying'
+    if (active.retryState === 'failed') return 'retryFailed'
     if (active.state === 'offline') return 'offline'
     if (onlineHandle === active.handle && (active.state === 'connecting' ||
       $stream === 'connecting' || $stream === 'reconnecting' || $stream === 'error')) return 'lost'
@@ -59,18 +61,21 @@
     }
     const name = deviceName
     const message = state === 'listing' ? $t('devices.loading')
+      : state === 'retrying' ? $t('devices.retryingNamed', { name })
+      : state === 'retryFailed' ? $t('devices.retryFailedNamed', { name })
       : state === 'connecting' ? $t('devices.connectingNamed', { name })
       : state === 'offline' ? $t('devices.offlineNamed', { name })
       : state === 'lost' ? $t('connection.lost') : host.loadError!
     const retry = $t('common.retry')
-    const delay = state === 'listing' ? 300 : state === 'lost' ? 3000
+    const delay = state === 'retrying' || state === 'retryFailed' ? 0
+      : state === 'listing' ? 300 : state === 'lost' ? 3000
       : state === 'connecting' ? (host.mode === 'public' ? 400 : 3000) : 0
     const timer = setTimeout(() => {
       release ??= suppressStarPrompt()
       const options = { id, duration: Infinity, dismissible: false }
-      if (state === 'listing' || state === 'connecting') toast.loading(message, { ...options, action: undefined })
+      if (state === 'listing' || state === 'connecting' || state === 'retrying') toast.loading(message, { ...options, action: undefined })
       else {
-        displayedLoss = state === 'lost' || state === 'offline'
+        displayedLoss = state === 'lost' || state === 'offline' || state === 'retryFailed'
         toast.warning(message, { ...options, action: { label: retry, onClick(event) {
           event.preventDefault()
           host.retryActiveOrRefresh()

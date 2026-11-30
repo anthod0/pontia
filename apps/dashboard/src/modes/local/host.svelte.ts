@@ -7,6 +7,8 @@ import type { DeviceRuntime } from "../../device/runtime";
 export function createLocalHost(getRuntime: () => DeviceRuntime): DashboardHost {
   const runtime = $derived(getRuntime());
   const status = $derived(fromStore(runtime.connection.sseStatus));
+  let retryState = $state<HostDevice["retryState"]>();
+  let stopRetryTracking: (() => void) | undefined;
   const device: HostDevice = {
     get id() {
       return runtime.id;
@@ -22,13 +24,27 @@ export function createLocalHost(getRuntime: () => DeviceRuntime): DashboardHost 
       if (status.current === "closed" || status.current === "error") return "offline";
       return "connecting";
     },
+    get retryState() {
+      return retryState;
+    },
     get runtime() {
       return runtime;
     },
   };
   function reconnect() {
+    stopRetryTracking?.();
     runtime.events.stopEventStream();
+    retryState = "retrying";
     runtime.events.startEventStream();
+    stopRetryTracking = runtime.connection.sseStatus.subscribe((current) => {
+      if (current === "closed" || current === "error") retryState = "failed";
+      if (current !== "open") return;
+      retryState = undefined;
+      queueMicrotask(() => {
+        stopRetryTracking?.();
+        stopRetryTracking = undefined;
+      });
+    });
   }
   return {
     mode: "local",

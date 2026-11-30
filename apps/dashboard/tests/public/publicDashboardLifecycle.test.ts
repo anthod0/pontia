@@ -115,6 +115,31 @@ test.each([false, true])(
   },
 );
 
+test("an unsuccessful device retry shows progress before reporting that it is still offline", async () => {
+  fixture.connect.mockRejectedValueOnce(new Error("handshake failed"));
+  render(PublicDashboardHarness, { props: { handle: "office-mac" } });
+  const offline = await screen.findByText("Office Mac is offline");
+  const retryButton = within(offline.closest("li")!).getByRole("button", { name: "Retry" });
+  const retry = Promise.withResolvers<ReturnType<typeof fixture.target>>();
+  fixture.connect.mockReturnValueOnce(retry.promise);
+
+  await fireEvent.click(retryButton);
+  await waitFor(() =>
+    expect(toast.getActiveToasts().find(({ id }) => id === "connection-status")).toMatchObject({
+      type: "loading",
+      action: undefined,
+    }),
+  );
+
+  retry.reject(new Error("still offline"));
+  await waitFor(() =>
+    expect(toast.getActiveToasts().find(({ id }) => id === "connection-status")).toMatchObject({
+      type: "warning",
+      action: expect.any(Object),
+    }),
+  );
+});
+
 test("unmount cancels pending handshakes and ignores late results", async () => {
   let finish!: () => void;
   fixture.connect.mockImplementationOnce(

@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
   import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon';
+  import SpinnerGapIcon from 'phosphor-svelte/lib/SpinnerGapIcon';
   import UserIcon from 'phosphor-svelte/lib/UserIcon';
   import * as Avatar from '$lib/components/ui/avatar/index.js';
   import { Button } from '$lib/components/ui/button/index.js';
@@ -88,9 +89,24 @@
             <p class="truncate font-medium text-heading">{device.name}</p>
             <p class="truncate font-mono text-xs text-muted-foreground">{device.handle}</p>
           </div>
-          <span class="shrink-0 text-xs text-muted-foreground">{$t(deviceStateLabel[device.state])}</span>
-          {#if device.state === 'offline'}
-            <Button variant="outline" size="sm" aria-label={$t('devices.retryNamed', { name: device.name })} onclick={() => host.retryDevice(device.handle)}>{$t('common.retry')}</Button>
+          <span class="shrink-0 text-xs text-muted-foreground" role="status" aria-live="polite">
+            {device.retryState === 'retrying'
+              ? $t('devices.retrying')
+              : device.retryState === 'failed'
+                ? $t('devices.retryFailed')
+                : $t(deviceStateLabel[device.state])}
+          </span>
+          {#if device.state === 'offline' || device.retryState === 'retrying'}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={device.retryState === 'retrying'}
+              aria-label={$t(device.retryState === 'retrying' ? 'devices.retryingNamed' : 'devices.retryNamed', { name: device.name })}
+              onclick={() => host.retryDevice(device.handle)}
+            >
+              {#if device.retryState === 'retrying'}<SpinnerGapIcon class="animate-spin" />{/if}
+              {$t(device.retryState === 'retrying' ? 'devices.retrying' : 'common.retry')}
+            </Button>
           {/if}
         </li>
       {:else}

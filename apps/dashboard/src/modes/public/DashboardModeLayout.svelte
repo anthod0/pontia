@@ -36,7 +36,7 @@
   let shownHandle = lastHandle.current;
   const hostDevices = $derived($devices.map((target): HostDevice => ({
     id: target.deviceId, update: target.update, handle: target.handle, name: target.name, runtime: target.runtime,
-    state: target.state === 'sign-in-required' ? 'sign_in_required' : target.state,
+    state: target.state === 'sign-in-required' ? 'sign_in_required' : target.state, retryState: target.retryState,
   })));
   // The routed device is active; the root uses the last routed device, then the first listed one.
   const activeHandle = $derived(handle ||

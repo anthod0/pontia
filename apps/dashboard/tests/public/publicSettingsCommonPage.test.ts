@@ -68,6 +68,28 @@ test("lists devices with their state and links to Cloud device management", asyn
   expect(list.retryDevice).toHaveBeenCalledWith("travel-laptop");
 });
 
+test("disables an in-progress device retry and allows another attempt after failure", async () => {
+  remote.getCloudProfile.mockResolvedValue({ displayName: "Ada", avatarUrl: null });
+  const retryDevice = vi.fn();
+  const retrying: HostDevice = {
+    id: "travel",
+    handle: "travel-laptop",
+    name: "Travel Laptop",
+    state: "connecting",
+    retryState: "retrying",
+    runtime: null,
+  };
+  const view = render(PublicSettingsCommonHarness, { devices: [retrying], retryDevice });
+
+  expect(await screen.findByRole("button", { name: "Retrying Travel Laptop…" })).toBeDisabled();
+  await view.rerender({
+    devices: [{ ...retrying, state: "offline", retryState: "failed" }],
+    retryDevice,
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Retry Travel Laptop" }));
+  expect(retryDevice).toHaveBeenCalledWith("travel-laptop");
+});
+
 test("shows an empty device list", async () => {
   remote.getCloudProfile.mockResolvedValue({ displayName: "Ada", avatarUrl: null });
   render(PublicSettingsCommonHarness, deviceList());

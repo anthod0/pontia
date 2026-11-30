@@ -11,6 +11,7 @@ type PublicDevice = Awaited<ReturnType<RemoteAccess["listPublicDevices"]>>["devi
 export type DeviceConnectionState = "connecting" | "online" | "offline" | "sign-in-required";
 export type ConnectedDevice = PublicDevice & {
   state: DeviceConnectionState;
+  retryState?: "retrying" | "failed";
   update: DeviceUpdate;
   runtime: DeviceRuntime | null;
 };
@@ -39,15 +40,18 @@ export function createDeviceConnections(remote: RemoteAccess) {
 
   function publish(): void {
     devices.set(
-      [...entries.values()].map(({ handle, deviceId, edgeId, name, state, runtime, update }) => ({
-        handle,
-        deviceId,
-        edgeId,
-        name,
-        state,
-        runtime,
-        update,
-      })),
+      [...entries.values()].map(
+        ({ handle, deviceId, edgeId, name, state, retryState, runtime, update }) => ({
+          handle,
+          deviceId,
+          edgeId,
+          name,
+          state,
+          retryState,
+          runtime,
+          update,
+        }),
+      ),
     );
   }
 
@@ -86,8 +90,10 @@ export function createDeviceConnections(remote: RemoteAccess) {
   }
 
   function offline(entry: Entry): void {
+    const manualRetryFailed = entry.retryState === "retrying";
     disconnectTransport(entry);
     entry.state = "offline";
+    entry.retryState = manualRetryFailed ? "failed" : undefined;
     entry.retryTimer = setTimeout(
       () => void connect(entry),
       entry.update.pendingTarget ? 2000 : entry.retryDelay,
@@ -133,10 +139,11 @@ export function createDeviceConnections(remote: RemoteAccess) {
     }
   }
 
-  async function connect(entry: Entry): Promise<void> {
+  async function connect(entry: Entry, manualRetry = false): Promise<void> {
     if (lifetime.signal.aborted || userId === null) return;
     disconnectTransport(entry);
     entry.state = "connecting";
+    entry.retryState = manualRetry ? "retrying" : undefined;
     const connection = remote.createRemoteConnection(entry, userId, (failure) => {
       if (entry.connection !== connection) return;
       if (failure instanceof remote.CloudRequestError && failure.status === 401) requireSignIn();
@@ -165,6 +172,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
       }
       if (!entry.update.pendingTarget) entry.update.connected(fetchDevice);
       entry.state = "online";
+      entry.retryState = undefined;
       entry.retryDelay = 5000;
       publish();
     });
@@ -252,13 +260,13 @@ export function createDeviceConnections(remote: RemoteAccess) {
 
   function retry(handle: string): void {
     const entry = entries.get(handle);
-    if (entry && !get(signInRequired)) void connect(entry);
+    if (entry && !get(signInRequired)) void connect(entry, true);
   }
 
   function focus(): void {
     void refreshDevices().then(() => {
       if (!get(error))
-        for (const entry of entries.values()) if (entry.state === "offline") retry(entry.handle);
+        for (const entry of entries.values()) if (entry.state === "offline") void connect(entry);
     });
   }
 

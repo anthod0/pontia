@@ -13,6 +13,7 @@ export interface HostDevice {
   handle: string;
   name: string;
   state: "online" | "offline" | "connecting" | "sign_in_required";
+  retryState?: "retrying" | "failed";
   update?: HostDeviceUpdate;
   runtime: DeviceRuntime | null;
 }
