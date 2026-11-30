@@ -43,6 +43,10 @@ const detail: WorkflowDetailView = {
       title: "Plan release",
       instructions: "Plan the release.",
       execution_profile_id: "planner",
+      execution_profile_name: "Release planner",
+      client_type: "codex",
+      client_key: "default",
+      model: "gpt-5.4",
       status: "completed",
       session_id: "session_plan",
       session_state: "exited",
@@ -59,6 +63,10 @@ const detail: WorkflowDetailView = {
       title: "Build release",
       instructions: "Build the release.",
       execution_profile_id: "builder",
+      execution_profile_name: "Release builder",
+      client_type: "acp",
+      client_key: "grok",
+      model: "grok-4.1",
       status: "running",
       session_id: "session_build",
       session_state: "busy",
@@ -69,8 +77,6 @@ const detail: WorkflowDetailView = {
     },
   ],
 };
-
-const originalClipboard = navigator.clipboard;
 
 function renderPanel(overrides: Record<string, unknown> = {}) {
   return render(WorkflowPanel, {
@@ -95,10 +101,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: originalClipboard,
-  });
   cleanup();
   testDevice.queryClient.clear();
   vi.restoreAllMocks();
@@ -160,20 +162,19 @@ describe("WorkflowPanel", () => {
     expect(screen.getByText("build · Needs input")).toBeVisible();
   });
 
-  test("copies a node final reply from workflow details", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
+  test("shows node execution configuration without reply or instructions", async () => {
     renderPanel();
     await fireEvent.click(screen.getByRole("button", { name: /Ship release/ }));
 
     expect(await screen.findByRole("heading", { name: "Ship release" })).toBeVisible();
     await fireEvent.click(screen.getByRole("button", { name: /Plan release/ }));
-    expect(screen.getByText("Release plan ready.")).toBeVisible();
-    await fireEvent.click(screen.getByRole("button", { name: "Copy final reply" }));
-    expect(writeText).toHaveBeenCalledWith("Release plan ready.");
+
+    expect(screen.getByText("Codex")).toBeVisible();
+    expect(screen.getByText("gpt-5.4")).toBeVisible();
+    expect(screen.getByText("Release planner")).toBeVisible();
+    expect(screen.getByText("planner")).toBeVisible();
+    expect(screen.queryByText("Release plan ready.")).toBeNull();
+    expect(screen.queryByText("Plan the release.")).toBeNull();
   });
 
   test("pauses a running workflow through the workflow control API", async () => {
@@ -248,19 +249,16 @@ describe("WorkflowPanel", () => {
     expect(await screen.findByRole("heading", { name: "Ship release" })).toBeVisible();
   });
 
-  test("reveals instructions in place and follows dependency chips", async () => {
+  test("follows dependency chips", async () => {
     renderPanel({ selectedId: detail.workflow_id });
     await screen.findByRole("heading", { name: "Ship release" });
     await fireEvent.click(screen.getByRole("button", { name: /Plan release/ }));
 
-    await fireEvent.click(screen.getByRole("button", { name: "Instructions" }));
-    expect(screen.getByText("Plan the release.")).toBeVisible();
     await fireEvent.click(screen.getByRole("button", { name: "build" }));
     expect(screen.getByRole("button", { name: /Build release/ })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
-    expect(screen.getByText("Build the release.")).toBeVisible();
   });
 
   test("opens a session requiring input without expanding its node", async () => {

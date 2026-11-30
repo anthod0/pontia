@@ -113,6 +113,10 @@ export interface WorkflowNodeView {
   title: string;
   instructions: string;
   execution_profile_id: string | null;
+  execution_profile_name: string | null;
+  client_type: string | null;
+  client_key: string | null;
+  model: string | null;
   status: WorkflowNodeStatus;
   session_id: string | null;
   session_state: string | null;

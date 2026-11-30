@@ -76,6 +76,10 @@ pub struct WorkflowNodeView {
     pub title: String,
     pub instructions: String,
     pub execution_profile_id: Option<String>,
+    pub execution_profile_name: Option<String>,
+    pub client_type: Option<String>,
+    pub client_key: Option<String>,
+    pub model: Option<String>,
     pub status: WorkflowAgentStatus,
     pub session_id: Option<String>,
     pub session_state: Option<String>,
@@ -171,6 +175,7 @@ impl WorkflowQueryService {
             .collect();
         let mut views = Vec::with_capacity(nodes.len());
         for node in &nodes {
+            let execution = self.workflows.node_execution_details(&node.node_id).await?;
             let session = match node.session_id.as_deref() {
                 Some(session_id) => self.queries.session_snapshot(session_id).await?,
                 None => None,
@@ -185,6 +190,10 @@ impl WorkflowQueryService {
                 title: node.title.clone(),
                 instructions: node.instructions.clone(),
                 execution_profile_id: node.execution_profile_id.clone(),
+                execution_profile_name: execution.profile_name,
+                client_type: execution.client_type,
+                client_key: execution.client_key,
+                model: execution.model,
                 status,
                 session_id: node.session_id.clone(),
                 session_state,

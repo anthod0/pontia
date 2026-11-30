@@ -72,6 +72,15 @@ async fn external_workflow_context_returns_active_node_details() {
         )
         .await
         .expect("create workflow");
+    sqlx::raw_sql(
+        r#"INSERT INTO agent_profiles(profile_id,name,client_type,client_key,model)
+           VALUES ('writer','Technical writer','codex','default','profile-model');
+           INSERT INTO sessions(session_id,client_type,state,metadata)
+           VALUES ('session_context','acp','busy','{"acp_agent_id":"grok","model":"grok-4.1"}');"#,
+    )
+    .execute(&app.db)
+    .await
+    .expect("create node execution configuration");
     app.workflows
         .bind_node_session("node_context", "session_context")
         .await
@@ -98,6 +107,13 @@ async fn external_workflow_context_returns_active_node_details() {
         context["workflow"]["nodes"][0]["execution_profile_id"],
         "writer"
     );
+    assert_eq!(
+        context["workflow"]["nodes"][0]["execution_profile_name"],
+        "Technical writer"
+    );
+    assert_eq!(context["workflow"]["nodes"][0]["client_type"], "acp");
+    assert_eq!(context["workflow"]["nodes"][0]["client_key"], "grok");
+    assert_eq!(context["workflow"]["nodes"][0]["model"], "grok-4.1");
     assert_eq!(
         context["workflow"]["nodes"][0]["depends_on"],
         serde_json::json!([])

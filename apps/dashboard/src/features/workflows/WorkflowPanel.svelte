@@ -8,8 +8,6 @@
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
   import CaretUpIcon from 'phosphor-svelte/lib/CaretUpIcon'
   import ClockIcon from 'phosphor-svelte/lib/ClockIcon'
-  import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
-  import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
   import HandPalmIcon from 'phosphor-svelte/lib/HandPalmIcon'
@@ -23,8 +21,9 @@
   import type { WorkflowDetailView, WorkflowListItemView, WorkflowNodeStatus, WorkflowNodeView, WorkflowState } from '../../api/types'
   import { ApiError } from '../../api/errors'
   import type { DeviceRuntime } from '../../device/runtime'
+  import { dashboardClient } from '../../clients'
+  import ClientIcon from '../../components/chat/ClientIcon.svelte'
   import { t } from '$lib/i18n'
-  import { copyText } from '$lib/copyText'
   import { sessionStateDotClass } from '$lib/sessionState'
   import { MessageResponse } from '$lib/components/ai-elements/message/index.js'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -62,8 +61,6 @@
   } = $props()
 
   let expandedNodeId = $state<string | null>(null)
-  let fullReplyNodeId = $state<string | null>(null)
-  let instructionsNodeId = $state<string | null>(null)
   let cancelOpen = $state(false)
   let pendingAction = $state<'pause' | 'resume' | 'cancel' | null>(null)
   let failedExitSessionIds = $state<string[]>([])
@@ -136,7 +133,6 @@
   function selectWorkflow(id: string): void {
     selectedId = id
     expandedNodeId = null
-    fullReplyNodeId = null
     failedExitSessionIds = []
   }
 
@@ -147,8 +143,6 @@
 
   function toggleNode(id: string): void {
     expandedNodeId = expandedNodeId === id ? null : id
-    if (expandedNodeId !== id) fullReplyNodeId = null
-    if (expandedNodeId !== id) instructionsNodeId = null
   }
 
   function nodeKeydown(event: KeyboardEvent, id: string): void {
@@ -216,10 +210,13 @@
     return cwd.split('/').filter(Boolean).at(-1) ?? cwd
   }
 
+  function nodeClientName(node: WorkflowNodeView): string {
+    if (!node.client_type) return '—'
+    return dashboardClient(node.client_type)?.displayName(node.client_key ?? undefined) ?? node.client_type
+  }
+
   function revealNode(id: string): void {
     expandedNodeId = id
-    fullReplyNodeId = null
-    instructionsNodeId = null
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-workflow-node-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }))
   }
 </script>
@@ -355,16 +352,16 @@
                           </details>
                         {/each}
                       {/if}
-                      {#if node.final_reply}<div class="flex h-6 items-center justify-between text-xs font-medium text-muted-foreground"><span>{$t('workflows.finalReply')}</span><Button variant="ghost" size="icon-xs" aria-label={$t('workflows.copyReply')} onclick={() => void copyText(node.final_reply!).then(copied => copied && toast.success($t('common.copied')))}><CopyIcon /></Button></div><div class={['relative text-13 leading-5', fullReplyNodeId !== node.id && 'max-h-40 overflow-hidden after:absolute after:inset-x-0 after:bottom-0 after:h-10 after:bg-linear-to-b after:from-transparent after:to-[var(--rowbg)]']}><MessageResponse content={node.final_reply} markdown variant="context" sessionId={node.session_id ?? undefined} linkBase={workflow.cwd.endsWith('/') ? workflow.cwd : `${workflow.cwd}/`} /></div>{#if fullReplyNodeId !== node.id}<Button variant="link" size="xs" class="mt-1 px-0" onclick={() => { fullReplyNodeId = node.id }}>{$t('workflows.showFullReply')}<CaretDownIcon /></Button>{/if}{:else}<div class="flex h-6 items-center text-xs font-medium text-muted-foreground">{$t('workflows.instructions')}</div><p class="m-0 line-clamp-4 whitespace-pre-wrap text-13 leading-5 text-foreground">{node.instructions}</p>{/if}
                       {#if node.status === 'cancelled' && workflow.state !== 'cancelled'}<p class="m-0 text-xs text-muted-foreground">{$t('workflows.stoppedBy', { id: triggeringNode(workflow)?.id ?? '' })}</p>{/if}
                       <dl class="mt-3 grid grid-cols-[4.75rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 leading-5">
                         <dt class="text-muted-foreground">{$t('workflows.session')}</dt><dd class="m-0 min-w-0">{#if node.session_id}<span class="inline-flex items-center gap-1.5"><span class={['size-1.5 rounded-full', sessionStateDotClass(node.session_state ?? '')]}></span>{sessionLabel(node)}</span>{:else}<span class="text-muted-foreground">{sessionLabel(node)}</span>{/if}</dd>
-                        <dt class="text-muted-foreground">{$t('workflows.profile')}</dt><dd class="m-0 min-w-0">{node.execution_profile_id ?? '—'}</dd>
+                        <dt class="text-muted-foreground">{$t('workflows.client')}</dt><dd class="m-0 min-w-0">{#if node.client_type}<span class="inline-flex min-w-0 items-center gap-1.5"><ClientIcon clientType={node.client_type} clientKey={node.client_key} class="size-3.5" /><span class="truncate">{nodeClientName(node)}</span></span>{:else}—{/if}</dd>
+                        <dt class="text-muted-foreground">{$t('workflows.model')}</dt><dd class="m-0 min-w-0 truncate" title={node.model ?? undefined}>{node.model ?? '—'}</dd>
+                        <dt class="text-muted-foreground">{$t('workflows.profile')}</dt><dd class="m-0 flex min-w-0 items-baseline gap-1.5"><span class="truncate">{node.execution_profile_name ?? node.execution_profile_id ?? '—'}</span>{#if node.execution_profile_name && node.execution_profile_id}<code class="shrink-0 text-11 text-muted-foreground">{node.execution_profile_id}</code>{/if}</dd>
                         {#if node.depends_on.length}<dt class="text-muted-foreground">{$t('workflows.inputs')}</dt><dd class="m-0 flex min-w-0 flex-wrap gap-1">{#each node.depends_on as dependencyId}{@const dependency = workflow.nodes.find(candidate => candidate.id === dependencyId)}<button type="button" class="inline-flex h-5 items-center gap-1 rounded-chip bg-muted px-1.5 font-mono text-11 text-foreground hover:bg-border/70" onclick={() => revealNode(dependencyId)}>{#if dependency}<span class={['size-1.5 rounded-full', nodeTone(dependency.status).replace('text-', 'bg-')]}></span>{/if}{dependencyId}</button>{/each}</dd>{/if}
                         {#if feeds.length}<dt class="text-muted-foreground">{$t('workflows.feedsInto')}</dt><dd class="m-0 flex min-w-0 flex-wrap gap-1">{#each feeds as feed (feed.id)}<button type="button" class="inline-flex h-5 items-center gap-1 rounded-chip bg-muted px-1.5 font-mono text-11 text-foreground hover:bg-border/70" onclick={() => revealNode(feed.id)}><span class={['size-1.5 rounded-full', nodeTone(feed.status).replace('text-', 'bg-')]}></span>{feed.id}</button>{/each}</dd>{/if}
                       </dl>
-                      <div class="mt-3 flex flex-wrap gap-1">{#if node.session_id}<Button variant={node.status === 'waiting_for_interaction' ? 'default' : 'outline'} size="xs" class="touch-target:h-9 touch-target:px-3 touch-target:text-13" onclick={() => openNodeSession(node)}><ArrowSquareOutIcon />{$t(node.status === 'waiting_for_interaction' ? 'workflows.answerInSession' : 'workflows.openSession')}</Button>{/if}{#if node.final_reply}<Button variant="ghost" size="xs" class="touch-target:h-9 touch-target:px-3 touch-target:text-13" aria-expanded={instructionsNodeId === node.id} onclick={() => { instructionsNodeId = instructionsNodeId === node.id ? null : node.id }}><FileTextIcon />{$t('workflows.showInstructions')}{#if instructionsNodeId === node.id}<CaretUpIcon />{:else}<CaretDownIcon />{/if}</Button>{/if}</div>
-                      {#if instructionsNodeId === node.id}<div class="mt-2 whitespace-pre-wrap rounded-item bg-muted p-3 font-mono text-xs leading-5">{node.instructions}</div>{/if}
+                      {#if node.session_id}<div class="mt-3 flex flex-wrap gap-1"><Button variant={node.status === 'waiting_for_interaction' ? 'default' : 'outline'} size="xs" class="touch-target:h-9 touch-target:px-3 touch-target:text-13" onclick={() => openNodeSession(node)}><ArrowSquareOutIcon />{$t(node.status === 'waiting_for_interaction' ? 'workflows.answerInSession' : 'workflows.openSession')}</Button></div>{/if}
                     </div>
                   {/if}
                 </div>
