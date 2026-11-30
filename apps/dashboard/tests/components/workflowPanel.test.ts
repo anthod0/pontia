@@ -105,7 +105,15 @@ afterEach(() => {
 });
 
 describe("WorkflowPanel", () => {
-  test("collapses list sections and reveals finished workflows older than seven days", async () => {
+  test("switches workflow status views and reveals finished workflows older than seven days", async () => {
+    const recentFinished: WorkflowListItemView = {
+      ...listItem,
+      workflow_id: "wf_recent",
+      title: "Recent finished workflow",
+      state: "completed",
+      completed_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
     const oldFinished: WorkflowListItemView = {
       ...listItem,
       workflow_id: "wf_old",
@@ -114,15 +122,17 @@ describe("WorkflowPanel", () => {
       completed_at: "2026-11-01T01:05:00Z",
       updated_at: "2026-11-01T01:05:00Z",
     };
-    renderPanel({ items: [listItem, oldFinished] });
+    renderPanel({ items: [listItem, recentFinished, oldFinished] });
 
     expect(screen.getAllByRole("img", { name: /nodes done/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /Ship release/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Recent finished workflow/ })).toBeNull();
+    await fireEvent.click(screen.getByRole("tab", { name: /Finished 2/ }));
+    expect(screen.queryByRole("button", { name: /Ship release/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Recent finished workflow/ })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Old finished workflow/ })).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Show older" }));
     expect(screen.getByRole("button", { name: /Old finished workflow/ })).toBeVisible();
-
-    await fireEvent.click(screen.getByRole("button", { name: /Active/ }));
-    expect(screen.queryByRole("button", { name: /Ship release/ })).toBeNull();
   });
 
   test("summarizes active node progress and attention from the workflow list", () => {

@@ -31,6 +31,7 @@
   import { Button } from '$lib/components/ui/button/index.js'
   import * as Empty from '$lib/components/ui/empty/index.js'
   import { Skeleton } from '$lib/components/ui/skeleton/index.js'
+  import * as Tabs from '$lib/components/ui/tabs/index.js'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js'
   import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js'
   import * as Dialog from '$lib/components/ui/dialog/index.js'
@@ -69,8 +70,6 @@
   let cancelOpen = $state(false)
   let pendingAction = $state<'pause' | 'resume' | 'cancel' | null>(null)
   let failedExitSessionIds = $state<string[]>([])
-  let activeOpen = $state(true)
-  let finishedOpen = $state(true)
   let showOlderFinished = $state(false)
 
   const detail = createQuery(() => ({
@@ -88,6 +87,7 @@
   const currentNodeId = $derived(workflow?.nodes.find(node => currentSessionNodeId ? node.node_id === currentSessionNodeId : node.session_id === currentSessionId)?.id ?? null)
   const activeCount = $derived(workflow?.nodes.filter(node => activeNode(node.status)).length ?? 0)
   const pendingCount = $derived(workflow?.nodes.filter(node => node.status === 'pending').length ?? 0)
+  const segment = 'h-full min-h-0! flex-none rounded-chip px-2.5 text-xs aria-selected:bg-card group-data-[variant=default]/tabs-list:aria-selected:shadow-sm dark:aria-selected:bg-[#45403d]'
 
   $effect(() => {
     if (selectedId || !currentSessionId || items?.length !== 1) return
@@ -223,22 +223,28 @@
         <code class="rounded-tooltip bg-muted px-2.5 py-1.5 text-xs">pontia workflow run --steps …</code>
       </Empty.Root>
     {:else}
-      {#each [{ key: 'active', items: groups.active, open: activeOpen }, { key: 'finished', items: visibleFinished, open: finishedOpen }] as section (section.key)}
-        <section class="border-b last:border-b-0">
-          <button type="button" class="sticky top-0 z-2 flex h-7 w-full items-center gap-2 bg-surface px-4 text-left text-xs hover:bg-muted" aria-expanded={section.open} onclick={() => { if (section.key === 'active') activeOpen = !activeOpen; else finishedOpen = !finishedOpen }}><CaretDownIcon class={['size-3 transition-transform', !section.open && '-rotate-90']} /><span class="font-semibold">{$t(`workflows.${section.key}` as 'workflows.active')}</span><span class="text-muted-foreground">{section.key === 'finished' ? groups.finished.length : section.items.length}</span>{#if section.key === 'finished' && !showOlderFinished}<span class="ml-1 text-muted-foreground">{$t('workflows.recent')}</span>{/if}</button>
-          {#if section.open}<div class="px-2 pb-2">
-            {#each section.items as item (item.workflow_id)}
+      <Tabs.Root value="active" class="min-w-0 gap-3 p-3">
+        <Tabs.List aria-label={$t('workflows.title')} class="h-[30px] self-start rounded-action p-0.5 pointer-coarse:h-9">
+          <Tabs.Trigger value="active" class={segment}>{$t('workflows.active')} <span class="text-muted-foreground tabular-nums">{groups.active.length}</span></Tabs.Trigger>
+          <Tabs.Trigger value="finished" class={segment}>{$t('workflows.finished')} <span class="text-muted-foreground tabular-nums">{groups.finished.length}</span></Tabs.Trigger>
+        </Tabs.List>
+        {#each [{ key: 'active', items: groups.active }, { key: 'finished', items: visibleFinished }] as section (section.key)}
+          <Tabs.Content value={section.key}>
+            {#if section.key === 'finished' && !showOlderFinished}<p class="mb-1 px-1 text-xs font-medium text-muted-foreground">{$t('workflows.recent')}</p>{/if}
+            <div class="-mx-1">
+              {#each section.items as item (item.workflow_id)}
               <button type="button" class="group relative block w-full rounded-item px-2 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring [&+&]:before:absolute [&+&]:before:top-0 [&+&]:before:right-2 [&+&]:before:left-2 [&+&]:before:h-px [&+&]:before:bg-border hover:before:opacity-0 hover:[&+button]:before:opacity-0" onclick={() => selectWorkflow(item.workflow_id)}>
                 <span class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate font-medium text-heading">{item.title}</span><span class={['inline-flex items-center gap-1.5 text-xs font-medium', workflowTone(item.state)]}><span class="size-1.5 rounded-full bg-current"></span>{workflowLabel(item.state)}</span></span>
                 {#if section.key === 'active'}<span class="mt-1.5 block"><WorkflowProgress statuses={item.node_statuses.map(node => node.status)} label={$t('workflows.progress', { completed: item.agent_completed_count, total: item.agent_total_count })} /></span>{/if}
                 <span class="mt-1.5 flex items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-muted-foreground"><span>{item.agent_completed_count}/{item.agent_total_count} {section.key === 'active' ? $t('workflows.done') : $t('workflows.nodes')}</span>{#if item.agent_active_count}<span>·</span><span>{$t('workflows.activeCount', { count: item.agent_active_count })}</span>{/if}{#if item.current_phase_name}<span>·</span><span>{item.current_phase_name}</span>{/if}<span>·</span><span>{elapsedLabel(item.elapsed_ms)}</span>{#if section.key === 'finished'}<span>·</span><span>{timeAgo(item.updated_at)}</span>{/if}</span>
                 {#if item.attention}<span class={['mt-1.5 line-clamp-2 flex items-start gap-1.5 text-xs', item.attention.status === 'failed' ? 'text-destructive' : 'text-interrupted']}><WorkflowStatusIcon status={item.attention.status} class="mt-0.5 size-3.5 shrink-0" /><span><strong class="font-medium">{item.attention.id} · {$t(`workflows.node.${item.attention.status}` as 'workflows.node.running')}</strong>{#if item.attention.reason_summary}<span class="block whitespace-pre-line">{item.attention.reason_summary}</span>{/if}</span></span>{:else if item.failure_message}<span class="mt-1.5 line-clamp-2 flex items-start gap-1.5 text-xs text-destructive"><XCircleIcon class="mt-0.5 size-3.5 shrink-0" weight="fill" />{item.failure_message}</span>{/if}
               </button>
-            {/each}
-            {#if section.key === 'finished' && !showOlderFinished && recentFinished.length < groups.finished.length}<Button variant="ghost" size="sm" class="mt-1 w-full" onclick={() => { showOlderFinished = true }}>{$t('workflows.showOlder')}</Button>{/if}
-          </div>{/if}
-        </section>
-      {/each}
+              {/each}
+              {#if section.key === 'finished' && !showOlderFinished && recentFinished.length < groups.finished.length}<Button variant="ghost" size="sm" class="mt-1 w-full" onclick={() => { showOlderFinished = true }}>{$t('workflows.showOlder')}</Button>{/if}
+            </div>
+          </Tabs.Content>
+        {/each}
+      </Tabs.Root>
     {/if}
   </div>
 {:else if detail.isError}
