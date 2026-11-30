@@ -63,7 +63,7 @@ const detail: WorkflowDetailView = {
       title: "Build release",
       instructions: "Build the release.",
       execution_profile_id: "builder",
-      execution_profile_name: "Release builder",
+      execution_profile_name: "",
       client_type: "acp",
       client_key: "grok",
       model: "grok-4.1",
@@ -172,7 +172,9 @@ describe("WorkflowPanel", () => {
     expect(screen.getByText("Codex")).toBeVisible();
     expect(screen.getByText("gpt-5.4")).toBeVisible();
     expect(screen.getByText("Release planner")).toBeVisible();
-    expect(screen.getByText("planner")).toBeVisible();
+    expect(screen.queryByText("planner")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: /Build release/ }));
+    expect(screen.getByText("builder")).toBeVisible();
     expect(screen.queryByText("Release plan ready.")).toBeNull();
     expect(screen.queryByText("Plan the release.")).toBeNull();
   });
