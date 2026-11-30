@@ -145,7 +145,7 @@ impl HandoffService {
                             WHERE message_id = m.id AND (m.kind = 'bot_reply' OR m.link_source = 'bot')) AS related_to
              FROM bot_messages m WHERE bot_id = ?
              AND id NOT IN (SELECT value FROM json_each(?))
-             ORDER BY created_at DESC, id DESC LIMIT 60"),
+             ORDER BY created_at DESC, id DESC LIMIT 25"),
         )
         .bind(bot_id)
         .bind(serde_json::json!(pending_message_ids).to_string())
@@ -156,14 +156,30 @@ impl HandoffService {
              FROM bot_messages m JOIN bot_todos t ON t.message_id = m.id
              WHERE m.bot_id = ? AND t.state = 'open' ORDER BY t.opened_at DESC, m.id DESC LIMIT 20",
         ).bind(bot_id).fetch_all(&self.pool).await?;
+        let mut helpers: Vec<_> = helpers
+            .iter()
+            .filter(|helper| {
+                helper.bot_id == bot_id
+                    && matches!(helper.role, BotRole::Helper | BotRole::Retrieval)
+                    && helper.state != SessionState::Exited
+            })
+            .collect();
+        helpers.sort_by(|a, b| a.session_id.cmp(&b.session_id));
+        let active_helper_ids = helpers
+            .iter()
+            .map(|helper| helper.session_id.as_str())
+            .collect::<Vec<_>>();
         let helper_replies: Vec<HelperReply> = sqlx::query_as(
             "SELECT session_id, last_reply_summary AS summary, last_reply_at AS created_at
              FROM bot_helpers
              WHERE bot_id = ? AND session_id IS NOT NULL
                AND last_reply_summary IS NOT NULL AND last_reply_at IS NOT NULL
+               AND (session_id IN (SELECT value FROM json_each(?))
+                    OR julianday(last_reply_at) >= julianday('now', '-2 hours'))
              ORDER BY last_reply_at DESC, session_id DESC LIMIT 30",
         )
         .bind(bot_id)
+        .bind(serde_json::json!(active_helper_ids).to_string())
         .fetch_all(&self.pool)
         .await?;
         let workflows = self
@@ -192,15 +208,6 @@ impl HandoffService {
         let workflows: Vec<WorkflowDetailView> = workflows
             .list_unfinished_workflows(20, &target, &bot_sessions)
             .await?;
-        let mut helpers: Vec<_> = helpers
-            .iter()
-            .filter(|helper| {
-                helper.bot_id == bot_id
-                    && matches!(helper.role, BotRole::Helper | BotRole::Retrieval)
-                    && helper.state != SessionState::Exited
-            })
-            .collect();
-        helpers.sort_by(|a, b| a.session_id.cmp(&b.session_id));
         Ok(render::document(
             &user,
             description.as_deref(),

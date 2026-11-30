@@ -16,7 +16,7 @@ const RECOVERY_ATTEMPTS: u32 = 3;
 const REPLY_CHECK_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 const RETIRE_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 const RETIRE_ATTEMPTS: u32 = 3;
-const IDLE_TOKEN_LIMIT: u64 = 75_000;
+const IDLE_TOKEN_LIMIT: u64 = 95_000;
 const IDLE_DURATION: time::Duration = time::Duration::minutes(5);
 
 enum GenerationWake {

@@ -282,7 +282,11 @@ fn helper_instruction_summaries_are_escaped_and_deduplicated() {
 
 #[test]
 fn omitted_records_count_toward_the_section_ceiling() {
-    for (header, budget, chronological) in [(CHAT, 12_000, true), (MEMORY, 4_000, false)] {
+    for (header, budget, chronological) in [
+        (CHAT, 6_000, true),
+        (HELPER_REPLIES, 2_000, true),
+        (MEMORY, 4_000, false),
+    ] {
         let ceiling = budget * 11 / 10;
         let oversized = "x".repeat(3 * ceiling);
         // This final entry fits with the header and older body alone, but not the placeholder.
@@ -299,7 +303,11 @@ fn omitted_records_count_toward_the_section_ceiling() {
 
 #[test]
 fn records_that_exceed_the_remaining_budget_do_not_hide_older_records() {
-    for (header, budget, chronological) in [(CHAT, 12_000, true), (MEMORY, 4_000, false)] {
+    for (header, budget, chronological) in [
+        (CHAT, 6_000, true),
+        (HELPER_REPLIES, 2_000, true),
+        (MEMORY, 4_000, false),
+    ] {
         let newest_body = "n".repeat(2 * budget);
         let skipped_body = "s".repeat(3 * budget / 2);
         let entries = [

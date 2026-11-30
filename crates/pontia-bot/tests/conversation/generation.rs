@@ -137,7 +137,7 @@ async fn completion_event_wakes_the_generation_check() {
     let (_root, pool, _client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);
     let (id, old) = bot(&conversation).await;
-    usage(&control, &old, 80_000, 1_000_000).await;
+    usage(&control, &old, 100_000, 1_000_000).await;
     finish(&control, &old, EventType::TurnCompleted).await;
     let mut updates = conversation.subscribe(&id);
     let (shutdown, stopped) = tokio::sync::watch::channel(false);
@@ -175,8 +175,8 @@ async fn context_usage_event_reconciles_only_its_bot() {
     let (_root, pool, _client, control, conversation) = fixture().await;
     let (first_bot, first_session) = bot(&conversation).await;
     let (second_bot, second_session) = bot(&conversation).await;
-    usage(&control, &first_session, 80_000, 1_000_000).await;
-    usage(&control, &second_session, 80_000, 1_000_000).await;
+    usage(&control, &first_session, 100_000, 1_000_000).await;
+    usage(&control, &second_session, 100_000, 1_000_000).await;
     finish(&control, &first_session, EventType::TurnCompleted).await;
     finish(&control, &second_session, EventType::TurnCompleted).await;
     let (shutdown, stopped) = tokio::sync::watch::channel(false);
@@ -204,7 +204,7 @@ async fn context_usage_event_reconciles_only_its_bot() {
             .await
             .unwrap();
 
-        usage(&control, &first_session, 81_000, 1_000_000).await;
+        usage(&control, &first_session, 101_000, 1_000_000).await;
         while !sqlx::query_scalar::<_, bool>(
             "SELECT idle_since IS NOT NULL FROM bots WHERE bot_id = ?",
         )
@@ -235,7 +235,7 @@ async fn expired_idle_rotation_wakes_at_its_deadline() {
     let (_root, _pool, _client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);
     let (id, old) = bot(&conversation).await;
-    usage(&control, &old, 80_000, 1_000_000).await;
+    usage(&control, &old, 100_000, 1_000_000).await;
     finish(&control, &old, EventType::TurnCompleted).await;
     conversation
         .reconcile_generations(OffsetDateTime::now_utc() - Duration::minutes(6))
@@ -458,7 +458,7 @@ async fn idle_timer_resets_on_execution_and_helper_wakes_a_new_generation() {
     let (id, old) = bot(&conversation).await;
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let worker = helper(&helpers, &old).await;
-    usage(&control, &old, 75_000, 1_000_000).await;
+    usage(&control, &old, 95_000, 1_000_000).await;
     finish(&control, &old, EventType::TurnCompleted).await;
     conversation
         .reconcile_generations(OffsetDateTime::now_utc() + Duration::minutes(6))
@@ -468,7 +468,7 @@ async fn idle_timer_resets_on_execution_and_helper_wakes_a_new_generation() {
         current(&conversation, &id).await.as_deref(),
         Some(old.as_str())
     );
-    usage(&control, &old, 75_001, 1_000_000).await;
+    usage(&control, &old, 95_001, 1_000_000).await;
     conversation
         .reconcile_generations(OffsetDateTime::now_utc() + Duration::seconds(299))
         .await
@@ -758,7 +758,7 @@ async fn startup_recovery_exits_only_obsolete_sessions_for_each_bot() {
 async fn worker_does_not_poll_without_events_or_idle_deadlines() {
     let (_root, pool, _client, control, conversation) = fixture().await;
     let (id, session) = bot(&conversation).await;
-    usage(&control, &session, 80_000, 1_000_000).await;
+    usage(&control, &session, 100_000, 1_000_000).await;
     finish(&control, &session, EventType::TurnCompleted).await;
     let (shutdown, stopped) = tokio::sync::watch::channel(false);
     let runner = tokio::spawn(conversation.clone().run_generations(stopped));
@@ -1061,7 +1061,7 @@ async fn helper_wake_launch_failure_is_visible_even_with_no_current_session() {
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let worker = helper(&helpers, &old).await;
     status::answer(&conversation, &old).await;
-    usage(&control, &old, 80_000, 1_000_000).await;
+    usage(&control, &old, 100_000, 1_000_000).await;
     finish(&control, &old, EventType::TurnCompleted).await;
     reconcile(&conversation).await;
     conversation
@@ -1150,7 +1150,7 @@ async fn helper_waiting_on_unknown_idle_exit_retains_uncertainty_and_is_not_repl
     let (_id, old) = bot(&conversation).await;
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let worker = helper(&helpers, &old).await;
-    usage(&control, &old, 80_000, 1_000_000).await;
+    usage(&control, &old, 100_000, 1_000_000).await;
     finish(&control, &old, EventType::TurnCompleted).await;
     reconcile(&conversation).await;
     let runtime = control
@@ -1234,7 +1234,7 @@ async fn idle_timer_persists_across_restart_and_resets_after_fast_turn() {
     let _exits = report_exits(&control);
     let (id, old) = bot(&conversation).await;
     let t0 = OffsetDateTime::now_utc();
-    usage(&control, &old, 80_000, 1_000_000).await;
+    usage(&control, &old, 100_000, 1_000_000).await;
     finish(&control, &old, EventType::TurnCompleted).await;
 
     // First idle check records the persisted idle timer.

@@ -292,7 +292,7 @@ async fn memories_sort_by_timestamp_value_with_stable_id_ties() {
 }
 
 #[tokio::test]
-async fn recent_chat_selects_sixty_visible_messages_for_this_bot_in_chronological_order() {
+async fn recent_chat_selects_twenty_five_visible_messages_for_this_bot_in_chronological_order() {
     let f = Fixture::new().await;
     for index in 0..65 {
         f.message("a", index, &format!("visible-{index:02}")).await;
@@ -313,19 +313,21 @@ async fn recent_chat_selects_sixty_visible_messages_for_this_bot_in_chronologica
     assert!(!chat.contains("(`msg-a-60`) [Related to:"));
     assert_eq!(
         ids(chat, "- ["),
-        (5..65).map(|i| format!("msg-a-{i:02}")).collect::<Vec<_>>()
+        (40..65)
+            .map(|i| format!("msg-a-{i:02}"))
+            .collect::<Vec<_>>()
     );
     assert_eq!(
         chat.lines()
             .filter(|line| line.starts_with("- [") && line.contains("] User (`"))
             .count(),
-        30
+        13
     );
     assert_eq!(
         chat.lines()
             .filter(|line| line.starts_with("- [") && line.contains("] Bot (sendToUser) (`"))
             .count(),
-        30
+        12
     );
     assert!(!doc.contains("other-bot-secret"));
     for internal in ["assistant", "tool_call", "tool_result", "helper"] {
@@ -421,39 +423,40 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
 }
 
 #[tokio::test]
-async fn persisted_helper_replies_include_closed_helpers_without_duplicating_helper_status() {
+async fn helper_replies_include_active_or_recent_helpers_only() {
     let f = Fixture::new().await;
-    for (bot, session, summary, at) in [
+    for (bot, session, summary, age) in [
         (
             "a",
-            "closed",
-            "older closed helper report",
-            "2026-11-29T10:00:00Z",
+            "active-old",
+            "active helper report older than two hours",
+            "-3 hours",
         ),
         (
             "a",
-            "open",
-            "newer active helper report",
-            "2026-11-29T11:00:00Z",
+            "closed-recent",
+            "recent closed helper report",
+            "-1 hour",
         ),
-        ("b", "foreign", "other bot report", "2026-11-29T12:00:00Z"),
+        ("a", "closed-old", "old closed helper report", "-3 hours"),
+        ("b", "foreign", "other bot report", "-1 hour"),
     ] {
         sqlx::query(
             "INSERT INTO bot_helpers(reference, bot_id, session_id, last_reply_summary, last_reply_at)
-             VALUES (?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))",
         )
         .bind(format!("ref-{session}"))
         .bind(bot)
         .bind(session)
         .bind(summary)
-        .bind(at)
+        .bind(age)
         .execute(&f.pool)
         .await
         .unwrap();
     }
     let helpers = [HelperContext {
         bot_id: "a".into(),
-        session_id: "open".into(),
+        session_id: "active-old".into(),
         role: BotRole::Helper,
         workspace_id: Some("project".into()),
         description: Some("active work".into()),
@@ -469,9 +472,10 @@ async fn persisted_helper_replies_include_closed_helpers_without_duplicating_hel
         .await
         .unwrap();
     let replies = section(&doc, "Recent Helper Replies");
-    assert_eq!(ids(replies, "- ["), ["closed", "open"]);
-    assert!(replies.contains("older closed helper report"));
-    assert!(replies.contains("newer active helper report"));
+    assert_eq!(ids(replies, "- ["), ["active-old", "closed-recent"]);
+    assert!(replies.contains("active helper report older than two hours"));
+    assert!(replies.contains("recent closed helper report"));
+    assert!(!replies.contains("old closed helper report"));
     assert!(!doc.contains("other bot report"));
     assert!(!section(&doc, "Helpers").contains("helper report"));
 }
@@ -482,12 +486,12 @@ async fn helper_reply_budget_keeps_recent_whole_records_in_chronological_order()
     for index in 0..30 {
         sqlx::query(
             "INSERT INTO bot_helpers(reference, bot_id, session_id, last_reply_summary, last_reply_at)
-             VALUES (?, 'a', ?, ?, ?)",
+             VALUES (?, 'a', ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))",
         )
         .bind(format!("ref-{index:02}"))
         .bind(format!("helper-{index:02}"))
         .bind(format!("reply-{index:02}-{}", "中".repeat(350)))
-        .bind(format!("2026-11-29T00:{index:02}:00Z"))
+        .bind(format!("-{} minutes", 30 - index))
         .execute(&f.pool)
         .await
         .unwrap();
@@ -500,7 +504,7 @@ async fn helper_reply_budget_keeps_recent_whole_records_in_chronological_order()
     assert!(visible.len() < 30);
     assert_eq!(visible.last(), Some(&"helper-29"));
     assert!(visible.windows(2).all(|pair| pair[0] < pair[1]));
-    assert!(estimate_tokens(replies) <= 4_400.0);
+    assert!(estimate_tokens(replies) <= 2_200.0);
     assert!(!replies.contains("reply-00-"));
 }
 
@@ -582,7 +586,7 @@ async fn budgets_keep_whole_records_and_count_formatting_before_stopping() {
     let f = Fixture::new().await;
     // Each pair fits on body size alone; metadata and fences push it past 110%.
     let memory_body = "中".repeat(1460);
-    let chat_body = "中".repeat(4390);
+    let chat_body = "中".repeat(2190);
     for index in 0..3 {
         f.memory(index, &memory_body).await;
         f.message("a", index, &chat_body).await;
@@ -593,7 +597,7 @@ async fn budgets_keep_whole_records_and_count_formatting_before_stopping() {
     assert!(section(&doc, "Memory").contains(&memory_body));
     assert!(section(&doc, "Recent Chat").contains(&chat_body));
     assert!(estimate_tokens(section(&doc, "Memory")) <= 4400.0);
-    assert!(estimate_tokens(section(&doc, "Recent Chat")) <= 13200.0);
+    assert!(estimate_tokens(section(&doc, "Recent Chat")) <= 6600.0);
 }
 
 #[tokio::test]
@@ -602,9 +606,9 @@ async fn soft_budget_allows_small_overrun_then_stops_before_another_small_record
     f.memory(0, "older-small-memory").await;
     f.memory(1, &"中".repeat(2700)).await;
     f.message("a", 0, "older-small-message").await;
-    f.message("a", 1, &"abc中".repeat(4800)).await;
+    f.message("a", 1, &"abc中".repeat(2500)).await;
     let doc = f.generate().await;
-    for (name, budget, prefix) in [("Memory", 4000.0, "- `"), ("Recent Chat", 12000.0, "- [")] {
+    for (name, budget, prefix) in [("Memory", 4000.0, "- `"), ("Recent Chat", 6000.0, "- [")] {
         let text = section(&doc, name);
         assert_eq!(ids(text, prefix).len(), 1);
         assert!(estimate_tokens(text) > budget);
@@ -627,7 +631,7 @@ async fn oversized_records_keep_their_reference_and_allow_older_bodies() {
     assert_eq!(ids(chat, "- ["), ["msg-a-00", "msg-a-01"]);
     for (text, older, oversized, ceiling) in [
         (memories, "older-memory", "huge-memory", 4400.0),
-        (chat, "older-message", "huge-message", 13200.0),
+        (chat, "older-message", "huge-message", 6600.0),
     ] {
         assert!(text.contains(older));
         assert!(text.contains("Body omitted"));

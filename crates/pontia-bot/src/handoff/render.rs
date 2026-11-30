@@ -254,7 +254,7 @@ pub(super) fn document(
     }
     output.push_str(&bounded_section(
         HELPER_REPLIES,
-        4_000,
+        2_000,
         helper_replies.iter().map(|reply| {
             let metadata = format!(
                 "[{}] Helper ({})",
@@ -304,7 +304,7 @@ pub(super) fn document(
     }
     output.push_str(&bounded_section(
         CHAT,
-        12_000,
+        6_000,
         messages.iter().map(|history| {
             let message = &history.message;
             let speaker = match message.kind {
