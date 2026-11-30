@@ -3,9 +3,12 @@ use pontia_core::{
     Error, Result,
     domain::{DomainEvent, EventType},
 };
-use std::pin::Pin;
+use std::{future::pending, pin::Pin};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
-use tokio::sync::watch;
+use tokio::{
+    sync::watch,
+    time::{Instant, sleep_until},
+};
 
 const RECONCILE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
 const REPLY_CHECK_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
@@ -14,6 +17,7 @@ const IDLE_DURATION: time::Duration = time::Duration::minutes(5);
 
 enum GenerationWake {
     Tick,
+    IdleRotation(OffsetDateTime),
     Session {
         session_id: String,
         settle_reply_checks: bool,
@@ -21,6 +25,52 @@ enum GenerationWake {
     },
     Lagged,
     RetryReplyChecks,
+}
+
+#[derive(Clone, Copy)]
+struct IdleRotationWake {
+    at: OffsetDateTime,
+    instant: Instant,
+}
+
+#[derive(Clone, Copy)]
+enum IdleTimeoutCheck {
+    Skip,
+    Apply,
+}
+
+fn nearest_idle_rotation<'a>(
+    timers: impl Iterator<Item = &'a str>,
+) -> Result<Option<OffsetDateTime>> {
+    timers
+        .map(|since| {
+            OffsetDateTime::parse(since, &Rfc3339)
+                .map(|since| since + IDLE_DURATION)
+                .map_err(|error| {
+                    Error::Domain(format!("Invalid Bot idle_since timestamp: {error}"))
+                })
+        })
+        .collect::<Result<Vec<_>>>()
+        .map(|deadlines| deadlines.into_iter().min())
+}
+
+fn idle_rotation_wake<'a>(
+    timers: impl Iterator<Item = &'a str>,
+    now: OffsetDateTime,
+    instant: Instant,
+) -> Result<Option<IdleRotationWake>> {
+    let Some(at) = nearest_idle_rotation(timers)? else {
+        return Ok(None);
+    };
+    let wait = if at > now {
+        (at - now).unsigned_abs()
+    } else {
+        std::time::Duration::ZERO
+    };
+    Ok(Some(IdleRotationWake {
+        at,
+        instant: instant + wait,
+    }))
 }
 
 fn should_reconcile(event: &DomainEvent) -> bool {
@@ -145,6 +195,7 @@ impl ConversationService {
         let reply_check_retry = tokio::time::sleep(REPLY_CHECK_RETRY_INTERVAL);
         tokio::pin!(reply_check_retry);
         let mut retry_pending = false;
+        let mut idle_rotation_retry = None;
         if let Err(error) = self.settle_all_reply_checks().await {
             tracing::warn!(%error, "Bot reply check recovery failed");
             schedule_reply_check_retry(reply_check_retry.as_mut(), &mut retry_pending);
@@ -153,9 +204,32 @@ impl ConversationService {
             if *shutdown.borrow() {
                 break;
             }
+            let mut idle_rotation = match self.next_idle_rotation().await {
+                Ok(deadline) => deadline,
+                Err(error) => {
+                    tracing::warn!(%error, "Bot idle rotation scheduling failed");
+                    None
+                }
+            };
+            if let (Some(deadline), Some(retry)) = (&mut idle_rotation, idle_rotation_retry)
+                && deadline.instant < retry
+            {
+                deadline.instant = retry;
+            }
             let wake = tokio::select! {
                 _ = shutdown.changed() => break,
                 _ = tick.tick() => GenerationWake::Tick,
+                _ = async {
+                    match idle_rotation {
+                        Some(deadline) => sleep_until(deadline.instant).await,
+                        None => pending().await,
+                    }
+                } => GenerationWake::IdleRotation(
+                    idle_rotation
+                        .expect("idle deadline is present")
+                        .at
+                        .max(OffsetDateTime::now_utc())
+                ),
                 _ = &mut reply_check_retry, if retry_pending => GenerationWake::RetryReplyChecks,
                 event = events.recv() => match event {
                     Ok(event)
@@ -182,6 +256,7 @@ impl ConversationService {
                     settle_reply_checks,
                     reconcile,
                 } => {
+                    idle_rotation_retry = None;
                     if settle_reply_checks
                         && let Err(error) = self.settle_session_reply_checks(&session_id).await
                     {
@@ -197,18 +272,32 @@ impl ConversationService {
                     }
                 }
                 GenerationWake::Tick => {
-                    if let Err(error) = self.reconcile_generations(OffsetDateTime::now_utc()).await
+                    idle_rotation_retry = None;
+                    if let Err(error) = self
+                        .reconcile_polled_generations(OffsetDateTime::now_utc())
+                        .await
                     {
                         tracing::warn!(%error, "Bot generation reconciliation failed");
                     }
                 }
+                GenerationWake::IdleRotation(now) => {
+                    if let Err(error) = self.reconcile_idle_rotations(now).await {
+                        tracing::warn!(%error, "Bot idle rotation failed");
+                        idle_rotation_retry = Some(Instant::now() + RECONCILE_INTERVAL);
+                    } else {
+                        idle_rotation_retry = None;
+                    }
+                }
                 GenerationWake::Lagged => {
+                    idle_rotation_retry = None;
                     retry_pending = false;
                     if let Err(error) = self.settle_all_reply_checks().await {
                         tracing::warn!(%error, "Bot reply check recovery failed");
                         schedule_reply_check_retry(reply_check_retry.as_mut(), &mut retry_pending);
                     }
-                    if let Err(error) = self.reconcile_generations(OffsetDateTime::now_utc()).await
+                    if let Err(error) = self
+                        .reconcile_polled_generations(OffsetDateTime::now_utc())
+                        .await
                     {
                         tracing::warn!(%error, "Bot generation reconciliation failed");
                     }
@@ -252,9 +341,44 @@ impl ConversationService {
 
     pub async fn reconcile_generations(&self, now: OffsetDateTime) -> Result<()> {
         for bot in self.records.list().await? {
-            self.reconcile_generation(&bot.bot_id, now).await?;
+            self.reconcile_generation(&bot.bot_id, now, IdleTimeoutCheck::Apply)
+                .await?;
         }
         Ok(())
+    }
+
+    async fn reconcile_polled_generations(&self, now: OffsetDateTime) -> Result<()> {
+        for bot in self.records.list().await? {
+            self.reconcile_generation(&bot.bot_id, now, IdleTimeoutCheck::Skip)
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn next_idle_rotation(&self) -> Result<Option<IdleRotationWake>> {
+        let timers = self.records.idle_timers().await?;
+        idle_rotation_wake(
+            timers.iter().map(|(_, timer)| timer.since.as_str()),
+            OffsetDateTime::now_utc(),
+            Instant::now(),
+        )
+    }
+
+    async fn reconcile_idle_rotations(&self, now: OffsetDateTime) -> Result<()> {
+        let mut first_error = None;
+        for (bot_id, _) in self.records.idle_timers().await? {
+            let activity = self.activity(&bot_id);
+            let _delivery = activity.delivery.lock().await;
+            if let Err(error) = self.rotate(&bot_id, &activity, now).await
+                && first_error.is_none()
+            {
+                first_error = Some(error);
+            }
+        }
+        match first_error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
     }
 
     async fn reconcile_session_generation(
@@ -265,17 +389,26 @@ impl ConversationService {
         let Some(bot_id) = self.owner_bot_id(session_id).await? else {
             return Ok(());
         };
-        self.reconcile_generation(&bot_id, now).await
+        self.reconcile_generation(&bot_id, now, IdleTimeoutCheck::Skip)
+            .await
     }
 
-    async fn reconcile_generation(&self, bot_id: &str, now: OffsetDateTime) -> Result<()> {
+    async fn reconcile_generation(
+        &self,
+        bot_id: &str,
+        now: OffsetDateTime,
+        idle_timeout: IdleTimeoutCheck,
+    ) -> Result<()> {
         let activity = self.activity(bot_id);
         // Input delivery owns the same gate; skip Bots already handling an operation.
         let Ok(_delivery) = activity.delivery.try_lock() else {
             return Ok(());
         };
         // rotate exposes failures through the conversation notice and log.
-        let _ = self.rotate(bot_id, &activity, now).await;
+        let _ = self
+            .rotate_inner(bot_id, &activity, now, idle_timeout)
+            .await
+            .inspect_err(|error| self.record_switch_failure(bot_id, &activity, error));
         self.retire_obsolete(bot_id, &activity).await
     }
 
@@ -285,7 +418,7 @@ impl ConversationService {
         activity: &Activity,
         now: OffsetDateTime,
     ) -> Result<()> {
-        self.rotate_inner(bot_id, activity, now)
+        self.rotate_inner(bot_id, activity, now, IdleTimeoutCheck::Apply)
             .await
             .inspect_err(|error| self.record_switch_failure(bot_id, activity, error))
     }
@@ -321,6 +454,7 @@ impl ConversationService {
         bot_id: &str,
         activity: &Activity,
         now: OffsetDateTime,
+        idle_timeout: IdleTimeoutCheck,
     ) -> Result<()> {
         let bot = self.records.get(bot_id).await?;
         let Some(session) = &bot.current_session_id else {
@@ -381,7 +515,7 @@ impl ConversationService {
                     let since = OffsetDateTime::parse(&timer.since, &Rfc3339).map_err(|error| {
                         Error::Domain(format!("Invalid Bot idle_since timestamp: {error}"))
                     })?;
-                    now - since >= IDLE_DURATION
+                    matches!(idle_timeout, IdleTimeoutCheck::Apply) && now - since >= IDLE_DURATION
                 }
                 _ => {
                     let timestamp = now.format(&Rfc3339).expect("UTC timestamp");
@@ -460,5 +594,63 @@ impl ConversationService {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nearest_idle_rotation_uses_the_earliest_bot_deadline() {
+        let first = "2026-11-30T01:02:03Z";
+        let second = "2026-11-30T01:04:03Z";
+
+        assert_eq!(
+            nearest_idle_rotation([second, first].into_iter()).unwrap(),
+            Some(OffsetDateTime::parse(first, &Rfc3339).unwrap() + IDLE_DURATION)
+        );
+    }
+
+    #[test]
+    fn nearest_idle_rotation_has_no_deadline_without_idle_bots() {
+        assert_eq!(nearest_idle_rotation(std::iter::empty()).unwrap(), None);
+    }
+
+    #[test]
+    fn idle_rotation_wake_converts_the_deadline_to_a_precise_instant() {
+        let now = OffsetDateTime::parse("2026-11-30T01:00:00Z", &Rfc3339).unwrap();
+        let instant = Instant::now();
+        let wake = idle_rotation_wake(
+            ["2026-11-30T00:56:00Z", "2026-11-30T00:57:00Z"].into_iter(),
+            now,
+            instant,
+        )
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(wake.at, now + time::Duration::minutes(1));
+        assert_eq!(wake.instant, instant + std::time::Duration::from_secs(60));
+    }
+
+    #[test]
+    fn idle_rotation_wake_recomputes_from_changed_timers() {
+        let now = OffsetDateTime::parse("2026-11-30T01:00:00Z", &Rfc3339).unwrap();
+        let instant = Instant::now();
+        let initial = idle_rotation_wake(["2026-11-30T00:56:00Z"].into_iter(), now, instant)
+            .unwrap()
+            .unwrap();
+        let changed = idle_rotation_wake(["2026-11-30T01:00:00Z"].into_iter(), now, instant)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(
+            initial.instant,
+            instant + std::time::Duration::from_secs(60)
+        );
+        assert_eq!(
+            changed.instant,
+            instant + std::time::Duration::from_secs(300)
+        );
     }
 }

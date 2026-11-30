@@ -324,6 +324,17 @@ impl BotService {
         Ok(since.map(|since| BotIdleTimer { since, turn_id }))
     }
 
+    pub(crate) async fn idle_timers(&self) -> Result<Vec<(String, BotIdleTimer)>> {
+        Ok(sqlx::query_as::<_, (String, String, Option<String>)>(
+            "SELECT bot_id, idle_since, idle_turn_id FROM bots WHERE idle_since IS NOT NULL",
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(|(bot_id, since, turn_id)| (bot_id, BotIdleTimer { since, turn_id }))
+        .collect())
+    }
+
     pub(crate) async fn set_idle_timer(
         &self,
         bot_id: &str,

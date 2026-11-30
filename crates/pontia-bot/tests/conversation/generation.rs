@@ -42,6 +42,19 @@ async fn reconcile(service: &ConversationService) {
         .unwrap();
 }
 
+async fn wait_for_no_current_session(service: &ConversationService, bot_id: &str) {
+    tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        loop {
+            if current(service, bot_id).await.is_none() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Bot did not rotate after its idle deadline");
+}
+
 #[tokio::test]
 async fn exited_session_is_rebuilt_with_literal_braces_in_bot_reply() {
     let (_root, _pool, client, control, conversation) = fixture().await;
@@ -193,6 +206,29 @@ async fn context_usage_event_reconciles_only_its_bot() {
             .await
             .unwrap()
     );
+    shutdown.send(true).unwrap();
+    runner.await.unwrap();
+}
+
+#[tokio::test]
+async fn expired_idle_rotation_wakes_without_waiting_for_the_next_tick() {
+    let (_root, _pool, _client, control, conversation) = fixture().await;
+    let _exits = report_exits(&control);
+    let (id, old) = bot(&conversation).await;
+    usage(&control, &old, 80_000, 1_000_000).await;
+    finish(&control, &old, EventType::TurnCompleted).await;
+    conversation
+        .reconcile_generations(OffsetDateTime::now_utc() - Duration::minutes(6))
+        .await
+        .unwrap();
+    assert_eq!(
+        current(&conversation, &id).await.as_deref(),
+        Some(old.as_str())
+    );
+
+    let (shutdown, stopped) = tokio::sync::watch::channel(false);
+    let runner = tokio::spawn(conversation.clone().run_generations(stopped));
+    wait_for_no_current_session(&conversation, &id).await;
     shutdown.send(true).unwrap();
     runner.await.unwrap();
 }
