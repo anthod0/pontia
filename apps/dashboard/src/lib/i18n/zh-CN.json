@@ -302,6 +302,7 @@
   "clients.account.unknown": "无法判断登录状态",
   "clients.account.signIn": "登录",
   "clients.account.signingIn": "正在登录…",
+  "clients.account.authorizationCode": "授权码",
   "clients.account.signInTitle": "登录 {name}",
   "clients.account.signInDescription": "在此设备上完成客户端登录。",
   "clients.account.signOut": "登出",

@@ -232,6 +232,85 @@ impl Client {
         self.location_list("api/provider", directory).await
     }
 
+    pub async fn connect_key(&self, integration: &str, directory: &str, body: Value) -> Result<()> {
+        self.location_no_content(
+            Method::POST,
+            &format!(
+                "api/integration/{}/connect/key",
+                encode_segment(integration)
+            ),
+            directory,
+            Some(body),
+        )
+        .await
+    }
+
+    pub async fn start_oauth(
+        &self,
+        integration: &str,
+        directory: &str,
+        body: Value,
+    ) -> Result<Value> {
+        self.location_json_result(
+            Method::POST,
+            &format!(
+                "api/integration/{}/connect/oauth",
+                encode_segment(integration)
+            ),
+            directory,
+            Some(body),
+        )
+        .await
+    }
+
+    pub async fn complete_oauth(
+        &self,
+        integration: &str,
+        attempt: &str,
+        directory: &str,
+        code: &str,
+    ) -> Result<()> {
+        self.location_no_content(
+            Method::POST,
+            &format!(
+                "api/integration/{}/connect/oauth/{}/complete",
+                encode_segment(integration),
+                encode_segment(attempt),
+            ),
+            directory,
+            Some(json!({"code":code})),
+        )
+        .await
+    }
+
+    pub async fn cancel_oauth(
+        &self,
+        integration: &str,
+        attempt: &str,
+        directory: &str,
+    ) -> Result<()> {
+        self.location_no_content(
+            Method::DELETE,
+            &format!(
+                "api/integration/{}/connect/oauth/{}",
+                encode_segment(integration),
+                encode_segment(attempt),
+            ),
+            directory,
+            None,
+        )
+        .await
+    }
+
+    pub async fn remove_credential(&self, credential: &str) -> Result<()> {
+        self.no_content(
+            Method::DELETE,
+            &format!("api/credential/{}", encode_segment(credential)),
+            None,
+        )
+        .await
+    }
+
     pub async fn set_model(&self, native: &str, model: Value) -> Result<()> {
         self.no_content(
             Method::POST,
@@ -338,11 +417,33 @@ impl Client {
     }
 
     async fn location_json(&self, path: &str, directory: &str) -> Result<Value> {
+        self.location_json_result(Method::GET, path, directory, None)
+            .await
+    }
+
+    async fn location_json_result(
+        &self,
+        method: Method,
+        path: &str,
+        directory: &str,
+        body: Option<Value>,
+    ) -> Result<Value> {
         let query = url::form_urlencoded::Serializer::new(String::new())
             .append_pair("location[directory]", directory)
             .finish();
-        self.json(Method::GET, &format!("{path}?{query}"), None)
+        self.json(method, &format!("{path}?{query}"), body).await
+    }
+
+    async fn location_no_content(
+        &self,
+        method: Method,
+        path: &str,
+        directory: &str,
+        body: Option<Value>,
+    ) -> Result<()> {
+        self.location_json_result(method, path, directory, body)
             .await
+            .map(drop)
     }
 
     async fn json_result(
@@ -400,6 +501,10 @@ impl Client {
         }
         response.json().await.map_err(ApiError::transport)
     }
+}
+
+fn encode_segment(value: &str) -> String {
+    url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
 impl ApiError {

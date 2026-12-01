@@ -68,7 +68,7 @@ Open the printed Dashboard URL in the container browser. Register a new device f
 
 ## 4. Validate real Agent calls
 
-Pi, Codex, and Claude Code are installed and enabled automatically. For Pi, Codex, and Claude Code, put an OpenAI API key on a single line in `docker/e2e/.local/openai-api-key` before starting an instance. Keep the file private (`chmod 600`). Pi uses this key for OpenAI instead of any saved OpenAI login, while retaining credentials for other providers. Leave the file empty to keep Pi's and Claude's existing authentication and run tests that do not call Codex. To check Codex's login method in a running instance, run `./scripts/docker-e2e compose exec -T device codex login status`.
+Pi, Codex, OpenCode v2, and Claude Code are installed and enabled automatically. Put an OpenAI API key on a single line in `docker/e2e/.local/openai-api-key` before starting an instance. Keep the file private (`chmod 600`). Pi uses this key for OpenAI instead of any saved OpenAI login, OpenCode receives it through `OPENAI_API_KEY`, and Codex signs in with it. Leave the file empty to keep Pi's and Claude's existing authentication and run tests that do not call Codex or OpenCode models. To check the native services in a running instance, run `./scripts/docker-e2e compose exec -T device codex login status` and `./scripts/docker-e2e compose exec -T device opencode service status`.
 
 If Pi or Claude Code needs an account login, use the device container:
 
@@ -103,6 +103,19 @@ For a gateway, add `ANTHROPIC_BASE_URL` and use the credential variable required
 The private settings file applies to Claude Code both in the terminal and through Pontia. It is excluded from Git and image builds. Edit this host file for changes that should apply to future runs of any instance; settings and approvals changed inside a run are discarded. Do not copy your everyday Claude configuration or put real credentials in this guide, shell arguments, or validation evidence.
 
 Check authentication with `./scripts/docker-e2e compose exec device claude auth status`. This checks the configured authentication source; only a completed model task proves the credential and provider work. Select **Claude Code** when creating the Dashboard Session, then verify file creation, tool approval, exit, history, and resume. Real model tasks use the configured provider's quota or billing.
+
+### OpenCode validation
+
+Check the installed v2 client and shared service before starting a Session:
+
+```bash
+./scripts/docker-e2e compose exec -T device opencode --version
+./scripts/docker-e2e compose exec -T device opencode service status
+```
+
+From the Dashboard, create an OpenCode Session in `/home/e2e/workspace` and complete a model task. Verify streamed output, follow-up steer input, interruption, an approval, compaction, history, and resume. Stop the native service with `opencode service stop`, send another Dashboard input, and confirm that Pontia starts the service again. Restart the device container during a running Turn and confirm that the Turn continues after Pontia reconnects.
+
+For the TUI path, run `opencode` inside `/home/e2e/workspace`, start a root conversation, and confirm that its Session appears in the Dashboard. Send messages from both interfaces, answer an approval from the opposite interface, and interrupt once from each side. Restart `opencode service` and confirm that the same Session reconnects with its history.
 
 ### Complete the user flow
 
@@ -173,4 +186,4 @@ The container browser approves device registration, opens the result file from a
 
 This environment validates the complete local application flow on Linux, using real providers for model calls. Finish each run within 24 hours.
 
-Pi, Codex, and Claude Code are available for validation. Claude requires a test login or API configuration. Report only the clients and user flows actually validated.
+Pi, Codex, OpenCode v2, and Claude Code are available for validation. Claude requires a test login or API configuration. Report only the clients and user flows actually validated.

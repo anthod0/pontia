@@ -41,6 +41,7 @@
   let error = $state('')
   let streamController = $state<AbortController | null>(null)
   let finishing = $state(false)
+  let authorizationCode = $state('')
 
   const method = $derived(
     auth.methods.find((entry) => entry.id === selectedMethodId) ??
@@ -60,6 +61,7 @@
     session = null
     error = ''
     finishing = false
+    authorizationCode = ''
   })
 
   onDestroy(() => streamController?.abort())
@@ -137,13 +139,16 @@
   }
 
   async function submitInput() {
-    if (!session || session.step.type !== 'await_input') return
+    if (!session || (session.step.type !== 'await_input' && session.step.type !== 'browser_redirect')) return
     error = ''
     try {
-      session = await device.api.submitAgentClientLoginInput(client, session.session_id, {
-        type: 'fields',
-        values: sessionFields,
-      })
+      session = await device.api.submitAgentClientLoginInput(
+        client,
+        session.session_id,
+        session.step.type === 'browser_redirect'
+          ? { type: 'auth_code', code: authorizationCode }
+          : { type: 'fields', values: sessionFields },
+      )
       if (session.state === 'succeeded' && session.step.type === 'succeeded') {
         await finishLogin()
       }
@@ -189,6 +194,11 @@
       {:else if session?.step.type === 'browser_redirect'}
         <p class="text-sm text-muted-foreground">{session.step.message ?? $t('onboarding.clients.login.waiting')}</p>
         <Button class="w-full" href={session.step.auth_url} target="_blank" rel="noreferrer">{$t('onboarding.clients.login.openPage')}<ArrowSquareOutIcon data-icon="inline-end" /></Button>
+        {#if session.step.relay_mode === 'paste_auth_code'}
+          <label class="grid gap-1 text-sm"><span>{$t('clients.account.authorizationCode')}</span>
+            <Input type="password" bind:value={authorizationCode} required />
+          </label>
+        {/if}
       {:else if session?.step.type === 'await_input'}
         <p class="text-sm text-muted-foreground">{session.step.prompt}</p>
         {#each session.step.fields as field (field.name)}
@@ -233,7 +243,7 @@
 
     <Dialog.Footer>
       <Button variant="outline" onclick={cancelLogin}>{$t(running ? 'onboarding.clients.login.cancel' : 'common.cancel')}</Button>
-      {#if session?.step.type === 'await_input'}
+      {#if session?.step.type === 'await_input' || (session?.step.type === 'browser_redirect' && session.step.relay_mode === 'paste_auth_code')}
         <Button onclick={submitInput}>{$t('common.continue')}</Button>
       {:else if !running}
         <Button onclick={startLogin}>{#if session?.state === 'failed' || session?.state === 'timed_out'}{$t('onboarding.clients.login.retry')}{:else}{$t('clients.account.signIn')}{/if}</Button>

@@ -15,6 +15,7 @@ Pontia runs supported official CLIs and the Claude Agent SDK directly on your ma
 | --- | --- | --- |
 | [Pi](/docs/agent-clients/pi) | `pontia client install pi` | Pi provider credentials on the device |
 | [Codex](/docs/agent-clients/codex) | `pontia client install codex` | ChatGPT Device Code in the Dashboard, or Codex credentials on the device |
+| [OpenCode](/docs/agent-clients/opencode) | `pontia client install opencode` | Provider API key or OAuth code in the Dashboard, or OpenCode credentials on the device |
 | [Claude Code](/docs/agent-clients/claude) | `pontia client install claude-agent` | Claude Code credentials on the device |
 | [Google Antigravity](/docs/agent-clients/antigravity) | `pontia client install antigravity` | Antigravity sign-in on the device |
 | [Grok Build](/docs/agent-clients/grok) | `pontia client install grok` | Grok Device Code in the Dashboard |
@@ -36,7 +37,7 @@ Use `pontia client install --list` to inspect the registered installers and prer
 
 ## Sign in from any browser
 
-The Dashboard can start remote-compatible Device Code login on the selected device for Codex, Grok Build, and Kiro.
+The Dashboard can start remote-compatible login on the selected device for Codex, OpenCode, Grok Build, and Kiro.
 
 1. Open **Settings → Agent Clients** and select the Client.
 2. Choose **Sign in**. For Kiro, select Free with AWS Builder ID or Pro with IAM Identity Center; the Pro flow also asks for the identity-provider URL and region.
@@ -49,7 +50,7 @@ Pi and Claude Code use credentials configured on the device, and Antigravity use
 
 Run `pontia init` to select and check Pi, Codex, and Claude Code while initializing Pontia. Pi is selected by default, and the selected Clients are enabled for new Sessions.
 
-Run `pontia setup pi`, `pontia setup codex`, or `pontia setup claude` to apply or repair a recommended local integration. Omit the Client to select interactively. In the Dashboard, **Initialize** runs the same setup and keeps its latest output available after reconnecting.
+Run `pontia setup pi`, `pontia setup codex`, `pontia setup opencode`, or `pontia setup claude` to apply or repair a recommended local integration. Omit the Client to select interactively. In the Dashboard, **Initialize** runs the same setup and keeps its latest output available after reconnecting.
 
 <h2 id="client-credentials-and-permissions">Choose Session permissions</h2>
 
@@ -58,7 +59,7 @@ Each Client uses its own credentials, sandbox, and local permissions. The option
 | Mode | Effect |
 | --- | --- |
 | `default` | Use the Client's usual settings, as when starting a Session from the Dashboard |
-| `yolo` | Run Pi, Claude Code, Codex, Grok Build, Antigravity, or Kiro with approval-free tool use |
+| `yolo` | Run Pi, Claude Code, Codex, OpenCode, Grok Build, Antigravity, or Kiro with approval-free tool use |
 | `restricted` | Use the Client's built-in unattended tool policy; Bots, memory retrieval, and Dreaming use this mode |
 
 The Dashboard presents the live controls offered by the selected Client, including interruption, history branching, and queued delivery. A Pontia Session keeps its client-native conversation identity, so reopening that native conversation continues the same Session.

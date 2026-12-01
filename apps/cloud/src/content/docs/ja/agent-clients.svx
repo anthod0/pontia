@@ -15,6 +15,7 @@ Pontia は対応する公式 CLI と Claude Agent SDK をローカルで直接�
 | --- | --- | --- |
 | [Pi](/docs/agent-clients/pi) | `pontia client install pi` | デバイス上の Pi プロバイダー認証情報 |
 | [Codex](/docs/agent-clients/codex) | `pontia client install codex` | Dashboard の ChatGPT Device Code、またはデバイス上の Codex 認証情報 |
+| [OpenCode](/docs/agent-clients/opencode) | `pontia client install opencode` | Dashboard のプロバイダー API キーまたは OAuth 認証コード、あるいはデバイス上の OpenCode 認証情報 |
 | [Claude Code](/docs/agent-clients/claude) | `pontia client install claude-agent` | デバイス上の Claude Code 認証情報 |
 | [Google Antigravity](/docs/agent-clients/antigravity) | `pontia client install antigravity` | デバイス上の Antigravity サインイン |
 | [Grok Build](/docs/agent-clients/grok) | `pontia client install grok` | Dashboard の Grok Device Code |
@@ -36,7 +37,7 @@ pontia client install CLIENT
 
 ## 任意のブラウザーからサインインする
 
-Dashboard は選択したデバイス上で、Codex、Grok Build、Kiro のリモート対応 Device Code ログインを開始できます。
+Dashboard は選択したデバイス上で、Codex、OpenCode、Grok Build、Kiro のリモート対応ログインを開始できます。
 
 1. **Settings → Agent Clients** を開いて Client を選択します。
 2. **Sign in** を選択します。Kiro では AWS Builder ID を使う Free、または IAM Identity Center を使う Pro を選べます。Pro では ID プロバイダー URL とリージョンも入力します。
@@ -49,7 +50,7 @@ Pi と Claude Code はデバイスに設定された認証情報を使い、Anti
 
 `pontia init` を実行すると、Pontia の初期化中に Pi、Codex、Claude Code を選択して確認できます。Pi は既定で選択され、選んだ Client は新しい Session で有効になります。
 
-`pontia setup pi`、`pontia setup codex`、`pontia setup claude` は推奨ローカル連携を適用または修復します。Client を省略すると対話形式で選択できます。Dashboard の **Initialize** も同じ設定を実行し、再接続後も最新の出力を表示します。
+`pontia setup pi`、`pontia setup codex`、`pontia setup opencode`、`pontia setup claude` は推奨ローカル連携を適用または修復します。Client を省略すると対話形式で選択できます。Dashboard の **Initialize** も同じ設定を実行し、再接続後も最新の出力を表示します。
 
 <h2 id="client-credentials-and-permissions">Session の権限を選ぶ</h2>
 
@@ -58,7 +59,7 @@ Pi と Claude Code はデバイスに設定された認証情報を使い、Anti
 | モード | 効果 |
 | --- | --- |
 | `default` | Dashboard から Session を開始するときと同じ、Client の通常設定を使う |
-| `yolo` | Pi、Claude Code、Codex、Grok Build、Antigravity、Kiro で承認なしのツール利用を行う |
+| `yolo` | Pi、Claude Code、Codex、OpenCode、Grok Build、Antigravity、Kiro で承認なしのツール利用を行う |
 | `restricted` | Client 組み込みの無人実行用ツールポリシーを使う。Bot、メモリ検索、Dreaming はこのモードを使う |
 
 Dashboard には、中断、履歴の分岐、キュー配信など、選択した Client が現在提供する操作が表示されます。Pontia Session はクライアントネイティブの会話 ID を保持するため、そのネイティブ会話を開き直すと同じ Session が続きます。

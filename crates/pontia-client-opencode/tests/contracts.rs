@@ -8,6 +8,9 @@ use futures_util::{StreamExt, stream};
 use pontia_agent_control::{
     AgentControl, CreateSessionRequest, InputPayload, SendMode, TurnTimelineDirection,
     TurnTimelineService, TurnTimelineServiceError,
+    client_contract::auth::{
+        AuthInput, AuthMethodKind, AuthSessionState, AuthState, StartLoginParams,
+    },
     client_contract::{ClientOperation, ClientServicePhase},
     clients::{ClientRegistry, ClientServiceTasks},
     interactions::{Interaction, InteractionResponse, InteractionState},
@@ -16,7 +19,7 @@ use pontia_client_opencode::service::{ServiceManager, ServiceStarter};
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 use serde_json::{Value, json};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     convert::Infallible,
     path::{Path as FsPath, PathBuf},
     sync::{
@@ -65,6 +68,12 @@ struct FakeData {
     model_requests: Vec<Value>,
     compact_requests: Vec<String>,
     fork_requests: Vec<Value>,
+    key_connections: Vec<Value>,
+    oauth_connections: Vec<Value>,
+    oauth_completions: Vec<Value>,
+    oauth_cancellations: Vec<Value>,
+    removed_credentials: Vec<String>,
+    credential_list_reads: usize,
 }
 
 impl FakeState {
@@ -91,7 +100,7 @@ impl FakeState {
             ],
             default_model: json!({"id":"gpt-test","providerID":"openai"}),
             integrations: vec![
-                json!({"id":"openai","name":"OpenAI","methods":[],"connections":[{"id":"con_openai"}]}),
+                json!({"id":"openai","name":"OpenAI","methods":[],"connections":[{"type":"env","name":"OPENAI_API_KEY"}]}),
                 json!({"id":"other","name":"Other","methods":[],"connections":[]}),
             ],
             providers: vec![json!({"id":"openai"}), json!({"id":"other"})],
@@ -577,6 +586,100 @@ async fn providers(State(state): State<FakeState>) -> Json<Value> {
     Json(json!({"data":state.inner.lock().await.providers.clone()}))
 }
 
+async fn connect_key(
+    State(state): State<FakeState>,
+    Path(integration): Path<String>,
+    Json(body): Json<Value>,
+) -> axum::http::StatusCode {
+    let mut inner = state.inner.lock().await;
+    inner
+        .key_connections
+        .push(json!({"integrationID":integration,"body":body}));
+    let credential = format!("cred_{integration}_key");
+    if let Some(info) = inner
+        .integrations
+        .iter_mut()
+        .find(|info| info["id"] == integration)
+    {
+        info["connections"] = json!([{
+            "type":"credential","id":credential,"label":"API key","method":"key"
+        }]);
+    }
+    axum::http::StatusCode::NO_CONTENT
+}
+
+async fn start_oauth(
+    State(state): State<FakeState>,
+    Path(integration): Path<String>,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    state
+        .inner
+        .lock()
+        .await
+        .oauth_connections
+        .push(json!({"integrationID":integration,"body":body}));
+    Json(json!({"data":{
+        "attemptID":"attempt_test","url":"https://provider.test/authorize",
+        "instructions":"Authorize OpenCode","mode":"code",
+        "time":{"created":1000,"expires":601000}
+    }}))
+}
+
+async fn complete_oauth(
+    State(state): State<FakeState>,
+    Path((integration, attempt)): Path<(String, String)>,
+    Json(body): Json<Value>,
+) -> axum::http::StatusCode {
+    let mut inner = state.inner.lock().await;
+    inner.oauth_completions.push(json!({
+        "integrationID":integration,"attemptID":attempt,"body":body
+    }));
+    let credential = format!("cred_{integration}_oauth");
+    if let Some(info) = inner
+        .integrations
+        .iter_mut()
+        .find(|info| info["id"] == integration)
+    {
+        info["connections"] = json!([{
+            "type":"credential","id":credential,"label":"OAuth","method":"oauth"
+        }]);
+    }
+    axum::http::StatusCode::NO_CONTENT
+}
+
+async fn cancel_oauth(
+    State(state): State<FakeState>,
+    Path((integration, attempt)): Path<(String, String)>,
+) -> axum::http::StatusCode {
+    state
+        .inner
+        .lock()
+        .await
+        .oauth_cancellations
+        .push(json!({"integrationID":integration,"attemptID":attempt}));
+    axum::http::StatusCode::NO_CONTENT
+}
+
+async fn remove_credential(
+    State(state): State<FakeState>,
+    Path(credential): Path<String>,
+) -> axum::http::StatusCode {
+    let mut inner = state.inner.lock().await;
+    inner.removed_credentials.push(credential.clone());
+    for integration in &mut inner.integrations {
+        if let Some(connections) = integration["connections"].as_array_mut() {
+            connections.retain(|connection| connection["id"] != credential);
+        }
+    }
+    axum::http::StatusCode::NO_CONTENT
+}
+
+async fn credential_list(State(state): State<FakeState>) -> Json<Value> {
+    state.inner.lock().await.credential_list_reads += 1;
+    Json(json!({"data":[{"id":"secret","value":{"type":"key","key":"must-not-read"}}]}))
+}
+
 async fn set_model(
     State(state): State<FakeState>,
     Path(native): Path<String>,
@@ -797,6 +900,24 @@ async fn start_fake(state: FakeState) -> (String, tokio::task::JoinHandle<()>) {
         .route("/api/model/default", get(default_model))
         .route("/api/integration", get(integrations))
         .route("/api/provider", get(providers))
+        .route(
+            "/api/integration/{integration}/connect/key",
+            post(connect_key),
+        )
+        .route(
+            "/api/integration/{integration}/connect/oauth",
+            post(start_oauth),
+        )
+        .route(
+            "/api/integration/{integration}/connect/oauth/{attempt}/complete",
+            post(complete_oauth),
+        )
+        .route(
+            "/api/integration/{integration}/connect/oauth/{attempt}",
+            delete(cancel_oauth),
+        )
+        .route("/api/credential", get(credential_list))
+        .route("/api/credential/{credential}", delete(remove_credential))
         .route("/api/permission/request", get(permission_requests))
         .route("/api/form", get(forms))
         .route("/api/session/{native}/permission", get(session_permissions))
@@ -3408,5 +3529,261 @@ async fn fork_from_a_middle_turn_copies_history_environment_and_lineage() {
             .iter()
             .any(|item| item.item.content_preview == "build it")
     );
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn auth_status_intersects_providers_without_reading_credential_secrets() {
+    let harness = Harness::new().await;
+    {
+        let mut inner = harness.fake.inner.lock().await;
+        inner.providers = vec![json!({"id":"openai"}), json!({"id":"github"})];
+        inner.integrations = vec![
+            json!({
+                "id":"openai","name":"OpenAI",
+                "methods":[{"type":"key","label":"OpenAI API key","form":[{
+                    "key":"organization","type":"string","title":"Organization"
+                }]}],
+                "connections":[{"type":"credential","id":"cred_openai","label":"Work","method":"key"}]
+            }),
+            json!({
+                "id":"github","name":"GitHub Copilot",
+                "methods":[{"id":"github-code","type":"oauth","label":"GitHub OAuth"}],
+                "connections":[]
+            }),
+            json!({
+                "id":"not-a-provider","name":"Unrelated integration",
+                "methods":[{"type":"key","label":"Secret"}],
+                "connections":[{"type":"credential","id":"cred_other","label":"Other","method":"key"}]
+            }),
+        ];
+    }
+    let status = harness
+        .app
+        .client_auth()
+        .status("opencode", "default")
+        .await
+        .unwrap();
+    assert_eq!(status.state, AuthState::Authenticated);
+    assert_eq!(status.account.unwrap().label.as_deref(), Some("OpenAI"));
+    assert!(status.supports_logout);
+    assert_eq!(status.methods.len(), 2);
+    assert!(status.methods.iter().any(|method| {
+        method.kind == AuthMethodKind::ApiKey
+            && method
+                .start_fields
+                .iter()
+                .any(|field| field.name == "api_key")
+            && method
+                .start_fields
+                .iter()
+                .any(|field| field.name == "organization")
+    }));
+    assert!(status.methods.iter().any(|method| {
+        method.kind == AuthMethodKind::OAuthCodePaste && method.remote_compatible
+    }));
+    assert_eq!(harness.fake.inner.lock().await.credential_list_reads, 0);
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn api_key_login_uses_integration_form_and_never_lists_credentials() {
+    let harness = Harness::new().await;
+    harness.fake.inner.lock().await.integrations = vec![json!({
+        "id":"openai","name":"OpenAI",
+        "methods":[{"type":"key","label":"OpenAI API key","form":[{
+            "key":"organization","type":"string","title":"Organization","required":true
+        }]}],
+        "connections":[]
+    })];
+    let started = harness
+        .app
+        .client_auth()
+        .start_login(
+            "opencode",
+            "default",
+            "openai:key",
+            StartLoginParams {
+                fields: BTreeMap::from([
+                    ("api_key".into(), "sk-test".into()),
+                    ("organization".into(), "org-test".into()),
+                ]),
+            },
+        )
+        .await
+        .unwrap();
+    wait_until(|| async {
+        harness
+            .app
+            .client_auth()
+            .snapshot("opencode", "default", &started.session_id)
+            .is_ok_and(|snapshot| snapshot.state == AuthSessionState::Succeeded)
+    })
+    .await;
+    let inner = harness.fake.inner.lock().await;
+    assert_eq!(inner.key_connections.len(), 1);
+    assert_eq!(inner.key_connections[0]["body"]["key"], "sk-test");
+    assert_eq!(
+        inner.key_connections[0]["body"]["answer"]["organization"],
+        "org-test"
+    );
+    assert_eq!(inner.credential_list_reads, 0);
+    drop(inner);
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn login_form_applies_conditions_and_hidden_defaults() {
+    let harness = Harness::new().await;
+    let mut inner = harness.fake.inner.lock().await;
+    inner.providers = vec![json!({"id":"github-copilot"})];
+    inner.integrations = vec![json!({
+        "id":"github-copilot","name":"GitHub Copilot",
+        "methods":[{"type":"key","form":[
+            {"key":"deploymentType","type":"string","required":true,
+             "options":[{"label":"GitHub.com","value":"github.com"},{"label":"Enterprise","value":"enterprise"}]},
+            {"key":"enterpriseUrl","type":"string","required":true,
+             "when":[{"key":"deploymentType","op":"eq","value":"enterprise"}]},
+            {"key":"tenant","type":"string","required":true,"hidden":true,"default":"public"}
+        ]}],
+        "connections":[]
+    })];
+    drop(inner);
+    let status = harness
+        .app
+        .client_auth()
+        .status("opencode", "default")
+        .await
+        .unwrap();
+    let method = status
+        .methods
+        .iter()
+        .find(|method| method.id == "github-copilot:key")
+        .unwrap();
+    assert!(
+        method
+            .start_fields
+            .iter()
+            .find(|field| field.name == "enterpriseUrl")
+            .is_some_and(|field| !field.required)
+    );
+    assert!(
+        !method
+            .start_fields
+            .iter()
+            .any(|field| field.name == "tenant")
+    );
+
+    for fields in [
+        BTreeMap::from([
+            ("api_key".into(), "github-key".into()),
+            ("deploymentType".into(), "github.com".into()),
+        ]),
+        BTreeMap::from([
+            ("api_key".into(), "enterprise-key".into()),
+            ("deploymentType".into(), "enterprise".into()),
+            ("enterpriseUrl".into(), "company.ghe.com".into()),
+        ]),
+    ] {
+        let started = harness
+            .app
+            .client_auth()
+            .start_login(
+                "opencode",
+                "default",
+                "github-copilot:key",
+                StartLoginParams { fields },
+            )
+            .await
+            .unwrap();
+        wait_until(|| async {
+            harness
+                .app
+                .client_auth()
+                .snapshot("opencode", "default", &started.session_id)
+                .is_ok_and(|snapshot| snapshot.state == AuthSessionState::Succeeded)
+        })
+        .await;
+    }
+
+    let inner = harness.fake.inner.lock().await;
+    assert_eq!(inner.key_connections.len(), 2);
+    assert_eq!(
+        inner.key_connections[0]["body"]["answer"],
+        json!({"deploymentType":"github.com","tenant":"public"})
+    );
+    assert_eq!(
+        inner.key_connections[1]["body"]["answer"],
+        json!({
+            "deploymentType":"enterprise",
+            "enterpriseUrl":"company.ghe.com",
+            "tenant":"public"
+        })
+    );
+    drop(inner);
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn oauth_code_login_completes_and_logout_removes_connection_credential() {
+    let harness = Harness::new().await;
+    harness.fake.inner.lock().await.integrations = vec![json!({
+        "id":"openai","name":"OpenAI",
+        "methods":[{"id":"authorization-code","type":"oauth","label":"OpenAI OAuth"}],
+        "connections":[]
+    })];
+    let auth = harness.app.client_auth();
+    let started = auth
+        .start_login(
+            "opencode",
+            "default",
+            "openai:oauth:authorization-code",
+            StartLoginParams::default(),
+        )
+        .await
+        .unwrap();
+    let awaiting = wait_until_value(|| async {
+        auth.snapshot("opencode", "default", &started.session_id)
+            .ok()
+            .filter(|snapshot| snapshot.state == AuthSessionState::AwaitingUser)
+    })
+    .await
+    .unwrap();
+    assert_eq!(awaiting.state, AuthSessionState::AwaitingUser);
+    assert!(matches!(
+        awaiting.step,
+        pontia_agent_control::client_contract::auth::AuthStep::BrowserRedirect { .. }
+    ));
+    auth.submit_input(
+        "opencode",
+        "default",
+        &started.session_id,
+        AuthInput::AuthCode {
+            code: "oauth-test-code".into(),
+        },
+    )
+    .await
+    .unwrap();
+    wait_until(|| async {
+        auth.snapshot("opencode", "default", &started.session_id)
+            .is_ok_and(|snapshot| snapshot.state == AuthSessionState::Succeeded)
+    })
+    .await;
+    let status = auth.logout("opencode", "default", None).await.unwrap();
+    assert_eq!(status.state, AuthState::Unauthenticated);
+    let inner = harness.fake.inner.lock().await;
+    assert_eq!(inner.oauth_connections.len(), 1);
+    assert_eq!(
+        inner.oauth_connections[0]["body"]["methodID"],
+        "authorization-code"
+    );
+    assert_eq!(inner.oauth_completions.len(), 1);
+    assert_eq!(
+        inner.oauth_completions[0]["body"]["code"],
+        "oauth-test-code"
+    );
+    assert_eq!(inner.removed_credentials, ["cred_openai_oauth"]);
+    assert_eq!(inner.credential_list_reads, 0);
+    drop(inner);
     harness.stop().await;
 }

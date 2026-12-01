@@ -1,0 +1,46 @@
+<svelte:head>
+	<title>OpenCode — Pontia</title>
+	<meta name="description" content="Instale o OpenCode v2, conecte provedores e use a TUI com o Pontia." />
+</svelte:head>
+
+# OpenCode
+
+O Pontia e a TUI do OpenCode v2 se conectam ao mesmo serviço local do OpenCode. Sessions criadas em qualquer interface permanecem sincronizadas nas duas, enquanto o OpenCode continua usando suas credenciais de provedor, configurações, ferramentas e permissões de sistema de arquivos.
+
+## Instale e configure
+
+Instale o OpenCode em **Settings → Agent Clients** no Dashboard ou execute:
+
+```sh
+pontia client install opencode
+pontia setup opencode
+pontia client enable opencode
+```
+
+A configuração verifica os comandos de serviço do OpenCode v2, prepara o serviço para iniciar com a sessão do usuário e testa a conexão. No Linux, ela também ativa o lingering do usuário. Se você usa `XDG_STATE_HOME`, execute o setup com o mesmo valor usado pelo OpenCode.
+
+## Conecte um provedor
+
+Abra **Settings → Agent Clients → OpenCode**. A seção de conta mostra os métodos de login dos provedores disponíveis no dispositivo. Métodos com chave de API coletam a chave e os campos do provedor no Dashboard. Métodos OAuth com código de autorização abrem a página do provedor e recebem o código no mesmo diálogo.
+
+Você também pode conectar provedores pelo comando nativo do OpenCode:
+
+```sh
+opencode auth login
+```
+
+O Pontia mostra os nomes de conexão informados pelo OpenCode. As credenciais permanecem no armazenamento de credenciais do OpenCode.
+
+## Use a TUI e o Dashboard juntos
+
+Primeiro [ative o diretório do projeto como Workspace](/docs/workspaces). Depois, inicie a TUI do OpenCode v2 nesse diretório:
+
+```sh
+opencode
+```
+
+Uma conversa raiz iniciada ou retomada na TUI aparece como uma Session do Pontia. Mensagens, respostas em streaming, ferramentas, aprovações, perguntas, interrupções, títulos e seleção de modelo são atualizados em tempo real na TUI e no Dashboard. Você pode responder a uma aprovação ou pergunta em uma interface e continuar na outra.
+
+Sessions iniciadas pelo Pontia também ficam disponíveis na TUI. Elas oferecem mensagens adicionais, entrada steer durante a execução, interrupção, modos Default, Yolo e Restricted, ajuste do esforço de raciocínio, compactação manual, histórico da conversa, edição de um prompt anterior em uma nova ramificação do histórico e retomada após a reinicialização de qualquer serviço.
+
+Use `opencode service status` para consultar o serviço local. O Pontia inicia o serviço quando uma Session OpenCode habilitada precisa dele e reconecta Sessions existentes após uma reinicialização.

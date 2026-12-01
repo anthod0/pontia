@@ -302,6 +302,7 @@
   "clients.account.unknown": "Unable to determine sign-in status",
   "clients.account.signIn": "Sign in",
   "clients.account.signingIn": "Signing in…",
+  "clients.account.authorizationCode": "Authorization code",
   "clients.account.signInTitle": "Sign in to {name}",
   "clients.account.signInDescription": "Complete sign-in for this client on the device.",
   "clients.account.signOut": "Sign out",

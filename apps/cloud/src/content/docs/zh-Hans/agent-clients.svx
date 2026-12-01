@@ -15,6 +15,7 @@ Pontia 直接在本机运行受支持的官方 CLI 和 Claude Agent SDK，复用
 | --- | --- | --- |
 | [Pi](/docs/agent-clients/pi) | `pontia client install pi` | 设备上的 Pi 提供商凭据 |
 | [Codex](/docs/agent-clients/codex) | `pontia client install codex` | Dashboard 中的 ChatGPT Device Code，或设备上的 Codex 凭据 |
+| [OpenCode](/docs/agent-clients/opencode) | `pontia client install opencode` | Dashboard 中的提供商 API key 或 OAuth 授权码，或设备上的 OpenCode 凭据 |
 | [Claude Code](/docs/agent-clients/claude) | `pontia client install claude-agent` | 设备上的 Claude Code 凭据 |
 | [Google Antigravity](/docs/agent-clients/antigravity) | `pontia client install antigravity` | 设备上的 Antigravity 登录 |
 | [Grok Build](/docs/agent-clients/grok) | `pontia client install grok` | Dashboard 中的 Grok Device Code |
@@ -36,7 +37,7 @@ pontia client install CLIENT
 
 ## 从任意浏览器登录
 
-Dashboard 可在所选设备上为 Codex、Grok Build 和 Kiro 启动适合远程操作的 Device Code 登录。
+Dashboard 可在所选设备上为 Codex、OpenCode、Grok Build 和 Kiro 启动适合远程操作的登录。
 
 1. 打开 **Settings → Agent Clients** 并选择 Client。
 2. 选择 **Sign in**。Kiro 可选择使用 AWS Builder ID 的 Free 流程，或使用 IAM Identity Center 的 Pro 流程；Pro 流程还会询问身份提供商 URL 和区域。
@@ -49,7 +50,7 @@ Pi 和 Claude Code 使用设备上配置的凭据，Antigravity 使用其本地�
 
 运行 `pontia init` 可在初始化 Pontia 时选择并检查 Pi、Codex 和 Claude Code。Pi 默认选中，所选 Client 会为新 Session 启用。
 
-运行 `pontia setup pi`、`pontia setup codex` 或 `pontia setup claude` 可应用或修复推荐的本地集成。省略 Client 可交互式选择。Dashboard 中的 **Initialize** 会执行同样的设置，并在重新连接后保留最近的输出。
+运行 `pontia setup pi`、`pontia setup codex`、`pontia setup opencode` 或 `pontia setup claude` 可应用或修复推荐的本地集成。省略 Client 可交互式选择。Dashboard 中的 **Initialize** 会执行同样的设置，并在重新连接后保留最近的输出。
 
 <h2 id="client-credentials-and-permissions">选择 Session 权限</h2>
 
@@ -58,7 +59,7 @@ Pi 和 Claude Code 使用设备上配置的凭据，Antigravity 使用其本地�
 | 模式 | 效果 |
 | --- | --- |
 | `default` | 使用 Client 的常规设置，与从 Dashboard 新建 Session 时一致 |
-| `yolo` | 让 Pi、Claude Code、Codex、Grok Build、Antigravity 或 Kiro 无需审批即可使用工具 |
+| `yolo` | 让 Pi、Claude Code、Codex、OpenCode、Grok Build、Antigravity 或 Kiro 无需审批即可使用工具 |
 | `restricted` | 使用 Client 内置的无人值守工具策略；Bot、记忆检索和 Dreaming 使用此模式 |
 
 Dashboard 会显示所选 Client 当前提供的控制功能，包括中断、历史分支和排队投递。Pontia Session 会保留其客户端原生对话身份，因此重新打开该原生对话会继续同一 Session。

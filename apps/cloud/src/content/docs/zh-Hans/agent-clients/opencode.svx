@@ -1,0 +1,46 @@
+<svelte:head>
+	<title>OpenCode — Pontia</title>
+	<meta name="description" content="安装 OpenCode v2、连接提供商，并让其 TUI 与 Pontia 协同使用。" />
+</svelte:head>
+
+# OpenCode
+
+Pontia 与 OpenCode v2 TUI 连接到同一个本地 OpenCode 服务。无论从哪一侧创建 Session，两边都会保持同步；OpenCode 继续使用你自己的提供商凭据、配置、工具和文件系统权限。
+
+## 安装与设置
+
+在 Dashboard 的 **Settings → Agent Clients** 中安装 OpenCode，或运行：
+
+```sh
+pontia client install opencode
+pontia setup opencode
+pontia client enable opencode
+```
+
+设置会检查 OpenCode v2 服务命令，配置服务随用户会话启动，并验证连接。在 Linux 上还会启用用户 lingering。如果设置了 `XDG_STATE_HOME`，请用与 OpenCode 相同的值运行 setup。
+
+## 连接提供商
+
+打开 **Settings → Agent Clients → OpenCode**。账户区域会列出设备上可用的提供商登录方式。API key 方式会在 Dashboard 中收集密钥及提供商所需字段；OAuth 授权码方式会打开提供商页面，并在同一对话框中接收返回的授权码。
+
+也可以在终端中使用 OpenCode 原生认证命令连接提供商：
+
+```sh
+opencode auth login
+```
+
+Pontia 显示 OpenCode 报告的连接名称。凭据保存在 OpenCode 的凭据存储中。
+
+## 同时使用 TUI 与 Dashboard
+
+先[将项目目录激活为 Workspace](/docs/workspaces)，然后在该目录启动 OpenCode v2 TUI：
+
+```sh
+opencode
+```
+
+在 TUI 中新建或继续的根会话会显示为 Pontia Session。消息、流式回复、工具活动、审批、提问、中断、标题和模型选择会在 TUI 与 Dashboard 间实时更新。你可以从任一界面回答审批或问题，再从另一界面继续。
+
+Pontia 创建的 Session 也可在 TUI 中使用，并支持后续消息、运行中的 steer 输入、中断、Default、Yolo 与 Restricted 执行模式、推理强度调整、手动压缩、会话历史、把较早提示词编辑为新的历史分支，以及在任一服务重启后恢复。
+
+使用 `opencode service status` 查看本地服务状态。当已启用的 OpenCode Session 需要服务时，Pontia 会启动它，并在服务重启后重新连接现有 Session。

@@ -15,6 +15,7 @@ O Pontia executa as CLIs oficiais compatíveis e o Claude Agent SDK diretamente 
 | --- | --- | --- |
 | [Pi](/docs/agent-clients/pi) | `pontia client install pi` | Credenciais de provedor do Pi no dispositivo |
 | [Codex](/docs/agent-clients/codex) | `pontia client install codex` | Device Code do ChatGPT no Dashboard ou credenciais do Codex no dispositivo |
+| [OpenCode](/docs/agent-clients/opencode) | `pontia client install opencode` | Chave de API do provedor ou código OAuth no Dashboard, ou credenciais do OpenCode no dispositivo |
 | [Claude Code](/docs/agent-clients/claude) | `pontia client install claude-agent` | Credenciais do Claude Code no dispositivo |
 | [Google Antigravity](/docs/agent-clients/antigravity) | `pontia client install antigravity` | Login local do Antigravity |
 | [Grok Build](/docs/agent-clients/grok) | `pontia client install grok` | Device Code do Grok no Dashboard |
@@ -36,7 +37,7 @@ Use `pontia client install --list` para inspecionar os instaladores registrados 
 
 ## Entre por qualquer navegador
 
-O Dashboard pode iniciar o login por Device Code compatível com acesso remoto no dispositivo selecionado para Codex, Grok Build e Kiro.
+O Dashboard pode iniciar um login compatível com acesso remoto no dispositivo selecionado para Codex, OpenCode, Grok Build e Kiro.
 
 1. Abra **Settings → Agent Clients** e selecione o Client.
 2. Escolha **Sign in**. No Kiro, selecione Free com AWS Builder ID ou Pro com IAM Identity Center; o fluxo Pro também pede a URL do provedor de identidade e a região.
@@ -49,7 +50,7 @@ Pi e Claude Code usam credenciais configuradas no dispositivo, e o Antigravity u
 
 Execute `pontia init` para selecionar e verificar Pi, Codex e Claude Code ao inicializar o Pontia. O Pi vem selecionado, e os Clients escolhidos são ativados para novas Sessions.
 
-Execute `pontia setup pi`, `pontia setup codex` ou `pontia setup claude` para aplicar ou reparar a integração local recomendada. Omita o Client para selecionar de forma interativa. No Dashboard, **Initialize** executa a mesma configuração e mantém a saída mais recente disponível após reconectar.
+Execute `pontia setup pi`, `pontia setup codex`, `pontia setup opencode` ou `pontia setup claude` para aplicar ou reparar a integração local recomendada. Omita o Client para selecionar de forma interativa. No Dashboard, **Initialize** executa a mesma configuração e mantém a saída mais recente disponível após reconectar.
 
 <h2 id="client-credentials-and-permissions">Escolha as permissões da Session</h2>
 
@@ -58,7 +59,7 @@ Cada Client usa suas próprias credenciais, sandbox e permissões locais. O camp
 | Modo | Efeito |
 | --- | --- |
 | `default` | Usa as configurações habituais do Client, como ao iniciar uma Session pelo Dashboard |
-| `yolo` | Executa Pi, Claude Code, Codex, Grok Build, Antigravity ou Kiro com uso de ferramentas sem aprovação |
+| `yolo` | Executa Pi, Claude Code, Codex, OpenCode, Grok Build, Antigravity ou Kiro com uso de ferramentas sem aprovação |
 | `restricted` | Usa a política nativa de ferramentas para execução automatizada; Bots, recuperação de memória e Dreaming usam este modo |
 
 O Dashboard apresenta os controles disponíveis no Client selecionado, como interrupção, ramificação do histórico e entrega em fila. Uma Session do Pontia mantém a identidade da conversa nativa; reabrir essa conversa continua a mesma Session.

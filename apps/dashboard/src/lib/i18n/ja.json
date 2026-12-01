@@ -302,6 +302,7 @@
   "clients.account.unknown": "ログイン状態を確認できません",
   "clients.account.signIn": "ログイン",
   "clients.account.signingIn": "ログイン中…",
+  "clients.account.authorizationCode": "認証コード",
   "clients.account.signInTitle": "{name} にログイン",
   "clients.account.signInDescription": "このデバイスでクライアントへのログインを完了します。",
   "clients.account.signOut": "ログアウト",

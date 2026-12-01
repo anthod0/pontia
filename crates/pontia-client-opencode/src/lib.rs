@@ -1,5 +1,6 @@
 mod adoption;
 pub mod api;
+mod auth;
 pub mod configuration;
 mod events;
 mod history;
@@ -34,7 +35,7 @@ pub fn registration_with_manager(manager: service::ServiceManager) -> ClientRegi
 
 fn registration_with_shared(shared: Arc<shared::Shared>) -> ClientRegistration {
     ClientRegistration {
-        auth: None,
+        auth: Some(Arc::new(auth::OpenCodeAuth::new(shared.clone()))),
         configuration: Some(Arc::new(configuration::ManagedOpenCodeConfiguration::new(
             shared.clone(),
         ))),

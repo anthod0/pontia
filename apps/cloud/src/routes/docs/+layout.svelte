@@ -46,6 +46,7 @@
 				{ href: '/docs/agent-clients', title: m.agent_clients },
 				{ href: '/docs/agent-clients/pi', title: m.agent_client_pi },
 				{ href: '/docs/agent-clients/codex', title: () => 'Codex' },
+				{ href: '/docs/agent-clients/opencode', title: () => 'OpenCode' },
 				{ href: '/docs/agent-clients/claude', title: m.agent_client_claude },
 				{ href: '/docs/agent-clients/grok', title: m.agent_client_grok },
 				{ href: '/docs/agent-clients/kiro', title: m.agent_client_kiro },

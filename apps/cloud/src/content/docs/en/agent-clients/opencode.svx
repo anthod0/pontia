@@ -1,0 +1,46 @@
+<svelte:head>
+	<title>OpenCode — Pontia</title>
+	<meta name="description" content="Install OpenCode v2, connect providers, and use its TUI with Pontia." />
+</svelte:head>
+
+# OpenCode
+
+Pontia and the OpenCode v2 TUI connect to the same local OpenCode service. Sessions created from either interface stay current in both, while OpenCode keeps using your provider credentials, configuration, tools, and filesystem permissions.
+
+## Install and set up
+
+Install OpenCode from the Dashboard under **Settings → Agent Clients**, or run:
+
+```sh
+pontia client install opencode
+pontia setup opencode
+pontia client enable opencode
+```
+
+Setup checks the OpenCode v2 service commands, configures the service to start with your user session, and verifies the connection. On Linux it also enables user lingering. If you set `XDG_STATE_HOME`, run setup with the same value used by OpenCode.
+
+## Connect a provider
+
+Open **Settings → Agent Clients → OpenCode**. The account section lists the provider sign-in methods available on the device. API-key methods collect the key and any provider fields in the Dashboard. OAuth authorization-code methods open the provider page and accept the returned code in the same dialog.
+
+You can also connect providers from a terminal with OpenCode's native authentication command:
+
+```sh
+opencode auth login
+```
+
+Pontia displays connection names reported by OpenCode. Credentials remain in OpenCode's credential store.
+
+## Use the TUI and Dashboard together
+
+First [activate the project directory as a Workspace](/docs/workspaces), then start the OpenCode v2 TUI in that directory:
+
+```sh
+opencode
+```
+
+A root conversation started or resumed in the TUI appears as a Pontia Session. Messages, streamed responses, tool activity, approvals, questions, interruptions, titles, and model selections update in real time across the TUI and Dashboard. You can answer an approval or question from either interface and continue from the other.
+
+Sessions started by Pontia are also available in the TUI. They support follow-up messages and steer input while work is running, interruption, Default, Yolo, and Restricted execution modes, reasoning-effort changes, manual compaction, conversation history, editing an earlier prompt into a new history branch, and resume after either service restarts.
+
+Use `opencode service status` to inspect the local service. Pontia starts it when an enabled OpenCode Session needs it and reconnects existing Sessions after a service restart.

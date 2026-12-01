@@ -37,6 +37,8 @@ python3 /usr/local/lib/configure-grok.py "$HOME/.grok/config.toml" /run/secrets/
 python3 /usr/local/lib/configure-pi-auth.py "$HOME/.pi/agent/auth.json" /run/secrets/openai-api-key
 python3 /usr/local/lib/configure-claude-proxy.py "$CLAUDE_CONFIG_DIR/settings.json" /run/secrets/openai-api-key /run/claude-proxy
 if [[ -n "$(< /run/secrets/openai-api-key)" ]]; then
+  export OPENAI_API_KEY
+  OPENAI_API_KEY=$(< /run/secrets/openai-api-key)
   (cd /run/claude-proxy && exec CLIProxyAPI -config config.yaml -local-model) &
   pids+=("$!")
   for ((attempt = 0; attempt < 100; attempt++)); do
@@ -50,6 +52,7 @@ elif [[ -f "$HOME/.codex/auth.json" ]]; then
   codex logout
 fi
 codex app-server daemon start
+opencode service start
 pontiad &
 pids+=("$!")
 wait -n "${pids[@]}"
