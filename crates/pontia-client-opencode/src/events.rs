@@ -1,0 +1,812 @@
+use crate::{
+    adoption, api,
+    service::{RecoveryState, ServiceManager},
+    shared::Execution,
+    shared::Shared,
+};
+use futures_util::StreamExt;
+use pontia_agent_control::{
+    ClientServiceContext, ControlChange, EventIngestService, ReportedFact,
+    turns::NativeTurnObservation,
+};
+use pontia_core::{Error, Result, domain::EventType};
+use serde_json::{Value, json};
+use std::{collections::HashMap, sync::Arc, time::Duration};
+use tokio::sync::{mpsc, watch};
+
+const EVENT_BUFFER: usize = 128;
+
+pub struct Bus {
+    state: ClientServiceContext,
+    shared: Arc<Shared>,
+}
+
+impl Bus {
+    pub fn new(state: ClientServiceContext, shared: Arc<Shared>) -> Self {
+        Self { state, shared }
+    }
+
+    pub async fn run(self, mut shutdown: watch::Receiver<bool>) -> Result<()> {
+        let mut event_delay = Duration::from_millis(250);
+        let mut recovery = RecoveryState::default();
+        loop {
+            if *shutdown.borrow() {
+                return Ok(());
+            }
+            let manager = self.shared.manager_at(Some(self.state.pontia_home()))?;
+            let was_degraded = recovery.degraded;
+            let service = if recovery.degraded {
+                match manager.discover().await {
+                    Ok(Some(service)) => Ok(service),
+                    Ok(None) => Err(Error::Unavailable(
+                        "OpenCode service remains unavailable".into(),
+                    )),
+                    Err(error) => Err(error),
+                }
+            } else {
+                manager.ensure().await
+            };
+            let service = match service {
+                Ok(service) => {
+                    recovery.recovered();
+                    if was_degraded {
+                        event_delay = Duration::from_millis(250);
+                    }
+                    service
+                }
+                Err(error) => {
+                    let delay = recovery.failed();
+                    if recovery.degraded {
+                        self.shared.health.set_unavailable();
+                    } else {
+                        self.shared.health.set_reconnecting();
+                    }
+                    tracing::warn!(%error, "OpenCode event service unavailable");
+                    tokio::select! {
+                        _ = shutdown.changed() => continue,
+                        _ = tokio::time::sleep(delay) => {}
+                    }
+                    continue;
+                }
+            };
+            self.shared.health.set_healthy();
+            let connected_at = tokio::time::Instant::now();
+            match self.connection(&manager, &service, &mut shutdown).await {
+                Ok(()) if *shutdown.borrow() => return Ok(()),
+                Ok(()) => {}
+                Err(error) => tracing::warn!(%error, "OpenCode event connection lost"),
+            }
+            self.shared.health.set_reconnecting();
+            tokio::select! {
+                _ = shutdown.changed() => {}
+                _ = tokio::time::sleep(event_delay) => {}
+            }
+            event_delay = if connected_at.elapsed() >= Duration::from_secs(30) {
+                Duration::from_millis(250)
+            } else {
+                (event_delay * 2).min(Duration::from_secs(10))
+            };
+        }
+    }
+
+    async fn connection(
+        &self,
+        manager: &ServiceManager,
+        service: &crate::service::DiscoveredService,
+        shutdown: &mut watch::Receiver<bool>,
+    ) -> Result<()> {
+        let response = service
+            .client
+            .event_stream()
+            .await
+            .map_err(|error| Error::Unavailable(error.to_string()))?;
+        let (processor_errors, mut processor_error) = mpsc::unbounded_channel();
+        let (start_processing, processing_started) = watch::channel(false);
+        let mut reader = tokio::spawn(pump_event_sse(
+            response,
+            self.state.event_ingest_service(),
+            self.shared.clone(),
+            service.client.clone(),
+            service.instance_id.clone(),
+            processor_errors,
+            processing_started,
+        ));
+        if let Err(error) = self.reconcile(service).await {
+            reader.abort();
+            return Err(error);
+        }
+        start_processing
+            .send(true)
+            .map_err(|_| Error::Unavailable("OpenCode event reader stopped".into()))?;
+        let mut control_changes = self.state.control_changes().subscribe();
+        let mut health_check = tokio::time::interval(Duration::from_secs(30));
+        health_check.tick().await;
+        loop {
+            tokio::select! {
+                changed = shutdown.changed() => {
+                    if changed.is_err() || *shutdown.borrow() {
+                        reader.abort();
+                        return Ok(());
+                    }
+                }
+                _ = health_check.tick() => {
+                    let current = match manager.discover().await {
+                        Ok(Some(current)) => current,
+                        Ok(None) => {
+                            reader.abort();
+                            return Err(Error::Unavailable("OpenCode service is unavailable".into()));
+                        }
+                        Err(error) => {
+                            reader.abort();
+                            return Err(error);
+                        }
+                    };
+                    if current.instance_id != service.instance_id {
+                        reader.abort();
+                        return Err(Error::Unavailable("OpenCode service was replaced".into()));
+                    }
+                }
+                error = processor_error.recv() => {
+                    reader.abort();
+                    return Err(error.unwrap_or_else(|| Error::Unavailable("OpenCode event processor stopped".into())));
+                }
+                result = &mut reader => {
+                    return result.map_err(|error| Error::Unavailable(error.to_string()))?;
+                }
+                change = control_changes.recv() => {
+                    match change {
+                        Ok(ControlChange::WorkspaceRegistered { canonical_path, .. }) => {
+                            self.discover_newly_matched(service, Some(&canonical_path)).await?;
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                            self.discover_newly_matched(service, None).await?;
+                        }
+                        Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Closed) => {}
+                    }
+                }
+            }
+        }
+    }
+
+    async fn reconcile(&self, service: &crate::service::DiscoveredService) -> Result<()> {
+        let events = self.state.event_ingest_service();
+        let active = service.client.active_sessions().await?;
+        for native in active.keys() {
+            let info = service.client.session(native).await?;
+            adoption::adopt(
+                &events,
+                &self.shared,
+                &service.client,
+                &service.instance_id,
+                native,
+                info,
+                None,
+            )
+            .await?;
+        }
+        for item in self
+            .state
+            .queries()
+            .list_active_shutdown_sessions("opencode")
+            .await?
+        {
+            let Some(binding) = events
+                .store()
+                .bindings()
+                .binding_for_session(&item.session_id)
+                .await?
+            else {
+                continue;
+            };
+            let metadata = events
+                .store()
+                .queries()
+                .session_metadata(&item.session_id)
+                .await?
+                .unwrap_or_default();
+            let replaced = metadata["opencode_server_instance"]
+                .as_str()
+                .is_some_and(|previous| previous != service.instance_id);
+            if replaced && metadata["opencode_origin"] == "pontia" {
+                let mut environment: std::collections::BTreeMap<String, String> =
+                    std::env::vars().collect();
+                environment.extend(
+                    events
+                        .store()
+                        .queries()
+                        .runtime_environment(&item.session_id)
+                        .await?,
+                );
+                service
+                    .client
+                    .set_environment(&binding.client_session_key, &environment)
+                    .await?;
+            }
+            catch_up(
+                &events,
+                &self.shared,
+                &service.client,
+                &item.session_id,
+                &binding.client_session_key,
+            )
+            .await?;
+            if replaced
+                && !active.contains_key(&binding.client_session_key)
+                && let Some((turn_id, payload)) = events
+                    .store()
+                    .queries()
+                    .active_turn_started_event(&item.session_id)
+                    .await?
+            {
+                events
+                    .report_fact(ReportedFact {
+                        session_id: item.session_id.clone(),
+                        turn_id: Some(turn_id),
+                        report_key: Some(format!(
+                            "opencode:{}:service-restarted",
+                            binding.client_session_key
+                        )),
+                        fact_type: EventType::TurnInterrupted,
+                        data: json!({
+                            "native_turn_id":payload["native_turn_id"],
+                            "failure":{"message":"opencode_service_restarted"},
+                        }),
+                    })
+                    .await
+                    .map_err(report_error)?;
+            }
+            events
+                .store()
+                .metadata()
+                .update_key(&item.session_id, "opencode_server_instance", |_| {
+                    Ok(json!(service.instance_id))
+                })
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn discover_newly_matched(
+        &self,
+        service: &crate::service::DiscoveredService,
+        workspace: Option<&str>,
+    ) -> Result<()> {
+        let candidates: Vec<String> = {
+            let mut negative = self.shared.negative_adoptions.lock().await;
+            let candidates = negative
+                .iter()
+                .filter(|(_, reason)| {
+                    workspace.is_none_or(|workspace| reason.as_str() == workspace)
+                })
+                .map(|(native, _)| native.clone())
+                .collect::<Vec<_>>();
+            for native in &candidates {
+                negative.remove(native);
+            }
+            candidates
+        };
+        if candidates.is_empty() {
+            return Ok(());
+        }
+        let active = service.client.active_sessions().await?;
+        let events = self.state.event_ingest_service();
+        for native in candidates {
+            if active.contains_key(&native) {
+                adoption::adopt(
+                    &events,
+                    &self.shared,
+                    &service.client,
+                    &service.instance_id,
+                    &native,
+                    None,
+                    None,
+                )
+                .await?;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub async fn catch_up(
+    events: &EventIngestService,
+    shared: &Arc<Shared>,
+    client: &api::Client,
+    session: &str,
+    native: &str,
+) -> Result<()> {
+    let metadata = events
+        .store()
+        .queries()
+        .session_metadata(session)
+        .await?
+        .unwrap_or_default();
+    let cursor = metadata["opencode_log_seq"].as_u64().unwrap_or(0);
+    let response = client
+        .log_stream(native, cursor)
+        .await
+        .map_err(|error| Error::Unavailable(error.to_string()))?;
+    let instance = shared
+        .manager()?
+        .instance_id()
+        .unwrap_or_else(|| "opencode_unknown".into());
+    let (sender, mut receiver) = mpsc::channel(EVENT_BUFFER);
+    let reader = tokio::spawn(pump_sse(response, sender));
+    while let Some(event) = receiver.recv().await {
+        if event["type"] == "log.synced" {
+            if let Some(seq) = event["seq"].as_u64()
+                && let Err(error) = advance_cursor(events, session, seq).await
+            {
+                reader.abort();
+                return Err(error);
+            }
+            reader.abort();
+            return Ok(());
+        }
+        if let Err(error) = process_event(events, shared, client, &instance, event).await {
+            reader.abort();
+            return Err(error);
+        }
+    }
+    reader
+        .await
+        .map_err(|error| Error::Unavailable(error.to_string()))??;
+    Err(Error::Unavailable(
+        "OpenCode log ended before log.synced".into(),
+    ))
+}
+
+async fn process_event(
+    events: &EventIngestService,
+    shared: &Arc<Shared>,
+    client: &api::Client,
+    instance: &str,
+    event: Value,
+) -> Result<()> {
+    let kind = event["type"].as_str().unwrap_or_default();
+    let data = &event["data"];
+    let native = data["sessionID"].as_str().or_else(|| {
+        event
+            .pointer("/durable/aggregateID")
+            .and_then(Value::as_str)
+    });
+    let seq = event.pointer("/durable/seq").and_then(Value::as_u64);
+    if let (Some(native), Some(seq)) = (native, seq)
+        && let Some(binding) = events
+            .store()
+            .bindings()
+            .binding_for_client_session("opencode", native)
+            .await?
+        && events
+            .store()
+            .queries()
+            .session_metadata(&binding.session_id)
+            .await?
+            .and_then(|metadata| metadata["opencode_log_seq"].as_u64())
+            .is_some_and(|cursor| seq <= cursor)
+    {
+        return Ok(());
+    }
+    match kind {
+        "session.created" => {
+            if let Some(native) = native {
+                adoption::adopt(events, shared, client, instance, native, None, None).await?;
+            }
+        }
+        "session.forked" => {
+            if let (Some(native), Some(parent)) = (native, data["parentID"].as_str()) {
+                adoption::adopt(events, shared, client, instance, native, None, Some(parent))
+                    .await?;
+            }
+        }
+        "session.execution.started" | "session.inbox.delivered" => {
+            if let Some(native) = native {
+                shared.negative_adoptions.lock().await.remove(native);
+                let session = match events
+                    .store()
+                    .bindings()
+                    .binding_for_client_session("opencode", native)
+                    .await?
+                {
+                    Some(binding) => Some(binding.session_id),
+                    None => {
+                        adoption::adopt(events, shared, client, instance, native, None, None)
+                            .await?
+                    }
+                };
+                if let Some(session) = session {
+                    if kind == "session.execution.started" {
+                        let info = client.session(native).await?.unwrap_or_default();
+                        adoption::resume_exited(
+                            events,
+                            &session,
+                            native,
+                            info["location"]["directory"].as_str().unwrap_or_default(),
+                            instance,
+                        )
+                        .await?;
+                        let native_turn_id = format!("exec:{}", seq.unwrap_or(0));
+                        shared.executions.lock().await.insert(
+                            native.into(),
+                            Execution {
+                                native_turn_id,
+                                turn_id: None,
+                                input_summary: None,
+                                input_delivered: false,
+                                started_at: event["created"].clone(),
+                            },
+                        );
+                    } else {
+                        delivered(events, shared, client, &session, native, data, seq).await?;
+                    }
+                }
+            }
+        }
+        "session.execution.succeeded"
+        | "session.execution.failed"
+        | "session.execution.interrupted" => {
+            if let Some(native) = native
+                && let Some(binding) = events
+                    .store()
+                    .bindings()
+                    .binding_for_client_session("opencode", native)
+                    .await?
+            {
+                terminal(
+                    events,
+                    shared,
+                    client,
+                    &binding.session_id,
+                    native,
+                    kind,
+                    data,
+                    seq,
+                    &event,
+                )
+                .await?;
+            }
+        }
+        "session.deleted" => {
+            if let Some(native) = native
+                && let Some(binding) = events
+                    .store()
+                    .bindings()
+                    .binding_for_client_session("opencode", native)
+                    .await?
+            {
+                events
+                    .report_fact(ReportedFact {
+                        session_id: binding.session_id,
+                        turn_id: None,
+                        report_key: seq.map(|seq| format!("opencode:{native}:{seq}")),
+                        fact_type: EventType::SessionExited,
+                        data: json!({"reason":"native_session_deleted"}),
+                    })
+                    .await
+                    .map_err(report_error)?;
+            }
+        }
+        _ => {}
+    }
+    if let (Some(native), Some(seq)) = (native, seq)
+        && let Some(binding) = events
+            .store()
+            .bindings()
+            .binding_for_client_session("opencode", native)
+            .await?
+    {
+        advance_cursor(events, &binding.session_id, seq).await?;
+    }
+    Ok(())
+}
+
+async fn delivered(
+    events: &EventIngestService,
+    shared: &Arc<Shared>,
+    client: &api::Client,
+    session: &str,
+    native: &str,
+    data: &Value,
+    seq: Option<u64>,
+) -> Result<()> {
+    let Some(message) = data["inboxID"].as_str() else {
+        return Ok(());
+    };
+    let pending = shared
+        .pending
+        .lock()
+        .await
+        .remove(&(native.into(), message.into()));
+    let summary = match pending.as_ref() {
+        Some(pending) => Some(pending.text.clone()),
+        None => message_text(client, native, message).await?,
+    };
+    let execution = {
+        let mut executions = shared.executions.lock().await;
+        let Some(execution) = executions.get_mut(native) else {
+            return Ok(());
+        };
+        execution.input_summary = summary.clone();
+        execution.input_delivered = true;
+        execution.clone()
+    };
+    if pending.is_some() {
+        let reported = events
+            .report_fact(ReportedFact {
+                session_id: session.into(),
+                turn_id: None,
+                report_key: Some(format!("opencode:{native}:{message}:start")),
+                fact_type: EventType::TurnStarted,
+                data: json!({
+                    "native_turn_id":execution.native_turn_id,
+                    "input":{"summary":summary},
+                    "metadata":{"observation":"opencode","native_started_at":execution.started_at},
+                }),
+            })
+            .await
+            .map_err(report_error)?;
+        let mut executions = shared.executions.lock().await;
+        if let Some(current) = executions.get_mut(native)
+            && current.native_turn_id == execution.native_turn_id
+        {
+            current.turn_id = reported.turn_id;
+        }
+    } else {
+        events
+            .native_turns()
+            .observe_turn(
+                session,
+                None,
+                NativeTurnObservation {
+                    native_turn_id: execution.native_turn_id.clone(),
+                    input_summary: summary,
+                    output_summary: None,
+                    terminal: Ok(None),
+                    started_at: execution.started_at.clone(),
+                    completed_at: Value::Null,
+                    failure: None,
+                    origin: "opencode".into(),
+                },
+            )
+            .await?;
+    }
+    if let Some(seq) = seq {
+        advance_cursor(events, session, seq).await?;
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn terminal(
+    events: &EventIngestService,
+    shared: &Arc<Shared>,
+    client: &api::Client,
+    session: &str,
+    native: &str,
+    kind: &str,
+    data: &Value,
+    seq: Option<u64>,
+    event: &Value,
+) -> Result<()> {
+    let Some(execution) = shared.executions.lock().await.remove(native) else {
+        return Ok(());
+    };
+    if !execution.input_delivered {
+        return Ok(());
+    }
+    let terminal = match kind {
+        "session.execution.succeeded" => EventType::TurnCompleted,
+        "session.execution.failed" => EventType::TurnFailed,
+        _ => EventType::TurnInterrupted,
+    };
+    let output = last_assistant_text(client, native).await?;
+    let failure = if kind == "session.execution.failed" {
+        data["error"]["message"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| Some(data["error"].to_string()))
+    } else {
+        data["reason"].as_str().map(str::to_owned)
+    };
+    if let Some(turn_id) = execution.turn_id {
+        let report_key = format!("opencode:{native}:{}", seq.unwrap_or(0));
+        if let Some(output) = output {
+            events
+                .report_fact(ReportedFact {
+                    session_id: session.into(),
+                    turn_id: Some(turn_id.clone()),
+                    report_key: Some(report_key.clone()),
+                    fact_type: EventType::TurnOutput,
+                    data: json!({"native_turn_id":execution.native_turn_id,"output":{"summary":output}}),
+                })
+                .await
+                .map_err(report_error)?;
+        }
+        events
+            .report_fact(ReportedFact {
+                session_id: session.into(),
+                turn_id: Some(turn_id),
+                report_key: Some(report_key),
+                fact_type: terminal,
+                data: json!({
+                    "native_turn_id":execution.native_turn_id,
+                    "native_completed_at":event["created"],
+                    "observation":"opencode",
+                    "failure":{"message":failure},
+                }),
+            })
+            .await
+            .map_err(report_error)?;
+    } else {
+        events
+            .native_turns()
+            .observe_turn(
+                session,
+                None,
+                NativeTurnObservation {
+                    native_turn_id: execution.native_turn_id,
+                    input_summary: execution.input_summary,
+                    output_summary: output,
+                    terminal: Ok(Some(terminal)),
+                    started_at: execution.started_at,
+                    completed_at: event["created"].clone(),
+                    failure,
+                    origin: "opencode".into(),
+                },
+            )
+            .await?;
+    }
+    Ok(())
+}
+
+async fn message_text(client: &api::Client, native: &str, message: &str) -> Result<Option<String>> {
+    Ok(client
+        .messages(native)
+        .await?
+        .into_iter()
+        .find(|item| item["id"] == message)
+        .and_then(|item| item["text"].as_str().map(str::to_owned)))
+}
+
+async fn last_assistant_text(client: &api::Client, native: &str) -> Result<Option<String>> {
+    Ok(client
+        .messages(native)
+        .await?
+        .into_iter()
+        .rev()
+        .find(|item| item["type"] == "assistant")
+        .map(|item| {
+            item["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|part| part["type"] == "text")
+                .filter_map(|part| part["text"].as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .filter(|text| !text.is_empty()))
+}
+
+async fn advance_cursor(events: &EventIngestService, session: &str, seq: u64) -> Result<()> {
+    events
+        .store()
+        .metadata()
+        .update_key(session, "opencode_log_seq", |previous| {
+            Ok(json!(
+                previous
+                    .and_then(|value| value.as_u64())
+                    .unwrap_or(0)
+                    .max(seq)
+            ))
+        })
+        .await
+}
+
+async fn pump_sse(response: reqwest::Response, sender: mpsc::Sender<Value>) -> Result<()> {
+    let mut stream = response.bytes_stream();
+    let mut buffer = String::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|error| Error::Unavailable(error.to_string()))?;
+        buffer.push_str(&String::from_utf8_lossy(&chunk).replace("\r\n", "\n"));
+        while let Some(boundary) = buffer.find("\n\n") {
+            let frame: String = buffer.drain(..boundary + 2).collect();
+            let data = frame
+                .lines()
+                .filter_map(|line| line.strip_prefix("data:"))
+                .map(str::trim_start)
+                .collect::<Vec<_>>()
+                .join("\n");
+            if data.is_empty() {
+                continue;
+            }
+            let event: Value = serde_json::from_str(&data)
+                .map_err(|error| Error::Domain(format!("invalid OpenCode SSE event: {error}")))?;
+            sender
+                .try_send(event)
+                .map_err(|_| Error::Unavailable("OpenCode event consumer fell behind".into()))?;
+        }
+    }
+    Ok(())
+}
+
+async fn pump_event_sse(
+    response: reqwest::Response,
+    events: EventIngestService,
+    shared: Arc<Shared>,
+    client: api::Client,
+    instance: String,
+    processor_errors: mpsc::UnboundedSender<Error>,
+    processing_started: watch::Receiver<bool>,
+) -> Result<()> {
+    let mut stream = response.bytes_stream();
+    let mut buffer = String::new();
+    let mut sessions: HashMap<String, mpsc::Sender<Value>> = HashMap::new();
+    let mut processors = tokio::task::JoinSet::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|error| Error::Unavailable(error.to_string()))?;
+        buffer.push_str(&String::from_utf8_lossy(&chunk).replace("\r\n", "\n"));
+        while let Some(boundary) = buffer.find("\n\n") {
+            let frame: String = buffer.drain(..boundary + 2).collect();
+            let data = frame
+                .lines()
+                .filter_map(|line| line.strip_prefix("data:"))
+                .map(str::trim_start)
+                .collect::<Vec<_>>()
+                .join("\n");
+            if data.is_empty() {
+                continue;
+            }
+            let event: Value = serde_json::from_str(&data)
+                .map_err(|error| Error::Domain(format!("invalid OpenCode SSE event: {error}")))?;
+            let session = event["data"]["sessionID"]
+                .as_str()
+                .or_else(|| {
+                    event
+                        .pointer("/durable/aggregateID")
+                        .and_then(Value::as_str)
+                })
+                .unwrap_or("__service__")
+                .to_owned();
+            if !sessions.contains_key(&session) {
+                let (sender, mut receiver) = mpsc::channel(EVENT_BUFFER);
+                let events = events.clone();
+                let shared = shared.clone();
+                let client = client.clone();
+                let instance = instance.clone();
+                let processor_errors = processor_errors.clone();
+                let mut processing_started = processing_started.clone();
+                processors.spawn(async move {
+                    while !*processing_started.borrow() {
+                        if processing_started.changed().await.is_err() {
+                            return;
+                        }
+                    }
+                    while let Some(event) = receiver.recv().await {
+                        if let Err(error) =
+                            process_event(&events, &shared, &client, &instance, event).await
+                        {
+                            let _ = processor_errors.send(error);
+                            return;
+                        }
+                    }
+                });
+                sessions.insert(session.clone(), sender);
+            }
+            let sender = sessions
+                .get(&session)
+                .expect("OpenCode event processor initialized");
+            sender
+                .try_send(event)
+                .map_err(|_| Error::Unavailable("OpenCode event consumer fell behind".into()))?;
+        }
+    }
+    Ok(())
+}
+
+fn report_error(error: pontia_agent_control::EventReportError) -> Error {
+    match error {
+        pontia_agent_control::EventReportError::InvalidFact(message) => Error::Domain(message),
+        pontia_agent_control::EventReportError::Ingestion(error) => error,
+    }
+}

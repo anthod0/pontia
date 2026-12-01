@@ -1,0 +1,188 @@
+use crate::{api, shared::Shared};
+use pontia_agent_control::{
+    EventIngestService, PontiaEvent, PontiaEventSource, PontiaEventType,
+    sessions::{NativeSessionIdentity, NativeSubscription},
+};
+use pontia_core::{Error, LaunchMode, Result, domain::EventType};
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+pub async fn adopt(
+    events: &EventIngestService,
+    shared: &Arc<Shared>,
+    client: &api::Client,
+    instance: &str,
+    native: &str,
+    supplied: Option<Value>,
+    fork_parent: Option<&str>,
+) -> Result<Option<String>> {
+    let _operation = shared.lock_session(native).await;
+    if let Some(binding) = events
+        .store()
+        .bindings()
+        .binding_for_client_session("opencode", native)
+        .await?
+    {
+        return Ok(Some(binding.session_id));
+    }
+    let info = match supplied {
+        Some(info) => info,
+        None => match client.session(native).await? {
+            Some(info) => info,
+            None => return Ok(None),
+        },
+    };
+    if fork_parent.is_none()
+        && let Some(parent) = info["parentID"].as_str()
+    {
+        shared
+            .negative_adoptions
+            .lock()
+            .await
+            .insert(native.into(), parent.into());
+        return Ok(None);
+    }
+    if !info["time"]["archived"].is_null() {
+        return Ok(None);
+    }
+    let Some(cwd) = info["location"]["directory"].as_str() else {
+        return Err(Error::Domain(
+            "OpenCode Session has no launch directory".into(),
+        ));
+    };
+    if shared.negative_adoptions.lock().await.contains_key(native) {
+        return Ok(None);
+    }
+    let session = match events
+        .native_sessions()
+        .resolve_subscription_session(
+            "opencode",
+            native,
+            NativeSessionIdentity {
+                launch_cwd: cwd.into(),
+                client_session_file: None,
+            },
+            NativeSubscription {
+                metadata: json!({"opencode_origin":"discovered"}),
+                binding_metadata: json!({"server_instance":instance}),
+                launch_mode: LaunchMode::Foreground,
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+    {
+        Ok(session) => session,
+        Err(Error::NotFound(_) | Error::StateConflict(_) | Error::Unavailable(_)) => {
+            shared
+                .negative_adoptions
+                .lock()
+                .await
+                .insert(native.into(), cwd.into());
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
+    };
+    events
+        .store()
+        .metadata()
+        .patch_keys(
+            &session,
+            &[
+                ("opencode_origin", json!("discovered")),
+                ("opencode_server_instance", json!(instance)),
+            ],
+        )
+        .await?;
+    events
+        .report_client_fact(
+            &session,
+            None,
+            EventType::SessionReady,
+            json!({
+                "client_session_key":native,
+                "launch_cwd":cwd,
+                "binding_metadata":{"server_instance":instance},
+            }),
+        )
+        .await?;
+    if let Some(title) = info["title"].as_str() {
+        events
+            .report_client_fact(
+                &session,
+                None,
+                EventType::SessionTitleUpdated,
+                json!({"title":title}),
+            )
+            .await?;
+    }
+    if let (Some(provider), Some(model)) = (
+        info["model"]["providerID"].as_str(),
+        info["model"]["id"].as_str(),
+    ) {
+        events
+            .report_client_fact(
+                &session,
+                None,
+                EventType::SessionModelUpdated,
+                json!({"model":format!("{provider}/{model}")}),
+            )
+            .await?;
+    }
+    if let Some(parent_native) = fork_parent
+        && let Some(parent) = events
+            .store()
+            .bindings()
+            .binding_for_client_session("opencode", parent_native)
+            .await?
+    {
+        events
+            .native_sessions()
+            .record_fork(
+                &session,
+                &parent.session_id,
+                None,
+                None,
+                json!({"opencode_parent":parent_native}),
+            )
+            .await?;
+    }
+    Ok(Some(session))
+}
+
+pub async fn resume_exited(
+    events: &EventIngestService,
+    session: &str,
+    native: &str,
+    cwd: &str,
+    instance: &str,
+) -> Result<()> {
+    let Some(view) = events.store().queries().get_session(session).await? else {
+        return Ok(());
+    };
+    if view.state != "exited" {
+        return Ok(());
+    }
+    events
+        .ingest_pontia_event(PontiaEvent::new(
+            session,
+            None,
+            PontiaEventSource::RuntimeManager,
+            "opencode",
+            PontiaEventType::SessionResuming,
+            json!({}),
+        ))
+        .await?;
+    events
+        .report_client_fact(
+            session,
+            None,
+            EventType::SessionReady,
+            json!({
+                "client_session_key":native,
+                "launch_cwd":cwd,
+                "binding_metadata":{"server_instance":instance},
+            }),
+        )
+        .await
+}

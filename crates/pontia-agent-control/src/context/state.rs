@@ -223,6 +223,10 @@ impl AgentControl {
 }
 
 impl ClientServiceContext {
+    pub fn control_changes(&self) -> crate::ControlChanges {
+        self.inner.events.changes.clone()
+    }
+
     pub fn store(&self) -> crate::ClientControlStore {
         self.inner.events.ingest.store()
     }

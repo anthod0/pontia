@@ -7,8 +7,8 @@ use pontia_agent_control::client_contract::{
 pub const CAPABILITIES: AgentClientCapabilities = AgentClientCapabilities {
     accept_task: true,
     steer: false,
-    report_turn_started: false,
-    report_turn_finished: false,
+    report_turn_started: true,
+    report_turn_finished: true,
     interrupt: false,
     stream_output: false,
     heartbeat: false,

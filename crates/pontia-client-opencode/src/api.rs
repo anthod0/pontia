@@ -1,11 +1,16 @@
 use pontia_core::{Error, Result};
+use reqwest::{Method, StatusCode};
 use serde::Deserialize;
-use std::time::Duration;
+use serde_json::{Value, json};
+use std::{collections::BTreeMap, time::Duration};
 use url::Url;
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Clone)]
 pub struct Client {
     http: reqwest::Client,
+    stream_http: reqwest::Client,
     base: Url,
     password: Option<String>,
 }
@@ -18,6 +23,21 @@ pub struct ServerInfo {
     pub urls: Vec<String>,
 }
 
+#[derive(Clone, Debug)]
+pub struct ApiError {
+    pub status: Option<StatusCode>,
+    pub message: String,
+    pub timed_out: bool,
+}
+
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ApiError {}
+
 impl Client {
     pub fn new(url: &str, password: Option<String>) -> Result<Self> {
         let mut base = Url::parse(url).map_err(|error| {
@@ -26,39 +46,220 @@ impl Client {
         if !base.path().ends_with('/') {
             base.set_path(&format!("{}/", base.path()));
         }
+        let stream_http = reqwest::Client::builder()
+            .connect_timeout(REQUEST_TIMEOUT)
+            .build()
+            .map_err(|error| Error::Unavailable(error.to_string()))?;
         Ok(Self {
             http: reqwest::Client::builder()
-                .connect_timeout(Duration::from_secs(2))
-                .timeout(Duration::from_secs(2))
+                .connect_timeout(REQUEST_TIMEOUT)
+                .timeout(REQUEST_TIMEOUT)
                 .build()
                 .map_err(|error| Error::Unavailable(error.to_string()))?,
+            stream_http,
             base,
             password,
         })
     }
 
     pub async fn info(&self) -> Result<ServerInfo> {
-        let url = self
-            .base
-            .join("api/info")
+        let request = self
+            .request(&self.http, Method::GET, "api/info")
             .map_err(|error| Error::Unavailable(error.to_string()))?;
-        let mut request = self.http.get(url);
-        if let Some(password) = &self.password {
-            request = request.basic_auth("opencode", Some(password));
-        }
-        let response = request.send().await.map_err(|error| {
+        let response = self.send(request).await.map_err(|error| {
             Error::Unavailable(format!("OpenCode service probe failed: {error}"))
         })?;
-        if response.status() != reqwest::StatusCode::OK {
-            return Err(Error::Unavailable(format!(
-                "OpenCode service probe returned HTTP {}",
-                response.status()
-            )));
-        }
-        response.json().await.map_err(|error| {
+        serde_json::from_value(response).map_err(|error| {
             Error::Unavailable(format!(
                 "OpenCode service returned invalid /api/info: {error}"
             ))
         })
+    }
+
+    pub async fn create_session(&self, body: Value) -> std::result::Result<Value, ApiError> {
+        self.json_result(Method::POST, "api/session", Some(body))
+            .await
+    }
+
+    pub async fn session(&self, native: &str) -> Result<Option<Value>> {
+        match self
+            .json_result(Method::GET, &format!("api/session/{native}"), None)
+            .await
+        {
+            Ok(value) => Ok(Some(value)),
+            Err(error) if error.status == Some(StatusCode::NOT_FOUND) => Ok(None),
+            Err(error) => Err(Error::Unavailable(error.to_string())),
+        }
+    }
+
+    pub async fn active_sessions(&self) -> Result<BTreeMap<String, Value>> {
+        let value = self.json(Method::GET, "api/session/active", None).await?;
+        serde_json::from_value(value)
+            .map_err(|error| Error::Unavailable(format!("invalid active sessions: {error}")))
+    }
+
+    pub async fn set_environment(
+        &self,
+        native: &str,
+        variables: &BTreeMap<String, String>,
+    ) -> Result<()> {
+        self.no_content(
+            Method::PUT,
+            &format!("api/session/{native}/environment"),
+            Some(json!({"variables":variables})),
+        )
+        .await
+    }
+
+    pub async fn set_instructions(&self, native: &str, value: Value) -> Result<()> {
+        self.no_content(
+            Method::PUT,
+            &format!("api/experimental/session/{native}/instructions/entries/pontia"),
+            Some(json!({"value":value})),
+        )
+        .await
+    }
+
+    pub async fn prompt(&self, native: &str, body: Value) -> std::result::Result<Value, ApiError> {
+        self.json_result(
+            Method::POST,
+            &format!("api/session/{native}/prompt"),
+            Some(body),
+        )
+        .await
+    }
+
+    pub async fn interrupt(&self, native: &str) -> std::result::Result<bool, ApiError> {
+        let value = self
+            .json_result(
+                Method::POST,
+                &format!("api/session/{native}/interrupt"),
+                None,
+            )
+            .await?;
+        value["interrupted"]
+            .as_bool()
+            .ok_or_else(|| ApiError::invalid("interrupt response has no interrupted flag"))
+    }
+
+    pub async fn messages(&self, native: &str) -> Result<Vec<Value>> {
+        let value = self
+            .json(Method::GET, &format!("api/session/{native}/message"), None)
+            .await?;
+        value
+            .as_array()
+            .cloned()
+            .ok_or_else(|| Error::Unavailable("OpenCode message response is not an array".into()))
+    }
+
+    pub async fn event_stream(&self) -> std::result::Result<reqwest::Response, ApiError> {
+        self.open_stream("api/event").await
+    }
+
+    pub async fn log_stream(
+        &self,
+        native: &str,
+        after: u64,
+    ) -> std::result::Result<reqwest::Response, ApiError> {
+        self.open_stream(&format!(
+            "api/experimental/session/{native}/log?after={after}"
+        ))
+        .await
+    }
+
+    async fn open_stream(&self, path: &str) -> std::result::Result<reqwest::Response, ApiError> {
+        let request = self.request(&self.stream_http, Method::GET, path)?;
+        let response = request.send().await.map_err(ApiError::transport)?;
+        if !response.status().is_success() {
+            return Err(ApiError::response(response).await);
+        }
+        Ok(response)
+    }
+
+    async fn json(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value> {
+        self.json_result(method, path, body)
+            .await
+            .map_err(|error| Error::Unavailable(error.to_string()))
+    }
+
+    async fn json_result(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<Value>,
+    ) -> std::result::Result<Value, ApiError> {
+        let mut request = self.request(&self.http, method, path)?;
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        self.send(request).await
+    }
+
+    async fn no_content(&self, method: Method, path: &str, body: Option<Value>) -> Result<()> {
+        self.json_result(method, path, body)
+            .await
+            .map(|_| ())
+            .map_err(|error| Error::Unavailable(error.to_string()))
+    }
+
+    fn request(
+        &self,
+        client: &reqwest::Client,
+        method: Method,
+        path: &str,
+    ) -> std::result::Result<reqwest::RequestBuilder, ApiError> {
+        let url = self
+            .base
+            .join(path)
+            .map_err(|error| ApiError::invalid(error.to_string()))?;
+        let request = client.request(method, url);
+        Ok(match &self.password {
+            Some(password) => request.basic_auth("opencode", Some(password)),
+            None => request,
+        })
+    }
+
+    async fn send(&self, request: reqwest::RequestBuilder) -> std::result::Result<Value, ApiError> {
+        let response = request.send().await.map_err(ApiError::transport)?;
+        if !response.status().is_success() {
+            return Err(ApiError::response(response).await);
+        }
+        if response.status() == StatusCode::NO_CONTENT {
+            return Ok(Value::Null);
+        }
+        let value: Value = response.json().await.map_err(ApiError::transport)?;
+        Ok(value.get("data").cloned().unwrap_or(value))
+    }
+}
+
+impl ApiError {
+    fn invalid(message: impl Into<String>) -> Self {
+        Self {
+            status: None,
+            message: message.into(),
+            timed_out: false,
+        }
+    }
+
+    fn transport(error: reqwest::Error) -> Self {
+        Self {
+            status: error.status(),
+            message: error.to_string(),
+            timed_out: error.is_timeout(),
+        }
+    }
+
+    async fn response(response: reqwest::Response) -> Self {
+        let status = response.status();
+        let text = response.text().await.unwrap_or_default();
+        Self {
+            status: Some(status),
+            message: if text.is_empty() {
+                format!("OpenCode returned HTTP {status}")
+            } else {
+                format!("OpenCode returned HTTP {status}: {text}")
+            },
+            timed_out: false,
+        }
     }
 }

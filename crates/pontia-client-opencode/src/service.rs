@@ -18,7 +18,7 @@ use std::{
 use tokio::sync::Mutex;
 
 const HEALTH_INTERVAL: Duration = Duration::from_secs(30);
-const DEGRADED_INTERVAL: Duration = Duration::from_secs(60);
+pub(crate) const DEGRADED_INTERVAL: Duration = Duration::from_secs(60);
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -170,27 +170,43 @@ impl ServiceHealth {
 
     pub fn unavailable_reason(&self) -> Option<&'static str> {
         match *self.0.read().expect("service health poisoned") {
-            HealthState::Unknown => Some("opencode_session_unsupported"),
+            HealthState::Unknown => Some("opencode_service_reconnecting"),
             HealthState::Healthy => None,
             HealthState::Reconnecting => Some("opencode_service_reconnecting"),
             HealthState::Unavailable => Some("opencode_service_unavailable"),
         }
     }
+
+    pub fn available(&self) -> bool {
+        *self.0.read().expect("service health poisoned") == HealthState::Healthy
+    }
+
+    pub(crate) fn set_healthy(&self) {
+        self.set(HealthState::Healthy);
+    }
+
+    pub(crate) fn set_reconnecting(&self) {
+        self.set(HealthState::Reconnecting);
+    }
+
+    pub(crate) fn set_unavailable(&self) {
+        self.set(HealthState::Unavailable);
+    }
 }
 
 #[derive(Default)]
-struct RecoveryState {
+pub(crate) struct RecoveryState {
     failures: u8,
-    degraded: bool,
+    pub(crate) degraded: bool,
 }
 
 impl RecoveryState {
-    fn recovered(&mut self) {
+    pub(crate) fn recovered(&mut self) {
         self.failures = 0;
         self.degraded = false;
     }
 
-    fn failed(&mut self) -> Duration {
+    pub(crate) fn failed(&mut self) -> Duration {
         self.failures += 1;
         if self.failures >= 5 {
             self.degraded = true;
@@ -218,7 +234,7 @@ impl ServiceManager {
         }
     }
 
-    fn production(pontia_home: &Path) -> Result<Self> {
+    pub(crate) fn production(pontia_home: Option<&Path>) -> Result<Self> {
         let vars = std::env::vars().collect();
         let user_home = std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -227,7 +243,7 @@ impl ServiceManager {
         Ok(Self::new(
             state_home(&vars, &user_home)?,
             Arc::new(CommandStarter {
-                pontia_home: Some(pontia_home.to_path_buf()),
+                pontia_home: pontia_home.map(Path::to_path_buf),
             }),
         ))
     }
@@ -280,18 +296,19 @@ impl ServiceManager {
 }
 
 pub struct OpenCodeBackgroundService {
-    health: ServiceHealth,
+    shared: Arc<crate::shared::Shared>,
 }
 
 impl OpenCodeBackgroundService {
-    pub fn new(health: ServiceHealth) -> Self {
-        Self { health }
+    pub fn new(shared: Arc<crate::shared::Shared>) -> Self {
+        Self { shared }
     }
 }
 
 impl Default for OpenCodeBackgroundService {
     fn default() -> Self {
-        Self::new(ServiceHealth::default())
+        let health = ServiceHealth::default();
+        Self::new(Arc::new(crate::shared::Shared::production(health)))
     }
 }
 
@@ -332,21 +349,12 @@ impl ClientService for OpenCodeBackgroundService {
         state: ClientServiceContext,
     ) -> ClientOperation<'a, Option<tokio::task::JoinHandle<Result<()>>>> {
         Box::pin(async move {
-            let manager = ServiceManager::production(state.pontia_home())?;
-            let health = self.health.clone();
+            let shared = self.shared.clone();
             let mut shutdown = state.shutdown().subscribe();
             Ok(Some(tokio::spawn(async move {
-                let mut recovery = RecoveryState::default();
-                let mut delay = Duration::ZERO;
                 loop {
-                    tokio::select! {
-                        changed = shutdown.changed() => {
-                            if changed.is_err() || *shutdown.borrow() {
-                                return Ok(());
-                            }
-                            continue;
-                        }
-                        _ = tokio::time::sleep(delay) => {}
+                    if *shutdown.borrow() {
+                        return Ok(());
                     }
                     let enabled = !state
                         .queries()
@@ -355,45 +363,17 @@ impl ClientService for OpenCodeBackgroundService {
                         .is_empty();
                     let active = has_active_binding(&state).await?;
                     if enabled || active {
-                        let result = if recovery.degraded {
-                            manager.discover().await.map(|service| service.is_some())
-                        } else {
-                            manager.ensure().await.map(|_| true)
-                        };
-                        match result {
-                            Ok(true) => {
-                                recovery.recovered();
-                                health.set(HealthState::Healthy);
-                                delay = HEALTH_INTERVAL;
-                            }
-                            Ok(false) => {
-                                health.set(HealthState::Unavailable);
-                                delay = DEGRADED_INTERVAL;
-                            }
-                            Err(error) => {
-                                delay = recovery.failed();
-                                health.set(if recovery.degraded {
-                                    HealthState::Unavailable
-                                } else {
-                                    HealthState::Reconnecting
-                                });
-                                tracing::warn!(%error, "OpenCode service health check failed");
-                            }
-                        }
-                    } else {
-                        match manager.discover().await {
-                            Ok(Some(_)) => health.set(HealthState::Healthy),
-                            Ok(None) => health.set(HealthState::Unknown),
-                            Err(error) => {
-                                health.set(HealthState::Unknown);
-                                tracing::debug!(%error, "OpenCode service discovery failed");
-                            }
-                        }
-                        recovery.recovered();
-                        delay = HEALTH_INTERVAL;
+                        return crate::events::Bus::new(state.clone(), shared)
+                            .run(shutdown)
+                            .await;
                     }
-                    if manager.take_replacement_detected() {
-                        tracing::info!("OpenCode service instance was replaced");
+                    tokio::select! {
+                        changed = shutdown.changed() => {
+                            if changed.is_err() || *shutdown.borrow() {
+                                return Ok(());
+                            }
+                        }
+                        _ = tokio::time::sleep(HEALTH_INTERVAL) => {}
                     }
                 }
             })))
@@ -426,7 +406,7 @@ mod tests {
         let health = ServiceHealth::default();
         assert_eq!(
             health.unavailable_reason(),
-            Some("opencode_session_unsupported")
+            Some("opencode_service_reconnecting")
         );
         health.set(HealthState::Reconnecting);
         assert_eq!(

@@ -7,6 +7,10 @@ use serde_json::{Value, json};
 pub struct OpenCodeConfiguration;
 
 impl ClientConfiguration for OpenCodeConfiguration {
+    fn supports_mode(&self, _: &str, mode: pontia_core::SessionMode) -> bool {
+        mode == pontia_core::SessionMode::Yolo
+    }
+
     fn probe_version<'a>(
         &'a self,
         _key: &'a str,
