@@ -7,9 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.5] - 2026-12-02
+
+### Added
+
+- OpenCode is available as a built-in Agent Client with installation, authentication, Sessions, controls, interactions, history, and forks.
+- The homepage Dashboard demo can open fullscreen.
+
 ### Changed
 
 - **Breaking:** `pontia bot send-to-user` now reads replies only from standard input; the `--message` and `--message-stdin` options have been removed.
+- Blog posts use clearer calls to action.
+- OpenCode setup and usage are documented across the website and CLI reference.
+
+### Fixed
+
+- OpenCode daemon recovery persists across Pontia restarts.
+- Large Markdown previews remain responsive, and file-link icons stay attached to inline links.
+- Dashboard queries are restored separately for each device.
+- CLI help links end with a newline.
+- Public localized pages retain their cache headers.
+- Website previews work on Pontia development hosts, and analytics requests pass the content security policy.
 
 ## [0.10.4] - 2026-12-01
 
@@ -1540,6 +1558,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.10.5]: https://github.com/anthod0/pontia/compare/v0.10.4...v0.10.5
 [0.10.4]: https://github.com/anthod0/pontia/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/anthod0/pontia/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/anthod0/pontia/compare/v0.10.1...v0.10.2
