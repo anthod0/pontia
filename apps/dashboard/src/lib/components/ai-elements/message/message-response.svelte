@@ -12,6 +12,7 @@
   import MarkdownCodeBlock from './markdown-code-block.svelte'
   import LocalFileLink from './local-file-link.svelte'
   import { resolveLocalFileLink } from '$lib/downloads/localFilePath'
+  import { setMarkdownRenderContext } from './markdownRenderContext'
 
   export interface MessageResponseProps extends WithElementRef<HTMLAttributes<HTMLDivElement>, HTMLDivElement> {
     content: string
@@ -22,6 +23,7 @@
     /** Absolute path of the containing document, or a directory ending in `/`, used to resolve relative local links. */
     linkBase?: string | null
     variant?: 'default' | 'context'
+    deferHeavyRendering?: boolean
   }
 
   const renderers: Partial<Renderers> = {
@@ -31,6 +33,8 @@
 </script>
 
 <script lang="ts">
+  import { onMount } from 'svelte'
+
   const device = getContext<DeviceRuntime | undefined>(deviceContext)
   const openPreview = useLocalhostPreview() ?? device?.access.openLocalhostPreview
   let {
@@ -41,10 +45,45 @@
     sessionId,
     linkBase = null,
     variant = 'default',
+    deferHeavyRendering = false,
     class: className,
     ref = $bindable(null),
     ...restProps
   }: MessageResponseProps = $props()
+  let deferredSource = $state('')
+  let destroyed = false
+
+  setMarkdownRenderContext({
+    get deferHeavyRendering() { return deferHeavyRendering },
+  })
+
+  onMount(() => {
+    if (!deferHeavyRendering) return
+    void revealMarkdown(content)
+    return () => { destroyed = true }
+  })
+
+  async function revealMarkdown(source: string): Promise<void> {
+    let end = chunkEnd(source, 0)
+    deferredSource = source.slice(0, end)
+    while (end < source.length) {
+      await nextTask()
+      if (destroyed) return
+      end = chunkEnd(source, end)
+      deferredSource = source.slice(0, end)
+    }
+  }
+
+  function chunkEnd(source: string, offset: number): number {
+    const target = Math.min(offset + 2048, source.length)
+    if (target === source.length) return target
+    const newline = source.indexOf('\n', target)
+    return newline === -1 ? source.length : newline + 1
+  }
+
+  function nextTask(): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve))
+  }
 </script>
 
 <div
@@ -57,11 +96,17 @@
         ? 'max-w-full overflow-x-auto [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-[3px] [&_blockquote]:my-3 [&_blockquote]:border-l-[3px] [&_blockquote]:border-border [&_blockquote]:py-0.5 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded-tooltip [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.87em] [&_code]:text-primary [&_em]:italic [&_h1]:mt-[18px] [&_h1]:mb-2 [&_h1]:text-[1.2em] [&_h1]:leading-[1.5] [&_h1]:font-semibold [&_h2]:mt-[18px] [&_h2]:mb-2 [&_h2]:text-[1.13em] [&_h2]:leading-[1.5] [&_h2]:font-semibold [&_h3]:mt-[18px] [&_h3]:mb-2 [&_h3]:text-[1.06em] [&_h3]:leading-[1.5] [&_h3]:font-semibold [&_h4]:mt-3 [&_h4]:mb-2 [&_h4]:font-semibold [&_hr]:my-4 [&_hr]:border-border [&_li]:my-1 [&_li::marker]:text-muted-foreground [&_ol]:my-2.5 [&_ol]:list-decimal [&_ol]:pl-[1.4em] [&_p]:my-2.5 [&_strong]:font-semibold [&_table]:my-3 [&_table]:block [&_table]:max-w-full [&_table]:w-full [&_table]:overflow-x-auto [&_table]:rounded-item [&_table]:border [&_table]:border-border [&_table]:border-collapse [&_table]:text-left [&_table]:text-[0.93em] [&_tbody_tr:last-child_td]:border-b-0 [&_td]:border-b [&_td]:border-border [&_td]:px-3 [&_td]:py-[7px] [&_td]:whitespace-nowrap [&_th]:border-b [&_th]:border-border [&_th]:bg-muted [&_th]:px-3 [&_th]:py-[7px] [&_th]:font-semibold [&_th]:whitespace-nowrap [&_ul]:my-2.5 [&_ul]:list-disc [&_ul]:pl-[1.4em] [&_[data-code-block]]:my-3 [&_[data-code-block]]:rounded-item [&_[data-code-block-body]_.markdown-code-highlight]:text-[0.87em]'
       : 'whitespace-pre-wrap',
     className,
+    deferHeavyRendering && 'deferred-markdown-rendering',
   )}
   {...restProps}
 >
   {#if markdown}
-    <SvelteMarkdown source={content} {streaming} {streamId} {renderers}>
+    <SvelteMarkdown
+      source={deferHeavyRendering ? deferredSource : content}
+      streaming={streaming || deferHeavyRendering}
+      {streamId}
+      {renderers}
+    >
       {#snippet link({ href, title, children })}
         {@const local = sessionId ? resolveLocalFileLink(href, linkBase) : null}
         {@const preview = openPreview && parseLocalhostPreviewTarget(href)}
@@ -93,3 +138,15 @@
     {content}
   {/if}
 </div>
+
+<style>
+  .deferred-markdown-rendering > :global(*) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 3rem;
+  }
+
+  .deferred-markdown-rendering > :global([data-code-block]),
+  .deferred-markdown-rendering > :global(table) {
+    contain-intrinsic-size: auto 32rem;
+  }
+</style>

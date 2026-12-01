@@ -16,5 +16,5 @@
 {/if}
 
 {#if document.body}
-  <MessageResponse content={document.body} markdown {sessionId} {linkBase} class="h-auto" />
+  <MessageResponse content={document.body} markdown deferHeavyRendering {sessionId} {linkBase} class="h-auto" />
 {/if}
