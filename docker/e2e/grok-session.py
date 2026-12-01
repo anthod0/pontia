@@ -135,7 +135,9 @@ def check_bot_and_helper(request):
         raise TimeoutError(f"Missing Bot reply for {path}")
 
     marker = uuid.uuid4().hex[:12]
-    request(path + "/messages", {"content": f"Run pontia bot send-to-user --message {marker} now."})
+    request(path + "/messages", {
+        "content": f"Run this exact command now:\npontia bot send-to-user <<'EOF'\n{marker}\nEOF",
+    })
     bot_session = wait_for_reply(marker)
     updates = check_bot_policy(request("sessions/" + bot_session)["session"])
     print(f"{bot_session} sent its reply with the restricted Grok profile", flush=True)
@@ -167,7 +169,8 @@ def check_bot_and_helper(request):
                and answer in u["content"]["text"] for u in native)
     closed = "CLOSED-" + marker
     request(path + "/messages", {"content": f"Run pontia bot helper close --session-id {session_id}. "
-            f"After it succeeds, run pontia bot send-to-user --message {closed}."})
+            "After it succeeds, run this exact command:\n"
+            f"pontia bot send-to-user <<'EOF'\n{closed}\nEOF"})
     wait_for_reply(closed)
     assert request("sessions/" + session_id)["session"]["state"] == "exited"
     print(f"{session_id} reported the profile's answer to its Bot and exited")

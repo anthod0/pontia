@@ -44,3 +44,4 @@ axum = "0.8"
 pontia-application.workspace = true
 pontia-http.workspace = true
 pontia-storage-sqlite.workspace = true
+libc = "0.2.189"

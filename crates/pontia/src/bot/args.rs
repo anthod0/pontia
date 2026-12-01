@@ -1,6 +1,6 @@
 use clap::{Args, Subcommand};
 use serde::Serialize;
-use std::io::Read;
+use std::io::{IsTerminal, Read};
 
 #[derive(Debug, Args)]
 pub(crate) struct BotCommand {
@@ -144,20 +144,9 @@ pub(super) enum TodoCommand {
 
 #[derive(Debug, Args)]
 #[command(
-    after_help = "Examples:\n  pontia bot send-to-user --message 'I received your request.'\n  pontia bot send-to-user --message-stdin <<'EOF'\nMarkdown with `code`, $(literal text), and multiple lines.\nEOF"
+    after_help = "Example:\n  pontia bot send-to-user <<'EOF'\nMarkdown with `code`, $(literal text), and multiple lines.\nEOF"
 )]
 pub(super) struct SendToUser {
-    /// Complete user-visible reply
-    #[arg(
-        long,
-        allow_hyphen_values = true,
-        required_unless_present = "message_stdin",
-        conflicts_with = "message_stdin"
-    )]
-    message: Option<String>,
-    /// Read the complete user-visible reply from stdin
-    #[arg(long, conflicts_with = "message")]
-    message_stdin: bool,
     /// Earlier message in this Bot chat that this reply follows (repeat up to five times)
     #[arg(long = "related-to", value_name = "ID")]
     related_to: Vec<String>,
@@ -182,18 +171,23 @@ pub(super) struct SendToUserRequest {
 
 impl SendToUser {
     pub(super) fn into_request(self) -> Result<SendToUserRequest, String> {
-        let message = if self.message_stdin {
-            let mut message = String::new();
-            std::io::stdin()
-                .read_to_string(&mut message)
-                .map_err(|error| format!("Failed to read message from stdin: {error}"))?;
-            if message.trim().is_empty() {
-                return Err("Message from stdin must not be empty".into());
-            }
-            message
-        } else {
-            self.message.expect("clap requires a message source")
-        };
+        let mut stdin = std::io::stdin();
+        if stdin.is_terminal() {
+            return Err(
+                "Message must be provided through stdin; use a pipe or a single-quoted heredoc:\n\
+                 pontia bot send-to-user <<'EOF'\n\
+                 Complete reply text\n\
+                 EOF"
+                .into(),
+            );
+        }
+        let mut message = String::new();
+        stdin
+            .read_to_string(&mut message)
+            .map_err(|error| format!("Failed to read message from stdin: {error}"))?;
+        if message.trim().is_empty() {
+            return Err("Message from stdin must not be empty".into());
+        }
         Ok(SendToUserRequest {
             message,
             related_to: self.related_to,

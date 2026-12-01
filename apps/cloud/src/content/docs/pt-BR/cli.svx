@@ -43,7 +43,7 @@ As ferramentas de Bot rodam dentro de uma Session de Bot, helper, recuperação 
 
 | Comando | Finalidade |
 | --- | --- |
-| `pontia bot send-to-user` | Enviar uma resposta completa, relacioná-la a mensagens anteriores e abrir ou resolver todos |
+| `pontia bot send-to-user` | Ler uma resposta completa de stdin, enviá-la, relacioná-la a mensagens anteriores e abrir ou resolver todos |
 | `pontia bot link-message` | Relacionar uma mensagem sem citação a uma a cinco mensagens anteriores |
 | `pontia bot todo mark` / `todo resolve` | Abrir ou resolver um todo em uma mensagem existente |
 | `pontia bot set-description` | Preencher a descrição vazia do Bot atual |

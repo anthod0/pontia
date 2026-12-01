@@ -43,7 +43,7 @@ Bot 工具在 Pontia Bot、helper、检索或 Dreaming Session 中运行。添�
 
 | 命令 | 用途 |
 | --- | --- |
-| `pontia bot send-to-user` | 发送完整回复、关联早先消息、建立 todo 或解决 todo |
+| `pontia bot send-to-user` | 从 stdin 读取并发送完整回复、关联早先消息、建立 todo 或解决 todo |
 | `pontia bot link-message` | 将未引用的用户消息关联到一至五条早先消息 |
 | `pontia bot todo mark` / `todo resolve` | 将现有消息标为开放 todo，或解决其 todo |
 | `pontia bot set-description` | 填写当前 Bot 的空白描述 |

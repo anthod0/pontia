@@ -92,7 +92,7 @@ def check_bot_and_helper(request, marker):
                 return page["bot"]["current_session_id"]
         return wait_for(f"{path} did not send {expected}", check)
 
-    first = f"pontia bot send-to-user --message {marker}"
+    first = f"pontia bot send-to-user <<'EOF'\n{marker}\nEOF"
     send(bash_task(first))
     bot_session_id = reply(marker)
 
@@ -111,8 +111,8 @@ def check_bot_and_helper(request, marker):
     create = (f"pontia bot helper create --temporary {marker} --profile-id {profile} "
               "--title Reader --description 'Answer a question' "
               "--message 'What is your test answer? Execute the exact Bash command in your profile.'")
-    send(bash_task(create) + "\nWhen the helper reports, use Bash to run "
-         "pontia bot send-to-user --message followed by its answer. Keep the helper open.")
+    send(bash_task(create) + "\nWhen the helper reports, forward its answer with "
+         "pontia bot send-to-user and a single-quoted heredoc. Keep the helper open.")
     helper, = wait_for("Bot did not create the helper",
                        lambda: request(path + "/deletion-blockers")["helpers"])
     session_id = helper["session_id"]

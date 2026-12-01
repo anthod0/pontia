@@ -5,6 +5,13 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
+#[cfg(unix)]
+use std::{
+    fs::File,
+    os::fd::{FromRawFd, OwnedFd},
+    time::{Duration, Instant},
+};
+
 struct Fixture {
     addr: std::net::SocketAddr,
     root: tempfile::TempDir,
@@ -73,6 +80,49 @@ impl Fixture {
                 .unwrap();
             child.stdin.take().unwrap().write_all(&input).unwrap();
             child.wait_with_output().unwrap()
+        })
+        .await
+        .unwrap()
+    }
+
+    #[cfg(unix)]
+    async fn cli_with_terminal_stdin(&self, args: &[&str]) -> Output {
+        let mut command = self.command(args);
+        tokio::task::spawn_blocking(move || {
+            let mut master = -1;
+            let mut slave = -1;
+            let result = unsafe {
+                libc::openpty(
+                    &mut master,
+                    &mut slave,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                )
+            };
+            assert_eq!(result, 0, "failed to open a pseudoterminal");
+            let master = unsafe { OwnedFd::from_raw_fd(master) };
+            let slave = File::from(unsafe { OwnedFd::from_raw_fd(slave) });
+            let mut child = command
+                .stdin(Stdio::from(slave))
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                if child.try_wait().unwrap().is_some() {
+                    drop(master);
+                    return child.wait_with_output().unwrap();
+                }
+                if Instant::now() >= deadline {
+                    child.kill().unwrap();
+                    drop(master);
+                    child.wait().unwrap();
+                    panic!("send-to-user blocked while reading from a terminal");
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
         })
         .await
         .unwrap()
@@ -553,7 +603,7 @@ async fn helper_requires_a_title_before_contacting_the_service() {
 async fn send_to_user_rejects_the_removed_working_on_argument() {
     let mut f = Fixture::new("send-to-user", json!({})).await;
     let output = f
-        .cli(&["send-to-user", "--message", "Hello", "--working-on", "Task"])
+        .cli_with_stdin(&["send-to-user", "--working-on", "Task"], "Hello")
         .await;
     assert!(!output.status.success());
     assert!(f.requests.try_recv().is_err());
@@ -563,9 +613,7 @@ async fn send_to_user_rejects_the_removed_working_on_argument() {
 async fn send_to_user_reads_the_complete_message_from_stdin() {
     let mut f = Fixture::new("send-to-user", json!({"sent": true, "message_id": "new"})).await;
     let message = "First `code`\n$(literal command)\n\"double\" and 'single'\nlast line\n";
-    let output = f
-        .cli_with_stdin(&["send-to-user", "--message-stdin"], message)
-        .await;
+    let output = f.cli_with_stdin(&["send-to-user"], message).await;
     assert!(
         output.status.success(),
         "{}",
@@ -577,25 +625,32 @@ async fn send_to_user_reads_the_complete_message_from_stdin() {
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
-async fn send_to_user_rejects_message_and_message_stdin_together() {
+async fn send_to_user_rejects_terminal_stdin_without_reading() {
     let mut f = Fixture::new("send-to-user", json!({})).await;
-    let output = f
-        .cli_with_stdin(
-            &["send-to-user", "--message", "Hello", "--message-stdin"],
-            "stdin message",
-        )
-        .await;
+    let output = f.cli_with_terminal_stdin(&["send-to-user"]).await;
     assert!(!output.status.success());
     assert!(f.requests.try_recv().is_err());
 }
 
 #[tokio::test]
+async fn send_to_user_rejects_removed_message_source_arguments() {
+    for arguments in [
+        &["send-to-user", "--message", "inline"][..],
+        &["send-to-user", "--message-stdin"][..],
+    ] {
+        let mut f = Fixture::new("send-to-user", json!({})).await;
+        let output = f.cli_with_stdin(arguments, "stdin message").await;
+        assert!(!output.status.success(), "accepted {arguments:?}");
+        assert!(f.requests.try_recv().is_err());
+    }
+}
+
+#[tokio::test]
 async fn send_to_user_rejects_empty_stdin() {
     let mut f = Fixture::new("send-to-user", json!({})).await;
-    let output = f
-        .cli_with_stdin(&["send-to-user", "--message-stdin"], "\n  \t")
-        .await;
+    let output = f.cli_with_stdin(&["send-to-user"], "\n  \t").await;
     assert!(!output.status.success());
     assert!(f.requests.try_recv().is_err());
 }
@@ -623,20 +678,21 @@ async fn todo_commands_target_an_existing_message_in_the_callers_session() {
 async fn send_to_user_forwards_todo_and_repeated_link_and_resolution_targets() {
     let mut f = Fixture::new("send-to-user", json!({"sent": true, "message_id": "new"})).await;
     let output = f
-        .cli(&[
-            "send-to-user",
-            "--message",
+        .cli_with_stdin(
+            &[
+                "send-to-user",
+                "--related-to",
+                "a",
+                "--related-to",
+                "b",
+                "--todo",
+                "--resolve-todo",
+                "c",
+                "--resolve-todo",
+                "d",
+            ],
             "Hello",
-            "--related-to",
-            "a",
-            "--related-to",
-            "b",
-            "--todo",
-            "--resolve-todo",
-            "c",
-            "--resolve-todo",
-            "d",
-        ])
+        )
         .await;
     assert!(output.status.success());
     assert_eq!(

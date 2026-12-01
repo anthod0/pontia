@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `pontia bot send-to-user` now reads replies only from standard input; the `--message` and `--message-stdin` options have been removed.
+
 ## [0.10.4] - 2026-12-01
 
 ### Added

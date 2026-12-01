@@ -43,7 +43,7 @@ Bot ツールは Pontia の Bot、helper、検索、Dreaming Session 内で実�
 
 | コマンド | 用途 |
 | --- | --- |
-| `pontia bot send-to-user` | 完全な返信を送り、以前のメッセージとの関連付け、todo の作成・解決を行います |
+| `pontia bot send-to-user` | stdin から完全な返信を読み取って送信し、以前のメッセージとの関連付け、todo の作成・解決を行います |
 | `pontia bot link-message` | 引用のないユーザーメッセージを 1〜5 件の以前のメッセージに関連付けます |
 | `pontia bot todo mark` / `todo resolve` | 既存メッセージの todo を開始または解決します |
 | `pontia bot set-description` | 現在の Bot の空の説明を記入します |

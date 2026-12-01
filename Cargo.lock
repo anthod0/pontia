@@ -2645,6 +2645,7 @@ dependencies = [
  "hmac",
  "hostname",
  "indicatif",
+ "libc",
  "pontia-agent-control",
  "pontia-application",
  "pontia-bot",

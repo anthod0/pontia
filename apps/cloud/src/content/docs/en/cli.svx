@@ -43,7 +43,7 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 
 | Command | Purpose |
 | --- | --- |
-| `pontia bot send-to-user` | Send a complete reply, link it to earlier messages, open a todo, or resolve todos |
+| `pontia bot send-to-user` | Read a complete reply from stdin, link it to earlier messages, open a todo, or resolve todos |
 | `pontia bot link-message` | Link an unquoted user message to one to five earlier messages |
 | `pontia bot todo mark` | Mark an existing chat message as an open todo |
 | `pontia bot todo resolve` | Resolve a todo on an existing chat message |
