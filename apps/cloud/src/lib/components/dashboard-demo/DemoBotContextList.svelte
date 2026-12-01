@@ -116,11 +116,11 @@
 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 						<header class={cn('flex min-h-6 items-center gap-2 text-sm', expanded && isClamped && 'cursor-pointer')} onclick={(event) => { if (expanded && isClamped && !interactive(event.target)) { event.stopPropagation(); toggle(entry.id, false); } }}>
 							<span class="font-semibold text-heading">{user ? 'You' : bot.name}</span><span class="text-[13px] text-muted-foreground tabular-nums">{entry.time}</span>
-							{#if current}<span class="inline-flex h-5 items-center rounded-md bg-primary/14 px-1.5 text-xs font-medium text-primary">This message</span>{/if}
-							{#if entry.kind === 'bot' && entry.todo === 'open'}<span class="inline-flex h-5 items-center rounded-md bg-primary/14 px-1.5 text-xs font-medium text-primary">Todo</span>
+							{#if current}<span class="inline-flex h-5 items-center rounded-item bg-primary/14 px-1.5 text-xs font-medium text-primary">This message</span>{/if}
+							{#if entry.kind === 'bot' && entry.todo === 'open'}<span class="inline-flex h-5 items-center rounded-item bg-primary/14 px-1.5 text-xs font-medium text-primary">Todo</span>
 							{:else if entry.kind === 'bot' && entry.todo}<span class="inline-flex items-center gap-1 text-xs text-muted-foreground"><CheckCircleIcon class="size-3" />Done</span>{/if}
-							{#if entry.kind === 'user' && entry.failed}<span class="inline-flex h-5 items-center rounded-md bg-destructive/12 px-1.5 text-xs font-medium text-destructive">Send failed</span>{/if}
-							<button type="button" class={cn('ml-auto inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-heading focus-visible:ring-2 focus-visible:ring-primary @max-3xl/demo:min-h-11 @max-3xl/demo:px-3 @max-3xl/demo:text-sm', current && 'hover:bg-primary/14')} aria-label={`Show ${user ? 'your' : `${bot.name}'s`} message from ${entry.time} in chat`} title="Show in chat" onclick={() => onjump(entry.id)}><CrosshairSimpleIcon class="size-[15px]" />Show</button>
+							{#if entry.kind === 'user' && entry.failed}<span class="inline-flex h-5 items-center rounded-item bg-destructive/12 px-1.5 text-xs font-medium text-destructive">Send failed</span>{/if}
+							<button type="button" class={cn('ml-auto inline-flex h-7 shrink-0 items-center gap-1 rounded-chip px-2.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-heading focus-visible:ring-2 focus-visible:ring-primary @max-3xl/demo:min-h-11 @max-3xl/demo:px-3 @max-3xl/demo:text-sm', current && 'hover:bg-primary/14')} aria-label={`Show ${user ? 'your' : `${bot.name}'s`} message from ${entry.time} in chat`} title="Show in chat" onclick={() => onjump(entry.id)}><CrosshairSimpleIcon class="size-[15px]" />Show</button>
 						</header>
 						<div id={`demo-context-body-${entry.id}`} class={cn('mt-1 text-[15px] leading-[1.75] text-foreground [overflow-wrap:anywhere] @max-3xl/demo:text-base @max-3xl/demo:leading-[1.7]', isClamped && !expanded && 'demo-context-clamped')} {@attach node => observeBody(entry.id, node)}>
 							{#if entry.kind === 'user'}
@@ -134,7 +134,7 @@
 									{#each entry.blocks as block}
 										{#if block.kind === 'p'}<p class="my-2.5"><DemoInline text={block.text} code={current ? 'bg-background' : 'bg-muted'} onlink={onopenfile} /></p>
 										{:else if block.kind === 'ul'}<ul class="my-2.5 list-disc pl-[1.4em] marker:text-muted-foreground">{#each block.items as item}<li class="my-1"><DemoInline text={item} code={current ? 'bg-background' : 'bg-muted'} onlink={onopenfile} /></li>{/each}</ul>
-										{:else}<div class="my-2.5 overflow-hidden rounded-lg border border-border"><table class="w-full text-left text-xs"><thead><tr>{#each block.head as cell}<th class="border-b border-border px-2 py-1.5">{cell}</th>{/each}</tr></thead><tbody>{#each block.rows as row}<tr class="border-b border-border last:border-0">{#each row as cell}<td class="px-2 py-1.5">{cell}</td>{/each}</tr>{/each}</tbody></table>{#if block.footer}<p class="border-t border-border px-2 py-1.5 text-muted-foreground">{block.footer}</p>{/if}</div>{/if}
+										{:else}<div class="my-2.5 overflow-hidden rounded-item border border-border"><table class="w-full text-left text-xs"><thead><tr>{#each block.head as cell}<th class="border-b border-border px-2 py-1.5">{cell}</th>{/each}</tr></thead><tbody>{#each block.rows as row}<tr class="border-b border-border last:border-0">{#each row as cell}<td class="px-2 py-1.5">{cell}</td>{/each}</tr>{/each}</tbody></table>{#if block.footer}<p class="border-t border-border px-2 py-1.5 text-muted-foreground">{block.footer}</p>{/if}</div>{/if}
 									{/each}
 								</div>
 							{/if}

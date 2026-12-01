@@ -128,23 +128,23 @@
 </script>
 
 {#snippet badge(corner = false)}
-	{#if count > 0}<Badge class={cn('h-4 min-w-4 rounded-full bg-primary-solid px-1 text-[0.625rem] text-primary-foreground tabular-nums', corner && 'pointer-events-none absolute -top-1 -right-1')}>{count}</Badge>{/if}
+	{#if count > 0}<Badge class={cn('h-4 min-w-4 rounded-chip bg-primary-solid px-1 text-[0.625rem] text-primary-foreground tabular-nums', corner && 'pointer-events-none absolute -top-1 -right-1')}>{count}</Badge>{/if}
 {/snippet}
 
 {#snippet menuButton(entry: DemoBotEntry)}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger
-			class="flex size-7 shrink-0 items-center justify-center self-end rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-muted focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary group-hover/entry:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
+			class="flex size-7 shrink-0 items-center justify-center self-end rounded-item text-muted-foreground opacity-0 transition-opacity hover:bg-muted focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary group-hover/entry:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
 			aria-label="Message actions"
 		>
 			<DotsThreeIcon class="size-4" weight="bold" />
 		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="start" class="min-w-40 rounded-lg p-1 shadow-none">
-			<DropdownMenu.Item class="gap-1.5 rounded-sm py-1 pl-1.5 text-sm" onSelect={() => void addQuote(entry)}><ArrowBendUpLeftIcon />Reply</DropdownMenu.Item>
-			<DropdownMenu.Item class="gap-1.5 rounded-sm py-1 pl-1.5 text-sm" onSelect={() => viewContext(entry.id)}><TreeStructureIcon />View context</DropdownMenu.Item>
+		<DropdownMenu.Content align="start" class="min-w-40 rounded-panel p-1 shadow-none">
+			<DropdownMenu.Item class="gap-1.5 rounded-item py-1 pl-1.5 text-sm" onSelect={() => void addQuote(entry)}><ArrowBendUpLeftIcon />Reply</DropdownMenu.Item>
+			<DropdownMenu.Item class="gap-1.5 rounded-item py-1 pl-1.5 text-sm" onSelect={() => viewContext(entry.id)}><TreeStructureIcon />View context</DropdownMenu.Item>
 			{#if entry.kind === 'bot' && entry.todo === 'open'}
 				<DropdownMenu.Separator class="my-1" />
-				<DropdownMenu.Item class="gap-1.5 rounded-sm py-1 pl-1.5 text-sm" onSelect={() => ontodochange(entry, { by: 'user', at: 'Just now' })}><EyeSlashIcon />Ignore</DropdownMenu.Item>
+				<DropdownMenu.Item class="gap-1.5 rounded-item py-1 pl-1.5 text-sm" onSelect={() => ontodochange(entry, { by: 'user', at: 'Just now' })}><EyeSlashIcon />Ignore</DropdownMenu.Item>
 			{/if}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
@@ -195,7 +195,7 @@
 							{#if user}{@render menuButton(entry)}{/if}
 							<div class="max-w-[90%] min-w-0 space-y-2">
 								{#if entry.kind === 'bot'}
-									<div class={cn('rounded-2xl bg-muted px-4 py-3 text-sm leading-6 break-words transition-shadow', ringed)}>
+									<div class={cn('rounded-panel bg-muted px-4 py-3 text-sm leading-6 break-words transition-shadow', ringed)}>
 										{#each entry.blocks as block}
 											{#if block.kind === 'p'}
 												<p class="my-2 first:mt-0 last:mb-0"><DemoInline text={block.text} code="bg-background" onlink={openFile} onpreview={openPreview} /></p>
@@ -204,7 +204,7 @@
 													{#each block.items as item}<li class="my-0.5"><DemoInline text={item} code="bg-background" onlink={openFile} onpreview={openPreview} /></li>{/each}
 												</ul>
 											{:else}
-												<div class="my-2 overflow-hidden rounded-lg border border-border first:mt-0 last:mb-0">
+											<div class="my-2 overflow-hidden rounded-item border border-border first:mt-0 last:mb-0">
 													<table class="w-full border-collapse text-left text-[13px] leading-5">
 														<thead class="bg-background"><tr>{#each block.head as cell}<th class="border-b border-border px-3 py-1.5 font-semibold">{cell}</th>{/each}</tr></thead>
 														<tbody>{#each block.rows as row}<tr class="border-b border-border last:border-0">{#each row as cell}<td class="px-3 py-1.5">{cell}</td>{/each}</tr>{/each}</tbody>
@@ -215,7 +215,7 @@
 										{/each}
 									</div>
 								{:else}
-									<div class={cn('rounded-2xl border border-border bg-background px-4 py-3 text-sm leading-6 transition-shadow', ringed)}>
+									<div class={cn('rounded-panel border border-border bg-background px-4 py-3 text-sm leading-6 transition-shadow', ringed)}>
 										{#if quoted}
 											<button type="button" class="mb-1.5 flex w-full max-w-sm min-w-0 items-center gap-1 border-l-2 border-border pl-2.5 text-left text-[13px] leading-5 text-muted-foreground hover:border-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary" aria-label={`Quote from ${speaker(quoted)}: ${plainText(quoted)}`} title={`${speaker(quoted)}: ${plainText(quoted)}`} onclick={() => jump(quoted.id)}>
 												<span class="min-w-0 truncate">{plainText(quoted)}</span>
@@ -232,7 +232,7 @@
 								</div>
 							</div>
 							{#if entry.kind === 'bot' && entry.todo === 'open'}
-								<button type="button" class="grid size-7 shrink-0 place-items-center self-end rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary" aria-label="Todo" title="Todo" onclick={() => openPanel('todo')}>
+								<button type="button" class="grid size-7 shrink-0 place-items-center self-end rounded-item hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary" aria-label="Todo" title="Todo" onclick={() => openPanel('todo')}>
 									<span class="size-2 rounded-full bg-primary"></span>
 								</button>
 							{/if}
@@ -254,10 +254,10 @@
 				</p>
 			{/if}
 			{#if quote}
-				<div class="mb-1.5 flex h-8 items-center gap-2 rounded-lg bg-muted pr-1 pl-2.5 text-[13px] text-muted-foreground" title={`${speaker(quote)}: ${quoteSummary}`}>
+				<div class="mb-1.5 flex h-8 items-center gap-2 rounded-item bg-muted pr-1 pl-2.5 text-[13px] text-muted-foreground" title={`${speaker(quote)}: ${quoteSummary}`}>
 					<QuotesIcon class="size-3.5 shrink-0 opacity-70" />
 					<span class="min-w-0 flex-1 truncate">{quoteSummary}</span>
-					<button type="button" class="grid size-6 shrink-0 place-items-center rounded-md hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary" aria-label={`Remove quote: ${quoteSummary}`} title="Remove" onclick={() => (quote = null)}>
+					<button type="button" class="grid size-6 shrink-0 place-items-center rounded-item hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary" aria-label={`Remove quote: ${quoteSummary}`} title="Remove" onclick={() => (quote = null)}>
 						<XIcon class="size-3" />
 					</button>
 				</div>

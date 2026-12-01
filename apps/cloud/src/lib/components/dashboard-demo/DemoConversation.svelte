@@ -102,7 +102,7 @@
 	<div bind:this={scroller} class="demo-scroll min-h-0 flex-1 overflow-y-auto px-4 md:px-8">
 		<div class="mx-auto flex w-full max-w-[760px] flex-col gap-4 pt-14 pb-6 @3xl:pt-12 @max-3xl/demo:pt-16">
 			<div class="flex flex-col items-end gap-1.5">
-				<div class="max-w-[min(95%,720px)] rounded-lg border border-border bg-background px-4 py-3 text-[13.5px] leading-relaxed text-heading">
+				<div class="max-w-[min(95%,720px)] rounded-panel border border-border bg-background px-4 py-3 text-[13.5px] leading-relaxed text-heading">
 					<DemoInline text={session.prompt} />
 				</div>
 				<div class="flex h-7 items-center gap-0.5 text-muted-foreground" aria-hidden="true">
@@ -116,7 +116,7 @@
 				<div class="mb-3">
 					<button
 						type="button"
-						class="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm py-1 pr-3 text-sm leading-5 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary @max-3xl/demo:gap-2 @max-3xl/demo:rounded-xl @max-3xl/demo:border @max-3xl/demo:border-border @max-3xl/demo:bg-background @max-3xl/demo:px-3 @max-3xl/demo:py-2.5 @max-3xl/demo:text-foreground"
+						class="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-item py-1 pr-3 text-sm leading-5 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary @max-3xl/demo:gap-2 @max-3xl/demo:border @max-3xl/demo:border-border @max-3xl/demo:bg-background @max-3xl/demo:px-3 @max-3xl/demo:py-2.5 @max-3xl/demo:text-foreground"
 						aria-expanded={stepsOpen}
 						aria-label={stepsOpen ? 'Hide agent work steps' : 'Show agent work steps'}
 						onclick={() => (stepsOpen = !stepsOpen)}
@@ -152,7 +152,7 @@
 								{#each block.items as item}<li class="my-1"><DemoInline onlink={onopenfile} onpreview={onopenpreview} text={item} /></li>{/each}
 							</ul>
 						{:else}
-							<div class="my-4 overflow-hidden rounded-lg border border-border bg-muted">
+							<div class="my-4 overflow-hidden rounded-item border border-border bg-muted">
 								<div class="flex items-center justify-between gap-3 px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
 									<span class="font-medium tracking-wide uppercase">{block.language}</span>
 									<span class="inline-flex items-center gap-1.5 px-2 py-1 font-sans text-xs font-medium" aria-hidden="true"><CopyIcon class="size-3.5" />Copy</span>
@@ -199,7 +199,7 @@
 				<div class="min-w-0 flex-1">
 				<Root>
 					<Trigger
-						class="flex h-7 max-md:min-h-11 w-fit max-w-full min-w-0 items-center rounded-md px-1.5 text-left font-mono text-[11px] text-muted-foreground outline-hidden hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary"
+						class="flex h-7 max-md:min-h-11 w-fit max-w-full min-w-0 items-center rounded-item px-1.5 text-left font-mono text-[11px] text-muted-foreground outline-hidden hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary"
 						aria-label={`Session details: ${summary}`}
 					>
 						<span class="block min-w-0 truncate">
@@ -217,12 +217,12 @@
 						</span>
 					</Trigger>
 					{#if sheet}
-						<Dialog.Content portalProps={{ to: sheet }} class="demo-git-colors inset-x-0 top-auto bottom-0 left-0 max-h-full max-w-none translate-x-0 translate-y-0 overflow-auto rounded-t-xl rounded-b-none p-4">
+						<Dialog.Content portalProps={{ to: sheet }} class="demo-git-colors inset-x-0 top-auto bottom-0 left-0 max-h-full max-w-none translate-x-0 translate-y-0 overflow-auto rounded-t-2xl rounded-b-none p-4">
 							<Dialog.Title>Session details</Dialog.Title>
 							{@render details()}
 						</Dialog.Content>
 					{:else}
-						<Popover.Content side="top" align="start" collisionBoundary={root} collisionPadding={8} aria-label="Session details" class="demo-git-colors w-96 max-w-(--bits-floating-available-width) rounded-lg p-3">
+						<Popover.Content side="top" align="start" collisionBoundary={root} collisionPadding={8} aria-label="Session details" class="demo-git-colors w-96 max-w-(--bits-floating-available-width) rounded-panel p-3">
 							{@render details()}
 						</Popover.Content>
 					{/if}

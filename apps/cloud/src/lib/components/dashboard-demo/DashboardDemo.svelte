@@ -70,9 +70,9 @@
 
 	const stateDot: Record<Exclude<DemoSessionState, 'exited'>, string> = { busy: 'bg-busy', idle: 'bg-idle', waiting_for_interaction: 'bg-interrupted' };
 	const stateLabel: Record<Exclude<DemoSessionState, 'exited'>, string> = { busy: 'busy', idle: 'idle', waiting_for_interaction: 'waiting for input' };
-	const menuButton = 'flex h-8 max-md:min-h-10 w-full min-w-0 items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm outline-hidden [&_svg]:size-4 [&_svg]:shrink-0';
-	const dropdownContent = 'rounded-lg p-1 shadow-none';
-	const dropdownItem = 'gap-1.5 rounded-sm py-1 pl-1.5 text-sm';
+	const menuButton = 'flex h-8 max-md:min-h-10 w-full min-w-0 items-center gap-2 overflow-hidden rounded-field p-2 text-left text-sm outline-hidden [&_svg]:size-4 [&_svg]:shrink-0';
+	const dropdownContent = 'rounded-panel p-1 shadow-none';
+	const dropdownItem = 'gap-1.5 rounded-item py-1 pl-1.5 text-sm';
 
 	function selectDevice(handle: string): void {
 		if (handle === deviceHandle) return;
@@ -221,7 +221,7 @@
 				{#if previousDevice}
 					<button
 						type="button"
-						class="absolute top-3.5 right-3 flex size-5 items-center justify-center rounded-md hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary [&_svg]:size-4"
+						class="absolute top-3.5 right-3 flex size-5 items-center justify-center rounded-field hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary [&_svg]:size-4"
 						aria-label={`Switch back to ${previousDevice.name}`}
 						title={`Switch back to ${previousDevice.name} (Online, Alt+M)`}
 						onclick={() => selectDevice(previousDevice.handle)}
@@ -309,7 +309,7 @@
 							<li>
 								<button
 									type="button"
-									class="w-full rounded-md px-2 py-1 text-left text-xs text-foreground/60 hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-primary"
+									class="w-full rounded-field px-2 py-1 text-left text-xs text-foreground/60 hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-primary"
 									onclick={() => (sessionScope = 'all')}
 								>
 									Show closed sessions
@@ -402,11 +402,8 @@
 		--demo-git-untracked: #8ec07c;
 		--demo-git-behind: #d3869b;
 	}
-	/* Radii of the Dashboard's desktop shell. The site's radius-xl is 12px; the Dashboard's is 10px. */
 	.dashboard-demo {
 		contain: paint;
-		--radius-xl: 10px;
-		--field-radius: var(--radius-xl);
 		--demo-code-heading: #9d0006;
 		--demo-code-strong: #af3a03;
 		--glass-line: rgb(0 0 0 / 7%);

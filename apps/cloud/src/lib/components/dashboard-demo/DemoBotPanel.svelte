@@ -113,7 +113,7 @@
 
 	const tabTitles: Record<PanelTab, string> = { files: 'Files', preview: 'Preview', context: 'Context', todo: 'Todo', search: 'Search', git: 'Git' };
 	const tabTrigger = 'h-full flex-none px-1 text-xs @[32rem]/panel:px-2 @[32rem]/panel:text-sm text-foreground/60 hover:text-foreground data-[state=active]:text-foreground data-[state=active]:after:opacity-100 [&_svg]:size-4';
-	const smallButton = 'inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary [&_svg]:size-3.5';
+	const smallButton = 'inline-flex h-6 items-center gap-1 rounded-action px-2 text-xs font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary [&_svg]:size-3.5';
 	const iconButton = 'flex size-7 shrink-0 items-center justify-center rounded-full text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary';
 
 	const stack = $derived(tab === 'git' ? git?.title() : null);
@@ -150,7 +150,7 @@
 {#snippet empty(Icon: typeof FileTextIcon, title: string, description?: string)}
 	<Empty.Root class="min-h-0 flex-none p-8">
 		<Empty.Header>
-			<Empty.Media class="size-12 rounded-xl bg-muted text-muted-foreground"><Icon class="size-6" /></Empty.Media>
+			<Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground"><Icon class="size-6" /></Empty.Media>
 			<Empty.Title class="text-sm">{title}</Empty.Title>
 			{#if description}<Empty.Description class="text-sm">{description}</Empty.Description>{/if}
 		</Empty.Header>
@@ -159,8 +159,8 @@
 
 {#snippet todoCard(entry: BotReply)}
 	{@const done = entry.todo !== 'open' ? entry.todo : null}
-	<li class={cn('rounded-xl border p-3', done ? 'border-transparent bg-muted/50' : 'border-border bg-background')}>
-		<button type="button" class="block w-full rounded-md text-left focus-visible:ring-2 focus-visible:ring-primary" onclick={() => onjump(entry.id)}>
+	<li class={cn('rounded-item border p-3', done ? 'border-transparent bg-muted/50' : 'border-border bg-background')}>
+		<button type="button" class="block w-full rounded-item text-left focus-visible:ring-2 focus-visible:ring-primary" onclick={() => onjump(entry.id)}>
 			<span class="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
 				<span class="size-4"><BotAvatarMark shape={bot.shape} color={bot.color} /></span>
 				<span class="tabular-nums">{entry.time}</span>
@@ -186,7 +186,7 @@
 		</div>
 		{#if !done && reply?.id === entry.id}
 			{@const draft = reply}
-			<form id={`demo-reply-${entry.id}`} aria-label="Reply" class="mt-2 rounded-lg border border-border bg-background p-1" onsubmit={(event) => {
+			<form id={`demo-reply-${entry.id}`} aria-label="Reply" class="mt-2 rounded-item border border-border bg-background p-1" onsubmit={(event) => {
 				event.preventDefault();
 				if (!draft.text.trim()) return;
 				onreply(draft.text.trim(), entry.id);
@@ -241,7 +241,7 @@
 				<Tabs.Trigger value="context" class={tabTrigger}><TreeStructureIcon />Context</Tabs.Trigger>
 				<Tabs.Trigger value="todo" class={tabTrigger}>
 					<ListChecksIcon />Todo
-					{#if count}<Badge class="h-4 min-w-4 rounded-full bg-primary-solid px-1 text-[0.625rem] text-primary-foreground tabular-nums">{count}</Badge>{/if}
+					{#if count}<Badge class="h-4 min-w-4 rounded-chip bg-primary-solid px-1 text-[0.625rem] text-primary-foreground tabular-nums">{count}</Badge>{/if}
 				</Tabs.Trigger>
 				<Tabs.Trigger value="search" class={tabTrigger}><MagnifyingGlassIcon />Search</Tabs.Trigger>
 				<Tabs.Trigger value="git" class={tabTrigger}><GitBranchIcon />Git</Tabs.Trigger>
@@ -273,7 +273,7 @@
 				{/if}
 				{#if resolvedTodos.length}
 					<Collapsible.Root class="mt-4">
-						<Collapsible.Trigger class="group flex items-center gap-1 rounded-sm px-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary">
+						<Collapsible.Trigger class="group flex items-center gap-1 rounded-tooltip px-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary">
 							<CaretRightIcon class="size-3 transition-transform group-data-[state=open]:rotate-90" />Recently resolved {resolvedTodos.length}
 						</Collapsible.Trigger>
 						<Collapsible.Content>
@@ -291,14 +291,14 @@
 					<input
 						type="search"
 						bind:this={field}
-						class="h-8 w-full rounded-md border border-border bg-transparent pr-8 pl-8 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-primary [&::-webkit-search-cancel-button]:hidden"
+						class="h-8 w-full rounded-field border border-border bg-transparent pr-8 pl-8 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-primary [&::-webkit-search-cancel-button]:hidden"
 						placeholder="Search this chat"
 						aria-label="Search messages"
 						bind:value={query}
 						onkeydown={(event) => { if (event.key === 'Escape' && query) { event.preventDefault(); query = ''; } }}
 					/>
 					{#if query}
-						<button type="button" class="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Clear" onclick={() => (query = '')}><XIcon class="size-3.5" /></button>
+						<button type="button" class="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-tooltip p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Clear" onclick={() => (query = '')}><XIcon class="size-3.5" /></button>
 					{/if}
 				</div>
 			</div>
@@ -311,14 +311,14 @@
 					<ul class="space-y-1" aria-label="Search results">
 						{#each results as entry (entry.id)}
 							<li>
-								<button type="button" aria-current={entry.id === searchSelected ? 'true' : undefined} class="flex w-full gap-2.5 rounded-xl p-2 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary aria-current:bg-muted" onclick={() => { searchSelected = entry.id; onjump(entry.id); }}>
+								<button type="button" aria-current={entry.id === searchSelected ? 'true' : undefined} class="flex w-full gap-2.5 rounded-item p-2 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary aria-current:bg-muted" onclick={() => { searchSelected = entry.id; onjump(entry.id); }}>
 									{@render avatar(entry, 'size-5')}
 									<span class="min-w-0 flex-1">
 										<span class="flex items-center gap-1.5 text-xs text-muted-foreground">
 											<span class="truncate font-medium text-heading">{entry.kind === 'user' ? 'You' : bot.name}</span>
 											<span class="ml-auto shrink-0 tabular-nums">{entry.time}</span>
 										</span>
-										<span class="line-clamp-3 text-[13px] leading-5 [overflow-wrap:anywhere]">{#each highlight(plainText(entry)) as part}{#if part.match}<mark class="rounded-sm bg-primary/15 px-0.5 text-foreground">{part.text}</mark>{:else}{part.text}{/if}{/each}</span>
+										<span class="line-clamp-3 text-[13px] leading-5 [overflow-wrap:anywhere]">{#each highlight(plainText(entry)) as part}{#if part.match}<mark class="rounded-tooltip bg-primary/15 px-0.5 text-foreground">{part.text}</mark>{:else}{part.text}{/if}{/each}</span>
 									</span>
 								</button>
 							</li>
@@ -334,14 +334,14 @@
 					<DemoGitChanges bind:this={git} git={workspace.git} hint="↑↓ select · Enter open · Esc back">
 						{#snippet heading()}
 								<Select.Root type="single" value={workspace.id} onValueChange={(value) => (workspaceId = value)}>
-									<Select.Trigger class="-ml-2 h-8! min-w-0 flex-1 rounded-full border-0 px-2 text-sm hover:bg-muted" title={workspace.path} aria-label={`Workspace: ${workspace.name}`}>
+									<Select.Trigger class="-ml-2 h-8! min-w-0 flex-1 rounded-chip border-0 px-2 text-sm hover:bg-muted" title={workspace.path} aria-label={`Workspace: ${workspace.name}`}>
 										<FolderIcon class="size-4 text-muted-foreground" />
 										<span class="min-w-0 flex-1 truncate text-left font-medium text-heading">{workspace.name}</span>
 										<span class="text-xs text-muted-foreground tabular-nums">{workspace.git.changes.length}</span>
 									</Select.Trigger>
-									<Select.Content align="start" class="w-72 rounded-lg p-1">
+									<Select.Content align="start" class="w-72 rounded-panel p-1">
 										{#each workspaces as item (item.id)}
-											<Select.Item value={item.id} label={item.name} class="rounded-sm py-2 text-sm">{@render workspaceLabel(item)}</Select.Item>
+											<Select.Item value={item.id} label={item.name} class="rounded-item py-2 text-sm">{@render workspaceLabel(item)}</Select.Item>
 										{/each}
 									</Select.Content>
 								</Select.Root>
@@ -355,8 +355,8 @@
 					<ul>
 						{#each workspaces as item (item.id)}
 							<li>
-								<button type="button" title={item.path} class="flex w-full items-center gap-3 rounded-lg p-2 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary" onclick={() => (workspaceId = item.id)}>
-									<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><FolderSimpleIcon class="size-5" weight="duotone" /></span>
+								<button type="button" title={item.path} class="flex w-full items-center gap-3 rounded-item p-2 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary" onclick={() => (workspaceId = item.id)}>
+									<span class="grid size-9 shrink-0 place-items-center rounded-item bg-muted text-muted-foreground"><FolderSimpleIcon class="size-5" weight="duotone" /></span>
 									{@render workspaceLabel(item)}
 								</button>
 							</li>

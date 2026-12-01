@@ -18,7 +18,7 @@
 		{:else if block.kind === 'ul'}
 			<ul class="my-3 list-disc pl-5">{#each block.items as item}<li class="my-1"><DemoInline text={item} /></li>{/each}</ul>
 		{:else if block.kind === 'code'}
-			<div class="my-4 overflow-hidden rounded-lg border border-border bg-muted">
+			<div class="my-4 overflow-hidden rounded-item border border-border bg-muted">
 				<div class="flex items-center justify-between gap-3 px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
 					<span class="font-medium tracking-wide uppercase">{block.language}</span>
 					<span class="inline-flex items-center gap-1.5 px-2 py-1 font-sans text-xs font-medium" aria-hidden="true"><CopyIcon class="size-3.5" />Copy</span>

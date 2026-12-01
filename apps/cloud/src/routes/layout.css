@@ -52,6 +52,7 @@
   --radius-panel: 16px;
   --radius-item: 12px;
   --radius-chip: 9999px;
+  --radius-tooltip: 6px;
 }
 
 :root {

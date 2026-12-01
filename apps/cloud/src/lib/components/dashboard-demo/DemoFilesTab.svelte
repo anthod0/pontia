@@ -76,8 +76,8 @@
 					{@const parts = split(path)}
 					{@const Icon = /\.(md|markdown|txt)$/.test(parts.name) ? FileTextIcon : FileCodeIcon}
 					<li>
-						<button type="button" class="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary" title={path} aria-label={`Preview ${parts.name}`} onclick={() => onopen(path)}>
-							<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Icon class="size-5" weight="duotone" /></span>
+						<button type="button" class="flex w-full items-center gap-3 rounded-item p-2 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary" title={path} aria-label={`Preview ${parts.name}`} onclick={() => onopen(path)}>
+							<span class="grid size-9 shrink-0 place-items-center rounded-item bg-primary/12 text-primary"><Icon class="size-5" weight="duotone" /></span>
 							<span class="min-w-0 flex-1">
 								<span class="block truncate text-sm font-medium">{parts.name}</span>
 								{#if parts.dir}<span class="block truncate text-xs text-muted-foreground" dir="rtl"><bdi>{parts.dir}</bdi></span>{/if}
@@ -90,7 +90,7 @@
 	{:else}
 		<Empty.Root class="min-h-0 flex-none p-8">
 			<Empty.Header>
-				<Empty.Media class="size-12 rounded-xl bg-muted text-muted-foreground"><FileTextIcon class="size-6" /></Empty.Media>
+				<Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground"><FileTextIcon class="size-6" /></Empty.Media>
 				<Empty.Title class="text-sm">No open file</Empty.Title>
 				{#if description}<Empty.Description class="text-sm">{description}</Empty.Description>{/if}
 			</Empty.Header>

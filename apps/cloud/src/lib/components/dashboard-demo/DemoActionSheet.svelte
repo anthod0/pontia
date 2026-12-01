@@ -14,7 +14,7 @@
 <Dialog.Root open onOpenChange={(open) => { if (!open) onclose(); }}>
 	<Dialog.Content portalProps={{ disabled: true }} showCloseButton={false} preventScroll={false}
 		onCloseAutoFocus={(event) => event.preventDefault()}
-		class="demo-sheet-enter absolute inset-x-0 top-auto bottom-0 left-0 block w-full max-w-none translate-x-0 translate-y-0 rounded-t-[22px] rounded-b-none bg-background px-4 pt-2 pb-3 text-foreground shadow-[0_-8px_30px_rgb(0_0_0/12%)] sm:max-w-none">
+		class="demo-sheet-enter absolute inset-x-0 top-auto bottom-0 left-0 block w-full max-w-none translate-x-0 translate-y-0 rounded-t-2xl rounded-b-none bg-background px-4 pt-2 pb-3 text-foreground shadow-[0_-8px_30px_rgb(0_0_0/12%)] sm:max-w-none">
 		<span class="mx-auto mb-2 block h-1 w-9 rounded-full bg-border" aria-hidden="true"></span>
 		<div class="flex items-start gap-2 pb-1">
 			<div class="min-w-0 flex-1">
