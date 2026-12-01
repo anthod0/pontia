@@ -5,11 +5,13 @@ mod events;
 mod ids;
 pub mod install;
 mod instructions;
+mod live_output;
 pub mod service;
 mod session;
 pub mod setup;
 mod shared;
 mod spec;
+mod tool_use;
 
 use pontia_agent_control::clients::ClientRegistration;
 use std::sync::Arc;

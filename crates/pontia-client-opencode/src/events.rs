@@ -1,5 +1,5 @@
 use crate::{
-    adoption, api,
+    adoption, api, live_output,
     service::{RecoveryState, ServiceManager},
     shared::Execution,
     shared::Shared,
@@ -430,6 +430,7 @@ async fn process_event(
                             native.into(),
                             Execution {
                                 native_turn_id,
+                                stream_id: format!("{native}:{}", seq.unwrap_or(0)),
                                 turn_id: None,
                                 input_summary: None,
                                 input_delivered: false,
@@ -486,6 +487,67 @@ async fn process_event(
                     .map_err(report_error)?;
             }
         }
+        "session.renamed" | "session.model.selected" => {
+            if let Some(native) = native
+                && let Some(binding) = events
+                    .store()
+                    .bindings()
+                    .binding_for_client_session("opencode", native)
+                    .await?
+            {
+                let (fact_type, fact_data) = if kind == "session.renamed" {
+                    (
+                        EventType::SessionTitleUpdated,
+                        json!({"title":data["title"]}),
+                    )
+                } else {
+                    let provider = data["model"]["providerID"].as_str().ok_or_else(|| {
+                        Error::Domain("OpenCode model event has no provider".into())
+                    })?;
+                    let model = data["model"]["id"]
+                        .as_str()
+                        .ok_or_else(|| Error::Domain("OpenCode model event has no model".into()))?;
+                    (
+                        EventType::SessionModelUpdated,
+                        json!({"model":format!("{provider}/{model}")}),
+                    )
+                };
+                events
+                    .report_fact(ReportedFact {
+                        session_id: binding.session_id,
+                        turn_id: None,
+                        report_key: seq.map(|seq| format!("opencode:{native}:{seq}")),
+                        fact_type,
+                        data: fact_data,
+                    })
+                    .await
+                    .map_err(report_error)?;
+            }
+        }
+        "session.text.started"
+        | "session.text.delta"
+        | "session.text.ended"
+        | "session.reasoning.started"
+        | "session.reasoning.delta"
+        | "session.reasoning.ended"
+        | "session.tool.input.started"
+        | "session.tool.input.delta"
+        | "session.tool.input.ended"
+        | "session.tool.called"
+        | "session.tool.progress"
+        | "session.tool.success"
+        | "session.tool.failed" => {
+            if let Some(native) = native
+                && let Some(binding) = events
+                    .store()
+                    .bindings()
+                    .binding_for_client_session("opencode", native)
+                    .await?
+            {
+                live_output::publish_event(events, shared, &binding.session_id, native, kind, data)
+                    .await?;
+            }
+        }
         _ => {}
     }
     if let (Some(native), Some(seq)) = (native, seq)
@@ -539,7 +601,7 @@ async fn delivered(
                 fact_type: EventType::TurnStarted,
                 data: json!({
                     "native_turn_id":execution.native_turn_id,
-                    "input":{"summary":summary},
+                    "input":{"summary":summary.clone()},
                     "metadata":{"observation":"opencode","native_started_at":execution.started_at},
                 }),
             })
@@ -559,7 +621,7 @@ async fn delivered(
                 None,
                 NativeTurnObservation {
                     native_turn_id: execution.native_turn_id.clone(),
-                    input_summary: summary,
+                    input_summary: summary.clone(),
                     output_summary: None,
                     terminal: Ok(None),
                     started_at: execution.started_at.clone(),
@@ -569,6 +631,19 @@ async fn delivered(
                 },
             )
             .await?;
+        let turn_id = events
+            .native_turns()
+            .running_turn_id(session, &execution.native_turn_id)
+            .await?;
+        let mut executions = shared.executions.lock().await;
+        if let Some(current) = executions.get_mut(native)
+            && current.native_turn_id == execution.native_turn_id
+        {
+            current.turn_id = turn_id;
+        }
+    }
+    if let Some(summary) = summary {
+        live_output::publish_user_input(events, shared, session, native, message, &summary).await?;
     }
     if let Some(seq) = seq {
         advance_cursor(events, session, seq).await?;
@@ -591,6 +666,11 @@ async fn terminal(
     let Some(execution) = shared.executions.lock().await.remove(native) else {
         return Ok(());
     };
+    shared
+        .tool_names
+        .lock()
+        .await
+        .retain(|(session, _), _| session != native);
     if !execution.input_delivered {
         return Ok(());
     }

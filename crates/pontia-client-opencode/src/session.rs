@@ -57,6 +57,70 @@ impl OpenCodeSession {
         }
         Ok(())
     }
+
+    async fn deliver_input(
+        &self,
+        events: EventIngestService,
+        target: &ControlTarget,
+        payload: &InputPayload,
+        turn: Option<&str>,
+        starts_turn: bool,
+    ) -> std::result::Result<InputReceipt, DeliveryError> {
+        events
+            .store()
+            .validate_target(target)
+            .await
+            .map_err(DeliveryError::from)?;
+        let binding = self
+            .binding(&events.store(), &target.session_id)
+            .await
+            .map_err(DeliveryError::from)?;
+        let manager = self.shared.manager().map_err(DeliveryError::from)?;
+        let service = manager.ensure().await.map_err(DeliveryError::from)?;
+        let message = ids::message();
+        if starts_turn {
+            self.shared.pending.lock().await.insert(
+                (binding.client_session_key.clone(), message.clone()),
+                PendingInput {
+                    text: payload.text.clone(),
+                },
+            );
+        }
+        let body = json!({
+            "id":message,
+            "text":payload.text,
+            "metadata":{"pontia_turn_input":turn},
+            "delivery":"steer",
+            "resume":true,
+        });
+        let first = service
+            .client
+            .prompt(&binding.client_session_key, body.clone())
+            .await;
+        let result = if first.as_ref().is_err_and(|error| error.timed_out) {
+            service
+                .client
+                .prompt(&binding.client_session_key, body)
+                .await
+        } else {
+            first
+        };
+        if let Err(error) = result {
+            if starts_turn && !error.timed_out {
+                self.shared
+                    .pending
+                    .lock()
+                    .await
+                    .remove(&(binding.client_session_key, message));
+            }
+            return Err(map_delivery_error(error));
+        }
+        Ok(InputReceipt {
+            turn_pending: false,
+            native_turn_id: None,
+            runtime_id: None,
+        })
+    }
 }
 
 impl ClientSession for OpenCodeSession {
@@ -164,6 +228,23 @@ impl ClientSession for OpenCodeSession {
         payload: &'a InputPayload,
         turn: Option<&'a str>,
     ) -> DeliveryOperation<'a, InputReceipt> {
+        Box::pin(self.deliver_input(events, target, payload, turn, true))
+    }
+
+    fn steer<'a>(
+        &'a self,
+        events: EventIngestService,
+        target: &'a ControlTarget,
+        payload: &'a InputPayload,
+    ) -> DeliveryOperation<'a, InputReceipt> {
+        Box::pin(self.deliver_input(events, target, payload, None, false))
+    }
+
+    fn interrupt<'a>(
+        &'a self,
+        events: EventIngestService,
+        target: &'a ControlTarget,
+    ) -> DeliveryOperation<'a> {
         Box::pin(async move {
             events
                 .store()
@@ -174,49 +255,20 @@ impl ClientSession for OpenCodeSession {
                 .binding(&events.store(), &target.session_id)
                 .await
                 .map_err(DeliveryError::from)?;
-            let manager = self.shared.manager().map_err(DeliveryError::from)?;
-            let service = manager.ensure().await.map_err(DeliveryError::from)?;
-            let message = ids::message();
-            self.shared.pending.lock().await.insert(
-                (binding.client_session_key.clone(), message.clone()),
-                PendingInput {
-                    text: payload.text.clone(),
-                },
-            );
-            let body = json!({
-                "id":message,
-                "text":payload.text,
-                "metadata":{"pontia_turn_input":turn},
-                "delivery":"steer",
-                "resume":true,
-            });
-            let first = service
-                .client
-                .prompt(&binding.client_session_key, body.clone())
-                .await;
-            let result = if first.as_ref().is_err_and(|error| error.timed_out) {
-                service
-                    .client
-                    .prompt(&binding.client_session_key, body)
-                    .await
-            } else {
-                first
-            };
-            if let Err(error) = result {
-                if !error.timed_out {
-                    self.shared
-                        .pending
-                        .lock()
-                        .await
-                        .remove(&(binding.client_session_key, message));
-                }
-                return Err(map_delivery_error(error));
+            let service = self
+                .shared
+                .manager()
+                .map_err(DeliveryError::from)?
+                .ensure()
+                .await
+                .map_err(DeliveryError::from)?;
+            match service.client.interrupt(&binding.client_session_key).await {
+                Ok(true) => Ok(()),
+                Ok(false) => Err(DeliveryError::StateChanged(
+                    "OpenCode execution ended before interrupt".into(),
+                )),
+                Err(error) => Err(map_delivery_error(error)),
             }
-            Ok(InputReceipt {
-                turn_pending: false,
-                native_turn_id: None,
-                runtime_id: None,
-            })
         })
     }
 

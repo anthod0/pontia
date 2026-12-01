@@ -19,7 +19,7 @@ use std::{
     path::{Path as FsPath, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
     time::Duration,
 };
@@ -34,6 +34,9 @@ struct FakeState {
     timeout_creates: Arc<AtomicU32>,
     create_requests: Arc<AtomicU32>,
     prompt_status: Arc<AtomicU32>,
+    auto_finish_prompts: Arc<AtomicBool>,
+    finish_before_prompt: Arc<AtomicBool>,
+    interrupt_state_changed: Arc<AtomicBool>,
 }
 
 #[derive(Default)]
@@ -58,6 +61,9 @@ impl FakeState {
             timeout_creates: Default::default(),
             create_requests: Default::default(),
             prompt_status: Default::default(),
+            auto_finish_prompts: Arc::new(AtomicBool::new(true)),
+            finish_before_prompt: Default::default(),
+            interrupt_state_changed: Default::default(),
         }
     }
 
@@ -79,6 +85,22 @@ impl FakeState {
             .or_default()
             .push(event.clone());
         inner
+            .subscribers
+            .retain(|subscriber| subscriber.send(event.clone()).is_ok());
+        event
+    }
+
+    async fn emit_ephemeral(&self, native: &str, kind: &str, mut data: Value) -> Value {
+        data["sessionID"] = json!(native);
+        let event = json!({
+            "id":format!("evt_{native}_ephemeral"),
+            "type":kind,
+            "created":0,
+            "data":data,
+        });
+        self.inner
+            .lock()
+            .await
             .subscribers
             .retain(|subscriber| subscriber.send(event.clone()).is_ok());
         event
@@ -164,6 +186,16 @@ impl FakeState {
 
     async fn disconnect(&self) {
         self.inner.lock().await.subscribers.clear();
+    }
+
+    async fn interrupt_tui(&self, native: &str) {
+        self.inner.lock().await.active.remove(native);
+        self.emit(
+            native,
+            "session.execution.interrupted",
+            json!({"reason":"user"}),
+        )
+        .await;
     }
 }
 
@@ -267,16 +299,20 @@ async fn prompt(
         )
             .into_response();
     }
+    if state.finish_before_prompt.swap(false, Ordering::AcqRel) {
+        state.finish(&native, "finished before steer").await;
+    }
     let message = body["id"].as_str().unwrap().to_owned();
-    let is_duplicate = {
+    let (is_duplicate, was_active) = {
         let mut inner = state.inner.lock().await;
         inner.prompt_requests.push(body.clone());
-        inner
+        let duplicate = inner
             .messages
             .entry(native.clone())
             .or_default()
             .iter()
-            .any(|item| item["id"] == message)
+            .any(|item| item["id"] == message);
+        (duplicate, inner.active.contains(&native))
     };
     if !is_duplicate {
         state
@@ -287,10 +323,12 @@ async fn prompt(
             .entry(native.clone())
             .or_default()
             .push(json!({"id":message,"type":"user","text":body["text"],"time":{"created":1}}));
-        state.inner.lock().await.active.insert(native.clone());
-        state
-            .emit(&native, "session.execution.started", json!({}))
-            .await;
+        if !was_active {
+            state.inner.lock().await.active.insert(native.clone());
+            state
+                .emit(&native, "session.execution.started", json!({}))
+                .await;
+        }
         state
             .emit(
                 &native,
@@ -298,7 +336,9 @@ async fn prompt(
                 json!({"inboxID":message}),
             )
             .await;
-        state.finish(&native, "finished").await;
+        if state.auto_finish_prompts.load(Ordering::Acquire) {
+            state.finish(&native, "finished").await;
+        }
     }
     if state
         .timeout_prompts
@@ -313,6 +353,11 @@ async fn prompt(
 }
 
 async fn interrupt(State(state): State<FakeState>, Path(native): Path<String>) -> Json<Value> {
+    if state.interrupt_state_changed.swap(false, Ordering::AcqRel) {
+        state.finish(&native, "finished before interrupt").await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        return Json(json!({"interrupted":false}));
+    }
     let interrupted = state.inner.lock().await.active.remove(&native);
     if interrupted {
         state
@@ -522,6 +567,30 @@ impl Harness {
                 .unwrap()
         })
         .await
+    }
+
+    async fn start_tui_turn(
+        &self,
+        native: &str,
+        message: &str,
+        text: &str,
+    ) -> (pontia_agent_control::AgentBinding, String) {
+        self.fake
+            .create_tui(native, &self.workspace, None, false)
+            .await;
+        let binding = self.wait_binding(native).await.unwrap();
+        self.fake.tui_turn(native, message, text).await;
+        self.wait_state(&binding.session_id, "busy").await;
+        let turn = self
+            .app
+            .queries()
+            .get_session(&binding.session_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .current_turn_id
+            .unwrap();
+        (binding, turn)
     }
 
     async fn stop(self) {
@@ -1267,5 +1336,535 @@ async fn slow_event_consumer_disconnects_and_recovers_every_durable_sequence() {
             == Some(expected)
     })
     .await;
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn steer_stays_on_the_running_turn_and_an_idle_race_creates_a_spontaneous_turn() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .auto_finish_prompts
+        .store(false, Ordering::Release);
+    harness
+        .fake
+        .create_tui("ses_steer", &harness.workspace, None, false)
+        .await;
+    let binding = harness.wait_binding("ses_steer").await.unwrap();
+    harness
+        .fake
+        .tui_turn("ses_steer", "msg_first", "first")
+        .await;
+    harness.wait_state(&binding.session_id, "busy").await;
+
+    assert_eq!(
+        harness
+            .app
+            .inbox_commands()
+            .send(
+                &binding.session_id,
+                InputPayload::from("steer current"),
+                SendMode::Immediate,
+            )
+            .await
+            .unwrap(),
+        pontia_agent_control::SendOutcome::Delivered
+    );
+    wait_until(|| async { harness.fake.inner.lock().await.prompt_requests.len() == 1 }).await;
+    assert_eq!(
+        harness
+            .app
+            .queries()
+            .list_turns(&binding.session_id)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+
+    harness
+        .fake
+        .finish_before_prompt
+        .store(true, Ordering::Release);
+    assert_eq!(
+        harness
+            .app
+            .inbox_commands()
+            .send(
+                &binding.session_id,
+                InputPayload::from("steer after idle"),
+                SendMode::Immediate,
+            )
+            .await
+            .unwrap(),
+        pontia_agent_control::SendOutcome::Delivered
+    );
+    wait_until(|| async {
+        harness
+            .app
+            .queries()
+            .list_turns(&binding.session_id)
+            .await
+            .unwrap()
+            .len()
+            == 2
+    })
+    .await;
+    harness.wait_state(&binding.session_id, "busy").await;
+    {
+        let inner = harness.fake.inner.lock().await;
+        assert_eq!(inner.prompt_requests.len(), 2);
+        assert!(
+            inner
+                .prompt_requests
+                .iter()
+                .all(|request| { request["delivery"] == "steer" && request["resume"] == true })
+        );
+    }
+    harness.fake.finish("ses_steer", "done").await;
+    harness.wait_state(&binding.session_id, "idle").await;
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn interrupt_state_change_rechecks_inbox_and_delivers_after_native_completion() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_interrupt_race", &harness.workspace, None, false)
+        .await;
+    let binding = harness.wait_binding("ses_interrupt_race").await.unwrap();
+    harness
+        .fake
+        .tui_turn("ses_interrupt_race", "msg_running", "running")
+        .await;
+    harness.wait_state(&binding.session_id, "busy").await;
+    harness
+        .fake
+        .interrupt_state_changed
+        .store(true, Ordering::Release);
+
+    let outcome = harness
+        .app
+        .inbox_commands()
+        .send(
+            &binding.session_id,
+            InputPayload::from("deliver after interrupt race"),
+            SendMode::Interrupt,
+        )
+        .await
+        .unwrap();
+    assert_eq!(outcome, pontia_agent_control::SendOutcome::Delivered);
+    wait_until(|| async {
+        harness
+            .fake
+            .inner
+            .lock()
+            .await
+            .prompt_requests
+            .iter()
+            .any(|request| request["text"] == "deliver after interrupt race")
+    })
+    .await;
+    harness.wait_state(&binding.session_id, "idle").await;
+    let target = harness
+        .app
+        .resolve_target(&binding.session_id, None)
+        .await
+        .unwrap();
+    let clients = harness.app.clients();
+    let client = clients.get("opencode").unwrap().session.as_ref().unwrap();
+    assert!(matches!(
+        client
+            .interrupt(harness.app.event_ingest_service(), &target)
+            .await,
+        Err(pontia_agent_control::DeliveryError::StateChanged(_))
+    ));
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn tui_interrupt_updates_the_pontia_turn_immediately() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_tui_interrupt", &harness.workspace, None, false)
+        .await;
+    let binding = harness.wait_binding("ses_tui_interrupt").await.unwrap();
+    harness
+        .fake
+        .tui_turn("ses_tui_interrupt", "msg_running", "running")
+        .await;
+    harness.wait_state(&binding.session_id, "busy").await;
+    harness.fake.interrupt_tui("ses_tui_interrupt").await;
+    harness.wait_state(&binding.session_id, "interrupted").await;
+    assert_eq!(
+        harness
+            .app
+            .queries()
+            .list_turn_payloads_by_type(
+                &binding.session_id,
+                pontia_core::domain::EventType::TurnInterrupted,
+            )
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn tui_user_text_and_reasoning_stream_into_pontia() {
+    let harness = Harness::new().await;
+    let (binding, turn) = harness
+        .start_tui_turn("ses_live_text", "msg_user", "from TUI")
+        .await;
+    for (kind, data, ephemeral) in [
+        (
+            "session.text.started",
+            json!({"assistantMessageID":"msg_assistant","ordinal":0}),
+            false,
+        ),
+        (
+            "session.text.delta",
+            json!({"assistantMessageID":"msg_assistant","ordinal":0,"delta":"hel"}),
+            true,
+        ),
+        (
+            "session.text.ended",
+            json!({"assistantMessageID":"msg_assistant","ordinal":0,"text":"hello"}),
+            false,
+        ),
+        (
+            "session.reasoning.started",
+            json!({"assistantMessageID":"msg_assistant","ordinal":1}),
+            false,
+        ),
+        (
+            "session.reasoning.delta",
+            json!({"assistantMessageID":"msg_assistant","ordinal":1,"delta":"why"}),
+            true,
+        ),
+        (
+            "session.reasoning.ended",
+            json!({"assistantMessageID":"msg_assistant","ordinal":1,"text":"why"}),
+            false,
+        ),
+    ] {
+        if ephemeral {
+            harness
+                .fake
+                .emit_ephemeral("ses_live_text", kind, data)
+                .await;
+        } else {
+            harness.fake.emit("ses_live_text", kind, data).await;
+        }
+    }
+    wait_until(|| async {
+        harness
+            .app
+            .live_output()
+            .snapshot(&binding.session_id, &turn)
+            .is_some_and(|snapshot| snapshot.items.len() == 3)
+    })
+    .await;
+    let items = serde_json::to_value(
+        harness
+            .app
+            .live_output()
+            .snapshot(&binding.session_id, &turn)
+            .unwrap()
+            .items,
+    )
+    .unwrap();
+    let items = items.as_array().unwrap();
+    assert!(
+        items
+            .iter()
+            .any(|item| item["kind"] == "user_input" && item["text"] == "from TUI")
+    );
+    assert!(
+        items
+            .iter()
+            .any(|item| item["kind"] == "assistant_text" && item["text"] == "hello")
+    );
+    assert!(
+        items
+            .iter()
+            .any(|item| item["kind"] == "reasoning" && item["text"] == "why")
+    );
+    harness.fake.finish("ses_live_text", "hello").await;
+    harness.wait_state(&binding.session_id, "idle").await;
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn tui_tool_lifecycle_maps_managed_calls_results_and_diffs() {
+    let harness = Harness::new().await;
+    let (binding, turn) = harness
+        .start_tui_turn("ses_live_tools", "msg_user", "use tools")
+        .await;
+    let calls = [
+        (
+            "tool_read",
+            "read",
+            json!({"path":"src/main.rs","offset":4,"limit":3}),
+        ),
+        (
+            "tool_edit",
+            "edit",
+            json!({"path":"src/main.rs","oldString":"old","newString":"new"}),
+        ),
+        (
+            "tool_write",
+            "write",
+            json!({"path":"notes.txt","content":"value"}),
+        ),
+        (
+            "tool_patch",
+            "patch",
+            json!({"patchText":"*** Begin Patch\n*** Update File: src/main.rs\n*** Move to: src/lib.rs\n@@\n-old\n+new\n*** End Patch"}),
+        ),
+        (
+            "tool_shell",
+            "shell",
+            json!({"command":"false","timeout":1000}),
+        ),
+    ];
+    for (call_id, name, input) in calls {
+        harness
+            .fake
+            .emit(
+                "ses_live_tools",
+                "session.tool.input.started",
+                json!({"assistantMessageID":"msg_assistant","id":call_id,"name":name}),
+            )
+            .await;
+        if name == "edit" {
+            harness
+                .fake
+                .emit_ephemeral(
+                    "ses_live_tools",
+                    "session.tool.input.delta",
+                    json!({"assistantMessageID":"msg_assistant","id":call_id,"delta":"{}"}),
+                )
+                .await;
+        }
+        harness
+            .fake
+            .emit(
+                "ses_live_tools",
+                "session.tool.input.ended",
+                json!({"assistantMessageID":"msg_assistant","id":call_id,"text":"{}"}),
+            )
+            .await;
+        harness.fake.emit("ses_live_tools", "session.tool.called", json!({"assistantMessageID":"msg_assistant","id":call_id,"input":input,"executed":true})).await;
+    }
+    harness
+        .fake
+        .emit_ephemeral(
+            "ses_live_tools",
+            "session.tool.progress",
+            json!({"assistantMessageID":"msg_assistant","id":"tool_edit","metadata":{}}),
+        )
+        .await;
+    wait_until(|| async {
+        harness
+            .app
+            .live_output()
+            .snapshot(&binding.session_id, &turn)
+            .is_some_and(|snapshot| {
+                snapshot.items.len() == 6
+                    && serde_json::to_value(snapshot.items)
+                        .unwrap()
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|item| {
+                            item["call_id"] == "tool_edit" && item["status"]["phase"] == "running"
+                        })
+            })
+    })
+    .await;
+    harness.fake.emit("ses_live_tools", "session.tool.success", json!({"assistantMessageID":"msg_assistant","id":"tool_edit","content":[{"type":"text","text":"Edited"}],"metadata":{"files":[{"file":"src/main.rs","patch":"raw diff","additions":1,"deletions":1,"status":"modified"}]},"executed":true})).await;
+    harness.fake.emit("ses_live_tools", "session.tool.failed", json!({"assistantMessageID":"msg_assistant","id":"tool_shell","error":{"message":"exit 1"},"content":[{"type":"text","text":"partial"}],"executed":true})).await;
+    wait_until(|| async {
+        harness
+            .app
+            .live_output()
+            .snapshot(&binding.session_id, &turn)
+            .is_some_and(|snapshot| {
+                serde_json::to_value(snapshot.items)
+                    .unwrap()
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|item| item["status"]["phase"] == "ended")
+                    .count()
+                    == 2
+            })
+    })
+    .await;
+    let items = serde_json::to_value(
+        harness
+            .app
+            .live_output()
+            .snapshot(&binding.session_id, &turn)
+            .unwrap()
+            .items,
+    )
+    .unwrap();
+    let items = items.as_array().unwrap();
+    let tool = |id: &str| items.iter().find(|item| item["call_id"] == id).unwrap();
+    assert_eq!(
+        tool("tool_read")["managed_tool_use"]["input"],
+        json!({"type":"read","path":"src/main.rs","start_line":4,"end_line":6})
+    );
+    assert_eq!(
+        tool("tool_write")["managed_tool_use"]["input"],
+        json!({"type":"write","path":"notes.txt"})
+    );
+    assert_eq!(
+        tool("tool_patch")["managed_tool_use"]["input"]["type"],
+        "file_changes"
+    );
+    assert_eq!(
+        tool("tool_patch")["managed_tool_use"]["input"]["changes"][0]["move_path"],
+        "src/lib.rs"
+    );
+    assert_eq!(tool("tool_edit")["status"]["outcome"], "succeeded");
+    assert_eq!(
+        tool("tool_edit")["result"]["content"][1]["diff"],
+        "raw diff"
+    );
+    assert_eq!(
+        tool("tool_shell")["managed_tool_use"]["input"],
+        json!({"type":"bash","command":"false","timeout":1000})
+    );
+    assert_eq!(tool("tool_shell")["status"]["outcome"], "failed");
+    assert_eq!(tool("tool_shell")["result"]["error"]["message"], "exit 1");
+    harness.fake.finish("ses_live_tools", "done").await;
+    harness.wait_state(&binding.session_id, "idle").await;
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn tui_title_and_model_changes_update_the_pontia_session() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_metadata", &harness.workspace, None, false)
+        .await;
+    let binding = harness.wait_binding("ses_metadata").await.unwrap();
+    harness
+        .fake
+        .emit(
+            "ses_metadata",
+            "session.renamed",
+            json!({"title":"Renamed in TUI"}),
+        )
+        .await;
+    harness
+        .fake
+        .emit(
+            "ses_metadata",
+            "session.model.selected",
+            json!({"model":{"providerID":"openai","id":"gpt-test"}}),
+        )
+        .await;
+    wait_until(|| async {
+        harness
+            .app
+            .queries()
+            .get_session(&binding.session_id)
+            .await
+            .unwrap()
+            .is_some_and(|session| {
+                session.title.as_deref() == Some("Renamed in TUI")
+                    && session.model.as_deref() == Some("openai/gpt-test")
+            })
+    })
+    .await;
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn reconnect_uses_text_ended_to_correct_missing_ephemeral_deltas() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_text_recovery", &harness.workspace, None, false)
+        .await;
+    let binding = harness.wait_binding("ses_text_recovery").await.unwrap();
+    harness
+        .fake
+        .tui_turn("ses_text_recovery", "msg_user", "recover output")
+        .await;
+    harness.wait_state(&binding.session_id, "busy").await;
+    let turn = harness
+        .app
+        .queries()
+        .get_session(&binding.session_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .current_turn_id
+        .unwrap();
+    harness
+        .fake
+        .emit(
+            "ses_text_recovery",
+            "session.text.started",
+            json!({"assistantMessageID":"msg_assistant","ordinal":0}),
+        )
+        .await;
+    wait_until(|| async {
+        harness
+            .app
+            .live_output()
+            .snapshot(&binding.session_id, &turn)
+            .is_some()
+    })
+    .await;
+    harness.fake.disconnect().await;
+    harness
+        .fake
+        .emit_ephemeral(
+            "ses_text_recovery",
+            "session.text.delta",
+            json!({"assistantMessageID":"msg_assistant","ordinal":0,"delta":"lost"}),
+        )
+        .await;
+    harness
+        .fake
+        .emit(
+            "ses_text_recovery",
+            "session.text.ended",
+            json!({"assistantMessageID":"msg_assistant","ordinal":0,"text":"complete snapshot"}),
+        )
+        .await;
+    wait_until(|| async {
+        harness
+            .app
+            .live_output()
+            .snapshot(&binding.session_id, &turn)
+            .is_some_and(|snapshot| {
+                serde_json::to_value(snapshot.items)
+                    .unwrap()
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|item| {
+                        item["kind"] == "assistant_text" && item["text"] == "complete snapshot"
+                    })
+            })
+    })
+    .await;
+    harness
+        .fake
+        .finish("ses_text_recovery", "complete snapshot")
+        .await;
+    harness.wait_state(&binding.session_id, "idle").await;
     harness.stop().await;
 }

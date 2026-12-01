@@ -11,6 +11,7 @@ pub struct Shared {
     session_locks: Arc<std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     pub pending: Arc<Mutex<HashMap<(String, String), PendingInput>>>,
     pub executions: Arc<Mutex<HashMap<String, Execution>>>,
+    pub tool_names: Arc<Mutex<HashMap<(String, String), String>>>,
     pub negative_adoptions: Arc<Mutex<HashMap<String, String>>>,
 }
 
@@ -22,6 +23,7 @@ pub struct PendingInput {
 #[derive(Clone, Debug)]
 pub struct Execution {
     pub native_turn_id: String,
+    pub stream_id: String,
     pub turn_id: Option<String>,
     pub input_summary: Option<String>,
     pub input_delivered: bool,
@@ -36,6 +38,7 @@ impl Shared {
             session_locks: Default::default(),
             pending: Default::default(),
             executions: Default::default(),
+            tool_names: Default::default(),
             negative_adoptions: Default::default(),
         }
     }
