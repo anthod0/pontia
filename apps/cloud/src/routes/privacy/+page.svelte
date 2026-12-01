@@ -105,10 +105,11 @@
 
   <h2>5. Cookies and analytics</h2>
   <p>
-    Pontia uses only cookies needed for authentication, account linking, security, and session
-    continuity. We do not currently use advertising cookies or a third-party product analytics service.
-    Your browser may let you block cookies, but doing so can prevent sign-in and account features from
-    working.
+    Pontia uses cookies only for authentication, account linking, security, and session continuity. On
+    public pages only, Pontia uses PostHog for anonymous, cookie-free pageview and key click analytics,
+    with session recording and automatic capture disabled. Signed-in pages and local workspaces do not
+    use third-party analytics. Your browser may let you block cookies, but doing so can prevent sign-in
+    and account features from working.
   </p>
 
   <h2>6. Retention</h2>

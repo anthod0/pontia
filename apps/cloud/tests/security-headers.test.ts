@@ -17,6 +17,32 @@ test.each([200, 302, 404])("secures HTTPS responses including status %i", (statu
   expect(response.headers.get("permissions-policy")).toContain("camera=()");
 });
 
+test("allows the production analytics endpoints", () => {
+  const response = secureResponse(
+    new Request("https://pontia.dev"),
+    new Response(null, { status: 200 }),
+  );
+  const directives = Object.fromEntries(
+    response.headers
+      .get("content-security-policy")!
+      .split(";")
+      .map((directive) => directive.trim().split(" "))
+      .map(([name, ...sources]) => [name, sources]),
+  );
+
+  expect(directives["script-src"]).toEqual([
+    "'self'",
+    "'unsafe-inline'",
+    "https://static.cloudflareinsights.com",
+  ]);
+  expect(directives["connect-src"]).toEqual([
+    "'self'",
+    "wss:",
+    "https://b.pontia.dev",
+    "https://cloudflareinsights.com",
+  ]);
+});
+
 test("preserves the SvelteKit script policy and skips HSTS on HTTP", () => {
   const headers = { "content-security-policy": "script-src 'self' 'nonce-page'" };
   const response = secureResponse(new Request("http://localhost"), new Response(null, { headers }));

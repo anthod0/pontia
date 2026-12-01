@@ -6,7 +6,7 @@ export const securityHeaders = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "X-Frame-Options": "DENY",
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' wss:; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'",
+    "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' wss: https://b.pontia.dev https://cloudflareinsights.com; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'",
 };
 
 export function secureResponse(request: Request, response: Response) {
