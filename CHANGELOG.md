@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-01
+
+### Added
+
+- Bot conversations show related Workflow activity inline with links to Workflow details.
+- `pontia bot send-to-user` can read complete replies from standard input.
+- Workflow references appear as chips while composing Bot and Session messages.
+- A new guide compares local coding-agent task DAGs with agent loops.
+
+### Changed
+
+- Kiro sign-in remembers the IAM start URL for later logins.
+- `pontia login` enables remote access after authentication.
+- Empty remote Dashboards guide CLI login separately from first-device setup.
+- Workflow documentation covers DAG scheduling and controls, and the CLI reference lists every Workflow command.
+- The homepage gives installation a more prominent path.
+- Chinese product touchpoints use the Qiao name.
+- Settings omit redundant helper copy.
+
+### Fixed
+
+- Device authorization allows 15 minutes to complete login.
+- Hovering a Workflow row no longer hides the first row.
+
 ## [0.10.3] - 2026-12-01
 
 ### Added
@@ -1512,6 +1536,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.10.4]: https://github.com/anthod0/pontia/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/anthod0/pontia/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/anthod0/pontia/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/anthod0/pontia/compare/v0.10.0...v0.10.1
