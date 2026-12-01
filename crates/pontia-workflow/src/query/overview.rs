@@ -164,7 +164,10 @@ impl WorkflowQueryService {
             .collect();
         let mut views = Vec::with_capacity(nodes.len());
         for node in &nodes {
-            let execution = self.workflows.node_execution_details(&node.node_id).await?;
+            let execution = match node.session_id.as_deref() {
+                Some(session_id) => self.queries.session_execution_details(session_id).await?,
+                None => None,
+            };
             let profile = match node.execution_profile_id.as_deref() {
                 Some(profile_id) => self.workflows.profiles.resolve(profile_id).await?,
                 None => None,
@@ -184,18 +187,24 @@ impl WorkflowQueryService {
                 instructions: node.instructions.clone(),
                 execution_profile_id: node.execution_profile_id.clone(),
                 execution_profile_name: profile.as_ref().map(|profile| profile.name.clone()),
-                client_type: execution.client_type.or_else(|| {
-                    profile
-                        .as_ref()
-                        .and_then(|profile| profile.client_type.clone())
-                }),
-                client_key: execution.client_key.or_else(|| {
-                    profile
-                        .as_ref()
-                        .and_then(|profile| profile.client_key.clone())
-                }),
+                client_type: execution
+                    .as_ref()
+                    .map(|execution| execution.client_type.clone())
+                    .or_else(|| {
+                        profile
+                            .as_ref()
+                            .and_then(|profile| profile.client_type.clone())
+                    }),
+                client_key: execution
+                    .as_ref()
+                    .and_then(|execution| execution.client_key.clone())
+                    .or_else(|| {
+                        profile
+                            .as_ref()
+                            .and_then(|profile| profile.client_key.clone())
+                    }),
                 model: execution
-                    .model
+                    .and_then(|execution| execution.model)
                     .or_else(|| profile.and_then(|profile| profile.model)),
                 status,
                 session_id: node.session_id.clone(),

@@ -4,6 +4,14 @@ use crate::views::sessions::{SessionCapabilities, SessionLineageView, SessionVie
 use pontia_core::Result;
 use pontia_storage_sqlite::repositories::sessions::SqliteSessionRepository;
 use sqlx::Row;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionExecutionDetails {
+    pub client_type: String,
+    pub client_key: Option<String>,
+    pub model: Option<String>,
+}
+
 impl ControlQueryService {
     fn client_store(&self) -> crate::ClientControlStore {
         crate::ClientControlStore::new(self.pool.clone())
@@ -15,6 +23,26 @@ impl ControlQueryService {
             return Ok(None);
         };
         self.session_view(row).await.map(Some)
+    }
+
+    pub async fn session_execution_details(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<SessionExecutionDetails>> {
+        let repository = SqliteSessionRepository::new(self.pool.clone());
+        let Some(row) = repository.get_session(session_id).await? else {
+            return Ok(None);
+        };
+        let session = row_to_view(row)?;
+        let client_key = (session.client_type == "acp")
+            .then(|| session.metadata["acp_agent_id"].as_str().map(str::to_owned))
+            .flatten();
+
+        Ok(Some(SessionExecutionDetails {
+            client_type: session.client_type,
+            client_key,
+            model: session.model,
+        }))
     }
 
     pub async fn session_view(

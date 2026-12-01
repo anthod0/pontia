@@ -47,6 +47,62 @@ async fn timeline_reads_session_history_from_a_separate_control_database() {
 }
 
 #[tokio::test]
+async fn workflow_details_read_session_execution_from_a_separate_control_database() {
+    let root = tempfile::tempdir().unwrap();
+    let control = connect_sqlite(&format!(
+        "sqlite://{}",
+        root.path().join("control-details.db").display()
+    ))
+    .await
+    .unwrap();
+    let application = connect_sqlite(&format!(
+        "sqlite://{}",
+        root.path().join("application-details.db").display()
+    ))
+    .await
+    .unwrap();
+    run_migrations(&control).await.unwrap();
+    run_migrations(&application).await.unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,metadata)
+           VALUES ('s','pi','idle','workflow','node:n','{"model":"execution-model"}');
+           INSERT INTO agent_profiles(profile_id,name,client_type,client_key,model)
+           VALUES ('profile','Profile','generic','profile-key','profile-model')"#,
+    )
+    .execute(&control)
+    .await
+    .unwrap();
+    let mut clients = pontia_agent_control::clients::ClientRegistry::default();
+    clients.register(pontia_client_pi::registration());
+    let agent_control = AgentControl::builder(control, root.path().into())
+        .clients(clients)
+        .build();
+    let repository = WorkflowState::new(application.clone(), &agent_control)
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO workflows(workflow_id,title,cwd,state,initiator_session_id)
+           VALUES ('w','Title','/workspace','running','origin');
+           INSERT INTO workflow_nodes(node_id,workflow_id,node_key,depends_on,step_index,phase,title,instructions,execution_profile_id,session_id)
+           VALUES ('n','w','node','[]',0,'Build','Node','Work','profile','s')"#,
+    )
+    .execute(&application)
+    .await
+    .unwrap();
+
+    let workflow = pontia_workflow::WorkflowQueryService::new(repository)
+        .get_workflow("w")
+        .await
+        .unwrap()
+        .unwrap();
+    let node = &workflow.nodes[0];
+
+    assert_eq!(node.client_type.as_deref(), Some("pi"));
+    assert_eq!(node.client_key.as_deref(), Some("profile-key"));
+    assert_eq!(node.model.as_deref(), Some("execution-model"));
+}
+
+#[tokio::test]
 async fn upgrade_preserves_owned_sessions_history_and_runtime_environment() {
     let root = tempfile::tempdir().unwrap();
     let pool = connect_sqlite(&format!(
