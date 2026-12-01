@@ -11,6 +11,7 @@
   "footer_navigation": "页脚导航",
   "footer_privacy": "隐私",
   "footer_terms": "条款",
+  "footer_tagline": "Pontia（桥）把你的设备变成 Agent 云。",
   "theme_label": "主题",
   "theme_system": "跟随系统",
   "theme_light": "浅色",
@@ -29,7 +30,7 @@
   "continue_with_google": "使用 Google 继续",
   "continue_with_github": "使用 GitHub 继续",
 
-  "home_title": "Pontia — 在本地运行编程 Agent，随时随地掌控",
+  "home_title": "Pontia（桥）— 在本地运行编程 Agent，随时随地掌控",
   "home_description": "开源的编程 Agent 远程控制工具，在你的设备上运行并管理 Claude Code、Codex、Grok Build、Kiro、Antigravity 与 Pi。",
   "wherever_headline": "{place}，Agent 都在身边。",
   "wherever_default": "无论身在何处",

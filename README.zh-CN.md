@@ -3,7 +3,7 @@
   <h1>Pontia</h1>
 </div>
 
-Pontia 让你从电脑或手机浏览器给 Lead Bot 派任务，由它协调开发机上的编程助手一起完成。
+Pontia（桥）让你从电脑或手机浏览器给 Lead Bot 派任务，由它协调开发机上的编程助手一起完成。
 
 🌐 [主页](https://pontia.dev) · 🖥️ [Dashboard](https://app.pontia.dev) · 🌍 [English](README.md)
 

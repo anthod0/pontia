@@ -11,7 +11,7 @@
     <img src="/logo.svg" alt="" />
     <span>Pontia</span>
   </a>
-  <p>Your device. Your agent cloud.</p>
+  <p>{m.footer_tagline()}</p>
   <nav aria-label={m.footer_navigation()}>
     <a href={repository} target="_blank" rel="noopener">GitHub<ArrowUpRightIcon size={12} /></a>
     <a href="https://x.com/anthod0" target="_blank" rel="noopener">X<ArrowUpRightIcon size={12} /></a>

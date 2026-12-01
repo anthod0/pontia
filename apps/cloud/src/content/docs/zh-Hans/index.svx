@@ -5,7 +5,7 @@
 
 # Pontia 文档
 
-Pontia 把你的设备变成 Agent 云。编程 Agent 使用你设备上的工具和项目文件运行，而你通过托管的 Remote Dashboard 监控和控制它们的 Session。还可以使用 Local Dashboard 直接访问 `pontiad`。
+Pontia（桥）把你的设备变成 Agent 云。编程 Agent 使用你设备上的工具和项目文件运行，而你通过托管的 Remote Dashboard 监控和控制它们的 Session。还可以使用 Local Dashboard 直接访问 `pontiad`。
 
 ## 从这里开始
 
