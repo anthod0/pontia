@@ -14,6 +14,10 @@ pub struct Shared {
     pub tool_names: Arc<Mutex<HashMap<(String, String), String>>>,
     pub negative_adoptions: Arc<Mutex<HashMap<String, String>>>,
     pub interactions: Arc<Mutex<crate::interactions::AssociationState>>,
+    pub model_limits: Arc<Mutex<HashMap<(String, String), u64>>>,
+    pub usage: Arc<Mutex<HashMap<String, Value>>>,
+    pub pending_compactions: Arc<Mutex<HashMap<String, String>>>,
+    pub active_compactions: Arc<Mutex<HashMap<String, ActiveCompaction>>>,
     interaction_service:
         Arc<std::sync::OnceLock<pontia_agent_control::interactions::InteractionService>>,
 }
@@ -33,6 +37,12 @@ pub struct Execution {
     pub started_at: Value,
 }
 
+#[derive(Clone, Debug)]
+pub struct ActiveCompaction {
+    pub operation_id: String,
+    pub trigger: &'static str,
+}
+
 impl Shared {
     pub fn production(health: ServiceHealth) -> Self {
         Self {
@@ -44,6 +54,10 @@ impl Shared {
             tool_names: Default::default(),
             negative_adoptions: Default::default(),
             interactions: Default::default(),
+            model_limits: Default::default(),
+            usage: Default::default(),
+            pending_compactions: Default::default(),
+            active_compactions: Default::default(),
             interaction_service: Default::default(),
         }
     }

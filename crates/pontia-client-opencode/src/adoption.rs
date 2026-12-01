@@ -128,6 +128,14 @@ pub async fn adopt(
                 json!({"model":format!("{provider}/{model}")}),
             )
             .await?;
+        events
+            .report_client_fact(
+                &session,
+                None,
+                EventType::SessionReasoningEffortUpdated,
+                json!({"reasoning_effort":info["model"].get("variant").cloned().unwrap_or(Value::Null)}),
+            )
+            .await?;
     }
     if let Some(parent_native) = fork_parent
         && let Some(parent) = events

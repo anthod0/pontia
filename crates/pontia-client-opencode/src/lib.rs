@@ -7,6 +7,7 @@ pub mod install;
 mod instructions;
 mod interactions;
 mod live_output;
+mod models;
 pub mod service;
 mod session;
 pub mod setup;
@@ -33,7 +34,9 @@ pub fn registration_with_manager(manager: service::ServiceManager) -> ClientRegi
 fn registration_with_shared(shared: Arc<shared::Shared>) -> ClientRegistration {
     ClientRegistration {
         auth: None,
-        configuration: Some(Arc::new(configuration::OpenCodeConfiguration)),
+        configuration: Some(Arc::new(configuration::ManagedOpenCodeConfiguration::new(
+            shared.clone(),
+        ))),
         interactions: Some(Arc::new(interactions::OpenCodeInteractions::new(
             shared.clone(),
         ))),

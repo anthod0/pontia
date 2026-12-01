@@ -57,12 +57,46 @@ struct FakeData {
     permission_replies: Vec<Value>,
     form_replies: Vec<Value>,
     form_cancellations: Vec<Value>,
+    models: Vec<Value>,
+    default_model: Value,
+    integrations: Vec<Value>,
+    providers: Vec<Value>,
+    model_requests: Vec<Value>,
+    compact_requests: Vec<String>,
 }
 
 impl FakeState {
     fn new() -> Self {
+        let data = FakeData {
+            models: vec![
+                json!({
+                    "id":"gpt-test","providerID":"openai","name":"GPT Test",
+                    "enabled":true,"variants":[{"id":"low"},{"id":"high"}],
+                    "limit":{"context":1000,"output":100},
+                }),
+                json!({
+                    "id":"disabled","providerID":"openai","name":"Disabled",
+                    "enabled":false,"variants":[],"limit":{"context":2000,"output":100},
+                }),
+                json!({
+                    "id":"unknown-limit","providerID":"openai","name":"Unknown Limit",
+                    "enabled":true,"variants":[],"limit":{"context":0,"output":100},
+                }),
+                json!({
+                    "id":"unconnected","providerID":"other","name":"Other",
+                    "enabled":true,"variants":[],"limit":{"context":3000,"output":100},
+                }),
+            ],
+            default_model: json!({"id":"gpt-test","providerID":"openai"}),
+            integrations: vec![
+                json!({"id":"openai","name":"OpenAI","methods":[],"connections":[{"id":"con_openai"}]}),
+                json!({"id":"other","name":"Other","methods":[],"connections":[]}),
+            ],
+            providers: vec![json!({"id":"openai"}), json!({"id":"other"})],
+            ..Default::default()
+        };
         Self {
-            inner: Default::default(),
+            inner: Arc::new(Mutex::new(data)),
             pid: Arc::new(AtomicU32::new(std::process::id())),
             timeout_prompts: Default::default(),
             timeout_creates: Default::default(),
@@ -291,6 +325,10 @@ async fn create_session(State(state): State<FakeState>, Json(body): Json<Value>)
     let native = body["id"].as_str().unwrap().to_owned();
     let cwd = PathBuf::from(body["location"]["directory"].as_str().unwrap());
     state.insert_session(&native, &cwd, None, false).await;
+    if !body["model"].is_null() {
+        state.inner.lock().await.sessions.get_mut(&native).unwrap()["model"] =
+            body["model"].clone();
+    }
     let info = state.inner.lock().await.sessions[&native].clone();
     state
         .emit(
@@ -453,6 +491,75 @@ async fn messages(State(state): State<FakeState>, Path(native): Path<String>) ->
     }))
 }
 
+async fn models(State(state): State<FakeState>) -> Json<Value> {
+    Json(json!({"data":state.inner.lock().await.models.clone()}))
+}
+
+async fn default_model(State(state): State<FakeState>) -> Json<Value> {
+    Json(json!({"data":state.inner.lock().await.default_model.clone()}))
+}
+
+async fn integrations(State(state): State<FakeState>) -> Json<Value> {
+    Json(json!({"data":state.inner.lock().await.integrations.clone()}))
+}
+
+async fn providers(State(state): State<FakeState>) -> Json<Value> {
+    Json(json!({"data":state.inner.lock().await.providers.clone()}))
+}
+
+async fn set_model(
+    State(state): State<FakeState>,
+    Path(native): Path<String>,
+    Json(body): Json<Value>,
+) -> axum::http::StatusCode {
+    state.inner.lock().await.model_requests.push(json!({
+        "sessionID":native,
+        "body":body,
+    }));
+    state.inner.lock().await.sessions.get_mut(&native).unwrap()["model"] = body["model"].clone();
+    state
+        .emit(
+            &native,
+            "session.model.selected",
+            json!({"model":body["model"]}),
+        )
+        .await;
+    axum::http::StatusCode::NO_CONTENT
+}
+
+async fn compact(
+    State(state): State<FakeState>,
+    Path(native): Path<String>,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    assert_eq!(body, json!({}));
+    state
+        .inner
+        .lock()
+        .await
+        .compact_requests
+        .push(native.clone());
+    state
+        .emit(
+            &native,
+            "session.compaction.started",
+            json!({"reason":"manual"}),
+        )
+        .await;
+    state
+        .emit(
+            &native,
+            "session.compaction.ended",
+            json!({
+                "reason":"manual","text":"summary","model":{"providerID":"openai","id":"gpt-test"},
+                "cost":0,"tokens":{"input":1,"output":1,"reasoning":0,"cache":{"read":0,"write":0}},
+                "native":{},
+            }),
+        )
+        .await;
+    Json(json!({"data":{"id":"msg_compaction","type":"compaction"}}))
+}
+
 async fn permission_requests(State(state): State<FakeState>) -> Json<Value> {
     Json(json!({
         "data":state.inner.lock().await.permissions.values().flatten().cloned().collect::<Vec<_>>()
@@ -613,6 +720,12 @@ async fn start_fake(state: FakeState) -> (String, tokio::task::JoinHandle<()>) {
         .route("/api/session/{native}/prompt", post(prompt))
         .route("/api/session/{native}/interrupt", post(interrupt))
         .route("/api/session/{native}/message", get(messages))
+        .route("/api/session/{native}/model", post(set_model))
+        .route("/api/session/{native}/compact", post(compact))
+        .route("/api/model", get(models))
+        .route("/api/model/default", get(default_model))
+        .route("/api/integration", get(integrations))
+        .route("/api/provider", get(providers))
         .route("/api/permission/request", get(permission_requests))
         .route("/api/form", get(forms))
         .route("/api/session/{native}/permission", get(session_permissions))
@@ -736,6 +849,55 @@ impl Harness {
         })
         .await;
         self.wait_state(&session, "idle").await;
+        session
+    }
+
+    async fn create_with_model(&self, model: &str, reasoning_effort: &str) -> String {
+        let request: CreateSessionRequest = serde_json::from_value(json!({
+            "client_type":"opencode",
+            "workspace":self.workspace,
+            "mode":"yolo",
+            "model":model,
+            "reasoning_effort":reasoning_effort,
+            "initial_task":{"input":"build it"},
+        }))
+        .unwrap();
+        let created = self
+            .app
+            .session_commands()
+            .create_session(request)
+            .await
+            .unwrap();
+        let session = created.session.session_id;
+        wait_until(|| async {
+            self.fake
+                .inner
+                .lock()
+                .await
+                .prompt_requests
+                .iter()
+                .any(|request| request["text"] == "build it")
+        })
+        .await;
+        wait_until(|| async {
+            !self
+                .app
+                .queries()
+                .list_turn_payloads_by_type(&session, pontia_core::domain::EventType::TurnCompleted)
+                .await
+                .unwrap()
+                .is_empty()
+        })
+        .await;
+        wait_until(|| async {
+            self.app
+                .queries()
+                .get_session(&session)
+                .await
+                .unwrap()
+                .is_some_and(|session| session.state == "idle")
+        })
+        .await;
         session
     }
 
@@ -2566,4 +2728,284 @@ async fn reconnect_preserves_pending_interaction_then_expires_it_after_sixty_sec
         .await
         .unwrap()
         .unwrap();
+}
+
+#[tokio::test]
+async fn model_catalog_filters_connections_and_reuses_the_saved_catalog() {
+    let harness = Harness::new().await;
+    let service = pontia_agent_control::agent_clients::AgentClientService::new(
+        harness.app.db(),
+        harness.app.clients(),
+    );
+    let first = service
+        .model_catalog("opencode", "default", &harness.workspace, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        first.catalog.default_model.as_deref(),
+        Some("openai/gpt-test")
+    );
+    assert_eq!(first.catalog.models.len(), 2);
+    assert_eq!(first.catalog.models[0].id, "openai/gpt-test");
+    assert_eq!(first.catalog.models[1].id, "openai/unknown-limit");
+    assert_eq!(
+        first.catalog.models[0]
+            .reasoning_efforts
+            .iter()
+            .map(|effort| effort.id.as_str())
+            .collect::<Vec<_>>(),
+        ["low", "high"]
+    );
+
+    harness.fake.inner.lock().await.models.clear();
+    let cached = service
+        .model_catalog("opencode", "default", &harness.workspace, true)
+        .await
+        .unwrap();
+    assert_eq!(cached.catalog.models.len(), 2);
+    assert_eq!(cached.catalog.models[0].id, "openai/gpt-test");
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn startup_and_runtime_variants_use_structured_models_and_tui_changes_sync() {
+    let harness = Harness::new().await;
+    let session = harness.create_with_model("openai/gpt-test", "high").await;
+    let binding = harness
+        .app
+        .store()
+        .bindings()
+        .binding_for_session(&session)
+        .await
+        .unwrap()
+        .unwrap();
+    let request = harness
+        .fake
+        .inner
+        .lock()
+        .await
+        .session_requests
+        .last()
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        request["model"],
+        json!({"providerID":"openai","id":"gpt-test","variant":"high"})
+    );
+
+    harness
+        .app
+        .session_commands()
+        .set_reasoning_effort(
+            &session,
+            pontia_agent_control::SetSessionReasoningEffortRequest {
+                reasoning_effort: "low".into(),
+            },
+        )
+        .await
+        .unwrap();
+    wait_until(|| async {
+        harness
+            .app
+            .queries()
+            .get_session(&session)
+            .await
+            .unwrap()
+            .is_some_and(|session| session.reasoning_effort.as_deref() == Some("low"))
+    })
+    .await;
+    assert_eq!(
+        harness.fake.inner.lock().await.model_requests[0]["body"],
+        json!({"model":{"providerID":"openai","id":"gpt-test","variant":"low"}})
+    );
+
+    harness
+        .fake
+        .emit(
+            &binding.client_session_key,
+            "session.model.selected",
+            json!({"model":{"providerID":"openai","id":"gpt-test","variant":"high"}}),
+        )
+        .await;
+    wait_until(|| async {
+        harness
+            .app
+            .queries()
+            .get_session(&session)
+            .await
+            .unwrap()
+            .is_some_and(|session| {
+                session.model.as_deref() == Some("openai/gpt-test")
+                    && session.reasoning_effort.as_deref() == Some("high")
+            })
+    })
+    .await;
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn usage_events_report_exact_context_and_keep_cumulative_usage_in_details() {
+    let harness = Harness::new().await;
+    let session = harness.create(None).await;
+    let binding = harness
+        .app
+        .store()
+        .bindings()
+        .binding_for_session(&session)
+        .await
+        .unwrap()
+        .unwrap();
+    harness
+        .fake
+        .emit_ephemeral(
+            &binding.client_session_key,
+            "session.usage.updated",
+            json!({
+                "cost":1.25,
+                "tokens":{"input":600,"output":40,"reasoning":10,"cache":{"read":100,"write":50}},
+            }),
+        )
+        .await;
+    harness
+        .fake
+        .emit(
+            &binding.client_session_key,
+            "session.step.ended",
+            json!({
+                "assistantMessageID":"msg_assistant",
+                "finish":"stop","cost":0.5,
+                "tokens":{"input":600,"output":40,"reasoning":10,"cache":{"read":100,"write":50}},
+            }),
+        )
+        .await;
+    wait_until(|| async {
+        harness
+            .app
+            .queries()
+            .get_session(&session)
+            .await
+            .unwrap()
+            .is_some_and(|session| {
+                session
+                    .context_usage
+                    .is_some_and(|usage| usage.used_tokens == Some(750))
+                    && session.client_details["opencode"]["usage"]["cost"] == 1.25
+            })
+    })
+    .await;
+    let view = harness
+        .app
+        .queries()
+        .get_session(&session)
+        .await
+        .unwrap()
+        .unwrap();
+    let usage = view.context_usage.unwrap();
+    assert_eq!(usage.max_tokens, Some(1000));
+    assert_eq!(usage.remaining_tokens, Some(250));
+    assert_eq!(usage.input_tokens, Some(600));
+    assert_eq!(usage.output_tokens, Some(40));
+    assert_eq!(usage.cache_tokens, Some(150));
+    assert_eq!(usage.confidence, "exact");
+    assert_eq!(view.model.as_deref(), Some("openai/gpt-test"));
+    assert_eq!(
+        view.client_details["opencode"]["usage"]["tokens"]["output"],
+        40
+    );
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn manual_and_automatic_compaction_report_started_completed_and_failed() {
+    let harness = Harness::new().await;
+    let session = harness.create_with_model("openai/gpt-test", "high").await;
+    let binding = harness
+        .app
+        .store()
+        .bindings()
+        .binding_for_session(&session)
+        .await
+        .unwrap()
+        .unwrap();
+    let accepted = harness
+        .app
+        .session_commands()
+        .compact_session(&session)
+        .await
+        .unwrap();
+    wait_until(|| async {
+        harness
+            .app
+            .queries()
+            .list_session_events(&session)
+            .await
+            .unwrap()
+            .iter()
+            .any(|event| event.event_type == "session.compaction_completed")
+    })
+    .await;
+    let events = harness
+        .app
+        .queries()
+        .list_session_events(&session)
+        .await
+        .unwrap();
+    let manual = events
+        .iter()
+        .filter(|event| event.payload["operation_id"] == accepted.operation_id)
+        .collect::<Vec<_>>();
+    assert_eq!(manual.len(), 2);
+    assert!(
+        manual
+            .iter()
+            .all(|event| event.payload["trigger"] == "manual")
+    );
+    assert_eq!(
+        harness.fake.inner.lock().await.compact_requests.as_slice(),
+        std::slice::from_ref(&binding.client_session_key)
+    );
+
+    harness
+        .fake
+        .emit(
+            &binding.client_session_key,
+            "session.compaction.started",
+            json!({"reason":"auto"}),
+        )
+        .await;
+    harness
+        .fake
+        .emit(
+            &binding.client_session_key,
+            "session.compaction.failed",
+            json!({
+                "reason":"auto","error":{"message":"context overflow"},"cost":0,
+                "tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},
+            }),
+        )
+        .await;
+    wait_until(|| async {
+        harness
+            .app
+            .queries()
+            .list_session_events(&session)
+            .await
+            .unwrap()
+            .iter()
+            .any(|event| event.event_type == "session.compaction_failed")
+    })
+    .await;
+    let events = harness
+        .app
+        .queries()
+        .list_session_events(&session)
+        .await
+        .unwrap();
+    let failed = events
+        .iter()
+        .find(|event| event.event_type == "session.compaction_failed")
+        .unwrap();
+    assert_eq!(failed.payload["trigger"], "threshold");
+    assert_eq!(failed.payload["error_message"], "context overflow");
+    harness.stop().await;
 }

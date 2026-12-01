@@ -142,6 +142,8 @@ impl ClientSession for OpenCodeSession {
             let native = ids::session();
             let _operation = self.shared.lock_session(&native).await;
             let service = self.shared.manager_at(Some(root))?.ensure().await?;
+            let selected_model = request.model.clone();
+            let selected_effort = request.reasoning_effort.clone();
             let mut body = json!({
                 "id":native,
                 "location":{"directory":workspace},
@@ -166,8 +168,11 @@ impl ClientSession for OpenCodeSession {
                 let (provider, id) = model.split_once('/').ok_or_else(|| {
                     Error::Domain("OpenCode model must use provider/model format".into())
                 })?;
-                body["model"] =
-                    json!({"providerID":provider,"id":id,"variant":request.reasoning_effort});
+                let mut selected = json!({"providerID":provider,"id":id});
+                if let Some(variant) = request.reasoning_effort.as_deref() {
+                    selected["variant"] = json!(variant);
+                }
+                body["model"] = selected;
             }
             let first = service.client.create_session(body.clone()).await;
             let created = if first.as_ref().is_err_and(|error| error.timed_out) {
@@ -225,6 +230,24 @@ impl ClientSession for OpenCodeSession {
                     }),
                 )
                 .await?;
+            if let Some(model) = selected_model {
+                events
+                    .report_client_fact(
+                        &request.session_id,
+                        None,
+                        EventType::SessionModelUpdated,
+                        json!({"model":model}),
+                    )
+                    .await?;
+                events
+                    .report_client_fact(
+                        &request.session_id,
+                        None,
+                        EventType::SessionReasoningEffortUpdated,
+                        json!({"reasoning_effort":selected_effort}),
+                    )
+                    .await?;
+            }
             self.shared.health.set_healthy();
             Ok(None)
         })
@@ -366,6 +389,79 @@ impl ClientSession for OpenCodeSession {
         })
     }
 
+    fn compact<'a>(
+        &'a self,
+        events: EventIngestService,
+        target: &'a ControlTarget,
+        operation_id: &'a str,
+    ) -> ClientOperation<'a, ()> {
+        Box::pin(async move {
+            events.store().validate_target(target).await?;
+            let binding = self.binding(&events.store(), &target.session_id).await?;
+            let _operation = self.shared.lock_session(&binding.client_session_key).await;
+            let service = self.shared.manager()?.ensure().await?;
+            self.shared
+                .pending_compactions
+                .lock()
+                .await
+                .insert(binding.client_session_key.clone(), operation_id.into());
+            if let Err(error) = service.client.compact(&binding.client_session_key).await {
+                let mut pending = self.shared.pending_compactions.lock().await;
+                if pending
+                    .get(&binding.client_session_key)
+                    .is_some_and(|current| current == operation_id)
+                {
+                    pending.remove(&binding.client_session_key);
+                }
+                return Err(error);
+            }
+            Ok(())
+        })
+    }
+
+    fn set_reasoning_effort<'a>(
+        &'a self,
+        events: EventIngestService,
+        target: &'a ControlTarget,
+        reasoning_effort: &'a str,
+    ) -> ClientOperation<'a, ()> {
+        Box::pin(async move {
+            events.store().validate_target(target).await?;
+            let binding = self.binding(&events.store(), &target.session_id).await?;
+            let _operation = self.shared.lock_session(&binding.client_session_key).await;
+            let service = self.shared.manager()?.ensure().await?;
+            let metadata = events
+                .store()
+                .queries()
+                .session_metadata(&target.session_id)
+                .await?
+                .unwrap_or_default();
+            let model = match metadata["model"].as_str() {
+                Some(model) => model.to_owned(),
+                None => {
+                    let native = service
+                        .client
+                        .session(&binding.client_session_key)
+                        .await?
+                        .ok_or_else(|| Error::Unavailable("OpenCode Session was deleted".into()))?;
+                    crate::models::model_ref(&native["model"]).ok_or_else(|| {
+                        Error::StateConflict("OpenCode Session has no selected model".into())
+                    })?
+                }
+            };
+            let (provider, id) = model
+                .split_once('/')
+                .ok_or_else(|| Error::StateConflict("OpenCode Session model is invalid".into()))?;
+            service
+                .client
+                .set_model(
+                    &binding.client_session_key,
+                    json!({"providerID":provider,"id":id,"variant":reasoning_effort}),
+                )
+                .await
+        })
+    }
+
     fn available<'a>(
         &'a self,
         store: ClientControlStore,
@@ -390,7 +486,7 @@ impl ClientSession for OpenCodeSession {
         Box::pin(async move {
             let mut state = SessionCapabilityState::from(implementation.clone());
             if !self.available(store, session).await? {
-                state.available.accept_task = false;
+                disable_unavailable_controls(&mut state);
             }
             Ok(state)
         })
@@ -403,16 +499,28 @@ impl ClientSession for OpenCodeSession {
     ) -> ClientOperation<'a, ClientSessionDetails> {
         Box::pin(async move {
             let binding = store.bindings().binding_for_session(session).await?;
+            let native = binding
+                .as_ref()
+                .map(|binding| binding.client_session_key.clone());
+            let usage = match native.as_deref() {
+                Some(native) => self.shared.usage.lock().await.get(native).cloned(),
+                None => None,
+            };
             Ok(ClientSessionDetails {
                 data: json!({
-                    "opencode": {
-                        "session_id":binding.map(|binding| binding.client_session_key),
-                        "unavailable_reason":self.shared.health.unavailable_reason(),
-                    },
+                    "session_id":native,
+                    "unavailable_reason":self.shared.health.unavailable_reason(),
+                    "usage":usage,
                 }),
             })
         })
     }
+}
+
+fn disable_unavailable_controls(state: &mut SessionCapabilityState) {
+    state.available.accept_task = false;
+    state.available.manual_compaction = false;
+    state.available.reasoning_effort_control = false;
 }
 
 fn map_delivery_error(error: crate::api::ApiError) -> DeliveryError {
@@ -421,5 +529,19 @@ fn map_delivery_error(error: crate::api::ApiError) -> DeliveryError {
         Some(StatusCode::CONFLICT) => DeliveryError::StateChanged(error.message),
         _ if error.timed_out => DeliveryError::Uncertain(error.message),
         _ => DeliveryError::Offline(error.message),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unavailable_service_disables_connected_controls() {
+        let mut state = SessionCapabilityState::from(crate::CAPABILITIES.clone());
+        disable_unavailable_controls(&mut state);
+        assert!(!state.available.accept_task);
+        assert!(!state.available.reasoning_effort_control);
+        assert!(!state.available.manual_compaction);
     }
 }

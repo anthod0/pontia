@@ -3,57 +3,97 @@ use pontia_agent_control::client_contract::{
 };
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 pub struct OpenCodeConfiguration;
 
-impl ClientConfiguration for OpenCodeConfiguration {
-    fn supports_mode(&self, _: &str, mode: pontia_core::SessionMode) -> bool {
-        matches!(
-            mode,
-            pontia_core::SessionMode::Default
-                | pontia_core::SessionMode::Restricted
-                | pontia_core::SessionMode::Yolo
-        )
-    }
+pub(crate) struct ManagedOpenCodeConfiguration(Arc<crate::shared::Shared>);
 
-    fn probe_version<'a>(
-        &'a self,
-        _key: &'a str,
-        context: &'a DetectionContext<'_>,
-    ) -> ClientOperation<'a, Option<String>> {
-        Box::pin(async move {
-            let Ok(Some(path)) = context.executable("opencode") else {
-                return Ok(None);
-            };
-            if !crate::setup::supports_v2(&path, context.vars).await {
-                return Ok(None);
-            }
-            Ok(context.cli_version(&path, "").await)
-        })
-    }
-
-    fn detect(&self, _: &Value, context: &DetectionContext<'_>) -> ClientDetection {
-        crate::setup::detect(context)
-    }
-
-    fn keys(&self) -> Vec<String> {
-        vec!["default".into()]
-    }
-
-    fn presentation(&self, _: &str, _: &Value) -> (String, String) {
-        ("OpenCode".into(), "opencode".into())
-    }
-
-    fn key(&self, _: &Value) -> Result<String> {
-        Ok("default".into())
-    }
-
-    fn resolve(&self, key: &str) -> Result<Value> {
-        if key != "default" {
-            return Err(Error::Domain(
-                "OpenCode requires the default client key".into(),
-            ));
-        }
-        Ok(json!({}))
+impl ManagedOpenCodeConfiguration {
+    pub fn new(shared: Arc<crate::shared::Shared>) -> Self {
+        Self(shared)
     }
 }
+
+macro_rules! configuration {
+    ($type:ty, $shared:expr) => {
+        impl ClientConfiguration for $type {
+            fn supports_mode(&self, _: &str, mode: pontia_core::SessionMode) -> bool {
+                matches!(
+                    mode,
+                    pontia_core::SessionMode::Default
+                        | pontia_core::SessionMode::Restricted
+                        | pontia_core::SessionMode::Yolo
+                )
+            }
+
+            fn supports_startup_model(&self) -> bool {
+                true
+            }
+
+            fn supports_startup_reasoning_effort(&self) -> bool {
+                true
+            }
+
+            fn list_models<'a>(
+                &'a self,
+                _: &'a Value,
+                directory: &'a std::path::Path,
+            ) -> ClientOperation<'a, pontia_agent_control::agent_clients::AgentClientModels> {
+                Box::pin(async move {
+                    let shared: Arc<crate::shared::Shared> = $shared(self);
+                    crate::models::list(&shared, directory).await
+                })
+            }
+
+            fn probe_version<'a>(
+                &'a self,
+                _key: &'a str,
+                context: &'a DetectionContext<'_>,
+            ) -> ClientOperation<'a, Option<String>> {
+                Box::pin(async move {
+                    let Ok(Some(path)) = context.executable("opencode") else {
+                        return Ok(None);
+                    };
+                    if !crate::setup::supports_v2(&path, context.vars).await {
+                        return Ok(None);
+                    }
+                    Ok(context.cli_version(&path, "").await)
+                })
+            }
+
+            fn detect(&self, _: &Value, context: &DetectionContext<'_>) -> ClientDetection {
+                crate::setup::detect(context)
+            }
+
+            fn keys(&self) -> Vec<String> {
+                vec!["default".into()]
+            }
+
+            fn presentation(&self, _: &str, _: &Value) -> (String, String) {
+                ("OpenCode".into(), "opencode".into())
+            }
+
+            fn key(&self, _: &Value) -> Result<String> {
+                Ok("default".into())
+            }
+
+            fn resolve(&self, key: &str) -> Result<Value> {
+                if key != "default" {
+                    return Err(Error::Domain(
+                        "OpenCode requires the default client key".into(),
+                    ));
+                }
+                Ok(json!({}))
+            }
+        }
+    };
+}
+
+configuration!(OpenCodeConfiguration, |_| Arc::new(
+    crate::shared::Shared::production(crate::service::ServiceHealth::default())
+));
+configuration!(
+    ManagedOpenCodeConfiguration,
+    |configuration: &ManagedOpenCodeConfiguration| configuration.0.clone()
+);

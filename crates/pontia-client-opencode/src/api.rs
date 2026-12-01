@@ -152,6 +152,40 @@ impl Client {
             .ok_or_else(|| Error::Unavailable("OpenCode message response is not an array".into()))
     }
 
+    pub async fn models(&self, directory: &str) -> Result<Vec<Value>> {
+        self.location_list("api/model", directory).await
+    }
+
+    pub async fn default_model(&self, directory: &str) -> Result<Value> {
+        self.location_json("api/model/default", directory).await
+    }
+
+    pub async fn integrations(&self, directory: &str) -> Result<Vec<Value>> {
+        self.location_list("api/integration", directory).await
+    }
+
+    pub async fn providers(&self, directory: &str) -> Result<Vec<Value>> {
+        self.location_list("api/provider", directory).await
+    }
+
+    pub async fn set_model(&self, native: &str, model: Value) -> Result<()> {
+        self.no_content(
+            Method::POST,
+            &format!("api/session/{native}/model"),
+            Some(json!({"model":model})),
+        )
+        .await
+    }
+
+    pub async fn compact(&self, native: &str) -> Result<()> {
+        self.no_content(
+            Method::POST,
+            &format!("api/session/{native}/compact"),
+            Some(json!({})),
+        )
+        .await
+    }
+
     pub async fn permission_requests(&self, directory: &str) -> Result<Vec<Value>> {
         self.location_list("api/permission/request", directory)
             .await
@@ -231,19 +265,20 @@ impl Client {
             .map_err(|error| Error::Unavailable(error.to_string()))
     }
 
-    async fn list(&self, path: &str) -> Result<Vec<Value>> {
-        let value = self.json(Method::GET, path, None).await?;
+    async fn location_list(&self, path: &str, directory: &str) -> Result<Vec<Value>> {
+        let value = self.location_json(path, directory).await?;
         value
             .as_array()
             .cloned()
             .ok_or_else(|| Error::Unavailable("OpenCode list response is not an array".into()))
     }
 
-    async fn location_list(&self, path: &str, directory: &str) -> Result<Vec<Value>> {
+    async fn location_json(&self, path: &str, directory: &str) -> Result<Value> {
         let query = url::form_urlencoded::Serializer::new(String::new())
             .append_pair("location[directory]", directory)
             .finish();
-        self.list(&format!("{path}?{query}")).await
+        self.json(Method::GET, &format!("{path}?{query}"), None)
+            .await
     }
 
     async fn json_result(
