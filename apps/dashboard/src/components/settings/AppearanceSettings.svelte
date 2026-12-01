@@ -35,7 +35,6 @@
   <div class="flex flex-wrap items-center justify-between gap-4">
     <div class="min-w-0">
       <p class="text-sm font-medium text-heading">{$t('settings.theme')}</p>
-      <p class="text-xs text-muted-foreground">{$t('settings.systemThemeHint')}</p>
     </div>
     <ToggleGroup.Root type="single" variant="outline" value={$themePreference} onValueChange={select} aria-label={$t('settings.theme')}>
       {#each options as option (option.value)}
@@ -49,7 +48,6 @@
   <div class="flex flex-wrap items-center justify-between gap-4">
     <div class="min-w-0">
       <p class="text-sm font-medium text-heading">{$t('settings.fontSize')}</p>
-      <p class="text-xs text-muted-foreground">{$t('settings.fontSizeHint')}</p>
     </div>
     <ToggleGroup.Root type="single" variant="outline" value={$fontSizePreference} onValueChange={selectFontSize} aria-label={$t('settings.fontSize')}>
       {#each fontSizeOptions as option (option.value)}
@@ -60,7 +58,6 @@
   <div class="flex flex-wrap items-center justify-between gap-4">
     <div class="min-w-0">
       <p class="text-sm font-medium text-heading">{$t('settings.language')}</p>
-      <p class="text-xs text-muted-foreground">{$t('settings.languageHint')}</p>
     </div>
     <LanguageSelect triggerClass="min-w-40" />
   </div>

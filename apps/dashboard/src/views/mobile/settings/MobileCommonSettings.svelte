@@ -26,10 +26,8 @@
             <ToggleGroup.Item value={theme} class="flex-auto">{$t(`settings.${theme}`)}</ToggleGroup.Item>
           {/each}
         </ToggleGroup.Root>
-        <p class="text-xs text-muted-foreground">{$t('settings.systemThemeHint')}</p>
         <p>{$t('settings.language')}</p>
         <LanguageSelect triggerClass="w-full" />
-        <p class="text-xs text-muted-foreground">{$t('settings.languageHint')}</p>
       </section>
     {/snippet}
   </CommonSettings>
