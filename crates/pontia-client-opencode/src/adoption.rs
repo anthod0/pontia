@@ -25,6 +25,18 @@ pub async fn adopt(
     fork: Option<ForkAdoption<'_>>,
 ) -> Result<Option<String>> {
     let _operation = shared.lock_session(native).await;
+    adopt_locked(events, shared, client, instance, native, supplied, fork).await
+}
+
+pub(crate) async fn adopt_locked(
+    events: &EventIngestService,
+    shared: &Arc<Shared>,
+    client: &api::Client,
+    instance: &str,
+    native: &str,
+    supplied: Option<Value>,
+    fork: Option<ForkAdoption<'_>>,
+) -> Result<Option<String>> {
     if let Some(binding) = events
         .store()
         .bindings()
@@ -101,11 +113,12 @@ pub async fn adopt(
     {
         Ok(session) => session,
         Err(Error::NotFound(_) | Error::StateConflict(_) | Error::Unavailable(_)) => {
+            let cwd = std::fs::canonicalize(cwd)?.to_string_lossy().into_owned();
             shared
                 .negative_adoptions
                 .lock()
                 .await
-                .insert(native.into(), cwd.into());
+                .insert(native.into(), cwd);
             return Ok(None);
         }
         Err(error) => return Err(error),
@@ -193,12 +206,13 @@ async fn finalize_fork(
             .metadata()
             .update_key(child, "opencode_origin", |_| Ok(json!("pontia")))
             .await?;
-        crate::session::replay_environment(&events.store(), child, child_native, client).await?;
+        crate::session::replay_environment(&events.store(), child, child_native, client, false)
+            .await?;
     }
     Ok(())
 }
 
-pub async fn resume_exited(
+pub(crate) async fn resume_exited(
     events: &EventIngestService,
     session: &str,
     native: &str,
@@ -211,6 +225,7 @@ pub async fn resume_exited(
     if view.state != "exited" {
         return Ok(());
     }
+    events.store().require_active_workspace(cwd).await?;
     events
         .ingest_pontia_event(PontiaEvent::new(
             session,

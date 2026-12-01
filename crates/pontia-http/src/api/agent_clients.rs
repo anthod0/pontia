@@ -132,7 +132,11 @@ pub async fn patch_agent_client(
     {
         return Err(ApiError::invalid_request("Unknown client integration"));
     }
-    let service = AgentClientService::new(state.db(), state.control().clients());
+    let service = AgentClientService::with_control_changes(
+        state.db(),
+        state.control().clients(),
+        state.control().control_changes(),
+    );
     service.save(&client, &key, enabled).await?;
     let vars = std::env::vars().collect();
     let context = DetectionContext {
@@ -151,7 +155,11 @@ pub async fn delete_agent_client(
     State(state): State<AppState>,
     Path((client, key)): Path<(String, String)>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let service = AgentClientService::new(state.db(), state.control().clients());
+    let service = AgentClientService::with_control_changes(
+        state.db(),
+        state.control().clients(),
+        state.control().control_changes(),
+    );
     service.delete(&client, &key).await?;
     Ok(ok(json!({"deleted": true})))
 }

@@ -322,7 +322,15 @@ impl Default for OpenCodeBackgroundService {
     }
 }
 
-async fn has_active_binding(state: &ClientServiceContext) -> Result<bool> {
+pub(crate) async fn is_needed(state: &ClientServiceContext) -> Result<bool> {
+    if !state
+        .queries()
+        .enabled_client_versions("opencode")
+        .await?
+        .is_empty()
+    {
+        return Ok(true);
+    }
     let sessions = state
         .queries()
         .list_active_shutdown_sessions("opencode")
@@ -360,22 +368,20 @@ impl ClientService for OpenCodeBackgroundService {
     ) -> ClientOperation<'a, Option<tokio::task::JoinHandle<Result<()>>>> {
         Box::pin(async move {
             let shared = self.shared.clone();
+            shared.set_interaction_service(state.interactions());
+            shared.manager_at(Some(state.pontia_home()))?;
             let mut shutdown = state.shutdown().subscribe();
+            let mut control_changes = state.control_changes().subscribe();
             Ok(Some(tokio::spawn(async move {
                 loop {
                     if *shutdown.borrow() {
                         return Ok(());
                     }
-                    let enabled = !state
-                        .queries()
-                        .enabled_client_versions("opencode")
-                        .await?
-                        .is_empty();
-                    let active = has_active_binding(&state).await?;
-                    if enabled || active {
-                        return crate::events::Bus::new(state.clone(), shared)
-                            .run(shutdown)
-                            .await;
+                    if is_needed(&state).await? {
+                        crate::events::Bus::new(state.clone(), shared.clone())
+                            .run(shutdown.clone())
+                            .await?;
+                        continue;
                     }
                     tokio::select! {
                         changed = shutdown.changed() => {
@@ -383,7 +389,15 @@ impl ClientService for OpenCodeBackgroundService {
                                 return Ok(());
                             }
                         }
+                        _ = shared.observer_wakeup.notified() => {}
                         _ = tokio::time::sleep(HEALTH_INTERVAL) => {}
+                        change = control_changes.recv() => {
+                            match change {
+                                Ok(pontia_agent_control::ControlChange::AgentClientConfigurationChanged { client_type }) if client_type == "opencode" => {}
+                                Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                                Err(tokio::sync::broadcast::error::RecvError::Closed) => return Ok(()),
+                            }
+                        }
                     }
                 }
             })))

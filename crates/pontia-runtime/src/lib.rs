@@ -27,6 +27,15 @@ use std::path::PathBuf;
 pub use tmux::{is_alive, kill_owned_pane, pane_binding, pane_processes, spawn_tmux_session};
 pub use types::{AgentInput, RuntimeStartRequest, RuntimeStartResult, TmuxLaunchOptions};
 
+pub const SESSION_ENVIRONMENT_VARIABLES: [&str; 6] = [
+    "PONTIA_SESSION_ID",
+    "PONTIA_CLIENT_TYPE",
+    "PONTIA_RUNTIME_INSTANCE_ID",
+    "PONTIA_WORKSPACE",
+    "PONTIA_RUNTIME_LOG",
+    "PONTIA_BOT_ID",
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PontiaLogPaths {
     pub log_dir: PathBuf,

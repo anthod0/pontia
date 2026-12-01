@@ -1,6 +1,6 @@
 use crate::{
     history, ids, instructions,
-    shared::{PendingFork, PendingInput, Shared},
+    shared::{PendingInput, Shared},
 };
 use pontia_agent_control::{
     ClientControlStore, EventIngestService,
@@ -141,21 +141,6 @@ impl ClientSession for OpenCodeSession {
                 ));
             }
             let before = segments.get(index + 1).map(|(head, _)| (*head).to_owned());
-            let pontia_created = events
-                .store()
-                .queries()
-                .session_metadata(session)
-                .await?
-                .is_some_and(|metadata| metadata["opencode_origin"] == "pontia");
-            self.shared.pending_forks.lock().await.insert(
-                binding.client_session_key.clone(),
-                PendingFork {
-                    parent_session: session.into(),
-                    turn_id: turn.into(),
-                    boundary: before.clone(),
-                    pontia_created,
-                },
-            );
             let result = service
                 .client
                 .fork_session(&binding.client_session_key, before.as_deref())
@@ -163,11 +148,6 @@ impl ClientSession for OpenCodeSession {
             let forked = match result {
                 Ok(forked) => forked,
                 Err(error) => {
-                    self.shared
-                        .pending_forks
-                        .lock()
-                        .await
-                        .remove(&binding.client_session_key);
                     return Err(if error.timed_out {
                         Error::ControlUnknown(error.to_string())
                     } else {
@@ -188,6 +168,7 @@ impl ClientSession for OpenCodeSession {
                 receipt: json!({
                     "session":forked,
                     "parent_native":binding.client_session_key,
+                    "parent_session":session,
                     "turn_id":turn,
                     "boundary":before,
                 }),
@@ -198,21 +179,29 @@ impl ClientSession for OpenCodeSession {
     fn adopt_fork<'a>(
         &'a self,
         events: EventIngestService,
-        _session: &'a str,
+        session: &'a str,
         fork: &'a NativeSessionFork,
     ) -> ClientOperation<'a, String> {
         Box::pin(async move {
             let parent_native = fork.receipt["parent_native"].as_str().ok_or_else(|| {
                 Error::StateConflict("OpenCode fork receipt has no parent identity".into())
             })?;
-            let pending = self
-                .shared
-                .pending_forks
-                .lock()
-                .await
-                .get(parent_native)
-                .cloned()
-                .ok_or_else(|| Error::StateConflict("OpenCode fork receipt expired".into()))?;
+            let parent_session = fork.receipt["parent_session"]
+                .as_str()
+                .filter(|parent| *parent == session)
+                .ok_or_else(|| {
+                    Error::StateConflict("OpenCode fork receipt has no parent Session".into())
+                })?;
+            let turn_id = fork.receipt["turn_id"]
+                .as_str()
+                .ok_or_else(|| Error::StateConflict("OpenCode fork receipt has no Turn".into()))?;
+            let boundary = fork.receipt["boundary"].as_str();
+            let pontia_created = events
+                .store()
+                .queries()
+                .session_metadata(session)
+                .await?
+                .is_some_and(|metadata| metadata["opencode_origin"] == "pontia");
             let service = self.shared.manager()?.ensure().await?;
             let adopted = crate::adoption::adopt(
                 &events,
@@ -223,17 +212,16 @@ impl ClientSession for OpenCodeSession {
                 Some(fork.receipt["session"].clone()),
                 Some(crate::adoption::ForkAdoption {
                     parent_native,
-                    parent_session: &pending.parent_session,
-                    turn_id: Some(&pending.turn_id),
-                    boundary: pending.boundary.as_deref(),
-                    pontia_created: pending.pontia_created,
+                    parent_session,
+                    turn_id: Some(turn_id),
+                    boundary,
+                    pontia_created,
                 }),
             )
             .await?
             .ok_or_else(|| Error::Unavailable("OpenCode fork could not be adopted".into()))?;
             let messages = service.client.messages(&fork.client_session_key).await?;
             replay_fork_turns(&events, &adopted, &messages).await?;
-            self.shared.pending_forks.lock().await.remove(parent_native);
             Ok(adopted)
         })
     }
@@ -300,13 +288,14 @@ impl ClientSession for OpenCodeSession {
                     "OpenCode returned a different Session identity".into(),
                 ));
             }
-            let mut environment: std::collections::BTreeMap<String, String> =
-                std::env::vars().collect();
-            environment.extend(request.environment);
-            service
-                .client
-                .set_environment(&native, &environment)
-                .await?;
+            replay_environment(
+                &events.store(),
+                &request.session_id,
+                &native,
+                &service.client,
+                true,
+            )
+            .await?;
             if let Some(binding) = events
                 .store()
                 .instructions()
@@ -364,6 +353,7 @@ impl ClientSession for OpenCodeSession {
             }
             drop(_operation);
             self.shared.health.wait_available().await?;
+            self.shared.observer_wakeup.notify_one();
             Ok(None)
         })
     }
@@ -467,6 +457,7 @@ impl ClientSession for OpenCodeSession {
                 &target.session_id,
                 &binding.client_session_key,
                 &service.client,
+                false,
             )
             .await?;
             crate::events::catch_up(
@@ -637,19 +628,34 @@ pub(crate) async fn replay_environment(
     session: &str,
     native: &str,
     client: &crate::api::Client,
+    known_pontia_origin: bool,
 ) -> Result<()> {
     let metadata = store
         .queries()
         .session_metadata(session)
         .await?
         .unwrap_or_default();
-    if metadata["opencode_origin"] == "pontia" {
-        let mut environment: std::collections::BTreeMap<String, String> =
-            std::env::vars().collect();
-        environment.extend(store.queries().runtime_environment(session).await?);
+    if known_pontia_origin || metadata["opencode_origin"] == "pontia" {
+        let runtime = store.queries().runtime_environment(session).await?;
+        let environment =
+            replay_environment_variables(std::env::vars().collect::<Vec<_>>(), runtime, session);
         client.set_environment(native, &environment).await?;
     }
     Ok(())
+}
+
+fn replay_environment_variables(
+    inherited: impl IntoIterator<Item = (String, String)>,
+    runtime: impl IntoIterator<Item = (String, String)>,
+    session: &str,
+) -> std::collections::BTreeMap<String, String> {
+    let mut environment = inherited
+        .into_iter()
+        .filter(|(name, _)| !pontia_runtime::SESSION_ENVIRONMENT_VARIABLES.contains(&name.as_str()))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    environment.extend(runtime);
+    environment.insert("PONTIA_SESSION_ID".into(), session.into());
+    environment
 }
 
 async fn replay_fork_turns(
@@ -706,6 +712,8 @@ async fn replay_fork_turns(
 
 fn disable_unavailable_controls(state: &mut SessionCapabilityState) {
     state.available.accept_task = false;
+    state.available.steer = false;
+    state.available.interrupt = false;
     state.available.manual_compaction = false;
     state.available.reasoning_effort_control = false;
 }
@@ -728,6 +736,8 @@ mod tests {
         let mut state = SessionCapabilityState::from(crate::CAPABILITIES.clone());
         disable_unavailable_controls(&mut state);
         assert!(!state.available.accept_task);
+        assert!(!state.available.steer);
+        assert!(!state.available.interrupt);
         assert!(!state.available.reasoning_effort_control);
         assert!(!state.available.manual_compaction);
     }

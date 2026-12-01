@@ -5,10 +5,12 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Duration};
 use url::Url;
 
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub struct Client {
+    probe_http: reqwest::Client,
     http: reqwest::Client,
     stream_http: reqwest::Client,
     base: Url,
@@ -57,6 +59,11 @@ impl Client {
             .build()
             .map_err(|error| Error::Unavailable(error.to_string()))?;
         Ok(Self {
+            probe_http: reqwest::Client::builder()
+                .connect_timeout(PROBE_TIMEOUT)
+                .timeout(PROBE_TIMEOUT)
+                .build()
+                .map_err(|error| Error::Unavailable(error.to_string()))?,
             http: reqwest::Client::builder()
                 .connect_timeout(REQUEST_TIMEOUT)
                 .timeout(REQUEST_TIMEOUT)
@@ -70,7 +77,7 @@ impl Client {
 
     pub async fn info(&self) -> Result<ServerInfo> {
         let request = self
-            .request(&self.http, Method::GET, "api/info")
+            .request(&self.probe_http, Method::GET, "api/info")
             .map_err(|error| Error::Unavailable(error.to_string()))?;
         let response = self.send(request).await.map_err(|error| {
             Error::Unavailable(format!("OpenCode service probe failed: {error}"))

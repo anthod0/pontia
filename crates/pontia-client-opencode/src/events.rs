@@ -23,7 +23,6 @@ pub struct Bus {
 
 impl Bus {
     pub fn new(state: ClientServiceContext, shared: Arc<Shared>) -> Self {
-        shared.set_interaction_service(state.interactions());
         Self { state, shared }
     }
 
@@ -32,6 +31,9 @@ impl Bus {
         let mut recovery = RecoveryState::default();
         loop {
             if *shutdown.borrow() {
+                return Ok(());
+            }
+            if !crate::service::is_needed(&self.state).await? {
                 return Ok(());
             }
             let manager = self.shared.manager_at(Some(self.state.pontia_home()))?;
@@ -132,6 +134,10 @@ impl Bus {
                     }
                 }
                 _ = health_check.tick() => {
+                    if !crate::service::is_needed(&self.state).await? {
+                        reader.abort();
+                        return Ok(());
+                    }
                     let current = match manager.discover().await {
                         Ok(Some(current)) => current,
                         Ok(None) => {
@@ -162,6 +168,10 @@ impl Bus {
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                             self.discover_newly_matched(service, None).await?;
+                        }
+                        Ok(ControlChange::AgentClientConfigurationChanged { client_type }) if client_type == "opencode" => {
+                            reader.abort();
+                            return Ok(());
                         }
                         Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Closed) => {}
                     }
@@ -209,20 +219,22 @@ impl Bus {
             let replaced = metadata["opencode_server_instance"]
                 .as_str()
                 .is_some_and(|previous| previous != service.instance_id);
-            if replaced && metadata["opencode_origin"] == "pontia" {
-                let mut environment: std::collections::BTreeMap<String, String> =
-                    std::env::vars().collect();
-                environment.extend(
-                    events
-                        .store()
-                        .queries()
-                        .runtime_environment(&item.session_id)
-                        .await?,
-                );
-                service
-                    .client
-                    .set_environment(&binding.client_session_key, &environment)
-                    .await?;
+            crate::session::replay_environment(
+                &events.store(),
+                &item.session_id,
+                &binding.client_session_key,
+                &service.client,
+                false,
+            )
+            .await?;
+            if active.contains_key(&binding.client_session_key) {
+                rehydrate_execution(
+                    &events,
+                    &self.shared,
+                    &item.session_id,
+                    &binding.client_session_key,
+                )
+                .await?;
             }
             catch_up(
                 &events,
@@ -265,6 +277,11 @@ impl Bus {
                 })
                 .await?;
         }
+        self.shared
+            .negative_adoptions
+            .lock()
+            .await
+            .retain(|native, _| active.contains_key(native));
         crate::interactions::reconcile(&events, &self.shared, &service.client).await?;
         Ok(())
     }
@@ -393,15 +410,19 @@ async fn process_event(
     {
         return Ok(());
     }
+    let _operation = match native {
+        Some(native) => Some(shared.lock_session(native).await),
+        None => None,
+    };
     match kind {
         "session.created" => {
             if let Some(native) = native {
-                adoption::adopt(events, shared, client, instance, native, None, None).await?;
+                adoption::adopt_locked(events, shared, client, instance, native, None, None)
+                    .await?;
             }
         }
         "session.forked" => {
             if let (Some(native), Some(parent)) = (native, data["parentID"].as_str()) {
-                let pending = shared.pending_forks.lock().await.get(parent).cloned();
                 let parent_binding = events
                     .store()
                     .bindings()
@@ -417,27 +438,17 @@ async fn process_event(
                 } else {
                     false
                 };
-                let fork = pending
+                let fork = parent_binding
                     .as_ref()
-                    .map(|pending| adoption::ForkAdoption {
+                    .map(|binding| adoption::ForkAdoption {
                         parent_native: parent,
-                        parent_session: &pending.parent_session,
-                        turn_id: Some(&pending.turn_id),
-                        boundary: pending.boundary.as_deref(),
-                        pontia_created: pending.pontia_created,
-                    })
-                    .or_else(|| {
-                        parent_binding
-                            .as_ref()
-                            .map(|binding| adoption::ForkAdoption {
-                                parent_native: parent,
-                                parent_session: &binding.session_id,
-                                turn_id: None,
-                                boundary: data["boundary"].as_str(),
-                                pontia_created: parent_is_pontia,
-                            })
+                        parent_session: &binding.session_id,
+                        turn_id: None,
+                        boundary: data["boundary"].as_str(),
+                        pontia_created: parent_is_pontia,
                     });
-                adoption::adopt(events, shared, client, instance, native, None, fork).await?;
+                adoption::adopt_locked(events, shared, client, instance, native, None, fork)
+                    .await?;
             }
         }
         "session.execution.started" | "session.inbox.delivered" => {
@@ -451,7 +462,7 @@ async fn process_event(
                 {
                     Some(binding) => Some(binding.session_id),
                     None => {
-                        adoption::adopt(events, shared, client, instance, native, None, None)
+                        adoption::adopt_locked(events, shared, client, instance, native, None, None)
                             .await?
                     }
                 };
@@ -925,6 +936,7 @@ async fn delivered(
         Some(pending) => Some(pending.text.clone()),
         None => message_text(client, native, message).await?,
     };
+    rehydrate_execution(events, shared, session, native).await?;
     let execution = {
         let mut executions = shared.executions.lock().await;
         let Some(execution) = executions.get_mut(native) else {
@@ -1003,6 +1015,7 @@ async fn terminal(
     seq: Option<u64>,
     event: &Value,
 ) -> Result<()> {
+    rehydrate_execution(events, shared, session, native).await?;
     let Some(execution) = shared.executions.lock().await.remove(native) else {
         return Ok(());
     };
@@ -1085,6 +1098,46 @@ async fn terminal(
     Ok(())
 }
 
+async fn rehydrate_execution(
+    events: &EventIngestService,
+    shared: &Arc<Shared>,
+    session: &str,
+    native: &str,
+) -> Result<()> {
+    if shared.executions.lock().await.contains_key(native) {
+        return Ok(());
+    }
+    let Some((turn_id, payload)) = events
+        .store()
+        .queries()
+        .active_turn_started_event(session)
+        .await?
+    else {
+        return Ok(());
+    };
+    let Some(native_turn_id) = payload["native_turn_id"].as_str() else {
+        return Ok(());
+    };
+    let input_message_id = payload["opencode_history_anchor"]
+        .as_str()
+        .map(str::to_owned);
+    shared
+        .executions
+        .lock()
+        .await
+        .entry(native.into())
+        .or_insert_with(|| Execution {
+            native_turn_id: native_turn_id.into(),
+            stream_id: format!("{native}:{native_turn_id}"),
+            turn_id: Some(turn_id),
+            input_summary: payload["input"]["summary"].as_str().map(str::to_owned),
+            input_delivered: true,
+            input_message_id,
+            started_at: payload["metadata"]["native_started_at"].clone(),
+        });
+    Ok(())
+}
+
 async fn message_text(client: &api::Client, native: &str, message: &str) -> Result<Option<String>> {
     Ok(client
         .messages(native)
@@ -1137,12 +1190,11 @@ async fn advance_cursor(events: &EventIngestService, session: &str, seq: u64) ->
 
 async fn pump_sse(response: reqwest::Response, sender: mpsc::Sender<Value>) -> Result<()> {
     let mut stream = response.bytes_stream();
-    let mut buffer = String::new();
+    let mut buffer = Vec::new();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|error| Error::Unavailable(error.to_string()))?;
-        buffer.push_str(&String::from_utf8_lossy(&chunk).replace("\r\n", "\n"));
-        while let Some(boundary) = buffer.find("\n\n") {
-            let frame: String = buffer.drain(..boundary + 2).collect();
+        buffer.extend_from_slice(&chunk);
+        while let Some(frame) = take_sse_frame(&mut buffer)? {
             let data = frame
                 .lines()
                 .filter_map(|line| line.strip_prefix("data:"))
@@ -1172,14 +1224,13 @@ async fn pump_event_sse(
     processing_started: watch::Receiver<bool>,
 ) -> Result<()> {
     let mut stream = response.bytes_stream();
-    let mut buffer = String::new();
+    let mut buffer = Vec::new();
     let mut sessions: HashMap<String, mpsc::Sender<Value>> = HashMap::new();
     let mut processors = tokio::task::JoinSet::new();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|error| Error::Unavailable(error.to_string()))?;
-        buffer.push_str(&String::from_utf8_lossy(&chunk).replace("\r\n", "\n"));
-        while let Some(boundary) = buffer.find("\n\n") {
-            let frame: String = buffer.drain(..boundary + 2).collect();
+        buffer.extend_from_slice(&chunk);
+        while let Some(frame) = take_sse_frame(&mut buffer)? {
             let data = frame
                 .lines()
                 .filter_map(|line| line.strip_prefix("data:"))
@@ -1191,6 +1242,7 @@ async fn pump_event_sse(
             }
             let event: Value = serde_json::from_str(&data)
                 .map_err(|error| Error::Domain(format!("invalid OpenCode SSE event: {error}")))?;
+            let deleted = event["type"] == "session.deleted";
             let session = event["data"]["sessionID"]
                 .as_str()
                 .or_else(|| event["data"]["form"]["sessionID"].as_str())
@@ -1201,6 +1253,10 @@ async fn pump_event_sse(
                 })
                 .unwrap_or("__service__")
                 .to_owned();
+            while let Some(result) = processors.try_join_next() {
+                result.map_err(|error| Error::Unavailable(error.to_string()))?;
+            }
+            sessions.retain(|_, sender| !sender.is_closed());
             if !sessions.contains_key(&session) {
                 let (sender, mut receiver) = mpsc::channel(EVENT_BUFFER);
                 let events = events.clone();
@@ -1232,9 +1288,34 @@ async fn pump_event_sse(
             sender
                 .try_send(event)
                 .map_err(|_| Error::Unavailable("OpenCode event consumer fell behind".into()))?;
+            if deleted {
+                sessions.remove(&session);
+            }
         }
     }
     Ok(())
+}
+
+fn take_sse_frame(buffer: &mut Vec<u8>) -> Result<Option<String>> {
+    let lf = buffer
+        .windows(2)
+        .position(|window| window == b"\n\n")
+        .map(|at| (at, 2));
+    let crlf = buffer
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .map(|at| (at, 4));
+    let Some((boundary, delimiter)) = (match (lf, crlf) {
+        (Some(left), Some(right)) => Some(if left.0 <= right.0 { left } else { right }),
+        (Some(found), None) | (None, Some(found)) => Some(found),
+        (None, None) => None,
+    }) else {
+        return Ok(None);
+    };
+    let bytes = buffer.drain(..boundary + delimiter).collect::<Vec<_>>();
+    let frame = String::from_utf8(bytes)
+        .map_err(|error| Error::Domain(format!("invalid UTF-8 in OpenCode SSE event: {error}")))?;
+    Ok(Some(frame.replace("\r\n", "\n")))
 }
 
 fn report_error(error: pontia_agent_control::EventReportError) -> Error {

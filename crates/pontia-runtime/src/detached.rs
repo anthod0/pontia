@@ -113,7 +113,7 @@ impl GenericRuntimeManager {
             .stdin(stdin_fifo(&logs.log_dir)?)
             .stdout(Stdio::null())
             .stderr(stderr);
-        for name in crate::script::SESSION_ENVIRONMENT.split_ascii_whitespace() {
+        for name in crate::SESSION_ENVIRONMENT_VARIABLES {
             child.env_remove(name);
         }
         crate::script::validate_runtime_environment(&request)?;

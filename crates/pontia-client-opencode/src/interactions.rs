@@ -62,7 +62,7 @@ struct When {
 #[serde(rename_all = "lowercase")]
 enum WhenOperation {
     Eq,
-    Neq,
+    Ne,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -169,17 +169,6 @@ impl FormField {
         }
     }
 
-    fn required(&self) -> bool {
-        match self {
-            Self::String { base, .. }
-            | Self::Multiselect { base, .. }
-            | Self::Number { base, .. }
-            | Self::Integer { base, .. }
-            | Self::Boolean { base, .. } => base.required,
-            Self::External { .. } => true,
-        }
-    }
-
     fn condition_state(&self, answers: &Map<String, Value>) -> ConditionState {
         let conditions = match self {
             Self::String { base, .. }
@@ -205,7 +194,7 @@ impl FormField {
                 || answer == &condition.value;
             match condition.op {
                 WhenOperation::Eq => matched,
-                WhenOperation::Neq => !matched,
+                WhenOperation::Ne => !matched,
             }
         }) {
             ConditionState::Active
@@ -578,26 +567,38 @@ async fn sync_form(
     key: &(String, String),
 ) -> Result<()> {
     let service = shared.interaction_service()?;
-    let mut state = shared.interactions.lock().await;
-    sync_form_locked(service, &mut state, client, key).await
-}
-
-async fn sync_form_locked(
-    service: &InteractionService,
-    state: &mut AssociationState,
-    client: &api::Client,
-    key: &(String, String),
-) -> Result<()> {
-    let Some(mut form) = state.forms.get(key).cloned() else {
+    let form = shared.interactions.lock().await.forms.get(key).cloned();
+    let Some(form) = form else {
         return Ok(());
     };
+    sync_form_state(shared, service, client, key, form, HashMap::new()).await
+}
+
+async fn sync_form_state(
+    shared: &Arc<Shared>,
+    service: &InteractionService,
+    client: &api::Client,
+    key: &(String, String),
+    mut form: NativeForm,
+    mut associations: HashMap<String, Option<NativeInteraction>>,
+) -> Result<()> {
     for field in &form.info.fields {
         let field_key = field.key().to_owned();
         if field.condition_state(&form.answers) == ConditionState::Inactive {
             form.answers.remove(&field_key);
             form.answered.remove(&field_key);
             if let Some(id) = form.interactions.get(&field_key).cloned() {
-                if let Some(native) = state.associations.get(&id).cloned() {
+                let native = match associations.get(&id) {
+                    Some(native) => native.clone(),
+                    None => shared
+                        .interactions
+                        .lock()
+                        .await
+                        .associations
+                        .get(&id)
+                        .cloned(),
+                };
+                if let Some(native) = native {
                     service
                         .settle(
                             &native.session,
@@ -611,7 +612,7 @@ async fn sync_form_locked(
                             },
                         )
                         .await?;
-                    state.associations.remove(&id);
+                    associations.insert(id.clone(), None);
                 }
                 form.interactions.remove(&field_key);
             }
@@ -640,17 +641,43 @@ async fn sync_form_locked(
             input: field.input(),
         };
         let interaction = service.register(registration).await?;
-        if matches!(
-            interaction.state,
-            StoredInteractionState::Resolved | StoredInteractionState::Expired
-        ) {
+        let deliverable = match interaction.state {
+            StoredInteractionState::Pending | StoredInteractionState::Resolving => true,
+            StoredInteractionState::Resolved => {
+                let response = interaction.response.as_ref().ok_or_else(|| {
+                    Error::StateConflict("Resolved OpenCode form field has no response".into())
+                })?;
+                form.answers
+                    .insert(field_key.clone(), field.answer(response)?);
+                form.answered.insert(field_key.clone());
+                false
+            }
+            StoredInteractionState::Expired => false,
+        };
+        if interaction.state == StoredInteractionState::Expired {
+            form.interactions
+                .insert(field_key, interaction.interaction_id.clone());
+            associations.insert(
+                interaction.interaction_id,
+                Some(NativeInteraction {
+                    session: form.session.clone(),
+                    native_session: form.info.session_id.clone(),
+                    report_key,
+                    digest,
+                    kind: NativeKind::Form {
+                        form_id: form.info.id.clone(),
+                        field_key: field.key().to_owned(),
+                    },
+                    deliverable: false,
+                }),
+            );
             continue;
         }
         form.interactions
             .insert(field_key.clone(), interaction.interaction_id.clone());
-        state.associations.insert(
+        associations.insert(
             interaction.interaction_id,
-            NativeInteraction {
+            Some(NativeInteraction {
                 session: form.session.clone(),
                 native_session: form.info.session_id.clone(),
                 report_key,
@@ -659,15 +686,20 @@ async fn sync_form_locked(
                     form_id: form.info.id.clone(),
                     field_key,
                 },
-                deliverable: true,
-            },
+                deliverable,
+            }),
         );
     }
-    let ready = form.info.fields.iter().all(|field| {
-        field.condition_state(&form.answers) != ConditionState::Active
-            || !field.required()
-            || form.answered.contains(field.key())
-    });
+    let active = form
+        .info
+        .fields
+        .iter()
+        .filter(|field| field.condition_state(&form.answers) == ConditionState::Active)
+        .collect::<Vec<_>>();
+    let ready = !active.is_empty()
+        && active
+            .iter()
+            .all(|field| form.answered.contains(field.key()));
     if ready && !form.submitted {
         client
             .reply_form(
@@ -677,6 +709,17 @@ async fn sync_form_locked(
             )
             .await?;
         form.submitted = true;
+    }
+    let mut state = shared.interactions.lock().await;
+    for (id, association) in associations {
+        match association {
+            Some(association) => {
+                state.associations.insert(id, association);
+            }
+            None => {
+                state.associations.remove(&id);
+            }
+        }
     }
     state.forms.insert(key.clone(), form);
     Ok(())
@@ -690,11 +733,23 @@ async fn resolve(
     response: &InteractionResponse,
 ) -> Result<()> {
     let service = shared.interaction_service()?;
-    let mut state = shared.interactions.lock().await;
-    let native = state
+    let native = shared
+        .interactions
+        .lock()
+        .await
         .associations
         .get(interaction)
         .filter(|native| native.session == session && native.deliverable)
+        .cloned()
+        .ok_or_else(|| Error::StateConflict("Native interaction expired".into()))?;
+    let _operation = shared.lock_session(&native.native_session).await;
+    let current = shared
+        .interactions
+        .lock()
+        .await
+        .associations
+        .get(interaction)
+        .filter(|current| current.session == session && current.deliverable)
         .cloned()
         .ok_or_else(|| Error::StateConflict("Native interaction expired".into()))?;
     match &native.kind {
@@ -708,7 +763,10 @@ async fn resolve(
                     message.as_deref(),
                 )
                 .await?;
-            state
+            shared
+                .interactions
+                .lock()
+                .await
                 .associations
                 .get_mut(interaction)
                 .expect("OpenCode interaction association retained")
@@ -716,7 +774,10 @@ async fn resolve(
         }
         NativeKind::Form { form_id, field_key } => {
             let key = (native.native_session.clone(), form_id.clone());
-            let mut form = state
+            let mut form = shared
+                .interactions
+                .lock()
+                .await
                 .forms
                 .get(&key)
                 .cloned()
@@ -730,13 +791,20 @@ async fn resolve(
             form.answers
                 .insert(field_key.clone(), field.answer(response)?);
             form.answered.insert(field_key.clone());
-            state.forms.insert(key.clone(), form);
-            state
-                .associations
-                .get_mut(interaction)
-                .expect("OpenCode interaction association retained")
-                .deliverable = false;
-            sync_form_locked(service, &mut state, client, &key).await?;
+            let mut settled = current;
+            settled.deliverable = false;
+            let mut associations = HashMap::new();
+            associations.insert(interaction.to_owned(), Some(settled));
+            if let Err(error) =
+                sync_form_state(shared, service, client, &key, form, associations).await
+            {
+                let mut state = shared.interactions.lock().await;
+                state.associations.remove(interaction);
+                if let Some(form) = state.forms.get_mut(&key) {
+                    form.interactions.remove(field_key);
+                }
+                return Err(error);
+            }
         }
     }
     Ok(())
@@ -785,23 +853,20 @@ async fn settle_matching(
     shared: &Arc<Shared>,
     matches: impl Fn(&NativeInteraction) -> bool,
 ) -> Result<()> {
-    let mut state = shared.interactions.lock().await;
-    let ids = state
+    let items = shared
+        .interactions
+        .lock()
+        .await
         .associations
         .iter()
         .filter(|(_, item)| matches(item))
-        .map(|(id, _)| id.clone())
+        .map(|(id, item)| (id.clone(), item.clone()))
         .collect::<Vec<_>>();
-    if ids.is_empty() {
+    if items.is_empty() {
         return Ok(());
     }
     let service = shared.interaction_service()?;
-    for id in ids {
-        let native = state
-            .associations
-            .get(&id)
-            .cloned()
-            .expect("OpenCode interaction association selected");
+    for (id, native) in items {
         service
             .settle(
                 &native.session,
@@ -815,7 +880,7 @@ async fn settle_matching(
                 },
             )
             .await?;
-        state.associations.remove(&id);
+        shared.interactions.lock().await.associations.remove(&id);
     }
     Ok(())
 }

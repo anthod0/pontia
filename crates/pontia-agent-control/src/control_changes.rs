@@ -2,6 +2,9 @@ use tokio::sync::broadcast;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ControlChange {
+    AgentClientConfigurationChanged {
+        client_type: String,
+    },
     WorkspaceRegistered {
         workspace_id: String,
         name: Option<String>,
@@ -53,5 +56,11 @@ impl ControlChanges {
 
     pub(crate) fn publish(&self, change: ControlChange) {
         let _ = self.0.send(change);
+    }
+
+    pub(crate) fn client_configuration_changed(&self, client_type: &str) {
+        self.publish(ControlChange::AgentClientConfigurationChanged {
+            client_type: client_type.into(),
+        });
     }
 }

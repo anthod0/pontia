@@ -129,6 +129,7 @@ pub struct CachedModelCatalog {
 pub struct AgentClientService {
     repository: SqliteAgentClientRepository,
     clients: ClientRegistry,
+    changes: Option<crate::ControlChanges>,
 }
 
 impl AgentClientService {
@@ -136,6 +137,19 @@ impl AgentClientService {
         Self {
             repository: SqliteAgentClientRepository::new(pool),
             clients,
+            changes: None,
+        }
+    }
+
+    pub fn with_control_changes(
+        pool: SqlitePool,
+        clients: ClientRegistry,
+        changes: crate::ControlChanges,
+    ) -> Self {
+        Self {
+            repository: SqliteAgentClientRepository::new(pool),
+            clients,
+            changes: Some(changes),
         }
     }
 
@@ -406,11 +420,19 @@ impl AgentClientService {
         self.configuration(client)?
             .resolve(key)
             .map_err(|error| Error::Domain(error.to_string()))?;
-        self.repository.save(client, key, enabled).await
+        self.repository.save(client, key, enabled).await?;
+        if let Some(changes) = &self.changes {
+            changes.client_configuration_changed(client);
+        }
+        Ok(())
     }
 
     pub async fn delete(&self, client: &str, key: &str) -> Result<()> {
-        self.repository.delete(client, key).await
+        self.repository.delete(client, key).await?;
+        if let Some(changes) = &self.changes {
+            changes.client_configuration_changed(client);
+        }
+        Ok(())
     }
 
     pub async fn start_install(

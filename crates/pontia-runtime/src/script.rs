@@ -9,8 +9,6 @@ use pontia_core::error::{Error, Result};
 
 use super::RuntimeStartRequest;
 
-pub(super) const SESSION_ENVIRONMENT: &str = "PONTIA_SESSION_ID PONTIA_CLIENT_TYPE PONTIA_RUNTIME_INSTANCE_ID PONTIA_WORKSPACE PONTIA_RUNTIME_LOG PONTIA_BOT_ID";
-
 pub(super) struct RuntimePaths<'a> {
     pub(super) log_path: &'a Path,
 }
@@ -52,9 +50,10 @@ pub(super) fn write_launch_script(
         shell_quote_path(runtime_paths.log_path)
     );
     let runtime_body = format!("exec sh -c {}\n", shell_quote(command));
+    let session_environment = crate::SESSION_ENVIRONMENT_VARIABLES.join(" ");
     let content = format!(
         r#"#!/usr/bin/env sh
-unset {SESSION_ENVIRONMENT}
+unset {session_environment}
 export PONTIA_HOME={}
 {}PONTIA_LAUNCH_SCRIPT=${{0:-}}
 cleanup_pontia_launch_script() {{

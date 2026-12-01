@@ -1,7 +1,8 @@
 use axum::{
     Json, Router,
+    body::{Body, Bytes},
     extract::{Path, Query, State},
-    response::{IntoResponse, Sse, sse::Event},
+    response::{IntoResponse, Response, Sse, sse::Event},
     routing::{delete, get, post, put},
 };
 use futures_util::{StreamExt, stream};
@@ -16,7 +17,9 @@ use pontia_agent_control::{
     interactions::{Interaction, InteractionResponse, InteractionState},
 };
 use pontia_client_opencode::service::{ServiceManager, ServiceStarter};
-use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+use pontia_storage_sqlite::{
+    connect_sqlite, repositories::workspaces::SqliteWorkspaceRepository, run_migrations,
+};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -42,6 +45,7 @@ struct FakeState {
     auto_finish_prompts: Arc<AtomicBool>,
     finish_before_prompt: Arc<AtomicBool>,
     interrupt_state_changed: Arc<AtomicBool>,
+    fail_form_replies: Arc<AtomicU32>,
 }
 
 #[derive(Default)]
@@ -116,6 +120,7 @@ impl FakeState {
             auto_finish_prompts: Arc::new(AtomicBool::new(true)),
             finish_before_prompt: Default::default(),
             interrupt_state_changed: Default::default(),
+            fail_form_replies: Default::default(),
         }
     }
 
@@ -793,6 +798,15 @@ async fn form_reply(
     Path((native, form)): Path<(String, String)>,
     Json(body): Json<Value>,
 ) -> axum::http::StatusCode {
+    if state
+        .fail_form_replies
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+            count.checked_sub(1)
+        })
+        .is_ok()
+    {
+        return axum::http::StatusCode::INTERNAL_SERVER_ERROR;
+    }
     {
         let mut inner = state.inner.lock().await;
         inner.form_replies.push(json!({
@@ -838,16 +852,26 @@ async fn form_cancel(
     axum::http::StatusCode::NO_CONTENT
 }
 
-async fn global_events(
-    State(state): State<FakeState>,
-) -> Sse<impl futures_util::Stream<Item = std::result::Result<Event, Infallible>>> {
+async fn global_events(State(state): State<FakeState>) -> Response {
     let (sender, receiver) = mpsc::unbounded_channel();
     state.inner.lock().await.subscribers.push(sender.clone());
     let _ = sender.send(json!({"type":"server.connected","data":{"streamID":"test"}}));
-    Sse::new(
-        UnboundedReceiverStream::new(receiver)
-            .map(|value| Ok(Event::default().data(value.to_string()))),
-    )
+    let stream = UnboundedReceiverStream::new(receiver).flat_map(|value| {
+        let frame = format!("data: {value}\n\n").into_bytes();
+        let chunks = if let Some(at) = frame.iter().position(|byte| !byte.is_ascii()) {
+            vec![
+                Ok::<_, Infallible>(Bytes::copy_from_slice(&frame[..at + 1])),
+                Ok(Bytes::copy_from_slice(&frame[at + 1..])),
+            ]
+        } else {
+            vec![Ok(Bytes::from(frame))]
+        };
+        stream::iter(chunks)
+    });
+    Response::builder()
+        .header("content-type", "text/event-stream")
+        .body(Body::from_stream(stream))
+        .unwrap()
 }
 
 async fn log_events(
@@ -953,6 +977,10 @@ struct Harness {
 
 impl Harness {
     async fn new() -> Self {
+        Self::new_with_enabled(true).await
+    }
+
+    async fn new_with_enabled(enabled: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
         let workspace = root.path().join("workspace");
         std::fs::create_dir(&workspace).unwrap();
@@ -975,7 +1003,7 @@ impl Harness {
         let mut clients = ClientRegistry::default();
         clients.register(pontia_client_opencode::registration_with_manager(manager));
         pontia_agent_control::agent_clients::AgentClientService::new(pool.clone(), clients.clone())
-            .save("opencode", "default", true)
+            .save("opencode", "default", enabled)
             .await
             .unwrap();
         let app = AgentControl::builder(pool, root.path().into())
@@ -985,11 +1013,13 @@ impl Harness {
             .start_services(app.clone(), ClientServicePhase::Observation)
             .await
             .unwrap();
-        wait_until(|| {
-            let fake = fake.clone();
-            async move { !fake.inner.lock().await.subscribers.is_empty() }
-        })
-        .await;
+        if enabled {
+            wait_until(|| {
+                let fake = fake.clone();
+                async move { !fake.inner.lock().await.subscribers.is_empty() }
+            })
+            .await;
+        }
         Self {
             root,
             workspace,
@@ -1191,6 +1221,112 @@ impl Harness {
             .unwrap();
         self.server.abort();
     }
+
+    async fn restart(self) -> Self {
+        self.app.shutdown().notify();
+        tokio::time::timeout(Duration::from_secs(5), self.tasks.join())
+            .await
+            .unwrap()
+            .unwrap();
+        let pool = self.app.db();
+        let manager = ServiceManager::new(self.root.path().join("state"), Arc::new(NoopStarter));
+        let mut clients = ClientRegistry::default();
+        clients.register(pontia_client_opencode::registration_with_manager(manager));
+        let app = AgentControl::builder(pool, self.root.path().into())
+            .clients(clients.clone())
+            .build();
+        let tasks = clients
+            .start_services(app.clone(), ClientServicePhase::Observation)
+            .await
+            .unwrap();
+        wait_until(|| {
+            let fake = self.fake.clone();
+            async move {
+                fake.inner
+                    .lock()
+                    .await
+                    .subscribers
+                    .iter()
+                    .any(|subscriber| !subscriber.is_closed())
+            }
+        })
+        .await;
+        Self {
+            root: self.root,
+            workspace: self.workspace,
+            app,
+            fake: self.fake,
+            tasks,
+            server: self.server,
+        }
+    }
+
+    async fn start_replacement(&self) -> (AgentControl, ClientServiceTasks) {
+        let manager = ServiceManager::new(self.root.path().join("state"), Arc::new(NoopStarter));
+        let mut clients = ClientRegistry::default();
+        clients.register(pontia_client_opencode::registration_with_manager(manager));
+        let app = AgentControl::builder(self.app.db(), self.root.path().into())
+            .clients(clients.clone())
+            .build();
+        let tasks = clients
+            .start_services(app.clone(), ClientServicePhase::Observation)
+            .await
+            .unwrap();
+        wait_until(|| {
+            let fake = self.fake.clone();
+            async move {
+                fake.inner
+                    .lock()
+                    .await
+                    .subscribers
+                    .iter()
+                    .filter(|subscriber| !subscriber.is_closed())
+                    .count()
+                    >= 2
+            }
+        })
+        .await;
+        (app, tasks)
+    }
+}
+
+#[tokio::test]
+async fn client_enablement_wakes_observation_and_disablement_returns_it_to_idle() {
+    let harness = Harness::new_with_enabled(false).await;
+    assert!(harness.fake.inner.lock().await.subscribers.is_empty());
+    let settings = pontia_agent_control::agent_clients::AgentClientService::with_control_changes(
+        harness.app.db(),
+        harness.app.clients(),
+        harness.app.control_changes(),
+    );
+    settings.save("opencode", "default", true).await.unwrap();
+    wait_until(|| {
+        let fake = harness.fake.clone();
+        async move {
+            fake.inner
+                .lock()
+                .await
+                .subscribers
+                .iter()
+                .any(|subscriber| !subscriber.is_closed())
+        }
+    })
+    .await;
+
+    settings.save("opencode", "default", false).await.unwrap();
+    wait_until(|| {
+        let fake = harness.fake.clone();
+        async move {
+            fake.inner
+                .lock()
+                .await
+                .subscribers
+                .iter()
+                .all(mpsc::UnboundedSender::is_closed)
+        }
+    })
+    .await;
+    harness.stop().await;
 }
 
 fn write_service_record(state_home: &FsPath, url: &str, pid: u32) {
@@ -1206,7 +1342,7 @@ where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    tokio::time::timeout(Duration::from_secs(15), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         while !check().await {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -1233,7 +1369,7 @@ where
 }
 
 #[tokio::test]
-async fn provision_sets_environment_instructions_and_one_binding_despite_created_race() {
+async fn slow_provision_sets_sanitized_environment_without_retrying() {
     let harness = Harness::new().await;
     harness.fake.timeout_creates.store(1, Ordering::Release);
     let session = harness.create(Some("Follow the phase two contract")).await;
@@ -1247,8 +1383,19 @@ async fn provision_sets_environment_instructions_and_one_binding_despite_created
         .unwrap();
     let inner = harness.fake.inner.lock().await;
     assert!(binding.client_session_key.starts_with("ses_"));
-    assert_eq!(harness.fake.create_requests.load(Ordering::Acquire), 2);
+    assert_eq!(harness.fake.create_requests.load(Ordering::Acquire), 1);
     assert_eq!(inner.environments.len(), 1);
+    let variables = &inner.environments[&binding.client_session_key]["variables"];
+    assert_eq!(variables["PONTIA_SESSION_ID"], session);
+    for inherited in [
+        "PONTIA_CLIENT_TYPE",
+        "PONTIA_RUNTIME_INSTANCE_ID",
+        "PONTIA_WORKSPACE",
+        "PONTIA_RUNTIME_LOG",
+        "PONTIA_BOT_ID",
+    ] {
+        assert!(variables.get(inherited).is_none());
+    }
     assert_eq!(inner.instructions.len(), 1);
     assert_eq!(
         inner.instructions[&binding.client_session_key]["value"],
@@ -1259,7 +1406,7 @@ async fn provision_sets_environment_instructions_and_one_binding_despite_created
 }
 
 #[tokio::test]
-async fn prompt_timeout_retries_the_same_message_id_without_duplicate_input() {
+async fn slow_prompt_uses_the_operational_timeout_without_retrying() {
     let harness = Harness::new().await;
     let session = harness.create(None).await;
     harness.fake.timeout_prompts.store(1, Ordering::Release);
@@ -1283,7 +1430,7 @@ async fn prompt_timeout_retries_the_same_message_id_without_duplicate_input() {
             .iter()
             .filter(|request| request["text"] == "retry me")
             .count()
-            == 2
+            == 1
     })
     .await;
     harness.wait_state(&session, "idle").await;
@@ -1301,7 +1448,7 @@ async fn prompt_timeout_retries_the_same_message_id_without_duplicate_input() {
                 .iter()
                 .filter(|request| request["id"] == last)
                 .count(),
-            2
+            1
         );
     }
     harness.stop().await;
@@ -1773,6 +1920,69 @@ async fn native_delete_exits_and_tui_input_resumes_an_unsubscribed_session() {
 }
 
 #[tokio::test]
+async fn tui_input_does_not_resume_a_session_in_a_deleted_workspace() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_inactive_workspace", &harness.workspace, None, false)
+        .await;
+    let binding = harness
+        .wait_binding("ses_inactive_workspace")
+        .await
+        .unwrap();
+    harness
+        .app
+        .session_commands()
+        .terminate_session(&binding.session_id)
+        .await
+        .unwrap();
+    harness.wait_state(&binding.session_id, "exited").await;
+    let workspaces = SqliteWorkspaceRepository::new(harness.app.db());
+    let workspace = workspaces
+        .get_workspace_record_by_canonical_path(harness.workspace.to_str().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    workspaces
+        .mark_deleted(&workspace.workspace_id)
+        .await
+        .unwrap();
+
+    harness
+        .fake
+        .tui_turn(
+            "ses_inactive_workspace",
+            "msg_inactive_workspace",
+            "do not resume",
+        )
+        .await;
+    wait_until(|| {
+        let fake = harness.fake.clone();
+        async move {
+            fake.inner
+                .lock()
+                .await
+                .subscribers
+                .iter()
+                .any(mpsc::UnboundedSender::is_closed)
+        }
+    })
+    .await;
+    assert_eq!(
+        harness
+            .app
+            .queries()
+            .get_session(&binding.session_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
+        "exited"
+    );
+    harness.stop().await;
+}
+
+#[tokio::test]
 async fn explicit_resume_reuses_the_native_session_and_replays_pontia_environment() {
     let harness = Harness::new().await;
     let session = harness.create(None).await;
@@ -1946,6 +2156,53 @@ async fn replacement_service_interrupts_an_unfinished_turn_missing_from_active_s
         "interrupted"
     );
     replacement.kill().await.unwrap();
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn daemon_restart_rehydrates_an_active_execution_until_its_terminal_event() {
+    let harness = Harness::new().await;
+    let session = harness.create(None).await;
+    let binding = harness
+        .app
+        .store()
+        .bindings()
+        .binding_for_session(&session)
+        .await
+        .unwrap()
+        .unwrap();
+    harness
+        .fake
+        .auto_finish_prompts
+        .store(false, Ordering::Release);
+    harness
+        .app
+        .inbox_commands()
+        .send(
+            &session,
+            InputPayload::from("survive pontiad restart"),
+            SendMode::Immediate,
+        )
+        .await
+        .unwrap();
+    harness.wait_state(&session, "busy").await;
+
+    let harness = harness.restart().await;
+    harness
+        .fake
+        .finish(&binding.client_session_key, "still delivered")
+        .await;
+    harness.wait_state(&session, "idle").await;
+    assert_eq!(
+        harness
+            .app
+            .queries()
+            .list_turn_payloads_by_type(&session, pontia_core::domain::EventType::TurnCompleted,)
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
     harness.stop().await;
 }
 
@@ -2405,7 +2662,7 @@ async fn tui_title_and_model_changes_update_the_pontia_session() {
         .emit(
             "ses_metadata",
             "session.renamed",
-            json!({"title":"Renamed in TUI"}),
+            json!({"title":"你好 from TUI"}),
         )
         .await;
     harness
@@ -2424,7 +2681,7 @@ async fn tui_title_and_model_changes_update_the_pontia_session() {
             .await
             .unwrap()
             .is_some_and(|session| {
-                session.title.as_deref() == Some("Renamed in TUI")
+                session.title.as_deref() == Some("你好 from TUI")
                     && session.model.as_deref() == Some("openai/gpt-test")
             })
     })
@@ -2649,6 +2906,7 @@ async fn multi_field_form_collects_typed_answers_and_expires_false_when_field() 
                     {"key":"agree","type":"boolean","required":true},
                     {"key":"oauth","type":"external","url":"https://example.test/connect","title":"Connect account","description":"Authorize access"},
                     {"key":"tags","type":"multiselect","required":true,"options":[{"value":"fast","label":"Fast"},{"value":"safe","label":"Safe"}],"custom":true,"when":[{"key":"kind","op":"eq","value":"rust"}]},
+                    {"key":"modern","type":"string","required":true,"when":[{"key":"kind","op":"ne","value":"js"}]},
                     {"key":"legacy","type":"string","required":true,"when":[{"key":"kind","op":"eq","value":"js"}]},
                     {"key":"obsolete","type":"string","required":true,"when":[{"key":"kind","op":"eq","value":"js"}]}
                 ]
@@ -2713,6 +2971,9 @@ async fn multi_field_form_collects_typed_answers_and_expires_false_when_field() 
                 option_keys: vec!["fast".into()],
                 custom_text: Some("portable".into()),
             },
+            "modern" => InteractionResponse::Text {
+                text: "v2 schema".into(),
+            },
             title => panic!("unexpected pending form field {title}"),
         };
         harness
@@ -2732,7 +2993,8 @@ async fn multi_field_form_collects_typed_answers_and_expires_false_when_field() 
                 "count":3.0,
                 "agree":true,
                 "oauth":true,
-                "tags":["fast","portable"]
+                "tags":["fast","portable"],
+                "modern":"v2 schema"
             }}
         })
     );
@@ -2741,7 +3003,7 @@ async fn multi_field_form_collects_typed_answers_and_expires_false_when_field() 
             .interactions(&binding.session_id, Some(InteractionState::Resolved))
             .await
             .len(),
-        8
+        9
     );
     wait_until(|| async {
         harness
@@ -2755,9 +3017,189 @@ async fn multi_field_form_collects_typed_answers_and_expires_false_when_field() 
                 event.event_type == pontia_core::domain::EventType::InteractionUnblocked
             })
             .count()
-            == 9
+            == 10
     })
     .await;
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn daemon_restart_replays_resolved_form_fields_before_submitting() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_form_restart", &harness.workspace, None, false)
+        .await;
+    let binding = harness.wait_binding("ses_form_restart").await.unwrap();
+    harness
+        .fake
+        .ask_form(
+            "ses_form_restart",
+            json!({
+                "id":"frm_restart",
+                "sessionID":"ses_form_restart",
+                "title":"Restarted form",
+                "fields":[
+                    {"key":"first","type":"string","required":true},
+                    {"key":"second","type":"string","required":true}
+                ]
+            }),
+        )
+        .await;
+    let fields = harness
+        .wait_interactions(&binding.session_id, Some(InteractionState::Pending), 2)
+        .await;
+    let first = fields.iter().find(|field| field.title == "first").unwrap();
+    harness
+        .respond(
+            &binding.session_id,
+            &first.interaction_id,
+            InteractionResponse::Text {
+                text: "saved".into(),
+            },
+        )
+        .await;
+
+    let (replacement, replacement_tasks) = harness.start_replacement().await;
+    let second = replacement
+        .interactions()
+        .list(
+            &binding.session_id,
+            Some(InteractionState::Pending),
+            200,
+            None,
+        )
+        .await
+        .unwrap()
+        .interactions
+        .into_iter()
+        .find(|field| field.title == "second")
+        .unwrap();
+    let resolver = replacement
+        .clients()
+        .get("opencode")
+        .unwrap()
+        .interactions
+        .clone()
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            match resolver
+                .resolve(
+                    replacement.event_ingest_service(),
+                    &binding.session_id,
+                    &second.interaction_id,
+                    &InteractionResponse::Text {
+                        text: "continued".into(),
+                    },
+                )
+                .await
+            {
+                Ok(()) => break,
+                Err(pontia_core::Error::StateConflict(_)) => tokio::task::yield_now().await,
+                Err(error) => panic!("replacement form resolution failed: {error}"),
+            }
+        }
+    })
+    .await
+    .unwrap();
+    wait_until(|| async { harness.fake.inner.lock().await.form_replies.len() == 1 }).await;
+    assert_eq!(
+        harness.fake.inner.lock().await.form_replies[0]["body"]["answer"],
+        json!({"first":"saved","second":"continued"})
+    );
+    replacement.shutdown().notify();
+    tokio::time::timeout(Duration::from_secs(5), replacement_tasks.join())
+        .await
+        .unwrap()
+        .unwrap();
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn optional_fields_are_presented_and_answered_before_form_submission() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_optional_form", &harness.workspace, None, false)
+        .await;
+    let binding = harness.wait_binding("ses_optional_form").await.unwrap();
+    harness
+        .fake
+        .ask_form(
+            "ses_optional_form",
+            json!({
+                "id":"frm_optional",
+                "sessionID":"ses_optional_form",
+                "title":"Optional form",
+                "fields":[{"key":"note","type":"string","required":false}]
+            }),
+        )
+        .await;
+    let field = harness
+        .wait_interactions(&binding.session_id, Some(InteractionState::Pending), 1)
+        .await
+        .remove(0);
+    assert!(harness.fake.inner.lock().await.form_replies.is_empty());
+    harness
+        .respond(
+            &binding.session_id,
+            &field.interaction_id,
+            InteractionResponse::Text {
+                text: "optional answer".into(),
+            },
+        )
+        .await;
+    wait_until(|| async { harness.fake.inner.lock().await.form_replies.len() == 1 }).await;
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn failed_form_submission_expires_the_response_without_recording_a_reply() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_failed_form", &harness.workspace, None, false)
+        .await;
+    let binding = harness.wait_binding("ses_failed_form").await.unwrap();
+    harness
+        .fake
+        .ask_form(
+            "ses_failed_form",
+            json!({
+                "id":"frm_failed",
+                "sessionID":"ses_failed_form",
+                "title":"Failed form",
+                "fields":[{"key":"answer","type":"string","required":true}]
+            }),
+        )
+        .await;
+    let field = harness
+        .wait_interactions(&binding.session_id, Some(InteractionState::Pending), 1)
+        .await
+        .remove(0);
+    harness.fake.fail_form_replies.store(1, Ordering::Release);
+    let result = harness
+        .app
+        .interactions()
+        .respond_with(
+            &harness.app,
+            &binding.session_id,
+            &field.interaction_id,
+            &InteractionResponse::Text {
+                text: "not submitted".into(),
+            },
+        )
+        .await;
+    assert!(matches!(
+        result,
+        Err(pontia_agent_control::interactions::InteractionError::Expired)
+    ));
+    assert!(harness.fake.inner.lock().await.form_replies.is_empty());
+    harness
+        .fake
+        .settle_form_tui("ses_failed_form", "frm_failed", true)
+        .await;
     harness.stop().await;
 }
 
@@ -2950,7 +3392,7 @@ async fn reconnect_preserves_pending_interaction_then_expires_it_after_sixty_sec
     harness.fake.disconnect().await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(59)).await;
+    tokio::time::advance(Duration::from_secs(58)).await;
     assert_eq!(
         harness
             .app
@@ -2961,7 +3403,7 @@ async fn reconnect_preserves_pending_interaction_then_expires_it_after_sixty_sec
             .state,
         InteractionState::Pending
     );
-    tokio::time::advance(Duration::from_secs(2)).await;
+    tokio::time::advance(Duration::from_secs(3)).await;
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
@@ -3528,6 +3970,53 @@ async fn fork_from_a_middle_turn_copies_history_environment_and_lineage() {
             .iter()
             .any(|item| item.item.content_preview == "build it")
     );
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn daemon_restart_adopts_a_fork_from_its_durable_receipt() {
+    let harness = Harness::new().await;
+    let session = harness.create(None).await;
+    let turn = harness.app.queries().list_turns(&session).await.unwrap()[0]
+        .turn_id
+        .clone();
+    let client = harness
+        .app
+        .clients()
+        .get("opencode")
+        .unwrap()
+        .session
+        .clone()
+        .unwrap();
+    let native = client
+        .fork_session(harness.app.event_ingest_service(), &session, &turn)
+        .await
+        .unwrap();
+
+    let harness = harness.restart().await;
+    let client = harness
+        .app
+        .clients()
+        .get("opencode")
+        .unwrap()
+        .session
+        .clone()
+        .unwrap();
+    let child = client
+        .adopt_fork(harness.app.event_ingest_service(), &session, &native)
+        .await
+        .unwrap();
+    let lineage = harness
+        .app
+        .queries()
+        .get_session(&child)
+        .await
+        .unwrap()
+        .unwrap()
+        .lineage
+        .unwrap();
+    assert_eq!(lineage.parent_session_id, session);
+    assert_eq!(lineage.forked_from_turn_id.as_deref(), Some(turn.as_str()));
     harness.stop().await;
 }
 

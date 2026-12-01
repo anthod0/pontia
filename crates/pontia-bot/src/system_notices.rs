@@ -193,6 +193,7 @@ impl SystemNoticeService {
 
     async fn control_change(&self, change: ControlChange, windows: &mut Windows) {
         let (key, text, source_session_id) = match change {
+            ControlChange::AgentClientConfigurationChanged { .. } => return,
             ControlChange::WorkspaceRegistered {
                 workspace_id,
                 canonical_path,

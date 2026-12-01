@@ -2,7 +2,7 @@ use crate::service::{ServiceHealth, ServiceManager};
 use pontia_core::Result;
 use serde_json::Value;
 use std::{collections::HashMap, path::Path, sync::Arc};
-use tokio::sync::{Mutex, OwnedMutexGuard};
+use tokio::sync::{Mutex, Notify, OwnedMutexGuard};
 
 #[derive(Clone)]
 pub struct Shared {
@@ -18,7 +18,7 @@ pub struct Shared {
     pub usage: Arc<Mutex<HashMap<String, Value>>>,
     pub pending_compactions: Arc<Mutex<HashMap<String, String>>>,
     pub active_compactions: Arc<Mutex<HashMap<String, ActiveCompaction>>>,
-    pub pending_forks: Arc<Mutex<HashMap<String, PendingFork>>>,
+    pub observer_wakeup: Arc<Notify>,
     interaction_service:
         Arc<std::sync::OnceLock<pontia_agent_control::interactions::InteractionService>>,
 }
@@ -45,12 +45,28 @@ pub struct ActiveCompaction {
     pub trigger: &'static str,
 }
 
-#[derive(Clone, Debug)]
-pub struct PendingFork {
-    pub parent_session: String,
-    pub turn_id: String,
-    pub boundary: Option<String>,
-    pub pontia_created: bool,
+pub struct SessionGuard {
+    native: String,
+    lock: Arc<Mutex<()>>,
+    locks: Arc<std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>>,
+    guard: Option<OwnedMutexGuard<()>>,
+}
+
+impl Drop for SessionGuard {
+    fn drop(&mut self) {
+        self.guard.take();
+        let mut locks = self
+            .locks
+            .lock()
+            .expect("OpenCode session lock map poisoned");
+        if Arc::strong_count(&self.lock) == 2
+            && locks
+                .get(&self.native)
+                .is_some_and(|current| Arc::ptr_eq(current, &self.lock))
+        {
+            locks.remove(&self.native);
+        }
+    }
 }
 
 impl Shared {
@@ -68,7 +84,7 @@ impl Shared {
             usage: Default::default(),
             pending_compactions: Default::default(),
             active_compactions: Default::default(),
-            pending_forks: Default::default(),
+            observer_wakeup: Default::default(),
             interaction_service: Default::default(),
         }
     }
@@ -94,7 +110,7 @@ impl Shared {
         Ok(manager.as_ref().expect("manager initialized").clone())
     }
 
-    pub async fn lock_session(&self, native: &str) -> OwnedMutexGuard<()> {
+    pub async fn lock_session(&self, native: &str) -> SessionGuard {
         let lock = self
             .session_locks
             .lock()
@@ -102,7 +118,13 @@ impl Shared {
             .entry(native.into())
             .or_default()
             .clone();
-        lock.lock_owned().await
+        let guard = lock.clone().lock_owned().await;
+        SessionGuard {
+            native: native.into(),
+            lock,
+            locks: self.session_locks.clone(),
+            guard: Some(guard),
+        }
     }
 
     pub fn set_interaction_service(
