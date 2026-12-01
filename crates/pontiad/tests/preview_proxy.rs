@@ -215,6 +215,25 @@ async fn forwards_methods_query_and_headers_on_both_loopback_families() {
 }
 
 #[tokio::test]
+async fn preserves_cross_origin_http_origin_and_referer_for_local_validation() {
+    let mut tunnel = Tunnel::start(0).await;
+    let app = Router::new().fallback(|req: Request<Body>| async move {
+        let headers = req.headers();
+        assert_eq!(headers["origin"], "https://other.test");
+        assert_eq!(headers["referer"], "https://other.test/page");
+        StatusCode::FORBIDDEN
+    });
+    let port = tunnel.upstream(V4, app).await;
+    let req = request(Method::POST, "http", port, "/submit")
+        .header("origin", "https://other.test")
+        .header("referer", "https://other.test/page")
+        .body(Body::empty())
+        .unwrap();
+    let res = tunnel.connection.request_preview_http(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn streams_upload_download_and_sse_before_producer_finishes() {
     let mut tunnel = Tunnel::start(0).await;
     let app = Router::new().fallback(|req: Request<Body>| async move {
@@ -276,19 +295,28 @@ async fn preserves_gzip_bytes_and_returns_rewritten_redirect_without_following()
         if req.uri().path() == "/gzip" {
             return ([("content-encoding", "gzip")], GZIP).into_response();
         }
-        let dest = if req.uri().path() == "/external" {
-            "http://elsewhere.example".into()
-        } else {
-            format!(
+        let dest = match req.uri().path() {
+            "/external" => "http://elsewhere.example".into(),
+            "/ipv4" => format!(
+                "http://127.0.0.1:{}/next?x=%2B#top",
+                req.headers()["host"]
+                    .to_str()
+                    .unwrap()
+                    .rsplit_once(':')
+                    .unwrap()
+                    .1
+            ),
+            _ => format!(
                 "http://{}/next?x=%2B#top",
                 req.headers()["host"].to_str().unwrap()
-            )
+            ),
         };
         (StatusCode::FOUND, [("location", dest)]).into_response()
     });
     let port = tunnel.upstream(V4, app).await;
     for (path, location) in [
         ("/local", format!("https://{HOST}/next?x=%2B#top")),
+        ("/ipv4", format!("https://{HOST}/next?x=%2B#top")),
         ("/external", "http://elsewhere.example".into()),
     ] {
         let res = tunnel
@@ -443,10 +471,10 @@ async fn websocket_negotiates_vite_protocol_and_transfers_messages_in_both_direc
     let app = Router::new().route(
         "/hmr",
         get(|headers: HeaderMap, ws: WebSocketUpgrade| async move {
-            assert_eq!(
-                headers["origin"],
-                format!("http://{}", headers["host"].to_str().unwrap())
-            );
+            let host = headers["host"].to_str().unwrap();
+            assert_eq!(headers["origin"], format!("http://{host}"));
+            assert_eq!(headers["x-forwarded-host"], HOST);
+            assert_eq!(headers["x-forwarded-proto"], "https");
             assert!(!headers.contains_key("x-pontia-preview-token"));
             assert_eq!(headers["cookie"], "app=test");
             ws.protocols(["vite-hmr"])
@@ -501,6 +529,25 @@ async fn websocket_negotiates_vite_protocol_and_transfers_messages_in_both_direc
         .unwrap();
         assert_eq!(received, expected);
     }
+}
+
+#[tokio::test]
+async fn preserves_cross_origin_websocket_origin_for_local_validation() {
+    let mut tunnel = Tunnel::start(0).await;
+    let app = Router::new().route(
+        "/hmr",
+        get(|headers: HeaderMap, _ws: WebSocketUpgrade| async move {
+            assert_eq!(headers["origin"], "https://other.test");
+            StatusCode::FORBIDDEN
+        }),
+    );
+    let port = tunnel.upstream(V4, app).await;
+    let req = request(Method::POST, "ws", port, "/hmr")
+        .header("origin", "https://other.test")
+        .body(Body::empty())
+        .unwrap();
+    let res = tunnel.connection.open_preview_ws(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]

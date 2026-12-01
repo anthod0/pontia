@@ -20,12 +20,14 @@ pub(super) fn request_headers(
     let external = format!("https://{host}");
     let local = format!("localhost:{port}");
     for name in [header::ORIGIN, header::REFERER] {
-        if let Some(value) = headers.get_mut(&name)
+        let mut values = headers.get_all(&name).iter();
+        if let Some(value) = values.next()
+            && values.next().is_none()
             && let Ok(value_str) = value.to_str()
             && let Some(suffix) = value_str.strip_prefix(&external)
             && (suffix.is_empty() || (name == header::REFERER && suffix.starts_with('/')))
         {
-            *value = format!("http://{local}{suffix}").parse().unwrap();
+            headers.insert(name, format!("http://{local}{suffix}").parse().unwrap());
         }
     }
     headers.insert(header::HOST, local.parse().unwrap());
@@ -83,6 +85,35 @@ mod tests {
         );
         assert_eq!(rewritten[header::ORIGIN], headers[header::ORIGIN]);
         assert_eq!(rewritten[header::REFERER], headers[header::REFERER]);
+    }
+
+    #[test]
+    fn preserves_repeated_origins_and_referers() {
+        let mut headers = HeaderMap::new();
+        for name in [header::ORIGIN, header::REFERER] {
+            headers.append(
+                name.clone(),
+                HeaderValue::from_static("https://preview.test"),
+            );
+            headers.append(name, HeaderValue::from_static("https://other.test"));
+        }
+        let rewritten = request_headers(
+            &headers,
+            TunnelRoute::PreviewHttp { port: 80 },
+            80,
+            &"preview.test".parse().unwrap(),
+        );
+        assert_eq!(
+            rewritten.get_all(header::ORIGIN).iter().collect::<Vec<_>>(),
+            ["https://preview.test", "https://other.test"]
+        );
+        assert_eq!(
+            rewritten
+                .get_all(header::REFERER)
+                .iter()
+                .collect::<Vec<_>>(),
+            ["https://preview.test", "https://other.test"]
+        );
     }
 
     #[test]
