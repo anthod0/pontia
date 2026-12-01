@@ -256,7 +256,7 @@
             {#if section.key === 'finished' && !showOlderFinished}<p class="mb-1 px-1 text-xs font-medium text-muted-foreground">{$t('workflows.recent')}</p>{/if}
             <div class="-mx-1">
               {#each section.items as item (item.workflow_id)}
-              <div class="group/row relative grid grid-cols-[minmax(0,1fr)_2.75rem] rounded-item hover:bg-muted [&+&]:before:absolute [&+&]:before:top-0 [&+&]:before:right-2 [&+&]:before:left-2 [&+&]:before:h-px [&+&]:before:bg-border hover:before:opacity-0 hover:[&+div]:before:opacity-0">
+              <div class="group/row relative grid grid-cols-[minmax(0,1fr)_2.75rem] rounded-item hover:bg-muted [&+&]:before:absolute [&+&]:before:top-0 [&+&]:before:right-2 [&+&]:before:left-2 [&+&]:before:h-px [&+&]:before:bg-border [&+&]:hover:before:opacity-0 hover:[&+div]:before:opacity-0">
               <button type="button" class="block min-w-0 rounded-l-item px-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={() => selectWorkflow(item.workflow_id)}>
                 <span class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate font-medium text-heading">{item.title}</span><span class={['inline-flex items-center gap-1.5 text-xs font-medium', workflowTone(item.state)]}><span class="size-1.5 rounded-full bg-current"></span>{workflowLabel(item.state)}</span></span>
                 {#if section.key === 'active'}<span class="mt-1.5 block"><WorkflowProgress statuses={item.node_statuses.map(node => node.status)} label={$t('workflows.progress', { completed: item.agent_completed_count, total: item.agent_total_count })} /></span>{/if}
