@@ -1,7 +1,12 @@
 import { m } from "$lib/paraglide/messages";
+import { capturePublicEvent } from "$lib/analytics";
+import { installCommandAnalytics, type AnalyticsPlacement } from "$lib/analytics-policy";
 
 /** Adds a copy button to each code block under `root` that does not have one yet. */
-export function addCodeCopyButtons(root: Element): void {
+export function addCodeCopyButtons(
+  root: Element,
+  installCommandPlacement?: AnalyticsPlacement,
+): void {
   for (const block of root.querySelectorAll<HTMLElement>("pre")) {
     if (block.dataset.copyable === "true") continue;
     const code = block.querySelector("code");
@@ -21,6 +26,8 @@ export function addCodeCopyButtons(root: Element): void {
         await navigator.clipboard.writeText(code.textContent ?? "");
         button.textContent = status.textContent = m.code_copied();
         button.setAttribute("aria-label", m.code_copy_again());
+        const analytics = installCommandAnalytics(code.textContent ?? "", installCommandPlacement);
+        if (analytics) void capturePublicEvent(analytics.event, analytics.properties);
         setTimeout(() => {
           status.textContent = "";
           button.textContent = m.code_copy();

@@ -1,101 +1,217 @@
 <script lang="ts">
-	import { author, serializeJsonLd, siteOrigin } from '$lib/site';
-	import { onMount, type Snippet } from 'svelte';
-	import { page } from '$app/state';
-	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
-	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
-	import SiteFooter from '$lib/components/SiteFooter.svelte';
-	import LocaleLinks from '$lib/components/LocaleLinks.svelte';
-	import SiteHeader from '$lib/components/SiteHeader.svelte';
-	import { addCodeCopyButtons } from '$lib/code-copy';
-	import { formatDate, type BlogPostMetadata } from '$lib/blog';
-	import '$lib/styles/article.css';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocale, localizeHref } from '$lib/paraglide/runtime';
+  import { page } from "$app/state";
+  import { addCodeCopyButtons } from "$lib/code-copy";
+  import { formatDate, type BlogPostMetadata } from "$lib/blog";
+  import LocaleLinks from "$lib/components/LocaleLinks.svelte";
+  import BlogTableOfContents from "$lib/components/BlogTableOfContents.svelte";
+  import SiteFooter from "$lib/components/SiteFooter.svelte";
+  import SiteHeader from "$lib/components/SiteHeader.svelte";
+  import { m } from "$lib/paraglide/messages";
+  import { getLocale, localizeHref } from "$lib/paraglide/runtime";
+  import { author, serializeJsonLd, siteOrigin } from "$lib/site";
+  import "$lib/styles/article.css";
+  import ArrowLeftIcon from "phosphor-svelte/lib/ArrowLeftIcon";
+  import ArrowRightIcon from "phosphor-svelte/lib/ArrowRightIcon";
+  import { onMount, type Snippet } from "svelte";
 
-	let { title, description, published, updated, children }: BlogPostMetadata & { children: Snippet } =
-		$props();
+  let { title, description, published, updated, children }: BlogPostMetadata & {
+    children: Snippet;
+  } = $props();
 
-	const url = $derived(`${siteOrigin}${page.url.pathname}`);
-	const image = `${siteOrigin}/og.png`;
-	const pontia = { '@type': 'Organization', name: 'Pontia', url: `${siteOrigin}/` };
-	const structuredData = $derived({
-		'@context': 'https://schema.org',
-		'@type': 'Article',
-		headline: title,
-		inLanguage: getLocale(),
-		description,
-		datePublished: published,
-		dateModified: updated ?? published,
-		image,
-		url,
-		mainEntityOfPage: url,
-		author,
-		publisher: { ...pontia, logo: { '@type': 'ImageObject', url: `${siteOrigin}/logo.svg` } }
-	});
+  const url = $derived(`${siteOrigin}${page.url.pathname}`);
+  const image = `${siteOrigin}/og.png`;
+  const pontia = { "@type": "Organization", name: "Pontia", url: `${siteOrigin}/` };
+  const structuredData = $derived({
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: title,
+    inLanguage: getLocale(),
+    description,
+    datePublished: published,
+    dateModified: updated ?? published,
+    image,
+    url,
+    mainEntityOfPage: url,
+    author,
+    publisher: { ...pontia, logo: { "@type": "ImageObject", url: `${siteOrigin}/logo.svg` } },
+  });
 
-	let article: HTMLElement;
-	onMount(() => addCodeCopyButtons(article));
+  let article: HTMLElement;
+  onMount(() => {
+    addCodeCopyButtons(article, "blog_code");
+    for (const link of article.querySelectorAll<HTMLAnchorElement>("a")) {
+      link.dataset.analyticsPlacement = "blog_body";
+    }
+  });
 </script>
 
 <svelte:head>
-	<title>{title} — Pontia</title>
-	<meta name="description" content={description} />
-	<meta property="og:site_name" content="Pontia" />
-	<meta property="og:title" content={title} />
-	<meta property="og:description" content={description} />
-	<meta property="og:type" content="article" />
-	<meta property="og:url" content={url} />
-	<meta property="og:image" content={image} />
-	<meta property="og:image:width" content="1200" />
-	<meta property="og:image:height" content="630" />
-	<meta property="article:published_time" content={published} />
-	<meta property="article:modified_time" content={updated ?? published} />
-	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:creator" content="@anthod0" />
-	<meta name="twitter:title" content={title} />
-	<meta name="twitter:description" content={description} />
-	<meta name="twitter:image" content={image} />
-	{@html `<script type="application/ld+json">${serializeJsonLd(structuredData)}</script>`}
+  <title>{title} — Pontia</title>
+  <meta name="description" content={description} />
+  <meta property="og:site_name" content="Pontia" />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content={url} />
+  <meta property="og:image" content={image} />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="article:published_time" content={published} />
+  <meta property="article:modified_time" content={updated ?? published} />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:creator" content="@anthod0" />
+  <meta name="twitter:title" content={title} />
+  <meta name="twitter:description" content={description} />
+  <meta name="twitter:image" content={image} />
+  {@html `<script type="application/ld+json">${serializeJsonLd(structuredData)}</script>`}
 </svelte:head>
 
 <LocaleLinks />
 
 <a class="skip-link" href="#post">{m.skip_to_content()}</a>
 
-<SiteHeader />
+<SiteHeader showGetStarted />
 
 <main id="post" class="post page-width">
-	<a class="back" href={localizeHref('/blog')}><ArrowLeftIcon size={14} />{m.nav_blog()}</a>
-	<article class="article-content" bind:this={article}>
-		<header>
-			<h1>{title}</h1>
-			<p class="dates">
-				<time datetime={published}>{formatDate(published)}</time>
-				{#if updated}
-					<span>· <time datetime={updated}>{m.blog_updated({ date: formatDate(updated) })}</time></span>
-				{/if}
-			</p>
-		</header>
-		{@render children()}
-	</article>
-	<aside class="cta">
-		<p>{m.blog_cta()}</p>
-		<a class="button" href={localizeHref('/docs/getting-started')}>{m.get_started()}<ArrowRightIcon size={18} /></a>
-	</aside>
+  <div class="post-column">
+    <a class="back" href={localizeHref("/blog")}
+      ><ArrowLeftIcon size={14} />{m.nav_blog()}</a
+    >
+    <article id="blog-article" class="article-content" bind:this={article}>
+      <header>
+        <h1>{title}</h1>
+        <p class="dates">
+          <time datetime={published}>{formatDate(published)}</time>
+          {#if updated}
+            <span>· <time datetime={updated}>{m.blog_updated({ date: formatDate(updated) })}</time></span>
+          {/if}
+        </p>
+        <BlogTableOfContents articleId="blog-article" variant="inline" />
+      </header>
+      {@render children()}
+    </article>
+  </div>
+
+  <aside class="rail">
+    <BlogTableOfContents articleId="blog-article" variant="rail" />
+    <section class="rail-card">
+      <div class="rail-brand"><img src="/logo.svg" alt="" /><span>Pontia</span></div>
+      <h2>{m.blog_rail_title()}</h2>
+      <p>{m.blog_rail_text()}</p>
+      <a
+        class="button button-secondary"
+        href={localizeHref("/docs/getting-started")}
+        data-analytics-event="get_started_clicked"
+        data-analytics-placement="blog_rail"
+        >{m.blog_rail_action()}<ArrowRightIcon size={13} /></a
+      >
+    </section>
+  </aside>
 </main>
 
 <SiteFooter />
 
 <style>
-	.post { max-width: 720px; padding-block: 56px 96px; }
-	.back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 28px; color: var(--muted-foreground); font-size: 13px; }
-	.back:hover { color: var(--primary); }
-	header { margin-bottom: 32px; }
-	.article-content .dates { margin: 0; color: var(--muted-foreground); font: 12px var(--font-mono); }
-	.cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; margin-top: 56px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); padding: 24px; }
-	.cta p { max-width: 400px; color: var(--foreground); font-size: 15px; line-height: 1.6; }
-	@media (max-width: 760px) {
-		.post { padding-block: 32px 64px; }
-	}
+  .post {
+    display: grid;
+    max-width: 1024px;
+    grid-template-columns: minmax(0, 720px) 248px;
+    justify-content: space-between;
+    gap: 56px;
+    padding-block: 56px 96px;
+  }
+  .post-column {
+    min-width: 0;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 28px;
+    color: var(--muted-foreground);
+    font-size: 13px;
+  }
+  .back:hover {
+    color: var(--primary);
+  }
+  header {
+    margin-bottom: 32px;
+  }
+  .article-content .dates {
+    margin: 0;
+    color: var(--muted-foreground);
+    font: 12px var(--font-mono);
+  }
+  .article-content :global(h2) {
+    scroll-margin-top: 84px;
+  }
+  .rail {
+    position: sticky;
+    top: 92px;
+    display: flex;
+    max-height: calc(100vh - 124px);
+    flex-direction: column;
+    align-self: start;
+    gap: 28px;
+    margin-top: 52px;
+  }
+  .rail-card {
+    flex: none;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    padding: 16px;
+  }
+  .rail-brand {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--heading);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .rail-brand img {
+    width: 22px;
+    height: 22px;
+  }
+  .rail-card h2 {
+    margin-top: 12px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.45;
+  }
+  .rail-card p {
+    margin-top: 8px;
+    color: var(--muted-foreground);
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+  .rail-card .button {
+    width: 100%;
+    min-height: 36px;
+    margin-top: 14px;
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+
+  @media (max-width: 1119px) {
+    .post {
+      display: block;
+      max-width: 720px;
+    }
+    .rail {
+      display: none;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .post {
+      padding-block: 32px 64px;
+    }
+  }
+  @media (max-width: 600px) {
+    .article-content :global(h2) {
+      scroll-margin-top: 72px;
+    }
+  }
 </style>

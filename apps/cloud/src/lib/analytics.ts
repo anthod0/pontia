@@ -2,7 +2,10 @@ import { deLocalizeUrl } from "$lib/paraglide/runtime";
 import {
   isAnalyticsEvent,
   isPublicAnalyticsPath,
+  linkAnalytics,
+  parseAnalyticsPlacement,
   type AnalyticsEvent,
+  type AnalyticsPlacement,
 } from "$lib/analytics-policy";
 import type { CaptureResult, PostHog } from "posthog-js/dist/module.slim.no-external";
 
@@ -61,9 +64,10 @@ export async function capturePageview(url: URL): Promise<void> {
 
 export async function capturePublicEvent(
   event: Exclude<AnalyticsEvent, "$pageview">,
+  properties?: { placement: AnalyticsPlacement },
 ): Promise<void> {
   if (!publicPath(new URL(window.location.href))) return;
-  (await loadClient())?.capture(event);
+  (await loadClient())?.capture(event, properties);
 }
 
 export function capturePublicLinkClick(event: MouseEvent): void {
@@ -71,16 +75,10 @@ export function capturePublicLinkClick(event: MouseEvent): void {
   const link = event.target.closest("a");
   if (!link || !publicPath(new URL(window.location.href))) return;
 
-  const eventName = link.dataset.analyticsEvent;
-  if (eventName && isAnalyticsEvent(eventName) && eventName !== "$pageview") {
-    void capturePublicEvent(eventName);
-    return;
-  }
-
-  const hostname = new URL(link.href, window.location.href).hostname;
-  if (hostname === "github.com") {
-    void capturePublicEvent("github_link_clicked");
-  } else if (hostname === "app.pontia.dev") {
-    void capturePublicEvent("dashboard_link_clicked");
-  }
+  const analytics = linkAnalytics(
+    new URL(link.href, window.location.href).href,
+    link.dataset.analyticsEvent,
+    parseAnalyticsPlacement(link.dataset.analyticsPlacement),
+  );
+  if (analytics) void capturePublicEvent(analytics.event, analytics.properties);
 }

@@ -42,7 +42,7 @@
 		try {
 			await navigator.clipboard.writeText(installCommand);
 			copyStatus = 'copied';
-			void capturePublicEvent('install_command_copied');
+			void capturePublicEvent('install_command_copied', { placement: 'hero' });
 		} catch {
 			copyStatus = 'error';
 		}
@@ -69,7 +69,7 @@
 			<p class="install-meta">
 				<span class:copied={copyStatus === 'copied'} class:error={copyStatus === 'error'} aria-live="polite">{copyStatus === 'copied' ? m.hero_copied_hint() : copyStatus === 'error' ? m.hero_copy_failed() : m.hero_requirements()}</span>
 				<span class="separator" aria-hidden="true"></span>
-				<a href={localizeHref('/docs/getting-started')}>{m.setup_guide()}<ArrowRightIcon size={12} /></a>
+				<a href={localizeHref('/docs/getting-started')} data-analytics-event="get_started_clicked" data-analytics-placement="hero">{m.setup_guide()}<ArrowRightIcon size={12} /></a>
 			</p>
 			<p class="install-links">
 				<span>{m.hero_installed()} <a href="https://app.pontia.dev" data-analytics-event="dashboard_link_clicked">{m.open_dashboard()}<ArrowRightIcon size={14} /></a></span>

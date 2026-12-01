@@ -265,7 +265,7 @@
   width: 39px;
   height: 39px;
 }
-.site-header nav {
+.site-header > nav {
   display: flex;
   gap: 31px;
   align-items: center;
@@ -366,7 +366,7 @@
   .site-header {
     height: 76px;
   }
-  .site-header nav {
+  .site-header > nav {
     gap: 20px;
   }
   .section-block {
@@ -398,7 +398,7 @@
     width: 33px;
     height: 33px;
   }
-  .site-header nav {
+  .site-header > nav {
     gap: 15px;
   }
   .nav-link {
