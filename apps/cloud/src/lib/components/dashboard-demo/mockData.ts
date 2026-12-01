@@ -89,7 +89,9 @@ export interface DemoWorkspace {
 }
 
 /** A Bot reply, kept to the Markdown the demo renders. */
-export type DemoBotBlock = Exclude<DemoBlock, { kind: "code" }>;
+export type DemoBotBlock =
+  | Exclude<DemoBlock, { kind: "code" }>
+  | { kind: "table"; head: [string, string]; rows: [string, string][]; footer?: string };
 
 export type DemoTodo = "open" | { by: "user" | "bot"; at: string };
 
@@ -130,107 +132,107 @@ export interface DemoDevice {
 
 export const demoDevices: DemoDevice[] = [
   {
-    handle: "studio",
-    name: "Studio MacBook",
+    handle: "studio-workstation",
+    name: "Studio workstation",
     bots: [
       {
-        id: "atlas",
-        name: "Atlas",
+        id: "juniper",
+        name: "Juniper",
         shape: "mochi",
-        color: "#458588",
-        working: "Updating docs/release-notes.md",
-        recentFiles: ["docs/release-notes.md", "reports/release-2.3.md"],
+        color: "#98971a",
+        working: "10 helpers working · 2 todos for you",
+        recentFiles: ["docs/settings-rollout.md", "src/routes/settings/+page.svelte"],
         files: {
-          "docs/release-notes.md":
-            "# Atlas 2.4\n\nRelease notes drafted from this week's merged pull requests.\n\n## Highlights\n\n- **Command menu**: open it anywhere with `⌘K` / `Ctrl+K`.\n- **Cursor pagination** for project lists.\n- A new **Settings** page with profile, notifications and danger zone.\n\n## Breaking changes\n\n> `GET /projects` now returns `items` instead of `projects`.\n\n```ts\nconst { items, cursor } = await atlas.projects.list({ limit: 50 });\n```\n\n| Area | Change | PR |\n| --- | --- | --- |\n| API | `items` + `cursor` | #412 |\n| UI | Command menu | #398 |\n",
-          "reports/release-2.3.md":
-            "# Release 2.3 check\n\nDeploy: finished at 21:02\nMigrations: 3 applied on staging\nSmoke tests: 42 passed\n\nStaging certificate expires on Nov 28.\n",
+          "docs/settings-rollout.md":
+            "# Settings rollout\n\nThe profile, appearance and notification sections are ready.\n\n## Release checklist\n\n- Finish keyboard navigation\n- Run the login regression suite\n- Publish the API v2 migration note\n\n> Keep API keys out of the first release unless the security review clears them.\n",
+          "src/routes/settings/+page.svelte":
+            '<script lang="ts">\n  let appearance = "system";\n</script>\n\n<h1>Settings</h1>\n<section aria-labelledby="profile">\n  <h2 id="profile">Profile</h2>\n</section>\n',
         },
         entries: [
           {
             id: "a1",
             kind: "user",
-            text: "Check whether last night's release went out cleanly.",
-            time: "Nov 20, 9:14 PM",
+            text: "Ship the settings page this week. Also fix the flaky login test, move billing to API v2 and refresh the docs. Run whatever you can in parallel.",
+            time: "10:02 AM",
           },
           {
             id: "a2",
             kind: "bot",
-            time: "Nov 20, 9:16 PM",
-            todo: "open",
+            time: "10:03 AM",
             blocks: [
               {
                 kind: "p",
-                text: "The release finished and the migrations ran on staging. Details are in [release-2.3.md](reports/release-2.3.md).",
+                text: "I split this into 12 tasks and started a helper for each.",
               },
               {
-                kind: "p",
-                text: "The staging certificate expires this week. **Should I renew it?**",
+                kind: "table",
+                head: ["Helper", "Task"],
+                rows: [
+                  ["UI engineer · Codex", "Build the settings page"],
+                  ["API engineer · Claude Code", "Add settings API endpoints"],
+                  ["Billing · Grok Build", "Migrate billing to API v2"],
+                  ["QA · Antigravity", "Write settings e2e tests"],
+                  ["Test fixer · Claude Code", "Fix the flaky login test"],
+                ],
+                footer: "+ 7 more in the sidebar",
               },
             ],
           },
           {
             id: "a3",
-            kind: "user",
-            quote: "a2",
-            text: "Hold off until I confirm the budget.",
-            time: "Nov 20, 9:20 PM",
-            failed: true,
+            kind: "bot",
+            time: "10:27 AM",
+            blocks: [{ kind: "p", text: "Dependency audit done. 3 patch updates are queued." }],
           },
           {
             id: "a4",
             kind: "bot",
-            time: "Nov 21, 2:05 PM",
-            todo: { by: "user", at: "Nov 22, 8:20 AM" },
+            time: "10:41 AM",
             blocks: [
               {
                 kind: "p",
-                text: "The CI build cache is using 38 GB. Should I clear the entries older than a month?",
+                text: "The settings page is live at [localhost:5173/settings](http://localhost:5173/settings).",
               },
             ],
           },
-          { id: "a5", kind: "notice", text: "Bot Session exited", time: "Nov 22, 6:02 PM" },
+          {
+            id: "a5",
+            kind: "bot",
+            time: "10:44 AM",
+            todo: "open",
+            blocks: [{ kind: "p", text: "Ship API keys in this release, or the next one?" }],
+          },
           {
             id: "a6",
-            kind: "user",
-            text: "Summarize what changed in atlas this week and write it up as release notes.",
-            time: "9:12 AM",
+            kind: "bot",
+            time: "10:46 AM",
+            todo: "open",
+            blocks: [
+              {
+                kind: "p",
+                text: "The billing migration changes webhook retries. Keep the new retry schedule?",
+              },
+            ],
           },
           {
             id: "a7",
-            kind: "bot",
-            time: "9:15 AM",
-            blocks: [
-              {
-                kind: "p",
-                text: "The draft is in [release-notes.md](docs/release-notes.md). Highlights:",
-              },
-              {
-                kind: "ul",
-                items: [
-                  "**⌘K** opens the command menu.",
-                  "Project lists page with a cursor.",
-                  "The new settings page has three sections.",
-                ],
-              },
-              {
-                kind: "p",
-                text: "Clients must act on one change: `GET /projects` now returns `items`. The preview build is at [localhost:5173/projects](http://localhost:5173/projects).",
-              },
-            ],
+            kind: "user",
+            quote: "a5",
+            text: "Keep API keys for the next release. Finish the security review first.",
+            time: "10:48 AM",
           },
           {
             id: "a8",
             kind: "user",
-            quote: "a7",
-            text: "Add a migration note for SDK users.",
-            time: "10:40 AM",
+            quote: "a5",
+            text: "Add that decision to the rollout note.",
+            time: "10:49 AM",
           },
         ],
       },
       {
-        id: "release-desk",
-        name: "Release Desk",
+        id: "alder",
+        name: "Alder",
         shape: "drop",
         color: "#d79921",
         recentFiles: [],
@@ -239,7 +241,7 @@ export const demoDevices: DemoDevice[] = [
           {
             id: "r1",
             kind: "user",
-            text: "What is still blocking the 2.4 release?",
+            text: "Keep an eye on the settings rollout while Juniper coordinates the build.",
             time: "8:30 AM",
           },
           {
@@ -251,8 +253,8 @@ export const demoDevices: DemoDevice[] = [
               {
                 kind: "ul",
                 items: [
-                  "The checkout tests fail on tax rounding.",
-                  "The changelog needs your approval.",
+                  "The login regression is isolated to WebKit.",
+                  "The API migration note is ready for review.",
                 ],
               },
             ],
@@ -263,7 +265,10 @@ export const demoDevices: DemoDevice[] = [
             time: "8:52 AM",
             todo: "open",
             blocks: [
-              { kind: "p", text: "The checkout tests pass now. **Can I publish the changelog?**" },
+              {
+                kind: "p",
+                text: "The rollout checklist is ready. **Can I publish it to the team?**",
+              },
             ],
           },
         ],
@@ -272,11 +277,11 @@ export const demoDevices: DemoDevice[] = [
     workspaces: [
       {
         id: "atlas",
-        name: "atlas",
-        path: "~/code/atlas",
+        name: "pontia",
+        path: "~/code/pontia",
         git: {
-          branch: "feat/command-menu",
-          upstream: "origin/feat/command-menu",
+          branch: "main",
+          upstream: "origin/main",
           commits: [
             {
               hash: "4c2a9d8",
@@ -474,7 +479,7 @@ export const demoDevices: DemoDevice[] = [
     sessions: [
       {
         id: "keyboard-shortcuts",
-        title: "Add keyboard shortcuts",
+        title: "Build the settings page",
         workspaceId: "atlas",
         state: "idle",
         pinned: true,
@@ -514,7 +519,7 @@ export const demoDevices: DemoDevice[] = [
       },
       {
         id: "review-api",
-        title: "Review API changes",
+        title: "Add settings API endpoints",
         workspaceId: "atlas",
         state: "busy",
         client: "claude",
@@ -560,7 +565,7 @@ export const demoDevices: DemoDevice[] = [
       },
       {
         id: "integration-tests",
-        title: "Add integration tests",
+        title: "Migrate billing to API v2",
         workspaceId: "atlas",
         state: "busy",
         client: "pi",
@@ -590,9 +595,9 @@ export const demoDevices: DemoDevice[] = [
       },
       {
         id: "settings-page",
-        title: "Build the settings page",
+        title: "Write settings e2e tests",
         workspaceId: "atlas",
-        state: "exited",
+        state: "busy",
         client: "grok",
         model: "grok-4.7",
         context: "64% · 82k / 128k",
@@ -619,9 +624,9 @@ export const demoDevices: DemoDevice[] = [
       },
       {
         id: "search-pagination",
-        title: "Fix search pagination",
+        title: "Fix the flaky login test",
         workspaceId: "atlas-docs",
-        state: "exited",
+        state: "waiting_for_interaction",
         client: "codex",
         model: "gpt-6.2-sol",
         reasoningEffort: "low",
@@ -648,9 +653,9 @@ export const demoDevices: DemoDevice[] = [
       },
       {
         id: "mobile-navigation",
-        title: "Improve mobile navigation",
+        title: "Add dark mode tokens",
         workspaceId: "atlas-docs",
-        state: "exited",
+        state: "busy",
         client: "antigravity",
         model: "gemini-4-neon",
         reasoningEffort: "medium",
@@ -675,6 +680,98 @@ export const demoDevices: DemoDevice[] = [
               "Body scrolling is locked while it is open.",
             ],
           },
+        ],
+      },
+      {
+        id: "retry-webhooks",
+        title: "Retry failed webhooks",
+        workspaceId: "atlas",
+        state: "waiting_for_interaction",
+        client: "grok",
+        model: "grok-4.7",
+        context: "26% · 33k / 128k",
+        handle: "billing-webhooks",
+        prompt:
+          "Retry the failed billing webhooks and report anything that still needs a decision.",
+        duration: 91,
+        steps: [{ kind: "command", title: "Run webhook replay" }],
+        reply: [
+          { kind: "p", text: "Nine webhooks succeeded. One retry policy needs your approval." },
+        ],
+      },
+      {
+        id: "refresh-docs",
+        title: "Refresh the API docs",
+        workspaceId: "atlas-docs",
+        state: "busy",
+        client: "claude",
+        model: "sonnet",
+        context: "18% · 36k / 200k",
+        handle: "api-docs",
+        prompt: "Update the public API docs for the settings and billing endpoints.",
+        duration: 143,
+        steps: [{ kind: "edit", files: 4 }],
+        reply: [{ kind: "p", text: "The endpoint reference is updated. Checking examples now." }],
+      },
+      {
+        id: "onboarding-copy",
+        title: "Review onboarding copy",
+        workspaceId: "atlas-docs",
+        state: "busy",
+        client: "antigravity",
+        model: "gemini-4-neon",
+        context: "11% · 22k / 200k",
+        handle: "onboarding-copy",
+        prompt: "Review the settings onboarding copy for clarity and consistency.",
+        duration: 68,
+        steps: [{ kind: "read", files: 3 }],
+        reply: [
+          { kind: "p", text: "I found three labels that can be shorter without losing meaning." },
+        ],
+      },
+      {
+        id: "postgres-client",
+        title: "Upgrade the Postgres client",
+        workspaceId: "atlas",
+        state: "busy",
+        client: "codex",
+        model: "gpt-6.2-sol",
+        reasoningEffort: "medium",
+        context: "29% · 58k / 200k",
+        handle: "postgres-client",
+        prompt: "Upgrade the Postgres client and run the billing integration tests.",
+        duration: 176,
+        steps: [{ kind: "edit", files: 2 }],
+        reply: [{ kind: "p", text: "The client is upgraded. Integration tests are running." }],
+      },
+      {
+        id: "npm-audit",
+        title: "Audit npm dependencies",
+        workspaceId: "atlas",
+        state: "idle",
+        client: "kiro",
+        model: "claude-sonnet",
+        context: "8% · 16k / 200k",
+        handle: "dependency-audit",
+        prompt: "Audit production dependencies and apply safe patch updates.",
+        duration: 49,
+        steps: [{ kind: "command", title: "Run dependency audit" }],
+        reply: [{ kind: "p", text: "No critical advisories. Three patch updates are ready." }],
+      },
+      {
+        id: "release-notes",
+        title: "Draft the release notes",
+        workspaceId: "atlas-docs",
+        state: "busy",
+        client: "claude",
+        model: "sonnet",
+        context: "14% · 28k / 200k",
+        handle: "release-notes",
+        prompt: "Draft release notes for the settings launch and billing API migration.",
+        duration: 102,
+        steps: [{ kind: "write", files: 1 }],
+        reply: [
+          { kind: "p", text: "The first draft covers settings, appearance and the API migration." },
         ],
       },
     ],

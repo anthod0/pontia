@@ -7,6 +7,7 @@
 	import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import FunnelIcon from 'phosphor-svelte/lib/FunnelIcon';
+	import GearIcon from 'phosphor-svelte/lib/GearIcon';
 	import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon';
 	import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
 	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
@@ -53,7 +54,7 @@
 	let sessionScope = $state<'active' | 'all'>('active');
 	let sessionsOpen = $state(true);
 	let mobileSidebarOpen = $state(false);
-	let botId = $state<string | null>(null);
+	let botId = $state<string | null>(demoDevices[0].bots[0].id);
 
 	const device = $derived(devices.find((item) => item.handle === deviceHandle)!);
 	const session = $derived(device.sessions.find((item) => item.id === sessionId)!);
@@ -321,8 +322,10 @@
 			</div>
 		</div>
 
-		<div class="flex justify-end p-3" aria-hidden="true">
-			<QuestionIcon class="size-4" />
+		<div class="flex h-12 shrink-0 items-center gap-2 px-4 text-sm" aria-hidden="true">
+			<GearIcon class="size-4" />
+			<span>Settings</span>
+			<QuestionIcon class="ml-auto size-4" />
 		</div>
 	</aside>
 

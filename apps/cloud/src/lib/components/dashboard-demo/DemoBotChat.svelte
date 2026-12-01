@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon';
 	import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
 	import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon';
@@ -35,10 +35,10 @@
 
 	let scroller: HTMLDivElement;
 	let panelElement = $state<HTMLElement>();
-	let panelOpen = $state(false);
-	let tab = $state<PanelTab>('files');
+	let panelOpen = $state(true);
+	let tab = $state<PanelTab>('preview');
 	let file = $state<string | null>(null);
-	let preview = $state<string | null>(null);
+	let preview = $state<string | null>('http://localhost:5173/settings');
 	let menu = $state(false);
 	let actionsButton = $state<HTMLButtonElement>();
 	let selected = $state<string | null>(null);
@@ -49,7 +49,7 @@
 	let searchSelected = $state<string | null>(null);
 	let draft = $state('');
 	let composer: HTMLInputElement;
-	let workspaceId = $state<string | null>(null);
+	let workspaceId = $state<string | null>('atlas');
 	let quote = $state<DemoBotEntry | null>(null);
 	let highlighted = $state<string | null>(null);
 	let highlightTimer: ReturnType<typeof setTimeout> | undefined;
@@ -57,9 +57,14 @@
 	const count = $derived(bot.entries.filter((entry) => entry.kind === 'bot' && entry.todo === 'open').length);
 	const quoteSummary = $derived(quote ? plainText(quote) : '');
 
+	onMount(() => {
+		scroller.scrollTop = 0;
+	});
+
+	$effect(() => () => clearTimeout(highlightTimer));
+
 	$effect(() => {
-		scroller.scrollTop = scroller.scrollHeight;
-		return () => clearTimeout(highlightTimer);
+		if (phone) panelOpen = false;
 	});
 
 	function speaker(entry: DemoBotEntry): string {
@@ -194,10 +199,18 @@
 										{#each entry.blocks as block}
 											{#if block.kind === 'p'}
 												<p class="my-2 first:mt-0 last:mb-0"><DemoInline text={block.text} code="bg-background" onlink={openFile} onpreview={openPreview} /></p>
-											{:else}
+											{:else if block.kind === 'ul'}
 												<ul class="my-2 list-disc pl-5 first:mt-0 last:mb-0">
 													{#each block.items as item}<li class="my-0.5"><DemoInline text={item} code="bg-background" onlink={openFile} onpreview={openPreview} /></li>{/each}
 												</ul>
+											{:else}
+												<div class="my-2 overflow-hidden rounded-lg border border-border first:mt-0 last:mb-0">
+													<table class="w-full border-collapse text-left text-[13px] leading-5">
+														<thead class="bg-background"><tr>{#each block.head as cell}<th class="border-b border-border px-3 py-1.5 font-semibold">{cell}</th>{/each}</tr></thead>
+														<tbody>{#each block.rows as row}<tr class="border-b border-border last:border-0">{#each row as cell}<td class="px-3 py-1.5">{cell}</td>{/each}</tr>{/each}</tbody>
+													</table>
+													{#if block.footer}<p class="border-t border-border px-3 py-1.5 text-muted-foreground">{block.footer}</p>{/if}
+												</div>
 											{/if}
 										{/each}
 									</div>

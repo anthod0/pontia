@@ -133,7 +133,8 @@
 								<div class="context-markdown [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
 									{#each entry.blocks as block}
 										{#if block.kind === 'p'}<p class="my-2.5"><DemoInline text={block.text} code={current ? 'bg-background' : 'bg-muted'} onlink={onopenfile} /></p>
-										{:else}<ul class="my-2.5 list-disc pl-[1.4em] marker:text-muted-foreground">{#each block.items as item}<li class="my-1"><DemoInline text={item} code={current ? 'bg-background' : 'bg-muted'} onlink={onopenfile} /></li>{/each}</ul>{/if}
+										{:else if block.kind === 'ul'}<ul class="my-2.5 list-disc pl-[1.4em] marker:text-muted-foreground">{#each block.items as item}<li class="my-1"><DemoInline text={item} code={current ? 'bg-background' : 'bg-muted'} onlink={onopenfile} /></li>{/each}</ul>
+										{:else}<div class="my-2.5 overflow-hidden rounded-lg border border-border"><table class="w-full text-left text-xs"><thead><tr>{#each block.head as cell}<th class="border-b border-border px-2 py-1.5">{cell}</th>{/each}</tr></thead><tbody>{#each block.rows as row}<tr class="border-b border-border last:border-0">{#each row as cell}<td class="px-2 py-1.5">{cell}</td>{/each}</tr>{/each}</tbody></table>{#if block.footer}<p class="border-t border-border px-2 py-1.5 text-muted-foreground">{block.footer}</p>{/if}</div>{/if}
 									{/each}
 								</div>
 							{/if}

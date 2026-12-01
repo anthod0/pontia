@@ -150,6 +150,30 @@
 	.group { padding: 6px 10px 4px; color: #a89984; font-size: 11.5px; font-weight: 500; }
 	.menu button { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 10px; border-radius: 7px; text-align: left; }
 	.menu button.active { background: #f2eee4; color: #282828; }
+	:global(.dark) .atlas { background: #0c0c0f; color: #d4d4d8; }
+	:global(.dark) .atlas header { border-color: #29292f; background: #111115; }
+	:global(.dark) .atlas .logo,
+	:global(.dark) .atlas .title b,
+	:global(.dark) .atlas .card b,
+	:global(.dark) .atlas .panel b,
+	:global(.dark) .atlas .field,
+	:global(.dark) .atlas .missing b { color: #f4f4f5; }
+	:global(.dark) .atlas nav button { color: #a1a1aa; }
+	:global(.dark) .atlas nav button.current,
+	:global(.dark) .atlas .menu button.active { background: #25252b; color: #f4f4f5; }
+	:global(.dark) .atlas .search,
+	:global(.dark) .atlas .card,
+	:global(.dark) .atlas .panel,
+	:global(.dark) .atlas .field,
+	:global(.dark) .atlas .menu { border-color: #29292f; background: #111115; }
+	:global(.dark) .atlas kbd { border-color: #34343a; background: #1c1c21; color: #a1a1aa; }
+	:global(.dark) .atlas .card span,
+	:global(.dark) .atlas .more,
+	:global(.dark) .atlas .missing { color: #a1a1aa; }
+	:global(.dark) .atlas .toggle i { background: #34343a; }
+	:global(.dark) .atlas .danger { border-color: #4c2428; }
+	:global(.dark) .atlas .danger span { color: #f87171; }
+	:global(.dark) .atlas .query { border-color: #29292f; }
 	@media (prefers-reduced-motion: no-preference) { .caret { animation: blink 1s step-end infinite; } }
 	@keyframes blink { 50% { opacity: 0; } }
 

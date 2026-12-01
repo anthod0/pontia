@@ -25,7 +25,11 @@ export function inlineTokens(text: string): InlineToken[] {
 export function plainText(entry: DemoBotEntry): string {
   if (entry.kind !== "bot") return entry.text;
   const text = entry.blocks
-    .map((block) => (block.kind === "p" ? block.text : block.items.join(" ")))
+    .map((block) => {
+      if (block.kind === "p") return block.text;
+      if (block.kind === "ul") return block.items.join(" ");
+      return [...block.head, ...block.rows.flat(), block.footer].filter(Boolean).join(" ");
+    })
     .join(" ");
   return inlineTokens(text)
     .map((token) => token.value)

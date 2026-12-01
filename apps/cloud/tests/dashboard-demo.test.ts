@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { inlineTokens, markdownBlocks } from "../src/lib/components/dashboard-demo/text";
+import { inlineTokens, markdownBlocks, plainText } from "../src/lib/components/dashboard-demo/text";
 
 test("chat links distinguish a workspace file from a localhost preview", () => {
   expect(
@@ -38,4 +38,22 @@ test("Markdown keeps fenced text literal and resumes parsing after the closing f
     { kind: "quote", text: "Done" },
     { kind: "p", text: "Next" },
   ]);
+});
+
+test("Bot table content remains searchable as plain text", () => {
+  expect(
+    plainText({
+      id: "assignment",
+      kind: "bot",
+      time: "10:03 AM",
+      blocks: [
+        {
+          kind: "table",
+          head: ["Helper", "Task"],
+          rows: [["UI engineer · Codex", "Build the settings page"]],
+          footer: "+ 11 more",
+        },
+      ],
+    }),
+  ).toBe("Helper Task UI engineer · Codex Build the settings page + 11 more");
 });

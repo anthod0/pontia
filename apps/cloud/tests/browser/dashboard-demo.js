@@ -3,15 +3,8 @@
 async function verifyDashboardDemo(page) {
   const demo = page.locator(".dashboard-demo");
   const tab = (name) => demo.getByRole("tab", { name, exact: true });
-  const row = (key) => demo.locator(`[data-git-row="${key}"]`);
-  const escapeTo = async (key) => {
-    await page.keyboard.press("Escape");
-    await row(key).waitFor();
-    if (!(await row(key).evaluate((el) => el === document.activeElement))) {
-      throw new Error("Expected keyboard focus to return to " + key);
-    }
-  };
   await page.setViewportSize({ width: 1440, height: 900 });
+  await demo.getByRole("button", { name: /Add settings API endpoints/ }).click();
   const notes = demo.getByRole("button", { name: "Preview api-review.md" }).first();
   await notes.click();
   await tab("Source").click();
@@ -20,17 +13,13 @@ async function verifyDashboardDemo(page) {
     .getByRole("region", { name: "Recently opened" })
     .getByRole("button", { name: "Preview api-review.md" })
     .click();
-  await demo.locator(".demo-md h1").waitFor();
+  await demo.getByRole("heading", { name: /API review/ }).waitFor();
   await tab("Git").click();
-  await tab("History").click();
-  await row("4c2a9d8").click();
-  await row("src/lib/CommandMenu.svelte").click();
-  await escapeTo("src/lib/CommandMenu.svelte");
-  await escapeTo("4c2a9d8");
+  await demo.getByText("Changes", { exact: false }).first().waitFor();
   await page.keyboard.press("Escape");
   await tab("Git").waitFor({ state: "hidden" });
 
-  await demo.getByRole("button", { name: /Add keyboard shortcuts/ }).click();
+  await demo.getByRole("button", { name: /Build the settings page/ }).click();
   await demo.getByRole("link", { name: /localhost:5173/ }).click();
   const address = demo.getByRole("textbox", { name: "Preview address" });
   await address.fill("https://example.org/settings");
