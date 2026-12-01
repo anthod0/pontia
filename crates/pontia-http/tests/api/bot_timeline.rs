@@ -42,6 +42,21 @@ async fn event(app: &TestApp, session: &str, id: &str, time: &str, kind: &str) {
     .unwrap();
 }
 
+async fn workflow(app: &TestApp, bot: &str, id: &str, title: &str, time: &str) {
+    sqlx::query(
+        "INSERT INTO workflows
+         (workflow_id,title,cwd,state,initiator_session_id,target_kind,target_application_id,target_id,created_at)
+         VALUES (?,?,'/work','running','origin','application','bot',?,?)",
+    )
+    .bind(id)
+    .bind(title)
+    .bind(bot)
+    .bind(time)
+    .execute(&app.db)
+    .await
+    .unwrap();
+}
+
 async fn get(app: &TestApp, bot: &str, query: &[(&str, &str)]) -> (StatusCode, Value) {
     let base = format!("/api/v1/bots/{bot}/messages");
     let mut url = reqwest::Url::parse(&format!("http://localhost{base}")).unwrap();
@@ -53,6 +68,27 @@ async fn page(app: &TestApp, query: &[(&str, &str)]) -> Value {
     let (status, body) = get(app, "a", query).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     body["data"].clone()
+}
+
+async fn workflow_page(app: &TestApp, query: &[(&str, &str)]) -> (StatusCode, Value) {
+    let conversations = crate::common::http::conversations(&app.state).with_workflows(
+        pontia_workflow::WorkflowQueryService::new(app.workflows.clone()),
+    );
+    let router =
+        pontia_http::bot_router(pontia_http::BotState::new(app.state.clone(), conversations));
+    let mut url = reqwest::Url::parse("http://localhost/api/v1/bots/a/messages").unwrap();
+    url.query_pairs_mut().extend_pairs(query.iter().copied());
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri(&url.as_str()["http://localhost".len()..])
+                .header("Authorization", format!("Bearer {TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    json_response(response).await
 }
 
 fn ids(page: &Value) -> Vec<&str> {
@@ -183,6 +219,86 @@ async fn pages_and_anchors_use_the_same_millisecond_and_binary_id_order() {
         ids(&page(&app, &[("around", "C"), ("limit", "1")]).await),
         ["C"]
     );
+}
+
+#[tokio::test]
+async fn workflow_entries_merge_with_messages_across_pages_and_around_anchors() {
+    let app = fixture().await;
+    message(&app, "a", "first", "2026-11-20T00:00:00Z", "normal").await;
+    workflow(
+        &app,
+        "a",
+        "wf_build",
+        "Build release",
+        "2026-11-20T00:00:01Z",
+    )
+    .await;
+    workflow(
+        &app,
+        "a",
+        "wf_review",
+        "Review release",
+        "2026-11-20T00:00:02.000999Z",
+    )
+    .await;
+    message(&app, "a", "z-last", "2026-11-20T00:00:02.000Z", "normal").await;
+    workflow(
+        &app,
+        "b",
+        "wf_foreign",
+        "Foreign",
+        "2026-11-20T00:00:01.500Z",
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO workflows
+         (workflow_id,title,cwd,state,initiator_session_id,target_kind,target_id,created_at)
+         VALUES ('wf_session','Session target','/work','running','origin','session','a','2026-11-20T00:00:01.750Z')",
+    )
+    .execute(&app.db)
+    .await
+    .unwrap();
+
+    let (status, body) = workflow_page(&app, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let latest = body["data"].clone();
+    assert_eq!(ids(&latest), ["first", "wf_build", "wf_review", "z-last"]);
+    assert_eq!(
+        latest["entries"][1],
+        json!({
+            "kind": "workflow",
+            "id": "wf_build",
+            "workflow_id": "wf_build",
+            "title": "Build release",
+            "created_at": "2026-11-20T00:00:01Z"
+        })
+    );
+
+    let (status, body) = workflow_page(&app, &[("around", "wf_build"), ("limit", "3")]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let around = body["data"].clone();
+    assert_eq!(ids(&around), ["first", "wf_build", "wf_review"]);
+    let (status, body) = workflow_page(&app, &[("limit", "1")]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let mut paged = body["data"].clone();
+    let mut newest_first = Vec::new();
+    loop {
+        newest_first.push(ids(&paged)[0].to_string());
+        let Some(cursor) = paged["next_before"].as_str() else {
+            break;
+        };
+        let (status, body) = workflow_page(&app, &[("before", cursor), ("limit", "1")]).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        paged = body["data"].clone();
+    }
+    assert_eq!(newest_first, ["z-last", "wf_review", "wf_build", "first"]);
+
+    for invisible in ["wf_foreign", "wf_session"] {
+        assert_eq!(
+            workflow_page(&app, &[("around", invisible)]).await.0,
+            StatusCode::NOT_FOUND
+        );
+    }
 }
 
 #[tokio::test]
@@ -549,6 +665,15 @@ async fn workflow_lifecycle_refreshes_only_the_target_bot_and_updates_work_statu
         .await
         .unwrap();
     assert_eq!(next_update(&mut live).await, json!({"type":"changed"}));
+    let (status, timeline) = workflow_page(&app, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{timeline}");
+    assert!(
+        timeline["data"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["workflow_id"] == "workflow-a")
+    );
     assert_eq!(
         conversations.chat("a").await.unwrap().status,
         pontia_bot::conversation::WorkStatus::Idle

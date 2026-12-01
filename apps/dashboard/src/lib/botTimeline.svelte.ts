@@ -25,6 +25,7 @@ function equalEntry(a: BotEntry, b: BotEntry): boolean {
   return (
     a.kind === b.kind &&
     a.created_at === b.created_at &&
+    (a.kind !== "workflow" || (b.kind === "workflow" && a.title === b.title)) &&
     (a.kind !== "bot.no_reply" || (b.kind === "bot.no_reply" && a.reloaded === b.reloaded)) &&
     (!("content" in a) ||
       ("content" in b &&
@@ -305,7 +306,9 @@ export class BotTimeline {
       this.before = latest.next_before;
     }
     if (rotated) {
-      this.entries = this.entries.filter((row) => "content" in row || row.kind === "bot.no_reply");
+      this.entries = this.entries.filter(
+        (row) => "content" in row || row.kind === "bot.no_reply" || row.kind === "workflow",
+      );
       this.known.clear();
       for (const row of this.entries) this.known.set(row.id, row);
       this.rebaseHistory = this.before !== null;

@@ -1,3 +1,4 @@
+use pontia_agent_control::queries::TimePage;
 use pontia_core::delivery::DeliveryTarget;
 use pontia_core::{Error, Result};
 
@@ -12,7 +13,86 @@ pub(crate) struct WorkflowNodeExecutionDetails {
     pub model: Option<String>,
 }
 
+#[derive(sqlx::FromRow)]
+pub(crate) struct TargetWorkflowTimelineRow {
+    pub workflow_id: String,
+    pub title: String,
+    pub created_at: String,
+    pub timeline_ms: i64,
+}
+
 impl WorkflowState {
+    pub(crate) async fn target_workflow_timeline_page(
+        &self,
+        target: &DeliveryTarget,
+        page: TimePage<'_>,
+        limit: u32,
+    ) -> Result<Vec<TargetWorkflowTimelineRow>> {
+        let (kind, application, id) = super::target_columns(target);
+        let mut query = sqlx::QueryBuilder::new(
+            r#"SELECT workflow_id, title, created_at,
+                unixepoch(substr(created_at, 1, 19) ||
+                    CASE WHEN substr(created_at, -1) = 'Z' THEN 'Z' ELSE substr(created_at, -6) END) * 1000
+                + CASE WHEN substr(created_at, 20, 1) = '.' THEN
+                    CAST(substr(substr(created_at, 21, length(created_at) - 20 -
+                        CASE WHEN substr(created_at, -1) = 'Z' THEN 1 ELSE 6 END) || '000', 1, 3) AS INTEGER)
+                  ELSE 0 END AS timeline_ms
+               FROM workflows
+               WHERE target_kind="#,
+        );
+        query
+            .push_bind(kind)
+            .push(" AND target_application_id IS ")
+            .push_bind(application)
+            .push(" AND target_id=")
+            .push_bind(id);
+        if let TimePage::Before(ms, workflow_id) | TimePage::After(ms, workflow_id) = page {
+            query.push(if matches!(page, TimePage::After(..)) {
+                " AND (timeline_ms, workflow_id) > ("
+            } else {
+                " AND (timeline_ms, workflow_id) < ("
+            });
+            query
+                .push_bind(ms)
+                .push(", ")
+                .push_bind(workflow_id)
+                .push(")");
+        }
+        query
+            .push(if matches!(page, TimePage::After(..)) {
+                " ORDER BY timeline_ms, workflow_id LIMIT "
+            } else {
+                " ORDER BY timeline_ms DESC, workflow_id DESC LIMIT "
+            })
+            .push_bind(limit);
+        Ok(query.build_query_as().fetch_all(&self.pool).await?)
+    }
+
+    pub(crate) async fn target_workflow_timeline_entry(
+        &self,
+        target: &DeliveryTarget,
+        workflow_id: &str,
+    ) -> Result<Option<TargetWorkflowTimelineRow>> {
+        let (kind, application, id) = super::target_columns(target);
+        Ok(sqlx::query_as(
+            r#"SELECT workflow_id, title, created_at,
+                unixepoch(substr(created_at, 1, 19) ||
+                    CASE WHEN substr(created_at, -1) = 'Z' THEN 'Z' ELSE substr(created_at, -6) END) * 1000
+                + CASE WHEN substr(created_at, 20, 1) = '.' THEN
+                    CAST(substr(substr(created_at, 21, length(created_at) - 20 -
+                        CASE WHEN substr(created_at, -1) = 'Z' THEN 1 ELSE 6 END) || '000', 1, 3) AS INTEGER)
+                  ELSE 0 END AS timeline_ms
+               FROM workflows
+               WHERE workflow_id=? AND target_kind=? AND target_application_id IS ? AND target_id=?"#,
+        )
+        .bind(workflow_id)
+        .bind(kind)
+        .bind(application)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
     pub(crate) async fn session_has_related_workflows(&self, session_id: &str) -> Result<bool> {
         Ok(sqlx::query_scalar(
             r#"SELECT EXISTS(

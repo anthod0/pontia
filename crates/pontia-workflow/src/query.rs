@@ -2,6 +2,7 @@ mod activity;
 mod context;
 mod overview;
 mod session;
+mod target_timeline;
 mod timeline;
 
 use crate::repository::WorkflowState;
@@ -13,6 +14,7 @@ pub use overview::{
     WorkflowNodeView,
 };
 pub use session::{SessionWorkflowAgentNodeView, SessionWorkflowView};
+pub use target_timeline::TargetWorkflowTimelineEntry;
 pub use timeline::{WorkflowTimelineEntryView, WorkflowTimelineView};
 
 #[derive(Clone)]

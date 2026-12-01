@@ -22,11 +22,16 @@
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import WorkflowReferenceCard from '../../features/workflows/WorkflowReferenceCard.svelte'
   import { parseWorkflowReferences } from '../../features/workflows/reference'
+  import { createQuery } from '@tanstack/svelte-query'
+  import { useDeviceRuntime } from '../../device/context'
+  import { botWorkflowsQuery } from '../../features/workflows/queries'
   let { chat, oncontext, onworkflowopen, ontodos, bottomInset = 0, mobile = false }: {chat: BotChatController; bottomInset?: number; mobile?: boolean; oncontext:(id:string)=>void; onworkflowopen:(id:string)=>void; ontodos:()=>void} = $props()
   const timeline = $derived(chat.timeline)
   let feedRoot = $state<HTMLElement>()
   let actions = $state<BotMessageActions>()
   const quotableProps = { 'data-bot-quotable': '', tabindex: 0, role: 'article' } as const
+  const device = useDeviceRuntime()
+  const workflows = createQuery(() => botWorkflowsQuery(device, chat.botId), () => device.queryClient)
 
 </script>
 <!-- A long press on touch selects text, so touch rows always show this button.
@@ -101,7 +106,7 @@
                   {/if}
                   {#each parseWorkflowReferences(parts.text) as part}
                     {#if part.kind === 'workflow'}
-                      <WorkflowReferenceCard workflowId={part.workflow.workflow_id} title={part.workflow.title} onopen={onworkflowopen} />
+                      <WorkflowReferenceCard workflowId={part.workflow.workflow_id} title={part.workflow.title} workflow={workflows.data?.find(item => item.workflow_id === part.workflow.workflow_id)} onopen={onworkflowopen} />
                     {:else if part.text.trim()}
                       <p class="whitespace-pre-wrap [overflow-wrap:anywhere]" data-bot-quote-source>{part.text.trim()}</p>
                     {/if}
@@ -129,6 +134,13 @@
           {#if mobile && chat.retryErrors[entry.id]}
             <p role="alert" class="mt-1 text-13 text-destructive">{chat.retryErrors[entry.id]}</p>
           {/if}
+        {:else if entry.kind === 'workflow'}
+          <div class="flex justify-start">
+            <div class="w-full max-w-sm space-y-1">
+              <WorkflowReferenceCard workflowId={entry.workflow_id} title={entry.title} workflow={workflows.data?.find(item => item.workflow_id === entry.workflow_id)} onopen={onworkflowopen} />
+              <div class="flex justify-start px-1 text-xs text-muted-foreground"><MessageTime value={entry.created_at} /></div>
+            </div>
+          </div>
         {:else if entry.kind === 'bot.no_reply'}
           <BotNoReplyNotice createdAt={entry.created_at} active={entry.id === chat.activeNoReplyId}
             historical={!!chat.latestReply && compareBotEntries(entry, chat.latestReply) < 0} idle={timeline.status.kind === 'idle'} retrying={chat.reloading}

@@ -6,6 +6,7 @@
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import WorkflowPanel from './WorkflowPanel.svelte'
   import type { WorkflowReference } from './reference'
+  import { workflowListQuery } from './queries'
 
   type Target =
     | { kind: 'bot'; botId: string; workflowId?: string | null }
@@ -20,13 +21,9 @@
 
   const device = useDeviceRuntime()
   const stack = useMobileStack()!
-  const workflows = createQuery(() => ({
-    queryKey: ['workflows', device.id, target.kind, target.kind === 'bot' ? target.botId : target.sessionId],
-    queryFn: ({ signal }) => device.api.listWorkflows(
-      target.kind === 'bot' ? { botId: target.botId } : { sessionId: target.sessionId },
-      signal,
-    ),
-  }), () => device.queryClient)
+  const workflows = createQuery(() => workflowListQuery(device, target.kind === 'bot'
+    ? { kind: 'bot', id: target.botId }
+    : { kind: 'session', id: target.sessionId }), () => device.queryClient)
   let selectedId = $state<string | null>(untrack(() => target.workflowId ?? null))
 
   function openSession(nodeSessionId: string): void {

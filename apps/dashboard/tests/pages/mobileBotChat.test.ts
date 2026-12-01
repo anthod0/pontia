@@ -148,6 +148,29 @@ test("renders workflow references in a user message and opens the selected workf
   expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
 });
 
+test("opens an inline workflow entry on mobile", async () => {
+  vi.spyOn(testDevice.api, "listWorkflows").mockResolvedValue([workflowListItem]);
+  vi.spyOn(testDevice.api, "getWorkflow").mockResolvedValue(workflowDetail);
+  openChat("review", {
+    ...data,
+    entries: [
+      {
+        id: "wf_mobile",
+        kind: "workflow",
+        workflow_id: "wf_mobile",
+        title: "Creation snapshot",
+        created_at: "2026-10-01T01:01:00Z",
+      },
+    ],
+  });
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "Open workflow Mobile release" }),
+  );
+
+  expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
+});
+
 function emptyProfiles() {
   vi.spyOn(testDevice.api, "listAgentProfiles").mockResolvedValue([]);
   vi.spyOn(testDevice.api, "listAgentClients").mockResolvedValue(createSampleData().agentClients);

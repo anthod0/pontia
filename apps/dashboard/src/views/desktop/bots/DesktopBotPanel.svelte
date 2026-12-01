@@ -48,6 +48,7 @@
   import { useSessionPanel } from '../../../components/chat/sessionPanel/sessionPanelContext.svelte'
   import { navigate } from '$lib/navigation'
   import { activeWorkflowCount } from '../../../features/workflows/model'
+  import { botWorkflowsQuery } from '../../../features/workflows/queries'
 
   let { bot, count, fileLinkSession, onjump, onquote, onworkflowquote, onreply, ontodochange }: {
     bot: Bot
@@ -97,8 +98,7 @@
     staleTime: 0,
   }), () => device.queryClient)
   const workflows = createQuery(() => ({
-    queryKey: ['workflows', device.id, 'bot', bot.bot_id],
-    queryFn: ({ signal }) => device.api.listWorkflows({ botId: bot.bot_id }, signal),
+    ...botWorkflowsQuery(device, bot.bot_id),
   }), () => device.queryClient)
   let selectedWorkflowId = $state<string | null>(null)
   const activeWorkflows = $derived(activeWorkflowCount(workflows.data))

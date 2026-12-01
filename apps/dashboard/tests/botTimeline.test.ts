@@ -176,6 +176,27 @@ test("orders mixed timestamps by UTC millisecond and binary ID", () => {
   expect([b, a].sort(compareBotEntries).map((row) => row.id)).toEqual(["Z", "a"]);
 });
 
+test("keeps workflow entries when the Bot generation rotates", async () => {
+  const workflow = {
+    id: "wf_build",
+    kind: "workflow" as const,
+    workflow_id: "wf_build",
+    title: "Build release",
+    created_at: message(1).created_at,
+  };
+  vi.spyOn(testDevice.api, "getBotMessages")
+    .mockResolvedValueOnce(page([workflow], "older", "s1"))
+    .mockResolvedValueOnce(page([message(2)], null, "s2"));
+  const timeline = new BotTimeline(testDevice, "bot");
+  timeline.refresh();
+  await waitFor(() => expect(timeline.entries).toEqual([workflow]));
+
+  timeline.refresh();
+
+  await waitFor(() => expect(timeline.entries.map((row) => row.id)).toEqual(["wf_build", "2"]));
+  timeline.destroy();
+});
+
 test("refreshes the chat and shared sidebar summary through processing, working, busy, and idle", async () => {
   const fetch = vi.spyOn(testDevice.api, "getBotMessages");
   const timeline = new BotTimeline(testDevice, "bot");

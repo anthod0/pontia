@@ -191,7 +191,15 @@ export interface BotNotice {
   created_at: string;
 }
 
-export type BotEntry = BotMessage | BotNotice;
+export interface BotWorkflowEntry {
+  id: string;
+  kind: "workflow";
+  workflow_id: string;
+  title: string;
+  created_at: string;
+}
+
+export type BotEntry = BotMessage | BotNotice | BotWorkflowEntry;
 
 export interface BotMessagePage {
   open_todo_count: number;

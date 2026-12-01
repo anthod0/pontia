@@ -11,6 +11,8 @@ mod nodes;
 mod queries;
 mod reports;
 
+pub(crate) use queries::TargetWorkflowTimelineRow;
+
 fn target_columns(target: &DeliveryTarget) -> (&str, Option<&str>, &str) {
     match target {
         DeliveryTarget::Session { session_id } => ("session", None, session_id),

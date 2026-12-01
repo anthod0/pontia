@@ -601,6 +601,66 @@ test("opens a workflow reference from the desktop Bot conversation", async () =>
   expect(screen.getByRole("tab", { name: /Workflows/ })).toHaveAttribute("aria-selected", "true");
 });
 
+test("opens an inline workflow entry with live workflow data", async () => {
+  vi.mocked(testDevice.api.listWorkflows).mockResolvedValue([workflowListItem]);
+  vi.spyOn(testDevice.api, "getWorkflow").mockResolvedValue(workflowDetail);
+  vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue({
+    bot,
+    entries: [
+      {
+        id: "wf_mobile",
+        kind: "workflow",
+        workflow_id: "wf_mobile",
+        title: "Creation snapshot",
+        created_at: "2026-11-20T00:00:00Z",
+      },
+    ],
+    next_before: null,
+    file_link_session: null,
+    open_todo_count: 0,
+    notice_session_id: null,
+    generation_notice: null,
+    status: { kind: "idle" },
+  });
+  history.replaceState({}, "", "/bots/a");
+  render(BotChatPage, { botId: bot.bot_id });
+
+  const card = await screen.findByRole("button", { name: "Open workflow Mobile release" });
+  expect(within(card).getByText("Running")).toBeVisible();
+  expect(within(card).getByText("0/1 nodes")).toBeVisible();
+  await fireEvent.click(card);
+
+  expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: /Workflows/ })).toHaveAttribute("aria-selected", "true");
+});
+
+test("falls back to an inline workflow entry snapshot", async () => {
+  vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue({
+    bot,
+    entries: [
+      {
+        id: "wf_mobile",
+        kind: "workflow",
+        workflow_id: "wf_mobile",
+        title: "Creation snapshot",
+        created_at: "2026-11-20T00:00:00Z",
+      },
+    ],
+    next_before: null,
+    file_link_session: null,
+    open_todo_count: 0,
+    notice_session_id: null,
+    generation_notice: null,
+    status: { kind: "idle" },
+  });
+  history.replaceState({}, "", "/bots/a");
+  render(BotChatPage, { botId: bot.bot_id });
+
+  const card = await screen.findByRole("button", { name: "Open workflow Creation snapshot" });
+  expect(within(card).getByText("Creation snapshot")).toBeVisible();
+  expect(within(card).getByText("wf_mobile")).toBeVisible();
+});
+
 function emptyBotChat() {
   vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue({
     bot,

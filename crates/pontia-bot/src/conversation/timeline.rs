@@ -1,4 +1,5 @@
 use pontia_agent_control::queries::{OwnedSession, SessionEventSummary, TimePage};
+use pontia_core::delivery::DeliveryTarget;
 use pontia_core::{Error, Result, domain::EventType};
 use serde::{Deserialize, Serialize};
 
@@ -15,12 +16,21 @@ pub const NOTICE_EVENTS: &[EventType] = &[
 ];
 
 #[derive(Serialize)]
-#[serde(tag = "kind")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TimelineEntry {
+    Workflow(WorkflowEntry),
     #[serde(untagged)]
     Message(BotMessage),
     #[serde(untagged)]
     Notice(Notice),
+}
+
+#[derive(Serialize)]
+pub struct WorkflowEntry {
+    pub id: String,
+    pub workflow_id: String,
+    pub title: String,
+    pub created_at: String,
 }
 
 struct TimedEntry {
@@ -33,6 +43,7 @@ impl TimedEntry {
         let id = match &self.entry {
             TimelineEntry::Message(m) => &m.id,
             TimelineEntry::Notice(n) => &n.id,
+            TimelineEntry::Workflow(w) => &w.workflow_id,
         };
         (self.ms, id)
     }
@@ -65,6 +76,20 @@ impl From<SessionEventSummary> for TimedEntry {
                 id: row.event_id,
                 kind: row.event_type,
                 created_at: row.occurred_at,
+            }),
+        }
+    }
+}
+
+impl From<pontia_workflow::TargetWorkflowTimelineEntry> for TimedEntry {
+    fn from(row: pontia_workflow::TargetWorkflowTimelineEntry) -> Self {
+        Self {
+            ms: row.timeline_ms,
+            entry: TimelineEntry::Workflow(WorkflowEntry {
+                id: row.workflow_id.clone(),
+                workflow_id: row.workflow_id,
+                title: row.title,
+                created_at: row.created_at,
             }),
         }
     }
@@ -166,7 +191,7 @@ impl ConversationService {
         })
     }
 
-    /// Entries around a message or notice.
+    /// Entries around a timeline item.
     async fn around(&self, bot: &Bot, id: &str, limit: u32) -> Result<(Vec<TimedEntry>, bool)> {
         let anchor = if let Some(row) = self.messages.find(&bot.bot_id, id).await? {
             Some(TimedEntry::from(row))
@@ -184,6 +209,15 @@ impl ConversationService {
                 .map(TimedEntry::from)
         } else {
             None
+        };
+        let anchor = match (anchor, &self.workflows) {
+            (Some(anchor), _) => Some(anchor),
+            (None, Some(workflows)) => workflows
+                .target_workflow_timeline_entry(&bot_target(&bot.bot_id), id)
+                .await
+                .map_err(workflow_query_error)?
+                .map(TimedEntry::from),
+            (None, None) => None,
         }
         .ok_or_else(|| Error::NotFound("Bot timeline entry not found".into()))?;
 
@@ -235,6 +269,16 @@ impl ConversationService {
                 .into_iter()
                 .map(TimedEntry::from),
         );
+        if let Some(workflows) = &self.workflows {
+            rows.extend(
+                workflows
+                    .target_workflow_timeline_page(&bot_target(&bot.bot_id), page, limit)
+                    .await
+                    .map_err(workflow_query_error)?
+                    .into_iter()
+                    .map(TimedEntry::from),
+            );
+        }
         rows.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
         if !matches!(page, TimePage::After(..)) {
             rows.reverse();
@@ -242,4 +286,15 @@ impl ConversationService {
         rows.truncate(limit as usize);
         Ok(rows)
     }
+}
+
+fn bot_target(bot_id: &str) -> DeliveryTarget {
+    DeliveryTarget::Application {
+        application_id: APPLICATION_ID.into(),
+        target_id: bot_id.into(),
+    }
+}
+
+fn workflow_query_error(error: pontia_workflow::Error) -> Error {
+    Error::Domain(error.to_string())
 }
