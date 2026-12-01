@@ -128,7 +128,7 @@
 
 <style>
 	.docs-shell { display: grid; grid-template-columns: 210px minmax(0, 720px); gap: 64px; padding-block: 64px 96px; }
-	aside { position: sticky; top: 32px; max-height: calc(100vh - 64px); align-self: start; overflow-y: auto; }
+	aside { position: sticky; top: 92px; max-height: calc(100vh - 124px); align-self: start; overflow-y: auto; }
 	.docs-title { display: block; margin-bottom: 20px; color: var(--heading); font-size: 14px; font-weight: 600; }
 	aside nav { display: grid; gap: 20px; border-left: 1px solid var(--border); padding-left: 16px; color: var(--muted-foreground); font-size: 13px; }
 	.nav-group { display: grid; gap: 9px; }
@@ -141,11 +141,11 @@
 		.docs-shell { grid-template-columns: 1fr; gap: 28px; padding-block: 24px 64px; }
 		aside { display: none; }
 		/* Sticky bar that stays reachable while reading; the list opens in a popover. */
-		.docs-menu { position: sticky; top: 0; z-index: 20; display: block; margin-inline: -32px; padding: 10px 32px; background: var(--background); border-bottom: 1px solid var(--border); }
+		.docs-menu { position: sticky; top: 60px; z-index: 20; display: block; margin-inline: -32px; padding: 10px 32px; background: var(--background); border-bottom: 1px solid var(--border); }
 		.docs-menu :global(.docs-menu-toggle) { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--heading); font-size: 14px; font-weight: 500; }
 		.docs-menu :global(.docs-menu-toggle svg) { transition: transform 0.15s; }
 		.docs-menu :global(.docs-menu-toggle[data-state='open'] svg) { transform: rotate(180deg); }
-		.docs-content :global(:is(h2, h3)) { scroll-margin-top: 72px; }
+		.docs-content :global(:is(h2, h3)) { scroll-margin-top: 132px; }
 	}
 
 	/* Popover content is portalled to <body>, so these rules are global. */
@@ -156,6 +156,7 @@
 	:global(.docs-menu-content a:hover), :global(.docs-menu-content a[aria-current='page']) { color: var(--primary); }
 
 	@media (max-width: 600px) {
-		.docs-menu { margin-inline: -20px; padding-inline: 20px; }
+		.docs-menu { top: 52px; margin-inline: -20px; padding-inline: 20px; }
+		.docs-content :global(:is(h2, h3)) { scroll-margin-top: 124px; }
 	}
 </style>

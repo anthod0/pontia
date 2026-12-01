@@ -37,7 +37,7 @@
 
 <a class="skip-link" href="#blog">{m.skip_to_content()}</a>
 
-<SiteHeader />
+<SiteHeader showGetStarted />
 
 <main id="blog" class="blog page-width">
 	<h1 class="article-title">{m.blog_heading()}</h1>

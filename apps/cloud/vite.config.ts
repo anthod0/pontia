@@ -3,6 +3,7 @@ import { sveltekit } from "@sveltejs/kit/vite";
 import { fileURLToPath } from "node:url";
 import { defineConfig, searchForWorkspaceRoot } from "vite";
 import { mdsvex } from "mdsvex";
+import rehypeSlug from "rehype-slug";
 import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import { generateLlms } from "./scripts/generate-llms";
 import { localeInfo } from "./src/lib/locales";
@@ -38,7 +39,7 @@ export default defineConfig({
           },
           layoutPropForwarding: "runes",
           highlight: { alias: { sh: "bash" } },
-          rehypePlugins: [rehypeTableScroll, rehypeLocalizeLinks],
+          rehypePlugins: [rehypeSlug, rehypeTableScroll, rehypeLocalizeLinks],
         }),
       ],
       compilerOptions: {
