@@ -72,7 +72,7 @@
 </div>
 
 <style>
-	#homepage :global(:is(button, [role="button"], a.button, a.cta, .skip-link):not(:where(.install-command button))) {
+	#homepage :global(:is(button, [role="button"], a.button, a.cta, .skip-link):not(:where(.install-command button, .tab))) {
 		border-radius: var(--radius-action);
 	}
 </style>
