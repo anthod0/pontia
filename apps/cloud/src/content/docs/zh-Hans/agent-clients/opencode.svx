@@ -44,3 +44,5 @@ opencode
 Pontia 创建的 Session 也可在 TUI 中使用，并支持后续消息、运行中的 steer 输入、中断、Default、Yolo 与 Restricted 执行模式、推理强度调整、手动压缩、会话历史、把较早提示词编辑为新的历史分支，以及在任一服务重启后恢复。
 
 使用 `opencode service status` 查看本地服务状态。当已启用的 OpenCode Session 需要服务时，Pontia 会启动它，并在服务重启后重新连接现有 Session。
+
+如需完整的服务与集成恢复步骤，请参阅[恢复 OpenCode 连接](/docs/troubleshooting#restore-opencode)。

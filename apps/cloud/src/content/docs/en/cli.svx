@@ -31,7 +31,7 @@ If Pontia-started agents are running, `pontia down` and `pontia uninstall` list 
 
 `pontia uninstall` shows the cleanup list and asks for confirmation; use `--yes` to skip the prompt. It keeps the binaries, configuration, credentials, history, cloud registration, and Agent Client installations. Open a new terminal after cleanup. Run `pontia init` to set up again.
 
-`pontia setup` accepts `pi`, `codex`, or `claude` and applies the recommended configuration without additional Client options.
+`pontia setup` accepts `pi`, `codex`, `opencode`, or `claude` and applies the recommended configuration without additional Client options.
 
 See [Initialization](/docs/initialization) for interactive setup and the equivalent step-by-step command sequence.
 
@@ -122,7 +122,7 @@ pontia completions powershell | Out-String | Invoke-Expression
 | `pontia client disable CLIENT` | Stop new Sessions from using the entry; existing Sessions are unchanged |
 | `pontia client reset CLIENT` | Delete the entry's saved settings, which also disables it |
 
-`CLIENT` is a short ID such as `pi`, `codex`, `claude-agent`, or `grok`.
+`CLIENT` is a short ID such as `pi`, `codex`, `opencode`, `claude-agent`, or `grok`.
 
 ## Agent tools
 

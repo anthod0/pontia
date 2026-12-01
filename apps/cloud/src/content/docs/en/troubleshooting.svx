@@ -66,6 +66,21 @@ Confirm that your Codex build supports the app-server daemon, then inspect its p
 
 Command, file-change, and permission approvals appear in the Dashboard. An agent can still appear stuck when Codex waits for another kind of request that the Dashboard does not show. Interrupt the Turn if needed, then adjust the Codex policy or answer the request in the native Codex interface.
 
+<h2 id="restore-opencode">Restore an OpenCode connection</h2>
+
+Run these commands as the user that runs Pontia:
+
+```sh
+opencode --version
+opencode service status
+pontia client show opencode
+pontia setup opencode
+```
+
+OpenCode should report a v2 release and its local service status. `pontia client show opencode` displays the detected integration and enabled state. `pontia setup opencode` refreshes the per-user service autostart, starts it, saves its runtime paths for Pontia, and verifies the connection.
+
+If OpenCode uses a custom `XDG_STATE_HOME`, export the same absolute path before running every command above. This keeps the TUI, OpenCode service, and Pontia connected to the same service state.
+
 ## Claude Code cannot start
 
 Check that `node --version` and `npm --version` work for the user that runs Pontia, then run `pontia setup claude` to re-run the dependency check. If the Dashboard reports an authentication failure while the SDK retries, fix Claude Code's own login or provider settings for that user. See [Claude Code](/docs/agent-clients/claude) to update the client package.

@@ -33,7 +33,7 @@
   "continue_with_github": "Continuar com GitHub",
 
   "home_title": "Pontia — Execute agentes de programação localmente e controle-os de qualquer lugar",
-  "home_description": "Controle remoto de código aberto para Claude Code, Codex, Grok Build, Kiro, Antigravity e Pi executados nos seus dispositivos.",
+  "home_description": "Controle remoto de código aberto para Claude Code, Codex, OpenCode, Grok Build, Kiro, Antigravity e Pi executados nos seus dispositivos.",
   "wherever_headline": "Seus agentes, {place}.",
   "wherever_default": "onde quer que você esteja",
   "wherever_everywhere": "em todos os lugares",

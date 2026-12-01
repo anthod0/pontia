@@ -33,22 +33,23 @@ The same flow is available from a terminal:
 pontia client install CLIENT
 ```
 
-Use `pontia client install --list` to inspect the registered installers and prerequisites. The installer asks for confirmation; add `--yes` for an unattended terminal. Pontia uses managed npm installs for Pi and Codex, the official Claude Code installer, and the official installers for Antigravity, Grok Build, and Kiro.
+Use `pontia client install --list` to inspect the registered installers and prerequisites. The installer asks for confirmation; add `--yes` for an unattended terminal. Pontia uses managed npm installs for Pi and Codex, the official OpenCode v2 and Claude Code installers, and the official installers for Antigravity, Grok Build, and Kiro.
 
 ## Sign in from any browser
 
 The Dashboard can start remote-compatible login on the selected device for Codex, OpenCode, Grok Build, and Kiro.
 
 1. Open **Settings → Agent Clients** and select the Client.
-2. Choose **Sign in**. For Kiro, select Free with AWS Builder ID or Pro with IAM Identity Center; the Pro flow also asks for the identity-provider URL and region.
-3. Open the displayed verification page in any browser and enter the one-time code.
-4. Return after the Dashboard confirms the signed-in account, then enable the Client.
+2. Choose **Sign in**. For Codex, Grok Build, or Kiro, open the displayed verification page in any browser and enter the one-time device code. For Kiro, first select Free with AWS Builder ID or Pro with IAM Identity Center; the Pro flow also asks for the identity-provider URL and region.
+3. Return after the Dashboard confirms the signed-in account, then enable the Client.
+
+For OpenCode, choose a provider method in the same account area. API-key methods collect the key and any provider fields in the Dashboard. OAuth authorization-code methods open the provider page and accept the returned code in the dialog. After OpenCode reports the connected account, enable the Client.
 
 Pi and Claude Code use credentials configured on the device, and Antigravity uses its local sign-in. Their Dashboard cards show the detected authentication state and relevant terminal command.
 
 ## Choose Clients during initialization
 
-Run `pontia init` to select and check Pi, Codex, and Claude Code while initializing Pontia. Pi is selected by default, and the selected Clients are enabled for new Sessions.
+Run `pontia init` to select and check Pi, Codex, OpenCode, and Claude Code while initializing Pontia. Pi is selected by default, and the selected Clients are enabled for new Sessions.
 
 Run `pontia setup pi`, `pontia setup codex`, `pontia setup opencode`, or `pontia setup claude` to apply or repair a recommended local integration. Omit the Client to select interactively. In the Dashboard, **Initialize** runs the same setup and keeps its latest output available after reconnecting.
 
