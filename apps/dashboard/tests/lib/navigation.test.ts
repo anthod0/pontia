@@ -30,12 +30,7 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/office-mac/chat/current?panel=git");
 });
 
-test("preserves a supported side panel tab through a device entry redirect", async () => {
-  await navigate("/", undefined, { scope: "/travel-laptop", preserveSidePanel: true });
-  expect(goto).toHaveBeenLastCalledWith("/travel-laptop", {
-    state: { deviceSwitchPanel: "git" },
-  });
-
+test("preserves a supported side panel tab during chat navigation", async () => {
   await navigate("/chat/next", undefined, {
     scope: "/travel-laptop",
     replaceState: true,

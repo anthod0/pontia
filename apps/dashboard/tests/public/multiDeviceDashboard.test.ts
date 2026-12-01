@@ -266,10 +266,12 @@ test("switching between Bot chats loads the destination conversation before enab
   expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
 });
 
-test("switching devices preserves a side panel supported by the restored chat", async () => {
+test("switching devices restores each device's own chat query", async () => {
+  fixture.listed[0].deviceId = "office-device-id";
+  fixture.listed[1].deviceId = "travel-device-id";
   localStorage.setItem(
     "pontia.lastPage:travel-laptop",
-    JSON.stringify({ kind: "chat", id: "last-travel" }),
+    JSON.stringify({ kind: "chat", id: "last-travel", search: "?panel=files" }),
   );
   window.history.replaceState({}, "", "/office-mac/chat/same?panel=git");
   render(MultiDeviceDashboardHarness);
@@ -278,6 +280,11 @@ test("switching devices preserves a side panel supported by the restored chat", 
   await chooseSidebarDevice("Travel Laptop");
 
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat/last-travel"));
+  expect(location.search).toBe("?panel=files");
+
+  await chooseSidebarDevice("Office Mac");
+
+  await waitFor(() => expect(location.pathname).toBe("/office-mac/chat/same"));
   expect(location.search).toBe("?panel=git");
 });
 
@@ -296,18 +303,24 @@ test("switching devices drops a panel tab unsupported by the restored chat", asy
   expect(location.search).toBe("");
 });
 
-test("a device without a last chat does not carry the old panel into a later switch", async () => {
+test("switching to a device with an empty chat query does not carry the old panel", async () => {
+  fixture.listed[0].deviceId = "office-device-id";
+  fixture.listed[1].deviceId = "travel-device-id";
+  localStorage.setItem(
+    "pontia.lastPage:travel-laptop",
+    JSON.stringify({ kind: "chat", id: "last-travel", search: "" }),
+  );
   window.history.replaceState({}, "", "/office-mac/chat/same?panel=git");
   render(MultiDeviceDashboardHarness);
   await sidebar().findByRole("button", { name: "office-mac chat" });
 
   await chooseSidebarDevice("Travel Laptop");
-  await waitFor(() => expect(location.pathname).toBe("/travel-laptop"));
+  await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat/last-travel"));
   expect(location.search).toBe("");
 
   await chooseSidebarDevice("Office Mac");
   await waitFor(() => expect(location.pathname).toBe("/office-mac/chat/same"));
-  expect(location.search).toBe("");
+  expect(location.search).toBe("?panel=git");
 });
 
 test("sidebar follows the routed device after navigation", async () => {

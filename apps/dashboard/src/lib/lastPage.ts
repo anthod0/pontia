@@ -5,7 +5,7 @@ import { readStored, readStoredWith, scopedKey, writeStored } from "./storage";
 // A newly opened tab or app window that lands on a device's New Chat page returns
 // to the last Session chat or Bot chat viewed on that device, and so does "Back to chat".
 // Reloads and links do not.
-export type LastPage = { kind: "chat" | "bot"; id: string };
+export type LastPage = { kind: "chat" | "bot"; id: string; search?: string };
 
 const tabKey = "pontia.tabOpened";
 let entryPath: string | null = null;
@@ -50,6 +50,11 @@ export function rememberLastPage(deviceId: string, page: LastPage): void {
   writeStored(key(deviceId), JSON.stringify(page));
 }
 
+export function rememberLastPageSearch(deviceId: string, search: string): void {
+  const page = read(deviceId);
+  if (page) rememberLastPage(deviceId, { ...page, search });
+}
+
 export function forgetLastPage(deviceId: string, page: LastPage): void {
   const saved = read(deviceId);
   if (saved?.kind === page.kind && saved.id === page.id) forget(deviceId);
@@ -79,7 +84,7 @@ export function takeLastPage(deviceId: string): LastPage | null {
 
 /** The route to reopen, or null after forgetting a Bot that was deleted or a Session that is gone or archived. */
 export async function lastPagePath(device: DeviceRuntime, page: LastPage): Promise<string | null> {
-  const path = `/${page.kind === "chat" ? "chat" : "bots"}/${encodeURIComponent(page.id)}`;
+  const path = `/${page.kind === "chat" ? "chat" : "bots"}/${encodeURIComponent(page.id)}${page.search ?? ""}`;
   try {
     if (page.kind === "chat") {
       const session = await device.api.getSession(page.id);

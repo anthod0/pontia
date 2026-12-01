@@ -7,7 +7,6 @@
   import MobileBotChatSkeleton from '../views/mobile/bots/MobileBotChatSkeleton.svelte'
   import { useDeviceRuntime } from '../device/context'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
-  import { page } from '$app/state'
   import NewChatPage from './NewChatPage.svelte'
 
   // A newly opened Dashboard and "Back to chat" reopen the last Session chat or Bot chat; otherwise this is New Chat.
@@ -18,7 +17,6 @@
   $effect(() => {
     if (restoring) return
     if (isMobileShell()) void navigate('/bots', undefined, { scope: routeScope, replaceState: true })
-    else if (page.state.deviceSwitchPanel) void navigate('/', undefined, { scope: routeScope, replaceState: true })
   })
 
   onMount(() => {
@@ -27,18 +25,18 @@
     const page = restoring
     if (page.kind === 'bot') {
       // The Bot chat opens at once, before the device answers; a Bot deleted since then is forgotten afterwards.
-      const opened = `/bots/${encodeURIComponent(page.id)}`
+      const openedPath = `/bots/${encodeURIComponent(page.id)}`
       endReturnToLastPage()
-      void navigate(opened, undefined, { scope: routeScope, replaceState: true, preserveSidePanel: true })
+      void navigate(`${openedPath}${page.search ?? ''}`, undefined, { scope: routeScope, replaceState: true })
       void lastPagePath(device, page).then(path => {
-        if (!path && dashboardRelativePath() === opened) void navigate('/', undefined, { scope: routeScope, replaceState: true })
+        if (!path && dashboardRelativePath() === openedPath) void navigate('/', undefined, { scope: routeScope, replaceState: true })
       })
       return
     }
     void lastPagePath(device, page).then(path => {
       if (disposed) return
       endReturnToLastPage()
-      if (path) void navigate(path, undefined, { scope: routeScope, replaceState: true, preserveSidePanel: true })
+      if (path) void navigate(path, undefined, { scope: routeScope, replaceState: true })
       else restoring = null
     })
     return () => { disposed = true }

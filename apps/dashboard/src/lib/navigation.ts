@@ -25,9 +25,7 @@ export async function navigate(
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value != null) url.searchParams.set(key, value);
   }
-  const panel = preserveSidePanel
-    ? (page.url.searchParams.get(sidePanelParam) ?? page.state.deviceSwitchPanel)
-    : null;
+  const panel = preserveSidePanel ? page.url.searchParams.get(sidePanelParam) : null;
   const tabs = path.startsWith("/chat/")
     ? sessionPanelTabs
     : path.startsWith("/bots/")
@@ -37,13 +35,9 @@ export async function navigate(
   const mobileState = isMobileShell()
     ? { mobileBack: !options.replaceState || page.state.mobileBack }
     : undefined;
-  const state =
-    preserveSidePanel && path === "/" && panel
-      ? { ...mobileState, deviceSwitchPanel: panel }
-      : mobileState;
   await goto(
     `${url.pathname}${url.search}${url.hash}`,
-    state ? { ...navigationOptions, state } : navigationOptions,
+    mobileState ? { ...navigationOptions, state: mobileState } : navigationOptions,
   );
   window.dispatchEvent(new PopStateEvent("popstate"));
 }

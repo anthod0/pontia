@@ -42,6 +42,18 @@ test("a new tab on New Chat reopens the last Session chat", async () => {
   );
 });
 
+test("a new tab restores the last Session chat query", async () => {
+  rememberLastPage("local", { kind: "chat", id: "sess-1", search: "?panel=files" });
+  vi.spyOn(testDevice.api, "getSession").mockResolvedValue({ session_id: "sess-1" } as SessionView);
+  openTab("/dashboard/");
+  render(DashboardEntryPage);
+  await waitFor(() =>
+    expect(goto).toHaveBeenCalledWith("/dashboard/chat/sess-1?panel=files", {
+      replaceState: true,
+    }),
+  );
+});
+
 test("a new tab on a device's New Chat reopens that device's last Bot chat before the device answers", () => {
   rememberLastPage("local", { kind: "bot", id: "pontia" });
   vi.spyOn(testDevice.api, "listBots").mockReturnValue(new Promise(() => {}));
@@ -54,12 +66,14 @@ test("a new tab on a device's New Chat reopens that device's last Bot chat befor
 });
 
 test("a reopened Bot chat whose Bot was deleted returns to New Chat and is forgotten", async () => {
-  rememberLastPage("local", { kind: "bot", id: "deleted" });
+  rememberLastPage("local", { kind: "bot", id: "deleted", search: "?panel=context" });
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue([bot]);
   goto.mockImplementation(async (path: string) => window.history.replaceState({}, "", path));
   openTab("/dashboard");
   render(DashboardEntryPage);
-  expect(goto).toHaveBeenCalledWith("/dashboard/bots/deleted", { replaceState: true });
+  expect(goto).toHaveBeenCalledWith("/dashboard/bots/deleted?panel=context", {
+    replaceState: true,
+  });
   await waitFor(() => expect(goto).toHaveBeenLastCalledWith("/dashboard", { replaceState: true }));
   expect(savedPage()).toBeNull();
 });

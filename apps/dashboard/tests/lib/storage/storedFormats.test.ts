@@ -53,11 +53,15 @@ test("the file preview width is saved as a number and removed on reset", async (
   expect(localStorage.getItem("pontia.filePreviewWidth")).toBeNull();
 });
 
-test("the last page is saved as JSON per device and the opened tab as a session flag", async () => {
-  const { forgetLastPage, openDashboardTab, rememberLastPage } =
+test("the last page and query are saved as JSON per device and the opened tab as a session flag", async () => {
+  const { forgetLastPage, openDashboardTab, rememberLastPage, rememberLastPageSearch } =
     await import("../../../src/lib/lastPage");
   rememberLastPage("office-mac", { kind: "bot", id: "bot-1" });
   expect(localStorage.getItem("pontia.lastPage:office-mac")).toBe('{"kind":"bot","id":"bot-1"}');
+  rememberLastPageSearch("office-mac", "?panel=context");
+  expect(localStorage.getItem("pontia.lastPage:office-mac")).toBe(
+    '{"kind":"bot","id":"bot-1","search":"?panel=context"}',
+  );
   forgetLastPage("office-mac", { kind: "bot", id: "bot-1" });
   expect(localStorage.getItem("pontia.lastPage:office-mac")).toBeNull();
   openDashboardTab();

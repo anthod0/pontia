@@ -6,7 +6,7 @@
   import { toast } from 'svelte-sonner'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import { tabs } from '../../shell/mobile/tabs'
-  import { returnToLastPage } from '$lib/lastPage';
+  import { rememberLastPageSearch, returnToLastPage } from '$lib/lastPage';
   import { PersistedState, textSerializer } from '$lib/storage';
   import UpdateNotifications from "./UpdateNotifications.svelte";
   import DashboardContent from "./DashboardContent.svelte";
@@ -111,8 +111,11 @@
       void navigate(path, undefined, { scope: `/${target}` });
       return;
     }
+    if (active?.runtime && (path.startsWith('/chat/') || path.startsWith('/bots/'))) {
+      rememberLastPageSearch(active.runtime.id, window.location.search)
+    }
     returnToLastPage();
-    void navigate('/', undefined, { scope: `/${target}`, preserveSidePanel: true });
+    void navigate('/', undefined, { scope: `/${target}` });
   }
 
   function openNewChat(): void {
