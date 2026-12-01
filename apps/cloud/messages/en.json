@@ -100,6 +100,8 @@
   "hero_requirements": "Linux and macOS",
   "open_dashboard": "Open Dashboard",
   "hero_demo_caption": "Interactive Dashboard demo with sample data. Choose a session or switch devices. Open a Markdown file, explore Git changes and commit history, or follow a localhost link to try the Atlas app.",
+  "hero_demo_enter_fullscreen": "View Dashboard demo fullscreen",
+  "hero_demo_exit_fullscreen": "Exit fullscreen",
   "bots_title": "Stop babysitting your agents.",
   "bots_intro": "Hand work to a persistent Bot on your machine. It runs isolated helpers in parallel, queues decisions as todos, and keeps context across days.",
   "bots_pick": "Pick a Bot to see how it works.",

@@ -100,6 +100,8 @@
   "hero_requirements": "Linux e macOS",
   "open_dashboard": "Abrir Dashboard",
   "hero_demo_caption": "Demonstração interativa do Dashboard com dados de exemplo. Selecione uma Session ou troque de dispositivo. Abra um arquivo Markdown, explore as alterações e o histórico de commits do Git ou siga um link localhost para experimentar o aplicativo Atlas.",
+  "hero_demo_enter_fullscreen": "Ver demonstração do Dashboard em tela cheia",
+  "hero_demo_exit_fullscreen": "Sair da tela cheia",
   "bots_title": "Chega de ficar de babá dos seus agentes.",
   "bots_intro": "Delegue o trabalho a um Bot que fica ativo na sua máquina. Ele coordena auxiliares em paralelo em ambientes isolados, registra decisões como pendências e mantém o contexto de um dia para o outro.",
   "bots_pick": "Escolha um Bot para ver como ele trabalha.",

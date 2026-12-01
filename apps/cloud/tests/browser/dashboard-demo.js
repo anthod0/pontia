@@ -4,6 +4,19 @@ async function verifyDashboardDemo(page) {
   const demo = page.locator(".dashboard-demo");
   const tab = (name) => demo.getByRole("tab", { name, exact: true });
   await page.setViewportSize({ width: 1440, height: 900 });
+  const fullscreen = page.getByRole("button", {
+    name: "View Dashboard demo fullscreen",
+  });
+  await fullscreen.click();
+  if ((await page.locator("body").evaluate((body) => body.style.overflow)) !== "hidden")
+    throw new Error("Fullscreen demo did not lock body scrolling");
+  await page.keyboard.press("Escape");
+  await fullscreen.waitFor();
+  if (await page.locator("body").evaluate((body) => body.style.overflow))
+    throw new Error("Fullscreen demo did not restore body scrolling");
+  await fullscreen.click();
+  await page.getByRole("button", { name: "Exit fullscreen" }).click();
+  await fullscreen.waitFor();
   await demo.getByRole("button", { name: /Add settings API endpoints/ }).click();
   const notes = demo.getByRole("button", { name: "Preview api-review.md" }).first();
   await notes.click();

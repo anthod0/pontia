@@ -1,5 +1,7 @@
 <script lang="ts">
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
+	import ArrowsInIcon from 'phosphor-svelte/lib/ArrowsInIcon';
+	import ArrowsOutIcon from 'phosphor-svelte/lib/ArrowsOutIcon';
 	import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
 	import CopyIcon from 'phosphor-svelte/lib/CopyIcon';
 	import LockSimpleIcon from 'phosphor-svelte/lib/LockSimpleIcon';
@@ -15,6 +17,26 @@
 	];
 	const installCommand = installTokens.map((token) => token.text).join('');
 	let copyStatus = $state<'idle' | 'copied' | 'error'>('idle');
+	let demoFullscreen = $state(false);
+
+	$effect(() => {
+		if (!demoFullscreen) return;
+
+		const bodyOverflow = document.body.style.overflow;
+		document.body.style.overflow = 'hidden';
+		const exitOnEscape = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape') return;
+			event.preventDefault();
+			event.stopPropagation();
+			demoFullscreen = false;
+		};
+		window.addEventListener('keydown', exitOnEscape, true);
+
+		return () => {
+			window.removeEventListener('keydown', exitOnEscape, true);
+			document.body.style.overflow = bodyOverflow;
+		};
+	});
 
 	async function copyCommand() {
 		try {
@@ -62,12 +84,21 @@
 		</div>
 	</div>
 
-	<figure class="dashboard-preview page-width enter" style="--d: 5">
-		<div class="window">
+	<figure class="dashboard-preview page-width enter" class:demo-expanded={demoFullscreen} style="--d: 5">
+		<div class="window" class:fullscreen={demoFullscreen}>
 			<div class="window-bar" aria-hidden="true">
 				<span class="lights"><i></i><i></i><i></i></span>
 				<span class="address"><LockSimpleIcon size={11} weight="bold" />app.pontia.dev/studio</span>
 			</div>
+			<button
+				type="button"
+				class="fullscreen-toggle"
+				aria-label={demoFullscreen ? m.hero_demo_exit_fullscreen() : m.hero_demo_enter_fullscreen()}
+				title={demoFullscreen ? m.hero_demo_exit_fullscreen() : m.hero_demo_enter_fullscreen()}
+				onclick={() => (demoFullscreen = !demoFullscreen)}
+			>
+				{#if demoFullscreen}<ArrowsInIcon />{:else}<ArrowsOutIcon />{/if}
+			</button>
 			<div class="dashboard-frame"><DashboardDemo /></div>
 		</div>
 		<figcaption id="hero-demo-caption" class="sr-only">{m.hero_demo_caption()}</figcaption>
@@ -106,13 +137,23 @@
 	.install-links .github-link { gap: 6px; }
 
 	.dashboard-preview { margin: 88px auto 0; padding-bottom: 96px; }
+	.dashboard-preview.demo-expanded { animation: none; }
 	.window { position: relative; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 0 var(--inset-highlight) inset, 0 40px 80px -40px rgb(40 60 60 / 35%), 0 12px 24px -12px rgb(60 56 54 / 12%); }
+	.window.fullscreen { position: fixed; z-index: 50; inset: 0; border: 0; border-radius: 0; box-shadow: none; }
 	.window-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 40px; padding-inline: 14px; border-bottom: 1px solid var(--border); background: var(--muted); }
 	.lights { display: flex; gap: 7px; }
 	.lights i { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
 	.address { display: inline-flex; align-items: center; gap: 6px; padding: 4px 14px; border-radius: 6px; background: var(--background); font: 11px var(--font-mono); color: var(--muted-foreground); }
 	.address :global(svg) { color: var(--olive); }
+	.fullscreen-toggle { position: absolute; z-index: 40; top: 6px; right: 8px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-field); color: var(--muted-foreground); }
+	.fullscreen-toggle:hover { background: var(--background); color: var(--foreground); }
+	.fullscreen-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+	.fullscreen-toggle :global(svg) { width: 16px; height: 16px; }
 	.dashboard-frame { height: 640px; overflow: hidden; }
+	.fullscreen .window-bar { display: none; }
+	.fullscreen .fullscreen-toggle { top: 12px; right: 12px; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: color-mix(in srgb, var(--background) 86%, transparent); color: var(--foreground); box-shadow: 0 4px 16px rgb(0 0 0 / 12%); backdrop-filter: blur(10px); }
+	.fullscreen .fullscreen-toggle:hover { background: var(--background); }
+	.fullscreen .dashboard-frame { height: 100dvh; }
 
 	/* Load sequence: copy rises in line by line, then the demo window.
 	   `backwards` fill leaves no transform or filter behind, so text renders crisply afterwards. */
@@ -143,5 +184,8 @@
 		.window { width: min(82%, 300px); margin-inline: auto; border: 4px solid #282828; border-radius: 34px; box-shadow: 0 0 0 1px #45433e, 0 40px 80px -40px rgb(40 60 60 / 45%), 0 12px 24px -12px rgb(60 56 54 / 18%); }
 		.window-bar { display: none; }
 		.dashboard-frame { height: min(540px, 130vw); }
+		.fullscreen-toggle { top: 12px; right: 12px; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: color-mix(in srgb, var(--background) 86%, transparent); color: var(--foreground); box-shadow: 0 4px 16px rgb(0 0 0 / 12%); backdrop-filter: blur(10px); }
+		.window.fullscreen { width: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+		.fullscreen .dashboard-frame { height: 100dvh; }
 	}
 </style>
