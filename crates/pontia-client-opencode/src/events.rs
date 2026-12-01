@@ -401,8 +401,43 @@ async fn process_event(
         }
         "session.forked" => {
             if let (Some(native), Some(parent)) = (native, data["parentID"].as_str()) {
-                adoption::adopt(events, shared, client, instance, native, None, Some(parent))
+                let pending = shared.pending_forks.lock().await.get(parent).cloned();
+                let parent_binding = events
+                    .store()
+                    .bindings()
+                    .binding_for_client_session("opencode", parent)
                     .await?;
+                let parent_is_pontia = if let Some(binding) = &parent_binding {
+                    events
+                        .store()
+                        .queries()
+                        .session_metadata(&binding.session_id)
+                        .await?
+                        .is_some_and(|metadata| metadata["opencode_origin"] == "pontia")
+                } else {
+                    false
+                };
+                let fork = pending
+                    .as_ref()
+                    .map(|pending| adoption::ForkAdoption {
+                        parent_native: parent,
+                        parent_session: &pending.parent_session,
+                        turn_id: Some(&pending.turn_id),
+                        boundary: pending.boundary.as_deref(),
+                        pontia_created: pending.pontia_created,
+                    })
+                    .or_else(|| {
+                        parent_binding
+                            .as_ref()
+                            .map(|binding| adoption::ForkAdoption {
+                                parent_native: parent,
+                                parent_session: &binding.session_id,
+                                turn_id: None,
+                                boundary: data["boundary"].as_str(),
+                                pontia_created: parent_is_pontia,
+                            })
+                    });
+                adoption::adopt(events, shared, client, instance, native, None, fork).await?;
             }
         }
         "session.execution.started" | "session.inbox.delivered" => {
@@ -440,6 +475,7 @@ async fn process_event(
                                 turn_id: None,
                                 input_summary: None,
                                 input_delivered: false,
+                                input_message_id: None,
                                 started_at: event["created"].clone(),
                             },
                         );
@@ -604,6 +640,17 @@ async fn process_event(
                     &event,
                 )
                 .await?;
+            }
+        }
+        "session.revert.committed" => {
+            if let Some(native) = native
+                && let Some(binding) = events
+                    .store()
+                    .bindings()
+                    .binding_for_client_session("opencode", native)
+                    .await?
+            {
+                events.history_changed(&binding.session_id);
             }
         }
         "session.text.started"
@@ -885,10 +932,11 @@ async fn delivered(
         };
         execution.input_summary = summary.clone();
         execution.input_delivered = true;
+        execution.input_message_id = Some(message.into());
         execution.clone()
     };
-    if pending.is_some() {
-        let reported = events
+    let turn_id = if pending.is_some() {
+        events
             .report_fact(ReportedFact {
                 session_id: session.into(),
                 turn_id: None,
@@ -896,18 +944,14 @@ async fn delivered(
                 fact_type: EventType::TurnStarted,
                 data: json!({
                     "native_turn_id":execution.native_turn_id,
+                    "opencode_history_anchor":message,
                     "input":{"summary":summary.clone()},
                     "metadata":{"observation":"opencode","native_started_at":execution.started_at},
                 }),
             })
             .await
-            .map_err(report_error)?;
-        let mut executions = shared.executions.lock().await;
-        if let Some(current) = executions.get_mut(native)
-            && current.native_turn_id == execution.native_turn_id
-        {
-            current.turn_id = reported.turn_id;
-        }
+            .map_err(report_error)?
+            .turn_id
     } else {
         events
             .native_turns()
@@ -926,17 +970,18 @@ async fn delivered(
                 },
             )
             .await?;
-        let turn_id = events
+        events
             .native_turns()
             .running_turn_id(session, &execution.native_turn_id)
-            .await?;
-        let mut executions = shared.executions.lock().await;
-        if let Some(current) = executions.get_mut(native)
-            && current.native_turn_id == execution.native_turn_id
-        {
-            current.turn_id = turn_id;
-        }
+            .await?
+    };
+    let mut executions = shared.executions.lock().await;
+    if let Some(current) = executions.get_mut(native)
+        && current.native_turn_id == execution.native_turn_id
+    {
+        current.turn_id = turn_id;
     }
+    drop(executions);
     if let Some(summary) = summary {
         live_output::publish_user_input(events, shared, session, native, message, &summary).await?;
     }
@@ -974,7 +1019,12 @@ async fn terminal(
         "session.execution.failed" => EventType::TurnFailed,
         _ => EventType::TurnInterrupted,
     };
-    let output = last_assistant_text(client, native).await?;
+    let messages = client.messages(native).await?;
+    let output = last_assistant_text(&messages);
+    let history_anchor = execution
+        .input_message_id
+        .as_deref()
+        .and_then(|input| terminal_history_anchor(&messages, input));
     let failure = if kind == "session.execution.failed" {
         data["error"]["message"]
             .as_str()
@@ -1005,6 +1055,7 @@ async fn terminal(
                 fact_type: terminal,
                 data: json!({
                     "native_turn_id":execution.native_turn_id,
+                    "opencode_history_anchor":history_anchor,
                     "native_completed_at":event["created"],
                     "observation":"opencode",
                     "failure":{"message":failure},
@@ -1043,11 +1094,9 @@ async fn message_text(client: &api::Client, native: &str, message: &str) -> Resu
         .and_then(|item| item["text"].as_str().map(str::to_owned)))
 }
 
-async fn last_assistant_text(client: &api::Client, native: &str) -> Result<Option<String>> {
-    Ok(client
-        .messages(native)
-        .await?
-        .into_iter()
+fn last_assistant_text(messages: &[Value]) -> Option<String> {
+    messages
+        .iter()
         .rev()
         .find(|item| item["type"] == "assistant")
         .map(|item| {
@@ -1060,7 +1109,15 @@ async fn last_assistant_text(client: &api::Client, native: &str) -> Result<Optio
                 .collect::<Vec<_>>()
                 .join("\n")
         })
-        .filter(|text| !text.is_empty()))
+        .filter(|text| !text.is_empty())
+}
+
+fn terminal_history_anchor<'a>(messages: &'a [Value], input: &str) -> Option<&'a str> {
+    let start = messages.iter().position(|message| message["id"] == input)?;
+    messages[start + 1..]
+        .iter()
+        .find(|message| message["type"] == "idle")?["id"]
+        .as_str()
 }
 
 async fn advance_cursor(events: &EventIngestService, session: &str, seq: u64) -> Result<()> {

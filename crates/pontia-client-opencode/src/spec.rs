@@ -12,14 +12,14 @@ pub const CAPABILITIES: AgentClientCapabilities = AgentClientCapabilities {
     interrupt: true,
     stream_output: true,
     heartbeat: false,
-    timeline: false,
+    timeline: true,
     topology: false,
     branch_control: false,
-    fork_session: false,
+    fork_session: true,
     reasoning_effort_control: true,
     manual_compaction: true,
     compaction_events: true,
-    compaction_history: false,
+    compaction_history: true,
     context_usage: ContextUsageCapability::Exact,
 };
 

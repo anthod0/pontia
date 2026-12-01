@@ -18,6 +18,7 @@ pub struct Shared {
     pub usage: Arc<Mutex<HashMap<String, Value>>>,
     pub pending_compactions: Arc<Mutex<HashMap<String, String>>>,
     pub active_compactions: Arc<Mutex<HashMap<String, ActiveCompaction>>>,
+    pub pending_forks: Arc<Mutex<HashMap<String, PendingFork>>>,
     interaction_service:
         Arc<std::sync::OnceLock<pontia_agent_control::interactions::InteractionService>>,
 }
@@ -34,6 +35,7 @@ pub struct Execution {
     pub turn_id: Option<String>,
     pub input_summary: Option<String>,
     pub input_delivered: bool,
+    pub input_message_id: Option<String>,
     pub started_at: Value,
 }
 
@@ -41,6 +43,14 @@ pub struct Execution {
 pub struct ActiveCompaction {
     pub operation_id: String,
     pub trigger: &'static str,
+}
+
+#[derive(Clone, Debug)]
+pub struct PendingFork {
+    pub parent_session: String,
+    pub turn_id: String,
+    pub boundary: Option<String>,
+    pub pontia_created: bool,
 }
 
 impl Shared {
@@ -58,6 +68,7 @@ impl Shared {
             usage: Default::default(),
             pending_compactions: Default::default(),
             active_compactions: Default::default(),
+            pending_forks: Default::default(),
             interaction_service: Default::default(),
         }
     }

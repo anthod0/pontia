@@ -6,7 +6,8 @@ use axum::{
 };
 use futures_util::{StreamExt, stream};
 use pontia_agent_control::{
-    AgentControl, CreateSessionRequest, InputPayload, SendMode,
+    AgentControl, CreateSessionRequest, InputPayload, SendMode, TurnTimelineDirection,
+    TurnTimelineService, TurnTimelineServiceError,
     client_contract::{ClientOperation, ClientServicePhase},
     clients::{ClientRegistry, ClientServiceTasks},
     interactions::{Interaction, InteractionResponse, InteractionState},
@@ -63,6 +64,7 @@ struct FakeData {
     providers: Vec<Value>,
     model_requests: Vec<Value>,
     compact_requests: Vec<String>,
+    fork_requests: Vec<Value>,
 }
 
 impl FakeState {
@@ -206,21 +208,28 @@ impl FakeState {
     }
 
     async fn finish(&self, native: &str, text: &str) {
-        self.inner
-            .lock()
-            .await
-            .messages
-            .entry(native.into())
-            .or_default()
-            .push(json!({
-                "id":format!("msg_assistant_{native}"),
-                "type":"assistant",
-                "agent":"build",
-                "model":{"providerID":"test","id":"model"},
-                "content":[{"type":"text","text":text}],
-                "time":{"created":1,"completed":2},
-            }));
-        self.inner.lock().await.active.remove(native);
+        let mut inner = self.inner.lock().await;
+        let index = inner.messages.get(native).map(Vec::len).unwrap_or(0);
+        let messages = inner.messages.entry(native.into()).or_default();
+        messages.push(json!({
+            "id":format!("msg_assistant_{index}"),
+            "type":"assistant",
+            "agent":"build",
+            "model":{"providerID":"test","id":"model"},
+            "content":[{"type":"text","text":text}],
+            "time":{"created":1,"completed":2},
+        }));
+        messages.push(json!({
+            "id":format!("msg_idle_{index}"),
+            "type":"idle",
+            "outcome":"succeeded",
+            "time":{"created":2},
+        }));
+        inner.active.remove(native);
+        if let Some(session) = inner.sessions.get_mut(native) {
+            session["time"]["updated"] = json!(index + 2);
+        }
+        drop(inner);
         self.emit(native, "session.execution.succeeded", json!({}))
             .await;
     }
@@ -230,7 +239,13 @@ impl FakeState {
     }
 
     async fn interrupt_tui(&self, native: &str) {
-        self.inner.lock().await.active.remove(native);
+        let mut inner = self.inner.lock().await;
+        let index = inner.messages.get(native).map(Vec::len).unwrap_or(0);
+        inner.messages.entry(native.into()).or_default().push(json!({
+            "id":format!("msg_idle_{index}"),"type":"idle","outcome":"interrupted","time":{"created":2}
+        }));
+        inner.active.remove(native);
+        drop(inner);
         self.emit(
             native,
             "session.execution.interrupted",
@@ -473,6 +488,12 @@ async fn interrupt(State(state): State<FakeState>, Path(native): Path<String>) -
     }
     let interrupted = state.inner.lock().await.active.remove(&native);
     if interrupted {
+        let mut inner = state.inner.lock().await;
+        let index = inner.messages.get(&native).map(Vec::len).unwrap_or(0);
+        inner.messages.entry(native.clone()).or_default().push(json!({
+            "id":format!("msg_idle_{index}"),"type":"idle","outcome":"interrupted","time":{"created":2}
+        }));
+        drop(inner);
         state
             .emit(
                 &native,
@@ -489,6 +510,55 @@ async fn messages(State(state): State<FakeState>, Path(native): Path<String>) ->
         "data":state.inner.lock().await.messages.get(&native).cloned().unwrap_or_default(),
         "cursor":{},
     }))
+}
+
+async fn fork_session(
+    State(state): State<FakeState>,
+    Path(native): Path<String>,
+    Json(body): Json<Value>,
+) -> axum::response::Response {
+    let (cwd, source, child, copied) = {
+        let mut inner = state.inner.lock().await;
+        let Some(source) = inner.sessions.get(&native).cloned() else {
+            return axum::http::StatusCode::NOT_FOUND.into_response();
+        };
+        inner
+            .fork_requests
+            .push(json!({"sessionID":native,"body":body}));
+        let child = format!("ses_forked_{}", inner.fork_requests.len());
+        let source_messages = inner.messages.get(&native).cloned().unwrap_or_default();
+        let copied = match body["before"].as_str() {
+            Some(before) => source_messages
+                .into_iter()
+                .take_while(|message| message["id"] != before)
+                .collect(),
+            None => source_messages,
+        };
+        let cwd = source["location"]["directory"].clone();
+        let child_info = json!({
+            "id":child,
+            "parentID":null,
+            "fork":{"sessionID":native,"boundary":body["before"]},
+            "projectID":"prj_test",
+            "cost":0,
+            "tokens":{},
+            "time":{"created":10,"updated":10,"archived":null},
+            "title":format!("Fork of {native}"),
+            "location":{"directory":cwd},
+        });
+        inner.sessions.insert(child.clone(), child_info.clone());
+        inner.messages.insert(child.clone(), copied.clone());
+        (cwd, child_info, child, copied)
+    };
+    let _ = (cwd, copied);
+    state
+        .emit(
+            &child,
+            "session.forked",
+            json!({"parentID":native,"boundary":body["before"]}),
+        )
+        .await;
+    Json(json!({"data":source})).into_response()
 }
 
 async fn models(State(state): State<FakeState>) -> Json<Value> {
@@ -720,6 +790,7 @@ async fn start_fake(state: FakeState) -> (String, tokio::task::JoinHandle<()>) {
         .route("/api/session/{native}/prompt", post(prompt))
         .route("/api/session/{native}/interrupt", post(interrupt))
         .route("/api/session/{native}/message", get(messages))
+        .route("/api/session/{native}/fork", post(fork_session))
         .route("/api/session/{native}/model", post(set_model))
         .route("/api/session/{native}/compact", post(compact))
         .route("/api/model", get(models))
@@ -958,6 +1029,13 @@ impl Harness {
                 .unwrap()
         })
         .await
+    }
+
+    async fn timeline(&self, session: &str) -> pontia_agent_control::TurnTimelinePage {
+        TurnTimelineService::new(self.app.event_ingest_service())
+            .page(session.into(), TurnTimelineDirection::Forward, None, 100)
+            .await
+            .unwrap()
     }
 
     async fn start_tui_turn(
@@ -1406,6 +1484,60 @@ async fn fork_and_lazy_execution_adoption_record_lineage_and_spontaneous_turn() 
         .unwrap()
         .unwrap();
     assert_eq!(view.lineage.unwrap().parent_session_id, parent.session_id);
+
+    harness
+        .fake
+        .tui_turn("ses_parent", "msg_parent_turn", "parent prompt")
+        .await;
+    harness.fake.finish("ses_parent", "parent answer").await;
+    wait_until(|| async {
+        harness
+            .app
+            .queries()
+            .list_turns(&parent.session_id)
+            .await
+            .unwrap()
+            .len()
+            == 1
+    })
+    .await;
+    let turn = harness
+        .app
+        .queries()
+        .list_turns(&parent.session_id)
+        .await
+        .unwrap();
+    let explicit_fork = harness
+        .app
+        .session_commands()
+        .fork_session(
+            &parent.session_id,
+            pontia_agent_control::sessions::ForkSessionRequest {
+                operation_id: "fork-discovered-parent".into(),
+                turn_id: turn[0].turn_id.clone(),
+            },
+        )
+        .await
+        .unwrap()
+        .session_id
+        .unwrap();
+    let explicit_binding = harness
+        .app
+        .store()
+        .bindings()
+        .binding_for_session(&explicit_fork)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        !harness
+            .fake
+            .inner
+            .lock()
+            .await
+            .environments
+            .contains_key(&explicit_binding.client_session_key)
+    );
 
     harness
         .fake
@@ -3007,5 +3139,274 @@ async fn manual_and_automatic_compaction_report_started_completed_and_failed() {
         .unwrap();
     assert_eq!(failed.payload["trigger"], "threshold");
     assert_eq!(failed.payload["error_message"], "context overflow");
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn native_timeline_renders_messages_and_compaction_checkpoints() {
+    let harness = Harness::new().await;
+    let session = harness.create(None).await;
+    let binding = harness
+        .app
+        .store()
+        .bindings()
+        .binding_for_session(&session)
+        .await
+        .unwrap()
+        .unwrap();
+    {
+        let mut inner = harness.fake.inner.lock().await;
+        let messages = inner.messages.get_mut(&binding.client_session_key).unwrap();
+        messages.insert(
+            1,
+            json!({
+                "id":"msg_compaction_fixture","type":"compaction","status":"completed",
+                "reason":"auto","summary":"compacted context","time":{"created":1},
+            }),
+        );
+        messages.push(json!({
+            "id":"msg_compaction_tail","type":"compaction","status":"completed",
+            "reason":"manual","summary":"tail checkpoint","time":{"created":2},
+        }));
+        inner.sessions.get_mut(&binding.client_session_key).unwrap()["time"]["updated"] = json!(20);
+    }
+    let page = harness.timeline(&session).await;
+    assert_eq!(
+        page.items
+            .iter()
+            .map(|item| (item.turn_id.as_deref(), item.item.kind.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (Some(page.items[0].turn_id.as_deref().unwrap()), "user"),
+            (None, "context_compaction"),
+            (Some(page.items[0].turn_id.as_deref().unwrap()), "assistant"),
+            (None, "context_compaction"),
+        ]
+    );
+    assert_eq!(page.items[1].item.content_preview, "compacted context");
+    assert_eq!(page.items[3].item.content_preview, "tail checkpoint");
+
+    harness
+        .fake
+        .create_tui("ses_checkpoint_only", &harness.workspace, None, false)
+        .await;
+    let checkpoint_only = harness.wait_binding("ses_checkpoint_only").await.unwrap();
+    {
+        let mut inner = harness.fake.inner.lock().await;
+        inner.messages.insert(
+            "ses_checkpoint_only".into(),
+            vec![json!({
+                "id":"msg_only_compaction","type":"compaction","status":"completed",
+                "reason":"manual","summary":"checkpoint without a Turn","time":{"created":3},
+            })],
+        );
+        inner.sessions.get_mut("ses_checkpoint_only").unwrap()["time"]["updated"] = json!(3);
+    }
+    let page = harness.timeline(&checkpoint_only.session_id).await;
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(page.items[0].turn_id, None);
+    assert_eq!(
+        page.items[0].item.content_preview,
+        "checkpoint without a Turn"
+    );
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn timeline_cache_uses_and_invalidates_the_http_fingerprint() {
+    let harness = Harness::new().await;
+    let session = harness.create(None).await;
+    let binding = harness
+        .app
+        .store()
+        .bindings()
+        .binding_for_session(&session)
+        .await
+        .unwrap()
+        .unwrap();
+    let first = harness.timeline(&session).await;
+    assert!(
+        first
+            .items
+            .iter()
+            .any(|item| item.item.content_preview == "finished")
+    );
+    {
+        let mut inner = harness.fake.inner.lock().await;
+        let assistant = inner
+            .messages
+            .get_mut(&binding.client_session_key)
+            .unwrap()
+            .iter_mut()
+            .find(|message| message["type"] == "assistant")
+            .unwrap();
+        assistant["content"][0]["text"] = json!("changed without fingerprint");
+    }
+    let cached = harness.timeline(&session).await;
+    assert!(
+        cached
+            .items
+            .iter()
+            .any(|item| item.item.content_preview == "finished")
+    );
+    {
+        let mut inner = harness.fake.inner.lock().await;
+        inner.sessions.get_mut(&binding.client_session_key).unwrap()["time"]["updated"] = json!(99);
+    }
+    let invalidated = harness.timeline(&session).await;
+    assert!(
+        invalidated
+            .items
+            .iter()
+            .any(|item| item.item.content_preview == "changed without fingerprint")
+    );
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn revert_notifies_history_consumers() {
+    let harness = Harness::new().await;
+    let session = harness.create(None).await;
+    let binding = harness
+        .app
+        .store()
+        .bindings()
+        .binding_for_session(&session)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut history = harness.app.agent_events().subscribe_history();
+    harness
+        .fake
+        .emit(
+            &binding.client_session_key,
+            "session.revert.committed",
+            json!({"messageID":"msg_reverted"}),
+        )
+        .await;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), history.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        session
+    );
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn deleted_native_session_makes_history_unavailable() {
+    let harness = Harness::new().await;
+    let session = harness.create(None).await;
+    let binding = harness
+        .app
+        .store()
+        .bindings()
+        .binding_for_session(&session)
+        .await
+        .unwrap()
+        .unwrap();
+    harness
+        .fake
+        .inner
+        .lock()
+        .await
+        .sessions
+        .remove(&binding.client_session_key);
+    let error = TurnTimelineService::new(harness.app.event_ingest_service())
+        .page(session, TurnTimelineDirection::Forward, None, 100)
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        TurnTimelineServiceError::SourceUnavailable
+            | TurnTimelineServiceError::Inner(pontia_core::Error::Unavailable(_))
+    ));
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn fork_from_a_middle_turn_copies_history_environment_and_lineage() {
+    let harness = Harness::new().await;
+    let session = harness.create(None).await;
+    assert_eq!(
+        harness
+            .app
+            .inbox_commands()
+            .send(
+                &session,
+                InputPayload::from("second prompt"),
+                SendMode::Immediate,
+            )
+            .await
+            .unwrap(),
+        pontia_agent_control::SendOutcome::Delivered
+    );
+    wait_until(|| async {
+        harness
+            .app
+            .queries()
+            .list_turns(&session)
+            .await
+            .unwrap()
+            .len()
+            == 2
+    })
+    .await;
+    harness.wait_state(&session, "idle").await;
+    let turns = harness.app.queries().list_turns(&session).await.unwrap();
+    let outcome = harness
+        .app
+        .session_commands()
+        .fork_session(
+            &session,
+            pontia_agent_control::sessions::ForkSessionRequest {
+                operation_id: "fork-middle".into(),
+                turn_id: turns[0].turn_id.clone(),
+            },
+        )
+        .await
+        .unwrap();
+    let child = outcome.session_id.unwrap();
+    let child_turns = harness.app.queries().list_turns(&child).await.unwrap();
+    assert_eq!(child_turns.len(), 1);
+    assert_eq!(child_turns[0].input.summary.as_deref(), Some("build it"));
+    let lineage = harness
+        .app
+        .queries()
+        .get_session(&child)
+        .await
+        .unwrap()
+        .unwrap()
+        .lineage
+        .unwrap();
+    assert_eq!(lineage.parent_session_id, session);
+    assert_eq!(
+        lineage.forked_from_turn_id.as_deref(),
+        Some(turns[0].turn_id.as_str())
+    );
+    let child_binding = harness
+        .app
+        .store()
+        .bindings()
+        .binding_for_session(&child)
+        .await
+        .unwrap()
+        .unwrap();
+    let inner = harness.fake.inner.lock().await;
+    let request = inner.fork_requests.last().unwrap();
+    assert_eq!(request["body"]["before"], inner.prompt_requests[1]["id"]);
+    assert!(
+        inner
+            .environments
+            .contains_key(&child_binding.client_session_key)
+    );
+    drop(inner);
+    let page = harness.timeline(&child).await;
+    assert!(
+        page.items
+            .iter()
+            .any(|item| item.item.content_preview == "build it")
+    );
     harness.stop().await;
 }

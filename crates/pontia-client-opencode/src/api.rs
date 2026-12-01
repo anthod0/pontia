@@ -30,6 +30,12 @@ pub struct ApiError {
     pub timed_out: bool,
 }
 
+#[derive(Clone, Debug)]
+pub struct MessagePage {
+    pub data: Vec<Value>,
+    pub next: Option<String>,
+}
+
 impl std::fmt::Display for ApiError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(&self.message)
@@ -143,13 +149,71 @@ impl Client {
     }
 
     pub async fn messages(&self, native: &str) -> Result<Vec<Value>> {
+        let mut messages = Vec::new();
+        let mut cursor = None;
+        let mut seen = std::collections::HashSet::new();
+        loop {
+            let page = self.message_page(native, cursor.as_deref()).await?;
+            messages.extend(page.data);
+            let Some(next) = page.next else {
+                break;
+            };
+            if !seen.insert(next.clone()) {
+                return Err(Error::Unavailable(
+                    "OpenCode repeated the message history cursor".into(),
+                ));
+            }
+            cursor = Some(next);
+        }
+        Ok(messages)
+    }
+
+    async fn message_page(&self, native: &str, cursor: Option<&str>) -> Result<MessagePage> {
+        let query = {
+            let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+            serializer.append_pair("limit", "200");
+            if let Some(cursor) = cursor {
+                serializer.append_pair("cursor", cursor);
+            } else {
+                serializer.append_pair("order", "asc");
+            }
+            serializer.finish()
+        };
+        let request = self
+            .request(
+                &self.http,
+                Method::GET,
+                &format!("api/session/{native}/message?{query}"),
+            )
+            .map_err(|error| Error::Unavailable(error.to_string()))?;
         let value = self
-            .json(Method::GET, &format!("api/session/{native}/message"), None)
-            .await?;
-        value
-            .as_array()
-            .cloned()
-            .ok_or_else(|| Error::Unavailable("OpenCode message response is not an array".into()))
+            .send_response(request)
+            .await
+            .map_err(|error| Error::Unavailable(error.to_string()))?;
+        let data = value["data"].as_array().cloned().ok_or_else(|| {
+            Error::Unavailable("OpenCode message response has no data array".into())
+        })?;
+        Ok(MessagePage {
+            data,
+            next: value["cursor"]["next"].as_str().map(str::to_owned),
+        })
+    }
+
+    pub async fn fork_session(
+        &self,
+        native: &str,
+        before: Option<&str>,
+    ) -> std::result::Result<Value, ApiError> {
+        let mut body = json!({});
+        if let Some(before) = before {
+            body["before"] = json!(before);
+        }
+        self.json_result(
+            Method::POST,
+            &format!("api/session/{native}/fork"),
+            Some(body),
+        )
+        .await
     }
 
     pub async fn models(&self, directory: &str) -> Result<Vec<Value>> {
@@ -319,6 +383,14 @@ impl Client {
     }
 
     async fn send(&self, request: reqwest::RequestBuilder) -> std::result::Result<Value, ApiError> {
+        let value = self.send_response(request).await?;
+        Ok(value.get("data").cloned().unwrap_or(value))
+    }
+
+    async fn send_response(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> std::result::Result<Value, ApiError> {
         let response = request.send().await.map_err(ApiError::transport)?;
         if !response.status().is_success() {
             return Err(ApiError::response(response).await);
@@ -326,8 +398,7 @@ impl Client {
         if response.status() == StatusCode::NO_CONTENT {
             return Ok(Value::Null);
         }
-        let value: Value = response.json().await.map_err(ApiError::transport)?;
-        Ok(value.get("data").cloned().unwrap_or(value))
+        response.json().await.map_err(ApiError::transport)
     }
 }
 

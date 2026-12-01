@@ -16,6 +16,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 tokio = { version = "1", features = ["fs", "process", "sync", "time", "rt"] }
 tracing = "0.1"
 url = "2"
+time.workspace = true
 
 [dev-dependencies]
 axum = "0.8"

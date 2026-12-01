@@ -26,6 +26,7 @@ use tracing_subscriber::fmt::MakeWriter;
 const TOKEN: &str = "test-token";
 
 mod branch_replay;
+mod opencode_fixture;
 mod runtime_history;
 mod session_messages;
 mod timeline_boundaries;

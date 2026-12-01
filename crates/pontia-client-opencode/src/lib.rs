@@ -2,6 +2,7 @@ mod adoption;
 pub mod api;
 pub mod configuration;
 mod events;
+mod history;
 mod ids;
 pub mod install;
 mod instructions;
@@ -48,6 +49,6 @@ fn registration_with_shared(shared: Arc<shared::Shared>) -> ClientRegistration {
         session: Some(Arc::new(session::OpenCodeSession::new(shared))),
         prepare_on_input: true,
         spec: &SPEC,
-        data: None,
+        data: Some(Arc::new(history::OpenCodeData)),
     }
 }

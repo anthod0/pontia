@@ -1,13 +1,17 @@
-use crate::{ids, instructions, shared::PendingInput, shared::Shared};
+use crate::{
+    history, ids, instructions,
+    shared::{PendingFork, PendingInput, Shared},
+};
 use pontia_agent_control::{
     ClientControlStore, EventIngestService,
     client_contract::{
         AgentClientCapabilities, ClientExitMode, ClientExitOutcome, ClientOperation, ClientSession,
-        ClientSessionDetails, DeliveryError, DeliveryOperation, InputPayload,
+        ClientSessionDetails, DeliveryError, DeliveryOperation, InputPayload, NativeSessionFork,
         SessionCapabilityState,
     },
     control::InputReceipt,
     runtime::ControlTarget,
+    turns::NativeTurnObservation,
 };
 use pontia_core::{Error, Result, SessionMode, domain::EventType};
 use pontia_runtime::RuntimeStartRequest;
@@ -35,27 +39,6 @@ impl OpenCodeSession {
             .await?
             .filter(|binding| binding.client_type == "opencode")
             .ok_or_else(|| Error::Unavailable("OpenCode Session has no native binding".into()))
-    }
-
-    async fn replay_environment(
-        &self,
-        store: &ClientControlStore,
-        session: &str,
-        native: &str,
-        client: &crate::api::Client,
-    ) -> Result<()> {
-        let metadata = store
-            .queries()
-            .session_metadata(session)
-            .await?
-            .unwrap_or_default();
-        if metadata["opencode_origin"] == "pontia" {
-            let mut environment: std::collections::BTreeMap<String, String> =
-                std::env::vars().collect();
-            environment.extend(store.queries().runtime_environment(session).await?);
-            client.set_environment(native, &environment).await?;
-        }
-        Ok(())
     }
 
     async fn deliver_input(
@@ -124,6 +107,137 @@ impl OpenCodeSession {
 }
 
 impl ClientSession for OpenCodeSession {
+    fn native_history(
+        &self,
+        store: ClientControlStore,
+        binding: pontia_agent_control::client_contract::raw_transcripts::AgentBindingResolveRequest,
+    ) -> Option<Arc<dyn pontia_agent_control::client_contract::native_history::NativeHistory>> {
+        Some(Arc::new(history::OpenCodeHistory::new(
+            self.shared.clone(),
+            store,
+            binding,
+        )))
+    }
+
+    fn fork_session<'a>(
+        &'a self,
+        events: EventIngestService,
+        session: &'a str,
+        turn: &'a str,
+    ) -> ClientOperation<'a, NativeSessionFork> {
+        Box::pin(async move {
+            let binding = self.binding(&events.store(), session).await?;
+            let service = self.shared.manager()?.ensure().await?;
+            let messages = service.client.messages(&binding.client_session_key).await?;
+            let turns = events.store().queries().list_turns(session).await?;
+            let index = turns
+                .iter()
+                .position(|candidate| candidate.turn_id == turn)
+                .ok_or_else(|| Error::StateConflict("OpenCode fork Turn is unavailable".into()))?;
+            let segments = history::turn_segments(&messages);
+            if index >= segments.len() {
+                return Err(Error::StateConflict(
+                    "OpenCode history has no completed boundary for the fork Turn".into(),
+                ));
+            }
+            let before = segments.get(index + 1).map(|(head, _)| (*head).to_owned());
+            let pontia_created = events
+                .store()
+                .queries()
+                .session_metadata(session)
+                .await?
+                .is_some_and(|metadata| metadata["opencode_origin"] == "pontia");
+            self.shared.pending_forks.lock().await.insert(
+                binding.client_session_key.clone(),
+                PendingFork {
+                    parent_session: session.into(),
+                    turn_id: turn.into(),
+                    boundary: before.clone(),
+                    pontia_created,
+                },
+            );
+            let result = service
+                .client
+                .fork_session(&binding.client_session_key, before.as_deref())
+                .await;
+            let forked = match result {
+                Ok(forked) => forked,
+                Err(error) => {
+                    self.shared
+                        .pending_forks
+                        .lock()
+                        .await
+                        .remove(&binding.client_session_key);
+                    return Err(if error.timed_out {
+                        Error::ControlUnknown(error.to_string())
+                    } else {
+                        Error::Unavailable(error.to_string())
+                    });
+                }
+            };
+            let native = forked["id"]
+                .as_str()
+                .filter(|native| *native != binding.client_session_key)
+                .ok_or_else(|| {
+                    Error::ControlUnknown(
+                        "OpenCode fork returned an invalid Session identity".into(),
+                    )
+                })?;
+            Ok(NativeSessionFork {
+                client_session_key: native.into(),
+                receipt: json!({
+                    "session":forked,
+                    "parent_native":binding.client_session_key,
+                    "turn_id":turn,
+                    "boundary":before,
+                }),
+            })
+        })
+    }
+
+    fn adopt_fork<'a>(
+        &'a self,
+        events: EventIngestService,
+        _session: &'a str,
+        fork: &'a NativeSessionFork,
+    ) -> ClientOperation<'a, String> {
+        Box::pin(async move {
+            let parent_native = fork.receipt["parent_native"].as_str().ok_or_else(|| {
+                Error::StateConflict("OpenCode fork receipt has no parent identity".into())
+            })?;
+            let pending = self
+                .shared
+                .pending_forks
+                .lock()
+                .await
+                .get(parent_native)
+                .cloned()
+                .ok_or_else(|| Error::StateConflict("OpenCode fork receipt expired".into()))?;
+            let service = self.shared.manager()?.ensure().await?;
+            let adopted = crate::adoption::adopt(
+                &events,
+                &self.shared,
+                &service.client,
+                &service.instance_id,
+                &fork.client_session_key,
+                Some(fork.receipt["session"].clone()),
+                Some(crate::adoption::ForkAdoption {
+                    parent_native,
+                    parent_session: &pending.parent_session,
+                    turn_id: Some(&pending.turn_id),
+                    boundary: pending.boundary.as_deref(),
+                    pontia_created: pending.pontia_created,
+                }),
+            )
+            .await?
+            .ok_or_else(|| Error::Unavailable("OpenCode fork could not be adopted".into()))?;
+            let messages = service.client.messages(&fork.client_session_key).await?;
+            replay_fork_turns(&events, &adopted, &messages).await?;
+            self.shared.pending_forks.lock().await.remove(parent_native);
+            Ok(adopted)
+        })
+    }
+
     fn provision<'a>(
         &'a self,
         events: EventIngestService,
@@ -347,7 +461,7 @@ impl ClientSession for OpenCodeSession {
                 .session(&binding.client_session_key)
                 .await?
                 .ok_or_else(|| Error::Unavailable("OpenCode Session was deleted".into()))?;
-            self.replay_environment(
+            replay_environment(
                 &events.store(),
                 &target.session_id,
                 &binding.client_session_key,
@@ -515,6 +629,78 @@ impl ClientSession for OpenCodeSession {
             })
         })
     }
+}
+
+pub(crate) async fn replay_environment(
+    store: &ClientControlStore,
+    session: &str,
+    native: &str,
+    client: &crate::api::Client,
+) -> Result<()> {
+    let metadata = store
+        .queries()
+        .session_metadata(session)
+        .await?
+        .unwrap_or_default();
+    if metadata["opencode_origin"] == "pontia" {
+        let mut environment: std::collections::BTreeMap<String, String> =
+            std::env::vars().collect();
+        environment.extend(store.queries().runtime_environment(session).await?);
+        client.set_environment(native, &environment).await?;
+    }
+    Ok(())
+}
+
+async fn replay_fork_turns(
+    events: &EventIngestService,
+    session: &str,
+    messages: &[serde_json::Value],
+) -> Result<()> {
+    for (head, tail) in history::turn_segments(messages) {
+        let start = messages
+            .iter()
+            .position(|message| message["id"] == head)
+            .ok_or_else(|| Error::Unavailable("OpenCode fork history changed".into()))?;
+        let end = messages
+            .iter()
+            .position(|message| message["id"] == tail)
+            .ok_or_else(|| Error::Unavailable("OpenCode fork history changed".into()))?;
+        let slice = &messages[start..=end];
+        let input_summary = slice[0]["text"].as_str().map(str::to_owned);
+        let output_summary = slice
+            .iter()
+            .rev()
+            .find(|message| message["type"] == "assistant")
+            .map(|message| {
+                message["content"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|part| part["type"] == "text")
+                    .filter_map(|part| part["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .filter(|text| !text.is_empty());
+        events
+            .native_turns()
+            .observe_turn(
+                session,
+                None,
+                NativeTurnObservation {
+                    native_turn_id: format!("history:{head}"),
+                    input_summary,
+                    output_summary,
+                    terminal: Ok(Some(EventType::TurnCompleted)),
+                    started_at: slice[0]["time"]["created"].clone(),
+                    completed_at: slice[slice.len() - 1]["time"]["created"].clone(),
+                    failure: None,
+                    origin: "opencode".into(),
+                },
+            )
+            .await?;
+    }
+    Ok(())
 }
 
 fn disable_unavailable_controls(state: &mut SessionCapabilityState) {
