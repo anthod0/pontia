@@ -13,6 +13,7 @@
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
   import { readSseFrames } from '../../services/readSse'
   import { useDeviceRuntime } from '../../device/context'
+  import { agentClientLoginFields, rememberKiroIamStartUrl } from '$lib/storage/kiroStartUrl'
   import type {
     AgentClientAuthField,
     AgentClientAuthSession,
@@ -54,9 +55,7 @@
     if (!open) return
     const preferred = auth.methods.find((entry) => entry.recommended) ?? auth.methods[0]
     selectedMethodId = preferred?.id ?? ''
-    loginFields = Object.fromEntries(
-      (preferred?.start_fields ?? []).map((field) => [field.name, field.default_value ?? '']),
-    )
+    loginFields = agentClientLoginFields(client, preferred)
     sessionFields = {}
     session = null
     error = ''
@@ -76,9 +75,7 @@
   function selectMethod(id: string) {
     selectedMethodId = id
     const selected = auth.methods.find((entry) => entry.id === id)
-    loginFields = Object.fromEntries(
-      (selected?.start_fields ?? []).map((field) => [field.name, field.default_value ?? '']),
-    )
+    loginFields = agentClientLoginFields(client, selected)
   }
 
   async function finishLogin() {
@@ -101,6 +98,7 @@
       const fields = Object.fromEntries(
         method.start_fields.map((field) => [field.name, loginFields[field.name] ?? '']),
       )
+      rememberKiroIamStartUrl(client, method, fields)
       session = await device.api.startAgentClientLogin(client, method.id, fields)
       if (session.state === 'succeeded' && session.step.type === 'succeeded') {
         await finishLogin()

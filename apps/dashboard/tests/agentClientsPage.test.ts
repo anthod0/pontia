@@ -5,7 +5,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import AgentClientsPage from "../src/pages/AgentClientsPage.svelte";
 import MobileClientsSettings from "../src/views/mobile/settings/MobileClientsSettings.svelte";
 import MobileSettingsHost from "./components/layout/MobileSettingsHost.svelte";
-import type { AgentClientView } from "../src/api/types";
+import type { AgentClientAuthMethod, AgentClientView } from "../src/api/types";
 
 const api = vi.hoisted(() => ({
   listAgentClients: vi.fn(),
@@ -141,6 +141,61 @@ const clientAuth = (
   ...overrides,
 });
 
+const kiroFreeLogin = {
+  id: "kiro_device_free",
+  label: "Kiro Free (AWS Builder ID)",
+  kind: "device_code",
+  recommended: true,
+  remote_compatible: true,
+  start_fields: [],
+} satisfies AgentClientAuthMethod;
+
+const kiroIamLogin = {
+  id: "kiro_device_pro",
+  label: "Kiro Pro (IAM Identity Center)",
+  kind: "device_code",
+  recommended: false,
+  remote_compatible: true,
+  start_fields: [
+    {
+      name: "identity_provider",
+      label: "Identity provider URL",
+      kind: { type: "url" },
+      required: true,
+    },
+    {
+      name: "region",
+      label: "Region",
+      kind: { type: "text" },
+      required: true,
+      default_value: "us-east-1",
+    },
+  ],
+} satisfies AgentClientAuthMethod;
+
+const kiroClient = (): AgentClientView => ({
+  ...peer("kiro"),
+  name: "Kiro",
+  auth_supported: true,
+  detection: { status: "detected", detail: "/usr/bin/kiro-cli" },
+});
+
+async function openKiroIamLogin(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Sign in" }));
+  const dialog = screen.getByRole("dialog");
+  await user.click(within(dialog).getByRole("radio", { name: "Kiro Pro (IAM Identity Center)" }));
+  return dialog;
+}
+
+function mockKiroSignedOut() {
+  const client = kiroClient();
+  api.listAgentClients.mockResolvedValue([client]);
+  api.getAgentClientAuth.mockResolvedValue(
+    clientAuth("unauthenticated", { methods: [kiroFreeLogin, kiroIamLogin] }),
+  );
+  return client;
+}
+
 test("a managed signed-in account can sign out and shows the refreshed status", async () => {
   const user = userEvent.setup();
   const client = {
@@ -206,6 +261,73 @@ test("an available online login starts a session and refreshes the account after
 
   expect(await screen.findByRole("button", { name: "Sign out" })).toBeEnabled();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("Kiro IAM login starts with an empty Start URL and keeps the Region default", async () => {
+  const user = userEvent.setup();
+  mockKiroSignedOut();
+
+  render(AgentClientsPage);
+  const dialog = await openKiroIamLogin(user);
+
+  expect(within(dialog).getByRole("textbox", { name: "Identity provider URL" })).toHaveValue("");
+  expect(within(dialog).getByRole("textbox", { name: "Region" })).toHaveValue("us-east-1");
+});
+
+test("Kiro IAM login remembers a trimmed Start URL and restores it after remounting", async () => {
+  const user = userEvent.setup();
+  const client = mockKiroSignedOut();
+  api.startAgentClientLogin.mockRejectedValue(new Error("login stopped"));
+  const first = render(AgentClientsPage);
+  const firstDialog = await openKiroIamLogin(user);
+  const startUrl = within(firstDialog).getByRole("textbox", {
+    name: "Identity provider URL",
+  });
+  await user.type(startUrl, "  https://d-example.awsapps.com/start  ");
+  await user.click(within(firstDialog).getByRole("button", { name: "Sign in" }));
+
+  await waitFor(() =>
+    expect(localStorage.getItem("pontia.kiroIamStartUrl")).toBe(
+      "https://d-example.awsapps.com/start",
+    ),
+  );
+  expect(api.startAgentClientLogin).toHaveBeenCalledWith(client, kiroIamLogin.id, {
+    identity_provider: "https://d-example.awsapps.com/start",
+    region: "us-east-1",
+  });
+
+  first.unmount();
+  render(AgentClientsPage);
+  const reopenedDialog = await openKiroIamLogin(user);
+  expect(
+    within(reopenedDialog).getByRole("textbox", { name: "Identity provider URL" }),
+  ).toHaveValue("https://d-example.awsapps.com/start");
+  expect(within(reopenedDialog).getByRole("textbox", { name: "Region" })).toHaveValue("us-east-1");
+});
+
+test("Kiro IAM login treats blank or unavailable storage as empty", async () => {
+  const user = userEvent.setup();
+  mockKiroSignedOut();
+  localStorage.setItem("pontia.kiroIamStartUrl", "   ");
+  const first = render(AgentClientsPage);
+  const firstDialog = await openKiroIamLogin(user);
+  expect(within(firstDialog).getByRole("textbox", { name: "Identity provider URL" })).toHaveValue(
+    "",
+  );
+  first.unmount();
+
+  const storage = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+    throw new DOMException("The operation is insecure.", "SecurityError");
+  });
+  try {
+    render(AgentClientsPage);
+    const reopenedDialog = await openKiroIamLogin(user);
+    expect(
+      within(reopenedDialog).getByRole("textbox", { name: "Identity provider URL" }),
+    ).toHaveValue("");
+  } finally {
+    storage.mockRestore();
+  }
 });
 
 test("interactive login input refreshes the account when the input completes the session", async () => {

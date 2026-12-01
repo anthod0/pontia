@@ -330,6 +330,75 @@ describe("the onboarding dialog", () => {
     expect(await screen.findByRole("button", { name: "Enable" })).toBeEnabled();
   });
 
+  test("Kiro IAM login restores and updates its remembered Start URL", async () => {
+    const user = userEvent.setup();
+    const installed = client("kiro", {
+      client_type: "acp",
+      client_key: "kiro",
+      name: "Kiro",
+      enabled: false,
+    });
+    const methods: AgentClientAuthStatus["methods"] = [
+      {
+        id: "kiro_device_free",
+        label: "Kiro Free (AWS Builder ID)",
+        kind: "device_code",
+        recommended: true,
+        remote_compatible: true,
+        start_fields: [],
+      },
+      {
+        id: "kiro_device_pro",
+        label: "Kiro Pro (IAM Identity Center)",
+        kind: "device_code",
+        recommended: false,
+        remote_compatible: true,
+        start_fields: [
+          {
+            name: "identity_provider",
+            label: "Identity provider URL",
+            kind: { type: "url" },
+            required: true,
+          },
+          {
+            name: "region",
+            label: "Region",
+            kind: { type: "text" },
+            required: true,
+            default_value: "us-east-1",
+          },
+        ],
+      },
+    ];
+    const actions = callbacks();
+    actions.startLogin.mockRejectedValue(new Error("login stopped"));
+    localStorage.setItem("pontia.kiroIamStartUrl", "https://d-old.awsapps.com/start");
+    render(AgentClientOnboardingDialog, {
+      open: true,
+      deviceName: "My Device",
+      clients: [installed],
+      initialAuth: [{ client: installed, auth: auth("unauthenticated", methods) }],
+      install: vi.fn(),
+      ...actions,
+    });
+
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await user.click(screen.getByRole("radio", { name: "Kiro Pro (IAM Identity Center)" }));
+    const startUrl = screen.getByRole("textbox", { name: "Identity provider URL" });
+    expect(startUrl).toHaveValue("https://d-old.awsapps.com/start");
+    expect(screen.getByRole("textbox", { name: "Region" })).toHaveValue("us-east-1");
+
+    await user.clear(startUrl);
+    await user.type(startUrl, "https://d-new.awsapps.com/start");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() =>
+      expect(localStorage.getItem("pontia.kiroIamStartUrl")).toBe(
+        "https://d-new.awsapps.com/start",
+      ),
+    );
+  });
+
   test("a managed login finishing after navigation stays with its original client", async () => {
     const user = userEvent.setup();
     const first = client("first", { enabled: false, name: "First" });

@@ -33,6 +33,7 @@
   import OnboardingSteps, { type OnboardingStep } from './OnboardingSteps.svelte'
   import { readSseFrames } from '../../services/readSse'
   import { IsMobile } from '$lib/hooks/is-mobile.svelte'
+  import { agentClientLoginFields, rememberKiroIamStartUrl } from '$lib/storage/kiroStartUrl'
 
   interface Props {
     open?: boolean
@@ -168,7 +169,13 @@
   function prepareLogin(auth: AgentClientAuthStatus) {
     const method = auth.methods.find(entry => entry.recommended) ?? auth.methods[0]
     selectedMethodId = method?.id ?? ''
-    loginFields = Object.fromEntries((method?.start_fields ?? []).map(field => [field.name, field.default_value ?? '']))
+    loginFields = selected ? agentClientLoginFields(selected, method) : {}
+  }
+
+  function selectLoginMethod(id: string) {
+    selectedMethodId = id
+    const method = selectedAuth?.methods.find(entry => entry.id === id)
+    loginFields = selected ? agentClientLoginFields(selected, method) : {}
   }
 
   function fieldOptions(field: AgentClientAuthField): Array<{ value: string; label: string }> {
@@ -217,6 +224,7 @@
     error = ''
     try {
       const fields = Object.fromEntries(method.start_fields.map(field => [field.name, loginFields[field.name] ?? '']))
+      rememberKiroIamStartUrl(client, method, fields)
       let session = await startLogin(client, method.id, fields)
       if (selectedId === client.id) loginSession = session
       if (!['succeeded', 'failed', 'cancelled', 'timed_out'].includes(session.state)) {
@@ -337,7 +345,7 @@
     {:else}
       <p class="text-muted-foreground">{selectedAuth.state === 'expired' ? $t('onboarding.clients.login.expiredStatus', { name: selected?.name ?? '' }) : $t('onboarding.clients.login.signedOutStatus', { name: selected?.name ?? '' })}</p>
       {#if selectedAuth.methods.length > 1}
-        <RadioGroup.Root bind:value={selectedMethodId} class="mt-3 gap-2" onchange={() => { loginFields = {} }}>
+        <RadioGroup.Root value={selectedMethodId} class="mt-3 gap-2" onValueChange={selectLoginMethod}>
           {#each selectedAuth.methods as method (method.id)}<label class="flex cursor-pointer items-start gap-2 rounded-item border p-2"><RadioGroup.Item value={method.id} class="mt-0.5" /><span><span class="block text-sm font-medium">{method.label}</span>{#if method.description}<span class="block text-xs text-muted-foreground">{method.description}</span>{/if}</span></label>{/each}
         </RadioGroup.Root>
       {/if}
