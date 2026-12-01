@@ -57,6 +57,7 @@ export function createLocalHost(getRuntime: () => DeviceRuntime): DashboardHost 
     signInUrl: undefined,
     loadError: null,
     onboarding: false,
+    hasActiveCliSession: false,
     loadingDevices: false,
     checkingDevices: false,
     selectDevice() {},

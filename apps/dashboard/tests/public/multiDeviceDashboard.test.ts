@@ -369,6 +369,7 @@ test("root workspace selector lists only the active device workspaces", async ()
 test("a single device hides the sidebar and composer device selectors", async () => {
   vi.mocked(fixture.remote.listPublicDevices).mockResolvedValue({
     userId: "user-one",
+    hasActiveCliSession: false,
     devices: [
       { handle: "office-mac", deviceId: "office-mac", edgeId: "edge-one", name: "Office Mac" },
     ],
@@ -451,6 +452,7 @@ test("the previous device survives a reload and is hidden once it is no longer l
 
   vi.mocked(fixture.remote.listPublicDevices).mockResolvedValue({
     userId: "user-one",
+    hasActiveCliSession: false,
     devices: [
       {
         handle: "travel-laptop",

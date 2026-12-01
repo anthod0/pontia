@@ -116,14 +116,16 @@ async function cloudJson(url: string, signal?: AbortSignal): Promise<unknown> {
 
 export async function listPublicDevices(signal?: AbortSignal): Promise<{
   userId: string;
+  hasActiveCliSession: boolean;
   devices: PublicDevice[];
 }> {
   const value = await cloudJson(`${CLOUD_ORIGIN}/api/dashboard/devices`, signal);
   if (
     !isRecord(value) ||
-    !hasOnlyKeys(value, ["user_id", "devices"]) ||
+    !hasOnlyKeys(value, ["user_id", "has_active_cli_session", "devices"]) ||
     typeof value.user_id !== "string" ||
     !UUID.test(value.user_id) ||
+    typeof value.has_active_cli_session !== "boolean" ||
     !Array.isArray(value.devices)
   )
     throw new CloudRequestError("Cloud returned an invalid device list.");
@@ -131,7 +133,11 @@ export async function listPublicDevices(signal?: AbortSignal): Promise<{
   if (new Set(devices.map((device) => device.handle)).size !== devices.length) {
     throw new CloudRequestError("Cloud returned an invalid device list.");
   }
-  return { userId: value.user_id, devices };
+  return {
+    userId: value.user_id,
+    hasActiveCliSession: value.has_active_cli_session,
+    devices,
+  };
 }
 
 export function parseDeviceTarget(value: unknown): PublicDeviceTarget {

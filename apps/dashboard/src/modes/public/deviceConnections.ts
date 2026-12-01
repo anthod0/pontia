@@ -27,6 +27,7 @@ type Entry = ConnectedDevice & {
 
 export function createDeviceConnections(remote: RemoteAccess) {
   const devices = writable<ConnectedDevice[]>([]);
+  const hasActiveCliSession = writable(false);
   const listConfirmed = writable(false);
   const loading = writable(true);
   const error = writable<string | null>(null);
@@ -190,7 +191,9 @@ export function createDeviceConnections(remote: RemoteAccess) {
     }
   }
 
-  function reconcile(listing: Awaited<ReturnType<RemoteAccess["listPublicDevices"]>>): void {
+  function reconcile(
+    listing: Pick<Awaited<ReturnType<RemoteAccess["listPublicDevices"]>>, "userId" | "devices">,
+  ): void {
     if (userId !== listing.userId) {
       for (const entry of entries.values()) destroyEntry(entry);
       entries.clear();
@@ -237,8 +240,9 @@ export function createDeviceConnections(remote: RemoteAccess) {
         const listing = await remote.listPublicDevices(lifetime.signal);
         if (lifetime.signal.aborted) return;
         remote.retainSavedConnections(listing.userId, listing.devices);
-        remote.deviceListCache.save(listing);
+        remote.deviceListCache.save({ userId: listing.userId, devices: listing.devices });
         reconcile(listing);
+        hasActiveCliSession.set(listing.hasActiveCliSession);
         listConfirmed.set(true);
         refreshRetryDelay = 5000;
         error.set(null);
@@ -278,6 +282,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
 
   return {
     devices,
+    hasActiveCliSession,
     listConfirmed,
     loading,
     error,

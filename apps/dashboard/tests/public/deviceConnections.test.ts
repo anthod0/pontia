@@ -306,6 +306,7 @@ test("a user switch replaces active runtimes even when device handles stay the s
   const signals = [...fixture.signals.values()].flat();
   vi.mocked(fixture.remote.listPublicDevices).mockResolvedValueOnce({
     userId: "user-two",
+    hasActiveCliSession: false,
     devices: [...fixture.listed],
   });
   await manager.refreshDevices();
@@ -425,6 +426,7 @@ test("background user changes replace cached connections and the saved list", as
   const signals = [...fixture.signals.values()].flat();
   vi.mocked(fixture.remote.listPublicDevices).mockResolvedValueOnce({
     userId: "user-two",
+    hasActiveCliSession: false,
     devices: [...fixture.listed],
   });
   await manager.refreshDevices();

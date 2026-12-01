@@ -21,11 +21,12 @@
   const emptyDevices = writable<ConnectedDevice[]>([]);
   const initialLoading = writable(true);
   const noError = writable<string | null>(null);
-  const signedIn = writable(false);
+  const falseState = writable(false);
   const devices = $derived(connections?.devices ?? emptyDevices);
+  const hasActiveCliSession = $derived(connections?.hasActiveCliSession ?? falseState);
   const loading = $derived(connections?.loading ?? initialLoading);
   const error = $derived(connections?.error ?? noError);
-  const signInRequired = $derived(connections?.signInRequired ?? signedIn);
+  const signInRequired = $derived(connections?.signInRequired ?? falseState);
   const remote = $derived(loadedRemoteAccess());
   let moduleError = $state<string | null>(null);
   let disposed = false;
@@ -52,7 +53,7 @@
   const signInUrl = $derived($signInRequired ? remote?.dashboardSignInUrl(
     `${window.location.pathname}${window.location.search}${window.location.hash}`,
   ) : undefined);
-  const confirmed = $derived(connections?.listConfirmed ?? signedIn);
+  const confirmed = $derived(connections?.listConfirmed ?? falseState);
 
   provideDashboardHost({
     mode: 'public',
@@ -65,6 +66,7 @@
     get signInUrl() { return signInUrl; },
     get loadError() { return loadError; },
     get onboarding() { return !signInUrl && $confirmed && !loadError && hostDevices.length === 0; },
+    get hasActiveCliSession() { return $hasActiveCliSession; },
     get checkingDevices() { return checkingDevices; },
     get loadingDevices() { return !moduleError && $loading; },
     selectDevice, retryActiveOrRefresh: retry, retryDevice: target => connections?.retry(target),

@@ -45,6 +45,7 @@ test("loads the strict Cloud device list with browser credentials", async () => 
   const fetchMock = vi.fn(async () =>
     json({
       user_id: deviceId,
+      has_active_cli_session: false,
       devices: [
         { device_handle: handle, device_id: deviceId, edge_id: deviceId, name: "Office Mac" },
         {
@@ -59,6 +60,7 @@ test("loads the strict Cloud device list with browser credentials", async () => 
   vi.stubGlobal("fetch", fetchMock);
   await expect(listPublicDevices()).resolves.toEqual({
     userId: deviceId,
+    hasActiveCliSession: false,
     devices: [
       { handle, deviceId, edgeId: deviceId, name: "Office Mac" },
       {
@@ -90,7 +92,7 @@ test.each([
 ])("rejects an invalid Cloud device list", async (body) => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => json({ user_id: deviceId, devices: body })),
+    vi.fn(async () => json({ user_id: deviceId, has_active_cli_session: false, devices: body })),
   );
   await expect(listPublicDevices()).rejects.toBeInstanceOf(CloudRequestError);
 });

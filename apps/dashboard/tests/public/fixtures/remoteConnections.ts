@@ -48,6 +48,7 @@ export function createRemoteAccessFixture() {
     deviceListCache: { read: vi.fn(() => null), save: vi.fn() },
     listPublicDevices: vi.fn(async (_signal?: AbortSignal) => ({
       userId: "user-one",
+      hasActiveCliSession: false,
       devices: [...listed],
     })),
     createRemoteConnection({ handle }, _userId, onConnectionFailure) {

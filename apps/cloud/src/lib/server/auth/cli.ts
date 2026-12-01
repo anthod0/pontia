@@ -10,6 +10,26 @@ export type CliPrincipal = {
   sessionId: string;
 };
 
+export async function hasActiveCliSession(
+  db: Database,
+  userId: string,
+  now = new Date(),
+): Promise<boolean> {
+  const session = await db
+    .select({ id: authSessions.id })
+    .from(authSessions)
+    .where(
+      and(
+        eq(authSessions.userId, userId),
+        eq(authSessions.kind, "cli"),
+        or(isNull(authSessions.expiresAt), gt(authSessions.expiresAt, now.toISOString())),
+      ),
+    )
+    .limit(1)
+    .get();
+  return session !== undefined;
+}
+
 function parseCliCredential(credential: string) {
   const match = /^ptr_v1_([0-9a-f-]+)_([A-Za-z0-9_-]{43})$/.exec(credential);
   if (!match) return null;

@@ -45,7 +45,13 @@ const signingKey = Buffer.from(
 
 function event(
   path: string,
-  options: { method?: string; origin?: string; token?: string; body?: unknown } = {},
+  options: {
+    method?: string;
+    origin?: string;
+    token?: string;
+    body?: unknown;
+    database?: D1Database;
+  } = {},
 ): RequestEvent {
   const url = new URL(path, cloudOrigin);
   const method = options.method ?? (url.pathname.endsWith("/connect") ? "POST" : "GET");
@@ -65,7 +71,7 @@ function event(
     }),
     platform: {
       env: {
-        DB: database.binding,
+        DB: options.database ?? database.binding,
         JWT_SECRET: jwtSecret,
         AUTH_ORIGIN: cloudOrigin,
         PREVIEW_ZONE: "pontia.run",
@@ -76,14 +82,39 @@ function event(
   } as unknown as RequestEvent;
 }
 
+function countQueries(matcher: RegExp): { binding: D1Database; count: () => number } {
+  let count = 0;
+  const binding = new Proxy(database.binding, {
+    get(target, property) {
+      if (property === "prepare") {
+        return (query: string) => {
+          if (matcher.test(query)) count++;
+          return target.prepare(query);
+        };
+      }
+      const value = Reflect.get(target, property);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return { binding, count: () => count };
+}
+
 async function seedDashboardFixtureAndLogin() {
   await database.db.insert(users).values([{ id: ownerId }, { id: otherId }]);
-  await database.db.insert(authSessions).values({
-    id: sessionId,
-    userId: ownerId,
-    kind: "browser",
-    expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
-  });
+  await database.db.insert(authSessions).values([
+    {
+      id: sessionId,
+      userId: ownerId,
+      kind: "browser",
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    },
+    {
+      id: "0195e7d8-1b22-7c33-9d44-123456789abc",
+      userId: ownerId,
+      kind: "cli",
+      expiresAt: null,
+    },
+  ]);
   await database.db.insert(edges).values([
     {
       id: "0195e7e1-1b22-7c33-9d44-123456789abc",
@@ -150,12 +181,18 @@ test("derives only canonical Pontia edge API origins", () => {
 
 test("lists only the authenticated user's minimal stateless device records", async () => {
   const token = await seedDashboardFixtureAndLogin();
+  const cliSessionQueries = countQueries(/auth_sessions/);
   const response = await callListDevices(
-    event("/api/dashboard/devices", { origin: dashboardOrigin, token }),
+    event("/api/dashboard/devices", {
+      origin: dashboardOrigin,
+      token,
+      database: cliSessionQueries.binding,
+    }),
   );
   expect(response.status).toBe(200);
   expect((await response.json()) as unknown).toEqual({
     user_id: ownerId,
+    has_active_cli_session: false,
     devices: [
       {
         device_handle: "office-mac",
@@ -165,7 +202,74 @@ test("lists only the authenticated user's minimal stateless device records", asy
       },
     ],
   });
+  expect(cliSessionQueries.count()).toBe(0);
   expectCredentialedCors(response);
+});
+
+test("reports an active CLI session only for users without devices", async () => {
+  await database.db.insert(users).values([{ id: ownerId }, { id: otherId }]);
+  await database.db.insert(authSessions).values([
+    {
+      id: sessionId,
+      userId: ownerId,
+      kind: "browser",
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    },
+    {
+      id: "0195e7d6-1b22-7c33-9d44-123456789abc",
+      userId: ownerId,
+      kind: "cli",
+      expiresAt: null,
+    },
+    {
+      id: "0195e7d7-1b22-7c33-9d44-123456789abc",
+      userId: otherId,
+      kind: "cli",
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    },
+  ]);
+  const token = (await issueLogin(database.db, sessionId, jwtSecret)).token;
+
+  const response = await callListDevices(
+    event("/api/dashboard/devices", { origin: dashboardOrigin, token }),
+  );
+
+  expect(response.status).toBe(200);
+  expect((await response.json()) as unknown).toEqual({
+    user_id: ownerId,
+    has_active_cli_session: true,
+    devices: [],
+  });
+});
+
+test("ignores expired CLI sessions when listing an empty device account", async () => {
+  await database.db.insert(users).values({ id: ownerId });
+  await database.db.insert(authSessions).values([
+    {
+      id: sessionId,
+      userId: ownerId,
+      kind: "browser",
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    },
+    {
+      id: "0195e7d6-1b22-7c33-9d44-123456789abc",
+      userId: ownerId,
+      kind: "cli",
+      expiresAt: new Date(Date.now() - 1).toISOString(),
+    },
+  ]);
+  const token = (await issueLogin(database.db, sessionId, jwtSecret)).token;
+
+  const response = await callListDevices(
+    event("/api/dashboard/devices", { origin: dashboardOrigin, token }),
+  );
+
+  expect(response.status).toBe(200);
+  expect((await response.json()) as unknown).toEqual({
+    user_id: ownerId,
+    has_active_cli_session: false,
+    devices: [],
+  });
 });
 
 test("approval polling matches the owner, initializing device and registration time", async () => {

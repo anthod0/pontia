@@ -46,7 +46,7 @@
     <Button variant="outline" onclick={() => host.selectDevice(fallback.handle)}>{$t('devices.switchTo', { name: fallback.name })}</Button>
   </Empty.Root>
 {:else if host.onboarding}
-  <DeviceOnboarding checking={host.checkingDevices} onCheck={host.checkDevices} />
+  <DeviceOnboarding hasActiveCliSession={host.hasActiveCliSession} checking={host.checkingDevices} onCheck={host.checkDevices} />
 {:else if ['/settings', '/settings/common', '/settings/shortcuts'].includes(currentPath)}
   {@render children()}
 {:else if device}

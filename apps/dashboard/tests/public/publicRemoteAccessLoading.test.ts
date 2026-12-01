@@ -17,6 +17,7 @@ vi.mock("../../src/modes/public/remote-access", async (importOriginal) => {
     ...(await importOriginal<typeof import("../../src/modes/public/remote-access")>()),
     listPublicDevices: async () => ({
       userId: "user-one",
+      hasActiveCliSession: false,
       devices: [
         { handle: "office-mac", deviceId: "office-mac", edgeId: "edge-one", name: "Office Mac" },
       ],

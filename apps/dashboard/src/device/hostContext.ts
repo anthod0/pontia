@@ -29,6 +29,7 @@ export interface DashboardHost {
   readonly signInUrl: string | undefined;
   readonly loadError: string | null;
   readonly onboarding: boolean;
+  readonly hasActiveCliSession: boolean;
   readonly loadingDevices: boolean;
   readonly checkingDevices: boolean;
   selectDevice(handle: string, options?: { keepMobileTab?: boolean }): void;
