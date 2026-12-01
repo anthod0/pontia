@@ -1,0 +1,50 @@
+use pontia_agent_control::client_contract::{
+    ClientConfiguration, ClientDetection, ClientOperation, DetectionContext,
+};
+use pontia_core::{Error, Result};
+use serde_json::{Value, json};
+
+pub struct OpenCodeConfiguration;
+
+impl ClientConfiguration for OpenCodeConfiguration {
+    fn probe_version<'a>(
+        &'a self,
+        _key: &'a str,
+        context: &'a DetectionContext<'_>,
+    ) -> ClientOperation<'a, Option<String>> {
+        Box::pin(async move {
+            let Ok(Some(path)) = context.executable("opencode") else {
+                return Ok(None);
+            };
+            if !crate::setup::supports_v2(&path, context.vars).await {
+                return Ok(None);
+            }
+            Ok(context.cli_version(&path, "").await)
+        })
+    }
+
+    fn detect(&self, _: &Value, context: &DetectionContext<'_>) -> ClientDetection {
+        crate::setup::detect(context)
+    }
+
+    fn keys(&self) -> Vec<String> {
+        vec!["default".into()]
+    }
+
+    fn presentation(&self, _: &str, _: &Value) -> (String, String) {
+        ("OpenCode".into(), "opencode".into())
+    }
+
+    fn key(&self, _: &Value) -> Result<String> {
+        Ok("default".into())
+    }
+
+    fn resolve(&self, key: &str) -> Result<Value> {
+        if key != "default" {
+            return Err(Error::Domain(
+                "OpenCode requires the default client key".into(),
+            ));
+        }
+        Ok(json!({}))
+    }
+}

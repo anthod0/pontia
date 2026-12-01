@@ -103,6 +103,14 @@ const creationOptions: Omit<SessionCreationOption, "version">[] = [
     metadata: {},
   },
   {
+    id: "opencode",
+    name: "OpenCode",
+    client_type: "opencode",
+    client_key: "default",
+    model_catalog_key: "default",
+    metadata: {},
+  },
+  {
     id: "claude-agent",
     name: "Claude Code",
     client_type: "claude-agent",

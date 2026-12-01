@@ -2812,6 +2812,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "pontia-client-opencode"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "pontia-agent-control",
+ "pontia-core",
+ "pontia-runtime",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "pontia-client-pi"
 version = "0.0.0"
 dependencies = [
@@ -2836,6 +2853,7 @@ dependencies = [
  "pontia-client-acp",
  "pontia-client-claude",
  "pontia-client-codex",
+ "pontia-client-opencode",
  "pontia-client-pi",
  "pontia-version",
  "tempfile",

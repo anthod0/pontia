@@ -1,10 +1,11 @@
 import { dashboardClient as pi } from "../../../crates/pontia-client-pi/dashboard";
 import { dashboardClient as codex } from "../../../crates/pontia-client-codex/dashboard";
+import { dashboardClient as opencode } from "../../../crates/pontia-client-opencode/dashboard";
 import { dashboardClient as acp } from "../../../crates/pontia-client-acp/dashboard";
 import { dashboardClient as claude } from "../../../crates/pontia-client-claude/dashboard";
 import type { SessionView } from "./api/types";
 
-const clients = [pi, codex, acp, claude];
+const clients = [pi, codex, opencode, acp, claude];
 const defaultClient = clients.find((client) => client.defaultForCreation);
 if (!defaultClient) throw new Error("No default Agent Client is registered");
 

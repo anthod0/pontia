@@ -15,6 +15,7 @@ members = [
     "crates/pontia-agent-control",
     "crates/pontia-client-pi",
     "crates/pontia-client-codex",
+    "crates/pontia-client-opencode",
     "crates/pontia-client-acp",
     "crates/pontia-client-claude",
     "crates/pontia-clients",
@@ -38,6 +39,7 @@ pontia-agent-control = { path = "crates/pontia-agent-control" }
 pontia-clients = { path = "crates/pontia-clients" }
 pontia-client-pi = { path = "crates/pontia-client-pi" }
 pontia-client-codex = { path = "crates/pontia-client-codex" }
+pontia-client-opencode = { path = "crates/pontia-client-opencode" }
 pontia-application = { path = "crates/pontia-application", default-features = false }
 pontia-config = { path = "crates/pontia-config", default-features = false }
 pontia-core = { path = "crates/pontia-core", default-features = false }

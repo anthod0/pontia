@@ -10,6 +10,7 @@ pub fn integrations_for_version(version: &str) -> Vec<Arc<dyn ClientIntegration>
     vec![
         pontia_client_pi::setup::integration(),
         pontia_client_codex::setup::integration(),
+        pontia_client_opencode::setup::integration(),
         pontia_client_claude::setup::integration(version),
     ]
 }
@@ -25,8 +26,10 @@ pub fn registration() -> ClientRegistry {
     let mut clients = ClientRegistry::default();
     clients.register_installer(Arc::new(pontia_client_pi::config::PiConfiguration));
     clients.register_installer(Arc::new(pontia_client_codex::install::CodexInstaller));
+    clients.register_installer(Arc::new(pontia_client_opencode::install::OpenCodeInstaller));
     clients.register(pontia_client_pi::registration());
     clients.register(pontia_client_codex::registration());
+    clients.register(pontia_client_opencode::registration());
     clients.register(pontia_client_claude::registration());
     clients.register(pontia_client_acp::registration());
     clients.register_installer(Arc::new(pontia_client_claude::install::ClaudeInstaller));

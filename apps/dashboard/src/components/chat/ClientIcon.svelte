@@ -4,6 +4,7 @@
   import { dashboardClient } from '../../clients'
   import pi from '../../assets/client-icons/pi.svg?raw'
   import codex from '../../assets/client-icons/codex.svg?raw'
+  import opencode from '../../assets/client-icons/opencode.svg?raw'
   import claude from '../../assets/client-icons/claude.svg?raw'
   import grok from '../../assets/client-icons/grok.svg?raw'
   import kiro from '../../assets/client-icons/kiro.svg?raw'
@@ -17,7 +18,7 @@
 
   let { clientType, clientKey, class: className }: Props = $props()
 
-  const icons = new Map(Object.entries({ pi, codex, claude, grok, kiro, antigravity }))
+  const icons = new Map(Object.entries({ pi, codex, opencode, claude, grok, kiro, antigravity }))
 
   // Inline SVG ids are document-global, so prefix them per instance to keep mask and filter references local.
   const idPrefix = $props.id()

@@ -171,6 +171,28 @@ impl InstallOperation {
         Ok(())
     }
 
+    pub fn install_global_npm_package(&self, package: &str) -> io::Result<()> {
+        self.install_global_npm_package_with(Path::new("npm"), package)
+    }
+
+    fn install_global_npm_package_with(&self, program: &Path, package: &str) -> io::Result<()> {
+        self.installing()?;
+        self.command(
+            Command::new(program)
+                .args(["install", "--global", "--no-audit", "--no-fund", "--"])
+                .arg(package),
+        )
+    }
+
+    pub fn install_homebrew_formula(&self, formula: &str) -> io::Result<()> {
+        self.install_homebrew_formula_with(Path::new("brew"), formula)
+    }
+
+    fn install_homebrew_formula_with(&self, program: &Path, formula: &str) -> io::Result<()> {
+        self.installing()?;
+        self.command(Command::new(program).args(["install", "--formula", formula]))
+    }
+
     fn command(&self, command: &mut Command) -> io::Result<()> {
         self.checkpoint()?;
         command.env_clear();
@@ -250,6 +272,21 @@ impl InstallOperation {
 mod tests {
     use super::*;
     use crate::client_operations::{Status, cancel, run};
+    use std::os::unix::fs::PermissionsExt;
+
+    fn recorder(root: &Path, name: &str, exit: i32) -> std::path::PathBuf {
+        let path = root.join(name);
+        fs::write(
+            &path,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}.args'\nexit {exit}\n",
+                path.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+        path
+    }
 
     #[test]
     fn only_valid_shell_text_executes_and_temporary_files_are_removed() {
@@ -317,5 +354,37 @@ mod tests {
             assert_eq!(child.observe(), crate::process::ProcessObservation::Exited);
             assert!(!Path::new(fs::read_to_string(home.join("script")).unwrap().trim()).exists());
         });
+    }
+
+    #[test]
+    fn external_package_recipes_pass_literal_arguments_and_propagate_failures() {
+        let root = tempfile::tempdir().unwrap();
+        let npm = recorder(root.path(), "npm", 0);
+        let brew = recorder(root.path(), "brew", 0);
+        let state = run(root.path(), "client", "key", "packages", |operation| {
+            operation.advance(Phase::Installing)?;
+            operation.install_global_npm_package_with(&npm, "@vendor/client")?;
+            operation.install_homebrew_formula_with(&brew, "vendor/tap/client")?;
+            operation.advance(Phase::Verifying)
+        })
+        .unwrap();
+        assert_eq!(state.status, Status::Succeeded);
+        assert_eq!(
+            fs::read_to_string(npm.with_extension("args")).unwrap(),
+            "install\n--global\n--no-audit\n--no-fund\n--\n@vendor/client\n"
+        );
+        assert_eq!(
+            fs::read_to_string(brew.with_extension("args")).unwrap(),
+            "install\n--formula\nvendor/tap/client\n"
+        );
+
+        let failing = recorder(root.path(), "failing-npm", 7);
+        let state = run(root.path(), "client", "key", "failure", |operation| {
+            operation.advance(Phase::Installing)?;
+            operation.install_global_npm_package_with(&failing, "@vendor/client")
+        })
+        .unwrap();
+        assert_eq!(state.status, Status::Failed);
+        assert!(state.error.unwrap().contains("Installer exited with"));
     }
 }
