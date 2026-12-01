@@ -29,8 +29,9 @@ fn grok_home(vars: &HashMap<String, String>) -> Option<PathBuf> {
         .or_else(|| configured("HOME").map(|home| PathBuf::from(home).join(".grok")))
 }
 
-/// Grok has no status command. Its credential file is read without network access,
-/// and secret fields are only checked for presence.
+// TODO: Directly reading `~/.grok/auth.json` is a temporary workaround for Grok Build 1.x.
+// Switch to `grok whoami`, added in 2.0.5, once 2.0 reaches the stable CLI channel and its
+// non-interactive behavior is verified.
 pub(super) fn status(vars: &HashMap<String, String>) -> ClientAuthStatus {
     let unknown = |detail: &str| {
         ClientAuthStatus::new(AuthState::Unknown, methods(), true).with_detail(detail)
