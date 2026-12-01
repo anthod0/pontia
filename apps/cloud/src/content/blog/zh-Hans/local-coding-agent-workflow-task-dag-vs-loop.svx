@@ -1,0 +1,201 @@
+---
+title: "本地 Coding Agent Workflow：外层任务 DAG，内层 Agent Loop"
+description: "面向本地 coding CLI 的多 agent 工作流（multi-agent workflow）实践：跨模块工作按文件所有权和 Git worktree 拆成 task DAG 并行，单个模块内的改代码、跑测试、修复留在 agent loop 里。"
+published: "2026-12-01"
+---
+
+单个 coding agent 在终端里跑顺之后，下一步自然是同时跑好几个。很多人的第一版做法是画一张大图：planner 节点、coder 节点、tester 节点、fixer 节点，节点之间连满边。看上去是很规范的 **graph engineering**，实际效果却常常不如一个 agent 单干。
+
+决定成败的是图的边界画在哪里。本文给出一条可以直接落地的 **local coding agent workflow** 规则：跨模块用显式的 **task DAG**，模块内部保留 **agent loop**，只有在文件所有权和 Git worktree 能保证并行分支互不触碰同一份代码时才扇出（fan-out）。最后两部分演示如何把这条规则写成 Pontia Workflow，以及调度器如何推进每个节点的状态。
+
+## 规则：外层 DAG，内层 Loop
+
+写代码的 **multi-agent workflow** 有两层控制流，两层需要不同的形状。
+
+- **外层是有向无环图（DAG）。** 节点是模块或交付物：API 契约、服务端改动、CLI 改动、前端改动、集成步骤。边是真实的依赖关系，比如"CLI 改动需要最终确定的契约"。这些在开工前就能确定，所以可以写下来、检查有没有环，并让互不依赖的分支并行跑。
+- **内层是循环（Loop）。** 在单个模块里，工作就是改代码、构建、跑测试、看报错、再改。要循环几轮事先无法知道。这个循环应该交给 coding agent 自己，在同一个上下文里完成：需求、读过的文件、上一次的编译错误都在里面。
+
+Anthropic 的 [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) 画的是同一条线。文中把 workflow 定义为"通过预定义代码路径编排 LLM 和工具的系统"，把 agent 定义为"由 LLM 动态主导自身流程"的系统；并指出编码之所以适合 agent：代码可以用自动化测试验证，agent 能"把测试结果作为反馈来迭代方案"。好的 **coding agent orchestration** 设计在路径已知的地方（模块之间）用预定义路径，在路径未知的地方（模块内部）交给 agent 自己决定。
+
+## 为什么"实现 → 测试 → 修复"必须保留为循环
+
+很容易想把内层循环也画成节点：`implement → test → fix → test`。这样做有三笔成本。
+
+1. **循环不是 DAG。** "修到测试全绿"没有固定轮数。用边来表达，要么猜一个修复轮数把循环展开，要么在编排器里加重试循环。无论哪种，原本应该由盯着失败测试的 agent 做的判断，都被搬到了编排器里。
+2. **每条边都是一次交接。** 测试节点把失败结果交给一个全新的修复节点时，修复节点不知道实现者已经否掉了哪些方案、为什么某个测试夹具不能动、哪个约束决定了函数签名。它只能重新摸索，或者靠猜。
+3. **验证信号离开了能处理它的上下文。** 写代码的 agent 最能读懂自己代码的测试失败。把两者拆开，信号传得更远，到达时含义更少。
+
+所以 **loop engineering** 落到实处很简单：在每个节点的指令里写清完成条件和具体验证命令，让 agent 循环到全部通过为止。一个节点的"完成"是模块已实现、已测试、已自审、已提交，而不是某一处修改落地。
+
+独立的审查节点留给真正需要视角隔离的场景，比如对照冻结的外部契约审查改动，或者在作者完成后做安全审查。这些本身就是独立交付物，适合作为下游节点放进 DAG。
+
+## 外层 DAG 什么时候值得用
+
+同时满足三个条件时，外层图才划算。
+
+- **计划已知。** 能说出有哪些模块、彼此按什么顺序依赖、每个模块怎样算完成。如果计划取决于调研结果，先调研，再画图。
+- **模块各有归属。** 图的每个分支改的是不同的文件集合。这是硬边界，下一节展开。
+- **每个节点可以独立验证。** 节点能自己跑测试、类型检查或构建，不需要等兄弟节点。
+
+满足这些条件时，DAG 带来的是并行节省的墙钟时间、运行中可以随时查看的计划，以及可以干净地暂停、修改剩余工作或停止的切点。不满足时，单个 agent 会话，或者由协调者一次委派一个任务，通常比一张凭推测画出来的图更快。
+
+## 并行的硬边界：所有权 + worktree
+
+并行分支有两种失败方式，需要两种不同的控制手段。
+
+**共享工作目录会发生机械冲突。** 两个 agent 在同一个 checkout 里会互相覆盖文件、打掉对方的构建缓存、重复生成同一批产物，还会用 `git add` 暂存对方的改动。解决办法是给每个写代码的节点分配独立的 Git worktree 和分支。worktree 共享对象库，创建成本很低，每个 agent 都有自己的 index、构建输出和 `git status`。
+
+**重叠的代码即使在不同 worktree 里也会发生语义冲突。** [CooperBench](https://arxiv.org/abs/2601.13295)（Khatua 等，2026）测的正是这种情况。它包含 652 个协作编码任务，取自 Python、TypeScript、Go、Rust 四种语言的 12 个开源仓库。每个任务给两个 agent 各分配一个功能，两个功能彼此兼容，但会改到重叠或相互依赖的代码；77.3% 的任务的标准答案之间存在冲突。agent 在隔离的环境里各自工作，补丁用 `git merge-file` 合并，再在合并结果上跑两个功能的测试。结果是：两个 agent 协作的成功率平均比单个 agent 完成两个功能低 30%。论文把失败归因于含糊或迟到的沟通、agent 违背自己的承诺，以及对彼此计划的错误预期。
+
+隔离的工作区没能避免这些失败，因为冲突出在 agent 选择修改的代码上。worktree 消除机械冲突，所有权消除语义冲突。一条可以安全并行的边两者都要：
+
+| 扇出前检查 | 原因 |
+| --- | --- |
+| 每个并行节点拥有互不相交的文件或目录 | 协调失败集中出现在重叠修改上 |
+| 共享契约（类型、schema、API 结构）由上游节点产出 | 下游节点消费固定接口，而不是边写边协商 |
+| 每个写代码的节点有独立 worktree 和分支 | 消除 index、缓存和构建产物冲突 |
+| 每个节点有自己的验证命令 | 节点完成时不必等兄弟节点 |
+| 由集成节点合并分支并跑全量测试 | 跨模块问题集中在一个地方暴露，且只有一个负责人 |
+
+如果两个模块必须改同一个文件，它们就是一个节点；用一条边把它们串起来也可以。让它们并行再指望合并时没有冲突，正是 CooperBench 测出问题的那种设计。
+
+## 实例：一个横跨四个模块的功能
+
+假设一个功能要新增 `search` 接口、对应的 CLI 命令和一个 dashboard 视图。模块和依赖如下：
+
+- **contract**：定义请求和响应类型并提交，其他节点都依赖它。
+- **server**、**cli**、**dashboard**：基于契约实现。它们各自拥有不同目录，可以并行。
+- **integrate**：合并三个分支，跑全量测试，修复跨模块问题。
+
+写成 Pontia Workflow 定义就是：
+
+```json
+{
+  "title": "Add search across server, CLI, and dashboard",
+  "cwd": ".",
+  "nodes": [
+    {
+      "id": "contract",
+      "phase": "Contract",
+      "title": "Define search API types",
+      "instructions": "Create a Git worktree and branch feat/search-contract. Define the search request and response types in crates/api only. Run cargo test -p api. Commit. Reply with the branch, commit hash, and the final type definitions.",
+      "execution_profile_id": "architect"
+    },
+    {
+      "id": "server",
+      "phase": "Build",
+      "title": "Implement search endpoint",
+      "depends_on": ["contract"],
+      "instructions": "Create a worktree and branch feat/search-server from the contract branch. Change only crates/server. Loop until cargo test -p server passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
+      "execution_profile_id": "coder"
+    },
+    {
+      "id": "cli",
+      "phase": "Build",
+      "title": "Add search command",
+      "depends_on": ["contract"],
+      "instructions": "Create a worktree and branch feat/search-cli from the contract branch. Change only crates/cli. Loop until cargo test -p cli passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
+      "execution_profile_id": "coder"
+    },
+    {
+      "id": "dashboard",
+      "phase": "Build",
+      "title": "Add search view",
+      "depends_on": ["contract"],
+      "instructions": "Create a worktree and branch feat/search-dashboard from the contract branch. Change only apps/dashboard. Loop until the dashboard tests and type check pass. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
+      "execution_profile_id": "frontend"
+    },
+    {
+      "id": "integrate",
+      "phase": "Integrate",
+      "title": "Merge and verify",
+      "depends_on": ["server", "cli", "dashboard"],
+      "instructions": "Create a worktree and branch feat/search from the contract branch. Merge the three branches from the dependency outputs. Run the full test suite and fix cross-module failures. Commit. Reply with the branch, commit hash, and test results.",
+      "execution_profile_id": "coder"
+    }
+  ]
+}
+```
+
+这份定义里有几处细节在真正起作用：
+
+- **每条指令都写明了归属路径和验证命令。** 这就是内层循环的退出条件，写在 agent 一定会读到的位置。
+- **每条指令都要求简短、结构化的最终回复。** 下游节点会收到依赖节点的最终回复，所以分支名和 commit hash 能直接传到集成节点，不需要共享文件。
+- **`execution_profile_id` 为每个节点选择 agent。** 契约节点可以用偏设计的 Profile，构建节点用编码 Profile，每个 Profile 可以指向不同的 Client 和模型。
+
+把 `cwd` 设为你已[激活为 Workspace](/docs/workspaces) 的目录，然后在该目录下的 Pontia 会话里启动 Workflow。实际使用中通常直接让 Bot 编写并运行定义，它执行的命令是：
+
+```sh
+pontia workflow run --steps - < search-workflow.json
+```
+
+命令会输出 Workflow ID。`contract` 先启动；它完成后，`server`、`cli`、`dashboard` 同时启动，各自在全新的会话和独立 worktree 里工作；三者都完成后才启动 `integrate`。
+
+## Pontia 如何推进任务 DAG 的状态
+
+Pontia 的 Workflow 调度器与"外层 DAG、内层 Loop"的规则一一对应。下面是一个节点从提交到最终报告的完整过程。
+
+**运行前先校验。** `pontia workflow run` 接收包含 `title`、`cwd`、`nodes` 的 JSON，并拒绝未知字段。每个节点必须有 `id`、`phase`、`title`、`instructions` 和 `execution_profile_id`；`depends_on` 可选，默认为空列表。创建 Workflow 之前，Pontia 会检查节点 ID 是否唯一、每个依赖是否指向已存在的节点、节点是否依赖自己或重复声明依赖，以及图中是否有环。环检测的报错会列出环上的节点。允许前向引用，定义顺序不必是拓扑序。
+
+**根节点并行启动。** 所有没有依赖的节点立即启动。每个节点在 Workflow 目录下获得一个新会话，按其 Agent Profile 的 Client、模型、思考深度、权限模式和系统提示词启动。节点会话里还带有 `PONTIA_WORKFLOW_ID`，所以在节点内运行 `pontia workflow show` 不需要传 ID。
+
+**一个节点就是一个 agent turn。** 节点指令作为首个任务发送，并附带一段简短说明：在最终回复里返回结果，遇到阻塞就上报。之后 agent 自己跑循环：读代码、改代码、跑测试、修失败。这个 turn 完成时，Pontia 保存最终回复，把节点标记为完成。内层循环完整地发生在节点内部。
+
+**依赖一完成，就绪节点立即启动。** 每有一个节点完成，调度器就启动所有依赖已全部完成的节点。新节点的首个任务里包含 `Dependency outputs` 段落，每个上游节点对应一个 `<dependency>` 块，带有该节点的 ID、标题、阶段和最终回复。像 `integrate` 这样的汇聚节点会一次看到全部输入。
+
+**显式阻塞让整张图干净地停下。** 如果节点遇到自己无法解决的问题，比如缺少凭据或需求有歧义，就运行：
+
+```sh
+pontia workflow block --reason "staging database credentials are missing"
+```
+
+该 turn 结束后，Workflow 停止调度，原因发送给发起方。如果 Workflow 由 Bot 发起，Bot 会把需要你判断的阻塞转成对话里的 Todo。
+
+**重新规划发生在节点之间，而不是节点内部。** `pontia workflow pause` 停止调度，并在 Client 支持时请求中断正在执行的 turn。暂停期间，`pontia workflow edit` 可以修改、新增或删除尚未启动的节点，包括它们的 `depends_on` 边，修改后的图会经过同样的校验。`pontia workflow resume` 从暂停处继续，`pontia workflow cancel` 结束运行。已完成节点的结果保持不变。
+
+**结果回报给发起方。** 所有节点完成后，Workflow 进入完成状态，发起方会收到一份包含最后一个节点最终回复的报告。Dashboard 的 Workflows 页面显示阶段、节点状态、依赖关系、耗时，以及每个活跃节点的会话链接，你可以打开任意节点，看它的循环如何推进。
+
+## 其余的循环放在哪里
+
+外层图没有环，但真实的 **local coding agent workflow** 在它之上仍然有循环。这些循环属于协调者和人，而不是边。
+
+- **探索循环。** 需求不清楚时，[Bot](/docs/bots) 把调研或原型交给单个 [Helper](/docs/bots/helpers)，读完结果再画图。Pontia 的 Bot 规划工作时也是这样划分：单个任务，或计划确认前需要探索的工作，用 Helper；计划清晰的大任务用 Workflow，拆成可以独立验证的小模块节点。
+- **重新规划循环。** 某个节点暴露出计划有误时，暂停、修改未启动的节点、再恢复。图在两次调度之间改变形状，而不是长出一个环。
+- **决策循环。** 产品和架构问题以 Todo 的形式交给人，未阻塞的节点和 Helper 继续运行。
+
+于是形成三层：人和 Bot 迭代计划，DAG 执行计划，每个 agent 迭代自己的模块。
+
+| 场景 | 用法 |
+| --- | --- |
+| 只涉及一个模块，或计划取决于调研结果 | 单个 agent 会话，或 Bot 加一个 Helper |
+| 多个互不相关、不共享文件也没有先后顺序的任务 | Bot 加多个并行 Helper，每个使用独立 worktree |
+| 计划已知、跨模块且有真实依赖 | Workflow：每个模块一个节点，用 `depends_on` 表达边 |
+| 单个模块内的实现、测试、修复 | 节点自己的 agent loop，验证命令写进指令 |
+| 对已完成改动做独立检查 | 下游审查节点，或单独的 Helper |
+
+## 与 LangGraph、Temporal、Airflow 的区别
+
+这些工具各自解决真实的编排问题，只是处在不同的层。
+
+- **[LangGraph](https://docs.langchain.com/oss/python/langgraph/overview)** 是面向有状态 agent 的底层框架和运行时。你在代码里定义由共享状态、节点和边组成的图，并控制每个节点里的模型调用，适合构建 agent 本身。
+- **[Temporal](https://docs.temporal.io/evaluate/understanding-temporal)** 为用代码编写的业务流程提供持久执行（durable execution），由 Temporal Service 和 worker 在崩溃后恢复执行。**[Apache Airflow](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html)** 在 worker 上调度和运行由任务组成的 DAG。两者都适合服务端的长期作业编排。
+- **本地 coding agent workflow** 在开发者自己的机器上，基于真实的 checkout、工具链和凭据，协调完整的 coding CLI（如 Claude Code、Codex、Pi）。每个节点是一个带有自身循环的完整 agent 会话。有用的图通常很小：几个模块、几条边、本地磁盘上的 worktree，以及一个随时可以打开任意节点并介入的人。
+
+## 下次多 agent 运行前的检查清单
+
+1. 启动任何 agent 之前，先写下模块和依赖。写不出来就先调研。
+2. 每个并行节点拥有互不相交的路径。两个节点需要同一个文件时，合并它们或加一条边。
+3. 共享契约放在上游节点，下游节点从它的结果拉分支。
+4. 每个写代码的节点使用独立的 worktree 和分支。
+5. 每个节点的指令里写明验证命令和完成条件，让 agent 循环到通过为止。
+6. 要求简短、结构化的最终回复：分支、commit、接口变化、验证摘要。
+7. 最后用一个集成节点合并分支并跑全量测试。
+8. 通过暂停并修改未启动节点来重新规划，而不是给图加环。
+
+## 相关文章与文档
+
+- [Workflow](/docs/workflows)：运行和监控多 Agent Workflow
+- [并行运行 Helper](/docs/bots/helpers)：用独立 Git worktree 委派互不相关的任务
+- [Agent Profile](/docs/agent-profiles)：为每个节点选择 Client、模型、思考深度和指令
+- [Workspace](/docs/workspaces)：注册 Workflow 运行所在的项目目录
+- [从 Agent Harness 到 Coding Agent Orchestrator：Lead Bot + Helper 与角色流水线的工程权衡](/blog/coding-agent-orchestrator-lead-bot-helpers)

@@ -1,0 +1,201 @@
+---
+title: "Local Coding Agent Workflow: Task DAG Outside, Agent Loop Inside"
+description: "A multi-agent workflow for local coding CLIs: fan out cross-module work as a task DAG with file ownership and Git worktrees, and keep edit-test-fix in the agent loop."
+published: "2026-12-01"
+---
+
+Once a single coding agent works well in your terminal, the next step is to run several at once. The usual first attempt is to draw a big graph: a planner node, a coder node, a tester node, a fixer node, with edges between all of them. It looks like good **graph engineering**, and it often does worse than one agent working alone.
+
+What decides the outcome is where the graph boundaries go. This article gives a concrete rule for a **local coding agent workflow**: use an explicit **task DAG** across modules, keep the **agent loop** inside each module, and fan out only where file ownership and Git worktrees keep parallel branches from touching the same code. The last sections show how to express that rule as a Pontia Workflow and how the scheduler moves each node through its states.
+
+## The rule: outer DAG, inner loop
+
+A **multi-agent workflow** for coding has two levels of control flow, and they need different shapes.
+
+- **The outer level is a directed acyclic graph.** Its nodes are modules or deliverables: an API contract, a server change, a CLI change, a UI change, an integration step. Its edges are real dependencies: "the CLI change needs the final contract." You know these before work starts, so you can write them down, check them for cycles, and run independent branches in parallel.
+- **The inner level is a loop.** Inside one module, the work is edit, build, run tests, read the failure, edit again. You cannot know in advance how many iterations that takes. This loop belongs to the coding agent itself, in one context that holds the requirements, the files it read, and the last compiler error.
+
+Anthropic's [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) draws the same line. It describes workflows as "systems where LLMs and tools are orchestrated through predefined code paths," and agents as LLMs that "dynamically direct their own processes." It also notes why coding suits the agent side: code is verifiable through automated tests, and agents "can iterate on solutions using test results as feedback." A good **coding agent orchestration** design uses predefined paths where the path is known (between modules) and lets the agent steer where it is not (inside a module).
+
+## Why the implement–test–fix cycle must stay a loop
+
+It is tempting to model the inner cycle as graph nodes too: `implement → test → fix → test`. That design has three costs.
+
+1. **A cycle is not a DAG.** "Fix until green" has no fixed iteration count. Encoding it as edges means either unrolling a guessed number of fix nodes or building a retry loop into the orchestrator. Either way, the orchestrator now owns a decision that the agent makes better with the failing test in front of it.
+2. **Every edge is a handoff.** When the test node reports a failure to a fresh fix node, the fix node does not know which approaches the implementer already rejected, why a fixture stayed untouched, or what constraint forced a signature. It has to rediscover that context, or it guesses.
+3. **The verification signal leaves the context that can act on it.** The agent that wrote the code is the one best placed to interpret its own test failures. Splitting them apart makes the signal travel further and arrive with less meaning.
+
+The practical form of **loop engineering** is therefore simple: make each node's instructions state the done condition and the exact verification commands, and let the agent loop until they pass. A node is done when its module is implemented, tested, self-reviewed, and committed, not when a single edit lands.
+
+Keep separate reviewer nodes for cases where independence is the point, such as auditing a change against a frozen external contract or running a security review after the author is done. Those are separate deliverables, and they fit the DAG as downstream nodes.
+
+## Where the outer DAG earns its place
+
+The outer graph pays off when three conditions hold.
+
+- **The plan is known.** You can name the modules, the order they depend on each other, and what "done" means for each. If the plan depends on what an investigation turns up, explore first and write the graph afterward.
+- **The modules have separate owners.** Each branch of the graph changes a different set of files. This is the hard boundary, covered in the next section.
+- **Each node is independently verifiable.** A node can run its own tests, type checks, or build without waiting for a sibling.
+
+When these hold, the DAG gives you parallel wall-clock time, a visible plan you can inspect while it runs, and clean points to pause, edit the remaining work, or stop. When they do not, a single agent session, or a coordinator that delegates one task at a time, is usually faster than a speculative graph.
+
+## The hard boundary for fan-out: ownership plus worktrees
+
+Parallel branches fail in two different ways, and they need two different controls.
+
+**Shared working directories collide mechanically.** Two agents in the same checkout overwrite each other's files, invalidate build caches, regenerate the same artifacts, and stage each other's changes with `git add`. The fix is a separate Git worktree and branch for every node that writes code. Worktrees share the object database, so creating one is cheap, and each agent gets its own index, build output, and `git status`.
+
+**Overlapping code collides semantically, even in separate worktrees.** [CooperBench](https://arxiv.org/abs/2601.13295) (Khatua et al., 2026) measures exactly this case. It contains 652 collaborative coding tasks built from 12 open-source repositories in Python, TypeScript, Go, and Rust. Each task gives two agents two features that are compatible but touch overlapping or interdependent code; 77.3% of the tasks have conflicting ground-truth solutions. Agents work in isolated environments, their patches are merged with `git merge-file`, and both features' tests run on the merged result. Agents working together achieved on average 30% lower success rates than a single agent doing both features. The paper traces the failures to vague or late messages, agents breaking their stated commitments, and wrong expectations about each other's plans.
+
+Isolated workspaces did not prevent those failures, because the conflict was in the code the agents chose to change. Worktrees remove the mechanical collisions. Ownership removes the semantic ones. A parallel-safe edge needs both:
+
+| Check before fanning out | Why it matters |
+| --- | --- |
+| Each parallel node owns a disjoint set of files or directories | Overlapping edits are where coordination failures concentrate |
+| Shared contracts (types, schemas, API shapes) are produced by an upstream node | Downstream nodes consume a fixed interface instead of negotiating one |
+| Every writing node has its own worktree and branch | Removes index, cache, and build-output collisions |
+| Each node has its own verification command | A node can finish without waiting for a sibling |
+| An integration node merges the branches and runs the full suite | Cross-module failures surface in one place with one owner |
+
+If two modules must edit the same file, they are one node. Serializing them with an edge is also correct. Running them in parallel and hoping the merge is clean is the design CooperBench measured.
+
+## A worked example: one feature across four modules
+
+Suppose a feature adds a `search` endpoint, a matching CLI command, and a dashboard view. The modules and their dependencies are:
+
+- **contract**: define the request and response types and commit them. Everything else depends on this.
+- **server**, **cli**, **dashboard**: implement against the contract. They own different directories, so they can run in parallel.
+- **integrate**: merge the three branches, run the full test suite, and fix cross-module breakage.
+
+As a Pontia Workflow definition, that graph is:
+
+```json
+{
+  "title": "Add search across server, CLI, and dashboard",
+  "cwd": ".",
+  "nodes": [
+    {
+      "id": "contract",
+      "phase": "Contract",
+      "title": "Define search API types",
+      "instructions": "Create a Git worktree and branch feat/search-contract. Define the search request and response types in crates/api only. Run cargo test -p api. Commit. Reply with the branch, commit hash, and the final type definitions.",
+      "execution_profile_id": "architect"
+    },
+    {
+      "id": "server",
+      "phase": "Build",
+      "title": "Implement search endpoint",
+      "depends_on": ["contract"],
+      "instructions": "Create a worktree and branch feat/search-server from the contract branch. Change only crates/server. Loop until cargo test -p server passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
+      "execution_profile_id": "coder"
+    },
+    {
+      "id": "cli",
+      "phase": "Build",
+      "title": "Add search command",
+      "depends_on": ["contract"],
+      "instructions": "Create a worktree and branch feat/search-cli from the contract branch. Change only crates/cli. Loop until cargo test -p cli passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
+      "execution_profile_id": "coder"
+    },
+    {
+      "id": "dashboard",
+      "phase": "Build",
+      "title": "Add search view",
+      "depends_on": ["contract"],
+      "instructions": "Create a worktree and branch feat/search-dashboard from the contract branch. Change only apps/dashboard. Loop until the dashboard tests and type check pass. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
+      "execution_profile_id": "frontend"
+    },
+    {
+      "id": "integrate",
+      "phase": "Integrate",
+      "title": "Merge and verify",
+      "depends_on": ["server", "cli", "dashboard"],
+      "instructions": "Create a worktree and branch feat/search from the contract branch. Merge the three branches from the dependency outputs. Run the full test suite and fix cross-module failures. Commit. Reply with the branch, commit hash, and test results.",
+      "execution_profile_id": "coder"
+    }
+  ]
+}
+```
+
+A few details in this definition do real work:
+
+- **Each instruction names its owned paths and its verification command.** That is the inner loop's exit condition, written where the agent will read it.
+- **Each instruction asks for a short, structured final reply.** Downstream nodes receive their dependencies' final replies, so the branch name and commit hash flow to the integration node without a shared file.
+- **The `execution_profile_id` picks the agent per node.** The contract node can use a design-focused Profile while the build nodes use a coding Profile, and each Profile can point at a different Client and model.
+
+Set `cwd` to a directory you have [activated as a Workspace](/docs/workspaces), then start the Workflow from a Pontia Session there. In practice you usually ask a Bot to write and run the definition for you; the command it runs is:
+
+```sh
+pontia workflow run --steps - < search-workflow.json
+```
+
+The command prints the Workflow ID. `contract` starts first. When it finishes, `server`, `cli`, and `dashboard` start together, each in its own fresh Session and its own worktree. `integrate` starts after all three complete.
+
+## How Pontia moves a task DAG through its states
+
+Pontia's Workflow scheduler maps directly onto the outer-DAG, inner-loop rule. Here is what happens to each node, from submission to the final report.
+
+**Validation before anything runs.** `pontia workflow run` accepts JSON with `title`, `cwd`, and `nodes`, and rejects unknown fields. Every node needs an `id`, `phase`, `title`, `instructions`, and `execution_profile_id`; `depends_on` is optional and defaults to an empty list. Before creating the Workflow, Pontia checks that node IDs are unique, that every dependency names an existing node, that no node depends on itself or repeats a dependency, and that the graph has no cycle. A cycle error names the nodes involved in the cycle. Forward references are fine; definition order does not have to be topological.
+
+**Roots start in parallel.** Every node with no dependencies starts immediately. Each node gets a new Session in the Workflow's directory, launched with its Agent Profile's Client, model, reasoning effort, permissions mode, and system prompt. The node's Session also receives `PONTIA_WORKFLOW_ID`, so `pontia workflow show` inside it needs no argument.
+
+**One node is one agent turn.** The node's instructions arrive as the first task, together with a short frame: return the result in the final reply, or report a blocker. The agent then runs its own loop: reading code, editing, running tests, fixing failures. When that turn completes, Pontia stores the final reply and marks the node complete. This is the inner loop living entirely inside the node.
+
+**Ready nodes start as soon as their dependencies finish.** After each completion, the scheduler starts every node whose dependencies are all complete. Each new node's first task includes a `Dependency outputs` section with one `<dependency>` block per upstream node, carrying that node's ID, title, phase, and final reply. Fan-in nodes like `integrate` see all of their inputs at once.
+
+**Explicit blockers stop the graph cleanly.** If a node hits something it cannot resolve, such as missing credentials or an ambiguous requirement, it runs:
+
+```sh
+pontia workflow block --reason "staging database credentials are missing"
+```
+
+When its turn ends, the Workflow stops scheduling and the reason goes to whoever started it. When a Bot started the Workflow, the Bot turns a blocker that needs your judgment into a Todo in its chat.
+
+**Re-planning happens between nodes, not inside them.** `pontia workflow pause` stops scheduling and requests interruption of busy turns where the Client supports it. While paused, `pontia workflow edit` can update, add, or remove nodes that have not started yet, including their `depends_on` edges, and the edited graph goes through the same validation. `pontia workflow resume` continues from there, and `pontia workflow cancel` ends the run. Completed nodes keep their results.
+
+**The result reports back.** When every node completes, the Workflow is complete and the initiator receives a report that includes the last node's final reply. The Workflows page in the Dashboard shows phases, node states, dependencies, elapsed time, and a link to each active node's Session, so you can open any node and watch its loop run.
+
+## Where the remaining loops live
+
+The outer graph is acyclic, but a real **local coding agent workflow** still has loops above it. They belong to the coordinator and the human, not to edges.
+
+- **Exploration loop.** When requirements are unclear, a [Bot](/docs/bots) delegates research or a prototype to a single [Helper](/docs/bots/helpers), reads the result, and only then writes the graph. A Pontia Bot plans work with the same split: a Helper for a single task or for exploration before the plan is confirmed, a Workflow for a large task with a clear plan, split into small module nodes that are verified independently.
+- **Re-planning loop.** When a node reveals that the plan was wrong, pause, edit the unstarted nodes, and resume. The graph changes shape between runs of the scheduler instead of growing a cycle.
+- **Decision loop.** Product and architecture questions go to the human as Todos while unblocked nodes and Helpers keep running.
+
+This gives you three layers: humans and the Bot iterate on the plan, the DAG runs the plan, and each agent iterates on its module.
+
+| Situation | Use |
+| --- | --- |
+| One module, or the plan depends on what you find | One agent session, or a Bot with one Helper |
+| Several independent tasks with no shared files and no ordering | A Bot with parallel Helpers, each in its own worktree |
+| A known plan across modules with real dependencies | A Workflow: one node per module, `depends_on` for the edges |
+| Implement, test, and fix inside one module | The node's own agent loop, with the verification command in its instructions |
+| An independent check of a finished change | A downstream review node, or a separate Helper |
+
+## How this differs from LangGraph, Temporal, and Airflow
+
+Each of these tools solves a real orchestration problem. They sit at different layers.
+
+- **[LangGraph](https://docs.langchain.com/oss/python/langgraph/overview)** is a low-level framework and runtime for stateful agents. You define graphs of shared state, nodes, and edges in code, and you control the model calls inside each node. It fits when you are building the agent itself.
+- **[Temporal](https://docs.temporal.io/evaluate/understanding-temporal)** provides durable execution for business processes written as code, with a Temporal Service and workers that resume work after crashes. **[Apache Airflow](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html)** schedules and runs DAGs of tasks on workers. Both fit long-running server-side jobs.
+- A **local coding agent workflow** coordinates complete coding CLIs, such as Claude Code, Codex, or Pi, on the developer's own machine, against the developer's real checkout, toolchain, and credentials. Each node is a whole agent session with its own loop, and the useful graph is small: a handful of modules, a few edges, worktrees on local disk, and a person who can open any node and steer it.
+
+## Checklist for your next multi-agent run
+
+1. Write the modules and their dependencies before starting any agent. If you cannot, explore first.
+2. Give each parallel node a disjoint set of owned paths. If two nodes need the same file, merge them or add an edge.
+3. Put shared contracts in an upstream node and have downstream nodes branch from its result.
+4. Give every writing node its own worktree and branch.
+5. Put the verification command and the done condition in every node's instructions, and let the agent loop until they pass.
+6. Ask for a short, structured final reply: branch, commit, interface changes, verification summary.
+7. End with an integration node that merges and runs the full suite.
+8. Re-plan by pausing and editing unstarted nodes, not by adding cycles.
+
+## Related
+
+- [Workflows](/docs/workflows): run and monitor multi-agent Workflows
+- [Run Helpers in parallel](/docs/bots/helpers): delegate independent tasks with isolated Git worktrees
+- [Agent Profiles](/docs/agent-profiles): pick the Client, model, reasoning effort, and instructions per node
+- [Workspaces](/docs/workspaces): register the project directory a Workflow runs in
+- [From Agent Harness to Coding Agent Orchestrator: Lead Bot + Helpers vs. Role-Split Pipelines](/blog/coding-agent-orchestrator-lead-bot-helpers)

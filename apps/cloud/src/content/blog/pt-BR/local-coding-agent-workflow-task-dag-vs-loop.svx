@@ -1,0 +1,201 @@
+---
+title: "Local coding agent workflow: task DAG por fora, agent loop por dentro"
+description: "Multi-agent workflow para CLIs locais: task DAG entre módulos com posse de arquivos e Git worktrees, e o ciclo editar-testar-corrigir dentro do agent loop."
+published: "2026-12-01"
+---
+
+Quando um único agente de código já funciona bem no seu terminal, o próximo passo é rodar vários ao mesmo tempo. A primeira tentativa costuma ser desenhar um grafo grande: um nó planejador, um nó de código, um nó de testes, um nó de correção, com arestas ligando todos eles. Parece boa **graph engineering**, e muitas vezes rende menos do que um agente trabalhando sozinho.
+
+O que decide o resultado é onde ficam as fronteiras do grafo. Este artigo propõe uma regra concreta para um **local coding agent workflow**: use um **task DAG** explícito entre módulos, mantenha o **agent loop** dentro de cada módulo e só distribua o trabalho em paralelo onde a posse de arquivos (file ownership) e os Git worktrees impedem que ramos paralelos mexam no mesmo código. As últimas seções mostram como expressar essa regra como um Workflow do Pontia e como o agendador conduz cada nó pelos seus estados.
+
+## A regra: DAG por fora, loop por dentro
+
+Um **multi-agent workflow** para código tem dois níveis de fluxo de controle, e cada um pede um formato diferente.
+
+- **O nível externo é um grafo acíclico dirigido.** Seus nós são módulos ou entregas: um contrato de API, uma mudança no servidor, uma mudança na CLI, uma mudança na UI, uma etapa de integração. Suas arestas são dependências reais: "a mudança na CLI precisa do contrato final". Você conhece essas dependências antes de o trabalho começar, então pode registrá-las, verificar se há ciclos e executar ramos independentes em paralelo.
+- **O nível interno é um loop.** Dentro de um módulo, o trabalho é editar, compilar, rodar os testes, ler a falha e editar de novo. Não dá para saber de antemão quantas iterações isso leva. Esse loop pertence ao próprio agente de código, em um único contexto que guarda os requisitos, os arquivos que ele leu e o último erro do compilador.
+
+O artigo [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), da Anthropic, traça a mesma linha. Ele descreve workflows como "sistemas em que LLMs e ferramentas são orquestrados por caminhos de código predefinidos" e agentes como LLMs que "dirigem dinamicamente os próprios processos". Também explica por que programação combina com o lado dos agentes: código pode ser verificado por testes automatizados, e agentes "podem iterar sobre as soluções usando os resultados dos testes como feedback". Um bom design de **coding agent orchestration** usa caminhos predefinidos onde o caminho é conhecido (entre módulos) e deixa o agente conduzir onde ele não é (dentro de um módulo).
+
+## Por que o ciclo implementar–testar–corrigir precisa continuar sendo um loop
+
+É tentador modelar o ciclo interno também como nós do grafo: `implement → test → fix → test`. Esse design tem três custos.
+
+1. **Um ciclo não é um DAG.** "Corrigir até ficar verde" não tem número fixo de iterações. Codificar isso como arestas significa desenrolar um número chutado de nós de correção ou embutir um loop de retentativas no orquestrador. Nos dois casos, o orquestrador passa a tomar uma decisão que o agente toma melhor com o teste falhando na frente dele.
+2. **Cada aresta é um handoff.** Quando o nó de testes informa uma falha a um nó de correção novo, esse nó não sabe quais abordagens o implementador já descartou, por que uma fixture ficou intocada ou qual restrição forçou uma assinatura. Ele precisa redescobrir esse contexto, ou então chuta.
+3. **O sinal de verificação sai do contexto que pode agir sobre ele.** O agente que escreveu o código é quem está em melhor posição para interpretar as próprias falhas de teste. Separar os dois faz o sinal percorrer um caminho maior e chegar com menos significado.
+
+Na prática, **loop engineering** é simples: faça as instructions de cada nó declararem a condição de conclusão e os comandos exatos de verificação, e deixe o agente iterar até que passem. Um nó está concluído quando o módulo dele foi implementado, testado, autorrevisado e commitado, e não quando uma única edição é aplicada.
+
+Reserve nós revisores separados para os casos em que a independência é o objetivo, como auditar uma mudança contra um contrato externo congelado ou fazer uma revisão de segurança depois que o autor terminou. Essas são entregas separadas e entram no DAG como nós a jusante.
+
+## Onde o DAG externo se justifica
+
+O grafo externo compensa quando três condições se cumprem.
+
+- **O plano é conhecido.** Você consegue nomear os módulos, a ordem de dependência entre eles e o que "concluído" significa para cada um. Se o plano depende do que uma investigação vai revelar, explore primeiro e escreva o grafo depois.
+- **Os módulos têm donos separados.** Cada ramo do grafo altera um conjunto diferente de arquivos. Essa é a fronteira rígida, tratada na próxima seção.
+- **Cada nó pode ser verificado de forma independente.** Um nó consegue rodar os próprios testes, checagens de tipos ou build sem esperar por um nó irmão.
+
+Quando essas condições valem, o DAG reduz o tempo total com execução paralela, oferece um plano visível que você inspeciona durante a execução e cria pontos claros para pausar, editar o trabalho restante ou parar. Quando não valem, uma única Session de agente, ou um coordenador que delega uma tarefa por vez, costuma ser mais rápido do que um grafo especulativo.
+
+## A fronteira rígida para paralelizar: posse de arquivos mais worktrees
+
+Ramos paralelos falham de duas formas diferentes, e cada uma pede um controle diferente.
+
+**Diretórios de trabalho compartilhados colidem mecanicamente.** Dois agentes no mesmo checkout sobrescrevem os arquivos um do outro, invalidam caches de build, regeneram os mesmos artefatos e colocam no stage as mudanças um do outro com `git add`. A solução é um Git worktree e uma branch separados para cada nó que escreve código. Worktrees compartilham o banco de objetos, então criar um é barato, e cada agente ganha seu próprio índice, saída de build e `git status`.
+
+**Código sobreposto colide semanticamente, mesmo em worktrees separados.** O [CooperBench](https://arxiv.org/abs/2601.13295) (Khatua et al., 2026) mede exatamente esse caso. Ele reúne 652 tarefas de programação colaborativa construídas a partir de 12 repositórios open source em Python, TypeScript, Go e Rust. Cada tarefa entrega a dois agentes duas features compatíveis, mas que tocam código sobreposto ou interdependente; 77,3% das tarefas têm soluções de referência conflitantes. Os agentes trabalham em ambientes isolados, seus patches são mesclados com `git merge-file` e os testes das duas features rodam sobre o resultado mesclado. Agentes trabalhando juntos tiveram, em média, taxas de sucesso 30% menores do que um único agente implementando as duas features. O artigo atribui as falhas a mensagens vagas ou tardias, a agentes que quebram os compromissos que declararam e a expectativas erradas sobre os planos um do outro.
+
+Workspaces isoladas não evitaram essas falhas, porque o conflito estava no código que os agentes escolheram alterar. Worktrees eliminam as colisões mecânicas. A posse de arquivos elimina as semânticas. Uma aresta segura para paralelizar precisa das duas coisas:
+
+| Verifique antes de paralelizar | Por que importa |
+| --- | --- |
+| Cada nó paralelo é dono de um conjunto disjunto de arquivos ou diretórios | É nas edições sobrepostas que as falhas de coordenação se concentram |
+| Contratos compartilhados (tipos, schemas, formatos de API) são produzidos por um nó a montante | Os nós a jusante consomem uma interface fixa em vez de negociar uma |
+| Todo nó que escreve código tem seu próprio worktree e branch | Elimina colisões de índice, cache e saída de build |
+| Cada nó tem seu próprio comando de verificação | Um nó consegue terminar sem esperar por um nó irmão |
+| Um nó de integração mescla as branches e roda a suíte completa | Falhas entre módulos aparecem em um único lugar, com um único responsável |
+
+Se dois módulos precisam editar o mesmo arquivo, eles são um único nó. Serializá-los com uma aresta também é correto. Executá-los em paralelo torcendo para o merge sair limpo é exatamente o design que o CooperBench mediu.
+
+## Um exemplo completo: uma feature em quatro módulos
+
+Suponha que uma feature adicione um endpoint `search`, um comando de CLI correspondente e uma visualização no dashboard. Os módulos e suas dependências são:
+
+- **contract**: define os tipos de requisição e resposta e faz o commit. Todo o resto depende dele.
+- **server**, **cli**, **dashboard**: implementam com base no contrato. Cada um é dono de diretórios diferentes, então podem rodar em paralelo.
+- **integrate**: mescla as três branches, roda a suíte completa de testes e corrige quebras entre módulos.
+
+Como definição de Workflow do Pontia, esse grafo fica assim:
+
+```json
+{
+  "title": "Add search across server, CLI, and dashboard",
+  "cwd": ".",
+  "nodes": [
+    {
+      "id": "contract",
+      "phase": "Contract",
+      "title": "Define search API types",
+      "instructions": "Create a Git worktree and branch feat/search-contract. Define the search request and response types in crates/api only. Run cargo test -p api. Commit. Reply with the branch, commit hash, and the final type definitions.",
+      "execution_profile_id": "architect"
+    },
+    {
+      "id": "server",
+      "phase": "Build",
+      "title": "Implement search endpoint",
+      "depends_on": ["contract"],
+      "instructions": "Create a worktree and branch feat/search-server from the contract branch. Change only crates/server. Loop until cargo test -p server passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
+      "execution_profile_id": "coder"
+    },
+    {
+      "id": "cli",
+      "phase": "Build",
+      "title": "Add search command",
+      "depends_on": ["contract"],
+      "instructions": "Create a worktree and branch feat/search-cli from the contract branch. Change only crates/cli. Loop until cargo test -p cli passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
+      "execution_profile_id": "coder"
+    },
+    {
+      "id": "dashboard",
+      "phase": "Build",
+      "title": "Add search view",
+      "depends_on": ["contract"],
+      "instructions": "Create a worktree and branch feat/search-dashboard from the contract branch. Change only apps/dashboard. Loop until the dashboard tests and type check pass. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
+      "execution_profile_id": "frontend"
+    },
+    {
+      "id": "integrate",
+      "phase": "Integrate",
+      "title": "Merge and verify",
+      "depends_on": ["server", "cli", "dashboard"],
+      "instructions": "Create a worktree and branch feat/search from the contract branch. Merge the three branches from the dependency outputs. Run the full test suite and fix cross-module failures. Commit. Reply with the branch, commit hash, and test results.",
+      "execution_profile_id": "coder"
+    }
+  ]
+}
+```
+
+Alguns detalhes dessa definição fazem diferença real:
+
+- **Cada instrução nomeia os caminhos que o nó possui e o comando de verificação.** Essa é a condição de saída do loop interno, escrita onde o agente vai lê-la.
+- **Cada instrução pede uma resposta final curta e estruturada.** Os nós a jusante recebem as respostas finais das suas dependências, então o nome da branch e o hash do commit chegam ao nó de integração sem um arquivo compartilhado.
+- **O `execution_profile_id` escolhe o agente de cada nó.** O nó de contrato pode usar um Profile voltado para design, enquanto os nós de build usam um Profile de código, e cada Profile pode apontar para um Client e um modelo diferentes.
+
+Defina `cwd` como um diretório que você tenha [ativado como uma Workspace](/docs/workspaces) e inicie o Workflow a partir de uma Session do Pontia nesse diretório. Na prática, você normalmente pede a um Bot que escreva e execute a definição; o comando que ele roda é:
+
+```sh
+pontia workflow run --steps - < search-workflow.json
+```
+
+O comando imprime o ID do Workflow. `contract` começa primeiro. Quando ele termina, `server`, `cli` e `dashboard` começam juntos, cada um em sua própria Session nova e em seu próprio worktree. `integrate` começa depois que os três terminam.
+
+## Como o Pontia conduz um task DAG pelos seus estados
+
+O agendador de Workflows do Pontia segue diretamente a regra de DAG por fora e loop por dentro. Veja o que acontece com cada nó, do envio ao relatório final.
+
+**Validação antes de qualquer execução.** `pontia workflow run` aceita JSON com `title`, `cwd` e `nodes` e rejeita campos desconhecidos. Todo nó precisa de `id`, `phase`, `title`, `instructions` e `execution_profile_id`; `depends_on` é opcional e, por padrão, é uma lista vazia. Antes de criar o Workflow, o Pontia verifica se os IDs dos nós são únicos, se toda dependência aponta para um nó existente, se nenhum nó depende de si mesmo ou repete uma dependência e se o grafo não tem ciclos. Um erro de ciclo nomeia os nós envolvidos. Referências adiante são permitidas; a ordem da definição não precisa ser topológica.
+
+**As raízes começam em paralelo.** Todo nó sem dependências começa imediatamente. Cada nó ganha uma nova Session no diretório do Workflow, iniciada com o Client, o modelo, o esforço de raciocínio, o modo de permissões e o system prompt do seu Agent Profile. A Session do nó também recebe `PONTIA_WORKFLOW_ID`, então `pontia workflow show` dentro dela dispensa argumento.
+
+**Um nó é um Turn do agente.** As instructions do nó chegam como a primeira tarefa, junto com um enquadramento curto: devolver o resultado na resposta final ou relatar um impedimento. O agente então executa o próprio loop: lê código, edita, roda testes, corrige falhas. Quando esse Turn termina, o Pontia salva a resposta final e marca o nó como concluído. É o loop interno vivendo inteiramente dentro do nó.
+
+**Nós prontos começam assim que suas dependências terminam.** Após cada conclusão, o agendador inicia todos os nós cujas dependências estão concluídas. A primeira tarefa de cada novo nó inclui uma seção `Dependency outputs` com um bloco `<dependency>` por nó a montante, contendo o ID, o título, a fase e a resposta final desse nó. Nós de convergência como `integrate` veem todas as entradas de uma vez.
+
+**Impedimentos explícitos param o grafo de forma limpa.** Se um nó encontra algo que não consegue resolver, como credenciais ausentes ou um requisito ambíguo, ele executa:
+
+```sh
+pontia workflow block --reason "staging database credentials are missing"
+```
+
+Quando o Turn termina, o Workflow para de agendar e o motivo vai para quem o iniciou. Quando o Workflow foi iniciado por um Bot, o Bot transforma um impedimento que exige o seu julgamento em um Todo no chat.
+
+**O replanejamento acontece entre nós, não dentro deles.** `pontia workflow pause` interrompe o agendamento e solicita a interrupção dos Turns em andamento quando o Client oferece suporte. Enquanto o Workflow está pausado, `pontia workflow edit` pode atualizar, adicionar ou remover nós que ainda não começaram, incluindo suas arestas `depends_on`, e o grafo editado passa pela mesma validação. `pontia workflow resume` continua a partir daí, e `pontia workflow cancel` encerra a execução. Os nós concluídos mantêm seus resultados.
+
+**O resultado volta para a origem.** Quando todos os nós terminam, o Workflow é concluído e quem o iniciou recebe um relatório que inclui a resposta final do último nó. A página Workflows no Dashboard mostra as fases, os estados dos nós, as dependências, o tempo decorrido e um link para a Session de cada nó ativo, para você abrir qualquer nó e acompanhar o loop dele.
+
+## Onde ficam os demais loops
+
+O grafo externo é acíclico, mas um **local coding agent workflow** real ainda tem loops acima dele. Eles pertencem ao coordenador e à pessoa, não às arestas.
+
+- **Loop de exploração.** Quando os requisitos não estão claros, um [Bot](/docs/bots) delega uma pesquisa ou um protótipo a um único [Helper](/docs/bots/helpers), lê o resultado e só então escreve o grafo. Um Bot do Pontia planeja o trabalho com a mesma divisão: um Helper para uma tarefa única ou para explorar antes de o plano ser confirmado, e um Workflow para uma tarefa grande com plano claro, dividida em nós pequenos por módulo e verificados de forma independente.
+- **Loop de replanejamento.** Quando um nó revela que o plano estava errado, pause, edite os nós que ainda não começaram e retome. O grafo muda de forma entre execuções do agendador em vez de ganhar um ciclo.
+- **Loop de decisão.** Perguntas de produto e arquitetura vão para a pessoa como Todos, enquanto nós e Helpers não bloqueados continuam rodando.
+
+Isso resulta em três camadas: as pessoas e o Bot iteram sobre o plano, o DAG executa o plano e cada agente itera sobre o próprio módulo.
+
+| Situação | Use |
+| --- | --- |
+| Um único módulo, ou o plano depende do que você descobrir | Uma Session de agente, ou um Bot com um Helper |
+| Várias tarefas independentes, sem arquivos compartilhados e sem ordem | Um Bot com Helpers em paralelo, cada um em seu próprio worktree |
+| Um plano conhecido entre módulos com dependências reais | Um Workflow: um nó por módulo, `depends_on` para as arestas |
+| Implementar, testar e corrigir dentro de um módulo | O agent loop do próprio nó, com o comando de verificação nas instructions |
+| Uma verificação independente de uma mudança concluída | Um nó de revisão a jusante, ou um Helper separado |
+
+## Como isso difere de LangGraph, Temporal e Airflow
+
+Cada uma dessas ferramentas resolve um problema real de orquestração. Elas ficam em camadas diferentes.
+
+- **[LangGraph](https://docs.langchain.com/oss/python/langgraph/overview)** é um framework e runtime de baixo nível para agentes com estado. Você define em código grafos de estado compartilhado, nós e arestas, e controla as chamadas ao modelo dentro de cada nó. Ele se encaixa quando você está construindo o próprio agente.
+- **[Temporal](https://docs.temporal.io/evaluate/understanding-temporal)** oferece execução durável para processos de negócio escritos como código, com um Temporal Service e workers que retomam o trabalho após falhas. **[Apache Airflow](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html)** agenda e executa DAGs de tarefas em workers. Os dois se encaixam em jobs de longa duração no servidor.
+- Um **local coding agent workflow** coordena CLIs de código completos, como Claude Code, Codex ou Pi, na máquina do próprio desenvolvedor, sobre o checkout, as ferramentas e as credenciais reais dele. Cada nó é uma Session de agente inteira com o próprio loop, e o grafo útil é pequeno: um punhado de módulos, poucas arestas, worktrees no disco local e uma pessoa que pode abrir qualquer nó e conduzi-lo.
+
+## Checklist para a sua próxima execução multiagente
+
+1. Escreva os módulos e suas dependências antes de iniciar qualquer agente. Se não conseguir, explore primeiro.
+2. Dê a cada nó paralelo um conjunto disjunto de caminhos próprios. Se dois nós precisam do mesmo arquivo, junte-os ou adicione uma aresta.
+3. Coloque os contratos compartilhados em um nó a montante e faça os nós a jusante criarem suas branches a partir do resultado dele.
+4. Dê a todo nó que escreve código seu próprio worktree e branch.
+5. Coloque o comando de verificação e a condição de conclusão nas instructions de cada nó, e deixe o agente iterar até que passem.
+6. Peça uma resposta final curta e estruturada: branch, commit, mudanças de interface, resumo da verificação.
+7. Termine com um nó de integração que mescla as branches e roda a suíte completa.
+8. Replaneje pausando e editando nós que ainda não começaram, não adicionando ciclos.
+
+## Relacionados
+
+- [Workflows](/docs/workflows): execute e acompanhe Workflows multiagente
+- [Execute Helpers em paralelo](/docs/bots/helpers): delegue tarefas independentes com Git worktrees isolados
+- [Agent Profiles](/docs/agent-profiles): escolha o Client, o modelo, o esforço de raciocínio e as instruções de cada nó
+- [Workspaces](/docs/workspaces): registre o diretório do projeto em que um Workflow roda
+- [Do Agent Harness ao Coding Agent Orchestrator: Lead Bot + Helpers vs. pipelines por papéis](/blog/coding-agent-orchestrator-lead-bot-helpers)
