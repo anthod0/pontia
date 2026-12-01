@@ -18,6 +18,11 @@ test("Cloud form actions require a matching origin", async () => {
   expect(kit?.api.options.kit.csrf).toMatchObject({ checkOrigin: true, trustedOrigins: [] });
 });
 
+test("Cloud development accepts Pontia preview hosts", async () => {
+  const config = await resolveConfig({}, "serve");
+  expect(config.server.allowedHosts).toContain(".pontia.run");
+});
+
 test("JSON-LD preserves text without emitting HTML delimiters", () => {
   const data = { description: "Example </script> with <markup>" };
   const serialized = serializeJsonLd(data);

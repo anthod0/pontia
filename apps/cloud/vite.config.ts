@@ -11,7 +11,10 @@ import { rehypeTableScroll } from "./scripts/rehype-table-scroll";
 import { localeAdapter } from "./scripts/locale-adapter";
 
 export default defineConfig({
-  server: { fs: { allow: [searchForWorkspaceRoot(process.cwd()), "../../assets"] } },
+  server: {
+    allowedHosts: [".pontia.run"],
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), "../../assets"] },
+  },
   plugins: [
     {
       name: "generate-llms",
