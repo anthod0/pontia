@@ -9,7 +9,7 @@ mod install;
 const CLIENT_HELP: &str = "\
 Management commands other than install require a running service. Output is JSON, except for 'list' without --json.
 
-For Client setup, see https://pontia.dev/docs/agent-clients.md";
+For Client setup, see https://pontia.dev/docs/agent-clients.md\n";
 
 #[derive(Debug, Args)]
 #[command(after_help = CLIENT_HELP)]

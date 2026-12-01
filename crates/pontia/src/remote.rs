@@ -24,7 +24,7 @@ Requires 'pontia login'. Changes to remote access restart a running service.
 Example:
   pontia remote enable --edge <EDGE_ID> --name \"Workstation\"
 
-For remote access, see https://pontia.dev/docs/remote-access.md";
+For remote access, see https://pontia.dev/docs/remote-access.md\n";
 
 const ENABLE_HELP: &str = "\
 The default Edge selection is auto. Use --edge auto or an Edge ID with --name.

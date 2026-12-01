@@ -48,7 +48,8 @@ use pontia::{
 const ROOT_HELP: &str = "\
 Configuration and state live in $PONTIA_HOME (default: ~/.pontia).
 
-For documentation, see https://pontia.dev/llms.txt";
+For documentation, see https://pontia.dev/llms.txt
+Source code: https://github.com/anthod0/pontia\n";
 
 const AGENT_TOOLS: [&str; 3] = ["workflow", "bot", "schedule"];
 
@@ -57,7 +58,7 @@ Prompts on the terminal. Rerunning checks the service and defaults to enabled cl
 Keeps the existing API token and Workspace roots. Unselected clients are left unchanged.
 Use 'pontia setup [CLIENT]' to install or repair one integration later.
 
-For setup without prompts, see https://pontia.dev/docs/initialization.md#non-interactive-initialization";
+For setup without prompts, see https://pontia.dev/docs/initialization.md#non-interactive-initialization\n";
 
 const LOGIN_HELP: &str = "\
 Prints a URL and a one-time code, then waits until the user approves them in a browser.
@@ -69,11 +70,11 @@ Creates the API token if missing and restarts a running service.
 Refreshes the service PATH from this terminal, keeping absolute directories in order.
 Run after editing $PONTIA_HOME/config.toml. The printed Dashboard URL contains the token.
 
-For configuration options, see https://pontia.dev/docs/configuration.md";
+For configuration options, see https://pontia.dev/docs/configuration.md\n";
 
 const UPDATE_HELP: &str = "\
 Restarts a running service. Agents continue working during the restart.
-To install a specific release, see https://pontia.dev/docs/updating.md";
+To install a specific release, see https://pontia.dev/docs/updating.md\n";
 
 const DOWN_HELP: &str = "Configuration and state are kept; run 'pontia up' to start again.";
 

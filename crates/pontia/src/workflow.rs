@@ -13,7 +13,7 @@ const WORKFLOW_HELP: &str = "\
 Requires a running service.
 Start a Workflow from a Pontia Session. Report a blocking problem from its Agent Node Session.
 
-For Workflows, see https://pontia.dev/docs/workflows.md";
+For Workflows, see https://pontia.dev/docs/workflows.md\n";
 
 const RUN_HELP: &str = r#"Prints the Workflow ID. Paths are relative to the current directory.
 
@@ -53,7 +53,8 @@ Example:
   }
 JSON
 
-For the definition format, see https://pontia.dev/docs/workflows.md#create-a-definition"#;
+For the definition format, see https://pontia.dev/docs/workflows.md#create-a-definition
+"#;
 
 const EDIT_HELP: &str = r#"The Workflow must be paused. Only unstarted nodes can be changed.
 
