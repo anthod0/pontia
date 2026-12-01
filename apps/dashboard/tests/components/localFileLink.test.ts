@@ -43,7 +43,9 @@ test.each([
   vi.stubGlobal("fetch", fetch);
   message(href);
   expect(fetch).not.toHaveBeenCalled();
-  await fireEvent.click(screen.getByRole("button", { name: `Preview ${name}` }));
+  const link = screen.getByRole("link", { name: `Preview ${name}` });
+  expect(link).toHaveAttribute("href", href);
+  await fireEvent.click(link);
   const panel = screen.getByRole("complementary");
   await within(panel).findByText("current file");
   const [url, options] = fetch.mock.calls[0];
@@ -63,7 +65,7 @@ test("renders Markdown, switches to source, copies the original and downloads on
     vi.fn().mockImplementation(() => Promise.resolve(new Response(source))),
   );
   message("/tmp/report.md");
-  await fireEvent.click(screen.getByRole("button", { name: "Preview report.md" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview report.md" }));
   await screen.findByRole("heading", { name: "Report" });
   await fireEvent.click(screen.getByRole("tab", { name: "Source" }));
   await waitFor(() =>
@@ -86,7 +88,7 @@ test("refreshes the open file and keeps its source view and scroll position", as
   const scrollTo = vi.fn();
   HTMLElement.prototype.scrollTo = scrollTo;
   message("/tmp/report.md");
-  await fireEvent.click(screen.getByRole("button", { name: "Preview report.md" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview report.md" }));
   await fireEvent.click(await screen.findByRole("tab", { name: "Source" }));
   const source = await screen.findByRole("tabpanel", { name: "Source" });
   source.scrollTop = 80;
@@ -112,8 +114,8 @@ test("cancels an old preview when another link is opened, ignores late results, 
     .mockResolvedValueOnce(new Response("second content"));
   vi.stubGlobal("fetch", fetch);
   render(FilePreviewHarness, { content: "[one](/tmp/one.txt) [two](/tmp/two.txt)" });
-  await fireEvent.click(screen.getByRole("button", { name: "Preview one.txt" }));
-  await fireEvent.click(screen.getByRole("button", { name: "Preview two.txt" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview one.txt" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview two.txt" }));
   expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
   await screen.findByText("second content");
   first(new Response("stale content"));
@@ -137,7 +139,7 @@ test("allows retry after a missing file becomes available", async () => {
       .mockResolvedValueOnce(new Response("restored")),
   );
   message("/tmp/report.txt");
-  await fireEvent.click(screen.getByRole("button", { name: "Preview report.txt" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview report.txt" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("File no longer exists");
   expect(screen.getByRole("button", { name: "Copy", exact: true })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Download report.txt" })).toBeEnabled();
@@ -152,7 +154,7 @@ test("keeps downloads available for a binary file without displaying its content
     vi.fn().mockImplementation(() => Promise.resolve(new Response(new Uint8Array([0, 1, 2])))),
   );
   message("/tmp/data.bin");
-  await fireEvent.click(screen.getByRole("button", { name: "Preview data.bin" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview data.bin" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Cannot preview this file");
   expect(screen.getByRole("button", { name: "Copy", exact: true })).toBeDisabled();
   await fireEvent.click(screen.getByRole("button", { name: "Download", exact: true }));
@@ -176,7 +178,7 @@ test("shows a loading placeholder and an empty-file state", async () => {
     vi.fn().mockReturnValue(new Promise<Response>((done) => (resolve = done))),
   );
   message("/tmp/empty.txt");
-  await fireEvent.click(screen.getByRole("button", { name: "Preview empty.txt" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview empty.txt" }));
   expect(screen.getByRole("status", { name: "Loading preview…" })).toBeInTheDocument();
   resolve(new Response(""));
   await screen.findByText("This file is empty");
@@ -198,10 +200,10 @@ test("resolves relative chat links against the session workspace", async () => {
     "href",
     "https://example.com/a.md",
   );
-  await fireEvent.click(screen.getByRole("button", { name: "Preview spec v1.md" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview spec v1.md" }));
   await screen.findByText("spec");
   expect(requestedPath(fetch.mock.calls[0])).toBe("/repo/app/docs/spec v1.md");
-  await fireEvent.click(screen.getByRole("button", { name: "Preview notes.md" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview notes.md" }));
   await waitFor(() => expect(requestedPath(fetch.mock.calls[1])).toBe("/repo/other/notes.md"));
 });
 
@@ -220,19 +222,19 @@ test("follows links inside a previewed file and returns to the previous reading 
   const scrollIntoView = vi.fn();
   HTMLElement.prototype.scrollIntoView = scrollIntoView;
   message("/repo/docs/index.md");
-  await fireEvent.click(screen.getByRole("button", { name: "Preview index.md" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview index.md" }));
   const panel = screen.getByRole("complementary");
   await within(panel).findByRole("heading", { name: "Index" });
   expect(within(panel).queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
 
-  await fireEvent.click(within(panel).getByRole("button", { name: "Preview index.md" }));
+  await fireEvent.click(within(panel).getByRole("link", { name: "Preview index.md" }));
   await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
   expect(fetch).toHaveBeenCalledTimes(1);
 
   const content = panel.querySelector<HTMLElement>("[data-file-preview-content]")!;
   content.scrollTop = 120;
   scrollIntoView.mockClear();
-  await fireEvent.click(within(panel).getByRole("button", { name: "Preview setup.md" }));
+  await fireEvent.click(within(panel).getByRole("link", { name: "Preview setup.md" }));
   const target = await within(panel).findByRole("heading", { name: "Install steps" });
   await waitFor(() => expect(scrollIntoView.mock.contexts).toContain(target));
   expect(within(panel).getByRole("heading", { name: "setup.md" })).toBeInTheDocument();
@@ -252,16 +254,16 @@ test("opening a link from chat starts a new preview history", async () => {
     vi.fn().mockImplementation(() => Promise.resolve(new Response("[next](next.md)"))),
   );
   message("/repo/a.md");
-  await fireEvent.click(screen.getByRole("button", { name: "Preview a.md" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview a.md" }));
   const panel = screen.getByRole("complementary");
-  await fireEvent.click(await within(panel).findByRole("button", { name: "Preview next.md" }));
+  await fireEvent.click(await within(panel).findByRole("link", { name: "Preview next.md" }));
   await within(panel).findByRole("button", { name: "Back" });
   const chatLink = screen
-    .getAllByRole("button", { name: "Preview a.md" })
-    .find((button) => !panel.contains(button))!;
+    .getAllByRole("link", { name: "Preview a.md" })
+    .find((link) => !panel.contains(link))!;
   await fireEvent.click(chatLink);
   const reopened = screen.getByRole("complementary");
-  await within(reopened).findByRole("button", { name: "Preview next.md" });
+  await within(reopened).findByRole("link", { name: "Preview next.md" });
   expect(within(reopened).queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
 });
 
@@ -279,7 +281,7 @@ test("opens local image links in the image viewer instead of the preview panel",
   });
   expect(document.querySelector("img")).toBeNull();
 
-  await fireEvent.click(screen.getByRole("button", { name: "Enlarge chart.png" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Enlarge chart.png" }));
   const viewer = await screen.findByRole("dialog");
   await waitFor(() =>
     expect(within(viewer).getByAltText("chart.png")).toHaveAttribute("src", "blob:download"),
@@ -289,7 +291,7 @@ test("opens local image links in the image viewer instead of the preview panel",
   await fireEvent.keyDown(viewer, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-  await fireEvent.click(screen.getByRole("button", { name: "Enlarge fake.png" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Enlarge fake.png" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("not a PNG, JPEG, GIF, or WebP image");
   expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
 });
@@ -300,8 +302,8 @@ test("downloads a file the preview panel cannot show instead of opening it", asy
     vi.fn().mockImplementation(() => Promise.resolve(new Response(new Uint8Array([0, 1, 2])))),
   );
   message("/tmp/demo.mp4");
-  expect(screen.queryByRole("button", { name: "Preview demo.mp4" })).not.toBeInTheDocument();
-  await fireEvent.click(screen.getByRole("button", { name: "Download demo.mp4" }));
+  expect(screen.queryByRole("link", { name: "Preview demo.mp4" })).not.toBeInTheDocument();
+  await fireEvent.click(screen.getByRole("link", { name: "Download demo.mp4" }));
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(saved[0].name).toBe("demo.mp4");
   expect(screen.queryByRole("complementary")).not.toBeInTheDocument();

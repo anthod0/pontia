@@ -110,9 +110,9 @@
       {#snippet link({ href, title, children })}
         {@const local = sessionId ? resolveLocalFileLink(href, linkBase) : null}
         {@const preview = openPreview && parseLocalhostPreviewTarget(href)}
-        {#if sessionId && local}
+        {#if sessionId && local && href}
           {#key `${sessionId}:${local.path}#${local.anchor}`}
-            <LocalFileLink {sessionId} path={local.path} anchor={local.anchor} {title} {children} />
+            <LocalFileLink {sessionId} {href} path={local.path} anchor={local.anchor} {title} {children} />
           {/key}
         {:else if preview && openPreview}
           <LocalhostPreviewLink target={preview} open={openPreview} {title} {children} />
@@ -125,9 +125,9 @@
       {/snippet}
       {#snippet image({ href, title, text })}
         {@const local = sessionId ? resolveLocalFileLink(href, linkBase) : null}
-        {#if sessionId && local}
+        {#if sessionId && local && href}
           {#key `${sessionId}:${local.path}`}
-            <LocalFileLink {sessionId} path={local.path} {title}>{text || local.path.slice(local.path.lastIndexOf('/') + 1)}</LocalFileLink>
+            <LocalFileLink {sessionId} {href} path={local.path} {title}>{text || local.path.slice(local.path.lastIndexOf('/') + 1)}</LocalFileLink>
           {/key}
         {:else}
           <defaultRenderers.image {href} {title} {text} />

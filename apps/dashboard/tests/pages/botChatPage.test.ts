@@ -155,7 +155,7 @@ test.each([
     .mockResolvedValue(new Response("# Report"));
   render(BotChatPreviewHarness, { botId: bot.bot_id });
 
-  await fireEvent.click(await screen.findByRole("button", { name: "Preview report.md" }));
+  await fireEvent.click(await screen.findByRole("link", { name: "Preview report.md" }));
   await within(screen.getByRole("complementary")).findByRole("heading", { name: "Report" });
   expect(read).toHaveBeenCalledWith("previous", path, expect.any(AbortSignal));
 });

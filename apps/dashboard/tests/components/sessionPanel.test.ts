@@ -318,7 +318,7 @@ test("local file links open in the Files tab, which lists them again after a rel
   const first = render(SessionPanelHarness);
   await openTab("Git");
 
-  await fireEvent.click(screen.getByRole("button", { name: "Preview notes.md" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview notes.md" }));
   const panel = sidePanel();
   expect(within(panel).getByRole("tab", { name: "Files" })).toHaveAttribute(
     "aria-selected",

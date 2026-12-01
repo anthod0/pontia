@@ -16,8 +16,9 @@
 
   type ImageFailure = { kind: 'missing' | 'notImage' } | { kind: 'failed'; message: string }
 
-  let { sessionId, path, anchor = null, title, children }: {
+  let { sessionId, href, path, anchor = null, title, children }: {
     sessionId: string
+    href: string
     path: string
     anchor?: string | null
     title?: string | null
@@ -77,12 +78,15 @@
   }
 </script>
 
-<Button
-  variant="link"
-  class="inline h-auto rounded-tooltip p-0 align-baseline font-normal whitespace-normal underline"
+<a
+  {href}
+  class="cursor-pointer select-text align-baseline font-normal whitespace-normal underline"
   title={title || path}
   aria-label={$t(image ? 'files.enlargeNamed' : previewable ? 'files.previewNamed' : 'files.downloadNamed', { name })}
-  onclick={open}
+  onclick={(event) => {
+    event.preventDefault()
+    open()
+  }}
 >
   {@render children?.()}
   {#if image}
@@ -92,7 +96,7 @@
   {:else}
     <FileTextIcon class="ml-1 inline-block size-3.5 align-[-0.125em]" aria-hidden="true" />
   {/if}
-</Button>
+</a>
 
 {#if image}
   <ImageLightbox bind:open={enlarged} images={[{ name, src: imageUrl }]}>
