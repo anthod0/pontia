@@ -428,7 +428,7 @@ mod tests {
             device_code: "a".repeat(43),
             user_code: "BCDF-GHJK".to_string(),
             verification_uri: "https://pontia.dev/device".to_string(),
-            expires_in: 300,
+            expires_in: 900,
             interval: 5,
         };
 

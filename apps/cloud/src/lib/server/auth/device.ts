@@ -6,7 +6,7 @@ import type { Database } from "../db";
 import { authSessions, deviceAuthorizations, deviceRateLimits } from "../db/schema";
 import type { AuthSessionRequest } from "./session-request";
 
-export const DEVICE_AUTHORIZATION_SECONDS = 5 * 60;
+export const DEVICE_AUTHORIZATION_SECONDS = 15 * 60;
 export const DEVICE_POLL_INTERVAL_SECONDS = 5;
 const USER_CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ";
 const RATE_LIMIT_WINDOW_SECONDS = 5 * 60;

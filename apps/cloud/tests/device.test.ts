@@ -114,7 +114,7 @@ test("denied and expired requests cannot be approved or exchanged", async () => 
   });
 
   const expired = await beginDeviceAuthorization(database.db, "https://example.com/device", now);
-  const afterExpiry = new Date(now.getTime() + 300_000);
+  const afterExpiry = new Date(now.getTime() + 900_000);
   expect(
     await decideDeviceAuthorization(
       database.db,
