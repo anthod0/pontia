@@ -19,26 +19,51 @@ Passe a definição JSON diretamente em `--steps` ou use `--steps -` para ler da
   "cwd": ".",
   "nodes": [
     {
+      "id": "research",
       "phase": "Discovery",
       "title": "Research",
       "instructions": "Inspect the current search implementation and propose a plan.",
       "execution_profile_id": "researcher"
     },
     {
+      "id": "implement",
       "phase": "Delivery",
       "title": "Implement",
+      "depends_on": ["research"],
       "instructions": "Implement and verify the accepted plan.",
       "execution_profile_id": "coder"
+    },
+    {
+      "id": "docs",
+      "phase": "Delivery",
+      "title": "Write docs",
+      "depends_on": ["research"],
+      "instructions": "Document the planned search behavior.",
+      "execution_profile_id": "writer"
+    },
+    {
+      "id": "review",
+      "phase": "Review",
+      "title": "Review",
+      "depends_on": ["implement", "docs"],
+      "instructions": "Review the implementation and documentation together.",
+      "execution_profile_id": "reviewer"
     }
   ]
 }
 ```
 
-Defina `cwd` como um diretório existente que você tenha [ativado como uma Workspace](/docs/workspaces). Todos os Agent Clients do Workflow são iniciados nele.
+O nível superior exige `title`, `cwd` e `nodes`. Defina `cwd` como um diretório existente que você tenha [ativado como uma Workspace](/docs/workspaces). Todos os Agent Clients do Workflow são iniciados nele.
 
-Os Nodes executam na ordem da definição. A partir do segundo, cada Node recebe a resposta final do Node anterior.
+Cada Node exige `id`, `phase`, `title`, `instructions` e `execution_profile_id`:
 
-Cada Node deve definir `execution_profile_id` com o ID de um Agent Profile existente que tenha um Client configurado. O Node usa o Client, o modelo, o nível de raciocínio, o modo de permissões e o system prompt desse Profile. As instructions e a resposta do Node anterior do Node são acrescentados para a tarefa específica. Uma atualização do Profile vale para os Nodes iniciados depois dela.
+- `id` nomeia o Node dentro do Workflow. É único e usa de 1 a 64 letras ASCII, dígitos, sublinhados ou hífens.
+- `depends_on` lista os IDs dos Nodes que precisam terminar antes. Omita-o nos Nodes que podem começar imediatamente.
+- `execution_profile_id` identifica um Agent Profile existente com um Client configurado. O Node usa o Client, o modelo, o nível de raciocínio, o modo de permissões e o system prompt desse Profile. Uma atualização do Profile vale para os Nodes iniciados depois dela.
+
+As dependências formam um grafo acíclico dirigido, e um Node pode referenciar Nodes listados depois dele. O Pontia inicia todo Node cujas dependências já terminaram, então Nodes independentes executam em paralelo. No exemplo, `implement` e `docs` executam ao mesmo tempo depois de `research`, e `review` começa quando os dois terminam.
+
+A tarefa de um Node contém suas instructions seguidas da resposta final de cada dependência direta. Cada resposta vem dentro de um elemento `<dependency>` com o `id`, o `title` e a `phase` do Node anterior.
 
 ## Executar e inspecionar
 
@@ -50,24 +75,71 @@ pontia workflow run --steps - < workflow.json
 
 O comando imprime o ID do novo Workflow. [Workflows](https://app.pontia.dev/workflows) mostra as fases, os estados dos Agent Nodes, o tempo decorrido e a Session criada para cada Node ativo.
 
-Mostre um contexto compacto pela CLI:
+Liste os Workflows com estado, progresso e fase ativa. Use `--bot <BOT_ID>` ou `--session <SESSION_ID>` para filtrar pela origem.
+
+```sh
+pontia workflow list
+```
+
+Mostre o Workflow em Markdown, com os Nodes ativos, as dependências e o estado de cada Node e as saídas dos Nodes concluídos:
 
 ```sh
 pontia workflow show wf_...
 ```
 
-Dentro de uma Agent Session gerenciada por um Workflow, `PONTIA_WORKFLOW_ID` fornece o alvo atual, então `pontia workflow show` pode omitir o ID.
+Dentro de uma Agent Session gerenciada por um Workflow, `PONTIA_WORKFLOW_ID` fornece o alvo atual, então `pontia workflow show`, `pause`, `resume`, `cancel` e `edit` podem omitir o ID.
 
 ## Concluir um Agent Node
 
-Inclua o resultado na resposta final. Quando o Turn termina, o Pontia salva a resposta e inicia o próximo Node.
+Inclua o resultado na resposta final. Quando o Turn termina, o Pontia salva a resposta e inicia cada Node cujas dependências já terminaram.
 
-## Pausar e retomar
+## Pausar, retomar e cancelar
 
-Use a página de detalhes do Workflow para pausar um Workflow em execução ou retomar um pausado. Pausar solicita a interrupção do Turn atual em andamento, quando suportado. Retomar uma Session atual interrompida envia uma continuação antes que o agendamento prossiga.
+Use a página de detalhes do Workflow ou a CLI:
+
+```sh
+pontia workflow pause wf_...
+pontia workflow resume wf_...
+pontia workflow cancel wf_...
+```
+
+Pausar solicita a interrupção dos Turns em andamento nos Nodes, quando suportado. Retomar envia uma continuação a cada Session de Node interrompida antes que o agendamento prossiga. Cancelar para o Workflow e pede que as Sessions de Node ativas encerrem.
+
+## Editar um Workflow pausado
+
+Pause o Workflow e altere os Nodes que ainda não começaram:
+
+```sh
+pontia workflow edit wf_... --steps - <<'JSON'
+{
+  "update_nodes": [
+    { "id": "docs", "instructions": "Document the search API and its examples." }
+  ],
+  "add_nodes": [
+    {
+      "id": "changelog",
+      "phase": "Review",
+      "title": "Changelog",
+      "depends_on": ["implement"],
+      "instructions": "Write the changelog entry.",
+      "execution_profile_id": "writer"
+    }
+  ],
+  "remove_nodes": ["review"]
+}
+JSON
+```
+
+Cada lista de operações é opcional:
+
+- `update_nodes` altera `phase`, `title`, `instructions`, `execution_profile_id` ou `depends_on` do Node com o `id` informado.
+- `add_nodes` adiciona Nodes com os mesmos campos de uma definição.
+- `remove_nodes` remove Nodes pelo ID.
+
+O Pontia valida o grafo resultante e aplica todas as operações juntas. O comando lê a revisão atual da definição automaticamente. Se a definição mudar nesse intervalo, execute `pontia workflow show` e tente de novo. Retome o Workflow para continuar.
 
 ## Relatar um impedimento
 
-Execute `pontia workflow block --reason "faltam os dados de origem"` na Session do Node. Ao fim do Turn, o Workflow para e envia o motivo ao Bot ou à Session de origem.
+Execute `pontia workflow block --reason "faltam os dados de origem"` na Session do Node. Ao fim do Turn, o Workflow para, o Pontia pede que as outras Sessions de Node ativas encerrem e o motivo é enviado ao Bot ou à Session de origem.
 
-A origem também recebe um aviso quando o Workflow termina ou falha. O aviso de conclusão inclui a resposta final do último Node.
+A origem também recebe um aviso quando o Workflow termina, falha ou é cancelado. O aviso de conclusão inclui as respostas finais dos Nodes dos quais nenhum outro Node depende.

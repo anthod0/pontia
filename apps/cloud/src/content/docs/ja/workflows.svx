@@ -19,26 +19,51 @@ JSON 定義は `--steps` に直接渡すか、`--steps -` で標準入力から�
   "cwd": ".",
   "nodes": [
     {
+      "id": "research",
       "phase": "Discovery",
       "title": "Research",
       "instructions": "Inspect the current search implementation and propose a plan.",
       "execution_profile_id": "researcher"
     },
     {
+      "id": "implement",
       "phase": "Delivery",
       "title": "Implement",
+      "depends_on": ["research"],
       "instructions": "Implement and verify the accepted plan.",
       "execution_profile_id": "coder"
+    },
+    {
+      "id": "docs",
+      "phase": "Delivery",
+      "title": "Write docs",
+      "depends_on": ["research"],
+      "instructions": "Document the planned search behavior.",
+      "execution_profile_id": "writer"
+    },
+    {
+      "id": "review",
+      "phase": "Review",
+      "title": "Review",
+      "depends_on": ["implement", "docs"],
+      "instructions": "Review the implementation and documentation together.",
+      "execution_profile_id": "reviewer"
     }
   ]
 }
 ```
 
-`cwd` には、既存のディレクトリで、[Workspace として有効にしたもの](/docs/workspaces)を設定します。Workflow 内のすべての Agent Client はそこで起動します。
+トップレベルには `title`、`cwd`、`nodes` が必要です。`cwd` には、既存のディレクトリで、[Workspace として有効にしたもの](/docs/workspaces)を設定します。Workflow 内のすべての Agent Client はそこで起動します。
 
-Node は定義順に実行され、2 番目以降の Node には直前の Node の最終返信が渡されます。
+各 Node には `id`、`phase`、`title`、`instructions`、`execution_profile_id` が必要です。
 
-各 Node の `execution_profile_id` には、Client を設定した既存の Agent Profile の ID を指定します。Node はその Profile の Client、モデル、推論レベル、権限モード、システムプロンプトを使用します。その Node 固有の instructions と 直前の Node の最終返信が今回のタスク用に追加されます。Profile の更新は、その後に開始する Node へ適用されます。
+- `id` は Workflow 内での Node の名前です。重複しない 1〜64 文字の ASCII 英数字、アンダースコア、ハイフンで指定します。
+- `depends_on` には、先に完了している必要がある Node の ID を列挙します。すぐに開始できる Node では省略します。
+- `execution_profile_id` には、Client を設定した既存の Agent Profile を指定します。Node はその Profile の Client、モデル、推論レベル、権限モード、システムプロンプトを使用します。Profile の更新は、その後に開始する Node へ適用されます。
+
+依存関係は有向非巡回グラフを構成し、Node は後に並ぶ Node を参照することもできます。Pontia は依存先がすべて完了した Node を開始するため、互いに依存しない Node は並行して実行されます。上の例では、`research` の完了後に `implement` と `docs` が同時に実行され、両方が完了すると `review` が開始します。
+
+Node のタスクは、その Node の instructions と、直接の依存先それぞれの最終返信で構成されます。各返信は `<dependency>` 要素で囲まれ、上流 Node の `id`、`title`、`phase` が付きます。
 
 ## 実行して確認する
 
@@ -50,24 +75,71 @@ pontia workflow run --steps - < workflow.json
 
 このコマンドは新しい Workflow ID を表示します。[Workflow](https://app.pontia.dev/workflows) には、フェーズ、Agent Node の状態、経過時間、アクティブな各 Node 用に作成された Session が表示されます。
 
-CLI から簡潔なコンテキストを表示します。
+Workflow を状態、進捗、実行中のフェーズとともに一覧表示します。`--bot <BOT_ID>` または `--session <SESSION_ID>` で開始元を絞り込めます。
+
+```sh
+pontia workflow list
+```
+
+アクティブな Node、各 Node の依存関係と状態、完了した Node の出力を含む Workflow を Markdown で表示します。
 
 ```sh
 pontia workflow show wf_...
 ```
 
-Workflow が管理する Agent の Session 内では、`PONTIA_WORKFLOW_ID` が現在の対象を指定するため、`pontia workflow show` では ID を省略できます。
+Workflow が管理する Agent の Session 内では、`PONTIA_WORKFLOW_ID` が現在の対象を指定するため、`pontia workflow show`、`pause`、`resume`、`cancel`、`edit` では ID を省略できます。
 
 ## Agent Node を完了する
 
-最終返信に結果を書いてください。Turn が完了すると、Pontia は返信を保存して次の Node を開始します。
+最終返信に結果を書いてください。Turn が完了すると、Pontia は返信を保存し、依存先がすべて完了した Node を開始します。
 
-## 一時停止と再開
+## 一時停止、再開、キャンセル
 
-Workflow の詳細ページで、実行中の Workflow を一時停止したり、一時停止中の Workflow を再開したりできます。一時停止すると、対応している場合は処理中の現在の Turn の中断を要求します。中断された現在の Session を再開すると、スケジューリングが進む前に続行の指示が送信されます。
+Workflow の詳細ページまたは CLI から操作します。
+
+```sh
+pontia workflow pause wf_...
+pontia workflow resume wf_...
+pontia workflow cancel wf_...
+```
+
+一時停止すると、対応している場合は処理中の Node の Turn の中断を要求します。再開すると、スケジューリングが進む前に、中断された各 Node の Session に続行の指示が送信されます。キャンセルすると Workflow が停止し、アクティブな Node の Session に終了を要求します。
+
+## 一時停止中の Workflow を編集する
+
+Workflow を一時停止してから、まだ開始していない Node を変更します。
+
+```sh
+pontia workflow edit wf_... --steps - <<'JSON'
+{
+  "update_nodes": [
+    { "id": "docs", "instructions": "Document the search API and its examples." }
+  ],
+  "add_nodes": [
+    {
+      "id": "changelog",
+      "phase": "Review",
+      "title": "Changelog",
+      "depends_on": ["implement"],
+      "instructions": "Write the changelog entry.",
+      "execution_profile_id": "writer"
+    }
+  ],
+  "remove_nodes": ["review"]
+}
+JSON
+```
+
+各操作リストは省略できます。
+
+- `update_nodes` は、指定した `id` の Node の `phase`、`title`、`instructions`、`execution_profile_id`、`depends_on` を変更します。
+- `add_nodes` は、定義と同じフィールドで Node を追加します。
+- `remove_nodes` は、ID を指定して Node を削除します。
+
+Pontia は変更後のグラフを検証し、すべての操作をまとめて適用します。コマンドは現在の定義リビジョンを自動で読み込みます。その間に定義が変わった場合は、`pontia workflow show` を実行してから再試行してください。編集後に Workflow を再開すると処理が続きます。
 
 ## 進行を妨げる問題を報告する
 
-Node の Session で `pontia workflow block --reason "必要な資料がありません"` を実行します。Turn が終了すると、Workflow は進行を停止し、開始元の Bot または Session に理由を通知します。
+Node の Session で `pontia workflow block --reason "必要な資料がありません"` を実行します。Turn が終了すると Workflow は進行を停止し、Pontia は他のアクティブな Node の Session に終了を要求して、開始元の Bot または Session に理由を通知します。
 
-Workflow が完了または失敗した場合も開始元に通知されます。完了通知には最後の Node の最終返信が含まれます。
+Workflow が完了、失敗、またはキャンセルされた場合も開始元に通知されます。完了通知には、他のどの Node からも依存されていない Node の最終返信が含まれます。

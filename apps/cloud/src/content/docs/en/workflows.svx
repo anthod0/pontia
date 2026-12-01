@@ -19,26 +19,51 @@ Pass the JSON definition to `--steps` inline, or use `--steps -` to read it from
   "cwd": ".",
   "nodes": [
     {
+      "id": "research",
       "phase": "Discovery",
       "title": "Research",
       "instructions": "Inspect the current search implementation and propose a plan.",
       "execution_profile_id": "researcher"
     },
     {
+      "id": "implement",
       "phase": "Delivery",
       "title": "Implement",
+      "depends_on": ["research"],
       "instructions": "Implement and verify the accepted plan.",
       "execution_profile_id": "coder"
+    },
+    {
+      "id": "docs",
+      "phase": "Delivery",
+      "title": "Write docs",
+      "depends_on": ["research"],
+      "instructions": "Document the planned search behavior.",
+      "execution_profile_id": "writer"
+    },
+    {
+      "id": "review",
+      "phase": "Review",
+      "title": "Review",
+      "depends_on": ["implement", "docs"],
+      "instructions": "Review the implementation and documentation together.",
+      "execution_profile_id": "reviewer"
     }
   ]
 }
 ```
 
-Set `cwd` to an existing directory that you have [activated as a Workspace](/docs/workspaces). Every Agent Client in the Workflow launches there.
+The top level requires `title`, `cwd`, and `nodes`. Set `cwd` to an existing directory that you have [activated as a Workspace](/docs/workspaces). Every Agent Client in the Workflow launches there.
 
-Nodes run in definition order. Each node after the first receives the preceding node’s final reply.
+Each Node requires `id`, `phase`, `title`, `instructions`, and `execution_profile_id`:
 
-Every Node requires an `execution_profile_id` that identifies an existing Agent Profile with a configured Client. The Node uses the Profile's Client, model, reasoning effort, permissions mode, and system prompt. The Node instructions and the preceding Node’s reply are added for that specific task. A Profile update applies to Nodes that start afterward.
+- `id` names the Node within the Workflow. It is unique and uses 1 to 64 ASCII letters, digits, underscores, or hyphens.
+- `depends_on` lists the IDs of the Nodes that must complete first. Omit it for Nodes that can start right away.
+- `execution_profile_id` identifies an existing Agent Profile with a configured Client. The Node uses the Profile's Client, model, reasoning effort, permissions mode, and system prompt. A Profile update applies to Nodes that start afterward.
+
+Dependencies form a directed acyclic graph, and a Node may reference Nodes listed after it. Pontia starts every Node whose dependencies have all completed, so independent Nodes run in parallel. In the example, `implement` and `docs` run at the same time after `research`, and `review` starts once both finish.
+
+A Node's task contains its instructions followed by the final reply of each direct dependency. Each reply is wrapped in a `<dependency>` element that carries the upstream Node's `id`, `title`, and `phase`.
 
 ## Run and inspect
 
@@ -50,24 +75,71 @@ pontia workflow run --steps - < workflow.json
 
 The command prints the new Workflow ID. [Workflows](https://app.pontia.dev/workflows) shows phases, Agent Node states, elapsed time, and the Session created for each active Node.
 
-Show compact context from the CLI:
+List Workflows with their state, progress, and active phase. Use `--bot <BOT_ID>` or `--session <SESSION_ID>` to filter by initiator.
+
+```sh
+pontia workflow list
+```
+
+Show the Workflow as Markdown, including active Nodes, each Node's dependencies and status, and the outputs of completed Nodes:
 
 ```sh
 pontia workflow show wf_...
 ```
 
-Inside a Workflow-managed Agent Session, `PONTIA_WORKFLOW_ID` supplies the current target, so `pontia workflow show` can omit the ID.
+Inside a Workflow-managed Agent Session, `PONTIA_WORKFLOW_ID` supplies the current target, so `pontia workflow show`, `pause`, `resume`, `cancel`, and `edit` can omit the ID.
 
 ## Complete an Agent Node
 
-Return the result in your final reply. Pontia saves it when the Turn completes and starts the next Node.
+Return the result in your final reply. Pontia saves it when the Turn completes and starts each Node whose dependencies are now complete.
 
-## Pause and resume
+## Pause, resume, and cancel
 
-Use the Workflow detail page to pause a running Workflow or resume a paused one. Pausing requests interruption of a busy current Turn when supported. Resuming an interrupted current Session sends a continuation before scheduling proceeds.
+Use the Workflow detail page or the CLI:
+
+```sh
+pontia workflow pause wf_...
+pontia workflow resume wf_...
+pontia workflow cancel wf_...
+```
+
+Pausing requests interruption of busy Node Turns when supported. Resuming sends a continuation to each interrupted Node Session before scheduling proceeds. Cancelling stops the Workflow and asks its active Node Sessions to exit.
+
+## Edit a paused Workflow
+
+Pause the Workflow, then change Nodes that have not started yet:
+
+```sh
+pontia workflow edit wf_... --steps - <<'JSON'
+{
+  "update_nodes": [
+    { "id": "docs", "instructions": "Document the search API and its examples." }
+  ],
+  "add_nodes": [
+    {
+      "id": "changelog",
+      "phase": "Review",
+      "title": "Changelog",
+      "depends_on": ["implement"],
+      "instructions": "Write the changelog entry.",
+      "execution_profile_id": "writer"
+    }
+  ],
+  "remove_nodes": ["review"]
+}
+JSON
+```
+
+Each operation list is optional:
+
+- `update_nodes` changes `phase`, `title`, `instructions`, `execution_profile_id`, or `depends_on` of the Node with the given `id`.
+- `add_nodes` adds Nodes with the same fields as in a definition.
+- `remove_nodes` removes Nodes by ID.
+
+Pontia validates the resulting graph and applies all operations together. The command reads the current definition revision automatically. If the definition changes in the meantime, run `pontia workflow show` and retry. Resume the Workflow to continue.
 
 ## Report a blocking problem
 
-Run `pontia workflow block --reason "missing source data"` from the Node Session. When the Turn ends, the Workflow stops and sends the reason to the initiating Bot or Session.
+Run `pontia workflow block --reason "missing source data"` from the Node Session. When the Turn ends, the Workflow stops, Pontia asks the other active Node Sessions to exit, and the reason goes to the initiating Bot or Session.
 
-The initiator also receives a report when the Workflow completes or fails. Completion reports include the last Node’s final reply.
+The initiator also receives a report when the Workflow completes, fails, or is cancelled. Completion reports include the final replies of the Nodes that no other Node depends on.
