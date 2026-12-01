@@ -113,7 +113,12 @@ pontia completions powershell | Out-String | Invoke-Expression
 | Comando | Contexto | Finalidade |
 | --- | --- | --- |
 | `pontia workflow run --steps <JSON>` | Session do Pontia | Interpretar uma definição JSON e iniciar um Workflow pela API local |
-| `pontia workflow show [WORKFLOW_ID]` | Qualquer shell local; ID opcional dentro de um Node gerenciado | Mostrar o progresso, a Session de origem, o Node atual e suas entradas e saída |
+| `pontia workflow list [--bot BOT_ID] [--session SESSION_ID]` | Qualquer shell local | Listar Workflows com estado, progresso, fase ativa e data de criação; filtrar pelo Bot ou pela Session de origem |
+| `pontia workflow show [WORKFLOW_ID]` | Qualquer shell local; ID opcional dentro de um Node gerenciado | Mostrar o Workflow em Markdown: estado, progresso, Session de origem, Nodes ativos, dependências e status de cada Node e as saídas dos Nodes concluídos |
+| `pontia workflow pause [WORKFLOW_ID]` | Qualquer shell local; ID opcional dentro de um Node gerenciado | Pausar o agendamento e solicitar a interrupção dos Turns ocupados dos Nodes |
+| `pontia workflow resume [WORKFLOW_ID]` | Qualquer shell local; ID opcional dentro de um Node gerenciado | Retomar um Workflow pausado e dar continuidade às Sessions de Nodes interrompidas |
+| `pontia workflow cancel [WORKFLOW_ID]` | Qualquer shell local; ID opcional dentro de um Node gerenciado | Parar o Workflow e pedir que as Sessions dos Nodes ativos encerrem |
+| `pontia workflow edit [WORKFLOW_ID] --steps <JSON>` | Qualquer shell local; ID opcional dentro de um Node gerenciado | Atualizar, adicionar ou remover Nodes ainda não iniciados de um Workflow pausado |
 | `pontia workflow block --reason "..."` | Session atual do Agent Node | Enviar o motivo à Session de origem |
 
 ## Login no Cloud e acesso remoto
