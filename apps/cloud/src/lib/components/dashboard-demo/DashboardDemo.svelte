@@ -10,7 +10,6 @@
 	import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon';
 	import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
 	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
-	import SidebarSimpleIcon from 'phosphor-svelte/lib/SidebarSimpleIcon';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
 	import { cn } from '$lib/utils';
 	import BotAvatarMark from '$lib/components/bot-story/BotAvatarMark.svelte';
@@ -19,7 +18,7 @@
 	import DemoBotChat from './DemoBotChat.svelte';
 	import DemoConversation from './DemoConversation.svelte';
 	import DemoSessionPanel from './DemoSessionPanel.svelte';
-	import { demoDevices, type DemoChange, type DemoSession, type DemoSessionState } from './mockData';
+	import { demoClients, demoDevices, type DemoChange, type DemoSession, type DemoSessionState } from './mockData';
 
 	const devices = $state(demoDevices);
 	let deviceHandle = $state(demoDevices[0].handle);
@@ -155,6 +154,7 @@
 
 {#snippet sessionItem(item: DemoSession)}
 	{@const active = !bot && item.id === session.id}
+	{@const client = demoClients[item.client]}
 	<li class="relative text-sm">
 		<button
 			type="button"
@@ -162,6 +162,8 @@
 			aria-current={active ? 'true' : undefined}
 			onclick={() => selectSession(item)}
 		>
+			<img class={cn('size-4 shrink-0 object-contain', item.client === 'codex' && 'dark:hidden')} src={`/client-logos/${client.logo}.svg`} alt="" />
+			{#if item.client === 'codex'}<img class="hidden size-4 shrink-0 object-contain dark:block" src="/client-logos/codex-dark.svg" alt="" />{/if}
 			{#if item.pinned}<PushPinIcon class="size-3.5!" aria-label="Pinned session" />{/if}
 			<span class={cn('truncate', active && 'font-medium')}>{item.title}</span>
 		</button>
@@ -360,7 +362,7 @@
 					title="Sidebar"
 					onclick={() => (panelOpen = !panelOpen)}
 				>
-					<SidebarSimpleIcon class="size-4 -scale-x-100" />
+					{#if panelOpen}<CaretRightIcon class="size-4" />{:else}<CaretLeftIcon class="size-4" />{/if}
 				</button>
 			</div>
 			{#key session.id}

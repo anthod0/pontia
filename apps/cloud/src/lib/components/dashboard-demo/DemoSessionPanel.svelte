@@ -3,7 +3,7 @@
 	import FolderIcon from 'phosphor-svelte/lib/FolderIcon';
 	import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
-	import XIcon from 'phosphor-svelte/lib/XIcon';
+	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import * as Tabs from '$lib/components/ui/tabs/index.js';
 	import DemoFilesTab from './DemoFilesTab.svelte';
 	import DemoGitChanges from './DemoGitChanges.svelte';
@@ -56,7 +56,7 @@
 				<Tabs.Trigger value="preview" class={tabTrigger}><GlobeIcon />Preview</Tabs.Trigger>
 				<Tabs.Trigger value="git" class={tabTrigger}><GitBranchIcon />Git</Tabs.Trigger>
 			</Tabs.List>
-			<button type="button" class="flex size-7 items-center justify-center rounded-full hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary" aria-label="Close" title="Close" onclick={onclose}><XIcon class="size-4" /></button>
+			<button type="button" class="flex size-7 items-center justify-center rounded-full hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary" aria-label="Close" title="Close" onclick={onclose}><CaretRightIcon class="size-4" /></button>
 		</header>
 
 		<DemoFilesTab files={session.files ?? {}} {file} recent={session.recentFiles ?? []} description="Files you open from this chat show here." onopen={onopenfile} onclose={() => (file = null)} {onclear} />

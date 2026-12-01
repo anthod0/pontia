@@ -3,11 +3,11 @@
 	import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon';
 	import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
 	import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon';
+	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon';
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon';
-	import SidebarSimpleIcon from 'phosphor-svelte/lib/SidebarSimpleIcon';
 	import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon';
 	import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
@@ -169,7 +169,7 @@
 				title="Sidebar"
 				onclick={() => (panelOpen = !panelOpen)}
 			>
-				<SidebarSimpleIcon class="size-4 -scale-x-100" />{@render badge(true)}
+				{#if panelOpen}<CaretRightIcon class="size-4" />{:else}<CaretLeftIcon class="size-4" />{/if}{@render badge(true)}
 			</button>
 		</span>
 	</div>

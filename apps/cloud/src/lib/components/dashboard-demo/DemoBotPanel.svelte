@@ -246,7 +246,7 @@
 				<Tabs.Trigger value="search" class={tabTrigger}><MagnifyingGlassIcon />Search</Tabs.Trigger>
 				<Tabs.Trigger value="git" class={tabTrigger}><GitBranchIcon />Git</Tabs.Trigger>
 			</Tabs.List>
-			<button type="button" class={iconButton} aria-label="Close" title="Close" onclick={onclose}><XIcon class="size-4" /></button>
+			<button type="button" class={iconButton} aria-label="Close" title="Close" onclick={onclose}><CaretRightIcon class="size-4" /></button>
 		</header>
 		<div class="hidden @max-3xl/demo:block">
 			<DemoStackHeader title={stack?.title ?? (tab === 'files' && file ? file : tabTitles[tab])} subtitle={stack ? stack.subtitle : tab === 'context' ? contextSubtitle : bot.name} onback={back} />
