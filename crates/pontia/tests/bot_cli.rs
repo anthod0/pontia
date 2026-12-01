@@ -1,6 +1,9 @@
 use axum::{Json, Router, routing::post};
 use serde_json::{Value, json};
-use std::process::{Command, Output};
+use std::{
+    io::Write,
+    process::{Command, Output, Stdio},
+};
 
 struct Fixture {
     addr: std::net::SocketAddr,
@@ -39,20 +42,37 @@ impl Fixture {
         }
     }
 
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pontia"));
+        command
+            .arg("bot")
+            .args(args)
+            .env("PONTIA_BOT_API_ADDR", self.addr.to_string())
+            .env("PONTIA_HOME", self.root.path())
+            .env("PONTIA_BOT_TOOL_TOKEN", "fixture-token")
+            .env("PONTIA_SESSION_ID", "caller-session");
+        command
+    }
+
     async fn cli(&self, args: &[&str]) -> Output {
-        let addr = self.addr.to_string();
-        let root = self.root.path().to_path_buf();
-        let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        let mut command = self.command(args);
+        tokio::task::spawn_blocking(move || command.output().unwrap())
+            .await
+            .unwrap()
+    }
+
+    async fn cli_with_stdin(&self, args: &[&str], input: &str) -> Output {
+        let mut command = self.command(args);
+        let input = input.as_bytes().to_vec();
         tokio::task::spawn_blocking(move || {
-            Command::new(env!("CARGO_BIN_EXE_pontia"))
-                .arg("bot")
-                .args(args)
-                .env("PONTIA_BOT_API_ADDR", addr)
-                .env("PONTIA_HOME", root)
-                .env("PONTIA_BOT_TOOL_TOKEN", "fixture-token")
-                .env("PONTIA_SESSION_ID", "caller-session")
-                .output()
-                .unwrap()
+            let mut child = command
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child.stdin.take().unwrap().write_all(&input).unwrap();
+            child.wait_with_output().unwrap()
         })
         .await
         .unwrap()
@@ -534,6 +554,47 @@ async fn send_to_user_rejects_the_removed_working_on_argument() {
     let mut f = Fixture::new("send-to-user", json!({})).await;
     let output = f
         .cli(&["send-to-user", "--message", "Hello", "--working-on", "Task"])
+        .await;
+    assert!(!output.status.success());
+    assert!(f.requests.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn send_to_user_reads_the_complete_message_from_stdin() {
+    let mut f = Fixture::new("send-to-user", json!({"sent": true, "message_id": "new"})).await;
+    let message = "First `code`\n$(literal command)\n\"double\" and 'single'\nlast line\n";
+    let output = f
+        .cli_with_stdin(&["send-to-user", "--message-stdin"], message)
+        .await;
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        f.requests.recv().await.unwrap()["input"]["message"],
+        message
+    );
+}
+
+#[tokio::test]
+async fn send_to_user_rejects_message_and_message_stdin_together() {
+    let mut f = Fixture::new("send-to-user", json!({})).await;
+    let output = f
+        .cli_with_stdin(
+            &["send-to-user", "--message", "Hello", "--message-stdin"],
+            "stdin message",
+        )
+        .await;
+    assert!(!output.status.success());
+    assert!(f.requests.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn send_to_user_rejects_empty_stdin() {
+    let mut f = Fixture::new("send-to-user", json!({})).await;
+    let output = f
+        .cli_with_stdin(&["send-to-user", "--message-stdin"], "\n  \t")
         .await;
     assert!(!output.status.success());
     assert!(f.requests.try_recv().is_err());

@@ -71,7 +71,7 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
             false,
         ),
         BotTool::Todo(command) => ("todo", json!(command), true),
-        BotTool::SendToUser(input) => ("send-to-user", json!(input), false),
+        BotTool::SendToUser(input) => ("send-to-user", json!(input.into_request()?), false),
     };
     let mut request = if grouped {
         json!({"session_id": session_id, "command": input})

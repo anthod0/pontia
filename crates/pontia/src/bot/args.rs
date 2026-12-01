@@ -1,5 +1,6 @@
 use clap::{Args, Subcommand};
 use serde::Serialize;
+use std::io::Read;
 
 #[derive(Debug, Args)]
 pub(crate) struct BotCommand {
@@ -141,24 +142,65 @@ pub(super) enum TodoCommand {
     },
 }
 
-#[derive(Debug, Args, Serialize)]
-#[command(after_help = "Example: pontia bot send-to-user --message 'I received your request.'")]
+#[derive(Debug, Args)]
+#[command(
+    after_help = "Examples:\n  pontia bot send-to-user --message 'I received your request.'\n  pontia bot send-to-user --message-stdin <<'EOF'\nMarkdown with `code`, $(literal text), and multiple lines.\nEOF"
+)]
 pub(super) struct SendToUser {
     /// Complete user-visible reply
-    #[arg(long, allow_hyphen_values = true)]
-    message: String,
+    #[arg(
+        long,
+        allow_hyphen_values = true,
+        required_unless_present = "message_stdin",
+        conflicts_with = "message_stdin"
+    )]
+    message: Option<String>,
+    /// Read the complete user-visible reply from stdin
+    #[arg(long, conflicts_with = "message")]
+    message_stdin: bool,
     /// Earlier message in this Bot chat that this reply follows (repeat up to five times)
     #[arg(long = "related-to", value_name = "ID")]
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     related_to: Vec<String>,
     /// Mark this reply as an open todo for the user
     #[arg(long)]
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     todo: bool,
     /// Close an open todo in this Bot chat with this reply (repeatable)
     #[arg(long = "resolve-todo", value_name = "ID")]
+    resolve_todos: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub(super) struct SendToUserRequest {
+    message: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    related_to: Vec<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    todo: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     resolve_todos: Vec<String>,
+}
+
+impl SendToUser {
+    pub(super) fn into_request(self) -> Result<SendToUserRequest, String> {
+        let message = if self.message_stdin {
+            let mut message = String::new();
+            std::io::stdin()
+                .read_to_string(&mut message)
+                .map_err(|error| format!("Failed to read message from stdin: {error}"))?;
+            if message.trim().is_empty() {
+                return Err("Message from stdin must not be empty".into());
+            }
+            message
+        } else {
+            self.message.expect("clap requires a message source")
+        };
+        Ok(SendToUserRequest {
+            message,
+            related_to: self.related_to,
+            todo: self.todo,
+            resolve_todos: self.resolve_todos,
+        })
+    }
 }
 
 #[derive(Debug, Args, Serialize)]
