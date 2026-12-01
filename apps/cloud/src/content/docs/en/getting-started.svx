@@ -5,7 +5,7 @@
 
 # Getting started
 
-Requirements: Linux or macOS, Node.js, and at least one [coding agent](/docs/agent-clients) (Pi, Codex, Claude Code, etc.).
+Requirements: Linux or macOS, Node.js, and at least one [coding agent](/docs/agent-clients) such as Pi, Codex, OpenCode, or Claude Code.
 
 **1.** Run:
 

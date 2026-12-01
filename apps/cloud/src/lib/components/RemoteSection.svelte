@@ -14,12 +14,13 @@
 	// SVG logo sources: Claude symbol extracted from the inline wordmark at
 	// https://claude.com/product/claude-code; https://grok.com/images/favicon.svg.
 	// The OpenAI symbol used for Codex comes from anomalyco/opencode:
-	// packages/ui/src/assets/icons/provider/openai.svg. The Google Antigravity
-	// and Kiro marks match the Dashboard client icons.
+	// packages/ui/src/assets/icons/provider/openai.svg. The OpenCode, Google
+	// Antigravity, and Kiro marks match the Dashboard client icons.
 	// Local vector assets live in static/client-logos/.
 	const clients = [
 		{ name: 'Codex', logo: '/client-logos/codex.svg', darkLogo: '/client-logos/codex-dark.svg' },
 		{ name: 'Claude Code', logo: '/client-logos/claude-code.svg' },
+		{ name: 'OpenCode', logo: '/client-logos/opencode.svg', darkLogo: '/client-logos/opencode-dark.svg' },
 		{ name: 'Grok Build', logo: '/client-logos/grok-build.svg' },
 		{ name: 'Google Antigravity', logo: '/client-logos/google-antigravity.svg' },
 		{ name: 'Kiro', logo: '/client-logos/kiro.svg' },
@@ -228,6 +229,7 @@
 	.group-clients:hover .client:nth-child(4) { transition-delay: 90ms; }
 	.group-clients:hover .client:nth-child(5) { transition-delay: 120ms; }
 	.group-clients:hover .client:nth-child(6) { transition-delay: 150ms; }
+	.group-clients:hover .client:nth-child(7) { transition-delay: 180ms; }
 	.client img.dark-logo { display: none; }
 	:global(.dark) .client img.light-logo { display: none; }
 	:global(.dark) .client img.dark-logo { display: block; }

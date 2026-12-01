@@ -31,7 +31,7 @@
 
 `pontia uninstall` 会列出清理项目并请求确认；使用 `--yes` 跳过确认。二进制、配置、凭证、历史数据、云端设备登记及 Agent Client 本体均保留。清理后请打开新终端；需要重新配置时运行 `pontia init`。
 
-`pontia setup` 接受 `pi`、`codex` 或 `claude`，并应用推荐配置，无需额外的 Client 选项。
+`pontia setup` 接受 `pi`、`codex`、`opencode` 或 `claude`，并应用推荐配置，无需额外的 Client 选项。
 
 交互式设置以及等效的分步命令序列见[初始化](/docs/initialization)。
 
@@ -102,7 +102,7 @@ pontia completions powershell | Out-String | Invoke-Expression
 | `pontia client disable CLIENT` | 禁止新 Session 使用该条目；现有 Session 不受影响 |
 | `pontia client reset CLIENT` | 删除该条目已保存的设置，同时会禁用它 |
 
-`CLIENT` 是短 ID，例如 `pi`、`codex`、`claude-agent` 或 `grok`。
+`CLIENT` 是短 ID，例如 `pi`、`codex`、`opencode`、`claude-agent` 或 `grok`。
 
 ## Agent 工具
 

@@ -66,6 +66,21 @@ $PONTIA_HOME/state/pi-hook.log
 
 命令、文件更改和权限审批会显示在 Dashboard 中。当 Codex 在等待 Dashboard 不显示的其他类型请求时，Agent 仍可能看起来卡住了。必要时中断该 Turn，然后调整 Codex 策略，或在原生 Codex 界面中回应该请求。
 
+<h2 id="restore-opencode">恢复 OpenCode 连接</h2>
+
+以运行 Pontia 的用户身份执行：
+
+```sh
+opencode --version
+opencode service status
+pontia client show opencode
+pontia setup opencode
+```
+
+OpenCode 应报告 v2 版本和本地服务状态。`pontia client show opencode` 会显示检测到的集成及启用状态。`pontia setup opencode` 会刷新按用户运行的服务自动启动配置、启动服务、为 Pontia 保存运行时路径，并验证连接。
+
+如果 OpenCode 使用自定义 `XDG_STATE_HOME`，请在运行上述每条命令前导出同一个绝对路径。这样 TUI、OpenCode 服务和 Pontia 会连接到同一份服务状态。
+
 ## Claude Code 无法启动
 
 确认对运行 Pontia 的用户而言，`node --version` 和 `npm --version` 可以正常运行，然后运行 `pontia setup claude` 重新进行依赖检查。如果 SDK 重试时 Dashboard 报告认证失败，请为该用户修复 Claude Code 自身的登录或提供商设置。更新客户端软件包的方法见 [Claude Code](/docs/agent-clients/claude)。

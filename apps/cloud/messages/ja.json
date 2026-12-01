@@ -31,7 +31,7 @@
   "continue_with_github": "GitHub で続行",
 
   "home_title": "Pontia — コーディングエージェントをローカルで実行し、どこからでも操作",
-  "home_description": "Claude Code、Codex、Grok Build、Kiro、Antigravity、Pi を自分のデバイスで動かすオープンソースのリモートコントロールです。",
+  "home_description": "Claude Code、Codex、OpenCode、Grok Build、Kiro、Antigravity、Pi を自分のデバイスで動かすオープンソースのリモートコントロールです。",
   "wherever_headline": "{place}、あなたのエージェントを。",
   "wherever_default": "どこにいても",
   "wherever_everywhere": "どの場所でも",

@@ -21,7 +21,7 @@ Pontia runs supported official CLIs and the Claude Agent SDK directly on your ma
 - **Hear from the Lead Bot when it needs you.** The Lead Bot brings decisions and approval requests to your Todo.
 - **Step into any native session.** Open any helper’s running CLI session to see what it’s doing or take over.
 - **Access your local machine.** Securely preview local files, HTML prototypes, and localhost dev servers in a desktop or mobile browser.
-- **Use the right model for each role.** Choose a model and one of six supported CLIs for each role in its Agent Profile.
+- **Use the right model for each role.** Choose a model and one of seven supported CLIs for each role in its Agent Profile.
 - **Carry your preferences across sessions.** Bots on the same device recall past decisions and follow the preferences you keep in `USER.md`.
 - **Connect securely to every device.** Reach any registered machine from anywhere over a direct, end-to-end encrypted connection from your browser.
 
@@ -29,6 +29,7 @@ Pontia runs supported official CLIs and the Claude Agent SDK directly on your ma
 
 - **Claude Code**
 - **Codex**
+- **OpenCode**
 - **Grok Build**
 - **Kiro**
 - **Google Antigravity**

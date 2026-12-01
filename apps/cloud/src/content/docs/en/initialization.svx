@@ -21,7 +21,7 @@ This installs Pontia if needed and starts the wizard. If Pontia is already on yo
 
 The wizard lets you:
 
-1. Select the Client integrations to install: Pi, Codex, Claude Code, or any combination. Codex includes its daemon startup and [launcher](/docs/agent-clients/codex#codex-launcher).
+1. Select the Client integrations to install: Pi, Codex, OpenCode, Claude Code, or any combination. Codex includes its daemon startup and [launcher](/docs/agent-clients/codex#codex-launcher). OpenCode includes its v2 service autostart.
 2. Review and confirm the setup.
 3. Create or retain the local API token, start the Pontia service, and enable the selected Clients.
 4. Sign in to Pontia Cloud and register the device for remote access.
@@ -39,6 +39,7 @@ Run `pontia setup` to select Clients, or specify one directly:
 ```sh
 pontia setup pi
 pontia setup codex
+pontia setup opencode
 pontia setup claude
 ```
 
@@ -54,11 +55,12 @@ Client authentication and Cloud login may require user authorization. Complete t
 
 ### 1. Prepare the installation
 
-Choose the Clients to enable (Pi, Codex, Claude Code, or a combination), the device display name, and the project directories to browse. Run every step as the same operating-system user. Install and enable Grok Build as described in its [Agent Client guide](/docs/agent-clients/grok).
+Choose the Clients to enable (Pi, Codex, OpenCode, Claude Code, or a combination), the device display name, and the project directories to browse. Run every step as the same operating-system user. Install and enable Grok Build as described in its [Agent Client guide](/docs/agent-clients/grok).
 
-1. Install `pontia` and `pontiad` with `npx @pontia/cli install` and add `$HOME/.local/bin` to your `PATH`, or use the [shell installer for Linux](/docs/platforms/linux#install-with-the-shell-script) or [macOS](/docs/platforms/macos#install-with-the-shell-script) without running the interactive initializer. For missing Client tools, follow the official [Pi quickstart](https://pi.dev/docs/latest/quickstart), [tmux installation guide](https://github.com/tmux/tmux/wiki/Installing), or [Codex CLI installation](https://learn.chatgpt.com/docs/codex/cli). Install only the selected Clients and their prerequisites; reuse working installations.
+1. Install `pontia` and `pontiad` with `npx @pontia/cli install` and add `$HOME/.local/bin` to your `PATH`, or use the [shell installer for Linux](/docs/platforms/linux#install-with-the-shell-script) or [macOS](/docs/platforms/macos#install-with-the-shell-script) without running the interactive initializer. For missing Client tools, follow the official [Pi quickstart](https://pi.dev/docs/latest/quickstart), [tmux installation guide](https://github.com/tmux/tmux/wiki/Installing), [Codex CLI installation](https://learn.chatgpt.com/docs/codex/cli), or install OpenCode v2 with the [OpenCode installer](/docs/agent-clients/opencode). Install only the selected Clients and their prerequisites; reuse working installations.
 2. Select one absolute `PONTIA_HOME` for all commands. Preserve an existing installation's configuration and credentials. The default is `~/.pontia`.
 3. For Codex, select its existing authenticated home: the configured `CODEX_HOME`, or `~/.codex` by default. Use this same directory for Codex authentication, its daemon, and Pontia.
+4. For OpenCode, preserve the `XDG_STATE_HOME` used by its TUI and service. If you set it, use the same absolute path for OpenCode authentication, `pontia setup opencode`, and the Pontia service.
 
 For the default paths, or to retain paths already set in the shell:
 
@@ -73,6 +75,12 @@ If using Codex, also set:
 export CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"
 ```
 
+If OpenCode uses a custom state directory, also set:
+
+```sh
+export XDG_STATE_HOME="/absolute/path/to/state"
+```
+
 Use these environment values in every shell used for setup. Substitute your actual paths and IDs in the examples below.
 
 ### 2. Install and verify the Client integrations
@@ -84,10 +92,11 @@ Run only the commands for your selected Clients:
 ```sh
 pontia setup pi
 pontia setup codex
+pontia setup opencode
 pontia setup claude
 ```
 
-Pi requires an installed `pi`; its setup installs `@pontia/pi-client-plugin`. Codex requires an installed CLI with daemon support; its setup configures autostart, verifies the connection, and installs the launcher and shell PATH. Claude Code requires Node.js LTS. Setup installs the default host at the same version as Pontia, or checks the host you explicitly selected.
+Pi requires an installed `pi`; its setup installs `@pontia/pi-client-plugin`. Codex requires an installed CLI with daemon support; its setup configures autostart, verifies the connection, and installs the launcher and shell PATH. OpenCode requires an installed v2 CLI with `service start` and `service status`; its setup configures per-user autostart, starts the service, and verifies the connection. Claude Code requires Node.js LTS. Setup installs the default host at the same version as Pontia, or checks the host you explicitly selected.
 
 These commands save runtime paths, configure the Pontia service, and enable the selected Clients. For Codex, open a new terminal or run the printed activation command. Complete authentication using each Client's own login flow; setup does not sign in or change model credentials, sandbox settings, or approval policy.
 

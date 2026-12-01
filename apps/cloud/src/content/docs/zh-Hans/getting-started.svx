@@ -5,7 +5,7 @@
 
 # 快速开始
 
-要求：Linux 或 macOS、Node.js，以及至少一个[编程 Agent](/docs/agent-clients)（Pi、Codex、Claude Code 等）。
+要求：Linux 或 macOS、Node.js，以及至少一个[编程 Agent](/docs/agent-clients)，例如 Pi、Codex、OpenCode 或 Claude Code。
 
 **1.** 运行：
 

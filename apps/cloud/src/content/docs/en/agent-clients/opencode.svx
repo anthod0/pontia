@@ -44,3 +44,5 @@ A root conversation started or resumed in the TUI appears as a Pontia Session. M
 Sessions started by Pontia are also available in the TUI. They support follow-up messages and steer input while work is running, interruption, Default, Yolo, and Restricted execution modes, reasoning-effort changes, manual compaction, conversation history, editing an earlier prompt into a new history branch, and resume after either service restarts.
 
 Use `opencode service status` to inspect the local service. Pontia starts it when an enabled OpenCode Session needs it and reconnects existing Sessions after a service restart.
+
+For a complete service and integration recovery checklist, see [Restore an OpenCode connection](/docs/troubleshooting#restore-opencode).

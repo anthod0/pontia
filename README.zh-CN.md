@@ -21,7 +21,7 @@ Pontia 直接在本机运行受支持的官方 CLI 和 Claude Agent SDK，复用
 - **需要的时候才提醒你**：Lead Bot 只把需要你决定或确认的事项放进待办。
 - **随时介入原生会话**：打开任一 Helper 正在运行的原生 CLI 会话，查看进展或直接接管。
 - **轻松访问本机**：在电脑或手机浏览器中安全预览本机文件、HTML 原型和 localhost 开发服务。
-- **使用最合适的模型**：通过 Agent Profile 为每个角色选择合适的模型，并从六种受支持的 CLI 中选用一种。
+- **使用最合适的模型**：通过 Agent Profile 为每个角色选择合适的模型，并从七种受支持的 CLI 中选用一种。
 - **记住你的事情**：同一台设备上的 Bot 能跨会话回顾以往的决定，并遵循你写在 `USER.md` 里的偏好。
 - **每台设备都能加密直连**：无论身在何处，都能从浏览器通过端到端加密连接直达任一已注册的开发机。
 
@@ -29,6 +29,7 @@ Pontia 直接在本机运行受支持的官方 CLI 和 Claude Agent SDK，复用
 
 - **Claude Code**
 - **Codex**
+- **OpenCode**
 - **Grok Build**
 - **Kiro**
 - **Google Antigravity**
