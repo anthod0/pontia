@@ -1298,6 +1298,8 @@
   "workflows.cancelDescription": "Pontia stops scheduling, asks all associated Agent Node Sessions to exit, and marks the workflow cancelled. Nodes that haven't started won't run. Final replies of finished nodes stay available. You can't resume a cancelled workflow.",
   "workflows.keepRunning": "Keep running",
   "workflows.cancel": "Cancel workflow",
+  "workflows.reference.open": "Open workflow",
+  "workflows.reference.remove": "Remove workflow reference: {title}",
   "workflows.state.pending": "Starting",
   "workflows.state.running": "Running",
   "workflows.state.paused": "Paused",

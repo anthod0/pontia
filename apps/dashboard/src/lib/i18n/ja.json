@@ -1298,6 +1298,8 @@
   "workflows.cancelDescription": "Pontia はスケジュールを停止し、関連するすべての Agent Node セッションに終了を要求して、ワークフローをキャンセル済みにします。未開始のノードは実行されず、完了済みノードの最終応答は保持されます。キャンセル後は再開できません。",
   "workflows.keepRunning": "実行を続ける",
   "workflows.cancel": "ワークフローをキャンセル",
+  "workflows.reference.open": "ワークフローを開く",
+  "workflows.reference.remove": "ワークフロー参照を削除: {title}",
   "workflows.state.pending": "開始中",
   "workflows.state.running": "実行中",
   "workflows.state.paused": "一時停止中",

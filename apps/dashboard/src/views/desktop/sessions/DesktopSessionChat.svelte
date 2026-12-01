@@ -40,6 +40,7 @@
     onInterrupt={() => void chat.interruptSelectedSession()}
     onFocus={() => void chat.refreshCurrentSessionGitStatus()}
     onRefreshGitStatus={() => void chat.refreshCurrentSessionGitStatus()}
+    onWorkflowOpen={(workflowId) => panel?.openWorkflow(workflowId)}
   />
 {/if}
 {#if selectedSession && !chat.initialChatScrollPending && !chat.transcriptResolving && chat.rulerTurns.length}

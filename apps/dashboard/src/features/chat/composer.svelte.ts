@@ -7,6 +7,18 @@ import { findChatCommand, type ChatCommand } from "$lib/chatCommands";
 import type { MessageMode } from "../../api/types";
 import { useDeviceRuntime } from "../../device/context";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
+import { createQuery } from "@tanstack/svelte-query";
+import { workflowReferenceMessage } from "../workflows/reference";
+import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
+
+function workflowTarget(draftId: string | undefined) {
+  if (!draftId) return null;
+  const separator = draftId.indexOf(":");
+  if (separator < 0) return null;
+  const kind = draftId.slice(0, separator);
+  if (kind !== "bot" && kind !== "session") return null;
+  return { kind, id: draftId.slice(separator + 1) } as const;
+}
 
 export function createComposer(options: {
   value: string;
@@ -21,6 +33,44 @@ export function createComposer(options: {
 }) {
   const device = useDeviceRuntime();
   const { createUploadDraft } = device.uploadDrafts;
+  const referenceDraft = $derived(
+    options.draftId ? createWorkflowReferenceDraft(device.id, options.draftId) : null,
+  );
+  const workflowReferences = $derived(referenceDraft?.references ?? []);
+  const target = $derived(workflowTarget(options.draftId));
+  const workflows = createQuery(
+    () => {
+      const currentTarget = target;
+      return {
+        queryKey: [
+          "workflows",
+          device.id,
+          currentTarget?.kind ?? "composer",
+          currentTarget?.id ?? "none",
+        ] as const,
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          currentTarget
+            ? device.api.listWorkflows(
+                currentTarget.kind === "bot"
+                  ? { botId: currentTarget.id }
+                  : { sessionId: currentTarget.id },
+                signal,
+              )
+            : Promise.resolve([]),
+        enabled: currentTarget !== null && workflowReferences.length > 0,
+      };
+    },
+    () => device.queryClient,
+  );
+  const workflowDetails = $derived(workflows.data ?? []);
+  const currentWorkflowReferences = $derived(
+    workflowReferences.map((reference) => {
+      const current = workflowDetails.find(
+        (workflow) => workflow.workflow_id === reference.workflow_id,
+      );
+      return current ? { workflow_id: current.workflow_id, title: current.title } : reference;
+    }),
+  );
   let attachments = $state<UploadDraftState>({ ready: false, items: [], warning: null });
   let uploads = $state<ReturnType<typeof createUploadDraft> | null>(null);
   $effect(() => {
@@ -89,7 +139,10 @@ export function createComposer(options: {
         ? Boolean(command.disabledReason) || (command.name === "/rename" && !commandArgument)
         : options.submitDisabled ||
           uploadBlocked ||
-          (!options.value.trim() && completedFiles.length === 0 && completedSecrets.length === 0)),
+          (!options.value.trim() &&
+            currentWorkflowReferences.length === 0 &&
+            completedFiles.length === 0 &&
+            completedSecrets.length === 0)),
   );
 
   /** Returns false when the composer cannot submit right now. */
@@ -102,16 +155,23 @@ export function createComposer(options: {
 
   async function submitMessage(mode: MessageMode): Promise<void> {
     const draft = uploads;
+    const sentWorkflowReferences = currentWorkflowReferences;
     sending = true;
     submissionError = null;
     toast.dismiss(submissionToastId);
     try {
-      if (!sentAwaitingCleanup)
-        sentAwaitingCleanup =
-          (await options.onSubmit(
-            uploadMessage(options.value, completedFiles, completedSecrets),
-            mode,
-          )) === true;
+      if (!sentAwaitingCleanup) {
+        const submitted = await options.onSubmit(
+          uploadMessage(
+            workflowReferenceMessage(sentWorkflowReferences, options.value),
+            completedFiles,
+            completedSecrets,
+          ),
+          mode,
+        );
+        if (submitted !== false) referenceDraft?.clearSent(sentWorkflowReferences);
+        sentAwaitingCleanup = submitted === true;
+      }
       if (sentAwaitingCleanup) {
         await draft?.clear();
         sentAwaitingCleanup = false;
@@ -182,6 +242,15 @@ export function createComposer(options: {
     get command() {
       return command;
     },
+    get workflowReferences() {
+      return currentWorkflowReferences;
+    },
+    get workflowDetails() {
+      return workflowDetails;
+    },
+    get workflowReferencePulse() {
+      return referenceDraft?.pulse ?? null;
+    },
     get submissionError() {
       return submissionError;
     },
@@ -190,6 +259,12 @@ export function createComposer(options: {
     },
     retrySubmission() {
       return submit(failedMode);
+    },
+    removeWorkflowReference(workflowId: string) {
+      if (!sending && !options.busy) referenceDraft?.remove(workflowId);
+    },
+    removeLastWorkflowReference() {
+      return sending || options.busy ? false : (referenceDraft?.removeLast() ?? false);
     },
     submit,
     executeCommand,

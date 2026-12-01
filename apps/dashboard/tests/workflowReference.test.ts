@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   parseWorkflowReferences,
   workflowReference,
-  withWorkflowReference,
+  workflowReferenceMessage,
 } from "../src/features/workflows/reference";
 
 describe("workflow references", () => {
@@ -17,10 +17,20 @@ describe("workflow references", () => {
     );
   });
 
-  test("places a workflow reference before the existing draft", () => {
-    expect(withWorkflowReference("Please investigate", workflow)).toBe(
-      '<workflow workflow_id="wf_release&amp;review&quot;">Ship &lt;release&gt; &amp; review</workflow>\nPlease investigate',
+  test("places workflow references before the existing draft in their added order", () => {
+    expect(
+      workflowReferenceMessage(
+        [workflow, { workflow_id: "wf_second", title: "Second" }],
+        "Please investigate",
+      ),
+    ).toBe(
+      '<workflow workflow_id="wf_release&amp;review&quot;">Ship &lt;release&gt; &amp; review</workflow>\n<workflow workflow_id="wf_second">Second</workflow>\nPlease investigate',
     );
+  });
+
+  test("leaves manually pasted workflow markup unchanged", () => {
+    const pasted = '<workflow workflow_id="manual">Pasted workflow</workflow>';
+    expect(workflowReferenceMessage([], pasted)).toBe(pasted);
   });
 
   test("parses multiple workflow references while preserving surrounding text", () => {

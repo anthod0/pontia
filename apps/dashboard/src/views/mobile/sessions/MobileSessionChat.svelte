@@ -85,6 +85,7 @@
     <MobileMessageComposer
       bind:value={$draft}
       draftId={'session:' + session.session_id}
+      onWorkflowOpen={(workflowId) => menu?.openWorkflow(workflowId)}
       workspaceId={session.workspace_id ?? undefined}
       commands={chat.commands}
       autofocus={chat.autofocusComposer}

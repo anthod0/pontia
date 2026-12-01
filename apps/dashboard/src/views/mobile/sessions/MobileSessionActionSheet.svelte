@@ -25,7 +25,7 @@
   import MobileWorkflowScreen from '../../../features/workflows/MobileWorkflowScreen.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import type { WorkflowReference } from '../../../features/workflows/reference'
-  import { withWorkflowReference } from '../../../features/workflows/reference'
+  import { createWorkflowReferenceDraft } from '../../../features/workflows/referenceDraft.svelte'
   let {
     session,
     open = $bindable(false),
@@ -96,7 +96,7 @@
     })
   }
   async function quoteWorkflow(workflow: WorkflowReference): Promise<void> {
-    device.chatDraft.chatDraft.update(draft => withWorkflowReference(draft, workflow))
+    createWorkflowReferenceDraft(device.id, `session:${session.session_id}`).add(workflow)
     await tick()
     document.querySelector<HTMLElement>('[data-chat-shortcut-focus-target="true"]')?.focus()
   }

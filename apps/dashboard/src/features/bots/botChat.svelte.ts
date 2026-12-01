@@ -11,9 +11,10 @@ import { createQuoteDraft } from "$lib/botQuoteDraft";
 import { translate } from "$lib/i18n";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import type { WorkflowListItemView } from "../../api/types";
-import { withWorkflowReference } from "../workflows/reference";
+import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
 export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
+  const workflowDraft = createWorkflowReferenceDraft(device.id, `bot:${botId}`);
 
   const timeline = new BotTimeline(device, botId);
   let draft = $state("");
@@ -68,7 +69,7 @@ export function createBotChat(botId: string) {
   async function addWorkflowReference(
     workflow: Pick<WorkflowListItemView, "workflow_id" | "title">,
   ) {
-    draft = withWorkflowReference(draft, workflow);
+    workflowDraft.add(workflow);
     await tick();
     composer?.focusInput();
   }

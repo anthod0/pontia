@@ -31,6 +31,7 @@
   import * as Dialog from '$lib/components/ui/dialog/index.js'
   import { promptValueAfterEnter } from '$lib/promptEnterBehavior'
   import type { FilePickerFileView, MessageMode } from '../../api/types'
+  import WorkflowReferenceChips from '../../features/workflows/WorkflowReferenceChips.svelte'
 
 
   interface Props {
@@ -55,6 +56,7 @@
     header?: Snippet
     prefix?: Snippet
     onRemovePrefix?: () => void
+    onWorkflowOpen?: (workflowId: string) => void
     draftId?: string
     retainDraft?: boolean
     onSubmit: (message: string, mode: MessageMode) => void | Promise<boolean | void>
@@ -84,6 +86,7 @@
     header,
     prefix,
     onRemovePrefix,
+    onWorkflowOpen,
     draftId,
     retainDraft = false,
     onSubmit,
@@ -106,7 +109,7 @@
   })
   const command = $derived(controller.command)
   const commandArgumentMissing = $derived(command?.name === '/rename' && value.trim() === '/rename')
-  const hasPrefix = $derived(Boolean(prefix))
+  const hasPrefix = $derived(Boolean(prefix) || controller.workflowReferences.length > 0)
   let inlineInput = $state<HTMLDivElement | null>(null)
   // Sticky until the draft is cleared, so a line that only wraps in the narrow compact row cannot flip layouts back and forth.
   let multiline = $state(false)
@@ -293,6 +296,10 @@
     event.preventDefault()
     submit()
   }
+
+  function removePrefixItem(): void {
+    if (!controller.removeLastWorkflowReference()) onRemovePrefix?.()
+  }
 </script>
 
 {#snippet uploadButton(picker: { choose: () => void } | null)}
@@ -383,14 +390,26 @@
       <UploadAttachments bind:this={uploadPicker} draft={controller.uploads} disabled={disabled || busy || controller.sending} />
     </div>
   {/if}
-  {#if prefix}
+  {#if hasPrefix}
     <div class={compact ? 'col-span-3 row-start-2 ml-8 mr-2.5 mt-2' : 'mx-3 mt-2'}>
-      {@render prefix()}
+      <div class="flex min-w-0 flex-col gap-1.5">
+        {@render prefix?.()}
+        {#if controller.workflowReferences.length}
+          <WorkflowReferenceChips
+            references={controller.workflowReferences}
+            details={controller.workflowDetails}
+            pulse={controller.workflowReferencePulse}
+            disabled={disabled || busy || controller.sending}
+            onremove={controller.removeWorkflowReference}
+            onopen={onWorkflowOpen}
+          />
+        {/if}
+      </div>
     </div>
   {/if}
   <PromptInput.Body class={compact ? `col-start-2 ${hasPrefix ? 'row-start-3' : 'row-start-2'}` : undefined} onpastecapture={pasteFiles}>
     <div bind:this={inlineInput} class="relative">
-      <ChatCommandInput bind:this={editor} id={inputId} bind:value {hasPrefix} {onRemovePrefix} {commands} onCommand={controller.executeCommand} {workspaceId} {placeholder} {disabled} {mentionIdentities} shortcutFocusTarget {autofocus} onkeydown={handleKeydown} onfocus={onFocus} class={fullscreen ? (compact ? 'pl-1.5 pr-0' : 'px-4') : 'min-h-14 px-4 py-4'} />
+      <ChatCommandInput bind:this={editor} id={inputId} bind:value {hasPrefix} onRemovePrefix={removePrefixItem} {commands} onCommand={controller.executeCommand} {workspaceId} {placeholder} {disabled} {mentionIdentities} shortcutFocusTarget {autofocus} onkeydown={handleKeydown} onfocus={onFocus} class={fullscreen ? (compact ? 'pl-1.5 pr-0' : 'px-4') : 'min-h-14 px-4 py-4'} />
       {#if fullscreen && !compact}
         <Button type="button" variant="ghost" size="icon-sm" class="absolute right-1 top-1 sm:hidden" aria-label={$t('chat.expandComposer')} onclick={() => void openFullscreen()}>
           <ArrowsOutIcon class="size-4" />
@@ -429,9 +448,23 @@
 
       <PromptInput.Root class="mt-2 flex min-h-0 w-full flex-1 flex-col shadow-none" onSubmit={submitAndCloseFullscreen}>
         {#if controller.uploads}<UploadAttachments bind:this={fullscreenUploadPicker} draft={controller.uploads} disabled={disabled || busy || controller.sending} />{/if}
-        {#if prefix}<div class="mx-2 mt-2">{@render prefix()}</div>{/if}
+        {#if hasPrefix}<div class="mx-2 mt-2">
+          <div class="flex min-w-0 flex-col gap-1.5">
+            {@render prefix?.()}
+            {#if controller.workflowReferences.length}
+              <WorkflowReferenceChips
+                references={controller.workflowReferences}
+                details={controller.workflowDetails}
+                pulse={controller.workflowReferencePulse}
+                disabled={disabled || busy || controller.sending}
+                onremove={controller.removeWorkflowReference}
+                onopen={onWorkflowOpen}
+              />
+            {/if}
+          </div>
+        </div>{/if}
         <PromptInput.Body class="min-h-0 flex-1" onpastecapture={pasteFiles}>
-          <ChatCommandInput bind:this={fullscreenEditor} bind:value {hasPrefix} {onRemovePrefix} {commands} commandSide="bottom" onCommand={controller.executeCommand} {workspaceId} {placeholder} {disabled} {mentionIdentities} shortcutFocusTarget autofocus onkeydown={handleKeydown} onfocus={onFocus} class="h-full min-h-[52px] overscroll-contain pr-2" />
+          <ChatCommandInput bind:this={fullscreenEditor} bind:value {hasPrefix} onRemovePrefix={removePrefixItem} {commands} commandSide="bottom" onCommand={controller.executeCommand} {workspaceId} {placeholder} {disabled} {mentionIdentities} shortcutFocusTarget autofocus onkeydown={handleKeydown} onfocus={onFocus} class="h-full min-h-[52px] overscroll-contain pr-2" />
         </PromptInput.Body>
         {#if command?.disabledReason}<p role="status" class="pb-2 text-xs text-muted-foreground">{command.disabledReason}</p>{/if}
         <PromptInput.Toolbar class={controller.uploads ? 'shrink-0 pt-0' : 'shrink-0 justify-end pt-0'}>

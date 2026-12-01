@@ -32,6 +32,7 @@
     onInterrupt: () => void
     onFocus: () => void
     onRefreshGitStatus: () => void
+    onWorkflowOpen: (workflowId: string) => void
   }
 
   let {
@@ -54,6 +55,7 @@
     onInterrupt,
     onFocus,
     onRefreshGitStatus,
+    onWorkflowOpen,
   }: Props = $props()
 
   let composerDisabled = $derived(submitting || actionBusy)
@@ -75,7 +77,7 @@
       busyMessageId={queueBusyMessageId}
       onCancel={onCancelQueuedMessage}
     />
-    <MessageComposer draftId={`session:${session.session_id}`} bind:value={input} {commands} workspaceId={session.workspace_id} busy={submitting} busyKind={session.state === 'exited' || session.state === 'starting' ? 'resuming' : 'sending'} disabled={composerDisabled} submitDisabled={!canSend} submitDisabledHint={cannotAcceptMessages ? $t('chat.cannotAcceptMessages') : undefined} {submitIntent} fullscreen {autofocus} {interruptMode} interruptBusy={actionBusy} onSubmit={onSend} {onInterrupt} {onFocus}>
+    <MessageComposer draftId={`session:${session.session_id}`} bind:value={input} {commands} workspaceId={session.workspace_id} busy={submitting} busyKind={session.state === 'exited' || session.state === 'starting' ? 'resuming' : 'sending'} disabled={composerDisabled} submitDisabled={!canSend} submitDisabledHint={cannotAcceptMessages ? $t('chat.cannotAcceptMessages') : undefined} {submitIntent} fullscreen {autofocus} {interruptMode} interruptBusy={actionBusy} onSubmit={onSend} {onInterrupt} {onFocus} {onWorkflowOpen}>
       {#snippet tray()}<SessionInteractions sessionId={session.session_id} />{/snippet}
       {#snippet header()}
         <div class="flex min-w-0 flex-1 items-center">

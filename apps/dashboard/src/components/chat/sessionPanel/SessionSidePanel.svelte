@@ -24,7 +24,7 @@
   import { navigate } from '$lib/navigation'
   import { activeWorkflowCount } from '../../../features/workflows/model'
   import type { WorkflowReference } from '../../../features/workflows/reference'
-  import { withWorkflowReference } from '../../../features/workflows/reference'
+  import { createWorkflowReferenceDraft } from '../../../features/workflows/referenceDraft.svelte'
 
   let { panel, source }: { panel: SessionPanel; source: SessionPanelSource } = $props()
 
@@ -59,7 +59,7 @@
 
   async function quoteWorkflow(workflow: WorkflowReference): Promise<void> {
     if (!panel.wide) await panel.close()
-    device.chatDraft.chatDraft.update(draft => withWorkflowReference(draft, workflow))
+    createWorkflowReferenceDraft(device.id, `session:${source.sessionId}`).add(workflow)
     await tick()
     document.querySelector<HTMLElement>('[data-chat-shortcut-focus-target="true"]')?.focus()
   }

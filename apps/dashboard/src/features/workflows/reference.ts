@@ -13,8 +13,11 @@ export function workflowReference(workflow: WorkflowReference): string {
   return `<workflow workflow_id="${escapeXml(workflow.workflow_id)}">${escapeXml(workflow.title)}</workflow>`;
 }
 
-export function withWorkflowReference(draft: string, workflow: WorkflowReference): string {
-  return `${workflowReference(workflow)}\n${draft}`;
+export function workflowReferenceMessage(
+  workflows: readonly WorkflowReference[],
+  message: string,
+): string {
+  return [...workflows.map(workflowReference), message].filter(Boolean).join("\n");
 }
 
 function parseWorkflowElement(value: string): WorkflowReference | null {

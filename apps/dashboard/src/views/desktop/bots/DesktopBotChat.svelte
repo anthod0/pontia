@@ -79,6 +79,7 @@
       {/if}
       <ProfileHint {chat} name={timeline.bot.name} />
       <MessageComposer bind:this={chat.composer} draftId={`bot:${chat.botId}`} bind:value={chat.draft} placeholder={$t('bots.message')} fullscreen
+        onWorkflowOpen={(workflowId) => panel?.viewWorkflow(workflowId)}
         prefix={chat.quote ? chip : undefined}
         onRemovePrefix={() => chat.setQuote(null)}
         submitDisabled={chat.quote !== null && !chat.draft.trim()}

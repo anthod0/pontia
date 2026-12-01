@@ -13,11 +13,13 @@
   import ArrowsOutIcon from 'phosphor-svelte/lib/ArrowsOutIcon'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import XIcon from 'phosphor-svelte/lib/XIcon'
+  import WorkflowReferenceChips from '../../../features/workflows/WorkflowReferenceChips.svelte'
   let {
     value = $bindable(''),
     tray,
     prefix,
     onRemovePrefix,
+    onWorkflowOpen,
     draftId,
     workspaceId,
     autofocus = false,
@@ -33,6 +35,7 @@
     tray?: Snippet
     prefix?: Snippet
     onRemovePrefix?: () => void
+    onWorkflowOpen?: (workflowId: string) => void
     draftId: string
     commands: ChatCommand[]
     busy: boolean
@@ -70,7 +73,7 @@
     },
   })
   const mentionIdentities = new Map<string, FilePickerFileView>()
-  const hasPrefix = $derived(Boolean(prefix))
+  const hasPrefix = $derived(Boolean(prefix) || controller.workflowReferences.length > 0)
   const placeholder = $derived(workspaceId !== undefined ? $t('chat.taskPlaceholder') : $t('bots.message'))
   let inlineInput = $state<ChatCommandInput>()
   let expandedInput = $state<ChatCommandInput>()
@@ -91,17 +94,33 @@
   function holdFocus(event: MouseEvent) {
     event.preventDefault()
   }
+  function removePrefixItem() {
+    if (!controller.removeLastWorkflowReference()) onRemovePrefix?.()
+  }
 </script>
 
 {#snippet editor()}
   <div class="flex h-full flex-col gap-2">
-    {#if prefix}<div class="mx-3 mt-1">{@render prefix()}</div>{/if}
+    {#if hasPrefix}<div class="mx-3 mt-1">
+      <div class="flex min-w-0 flex-col gap-1.5">
+        {@render prefix?.()}
+        {#if controller.workflowReferences.length}<WorkflowReferenceChips
+          references={controller.workflowReferences}
+          details={controller.workflowDetails}
+          pulse={controller.workflowReferencePulse}
+          disabled={busy || controller.sending}
+          mobile
+          onremove={controller.removeWorkflowReference}
+          onopen={onWorkflowOpen}
+        />{/if}
+      </div>
+    </div>{/if}
     <div class="min-h-0 flex-1 overflow-auto [&_[role=listbox]]:static" onpastecapture={paste}>
       <ChatCommandInput
         bind:this={expandedInput}
         bind:value
         {hasPrefix}
-        {onRemovePrefix}
+        onRemovePrefix={removePrefixItem}
         {workspaceId}
         {mentionIdentities}
         {commands}
@@ -136,7 +155,20 @@
 {/if}
 {@render tray?.()}
 <div class={['mobile-glass flex flex-col rounded-composer p-1', tray && 'relative z-1']}>
-  {#if prefix}<div class="ml-12 mr-2 mt-1">{@render prefix()}</div>{/if}
+  {#if hasPrefix}<div class="ml-12 mr-2 mt-1">
+    <div class="flex min-w-0 flex-col gap-1.5">
+      {@render prefix?.()}
+      {#if controller.workflowReferences.length}<WorkflowReferenceChips
+        references={controller.workflowReferences}
+        details={controller.workflowDetails}
+        pulse={controller.workflowReferencePulse}
+        disabled={busy || controller.sending}
+        mobile
+        onremove={controller.removeWorkflowReference}
+        onopen={onWorkflowOpen}
+      />{/if}
+    </div>
+  </div>{/if}
   <div class="flex items-end [&>.mobile-icon]:mb-0.5">
     <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={({value,label}) => controller.uploads?.addSecret(value,label)} onClose={focusInput}/>
   <div class="min-w-0 flex-1 [&_[role=listbox]]:max-w-full" bind:clientHeight={height} onpastecapture={paste}>
@@ -144,7 +176,7 @@
       bind:this={inlineInput}
       bind:value
       {hasPrefix}
-      {onRemovePrefix}
+      onRemovePrefix={removePrefixItem}
       {workspaceId}
       {mentionIdentities}
       {commands}

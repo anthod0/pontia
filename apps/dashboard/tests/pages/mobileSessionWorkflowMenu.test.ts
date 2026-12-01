@@ -54,9 +54,8 @@ test("quotes a workflow into the mobile Session composer", async () => {
   await fireEvent.click(screen.getByRole("button", { name: "Quote" }));
 
   const editor = await screen.findByRole("textbox");
-  await waitFor(() =>
-    expect(editor).toHaveTextContent('<workflow workflow_id="wf_mobile">Mobile release</workflow>'),
-  );
+  expect(await screen.findByRole("group", { name: "Workflows: Mobile release" })).toBeVisible();
+  expect(editor).toHaveTextContent("");
   expect(editor).toHaveFocus();
 });
 

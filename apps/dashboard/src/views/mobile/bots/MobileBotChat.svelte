@@ -206,6 +206,7 @@
         bind:this={chat.composer}
         bind:value={chat.draft}
         draftId={'bot:' + chat.botId}
+        onWorkflowOpen={openWorkflow}
         busy={chat.reloading}
         commands={online ? [{ name: '/reload', description: $t('bots.reload'), run: chat.reload }] : []}
         prefix={chat.quote ? chip : undefined}
