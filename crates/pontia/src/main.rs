@@ -61,7 +61,8 @@ For setup without prompts, see https://pontia.dev/docs/initialization.md#non-int
 
 const LOGIN_HELP: &str = "\
 Prints a URL and a one-time code, then waits until the user approves them in a browser.
-Saves the credential to $PONTIA_HOME/auth.json.";
+Saves the credential to $PONTIA_HOME/auth.json, then registers this machine for remote access
+using the default Edge and local hostname.";
 
 const UP_HELP: &str = "\
 Creates the API token if missing and restarts a running service.
@@ -258,12 +259,20 @@ fn cli_command() -> clap::Command {
 }
 
 async fn execute(command: Command) -> Result<bool, String> {
+    execute_with(command, &RealInitRunner, &RealRemoteSetup).await
+}
+
+async fn execute_with<I: InitRunner, R: RemoteSetup>(
+    command: Command,
+    init_runner: &I,
+    remote_setup: &R,
+) -> Result<bool, String> {
     match command {
         Command::WorkspaceCheck { path } => {
             let config = pontia_config::AppConfig::from_env().map_err(|error| error.to_string())?;
             workspace::is_active(&config, &path).await
         }
-        Command::Init => run_init().await,
+        Command::Init => run_init(init_runner, remote_setup).await,
         Command::Setup { client } => {
             let vars = env::vars().collect();
             setup::run_interactive(client.as_deref(), &vars, &RealInitPlatform)?;
@@ -317,7 +326,11 @@ async fn execute(command: Command) -> Result<bool, String> {
         }
         Command::Login => {
             let vars: HashMap<String, String> = env::vars().collect();
-            login::run(&vars).await?;
+            let planned_id = remote_setup.planned_device_id(&vars)?;
+            remote_setup.login(&vars, &planned_id, false).await?;
+            remote_setup
+                .finish_remote_enable(&vars, Some(planned_id), false)
+                .await?;
             Ok(true)
         }
         Command::Bot(command) => {
@@ -998,18 +1011,95 @@ fn run_browser_opener(program: &str, url: &str) -> Result<(), String> {
     }
 }
 
-async fn run_init() -> Result<bool, String> {
+trait InitRunner {
+    fn run(&self, vars: &HashMap<String, String>) -> Result<Option<init::InitOutcome>, String>;
+}
+
+struct RealInitRunner;
+
+impl InitRunner for RealInitRunner {
+    fn run(&self, vars: &HashMap<String, String>) -> Result<Option<init::InitOutcome>, String> {
+        init::run_interactive(vars, &RealInitPlatform)
+    }
+}
+
+trait RemoteSetup {
+    fn planned_device_id(&self, vars: &HashMap<String, String>) -> Result<String, String>;
+    fn has_valid_credential(&self, vars: &HashMap<String, String>) -> Result<bool, String>;
+    fn confirm_enable(&self) -> Result<bool, String>;
+    async fn login(
+        &self,
+        vars: &HashMap<String, String>,
+        planned_id: &str,
+        open_verification_browser: bool,
+    ) -> Result<(), String>;
+    async fn finish_remote_enable(
+        &self,
+        vars: &HashMap<String, String>,
+        planned_id: Option<String>,
+        open_remote_dashboard: bool,
+    ) -> Result<(), String>;
+}
+
+struct RealRemoteSetup;
+
+impl RemoteSetup for RealRemoteSetup {
+    fn planned_device_id(&self, vars: &HashMap<String, String>) -> Result<String, String> {
+        remote::planned_device_id(&login::pontia_home(vars)?.join("config.toml"))
+    }
+
+    fn has_valid_credential(&self, vars: &HashMap<String, String>) -> Result<bool, String> {
+        login::has_valid_credential(vars)
+    }
+
+    fn confirm_enable(&self) -> Result<bool, String> {
+        Confirm::with_theme(&terminal::theme())
+            .with_prompt("Sign in to Pontia Cloud to use this device from anywhere?")
+            .default(true)
+            .interact()
+            .map_err(|error| format!("failed to read the remote access selection: {error}"))
+    }
+
+    async fn login(
+        &self,
+        vars: &HashMap<String, String>,
+        planned_id: &str,
+        open_verification_browser: bool,
+    ) -> Result<(), String> {
+        login::run_with_verification(vars, Some(planned_id), |url| {
+            if open_verification_browser {
+                let _ = open_browser(url);
+            }
+        })
+        .await
+    }
+
+    async fn finish_remote_enable(
+        &self,
+        vars: &HashMap<String, String>,
+        planned_id: Option<String>,
+        open_remote_dashboard: bool,
+    ) -> Result<(), String> {
+        finish_remote_enable(vars, planned_id, open_remote_dashboard).await
+    }
+}
+
+async fn run_init<I: InitRunner, R: RemoteSetup>(
+    init_runner: &I,
+    remote_setup: &R,
+) -> Result<bool, String> {
     let vars: HashMap<String, String> = env::vars().collect();
-    let Some(outcome) = init::run_interactive(&vars, &RealInitPlatform)? else {
+    let Some(outcome) = init_runner.run(&vars)? else {
         return Ok(true);
     };
 
     println!();
-    let enable_remote = Confirm::with_theme(&terminal::theme())
-        .with_prompt("Sign in to Pontia Cloud to use this device from anywhere?")
-        .default(true)
-        .interact()
-        .map_err(|error| format!("failed to read the remote access selection: {error}"))?;
+    let signed_in = remote_setup.has_valid_credential(&vars)?;
+    let enable_remote = if signed_in {
+        true
+    } else {
+        remote_setup.confirm_enable()?
+    };
 
     let result = if !enable_remote {
         println!(
@@ -1024,7 +1114,7 @@ async fn run_init() -> Result<bool, String> {
         Ok(true)
     } else {
         println!();
-        match enable_remote_access(&vars).await {
+        match enable_remote_access(&vars, signed_in, remote_setup).await {
             Ok(()) => Ok(true),
             Err(error) => {
                 println!(
@@ -1033,11 +1123,7 @@ async fn run_init() -> Result<bool, String> {
                         "Remote access setup did not finish. The local setup is complete."
                     )
                 );
-                println!(
-                    "  Retry with {} and then {}.",
-                    terminal::command("pontia login"),
-                    terminal::command("pontia remote enable")
-                );
+                println!("  Run {} again to retry.", terminal::command("pontia init"));
                 open_dashboard("Local Dashboard", &outcome.local_dashboard_url);
                 Err(error)
             }
@@ -1057,28 +1143,39 @@ async fn run_init() -> Result<bool, String> {
     result
 }
 
-async fn enable_remote_access(vars: &HashMap<String, String>) -> Result<(), String> {
-    let planned_id = if !login::has_valid_credential(vars)? {
-        let id = remote::planned_device_id(&login::pontia_home(vars)?.join("config.toml"))?;
-        login::run_with_verification(vars, Some(&id), |url| {
-            let _ = open_browser(url);
-        })
-        .await?;
+async fn enable_remote_access<R: RemoteSetup>(
+    vars: &HashMap<String, String>,
+    signed_in: bool,
+    remote_setup: &R,
+) -> Result<(), String> {
+    let planned_id = if !signed_in {
+        let id = remote_setup.planned_device_id(vars)?;
+        remote_setup.login(vars, &id, true).await?;
         Some(id)
     } else {
         println!("{}", terminal::success("Already signed in to Pontia Cloud"));
         None
     };
     let needs_approval = planned_id.is_some();
-    let access = remote::enable(vars, planned_id).await?;
+    remote_setup
+        .finish_remote_enable(vars, planned_id, !needs_approval)
+        .await
+}
+
+async fn finish_remote_enable(
+    vars: &HashMap<String, String>,
+    planned_id: Option<String>,
+    open_remote_dashboard: bool,
+) -> Result<(), String> {
+    let access = remote::enable_with_defaults(vars, planned_id).await?;
     if matches!(access.restart, remote::ServiceRestart::Required) {
         restart_service_for_remote_config()?;
     }
     let url = remote_dashboard_url(&access.device_handle)?;
-    if needs_approval {
-        print_dashboard_url("Remote Dashboard", &url);
-    } else {
+    if open_remote_dashboard {
         open_dashboard("Remote Dashboard", &url);
+    } else {
+        print_dashboard_url("Remote Dashboard", &url);
     }
     Ok(())
 }
@@ -1236,6 +1333,82 @@ fn current_uid<R: CommandRunner>(runner: &R) -> Result<u32, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::{Cell, RefCell};
+
+    struct FakeInitRunner {
+        outcome: Option<init::InitOutcome>,
+    }
+
+    impl InitRunner for FakeInitRunner {
+        fn run(
+            &self,
+            _vars: &HashMap<String, String>,
+        ) -> Result<Option<init::InitOutcome>, String> {
+            Ok(self.outcome.clone())
+        }
+    }
+
+    struct FakeRemoteSetup {
+        signed_in: bool,
+        authenticated: Cell<bool>,
+        login_count: Cell<usize>,
+        confirmation_count: Cell<usize>,
+        completed: RefCell<Vec<(Option<String>, bool)>>,
+    }
+
+    impl FakeRemoteSetup {
+        fn new(signed_in: bool) -> Self {
+            Self {
+                signed_in,
+                authenticated: Cell::new(signed_in),
+                login_count: Cell::new(0),
+                confirmation_count: Cell::new(0),
+                completed: RefCell::new(Vec::new()),
+            }
+        }
+    }
+
+    impl RemoteSetup for FakeRemoteSetup {
+        fn planned_device_id(&self, _vars: &HashMap<String, String>) -> Result<String, String> {
+            Ok("planned-device".to_string())
+        }
+
+        fn has_valid_credential(&self, _vars: &HashMap<String, String>) -> Result<bool, String> {
+            Ok(self.signed_in)
+        }
+
+        fn confirm_enable(&self) -> Result<bool, String> {
+            self.confirmation_count
+                .set(self.confirmation_count.get() + 1);
+            Ok(true)
+        }
+
+        async fn login(
+            &self,
+            _vars: &HashMap<String, String>,
+            _planned_id: &str,
+            _open_verification_browser: bool,
+        ) -> Result<(), String> {
+            self.login_count.set(self.login_count.get() + 1);
+            self.authenticated.set(true);
+            Ok(())
+        }
+
+        async fn finish_remote_enable(
+            &self,
+            _vars: &HashMap<String, String>,
+            planned_id: Option<String>,
+            open_remote_dashboard: bool,
+        ) -> Result<(), String> {
+            if !self.authenticated.get() {
+                return Err("remote enable ran before login completed".to_string());
+            }
+            self.completed
+                .borrow_mut()
+                .push((planned_id, open_remote_dashboard));
+            Ok(())
+        }
+    }
 
     #[test]
     fn agent_tools_are_subcommands() {
@@ -1284,5 +1457,44 @@ mod tests {
             remote_dashboard_url("office-mac").unwrap(),
             "https://app.pontia.dev/office-mac"
         );
+    }
+
+    #[tokio::test]
+    async fn login_command_authenticates_before_finishing_remote_enable() {
+        let init_runner = FakeInitRunner { outcome: None };
+        let remote_setup = FakeRemoteSetup::new(false);
+
+        assert!(
+            execute_with(Command::Login, &init_runner, &remote_setup)
+                .await
+                .unwrap()
+        );
+
+        assert_eq!(remote_setup.login_count.get(), 1);
+        assert_eq!(
+            *remote_setup.completed.borrow(),
+            vec![(Some("planned-device".to_string()), false)]
+        );
+    }
+
+    #[tokio::test]
+    async fn signed_in_init_rerun_enables_remote_without_login_or_confirmation() {
+        let init_runner = FakeInitRunner {
+            outcome: Some(init::InitOutcome {
+                local_dashboard_url: "http://127.0.0.1/dashboard".to_string(),
+                next_steps: Vec::new(),
+            }),
+        };
+        let remote_setup = FakeRemoteSetup::new(true);
+
+        assert!(
+            execute_with(Command::Init, &init_runner, &remote_setup)
+                .await
+                .unwrap()
+        );
+
+        assert_eq!(remote_setup.confirmation_count.get(), 0);
+        assert_eq!(remote_setup.login_count.get(), 0);
+        assert_eq!(*remote_setup.completed.borrow(), vec![(None, true)]);
     }
 }

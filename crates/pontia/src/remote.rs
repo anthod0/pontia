@@ -95,7 +95,7 @@ pub(crate) async fn run(
 ) -> Result<ServiceRestart, String> {
     match command.command {
         RemoteCommandKind::Edges => edges(vars).await.map(|_| ServiceRestart::NotRequired),
-        RemoteCommandKind::Enable(args) => enable_with_args(vars, args, None)
+        RemoteCommandKind::Enable(args) => enable_with_args(vars, args, None, false)
             .await
             .map(|access| access.restart),
         RemoteCommandKind::Edit(args) => edit(vars, args).await,
@@ -220,17 +220,18 @@ async fn edges(vars: &HashMap<String, String>) -> Result<(), String> {
     Ok(())
 }
 
-pub async fn enable(
+pub async fn enable_with_defaults(
     vars: &HashMap<String, String>,
     planned_id: Option<String>,
 ) -> Result<RemoteAccess, String> {
-    enable_with_args(vars, EnableArgs::default(), planned_id).await
+    enable_with_args(vars, EnableArgs::default(), planned_id, true).await
 }
 
 async fn enable_with_args(
     vars: &HashMap<String, String>,
     args: EnableArgs,
     planned_id: Option<String>,
+    use_defaults: bool,
 ) -> Result<RemoteAccess, String> {
     let home = login::pontia_home(vars)?;
     let origin = login::auth_origin(vars)?;
@@ -261,8 +262,8 @@ async fn enable_with_args(
         return Err("no edge is currently available for registration".to_string());
     }
     edges.insert(0, auto_edge());
-    let (edge, name) = match (args.edge, args.name) {
-        (Some(edge_id), Some(name)) => {
+    let (edge, name) = match (args.edge, args.name, use_defaults) {
+        (Some(edge_id), Some(name), _) => {
             let edge = edges
                 .iter()
                 .find(|edge| edge.id == edge_id)
@@ -271,22 +272,12 @@ async fn enable_with_args(
                 })?;
             (edge, name.trim().to_string())
         }
-        (None, None) => {
+        (None, None, true) => (&edges[0], default_device_name()?),
+        (None, None, false) => {
             let edge = select_edge(&edges, None)?;
-            let default_name = hostname::get()
-                .map_err(|error| format!("failed to read the local hostname: {error}"))?
-                .to_string_lossy()
-                .trim()
-                .to_string();
-            if default_name.is_empty() {
-                return Err(
-                    "the local hostname is empty; set a device name after fixing the hostname"
-                        .to_string(),
-                );
-            }
             let name = Input::<String>::with_theme(&terminal::theme())
                 .with_prompt("Device name")
-                .default(default_name)
+                .default(default_device_name()?)
                 .interact_text()
                 .map_err(|error| format!("failed to read the device name: {error}"))?
                 .trim()
@@ -314,6 +305,20 @@ async fn enable_with_args(
     write_identity(&home.join("e2e-identity.json"), &stored)?;
     print_registered(&device, false);
     remote_access(device, ServiceRestart::Required)
+}
+
+fn default_device_name() -> Result<String, String> {
+    let name = hostname::get()
+        .map_err(|error| format!("failed to read the local hostname: {error}"))?
+        .to_string_lossy()
+        .trim()
+        .to_string();
+    if name.is_empty() {
+        return Err(
+            "the local hostname is empty; set a device name after fixing the hostname".to_string(),
+        );
+    }
+    Ok(name)
 }
 
 pub(crate) enum RegistrationStatus {

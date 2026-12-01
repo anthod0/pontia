@@ -296,6 +296,44 @@ async fn parameterized_registration_selects_the_requested_edge_and_persists_iden
 }
 
 #[tokio::test]
+async fn default_registration_uses_auto_edge_and_the_local_hostname() {
+    let cloud = Cloud::new();
+
+    let result = remote::enable_with_defaults(&cloud.vars, None)
+        .await
+        .unwrap();
+
+    assert!(matches!(result.restart, ServiceRestart::Required));
+    let state = cloud.state.lock().unwrap();
+    assert_eq!(state.registrations.len(), 1);
+    assert_eq!(state.registrations[0]["edge_id"], "auto");
+    assert_eq!(
+        state.registrations[0]["name"],
+        hostname::get().unwrap().to_string_lossy().trim()
+    );
+}
+
+#[tokio::test]
+async fn default_registration_is_idempotent_for_an_existing_device() {
+    let cloud = Cloud::new();
+    remote::enable_with_defaults(&cloud.vars, None)
+        .await
+        .unwrap();
+    let identity = fs::read(cloud.root.path().join("e2e-identity.json")).unwrap();
+
+    let result = remote::enable_with_defaults(&cloud.vars, None)
+        .await
+        .unwrap();
+
+    assert!(matches!(result.restart, ServiceRestart::NotRequired));
+    assert_eq!(
+        fs::read(cloud.root.path().join("e2e-identity.json")).unwrap(),
+        identity
+    );
+    assert_eq!(cloud.state.lock().unwrap().registrations.len(), 1);
+}
+
+#[tokio::test]
 async fn automatic_registration_and_key_rotation_preserve_selection_mode() {
     let cloud = Cloud::new();
     cloud

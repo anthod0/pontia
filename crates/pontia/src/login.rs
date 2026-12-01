@@ -36,10 +36,6 @@ struct StoredCredential<'a> {
     token: &'a str,
 }
 
-pub async fn run(vars: &HashMap<String, String>) -> Result<(), String> {
-    run_with_verification(vars, None, |_| {}).await
-}
-
 pub async fn run_with_verification<F>(
     vars: &HashMap<String, String>,
     init_device: Option<&str>,

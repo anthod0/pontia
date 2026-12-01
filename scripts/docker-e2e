@@ -284,9 +284,6 @@ class Lab:
 
     def login_device(self):
         self.compose(["exec", "-T", "device", "pontia", "login"])
-        self.compose(["exec", "-T", "device", "pontia", "remote", "edges"])
-        self.compose(["exec", "-T", "device", "pontia", "remote", "enable",
-                      "--edge", EDGE_ID, "--name", f"Docker E2E {self.name}"])
         self.compose(["restart", "device"])
         self.compose(["up", "-d", "--wait", "--wait-timeout", "180", "device"])
         # Doctor reports registration and the URL, but exits 1 without systemd.
