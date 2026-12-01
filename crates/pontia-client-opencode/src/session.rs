@@ -139,11 +139,6 @@ impl ClientSession for OpenCodeSession {
                 return Err(Error::Domain("OpenCode Workspace must be absolute".into()));
             }
             events.store().require_active_workspace(workspace).await?;
-            if request.mode != SessionMode::Yolo {
-                return Err(Error::Unsupported(
-                    "OpenCode phase 2 Sessions require Yolo mode".into(),
-                ));
-            }
             let native = ids::session();
             let _operation = self.shared.lock_session(&native).await;
             let service = self.shared.manager_at(Some(root))?.ensure().await?;
@@ -151,8 +146,22 @@ impl ClientSession for OpenCodeSession {
                 "id":native,
                 "location":{"directory":workspace},
                 "metadata":{"pontia_session_id":request.session_id},
-                "permissions":[{"action":"*","resource":"*","effect":"allow"}],
             });
+            match request.mode {
+                SessionMode::Default => {}
+                SessionMode::Yolo => {
+                    body["permissions"] = json!([{"action":"*","resource":"*","effect":"allow"}]);
+                }
+                SessionMode::Restricted => {
+                    body["permissions"] = json!([
+                        {"action":"*","resource":"*","effect":"deny"},
+                        {"action":"read","resource":"*","effect":"allow"},
+                        {"action":"grep","resource":"*","effect":"allow"},
+                        {"action":"glob","resource":"*","effect":"allow"},
+                        {"action":"shell","resource":"*","effect":"allow"},
+                    ]);
+                }
+            }
             if let Some(model) = request.model.as_deref() {
                 let (provider, id) = model.split_once('/').ok_or_else(|| {
                     Error::Domain("OpenCode model must use provider/model format".into())
@@ -294,6 +303,7 @@ impl ClientSession for OpenCodeSession {
                     Err(error) => return Err(Error::Unavailable(error.to_string())),
                 }
             }
+            crate::interactions::expire_pontia_session(&self.shared, &target.session_id).await?;
             Ok(ClientExitOutcome::Confirmed {
                 reason: "pontia_unsubscribed".into(),
             })

@@ -5,6 +5,7 @@ mod events;
 mod ids;
 pub mod install;
 mod instructions;
+mod interactions;
 mod live_output;
 pub mod service;
 mod session;
@@ -33,7 +34,9 @@ fn registration_with_shared(shared: Arc<shared::Shared>) -> ClientRegistration {
     ClientRegistration {
         auth: None,
         configuration: Some(Arc::new(configuration::OpenCodeConfiguration)),
-        interactions: None,
+        interactions: Some(Arc::new(interactions::OpenCodeInteractions::new(
+            shared.clone(),
+        ))),
         events: None,
         service: Some(Arc::new(service::OpenCodeBackgroundService::new(
             shared.clone(),

@@ -13,6 +13,9 @@ pub struct Shared {
     pub executions: Arc<Mutex<HashMap<String, Execution>>>,
     pub tool_names: Arc<Mutex<HashMap<(String, String), String>>>,
     pub negative_adoptions: Arc<Mutex<HashMap<String, String>>>,
+    pub interactions: Arc<Mutex<crate::interactions::AssociationState>>,
+    interaction_service:
+        Arc<std::sync::OnceLock<pontia_agent_control::interactions::InteractionService>>,
 }
 
 #[derive(Clone, Debug)]
@@ -40,6 +43,8 @@ impl Shared {
             executions: Default::default(),
             tool_names: Default::default(),
             negative_adoptions: Default::default(),
+            interactions: Default::default(),
+            interaction_service: Default::default(),
         }
     }
 
@@ -73,5 +78,20 @@ impl Shared {
             .or_default()
             .clone();
         lock.lock_owned().await
+    }
+
+    pub fn set_interaction_service(
+        &self,
+        service: pontia_agent_control::interactions::InteractionService,
+    ) {
+        let _ = self.interaction_service.set(service);
+    }
+
+    pub fn interaction_service(
+        &self,
+    ) -> Result<&pontia_agent_control::interactions::InteractionService> {
+        self.interaction_service.get().ok_or_else(|| {
+            pontia_core::Error::Unavailable("OpenCode interaction observer is not ready".into())
+        })
     }
 }

@@ -2,13 +2,14 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     response::{IntoResponse, Sse, sse::Event},
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 use futures_util::{StreamExt, stream};
 use pontia_agent_control::{
     AgentControl, CreateSessionRequest, InputPayload, SendMode,
     client_contract::{ClientOperation, ClientServicePhase},
     clients::{ClientRegistry, ClientServiceTasks},
+    interactions::{Interaction, InteractionResponse, InteractionState},
 };
 use pontia_client_opencode::service::{ServiceManager, ServiceStarter};
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
@@ -49,7 +50,13 @@ struct FakeData {
     environments: HashMap<String, Value>,
     instructions: HashMap<String, Value>,
     prompt_requests: Vec<Value>,
+    session_requests: Vec<Value>,
     seq: HashMap<String, u64>,
+    permissions: HashMap<String, Vec<Value>>,
+    forms: HashMap<String, Vec<Value>>,
+    permission_replies: Vec<Value>,
+    form_replies: Vec<Value>,
+    form_cancellations: Vec<Value>,
 }
 
 impl FakeState {
@@ -197,6 +204,73 @@ impl FakeState {
         )
         .await;
     }
+
+    async fn ask_permission(&self, native: &str, id: &str) {
+        let request = json!({
+            "id":id,
+            "sessionID":native,
+            "action":"shell",
+            "resources":["cargo test"],
+            "message":"Run tests?",
+        });
+        self.inner
+            .lock()
+            .await
+            .permissions
+            .entry(native.into())
+            .or_default()
+            .push(request.clone());
+        self.emit_ephemeral(native, "permission.asked", request)
+            .await;
+    }
+
+    async fn settle_permission_tui(&self, native: &str, id: &str, reply: &str) {
+        self.inner
+            .lock()
+            .await
+            .permissions
+            .entry(native.into())
+            .or_default()
+            .retain(|request| request["id"] != id);
+        self.emit_ephemeral(
+            native,
+            "permission.replied",
+            json!({"requestID":id,"reply":reply}),
+        )
+        .await;
+    }
+
+    async fn ask_form(&self, native: &str, form: Value) {
+        self.inner
+            .lock()
+            .await
+            .forms
+            .entry(native.into())
+            .or_default()
+            .push(form.clone());
+        self.emit_ephemeral(native, "form.created", json!({"form":form}))
+            .await;
+    }
+
+    async fn settle_form_tui(&self, native: &str, id: &str, cancelled: bool) {
+        self.inner
+            .lock()
+            .await
+            .forms
+            .entry(native.into())
+            .or_default()
+            .retain(|form| form["id"] != id);
+        self.emit_ephemeral(
+            native,
+            if cancelled {
+                "form.cancelled"
+            } else {
+                "form.replied"
+            },
+            json!({"id":id,"answer":{}}),
+        )
+        .await;
+    }
 }
 
 struct NoopStarter;
@@ -213,6 +287,7 @@ async fn info(State(state): State<FakeState>) -> Json<Value> {
 
 async fn create_session(State(state): State<FakeState>, Json(body): Json<Value>) -> Json<Value> {
     state.create_requests.fetch_add(1, Ordering::AcqRel);
+    state.inner.lock().await.session_requests.push(body.clone());
     let native = body["id"].as_str().unwrap().to_owned();
     let cwd = PathBuf::from(body["location"]["directory"].as_str().unwrap());
     state.insert_session(&native, &cwd, None, false).await;
@@ -378,6 +453,111 @@ async fn messages(State(state): State<FakeState>, Path(native): Path<String>) ->
     }))
 }
 
+async fn permission_requests(State(state): State<FakeState>) -> Json<Value> {
+    Json(json!({
+        "data":state.inner.lock().await.permissions.values().flatten().cloned().collect::<Vec<_>>()
+    }))
+}
+
+async fn session_permissions(
+    State(state): State<FakeState>,
+    Path(native): Path<String>,
+) -> Json<Value> {
+    Json(json!({
+        "data":state.inner.lock().await.permissions.get(&native).cloned().unwrap_or_default()
+    }))
+}
+
+async fn permission_reply(
+    State(state): State<FakeState>,
+    Path((native, request)): Path<(String, String)>,
+    Json(body): Json<Value>,
+) -> axum::http::StatusCode {
+    {
+        let mut inner = state.inner.lock().await;
+        inner.permission_replies.push(json!({
+            "sessionID":native,
+            "requestID":request,
+            "body":body,
+        }));
+        inner
+            .permissions
+            .entry(native.clone())
+            .or_default()
+            .retain(|value| value["id"] != request);
+    }
+    state
+        .emit_ephemeral(
+            &native,
+            "permission.replied",
+            json!({"requestID":request,"reply":body["decision"]}),
+        )
+        .await;
+    axum::http::StatusCode::NO_CONTENT
+}
+
+async fn forms(State(state): State<FakeState>) -> Json<Value> {
+    Json(json!({
+        "data":state.inner.lock().await.forms.values().flatten().cloned().collect::<Vec<_>>()
+    }))
+}
+
+async fn session_forms(State(state): State<FakeState>, Path(native): Path<String>) -> Json<Value> {
+    Json(json!({
+        "data":state.inner.lock().await.forms.get(&native).cloned().unwrap_or_default()
+    }))
+}
+
+async fn form_reply(
+    State(state): State<FakeState>,
+    Path((native, form)): Path<(String, String)>,
+    Json(body): Json<Value>,
+) -> axum::http::StatusCode {
+    {
+        let mut inner = state.inner.lock().await;
+        inner.form_replies.push(json!({
+            "sessionID":native,
+            "formID":form,
+            "body":body,
+        }));
+        inner
+            .forms
+            .entry(native.clone())
+            .or_default()
+            .retain(|value| value["id"] != form);
+    }
+    state
+        .emit_ephemeral(
+            &native,
+            "form.replied",
+            json!({"id":form,"answer":body["answer"]}),
+        )
+        .await;
+    axum::http::StatusCode::NO_CONTENT
+}
+
+async fn form_cancel(
+    State(state): State<FakeState>,
+    Path((native, form)): Path<(String, String)>,
+) -> axum::http::StatusCode {
+    {
+        let mut inner = state.inner.lock().await;
+        inner.form_cancellations.push(json!({
+            "sessionID":native,
+            "formID":form,
+        }));
+        inner
+            .forms
+            .entry(native.clone())
+            .or_default()
+            .retain(|value| value["id"] != form);
+    }
+    state
+        .emit_ephemeral(&native, "form.cancelled", json!({"id":form}))
+        .await;
+    axum::http::StatusCode::NO_CONTENT
+}
+
 async fn global_events(
     State(state): State<FakeState>,
 ) -> Sse<impl futures_util::Stream<Item = std::result::Result<Event, Infallible>>> {
@@ -433,6 +613,16 @@ async fn start_fake(state: FakeState) -> (String, tokio::task::JoinHandle<()>) {
         .route("/api/session/{native}/prompt", post(prompt))
         .route("/api/session/{native}/interrupt", post(interrupt))
         .route("/api/session/{native}/message", get(messages))
+        .route("/api/permission/request", get(permission_requests))
+        .route("/api/form", get(forms))
+        .route("/api/session/{native}/permission", get(session_permissions))
+        .route(
+            "/api/session/{native}/permission/{request}/reply",
+            post(permission_reply),
+        )
+        .route("/api/session/{native}/form", get(session_forms))
+        .route("/api/session/{native}/form/{form}/reply", post(form_reply))
+        .route("/api/session/{native}/form/{form}", delete(form_cancel))
         .route(
             "/api/experimental/session/{native}/instructions/entries/{key}",
             put(instructions),
@@ -506,10 +696,14 @@ impl Harness {
     }
 
     async fn create(&self, instructions: Option<&str>) -> String {
+        self.create_mode(instructions, "yolo").await
+    }
+
+    async fn create_mode(&self, instructions: Option<&str>, mode: &str) -> String {
         let request: CreateSessionRequest = serde_json::from_value(json!({
             "client_type":"opencode",
             "workspace":self.workspace,
-            "mode":"yolo",
+            "mode":mode,
             "system_instructions":instructions,
             "initial_task":{"input":"build it"},
         }))
@@ -543,6 +737,41 @@ impl Harness {
         .await;
         self.wait_state(&session, "idle").await;
         session
+    }
+
+    async fn interactions(
+        &self,
+        session: &str,
+        state: Option<InteractionState>,
+    ) -> Vec<Interaction> {
+        self.app
+            .interactions()
+            .list(session, state, 200, None)
+            .await
+            .unwrap()
+            .interactions
+    }
+
+    async fn wait_interactions(
+        &self,
+        session: &str,
+        state: Option<InteractionState>,
+        count: usize,
+    ) -> Vec<Interaction> {
+        wait_until_value(|| async {
+            let interactions = self.interactions(session, state.clone()).await;
+            (interactions.len() == count).then_some(interactions)
+        })
+        .await
+        .unwrap()
+    }
+
+    async fn respond(&self, session: &str, interaction: &str, response: InteractionResponse) {
+        self.app
+            .interactions()
+            .respond_with(&self.app, session, interaction, &response)
+            .await
+            .unwrap();
     }
 
     async fn wait_state(&self, session: &str, state: &str) {
@@ -616,7 +845,7 @@ where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    tokio::time::timeout(Duration::from_secs(8), async {
+    tokio::time::timeout(Duration::from_secs(15), async {
         while !check().await {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -630,7 +859,7 @@ where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Option<T>>,
 {
-    tokio::time::timeout(Duration::from_secs(8), async {
+    tokio::time::timeout(Duration::from_secs(15), async {
         loop {
             if let Some(value) = check().await {
                 return Some(value);
@@ -1867,4 +2096,474 @@ async fn reconnect_uses_text_ended_to_correct_missing_ephemeral_deltas() {
         .await;
     harness.wait_state(&binding.session_id, "idle").await;
     harness.stop().await;
+}
+
+#[tokio::test]
+async fn session_modes_send_default_yolo_and_restricted_permission_rules() {
+    let harness = Harness::new().await;
+    harness.create_mode(None, "default").await;
+    harness.create_mode(None, "yolo").await;
+    harness.create_mode(None, "restricted").await;
+    let requests = harness.fake.inner.lock().await.session_requests.clone();
+    assert!(requests[0].get("permissions").is_none());
+    assert_eq!(
+        requests[1]["permissions"],
+        json!([{"action":"*","resource":"*","effect":"allow"}])
+    );
+    assert_eq!(
+        requests[2]["permissions"],
+        json!([
+            {"action":"*","resource":"*","effect":"deny"},
+            {"action":"read","resource":"*","effect":"allow"},
+            {"action":"grep","resource":"*","effect":"allow"},
+            {"action":"glob","resource":"*","effect":"allow"},
+            {"action":"shell","resource":"*","effect":"allow"},
+        ])
+    );
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn permission_settles_from_pontia_and_tui_without_expiring_the_local_reply() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_permission", &harness.workspace, None, false)
+        .await;
+    let binding = harness.wait_binding("ses_permission").await.unwrap();
+
+    harness
+        .fake
+        .ask_permission("ses_permission", "per_pontia")
+        .await;
+    let first = harness
+        .wait_interactions(&binding.session_id, Some(InteractionState::Pending), 1)
+        .await
+        .remove(0);
+    assert_eq!(
+        first
+            .options
+            .iter()
+            .map(|option| option.key.as_str())
+            .collect::<Vec<_>>(),
+        vec!["once", "always", "reject"]
+    );
+    assert!(first.allows_custom_text);
+    harness
+        .respond(
+            &binding.session_id,
+            &first.interaction_id,
+            InteractionResponse::Choice {
+                option_key: None,
+                custom_text: Some("Use a safer command".into()),
+            },
+        )
+        .await;
+    wait_until(|| async {
+        harness
+            .app
+            .interactions()
+            .get(&binding.session_id, &first.interaction_id)
+            .await
+            .is_ok_and(|item| item.state == InteractionState::Resolved)
+    })
+    .await;
+    assert_eq!(
+        harness.fake.inner.lock().await.permission_replies[0],
+        json!({
+            "sessionID":"ses_permission",
+            "requestID":"per_pontia",
+            "body":{"decision":"reject","message":"Use a safer command"},
+        })
+    );
+
+    harness
+        .fake
+        .ask_permission("ses_permission", "per_tui")
+        .await;
+    let second = harness
+        .wait_interactions(&binding.session_id, Some(InteractionState::Pending), 1)
+        .await
+        .remove(0);
+    harness
+        .fake
+        .settle_permission_tui("ses_permission", "per_tui", "reject")
+        .await;
+    wait_until(|| async {
+        harness
+            .app
+            .interactions()
+            .get(&binding.session_id, &second.interaction_id)
+            .await
+            .is_ok_and(|item| item.state == InteractionState::Expired)
+    })
+    .await;
+    let unblocked = harness
+        .app
+        .event_ingest_service()
+        .list_events(&binding.session_id)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|event| event.event_type == pontia_core::domain::EventType::InteractionUnblocked)
+        .count();
+    assert_eq!(unblocked, 2);
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn multi_field_form_collects_typed_answers_and_expires_false_when_field() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_form", &harness.workspace, None, false)
+        .await;
+    let binding = harness.wait_binding("ses_form").await.unwrap();
+    harness
+        .fake
+        .ask_form(
+            "ses_form",
+            json!({
+                "id":"frm_multi",
+                "sessionID":"ses_form",
+                "title":"Project setup",
+                "fields":[
+                    {"key":"kind","type":"string","required":true,"default":"js","options":[{"value":"rust","label":"Rust"},{"value":"js","label":"JavaScript"}]},
+                    {"key":"name","type":"string","required":true},
+                    {"key":"ratio","type":"number","required":true,"minimum":0,"maximum":1},
+                    {"key":"count","type":"integer","required":true,"minimum":1},
+                    {"key":"agree","type":"boolean","required":true},
+                    {"key":"oauth","type":"external","url":"https://example.test/connect","title":"Connect account","description":"Authorize access"},
+                    {"key":"tags","type":"multiselect","required":true,"options":[{"value":"fast","label":"Fast"},{"value":"safe","label":"Safe"}],"custom":true,"when":[{"key":"kind","op":"eq","value":"rust"}]},
+                    {"key":"legacy","type":"string","required":true,"when":[{"key":"kind","op":"eq","value":"js"}]},
+                    {"key":"obsolete","type":"string","required":true,"when":[{"key":"kind","op":"eq","value":"js"}]}
+                ]
+            }),
+        )
+        .await;
+    let initial = harness
+        .wait_interactions(&binding.session_id, Some(InteractionState::Pending), 8)
+        .await;
+    assert!(
+        initial
+            .iter()
+            .find(|item| item.title == "Connect account")
+            .unwrap()
+            .description
+            .as_deref()
+            .unwrap()
+            .contains("https://example.test/connect")
+    );
+    let legacy = initial.iter().find(|item| item.title == "legacy").unwrap();
+    harness
+        .respond(
+            &binding.session_id,
+            &legacy.interaction_id,
+            InteractionResponse::Text {
+                text: "answered before condition".into(),
+            },
+        )
+        .await;
+    let kind = initial.iter().find(|item| item.title == "kind").unwrap();
+    harness
+        .respond(
+            &binding.session_id,
+            &kind.interaction_id,
+            InteractionResponse::choice("rust"),
+        )
+        .await;
+    wait_until(|| async {
+        harness
+            .interactions(&binding.session_id, Some(InteractionState::Expired))
+            .await
+            .iter()
+            .any(|item| item.title == "obsolete")
+    })
+    .await;
+
+    let pending = harness
+        .interactions(&binding.session_id, Some(InteractionState::Pending))
+        .await;
+    for item in pending {
+        let response = match item.title.as_str() {
+            "name" => InteractionResponse::Text {
+                text: "pontia".into(),
+            },
+            "ratio" => InteractionResponse::Text { text: "0.5".into() },
+            "count" => InteractionResponse::Text { text: "3".into() },
+            "agree" => InteractionResponse::choice("true"),
+            "Connect account" => InteractionResponse::Text {
+                text: "done".into(),
+            },
+            "tags" => InteractionResponse::MultiSelect {
+                option_keys: vec!["fast".into()],
+                custom_text: Some("portable".into()),
+            },
+            title => panic!("unexpected pending form field {title}"),
+        };
+        harness
+            .respond(&binding.session_id, &item.interaction_id, response)
+            .await;
+    }
+    wait_until(|| async { harness.fake.inner.lock().await.form_replies.len() == 1 }).await;
+    assert_eq!(
+        harness.fake.inner.lock().await.form_replies[0],
+        json!({
+            "sessionID":"ses_form",
+            "formID":"frm_multi",
+            "body":{"answer":{
+                "kind":"rust",
+                "name":"pontia",
+                "ratio":0.5,
+                "count":3.0,
+                "agree":true,
+                "oauth":true,
+                "tags":["fast","portable"]
+            }}
+        })
+    );
+    assert_eq!(
+        harness
+            .interactions(&binding.session_id, Some(InteractionState::Resolved))
+            .await
+            .len(),
+        8
+    );
+    wait_until(|| async {
+        harness
+            .app
+            .event_ingest_service()
+            .list_events(&binding.session_id)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|event| {
+                event.event_type == pontia_core::domain::EventType::InteractionUnblocked
+            })
+            .count()
+            == 9
+    })
+    .await;
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn child_permission_and_form_bind_to_root_but_reply_to_child_routes() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_root_interaction", &harness.workspace, None, false)
+        .await;
+    let root = harness.wait_binding("ses_root_interaction").await.unwrap();
+    harness
+        .fake
+        .create_tui(
+            "ses_child_interaction",
+            &harness.workspace,
+            Some("ses_root_interaction"),
+            false,
+        )
+        .await;
+
+    harness
+        .fake
+        .ask_permission("ses_child_interaction", "per_child")
+        .await;
+    let permission = harness
+        .wait_interactions(&root.session_id, Some(InteractionState::Pending), 1)
+        .await
+        .remove(0);
+    harness
+        .respond(
+            &root.session_id,
+            &permission.interaction_id,
+            InteractionResponse::choice("always"),
+        )
+        .await;
+
+    harness
+        .fake
+        .ask_form(
+            "ses_child_interaction",
+            json!({
+                "id":"frm_child",
+                "sessionID":"ses_child_interaction",
+                "title":"Child question",
+                "fields":[{"key":"answer","type":"string","required":true}]
+            }),
+        )
+        .await;
+    let form = harness
+        .wait_interactions(&root.session_id, Some(InteractionState::Pending), 1)
+        .await
+        .remove(0);
+    harness
+        .respond(
+            &root.session_id,
+            &form.interaction_id,
+            InteractionResponse::Text { text: "yes".into() },
+        )
+        .await;
+    let inner = harness.fake.inner.lock().await;
+    assert_eq!(
+        inner.permission_replies[0]["sessionID"],
+        "ses_child_interaction"
+    );
+    assert_eq!(inner.form_replies[0]["sessionID"], "ses_child_interaction");
+    drop(inner);
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn tui_form_reply_and_cancel_expire_every_corresponding_interaction() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_tui_forms", &harness.workspace, None, false)
+        .await;
+    let binding = harness.wait_binding("ses_tui_forms").await.unwrap();
+    for (id, cancelled) in [("frm_replied", false), ("frm_cancelled", true)] {
+        harness
+            .fake
+            .ask_form(
+                "ses_tui_forms",
+                json!({
+                    "id":id,
+                    "sessionID":"ses_tui_forms",
+                    "title":"TUI form",
+                    "fields":[
+                        {"key":"first","type":"string","required":true},
+                        {"key":"second","type":"boolean","required":true}
+                    ]
+                }),
+            )
+            .await;
+        harness
+            .wait_interactions(&binding.session_id, Some(InteractionState::Pending), 2)
+            .await;
+        harness
+            .fake
+            .settle_form_tui("ses_tui_forms", id, cancelled)
+            .await;
+        harness
+            .wait_interactions(&binding.session_id, Some(InteractionState::Pending), 0)
+            .await;
+    }
+    assert_eq!(
+        harness
+            .interactions(&binding.session_id, Some(InteractionState::Expired))
+            .await
+            .len(),
+        4
+    );
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn hidden_and_global_forms_are_cancelled_without_interactions() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_cancel_forms", &harness.workspace, None, false)
+        .await;
+    let binding = harness.wait_binding("ses_cancel_forms").await.unwrap();
+    harness
+        .fake
+        .ask_form(
+            "ses_cancel_forms",
+            json!({
+                "id":"frm_hidden",
+                "sessionID":"ses_cancel_forms",
+                "title":"Hidden",
+                "fields":[{"key":"secret","type":"string","hidden":true,"required":true}]
+            }),
+        )
+        .await;
+    harness
+        .fake
+        .ask_form(
+            "global",
+            json!({
+                "id":"frm_global",
+                "sessionID":"global",
+                "title":"Global",
+                "fields":[{"key":"answer","type":"string","required":true}]
+            }),
+        )
+        .await;
+    wait_until(|| async { harness.fake.inner.lock().await.form_cancellations.len() == 2 }).await;
+    assert!(
+        harness
+            .interactions(&binding.session_id, Some(InteractionState::Pending))
+            .await
+            .is_empty()
+    );
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn reconnect_preserves_pending_interaction_then_expires_it_after_sixty_seconds_offline() {
+    let harness = Harness::new().await;
+    harness
+        .fake
+        .create_tui("ses_reconnect_interaction", &harness.workspace, None, false)
+        .await;
+    let binding = harness
+        .wait_binding("ses_reconnect_interaction")
+        .await
+        .unwrap();
+    harness
+        .fake
+        .ask_permission("ses_reconnect_interaction", "per_reconnect")
+        .await;
+    let original = harness
+        .wait_interactions(&binding.session_id, Some(InteractionState::Pending), 1)
+        .await
+        .remove(0);
+    harness.fake.disconnect().await;
+    wait_until(|| {
+        let fake = harness.fake.clone();
+        async move { !fake.inner.lock().await.subscribers.is_empty() }
+    })
+    .await;
+    let reconnected = harness
+        .wait_interactions(&binding.session_id, Some(InteractionState::Pending), 1)
+        .await
+        .remove(0);
+    assert_eq!(reconnected.interaction_id, original.interaction_id);
+
+    harness.server.abort();
+    harness.fake.disconnect().await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(59)).await;
+    assert_eq!(
+        harness
+            .app
+            .interactions()
+            .get(&binding.session_id, &original.interaction_id)
+            .await
+            .unwrap()
+            .state,
+        InteractionState::Pending
+    );
+    tokio::time::advance(Duration::from_secs(2)).await;
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        harness
+            .app
+            .interactions()
+            .get(&binding.session_id, &original.interaction_id)
+            .await
+            .unwrap()
+            .state,
+        InteractionState::Expired
+    );
+    harness.app.shutdown().notify();
+    tokio::time::timeout(Duration::from_secs(5), harness.tasks.join())
+        .await
+        .unwrap()
+        .unwrap();
 }

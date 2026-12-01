@@ -152,6 +152,55 @@ impl Client {
             .ok_or_else(|| Error::Unavailable("OpenCode message response is not an array".into()))
     }
 
+    pub async fn permission_requests(&self, directory: &str) -> Result<Vec<Value>> {
+        self.location_list("api/permission/request", directory)
+            .await
+    }
+
+    pub async fn reply_permission(
+        &self,
+        native: &str,
+        request: &str,
+        decision: &str,
+        message: Option<&str>,
+    ) -> Result<()> {
+        let mut body = json!({"decision":decision});
+        if let Some(message) = message {
+            body["message"] = json!(message);
+        }
+        self.no_content(
+            Method::POST,
+            &format!("api/session/{native}/permission/{request}/reply"),
+            Some(body),
+        )
+        .await
+    }
+
+    pub async fn forms(&self, directory: &str) -> Result<Vec<Value>> {
+        self.location_list("api/form", directory).await
+    }
+
+    pub async fn reply_form(&self, native: &str, form: &str, answer: Value) -> Result<()> {
+        self.no_content(
+            Method::POST,
+            &format!("api/session/{native}/form/{form}/reply"),
+            Some(json!({"answer":answer})),
+        )
+        .await
+    }
+
+    pub async fn cancel_form(&self, native: &str, form: &str, message: &str) -> Result<()> {
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("message", message)
+            .finish();
+        self.no_content(
+            Method::DELETE,
+            &format!("api/session/{native}/form/{form}?{query}"),
+            None,
+        )
+        .await
+    }
+
     pub async fn event_stream(&self) -> std::result::Result<reqwest::Response, ApiError> {
         self.open_stream("api/event").await
     }
@@ -180,6 +229,21 @@ impl Client {
         self.json_result(method, path, body)
             .await
             .map_err(|error| Error::Unavailable(error.to_string()))
+    }
+
+    async fn list(&self, path: &str) -> Result<Vec<Value>> {
+        let value = self.json(Method::GET, path, None).await?;
+        value
+            .as_array()
+            .cloned()
+            .ok_or_else(|| Error::Unavailable("OpenCode list response is not an array".into()))
+    }
+
+    async fn location_list(&self, path: &str, directory: &str) -> Result<Vec<Value>> {
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("location[directory]", directory)
+            .finish();
+        self.list(&format!("{path}?{query}")).await
     }
 
     async fn json_result(

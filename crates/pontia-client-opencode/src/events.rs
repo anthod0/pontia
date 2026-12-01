@@ -23,6 +23,7 @@ pub struct Bus {
 
 impl Bus {
     pub fn new(state: ClientServiceContext, shared: Arc<Shared>) -> Self {
+        shared.set_interaction_service(state.interactions());
         Self { state, shared }
     }
 
@@ -76,6 +77,7 @@ impl Bus {
                 Ok(()) => {}
                 Err(error) => tracing::warn!(%error, "OpenCode event connection lost"),
             }
+            crate::interactions::await_reconnect(&self.shared).await;
             self.shared.health.set_reconnecting();
             tokio::select! {
                 _ = shutdown.changed() => {}
@@ -263,6 +265,7 @@ impl Bus {
                 })
                 .await?;
         }
+        crate::interactions::reconcile(&events, &self.shared, &service.client).await?;
         Ok(())
     }
 
@@ -365,11 +368,14 @@ async fn process_event(
 ) -> Result<()> {
     let kind = event["type"].as_str().unwrap_or_default();
     let data = &event["data"];
-    let native = data["sessionID"].as_str().or_else(|| {
-        event
-            .pointer("/durable/aggregateID")
-            .and_then(Value::as_str)
-    });
+    let native = data["sessionID"]
+        .as_str()
+        .or_else(|| data["form"]["sessionID"].as_str())
+        .or_else(|| {
+            event
+                .pointer("/durable/aggregateID")
+                .and_then(Value::as_str)
+        });
     let seq = event.pointer("/durable/seq").and_then(Value::as_u64);
     if let (Some(native), Some(seq)) = (native, seq)
         && let Some(binding) = events
@@ -475,6 +481,7 @@ async fn process_event(
                     .binding_for_client_session("opencode", native)
                     .await?
             {
+                let session = binding.session_id.clone();
                 events
                     .report_fact(ReportedFact {
                         session_id: binding.session_id,
@@ -485,6 +492,28 @@ async fn process_event(
                     })
                     .await
                     .map_err(report_error)?;
+                crate::interactions::expire_pontia_session(shared, &session).await?;
+            }
+            if let Some(native) = native {
+                crate::interactions::expire_session(shared, native).await?;
+            }
+        }
+        "permission.asked" => {
+            crate::interactions::observe_permission(events, shared, client, data.clone()).await?;
+        }
+        "permission.replied" => {
+            if let (Some(native), Some(request)) =
+                (data["sessionID"].as_str(), data["requestID"].as_str())
+            {
+                crate::interactions::settle_permission(shared, native, request).await?;
+            }
+        }
+        "form.created" => {
+            crate::interactions::observe_form(events, shared, client, data["form"].clone()).await?;
+        }
+        "form.replied" | "form.cancelled" => {
+            if let (Some(native), Some(form)) = (data["sessionID"].as_str(), data["id"].as_str()) {
+                crate::interactions::settle_form(shared, native, form).await?;
             }
         }
         "session.renamed" | "session.model.selected" => {
@@ -841,6 +870,7 @@ async fn pump_event_sse(
                 .map_err(|error| Error::Domain(format!("invalid OpenCode SSE event: {error}")))?;
             let session = event["data"]["sessionID"]
                 .as_str()
+                .or_else(|| event["data"]["form"]["sessionID"].as_str())
                 .or_else(|| {
                     event
                         .pointer("/durable/aggregateID")

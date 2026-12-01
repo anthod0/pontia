@@ -8,7 +8,12 @@ pub struct OpenCodeConfiguration;
 
 impl ClientConfiguration for OpenCodeConfiguration {
     fn supports_mode(&self, _: &str, mode: pontia_core::SessionMode) -> bool {
-        mode == pontia_core::SessionMode::Yolo
+        matches!(
+            mode,
+            pontia_core::SessionMode::Default
+                | pontia_core::SessionMode::Restricted
+                | pontia_core::SessionMode::Yolo
+        )
     }
 
     fn probe_version<'a>(
