@@ -1612,14 +1612,13 @@ async fn fork_and_lazy_execution_adoption_record_lineage_and_spontaneous_turn() 
         .await;
     harness.fake.finish("ses_parent", "parent answer").await;
     wait_until(|| async {
-        harness
+        let turns = harness
             .app
             .queries()
             .list_turns(&parent.session_id)
             .await
-            .unwrap()
-            .len()
-            == 1
+            .unwrap();
+        turns.len() == 1 && turns[0].state == "completed"
     })
     .await;
     let turn = harness

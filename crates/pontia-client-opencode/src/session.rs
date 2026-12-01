@@ -362,7 +362,8 @@ impl ClientSession for OpenCodeSession {
                     )
                     .await?;
             }
-            self.shared.health.set_healthy();
+            drop(_operation);
+            self.shared.health.wait_available().await?;
             Ok(None)
         })
     }

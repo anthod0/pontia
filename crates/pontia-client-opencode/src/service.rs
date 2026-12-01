@@ -181,6 +181,16 @@ impl ServiceHealth {
         *self.0.read().expect("service health poisoned") == HealthState::Healthy
     }
 
+    pub(crate) async fn wait_available(&self) -> Result<()> {
+        tokio::time::timeout(START_TIMEOUT, async {
+            while !self.available() {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .map_err(|_| Error::Unavailable("OpenCode event service start timed out".into()))
+    }
+
     pub(crate) fn set_healthy(&self) {
         self.set(HealthState::Healthy);
     }
@@ -420,5 +430,18 @@ mod tests {
         );
         health.set(HealthState::Healthy);
         assert_eq!(health.unavailable_reason(), None);
+    }
+
+    #[tokio::test]
+    async fn health_waits_until_event_observation_is_ready() {
+        let health = ServiceHealth::default();
+        let update = health.clone();
+        tokio::spawn(async move {
+            tokio::task::yield_now().await;
+            update.set_healthy();
+        });
+
+        health.wait_available().await.unwrap();
+        assert!(health.available());
     }
 }

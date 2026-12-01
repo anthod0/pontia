@@ -70,7 +70,6 @@ impl Bus {
                     continue;
                 }
             };
-            self.shared.health.set_healthy();
             let connected_at = tokio::time::Instant::now();
             match self.connection(&manager, &service, &mut shutdown).await {
                 Ok(()) if *shutdown.borrow() => return Ok(()),
@@ -120,6 +119,7 @@ impl Bus {
         start_processing
             .send(true)
             .map_err(|_| Error::Unavailable("OpenCode event reader stopped".into()))?;
+        self.shared.health.set_healthy();
         let mut control_changes = self.state.control_changes().subscribe();
         let mut health_check = tokio::time::interval(Duration::from_secs(30));
         health_check.tick().await;
