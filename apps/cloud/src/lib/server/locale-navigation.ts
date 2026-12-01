@@ -10,6 +10,8 @@ import {
 
 const pagePaths =
   /^\/(?:$|docs(?:\/|$)|blog(?:\/|$)|login\/?$|device\/?$|settings(?:\/|$)|auth\/account-conflict\/?$)/;
+const privatePagePaths = /^\/(?:login\/?$|device\/?$|settings(?:\/|$)|auth\/account-conflict\/?$)/;
+const negotiatedVary = "Cookie, Accept-Language, Accept";
 
 export async function localeNavigation(
   request: Request,
@@ -57,22 +59,32 @@ export async function localeNavigation(
       headers: {
         location: target.href,
         "cache-control": "private, no-store",
-        vary: "Cookie, Accept-Language, Accept",
+        vary: negotiatedVary,
       },
     });
   }
 
   const response = await resolve();
+  const privateResponse = privatePagePaths.test(path) || response.headers.has("set-cookie");
   if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) {
+    if (privateResponse) {
+      const result = new Response(response.body, response);
+      result.headers.set("cache-control", "private, no-store");
+      return result;
+    }
     return response;
   }
   const result = new Response(response.body, response);
-  result.headers.set("cache-control", "private, no-store");
   if (saved !== locale) {
     result.headers.append(
       "set-cookie",
       `${languageCookie.name}=${locale}; Path=/; Max-Age=${languageCookie.maxAge}; SameSite=Lax${url.protocol === "https:" ? "; Secure" : ""}`,
     );
+  }
+  if (privateResponse || result.headers.has("set-cookie")) {
+    result.headers.set("cache-control", "private, no-store");
+  } else if (urlLocale === baseLocale) {
+    result.headers.append("vary", negotiatedVary);
   }
   return result;
 }

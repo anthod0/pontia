@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test";
 import { localeNavigation } from "../src/lib/server/locale-navigation";
 
-function navigate(path: string, headers: HeadersInit = {}, method = "GET") {
+function navigate(
+  path: string,
+  headers: HeadersInit = {},
+  method = "GET",
+  responseHeaders: HeadersInit = {},
+) {
   return localeNavigation(
     new Request(`https://pontia.example${path}`, {
       method,
@@ -9,9 +14,23 @@ function navigate(path: string, headers: HeadersInit = {}, method = "GET") {
     }),
     async () =>
       new Response("prerendered page", {
-        headers: { "content-type": "text/html; charset=utf-8" },
+        headers: {
+          "cache-control": "public, max-age=300",
+          "content-type": "text/html; charset=utf-8",
+          ...responseHeaders,
+        },
       }),
   );
+}
+
+function expectVary(response: Response, expected: string[]) {
+  const actual = new Set(
+    response.headers
+      .get("vary")
+      ?.split(",")
+      .map((value) => value.trim()),
+  );
+  expect(actual).toEqual(new Set(expected));
 }
 
 test.each([
@@ -27,8 +46,7 @@ test.each([
   expect(response.status).toBe(302);
   expect(response.headers.get("location")).toBe(`https://pontia.example${target}`);
   expect(response.headers.get("cache-control")).toBe("private, no-store");
-  expect(response.headers.get("vary")).toContain("Accept-Language");
-  expect(response.headers.get("vary")).toContain("Cookie");
+  expectVary(response, ["Cookie", "Accept-Language", "Accept"]);
 });
 
 test.each(["en-US,zh;q=0.9", "fr-FR", "zh;q=0", ""])(
@@ -52,14 +70,47 @@ test("a saved language takes precedence over the browser and preserves the desti
   );
 });
 
-test("a saved English choice stays on the unprefixed page", async () => {
-  const response = await navigate("/docs", {
-    cookie: "lang=en",
-    "accept-language": "zh-CN",
+test.each(["/", "/docs", "/blog/release"])(
+  "preserves public caching on unprefixed English page %s",
+  async (path) => {
+    const response = await navigate(path, {
+      cookie: "lang=en",
+      "accept-language": "zh-CN",
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(response.headers.get("cache-control")).toBe("public, max-age=300");
+    expectVary(response, ["Cookie", "Accept-Language", "Accept"]);
+  },
+);
+
+test.each([
+  ["/zh", "zh-Hans"],
+  ["/ja/docs", "ja"],
+  ["/pt-br/blog/release", "pt-BR"],
+])("preserves public caching on prefixed page %s", async (path, locale) => {
+  const response = await navigate(path, { cookie: `lang=${locale}` }, "GET", {
+    vary: "Accept-Encoding",
   });
+
   expect(response.status).toBe(200);
-  expect(response.headers.get("location")).toBeNull();
   expect(response.headers.get("set-cookie")).toBeNull();
+  expect(response.headers.get("cache-control")).toBe("public, max-age=300");
+  expectVary(response, ["Accept-Encoding"]);
+});
+
+test("preserves existing Vary values on a cacheable negotiated page", async () => {
+  const response = await navigate(
+    "/blog",
+    { cookie: "lang=en", "accept-language": "en-US" },
+    "GET",
+    { vary: "Accept-Encoding" },
+  );
+
+  expect(response.headers.get("cache-control")).toBe("public, max-age=300");
+  expectVary(response, ["Accept-Encoding", "Cookie", "Accept-Language", "Accept"]);
 });
 
 test("an invalid cookie falls back to the browser language", async () => {
@@ -85,6 +136,50 @@ test.each([
   expect(response.headers.get("set-cookie")).toContain(`lang=${locale};`);
   expect(response.headers.get("set-cookie")).toContain("Path=/;");
   expect(response.headers.get("set-cookie")).toContain("SameSite=Lax; Secure");
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+});
+
+test("does not allow shared caching when the resolved response sets a cookie", async () => {
+  const response = await navigate("/ja/docs", { cookie: "lang=ja" }, "GET", {
+    "set-cookie": "session=secret; Path=/; Secure; HttpOnly",
+  });
+
+  expect(response.headers.get("set-cookie")).toContain("session=secret;");
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+});
+
+test("does not allow shared caching of a redirect that sets a cookie", async () => {
+  const response = await localeNavigation(
+    new Request("https://pontia.example/docs", {
+      headers: { accept: "text/html", cookie: "lang=en" },
+    }),
+    async () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: "/login", "set-cookie": "session=secret; Path=/; Secure; HttpOnly" },
+      }),
+  );
+
+  expect(response.headers.get("location")).toBe("/login");
+  expect(response.headers.get("set-cookie")).toContain("session=secret;");
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+});
+
+test.each([
+  ["/login", "en"],
+  ["/device", "en"],
+  ["/settings", "en"],
+  ["/settings/profile", "en"],
+  ["/auth/account-conflict", "en"],
+  ["/zh/login", "zh-Hans"],
+  ["/ja/device", "ja"],
+  ["/pt-br/settings/profile", "pt-BR"],
+  ["/zh/auth/account-conflict", "zh-Hans"],
+])("prevents shared caching of private page %s", async (path, locale) => {
+  const response = await navigate(path, { cookie: `lang=${locale}` });
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get("set-cookie")).toBeNull();
   expect(response.headers.get("cache-control")).toBe("private, no-store");
 });
 
