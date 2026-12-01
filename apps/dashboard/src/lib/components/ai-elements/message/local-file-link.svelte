@@ -80,7 +80,7 @@
 
 <a
   {href}
-  class="cursor-pointer select-text align-baseline font-normal whitespace-normal underline"
+  class="cursor-pointer select-text pr-[18px] align-baseline font-normal whitespace-normal underline"
   title={title || path}
   aria-label={$t(image ? 'files.enlargeNamed' : previewable ? 'files.previewNamed' : 'files.downloadNamed', { name })}
   onclick={(event) => {
@@ -88,14 +88,7 @@
     open()
   }}
 >
-  {@render children?.()}
-  {#if image}
-    <ImageIcon class="ml-1 inline-block size-3.5 align-[-0.125em]" aria-hidden="true" />
-  {:else if !previewable}
-    <DownloadSimpleIcon class="ml-1 inline-block size-3.5 align-[-0.125em]" aria-hidden="true" />
-  {:else}
-    <FileTextIcon class="ml-1 inline-block size-3.5 align-[-0.125em]" aria-hidden="true" />
-  {/if}
+  {@render children?.()}<span class="relative select-none" aria-hidden="true">{'\u2060'}{#if image}<ImageIcon class="absolute bottom-0.5 left-1 size-3.5" />{:else if !previewable}<DownloadSimpleIcon class="absolute bottom-0.5 left-1 size-3.5" />{:else}<FileTextIcon class="absolute bottom-0.5 left-1 size-3.5" />{/if}</span>
 </a>
 
 {#if image}

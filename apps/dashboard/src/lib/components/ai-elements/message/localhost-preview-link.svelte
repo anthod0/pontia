@@ -11,10 +11,9 @@
   } = $props()
 </script>
 
-<a href={target.rawHref} {title} target="_blank" rel="noopener noreferrer" onclick={(event) => {
+<a href={target.rawHref} {title} target="_blank" rel="noopener noreferrer" class="pr-[18px]" onclick={(event) => {
   event.preventDefault()
   open(target)
 }}>
-  {@render children?.()}
-  <ArrowSquareOutIcon aria-hidden="true" class="ml-1 inline-block size-3.5 align-[-0.125em]" />
+  {@render children?.()}<span class="relative select-none" aria-hidden="true">{'\u2060'}<ArrowSquareOutIcon class="absolute bottom-0.5 left-1 size-3.5" /></span>
 </a>

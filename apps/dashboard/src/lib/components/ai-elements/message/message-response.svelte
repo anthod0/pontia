@@ -117,9 +117,8 @@
         {:else if preview && openPreview}
           <LocalhostPreviewLink target={preview} open={openPreview} {title} {children} />
         {:else}
-          <a {href} {title} target="_blank" rel="noopener noreferrer">
-            {@render children?.()}
-            <ArrowSquareOutIcon aria-hidden="true" data-testid="markdown-external-link-icon" class="ml-1 inline-block size-3.5 align-[-0.125em]" />
+          <a {href} {title} target="_blank" rel="noopener noreferrer" class="pr-[18px]">
+            {@render children?.()}<span class="relative select-none" aria-hidden="true">{'\u2060'}<ArrowSquareOutIcon data-testid="markdown-external-link-icon" class="absolute bottom-0.5 left-1 size-3.5" /></span>
           </a>
         {/if}
       {/snippet}
