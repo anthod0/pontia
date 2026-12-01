@@ -212,8 +212,8 @@
 				</div>
 			{/each}
 		</div>
-		<a class="cta" class:cheer={complete} href="https://app.pontia.dev"
-			><span class="cta-note">{m.wherever_turn()}</span>{m.get_started()}<Arrow
+		<a class="cta" class:cheer={complete} href="#install-command"
+			><span class="cta-note">{m.wherever_turn()}</span>{m.install_pontia()}<Arrow
 				class="icon"
 				weight="bold"
 			/></a
