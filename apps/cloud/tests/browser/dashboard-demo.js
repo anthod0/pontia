@@ -2,12 +2,76 @@
 // oxlint-disable-next-line no-unused-vars -- playwright-cli supplies the page.
 async function verifyDashboardDemo(page) {
   const demo = page.locator(".dashboard-demo");
+  const window = page.locator(".dashboard-preview .window");
   const tab = (name) => demo.getByRole("tab", { name, exact: true });
   await page.setViewportSize({ width: 1440, height: 900 });
+  const internalScroller = demo.getByRole("log", { name: "Messages" });
+
+  async function expectWheelRoute(destination) {
+    await window.scrollIntoViewIfNeeded();
+    await internalScroller.evaluate((node) => (node.scrollTop = 0));
+    const pageScroll = await page.evaluate(() => scrollY);
+    const box = await internalScroller.boundingBox();
+    if (!box) throw new Error("Dashboard demo is not visible");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 160);
+    await page.waitForTimeout(100);
+    const pageMoved = (await page.evaluate(() => scrollY)) > pageScroll;
+    const demoMoved = (await internalScroller.evaluate((node) => node.scrollTop)) > 0;
+    if (destination === "page" && (!pageMoved || demoMoved))
+      throw new Error("Wheel over inactive demo did not scroll only the page");
+    if (destination === "demo" && (pageMoved || !demoMoved))
+      throw new Error("Wheel over active demo did not scroll only its content");
+  }
+
+  await expectWheelRoute("page");
+  await window.dispatchEvent("pointerdown", {
+    pointerType: "touch",
+    pointerId: 1,
+    clientX: 100,
+    clientY: 100,
+  });
+  await window.dispatchEvent("pointerup", {
+    pointerType: "touch",
+    pointerId: 1,
+    clientX: 100,
+    clientY: 150,
+  });
+  await expectWheelRoute("page");
+  await window.dispatchEvent("pointerdown", {
+    pointerType: "touch",
+    pointerId: 2,
+    clientX: 100,
+    clientY: 100,
+  });
+  await window.dispatchEvent("pointerup", {
+    pointerType: "touch",
+    pointerId: 2,
+    clientX: 104,
+    clientY: 104,
+  });
+  await expectWheelRoute("demo");
+  await page.getByRole("heading", { name: /Your device/ }).click();
+
+  await page.getByRole("link", { name: "GitHub", exact: true }).first().focus();
+  await page.keyboard.press("Tab");
+  if (!(await window.evaluate((node) => node === document.activeElement)))
+    throw new Error("Tabbing into the demo did not activate its window");
+  await expectWheelRoute("demo");
+  await demo.getByRole("button", { name: "Sidebar device" }).click();
+  const deviceMenu = page.locator(".dashboard-demo-portal:visible");
+  await deviceMenu.waitFor();
+  await page.keyboard.press("Escape");
+  await deviceMenu.waitFor({ state: "hidden" });
+  await expectWheelRoute("demo");
+  await page.getByRole("heading", { name: /Your device/ }).click();
+  await expectWheelRoute("page");
+
   const fullscreen = page.getByRole("button", {
     name: "View Dashboard demo fullscreen",
   });
   await fullscreen.click();
+  await expectWheelRoute("demo");
   if ((await page.locator("body").evaluate((body) => body.style.overflow)) !== "hidden")
     throw new Error("Fullscreen demo did not lock body scrolling");
   await page.keyboard.press("Escape");
@@ -20,6 +84,9 @@ async function verifyDashboardDemo(page) {
   await demo.getByRole("button", { name: /Add settings API endpoints/ }).click();
   const notes = demo.getByRole("button", { name: "Preview api-review.md" }).first();
   await notes.click();
+  const panel = demo.getByRole("complementary", { name: "Sidebar" }).last();
+  if (!(await panel.evaluate((node) => node === document.activeElement)))
+    throw new Error("Opening the sidebar did not focus its panel");
   await tab("Source").click();
   await demo.getByRole("button", { name: "Close file" }).click();
   await demo

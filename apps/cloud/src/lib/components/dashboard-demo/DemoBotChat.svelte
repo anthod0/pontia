@@ -36,6 +36,7 @@
 	let scroller: HTMLDivElement;
 	let panelElement = $state<HTMLElement>();
 	let panelOpen = $state(true);
+	let focusPanel = $state(false);
 	let tab = $state<PanelTab>('preview');
 	let file = $state<string | null>(null);
 	let preview = $state<string | null>('http://localhost:5173/settings');
@@ -73,6 +74,7 @@
 
 	function openPanel(next: PanelTab) {
 		tab = next;
+		focusPanel = true;
 		panelOpen = true;
 	}
 
@@ -139,7 +141,7 @@
 		>
 			<DotsThreeIcon class="size-4" weight="bold" />
 		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="start" class="min-w-40 rounded-panel p-1 shadow-none">
+		<DropdownMenu.Content align="start" class="dashboard-demo-portal min-w-40 rounded-panel p-1 shadow-none">
 			<DropdownMenu.Item class="gap-1.5 rounded-item py-1 pl-1.5 text-sm" onSelect={() => void addQuote(entry)}><ArrowBendUpLeftIcon />Reply</DropdownMenu.Item>
 			<DropdownMenu.Item class="gap-1.5 rounded-item py-1 pl-1.5 text-sm" onSelect={() => viewContext(entry.id)}><TreeStructureIcon />View context</DropdownMenu.Item>
 			{#if entry.kind === 'bot' && entry.todo === 'open'}
@@ -172,7 +174,10 @@
 				aria-label={count ? `Sidebar, ${count} ${count === 1 ? 'todo' : 'todos'}` : 'Sidebar'}
 				aria-pressed={panelOpen}
 				title="Sidebar"
-				onclick={() => (panelOpen = !panelOpen)}
+				onclick={() => {
+					focusPanel = !panelOpen;
+					panelOpen = !panelOpen;
+				}}
 			>
 				{#if panelOpen}<CaretRightIcon class="size-4" />{:else}<CaretLeftIcon class="size-4" />{/if}{@render badge(true)}
 			</button>
@@ -282,7 +287,7 @@
 </div>
 
 {#if panelOpen}
-	<DemoBotPanel {phone} bind:element={panelElement} bind:tab bind:file bind:preview bind:selected bind:recent bind:query bind:searchSelected bind:workspaceId {bot} {workspaces} {count} onopenfile={openFile} onjump={jump} onquote={addQuote} onreply={send} {ontodochange} onclose={() => (panelOpen = false)} />
+	<DemoBotPanel {phone} focus={focusPanel} bind:element={panelElement} bind:tab bind:file bind:preview bind:selected bind:recent bind:query bind:searchSelected bind:workspaceId {bot} {workspaces} {count} onopenfile={openFile} onjump={jump} onquote={addQuote} onreply={send} {ontodochange} onclose={() => (panelOpen = false)} />
 {/if}
 {#if menu}
 	<DemoActionSheet title={bot.name} subtitle="Bot" onclose={() => { menu = false; actionsButton?.focus({ preventScroll: true }); }} rows={[

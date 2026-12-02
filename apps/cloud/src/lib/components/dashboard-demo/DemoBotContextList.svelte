@@ -36,8 +36,22 @@
 		clamped = new Set();
 		void tick().then(() => {
 			for (const [id, node] of bodies) measure(id, node);
-			requestAnimationFrame(() => scroller?.querySelector(`[data-demo-context-message="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: 'center' }));
+			requestAnimationFrame(() => scrollMessage(selected, 'center'));
 		});
+	}
+
+	function scrollMessage(id: string, block: 'center' | 'nearest' | 'start', behavior: ScrollBehavior = 'auto') {
+		const target = scroller?.querySelector<HTMLElement>(`[data-demo-context-message="${CSS.escape(id)}"]`);
+		if (!scroller || !target) return;
+		const scrollerRect = scroller.getBoundingClientRect();
+		const targetRect = target.getBoundingClientRect();
+		let top = scroller.scrollTop + targetRect.top - scrollerRect.top;
+		if (block === 'center') top -= (scroller.clientHeight - target.offsetHeight) / 2;
+		else if (block === 'nearest') {
+			if (targetRect.top >= scrollerRect.top && targetRect.bottom <= scrollerRect.bottom) return;
+			if (targetRect.bottom > scrollerRect.bottom) top += targetRect.height - scroller.clientHeight;
+		}
+		scroller.scrollTo({ top, behavior });
 	}
 
 	function observeBody(id: string, node: HTMLElement) {
@@ -61,7 +75,7 @@
 		const next = new Set(open);
 		if (value) next.add(id); else next.delete(id);
 		open = next;
-		if (!value) void tick().then(() => scroller?.querySelector(`[data-demo-context-message="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+		if (!value) void tick().then(() => scrollMessage(id, 'nearest', 'smooth'));
 	}
 
 	function interactive(target: EventTarget | null) {
@@ -77,14 +91,14 @@
 		if (!target) { onjump(id); return; }
 		toggle(id, true);
 		await tick();
-		scroller?.querySelector(`[data-demo-context-message="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		scrollMessage(id, 'start', 'smooth');
 		flashed = id;
 		if (flashTimer) clearTimeout(flashTimer);
 		flashTimer = setTimeout(() => { flashed = null; flashTimer = null; }, 1800);
 	}
 </script>
 
-<div bind:this={scroller} class="demo-scroll min-h-0 flex-1 overflow-auto overscroll-contain" data-demo-context-list>
+<div bind:this={scroller} class="demo-scroll min-h-0 flex-1 overflow-auto" data-demo-context-list>
 	<div class="sticky top-0 z-20 bg-surface px-2.5 @max-3xl/demo:hidden">
 		<div class="flex items-center gap-2 px-3 pt-3 pb-2 text-[13px] text-muted-foreground"><TreeStructureIcon class="size-4" />{messages.length} messages · {messages[0]?.time} – {messages.at(-1)?.time}</div>
 	</div>

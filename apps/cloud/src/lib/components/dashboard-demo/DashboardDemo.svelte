@@ -206,7 +206,7 @@
 						<span class="min-w-0 flex-1 truncate font-medium">{device.name}</span>
 						<CaretUpDownIcon class="text-foreground/60" />
 					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="start" class={cn(dropdownContent, 'min-w-56')}>
+					<DropdownMenu.Content align="start" class={cn(dropdownContent, 'dashboard-demo-portal min-w-56')}>
 						<DropdownMenu.Label class="px-1.5 py-1 pl-7 font-medium">Devices</DropdownMenu.Label>
 						<DropdownMenu.RadioGroup value={deviceHandle} onValueChange={selectDevice}>
 							{#each devices as item (item.handle)}
@@ -275,7 +275,7 @@
 								>
 									<FunnelIcon class="size-[15px]" weight={filterApplied ? 'fill' : 'regular'} />
 								</DropdownMenu.Trigger>
-								<DropdownMenu.Content side="bottom" align="end" class={cn(dropdownContent, 'w-72')}>
+								<DropdownMenu.Content side="bottom" align="end" class={cn(dropdownContent, 'dashboard-demo-portal w-72')}>
 									<DropdownMenu.Label class="px-1.5 py-1 font-medium">Status</DropdownMenu.Label>
 									<DropdownMenu.RadioGroup bind:value={sessionScope}>
 										<DropdownMenu.RadioItem closeOnSelect value="active" class={dropdownItem}>Active sessions</DropdownMenu.RadioItem>

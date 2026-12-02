@@ -18,23 +18,78 @@
 	const installCommand = installTokens.map((token) => token.text).join('');
 	let copyStatus = $state<'idle' | 'copied' | 'error'>('idle');
 	let demoFullscreen = $state(false);
+	let demoActive = $state(false);
+	let demoWindow = $state<HTMLDivElement>();
+	let touchStart: { pointerId: number; x: number; y: number; time: number } | null = null;
+
+	function withinDemo(target: EventTarget | null): boolean {
+		return target instanceof Node && (demoWindow?.contains(target) || (target instanceof Element && Boolean(target.closest('.dashboard-demo-portal'))));
+	}
+
+	function handleDemoPointerDown(event: PointerEvent) {
+		if (event.pointerType !== 'touch') {
+			demoActive = true;
+			return;
+		}
+		touchStart = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp };
+	}
+
+	function handleDemoPointerUp(event: PointerEvent) {
+		if (!touchStart || event.pointerId !== touchStart.pointerId) return;
+		const moved = Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y);
+		if (moved <= 10 && event.timeStamp - touchStart.time <= 500) demoActive = true;
+		touchStart = null;
+	}
+
+	function deactivateAfterFocusLeaves() {
+		queueMicrotask(() => {
+			if (!withinDemo(document.activeElement)) demoActive = false;
+		});
+	}
 
 	$effect(() => {
 		if (!demoFullscreen) return;
+		demoActive = true;
 
 		const bodyOverflow = document.body.style.overflow;
 		document.body.style.overflow = 'hidden';
-		const exitOnEscape = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape') return;
-			event.preventDefault();
-			event.stopPropagation();
-			demoFullscreen = false;
-		};
-		window.addEventListener('keydown', exitOnEscape, true);
 
 		return () => {
-			window.removeEventListener('keydown', exitOnEscape, true);
 			document.body.style.overflow = bodyOverflow;
+		};
+	});
+
+	$effect(() => {
+		const handlePointerDown = (event: PointerEvent) => {
+			if (!withinDemo(event.target)) demoActive = false;
+		};
+		const handleFocus = (event: FocusEvent) => {
+			demoActive = withinDemo(event.target);
+		};
+		const handleEscape = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape' || event.defaultPrevented || !demoActive) return;
+			event.preventDefault();
+			if (demoFullscreen) demoFullscreen = false;
+			else demoActive = false;
+		};
+		const handleWindowBlur = () => {
+			demoActive = false;
+		};
+		const handleWindowFocus = () => {
+			if (demoFullscreen) demoActive = true;
+		};
+		document.addEventListener('pointerdown', handlePointerDown);
+		document.addEventListener('focusin', handleFocus);
+		window.addEventListener('keydown', handleEscape);
+		window.addEventListener('blur', handleWindowBlur);
+		window.addEventListener('focus', handleWindowFocus);
+
+		return () => {
+			document.removeEventListener('pointerdown', handlePointerDown);
+			document.removeEventListener('focusin', handleFocus);
+			window.removeEventListener('keydown', handleEscape);
+			window.removeEventListener('blur', handleWindowBlur);
+			window.removeEventListener('focus', handleWindowFocus);
 		};
 	});
 
@@ -85,7 +140,21 @@
 	</div>
 
 	<figure class="dashboard-preview page-width enter" class:demo-expanded={demoFullscreen} style="--d: 5">
-		<div class="window" class:fullscreen={demoFullscreen}>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div
+			bind:this={demoWindow}
+			class="window"
+			class:demo-active={demoActive}
+			class:fullscreen={demoFullscreen}
+			tabindex="0"
+			role="group"
+			aria-labelledby="hero-demo-caption"
+			onfocusin={() => (demoActive = true)}
+			onfocusout={deactivateAfterFocusLeaves}
+			onpointerdown={handleDemoPointerDown}
+			onpointerup={handleDemoPointerUp}
+			onpointercancel={() => (touchStart = null)}
+		>
 			<div class="window-bar" aria-hidden="true">
 				<span class="lights"><i></i><i></i><i></i></span>
 				<span class="address"><LockSimpleIcon size={11} weight="bold" />app.pontia.dev/studio</span>
@@ -138,8 +207,13 @@
 
 	.dashboard-preview { margin: 88px auto 0; padding-bottom: 96px; }
 	.dashboard-preview.demo-expanded { animation: none; }
-	.window { position: relative; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 0 var(--inset-highlight) inset, 0 40px 80px -40px rgb(40 60 60 / 35%), 0 12px 24px -12px rgb(60 56 54 / 12%); }
+	.window { position: relative; overflow: hidden; outline: none; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 0 var(--inset-highlight) inset, 0 40px 80px -40px rgb(40 60 60 / 35%), 0 12px 24px -12px rgb(60 56 54 / 12%); transition: border-color 140ms ease, box-shadow 140ms ease; }
+	.window.demo-active { border-color: color-mix(in srgb, var(--primary) 45%, var(--border-strong)); box-shadow: 0 1px 0 var(--inset-highlight) inset, 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent), 0 40px 80px -40px rgb(40 60 60 / 35%), 0 12px 24px -12px rgb(60 56 54 / 12%); }
 	.window.fullscreen { position: fixed; z-index: 50; inset: 0; border: 0; border-radius: 0; box-shadow: none; }
+	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .demo-scroll),
+	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .overflow-auto),
+	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .overflow-x-auto),
+	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .overflow-y-auto) { overflow: hidden !important; overscroll-behavior: auto !important; }
 	.window-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 40px; padding-inline: 14px; border-bottom: 1px solid var(--border); background: var(--muted); }
 	.lights { display: flex; gap: 7px; }
 	.lights i { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }

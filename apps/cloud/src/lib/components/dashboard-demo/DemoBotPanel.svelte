@@ -45,6 +45,7 @@
 		file = $bindable(),
 		preview = $bindable(),
 		phone,
+		focus,
 		selected = $bindable(),
 		recent = $bindable(),
 		query = $bindable(),
@@ -66,6 +67,7 @@
 		/** The localhost address the Preview tab shows. */
 		preview: string | null;
 		phone: boolean;
+		focus: boolean;
 		selected: string | null;
 		/** Recently opened files, newest first. */
 		recent: string[];
@@ -222,14 +224,14 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside
 	tabindex="-1"
-	{@attach node => node.focus({ preventScroll: true })}
+	{@attach node => { if (focus) node.focus({ preventScroll: true }); }}
 	onkeydown={(event) => {
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
 		event.preventDefault();
 		back();
 	}}
 	bind:this={element}
-	class="demo-stack-screen @container/panel absolute inset-0 z-20 flex min-w-0 flex-col bg-surface @5xl:static @5xl:z-auto @5xl:w-[28rem] @5xl:shrink-0 @5xl:border-l @5xl:border-border"
+	class="demo-stack-screen @container/panel absolute inset-0 z-20 flex min-w-0 flex-col bg-surface outline-none @5xl:static @5xl:z-auto @5xl:w-[28rem] @5xl:shrink-0 @5xl:border-l @5xl:border-border"
 	aria-label="Sidebar"
 >
 	<Tabs.Root bind:value={tab} class="min-h-0 flex-1 flex-col gap-0">
@@ -339,7 +341,7 @@
 										<span class="min-w-0 flex-1 truncate text-left font-medium text-heading">{workspace.name}</span>
 										<span class="text-xs text-muted-foreground tabular-nums">{workspace.git.changes.length}</span>
 									</Select.Trigger>
-									<Select.Content align="start" class="w-72 rounded-panel p-1">
+									<Select.Content align="start" class="dashboard-demo-portal w-72 rounded-panel p-1">
 										{#each workspaces as item (item.id)}
 											<Select.Item value={item.id} label={item.name} class="rounded-item py-2 text-sm">{@render workspaceLabel(item)}</Select.Item>
 										{/each}
