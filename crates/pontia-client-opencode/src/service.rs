@@ -105,19 +105,19 @@ pub trait ServiceStarter: Send + Sync {
 }
 
 struct CommandStarter {
+    user_home: PathBuf,
     pontia_home: Option<PathBuf>,
 }
 
 impl ServiceStarter for CommandStarter {
     fn start<'a>(&'a self) -> ClientOperation<'a, ()> {
         Box::pin(async move {
-            let executable = pontia_runtime::executable::find_matching(
-                "opencode",
+            let executable = crate::setup::locate_executable(
                 pontia_runtime::executable::inherited_search_path(self.pontia_home.as_deref()),
-                |_| Ok(true),
+                Some(&self.user_home),
             )
             .map_err(Error::Domain)?
-            .ok_or_else(|| Error::Unavailable("OpenCode is not installed on PATH".into()))?;
+            .ok_or_else(|| Error::Unavailable("OpenCode executable was not found".into()))?;
             let output = tokio::time::timeout(
                 START_TIMEOUT,
                 tokio::process::Command::new(executable)
@@ -253,6 +253,7 @@ impl ServiceManager {
         Ok(Self::new(
             state_home(&vars, &user_home)?,
             Arc::new(CommandStarter {
+                user_home,
                 pontia_home: pontia_home.map(Path::to_path_buf),
             }),
         ))

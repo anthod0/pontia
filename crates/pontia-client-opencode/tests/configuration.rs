@@ -15,18 +15,18 @@ fn executable(path: &Path, body: &str) {
 async fn configuration_detects_only_a_v2_capable_opencode() {
     let root = tempfile::tempdir().unwrap();
     let home = root.path().join("home");
-    let bin = root.path().join("bin");
-    fs::create_dir(&home).unwrap();
-    fs::create_dir(&bin).unwrap();
+    let bin = home.join(".opencode/bin");
+    fs::create_dir_all(&bin).unwrap();
     executable(
         &bin.join("opencode"),
         r#"if [ "$1" = "--version" ]; then echo 2.4.3; exit 0; fi
 if [ "$1" = "service" ] && { [ "$2" = "start" ] || [ "$2" = "status" ]; } && [ "$3" = "--help" ]; then exit 0; fi
 exit 2"#,
     );
+    let path_bin = root.path().join("path");
     let vars = HashMap::from([
         ("HOME".into(), home.display().to_string()),
-        ("PATH".into(), bin.display().to_string()),
+        ("PATH".into(), path_bin.display().to_string()),
     ]);
     let pontia = root.path().join("pontia");
     let context = DetectionContext {
@@ -54,8 +54,9 @@ exit 2"#,
         Some("2.4.3".into())
     );
 
+    fs::create_dir(&path_bin).unwrap();
     executable(
-        &bin.join("opencode"),
+        &path_bin.join("opencode"),
         r#"[ "$1" = "--version" ] && { echo 1.0.0; exit 0; }
 exit 2"#,
     );
@@ -77,7 +78,10 @@ fn installer_reports_supported_distribution_methods_and_native_provenance() {
     executable(&bin.join("opencode"), "exit 0");
     let vars = HashMap::from([
         ("HOME".into(), home.display().to_string()),
-        ("PATH".into(), bin.display().to_string()),
+        (
+            "PATH".into(),
+            root.path().join("path").display().to_string(),
+        ),
     ]);
     let pontia = root.path().join("pontia");
     let context = DetectionContext {

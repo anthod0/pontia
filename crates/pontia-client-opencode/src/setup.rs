@@ -264,11 +264,13 @@ pub fn inspect<R: CommandRunner + ?Sized>(
     if !cfg!(any(target_os = "linux", target_os = "macos")) {
         return Err("OpenCode automatic startup is supported only on Linux and macOS".into());
     }
-    let executable = resolve_executable(pontia_runtime::executable::effective_search_path(
+    let search_path = pontia_runtime::executable::effective_search_path(
         vars.get("PATH").map(OsStr::new),
         Some(user_home),
         vars.get("PONTIA_HOME").map(Path::new),
-    ))?;
+    );
+    let executable = locate_executable(search_path, Some(user_home))?
+        .ok_or_else(|| "OpenCode must be installed and executable".to_string())?;
     let explicit_state_home = vars
         .get("XDG_STATE_HOME")
         .is_some_and(|value| !value.trim().is_empty());
@@ -685,7 +687,7 @@ fn verify_service<R: CommandRunner + ?Sized>(
 }
 
 pub(crate) fn detect(context: &DetectionContext<'_>) -> ClientDetection {
-    match context.executable("opencode") {
+    match find_executable(context) {
         Ok(Some(path)) => ClientDetection::detected(path.display().to_string()),
         Ok(None) => ClientDetection::not_detected(),
         Err(error) => ClientDetection::unknown(error),
@@ -710,9 +712,25 @@ pub(crate) async fn supports_v2(executable: &Path, vars: &HashMap<String, String
     true
 }
 
-pub(crate) fn resolve_executable(search_path: Vec<PathBuf>) -> Result<PathBuf, String> {
-    pontia_runtime::executable::find_matching("opencode", search_path, |_| Ok(true))?
-        .ok_or_else(|| "OpenCode must be installed and executable on PATH".into())
+pub(crate) fn find_executable(context: &DetectionContext<'_>) -> Result<Option<PathBuf>, String> {
+    locate_executable(
+        context.search_path(),
+        context.vars.get("HOME").map(Path::new),
+    )
+}
+
+pub(crate) fn locate_executable(
+    search_path: Vec<PathBuf>,
+    user_home: Option<&Path>,
+) -> Result<Option<PathBuf>, String> {
+    let native_bin = user_home
+        .filter(|home| home.is_absolute())
+        .map(|home| home.join(".opencode/bin"));
+    pontia_runtime::executable::find_matching(
+        "opencode",
+        search_path.into_iter().chain(native_bin),
+        |_| Ok(true),
+    )
 }
 
 #[cfg(target_os = "linux")]

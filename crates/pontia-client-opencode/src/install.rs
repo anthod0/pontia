@@ -44,7 +44,7 @@ fn prerequisite(
 }
 
 fn provenance(context: &DetectionContext<'_>) -> InstallProvenance {
-    let path = match context.executable("opencode") {
+    let path = match crate::setup::find_executable(context) {
         Ok(Some(path)) => path,
         Ok(None) => return InstallProvenance::NotInstalled,
         Err(_) => return InstallProvenance::ExternalUnmanaged,
@@ -95,7 +95,7 @@ impl ClientInstaller for OpenCodeInstaller {
                     recommended: true,
                     supported_on_platform: platform,
                     source_summary: SOURCE.url.into(),
-                    target_summary: "~/.local/bin/opencode".into(),
+                    target_summary: "~/.opencode/bin/opencode".into(),
                     prerequisites: vec![
                         prerequisite(context, "shell", "a POSIX shell", &["sh", "bash"]),
                         prerequisite(context, "download", "curl or wget", &["curl", "wget"]),
@@ -189,8 +189,7 @@ impl OpenCodeInstaller {
             vars,
             pontia_home: operation.pontia_home(),
         };
-        let path = context
-            .executable("opencode")
+        let path = crate::setup::find_executable(&context)
             .map_err(io::Error::other)?
             .ok_or_else(|| io::Error::other("Cannot find opencode after installation"))?;
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -247,7 +246,11 @@ mod tests {
             let state = run(&pontia, "opencode", "default", method, |operation| {
                 OpenCodeInstaller.install_with(method, operation, &vars, |method, _| {
                     selected.replace(Some(method.to_string()));
-                    let target = home.join(".local/bin");
+                    let target = home.join(if method == "vendor_native" {
+                        ".opencode/bin"
+                    } else {
+                        ".local/bin"
+                    });
                     fs::create_dir_all(&target)?;
                     script(
                         &target.join("opencode"),

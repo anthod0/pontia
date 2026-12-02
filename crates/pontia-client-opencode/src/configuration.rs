@@ -52,7 +52,7 @@ macro_rules! configuration {
                 context: &'a DetectionContext<'_>,
             ) -> ClientOperation<'a, Option<String>> {
                 Box::pin(async move {
-                    let Ok(Some(path)) = context.executable("opencode") else {
+                    let Ok(Some(path)) = crate::setup::find_executable(context) else {
                         return Ok(None);
                     };
                     if !crate::setup::supports_v2(&path, context.vars).await {

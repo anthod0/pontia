@@ -117,13 +117,12 @@ fn make_executable(path: &Path) {
 fn inspection_requires_v2_service_commands_and_preserves_explicit_xdg_state_home() {
     let root = tempfile::tempdir().unwrap();
     let home = root.path().join("home");
-    let bin = root.path().join("bin");
+    let bin = home.join(".opencode/bin");
     let state = root.path().join("state");
-    fs::create_dir_all(&home).unwrap();
-    fs::create_dir(&bin).unwrap();
+    fs::create_dir_all(&bin).unwrap();
     make_executable(&bin.join("opencode"));
     let vars = HashMap::from([
-        ("PATH".into(), bin.display().to_string()),
+        ("PATH".into(), root.path().display().to_string()),
         ("XDG_STATE_HOME".into(), state.display().to_string()),
     ]);
     let runner = FakeRunner::with_outputs(vec![
