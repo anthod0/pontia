@@ -225,7 +225,7 @@
 	.fullscreen-toggle :global(svg) { width: 16px; height: 16px; }
 	.dashboard-frame { height: 640px; overflow: hidden; }
 	.fullscreen .window-bar { display: none; }
-	.fullscreen .fullscreen-toggle { top: 12px; right: 12px; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: color-mix(in srgb, var(--background) 86%, transparent); color: var(--foreground); box-shadow: 0 4px 16px rgb(0 0 0 / 12%); backdrop-filter: blur(10px); }
+	.fullscreen .fullscreen-toggle { top: 12px; right: 60px; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: color-mix(in srgb, var(--background) 86%, transparent); color: var(--foreground); box-shadow: 0 4px 16px rgb(0 0 0 / 12%); backdrop-filter: blur(10px); }
 	.fullscreen .fullscreen-toggle:hover { background: var(--background); }
 	.fullscreen .dashboard-frame { height: 100dvh; }
 
