@@ -381,7 +381,13 @@ impl Harness {
             self.config.clone(),
             env!("CARGO_BIN_EXE_pontia-acp-test-relay").into(),
         ));
-        self.app = AgentControl::builder(self.app.db(), self.root.path().into())
+        let old_db = self.app.db();
+        let options = old_db.connect_options();
+        old_db.close().await;
+        let db = sqlx::SqlitePool::connect_with((*options).clone())
+            .await
+            .unwrap();
+        self.app = AgentControl::builder(db, self.root.path().into())
             .managed_private_root(self.root.path().join("bot"))
             .clients(clients.clone())
             .build();

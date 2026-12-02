@@ -1293,6 +1293,11 @@ async fn pump_event_sse(
             }
         }
     }
+    // Finish accepted events before reconnecting against their durable cursors.
+    drop(sessions);
+    while let Some(result) = processors.join_next().await {
+        result.map_err(|error| Error::Unavailable(error.to_string()))?;
+    }
     Ok(())
 }
 

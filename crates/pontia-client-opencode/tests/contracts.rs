@@ -2461,12 +2461,16 @@ async fn tui_user_text_and_reasoning_stream_into_pontia() {
             harness.fake.emit("ses_live_text", kind, data).await;
         }
     }
+    let final_seq = harness.fake.inner.lock().await.seq["ses_live_text"];
     wait_until(|| async {
         harness
             .app
-            .live_output()
-            .snapshot(&binding.session_id, &turn)
-            .is_some_and(|snapshot| snapshot.items.len() == 3)
+            .queries()
+            .session_metadata(&binding.session_id)
+            .await
+            .unwrap()
+            .and_then(|metadata| metadata["opencode_log_seq"].as_u64())
+            == Some(final_seq)
     })
     .await;
     let items = serde_json::to_value(
@@ -2479,6 +2483,7 @@ async fn tui_user_text_and_reasoning_stream_into_pontia() {
     )
     .unwrap();
     let items = items.as_array().unwrap();
+    assert_eq!(items.len(), 3);
     assert!(
         items
             .iter()
@@ -3382,6 +3387,18 @@ async fn reconnect_preserves_pending_interaction_then_expires_it_after_sixty_sec
         async move { !fake.inner.lock().await.subscribers.is_empty() }
     })
     .await;
+    let unavailable_reason = || async {
+        harness
+            .app
+            .queries()
+            .get_session(&binding.session_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .client_details["opencode"]["unavailable_reason"]
+            .clone()
+    };
+    wait_until(|| async { unavailable_reason().await.is_null() }).await;
     let reconnected = harness
         .wait_interactions(&binding.session_id, Some(InteractionState::Pending), 1)
         .await
@@ -3390,9 +3407,10 @@ async fn reconnect_preserves_pending_interaction_then_expires_it_after_sixty_sec
 
     harness.server.abort();
     harness.fake.disconnect().await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    wait_until(|| async { unavailable_reason().await == "opencode_service_reconnecting" }).await;
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(58)).await;
+    tokio::time::resume();
     assert_eq!(
         harness
             .app
@@ -3403,20 +3421,13 @@ async fn reconnect_preserves_pending_interaction_then_expires_it_after_sixty_sec
             .state,
         InteractionState::Pending
     );
+    tokio::time::pause();
     tokio::time::advance(Duration::from_secs(3)).await;
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(
-        harness
-            .app
-            .interactions()
-            .get(&binding.session_id, &original.interaction_id)
-            .await
-            .unwrap()
-            .state,
-        InteractionState::Expired
-    );
+    tokio::time::resume();
+    let expired = harness
+        .wait_interactions(&binding.session_id, Some(InteractionState::Expired), 1)
+        .await;
+    assert_eq!(expired[0].interaction_id, original.interaction_id);
     harness.app.shutdown().notify();
     tokio::time::timeout(Duration::from_secs(5), harness.tasks.join())
         .await

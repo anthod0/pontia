@@ -266,7 +266,10 @@ async fn handle(
             let setup = serde_json::from_value(request.params["setup"].clone())?;
             locked.context = request.params["context"].clone();
             locked.setup_status = Some("pending");
-            let receipt = locked.reports.push(setup);
+            let State {
+                context, reports, ..
+            } = &mut *locked;
+            let receipt = reports.setup(context, setup);
             drop(locked);
             let peer = peer.clone();
             let state = state.clone();

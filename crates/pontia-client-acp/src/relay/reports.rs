@@ -1,4 +1,5 @@
 use super::*;
+use agent_client_protocol::v1::schema::SessionConfigOption;
 use std::collections::{HashMap, VecDeque};
 use tokio::sync::{Notify, oneshot};
 
@@ -108,6 +109,7 @@ struct Promotion {
 #[derive(Default)]
 pub(super) struct Reports {
     pending: VecDeque<PendingReport>,
+    setup_options: HashMap<String, Vec<SessionConfigOption>>,
     // Original requests are retained only while their native callbacks are waiting.
     permissions: HashMap<String, Report>,
     writing: std::collections::HashSet<String>,
@@ -453,6 +455,29 @@ impl Reports {
         }
     }
 
+    pub fn setup(
+        &mut self,
+        context: &mut Value,
+        mut setup: Observation,
+    ) -> oneshot::Receiver<Result<()>> {
+        let mut pending = std::mem::take(&mut self.setup_options);
+        if let Observation::Setup {
+            model,
+            reasoning_effort,
+            ..
+        } = &mut setup
+            && let Some(native) = context["native"].as_str()
+            && let Some(options) = pending.remove(native)
+        {
+            *model = crate::models::current(&options);
+            *reasoning_effort = crate::models::effort(&options);
+            context["current_model"] = json!(model);
+            context["reasoning_effort"] = json!(reasoning_effort);
+            context["config_options"] = json!(options);
+        }
+        self.push(setup)
+    }
+
     pub fn observe(&mut self, context: &mut Value, frame: &Value) -> bool {
         if self.closed {
             // Outstanding RPCs can still receive replies after the Session closes.
@@ -489,6 +514,18 @@ impl Reports {
             }
         }
         if context["ready"] != true {
+            // A notification can arrive after the controller snapshots its setup report.
+            if frame["method"] == "session/update"
+                && frame["params"]["update"]["sessionUpdate"] == "config_option_update"
+                && let Some(native) = frame["params"]["sessionId"].as_str()
+                && let Ok(options) =
+                    serde_json::from_value(frame["params"]["update"]["configOptions"].clone())
+            {
+                self.setup_options.insert(native.into(), options);
+            } else if frame.pointer("/result/configOptions").is_some() {
+                // The controller applies this newer response before completing setup.
+                self.setup_options.clear();
+            }
             return true;
         }
         if !context["protocol"].is_null() && frame["params"]["_meta"]["isReplay"] == true {
@@ -584,9 +621,7 @@ impl Reports {
             frame.pointer("/result/configOptions")
         };
         if let Some(options) = options
-            && let Ok(options) = serde_json::from_value::<
-                Vec<agent_client_protocol::v1::schema::SessionConfigOption>,
-            >(options.clone())
+            && let Ok(options) = serde_json::from_value::<Vec<SessionConfigOption>>(options.clone())
         {
             if let Some(model) = crate::models::current(&options)
                 && context["current_model"] != model
@@ -773,6 +808,36 @@ pub(super) async fn send_frame(peer: &Arc<RpcPeer>, id: &str, frame: &Value) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setup_uses_the_last_native_config_for_its_session() {
+        let mut reports = Reports::default();
+        let mut context = Value::Null;
+        let notify = |native, model| {
+            json!({"method":"session/update","params":{
+                "sessionId":native,"update":{"sessionUpdate":"config_option_update","configOptions":[{
+                    "id":"model","name":"Model","category":"model","type":"select",
+                    "currentValue":model,"options":[{"value":model,"name":model}]
+                }]}
+            }})
+        };
+        reports.observe(&mut context, &notify("session", "fast"));
+        reports.observe(&mut context, &notify("other", "foreign"));
+        context = json!({"native":"session","ready":true,"current_model":"deep"});
+        let setup = Observation::Setup {
+            binding: "binding".into(),
+            metadata: Value::Null,
+            model: Some("deep".into()),
+            reasoning_effort: None,
+            cwd: "/workspace".into(),
+        };
+        let _receipt = reports.setup(&mut context, setup);
+        assert_eq!(context["current_model"], "fast");
+        assert!(matches!(
+            &reports.pending.front().unwrap().report.observation,
+            Observation::Setup { model: Some(model), .. } if model == "fast"
+        ));
+    }
 
     #[test]
     fn completed_prompt_refuses_steering_before_controller_receives_completion() {

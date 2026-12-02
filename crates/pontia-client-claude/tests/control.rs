@@ -2335,12 +2335,26 @@ async fn compacted_sdk_history_keeps_readable_turns_and_resumes_without_private_
     h.gate(&session, 1, "compact");
     h.wait_session(&session, "idle").await;
     write(&rows[2..]);
-    assert!(matches!(
-        service
-            .page(session.clone(), TurnTimelineDirection::Backward, None, 20)
-            .await,
-        Err(pontia_agent_control::TurnTimelineServiceError::TimelineInvalid { .. })
-    ));
+    let retained = page().await.unwrap().items;
+    assert_eq!(retained.len(), 2);
+    for (item, expected) in retained.iter().zip(&original.items[2..]) {
+        assert_eq!(item.turn_id, expected.turn_id);
+        assert_eq!(item.item.kind, expected.item.kind);
+        assert_eq!(item.item.content_preview, expected.item.content_preview);
+    }
+    let missing = service
+        .tree_history(session.clone(), Some(turns[1].0.clone()), 2)
+        .await
+        .unwrap();
+    let [group, _] = missing.groups.as_slice() else {
+        panic!("expected the original turn");
+    };
+    assert_eq!(group.turn_id, turns[0].0);
+    assert!(group.items.is_empty());
+    assert_eq!(
+        serde_json::to_value(group.history_issue).unwrap(),
+        "range_invalid"
+    );
     write(&[
         summary.clone(),
         command.clone(),
