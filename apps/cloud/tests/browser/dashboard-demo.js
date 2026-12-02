@@ -104,9 +104,39 @@ async function verifyDashboardDemo(page) {
     .click();
   await demo.getByRole("heading", { name: /API review/ }).waitFor();
   await tab("Git").click();
-  await demo.getByText("Changes", { exact: false }).first().waitFor();
+  const gitPanel = demo.getByRole("tabpanel", { name: "Git" });
+  if (
+    !(await gitPanel.getByRole("textbox", { name: "Commit message" }).isDisabled()) ||
+    !(await gitPanel.getByRole("button", { name: "Commit", exact: true }).isDisabled())
+  )
+    throw new Error("Demo commit form accepted input");
+  await gitPanel.getByRole("button", { name: /CommandMenu.svelte/ }).click();
+  await gitPanel.getByText(/^Staged · 1 of 5/).waitFor();
+  await gitPanel.getByText('let query = $state("");', { exact: true }).waitFor();
+  await gitPanel.getByRole("button", { name: "Back to files" }).click();
+  await gitPanel.getByRole("button", { name: /projects.ts/ }).click();
+  await gitPanel.getByText(/^Unstaged · 4 of 5/).waitFor();
+  await gitPanel.getByText("cursor: rows.at(-1)?.id ?? null,", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  const merge = gitPanel.getByRole("button", { name: /Merge settings page into main/ });
+  await merge.click();
+  await gitPanel
+    .getByRole("button", { name: /projects.ts/ })
+    .last()
+    .click();
+  await gitPanel.getByText(/^Commit e71c2aa/).waitFor();
+  await page.keyboard.press("Escape");
+  await merge.waitFor();
+
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await gitPanel.getByRole("button", { name: /CommandMenu.svelte/ }).click();
+  await gitPanel.getByText(/^Staged · 1 of 5/).waitFor();
+  await merge.waitFor();
+  await gitPanel.getByRole("button", { name: "Next file" }).click();
+  await gitPanel.getByRole("heading", { name: /command-menu.test.ts/ }).waitFor();
   await page.keyboard.press("Escape");
   await tab("Git").waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await demo.getByRole("button", { name: /Build the settings page/ }).click();
   await demo.getByRole("link", { name: /localhost:5173/ }).click();

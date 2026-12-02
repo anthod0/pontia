@@ -63,7 +63,6 @@ export interface DemoCommit {
   subject: string;
   body?: string;
   author: string;
-  /** Day heading in History: "today", "yesterday" or a date. */
   day: string;
   time: string;
   pushed: boolean;
@@ -323,7 +322,7 @@ export const demoDevices: DemoDevice[] = [
             },
             {
               hash: "e71c2aa",
-              subject: "Merge branch 'main' into feat/command-menu",
+              subject: "Merge settings page into main",
               author: "Grace Hopper",
               day: "today",
               time: "9:40 AM",
@@ -344,7 +343,7 @@ export const demoDevices: DemoDevice[] = [
               day: "yesterday",
               time: "6:12 PM",
               pushed: true,
-              parents: ["51ac0e9"],
+              parents: ["0d94f27"],
               files: [
                 {
                   path: "src/api/projects.ts",
