@@ -17,6 +17,16 @@ test.each([200, 302, 404])("secures HTTPS responses including status %i", (statu
   expect(response.headers.get("permissions-policy")).toContain("camera=()");
 });
 
+test("allows development responses to be embedded", () => {
+  const response = secureResponse(new Request("http://localhost:5173/device"), new Response(null), {
+    allowEmbedding: true,
+  });
+
+  expect(response.headers.get("content-security-policy")).not.toContain("frame-ancestors");
+  expect(response.headers.get("x-frame-options")).toBeNull();
+  expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+});
+
 test("allows the production analytics endpoints", () => {
   const response = secureResponse(
     new Request("https://pontia.dev"),

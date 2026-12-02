@@ -29,5 +29,6 @@ export const handle: Handle = async (input) =>
     ? secureResponse(
         input.event.request,
         await localeNavigation(input.event.request, async () => handlePage(input)),
+        { allowEmbedding: true },
       )
     : handlePage(input);
