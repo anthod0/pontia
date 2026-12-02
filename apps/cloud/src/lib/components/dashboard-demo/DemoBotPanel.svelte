@@ -369,12 +369,3 @@
 		</Tabs.Content>
 	</Tabs.Root>
 </aside>
-
-<style>
-	.no-scrollbar {
-		scrollbar-width: none;
-	}
-	.no-scrollbar::-webkit-scrollbar {
-		display: none;
-	}
-</style>

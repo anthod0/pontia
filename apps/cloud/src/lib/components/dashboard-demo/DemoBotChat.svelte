@@ -184,7 +184,7 @@
 		</span>
 	</div>
 
-	<div bind:this={scroller} class="demo-scroll relative min-h-0 flex-1 overflow-y-auto px-4 md:px-8" role="log" aria-label="Messages">
+	<div bind:this={scroller} class="no-scrollbar relative min-h-0 flex-1 overflow-y-auto px-4 md:px-8" role="log" aria-label="Messages">
 		<ol class="mx-auto flex w-full max-w-3xl flex-col gap-5 pt-14 pb-5 @3xl:pt-12 @max-3xl/demo:pt-16">
 			{#each bot.entries as entry (entry.id)}
 				{@const ringed = highlighted === entry.id && 'ring-2 ring-primary/50'}

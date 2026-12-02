@@ -231,7 +231,7 @@
 				{/if}
 			</div>
 
-			<div class="demo-scroll min-h-0 flex-1 overflow-y-auto">
+			<div class="no-scrollbar min-h-0 flex-1 overflow-y-auto">
 				<div class="p-2">
 					<div class="flex h-8 items-center px-2 text-xs font-semibold text-heading">Bots</div>
 					<ul class="flex flex-col gap-1">
@@ -445,6 +445,13 @@
 	/* The site styles focused buttons with an offset outline; the demo uses the Dashboard's focus ring. */
 	.dashboard-demo :global(button:focus-visible) {
 		outline: none;
+	}
+	.dashboard-demo :global(.no-scrollbar) {
+		scrollbar-width: none;
+		-ms-overflow-style: none;
+	}
+	.dashboard-demo :global(.no-scrollbar::-webkit-scrollbar) {
+		display: none;
 	}
 	/* Chromium ignores ::-webkit-scrollbar when scrollbar-width or scrollbar-color is set, and its thin width is wider than 6px. */
 	@supports not selector(::-webkit-scrollbar) {

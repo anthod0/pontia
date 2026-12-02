@@ -99,7 +99,7 @@
 {/snippet}
 
 <div bind:this={root} class="relative flex min-h-0 flex-1 transform-gpu flex-col has-[[data-dialog-content]]:z-20">
-	<div bind:this={scroller} class="demo-scroll min-h-0 flex-1 overflow-y-auto px-4 md:px-8">
+	<div bind:this={scroller} class="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 md:px-8">
 		<div class="mx-auto flex w-full max-w-[760px] flex-col gap-4 pt-14 pb-6 @3xl:pt-12 @max-3xl/demo:pt-16">
 			<div class="flex flex-col items-end gap-1.5">
 				<div class="max-w-[min(95%,720px)] rounded-panel border border-border bg-background px-4 py-3 text-[13.5px] leading-relaxed text-heading">
