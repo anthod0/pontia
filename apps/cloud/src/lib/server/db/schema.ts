@@ -385,3 +385,35 @@ export const coworkInboxIndex = sqliteTable(
       .where(sql`${t.localBotMessageId} IS NOT NULL`),
   ],
 );
+
+export const coworkAttentionIndex = sqliteTable(
+  "cowork_attention_index",
+  {
+    id: text().notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    channelId: text("channel_id").notNull(),
+    channelName: text("channel_name").notNull(),
+    attentionKind: text("attention_kind", { enum: ["mention", "dm"] }).notNull(),
+    messageId: text("message_id").notNull(),
+    messageSeq: integer("message_seq").notNull(),
+    actorUserId: text("actor_user_id").notNull(),
+    actorDisplayName: text("actor_display_name").notNull(),
+    previewText: text("preview_text").notNull(),
+    unreadCount: integer("unread_count").notNull().default(1),
+    syncSeq: integer("sync_seq").notNull(),
+    createdAt: text("created_at").notNull().default(timestamp),
+    updatedAt: text("updated_at").notNull().default(timestamp),
+  },
+  (t) => [
+    primaryKey({ columns: [t.id] }),
+    check("cowork_attention_kind_check", sql`${t.attentionKind} IN ('mention', 'dm')`),
+    check("cowork_attention_unread_count_check", sql`${t.unreadCount} >= 1`),
+    index("idx_cowork_attention_user_created").on(t.userId, sql`${t.createdAt} DESC`, t.id),
+    index("idx_cowork_attention_user_channel").on(t.userId, t.teamId, t.channelId, t.messageSeq),
+  ],
+);
