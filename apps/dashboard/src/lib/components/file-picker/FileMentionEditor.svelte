@@ -8,6 +8,7 @@
   import Paragraph from '@tiptap/extension-paragraph'
   import Placeholder from '@tiptap/extension-placeholder'
   import Text from '@tiptap/extension-text'
+  import type { EditorView } from '@tiptap/pm/view'
   import { Plugin, PluginKey } from '@tiptap/pm/state'
   import { exitSuggestion, type SuggestionProps } from '@tiptap/suggestion'
   import * as Popover from '$lib/components/ui/popover'
@@ -17,12 +18,14 @@
   import { cn } from '$lib/utils.js'
   import { promptDocumentFromText, promptTextFromDocument } from '../../file-picker/fileMention'
   import { createFileMentionExtension } from '../../file-picker/fileMentionExtension'
+  import type { InputHistory } from '../../../features/chat/inputHistory'
   import { promptLineClass } from './promptLine'
   const device = useDeviceRuntime();
   const { fetchWorkspaceFilePickerEntries } = device.workspaceQueries;
 
   interface Props {
     value: string
+    history?: InputHistory
     workspaceId?: string | null
     disabled?: boolean
     placeholder?: string
@@ -42,6 +45,7 @@
 
   let {
     value = $bindable(''),
+    history,
     workspaceId = null,
     disabled = false,
     placeholder = '',
@@ -151,6 +155,27 @@
     return true
   }
 
+  function atHistoryEdge(view: EditorView, up: boolean): boolean {
+    const { doc, selection } = view.state
+    let pos = selection.from
+    const caret = view.dom.ownerDocument.getSelection()
+    // Native caret movement can precede ProseMirror's selectionchange transaction.
+    if (caret?.anchorNode && view.dom.contains(caret.anchorNode)) {
+      if (!caret.isCollapsed) return false
+      pos = view.posAtDOM(caret.anchorNode, caret.anchorOffset)
+    } else if (!selection.empty) return false
+
+    const edge = up ? 1 : doc.content.size - 1
+    if (pos === edge) return true
+    const between = doc.textBetween(Math.min(pos, edge), Math.max(pos, edge), '\n',
+      node => node.type.name === 'hardBreak' ? '\n' : '')
+    if (between.includes('\n')) return false
+    const boundary = view.coordsAtPos(edge)
+    const cursor = view.coordsAtPos(pos)
+    const middle = (cursor.top + cursor.bottom) / 2
+    return middle >= boundary.top && middle <= boundary.bottom
+  }
+
   function handleEditorKeyDown(_view: unknown, event: KeyboardEvent): boolean {
     if (event.isComposing || event.keyCode === 229) return false
     if (event.key === 'Backspace' && (removePrefixAtStart() || deleteAdjacentMention())) {
@@ -209,7 +234,14 @@
           priority: 150,
           addProseMirrorPlugins: () => [new Plugin({
             props: {
-              handleKeyDown: (_view, event) => {
+              handleKeyDown: (view, event) => {
+                if (history && !disabled && !open && !suggestionListId) {
+                  const next = history.navigate(event, value, up => atHistoryEdge(view, up))
+                  if (next !== undefined) {
+                    value = next
+                    return true
+                  }
+                }
                 const previousValue = value
                 onkeydown?.(event)
                 if (event.defaultPrevented && value !== previousValue) {
@@ -252,6 +284,7 @@
             event.preventDefault()
             return true
           },
+          blur: () => { history?.blur(value); return false },
           focus: (_view, event) => {
             if (autofocus && !initialFocusHandled) {
               initialFocusHandled = true

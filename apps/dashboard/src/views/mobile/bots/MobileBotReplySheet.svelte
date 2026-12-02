@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { createInputHistory } from '../../../features/chat/inputHistory'
+  import { navigateReplyHistory } from '../../../features/chat/replyInputHistory'
+  import { useDeviceRuntime } from '../../../device/context'
   import { t } from '$lib/i18n'
   import { entryQuote, quoteSummary, type BotQuote } from '$lib/botQuote'
   import type { BotMessage } from '../../../api/types'
@@ -8,6 +11,8 @@
     message,
     onsubmit,
   }: { open: boolean; message: BotMessage; onsubmit: (text: string, quote: BotQuote) => Promise<void> } = $props()
+  const device = useDeviceRuntime()
+  const history = $derived(createInputHistory(device.id, 'reply:' + message.id))
   let text = $state('')
   let sending = $state(false)
   let error = $state('')
@@ -17,6 +22,8 @@
     sending = true
     try {
       await onsubmit(text.trim(), quote)
+      history.sent(text)
+      text = ''
       open = false
     } catch (failure) {
       error = failure instanceof Error ? failure.message : String(failure)
@@ -31,6 +38,11 @@
   <textarea
     {@attach (node) => node.focus()}
     bind:value={text}
+    onblur={() => history.blur(text)}
+    onkeydown={(event) => {
+      const next = navigateReplyHistory(event, history)
+      if (next !== undefined) text = next
+    }}
     readonly={sending}
     aria-label={$t('bots.message')}
     class="my-2 w-full rounded-item border px-4 py-3 text-base"></textarea>

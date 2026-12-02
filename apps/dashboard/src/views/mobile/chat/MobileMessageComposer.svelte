@@ -117,6 +117,7 @@
     </div>{/if}
     <div class="min-h-0 flex-1 overflow-auto [&_[role=listbox]]:static" onpastecapture={paste}>
       <ChatCommandInput
+        history={controller.history}
         bind:this={expandedInput}
         bind:value
         {hasPrefix}
@@ -173,6 +174,7 @@
     <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={({value,label}) => controller.uploads?.addSecret(value,label)} onClose={focusInput}/>
   <div class="min-w-0 flex-1 [&_[role=listbox]]:max-w-full" bind:clientHeight={height} onpastecapture={paste}>
     <ChatCommandInput
+      history={controller.history}
       bind:this={inlineInput}
       bind:value
       {hasPrefix}

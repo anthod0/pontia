@@ -1,3 +1,4 @@
+import { createInputHistory } from "../../src/features/chat/inputHistory";
 import { testDevice } from "../deviceFixture";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -99,8 +100,14 @@ test("shows loading and empty states while searching", async () => {
 });
 
 test("navigates, scrolls, and dismisses file suggestions with the keyboard", async () => {
-  const { editor } = renderEditor();
+  const history = createInputHistory(testDevice.id, "session:test");
+  history.sent("previous message");
+  render(FileMentionEditor, { value: "", workspaceId: "workspace-1", history });
+  const editor = screen.getByRole("textbox");
   await openPicker(editor);
+  await fireEvent.keyDown(editor, { key: "ArrowUp" });
+  expect(editor.textContent).toBe("@");
+  await fireEvent.keyDown(editor, { key: "ArrowDown" });
   expect(editor).toHaveFocus();
   expect(editor).toHaveAttribute("aria-controls", screen.getByRole("listbox").id);
   const options = screen.getAllByRole("option");

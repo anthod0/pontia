@@ -316,3 +316,107 @@ test("chat actions use fixed groups regardless of command order and skip unavail
   );
   expect(layout).toEqual(["/new", "---", "/rename", "/pin", "/archive", "---", "/exit"]);
 });
+
+test("recalls sent input across remounts and restores the current draft", async () => {
+  const first = render(MessageComposer, { value: "older", onSubmit: vi.fn() });
+  const box = screen.getByRole("textbox");
+  await fireEvent.keyDown(box, { key: "Enter" });
+  await first.rerender({ value: "unfinished" });
+  await fireEvent.blur(box);
+  await first.rerender({ value: "submitted" });
+  await fireEvent.keyDown(box, { key: "Enter" });
+  await first.unmount();
+
+  render(MessageComposer, { value: "current draft", onSubmit: vi.fn() });
+  const editor = screen.getByRole("textbox");
+  for (const [key, expected] of [
+    ["ArrowUp", "submitted"],
+    ["ArrowUp", "older"],
+    ["ArrowDown", "submitted"],
+    ["ArrowDown", "current draft"],
+  ]) {
+    await fireEvent.keyDown(editor, { key });
+    expect(editor.textContent).toBe(expected);
+  }
+  expect(await fireEvent.keyDown(editor, { key: "ArrowDown" })).toBe(true);
+});
+
+test("a rejected message keeps its blurred draft and does not enter sent history", async () => {
+  const first = render(MessageComposer, {
+    value: "blurred",
+    onSubmit: vi.fn().mockResolvedValue(false),
+  });
+  await fireEvent.blur(screen.getByRole("textbox"));
+  await first.rerender({ value: "failed" });
+  await fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+  await first.unmount();
+  render(MessageComposer, { value: "", onSubmit: vi.fn() });
+  const editor = screen.getByRole("textbox");
+  await fireEvent.keyDown(editor, { key: "ArrowUp" });
+  expect(editor.textContent).toBe("blurred");
+});
+
+test("requires a plain arrow at the outer line", async () => {
+  vi.restoreAllMocks();
+  const component = render(MessageComposer, {
+    value: "older\nmessage",
+    commands: commands(),
+    onSubmit: vi.fn(),
+  });
+  const editor = screen.getByRole("textbox");
+  await fireEvent.keyDown(editor, { key: "Enter" });
+  await component.rerender({ value: "first\nlast" });
+  await fireEvent.keyDown(editor, { key: "ArrowUp" });
+  expect(editor.textContent).toBe("firstlast");
+  await component.rerender({ value: "current" });
+  for (const modifier of ["ctrlKey", "metaKey", "altKey", "shiftKey", "isComposing"]) {
+    await fireEvent.keyDown(editor, { key: "ArrowUp", [modifier]: true });
+    expect(editor.textContent).toBe("current");
+  }
+  await fireEvent.keyDown(editor, { key: "ArrowUp" });
+  expect(editor.textContent).toBe("oldermessage");
+  const selection = window.getSelection()!;
+  editor.focus();
+  selection.collapse(editor.querySelector("p")!.firstChild, 1);
+  document.dispatchEvent(new Event("selectionchange"));
+  await fireEvent.keyDown(editor, { key: "ArrowDown" });
+  expect(editor.textContent).toBe("oldermessage");
+  selection.collapse(editor.querySelector("p")!.lastChild, 1);
+  document.dispatchEvent(new Event("selectionchange"));
+  await fireEvent.keyDown(editor, { key: "ArrowDown" });
+  expect(editor.textContent).toBe("current");
+});
+
+test("an open command list takes priority over history", async () => {
+  const component = render(MessageComposer, {
+    value: "history",
+    commands: commands(),
+    onSubmit: vi.fn(),
+  });
+  const editor = screen.getByRole("textbox");
+  await fireEvent.keyDown(editor, { key: "Enter" });
+  editor.focus();
+  await component.rerender({ value: "/" });
+  await screen.findByRole("listbox");
+  await fireEvent.keyDown(editor, { key: "ArrowUp" });
+  expect(editor.textContent).toBe("/");
+  expect(screen.getByRole("option", { name: /\/exit/ })).toHaveAttribute("aria-selected", "true");
+});
+
+test("finishing a send preserves a newer draft blurred while awaiting delivery", async () => {
+  const sending = Promise.withResolvers<boolean>();
+  const first = render(MessageComposer, { value: "first", onSubmit: () => sending.promise });
+  const editor = screen.getByRole("textbox");
+  await fireEvent.keyDown(editor, { key: "Enter" });
+  await first.rerender({ value: "next" });
+  await fireEvent.blur(editor);
+  sending.resolve(true);
+  await sending.promise;
+  await first.unmount();
+  render(MessageComposer, { value: "", onSubmit: vi.fn() });
+  const next = screen.getByRole("textbox");
+  await fireEvent.keyDown(next, { key: "ArrowUp" });
+  expect(next.textContent).toBe("next");
+  await fireEvent.keyDown(next, { key: "ArrowUp" });
+  expect(next.textContent).toBe("first");
+});

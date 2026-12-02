@@ -10,6 +10,7 @@ import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import { createQuery } from "@tanstack/svelte-query";
 import { workflowReferenceMessage } from "../workflows/reference";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
+import { createInputHistory } from "./inputHistory";
 
 function workflowTarget(draftId: string | undefined) {
   if (!draftId) return null;
@@ -32,6 +33,7 @@ export function createComposer(options: {
   closeExpanded: () => void;
 }) {
   const device = useDeviceRuntime();
+  const history = $derived(createInputHistory(device.id, options.draftId ?? "new"));
   const { createUploadDraft } = device.uploadDrafts;
   const referenceDraft = $derived(
     options.draftId ? createWorkflowReferenceDraft(device.id, options.draftId) : null,
@@ -161,15 +163,20 @@ export function createComposer(options: {
     toast.dismiss(submissionToastId);
     try {
       if (!sentAwaitingCleanup) {
+        const input = options.value;
+        const sentHistory = history;
         const submitted = await options.onSubmit(
           uploadMessage(
-            workflowReferenceMessage(sentWorkflowReferences, options.value),
+            workflowReferenceMessage(sentWorkflowReferences, input),
             completedFiles,
             completedSecrets,
           ),
           mode,
         );
-        if (submitted !== false) referenceDraft?.clearSent(sentWorkflowReferences);
+        if (submitted !== false) {
+          sentHistory.sent(input, options.value);
+          referenceDraft?.clearSent(sentWorkflowReferences);
+        }
         sentAwaitingCleanup = submitted === true;
       }
       if (sentAwaitingCleanup) {
@@ -215,6 +222,9 @@ export function createComposer(options: {
   }
 
   return {
+    get history() {
+      return history;
+    },
     get attachments() {
       return attachments;
     },

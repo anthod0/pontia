@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { createInputHistory } from '../../../features/chat/inputHistory'
+  import { navigateReplyHistory } from '../../../features/chat/replyInputHistory'
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { onMount, tick, type Snippet } from 'svelte'
@@ -166,19 +168,19 @@
   }
 
   // One todo at a time has its reply box open; it stays open while sending so a failure keeps the text.
-  type Reply = { message: BotMessage; text: string; sending: boolean }
+  type Reply = { message: BotMessage; text: string; sending: boolean; history: ReturnType<typeof createInputHistory> }
   let reply = $state<Reply | null>(null)
 
   function toggleReply(message: BotMessage) {
     if (reply?.sending) return
-    reply = reply?.message.id === message.id ? null : { message, text: '', sending: false }
+    reply = reply?.message.id === message.id ? null : { message, text: '', sending: false, history: createInputHistory(device.id, 'reply:' + message.id) }
   }
 
   function closeReply() {
     if (!reply || reply.sending) return
     const id = reply.message.id
-    reply = null
     document.getElementById(`bot-todo-reply-${id}`)?.focus()
+    reply = null
   }
 
   // Retrying from the error toast resends the reply that failed, and only while its box is still open.
@@ -187,12 +189,18 @@
     current.sending = true
     void onreply(entryQuote(current.message)!, current.text, () => submitReply(current)).then(sent => {
       current.sending = false
-      if (sent) closeReply()
+      if (sent) {
+        current.history.sent(current.text)
+        current.text = ''
+        closeReply()
+      }
     })
     return true
   }
 
   function replyKeydown(event: KeyboardEvent, current: Reply) {
+    const recalled = navigateReplyHistory(event, current.history)
+    if (recalled !== undefined) { current.text = recalled; return }
     if (event.isComposing || event.keyCode === 229) return
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -250,7 +258,7 @@
     {#if reply?.message.id === message.id}
       {@const current = reply}
       <PromptInput.Root id="bot-todo-reply-box-{message.id}" class="mt-2 p-3" aria-label={$t('bots.reply')} onSubmit={() => submitReply(current)}>
-        <PromptInput.Textarea {@attach node => node.focus()} bind:value={current.text} placeholder={$t('bots.message')} aria-label={$t('bots.message')} readonly={current.sending} onkeydown={(event: KeyboardEvent) => replyKeydown(event, current)} class="p-0 text-13" />
+        <PromptInput.Textarea {@attach node => node.focus()} bind:value={current.text} placeholder={$t('bots.message')} aria-label={$t('bots.message')} readonly={current.sending} onblur={() => current?.history.blur(current.text)} onkeydown={(event: KeyboardEvent) => replyKeydown(event, current)} class="p-0 text-13" />
         <PromptInput.Toolbar class="justify-end gap-1 px-0 pt-2 pb-0">
           <Button variant="ghost" size="xs" disabled={current.sending} onclick={closeReply}>{$t('common.cancel')}</Button>
           <PromptInput.Submit class="h-6 touch-target:min-h-11 gap-1 px-2.5 text-xs" busy={current.sending} disabled={!current.text.trim()} />

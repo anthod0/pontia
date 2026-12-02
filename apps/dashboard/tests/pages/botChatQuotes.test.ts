@@ -872,3 +872,21 @@ test("a block in the middle of a reply shows its card between two bubbles of one
   await quoteFromMenu(screen.getByText("Before the file."));
   await screen.findByRole("button", { name: /^Remove quote.*Before the file/ });
 });
+
+test("a todo reply recalls the Bot composer draft and respects textarea line boundaries", async () => {
+  serve([todo]);
+  const item = await openTodos();
+  await typeReply("Bot draft");
+  await fireEvent.click(item.getByRole("button", { name: "Reply" }));
+  const box = item.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+  await waitFor(() => expect(box).toHaveFocus());
+  await fireEvent.input(box, { target: { value: "first\nlast" } });
+  box.setSelectionRange(8, 8);
+  await fireEvent.keyDown(box, { key: "ArrowUp" });
+  expect(box).toHaveValue("first\nlast");
+  box.setSelectionRange(1, 1);
+  await fireEvent.keyDown(box, { key: "ArrowUp" });
+  expect(box).toHaveValue("Bot draft");
+  await fireEvent.keyDown(box, { key: "ArrowDown" });
+  expect(box).toHaveValue("first\nlast");
+});
