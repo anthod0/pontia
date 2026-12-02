@@ -18,14 +18,42 @@ test("markdown links open in a new tab without exposing the opener", async () =>
   expect(link).toHaveAttribute("rel", "noopener noreferrer");
 });
 
-test("does not create executable elements from raw HTML", () => {
+test("renders HTML line break variants inside Markdown tables", () => {
   const { container } = render(MessageResponse, {
     props: {
-      content: '<script>alert("unsafe")</script>',
+      content: [
+        "| Variant | Value |",
+        "| --- | --- |",
+        "| paired | first<br></br>second |",
+        "| bare | first<br>second |",
+        "| compact | first<br/>second |",
+        "| spaced | first<br />second |",
+      ].join("\n"),
       markdown: true,
     },
   });
 
+  const cells = container.querySelectorAll("tbody td:nth-child(2)");
+  expect(cells).toHaveLength(4);
+  for (const cell of cells) {
+    expect(cell).toHaveTextContent("firstsecond");
+    expect(cell.querySelectorAll("br")).toHaveLength(1);
+  }
+});
+
+test("allows line breaks without creating executable elements from other raw HTML", () => {
+  const { container } = render(MessageResponse, {
+    props: {
+      content:
+        'safe<br onclick="alert(1)">break<img src="x" onerror="alert(1)"><script>alert("unsafe")</script>',
+      markdown: true,
+    },
+  });
+
+  const lineBreak = container.querySelector("br");
+  expect(lineBreak).toBeInTheDocument();
+  expect(lineBreak).not.toHaveAttribute("onclick");
+  expect(container.querySelector("img")).not.toBeInTheDocument();
   expect(container.querySelector("script")).not.toBeInTheDocument();
   expect(container).toHaveTextContent('alert("unsafe")');
 });

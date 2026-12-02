@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import SvelteMarkdown, { buildUnsupportedHTML, defaultRenderers, type Renderers } from '@humanspeak/svelte-markdown'
+  import SvelteMarkdown, { allowHtmlOnly, defaultRenderers, type Renderers } from '@humanspeak/svelte-markdown'
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
   import { cn, type WithElementRef } from '$lib/utils.js'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -28,7 +28,7 @@
 
   const renderers: Partial<Renderers> = {
     code: MarkdownCodeBlock,
-    html: buildUnsupportedHTML(),
+    html: allowHtmlOnly(['br']),
   }
 </script>
 
