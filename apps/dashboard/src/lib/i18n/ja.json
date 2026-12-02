@@ -109,7 +109,6 @@
   "bots.messages": "メッセージ",
   "bots.message": "メッセージ",
   "bots.reload": "Bot のセッションを再読み込み",
-  "bots.writeReply": "返信を入力してから送信してください",
   "bots.noReply": "Bot の返信がありませんでした",
   "bots.noReplyRetry": "再試行",
   "bots.noReplyRetryHint": "セッションを再読み込みし、前のメッセージを再送信します",

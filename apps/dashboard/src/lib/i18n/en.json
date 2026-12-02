@@ -109,7 +109,6 @@
   "bots.messages": "Messages",
   "bots.message": "Message",
   "bots.reload": "Reload Bot session",
-  "bots.writeReply": "Write a reply before sending",
   "bots.noReply": "Bot didn't reply this turn",
   "bots.noReplyRetry": "Retry",
   "bots.noReplyRetryHint": "Reload the session and resend your previous message",

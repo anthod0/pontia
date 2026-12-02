@@ -109,7 +109,6 @@
   "bots.messages": "聊天记录",
   "bots.message": "输入消息",
   "bots.reload": "重新加载",
-  "bots.writeReply": "写下回复后发送",
   "bots.noReply": "Bot 本轮没有回复",
   "bots.noReplyRetry": "重试",
   "bots.noReplyRetryHint": "重新加载会话并重新发送上一条消息",
