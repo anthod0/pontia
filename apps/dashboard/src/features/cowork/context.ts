@@ -1,6 +1,13 @@
 import { createContext } from "svelte";
 import type { DashboardHost } from "../../device/hostContext";
-import type { InboxItem, RequestCard } from "./types";
+import type {
+  CoworkRequest,
+  InboxItem,
+  RequestCard,
+  SelfTriggerRequest,
+  TeamWsHandlers,
+} from "./types";
+import type { createSummaryStore } from "./summaryStore.svelte";
 import { scopedKey, readStored } from "$lib/storage";
 
 export class CoworkError extends Error {
@@ -12,12 +19,26 @@ export class CoworkError extends Error {
   }
 }
 
-export const [useCowork, provideCowork] = createContext<{
-  cowork<T>(path: string, body?: object): Promise<T>;
-  deliver(host: DashboardHost, item: InboxItem, card: RequestCard): Promise<void>;
+export const [useCowork, provideCowork, hasCowork] = createContext<{
+  cowork: CoworkRequest;
+  deliver(host: DashboardHost, item: InboxItem, card: RequestCard): Promise<string>;
+  deliverSelfTrigger(
+    host: DashboardHost,
+    teamId: string,
+    request: SelfTriggerRequest,
+  ): Promise<
+    { delivered: true; localMessageId: string } | { delivered: false; reason: "offline" | "error" }
+  >;
+  syncReplyCount(teamId: string, requestId: string, localReplyCount: number): Promise<void>;
+  connectTeamWs(teamId: string, handlers: TeamWsHandlers): { close(): void };
+  summary: ReturnType<typeof createSummaryStore>;
   profile(signal: AbortSignal): Promise<{ displayName: string | null }>;
   readonly userId: string | null;
 }>();
+
+export function tryUseCowork() {
+  return hasCowork() ? useCowork() : null;
+}
 
 export function receiptKey(id: string) {
   return scopedKey("pontia.coworkReceipt", id);

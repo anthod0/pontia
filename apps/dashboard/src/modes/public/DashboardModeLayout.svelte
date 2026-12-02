@@ -18,7 +18,9 @@
 
   import { provideCowork } from '../../features/cowork/context';
   import { cowork } from './cowork/client';
-  import { deliver } from './cowork/deliveryBridge';
+  import { connectTeamWs } from './cowork/ws';
+  import { createSummaryStore } from '../../features/cowork/summaryStore.svelte';
+  import { deliver, deliverSelfTrigger, syncReplyCount } from './cowork/deliveryBridge';
   let { handle, routeId, children }: { routeId?: string | null; handle?: string; children: Snippet } = $props();
   const teamsRoute = $derived(routeId?.startsWith('/teams') ?? false);
   const inviteRoute = $derived(routeId === '/teams/join/[code]');
@@ -60,10 +62,23 @@
   ) : undefined);
   const confirmed = $derived(connections?.listConfirmed ?? falseState);
 
+  const summary = createSummaryStore(cowork);
+  const userId = $derived.by(() => {
+    // Reconciliation publishes the device list even when the new account has no devices.
+    void $devices;
+    return $confirmed && !$signInRequired ? connections?.userId ?? null : null;
+  });
+  $effect(() => {
+    if (userId) {
+      summary.start();
+      return () => summary.stop();
+    }
+  });
+
   provideCowork({
-    cowork, deliver,
+    cowork, deliver, deliverSelfTrigger, syncReplyCount, connectTeamWs, summary,
     async profile(signal) { return (await loadRemoteAccess()).getCloudProfile(signal); },
-    get userId() { return $confirmed && !$signInRequired ? connections?.userId ?? null : null; }
+    get userId() { return userId; }
   });
 
   provideDashboardHost({

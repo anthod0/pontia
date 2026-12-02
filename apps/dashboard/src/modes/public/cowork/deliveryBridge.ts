@@ -1,5 +1,5 @@
 import type { DashboardHost } from "../../../device/hostContext";
-import type { InboxItem, RequestCard } from "../../../features/cowork/types";
+import type { InboxItem, RequestCard, SelfTriggerRequest } from "../../../features/cowork/types";
 import { cowork } from "./client";
 
 import { receiptKey } from "../../../features/cowork/context";
@@ -12,21 +12,38 @@ interface Verified {
 }
 
 export async function deliver(host: DashboardHost, item: InboxItem, card: RequestCard) {
-  const key = receiptKey(item.request_id);
-  const path = `/teams/${item.team_id}/requests/${item.request_id}`;
-  await navigator.locks.request(key, async () => {
+  return deliverRequest(host, item.team_id, {
+    request_id: item.request_id,
+    target_device_id: item.target_device_id,
+    target_team_bot_id: item.target_team_bot_id ?? card.target_team_bot_id,
+    latest_message_version: card.latest_message_version,
+  });
+}
+
+class DeviceOffline extends Error {}
+
+async function deliverRequest(
+  host: DashboardHost,
+  teamId: string,
+  request: Omit<SelfTriggerRequest, "target_local_bot_id">,
+): Promise<string> {
+  const key = receiptKey(request.request_id);
+  const path = `/teams/${teamId}/requests/${request.request_id}`;
+  return navigator.locks.request(key, async () => {
     let saved = readStored(key, { required: true });
     if (!saved) {
       const device = () =>
-        host.devices.find((d) => d.id === item.target_device_id && d.state === "online")?.runtime;
-      if (!device()) throw new Error("设备离线，上线后再发给 Bot");
+        host.devices.find((d) => d.id === request.target_device_id && d.state === "online")
+          ?.runtime;
+      if (!device()) throw new DeviceOffline("设备离线，上线后再发给 Bot");
       const target = {
-        target_team_bot_id: card.target_team_bot_id,
-        expected_message_version: card.latest_message_version,
+        target_team_bot_id: request.target_team_bot_id,
+        expected_message_version: request.latest_message_version,
       };
       const verified = await cowork<Verified>(path + "/verify-delivery", target);
       const runtime = device();
-      if (!runtime || verified.target_device_id !== item.target_device_id)
+      if (!runtime) throw new DeviceOffline("设备离线，上线后再发给 Bot");
+      if (verified.target_device_id !== request.target_device_id)
         throw new Error("设备已变更，请刷新后重试");
       const sent = await runtime.api.sendBotMessage(verified.target_local_bot_id, verified.content);
       if (sent.status === "failed") throw new Error("Bot 未能接收消息");
@@ -37,7 +54,33 @@ export async function deliver(host: DashboardHost, item: InboxItem, card: Reques
       });
       writeStored(key, saved, { required: true });
     }
-    await cowork(path + "/receipt", JSON.parse(saved));
+    const receipt = JSON.parse(saved);
+    await cowork(path + "/receipt", receipt);
     writeStored(key, null);
+    return receipt.local_bot_message_id;
   });
+}
+
+export async function deliverSelfTrigger(
+  host: DashboardHost,
+  teamId: string,
+  request: SelfTriggerRequest,
+) {
+  try {
+    const localMessageId = await deliverRequest(host, teamId, request);
+    return { delivered: true, localMessageId } as const;
+  } catch (error) {
+    return {
+      delivered: false,
+      reason: error instanceof DeviceOffline ? "offline" : "error",
+    } as const;
+  }
+}
+
+export function syncReplyCount(teamId: string, requestId: string, localReplyCount: number) {
+  return cowork<void>(
+    `/teams/${teamId}/requests/${requestId}/reply-count`,
+    { local_reply_count: localReplyCount },
+    { method: "PATCH" },
+  );
 }

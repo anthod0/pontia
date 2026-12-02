@@ -1,6 +1,17 @@
+import userEvent from "@testing-library/user-event";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/svelte";
+import * as coworkContext from "../../src/features/cowork/context";
+import * as hostContext from "../../src/device/hostContext";
+import MyBotsDialog from "../../src/features/cowork/MyBotsDialog.svelte";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import { cowork } from "../../src/modes/public/cowork/client";
-import { deliver } from "../../src/modes/public/cowork/deliveryBridge";
+import { createSummaryStore } from "../../src/features/cowork/summaryStore.svelte";
+import { connectTeamWs } from "../../src/modes/public/cowork/ws";
+import {
+  deliver,
+  deliverSelfTrigger,
+  syncReplyCount,
+} from "../../src/modes/public/cowork/deliveryBridge";
 import type { DashboardHost } from "../../src/device/hostContext";
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -14,6 +25,22 @@ const item = {
   team_id: "team",
   owner_user_id: "me",
   target_device_id: "device",
+  target_local_bot_id: "local",
+  target_team_bot_id: "bot",
+  latest_message_version: 3,
+  target_bot_name: "Helper",
+  channel_id: "general",
+  channel_name: "general",
+  source_message_id: "source",
+  sender_user_id: "alice",
+  sender_display_name: "Alice",
+  sender_role: "member" as const,
+  snapshot_body: "original",
+  latest_body: "updated",
+  source_edited: true,
+  is_self_trigger: false,
+  status: "pending" as const,
+  created_at: "2026-12-02T00:00:00Z",
 };
 const card = {
   request_id: "req",
@@ -26,7 +53,13 @@ const card = {
 const send = vi.fn();
 const host = (state: string) =>
   ({
-    devices: [{ id: "device", state, runtime: { api: { sendBotMessage: send } } }],
+    devices: [
+      {
+        id: "device",
+        state,
+        runtime: { api: { sendBotMessage: send }, queryClient: { getQueryData: () => [] } },
+      },
+    ],
   }) as unknown as DashboardHost;
 beforeEach(() => {
   vi.resetAllMocks();
@@ -36,7 +69,11 @@ beforeEach(() => {
     value: { request: (_: string, run: () => Promise<void>) => run() },
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 test("concurrent 401s refresh once and replay the original credentialed requests", async () => {
   network
@@ -96,4 +133,180 @@ test("receipt retry after E2E acceptance reuses the exact receipt even offline",
     delivered_prompt_text: "reviewed prompt",
     local_bot_message_id: "local-msg",
   });
+});
+
+test("explicit methods preserve JSON bodies, cancellation and empty responses", async () => {
+  network.mockImplementation(async () => new Response(null, { status: 204 }));
+  const signal = new AbortController().signal;
+  await cowork("/default", { bot: null }, { method: "PUT", signal });
+  await syncReplyCount("team", "req", 4);
+  await cowork("/bot", undefined, { method: "DELETE" });
+  await cowork("/dismiss", undefined, { method: "POST" });
+  expect(
+    network.mock.calls.map(([url, init]) => [
+      String(url).split("/cowork")[1],
+      init?.method,
+      init?.body,
+    ]),
+  ).toEqual([
+    ["/default", "PUT", '{"bot":null}'],
+    ["/teams/team/requests/req/reply-count", "PATCH", '{"local_reply_count":4}'],
+    ["/bot", "DELETE", undefined],
+    ["/dismiss", "POST", undefined],
+  ]);
+  expect(network.mock.calls[0][1]).toMatchObject({
+    signal,
+    headers: { "Content-Type": "application/json" },
+  });
+});
+
+test("self-trigger returns the accepted local message ID or leaves an offline request pending", async () => {
+  expect(await deliverSelfTrigger(host("offline"), "team", item)).toEqual({
+    delivered: false,
+    reason: "offline",
+  });
+  expect(network).not.toHaveBeenCalled();
+  network
+    .mockResolvedValueOnce(
+      reply({ content: "verified", target_device_id: "device", target_local_bot_id: "local" }),
+    )
+    .mockResolvedValueOnce(reply({ status: "delivered" }));
+  send.mockResolvedValue({ id: "msg", status: "normal" });
+  expect(await deliverSelfTrigger(host("online"), "team", item)).toEqual({
+    delivered: true,
+    localMessageId: "msg",
+  });
+  expect(send).toHaveBeenCalledWith("local", "verified");
+  expect(JSON.parse(String(network.mock.calls[1][1]?.body))).toMatchObject({
+    local_bot_message_id: "msg",
+  });
+});
+
+test("failed handshakes refresh once, then back off; membership revocation ends the connection", async () => {
+  vi.useFakeTimers();
+  const sockets: Socket[] = [];
+  class Socket {
+    OPEN = 1;
+    readyState = this.OPEN;
+    constructor(readonly url: string) {
+      sockets.push(this);
+    }
+    onclose!: (ev: CloseEvent) => void;
+    onopen!: () => void;
+    onmessage!: (ev: MessageEvent) => void;
+    send = vi.fn();
+    close = vi.fn();
+  }
+  vi.stubGlobal("WebSocket", Socket);
+  const revoked = vi.fn(),
+    event = vi.fn();
+  connectTeamWs("alpha/beta", { onEvent: event, onMembershipRevoked: revoked });
+  expect(sockets[0].url).toBe("wss://pontia.dev/api/cowork/teams/alpha%2Fbeta/ws");
+  sockets[0].onclose(new CloseEvent("close", { code: 1006 }));
+  await vi.advanceTimersByTimeAsync(0);
+  sockets[1].onclose(new CloseEvent("close", { code: 1006 }));
+  await vi.advanceTimersByTimeAsync(999);
+  expect(sockets).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1);
+  sockets[2].onopen();
+  sockets[2].onmessage(new MessageEvent("message", { data: '{"type":"team.updated"}' }));
+  expect(event).toHaveBeenCalledWith({ type: "team.updated" });
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(sockets[2].send).toHaveBeenCalledWith('{"type":"ping"}');
+  sockets[2].onclose(new CloseEvent("close", { code: 4003 }));
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(revoked).toHaveBeenCalledTimes(1);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(sockets).toHaveLength(3);
+  expect(sockets[2].send).toHaveBeenCalledTimes(1);
+});
+
+test("summary reads absolute counts, refreshes on personal events and discards stopped reads", async () => {
+  vi.useFakeTimers();
+  const summary = createSummaryStore(cowork);
+  const data = {
+    teams: [{ id: "team" }],
+    pending_items: [item],
+    attention_items: [{ id: "mention" }],
+    total_pending_count: 8,
+    total_unread_attention_count: 3,
+  };
+  network.mockImplementation(async () => reply(data));
+  summary.start();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(summary.hasTeams).toBe(true);
+  expect(summary.totalPendingCount).toBe(8);
+  expect(summary.totalUnreadAttentionCount).toBe(3);
+  expect(summary.pendingItems).toEqual([item]);
+  expect(summary.attentionItems).toEqual([{ id: "mention" }]);
+  await summary.refresh({ current_bot_id: "a/b" });
+  expect(network.mock.calls.at(-1)?.[0]).toBe(
+    "https://pontia.dev/api/cowork/inbox/summary?current_bot_id=a%2Fb",
+  );
+  network.mockResolvedValueOnce(reply({ ...data, total_pending_count: 1 }));
+  await summary.applyEvent({ type: "inbox.updated" });
+  expect(summary.totalPendingCount).toBe(1);
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(summary.totalPendingCount).toBe(8);
+  const pending = summary.refresh();
+  summary.stop();
+  await pending;
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(network).toHaveBeenCalledTimes(5);
+  expect(summary.hasTeams).toBe(false);
+  expect(summary.totalPendingCount).toBe(0);
+});
+
+test("clearing an offline default with pending proxy requests requires confirmation", async () => {
+  vi.spyOn(hostContext, "useDashboardHost").mockReturnValue(host("offline"));
+  vi.spyOn(coworkContext, "useCowork").mockReturnValue({
+    userId: "me",
+    cowork,
+    summary: createSummaryStore(cowork),
+    deliver,
+    deliverSelfTrigger,
+    syncReplyCount,
+    connectTeamWs,
+    profile: vi.fn(),
+  });
+  const bot = {
+    id: "bot",
+    owner_user_id: "me",
+    device_id: "device",
+    local_bot_id: "local",
+    name: "Helper",
+  };
+  network
+    .mockResolvedValueOnce(reply({ members: [], bots: [bot] }))
+    .mockResolvedValueOnce(reply({ bot, pending_proxy_count: 2 }))
+    .mockResolvedValueOnce(reply({}));
+  const onSaved = vi.fn();
+  render(MyBotsDialog, {
+    open: true,
+    team: {
+      id: "team",
+      slug: "team",
+      name: "Team",
+      role: "member",
+      member_count: 2,
+      last_channel_id: "general",
+      pending_inbox_count: 2,
+    },
+    onSaved,
+  });
+  const picker = await screen.findByRole("combobox");
+  expect(screen.getByRole("checkbox")).toBeChecked();
+  await fireEvent.keyDown(picker, { key: "ArrowDown" });
+  const none = await screen.findByRole("option", { name: "无" });
+  await userEvent.click(none);
+  await waitFor(() => expect(picker).toHaveTextContent("无"));
+  await fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  const confirmation = await screen.findByRole("alertdialog");
+  expect(network).toHaveBeenCalledTimes(2);
+  await fireEvent.click(within(confirmation).getByRole("button", { name: "确认保存" }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+  expect(network.mock.calls[2]).toEqual([
+    "https://pontia.dev/api/cowork/teams/team/me/default-bot",
+    expect.objectContaining({ method: "PUT", body: '{"bot":null}' }),
+  ]);
 });
