@@ -85,19 +85,7 @@
               <span class={['truncate font-medium', mobile ? 'max-w-42' : 'max-w-60']}>{title}</span>
             </Tooltip.Trigger>
             {#if !mobile}
-              <Tooltip.Content side="top" class="max-w-70 break-words">
-                <span class="block font-medium">{title}</span>
-                {#if detail}
-                  <span class="block text-xs opacity-80">
-                    {$t(`workflows.state.${detail.state}` as 'workflows.state.running')} ·
-                    {detail.agent_completed_count}/{detail.agent_total_count} ·
-                    <span class="font-mono">{reference.workflow_id}</span>
-                  </span>
-                {:else}
-                  <span class="block font-mono text-xs opacity-80">{reference.workflow_id}</span>
-                {/if}
-                <span class="block text-xs opacity-80">{$t('workflows.reference.open')}</span>
-              </Tooltip.Content>
+              <Tooltip.Content side="top" class="max-w-70 break-words">{title}</Tooltip.Content>
             {/if}
           </Tooltip.Root>
           <button

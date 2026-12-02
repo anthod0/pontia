@@ -1298,7 +1298,6 @@
   "workflows.cancelDescription": "Pontia 将停止调度，请求所有相关 Agent Node 会话退出，并把工作流标记为已取消。尚未开始的节点不会运行，已完成节点的最终回复会保留。取消后无法恢复。",
   "workflows.keepRunning": "继续运行",
   "workflows.cancel": "取消工作流",
-  "workflows.reference.open": "打开工作流",
   "workflows.reference.remove": "移除工作流引用：{title}",
   "workflows.state.pending": "正在启动",
   "workflows.state.running": "运行中",
