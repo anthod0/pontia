@@ -31,6 +31,31 @@ async fn usage(control: &AgentControl, session: &str, used: u64, window: u64) {
     .await;
 }
 
+async fn exit_runtime(control: &AgentControl, session: &str) {
+    let runtime = control
+        .queries()
+        .session_snapshot(session)
+        .await
+        .unwrap()
+        .unwrap()
+        .runtimes[0]
+        .runtime_id
+        .clone();
+    GenericRuntimeManager.terminate_session(&runtime).unwrap();
+    control
+        .event_ingest_service()
+        .ingest_pontia_event(pontia_agent_control::PontiaEvent::new(
+            session,
+            None,
+            pontia_agent_control::PontiaEventSource::RuntimeManager,
+            "generic",
+            pontia_agent_control::PontiaEventType::RuntimeExited,
+            json!({"reason":"test_runtime_exit", "runtime_id":runtime, "role":"generic_control"}),
+        ))
+        .await
+        .unwrap();
+}
+
 async fn current(service: &ConversationService, bot: &str) -> Option<String> {
     service.records().get(bot).await.unwrap().current_session_id
 }
@@ -607,6 +632,18 @@ fn launch_gate(
     let (entered, waiting) = tokio::sync::oneshot::channel();
     let (release, released) = std::sync::mpsc::channel();
     *client.launch_gate.lock().unwrap() = Some((entered, released));
+    (waiting, release)
+}
+
+fn exit_gate(
+    client: &Client,
+) -> (
+    tokio::sync::oneshot::Receiver<()>,
+    std::sync::mpsc::Sender<()>,
+) {
+    let (entered, waiting) = tokio::sync::oneshot::channel();
+    let (release, released) = std::sync::mpsc::channel();
+    *client.exit_gate.lock().unwrap() = Some((entered, released));
     (waiting, release)
 }
 
@@ -1321,4 +1358,113 @@ async fn reload_waits_for_idle_then_defers_the_next_generation_until_input() {
             .await
             .contains(&history.last().unwrap().id)
     );
+}
+
+#[tokio::test]
+async fn idle_rotation_retires_an_exited_runtime_without_its_control_peer() {
+    let (_root, _pool, client, control, conversation) = fixture().await;
+    let (id, old) = bot(&conversation).await;
+    finish(&control, &old, EventType::TurnCompleted).await;
+    usage(&control, &old, 95_001, 1_000_000).await;
+    reconcile(&conversation).await;
+    exit_runtime(&control, &old).await;
+    client.exit_unavailable.lock().unwrap().insert(old.clone());
+
+    conversation
+        .reconcile_generations(OffsetDateTime::now_utc() + Duration::minutes(5))
+        .await
+        .unwrap();
+
+    assert_eq!(current(&conversation, &id).await, None);
+    assert_eq!(
+        control
+            .queries()
+            .get_session(&old)
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
+        "exited"
+    );
+}
+
+#[tokio::test]
+async fn reload_retires_an_exited_runtime_without_its_control_peer() {
+    let (_root, _pool, client, control, conversation) = fixture().await;
+    let (id, old) = bot(&conversation).await;
+    finish(&control, &old, EventType::TurnCompleted).await;
+    exit_runtime(&control, &old).await;
+    client.exit_unavailable.lock().unwrap().insert(old.clone());
+
+    conversation.reload(&id).await.unwrap();
+
+    assert_eq!(current(&conversation, &id).await, None);
+    assert_eq!(
+        control
+            .queries()
+            .get_session(&old)
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
+        "exited"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn failed_rotation_does_not_block_one_unavailable_session_replacement() {
+    let (_root, _pool, client, control, conversation) = fixture().await;
+    let _exits = report_exits(&control);
+    let (id, old) = bot(&conversation).await;
+    finish(&control, &old, EventType::TurnCompleted).await;
+    usage(&control, &old, 300_000, 1_000_000).await;
+    *client.fail_next_exit.lock().unwrap() = true;
+    let (entered, release) = exit_gate(&client);
+    let rotating = {
+        let conversation = conversation.clone();
+        tokio::spawn(async move {
+            conversation
+                .reconcile_generations(OffsetDateTime::now_utc())
+                .await
+                .unwrap();
+        })
+    };
+    entered.await.unwrap();
+
+    let mut updates = conversation.subscribe(&id);
+    let sending = {
+        let conversation = conversation.clone();
+        let id = id.clone();
+        tokio::spawn(async move { conversation.send(&id, "heal after rotation failure").await })
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        loop {
+            if matches!(
+                updates.recv().await.unwrap(),
+                ConversationUpdate::Message { message }
+                    if message.content == "heal after rotation failure"
+            ) {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    usage(&control, &old, 0, 1_000_000).await;
+    client.unavailable.lock().unwrap().insert(old.clone());
+    release.send(()).unwrap();
+
+    rotating.await.unwrap();
+    let sent = sending.await.unwrap().unwrap();
+    assert_eq!(sent.message.status, MessageStatus::Normal);
+    let inputs = client.inputs.lock().unwrap();
+    assert_eq!(
+        inputs
+            .iter()
+            .filter(|input| input.input.ends_with("heal after rotation failure"))
+            .count(),
+        2
+    );
+    assert_ne!(inputs.last().unwrap().session_id, old);
 }

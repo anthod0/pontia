@@ -119,6 +119,39 @@ impl AcpAdapter {
             .cloned()
             .ok_or_else(unavailable)
     }
+
+    async fn retire_sessions_with_exited_runtimes(
+        &self,
+        state: &ClientServiceContext,
+    ) -> Result<()> {
+        let queries = state.queries();
+        for session in queries.list_sessions_by_client("acp", &[], None).await? {
+            let view = queries
+                .get_session(&session)
+                .await?
+                .ok_or_else(pontia_core::Error::missing_record)?;
+            if matches!(view.state.as_str(), "exited" | "error") {
+                continue;
+            }
+            let runtimes = queries.session_runtimes(&session).await?;
+            let [runtime] = runtimes.as_slice() else {
+                continue;
+            };
+            if runtime.state != "exited" || self.peers.lock().await.contains_key(&session) {
+                continue;
+            }
+            state
+                .event_ingest_service()
+                .report_client_fact(
+                    &session,
+                    Some(&runtime.runtime_id),
+                    EventType::SessionExited,
+                    json!({"reason":"acp_runtime_exited"}),
+                )
+                .await?;
+        }
+        Ok(())
+    }
 }
 
 impl ClientSession for AcpAdapter {
@@ -625,7 +658,25 @@ impl ClientSession for AcpAdapter {
         mode: ClientExitMode,
     ) -> ClientOperation<'a, ClientExitOutcome> {
         Box::pin(async move {
-            let peer = self.peer(&target.session_id).await?;
+            let peer = match self.peer(&target.session_id).await {
+                Ok(peer) => peer,
+                Err(error) => {
+                    events.store().validate_target(target).await?;
+                    let runtime = target.instance()?;
+                    if events
+                        .store()
+                        .queries()
+                        .session_runtime(runtime)
+                        .await?
+                        .is_some_and(|runtime| runtime.state == "exited")
+                    {
+                        return Ok(ClientExitOutcome::Confirmed {
+                            reason: "acp_runtime_exited".into(),
+                        });
+                    }
+                    return Err(error);
+                }
+            };
             if mode == ClientExitMode::IfIdle {
                 let needs_replay = {
                     let state = peer.state.lock().await;
@@ -959,6 +1010,7 @@ impl ClientService for AcpAdapter {
                 .map_err(|_| Error::StateConflict("ACP service already started".into()))?;
             let _ = self.interactions.set(state.interactions());
             let _ = self.store.set(state.store());
+            self.retire_sessions_with_exited_runtimes(&state).await?;
             let adapter = self.clone();
             let mut shutdown = state.shutdown().subscribe();
             let mut recovery = self.recovery.lock().await.take().ok_or_else(unavailable)?;
@@ -1000,6 +1052,7 @@ impl ClientService for AcpAdapter {
                 for peer in peers {
                     peer.stop().await;
                 }
+                adapter.retire_sessions_with_exited_runtimes(&state).await?;
                 Ok(())
             })))
         })

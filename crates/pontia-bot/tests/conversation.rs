@@ -64,6 +64,13 @@ struct Client {
     interaction_responses: Mutex<Vec<(String, String, String)>>,
     fail_interaction_response: Mutex<bool>,
     fail_next_exit: Mutex<bool>,
+    exit_unavailable: Mutex<std::collections::HashSet<String>>,
+    exit_gate: Mutex<
+        Option<(
+            tokio::sync::oneshot::Sender<()>,
+            std::sync::mpsc::Receiver<()>,
+        )>,
+    >,
 }
 
 impl ClientConfiguration for Client {
@@ -230,13 +237,35 @@ impl ClientSession for Client {
     }
     fn exit<'a>(
         &'a self,
-        _events: EventIngestService,
+        events: EventIngestService,
         target: &'a ControlTarget,
         _mode: ClientExitMode,
     ) -> ClientOperation<'a, ClientExitOutcome> {
         Box::pin(async move {
+            if let Some((entered, release)) = self.exit_gate.lock().unwrap().take() {
+                entered.send(()).unwrap();
+                release.recv().unwrap();
+            }
             if std::mem::take(&mut *self.fail_next_exit.lock().unwrap()) {
                 return Err(Error::Unavailable("injected exit failure".into()));
+            }
+            if self
+                .exit_unavailable
+                .lock()
+                .unwrap()
+                .contains(&target.session_id)
+            {
+                let runtime = events
+                    .store()
+                    .queries()
+                    .session_runtime(target.instance()?)
+                    .await?;
+                if runtime.is_some_and(|runtime| runtime.state == "exited") {
+                    return Ok(ClientExitOutcome::Confirmed {
+                        reason: "runtime_exited".into(),
+                    });
+                }
+                return Err(Error::Unavailable("control peer unavailable".into()));
             }
             GenericRuntimeManager.terminate_session(target.instance()?)?;
             Ok(ClientExitOutcome::Requested)

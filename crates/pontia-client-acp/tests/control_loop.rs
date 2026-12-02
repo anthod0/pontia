@@ -242,6 +242,31 @@ impl Harness {
             .unwrap()
     }
 
+    async fn report_runtime_exit(&self, session: &str) {
+        let runtime = self
+            .app
+            .queries()
+            .session_snapshot(session)
+            .await
+            .unwrap()
+            .unwrap()
+            .runtimes[0]
+            .runtime_id
+            .clone();
+        self.app
+            .event_ingest_service()
+            .ingest_pontia_event(pontia_agent_control::PontiaEvent::new(
+                session,
+                None,
+                pontia_agent_control::PontiaEventSource::RuntimeManager,
+                "acp",
+                pontia_agent_control::PontiaEventType::RuntimeExited,
+                json!({"reason":"test_runtime_exit", "runtime_id":runtime, "role":"acp"}),
+            ))
+            .await
+            .unwrap();
+    }
+
     async fn wait_turn(&self, session: &str, turn: &str, state: &str) {
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
@@ -2383,6 +2408,68 @@ async fn shutdown_during_recovery_cancels_held_load_and_leaves_identity_and_life
     assert_eq!(h.requests("session/new"), 1);
     assert_eq!(h.events(&session, "session.exited").await, 0);
     assert_eq!(h.events(&session, "session.ready").await, 1);
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn startup_retires_an_idle_session_whose_runtime_exited_while_transport_was_down() {
+    let mut h = Harness::new(&[]).await;
+    let session = h.create("first").await.unwrap();
+    h.stop_transport().await;
+    h.crash_agent(&session);
+    h.report_runtime_exit(&session).await;
+    assert_eq!(
+        h.app
+            .queries()
+            .get_session(&session)
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
+        "idle"
+    );
+
+    h.start_transport().await;
+
+    assert_eq!(
+        h.app
+            .queries()
+            .get_session(&session)
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
+        "exited"
+    );
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn idle_exit_is_confirmed_when_the_runtime_exited_without_a_peer() {
+    let mut h = Harness::new(&[]).await;
+    let session = h.create("first").await.unwrap();
+    h.stop_transport().await;
+    h.crash_agent(&session);
+    h.report_runtime_exit(&session).await;
+
+    assert!(
+        h.app
+            .session_commands()
+            .exit_if_idle(&session)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        h.app
+            .queries()
+            .get_session(&session)
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
+        "exited"
+    );
+    h.start_transport().await;
     h.stop().await;
 }
 

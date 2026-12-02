@@ -657,14 +657,13 @@ impl ConversationService {
             "Source: User\nMessage: {}\n\n{}",
             message.id, message.content
         );
-        let revision = activity.switch_failure.lock().unwrap().0;
         let _delivery = activity.delivery.lock().await;
         let result = self
             .deliver(
                 bot_id,
                 &input,
                 &activity,
-                revision,
+                None,
                 DeliveryMode::StartIfNeeded,
                 Some(&message.id),
             )
@@ -737,7 +736,7 @@ impl ConversationService {
         self.await_reply(bot_id).await?;
         activity.notify(ConversationUpdate::Changed);
         let result = self
-            .deliver(bot_id, input, &activity, revision, mode, None)
+            .deliver(bot_id, input, &activity, Some(revision), mode, None)
             .await;
         drop(pending);
         activity.notify(ConversationUpdate::Changed);
@@ -749,11 +748,11 @@ impl ConversationService {
         bot_id: &str,
         input: &str,
         activity: &Activity,
-        revision: u64,
+        revision: Option<u64>,
         mode: DeliveryMode,
         user_message: Option<&str>,
     ) -> Result<Option<BotInputDelivery>> {
-        {
+        if let Some(revision) = revision {
             let failure = activity.switch_failure.lock().unwrap();
             if failure.0 != revision {
                 return Err(failure
