@@ -1,7 +1,9 @@
 import { v7 } from "uuid";
-import { fail } from "../types";
+import { fail, type WsServerEvent } from "../types";
 import type { MessageInput, Paging } from "../validation";
 import type { Outbox } from "./outbox";
+import { assertChannelAccess } from "./permissions";
+import { closePendingWhere } from "./request-closer";
 
 export function member(sql: SqlStorage, user: string) {
   const m = sql
@@ -30,6 +32,7 @@ export function append(
   mentions: MessageInput["mentions"],
   bot: string | null = null,
   request: string | null = null,
+  replyTo: string | null = null,
 ) {
   const id = v7(),
     now = new Date().toISOString();
@@ -42,7 +45,7 @@ export function append(
     )
     .one();
   sql.exec(
-    "INSERT INTO messages(id,channel_id,seq,created_epoch,kind,sender_user_id,body,mentions_json,sender_team_bot_id,source_request_id) VALUES(?,?,?,(SELECT sync_epoch FROM team_meta),?,?,?,?,?,?)",
+    "INSERT INTO messages(id,channel_id,seq,created_epoch,kind,sender_user_id,body,mentions_json,sender_team_bot_id,source_request_id,reply_to) VALUES(?,?,?,(SELECT sync_epoch FROM team_meta),?,?,?,?,?,?,?)",
     id,
     cid,
     seq,
@@ -52,65 +55,246 @@ export function append(
     JSON.stringify(mentions),
     bot,
     request,
+    replyTo,
   );
   return { id, seq };
 }
+type Mention = MessageInput["mentions"][number];
+type Bot = { id: string; owner_user_id: string; device_id: string; local_bot_id: string };
+
+function attention(
+  out: Outbox,
+  cid: string,
+  target: string,
+  kind: "mention" | "dm",
+  msg: { id: string; seq: number },
+  sender: ReturnType<typeof member>,
+  body: string,
+) {
+  const { team_id, name } = out.sql
+    .exec<{ team_id: string; name: string }>(
+      "SELECT team_id,coalesce(c.name,?) AS name FROM team_meta, channels c WHERE c.id=?",
+      sender.display_name ?? sender.user_id,
+      cid,
+    )
+    .one();
+  out.sql.exec(
+    `INSERT INTO channel_members(channel_id,user_id,unread_mention_count) VALUES(?,?,1)
+    ON CONFLICT(channel_id,user_id) DO UPDATE SET unread_mention_count=unread_mention_count+1`,
+    cid,
+    target,
+  );
+  const unread =
+    kind === "dm"
+      ? out.sql
+          .exec<{ n: number }>(
+            `SELECT count(*) AS n FROM messages m
+    JOIN channel_members c ON c.channel_id=m.channel_id WHERE c.channel_id=? AND c.user_id=? AND m.seq>c.last_read_seq
+    AND m.sender_user_id=? AND m.kind='user'`,
+            cid,
+            target,
+            sender.user_id,
+          )
+          .one().n
+      : 1;
+  out.attentionUpsert({
+    id: kind === "dm" ? [team_id, cid, target].join(":") : msg.id + ":" + target,
+    user_id: target,
+    channel_id: cid,
+    channel_name: name,
+    attention_kind: kind,
+    message_id: msg.id,
+    message_seq: msg.seq,
+    actor_user_id: sender.user_id,
+    actor_display_name: sender.display_name ?? sender.user_id,
+    preview_text: body.slice(0, 140),
+    unread_count: unread,
+    updated_at: new Date().toISOString(),
+  });
+  out.membership(target);
+}
+
 export function sendMessage(out: Outbox, user: string, cid: string, input: MessageInput) {
-  const sql = out.sql,
-    sender = member(sql, user);
-  channel(sql, cid);
-  const mentions = Array.from(new Set(input.mentions.map((m) => m.target_id)), (target_id) => ({
-    target_kind: "team_bot" as const,
-    target_id,
-  }));
-  const msg = append(sql, user, cid, input.body, mentions);
-  const requests = [];
-  for (const { target_id } of mentions) {
-    const bot =
-      sql
-        .exec<{ owner_user_id: string; device_id: string; local_bot_id: string }>(
-          "SELECT owner_user_id,device_id,local_bot_id FROM team_bots WHERE id=? AND is_team_member=1",
-          target_id,
-        )
-        .toArray()[0] ?? fail("invalid_input");
-    const id = v7();
+  const sql = out.sql;
+  const c = assertChannelAccess(sql, user, cid);
+  const sender = member(sql, user);
+  if (
+    input.reply_to &&
+    !sql.exec("SELECT id FROM messages WHERE id=? AND channel_id=?", input.reply_to, cid).toArray()
+      .length
+  )
+    fail("invalid_input");
+  const mentions = [
+    ...new Map(input.mentions.map((m) => [m.target_kind + ":" + m.target_id, m])).values(),
+  ];
+  const msg = append(sql, user, cid, input.body, mentions, null, null, input.reply_to);
+  const targets = new Map<string, { bot: Bot; kind: Mention["target_kind"] }>();
+  const wsEvents: WsServerEvent[] = [];
+  const notify = (target: string, kind: "dm" | "mention") => {
+    attention(out, cid, target, kind, msg, sender, input.body);
+    wsEvents.push({ type: "attention.updated", user_id: target, channel_id: cid });
+  };
+  for (const { target_kind, target_id } of mentions) {
     sql.exec(
-      "INSERT INTO message_mentions VALUES(?,?,?,'team_bot',?)",
+      "INSERT INTO message_mentions VALUES(?,?,?,?,?)",
       msg.id,
       cid,
       msg.seq,
+      target_kind,
       target_id,
     );
+    let bot;
+    if (target_kind === "team_bot") {
+      bot =
+        sql
+          .exec<Bot>(
+            "SELECT id,owner_user_id,device_id,local_bot_id FROM team_bots WHERE id=? AND is_team_member=1",
+            target_id,
+          )
+          .toArray()[0] ?? fail("invalid_input");
+      assertChannelAccess(sql, bot.owner_user_id, cid);
+    } else {
+      if (target_id === user) continue;
+      assertChannelAccess(sql, target_id, cid);
+      bot = sql
+        .exec<Bot>(
+          "SELECT id,owner_user_id,device_id,local_bot_id FROM team_bots WHERE owner_user_id=? AND is_default_for_owner=1",
+          target_id,
+        )
+        .toArray()[0];
+      if (!bot) {
+        notify(target_id, "mention");
+        continue;
+      }
+    }
+    if (target_kind === "team_bot" || !targets.has(bot.id))
+      targets.set(bot.id, { bot, kind: target_kind });
+  }
+  if (c.kind === "dm") {
+    const peer = sql
+      .exec<{ user_id: string }>(
+        "SELECT user_id FROM channel_members WHERE channel_id=? AND user_id<>?",
+        cid,
+        user,
+      )
+      .one();
+    notify(peer.user_id, "dm");
+  }
+  const self_trigger_requests = [];
+  for (const { bot, kind } of targets.values()) {
+    const id = v7();
+    const self = bot.owner_user_id === user;
     sql.exec(
-      `INSERT INTO inbox_requests(id,channel_id,source_message_id,sender_user_id,sender_role_snapshot,original_team_bot_id,target_team_bot_id,owner_user_id,target_device_id,target_local_bot_id,snapshot_body,is_self_trigger,expires_at)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO inbox_requests(id,channel_id,source_message_id,sender_user_id,sender_role_snapshot,mention_kind,
+      original_team_bot_id,target_team_bot_id,owner_user_id,target_device_id,target_local_bot_id,snapshot_body,is_self_trigger,expires_at,state_sync_seq)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT sync_epoch FROM team_meta))`,
       id,
       cid,
       msg.id,
       user,
       sender.role,
-      target_id,
-      target_id,
+      kind,
+      bot.id,
+      bot.id,
       bot.owner_user_id,
       bot.device_id,
       bot.local_bot_id,
       input.body,
-      Number(bot.owner_user_id === user),
+      Number(self),
       new Date(Date.now() + 7 * 86400000).toISOString(),
     );
     out.request(id);
-    requests.push({
-      request_id: id,
-      target_team_bot_id: target_id,
-      status: "pending",
-      latest_message_version: 1,
-    });
+    wsEvents.push({ type: "inbox.updated", owner_user_id: bot.owner_user_id, request_id: id });
+    if (self)
+      self_trigger_requests.push({
+        request_id: id,
+        target_team_bot_id: bot.id,
+        target_device_id: bot.device_id,
+        target_local_bot_id: bot.local_bot_id,
+        latest_message_version: 1,
+      });
   }
-  return { ...msg, requests };
+  const requests = sql
+    .exec<Card>(`SELECT ${cardColumns} FROM inbox_requests r WHERE source_message_id=?`, msg.id)
+    .toArray();
+  wsEvents.unshift({
+    type: "message.created",
+    channel_id: cid,
+    message_id: msg.id,
+    seq: msg.seq,
+    requests,
+  });
+  return { ...msg, requests, self_trigger_requests, wsEvents };
 }
+
+function mutableMessage(sql: SqlStorage, user: string, cid: string, mid: string) {
+  assertChannelAccess(sql, user, cid);
+  return (
+    sql
+      .exec<{ sender_user_id: string | null; deleted_at: string | null }>(
+        "SELECT sender_user_id,deleted_at FROM messages WHERE id=? AND channel_id=?",
+        mid,
+        cid,
+      )
+      .toArray()[0] ?? fail("not_found")
+  );
+}
+export function editMessage(out: Outbox, user: string, cid: string, mid: string, body: string) {
+  const m = mutableMessage(out.sql, user, cid, mid);
+  if (m.sender_user_id !== user) fail("forbidden");
+  if (m.deleted_at) fail("invalid_state");
+  const edited_at = new Date().toISOString();
+  const { edit_version } = out.sql
+    .exec<{ edit_version: number }>(
+      "UPDATE messages SET body=?,edited_at=?,edit_version=edit_version+1 WHERE id=? RETURNING edit_version",
+      body,
+      edited_at,
+      mid,
+    )
+    .one();
+  const updated = out.sql
+    .exec<{ id: string }>(
+      `UPDATE inbox_requests SET latest_message_version=?,state_sync_seq=(SELECT sync_epoch FROM team_meta),
+    reviewed_message_version=NULL,reviewed_instructions_json='[]',updated_at=? WHERE source_message_id=? AND status='pending' RETURNING id`,
+      edit_version,
+      edited_at,
+      mid,
+    )
+    .toArray();
+  for (const { id } of updated) out.request(id);
+  const wsEvents: WsServerEvent[] = [
+    { type: "message.updated", channel_id: cid, message_id: mid, body, edit_version, edited_at },
+  ];
+  return { id: mid, body, edit_version, edited_at, wsEvents };
+}
+export function deleteMessage(out: Outbox, user: string, cid: string, mid: string) {
+  const m = mutableMessage(out.sql, user, cid, mid);
+  if (m.sender_user_id !== user && member(out.sql, user).role !== "owner") fail("forbidden");
+  const deleted_at = m.deleted_at ?? new Date().toISOString();
+  if (!m.deleted_at)
+    out.sql.exec("UPDATE messages SET deleted_at=?,deleted_by=? WHERE id=?", deleted_at, user, mid);
+  const closed = closePendingWhere(out, "source_message_id=?", [mid], "source_deleted");
+  return { id: mid, deleted_at, closed_request_ids: closed.map((r) => r.id) };
+}
+
+const cardColumns =
+  "r.source_message_id,r.id AS request_id,r.mention_kind,CASE WHEN r.mention_kind='team_bot' THEN r.original_team_bot_id END AS target_team_bot_id,CASE WHEN r.mention_kind='user' THEN r.owner_user_id END AS target_user_id,r.is_self_trigger,r.local_reply_count,r.rejection_reason,r.status,r.latest_message_version,r.close_reason";
+type Card = {
+  source_message_id: string;
+  request_id: string;
+  target_team_bot_id: string | null;
+  target_user_id: string | null;
+  mention_kind: Mention["target_kind"];
+  is_self_trigger: number;
+  local_reply_count: number;
+  rejection_reason: string | null;
+  status: string;
+  latest_message_version: number;
+  close_reason: string | null;
+};
+
 export function listMessages(sql: SqlStorage, user: string, cid: string, p: Paging) {
-  member(sql, user);
-  channel(sql, cid);
+  assertChannelAccess(sql, user, cid, { allowArchived: true });
   const after = p.after_seq !== undefined;
   const rows = sql
     .exec<{
@@ -119,29 +303,25 @@ export function listMessages(sql: SqlStorage, user: string, cid: string, p: Pagi
       mentions_json: string;
       body: string;
       kind: string;
-      sender_user_id: string;
+      sender_user_id: string | null;
+      mention_kind: Mention["target_kind"] | null;
+      reply_to: string | null;
+      deleted_at: string | null;
+      edited_at: string | null;
       sender_team_bot_id: string | null;
       source_request_id: string | null;
       created_at: string;
       edit_version: number;
     }>(
-      `SELECT id,seq,mentions_json,body,kind,sender_user_id,sender_team_bot_id,source_request_id,created_at,edit_version FROM messages WHERE channel_id=? AND seq ${after ? ">" : "<"} ? ORDER BY seq ${after ? "ASC" : "DESC"} LIMIT ?`,
+      `SELECT m.id,m.seq,m.mentions_json,CASE WHEN m.deleted_at IS NULL THEN m.body ELSE '' END AS body,m.kind,m.sender_user_id,
+        CASE WHEN r.mention_kind='team_bot' THEN r.original_team_bot_id END AS sender_team_bot_id,r.mention_kind,
+        m.source_request_id,m.created_at,m.edit_version,m.reply_to,m.edited_at,m.deleted_at FROM messages m LEFT JOIN inbox_requests r ON r.id=m.source_request_id WHERE m.channel_id=? AND seq ${after ? ">" : "<"} ? ORDER BY seq ${after ? "ASC" : "DESC"} LIMIT ?`,
       cid,
       p.after_seq ?? p.cursor ?? Number.MAX_SAFE_INTEGER,
       p.limit,
     )
     .toArray();
   if (!after) rows.reverse();
-  const cardColumns =
-    "r.source_message_id,r.id AS request_id,r.target_team_bot_id,r.status,r.latest_message_version,r.close_reason";
-  type Card = {
-    source_message_id: string;
-    request_id: string;
-    target_team_bot_id: string;
-    status: string;
-    latest_message_version: number;
-    close_reason: string | null;
-  };
   const cards = sql
     .exec<Card>(
       `SELECT ${cardColumns} FROM inbox_requests r WHERE source_message_id IN (SELECT value FROM json_each(?))`,
