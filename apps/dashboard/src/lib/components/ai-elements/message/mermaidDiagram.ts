@@ -14,9 +14,11 @@ export function renderMermaid(text: string, theme: ResolvedTheme, signal: AbortS
       securityLevel: "strict",
       suppressErrorRendering: true,
       htmlLabels: false,
-      theme: theme === "dark" ? "dark" : "default",
+      look: "neo",
+      theme: theme === "dark" ? "neo-dark" : "neo",
       secure: [
         ...(mermaid.mermaidAPI.defaultConfig.secure ?? []),
+        "look",
         "theme",
         "themeCSS",
         "themeVariables",
@@ -29,12 +31,7 @@ export function renderMermaid(text: string, theme: ResolvedTheme, signal: AbortS
     document.body.append(stage);
     try {
       const { svg } = await mermaid.render(`pontia-mermaid-${++nextId}`, text, stage);
-      const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
-      if (!(root instanceof SVGSVGElement)) throw new Error("Invalid Mermaid SVG");
-      return {
-        src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
-        width: root.viewBox.baseVal.width,
-      };
+      return { svg: sanitizeSvg(svg) };
     } finally {
       stage.remove();
     }
@@ -44,4 +41,32 @@ export function renderMermaid(text: string, theme: ResolvedTheme, signal: AbortS
     () => {},
   );
   return result;
+}
+
+function sanitizeSvg(svg: string): string {
+  const document = new DOMParser().parseFromString(svg, "image/svg+xml");
+  const root = document.documentElement;
+  if (root.localName !== "svg" || document.querySelector("parsererror")) {
+    throw new Error("Invalid Mermaid SVG");
+  }
+
+  document
+    .querySelectorAll("script, foreignObject, iframe, object, embed, audio, video")
+    .forEach((element) => element.remove());
+
+  for (const element of document.querySelectorAll("*")) {
+    for (const attribute of Array.from(element.attributes)) {
+      const name = attribute.name.toLowerCase();
+      const value = attribute.value.trim();
+      if (name.startsWith("on")) {
+        element.removeAttribute(attribute.name);
+      } else if ((name === "href" || name === "xlink:href") && value && !value.startsWith("#")) {
+        element.removeAttribute(attribute.name);
+      } else if (name === "style" && /url\((?!["']?#)/i.test(value)) {
+        element.removeAttribute(attribute.name);
+      }
+    }
+  }
+
+  return new XMLSerializer().serializeToString(root);
 }

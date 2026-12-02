@@ -8,6 +8,7 @@
   import { resolvedTheme } from '$lib/theme'
   import { Button } from '$lib/components/ui/button'
   import { renderMermaid } from './mermaidDiagram'
+  import MermaidPreview from './MermaidPreview.svelte'
   import { getMarkdownRenderContext } from './markdownRenderContext'
   import { highlightMarkdownCodeAsync } from './markdownHighlighterAsync'
 
@@ -25,7 +26,7 @@
   const highlightedCode = $derived(deferHeavyRendering ? deferredHighlight : highlightMarkdownCode(text, lang))
   const language = $derived(languageLabel(lang))
 
-  let diagram = $state<{ text: string; src: string; width: number } | null>(null)
+  let diagram = $state<{ text: string; svg: string } | null>(null)
   let showSource = $state(false)
   let block: HTMLDivElement
   let heavyContentVisible = $state(!deferHeavyRendering)
@@ -130,7 +131,7 @@
   </div>
   <div class="max-w-full overflow-x-auto" data-code-block-body>
     {#if rendered && !showSource}
-      <div class="w-max min-w-full bg-background p-3"><img class="mx-auto max-w-none" src={rendered.src} width={rendered.width} alt={$t('chat.mermaidDiagram')} /></div>
+      <MermaidPreview svg={rendered.svg} />
     {:else}
       <div class="markdown-code-highlight min-w-full font-mono text-xs leading-relaxed">
         {#if highlightedCode}
