@@ -3,4 +3,6 @@
   import TeamWorkspace from '../../../features/cowork/TeamWorkspace.svelte'
 </script>
 
-{#key page.params.team}<TeamWorkspace slug={page.params.team} />{/key}
+{#key page.params.team}
+  <TeamWorkspace slug={page.params.team} />
+{/key}

@@ -1,0 +1,100 @@
+import { expect, test, vi } from "vitest";
+import { mentionCandidates, sendChannelMessage } from "../../src/features/cowork/Composer.svelte";
+import { closeReason, requestIdentity } from "../../src/features/cowork/Channel.svelte";
+import type { Members, SelfTriggerRequest } from "../../src/features/cowork/types";
+import type { DashboardHost } from "../../src/device/hostContext";
+import type { useCowork } from "../../src/features/cowork/context";
+
+const members: Members = {
+  members: ["Amy", "Bo", "Dave", "Eve", "Faye"].map((display_name) => ({
+    user_id: display_name,
+    display_name,
+    role: "member",
+  })),
+  bots: [
+    {
+      id: "public",
+      name: "Ada",
+      owner_user_id: "Amy",
+      work_status: "processing",
+      avatar_shape: null,
+      avatar_color: null,
+    },
+  ],
+};
+
+test("mentions mix public bots and humans, prioritize online names, and filter before limiting", () => {
+  const online = ["Bo", "Dave"];
+  expect(mentionCandidates(members, online, "Bo", "").map((c) => c.name)).toEqual([
+    "Ada",
+    "Bo",
+    "Dave",
+    "Amy",
+    "Eve",
+  ]);
+  expect(mentionCandidates(members, online, "Bo", "AY").map((c) => [c.kind, c.id])).toEqual([
+    ["user", "Faye"],
+  ]);
+  expect(mentionCandidates(members, online, "Bo", "ada")[0]).toMatchObject({
+    kind: "team_bot",
+    tag: "Amy 的 Bot",
+  });
+});
+
+test("a proxy request always uses the member identity, even when its default bot is also public", () => {
+  const target = requestIdentity(
+    {
+      request_id: "r",
+      source_message_id: "m",
+      latest_message_version: 1,
+      status: "delivered",
+      close_reason: null,
+      mention_kind: "user",
+      target_user_id: "Amy",
+      target_team_bot_id: "public",
+    },
+    members,
+  );
+  expect(target.name).toBe("Amy");
+  expect(target.bot).toBeUndefined();
+});
+
+test("sending delivers each self-trigger through the current host and preserves the offline outcome", async () => {
+  const req: SelfTriggerRequest = {
+    request_id: "a",
+    target_device_id: "device",
+    target_team_bot_id: "public",
+    target_local_bot_id: "local",
+    latest_message_version: 1,
+  };
+  const second = { ...req, request_id: "b" };
+  const cowork = vi.fn().mockResolvedValue({ self_trigger_requests: [req, second] });
+  const deliverSelfTrigger = vi
+    .fn()
+    .mockResolvedValueOnce({ delivered: true, localMessageId: "sent" })
+    .mockResolvedValueOnce({ delivered: false, reason: "offline" });
+  const access = { cowork, deliverSelfTrigger } as unknown as ReturnType<typeof useCowork>;
+  const host = { devices: [] } as unknown as DashboardHost;
+  const mentions = [
+    { target_kind: "user" as const, target_id: "Amy" },
+    { target_kind: "team_bot" as const, target_id: "public" },
+  ];
+  const result = await sendChannelMessage(access, host, "team", "/messages", "@Amy @Ada", mentions);
+  expect(cowork).toHaveBeenCalledWith("/messages", { body: "@Amy @Ada", mentions });
+  expect(deliverSelfTrigger.mock.calls).toEqual([
+    [host, "team", req],
+    [host, "team", second],
+  ]);
+  expect(result[1]).toEqual({ delivered: false, reason: "offline" });
+});
+
+test.each([
+  ["rejected", "已忽略"],
+  ["withdrawn", "已撤回"],
+  ["timeout", "已超时"],
+  ["source_deleted", "原消息已删除"],
+  ["bot_unbound", "Bot 已移出"],
+  ["sender_removed", "发送者已离开"],
+  ["default_changed", "默认 Bot 已更换"],
+  ["channel_archived", "频道已归档"],
+])("formats the %s closure", (reason, label) => expect(closeReason(reason)).toBe(label));
