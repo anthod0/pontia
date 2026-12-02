@@ -26,6 +26,7 @@ test("an attached text file opens in the file preview panel", async () => {
   await fireEvent.click(screen.getByRole("button", { name: "Preview notes.md" }));
   const panel = screen.getByRole("complementary");
   await within(panel).findByRole("heading", { name: "Notes" });
+  expect(within(panel).getByTitle("/tmp/out/notes.md")).toHaveTextContent("/tmp/out/notes.md");
   const request = new URL(fetch.mock.calls[0][0], "http://localhost");
   expect(request.pathname).toBe("/api/v1/sessions/session-1/files/content");
   expect(request.searchParams.get("path")).toBe("/tmp/out/notes.md");

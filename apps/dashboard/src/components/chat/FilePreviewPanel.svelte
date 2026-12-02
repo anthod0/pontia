@@ -58,7 +58,10 @@ const preview = untrack(() => createFilePreview(target, openFile))
       {#if preview.canGoBack}
         <Button variant="ghost" size="icon-circle-sm" class="p-0" onclick={preview.back} aria-label={$t('files.previewBack')} title={$t('files.previewBack')}><ArrowLeftIcon class="size-4" /></Button>
       {/if}
-      <h2 class="min-w-0 flex-1 truncate text-sm font-medium" title={preview.name}>{preview.name}</h2>
+      <div class="min-w-0 flex-1">
+        <h2 class="truncate text-sm font-medium" title={preview.name}>{preview.name}</h2>
+        <p class="truncate font-mono text-xs text-muted-foreground" title={preview.path}>{preview.path}</p>
+      </div>
       {#if preview.hasPreview && preview.text !== null && (preview.text || preview.treeFormat)}
         <Tabs.List aria-label={$t('files.previewMode')} class="shrink-0">
           <Tabs.Trigger value="preview" class="size-6 flex-none rounded-full p-0" aria-label={$t('files.preview')} title={$t('files.preview')}><EyeIcon class="size-4" /></Tabs.Trigger>
