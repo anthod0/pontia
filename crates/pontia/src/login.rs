@@ -268,7 +268,7 @@ impl Account {
     }
 }
 
-pub(crate) async fn account(vars: &HashMap<String, String>) -> Result<Option<Account>, String> {
+pub(super) fn saved_token(vars: &HashMap<String, String>) -> Result<Option<String>, String> {
     let path = pontia_home(vars)?.join("auth.json");
     let contents = match std::fs::read(&path) {
         Ok(contents) => contents,
@@ -279,6 +279,13 @@ pub(crate) async fn account(vars: &HashMap<String, String>) -> Result<Option<Acc
         .map_err(|_| "invalid saved credential; run `pontia login` again".to_string())?;
     validate_token(stored.token)
         .map_err(|_| "invalid saved credential; run `pontia login` again".to_string())?;
+    Ok(Some(stored.token.to_owned()))
+}
+
+pub(crate) async fn account(vars: &HashMap<String, String>) -> Result<Option<Account>, String> {
+    let Some(token) = saved_token(vars)? else {
+        return Ok(None);
+    };
     let client = http_client_builder(Client::builder().timeout(REQUEST_TIMEOUT))?
         .build()
         .map_err(|error| format!("cannot create the login HTTP client: {error}"))?;
@@ -288,7 +295,7 @@ pub(crate) async fn account(vars: &HashMap<String, String>) -> Result<Option<Acc
                 .join("api/auth/me")
                 .map_err(|error| error.to_string())?,
         )
-        .bearer_auth(stored.token)
+        .bearer_auth(token)
         .send()
         .await
         .map_err(|_| "unable to reach the cloud; login validity is unknown".to_string())?;
