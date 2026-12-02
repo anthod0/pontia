@@ -12,6 +12,7 @@ export type KeyCombo = {
 const pages = { newChat: 1, session: 2, bot: 4, other: 8 };
 const scopes = {
   all: 15,
+  panels: pages.session | pages.bot,
   chat: pages.newChat | pages.session,
   input: pages.newChat | pages.session | pages.bot,
   newChat: pages.newChat,
@@ -40,6 +41,11 @@ const definitions = {
   newChat: { label: "chat.new", scope: "chat", combo: alt("KeyN") },
   focusInput: { label: "shortcuts.focusInput", scope: "input", combo: alt("KeyL") },
   toggleGit: { label: "shortcuts.toggleGit", scope: "session", combo: alt("KeyG") },
+  openTeamMessagesTab: {
+    label: "shortcuts.openTeamMessagesTab",
+    scope: "panels",
+    combo: alt("KeyY"),
+  },
   previousDevice: { label: "shortcuts.previousDevice", scope: "all", combo: alt("KeyM") },
   switchAgentClient: {
     label: "shortcuts.switchAgentClient",
@@ -69,7 +75,9 @@ const definitions = {
 export type ShortcutId = keyof typeof definitions;
 export const registry: Record<ShortcutId, Definition> = definitions;
 export const shortcutIds = (Object.keys(definitions) as ShortcutId[]).filter(
-  (id) => id !== "previousDevice" || import.meta.env.VITE_DASHBOARD_MODE === "public",
+  (id) =>
+    (id !== "previousDevice" && id !== "openTeamMessagesTab") ||
+    import.meta.env.VITE_DASHBOARD_MODE === "public",
 );
 
 export function activeOnPath(id: ShortcutId, path: string): boolean {

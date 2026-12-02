@@ -775,7 +775,18 @@ test("device-independent shortcut settings link back to the active device's sett
 });
 
 vi.mock("../../src/modes/public/cowork/client", () => ({
-  cowork: async () => ({ teams: [{ pending_inbox_count: 1 }, { pending_inbox_count: 2 }] }),
+  cowork: async (path: string) => {
+    if (path !== "/inbox/summary") throw new Error(path);
+    return {
+      teams: [{ pending_inbox_count: 1 }, { pending_inbox_count: 2 }],
+      total_pending_count: 3,
+      total_unread_attention_count: 0,
+      pending_items: [],
+      attention_items: [],
+      in_progress_items: [],
+      completed_count: 0,
+    };
+  },
 }));
 
 test("the public desktop teams link displays pending deliveries across teams", async () => {

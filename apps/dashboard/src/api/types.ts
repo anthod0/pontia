@@ -489,7 +489,8 @@ export interface SessionCreationOption {
   version: string | null;
 }
 
-export interface ScheduleOwnership {
+export interface SessionOwnership {
+  bot_id?: string;
   application_id: string;
   schedule_id?: string;
   scheduled_for?: string;
@@ -527,7 +528,7 @@ export interface Schedule {
 }
 
 export interface SessionView {
-  ownership?: ScheduleOwnership | null;
+  ownership?: SessionOwnership | null;
   [clientDetail: string]: unknown;
   session_id: string;
   client_type: string;

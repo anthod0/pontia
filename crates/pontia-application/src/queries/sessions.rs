@@ -35,6 +35,8 @@ pub struct DashboardSessionView {
 
 #[derive(Debug, Clone, Serialize)]
 struct OwnershipView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bot_id: Option<String>,
     application_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     schedule_id: Option<String>,
@@ -190,6 +192,7 @@ impl ExternalQueryService {
                 None
             };
             OwnershipView {
+                bot_id: pontia_bot::conversation::session_bot_id(&owner).map(str::to_owned),
                 application_id: owner.application_id,
                 schedule_id: run.as_ref().map(|r| r.schedule_id().to_owned()),
                 device_timezone: run.as_ref().map(|r| pontia_schedule::cron::device_timezone(r.scheduled_for())),

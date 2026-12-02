@@ -2,6 +2,7 @@ import "../shallowRouting";
 import { fireEvent, render, screen, setup as setupRender, within } from "@testing-library/svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import { toast } from "svelte-sonner";
+import { dispatchShortcut } from "$lib/shortcuts/dispatch";
 import { navigate } from "$lib/navigation";
 import * as context from "../../src/features/cowork/context";
 import * as host from "../../src/device/hostContext";
@@ -195,3 +196,22 @@ test.each(["local", "public without teams", "public with teams"])(
     }
   },
 );
+
+test("the team shortcut opens a Bot-owned Session's panel with its deliveries first", async () => {
+  const { data, summary } = setup();
+  data.pending_items = [item(1), item(6)];
+  data.pending_items[1].target_device_id = testDevice.id;
+  await summary.refresh();
+  vi.spyOn(testDevice.api, "listWorkflows").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "getSessionWorkflow").mockResolvedValue({
+    agent_node: null,
+    has_related_workflows: false,
+  });
+  history.replaceState({}, "", "/device/chat/session-1");
+  render(SessionPanelHarness, { botId: "current" });
+  await screen.findByRole("button", { name: "Sidebar" });
+  dispatchShortcut(new KeyboardEvent("keydown", { code: "KeyY", altKey: true }));
+  const cards = await screen.findAllByRole("article");
+  expect(cards[0]).toHaveTextContent("Message 6");
+  expect(location.search).toBe("?panel=team");
+});

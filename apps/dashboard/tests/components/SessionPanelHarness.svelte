@@ -8,7 +8,8 @@
   import type { SessionPanel } from '../../src/components/chat/sessionPanel/sessionPanelContext.svelte'
 
   /** The session side panel as the app shell and a session page put it together. */
-  let { sessionId = 'session-1', workspaceId = 'workspace-1', onpanel }: {
+  let { botId, sessionId = 'session-1', workspaceId = 'workspace-1', onpanel }: {
+    botId?: string
     sessionId?: string
     workspaceId?: string | null
     onpanel?: (panel: SessionPanel) => void
@@ -22,7 +23,7 @@
 
 {@render $action?.()}
 {#key sessionId}
-  <SessionPanelSession {sessionId} {workspaceId} />
+  <SessionPanelSession {botId} {sessionId} {workspaceId} />
   <MessageResponse content="Read [notes](/work/notes.md)." markdown {sessionId} />
 {/key}
 <div class="file-preview-layout">

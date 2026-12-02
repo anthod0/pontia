@@ -190,6 +190,13 @@ pub struct ConversationService {
     generation_limits: GenerationLimits,
 }
 
+pub fn session_bot_id(ownership: &SessionOwnership) -> Option<&str> {
+    if ownership.application_id != APPLICATION_ID {
+        return None;
+    }
+    tool_bot_id(&ownership.reference)
+}
+
 fn tool_bot_id(reference: &str) -> Option<&str> {
     reference
         .strip_prefix("helper:")

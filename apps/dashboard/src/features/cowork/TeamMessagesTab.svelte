@@ -102,7 +102,9 @@
             <div class="text-xs text-muted-foreground"><strong>{item.actor_display_name}</strong> 在 {origin.name} · #{item.channel_name} {item.attention_kind === 'dm' ? '私聊你' : '提到你'} · {formatRelativeTime(item.created_at, $currentLocale)}
               {#if item.unread_count > 0}<span aria-label="未读" role="img" class="inline-block size-[7px] rounded-chip bg-primary"></span>{/if}
             </div>
-            <p class="whitespace-pre-wrap break-words">{#each item.preview_text.split(/(@你)/) as part}{#if part === '@你'}<mark class="rounded-chip bg-warning/15 px-1 text-warning">{part}</mark>{:else}{part}{/if}{/each}</p>
+            <p class="whitespace-pre-wrap break-words">
+              {#if item.attention_kind === 'mention'}<mark class="rounded-chip bg-warning/15 px-1 text-warning">@你</mark> {/if}{item.preview_text}
+            </p>
           </div>
           <span aria-hidden="true">↗</span>
         </a>

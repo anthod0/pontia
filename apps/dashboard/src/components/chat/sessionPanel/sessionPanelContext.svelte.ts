@@ -130,6 +130,10 @@ export class SessionPanel {
     this.file = null;
   }
 
+  openTeamMessages(): void {
+    this.#show("team", true);
+  }
+
   openWorkflow(workflowId: string): void {
     this.workflowId = workflowId;
     this.#show("workflows", false);

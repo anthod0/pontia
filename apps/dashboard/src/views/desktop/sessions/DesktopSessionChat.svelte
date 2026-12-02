@@ -15,7 +15,7 @@
 </script>
 
 {#if selectedSession}
-  <SessionPanelSession sessionId={selectedSession.session_id} workspaceId={selectedSession.workspace_id} />
+  <SessionPanelSession sessionId={selectedSession.session_id} workspaceId={selectedSession.workspace_id} botId={selectedSession.ownership?.bot_id} />
 {/if}
 
 <SessionFeed {chat} {composerHeight} onWorkflowOpen={(workflowId) => panel?.openWorkflow(workflowId)} />

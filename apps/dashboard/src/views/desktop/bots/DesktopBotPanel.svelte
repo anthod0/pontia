@@ -83,6 +83,7 @@
   const panel = new SidePanelRoute<PanelTab>(botPanelTabs, 'todo')
   const cowork = tryUseCowork()
   const showTeam = $derived(cowork?.summary.hasTeams === true)
+  if (cowork) registerShortcut('openTeamMessagesTab', () => { if (showTeam) void panel.show('team') })
   let teamTrigger = $state<HTMLButtonElement | null>(null)
   const activeTab = $derived(panel.tab === 'team' && !showTeam ? 'todo' : panel.tab)
   $effect(() => {

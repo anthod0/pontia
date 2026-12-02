@@ -48,10 +48,10 @@ function settings(role: Team["role"]) {
             },
           ];
           return { id: "link", code: "first-abc" };
-        case "/invites/link/reset":
+        case "/teams/t1/invites/link/reset":
           invites = [{ ...invites[0], id: "replacement", code_hint: "xyz" }];
           return { id: "replacement", code: "next-xyz" };
-        case "/invites/replacement":
+        case "/teams/t1/invites/replacement":
           expect(options?.method).toBe("DELETE");
           invites = [];
           return {};

@@ -126,7 +126,7 @@
   }
   async function issueInvite(invite?: TeamInvite) {
     const result = invite
-      ? await cowork<{ id: string; code: string }>('/invites/' + invite.id + '/reset', {})
+      ? await cowork<{ id: string; code: string }>(path + '/invites/' + invite.id + '/reset', {})
       : await cowork<{ id: string; code: string }>(path + '/invites', {
           label: label.trim(),
           expires_at: expiry === 'none' ? null : new Date(date + 'T23:59:59.999').toISOString(),
@@ -142,7 +142,7 @@
       description: '撤销后，持有此链接的人将无法通过它加入团队。',
       action: '撤销',
       async commit() {
-        await cowork('/invites/' + invite.id, undefined, { method: 'DELETE' })
+        await cowork(path + '/invites/' + invite.id, undefined, { method: 'DELETE' })
         if (banner?.id === invite.id) banner = undefined
         await loadInvites(path)
       },

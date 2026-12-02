@@ -2709,6 +2709,7 @@ dependencies = [
  "ignore",
  "nucleo-matcher",
  "pontia-agent-control",
+ "pontia-bot",
  "pontia-config",
  "pontia-core",
  "pontia-schedule",

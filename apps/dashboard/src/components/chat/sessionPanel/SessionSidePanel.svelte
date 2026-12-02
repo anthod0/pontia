@@ -22,6 +22,7 @@
   import RecentFileList from '../files/RecentFileList.svelte'
   import RecentPreviewList from '../preview/RecentPreviewList.svelte'
   import GitPanel from '../git/GitPanel.svelte'
+  import { registerShortcut } from '$lib/shortcuts/dispatch'
   import type { SessionPanel, SessionPanelSource, SessionPanelTab } from './sessionPanelContext.svelte'
   import WorkflowPanel from '../../../features/workflows/WorkflowPanel.svelte'
   import { createQuery } from '@tanstack/svelte-query'
@@ -34,6 +35,7 @@
 
   const cowork = tryUseCowork()
   const showTeam = $derived(cowork?.summary.hasTeams === true)
+  if (cowork) registerShortcut('openTeamMessagesTab', () => { if (showTeam) panel.openTeamMessages() })
   let teamTrigger = $state<HTMLButtonElement | null>(null)
   const activeTab = $derived(panel.tab === 'team' && !showTeam ? 'files' : panel.tab)
   $effect(() => {
