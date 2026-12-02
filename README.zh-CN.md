@@ -70,9 +70,9 @@ Pontia 直接在本机运行受支持的官方 CLI 和 Claude Agent SDK，复用
       <img src="https://files.pontia.dev/cloud/sidebar-preview-1120-6a627b49a1f9.webp" alt="本地运行的 Luma 指南展示 Cedar Spur 路线">
     </td>
     <td width="50%" valign="top">
-      <strong>Git</strong><br>
-      查看并提交工作区改动。<br><br>
-      <img src="https://files.pontia.dev/cloud/sidebar-git-1120-eb4c8275bc05.webp" alt="Git 侧栏按暂存状态展示 main 分支上的文件改动">
+      <strong>工作流</strong><br>
+      查看工作流中并行任务的进度和依赖关系。<br><br>
+      <img src="docs/screenshots/sidebar-workflow.webp" alt="包含 14 个节点的 Cowork 工作流，3 个任务已完成，3 个正在运行">
     </td>
   </tr>
 </table>

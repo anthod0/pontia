@@ -70,9 +70,9 @@ See the [Client setup guide](https://pontia.dev/docs/agent-clients) for setup de
       <img src="https://files.pontia.dev/cloud/sidebar-preview-1120-6a627b49a1f9.webp" alt="The local Luma field guide showing the Cedar Spur route">
     </td>
     <td width="50%" valign="top">
-      <strong>Git</strong><br>
-      Review and commit workspace changes.<br><br>
-      <img src="https://files.pontia.dev/cloud/sidebar-git-1120-eb4c8275bc05.webp" alt="Git changes on main grouped by staging status">
+      <strong>Workflows</strong><br>
+      Track parallel tasks and their dependencies as a workflow runs.<br><br>
+      <img src="docs/screenshots/sidebar-workflow.webp" alt="A 14-node Cowork workflow with three tasks complete and three running">
     </td>
   </tr>
 </table>
