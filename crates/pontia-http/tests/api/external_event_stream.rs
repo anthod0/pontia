@@ -26,9 +26,9 @@ async fn test_state(name: &str) -> (AppState, axum::Router, tempfile::TempDir) {
     let workflows = pontia_workflow::WorkflowState::new(state.db(), state.control())
         .await
         .unwrap();
-    let routes = pontia_http::dashboard_events_router(state.clone(), workflows);
     let router =
-        crate::common::http::entrypoints_with_routes(state.clone().into(), routes).local_http();
+        crate::common::http::entrypoints_with_workflows(state.clone().into(), Some(workflows))
+            .local_http();
     (state, router, home)
 }
 

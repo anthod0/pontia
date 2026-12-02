@@ -24,7 +24,7 @@ mod local;
 pub use local::local_router;
 mod schedule;
 mod workflow;
-pub use workflow::workflow_router;
+pub use workflow::{workflow_dashboard_router, workflow_local_router};
 
 pub mod api;
 pub mod dashboard;
@@ -95,16 +95,20 @@ impl HttpEntrypoints {
                 bots,
             ))
             .layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
-        let local_api = local_api.merge(
-            Router::new()
-                .route("/shutdown", post(api::shutdown_agents))
-                .route_layer(middleware::from_fn_with_state(
-                    state.app().clone(),
-                    api::authenticate,
-                ))
-                .with_state(state.clone()),
-        );
-        let schedule_api = schedule::schedule_local_router(state.app().clone(), schedules);
+        let local_api = local_api
+            .merge(
+                Router::new()
+                    .route("/shutdown", post(api::shutdown_agents))
+                    .route_layer(middleware::from_fn_with_state(
+                        state.app().clone(),
+                        api::authenticate,
+                    ))
+                    .with_state(state.clone()),
+            )
+            .merge(schedule::schedule_local_router(
+                state.app().clone(),
+                schedules,
+            ));
         let local_http = Router::new()
             .route("/dashboard", get(dashboard::dashboard))
             .route("/dashboard/", get(dashboard::dashboard))
@@ -114,8 +118,7 @@ impl HttpEntrypoints {
             .route("/healthz", get(health::healthz))
             .with_state(state)
             .merge(external_api.clone())
-            .merge(local_router(local_api))
-            .merge(schedule_api);
+            .merge(local_router(local_api));
 
         Self {
             external_api,

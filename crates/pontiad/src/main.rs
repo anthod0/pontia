@@ -124,14 +124,19 @@ async fn serve(
     );
     background.spawn(bot.dreaming().clone().run(shutdown.subscribe()));
     let cleanup_shutdown = shutdown.clone();
-    let local_api = http::bot_local_router(bot.clone());
+    let local_api = http::bot_local_router(bot.clone())
+        .merge(http::workflow_local_router(bot.clone(), workflows.clone()));
     let external_api = http::core_router(app_state.clone())
         .merge(http::dashboard_events_router(
             app_state.clone(),
             workflows.clone(),
         ))
-        .merge(http::bot_router(bot.clone()))
-        .merge(http::workflow_router(bot, workflows));
+        .merge(http::bot_router(bot))
+        .merge(http::workflow_dashboard_router(
+            app_state.clone(),
+            workflows,
+            bots.clone(),
+        ));
     let http_entrypoints = http::HttpEntrypoints::new(
         http::HttpState::new(app_state, dashboard),
         external_api,

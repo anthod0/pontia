@@ -105,7 +105,7 @@ pub(super) async fn seed_running_workflow(
 async fn post_node_command(app: &TestApp, path: &str, body: Value) -> (StatusCode, Value) {
     let request = Request::builder()
         .method("POST")
-        .uri(format!("/api/v1/workflow/{path}"))
+        .uri(format!("/local/workflows/{path}"))
         .header(header::CONTENT_TYPE, "application/json")
         .header(header::AUTHORIZATION, "Bearer test-token");
     let response = app

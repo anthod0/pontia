@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import time
 import tomllib
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -33,7 +34,7 @@ def main():
         if path.startswith("sessions/") and path.endswith("/messages") and payload is not None:
             request_headers["Idempotency-Key"] = uuid.uuid4().hex
         req = urllib.request.Request(
-            "http://127.0.0.1:8080/api/v1/" + path,
+            urllib.parse.urljoin("http://127.0.0.1:8080/api/v1/", path),
             headers=request_headers,
             method=method,
             data=None if payload is None else json.dumps(payload).encode(),
@@ -97,7 +98,7 @@ def check_pi_helper(request, marker):
 
 def check_codex_workflow(request, marker, workspace, bot_session):
     workflow_id = "wf_builtin_" + marker
-    created = request("workflows", {
+    created = request("/local/workflows", {
         "session_id": bot_session,
         "runtime_id": None,
         "workflow_id": workflow_id,
@@ -131,7 +132,7 @@ def check_codex_workflow(request, marker, workspace, bot_session):
 
 
 def check_pi_schedule(request, marker, workspace, bot):
-    schedule_id = request("local/schedules", {
+    schedule_id = request("/local/schedules", {
         "disabled": True,
         "cron_expr": "0 9 * * *",
         "profile_id": "pi",

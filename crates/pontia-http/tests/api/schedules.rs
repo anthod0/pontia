@@ -14,7 +14,30 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 const DASHBOARD: &str = "/api/v1/schedules";
-const BASE: &str = "/api/v1/local/schedules";
+const BASE: &str = "/local/schedules";
+
+#[tokio::test]
+async fn old_local_schedule_paths_are_removed() {
+    let app = TestApp::new().await;
+    let router = app.router();
+    for suffix in [
+        "",
+        "/id",
+        "/id/enable",
+        "/id/disable",
+        "/id/run",
+        "/id/runs",
+    ] {
+        let request = Request::get(format!("/api/v1/local/schedules{suffix}"))
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            router.clone().oneshot(request).await.unwrap().status(),
+            StatusCode::NOT_FOUND,
+            "{suffix}"
+        );
+    }
+}
 
 #[tokio::test]
 async fn schedules_require_local_credentials_and_reject_bot_credentials() {
@@ -84,11 +107,13 @@ async fn lifecycle(base: &str) {
     let call = async |method: &str, path: &str, body: Value, status| {
         let req = Request::builder()
             .method(method)
-            .uri(if path.starts_with("/api/") {
-                path.into()
-            } else {
-                format!("{base}{path}")
-            })
+            .uri(
+                if path.starts_with("/api/") || path.starts_with("/local/") {
+                    path.into()
+                } else {
+                    format!("{base}{path}")
+                },
+            )
             .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))

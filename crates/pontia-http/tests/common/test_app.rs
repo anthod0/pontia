@@ -36,13 +36,13 @@ impl TestApp {
     }
 
     pub(crate) fn router(&self) -> axum::Router {
-        let bot =
-            pontia_http::BotState::new(self.state.clone(), super::http::conversations(&self.state));
-        let routes = pontia_http::workflow_router(bot, self.workflows.clone()).merge(
-            pontia_http::dashboard_events_router(self.state.clone(), self.workflows.clone()),
-        );
-        super::http::with_default_loopback(
-            super::http::entrypoints_with_routes(self.state.clone().into(), routes).local_http(),
+        super::http::with_default_loopback(self.entrypoints().local_http())
+    }
+
+    pub(crate) fn entrypoints(&self) -> pontia_http::HttpEntrypoints {
+        super::http::entrypoints_with_workflows(
+            self.state.clone().into(),
+            Some(self.workflows.clone()),
         )
     }
 

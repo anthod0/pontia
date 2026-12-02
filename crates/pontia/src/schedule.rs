@@ -133,7 +133,7 @@ fn request(method: Method, segments: &[&str]) -> Result<RequestBuilder, String> 
         .filter(|t| !t.trim().is_empty())
         .ok_or("Local API token is not configured")?;
     let mut url = Url::parse(&format!(
-        "http://{}/api/v1/local/schedules",
+        "http://{}/local/schedules",
         local_health_addr(config.bind_addr)
     ))
     .map_err(|e| e.to_string())?;

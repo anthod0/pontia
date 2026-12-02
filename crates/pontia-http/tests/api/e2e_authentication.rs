@@ -14,11 +14,11 @@ use tower::ServiceExt;
 
 #[tokio::test]
 async fn verified_e2e_and_local_token_access_the_same_business_router() {
-    let (state, _pontia_home) = TestApp::builder()
+    let app = TestApp::builder()
         .external_api_token(Some("local-secret".into()))
-        .build_state()
+        .build()
         .await;
-    let endpoints = crate::common::http::entrypoints(state);
+    let endpoints = app.entrypoints();
     let identity = DeviceIdentity::from_private_bytes([7; 16], 1, &[11; 32]).unwrap();
     let public = identity.public_key();
     let signer = SigningKey::from_bytes(&[9; 32]);
@@ -96,11 +96,34 @@ async fn verified_e2e_and_local_token_access_the_same_business_router() {
         bhttp.finish().unwrap();
         (status, content)
     };
-    let (status, _) = tunnel_request(Method::GET, "/api/v1/local/schedules").await;
-    assert_eq!(status, Some(404));
+    for path in [
+        "/local/schedules",
+        "/local/workflows",
+        "/local/workflows/block",
+    ] {
+        assert!(
+            Encoder::new(&Head::Request {
+                method: Method::POST,
+                uri: path.parse().unwrap(),
+                headers: HeaderMap::new(),
+            })
+            .is_err(),
+            "{path}"
+        );
+    }
+    for (method, path) in [
+        (Method::GET, "/api/v1/local/schedules"),
+        (Method::POST, "/api/v1/workflow/block"),
+        (Method::PATCH, "/api/v1/workflows/missing/definition"),
+    ] {
+        let (status, _) = tunnel_request(method, path).await;
+        assert_eq!(status, Some(404), "{path}");
+    }
     let (status, _) = tunnel_request(Method::POST, "/api/v1/shutdown").await;
     assert_eq!(status, Some(404));
     for (method, path, expected) in [
+        (Method::GET, "/api/v1/workflows", 200),
+        (Method::POST, "/api/v1/workflows", 405),
         (Method::GET, "/api/v1/schedules", 200),
         (Method::POST, "/api/v1/schedules", 405),
         (Method::PATCH, "/api/v1/schedules/missing", 405),

@@ -258,7 +258,7 @@ fn assert_workflow_run(from_stdin: bool) {
         "wf_created\n"
     );
     let request = request.join().expect("request capture thread");
-    assert!(request.starts_with("POST /api/v1/workflows HTTP/1.1"));
+    assert!(request.starts_with("POST /local/workflows HTTP/1.1"));
     assert!(request.contains("authorization: Bearer cli-test-token"));
     let (_, body) = request.split_once("\r\n\r\n").expect("request body");
     let body: serde_json::Value = serde_json::from_str(body).expect("JSON request");
@@ -400,7 +400,7 @@ fn workflow_show_prints_compact_agent_readable_context() {
     }
 
     let request = request.join().expect("request capture thread");
-    assert!(request.starts_with("GET /api/v1/workflows/wf_show/context HTTP/1.1"));
+    assert!(request.starts_with("GET /local/workflows/wf_show/context HTTP/1.1"));
     assert!(request.contains("authorization: Bearer cli-test-token"));
 }
 
@@ -450,9 +450,7 @@ fn workflow_list_requests_filters_and_prints_workflow_summaries() {
     assert!(lines.next().is_none());
     assert!(!stdout.contains("node_build"));
     let request = request.join().unwrap();
-    assert!(
-        request.starts_with("GET /api/v1/workflows?bot_id=alpha&session_id=session_a HTTP/1.1")
-    );
+    assert!(request.starts_with("GET /local/workflows?bot_id=alpha&session_id=session_a HTTP/1.1"));
     assert!(request.contains("authorization: Bearer cli-test-token"));
 }
 
@@ -475,7 +473,7 @@ fn workflow_list_uses_bot_credentials_in_a_restricted_session() {
 
     assert!(output.status.success());
     let request = request.join().unwrap();
-    assert!(request.starts_with("GET /api/v1/workflows HTTP/1.1"));
+    assert!(request.starts_with("GET /local/workflows HTTP/1.1"));
     assert!(request.contains("x-pontia-bot-tool-token: bot-tool"));
     assert!(request.contains("x-pontia-bot-session: bot-session"));
     assert!(!request.contains("authorization:"));
@@ -505,7 +503,7 @@ fn workflow_show_uses_workflow_id_from_environment_when_argument_is_omitted() {
         String::from_utf8_lossy(&output.stderr)
     );
     let request = request.join().expect("request capture thread");
-    assert!(request.starts_with("GET /api/v1/workflows/wf_environment/context HTTP/1.1"));
+    assert!(request.starts_with("GET /local/workflows/wf_environment/context HTTP/1.1"));
 }
 
 #[test]
@@ -550,7 +548,7 @@ fn workflow_cancel_posts_command_and_prints_confirmation() {
         String::from_utf8_lossy(&output.stderr)
     );
     let request = request.join().expect("request capture thread");
-    assert!(request.starts_with("POST /api/v1/workflows/wf_cancel/cancel HTTP/1.1"));
+    assert!(request.starts_with("POST /local/workflows/wf_cancel/cancel HTTP/1.1"));
     assert!(request.contains("authorization: Bearer cli-test-token"));
 }
 
@@ -586,8 +584,8 @@ fn workflow_edit_reads_revision_then_patches_operations() {
         String::from_utf8_lossy(&output.stderr)
     );
     let requests = requests.join().expect("request capture thread");
-    assert!(requests[0].starts_with("GET /api/v1/workflows/wf_edit/context HTTP/1.1"));
-    assert!(requests[1].starts_with("PATCH /api/v1/workflows/wf_edit/definition HTTP/1.1"));
+    assert!(requests[0].starts_with("GET /local/workflows/wf_edit/context HTTP/1.1"));
+    assert!(requests[1].starts_with("PATCH /local/workflows/wf_edit/definition HTTP/1.1"));
     let (_, body) = requests[1].split_once("\r\n\r\n").unwrap();
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(body).unwrap(),
@@ -660,7 +658,7 @@ fn workflow_block_posts_registered_session_identity_without_tmux() {
         String::from_utf8_lossy(&output.stderr)
     );
     let request = request.join().expect("request capture thread");
-    assert!(request.starts_with("POST /api/v1/workflow/block HTTP/1.1"));
+    assert!(request.starts_with("POST /local/workflows/block HTTP/1.1"));
     assert!(request.contains(&format!("host: 127.0.0.1:{}", addr.port())));
     assert!(request.contains("authorization: Bearer cli-test-token"));
     let (_, body) = request.split_once("\r\n\r\n").unwrap();
@@ -808,7 +806,7 @@ fn workflow_pause_uses_only_bot_credentials_in_a_restricted_session() {
         String::from_utf8_lossy(&output.stderr)
     );
     let request = request.join().unwrap();
-    assert!(request.starts_with("POST /api/v1/workflows/wf_owned/pause HTTP/1.1"));
+    assert!(request.starts_with("POST /local/workflows/wf_owned/pause HTTP/1.1"));
     assert!(request.contains("x-pontia-bot-tool-token: bot-tool"));
     assert!(!request.contains("authorization:"));
     assert!(request.contains("x-pontia-bot-session: bot-session"));

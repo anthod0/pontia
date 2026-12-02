@@ -374,7 +374,7 @@ impl WorkflowApi {
             Self::Bot { addr, .. } | Self::Local { addr, .. } => addr,
         };
         let mut url =
-            reqwest::Url::parse(&format!("http://{addr}/api/v1/")).expect("socket address URL");
+            reqwest::Url::parse(&format!("http://{addr}/local/")).expect("socket address URL");
         url.path_segments_mut()
             .expect("HTTP URL")
             .pop_if_empty()
@@ -688,7 +688,7 @@ async fn block(api: &WorkflowApi, reason: &str) -> Result<(), String> {
         return Err("Run this command inside the Workflow Agent Node Session".into());
     }
     send_command(
-        api.request(reqwest::Method::POST, &["workflow", "block"])?
+        api.request(reqwest::Method::POST, &["workflows", "block"])?
             .json(
                 &serde_json::json!({"session_id": session_id, "runtime_id":current_runtime_id(), "reason":reason}),
             ),

@@ -8,7 +8,7 @@ use tower::ServiceExt;
 use super::support::http::json_response;
 use crate::common::test_app::TestApp;
 
-const COMMAND_PATHS: [&str; 2] = ["/api/v1/workflows", "/api/v1/workflow/block"];
+const COMMAND_PATHS: [&str; 2] = ["/local/workflows", "/local/workflows/block"];
 
 async fn post(app: &TestApp, path: &str, authorization: Option<&str>) -> (StatusCode, Value) {
     let mut request = Request::builder()
@@ -82,11 +82,11 @@ async fn bot_post(
     input: &Value,
 ) -> (StatusCode, Value) {
     let uri = if path == "run" {
-        "/api/v1/workflows".into()
+        "/local/workflows".into()
     } else if let Some(query) = path.strip_prefix("list") {
-        format!("/api/v1/workflows{query}")
+        format!("/local/workflows{query}")
     } else {
-        format!("/api/v1/workflows/{path}")
+        format!("/local/workflows/{path}")
     };
     let session_id = input
         .get("_session_id")
@@ -128,6 +128,26 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
         INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token) VALUES
         ('alpha','Alpha','pi','default','model','sess_http_node','alpha-token'),
         ('beta','Beta','generic','default','model','other','beta-token');").execute(&app.db).await.unwrap();
+    for (method, path) in [
+        ("GET", "/api/v1/workflows"),
+        ("GET", "/api/v1/sessions/sess_http_node/workflow"),
+        ("GET", "/api/v1/workflows/wf_http_node/context"),
+        ("POST", "/api/v1/workflows/wf_http_node/pause"),
+        ("POST", "/api/v1/workflows/wf_http_node/resume"),
+        ("POST", "/api/v1/workflows/wf_http_node/cancel"),
+        ("POST", "/local/workflows/block"),
+    ] {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, "Bearer test-token")
+            .header(pontia_bot::identity::TOOL_TOKEN_HEADER, "alpha-token")
+            .header(pontia_bot::identity::TOOL_SESSION_HEADER, "sess_http_node")
+            .body(Body::empty())
+            .unwrap();
+        let response = app.router().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
+    }
     app.state.control().agent_profiles().create(serde_json::from_value(json!({
         "profile_id":"writer", "name":"Writer", "client_type":"codex","client_key":"default","model":"writer-model"
     })).unwrap(), None).await.unwrap();
@@ -147,7 +167,7 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
     let response = app
         .router()
         .oneshot(
-            Request::post("/api/v1/workflows")
+            Request::post("/local/workflows")
                 .header(header::CONTENT_TYPE, "application/json")
                 .header(pontia_bot::identity::TOOL_TOKEN_HEADER, "alpha-token")
                 .header(pontia_bot::identity::TOOL_SESSION_HEADER, "sess_http_node")

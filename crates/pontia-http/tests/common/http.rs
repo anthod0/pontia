@@ -20,17 +20,31 @@ pub(crate) fn conversations(app: &AppState) -> ConversationService {
 }
 
 pub(crate) fn entrypoints(state: impl Into<HttpState>) -> HttpEntrypoints {
-    entrypoints_with_routes(state.into(), Router::new())
+    entrypoints_with_workflows(state.into(), None)
 }
 
-pub(crate) fn entrypoints_with_routes(state: HttpState, routes: Router) -> HttpEntrypoints {
+pub(crate) fn entrypoints_with_workflows(
+    state: HttpState,
+    workflows: Option<pontia_workflow::WorkflowState>,
+) -> HttpEntrypoints {
     let app = state.app();
     let bots = conversations(app);
     let bot = BotState::new(app.clone(), bots.clone());
-    let local_api = bot_local_router(bot.clone());
-    let external_api = core_router(app.clone())
-        .merge(bot_router(bot))
-        .merge(routes);
+    let mut local_api = bot_local_router(bot.clone());
+    let mut external_api = core_router(app.clone()).merge(bot_router(bot.clone()));
+    if let Some(workflows) = workflows {
+        local_api = local_api.merge(pontia_http::workflow_local_router(bot, workflows.clone()));
+        external_api = external_api
+            .merge(pontia_http::dashboard_events_router(
+                app.clone(),
+                workflows.clone(),
+            ))
+            .merge(pontia_http::workflow_dashboard_router(
+                app.clone(),
+                workflows,
+                bots.clone(),
+            ));
+    }
     let schedules = pontia_schedule::ScheduleService::new(app.control().clone());
     HttpEntrypoints::new(state, external_api, local_api, schedules, bots)
 }

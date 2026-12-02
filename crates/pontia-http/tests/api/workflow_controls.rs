@@ -55,7 +55,7 @@ async fn patch_definition(app: &TestApp, key: &str, body: Value) -> (StatusCode,
     request(
         app,
         "PATCH",
-        "/api/v1/workflows/wf_control/definition",
+        "/local/workflows/wf_control/definition",
         key,
         body,
     )
