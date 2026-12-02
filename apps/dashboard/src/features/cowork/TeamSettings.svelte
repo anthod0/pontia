@@ -330,7 +330,6 @@
             </Button>{/if}
         </div>
         {#if team.description}<p class="text-sm">{team.description}</p>{/if}
-        <p class="text-sm text-muted-foreground">频道内容在服务端加密，Pontia 在技术上可以读取。</p>
         <div class="flex flex-wrap gap-2 border-t pt-4">
           <Button
             variant="outline"

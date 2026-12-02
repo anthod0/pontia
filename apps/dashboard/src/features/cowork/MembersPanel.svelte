@@ -85,7 +85,6 @@
         <dt>我的角色</dt>
         <dd>{team.role === 'owner' ? 'Owner' : '成员'}</dd>
       </dl>
-      <p class="mt-4 text-muted-foreground">频道内容在服务端加密，Pontia 在技术上可以读取。</p>
     </Tabs.Content>
     <Tabs.Content value="members" class="flex min-h-0 flex-col">
       <div class="p-3"><Input bind:value={query} placeholder="搜索成员" aria-label="搜索成员" /></div>

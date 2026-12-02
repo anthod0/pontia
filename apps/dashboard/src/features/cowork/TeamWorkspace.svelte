@@ -363,9 +363,6 @@
             bind:value={name}
           />
         </label>
-        {#if dialog === 'team'}<p class="text-sm text-muted-foreground">
-            频道内容在服务端加密，Pontia 在技术上可以读取。
-          </p>{/if}
       {/if}
       <Button type="submit" disabled={busy || !name.trim()}>
         {dialog === 'join' ? '查看邀请' : dialog === 'dm' ? '打开私聊' : '创建'}

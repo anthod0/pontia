@@ -73,7 +73,7 @@
     <a class="text-primary" href="/teams">打开团队页面 ↗</a>
   </div>
   <section class="grid gap-2">
-    <header class="flex items-center justify-between gap-2"><h3 class="font-semibold">待投递 · {pending.length}</h3><small class="text-muted-foreground">确认后发送给你的 Bot</small></header>
+    <header class="flex items-center justify-between gap-2"><h3 class="font-semibold">待处理 · {pending.length}</h3><small class="text-muted-foreground">确认后发送给你的 Bot</small></header>
     {#each pending.slice(0, 5) as item (item.request_id)}
       {@const device = host.devices.find(d => d.id === item.target_device_id)}
       <DeliveryCard
@@ -87,7 +87,7 @@
         onDismiss={item => act(item, false)}
       />
     {:else}
-      <div class="grid justify-items-center gap-1 py-5 text-muted-foreground"><TrayIcon size={24} /><strong>没有待投递的消息</strong><small>团队成员发给你的 Bot 的请求会显示在这里。</small></div>
+      <div class="grid justify-items-center gap-1 py-5 text-muted-foreground"><TrayIcon size={24} /><strong>没有待处理的消息</strong><small>团队成员发给你的 Bot 的请求会显示在这里。</small></div>
     {/each}
     {#if pending.length > 5}<a href={inboxUrl} class="text-primary">在团队页面查看其余 {pending.length - 5} 条</a>{/if}
   </section>

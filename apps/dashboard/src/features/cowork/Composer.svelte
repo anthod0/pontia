@@ -221,15 +221,6 @@
         </button>{/each}
       <small class="text-muted-foreground">↑ ↓ 选择 · Enter 插入 · Esc 关闭</small>
     </div>{/if}
-  <Button
-    size="sm"
-    variant="ghost"
-    aria-label="提及成员或 Bot"
-    disabled={busy}
-    onclick={() => editor.chain().focus().insertContent('@').run()}
-  >
-    @
-  </Button>
   <div
     bind:this={element}
     class="min-w-0 flex-1 text-sm [&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:float-left [&_.is-editor-empty:first-child]:before:text-muted-foreground [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]"

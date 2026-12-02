@@ -80,17 +80,13 @@ function item(index: number): InboxItem {
   };
 }
 
-test("the sidebar prioritizes pending deliveries over unread attention and clears when both reach zero", async () => {
+test("the team link shows unread attention and clears when it is read", async () => {
   const { data, summary } = setup();
   data.total_pending_count = 2;
   data.total_unread_attention_count = 1;
   await summary.refresh();
   await setupRender();
   render(TeamEntry, {}, { wrapper: SidebarProvider });
-  expect(screen.getByRole("link", { name: "团队 · 2 条待投递" })).toHaveTextContent("2");
-  expect(screen.queryByRole("img", { name: "未读" })).toBeNull();
-  data.total_pending_count = 0;
-  await summary.refresh();
   expect(await screen.findByRole("link", { name: "团队 · 有未读 @提醒" })).not.toHaveTextContent(
     "2",
   );

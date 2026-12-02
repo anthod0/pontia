@@ -98,7 +98,7 @@
         {#if showWorkflows}<Tabs.Trigger value="workflows" class="h-full px-2.5" onclick={() => { if (panel.tab === 'workflows') panel.workflowId = null }}><GraphIcon />{$t('workflows.title')}{#if activeWorkflows > 0}<Badge class="h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{activeWorkflows > 99 ? '99+' : activeWorkflows}</Badge>{/if}</Tabs.Trigger>{/if}
         {#if cowork && showTeam}
           <Tabs.Trigger bind:ref={teamTrigger} value="team" class="h-full px-2.5"><UsersThreeIcon />团队消息
-            {#if cowork.summary.totalPendingCount > 0}<Badge class="h-4 rounded-chip bg-warning/15 px-1.5 text-warning">{cowork.summary.totalPendingCount}</Badge>{/if}
+            {#if cowork.summary.totalPendingCount > 0}<Badge class="h-4 rounded-chip px-1.5 text-white">{cowork.summary.totalPendingCount}</Badge>{/if}
           </Tabs.Trigger>
         {/if}
       </Tabs.List>
