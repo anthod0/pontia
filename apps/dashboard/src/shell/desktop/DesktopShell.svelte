@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TeamEntry from '../../features/cowork/TeamEntry.svelte'
   import type { Snippet } from 'svelte'
   import { useDashboardHost } from '../../device/hostContext'
   import DeviceProvider from '../../device/DeviceProvider.svelte'
@@ -33,6 +34,7 @@
       <AppSidebar onNewChat={host.openNewChat}
         settingsDisabled={!host.routeScope} settingsScope={host.routeScope}
         onSettings={host.openSettings} showSchedule={Boolean(active?.runtime)} scheduleHandle={active?.handle}>
+        {#snippet teamEntry()}<TeamEntry />{/snippet}
         {#snippet deviceSwitcher()}
           {#if host.canSwitchDevice}
             <SidebarDeviceSwitcher devices={host.devices} selected={active} previous={host.previousDevice} onSelect={host.selectDevice} />

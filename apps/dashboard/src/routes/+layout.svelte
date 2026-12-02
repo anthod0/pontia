@@ -1,4 +1,6 @@
 <script lang="ts">
+  import DashboardModeLayout from '$dashboard-mode/DashboardModeLayout.svelte';
+  import { page } from '$app/state';
   import { githubStar } from '$lib/githubStar.svelte'
   import { onMount, type Snippet } from 'svelte';
   import { currentLocale, updateBrowserLanguage } from '$lib/i18n';
@@ -33,4 +35,8 @@
   swipeDirections={isMobileShell() ? ['bottom', 'left', 'right'] : ['top']}
   offset={{ top: '56px' }}
   mobileOffset={{ bottom: 'var(--mobile-toast-bottom, calc(var(--visual-viewport-bottom, 0px) + max(12px, env(safe-area-inset-bottom))))' }} />
-{@render children()}
+{#if import.meta.env.VITE_DASHBOARD_MODE === 'public' && page.status < 400}
+  <DashboardModeLayout {...{ routeId: page.route.id, handle: page.data.handle }}>{@render children()}</DashboardModeLayout>
+{:else}
+  {@render children()}
+{/if}

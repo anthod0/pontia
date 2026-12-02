@@ -16,7 +16,12 @@
   import { loadedRemoteAccess, loadRemoteAccess } from './remoteAccessLoader.svelte';
   import { redirectToSignIn } from './signInRedirect';
 
-  let { handle, children }: { handle?: string; children: Snippet } = $props();
+  import { provideCowork } from '../../features/cowork/context';
+  import { cowork } from './cowork/client';
+  import { deliver } from './cowork/deliveryBridge';
+  let { handle, routeId, children }: { routeId?: string | null; handle?: string; children: Snippet } = $props();
+  const teamsRoute = $derived(routeId?.startsWith('/teams') ?? false);
+  const inviteRoute = $derived(routeId === '/teams/join/[code]');
   let connections = $state.raw<ReturnType<typeof createDeviceConnections> | null>(null);
   const emptyDevices = writable<ConnectedDevice[]>([]);
   const initialLoading = writable(true);
@@ -55,6 +60,12 @@
   ) : undefined);
   const confirmed = $derived(connections?.listConfirmed ?? falseState);
 
+  provideCowork({
+    cowork, deliver,
+    async profile(signal) { return (await loadRemoteAccess()).getCloudProfile(signal); },
+    get userId() { return $confirmed && !$signInRequired ? connections?.userId ?? null : null; }
+  });
+
   provideDashboardHost({
     mode: 'public',
     get devices() { return hostDevices; },
@@ -76,7 +87,7 @@
 
   // A signed-out browser goes straight to Pontia sign-in, which returns to this page.
   $effect(() => {
-    if (signInUrl) redirectToSignIn(signInUrl);
+    if (signInUrl && !inviteRoute) redirectToSignIn(signInUrl);
   });
 
   $effect(() => {
@@ -174,6 +185,10 @@
   {#key activeUpdate}<UpdateNotifications update={activeUpdate} online={$activeStream === 'open'} />{/key}
 {/if}
 
+{#if teamsRoute}
+  {@render children()}
+{:else}
 <AppShell>
   <DashboardContent {handle}>{@render children()}</DashboardContent>
 </AppShell>
+{/if}

@@ -282,6 +282,9 @@ export function createDeviceConnections(remote: RemoteAccess) {
 
   return {
     devices,
+    get userId() {
+      return userId;
+    },
     hasActiveCliSession,
     listConfirmed,
     loading,

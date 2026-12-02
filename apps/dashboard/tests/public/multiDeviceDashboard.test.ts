@@ -773,3 +773,13 @@ test("device-independent shortcut settings link back to the active device's sett
   await userEvent.click(screen.getByRole("link", { name: "Customize shortcuts" }));
   await waitFor(() => expect(location.pathname).toBe("/office-mac/settings/shortcuts"));
 });
+
+vi.mock("../../src/modes/public/cowork/client", () => ({
+  cowork: async () => ({ teams: [{ pending_inbox_count: 1 }, { pending_inbox_count: 2 }] }),
+}));
+
+test("the public desktop teams link displays pending deliveries across teams", async () => {
+  render(MultiDeviceDashboardHarness);
+  const entry = await screen.findByRole("link", { name: /团队.*3/ });
+  expect(entry).toHaveAttribute("href", "/teams");
+});

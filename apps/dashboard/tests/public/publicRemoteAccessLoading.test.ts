@@ -76,3 +76,5 @@ describe("remote access loading", () => {
     expect(mocks.startRuntime).toHaveBeenCalledTimes(1);
   });
 });
+
+vi.mock("../../src/modes/public/cowork/client", () => ({ cowork: async () => ({ teams: [] }) }));

@@ -17,7 +17,8 @@
   import DeviceBotList from '../bots/DeviceBotList.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
 
-  let { groups, deviceSwitcher, onNewChat = () => void navigate('/'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true }: {
+  let { teamEntry, groups, deviceSwitcher, onNewChat = () => void navigate('/'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true }: {
+    teamEntry?: Snippet
     groups?: Snippet
     deviceSwitcher?: Snippet
     onNewChat?: () => void
@@ -110,6 +111,7 @@
     {#if (githubStar.pending || githubStar.thanks) && sidebar.open && !settingsPath}<StarPrompt />{/if}
     <Sidebar.Menu>
       {#if showSchedule}<ScheduleEntry handle={scheduleHandle} />{/if}
+      {@render teamEntry?.()}
       <Sidebar.MenuItem>
         <Sidebar.MenuButton
           class="h-9 px-3 text-13"
