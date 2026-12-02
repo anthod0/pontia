@@ -1,0 +1,197 @@
+import "../shallowRouting";
+import { fireEvent, render, screen, setup as setupRender, within } from "@testing-library/svelte";
+import { afterEach, expect, test, vi } from "vitest";
+import { toast } from "svelte-sonner";
+import { navigate } from "$lib/navigation";
+import * as context from "../../src/features/cowork/context";
+import * as host from "../../src/device/hostContext";
+import { createSummaryStore } from "../../src/features/cowork/summaryStore.svelte";
+import type { InboxItem, InboxSummary } from "../../src/features/cowork/types";
+import { Provider as SidebarProvider } from "$lib/components/ui/sidebar";
+import TeamEntry from "../../src/features/cowork/TeamEntry.svelte";
+import TeamMessagesTab from "../../src/features/cowork/TeamMessagesTab.svelte";
+import SessionPanelHarness from "../components/SessionPanelHarness.svelte";
+import { testDevice } from "../deviceFixture";
+
+vi.mock("$lib/navigation", async (original) => ({
+  ...(await original()),
+  navigate: vi.fn(),
+}));
+
+afterEach(() => vi.restoreAllMocks());
+
+function setup(teams = true) {
+  const data: InboxSummary = {
+    teams: teams
+      ? [
+          {
+            id: "one",
+            name: "One",
+            slug: "one",
+            member_count: 1,
+            role: "member",
+            last_channel_id: "general",
+            pending_inbox_count: 0,
+          },
+        ]
+      : [],
+    pending_items: [],
+    attention_items: [],
+    in_progress_items: [],
+    completed_count: 0,
+    total_pending_count: 0,
+    total_unread_attention_count: 0,
+  };
+  const summary = createSummaryStore(vi.fn().mockImplementation(async () => structuredClone(data)));
+  const access = { summary, deliver: vi.fn(), cowork: vi.fn() } as unknown as ReturnType<
+    typeof context.useCowork
+  >;
+  vi.spyOn(context, "useCowork").mockReturnValue(access);
+  vi.spyOn(context, "tryUseCowork").mockReturnValue(access);
+  vi.spyOn(host, "useDashboardHost").mockReturnValue({
+    devices: [],
+  } as unknown as host.DashboardHost);
+  return { data, summary, access };
+}
+
+function item(index: number): InboxItem {
+  return {
+    team_id: "one",
+    channel_id: "general",
+    channel_name: "General",
+    owner_user_id: "me",
+    request_id: String(index),
+    source_message_id: String(index),
+    latest_message_version: 1,
+    target_device_id: "device",
+    target_local_bot_id: index === 6 ? "current" : "other",
+    target_team_bot_id: "bot",
+    target_bot_name: "Bot",
+    sender_user_id: "alice",
+    sender_display_name: "Alice",
+    sender_role: "member",
+    snapshot_body: "Message " + index,
+    latest_body: "Message " + index,
+    source_edited: false,
+    is_self_trigger: false,
+    status: "pending",
+    created_at: "2026-12-02T00:00:00Z",
+  };
+}
+
+test("the sidebar prioritizes pending deliveries over unread attention and clears when both reach zero", async () => {
+  const { data, summary } = setup();
+  data.total_pending_count = 2;
+  data.total_unread_attention_count = 1;
+  await summary.refresh();
+  await setupRender();
+  render(TeamEntry, {}, { wrapper: SidebarProvider });
+  expect(screen.getByRole("link", { name: "团队 · 2 条待投递" })).toHaveTextContent("2");
+  expect(screen.queryByRole("img", { name: "未读" })).toBeNull();
+  data.total_pending_count = 0;
+  await summary.refresh();
+  expect(await screen.findByRole("link", { name: "团队 · 有未读 @提醒" })).not.toHaveTextContent(
+    "2",
+  );
+  expect(screen.getByRole("img", { name: "未读" })).toBeInTheDocument();
+  data.total_unread_attention_count = 0;
+  await summary.refresh();
+  expect(await screen.findByRole("link", { name: "团队", exact: true })).toHaveAttribute(
+    "href",
+    "/teams",
+  );
+});
+
+test("current-device Bot deliveries come first and ignoring one reveals the next pending card", async () => {
+  const { data, summary, access } = setup();
+  data.pending_items = Array.from({ length: 7 }, (_, i) => item(i));
+  data.pending_items[0].target_local_bot_id = "current";
+  data.pending_items[0].target_device_id = "other-device";
+  await summary.refresh();
+  render(TeamMessagesTab, { currentDeviceId: "device", currentBotId: "current" });
+  const cards = screen.getAllByRole("article");
+  expect(cards).toHaveLength(5);
+  expect(cards[0]).toHaveTextContent("Message 6");
+  expect(cards[0]).toHaveTextContent("当前 Bot");
+  expect(cards[1]).not.toHaveTextContent("当前 Bot");
+  expect(screen.getByRole("link", { name: "在团队页面查看其余 2 条" })).toHaveAttribute(
+    "href",
+    "/teams",
+  );
+  await fireEvent.click(within(cards[0]).getByRole("button", { name: "忽略" }));
+  expect(access.cowork).toHaveBeenCalledWith(
+    "/teams/one/requests/6/dismiss",
+    {},
+    {
+      method: "POST",
+    },
+  );
+  expect(await screen.findByText("Message 4")).toBeInTheDocument();
+  expect(screen.queryByText("Message 6")).toBeNull();
+});
+
+test("an offline delivery stays pending and its successful retry links to the delivered Bot message", async () => {
+  const { access, data, summary } = setup();
+  data.pending_items = [item(1)];
+  const target = {
+    id: "device",
+    name: "Laptop",
+    handle: "laptop",
+    state: "offline",
+    runtime: null,
+  } as const;
+  vi.mocked(host.useDashboardHost).mockReturnValue({
+    devices: [target],
+  } as unknown as host.DashboardHost);
+  await summary.refresh();
+  vi.mocked(access.deliver)
+    .mockRejectedValueOnce(new Error("设备离线，上线后再发给 Bot"))
+    .mockResolvedValueOnce("delivered-id");
+  const offline = vi.spyOn(toast, "error");
+  const success = vi.spyOn(toast, "success");
+  render(TeamMessagesTab);
+  const send = screen.getByRole("button", { name: "发给 Bot" });
+  await fireEvent.click(send);
+  expect(offline).toHaveBeenCalledWith("设备离线，上线后再发给 Bot");
+  expect(screen.getByText("Message 1")).toBeInTheDocument();
+  await fireEvent.click(send);
+  expect(screen.queryByRole("article")).toBeNull();
+  expect(success).toHaveBeenCalledWith("已发给 Bot", {
+    action: { label: "查看", onClick: expect.any(Function) },
+  });
+  const action = success.mock.calls[0][1]?.action;
+  if (!action || !("onClick" in action)) throw new Error("Expected delivery toast action");
+  action.onClick(new MouseEvent("click"));
+  expect(navigate).toHaveBeenCalledWith(
+    "/bots/other",
+    { message: "delivered-id" },
+    { scope: "/laptop" },
+  );
+});
+
+test.each(["local", "public without teams", "public with teams"])(
+  "%s resolves a team panel deep link",
+  async (mode) => {
+    const { summary } = setup(mode === "public with teams");
+    if (mode === "local") vi.spyOn(context, "tryUseCowork").mockReturnValue(null);
+    await summary.refresh();
+    vi.spyOn(testDevice.api, "listWorkflows").mockResolvedValue([]);
+    vi.spyOn(testDevice.api, "getSessionWorkflow").mockResolvedValue({
+      agent_node: null,
+      has_related_workflows: false,
+    });
+    history.replaceState({}, "", "/device/chat/session-1?panel=team");
+    render(SessionPanelHarness);
+    await screen.findByRole("tab", { name: "Files" });
+    if (mode === "public with teams") {
+      expect(screen.getByRole("tab", { name: "团队消息" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    } else {
+      expect(screen.queryByRole("tab", { name: "团队消息" })).toBeNull();
+      expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
+      expect(context.useCowork).not.toHaveBeenCalled();
+    }
+  },
+);

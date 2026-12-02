@@ -6,6 +6,7 @@ export const botPanelTabs = [
   "workflows",
   "search",
   "git",
+  "team",
 ] as const;
 
 /** A tab of the Bot chat side panel. */

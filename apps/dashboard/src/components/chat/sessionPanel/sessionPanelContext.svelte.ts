@@ -16,6 +16,7 @@ export type { SessionPanelTab } from "$lib/sessionPanelTab";
 export type SessionPanelSource = {
   device: DeviceRuntime;
   sessionId: string;
+  botId?: string;
   workspaceId: string | null;
 };
 

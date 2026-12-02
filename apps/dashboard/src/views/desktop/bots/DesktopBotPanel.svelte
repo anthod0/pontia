@@ -1,9 +1,13 @@
 <script lang="ts">
+  import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
+  import { tryUseCowork } from '../../../features/cowork/context'
+  import TeamMessagesTab from '../../../features/cowork/TeamMessagesTab.svelte'
   import { createInputHistory } from '../../../features/chat/inputHistory'
   import { navigateReplyHistory } from '../../../features/chat/replyInputHistory'
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
   import { createQuery } from '@tanstack/svelte-query'
-  import { onMount, tick, type Snippet } from 'svelte'
+  import { page } from '$app/state'
+  import { onMount, untrack, tick, type Snippet } from 'svelte'
   import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
   import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
   import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon'
@@ -77,9 +81,24 @@
   const sessionPanel = useSessionPanel()
   // The Bot chat page's URL says whether the panel is open and on which tab.
   const panel = new SidePanelRoute<PanelTab>(botPanelTabs, 'todo')
+  const cowork = tryUseCowork()
+  const showTeam = $derived(cowork?.summary.hasTeams === true)
+  let teamTrigger = $state<HTMLButtonElement | null>(null)
+  const activeTab = $derived(panel.tab === 'team' && !showTeam ? 'todo' : panel.tab)
+  $effect(() => {
+    if (activeTab === 'team') teamTrigger?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  })
+
   registerShortcut('switchBotPanelTab', event => {
-    const next = adjacentValue([...botPanelTabs], panel.tab, event.shiftKey ? -1 : 1) as PanelTab
+    const next = adjacentValue(botPanelTabs.filter(tab => tab !== 'team' || showTeam), activeTab, event.shiftKey ? -1 : 1) as PanelTab
     void panel.show(next)
+  })
+  let lastJump: string | null = null
+  $effect(() => {
+    if (!cowork) return
+    const target = page.url.searchParams.get('message')
+    if (target && target !== lastJump) untrack(() => void onjump(target))
+    lastJump = target
   })
   let preview = $state.raw<LocalhostPreviewTarget | null>(null)
   let file = $state.raw<FilePreviewTarget | null>(null)
@@ -99,7 +118,7 @@
   const todos = createQuery(() => ({
     queryKey: ['bot-todos', bot.bot_id],
     queryFn: ({ signal }) => device.api.getBotTodos(bot.bot_id, signal),
-    enabled: panel.open && panel.tab === 'todo',
+    enabled: panel.open && activeTab === 'todo',
     staleTime: 0,
   }), () => device.queryClient)
   const workflows = createQuery(() => ({
@@ -270,7 +289,7 @@
 
 {#snippet panelContent(fullscreen: boolean, fullscreenButton: Snippet)}
   {#if !fullscreen}<FilePreviewResizer />{/if}
-  <Tabs.Root bind:value={() => panel.tab, next => { panel.tab = next as PanelTab }} class="min-h-0 flex-1 gap-0">
+  <Tabs.Root bind:value={() => activeTab, next => { panel.tab = next as PanelTab }} class="min-h-0 flex-1 gap-0">
     <header class="flex h-12 shrink-0 items-center justify-between gap-1 border-b px-2">
       <Tabs.List variant="line" aria-label={$t('nav.sidebar')} class="h-full min-w-0 justify-start gap-0 overflow-x-auto pb-1.5">
         <Tabs.Trigger value="files" class="h-full px-2.5"><FileTextIcon />{$t('files.title')}</Tabs.Trigger>
@@ -280,6 +299,11 @@
         <Tabs.Trigger value="workflows" class="h-full px-2.5" onclick={() => { if (panel.tab === 'workflows') selectedWorkflowId = null }}><GraphIcon />{$t('workflows.title')}{#if activeWorkflows > 0}<Badge class="h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{activeWorkflows > 99 ? '99+' : activeWorkflows}</Badge>{/if}</Tabs.Trigger>
         <Tabs.Trigger value="search" class="h-full px-2.5"><MagnifyingGlassIcon />{$t('bots.searchTab')}</Tabs.Trigger>
         <Tabs.Trigger value="git" class="h-full px-2.5"><GitBranchIcon />{$t('git.title')}</Tabs.Trigger>
+        {#if cowork && showTeam}
+          <Tabs.Trigger bind:ref={teamTrigger} value="team" class="h-full px-2.5"><UsersThreeIcon />团队消息
+            {#if cowork.summary.totalPendingCount > 0}<Badge class="h-4 rounded-chip bg-warning/15 px-1.5 text-warning">{cowork.summary.totalPendingCount}</Badge>{/if}
+          </Tabs.Trigger>
+        {/if}
       </Tabs.List>
       <div class="flex shrink-0 items-center gap-1">
         {@render fullscreenButton()}
@@ -359,6 +383,11 @@
         {/if}
       </div>
     </Tabs.Content>
+    {#if showTeam}
+      <Tabs.Content value="team" class="flex min-h-0 flex-col">
+        <TeamMessagesTab currentDeviceId={device.id} currentBotId={bot.bot_id} />
+      </Tabs.Content>
+    {/if}
   </Tabs.Root>
 {/snippet}
 
