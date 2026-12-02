@@ -167,17 +167,22 @@ pub fn bot_router(state: BotState) -> Router {
             state.app().clone(),
             api::authenticate,
         ))
-        .route("/api/v1/bot/session-messages", post(api::session_messages))
-        .route("/api/v1/bot/chat-history", post(api::bots::chat_history))
-        .route("/api/v1/bot/memory", post(api::memory_command))
-        .route("/api/v1/bot/user", post(api::update_user))
-        .route("/api/v1/bot/profile", post(api::profile_command))
-        .route("/api/v1/bot/workspace", post(api::workspace_command))
-        .route("/api/v1/bot/description", post(api::bots::set_description))
-        .route("/api/v1/bot/link-message", post(api::bots::link_message))
-        .route("/api/v1/bot/todo", post(api::bots::session_todo))
-        .route("/api/v1/bot/send-to-user", post(api::bots::reply))
-        .route("/api/v1/bot/dreaming", post(api::dreaming_command))
-        .route("/api/v1/bot/helper", post(api::helper_command))
+        .with_state(state)
+}
+
+pub fn bot_local_router(state: BotState) -> Router {
+    Router::new()
+        .route("/bot/session-messages", post(api::session_messages))
+        .route("/bot/chat-history", post(api::bots::chat_history))
+        .route("/bot/memory", post(api::memory_command))
+        .route("/bot/user", post(api::update_user))
+        .route("/bot/profile", post(api::profile_command))
+        .route("/bot/workspace", post(api::workspace_command))
+        .route("/bot/description", post(api::bots::set_description))
+        .route("/bot/link-message", post(api::bots::link_message))
+        .route("/bot/todo", post(api::bots::session_todo))
+        .route("/bot/send-to-user", post(api::bots::reply))
+        .route("/bot/dreaming", post(api::dreaming_command))
+        .route("/bot/helper", post(api::helper_command))
         .with_state(state)
 }

@@ -2,10 +2,11 @@ use pontia_agent_control::ControlQueryService;
 use pontia_application::AppState;
 use pontia_bot::identity::{BotAccess, BotIdentity, BotRole, IdentityError};
 use pontia_config::{WorkspaceBrowserConfig, WorkspaceRootConfig};
-use pontia_http::{BotState, bot_router, core_router};
+use pontia_http::{BotState, bot_local_router, core_router, local_router};
 use serde_json::{Value, json};
 use std::{
     future::Future,
+    net::SocketAddr,
     pin::Pin,
     process::{Command, Output},
     sync::Arc,
@@ -35,7 +36,7 @@ impl BotIdentity for Sessions {
 struct Fixture {
     root: tempfile::TempDir,
     app: AppState,
-    addr: std::net::SocketAddr,
+    addr: SocketAddr,
     server: tokio::task::JoinHandle<()>,
 }
 impl Fixture {
@@ -82,11 +83,16 @@ impl Fixture {
         } else {
             BotState::new(app.clone(), bots)
         };
-        let router = core_router(app.clone()).merge(bot_router(state));
+        let router = core_router(app.clone()).merge(local_router(bot_local_router(state)));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            axum::serve(listener, router).await.unwrap();
+            axum::serve(
+                listener,
+                router.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .await
+            .unwrap();
         });
         Self {
             root,
@@ -479,11 +485,11 @@ async fn production_tools_reject_unbound_sessions_forged_roles_and_missing_authe
     let f = Fixture::new(false).await;
     for (path, request) in [
         (
-            "/api/v1/bot/user",
+            "/local/bot/user",
             json!({"session_id":"bot", "input":{"old_text":"", "new_text":"secret"}}),
         ),
         (
-            "/api/v1/bot/workspace",
+            "/local/bot/workspace",
             json!({"session_id":"bot", "command":{"action":"register", "input":{"root_id":"projects", "path":"app"}}}),
         ),
     ] {

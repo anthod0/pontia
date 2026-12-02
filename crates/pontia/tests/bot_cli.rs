@@ -24,7 +24,7 @@ impl Fixture {
         let root = tempfile::tempdir().unwrap();
         let (sender, requests) = tokio::sync::mpsc::unbounded_channel();
         let app = Router::new().route(
-            &format!("/api/v1/bot/{endpoint}"),
+            &format!("/local/bot/{endpoint}"),
             post(
                 move |headers: axum::http::HeaderMap, Json(request): Json<Value>| {
                     let sender = sender.clone();

@@ -220,7 +220,7 @@ async fn chat_tool(
 
     let response = crate::common::http::router(app.state.clone())
         .oneshot(
-            Request::post(format!("/api/v1/bot/{tool}"))
+            Request::post(format!("/local/bot/{tool}"))
                 .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
                 .header(header::CONTENT_TYPE, "application/json")
                 .header(pontia_bot::identity::TOOL_TOKEN_HEADER, credential)

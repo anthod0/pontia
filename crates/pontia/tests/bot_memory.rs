@@ -1,6 +1,7 @@
 use pontia_bot::identity::{BotAccess, BotIdentity, BotRole, IdentityError};
 use std::{
     future::Future,
+    net::SocketAddr,
     pin::Pin,
     process::{Command, Output},
     sync::Arc,
@@ -8,7 +9,7 @@ use std::{
 
 use pontia_application::AppState;
 
-use pontia_http::{BotState, bot_router};
+use pontia_http::{BotState, bot_local_router, local_router};
 use serde_json::{Value, json};
 
 struct BoundSessions;
@@ -33,7 +34,7 @@ impl BotIdentity for BoundSessions {
 
 struct Fixture {
     root: tempfile::TempDir,
-    addr: std::net::SocketAddr,
+    addr: SocketAddr,
     server: tokio::task::JoinHandle<()>,
 }
 impl Fixture {
@@ -76,7 +77,13 @@ impl Fixture {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            axum::serve(listener, bot_router(state)).await.unwrap();
+            let router = local_router(bot_local_router(state));
+            axum::serve(
+                listener,
+                router.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .await
+            .unwrap();
         });
         Self { root, addr, server }
     }
@@ -311,7 +318,7 @@ async fn production_entrypoint_denies_unbound_and_caller_supplied_roles() {
     let f = Fixture::new(false).await;
     let request = json!({"session_id":"bot-session","command":{"action":"search","input":{"keywords":["secret"]}}});
     let client = reqwest::Client::new();
-    let url = format!("http://{}/api/v1/bot/memory", f.addr);
+    let url = format!("http://{}/local/bot/memory", f.addr);
     assert_eq!(
         client
             .post(&url)

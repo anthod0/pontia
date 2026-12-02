@@ -83,7 +83,7 @@ async fn post(state: AppState, path: &str, input: Value) -> (StatusCode, Value) 
 }
 
 async fn post_router(router: axum::Router, path: &str, input: Value) -> (StatusCode, Value) {
-    let auth = if path.starts_with("/api/v1/bot/") {
+    let auth = if path.starts_with("/local/bot/") {
         (
             pontia_bot::identity::TOOL_TOKEN_HEADER,
             "fixture-token".to_string(),
@@ -268,13 +268,16 @@ async fn bot_readers_share_defaults_and_require_authorized_identity() {
         BotRole::Dreaming,
         BotRole::Helper,
     ] {
-        let router = http::bot_router(http::BotState::with_identity(
+        let bot = http::BotState::with_identity(
             f.state.clone(),
             crate::common::http::conversations(&f.state),
             Arc::new(Identity(role)),
+        );
+        let router = crate::common::http::with_default_loopback(http::local_router(
+            http::bot_local_router(bot),
         ));
         let (status, body) =
-            post_router(router, "/api/v1/bot/session-messages", input.clone()).await;
+            post_router(router, "/local/bot/session-messages", input.clone()).await;
         if role == BotRole::Helper {
             assert_eq!(status, StatusCode::FORBIDDEN);
         } else {
@@ -282,7 +285,7 @@ async fn bot_readers_share_defaults_and_require_authorized_identity() {
             assert_eq!(body["data"], expected);
         }
     }
-    let (status, _) = post(f.state, "/api/v1/bot/session-messages", input).await;
+    let (status, _) = post(f.state, "/local/bot/session-messages", input).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
@@ -345,7 +348,7 @@ async fn helper_check_reads_paginated_native_history_without_changing_execution(
     let request =
         |input: Value| json!({"session_id":"caller", "command":{"action":"check", "input":input}});
     let input = request(json!({"session_id":"sess_messages", "limit":1}));
-    let (status, _) = post(state.clone(), "/api/v1/bot/helper", input.clone()).await;
+    let (status, _) = post(state.clone(), "/local/bot/helper", input.clone()).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let send = |input: Value| {
         let state = state.clone();
@@ -354,7 +357,7 @@ async fn helper_check_reads_paginated_native_history_without_changing_execution(
                 .oneshot(
                     Request::builder()
                         .method("POST")
-                        .uri("/api/v1/bot/helper")
+                        .uri("/local/bot/helper")
                         .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
                         .header(header::CONTENT_TYPE, "application/json")
                         .header("x-pontia-bot-tool-token", "caller-credential")
@@ -410,19 +413,21 @@ async fn startup_failure_can_be_checked_without_history_and_closed_without_a_con
         "failed-helper", None, PontiaEventSource::RuntimeManager, "pi", PontiaEventType::SessionError,
         json!({"runtime_id":"runtime_failed-helper", "reason":"startup_failed", "failure":{"message":"launch failed"}})
     )).await.unwrap();
-    let router = http::bot_router(http::BotState::with_identity(
+    let bot = http::BotState::with_identity(
         state.clone(),
         crate::common::http::conversations(&state),
         Arc::new(Identity(BotRole::Bot)),
-    ));
-    let (status, body) = post_router(router.clone(), "/api/v1/bot/helper", json!({"session_id":"caller", "command":{"action":"check","input":{"session_id":"failed-helper"}}})).await;
+    );
+    let router =
+        crate::common::http::with_default_loopback(http::local_router(http::bot_local_router(bot)));
+    let (status, body) = post_router(router.clone(), "/local/bot/helper", json!({"session_id":"caller", "command":{"action":"check","input":{"session_id":"failed-helper"}}})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["data"]["session"]["state"], "error");
     assert!(body["data"]["messages"].is_null());
     assert!(body["data"]["messages_unavailable"].is_string());
-    let (status, body) = post_router(router.clone(), "/api/v1/bot/helper", json!({"session_id":"caller", "command":{"action":"check","input":{"session_id":"failed-helper", "limit":0}}})).await;
+    let (status, body) = post_router(router.clone(), "/local/bot/helper", json!({"session_id":"caller", "command":{"action":"check","input":{"session_id":"failed-helper", "limit":0}}})).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    let (status, body) = post_router(router, "/api/v1/bot/helper", json!({"session_id":"caller", "command":{"action":"close","input":{"session_id":"failed-helper"}}})).await;
+    let (status, body) = post_router(router, "/local/bot/helper", json!({"session_id":"caller", "command":{"action":"close","input":{"session_id":"failed-helper"}}})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["data"]["session"]["state"], "exited");
     let events = state
@@ -455,7 +460,7 @@ async fn retrieval_helper_reads_arbitrary_sessions_without_memory_associations()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/bot/session-messages")
+                .uri("/local/bot/session-messages")
                 .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
                 .header(header::CONTENT_TYPE, "application/json")
                 .header("x-pontia-bot-tool-token", "reader-credential")

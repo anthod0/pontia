@@ -90,7 +90,7 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|err| err.to_string())?
-        .post(format!("http://{addr}/api/v1/bot/{endpoint}"))
+        .post(format!("http://{addr}/local/bot/{endpoint}"))
         .header(TOOL_TOKEN_HEADER, token)
         .json(&request)
         .send()

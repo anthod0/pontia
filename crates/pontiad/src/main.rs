@@ -124,6 +124,7 @@ async fn serve(
     );
     background.spawn(bot.dreaming().clone().run(shutdown.subscribe()));
     let cleanup_shutdown = shutdown.clone();
+    let local_api = http::bot_local_router(bot.clone());
     let external_api = http::core_router(app_state.clone())
         .merge(http::dashboard_events_router(
             app_state.clone(),
@@ -134,7 +135,7 @@ async fn serve(
     let http_entrypoints = http::HttpEntrypoints::new(
         http::HttpState::new(app_state, dashboard),
         external_api,
-        axum::Router::new(),
+        local_api,
         schedules,
         bots,
     );

@@ -18,7 +18,7 @@ use pontia_core::error::Result;
 use pontia_application::AppState;
 
 mod bot;
-pub use bot::{BotState, bot_router};
+pub use bot::{BotState, bot_local_router, bot_router};
 pub use state::HttpState;
 mod local;
 pub use local::local_router;

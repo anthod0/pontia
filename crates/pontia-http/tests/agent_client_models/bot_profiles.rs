@@ -10,7 +10,7 @@ async fn profile_tool(
     let response = app
         .clone()
         .oneshot(
-            Request::post("/api/v1/bot/profile")
+            Request::post("/local/bot/profile")
                 .header("Authorization", "Bearer test-token")
                 .header(pontia_bot::identity::TOOL_TOKEN_HEADER, token)
                 .header("Content-Type", "application/json")

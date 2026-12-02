@@ -15,6 +15,32 @@ fn configuration() -> Value {
 }
 
 #[tokio::test]
+async fn former_bot_tool_paths_return_not_found() {
+    let app = TestApp::new().await;
+    let router = crate::common::http::router(app.state.clone());
+    for tool in [
+        "session-messages",
+        "chat-history",
+        "memory",
+        "user",
+        "profile",
+        "workspace",
+        "description",
+        "link-message",
+        "todo",
+        "send-to-user",
+        "dreaming",
+        "helper",
+    ] {
+        let request = Request::post(format!("/api/v1/bot/{tool}"))
+            .body(Body::empty())
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{tool}");
+    }
+}
+
+#[tokio::test]
 async fn creating_a_bot_opens_an_idle_chat_in_the_requested_language() {
     let app = TestApp::new().await;
     for (locale, expected) in [
@@ -79,7 +105,7 @@ async fn set_description(
     description: &str,
 ) -> (StatusCode, Value) {
     let mut request =
-        Request::post("/api/v1/bot/description").header("Content-Type", "application/json");
+        Request::post("/local/bot/description").header("Content-Type", "application/json");
     if let Some(token) = token {
         request = request.header(pontia_bot::identity::TOOL_TOKEN_HEADER, token);
     }
@@ -135,7 +161,7 @@ async fn only_the_current_bot_can_fill_its_empty_description() {
             StatusCode::FORBIDDEN
         );
     }
-    let admin_only = Request::post("/api/v1/bot/description")
+    let admin_only = Request::post("/local/bot/description")
         .header("Authorization", format!("Bearer {TOKEN}"))
         .header("Content-Type", "application/json")
         .body(Body::from(

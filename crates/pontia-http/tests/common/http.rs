@@ -7,7 +7,9 @@ use axum::{
 };
 use pontia_application::AppState;
 use pontia_bot::conversation::ConversationService;
-use pontia_http::{BotState, HttpEntrypoints, HttpState, bot_router, core_router};
+use pontia_http::{
+    BotState, HttpEntrypoints, HttpState, bot_local_router, bot_router, core_router,
+};
 
 pub(crate) fn conversations(app: &AppState) -> ConversationService {
     ConversationService::new(
@@ -25,11 +27,12 @@ pub(crate) fn entrypoints_with_routes(state: HttpState, routes: Router) -> HttpE
     let app = state.app();
     let bots = conversations(app);
     let bot = BotState::new(app.clone(), bots.clone());
+    let local_api = bot_local_router(bot.clone());
     let external_api = core_router(app.clone())
         .merge(bot_router(bot))
         .merge(routes);
     let schedules = pontia_schedule::ScheduleService::new(app.control().clone());
-    HttpEntrypoints::new(state, external_api, Router::new(), schedules, bots)
+    HttpEntrypoints::new(state, external_api, local_api, schedules, bots)
 }
 
 pub(crate) fn router(state: impl Into<HttpState>) -> Router {

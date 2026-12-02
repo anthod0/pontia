@@ -771,7 +771,7 @@ async fn helper_api_requires_title_and_send_to_user_rejects_working_on() {
         ),
     ] {
         let (status, body) =
-            post_json(app.state.clone(), &format!("/api/v1/bot/{endpoint}"), input).await;
+            post_json(app.state.clone(), &format!("/local/bot/{endpoint}"), input).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "invalid_request");
     }
@@ -895,7 +895,7 @@ async fn linking_a_message_requires_the_current_bot_session_and_its_credential()
         });
         let request = Request::builder()
             .method("POST")
-            .uri("/api/v1/bot/link-message")
+            .uri("/local/bot/link-message")
             .header("Authorization", format!("Bearer {TOKEN}"))
             .header("Content-Type", "application/json")
             .header(pontia_bot::identity::TOOL_TOKEN_HEADER, credential)

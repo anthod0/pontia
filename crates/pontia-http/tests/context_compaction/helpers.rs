@@ -27,7 +27,7 @@ async fn compact(fixture: &Fixture, token: &str) -> (StatusCode, Value) {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/bot/helper")
+                .uri("/local/bot/helper")
                 .header("Authorization", "Bearer test-token")
                 .header("Content-Type", "application/json")
                 .header("x-pontia-bot-tool-token", token)
