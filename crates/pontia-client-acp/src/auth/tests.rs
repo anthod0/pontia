@@ -1,7 +1,7 @@
 use std::{os::unix::process::ExitStatusExt, path::Path, time::Duration};
 
 use pontia_agent_control::client_contract::auth::{
-    AuthErrorCode, AuthFlowUpdate, AuthSessionState, AuthStep,
+    AuthErrorCode, AuthFlowUpdate, AuthInput, AuthSessionState, AuthStep, CallbackRelayMode,
 };
 use pontia_runtime::{ProcessFingerprint, ProcessObservation};
 use serde_json::json;
@@ -263,18 +263,83 @@ async fn kiro_status_runs_whoami_as_json() {
 }
 
 #[tokio::test]
-async fn antigravity_status_is_unknown_without_running_the_client() {
-    let fixture = Fixture::new(RECORD_ARGS);
-    let status = fixture
+async fn antigravity_checks_the_agent_and_relays_the_google_callback() {
+    let fixture = Fixture::new(
+        r#"
+if [ "$*" = 'acp --login' ]; then
+    echo '  https://accounts.google.com/o/oauth2/auth?state=test'
+    read -r callback
+    [ "$callback" = 'https://antigravity.google/oauth-callback?code=sample' ] || exit 1
+    touch "$OUT/signed-in"
+    exit 0
+fi
+while read -r request; do
+    id=$(printf '%s' "$request" | sed -E 's/.*"id":("[^"]*"|[0-9]+).*/\1/')
+    case "$request" in
+        *initialize*) result='"result":{"protocolVersion":1,"agentCapabilities":{}}' ;;
+        *session/list*)
+            if [ -f "$OUT/signed-in" ]; then result='"result":{"sessions":[]}'
+            else result='"error":{"code":-32000,"message":"Authentication required"}'; fi ;;
+        *) exit 1 ;;
+    esac
+    printf '{"jsonrpc":"2.0","id":%s,%s}\n' "$id" "$result"
+done"#,
+    );
+    let context = AuthContext {
+        pontia_home: fixture.directory.path().into(),
+        vars: Arc::new(HashMap::from([
+            ("OUT".into(), fixture.directory.path().display().to_string()),
+            ("PATH".into(), std::env::var("PATH").unwrap()),
+        ])),
+    };
+    let status = fixture.auth.status("antigravity", &context).await.unwrap();
+    assert_eq!(status.state, AuthState::Unauthenticated);
+    assert!(!status.supports_logout);
+    let method = &status.methods[0];
+    assert!(method.remote_compatible);
+    let (sender, mut updates) = mpsc::channel(8);
+    let handle = fixture
         .auth
-        .status("antigravity", &fixture.context(&[]))
+        .start_login(
+            "antigravity",
+            &method.id,
+            StartLoginParams::default(),
+            &context,
+            AuthEventSink::new(sender),
+        )
         .await
         .unwrap();
-    assert_eq!(status.state, AuthState::Unknown);
-    assert!(status.methods.is_empty());
-    assert!(!status.supports_logout);
-    assert!(status.detail.is_some());
-    assert!(!fixture.path("args").exists());
+    assert!(matches!(next(&mut updates).await, AuthFlowUpdate::Step {
+        step: AuthStep::BrowserRedirect { auth_url, relay_mode: CallbackRelayMode::PasteAuthCode, .. }, ..
+    } if auth_url == "https://accounts.google.com/o/oauth2/auth?state=test"));
+    handle
+        .input
+        .unwrap()
+        .send(AuthInput::AuthCode {
+            code: "https://antigravity.google/oauth-callback?code=sample".into(),
+        })
+        .await
+        .unwrap();
+    assert!(matches!(
+        next(&mut updates).await,
+        AuthFlowUpdate::Step {
+            state: AuthSessionState::Completing,
+            ..
+        }
+    ));
+    assert!(matches!(
+        next(&mut updates).await,
+        AuthFlowUpdate::Completed
+    ));
+    assert_eq!(
+        fixture
+            .auth
+            .status("antigravity", &context)
+            .await
+            .unwrap()
+            .state,
+        AuthState::Authenticated
+    );
 }
 
 #[tokio::test]

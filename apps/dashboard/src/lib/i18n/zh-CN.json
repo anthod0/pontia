@@ -305,6 +305,8 @@
   "clients.account.unknown": "无法判断登录状态",
   "clients.account.signIn": "登录",
   "clients.account.signingIn": "正在登录…",
+  "clients.account.pasteAfterSignIn": "打开登录页面，完成授权后将结果粘贴到下方。",
+  "clients.account.codeOrCallbackUrl": "授权码或回跳网址",
   "clients.account.authorizationCode": "授权码",
   "clients.account.signInTitle": "登录 {name}",
   "clients.account.signInDescription": "在此设备上完成客户端登录。",

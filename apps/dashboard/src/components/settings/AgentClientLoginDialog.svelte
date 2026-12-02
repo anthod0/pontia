@@ -192,10 +192,10 @@
         </div>
         <Button class="w-full" href={session.step.verification_url} target="_blank" rel="noreferrer">{$t('onboarding.clients.login.openPage')}<ArrowSquareOutIcon data-icon="inline-end" /></Button>
       {:else if session?.step.type === 'browser_redirect'}
-        <p class="text-sm text-muted-foreground">{session.step.message ?? $t('onboarding.clients.login.waiting')}</p>
+        <p class="text-sm text-muted-foreground">{session.step.message ?? $t(session.step.relay_mode === 'paste_auth_code' ? 'clients.account.pasteAfterSignIn' : 'onboarding.clients.login.waiting')}</p>
         <Button class="w-full" href={session.step.auth_url} target="_blank" rel="noreferrer">{$t('onboarding.clients.login.openPage')}<ArrowSquareOutIcon data-icon="inline-end" /></Button>
         {#if session.step.relay_mode === 'paste_auth_code'}
-          <label class="grid gap-1 text-sm"><span>{$t('clients.account.authorizationCode')}</span>
+          <label class="grid gap-1 text-sm"><span>{$t(session.method_id === 'antigravity_google' ? 'clients.account.codeOrCallbackUrl' : 'clients.account.authorizationCode')}</span>
             <Input type="password" bind:value={authorizationCode} required />
           </label>
         {/if}
@@ -244,7 +244,7 @@
     <Dialog.Footer>
       <Button variant="outline" onclick={cancelLogin}>{$t(running ? 'onboarding.clients.login.cancel' : 'common.cancel')}</Button>
       {#if session?.step.type === 'await_input' || (session?.step.type === 'browser_redirect' && session.step.relay_mode === 'paste_auth_code')}
-        <Button onclick={submitInput}>{$t('common.continue')}</Button>
+        <Button disabled={session.step.type === 'browser_redirect' && !authorizationCode.trim()} onclick={submitInput}>{$t('common.continue')}</Button>
       {:else if !running}
         <Button onclick={startLogin}>{#if session?.state === 'failed' || session?.state === 'timed_out'}{$t('onboarding.clients.login.retry')}{:else}{$t('clients.account.signIn')}{/if}</Button>
       {:else}

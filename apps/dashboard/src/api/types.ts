@@ -311,7 +311,7 @@ export interface AgentClientAuthMethod {
   id: string;
   label: string;
   description?: string;
-  kind: "device_code" | "oauth_loopback_relay" | "oauth_code_paste" | "api_key";
+  kind: "device_code" | "oauth_loopback_relay" | "o_auth_code_paste" | "api_key";
   recommended: boolean;
   remote_compatible: boolean;
   start_fields: AgentClientAuthField[];

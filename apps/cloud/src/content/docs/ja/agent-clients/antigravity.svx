@@ -27,13 +27,15 @@ Pontia は各 Session を Workspace 内で `agy acp` により起動します。
 
 ## サインインする
 
+**設定 → Agent Clients → Antigravity** でサインインを選び、Google の認証ページを開きます。認証コードまたはコールバック URL を Dashboard に貼り付けて続行します。デバイスの初期設定でも同じ手順を利用できます。
+
 Pontia を実行する OS ユーザーと同じユーザーで Antigravity を起動し、対話形式のログインを完了します。
 
 ```sh
 agy
 ```
 
-ヘッドレスな Pontia デバイスでも、このコマンドがサインイン方法として表示されます。サービスユーザーの `PATH` を変更した後は `pontia up` を実行し、管理サービスに新しい値を反映します。
+サービスユーザーの `PATH` を変更した後は `pontia up` を実行し、管理サービスに新しい値を反映します。
 
 制限付き Bot Session とバックグラウンド Session は Pontia 管理の Antigravity 設定を使い、`~/.gemini/antigravity-cli/antigravity-oauth-token` のデフォルト OAuth トークンを再利用します。そのため、Pontia サービスユーザーとして `agy` でサインインすると、通常 Session と制限付き Session の両方が認証されます。
 

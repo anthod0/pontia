@@ -305,6 +305,8 @@
   "clients.account.unknown": "ログイン状態を確認できません",
   "clients.account.signIn": "ログイン",
   "clients.account.signingIn": "ログイン中…",
+  "clients.account.pasteAfterSignIn": "サインインページで認証を完了し、結果をここに貼り付けてください。",
+  "clients.account.codeOrCallbackUrl": "認証コードまたはコールバック URL",
   "clients.account.authorizationCode": "認証コード",
   "clients.account.signInTitle": "{name} にログイン",
   "clients.account.signInDescription": "このデバイスでクライアントへのログインを完了します。",

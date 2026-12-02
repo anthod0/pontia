@@ -330,6 +330,57 @@ describe("the onboarding dialog", () => {
     expect(await screen.findByRole("button", { name: "Enable" })).toBeEnabled();
   });
 
+  test("submits an Antigravity callback to the original login session", async () => {
+    const user = userEvent.setup();
+    const installed = client("agy", {
+      client_type: "acp",
+      client_key: "antigravity",
+      name: "Antigravity",
+      enabled: false,
+    });
+    const method = {
+      id: "antigravity_google",
+      label: "Google",
+      kind: "o_auth_code_paste" as const,
+      recommended: true,
+      remote_compatible: true,
+      start_fields: [],
+    };
+    const actions = callbacks();
+    const session = {
+      session_id: "agy-login",
+      method_id: method.id,
+      client_type: "acp",
+      client_key: "antigravity",
+      state: "awaiting_user",
+      step: {
+        type: "browser_redirect",
+        relay_mode: "paste_auth_code",
+        auth_url: "https://accounts.google.com/test",
+      },
+    };
+    actions.startLogin.mockResolvedValue(session);
+    actions.streamLogin.mockResolvedValue(new Response(new ReadableStream({})));
+    actions.submitLoginInput.mockResolvedValue(session);
+    render(AgentClientOnboardingDialog, {
+      open: true,
+      deviceName: "My Device",
+      clients: [installed],
+      initialAuth: [{ client: installed, auth: auth("unauthenticated", [method]) }],
+      install: vi.fn(),
+      ...actions,
+    });
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    const callback = "https://antigravity.google/oauth-callback?code=test";
+    await user.type(await screen.findByLabelText("Authorization code or callback URL"), callback);
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(actions.submitLoginInput).toHaveBeenCalledWith(installed, "agy-login", {
+      type: "auth_code",
+      code: callback,
+    });
+  });
+
   test("Kiro IAM login restores and updates its remembered Start URL", async () => {
     const user = userEvent.setup();
     const installed = client("kiro", {

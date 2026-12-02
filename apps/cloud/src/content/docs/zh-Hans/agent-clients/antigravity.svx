@@ -27,13 +27,15 @@ Pontia 会在 Workspace 中使用 `agy acp` 启动每个 Session。
 
 ## 登录
 
+在 **设置 → Agent Clients → Antigravity** 中选择**登录**，打开 Google 登录页面。授权后，将授权码或回跳网址粘贴到 Dashboard，选择**继续**。首次设备引导也可以完成这些步骤。
+
 以运行 Pontia 的同一操作系统用户启动 Antigravity，并完成交互式登录：
 
 ```sh
 agy
 ```
 
-对于 headless Pontia 设备，界面显示的登录方式也是这条命令。修改服务用户的 `PATH` 后，运行 `pontia up`，让托管服务接收新值。
+修改服务用户的 `PATH` 后，运行 `pontia up`，让托管服务接收新值。
 
 受限 Bot 和后台 Session 使用 Pontia 管理的 Antigravity 设置，并复用 `~/.gemini/antigravity-cli/antigravity-oauth-token` 中的默认 OAuth token。因此，以 Pontia 服务用户运行 `agy` 登录后，普通和受限 Session 都可以使用该认证。
 

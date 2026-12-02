@@ -305,6 +305,8 @@
   "clients.account.unknown": "Unable to determine sign-in status",
   "clients.account.signIn": "Sign in",
   "clients.account.signingIn": "Signing in…",
+  "clients.account.pasteAfterSignIn": "Open the sign-in page, then paste the result here to finish.",
+  "clients.account.codeOrCallbackUrl": "Authorization code or callback URL",
   "clients.account.authorizationCode": "Authorization code",
   "clients.account.signInTitle": "Sign in to {name}",
   "clients.account.signInDescription": "Complete sign-in for this client on the device.",

@@ -77,6 +77,7 @@
   let loginSession = $state<AgentClientAuthSession | null>(null)
   let selectedMethodId = $state('')
   let loginFields = $state<Record<string, string>>({})
+  let authorizationCode = $state('')
   let sessionFields = $state<Record<string, string>>({})
   let installExpanded = $state(false)
   let error = $state('')
@@ -159,6 +160,7 @@
   async function choose(client: AgentClientView) {
     selectedId = client.id
     error = ''
+    authorizationCode = ''
     loginSession = null
     view = 'flow'
     const known = authById[client.id]
@@ -225,6 +227,7 @@
     try {
       const fields = Object.fromEntries(method.start_fields.map(field => [field.name, loginFields[field.name] ?? '']))
       rememberKiroIamStartUrl(client, method, fields)
+      authorizationCode = ''
       let session = await startLogin(client, method.id, fields)
       if (selectedId === client.id) loginSession = session
       if (!['succeeded', 'failed', 'cancelled', 'timed_out'].includes(session.state)) {
@@ -248,8 +251,19 @@
   async function sendLoginInput() {
     const session = loginSession
     const client = localClients.find(entry => entry.client_type === session?.client_type && entry.client_key === session.client_key)
-    if (!session || !client || session.step.type !== 'await_input') return
-    loginSession = await submitLoginInput(client, session.session_id, { type: 'fields', values: sessionFields })
+    if (!session || !client) return
+    const input = session.step.type === 'browser_redirect' && session.step.relay_mode === 'paste_auth_code'
+      ? { type: 'auth_code', code: authorizationCode }
+      : session.step.type === 'await_input' ? { type: 'fields', values: sessionFields } : null
+    if (!input) return
+    try {
+      const updated = await submitLoginInput(client, session.session_id, input)
+      if (loginSession?.session_id !== session.session_id) return
+      if (updated.sequence >= loginSession.sequence) loginSession = updated
+      authorizationCode = ''
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause)
+    }
   }
 
   async function stopLogin() {
@@ -325,7 +339,17 @@
         <Button variant="ghost" class="w-full" onclick={stopLogin}>{$t('onboarding.clients.login.cancel')}</Button>
       </div>
     {:else if loginSession?.step.type === 'browser_redirect'}
-      <div class="space-y-3"><p class="text-muted-foreground">{loginSession.step.message ?? $t('onboarding.clients.login.waiting')}</p><Button class="w-full" href={loginSession.step.auth_url} target="_blank" rel="noreferrer">{$t('onboarding.clients.login.openPage')}<ArrowSquareOutIcon data-icon="inline-end" /></Button><Button variant="ghost" class="w-full" onclick={stopLogin}>{$t('onboarding.clients.login.cancel')}</Button></div>
+      <div class="space-y-3">
+        <p class="text-muted-foreground">{loginSession.step.message ?? $t(loginSession.step.relay_mode === 'paste_auth_code' ? 'clients.account.pasteAfterSignIn' : 'onboarding.clients.login.waiting')}</p>
+        <Button class="w-full" href={loginSession.step.auth_url} target="_blank" rel="noreferrer">{$t('onboarding.clients.login.openPage')}<ArrowSquareOutIcon data-icon="inline-end" /></Button>
+        {#if loginSession.step.relay_mode === 'paste_auth_code'}
+          <label class="grid gap-1 text-sm"><span>{$t(loginSession.method_id === 'antigravity_google' ? 'clients.account.codeOrCallbackUrl' : 'clients.account.authorizationCode')}</span>
+            <Input type="password" bind:value={authorizationCode} required />
+          </label>
+          <Button class="w-full" disabled={!authorizationCode.trim()} onclick={sendLoginInput}>{$t('common.continue')}</Button>
+        {/if}
+        <Button variant="ghost" class="w-full" onclick={stopLogin}>{$t('onboarding.clients.login.cancel')}</Button>
+      </div>
     {:else if loginSession?.step.type === 'await_input'}
       <div class="space-y-3"><p class="text-muted-foreground">{loginSession.step.prompt}</p>
         {#each loginSession.step.fields as field (field.name)}

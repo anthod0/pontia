@@ -1,5 +1,6 @@
-//! Subscription login for the built-in Kiro and Grok ACP agents.
+//! Subscription login for built-in ACP agents.
 
+mod antigravity;
 mod device;
 mod grok;
 mod kiro;
@@ -22,7 +23,7 @@ use crate::configuration::AcpConfiguration;
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
 const LOGOUT_TIMEOUT: Duration = Duration::from_secs(10);
-const DEVICE_CODE_TIMEOUT: Duration = Duration::from_secs(15);
+const LOGIN_PROMPT_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub(crate) struct AcpAuth {
     config: Arc<AcpConfiguration>,
@@ -31,6 +32,15 @@ pub(crate) struct AcpAuth {
 impl AcpAuth {
     pub(crate) fn new(config: Arc<AcpConfiguration>) -> Self {
         Self { config }
+    }
+
+    fn agy_launch(&self, context: &AuthContext) -> Result<crate::AcpLaunch> {
+        let cli = self.cli("antigravity", context)?;
+        Ok(crate::AcpLaunch {
+            command: cli.program.to_string_lossy().into_owned(),
+            args: self.config.definition("antigravity")?.launch.args.clone(),
+            env: cli.vars.into_iter().collect(),
+        })
     }
 
     fn cli(&self, key: &str, context: &AuthContext) -> Result<Cli> {
@@ -75,7 +85,7 @@ impl Cli {
             args,
             vars: self.vars,
             expires_in_secs,
-            parse_timeout: DEVICE_CODE_TIMEOUT,
+            parse_timeout: LOGIN_PROMPT_TIMEOUT,
         }
     }
 
@@ -133,9 +143,11 @@ impl ClientAuth for AcpAuth {
     ) -> ClientOperation<'a, ClientAuthStatus> {
         Box::pin(async move {
             if key == "antigravity" {
-                return Ok(ClientAuthStatus::new(AuthState::Unknown, Vec::new(), false).with_detail(
-                    "Antigravity does not yet support side-effect-free authentication status checks",
-                ));
+                return Ok(match self.agy_launch(context) {
+                    Ok(launch) => antigravity::status(&launch, &context.pontia_home).await,
+                    Err(_) => ClientAuthStatus::new(AuthState::Unknown, Vec::new(), false)
+                        .with_detail("Antigravity executable not found"),
+                });
             }
             let methods = match key {
                 "kiro" => kiro::methods(),
@@ -174,6 +186,9 @@ impl ClientAuth for AcpAuth {
         sink: AuthEventSink,
     ) -> ClientOperation<'a, AuthFlowHandle> {
         Box::pin(async move {
+            if key == "antigravity" {
+                return antigravity::start(&self.agy_launch(context)?, method_id, params, sink);
+            }
             let (args, expires_in_secs) = match key {
                 "kiro" => (
                     kiro::login_args(method_id, &params)?,

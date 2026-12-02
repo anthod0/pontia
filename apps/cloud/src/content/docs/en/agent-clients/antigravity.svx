@@ -27,13 +27,15 @@ Pontia starts each Session with `agy acp` in its Workspace.
 
 ## Sign in
 
+In **Settings → Agent Clients → Antigravity**, choose **Sign in**. Open the Google sign-in page, then paste the authorization code or callback URL into the Dashboard and choose **Continue**. The same steps are available during device onboarding.
+
 Run Antigravity as the same operating-system user that runs Pontia and complete its interactive login:
 
 ```sh
 agy
 ```
 
-This command is also the sign-in path shown for a headless Pontia device. After changing the service user's `PATH`, run `pontia up` so the managed service receives the new value.
+After changing the service user's `PATH`, run `pontia up` so the managed service receives the new value.
 
 Restricted Bot and background Sessions use Pontia-managed Antigravity settings and reuse the default OAuth token at `~/.gemini/antigravity-cli/antigravity-oauth-token`. Signing in with `agy` as the Pontia service user therefore authorizes both ordinary and restricted Sessions.
 

@@ -77,7 +77,19 @@ impl ClientAuth for MockAuth {
         Box::pin(async move {
             self.probes.fetch_add(1, Ordering::SeqCst);
             if key == "antigravity" {
-                return Ok(ClientAuthStatus::new(AuthState::Unknown, Vec::new(), false));
+                return Ok(ClientAuthStatus::new(
+                    AuthState::Unauthenticated,
+                    vec![AuthMethodDescriptor {
+                        id: "antigravity_google".into(),
+                        label: "Google".into(),
+                        description: None,
+                        kind: AuthMethodKind::OAuthCodePaste,
+                        recommended: true,
+                        remote_compatible: true,
+                        start_fields: vec![],
+                    }],
+                    false,
+                ));
             }
             let state = self
                 .states
@@ -112,9 +124,21 @@ impl ClientAuth for MockAuth {
     ) -> ClientOperation<'a, AuthFlowHandle> {
         Box::pin(async move {
             if key == "antigravity" {
-                return Err(Error::Unsupported(
-                    "Antigravity login is not managed".into(),
-                ));
+                assert_eq!(method_id, "antigravity_google");
+                sink.emit(AuthFlowUpdate::Step {
+                    state: AuthSessionState::AwaitingUser,
+                    step: AuthStep::BrowserRedirect {
+                        auth_url: "https://accounts.google.com/test".into(),
+                        relay_mode: pontia_agent_control::client_contract::auth::CallbackRelayMode::PasteAuthCode,
+                        message: None, callback_hint: None,
+                    },
+                    expires_in_secs: None,
+                }).await;
+                self.sinks.lock().unwrap().insert(key.into(), sink);
+                return Ok(AuthFlowHandle {
+                    input: None,
+                    cancel: Box::new(|| Box::pin(async { Ok(()) })),
+                });
             }
             if method_id != "device" {
                 return Err(Error::Domain(format!(
@@ -375,24 +399,29 @@ async fn auth_routes_report_status_conflicts_and_errors() {
     assert!(supported["codex/default"] && supported["acp/kiro"]);
     assert!(supported["acp/antigravity"]);
 
-    let probe_only = "/api/v1/agent-clients/acp/antigravity/auth";
-    let (status, body) = harness.call("GET", probe_only, "").await;
+    let agy = "/api/v1/agent-clients/acp/antigravity/auth";
+    let (status, body) = harness.call("GET", agy, "").await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"]["auth"]["state"], "unknown");
-    assert_eq!(body["data"]["auth"]["methods"], serde_json::json!([]));
+    assert_eq!(body["data"]["auth"]["state"], "unauthenticated");
+    assert_eq!(
+        body["data"]["auth"]["methods"][0]["kind"],
+        "o_auth_code_paste"
+    );
     assert_eq!(body["data"]["auth"]["supports_logout"], false);
     let (status, body) = harness
         .call(
             "POST",
-            &format!("{probe_only}/sessions"),
-            r#"{"method_id":"device"}"#,
+            &format!("{agy}/sessions"),
+            r#"{"method_id":"antigravity_google"}"#,
         )
         .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body["error"]["code"], "unsupported");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let id = body["data"]["session"]["session_id"].as_str().unwrap();
     let (status, _) = harness
-        .call("POST", &format!("{probe_only}/logout"), "")
+        .call("POST", &format!("{agy}/sessions/{id}/cancel"), "")
         .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = harness.call("POST", &format!("{agy}/logout"), "").await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     for missing in [
         "/api/v1/agent-clients/missing/default/auth",
@@ -529,7 +558,7 @@ async fn auth_probe_is_authenticated_no_store_and_runs_only_once() {
     assert!(entries.iter().any(|entry| {
         entry["client_type"] == "acp"
             && entry["client_key"] == "antigravity"
-            && entry["auth"]["state"] == "unknown"
+            && entry["auth"]["state"] == "unauthenticated"
     }));
     let first_probe_count = harness.mock.probes.load(Ordering::SeqCst);
     assert!(first_probe_count > 0);
