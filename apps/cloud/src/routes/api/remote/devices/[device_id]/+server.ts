@@ -1,10 +1,10 @@
 import { json } from "@sveltejs/kit";
 import { cliPrincipal, remoteDatabase } from "$lib/server/remote-access/http";
+import { deleteUserDevice } from "$lib/server/remote-access/device-lifecycle";
 import { verifyDeviceKeyProof } from "$lib/server/remote-access/device-key-proof";
 import {
   findRegisteredDevice,
   registerDevice,
-  unregisterDevice,
   updateRegisteredDevice,
 } from "$lib/server/remote-access/registration";
 import type { RequestHandler } from "./$types";
@@ -101,10 +101,11 @@ export const PATCH: RequestHandler = async (event) => {
 export const DELETE: RequestHandler = async (event) => {
   const principal = await cliPrincipal(event);
   if (!principal) return json({ error: "invalid_credentials" }, { status: 401 });
-  const result = await unregisterDevice(
+  const result = await deleteUserDevice(
     remoteDatabase(event),
     principal.userId,
     event.params.device_id,
+    event.platform?.env.COWORK_SERVICE,
   );
   if (result.status === "conflict") return json({ error: "device_conflict" }, { status: 409 });
   return new Response(null, { status: 204 });

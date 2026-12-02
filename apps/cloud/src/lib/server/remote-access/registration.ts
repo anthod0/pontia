@@ -3,6 +3,7 @@ import type { Database } from "../db";
 import { devices, edges } from "../db/schema";
 import { isUuidV7 } from "../uuid";
 import { deviceHandleCandidates, isValidDeviceHandle } from "./device-handle";
+import { deleteUserDevice } from "./device-lifecycle";
 import { edgeIsAccessibleTo } from "./resources";
 
 export type RegistrationEdge = {
@@ -179,14 +180,10 @@ export async function unregisterDevice(
   db: Database,
   userId: string,
   deviceId: string,
+  coworkService?: App.Platform["env"]["COWORK_SERVICE"],
 ): Promise<DeviceUnregistration> {
-  if (!isUuidV7(deviceId)) return { status: "not_found" };
-  const deleted = await db
-    .delete(devices)
-    .where(and(eq(devices.id, deviceId), eq(devices.userId, userId)))
-    .returning({ id: devices.id });
-  if (deleted.length === 1) return { status: "deleted" };
-  return (await storedDevice(db, deviceId)) ? { status: "conflict" } : { status: "not_found" };
+  const { status } = await deleteUserDevice(db, userId, deviceId, coworkService);
+  return { status };
 }
 
 export async function registerDevice(

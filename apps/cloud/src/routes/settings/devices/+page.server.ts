@@ -6,6 +6,7 @@ import { m } from "$lib/paraglide/messages";
 import { localizeHref } from "$lib/paraglide/runtime";
 import { devices, edges } from "$lib/server/db/schema";
 import { isValidDeviceHandle } from "$lib/server/remote-access/device-handle";
+import { deleteUserDevice } from "$lib/server/remote-access/device-lifecycle";
 import type { Actions, PageServerLoad } from "./$types";
 
 async function authenticated(event: RequestEvent) {
@@ -99,10 +100,12 @@ export const actions: Actions = {
     if (typeof value !== "string" || !value) {
       return fail(400, { error: m.devices_error_select_remove() });
     }
-    const userId = authentication.login.user_id;
-    await authentication.db
-      .delete(devices)
-      .where(and(eq(devices.id, value), eq(devices.userId, userId)));
+    await deleteUserDevice(
+      authentication.db,
+      authentication.login.user_id,
+      value,
+      event.platform?.env.COWORK_SERVICE,
+    );
     return { success: "device_removed" };
   },
 };

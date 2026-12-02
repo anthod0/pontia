@@ -2,6 +2,11 @@ import "../worker-configuration.d.ts";
 import type { Locale } from "$lib/paraglide/runtime";
 
 interface CoworkInternalRpc {
+  notifyTeamsDeviceRemoved(input: {
+    deviceId: string;
+    userId: string;
+    targets: { teamId: string; doObjectId: string }[];
+  }): Promise<{ failedTeamIds: string[] }>;
   publishReturn(input: {
     userId: string;
     requestId: string;
