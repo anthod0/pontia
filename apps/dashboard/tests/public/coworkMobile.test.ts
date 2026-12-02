@@ -1,0 +1,209 @@
+import "../shallowRouting";
+import { pushState } from "$app/navigation";
+import { render, screen, fireEvent, within, waitFor } from "@testing-library/svelte";
+import { afterEach, expect, test, vi } from "vitest";
+import MobileSettingsHost from "../components/layout/MobileSettingsHost.svelte";
+import MobileDevicePage from "../../src/views/mobile/settings/MobileDevicePage.svelte";
+import * as context from "../../src/features/cowork/context";
+import { createSummaryStore } from "../../src/features/cowork/summaryStore.svelte";
+import type { InboxSummary, InboxItem, Team } from "../../src/features/cowork/types";
+
+const team: Team = {
+  id: "team",
+  name: "Studio",
+  slug: "studio",
+  role: "owner",
+  member_count: 1,
+  pending_inbox_count: 1,
+  last_channel_id: "general",
+};
+const item: InboxItem = {
+  team_id: team.id,
+  channel_id: "general",
+  channel_name: "general",
+  owner_user_id: "me",
+  request_id: "r1",
+  source_message_id: "m1",
+  latest_message_version: 1,
+  target_device_id: "device",
+  target_local_bot_id: "local",
+  target_team_bot_id: "bot",
+  target_bot_name: "Helper",
+  sender_user_id: "ada",
+  sender_display_name: "Ada",
+  sender_role: "member",
+  snapshot_body: "Draft",
+  latest_body: "Draft",
+  source_edited: false,
+  is_self_trigger: false,
+  status: "pending",
+  created_at: "2026-12-02T00:00:00Z",
+};
+afterEach(() => vi.restoreAllMocks());
+function devicePage() {
+  pushState("/studio/settings", {});
+  render(MobileSettingsHost, { page: MobileDevicePage });
+}
+async function publicMode() {
+  const data: InboxSummary = {
+    teams: [team],
+    pending_items: [item],
+    attention_items: [],
+    in_progress_items: [],
+    completed_count: 0,
+    total_pending_count: 1,
+    total_unread_attention_count: 0,
+  };
+  const summary = createSummaryStore(vi.fn().mockImplementation(async () => structuredClone(data)));
+  const snapshot = {
+    team,
+    channels: [
+      { id: "general", name: "general", slug: "general", kind: "channel", last_read_seq: 0 },
+    ],
+    members: [],
+    bots: [],
+    online_user_ids: [],
+  };
+  const cowork = vi.fn(async (path: string) => {
+    if (path.includes("/snapshot")) return snapshot;
+    if (path.startsWith("/inbox?")) return { items: [item] };
+    if (path.endsWith("/messages"))
+      return {
+        messages: [
+          {
+            id: "m1",
+            seq: 1,
+            body: "Draft",
+            sender_user_id: "ada",
+            created_at: item.created_at,
+            mentions: [],
+            requests: [{ ...item, close_reason: null }],
+          },
+        ],
+      };
+    return {};
+  });
+  const deliver = vi.fn();
+  const close = vi.fn();
+  const access = {
+    summary,
+    cowork,
+    deliver,
+    userId: "me",
+    connectTeamWs: vi.fn(() => ({ close })),
+  } as unknown as ReturnType<typeof context.useCowork>;
+  vi.spyOn(context, "tryUseCowork").mockReturnValue(access);
+  vi.spyOn(context, "useCowork").mockReturnValue(access);
+  await summary.refresh();
+  return { data, summary, deliver, close, cowork };
+}
+
+test("local Device screen exposes only its existing tabs and settings", () => {
+  const required = vi.spyOn(context, "useCowork");
+  devicePage();
+  expect(screen.getByRole("button", { name: "Device", exact: true })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /团队/ })).toBeNull();
+  expect(required).not.toHaveBeenCalled();
+});
+
+test("only pending deliveries mark the Device icon across the four tabs", async () => {
+  const { data, summary } = await publicMode();
+  devicePage();
+  const device = screen.getByRole("button", { name: /Device ·/ });
+  const nav = device.closest("nav")!;
+  expect(within(nav).getAllByRole("button")).toHaveLength(4);
+  expect(nav.querySelectorAll(".bg-warning")).toHaveLength(1);
+  expect(device.querySelector(".bg-warning")).toBeInTheDocument();
+  data.total_pending_count = 0;
+  data.total_unread_attention_count = 2;
+  await summary.refresh();
+  expect(await screen.findByRole("button", { name: "Device", exact: true })).toBeInTheDocument();
+  expect(nav.querySelector(".bg-warning")).toBeNull();
+  expect(screen.getByRole("button", { name: /团队.*2 条 @提醒/ })).toBeInTheDocument();
+});
+
+test("Device pushes Team, Messages and Channel overlays and only taps confirm delivery", async () => {
+  const { deliver, close } = await publicMode();
+  devicePage();
+  await fireEvent.click(screen.getByRole("button", { name: /团队.*待投递/ }));
+  await fireEvent.click(await screen.findByRole("button", { name: "查看全部团队消息" }));
+  expect(screen.queryByRole("button", { name: /Device ·/ })).toBeNull();
+  const layers = document.querySelectorAll(".mobile-screen");
+  expect(layers).toHaveLength(2);
+  const card = within(layers[1] as HTMLElement).getByRole("article");
+  const confirm = within(card).getByRole("button", { name: "发给 Bot" });
+  expect(confirm).toHaveClass("h-11");
+  expect(within(card).getByRole("button", { name: "忽略" })).toHaveClass("h-11");
+  await fireEvent.pointerDown(confirm, {
+    pointerType: "touch",
+    pointerId: 1,
+    isPrimary: true,
+    clientX: 50,
+  });
+  await fireEvent.pointerUp(confirm, {
+    pointerType: "touch",
+    pointerId: 1,
+    isPrimary: true,
+    clientX: 190,
+  });
+  await fireEvent.click(confirm, { detail: 1 });
+  expect(deliver).not.toHaveBeenCalled();
+  await fireEvent.pointerDown(confirm, { pointerId: 2, clientX: 50 });
+  await fireEvent.pointerUp(confirm, { pointerId: 2, clientX: 50 });
+  await fireEvent.click(confirm, { detail: 1 });
+  expect(deliver).toHaveBeenCalledTimes(1);
+  await fireEvent.click(within(layers[1] as HTMLElement).getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(document.querySelectorAll(".mobile-screen")).toHaveLength(1));
+  await fireEvent.click(await screen.findByRole("button", { name: "# general" }));
+  const channel = document.querySelectorAll(".mobile-screen")[1] as HTMLElement;
+  const send = await within(channel).findByRole("button", { name: "发给 Bot" });
+  expect(send).toHaveClass("min-h-11");
+  expect(within(channel).getByRole("button", { name: "忽略" })).toHaveClass("min-h-11");
+  await fireEvent.click(within(channel).getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(close).toHaveBeenCalled());
+});
+
+test("opening an attention row reads the visible message and edge-swipe returns to Messages", async () => {
+  const { data, summary, cowork, close, deliver } = await publicMode();
+  data.attention_items = [
+    {
+      id: "attention",
+      user_id: "me",
+      team_id: team.id,
+      channel_id: "general",
+      channel_name: "general",
+      attention_kind: "mention",
+      message_id: "m1",
+      message_seq: 1,
+      actor_user_id: "ada",
+      actor_display_name: "Ada",
+      preview_text: "@me please review",
+      unread_count: 1,
+      sync_seq: 1,
+      created_at: item.created_at,
+      updated_at: item.created_at,
+    },
+  ];
+  await summary.refresh();
+  devicePage();
+  await fireEvent.click(screen.getByRole("button", { name: /团队.*待投递/ }));
+  await fireEvent.click(await screen.findByRole("button", { name: "查看全部团队消息" }));
+  await fireEvent.click(await screen.findByRole("button", { name: /please review/ }));
+  const channel = document.querySelectorAll<HTMLElement>(".mobile-screen")[2];
+  const message = await within(channel).findByRole("article");
+  const feed = message.parentElement!;
+  vi.spyOn(feed, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 60, 390, 600));
+  vi.spyOn(message, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 80, 390, 64));
+  await fireEvent.scroll(feed);
+  expect(cowork).toHaveBeenCalledWith(
+    "/teams/team/channels/general/read",
+    { seq: 1 },
+    expect.anything(),
+  );
+  const pointer = { pointerId: 7, pointerType: "touch", isPrimary: true };
+  await fireEvent.pointerDown(channel, { ...pointer, clientX: 5 });
+  await fireEvent.pointerUp(channel, { ...pointer, clientX: 110 });
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(screen.getByRole("button", { name: /please review/ })).toBeVisible();
+  expect(deliver).not.toHaveBeenCalled();
+});

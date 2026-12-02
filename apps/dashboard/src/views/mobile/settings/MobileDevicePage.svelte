@@ -1,4 +1,7 @@
 <script lang="ts">
+  import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
+  import { tryUseCowork } from '../../../features/cowork/context'
+  import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import ScheduleEntry from '../../../features/schedules/ScheduleEntry.svelte'
   import AboutLinks from '../../../components/settings/AboutLinks.svelte'
   import TagIcon from 'phosphor-svelte/lib/TagIcon'
@@ -16,6 +19,8 @@
   import { deviceStateLabel } from '../../../components/devices/deviceState'
   const { switchDevice } = useMobileHeader()
   const activeCount = $derived($downloads.filter((task) => task.status === 'receiving').length)
+  const cowork = tryUseCowork()
+  const stack = useMobileStack()
   const host = useDashboardHost()
   const update = $derived(host.activeDevice?.update)
   let downloadsOpen = $state(false)
@@ -36,6 +41,21 @@
     >{/if}
 </div>
 {#if host.activeDevice?.runtime}<ScheduleEntry mobile />{/if}
+{#snippet teamScreen()}
+  {#await import('../../../features/cowork/mobile/MobileTeamScreen.svelte') then module}
+    <module.default />
+  {:catch error}<p role="alert">{String(error)}</p>{/await}
+{/snippet}
+{#if cowork}
+  <h2 class="mb-2 text-sm font-medium text-muted-foreground">协作</h2>
+  <button class="mobile-row mb-5 w-full rounded-panel border bg-card px-3" onclick={() => stack?.open({content: teamScreen})}>
+    <UsersThreeIcon />
+    <span class="flex-1 text-left"><strong class="block">团队</strong><small class="text-muted-foreground">{cowork.summary.hasTeams ? `${cowork.summary.totalPendingCount} 条待投递 · ${cowork.summary.totalUnreadAttentionCount} 条 @提醒` : '创建或加入团队'}</small></span>
+    {#if cowork.summary.totalPendingCount}<span class="rounded-chip bg-warning/15 px-2 text-warning">{cowork.summary.totalPendingCount}</span>
+    {:else if cowork.summary.totalUnreadAttentionCount}<span class="size-2 rounded-chip bg-primary"></span>{/if}
+    <CaretRightIcon />
+  </button>
+{/if}
 <h2 class="mb-2 text-sm font-medium text-muted-foreground">{$t('settings.title')}</h2>
 <nav class="divide-y overflow-hidden rounded-panel border bg-card px-3" aria-label={$t('settings.sections')}>
   {#each settingsSections.filter(section => !section.desktopOnly) as section (section.path)}

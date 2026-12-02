@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tryUseCowork } from '../../features/cowork/context'
   import { provideMobileHeader } from './header'
   import { untrack, type Snippet } from 'svelte'
   import { page } from '$app/state'
@@ -24,6 +25,7 @@
   import { tabs, parentTab } from './tabs'
 
   let { device, children }: { device?: DeviceRuntime; children: Snippet } = $props()
+  const cowork = tryUseCowork()
   const host = useDashboardHost()
   const directory = provideMobileDirectory(untrack(() => device ? createBotDirectory(device) : null))
   const stack = provideMobileStack()
@@ -67,7 +69,7 @@
     </div>
     <main bind:this={scroller} onscroll={() => scrolled = scroller.scrollTop > 0} class="mobile-body" class:mobile-root={!!tab}>{@render children()}</main>
     {#if hasTabs}
-      <MobileTabBar {path} scope={host.routeScope} hasOpenTodos={directory?.hasOpenTodos ?? false}
+      <MobileTabBar hasPendingTeamMessages={(cowork?.summary.totalPendingCount ?? 0) > 0} {path} scope={host.routeScope} hasOpenTodos={directory?.hasOpenTodos ?? false}
         scrollTop={() => scroller.scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})} />
     {/if}
   </div>
