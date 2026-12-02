@@ -1,3 +1,4 @@
+use super::local_loopback::{local_routes, removed_routes};
 use crate::common::test_app::TestApp;
 use axum::{
     body::Body,
@@ -96,34 +97,27 @@ async fn verified_e2e_and_local_token_access_the_same_business_router() {
         bhttp.finish().unwrap();
         (status, content)
     };
-    for path in [
-        "/local/schedules",
-        "/local/workflows",
-        "/local/workflows/block",
-    ] {
+    for (method, path) in local_routes() {
         assert!(
             Encoder::new(&Head::Request {
-                method: Method::POST,
+                method: method.clone(),
                 uri: path.parse().unwrap(),
                 headers: HeaderMap::new(),
             })
             .is_err(),
-            "{path}"
+            "{method} {path}"
         );
     }
-    for (method, path) in [
-        (Method::GET, "/api/v1/local/schedules"),
-        (Method::POST, "/api/v1/workflow/block"),
-        (Method::PATCH, "/api/v1/workflows/missing/definition"),
-    ] {
-        let (status, _) = tunnel_request(method, path).await;
-        assert_eq!(status, Some(404), "{path}");
+    for (method, path, expected) in removed_routes() {
+        let (status, body) = tunnel_request(method.clone(), &path).await;
+        assert_eq!(status, Some(expected.as_u16()), "{method} {path}");
+        assert!(
+            body.is_empty(),
+            "unexpected handler response for {method} {path}"
+        );
     }
-    let (status, _) = tunnel_request(Method::POST, "/api/v1/shutdown").await;
-    assert_eq!(status, Some(404));
     for (method, path, expected) in [
         (Method::GET, "/api/v1/workflows", 200),
-        (Method::POST, "/api/v1/workflows", 405),
         (Method::GET, "/api/v1/schedules", 200),
         (Method::POST, "/api/v1/schedules", 405),
         (Method::PATCH, "/api/v1/schedules/missing", 405),

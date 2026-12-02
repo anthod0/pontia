@@ -1,11 +1,157 @@
 use std::time::Duration;
 
-use axum::{Router, body::Body, extract::Request, http::StatusCode, routing::get};
+use axum::{
+    Router,
+    body::Body,
+    extract::Request,
+    http::{Method, StatusCode, header},
+    routing::get,
+};
+use http_body_util::BodyExt;
 use pontia_http::{local_router, serve_with_shutdown_timeout};
 use tokio::{net::TcpListener, sync::oneshot};
 use tower::ServiceExt;
 
-use crate::common::http::{with_default_loopback, with_peer};
+use crate::common::{
+    http::{with_default_loopback, with_peer},
+    test_app::TestApp,
+};
+
+const BOT_TOOLS: &[&str] = &[
+    "session-messages",
+    "chat-history",
+    "memory",
+    "user",
+    "profile",
+    "workspace",
+    "description",
+    "link-message",
+    "todo",
+    "send-to-user",
+    "dreaming",
+    "helper",
+];
+
+const SCHEDULE_ROUTES: &[(Method, &str)] = &[
+    (Method::GET, ""),
+    (Method::POST, ""),
+    (Method::GET, "/missing"),
+    (Method::PATCH, "/missing"),
+    (Method::DELETE, "/missing"),
+    (Method::POST, "/missing/enable"),
+    (Method::POST, "/missing/disable"),
+    (Method::POST, "/missing/run"),
+    (Method::GET, "/missing/runs"),
+];
+
+pub(super) fn local_routes() -> Vec<(Method, String)> {
+    let mut routes = vec![
+        (Method::POST, "/local/shutdown".into()),
+        (Method::GET, "/local/workflows".into()),
+        (Method::POST, "/local/workflows".into()),
+        (Method::GET, "/local/workflows/missing/context".into()),
+        (Method::POST, "/local/workflows/missing/pause".into()),
+        (Method::POST, "/local/workflows/missing/resume".into()),
+        (Method::POST, "/local/workflows/missing/cancel".into()),
+        (Method::PATCH, "/local/workflows/missing/definition".into()),
+        (Method::POST, "/local/workflows/block".into()),
+    ];
+    routes.extend(
+        BOT_TOOLS
+            .iter()
+            .map(|tool| (Method::POST, format!("/local/bot/{tool}"))),
+    );
+    routes.extend(
+        SCHEDULE_ROUTES
+            .iter()
+            .map(|(method, suffix)| (method.clone(), format!("/local/schedules{suffix}"))),
+    );
+    routes
+}
+
+pub(super) fn removed_routes() -> Vec<(Method, String, StatusCode)> {
+    let mut routes = vec![
+        (
+            Method::POST,
+            "/api/v1/shutdown".into(),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            Method::POST,
+            "/api/v1/workflows".into(),
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+        (
+            Method::PATCH,
+            "/api/v1/workflows/missing/definition".into(),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            Method::POST,
+            "/api/v1/workflow/block".into(),
+            StatusCode::NOT_FOUND,
+        ),
+    ];
+    routes.extend(BOT_TOOLS.iter().map(|tool| {
+        (
+            Method::POST,
+            format!("/api/v1/bot/{tool}"),
+            StatusCode::NOT_FOUND,
+        )
+    }));
+    routes.extend(SCHEDULE_ROUTES.iter().map(|(method, suffix)| {
+        (
+            method.clone(),
+            format!("/api/v1/local/schedules{suffix}"),
+            StatusCode::NOT_FOUND,
+        )
+    }));
+    routes
+}
+
+#[tokio::test]
+async fn non_loopback_peer_is_forbidden_on_every_local_route() {
+    let app = TestApp::new().await;
+    let router = app.router();
+    let peer = "192.0.2.1:1234".parse().unwrap();
+    for (method, path) in local_routes() {
+        let request = Request::builder()
+            .method(method.clone())
+            .uri(&path)
+            .body(Body::empty())
+            .unwrap();
+        let response = router
+            .clone()
+            .oneshot(with_peer(request, peer))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{method} {path}");
+    }
+}
+
+#[tokio::test]
+async fn former_local_routes_are_unavailable_over_loopback() {
+    let app = TestApp::builder()
+        .external_api_token(Some("local-secret".into()))
+        .build()
+        .await;
+    let router = app.router();
+    for (method, path, expected) in removed_routes() {
+        let request = Request::builder()
+            .method(method.clone())
+            .uri(&path)
+            .header(header::AUTHORIZATION, "Bearer local-secret")
+            .body(Body::empty())
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), expected, "{method} {path}");
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        assert!(
+            body.is_empty(),
+            "unexpected handler response for {method} {path}"
+        );
+    }
+}
 
 fn router() -> Router {
     local_router(Router::new().route("/probe", get(|| async { StatusCode::NO_CONTENT })))
