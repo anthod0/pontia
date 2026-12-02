@@ -14,6 +14,27 @@ use uuid::Uuid;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const SLOW_DOWN_SECONDS: u64 = 5;
 
+#[cfg(feature = "docker-e2e")]
+pub(super) fn http_client_builder(
+    builder: reqwest::ClientBuilder,
+) -> Result<reqwest::ClientBuilder, String> {
+    let Some(path) = std::env::var_os("PONTIA_DOCKER_E2E_CA_CERT") else {
+        return Ok(builder);
+    };
+    let pem = std::fs::read(path)
+        .map_err(|error| format!("failed to read Docker E2E CA certificate: {error}"))?;
+    let certificate = reqwest::Certificate::from_pem(&pem)
+        .map_err(|error| format!("invalid Docker E2E CA certificate: {error}"))?;
+    Ok(builder.add_root_certificate(certificate))
+}
+
+#[cfg(not(feature = "docker-e2e"))]
+pub(super) fn http_client_builder(
+    builder: reqwest::ClientBuilder,
+) -> Result<reqwest::ClientBuilder, String> {
+    Ok(builder)
+}
+
 #[derive(Debug, Deserialize)]
 struct AuthorizationResponse {
     device_code: String,
@@ -64,11 +85,13 @@ async fn login<F>(
 where
     F: FnOnce(&str),
 {
-    let client = Client::builder()
-        .timeout(REQUEST_TIMEOUT)
-        .pool_max_idle_per_host(0)
-        .build()
-        .map_err(|error| format!("failed to create the login HTTP client: {error}"))?;
+    let client = http_client_builder(
+        Client::builder()
+            .timeout(REQUEST_TIMEOUT)
+            .pool_max_idle_per_host(0),
+    )?
+    .build()
+    .map_err(|error| format!("failed to create the login HTTP client: {error}"))?;
 
     let authorization_url = origin
         .join("api/device/authorize")
@@ -256,8 +279,7 @@ pub(crate) async fn account(vars: &HashMap<String, String>) -> Result<Option<Acc
         .map_err(|_| "invalid saved credential; run `pontia login` again".to_string())?;
     validate_token(stored.token)
         .map_err(|_| "invalid saved credential; run `pontia login` again".to_string())?;
-    let client = Client::builder()
-        .timeout(REQUEST_TIMEOUT)
+    let client = http_client_builder(Client::builder().timeout(REQUEST_TIMEOUT))?
         .build()
         .map_err(|error| format!("cannot create the login HTTP client: {error}"))?;
     let response = client

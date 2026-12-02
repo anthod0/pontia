@@ -45,24 +45,6 @@ class SetupTests(unittest.TestCase):
         setup.initialize(self.state)
         self.lab = setup.Lab(ROOT, self.state)
 
-    def certificates(self):
-        ca = self.root / "ca.pem"
-        ca_key = self.root / "ca.key"
-        tls = self.state / "tls"
-        openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
-                "-nodes", "-keyout", ca_key, "-out", ca, "-days", "2", "-subj", "/CN=Test Root",
-                "-addext", "basicConstraints=critical,CA:TRUE")
-        csr = self.root / "server.csr"
-        openssl("req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
-                "-nodes", "-keyout", tls / "privkey.pem", "-out", csr, "-subj", "/CN=pontia.dev")
-        extensions = self.root / "extensions"
-        extensions.write_text("subjectAltName=DNS:pontia.dev,DNS:app.pontia.dev,DNS:docker-e2e.edge.pontia.dev\n"
-                              "extendedKeyUsage=serverAuth\n")
-        openssl("x509", "-req", "-in", csr, "-CA", ca, "-CAkey", ca_key, "-CAcreateserial",
-                "-out", tls / "fullchain.pem", "-days", "2", "-extfile", extensions)
-        # Only OpenSSL in this test process trusts this temporary CA. HOME is untouched.
-        return patch.dict(os.environ, {"SSL_CERT_FILE": str(ca)})
-
     def test_initialization_preserves_existing_keys_and_configuration(self):
         config = self.state / "cloud.dev.vars"
         self.assertFalse({"GOOGLE_CLIENT_ID", "GITHUB_CLIENT_ID", "OAUTH_COOKIE_SECRET"}
@@ -170,27 +152,36 @@ class SetupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             setup.check(self.state)
 
-    def test_preflight_accepts_matching_trusted_certificate(self):
-        with self.certificates():
-            setup.check(self.state)
+    def test_preflight_accepts_initialized_configuration(self):
+        setup.check(self.state)
 
-    def test_certificate_validation_rejects_wrong_hostname_and_private_key(self):
-        with self.certificates():
-            with self.assertRaises(subprocess.CalledProcessError):
-                setup.check_certificates(self.state, ["other.edge.pontia.dev"])
-            openssl("genpkey", "-algorithm", "ED25519", "-out", self.state / "tls/privkey.pem")
-            with self.assertRaises(ValueError):
-                setup.check_certificates(self.state, ["pontia.dev"])
-
-    def test_untrusted_certificate_is_not_accepted(self):
-        self.certificates()  # Do not install the test CA into the process environment.
+    def test_tls_preparation_issues_main_and_preview_certificates_from_instance_ca(self):
+        setup.prepare_tls(self.state)
+        tls = self.state / "tls"
+        for hostname in ("pontia.dev", "app.pontia.dev", "docker-e2e.edge.pontia.dev"):
+            openssl("verify", "-CAfile", tls / "ca.pem", "-purpose", "sslserver",
+                    "-verify_hostname", hostname, tls / "fullchain.pem")
+        openssl("verify", "-CAfile", tls / "ca.pem", "-purpose", "sslserver",
+                "-verify_hostname", "5173-device.docker-e2e.pontia.run",
+                self.state / "edge/preview-tls.pem")
         with self.assertRaises(subprocess.CalledProcessError):
-            setup.check_certificates(self.state, ["pontia.dev"])
+            openssl("verify", "-CAfile", tls / "ca.pem", "-purpose", "sslserver",
+                    "-verify_hostname", "other.edge.pontia.dev", tls / "fullchain.pem")
+        for path in (tls / "ca.pem", tls / "fullchain.pem", tls / "privkey.pem",
+                     self.state / "edge/tls.pem", self.state / "edge/preview-tls.pem"):
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_tls_preparation_gives_instances_independent_authorities(self):
+        other = self.root / "other"
+        setup.prepare_tls(self.state)
+        setup.prepare_tls(other)
+        self.assertNotEqual((self.state / "tls/ca.pem").read_bytes(),
+                            (other / "tls/ca.pem").read_bytes())
 
     def test_public_edge_bootstrap_is_repeatable_and_new_runs_rotate_credentials(self):
-        with self.certificates():
-            seed = setup.prepare_edge(self.state, self.state)
-            setup.check(self.state)
+        setup.prepare_tls(self.state)
+        seed = setup.prepare_edge(self.state)
+        setup.check(self.state)
         db = migrated_database(self)
         db.executescript(seed)
         db.executescript(seed)  # Restarting Cloud must preserve the current registration.
@@ -206,7 +197,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(row[3], base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest()).decode().rstrip("="))
         for table in ("accounts", "auth_sessions", "devices", "edge_tickets"):
             self.assertEqual(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 0)
-        self.assertNotEqual(setup.prepare_edge(self.state, self.state), seed)
+        self.assertNotEqual(setup.prepare_edge(self.state), seed)
         self.assertNotEqual((self.state / "edge/credential").read_text().strip(), credential)
 
     def test_login_bootstrap_seeds_a_browser_session_without_provider_accounts(self):

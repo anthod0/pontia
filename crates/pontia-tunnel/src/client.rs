@@ -93,12 +93,25 @@ impl RemoteClient {
         pontia_home: &Path,
         handler: DeviceRequestHandler,
     ) -> Result<Self> {
-        let http = Client::builder()
+        let extra_roots = docker_e2e_roots()?;
+        let mut http = Client::builder()
             .redirect(reqwest::redirect::Policy::none())
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(REQUEST_TIMEOUT);
+        for root in &extra_roots {
+            http = http.add_root_certificate(
+                reqwest::Certificate::from_der(root.as_ref())
+                    .map_err(|_| Error::Protocol("invalid Docker E2E CA certificate"))?,
+            );
+        }
+        let http = http
             .build()
             .map_err(|_| Error::Protocol("failed to create cloud client"))?;
-        let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let mut roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        for root in extra_roots {
+            roots
+                .add(root)
+                .map_err(|_| Error::Protocol("invalid Docker E2E CA certificate"))?;
+        }
         let tls =
             ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
                 .with_safe_default_protocol_versions()
@@ -335,6 +348,27 @@ impl RemoteClient {
         }
         Ok(socket)
     }
+}
+
+#[cfg(feature = "docker-e2e")]
+fn docker_e2e_roots() -> Result<Vec<rustls::pki_types::CertificateDer<'static>>> {
+    let Some(path) = std::env::var_os("PONTIA_DOCKER_E2E_CA_CERT") else {
+        return Ok(Vec::new());
+    };
+    let file = fs::File::open(path)
+        .map_err(|_| Error::Protocol("failed to open Docker E2E CA certificate"))?;
+    let roots = rustls_pemfile::certs(&mut std::io::BufReader::new(file))
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(|_| Error::Protocol("invalid Docker E2E CA certificate"))?;
+    if roots.is_empty() {
+        return Err(Error::Protocol("Docker E2E CA certificate is empty"));
+    }
+    Ok(roots)
+}
+
+#[cfg(not(feature = "docker-e2e"))]
+fn docker_e2e_roots() -> Result<Vec<rustls::pki_types::CertificateDer<'static>>> {
+    Ok(Vec::new())
 }
 
 async fn probe_latency(

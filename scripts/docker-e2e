@@ -80,7 +80,6 @@ def key_pair(algorithm):
 def initialize(state):
     state.mkdir(parents=True, exist_ok=True, mode=0o700)
     (state / "openai-api-key").touch(mode=0o600)
-    (state / "tls").mkdir(exist_ok=True, mode=0o700)
     for service in AUTH_FILES:
         (state / "auth" / service).mkdir(parents=True, exist_ok=True, mode=0o700)
     if not (state / "cloud.dev.vars").exists():
@@ -132,25 +131,6 @@ def variables(path):
     return result
 
 
-def check_certificates(state, hosts):
-    cert = state / "tls/fullchain.pem"
-    key = state / "tls/privkey.pem"
-    run(["openssl", "x509", "-in", str(cert), "-noout", "-checkend", "0"], capture_output=True)
-    cert_public = run(
-        ["openssl", "x509", "-in", str(cert), "-pubkey", "-noout"], capture_output=True,
-    ).stdout
-    key_public = run(
-        ["openssl", "pkey", "-in", str(key), "-passin", "pass:", "-pubout"], capture_output=True,
-    ).stdout
-    if cert_public != key_public:
-        raise ValueError("TLS certificate and private key do not match")
-    for host in hosts:
-        run([
-            "openssl", "verify", "-purpose", "sslserver", "-verify_hostname", host,
-            "-untrusted", str(cert), str(cert),
-        ], capture_output=True)
-
-
 def check(state):
     secrets = variables(state / "cloud.dev.vars")
     plain_vars = variables(state / "cloud.vars")
@@ -162,8 +142,60 @@ def check(state):
         raise ValueError("Public DNS credentials are not permitted in this environment")
     if plain_vars.get("LEGACY_EDGE_DNS_OWNER_IDS") != EDGE_OWNER_ID:
         raise ValueError("LEGACY_EDGE_DNS_OWNER_IDS must name the lab edge owner in cloud.vars")
-    hosts = ["pontia.dev", "app.pontia.dev", EDGE_HOST]
-    check_certificates(state, hosts)
+
+
+def prepare_tls(state):
+    tls = state / "tls"
+    tls.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with tempfile.TemporaryDirectory(prefix="pontia-e2e-tls-") as temporary:
+        temporary = Path(temporary)
+        ca_key = temporary / "ca.key"
+        ca_cert = temporary / "ca.pem"
+        run([
+            "openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt",
+            "ec_paramgen_curve:P-256", "-nodes", "-sha256", "-days", "2",
+            "-keyout", str(ca_key), "-out", str(ca_cert),
+            "-subj", "/CN=Pontia Docker E2E CA",
+            "-addext", "basicConstraints=critical,CA:TRUE",
+            "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+        ], capture_output=True)
+
+        def issue(name, common_name, hosts):
+            key = temporary / f"{name}.key"
+            request = temporary / f"{name}.csr"
+            certificate = temporary / f"{name}.pem"
+            extensions = temporary / f"{name}.extensions"
+            extensions.write_text(
+                "basicConstraints=critical,CA:FALSE\n"
+                "keyUsage=critical,digitalSignature,keyEncipherment\n"
+                "extendedKeyUsage=serverAuth\n"
+                f"subjectAltName={','.join(f'DNS:{host}' for host in hosts)}\n"
+            )
+            run([
+                "openssl", "req", "-new", "-newkey", "ec", "-pkeyopt",
+                "ec_paramgen_curve:P-256", "-nodes", "-sha256", "-keyout", str(key),
+                "-out", str(request), "-subj", f"/CN={common_name}",
+            ], capture_output=True)
+            run([
+                "openssl", "x509", "-req", "-in", str(request), "-CA", str(ca_cert),
+                "-CAkey", str(ca_key), "-CAcreateserial", "-out", str(certificate),
+                "-days", "2", "-sha256", "-extfile", str(extensions),
+            ], capture_output=True)
+            return certificate.read_bytes(), key.read_bytes()
+
+        main_cert, main_key = issue(
+            "main", "pontia.dev", ["pontia.dev", "app.pontia.dev", EDGE_HOST]
+        )
+        preview_cert, preview_key = issue(
+            "preview", f"*.{EDGE_NAME}.pontia.run", [f"*.{EDGE_NAME}.pontia.run"]
+        )
+        write_private(tls / "ca.pem", ca_cert.read_bytes())
+        write_private(tls / "fullchain.pem", main_cert)
+        write_private(tls / "privkey.pem", main_key)
+        write_private(state / "edge/tls.pem", main_cert.rstrip() + b"\n" + main_key)
+        write_private(
+            state / "edge/preview-tls.pem", preview_cert.rstrip() + b"\n" + preview_key
+        )
 
 
 class Lab:
@@ -240,8 +272,9 @@ class Lab:
             check(self.config)
             self.prepare_auth()
             try:
+                prepare_tls(self.state)
                 write_private(self.state / "cloud-bootstrap.sql",
-                              prepare_edge(self.state, self.config) + prepare_login(self.state))
+                              prepare_edge(self.state) + prepare_login(self.state))
                 run(["docker", "network", "create", "--internal", "--label",
                      f"com.docker.compose.project={self.project}", self.network], capture_output=True)
                 network = json.loads(run(["docker", "network", "inspect", self.network], capture_output=True).stdout)[0]
@@ -278,8 +311,13 @@ class Lab:
         if self.resources("network"):
             run(["docker", "network", "rm", self.network], capture_output=True)
         for name in ("edge/config.json", "edge/credential", "edge/tls.pem", "cloud-bootstrap.sql",
-                     "edge/preview-tls.pem", "preview-cert.pem", "browser-login.json", "network.json"):
+                     "edge/preview-tls.pem", "tls/ca.pem", "tls/fullchain.pem", "tls/privkey.pem",
+                     "browser-login.json", "network.json"):
             (self.state / name).unlink(missing_ok=True)
+        try:
+            (self.state / "tls").rmdir()
+        except FileNotFoundError:
+            pass
         print(f"Instance {self.name} removed. Its login credentials are retained in {self.state / 'auth'}.")
 
     def login_device(self):
@@ -358,7 +396,7 @@ def run_task(lab, args):
         signal.signal(signal.SIGTERM, previous)
 
 
-def prepare_edge(state, config):
+def prepare_edge(state):
     # Only called for a fresh run. Keep Cloud's hash and the edge credential paired.
     secret = secrets.token_urlsafe(32)
     seed = (LAB / "cloud-edge.sql").read_text().format(
@@ -374,19 +412,6 @@ def prepare_edge(state, config):
         "preview_base_hostname": f"{EDGE_NAME}.pontia.run",
     }) + "\n")
 
-    write_private(state / "edge/tls.pem",
-                  (config / "tls/fullchain.pem").read_bytes().rstrip() + b"\n"
-                  + (config / "tls/privkey.pem").read_bytes())
-    # Give the disposable browser just the public leaf. Keep the key on the edge.
-    with tempfile.TemporaryDirectory() as temporary:
-        key = Path(temporary) / "preview.key"
-        cert = run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt",
-                    "ec_paramgen_curve:P-256", "-nodes", "-days", "2", "-keyout", str(key),
-                    "-subj", "/CN=Docker E2E Preview", "-addext", "basicConstraints=CA:FALSE",
-                    "-addext", "extendedKeyUsage=serverAuth", "-addext",
-                    "subjectAltName=DNS:*.docker-e2e.pontia.run"], capture_output=True).stdout
-        write_private(state / "preview-cert.pem", cert)
-        write_private(state / "edge/preview-tls.pem", cert + key.read_bytes())
     return seed
 
 
@@ -419,7 +444,7 @@ def main():
         parser.error("Extra arguments are only supported by compose and run")
     if options.command == "init":
         initialize(STATE)
-        print(f"Place certificates in {STATE / 'tls'}.")
+        print(f"Docker E2E configuration initialized in {STATE}.")
         return
     if not (STATE / "cloud.dev.vars").exists():
         raise ValueError("Run scripts/docker-e2e init first")
@@ -427,7 +452,7 @@ def main():
     if options.command == "check":
         check(STATE)
         lab.compose(["config", "--quiet"])
-        print("Configuration and certificates checked; this is not an E2E test result.")
+        print("Configuration checked; this is not an E2E test result.")
     elif options.command == "build":
         definition = lab.compose(["build", "--print"], capture_output=True)
         run(["docker", "buildx", "bake", "--file", "-", "--allow=network.host", "--pull", "--load"],

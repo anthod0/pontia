@@ -1,6 +1,6 @@
 # Docker E2E Guide
 
-Use the prepared local environment to validate Cloud, Public Dashboard, edge, pontiad, and real Agent calls from the current checkout. Certificates and existing test login credentials are reused automatically; routine validation requires no setup changes.
+Use the prepared local environment to validate Cloud, Public Dashboard, edge, pontiad, and real Agent calls from the current checkout. Each run creates its own local certificate authority and HTTPS certificates. Existing test login credentials are reused automatically.
 
 Each run starts with fresh containers and databases and automatically provisions a public edge for the test user. Remove all run data when validation ends, including Sessions, client conversations, Workspaces, and background services.
 
@@ -15,7 +15,7 @@ export PONTIA_E2E_NAME=my-task
 ./scripts/docker-e2e up
 ```
 
-The build includes uncommitted source changes and new files in the current checkout. If certificate or credential checks fail, report the specific blocker. Do not reinitialize the environment or copy authentication files from your everyday account.
+The build includes uncommitted source changes and new files in the current checkout. If credential checks fail, report the specific blocker. Do not reinitialize the environment or copy authentication files from your everyday account.
 
 Multiple instances can run on the same host. Different checkouts are isolated automatically. In the same checkout, choose a different name for each concurrent task. You can also select an instance explicitly:
 

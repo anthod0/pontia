@@ -63,7 +63,6 @@ shared_paths=(
   specs
   docker/e2e/.local/auth/device docker/e2e/.local/auth/browser
   docker/e2e/.local/cloud.dev.vars docker/e2e/.local/openai-api-key
-  docker/e2e/.local/tls
 )
 
 git -C "$calling_checkout" worktree add -b "$branch" "$destination" "$base" >&2

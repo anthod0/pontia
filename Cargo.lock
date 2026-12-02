@@ -3064,6 +3064,7 @@ dependencies = [
  "jsonwebtoken",
  "reqwest",
  "rustls",
+ "rustls-pemfile",
  "serde",
  "serde_json",
  "tempfile",

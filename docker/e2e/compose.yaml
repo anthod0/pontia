@@ -6,10 +6,10 @@ x-local-hosts: &local-hosts
   - "probe.docker-e2e.pontia.run=${E2E_EDGE_IP:?Use scripts/docker-e2e}"
   - "docker-e2e.edge.pontia.dev=${E2E_EDGE_IP:?Use scripts/docker-e2e}"
 
-x-preview-certificate: &preview-certificate
+x-ca-certificate: &ca-certificate
   type: bind
-  source: ${E2E_STATE}/preview-cert.pem
-  target: /run/preview-cert.pem
+  source: ${E2E_STATE}/tls/ca.pem
+  target: /run/pontia-e2e-ca.pem
   read_only: true
   bind:
     create_host_path: false
@@ -31,11 +31,13 @@ services:
       target: cloud
     init: true
     environment:
-      NODE_EXTRA_CA_CERTS: /run/preview-cert.pem
+      NODE_EXTRA_CA_CERTS: /run/pontia-e2e-ca.pem
+      SSL_CERT_FILE: /run/pontia-e2e-ca.pem
+      CURL_CA_BUNDLE: /run/pontia-e2e-ca.pem
       LEGACY_EDGE_DNS_OWNER_IDS: ${E2E_LEGACY_EDGE_DNS_OWNER_IDS:?Use scripts/docker-e2e}
     extra_hosts: *local-hosts
     volumes:
-      - *preview-certificate
+      - *ca-certificate
       - type: bind
         source: ${E2E_CONFIG}/cloud.dev.vars
         target: /src/apps/cloud/.dev.vars
@@ -43,7 +45,7 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${E2E_CONFIG}/tls
+        source: ${E2E_STATE}/tls
         target: /tls
         read_only: true
         bind:
@@ -72,10 +74,14 @@ services:
       <<: *build
       target: dashboard
     init: true
+    environment:
+      SSL_CERT_FILE: /run/pontia-e2e-ca.pem
+      CURL_CA_BUNDLE: /run/pontia-e2e-ca.pem
     extra_hosts: *local-hosts
     volumes:
+      - *ca-certificate
       - type: bind
-        source: ${E2E_CONFIG}/tls
+        source: ${E2E_STATE}/tls
         target: /tls
         read_only: true
         bind:
@@ -97,8 +103,12 @@ services:
     init: true
     environment:
       E2E_EDGE_HOST: docker-e2e.edge.pontia.dev
+      PONTIA_DOCKER_E2E_CA_CERT: /run/pontia-e2e-ca.pem
+      SSL_CERT_FILE: /run/pontia-e2e-ca.pem
+      CURL_CA_BUNDLE: /run/pontia-e2e-ca.pem
     extra_hosts: *local-hosts
     volumes:
+      - *ca-certificate
       - type: bind
         source: ${E2E_STATE}/edge
         target: /etc/pontia/edge
@@ -133,9 +143,13 @@ services:
       - seccomp=./device-seccomp.json
     environment:
       PONTIA_AUTH_ORIGIN: https://pontia.dev
+      PONTIA_DOCKER_E2E_CA_CERT: /run/pontia-e2e-ca.pem
+      SSL_CERT_FILE: /run/pontia-e2e-ca.pem
+      CURL_CA_BUNDLE: /run/pontia-e2e-ca.pem
     extra_hosts: *local-hosts
     volumes:
       - device-home:/home/e2e
+      - *ca-certificate
       - type: bind
         source: ${E2E_CONFIG}/openai-api-key
         target: /run/secrets/openai-api-key
@@ -168,13 +182,15 @@ services:
     init: true
     environment:
       E2E_EDGE_IP: ${E2E_EDGE_IP:?Use scripts/docker-e2e}
+      SSL_CERT_FILE: /run/pontia-e2e-ca.pem
+      CURL_CA_BUNDLE: /run/pontia-e2e-ca.pem
     shm_size: 1gb
     extra_hosts: *local-hosts
     ports:
       - "127.0.0.1::6080"
     volumes:
       - browser-home:/home/e2e
-      - *preview-certificate
+      - *ca-certificate
       - type: bind
         source: ${E2E_STATE}/auth/browser
         target: /e2e-auth

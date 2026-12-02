@@ -184,7 +184,7 @@ async fn init_with_output<W: Write + ?Sized>(
     output: &mut W,
 ) -> Result<()> {
     status(output, "Preparing edge deployment with Pontia Cloud...")?;
-    let client = HttpCloudClient::new(CLOUD_ORIGIN)?;
+    let client = cloud_client(CLOUD_ORIGIN)?;
     let enrollment = initialize_and_enroll(
         &client,
         CREDENTIAL_PATH.as_ref(),
@@ -344,6 +344,17 @@ fn certificate_matches_hostname(path: &Path, hostname: &str) -> bool {
     };
     let mut roots = RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    #[cfg(feature = "docker-e2e")]
+    {
+        let Ok(extra_roots) = docker_e2e_ca_certificates() else {
+            return false;
+        };
+        for root in extra_roots {
+            if roots.add(root).is_err() {
+                return false;
+            }
+        }
+    }
     let Ok(verifier) = WebPkiServerVerifier::builder(roots.into()).build() else {
         return false;
     };
@@ -359,6 +370,61 @@ fn certificate_matches_hostname(path: &Path, hostname: &str) -> bool {
             UnixTime::now(),
         )
         .is_ok()
+}
+
+#[cfg(feature = "docker-e2e")]
+fn docker_e2e_ca_certificates() -> Result<Vec<rustls::pki_types::CertificateDer<'static>>> {
+    let Some(path) = std::env::var_os("PONTIA_DOCKER_E2E_CA_CERT") else {
+        return Ok(Vec::new());
+    };
+    let file = std::fs::File::open(path).context("failed to open Docker E2E CA certificate")?;
+    let certificates = rustls_pemfile::certs(&mut BufReader::new(file))
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .context("invalid Docker E2E CA certificate")?;
+    anyhow::ensure!(
+        !certificates.is_empty(),
+        "Docker E2E CA certificate is empty"
+    );
+    Ok(certificates)
+}
+
+#[cfg(feature = "docker-e2e")]
+fn docker_e2e_http_client(mut builder: reqwest::ClientBuilder) -> Result<reqwest::Client> {
+    for certificate in docker_e2e_ca_certificates()? {
+        builder = builder.add_root_certificate(
+            reqwest::Certificate::from_der(certificate.as_ref())
+                .context("invalid Docker E2E CA certificate")?,
+        );
+    }
+    builder.build().context("failed to create Cloud client")
+}
+
+#[cfg(feature = "docker-e2e")]
+fn cloud_client(origin: &str) -> Result<HttpCloudClient> {
+    let client = docker_e2e_http_client(
+        reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(30)),
+    )?;
+    HttpCloudClient::with_client(origin, client)
+}
+
+#[cfg(not(feature = "docker-e2e"))]
+fn cloud_client(origin: &str) -> Result<HttpCloudClient> {
+    HttpCloudClient::new(origin)
+}
+
+#[cfg(feature = "docker-e2e")]
+fn ticket_redeemer(origin: &str, credential: String) -> Result<TicketRedeemer> {
+    let client =
+        docker_e2e_http_client(reqwest::Client::builder().timeout(Duration::from_secs(10)))?;
+    TicketRedeemer::with_client(origin, credential, client)
+}
+
+#[cfg(not(feature = "docker-e2e"))]
+fn ticket_redeemer(origin: &str, credential: String) -> Result<TicketRedeemer> {
+    TicketRedeemer::new(origin, credential)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -452,7 +518,7 @@ async fn serve() -> Result<()> {
         dashboard: config.browser_dashboard_origin.clone(),
     };
     let edge = Edge::new(
-        TicketRedeemer::new(CLOUD_ORIGIN, service_credential.clone())?,
+        ticket_redeemer(CLOUD_ORIGIN, service_credential.clone())?,
         access_tokens,
         origins,
         ConnectionLimits::default(),
@@ -513,7 +579,7 @@ async fn maintain_preview(
 ) {
     loop {
         let result: Result<()> = async {
-            let client = HttpCloudClient::new(CLOUD_ORIGIN)?;
+            let client = cloud_client(CLOUD_ORIGIN)?;
             let managed = client.provision_preview(&credential, &base).await?;
             if managed
                 && (certificate::needs_renewal(path, SystemTime::now())
@@ -590,7 +656,7 @@ async fn renew_certificate(
         }
         // Edges registered under the managed zone keep renewing through Cloud DNS.
         AcmeChallenge::Dns01 => {
-            let client = HttpCloudClient::new(CLOUD_ORIGIN)?;
+            let client = cloud_client(CLOUD_ORIGIN)?;
             let dns = CloudDnsChallenges {
                 client: &client,
                 credential,

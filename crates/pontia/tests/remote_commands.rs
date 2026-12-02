@@ -8,7 +8,7 @@ mod real_login;
 mod remote;
 
 mod login {
-    pub(super) use super::real_login::{pontia_home, validate_token};
+    pub(super) use super::real_login::{http_client_builder, pontia_home, validate_token};
 
     pub(super) fn auth_origin(
         vars: &std::collections::HashMap<String, String>,

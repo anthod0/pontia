@@ -74,6 +74,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     touch crates/pontia-storage-sqlite/migrations/*.sql assets/agent-profile-templates.json \
     && test -n "$E2E_CAPABILITY_VERIFICATION_KEY" \
     && cargo build --locked --release -p pontia -p pontiad -p pontia-edge \
+        --features pontia/docker-e2e,pontiad/docker-e2e,pontia-edge/docker-e2e \
     && mkdir -p /out \
     && cp target/release/pontia target/release/pontiad target/release/pontia-edge /out/ \
     && bash scripts/build-dashboard-wasm --install-bindgen

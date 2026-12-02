@@ -54,6 +54,18 @@ pub struct HttpCloudClient {
 
 impl HttpCloudClient {
     pub fn new(origin: &str) -> Result<Self> {
+        Self::with_client(
+            origin,
+            Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(std::time::Duration::from_secs(10))
+                .timeout(std::time::Duration::from_secs(30))
+                .build()
+                .context("failed to create Cloud client")?,
+        )
+    }
+
+    pub fn with_client(origin: &str, client: Client) -> Result<Self> {
         let parsed = Url::parse(origin).context("Cloud origin must be a valid URL")?;
         anyhow::ensure!(parsed.scheme() == "https", "Cloud origin must use HTTPS");
         anyhow::ensure!(
@@ -65,12 +77,7 @@ impl HttpCloudClient {
             "Cloud origin must contain only an HTTPS origin"
         );
         Ok(Self {
-            client: Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .connect_timeout(std::time::Duration::from_secs(10))
-                .timeout(std::time::Duration::from_secs(30))
-                .build()
-                .context("failed to create Cloud client")?,
+            client,
             origin: parsed,
         })
     }

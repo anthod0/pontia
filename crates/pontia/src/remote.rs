@@ -464,7 +464,7 @@ fn remote_client() -> Result<Client, String> {
     // Loopback Cloud fixtures must not route through the host's proxy settings.
     #[cfg(test)]
     let builder = builder.no_proxy();
-    builder
+    login::http_client_builder(builder)?
         .build()
         .map_err(|error| format!("failed to create the remote registration HTTP client: {error}"))
 }
@@ -491,8 +491,7 @@ pub async fn rotate_key(vars: &HashMap<String, String>) -> Result<(), String> {
         .ok_or_else(|| "remote access is disabled; run `pontia remote enable` first".to_string())?;
     let origin = login::auth_origin(vars)?;
     let credential = read_credential(&home.join("auth.json"), "rotating the remote identity key")?;
-    let client = Client::builder()
-        .timeout(REQUEST_TIMEOUT)
+    let client = login::http_client_builder(Client::builder().timeout(REQUEST_TIMEOUT))?
         .build()
         .map_err(|error| {
             format!("failed to create the remote registration HTTP client: {error}")
@@ -640,8 +639,7 @@ pub async fn disable(vars: &HashMap<String, String>) -> Result<(), String> {
     };
     let origin = login::auth_origin(vars)?;
     let credential = read_credential(&home.join("auth.json"), "disabling")?;
-    let client = Client::builder()
-        .timeout(REQUEST_TIMEOUT)
+    let client = login::http_client_builder(Client::builder().timeout(REQUEST_TIMEOUT))?
         .build()
         .map_err(|error| {
             format!("failed to create the remote registration HTTP client: {error}")

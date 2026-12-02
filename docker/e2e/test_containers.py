@@ -5,7 +5,6 @@ import ipaddress
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import textwrap
 import unittest
@@ -35,17 +34,6 @@ class SmokeLab(test_setup.setup.Lab):
             service.pop("build")
             if name == "device":
                 service["security_opt"] = [f"seccomp={self.root / 'docker/e2e/device-seccomp.json'}"]
-        # Only health probes trust the temporary CA; application TLS is unchanged.
-        for name in ("cloud", "dashboard", "edge"):
-            config["services"][name]["volumes"].append({
-                "type": "bind", "source": str(self.config / "tls/test-ca.pem"),
-                "target": "/e2e-test-ca.pem", "read_only": True,
-            })
-        for name in ("cloud", "dashboard"):
-            config["services"][name]["healthcheck"]["test"][2:2] = ["--cacert", "/e2e-test-ca.pem"]
-        config["services"]["edge"]["healthcheck"]["test"] = ["CMD-SHELL",
-            "curl --fail --silent --cacert /e2e-test-ca.pem "
-            "--resolve docker-e2e.edge.pontia.dev:443:127.0.0.1 https://docker-e2e.edge.pontia.dev/healthz"]
         self.state.mkdir(parents=True, exist_ok=True)
         compose_file = self.state / "smoke-compose.json"
         compose_file.write_text(json.dumps(config))
@@ -194,7 +182,6 @@ class ContainerSmokeTests(unittest.TestCase):
         fixture = test_setup.SetupTests()
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
-        fixture.certificates()
         state = fixture.state
         pi_auth = {"openai": {"type": "oauth", "refresh": "expired-fixture"},
                    "openrouter": {"type": "api_key", "key": "router-fixture"}}
@@ -205,13 +192,8 @@ class ContainerSmokeTests(unittest.TestCase):
             "ANTHROPIC_AUTH_TOKEN": "fixture-not-a-secret",
         }}
         test_setup.setup.write_private(state / "auth/device/claude-settings.json", json.dumps(claude_settings))
-        tls = state / "tls"
-        shutil.copyfile(fixture.root / "ca.pem", tls / "test-ca.pem")
         first = SmokeLab(test_setup.ROOT, state, "smoke-" + uuid.uuid4().hex[:12])
         second = SmokeLab(test_setup.ROOT, state, "smoke-" + uuid.uuid4().hex[:12])
-        trust = test_setup.patch.dict(os.environ, {"SSL_CERT_FILE": str(fixture.root / "ca.pem")})
-        trust.start()
-        self.addCleanup(trust.stop)
 
         def compose(*args):
             return first.compose(list(args), capture_output=True)
@@ -261,7 +243,7 @@ class ContainerSmokeTests(unittest.TestCase):
             self.assertIn({"name": "__Host-_rt", "value": login["value"], "domain": "pontia.dev"},
                           json.loads(cookies))
             account = compose(
-                "exec", "-T", "cloud", "curl", "--silent", "--show-error", "--cacert", "/tls/test-ca.pem",
+                "exec", "-T", "cloud", "curl", "--silent", "--show-error",
                 "--write-out", "%{http_code}", "--output", "/dev/null",
                 "--cookie", f"__Host-_rt={login['value']}", "https://pontia.dev/settings/account",
             ).stdout
@@ -291,8 +273,8 @@ class ContainerSmokeTests(unittest.TestCase):
                 self.assertFalse(first.resources(resource))
             second.compose(["exec", "-T", "device", "test", "-f", "/home/e2e/workspace/keep-me"])
             second.compose(["exec", "-T", "device", "test", "!", "-e", "/home/e2e/workspace/discard-me"])
-            second.compose(["exec", "-T", "cloud", "curl", "--fail", "--silent", "--cacert",
-                            "/e2e-test-ca.pem", "https://pontia.dev/"], capture_output=True)
+            second.compose(["exec", "-T", "cloud", "curl", "--fail", "--silent",
+                            "https://pontia.dev/"], capture_output=True)
             saved = first.state / "auth/device/claude.json"
             self.assertEqual(json.loads(saved.read_text()), {"test_credential": "refreshed"})
             self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
