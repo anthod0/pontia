@@ -17,6 +17,7 @@
   import FilePreviewPanel from '../FilePreviewPanel.svelte'
   import FilePreviewResizer from '../FilePreviewResizer.svelte'
   import RecentFileList from '../files/RecentFileList.svelte'
+  import RecentPreviewList from '../preview/RecentPreviewList.svelte'
   import GitPanel from '../git/GitPanel.svelte'
   import type { SessionPanel, SessionPanelSource, SessionPanelTab } from './sessionPanelContext.svelte'
   import WorkflowPanel from '../../../features/workflows/WorkflowPanel.svelte'
@@ -33,6 +34,7 @@
   const device = source.device
   // svelte-ignore state_referenced_locally
   const recentFiles = panel.recentFiles(device)
+  const recentPreviews = device.recentPreviews
   const sessionFiles = $derived(sessionRecentFiles(recentFiles.current, source.sessionId))
   let element = $state<HTMLElement | null>(null)
   let git = $state<GitPanel>()
@@ -88,7 +90,13 @@
       </div>
     </header>
     <Tabs.Content value="preview" class="flex min-h-0 flex-col">
-      <LocalhostPreviewPanel bind:target={panel.preview} access={device.access} />
+      {#if panel.preview}
+        <LocalhostPreviewPanel bind:target={panel.preview} access={device.access} onopen={target => panel.openPreview(target)} onclose={() => { panel.preview = null }} />
+      {:else if recentPreviews.current.length}
+        <RecentPreviewList previews={recentPreviews.current} onopen={target => panel.openPreview(target)} onclear={() => { recentPreviews.current = [] }} />
+      {:else}
+        <LocalhostPreviewPanel target={null} access={device.access} />
+      {/if}
     </Tabs.Content>
     <Tabs.Content value="files" class="flex min-h-0 flex-col">
       {#if panel.file}

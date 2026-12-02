@@ -4,6 +4,7 @@
   import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon'
   import DeviceMobileIcon from 'phosphor-svelte/lib/DeviceMobileIcon'
   import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon'
+  import XIcon from 'phosphor-svelte/lib/XIcon'
   import * as Empty from '$lib/components/ui/empty/index.js'
   import { Button } from '$lib/components/ui/button/index.js'
   import { Input } from '$lib/components/ui/input/index.js'
@@ -11,7 +12,12 @@
   import { parseLocalhostPreviewTarget, type LocalhostPreviewTarget } from '$lib/localhostPreview'
   import type { ApiAccess } from '../../device/apiAccess'
 
-  let { target = $bindable(), access }: { target: LocalhostPreviewTarget | null; access: ApiAccess } = $props()
+  let { target = $bindable(), access, onopen, onclose }: {
+    target: LocalhostPreviewTarget | null
+    access: ApiAccess
+    onopen?: (target: LocalhostPreviewTarget) => void
+    onclose?: () => void
+  } = $props()
   let address = $derived(target?.rawHref ?? '')
   let mobile = $state(false)
   let panelWidth = $state(0)
@@ -32,7 +38,8 @@
       invalidAddress = address
       return
     }
-    target = next
+    if (onopen) onopen(next)
+    else target = next
   }
 
   function load(frame: HTMLIFrameElement, current: LocalhostPreviewTarget) {
@@ -61,6 +68,7 @@
       {#if mobile}<DeviceMobileIcon />{:else}<DesktopIcon />{/if}
     </Button>
     <Button size="icon-sm" variant="ghost" aria-label={$t('preview.newTab')} title={$t('preview.newTab')} onclick={() => openTab(current)}><ArrowSquareOutIcon /></Button>
+    {#if onclose}<Button size="icon-sm" variant="ghost" aria-label={$t('preview.close')} title={$t('preview.close')} onclick={onclose}><XIcon /></Button>{/if}
   </div>
   <div bind:clientWidth={panelWidth} class="flex min-h-0 flex-1 justify-center overflow-hidden bg-muted">
     {#key [current, navigation]}

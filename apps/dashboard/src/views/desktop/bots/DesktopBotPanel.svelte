@@ -37,7 +37,9 @@
   import BotGitTab from '../../../components/bots/BotGitTab.svelte'
   import BotContextList from '../../../components/bots/BotContextList.svelte'
   import RecentFileList from '../../../components/chat/files/RecentFileList.svelte'
+  import RecentPreviewList from '../../../components/chat/preview/RecentPreviewList.svelte'
   import { createRecentFiles, withRecentFile } from '$lib/botRecentFiles'
+  import { withRecentPreview } from '$lib/recentPreviews'
   import { botPanelTabs, type PanelTab } from '$lib/botPanelTab'
   import { SidePanelRoute } from '$lib/sidePanelRoute.svelte'
   import * as PromptInput from '$lib/components/ai-elements/prompt-input/index.js'
@@ -82,6 +84,7 @@
   // The panel lives as long as its Bot chat page, which is recreated for another Bot.
   // svelte-ignore state_referenced_locally
   const recentFiles = createRecentFiles(device.id, bot.bot_id)
+  const recentPreviews = device.recentPreviews
   let selected = $state<string | null>(null)
   let searchText = $state('')
   let searchFilter = $state<BotSearchType>('all')
@@ -106,6 +109,7 @@
 
   export function openPreview(target: LocalhostPreviewTarget) {
     preview = { ...target }
+    recentPreviews.current = withRecentPreview(recentPreviews.current, target)
     void panel.show('preview')
   }
 
@@ -275,7 +279,13 @@
       </div>
     </header>
     <Tabs.Content value="preview" class="flex min-h-0 flex-col">
-      <LocalhostPreviewPanel bind:target={preview} access={device.access} />
+      {#if preview}
+        <LocalhostPreviewPanel bind:target={preview} access={device.access} onopen={openPreview} onclose={() => { preview = null }} />
+      {:else if recentPreviews.current.length}
+        <RecentPreviewList previews={recentPreviews.current} onopen={openPreview} onclear={() => { recentPreviews.current = [] }} />
+      {:else}
+        <LocalhostPreviewPanel target={null} access={device.access} />
+      {/if}
     </Tabs.Content>
     <Tabs.Content value="files" class="flex min-h-0 flex-col">
       {#if file}

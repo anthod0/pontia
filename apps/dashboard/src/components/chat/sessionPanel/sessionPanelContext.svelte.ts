@@ -4,6 +4,7 @@ import { SidePanelRoute } from "$lib/sidePanelRoute.svelte";
 import type { PersistedState } from "$lib/storage";
 import type { RecentFile } from "$lib/botRecentFiles";
 import { createSessionRecentFiles, withSessionRecentFile } from "$lib/sessionRecentFiles";
+import { withRecentPreview } from "$lib/recentPreviews";
 import { sessionPanelTabs, type SessionPanelTab } from "$lib/sessionPanelTab";
 import type { DeviceRuntime } from "../../../device/runtime";
 import type { FilePreviewTarget } from "../filePreviewContext";
@@ -97,6 +98,11 @@ export class SessionPanel {
   }
 
   openPreview(target: LocalhostPreviewTarget) {
+    const device = this.source?.device;
+    if (device) {
+      const recent = device.recentPreviews;
+      recent.current = withRecentPreview(recent.current, target);
+    }
     this.preview = { ...target };
     this.#show("preview", false);
   }

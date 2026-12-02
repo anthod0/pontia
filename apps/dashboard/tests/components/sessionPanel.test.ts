@@ -129,6 +129,7 @@ let wide = true;
 
 beforeEach(() => {
   localStorage.clear();
+  testDevice.recentPreviews.current = [];
   wide = true;
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: query === (wide ? "(min-width: 1024px)" : "(max-width: 1023px)"),
@@ -169,7 +170,7 @@ afterEach(() => {
 const sidebarButton = () => screen.getByRole("button", { name: "Sidebar" });
 const sidePanel = () => screen.getByRole("complementary", { name: "Sidebar" });
 
-async function openTab(name: "Files" | "Git") {
+async function openTab(name: "Files" | "Preview" | "Git") {
   await fireEvent.click(sidebarButton());
   const panel = sidePanel();
   await fireEvent.click(within(panel).getByRole("tab", { name }));
@@ -264,6 +265,27 @@ test("returns to the latest localhost page after switching tabs and reopening th
     "src",
     "http://localhost:4173/latest",
   );
+});
+
+test("lists recently opened localhost pages after closing a preview and after a reload", async () => {
+  let panel!: SessionPanel;
+  const first = render(SessionPanelHarness, { onpanel: (value) => (panel = value) });
+  const url = "http://localhost:4173/report?q=1#total";
+  panel.openPreview({ port: 4173, redirect: "/report?q=1#total", rawHref: url });
+  expect(await screen.findByTitle("Open preview")).toHaveAttribute("src", url);
+
+  await fireEvent.click(screen.getByRole("button", { name: "Close preview" }));
+  const list = screen.getByRole("region", { name: "Recently opened" });
+  expect(within(list).getByRole("button", { name: `Preview ${url}` })).toBeVisible();
+
+  first.unmount();
+  render(SessionPanelHarness);
+  expect(within(sidePanel()).getByRole("tab", { name: "Preview" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await fireEvent.click(screen.getByRole("button", { name: `Preview ${url}` }));
+  expect(await screen.findByTitle("Open preview")).toHaveAttribute("src", url);
 });
 
 test("lists changes and history together with unstaged files combined", async () => {

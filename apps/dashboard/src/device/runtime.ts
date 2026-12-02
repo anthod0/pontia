@@ -26,6 +26,7 @@ import { createEvents } from "../services/eventStream";
 import { createLiveOutput } from "../services/liveOutputStream";
 import { createUploadDrafts } from "../lib/uploads/draft";
 import { createPreviews } from "../lib/downloads/preview";
+import { createRecentPreviews } from "../lib/recentPreviews";
 import { downloads } from "../lib/downloads/manager";
 
 export class DeviceRuntime {
@@ -168,6 +169,11 @@ export class DeviceRuntime {
   private _previews?: ReturnType<typeof createPreviews>;
   get previews(): ReturnType<typeof createPreviews> {
     return (this._previews ??= createPreviews(this));
+  }
+
+  private _recentPreviews?: ReturnType<typeof createRecentPreviews>;
+  get recentPreviews(): ReturnType<typeof createRecentPreviews> {
+    return (this._recentPreviews ??= createRecentPreviews(this.id));
   }
 
   dispose(): void {
