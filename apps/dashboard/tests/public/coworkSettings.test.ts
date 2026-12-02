@@ -1,0 +1,176 @@
+import { fireEvent, render, screen, within, waitFor } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { stubAnchoredPopupLayout } from "../components/anchoredPopup";
+import { afterEach, expect, test, vi } from "vitest";
+import * as coworkContext from "../../src/features/cowork/context";
+import * as hostContext from "../../src/device/hostContext";
+import TeamSettings from "../../src/features/cowork/TeamSettings.svelte";
+import InvitePreview from "../../src/features/cowork/InvitePreview.svelte";
+import type { CoworkOptions, Team, TeamInvite } from "../../src/features/cowork/types";
+
+const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
+vi.mock("$app/navigation", () => ({ goto }));
+afterEach(() => vi.restoreAllMocks());
+
+function settings(role: Team["role"]) {
+  const team = { id: "t1", slug: "studio", name: "Studio", role };
+  const members = [
+    { user_id: "me", display_name: "Alice", role },
+    { user_id: "u2", display_name: "Carol", role: role === "owner" ? "member" : "owner" },
+  ];
+  let invites: Partial<TeamInvite>[] = [];
+  const request = vi.fn(
+    async (path: string, body?: Record<string, unknown>, options?: CoworkOptions) => {
+      switch (path) {
+        case "/teams/studio/snapshot":
+          return {
+            team: { ...team },
+            members: members.map((member) => ({ ...member })),
+            bots: [{ id: "b", name: "Helper", owner_user_id: "me" }],
+            my_default_bot: { bot: null },
+          };
+        case "/teams/t1/transfer-owner":
+          expect(body).toEqual({ member_user_id: "u2" });
+          team.role = "member";
+          members[0].role = "member";
+          members[1].role = "owner";
+          return {};
+        case "/teams/t1/invites":
+          if (!body) return { invites };
+          invites = [
+            {
+              id: "link",
+              label: String(body.label),
+              max_uses: Number(body.max_uses),
+              code_hint: "abc",
+              use_count: 0,
+              expires_at: null,
+            },
+          ];
+          return { id: "link", code: "first-abc" };
+        case "/invites/link/reset":
+          invites = [{ ...invites[0], id: "replacement", code_hint: "xyz" }];
+          return { id: "replacement", code: "next-xyz" };
+        case "/invites/replacement":
+          expect(options?.method).toBe("DELETE");
+          invites = [];
+          return {};
+        default:
+          throw Error(path);
+      }
+    },
+  );
+  vi.spyOn(coworkContext, "useCowork").mockReturnValue({
+    userId: "me",
+    cowork: request,
+    summary: { refresh: vi.fn() },
+  } as unknown as ReturnType<typeof coworkContext.useCowork>);
+  vi.spyOn(hostContext, "useDashboardHost").mockReturnValue({
+    devices: [],
+  } as unknown as hostContext.DashboardHost);
+  render(TeamSettings, { slug: "studio" });
+  return request;
+}
+
+test("owners manage invitations and other humans and must transfer before leaving", async () => {
+  settings("owner");
+  await screen.findByRole("button", { name: "新建链接" });
+  expect(screen.getByRole("button", { name: "离开团队" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "管理 Carol" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "管理 Alice" })).toBeNull();
+  expect(screen.getAllByRole("list")[0]).not.toHaveTextContent("Helper");
+});
+
+test("members configure their bots and may leave without governance controls", async () => {
+  const request = settings("member");
+  expect(await screen.findByRole("button", { name: "配置" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "离开团队" })).toBeEnabled();
+  expect(screen.queryByRole("heading", { name: "邀请链接" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /管理|编辑团队资料|归档团队|删除团队/ })).toBeNull();
+  expect(request.mock.calls.some(([path]) => path.endsWith("/invites"))).toBe(false);
+});
+
+test("ownership changes only after confirmation and unlocks leaving", async () => {
+  stubAnchoredPopupLayout();
+  const request = settings("owner");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "管理 Carol" }));
+  await user.click(await screen.findByRole("menuitem", { name: "转让所有权…" }));
+  const confirmation = await screen.findByRole("alertdialog", { name: "把 Studio 转让给 Carol？" });
+  expect(request.mock.calls.some(([path]) => path.endsWith("/transfer-owner"))).toBe(false);
+  await user.click(within(confirmation).getByRole("button", { name: "转让所有权" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "离开团队" })).toBeEnabled());
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(screen.queryByRole("button", { name: "新建链接" })).toBeNull();
+});
+
+test("creating, resetting and revoking an invite replaces then clears its shareable URL", async () => {
+  const request = settings("owner");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "新建链接" }));
+  const form = within(await screen.findByRole("dialog"));
+  await user.type(form.getByRole("textbox", { name: "名称" }), "Workshop");
+  await user.click(form.getByRole("radio", { name: "指定次数" }));
+  await fireEvent.input(form.getByRole("spinbutton"), { target: { value: "3" } });
+  await user.click(form.getByRole("button", { name: "创建" }));
+  expect(request).toHaveBeenCalledWith("/teams/t1/invites", {
+    label: "Workshop",
+    max_uses: 3,
+    expires_at: null,
+  });
+  await screen.findByText(location.origin + "/teams/join/first-abc");
+  await user.click(screen.getByRole("button", { name: "重置" }));
+  await screen.findByText(location.origin + "/teams/join/next-xyz");
+  expect(screen.queryByText(location.origin + "/teams/join/first-abc")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "复制" }));
+  expect(await navigator.clipboard.readText()).toBe(location.origin + "/teams/join/next-xyz");
+  await user.click(screen.getByRole("button", { name: "撤销" }));
+  await user.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", { name: "撤销" }),
+  );
+  await waitFor(() => expect(screen.queryByRole("button", { name: "复制" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(screen.queryByRole("button", { name: "重置" })).toBeNull();
+});
+
+function invitePreview(status: string, signInUrl?: string) {
+  const cowork = vi.fn().mockResolvedValue({
+    name: "Studio",
+    member_count: 2,
+    inviter: "Carol",
+    status,
+    already_member: status === "already_member",
+    team_id: "t1",
+  });
+  vi.spyOn(coworkContext, "useCowork").mockReturnValue({
+    cowork,
+    profile: async () => ({ displayName: "Alice" }),
+  } as unknown as ReturnType<typeof coworkContext.useCowork>);
+  vi.spyOn(hostContext, "useDashboardHost").mockReturnValue({
+    listConfirmed: !signInUrl,
+    signInUrl,
+  } as hostContext.DashboardHost);
+  render(InvitePreview, { code: "abc" });
+  return cowork;
+}
+
+test("an existing member can enter the team directly from the invite preview", async () => {
+  const cowork = invitePreview("already_member");
+  await fireEvent.click(await screen.findByRole("button", { name: "进入团队" }));
+  expect(goto).toHaveBeenCalledWith("/teams/t1");
+  expect(cowork).toHaveBeenCalledTimes(1);
+});
+
+test("signed-out visitors can sign in from a valid invite", async () => {
+  invitePreview("active", "/login");
+  expect(await screen.findByRole("button", { name: "登录并加入" })).toBeEnabled();
+});
+
+test.each(["invalid", "expired", "exhausted", "revoked"])(
+  "%s invites offer no join action",
+  async (status) => {
+    invitePreview(status);
+    expect(await screen.findByRole("link", { name: "返回 Pontia" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("button", { name: /加入|进入团队/ })).toBeNull();
+  },
+);
