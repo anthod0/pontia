@@ -210,7 +210,7 @@ test("resolves relative chat links against the session workspace", async () => {
 test("follows links inside a previewed file and returns to the previous reading position", async () => {
   const files: Record<string, string> = {
     "/repo/docs/index.md":
-      "# Index\n\nSee [the guide](guide/setup.md#install-steps) and [top](#index).\n",
+      '# Index\n\n<a id="phase-3"></a>\n\nSee [the guide](guide/setup.md#install-steps) and [phase three](#phase-3).\n',
     "/repo/docs/guide/setup.md": "# Setup\n\n## Install steps\n\nBack to [index](../index.md).\n",
   };
   const fetch = vi
@@ -228,7 +228,9 @@ test("follows links inside a previewed file and returns to the previous reading 
   expect(within(panel).queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
 
   await fireEvent.click(within(panel).getByRole("link", { name: "Preview index.md" }));
-  await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+  const anchor = panel.querySelector("#phase-3");
+  expect(anchor).toBeInTheDocument();
+  await waitFor(() => expect(scrollIntoView.mock.contexts).toContain(anchor));
   expect(fetch).toHaveBeenCalledTimes(1);
 
   const content = panel.querySelector<HTMLElement>("[data-file-preview-content]")!;

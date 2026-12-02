@@ -34,6 +34,26 @@ test("renders ordinary Markdown without a frontmatter disclosure", () => {
   expect(document.querySelector("hr")).toBeInTheDocument();
 });
 
+test.each(["id", "name"])("renders an empty HTML %s anchor as a fragment target", (attribute) => {
+  const { container } = render(MarkdownFilePreview, {
+    props: { content: `<a ${attribute}="phase-3"></a>\n\nPhase three` },
+  });
+
+  expect(container.querySelector("#phase-3")).toBeEmptyDOMElement();
+  expect(container).not.toHaveTextContent("<a");
+});
+
+test("keeps raw HTML with unsafe anchor attributes and scripts inert", () => {
+  const { container } = render(MarkdownFilePreview, {
+    props: {
+      content:
+        '<a id="phase-3" onclick="alert(1)" href="javascript:alert(1)"></a>\n\n<script>alert(1)</script>',
+    },
+  });
+
+  expect(container.querySelector("[onclick], [href], script")).toBeNull();
+});
+
 test("reveals a large Markdown document across separate tasks", async () => {
   vi.useFakeTimers();
   const content = `First section\n\n${"Middle paragraph.\n\n".repeat(300)}Last section`;

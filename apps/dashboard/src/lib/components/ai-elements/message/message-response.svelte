@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import SvelteMarkdown, { allowHtmlOnly, defaultRenderers, type Renderers } from '@humanspeak/svelte-markdown'
+  import SvelteMarkdown, { allowHtmlOnly, defaultRenderers, type MarkedExtension } from '@humanspeak/svelte-markdown'
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
   import { cn, type WithElementRef } from '$lib/utils.js'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -9,6 +9,7 @@
   import { parseLocalhostPreviewTarget } from '$lib/localhostPreview'
   import { useLocalhostPreview } from '../../../../components/chat/localhostPreviewContext'
   import LocalhostPreviewLink from './localhost-preview-link.svelte'
+  import MarkdownAnchor from './markdown-anchor.svelte'
   import MarkdownCodeBlock from './markdown-code-block.svelte'
   import LocalFileLink from './local-file-link.svelte'
   import { resolveLocalFileLink } from '$lib/downloads/localFilePath'
@@ -26,7 +27,19 @@
     deferHeavyRendering?: boolean
   }
 
-  const renderers: Partial<Renderers> = {
+  const anchorExtension: MarkedExtension = {
+    extensions: [{
+      name: 'markdownAnchor',
+      level: 'inline',
+      tokenizer(source) {
+        const match = /^<a\s+(?:id|name)\s*=\s*(["'])([\p{L}\p{M}\p{N}_.:-]+)\1\s*>\s*<\/a\s*>/iu.exec(source)
+        if (match) return { type: 'markdownAnchor', raw: match[0], id: match[2] }
+      },
+    }],
+  }
+
+  const renderers = {
+    markdownAnchor: MarkdownAnchor,
     code: MarkdownCodeBlock,
     html: allowHtmlOnly(['br']),
   }
@@ -105,6 +118,7 @@
       source={deferHeavyRendering ? deferredSource : content}
       streaming={streaming || deferHeavyRendering}
       {streamId}
+      extensions={[anchorExtension]}
       {renderers}
     >
       {#snippet link({ href, title, children })}
