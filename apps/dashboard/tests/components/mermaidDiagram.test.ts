@@ -14,7 +14,7 @@ beforeEach(() => {
   mermaid.render.mockReset();
 });
 
-test("renders the neo theme and sanitizes inline SVG", async () => {
+test("renders the neutral theme and sanitizes inline SVG", async () => {
   mermaid.render.mockResolvedValue({
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50" onload="alert(1)">
       <script>alert(1)</script>
@@ -31,7 +31,7 @@ test("renders the neo theme and sanitizes inline SVG", async () => {
       htmlLabels: false,
       look: "neo",
       securityLevel: "strict",
-      theme: "neo",
+      theme: "neutral",
     }),
   );
   expect(result.svg).not.toContain("<script");

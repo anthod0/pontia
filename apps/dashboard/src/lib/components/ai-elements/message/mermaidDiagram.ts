@@ -15,7 +15,7 @@ export function renderMermaid(text: string, theme: ResolvedTheme, signal: AbortS
       suppressErrorRendering: true,
       htmlLabels: false,
       look: "neo",
-      theme: theme === "dark" ? "neo-dark" : "neo",
+      theme: theme === "dark" ? "neo-dark" : "neutral",
       secure: [
         ...(mermaid.mermaidAPI.defaultConfig.secure ?? []),
         "look",
