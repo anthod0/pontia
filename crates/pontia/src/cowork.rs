@@ -142,6 +142,8 @@ fn prepare_body(
 struct Published {
     id: Uuid,
     seq: u64,
+    #[serde(default)]
+    sender_left: bool,
 }
 
 async fn post_reply(
@@ -174,35 +176,53 @@ async fn post_reply(
             .json()
             .await
             .map_err(|_| "invalid Cowork reply receipt".to_string())?;
-        return Ok(format!(
+        let mut receipt = format!(
             "Cowork request {request_id} replied to with message {} (channel sequence {}).",
             reply.id, reply.seq
-        ));
-    }
-    let reason = match status {
-        StatusCode::UNAUTHORIZED => "credential rejected. Run `pontia login` again",
-        StatusCode::FORBIDDEN => "you do not have permission to reply to this request",
-        StatusCode::NOT_FOUND => "Cowork request not found",
-        StatusCode::CONFLICT => "the request state conflicts with this reply",
-        StatusCode::UNPROCESSABLE_ENTITY => {
-            "sensitive content detected. Review the reply or pass --allow-sensitive"
+        );
+        if reply.sender_left {
+            receipt.push_str(" The original requester is no longer on the team.");
         }
-        _ => "the Cowork service rejected the reply",
-    };
+        return Ok(receipt);
+    }
     #[derive(Deserialize)]
     struct Rejection {
         error: String,
         #[serde(default)]
         findings: Vec<String>,
     }
-    let detail = match response.json::<Rejection>().await {
-        Ok(rejection) if !rejection.findings.is_empty() => {
+    let rejection = response.json::<Rejection>().await.ok();
+    let reason = match status {
+        StatusCode::UNAUTHORIZED => "credential rejected. Run `pontia login` again",
+        StatusCode::FORBIDDEN => {
+            "you lack write permission for this request, possibly because you were removed from the team"
+        }
+        StatusCode::NOT_FOUND => "Cowork request not found",
+        StatusCode::CONFLICT => "the request state conflicts with this reply",
+        StatusCode::GONE => match rejection.as_ref().map(|r| r.error.as_str()) {
+            Some("channel_archived") => "the channel has been archived",
+            Some("team_archived") => "the team has been archived",
+            Some("request_expired") => "the request has expired",
+            _ => "the request is no longer available",
+        },
+        StatusCode::SERVICE_UNAVAILABLE => "the Cowork service is temporarily unavailable",
+        StatusCode::UNPROCESSABLE_ENTITY => {
+            "sensitive content detected. Review the reply or pass --allow-sensitive"
+        }
+        _ => "the Cowork service rejected the reply",
+    };
+    let detail = match rejection {
+        Some(rejection) if !rejection.findings.is_empty() => {
             format!(" ({}: {})", rejection.error, rejection.findings.join(", "))
         }
-        Ok(rejection) => format!(" ({})", rejection.error),
-        Err(_) => String::new(),
+        Some(rejection) => format!(" ({})", rejection.error),
+        None => String::new(),
     };
-    Err(format!("HTTP {status}: {reason}{detail}"))
+    let mut message = format!("HTTP {status}: {reason}{detail}");
+    if matches!(status, StatusCode::FORBIDDEN | StatusCode::GONE) {
+        message.push_str(". Your local Bot conversation is untouched.");
+    }
+    Err(message)
 }
 
 #[cfg(test)]
@@ -293,16 +313,61 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn receipt_identifies_when_the_original_requester_has_left() {
+        let message_id = Uuid::now_v7();
+        let origin =
+            server(Router::new().route(
+                "/api/remote/cowork/reply",
+                post(move || async move {
+                    Json(json!({"id": message_id, "seq": 17, "sender_left": true}))
+                }),
+            ))
+            .await;
+        let output = post_reply(
+            origin,
+            "test-token",
+            request_id(ID).unwrap(),
+            "reply",
+            false,
+        )
+        .await
+        .unwrap();
+        assert!(output.contains(&message_id.to_string()) && output.contains("channel sequence 17"));
+        assert!(output.contains("original requester is no longer on the team"));
+    }
+
+    #[tokio::test]
     async fn reports_domain_errors_with_status_and_sensitive_findings() {
-        for (status, code) in [
+        for (status, code, explanation) in [
             (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "sensitive_content_detected",
+                "--allow-sensitive",
             ),
-            (StatusCode::UNAUTHORIZED, "invalid_credentials"),
-            (StatusCode::FORBIDDEN, "forbidden"),
-            (StatusCode::NOT_FOUND, "not_found"),
-            (StatusCode::CONFLICT, "invalid_state"),
+            (
+                StatusCode::UNAUTHORIZED,
+                "invalid_credentials",
+                "pontia login",
+            ),
+            (StatusCode::FORBIDDEN, "forbidden", "removed from the team"),
+            (
+                StatusCode::GONE,
+                "channel_archived",
+                "channel has been archived",
+            ),
+            (StatusCode::GONE, "team_archived", "team has been archived"),
+            (StatusCode::GONE, "request_expired", "request has expired"),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "cowork_unavailable",
+                "temporarily unavailable",
+            ),
+            (StatusCode::NOT_FOUND, "not_found", "request not found"),
+            (
+                StatusCode::CONFLICT,
+                "invalid_state",
+                "request state conflicts",
+            ),
         ] {
             let origin = server(Router::new().route(
                 "/api/remote/cowork/reply",
@@ -324,7 +389,15 @@ mod tests {
             )
             .await
             .unwrap_err();
-            assert!(error.contains(status.as_str()) && error.contains(code));
+            assert!(
+                error.contains(status.as_str())
+                    && error.contains(code)
+                    && error.contains(explanation),
+                "{error}"
+            );
+            if matches!(status, StatusCode::FORBIDDEN | StatusCode::GONE) {
+                assert!(error.contains("local Bot conversation is untouched"));
+            }
             if status == StatusCode::UNPROCESSABLE_ENTITY {
                 assert!(error.contains("private_key"));
             }
