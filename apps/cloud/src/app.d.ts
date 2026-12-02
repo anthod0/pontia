@@ -1,6 +1,23 @@
 import "../worker-configuration.d.ts";
 import type { Locale } from "$lib/paraglide/runtime";
 
+interface CoworkInternalRpc {
+  publishReturn(input: {
+    userId: string;
+    requestId: string;
+    body: string;
+    sensitiveOverrideAck: boolean;
+  }): Promise<
+    | { status: 200; id: string; seq: number }
+    | { status: 400; error: "invalid_input" }
+    | { status: 401; error: "unauthorized" }
+    | { status: 403; error: "forbidden" }
+    | { status: 404; error: "not_found" }
+    | { status: 409; error: "invalid_state" | "version_conflict" }
+    | { status: 422; error: "sensitive_content_detected"; findings?: unknown[] }
+  >;
+}
+
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 declare global {
@@ -10,7 +27,8 @@ declare global {
     }
 
     interface Platform {
-      env: Env & {
+      env: Omit<Env, "COWORK_SERVICE"> & {
+        COWORK_SERVICE: CoworkInternalRpc;
         AUTH_ORIGIN: string;
         GOOGLE_CLIENT_ID: string;
         GOOGLE_CLIENT_SECRET: string;

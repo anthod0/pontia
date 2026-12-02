@@ -91,3 +91,8 @@ database_name = "pontia-cloud"
 database_id = "c1c8fe42-98a7-4d89-a650-2e742a744a79"
 migrations_dir = "migrations"
 migrations_pattern = "migrations/*/migration.sql"
+
+[[services]]
+binding = "COWORK_SERVICE"
+service = "pontia-cowork"
+entrypoint = "CoworkInternalRpc"
