@@ -40,6 +40,7 @@ CREATE TABLE `edges` (
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`preview_enabled` integer DEFAULT 0 NOT NULL,
+	`preview_label` text,
 	CONSTRAINT `fk_edges_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE RESTRICT,
 	CONSTRAINT "edges_access_scope_check" CHECK("access_scope" IN ('private', 'public')),
 	CONSTRAINT "edges_preview_enabled_check" CHECK("preview_enabled" IN (0, 1))
@@ -213,6 +214,7 @@ CREATE INDEX `idx_auth_sessions_user_id` ON `auth_sessions` (`user_id`);
 CREATE UNIQUE INDEX `idx_auth_sessions_token_hash` ON `auth_sessions` (`token_hash`);
 CREATE INDEX `idx_edges_user_id` ON `edges` (`user_id`);
 CREATE INDEX `idx_edges_access_scope` ON `edges` (`access_scope`);
+CREATE UNIQUE INDEX `idx_edges_preview_label` ON `edges` (`preview_label`);
 CREATE UNIQUE INDEX `idx_edges_tunnel_url` ON `edges` (`tunnel_url`);
 CREATE INDEX `idx_devices_user_id` ON `devices` (`user_id`);
 CREATE INDEX `idx_devices_edge_id` ON `devices` (`edge_id`);

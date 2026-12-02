@@ -88,12 +88,13 @@ export const actions: Actions = {
         edgeId,
         {
           async cleanupHostname(hostname, label) {
-            if (env.PREVIEW_ZONE)
-              await previewDns(env).cleanupHostname(previewBase(label, env.PREVIEW_ZONE));
-            await new CloudflareDnsProvider(
-              env.CLOUDFLARE_DNS_TOKEN,
-              env.CLOUDFLARE_DNS_ZONE_ID,
-            ).cleanupHostname(hostname);
+            const base = previewBase(label, env.PREVIEW_ZONE);
+            if (base) await previewDns(env).cleanupHostname(base);
+            if (hostname)
+              await new CloudflareDnsProvider(
+                env.CLOUDFLARE_DNS_TOKEN,
+                env.CLOUDFLARE_DNS_ZONE_ID,
+              ).cleanupHostname(hostname);
           },
         },
         isLegacyEdgeDnsOwner(env, userId),

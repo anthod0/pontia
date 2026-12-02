@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { base64url } from "jose";
+import { base64url, jwtVerify } from "jose";
 import { eq } from "drizzle-orm";
 import { devices, edges, users } from "../src/lib/server/db/schema";
 import { connectDashboardDevice } from "../src/lib/server/remote-access/device-connect";
@@ -29,7 +29,8 @@ async function seedDevice(publicKey: string) {
     id: "0195e7b9-91c2-73d4-a560-2f78b90c1234",
     userId: "user-owner",
     name: "Tokyo",
-    tunnelUrl: "wss://brave-atlas.edge.pontia.dev/tunnel",
+    tunnelUrl: "wss://heady-cross.edge.pontia.dev/tunnel",
+    previewLabel: "heady-cross",
     serviceCredentialHash: "hash",
   });
   await database.db.insert(devices).values({
@@ -171,6 +172,30 @@ test("a self-hosted edge on its own domain receives connections but no previews"
     status: 409,
     body: { error: "edge_preview_unavailable" },
   });
+});
+
+test("a managed preview token keeps its origin and audience after moving the tunnel", async () => {
+  const keys = await capabilityKeys();
+  await seedDevice(base64url.encode(new Uint8Array(32).fill(7)));
+  const env = {
+    PREVIEW_ZONE: "pontia.run",
+    E2E_CAPABILITY_SIGNING_KEY: keys.privateKey,
+  } as App.Platform["env"];
+  for (const host of ["heady-cross.edge.pontia.dev", "cn-north-2.pontia.cn"]) {
+    await database.db
+      .update(edges)
+      .set({ tunnelUrl: `wss://${host}:18443/tunnel`, previewEnabled: 1 });
+    const result = await issuePreviewToken(database.db, "user-owner", handle, 5173, env);
+    expect(result.status).toBe(200);
+    expect(result.body.preview_origin).toBe(
+      `https://5173-${deviceId.replaceAll("-", "")}.heady-cross.pontia.run:18443`,
+    );
+    const { payload } = await jwtVerify(result.body.token!, keys.publicKey, {
+      audience: "0195e7b9-91c2-73d4-a560-2f78b90c1234",
+      subject: "user-owner",
+    });
+    expect(payload).toMatchObject({ purpose: "localhost_preview", did: deviceId, port: 5173 });
+  }
 });
 
 test("owned private IP edges receive edge-port preview tokens", async () => {

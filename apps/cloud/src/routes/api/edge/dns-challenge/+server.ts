@@ -40,7 +40,11 @@ export const POST: RequestHandler = async (event) => {
     if (!principal) return json({ error: "invalid_edge_credentials" }, { status: 401 });
     edgeId = principal.edgeId;
     const edge = await db
-      .select({ userId: edges.userId, tunnelUrl: edges.tunnelUrl })
+      .select({
+        userId: edges.userId,
+        tunnelUrl: edges.tunnelUrl,
+        previewLabel: edges.previewLabel,
+      })
       .from(edges)
       .where(eq(edges.id, principal.edgeId))
       .get();
@@ -49,17 +53,16 @@ export const POST: RequestHandler = async (event) => {
     if (!isLegacyEdgeDnsOwner(env, edge.userId)) {
       return json({ error: "forbidden" }, { status: 403 });
     }
-    const managedDns = managedEdgeDns(edge.tunnelUrl);
-    if (!managedDns) {
-      return json({ error: "invalid_edge" }, { status: 409 });
-    }
-    hostname = managedDns.hostname;
     if (body.scope === "preview" && !env.PREVIEW_ZONE) {
       return json({ error: "edge_preview_unavailable" }, { status: 409 });
     }
+    hostname =
+      body.scope === "preview"
+        ? previewBase(edge.previewLabel, env.PREVIEW_ZONE)
+        : (managedEdgeDns(edge.tunnelUrl)?.hostname ?? null);
+    if (!hostname) return json({ error: "invalid_edge" }, { status: 409 });
     if (!(await env.EDGE_DNS_RATE_LIMIT.limit({ key: edgeId })).success)
       return json({ error: "rate_limited" }, { status: 429 });
-    if (body.scope === "preview") hostname = previewBase(managedDns.label, env.PREVIEW_ZONE!);
     const dns =
       body.scope === "preview"
         ? previewDns(env)

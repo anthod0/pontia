@@ -121,6 +121,7 @@ async function seedDashboardFixtureAndLogin() {
       userId: ownerId,
       name: "Owner edge",
       tunnelUrl: "wss://brave-atlas.edge.pontia.dev/tunnel",
+      previewLabel: "brave-atlas",
       serviceCredentialHash: "owner-hash",
     },
     {
@@ -128,6 +129,7 @@ async function seedDashboardFixtureAndLogin() {
       userId: otherId,
       name: "Other edge",
       tunnelUrl: "wss://calm-arthur.edge.pontia.dev/tunnel",
+      previewLabel: "calm-arthur",
       serviceCredentialHash: "other-hash",
     },
   ]);

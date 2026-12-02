@@ -6,7 +6,7 @@ import { devices, edges } from "../db/schema";
 import { edgeIsAccessibleTo } from "./resources";
 import { isValidDeviceHandle } from "./device-handle";
 import { capabilitySigningKey } from "../edge-auth";
-import { edgeApiOrigin, edgeHost, isGlobalUnicastIp, managedEdgeDns } from "../edge-network";
+import { edgeApiOrigin, edgeHost, isGlobalUnicastIp, previewBase } from "../edge-network";
 
 // Fetch Standard bad ports, also enforced at the device's loopback dialer.
 const blockedPorts = new Set([
@@ -41,6 +41,7 @@ export async function issuePreviewToken(
         id: devices.id,
         edge: edges.id,
         tunnel: edges.tunnelUrl,
+        previewLabel: edges.previewLabel,
         enabled: edges.previewEnabled,
         accessScope: edges.accessScope,
         edgeUserId: edges.userId,
@@ -52,7 +53,7 @@ export async function issuePreviewToken(
       )
       .get());
   if (!device) return { status: 404, body: { error: "device_not_found" } };
-  const managedDns = managedEdgeDns(device.tunnel);
+  const base = previewBase(device.previewLabel, env.PREVIEW_ZONE);
   const now = Math.floor(Date.now() / 1000);
   const expires = now + 4 * 3600;
   const token = await new SignJWT({ purpose: "localhost_preview", did: device.id, port })
@@ -62,8 +63,8 @@ export async function issuePreviewToken(
     .setIssuedAt(now)
     .setExpirationTime(expires)
     .sign(await capabilitySigningKey(env.E2E_CAPABILITY_SIGNING_KEY));
-  if (device.enabled && managedDns && env.PREVIEW_ZONE) {
-    const hostname = `${port}-${device.id.replaceAll("-", "")}.${managedDns.label}.${env.PREVIEW_ZONE}`;
+  if (device.enabled && base) {
+    const hostname = `${port}-${device.id.replaceAll("-", "")}.${base}`;
     return {
       status: 200,
       body: {

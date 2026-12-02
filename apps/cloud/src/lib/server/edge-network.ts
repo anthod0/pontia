@@ -172,6 +172,33 @@ export function isGlobalUnicastIp(value: string): boolean {
 
 export type PublicDnsResult = "public" | "non_public";
 
+async function resolveAddresses(hostname: string, type: "A" | "AAAA", fetcher: HttpFetcher) {
+  const response = await fetcher(
+    `${DOH_ENDPOINT}?name=${encodeURIComponent(hostname)}&type=${type}`,
+    {
+      method: "GET",
+      redirect: "error",
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      headers: { Accept: "application/dns-json" },
+    },
+  );
+  if (response.status !== 200) throw new Error("DNS-over-HTTPS lookup failed");
+  const body = JSON.parse(await boundedText(response, 65_536)) as unknown;
+  if (typeof body !== "object" || body === null || !("Status" in body)) {
+    throw new Error("invalid DNS-over-HTTPS response");
+  }
+  const { Status: status, Answer: answer } = body as { Status: unknown; Answer?: unknown };
+  // NXDOMAIN is an empty answer; other failures must not be read as "no records".
+  if (status === 3) return [];
+  if (status !== 0) throw new Error("DNS-over-HTTPS lookup failed");
+  if (answer === undefined) return [];
+  if (!Array.isArray(answer)) throw new Error("invalid DNS-over-HTTPS response");
+  const recordType = type === "A" ? 1 : 28;
+  return answer
+    .filter((record) => (record as { type?: unknown }).type === recordType)
+    .map((record) => (record as { data?: unknown }).data);
+}
+
 /** Requires at least one A/AAAA answer and only public unicast addresses. */
 export async function resolvesToPublicAddresses(
   hostname: string,
@@ -179,32 +206,7 @@ export async function resolvesToPublicAddresses(
 ): Promise<PublicDnsResult> {
   if (isGlobalUnicastIp(hostname)) return "public";
   const answers = await Promise.all(
-    (["A", "AAAA"] as const).map(async (type) => {
-      const response = await fetcher(
-        `${DOH_ENDPOINT}?name=${encodeURIComponent(hostname)}&type=${type}`,
-        {
-          method: "GET",
-          redirect: "error",
-          signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-          headers: { Accept: "application/dns-json" },
-        },
-      );
-      if (response.status !== 200) throw new Error("DNS-over-HTTPS lookup failed");
-      const body = JSON.parse(await boundedText(response, 65_536)) as unknown;
-      if (typeof body !== "object" || body === null || !("Status" in body)) {
-        throw new Error("invalid DNS-over-HTTPS response");
-      }
-      const { Status: status, Answer: answer } = body as { Status: unknown; Answer?: unknown };
-      // NXDOMAIN is an empty answer; other failures must not be read as "no records".
-      if (status === 3) return [];
-      if (status !== 0) throw new Error("DNS-over-HTTPS lookup failed");
-      if (answer === undefined) return [];
-      if (!Array.isArray(answer)) throw new Error("invalid DNS-over-HTTPS response");
-      const recordType = type === "A" ? 1 : 28;
-      return answer
-        .filter((record) => (record as { type?: unknown }).type === recordType)
-        .map((record) => (record as { data?: unknown }).data);
-    }),
+    (["A", "AAAA"] as const).map((type) => resolveAddresses(hostname, type, fetcher)),
   );
   const addresses = answers.flat();
   return addresses.length > 0 &&
@@ -581,8 +583,25 @@ export function previewDns(env: App.Platform["env"]) {
   );
 }
 
-export function previewBase(label: string, zone: string) {
-  return `${label}.${zone}`;
+export function previewBase(label: string | null, zone: string | undefined) {
+  return label && DNS_LABEL.test(label) && zone ? `${label}.${zone}` : null;
+}
+
+export async function previewIpv4(tunnelUrl: string, env: App.Platform["env"]) {
+  const managed = managedEdgeDns(tunnelUrl);
+  if (managed) {
+    return new CloudflareDnsProvider(env.CLOUDFLARE_DNS_TOKEN, env.CLOUDFLARE_DNS_ZONE_ID).ipv4(
+      managed.hostname,
+    );
+  }
+  const host = edgeHost(tunnelUrl);
+  if (!host) throw new Error("Invalid Edge tunnel URL");
+  if (isGlobalUnicastIpv4(host)) return host;
+  const addresses = await resolveAddresses(host, "A", fetch);
+  const [address] = addresses;
+  if (addresses.length !== 1 || typeof address !== "string" || !isGlobalUnicastIpv4(address))
+    throw new Error("Preview DNS requires one public IPv4 address");
+  return address;
 }
 
 export async function probePreview(base: string, tunnelUrl: string) {

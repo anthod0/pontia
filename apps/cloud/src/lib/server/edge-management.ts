@@ -4,7 +4,7 @@ import { devices, edges, edgeTickets } from "./db/schema";
 import { managedEdgeDns } from "./edge-network";
 
 export type EdgeDnsCleanup = {
-  cleanupHostname(hostname: string, label: string): Promise<void>;
+  cleanupHostname(hostname: string | null, label: string | null): Promise<void>;
 };
 
 export async function removeOwnedEdge(
@@ -20,17 +20,16 @@ export async function removeOwnedEdge(
     eq(edges.accessScope, "private"),
   );
   const edge = await db
-    .select({ tunnelUrl: edges.tunnelUrl })
+    .select({ tunnelUrl: edges.tunnelUrl, previewLabel: edges.previewLabel })
     .from(edges)
     .where(ownedPrivateEdge)
     .get();
   if (!edge) return { status: "not_found" as const };
-  // Only edges under the managed zone have Cloud-owned DNS records.
   if (managesDns) {
     const managedDns = managedEdgeDns(edge.tunnelUrl);
-    if (managedDns) {
+    if (managedDns || edge.previewLabel) {
       // Keep the database registration available for a retry when external DNS cleanup fails.
-      await dns.cleanupHostname(managedDns.hostname, managedDns.label);
+      await dns.cleanupHostname(managedDns?.hostname ?? null, edge.previewLabel);
     }
   }
   const removableId = db.select({ id: edges.id }).from(edges).where(ownedPrivateEdge);

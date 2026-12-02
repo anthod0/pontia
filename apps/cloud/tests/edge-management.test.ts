@@ -9,12 +9,15 @@ const ownerId = "0199791c-6600-7000-8000-000000000001";
 const otherUserId = "0199791c-6600-7000-8000-000000000002";
 const edgeId = "0199791c-6600-7000-8000-000000000003";
 
-const managed = { tunnelUrl: "wss://brave-atlas.edge.pontia.dev/tunnel" };
+const managed = {
+  previewLabel: "brave-atlas",
+  tunnelUrl: "wss://brave-atlas.edge.pontia.dev/tunnel",
+};
 const selfHosted = { tunnelUrl: "wss://edge.example.com/tunnel" };
 
 async function insertEdgeResources(
   accessScope: "private" | "public" = "private",
-  endpoint: { tunnelUrl: string } = managed,
+  endpoint: { tunnelUrl: string; previewLabel?: string } = managed,
 ) {
   await database.db.insert(users).values([{ id: ownerId }, { id: otherUserId }]);
   await database.db.insert(edges).values({
@@ -58,7 +61,7 @@ async function expectRemoved() {
 
 test("deleting a managed edge of a legacy DNS owner cleans DNS and removes its resources", async () => {
   await insertEdgeResources();
-  const cleaned: string[][] = [];
+  const cleaned: (string | null)[][] = [];
 
   expect(
     await removeOwnedEdge(
@@ -75,6 +78,24 @@ test("deleting a managed edge of a legacy DNS owner cleans DNS and removes its r
   ).toEqual({ status: "deleted" });
 
   expect(cleaned).toEqual([["brave-atlas.edge.pontia.dev", "brave-atlas"]]);
+  await expectRemoved();
+});
+
+test("deletion cleans the retained preview label after the control host moves", async () => {
+  await insertEdgeResources("private", { ...selfHosted, previewLabel: "heady-cross" });
+  const cleaned: (string | null)[][] = [];
+  await removeOwnedEdge(
+    database.db,
+    ownerId,
+    edgeId,
+    {
+      async cleanupHostname(hostname, label) {
+        cleaned.push([hostname, label]);
+      },
+    },
+    true,
+  );
+  expect(cleaned).toEqual([[null, "heady-cross"]]);
   await expectRemoved();
 });
 

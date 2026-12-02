@@ -8,9 +8,10 @@ edge_state() {
     --local --persist-to /state --json --command "$1" | jq -e '.[0].results'
 }
 
-for scope in public private; do
-  edge_state "UPDATE edges SET access_scope='$scope', preview_enabled=0
-              WHERE tunnel_url='wss://docker-e2e.edge.pontia.dev/tunnel' RETURNING preview_enabled" |
+confirm_preview() {
+  local scope=$1 host=$2
+  edge_state "UPDATE edges SET access_scope='$scope', tunnel_url='wss://$host/tunnel', preview_enabled=0
+              WHERE preview_label='docker-e2e' RETURNING preview_enabled" |
     jq -e '. == [{"preview_enabled": 0}]'
 
   scripts/docker-e2e compose exec -T edge sh -ec '
@@ -21,6 +22,10 @@ for scope in public private; do
   ' | jq -e '.preview_base_hostname == "docker-e2e.pontia.run" and .manage_certificate == true'
 
   edge_state "SELECT preview_enabled FROM edges
-              WHERE tunnel_url='wss://docker-e2e.edge.pontia.dev/tunnel'" |
+              WHERE tunnel_url='wss://$host/tunnel'" |
     jq -e '. == [{"preview_enabled": 1}]'
-done
+}
+
+confirm_preview public docker-e2e.edge.pontia.dev
+confirm_preview private docker-e2e.edge.pontia.dev
+confirm_preview public cn-north-2.pontia.cn

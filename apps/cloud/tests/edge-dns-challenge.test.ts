@@ -54,7 +54,10 @@ function event(
 
 async function registered(
   accessScope: "private" | "public" = "private",
-  endpoint: { tunnelUrl: string } = { tunnelUrl: `wss://${hostname}:8443/tunnel` },
+  endpoint: { tunnelUrl: string; previewLabel?: string } = {
+    tunnelUrl: `wss://${hostname}:8443/tunnel`,
+    previewLabel: "brave-atlas",
+  },
 ) {
   await database.db.insert(users).values({ id: "owner" });
   await database.db.insert(edges).values({
@@ -204,6 +207,44 @@ test.each(["public", "private"] as const)(
   },
 );
 
+test("a managed control host and a differently named preview renew only their own TXT records", async () => {
+  await registered("private", {
+    tunnelUrl: `wss://${hostname}/tunnel`,
+    previewLabel: "heady-cross",
+  });
+  const writes: string[][] = [];
+  mockProvider(async (input, init) => {
+    if (init?.method === "POST") {
+      writes.push([new URL(String(input)).pathname, JSON.parse(String(init.body)).name]);
+    }
+    return Response.json({ success: true, result: [] });
+  });
+  for (const scope of ["control", "preview"]) {
+    expect((await call(event({ scope, operation: "publish", value }))).status).toBe(200);
+  }
+  expect(writes).toEqual([
+    ["/client/v4/zones/zone/dns_records", `_acme-challenge.${hostname}`],
+    ["/client/v4/zones/preview-zone/dns_records", "_acme-challenge.heady-cross.pontia.run"],
+  ]);
+});
+
+test.each([[], ["10.0.0.1"], ["8.8.8.8", "1.1.1.1"]])(
+  "wildcard provisioning requires one public IPv4 address for a custom tunnel",
+  async (...addresses) => {
+    await registered("private", {
+      tunnelUrl: "wss://cn-north-2.pontia.cn/tunnel",
+      previewLabel: "heady-cross",
+    });
+    const requests: string[] = [];
+    mockProvider(async (input) => {
+      requests.push(new URL(String(input)).hostname);
+      return Response.json({ Status: 0, Answer: addresses.map((data) => ({ type: 1, data })) });
+    });
+    expect((await manageEdgePreview(event({}), "provision")).status).toBe(503);
+    expect(requests).toEqual(["cloudflare-dns.com"]);
+  },
+);
+
 test("a tunnel outside the single-label managed zone is rejected", async () => {
   await registered("private", { tunnelUrl: "wss://a.brave-atlas.edge.pontia.dev/tunnel" });
   unexpectedProvider();
@@ -211,11 +252,26 @@ test("a tunnel outside the single-label managed zone is rejected", async () => {
   expect((await manageEdgePreview(event({}), "provision")).status).toBe(409);
 });
 
-test.each(["public", "private"] as const)(
-  "upgraded %s edge provisions wildcard DNS and confirms TLS",
-  async (scope) => {
-    await registered(scope);
-    const base = "brave-atlas.pontia.run";
+test.each([
+  ["public", hostname, "brave-atlas", "8443"],
+  ["private", hostname, "brave-atlas", "8443"],
+  ["public", "cn-north-2.pontia.cn", "heady-cross", "18443"],
+] as const)(
+  "%s edge on %s provisions wildcard DNS and confirms TLS",
+  async (scope, host, label, port) => {
+    const custom = host !== hostname;
+    await registered(scope, {
+      tunnelUrl: `wss://${host}:${port}/tunnel`,
+      previewLabel: label,
+    });
+    const base = `${label}.pontia.run`;
+    if (custom) {
+      for (const control of [undefined, "control"]) {
+        expect((await call(event({ scope: control, operation: "publish", value }))).status).toBe(
+          409,
+        );
+      }
+    }
     const records = new Map<
       string,
       { id: string; type: string; name: string; content: string; proxied?: boolean }
@@ -233,12 +289,19 @@ test.each(["public", "private"] as const)(
     mockProvider(async (input, init) => {
       const url = new URL(String(input));
       if (url.hostname === `probe.${base}`) {
-        expect(url.port).toBe("8443");
+        expect(url.port).toBe(port);
         expect(url.pathname).toBe("/__pontia_preview_health");
         expect(init?.redirect).toBe("manual");
         return new Response(healthy ? "ok" : "bad");
       }
+      if (url.hostname === "cloudflare-dns.com") {
+        expect(custom).toBe(true);
+        expect(url.searchParams.get("name")).toBe(host);
+        expect(url.searchParams.get("type")).toBe("A");
+        return Response.json({ Status: 0, Answer: [{ type: 1, data: "8.8.8.8" }] });
+      }
       if (url.pathname.includes("/zones/zone/")) {
+        expect(custom).toBe(false);
         expect(url.searchParams.get("name")).toBe(hostname);
         return Response.json({
           success: true,
