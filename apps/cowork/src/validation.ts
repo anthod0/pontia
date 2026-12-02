@@ -9,7 +9,18 @@ export const teamInput = z.object({
     .regex(/^[a-z0-9-]{3,48}$/)
     .optional(),
 });
+export const teamUpdateInput = z.object({
+  name: name.optional(),
+  description: z.string().optional(),
+  avatar_url: z.url().optional(),
+});
+export const transferOwnerInput = z.object({ member_user_id: id });
+export const channelCreateInput = teamInput.extend({ topic: z.string().optional() });
+export const channelUpdateInput = z.object({ name: name.optional(), topic: z.string().optional() });
+export const dmCreateInput = z.object({ peer_user_id: id });
+export const readWatermarkInput = z.object({ seq: z.int().nonnegative() });
 export const inviteInput = z.object({
+  label: z.string().max(100).optional(),
   expires_at: z.iso
     .datetime()
     .refine((v) => Date.parse(v) > Date.now())
@@ -21,7 +32,12 @@ export const botInput = z.object({
   device_id: id,
   local_bot_id: z.string().trim().min(1).max(128),
   name,
+  description: z.string().optional(),
+  avatar_shape: z.string().optional(),
+  avatar_color: z.string().optional(),
 });
+export const defaultBotInput = z.union([botInput, z.object({ bot: z.null() })]);
+export const botStatusInput = z.object({ work_status: z.enum(["offline", "idle", "processing"]) });
 export const bodyText = z
   .string()
   .min(1)
@@ -29,11 +45,20 @@ export const bodyText = z
   .refine((v) => !!v.trim());
 export const messageInput = z.object({
   body: bodyText,
+  reply_to: id.optional(),
   mentions: z
-    .array(z.object({ target_kind: z.literal("team_bot"), target_id: id }))
+    .array(z.object({ target_kind: z.enum(["user", "team_bot"]), target_id: id }))
     .max(32)
     .default([]),
 });
+export const messageEditInput = z.object({ body: bodyText });
+export const replyCountInput = z.object({ local_reply_count: z.int().nonnegative() });
+export const inboxSummaryQuery = z.object({
+  team_id: id.optional(),
+  current_device_id: id.optional(),
+  current_bot_id: botInput.shape.local_bot_id.optional(),
+});
+export const snapshotQuery = z.object({ channel_id: id.optional() });
 export const deliveryInput = z.object({
   target_team_bot_id: id,
   expected_message_version: z.int().positive(),

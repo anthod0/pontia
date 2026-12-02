@@ -1,0 +1,64 @@
+import type { Actor, WsServerEvent } from "../types";
+import { assertActiveMember } from "./permissions";
+
+export class RealtimeHub {
+  constructor(private readonly ctx: DurableObjectState) {}
+
+  acceptMemberSocket(actor: Actor) {
+    assertActiveMember(this.ctx.storage.sql, actor.userId);
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server, ["user:" + actor.userId]);
+    server.serializeAttachment(actor);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  broadcastToChannel(sql: SqlStorage, channelId: string, event: WsServerEvent) {
+    const users = sql.exec<{ user_id: string }>(
+      `SELECT m.user_id FROM team_members m, channels c, team_meta t
+       WHERE c.id=? AND t.status='active' AND m.status='active' AND
+         (c.kind='channel' OR EXISTS (SELECT 1 FROM channel_members WHERE channel_id=c.id AND user_id=m.user_id))`,
+      channelId,
+    );
+    this.sendToUsers(
+      Array.from(users, (row) => row.user_id),
+      event,
+    );
+  }
+
+  sendToUsers(userIds: Iterable<string>, event: WsServerEvent) {
+    const frame = JSON.stringify(event);
+    for (const userId of new Set(userIds)) {
+      for (const ws of this.ctx.getWebSockets("user:" + userId)) {
+        if (ws.readyState === WebSocket.OPEN) ws.send(frame);
+      }
+    }
+  }
+
+  disconnectUser(userId: string, code = 4003, reason = "membership_revoked") {
+    for (const ws of this.ctx.getWebSockets("user:" + userId)) ws.close(code, reason);
+  }
+
+  disconnectAll(code = 4003, reason = "team_closed") {
+    for (const ws of this.ctx.getWebSockets()) ws.close(code, reason);
+  }
+
+  handleClientMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    if (typeof raw !== "string") return;
+    let frame;
+    try {
+      frame = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (frame?.type === "ping") ws.send(JSON.stringify({ type: "pong", ts: Date.now() }));
+  }
+
+  onlineUserIds() {
+    const online = new Set<string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState === WebSocket.OPEN)
+        online.add((ws.deserializeAttachment() as Actor).userId);
+    }
+    return [...online];
+  }
+}

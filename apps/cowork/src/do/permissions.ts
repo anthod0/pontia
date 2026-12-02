@@ -1,0 +1,52 @@
+import { fail, type Actor, type TeamRole } from "../types";
+
+export function assertActiveMember(sql: SqlStorage, userId: string) {
+  const member = sql
+    .exec<{ user_id: string; role: TeamRole; team_status: string }>(
+      `SELECT user_id,role,t.status AS team_status FROM team_members m CROSS JOIN team_meta t
+     WHERE m.user_id=? AND m.status='active'`,
+      userId,
+    )
+    .toArray()[0];
+  if (!member) fail("forbidden");
+  if (member.team_status !== "active") fail("team_archived");
+  return member;
+}
+
+export function assertOwner(sql: SqlStorage, userId: string) {
+  const member = assertActiveMember(sql, userId);
+  if (member.role !== "owner") fail("forbidden");
+  return member;
+}
+
+export function assertChannelAccess(
+  sql: SqlStorage,
+  userId: string,
+  channelId: string,
+  opts: { allowArchived?: boolean } = {},
+) {
+  assertActiveMember(sql, userId);
+  const channel = sql
+    .exec<{ id: string; kind: "channel" | "dm"; archived_at: string | null }>(
+      `SELECT id,kind,archived_at FROM channels WHERE id=? AND
+       (kind='channel' OR EXISTS (SELECT 1 FROM channel_members WHERE channel_id=channels.id AND user_id=?))`,
+      channelId,
+      userId,
+    )
+    .toArray()[0];
+  if (!channel) fail("not_found");
+  if (channel.archived_at && !opts.allowArchived) fail("channel_archived");
+  return channel;
+}
+
+export function lazyRefreshProfile(sql: SqlStorage, actor: Actor) {
+  sql.exec(
+    `UPDATE team_members SET display_name=?,avatar_url=?,profile_updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+     WHERE user_id=? AND status='active' AND (display_name IS NOT ? OR avatar_url IS NOT ?)`,
+    actor.displayName,
+    actor.avatarUrl,
+    actor.userId,
+    actor.displayName,
+    actor.avatarUrl,
+  );
+}

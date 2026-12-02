@@ -1,0 +1,178 @@
+import { expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { migrate, schemaV1 } from "../src/do/schema";
+import {
+  assertActiveMember,
+  assertChannelAccess,
+  assertOwner,
+  lazyRefreshProfile,
+} from "../src/do/permissions";
+import { RealtimeHub } from "../src/do/realtime-hub";
+
+function memoryStorage(db: Database) {
+  const sql = {
+    exec(query: string, ...bindings: string[]) {
+      if (/^(SELECT|PRAGMA table_info)/i.test(query)) {
+        const rows = db.query(query).all(...bindings);
+        return { toArray: () => rows, one: () => rows[0], [Symbol.iterator]: () => rows.values() };
+      }
+      db.exec(query, bindings);
+    },
+  };
+  return {
+    sql,
+    transactionSync: (change: () => void) => db.transaction(change)(),
+  } as unknown as DurableObjectStorage;
+}
+
+const team = `
+  INSERT INTO team_meta(id,team_id,slug,name,owner_user_id) VALUES(1,'team','team','Team','alice');
+  INSERT INTO team_members(user_id,role) VALUES('alice','owner'),('bob','member'),('charlie','member');
+  INSERT INTO channels(id,slug,name,created_by,is_default) VALUES('general','general','General','alice',1);
+  INSERT INTO channel_members(channel_id,user_id) VALUES('general','alice');
+`;
+const dm = `INSERT INTO channels(id,kind,dm_pair_key,created_by,is_default) VALUES(?,'dm','alice:bob','alice',0)`;
+
+test("v2 preserves all v1 thread rows and their foreign keys on repeated migration", () => {
+  using db = new Database(":memory:");
+  const storage = memoryStorage(db);
+  db.exec("PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY)");
+  db.exec(schemaV1);
+  db.exec(team);
+  db.exec(`
+    INSERT INTO team_bots(id,owner_user_id,device_id,local_bot_id,name) VALUES('b','alice','d','agent','Agent');
+    INSERT INTO messages(id,channel_id,seq,created_epoch,kind,sender_user_id,body)
+      VALUES('msg','general',1,1,'user','bob','Hello');
+    INSERT INTO message_mentions VALUES('msg','general',1,'team_bot','b');
+    INSERT INTO inbox_requests(id,channel_id,source_message_id,sender_user_id,sender_role_snapshot,
+      original_team_bot_id,target_team_bot_id,owner_user_id,target_device_id,target_local_bot_id,snapshot_body,is_self_trigger,expires_at,status)
+      VALUES('req','general','msg','bob','member','b','b','alice','d','agent','Hello',0,'2027-01-01','returned');
+    INSERT INTO messages(id,channel_id,seq,created_epoch,kind,sender_user_id,sender_team_bot_id,source_request_id,body)
+      VALUES('reply','general',2,2,'bot_return','alice','b','req','Done');
+    UPDATE channels SET last_message_seq=2,last_message_id='reply';
+  `);
+  const tables = [
+    "team_meta",
+    "team_members",
+    "team_bots",
+    "channels",
+    "channel_members",
+    "messages",
+    "message_mentions",
+    "inbox_requests",
+  ];
+  const before = tables.map((table) => db.query(`SELECT * FROM ${table} ORDER BY rowid`).all());
+  migrate(storage);
+  migrate(storage);
+  for (const [i, table] of tables.entries()) {
+    expect(db.query(`SELECT * FROM ${table} ORDER BY rowid`).all()).toMatchObject(before[i]);
+  }
+  expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
+  expect(db.query("SELECT version FROM schema_migrations ORDER BY version").values()).toEqual([
+    [1],
+    [2],
+  ]);
+  expect(db.query("SELECT kind FROM channels").get()).toEqual({ kind: "channel" });
+  expect(
+    db.query("SELECT last_read_seq,muted,unread_mention_count FROM channel_members").values(),
+  ).toEqual([[0, 0, 0]]);
+  expect(db.query("SELECT work_status FROM team_bots").get()).toEqual({ work_status: "offline" });
+  db.exec("INSERT INTO message_mentions VALUES('msg','general',1,'user','bob')");
+});
+
+test("v2 enforces unique DM pairs and one default bot per owner", () => {
+  using db = new Database(":memory:");
+  migrate(memoryStorage(db));
+  db.exec(team);
+  db.run(dm, ["dm1"]);
+  expect(() => db.run(dm, ["dm2"])).toThrow(/UNIQUE/);
+  db.exec(`INSERT INTO team_bots(id,owner_user_id,device_id,local_bot_id,name,is_default_for_owner) VALUES
+    ('a','alice','d','a','A',1),('b','alice','d','b','B',0),('c','alice','d','c','C',0),('d','bob','d','d','D',1)`);
+  expect(() => db.exec("UPDATE team_bots SET is_default_for_owner=1 WHERE id='b'")).toThrow(
+    /UNIQUE/,
+  );
+});
+
+test("active membership, ownership and DM access are checked independently", () => {
+  using db = new Database(":memory:");
+  const storage = memoryStorage(db);
+  migrate(storage);
+  db.exec(team);
+  db.run(dm, ["dm"]);
+  db.exec("INSERT INTO channel_members(channel_id,user_id) VALUES('dm','alice'),('dm','bob')");
+  const sql = storage.sql;
+  expect(assertOwner(sql, "alice").role).toBe("owner");
+  expect(() => assertOwner(sql, "bob")).toThrow("forbidden");
+  expect(assertChannelAccess(sql, "charlie", "general").id).toBe("general");
+  expect(assertChannelAccess(sql, "bob", "dm").kind).toBe("dm");
+  expect(() => assertChannelAccess(sql, "charlie", "dm")).toThrow("not_found");
+  lazyRefreshProfile(sql, { userId: "bob", displayName: "Bob", avatarUrl: null });
+  expect(
+    db
+      .query(
+        "SELECT display_name, profile_updated_at IS NOT NULL FROM team_members WHERE user_id='bob'",
+      )
+      .values(),
+  ).toEqual([["Bob", 1]]);
+  db.exec("UPDATE channels SET archived_at='today' WHERE id='dm'");
+  expect(() => assertChannelAccess(sql, "bob", "dm")).toThrow("channel_archived");
+  expect(assertChannelAccess(sql, "bob", "dm", { allowArchived: true }).id).toBe("dm");
+  db.exec("UPDATE team_members SET status='left' WHERE user_id='bob'");
+  expect(() => assertChannelAccess(sql, "bob", "dm", { allowArchived: true })).toThrow("forbidden");
+  db.exec("UPDATE team_meta SET status='archived'");
+  expect(() => assertActiveMember(sql, "alice")).toThrow("team_archived");
+});
+
+class MemberSocket {
+  readyState: number = WebSocket.OPEN;
+  frames: string[] = [];
+  closed?: [number, string];
+  constructor(readonly userId: string) {}
+  deserializeAttachment() {
+    return { userId: this.userId };
+  }
+  send(frame: string) {
+    this.frames.push(JSON.parse(frame).type);
+  }
+  close(code: number, reason: string) {
+    this.closed = [code, reason];
+    this.readyState = WebSocket.CLOSING;
+  }
+}
+
+test("hibernated sockets route channel, DM and private events to eligible users across tabs", () => {
+  using db = new Database(":memory:");
+  const storage = memoryStorage(db);
+  migrate(storage);
+  db.exec(team);
+  db.run(dm, ["dm"]);
+  db.exec("INSERT INTO channel_members(channel_id,user_id) VALUES('dm','alice'),('dm','bob')");
+  const sockets = ["alice", "alice", "bob", "charlie", "former"].map((id) => new MemberSocket(id));
+  const hub = new RealtimeHub({
+    getWebSockets: (tag?: string) =>
+      sockets.filter((socket) => tag === undefined || tag === "user:" + socket.userId),
+  } as unknown as DurableObjectState);
+  hub.broadcastToChannel(storage.sql, "general", { type: "channel.updated" });
+  hub.broadcastToChannel(storage.sql, "dm", { type: "message.created" });
+  hub.sendToUsers(["alice", "alice"], { type: "inbox.updated" });
+  hub.handleClientMessage(sockets[2] as unknown as WebSocket, '{"type":"ping"}');
+  expect(sockets.map((s) => s.frames)).toEqual([
+    ["channel.updated", "message.created", "inbox.updated"],
+    ["channel.updated", "message.created", "inbox.updated"],
+    ["channel.updated", "message.created", "pong"],
+    ["channel.updated"],
+    [],
+  ]);
+  expect(hub.onlineUserIds()).toEqual(["alice", "bob", "charlie", "former"]);
+  hub.disconnectUser("alice");
+  expect(sockets.map((s) => s.closed)).toEqual([
+    [4003, "membership_revoked"],
+    [4003, "membership_revoked"],
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  expect(hub.onlineUserIds()).toEqual(["bob", "charlie", "former"]);
+  hub.disconnectAll();
+  expect(sockets.slice(2).map((s) => s.closed)).toEqual(Array(3).fill([4003, "team_closed"]));
+});
