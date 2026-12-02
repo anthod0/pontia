@@ -1,4 +1,10 @@
-use axum::Router;
+use std::net::{Ipv4Addr, SocketAddr};
+
+use axum::{
+    Router,
+    extract::{ConnectInfo, Request},
+    middleware,
+};
 use pontia_application::AppState;
 use pontia_bot::conversation::ConversationService;
 use pontia_http::{BotState, HttpEntrypoints, HttpState, bot_router, core_router};
@@ -23,9 +29,23 @@ pub(crate) fn entrypoints_with_routes(state: HttpState, routes: Router) -> HttpE
         .merge(bot_router(bot))
         .merge(routes);
     let schedules = pontia_schedule::ScheduleService::new(app.control().clone());
-    HttpEntrypoints::new(state, external_api, schedules, bots)
+    HttpEntrypoints::new(state, external_api, Router::new(), schedules, bots)
 }
 
 pub(crate) fn router(state: impl Into<HttpState>) -> Router {
-    entrypoints(state).local_http()
+    with_default_loopback(entrypoints(state).local_http())
+}
+
+pub(crate) fn with_default_loopback(router: Router) -> Router {
+    router.layer(middleware::map_request(async |mut request: Request| {
+        request
+            .extensions_mut()
+            .get_or_insert(ConnectInfo(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))));
+        request
+    }))
+}
+
+pub(crate) fn with_peer(mut request: Request, peer: SocketAddr) -> Request {
+    request.extensions_mut().insert(ConnectInfo(peer));
+    request
 }

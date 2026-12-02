@@ -73,7 +73,10 @@ impl ClientApi {
         &self,
         action: &pontia_agent_control::runtime::shutdown::ShutdownRequest,
     ) -> Result<Option<reqwest::Response>, String> {
-        let url = self.base.join("shutdown").map_err(|e| e.to_string())?;
+        let url = self
+            .base
+            .join("/local/shutdown")
+            .map_err(|e| e.to_string())?;
         let response = self
             .authorized(Method::POST, url)
             .json(action)

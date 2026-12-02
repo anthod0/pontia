@@ -98,6 +98,8 @@ async fn verified_e2e_and_local_token_access_the_same_business_router() {
     };
     let (status, _) = tunnel_request(Method::GET, "/api/v1/local/schedules").await;
     assert_eq!(status, Some(404));
+    let (status, _) = tunnel_request(Method::POST, "/api/v1/shutdown").await;
+    assert_eq!(status, Some(404));
     for (method, path, expected) in [
         (Method::GET, "/api/v1/schedules", 200),
         (Method::POST, "/api/v1/schedules", 405),

@@ -8,6 +8,23 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 #[tokio::test]
+async fn shutdown_is_only_routed_under_the_loopback_guard() {
+    let app = TestApp::new().await;
+    let router = crate::common::http::entrypoints(app.state.clone()).local_http();
+    for (path, status) in [
+        ("/local/shutdown", StatusCode::FORBIDDEN),
+        ("/api/v1/shutdown", StatusCode::NOT_FOUND),
+    ] {
+        let request = Request::post(path)
+            .header("authorization", "Bearer test-token")
+            .body(Body::empty())
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), status, "{path}");
+    }
+}
+
+#[tokio::test]
 async fn shutdown_requires_local_bearer_and_preserves_unverified_processes() {
     let app = TestApp::new().await;
     let router = crate::common::http::router(app.state.clone());
@@ -16,7 +33,7 @@ async fn shutdown_requires_local_bearer_and_preserves_unverified_processes() {
     let socket = dir.join("background-app-server.sock");
     let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
     let request = |token, force, stop| {
-        Request::post("/api/v1/shutdown")
+        Request::post("/local/shutdown")
             .header("authorization", token)
             .header("content-type", "application/json")
             .body(Body::from(

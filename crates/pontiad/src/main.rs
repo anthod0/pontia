@@ -134,6 +134,7 @@ async fn serve(
     let http_entrypoints = http::HttpEntrypoints::new(
         http::HttpState::new(app_state, dashboard),
         external_api,
+        axum::Router::new(),
         schedules,
         bots,
     );

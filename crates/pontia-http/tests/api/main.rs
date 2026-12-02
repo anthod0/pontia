@@ -16,6 +16,7 @@ mod external_queries;
 mod health;
 mod internal_event;
 mod live_output;
+mod local_loopback;
 mod memory;
 mod raw_transcript;
 mod runtime_binding;

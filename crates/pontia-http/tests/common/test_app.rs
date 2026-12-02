@@ -41,7 +41,9 @@ impl TestApp {
         let routes = pontia_http::workflow_router(bot, self.workflows.clone()).merge(
             pontia_http::dashboard_events_router(self.state.clone(), self.workflows.clone()),
         );
-        super::http::entrypoints_with_routes(self.state.clone().into(), routes).local_http()
+        super::http::with_default_loopback(
+            super::http::entrypoints_with_routes(self.state.clone().into(), routes).local_http(),
+        )
     }
 
     pub(crate) fn pontia_home(&self) -> &tempfile::TempDir {

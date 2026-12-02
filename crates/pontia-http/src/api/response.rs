@@ -69,7 +69,7 @@ impl ApiError {
         }
     }
 
-    pub(super) fn custom(
+    pub(crate) fn custom(
         status: StatusCode,
         code: &'static str,
         message: impl Into<String>,

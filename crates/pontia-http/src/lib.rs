@@ -1,5 +1,6 @@
 use std::{
     future::{Future, IntoFuture},
+    net::SocketAddr,
     time::Duration,
 };
 
@@ -19,6 +20,8 @@ use pontia_application::AppState;
 mod bot;
 pub use bot::{BotState, bot_router};
 pub use state::HttpState;
+mod local;
+pub use local::local_router;
 mod schedule;
 mod workflow;
 pub use workflow::workflow_router;
@@ -41,12 +44,15 @@ where
     F: Future<Output = ()> + Send + 'static,
 {
     let (shutdown_started_tx, shutdown_started_rx) = oneshot::channel::<()>();
-    let server = axum::serve(listener, router)
-        .with_graceful_shutdown(async move {
-            shutdown.await;
-            let _ = shutdown_started_tx.send(());
-        })
-        .into_future();
+    let server = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        shutdown.await;
+        let _ = shutdown_started_tx.send(());
+    })
+    .into_future();
     tokio::pin!(server);
 
     tokio::select! {
@@ -78,6 +84,7 @@ impl HttpEntrypoints {
     pub fn new(
         state: HttpState,
         external_api: Router,
+        local_api: Router,
         schedules: pontia_schedule::ScheduleService,
         bots: pontia_bot::conversation::ConversationService,
     ) -> Self {
@@ -88,13 +95,15 @@ impl HttpEntrypoints {
                 bots,
             ))
             .layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
-        let shutdown_api = Router::new()
-            .route("/api/v1/shutdown", post(api::shutdown_agents))
-            .route_layer(middleware::from_fn_with_state(
-                state.app().clone(),
-                api::authenticate,
-            ))
-            .with_state(state.clone());
+        let local_api = local_api.merge(
+            Router::new()
+                .route("/shutdown", post(api::shutdown_agents))
+                .route_layer(middleware::from_fn_with_state(
+                    state.app().clone(),
+                    api::authenticate,
+                ))
+                .with_state(state.clone()),
+        );
         let schedule_api = schedule::schedule_local_router(state.app().clone(), schedules);
         let local_http = Router::new()
             .route("/dashboard", get(dashboard::dashboard))
@@ -105,7 +114,7 @@ impl HttpEntrypoints {
             .route("/healthz", get(health::healthz))
             .with_state(state)
             .merge(external_api.clone())
-            .merge(shutdown_api)
+            .merge(local_router(local_api))
             .merge(schedule_api);
 
         Self {
