@@ -2,12 +2,19 @@ type Value = string | number | null;
 type Row = Record<string, Value>;
 const keys = {
   teams: ["id"],
+  cowork_attention_index: ["id"],
   team_memberships: ["team_id", "user_id"],
   team_invite_routes: ["code_hash"],
   team_bot_bindings: ["team_id", "team_bot_id"],
   cowork_inbox_index: ["request_id"],
 } as const;
 type Projection = keyof typeof keys;
+type Event =
+  | Projection
+  | "remove_binding"
+  | "remove_member_bindings"
+  | "clear_channel_attention"
+  | "clear_user_attention";
 
 export class Outbox {
   constructor(
@@ -18,7 +25,11 @@ export class Outbox {
     return this.storage.sql;
   }
 
-  private enqueue(table: Projection | "remove_binding", key: string, row: Row) {
+  transaction<T>(change: () => T) {
+    return this.storage.transactionSync(change);
+  }
+
+  private enqueue(table: Event, key: string, row: Row) {
     this.sql.exec(
       "INSERT INTO d1_sync_outbox(sync_epoch,event_type,entity_key,payload_json) SELECT sync_epoch,?,?,? FROM team_meta",
       table,
@@ -28,19 +39,24 @@ export class Outbox {
   }
   team() {
     const row = this.sql
-      .exec<Row>(`SELECT team_id AS id,name,slug,owner_user_id,status,sync_epoch AS sync_seq,
+      .exec<Row>(`SELECT team_id AS id,name,description,avatar_url,owner_user_id,status,sync_epoch AS sync_seq,
    (SELECT COUNT(*) FROM team_members WHERE status='active') AS member_count,updated_at FROM team_meta`)
       .one();
     this.enqueue("teams", String(row.id), row);
   }
-  membership(user: string) {
+  membership(user: string, lastChannelId?: string) {
     const row = this.sql
       .exec<Row>(
         `SELECT user_id,role,m.status,joined_at,t.team_id,t.sync_epoch AS sync_seq,t.updated_at,
-   c.id AS last_channel_id,(SELECT COUNT(*) FROM inbox_requests WHERE owner_user_id=m.user_id AND status='pending') AS pending_inbox_count,
+   coalesce(?,c.id) AS last_channel_id,
+   CASE WHEN ? IS NOT NULL THEN t.updated_at END AS last_visited_at,
+   (SELECT coalesce(SUM(unread_mention_count),0) FROM channel_members WHERE user_id=m.user_id) AS unread_attention_count,
+   (SELECT COUNT(*) FROM inbox_requests WHERE owner_user_id=m.user_id AND status='pending') AS pending_inbox_count,
    (SELECT COUNT(*) FROM inbox_requests WHERE owner_user_id=m.user_id AND status='delivered') AS in_progress_inbox_count,
    (SELECT COUNT(*) FROM inbox_requests WHERE owner_user_id=m.user_id AND status IN ('dismissed','returned')) AS completed_inbox_count
    FROM team_members m,team_meta t,channels c WHERE user_id=? AND c.is_default=1`,
+        lastChannelId ?? null,
+        lastChannelId ?? null,
         user,
       )
       .one();
@@ -58,20 +74,51 @@ export class Outbox {
         .one(),
     );
   }
-  bot(id: string, remove = false) {
-    const row = this.sql
+  bot(id: string, remove?: boolean) {
+    const { is_team_member, is_default_for_owner, ...row } = this.sql
       .exec<Row>(
-        "SELECT team_id,b.id AS team_bot_id,b.owner_user_id,device_id,local_bot_id,b.name AS bot_name,b.updated_at FROM team_bots b,team_meta WHERE b.id=?",
+        "SELECT team_id,b.id AS team_bot_id,b.owner_user_id,device_id,local_bot_id,is_team_member,is_default_for_owner,b.name AS bot_name,b.updated_at FROM team_bots b,team_meta WHERE b.id=?",
         id,
       )
       .one();
-    this.enqueue(remove ? "remove_binding" : "team_bot_bindings", id, row);
+    this.enqueue(
+      (remove ?? !(is_team_member || is_default_for_owner))
+        ? "remove_binding"
+        : "team_bot_bindings",
+      id,
+      row,
+    );
+  }
+  private teamVersion() {
+    return this.sql
+      .exec<{ team_id: string; sync_seq: number }>(
+        "SELECT team_id,sync_epoch AS sync_seq FROM team_meta",
+      )
+      .one();
+  }
+  attentionUpsert(row: Row & { id: string }) {
+    this.enqueue("cowork_attention_index", row.id, { ...row, ...this.teamVersion() });
+  }
+  attentionClearByChannel(userId: string, channelId: string, maxSeq: number) {
+    this.enqueue("clear_channel_attention", userId, {
+      ...this.teamVersion(),
+      user_id: userId,
+      channel_id: channelId,
+      max_seq: maxSeq,
+    });
+  }
+  attentionClearUser(userId: string) {
+    this.enqueue("clear_user_attention", userId, { ...this.teamVersion(), user_id: userId });
+  }
+  removeMemberProjections(userId: string) {
+    this.enqueue("remove_member_bindings", userId, { ...this.teamVersion(), user_id: userId });
+    this.attentionClearUser(userId);
   }
   request(id: string) {
     const row = this.sql
       .exec<Row>(
         `SELECT r.id AS request_id,r.owner_user_id,t.team_id,r.status,r.rejection_reason,r.close_reason,r.channel_id,
-   c.name AS channel_name,r.source_message_id,r.sender_user_id,coalesce(m.display_name,m.user_id) AS sender_display_name,r.sender_role_snapshot AS sender_role,
+   coalesce(c.name,'') AS channel_name,r.source_message_id,r.sender_user_id,coalesce(m.display_name,m.user_id) AS sender_display_name,r.sender_role_snapshot AS sender_role,
    r.target_team_bot_id,r.target_device_id,r.target_local_bot_id,b.name AS target_bot_name,r.snapshot_body,msg.body AS latest_body,
    r.latest_message_version,r.delivered_prompt_text,r.is_self_trigger,(r.latest_message_version>r.snapshot_message_version) AS source_edited,
    r.local_bot_message_id,r.local_reply_count,r.expires_at,r.created_at,r.updated_at,t.sync_epoch AS sync_seq
@@ -83,21 +130,57 @@ export class Outbox {
     this.enqueue("cowork_inbox_index", id, row);
     this.membership(String(row.owner_user_id));
   }
-  private statement(table: Projection | "remove_binding", row: Row) {
+  private statement(table: Event, row: Row) {
     if (table === "remove_binding")
       return this.db
         .prepare("DELETE FROM team_bot_bindings WHERE team_id=? AND team_bot_id=?")
         .bind(row.team_id, row.team_bot_id);
-    // Team creation reserves its directory row before initializing the DO.
-    if (table === "teams")
+    if (table === "remove_member_bindings")
+      return this.db
+        .prepare("DELETE FROM team_bot_bindings WHERE team_id=? AND owner_user_id=?")
+        .bind(row.team_id, row.user_id);
+    if (table === "clear_channel_attention" || table === "clear_user_attention") {
+      const channel = table === "clear_channel_attention";
       return this.db
         .prepare(
-          "UPDATE teams SET member_count=?,updated_at=?,sync_seq=? WHERE id=? AND sync_seq<=?",
+          "DELETE FROM cowork_attention_index WHERE team_id=? AND user_id=? AND sync_seq<=?" +
+            (channel ? " AND channel_id=? AND message_seq<=?" : ""),
         )
-        .bind(row.member_count, row.updated_at, row.sync_seq, row.id, row.sync_seq);
+        .bind(
+          row.team_id,
+          row.user_id,
+          row.sync_seq,
+          ...(channel ? [row.channel_id, row.max_seq] : []),
+        );
+    }
+    // Team creation reserves its directory row before initializing the DO.
+    if (table === "teams") {
+      const fields = [
+        "name",
+        "description",
+        "avatar_url",
+        "owner_user_id",
+        "member_count",
+        "status",
+        "updated_at",
+        "sync_seq",
+      ].filter((k) => k in row);
+      return this.db
+        .prepare(
+          `UPDATE teams SET ${fields.map((k) => k + "=?").join(",")} WHERE id=? AND sync_seq<=?`,
+        )
+        .bind(...fields.map((k) => row[k]), row.id, row.sync_seq);
+    }
     const columns = Object.keys(row);
     const primary: readonly string[] = keys[table];
-    const updates = columns.filter((k) => !primary.includes(k)).map((k) => k + "=excluded." + k);
+    const preserveVisit = table === "team_memberships" && !row.last_visited_at;
+    const updates = columns
+      .filter(
+        (k) =>
+          !primary.includes(k) &&
+          !(preserveVisit && (k === "last_channel_id" || k === "last_visited_at")),
+      )
+      .map((k) => k + "=excluded." + k);
     const guard = "sync_seq" in row ? " WHERE excluded.sync_seq >= " + table + ".sync_seq" : "";
     const params = columns.map(() => "?").join(",");
     const checkDevice = table === "team_bot_bindings";
@@ -114,7 +197,7 @@ export class Outbox {
       const batch = this.sql
         .exec<{
           seq: number;
-          event_type: Projection | "remove_binding";
+          event_type: Event;
           payload_json: string;
           attempts: number;
           next_retry_at: number;

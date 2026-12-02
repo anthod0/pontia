@@ -1,6 +1,6 @@
 import { base64url } from "jose";
 import { v7 } from "uuid";
-import { fail, type Actor, type Env } from "./types";
+import { fail, type Actor, type DeviceUnbindInput, type Env } from "./types";
 
 export async function hashCode(raw: string) {
   return base64url.encode(
@@ -63,15 +63,96 @@ export async function createTeam(env: Env, actor: Actor, input: { name: string; 
     throw error;
   }
 }
-export async function listTeams(db: D1Database, user: string) {
-  return (
-    await db
-      .prepare(`SELECT t.id,t.name,t.slug,t.member_count,m.role,m.last_channel_id,m.pending_inbox_count,m.in_progress_inbox_count,m.completed_inbox_count
- FROM team_memberships m JOIN teams t ON t.id=m.team_id WHERE m.user_id=? AND m.status='active' AND t.status='active' ORDER BY m.last_visited_at DESC,m.joined_at DESC,t.id`)
-      .bind(user)
-      .all()
-  ).results;
+const activeTeams = `FROM team_memberships m JOIN teams t ON t.id=m.team_id
+ WHERE m.user_id=? AND m.status='active' AND t.status='active'`;
+function teamList(db: D1Database, user: string, teamId?: string) {
+  return db
+    .prepare(`SELECT t.id,t.name,t.slug,t.description,t.avatar_url,t.member_count,m.role,m.last_channel_id,
+    m.pending_inbox_count,m.in_progress_inbox_count,m.completed_inbox_count,m.unread_attention_count
+    ${activeTeams} ${teamId ? "AND m.team_id=?" : ""}
+    ORDER BY m.last_visited_at DESC,m.joined_at DESC,t.id`)
+    .bind(user, ...(teamId ? [teamId] : []));
 }
+export async function listTeams(db: D1Database, user: string) {
+  return (await teamList(db, user).all()).results;
+}
+
+export async function getInboxSummary(
+  db: D1Database,
+  userId: string,
+  opts: { team_id?: string; current_device_id?: string; current_bot_id?: string },
+) {
+  const scope = `IN (SELECT m.team_id ${activeTeams} ${opts.team_id ? "AND m.team_id=?" : ""})`;
+  const params = [userId, userId, ...(opts.team_id ? [opts.team_id] : [])];
+  const [teams, inbox, attention] = await db.batch<Record<string, unknown>>([
+    teamList(db, userId, opts.team_id),
+    db
+      .prepare(`SELECT * FROM cowork_inbox_index WHERE owner_user_id=? AND team_id ${scope}
+      AND status IN ('pending','delivered') ORDER BY
+      (status='pending' AND target_local_bot_id IS ? AND (? IS NULL OR target_device_id=?)) DESC,created_at DESC,request_id`)
+      .bind(
+        ...params,
+        opts.current_bot_id ?? null,
+        opts.current_device_id ?? null,
+        opts.current_device_id ?? null,
+      ),
+    db
+      .prepare(
+        `SELECT * FROM cowork_attention_index WHERE user_id=? AND team_id ${scope} ORDER BY created_at DESC,id`,
+      )
+      .bind(...params),
+  ]);
+  const total = (column: string) =>
+    teams.results.reduce((sum, row) => sum + Number(row[column]), 0);
+  return {
+    teams: teams.results,
+    pending_items: inbox.results.filter((row) => row.status === "pending"),
+    in_progress_items: inbox.results.filter((row) => row.status === "delivered"),
+    attention_items: attention.results,
+    completed_count: total("completed_inbox_count"),
+    total_pending_count: total("pending_inbox_count"),
+    total_unread_attention_count: total("unread_attention_count"),
+  };
+}
+
+export async function getInboxItemDetail(db: D1Database, userId: string, requestId: string) {
+  return db
+    .prepare(
+      `SELECT * FROM cowork_inbox_index WHERE request_id=? AND owner_user_id=? AND team_id IN (SELECT m.team_id ${activeTeams})`,
+    )
+    .bind(requestId, userId, userId)
+    .first();
+}
+
+export async function deviceOwnedByUser(
+  db: D1Database,
+  deviceId: string,
+  userId: string,
+): Promise<boolean> {
+  return (
+    (await db
+      .prepare("SELECT 1 FROM devices WHERE id=? AND user_id=?")
+      .bind(deviceId, userId)
+      .first()) !== null
+  );
+}
+
+export async function notifyTeamsDeviceRemoved(env: Env, input: DeviceUnbindInput) {
+  const results = await Promise.allSettled(
+    input.targets.map(async ({ doObjectId }) => {
+      const client = stub(env, doObjectId) as ReturnType<typeof stub> & {
+        unbindDeviceBots(deviceId: string, userId: string): Promise<unknown>;
+      };
+      await client.unbindDeviceBots(input.deviceId, input.userId);
+    }),
+  );
+  return {
+    failedTeamIds: input.targets
+      .filter((_, i) => results[i].status === "rejected")
+      .map((target) => target.teamId),
+  };
+}
+
 export async function listInbox(
   db: D1Database,
   user: string,
