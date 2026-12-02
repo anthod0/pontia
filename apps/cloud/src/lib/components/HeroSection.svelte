@@ -166,7 +166,13 @@
 				title={demoFullscreen ? m.hero_demo_exit_fullscreen() : m.hero_demo_enter_fullscreen()}
 				onclick={() => (demoFullscreen = !demoFullscreen)}
 			>
-				{#if demoFullscreen}<ArrowsInIcon />{:else}<ArrowsOutIcon />{/if}
+				{#if demoFullscreen}
+					<ArrowsInIcon />
+					<span>{m.hero_demo_exit_fullscreen()}</span>
+					<kbd>Esc</kbd>
+				{:else}
+					<ArrowsOutIcon />
+				{/if}
 			</button>
 			<div class="dashboard-frame"><DashboardDemo /></div>
 		</div>
@@ -209,7 +215,7 @@
 	.dashboard-preview.demo-expanded { animation: none; }
 	.window { position: relative; overflow: hidden; outline: none; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 0 var(--inset-highlight) inset, 0 40px 80px -40px rgb(40 60 60 / 35%), 0 12px 24px -12px rgb(60 56 54 / 12%); transition: border-color 140ms ease, box-shadow 140ms ease; }
 	.window.demo-active { border-color: color-mix(in srgb, var(--primary) 45%, var(--border-strong)); box-shadow: 0 1px 0 var(--inset-highlight) inset, 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent), 0 40px 80px -40px rgb(40 60 60 / 35%), 0 12px 24px -12px rgb(60 56 54 / 12%); }
-	.window.fullscreen { position: fixed; z-index: 50; inset: 0; border: 0; border-radius: 0; box-shadow: none; }
+	.window.fullscreen { --fullscreen-controls-height: 56px; position: fixed; z-index: 50; inset: 0; padding-top: var(--fullscreen-controls-height); border: 0; border-radius: 0; background: var(--muted); box-shadow: none; }
 	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .demo-scroll),
 	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .overflow-auto),
 	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .overflow-x-auto),
@@ -225,9 +231,11 @@
 	.fullscreen-toggle :global(svg) { width: 16px; height: 16px; }
 	.dashboard-frame { height: 640px; overflow: hidden; }
 	.fullscreen .window-bar { display: none; }
-	.fullscreen .fullscreen-toggle { top: 12px; right: 60px; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: color-mix(in srgb, var(--background) 86%, transparent); color: var(--foreground); box-shadow: 0 4px 16px rgb(0 0 0 / 12%); backdrop-filter: blur(10px); }
-	.fullscreen .fullscreen-toggle:hover { background: var(--background); }
-	.fullscreen .dashboard-frame { height: 100dvh; }
+	.fullscreen .fullscreen-toggle { top: 8px; right: auto; left: 50%; display: flex; width: auto; height: 40px; padding: 0 8px 0 14px; transform: translateX(-50%); gap: 8px; border: 0; border-radius: 999px; background: var(--foreground); color: var(--background); box-shadow: 0 6px 20px rgb(0 0 0 / 24%); white-space: nowrap; }
+	.fullscreen .fullscreen-toggle:hover { background: color-mix(in srgb, var(--foreground) 88%, var(--background)); color: var(--background); }
+	.fullscreen .fullscreen-toggle:focus-visible { outline-offset: 2px; }
+	.fullscreen .fullscreen-toggle kbd { padding: 3px 7px; border: 1px solid color-mix(in srgb, var(--background) 28%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--background) 14%, transparent); font: 10px/1 var(--font-mono); }
+	.fullscreen .dashboard-frame { height: calc(100dvh - var(--fullscreen-controls-height)); }
 
 	/* Load sequence: copy rises in line by line, then the demo window.
 	   `backwards` fill leaves no transform or filter behind, so text renders crisply afterwards. */
@@ -260,6 +268,6 @@
 		.dashboard-frame { height: min(540px, 130vw); }
 		.fullscreen-toggle { top: 12px; right: 12px; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: color-mix(in srgb, var(--background) 86%, transparent); color: var(--foreground); box-shadow: 0 4px 16px rgb(0 0 0 / 12%); backdrop-filter: blur(10px); }
 		.window.fullscreen { width: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
-		.fullscreen .dashboard-frame { height: 100dvh; }
+		.fullscreen .dashboard-frame { height: calc(100dvh - var(--fullscreen-controls-height)); }
 	}
 </style>

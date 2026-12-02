@@ -24,19 +24,6 @@ async function verifyDashboardDemo(page) {
       throw new Error("Wheel over active demo did not scroll only its content");
   }
 
-  async function expectSeparateButtons(first, second, state) {
-    const [firstBox, secondBox] = await Promise.all([first.boundingBox(), second.boundingBox()]);
-    if (!firstBox || !secondBox)
-      throw new Error(`Missing a visible button while the sidebar is ${state}`);
-    const overlap =
-      firstBox.x < secondBox.x + secondBox.width &&
-      firstBox.x + firstBox.width > secondBox.x &&
-      firstBox.y < secondBox.y + secondBox.height &&
-      firstBox.y + firstBox.height > secondBox.y;
-    if (overlap)
-      throw new Error(`Fullscreen and sidebar buttons overlap while the sidebar is ${state}`);
-  }
-
   await expectWheelRoute("page");
   await window.dispatchEvent("pointerdown", {
     pointerType: "touch",
@@ -86,19 +73,23 @@ async function verifyDashboardDemo(page) {
   await fullscreen.click();
   const exitFullscreen = page.getByRole("button", { name: "Exit fullscreen" });
   const sidebarToggle = demo.getByRole("button", { name: /^Sidebar(?:,|$)/ });
-  await expectSeparateButtons(exitFullscreen, sidebarToggle, "open");
+  await exitFullscreen.waitFor();
   await sidebarToggle.click();
-  await expectSeparateButtons(exitFullscreen, sidebarToggle, "closed");
+  await exitFullscreen.click({ trial: true });
   await expectWheelRoute("demo");
   if ((await page.locator("body").evaluate((body) => body.style.overflow)) !== "hidden")
     throw new Error("Fullscreen demo did not lock body scrolling");
+  await exitFullscreen.focus();
   await page.keyboard.press("Escape");
   await fullscreen.waitFor();
   if (await page.locator("body").evaluate((body) => body.style.overflow))
     throw new Error("Fullscreen demo did not restore body scrolling");
   await fullscreen.click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await exitFullscreen.click({ trial: true });
   await exitFullscreen.click();
   await fullscreen.waitFor();
+  await page.setViewportSize({ width: 1440, height: 900 });
   await demo.getByRole("button", { name: /Add settings API endpoints/ }).click();
   const notes = demo.getByRole("button", { name: "Preview api-review.md" }).first();
   await notes.click();
