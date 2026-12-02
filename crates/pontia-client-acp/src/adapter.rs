@@ -26,13 +26,14 @@ use pontia_agent_control::{
     clients::ClientRegistration,
     control::InputReceipt,
     interactions::InteractionResponse,
+    queries::SessionRuntimeRecord,
     runtime::ControlTarget,
 };
 use pontia_core::{
     Error, Result,
     domain::{EventType, SessionState},
 };
-use pontia_runtime::RuntimeStartRequest;
+use pontia_runtime::{ProcessFingerprint, ProcessObservation, RuntimeStartRequest};
 use serde_json::json;
 use tokio::sync::Mutex;
 
@@ -100,6 +101,33 @@ fn unavailable() -> Error {
     Error::Unavailable("ACP control connection is unavailable".into())
 }
 
+async fn confirm_runtime_exit(
+    events: &EventIngestService,
+    runtime: &SessionRuntimeRecord,
+) -> Result<bool> {
+    if runtime.state == "exited" {
+        return Ok(true);
+    }
+    let Some(fingerprint) = runtime.process_fingerprint.as_deref() else {
+        return Ok(false);
+    };
+    let Ok(process) = serde_json::from_str::<ProcessFingerprint>(fingerprint) else {
+        return Ok(false);
+    };
+    if process.observe() != ProcessObservation::Exited {
+        return Ok(false);
+    }
+    peer::runtime_event(
+        events,
+        &runtime.session_id,
+        &runtime.runtime_id,
+        PontiaEventType::RuntimeExited,
+        json!({"reason":"peer_exited","process_fingerprint":fingerprint}),
+    )
+    .await?;
+    Ok(true)
+}
+
 fn delivery_error(error: Error) -> DeliveryError {
     match error {
         Error::Conflict {
@@ -125,6 +153,7 @@ impl AcpAdapter {
         state: &ClientServiceContext,
     ) -> Result<()> {
         let queries = state.queries();
+        let events = state.event_ingest_service();
         for session in queries.list_sessions_by_client("acp", &[], None).await? {
             let view = queries
                 .get_session(&session)
@@ -137,11 +166,12 @@ impl AcpAdapter {
             let [runtime] = runtimes.as_slice() else {
                 continue;
             };
-            if runtime.state != "exited" || self.peers.lock().await.contains_key(&session) {
+            if self.peers.lock().await.contains_key(&session)
+                || !confirm_runtime_exit(&events, runtime).await?
+            {
                 continue;
             }
-            state
-                .event_ingest_service()
+            events
                 .report_client_fact(
                     &session,
                     Some(&runtime.runtime_id),
@@ -663,12 +693,8 @@ impl ClientSession for AcpAdapter {
                 Err(error) => {
                     events.store().validate_target(target).await?;
                     let runtime = target.instance()?;
-                    if events
-                        .store()
-                        .queries()
-                        .session_runtime(runtime)
-                        .await?
-                        .is_some_and(|runtime| runtime.state == "exited")
+                    if let Some(runtime) = events.store().queries().session_runtime(runtime).await?
+                        && confirm_runtime_exit(&events, &runtime).await?
                     {
                         return Ok(ClientExitOutcome::Confirmed {
                             reason: "acp_runtime_exited".into(),
@@ -1058,3 +1084,6 @@ impl ClientService for AcpAdapter {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;
