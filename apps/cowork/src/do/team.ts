@@ -1,38 +1,142 @@
 import { DurableObject } from "cloudflare:workers";
 import { v7 } from "uuid";
-import { fail, type Actor, type Env, type ReturnInput } from "../types";
+import {
+  domainError,
+  fail,
+  type Actor,
+  type Env,
+  type BotWorkStatus,
+  type WsServerEvent,
+  type ReturnInput,
+} from "../types";
 import type { BotInput, Delivery, MessageInput, Paging, Receipt } from "../validation";
 import { Outbox } from "./outbox";
 import { migrate } from "./schema";
-import { member, listMessages, sendMessage } from "./messages";
-import { closeRequest, dismiss, publish, receipt, verify } from "./requests";
+import * as bots from "./bots";
+import * as channels from "./channels";
+import * as governance from "./governance";
+import { lazyRefreshProfile, assertActiveMember, assertOwner } from "./permissions";
+import { RealtimeHub } from "./realtime-hub";
+import { editMessage, deleteMessage, listMessages, sendMessage } from "./messages";
+import {
+  closeRequest,
+  dismiss,
+  publish,
+  receipt,
+  verify,
+  withdraw,
+  updateReplyCount,
+} from "./requests";
 
 export class TeamDurableObject extends DurableObject<Env> {
+  private hub: RealtimeHub;
   private out: Outbox;
   private sql: SqlStorage;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.hub = new RealtimeHub(ctx);
     migrate(ctx.storage);
     this.sql = ctx.storage.sql;
     this.out = new Outbox(ctx.storage, env.DB);
   }
-  private async write<T>(change: () => T) {
+  private user(actor: Actor) {
+    lazyRefreshProfile(this.sql, actor);
+    return actor.userId;
+  }
+  private emit(event: WsServerEvent) {
+    if (event.type === "inbox.updated" || event.type === "attention.updated") {
+      const uid = String(event.owner_user_id ?? event.user_id);
+      this.hub.sendToUsers([uid], event);
+    } else if (typeof event.channel_id === "string") {
+      this.hub.broadcastToChannel(this.sql, event.channel_id, event);
+    } else {
+      this.hub.sendToUsers(this.hub.onlineUserIds(), event);
+    }
+  }
+  private presence() {
+    this.emit({ type: "presence.updated", online_user_ids: this.hub.onlineUserIds() });
+  }
+  override async fetch(request: Request) {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
+      return new Response(null, { status: 426 });
+    const uid = request.headers.get("X-Cowork-User-Id");
+    if (!uid) return new Response(null, { status: 403 });
+    const profile = (header: string) => {
+      const value = request.headers.get(header);
+      return value === null ? null : decodeURIComponent(value);
+    };
+    const actor = {
+      userId: uid,
+      displayName: profile("X-Cowork-Display-Name"),
+      avatarUrl: profile("X-Cowork-Avatar-Url"),
+    };
+    let response: Response;
+    try {
+      response = this.hub.acceptMemberSocket(actor);
+    } catch (error) {
+      const failure = domainError(error);
+      if (failure?.error === "forbidden" || failure?.error === "team_archived")
+        return new Response(null, { status: 403 });
+      throw error;
+    }
+    this.user(actor);
+    this.presence();
+    return response;
+  }
+  override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    this.hub.handleClientMessage(ws, message);
+  }
+  override async webSocketClose(ws: WebSocket, code: number, reason: string) {
+    if (code === 1005 || code === 1006) ws.close();
+    else ws.close(code, reason);
+    this.presence();
+  }
+  override async webSocketError(ws: WebSocket) {
+    ws.close(1011, "socket_error");
+    this.presence();
+  }
+  private async write<T>(change: (events: WsServerEvent[]) => T, afterCommit?: () => void) {
+    const events: WsServerEvent[] = [];
     const result = this.ctx.storage.transactionSync(() => {
       this.sql.exec(
         "UPDATE team_meta SET sync_epoch=sync_epoch+1,updated_at=? WHERE id=1",
         new Date().toISOString(),
       );
-      return change();
+      return change(events);
     });
+    afterCommit?.();
     await this.ctx.blockConcurrencyWhile(async () => {
       await this.out.schedule();
       await this.out.flush();
+      if (!this.hub.onlineUserIds().length) return;
+      for (const event of events) this.emit(event);
+      // Include indirect changes, such as pending requests closed by a channel archive.
+      const inboxUpdates = new Set(
+        events.filter((e) => e.type === "inbox.updated").map((e) => e.request_id),
+      );
+      for (const row of this.sql.exec<{
+        request_id: string;
+        channel_id: string;
+        owner_user_id: string;
+        status: string;
+        local_reply_count: number;
+        close_reason: string | null;
+        latest_message_version: number;
+      }>(
+        `SELECT r.id AS request_id, channel_id, r.owner_user_id, r.status, local_reply_count, close_reason, latest_message_version
+          FROM inbox_requests r,team_meta t WHERE state_sync_seq=t.sync_epoch AND t.status='active'`,
+      )) {
+        const { owner_user_id, ...card } = row;
+        this.emit({ type: "request.updated", ...card });
+        if (!inboxUpdates.has(card.request_id))
+          this.emit({ type: "inbox.updated", owner_user_id, request_id: card.request_id });
+      }
     });
     return result;
   }
   private addMember(actor: Actor, role: "owner" | "member", inviter: string | null) {
     this.sql.exec(
-      "INSERT INTO team_members(user_id,display_name,avatar_url,role,invited_by_user_id) VALUES(?,?,?,?,?)",
+      "INSERT INTO team_members(user_id,display_name,avatar_url,role,invited_by_user_id) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET status='active',role=excluded.role,display_name=excluded.display_name,avatar_url=excluded.avatar_url,invited_by_user_id=excluded.invited_by_user_id,left_at=NULL,joined_at=excluded.joined_at",
       actor.userId,
       actor.displayName,
       actor.avatarUrl,
@@ -44,7 +148,11 @@ export class TeamDurableObject extends DurableObject<Env> {
     const { id } = this.sql
       .exec<{ id: string }>("SELECT id FROM channels WHERE is_default=1")
       .one();
-    this.sql.exec("INSERT INTO channel_members(channel_id,user_id) VALUES(?,?)", id, user);
+    this.sql.exec(
+      "INSERT OR IGNORE INTO channel_members(channel_id,user_id) VALUES(?,?)",
+      id,
+      user,
+    );
     this.out.team();
     this.out.membership(user);
     return id;
@@ -77,23 +185,26 @@ export class TeamDurableObject extends DurableObject<Env> {
     );
   }
   createInvite(
-    user: string,
+    actor: Actor,
     hash: string,
     hint: string,
     max: number | null,
     expires: string | null,
+    label: string | null,
   ) {
     return this.write(() => {
-      if (member(this.sql, user).role !== "owner") fail("forbidden");
+      const user = this.user(actor);
+      assertOwner(this.sql, user);
       const id = v7();
       this.sql.exec(
-        "INSERT INTO team_invites(id,created_by,code_hash,code_hint,max_uses,expires_at) VALUES(?,?,?,?,?,?)",
+        "INSERT INTO team_invites(id,created_by,code_hash,code_hint,max_uses,expires_at,label) VALUES(?,?,?,?,?,?,?)",
         id,
         user,
         hash,
         hint,
         max,
         expires,
+        label,
       );
       this.out.invite(hash);
       return { id, expires_at: expires, max_uses: max };
@@ -121,37 +232,55 @@ export class TeamDurableObject extends DurableObject<Env> {
     if (i.max_uses !== null && i.use_count >= i.max_uses) return "exhausted";
     return "active";
   }
-  preview(hash: string) {
+  preview(hash: string, actor?: Actor) {
     const invite = this.invite(hash);
     const details = this.sql
-      .exec<{ name: string; inviter: string; member_count: number }>(
-        "SELECT name,coalesce(display_name,user_id) AS inviter,(SELECT count(*) FROM team_members WHERE status='active') AS member_count FROM team_meta,team_members WHERE user_id=?",
+      .exec<{ team_id: string; name: string; inviter: string; member_count: number }>(
+        "SELECT team_id,name,coalesce(display_name,user_id) AS inviter,(SELECT count(*) FROM team_members WHERE status='active') AS member_count FROM team_meta,team_members WHERE user_id=?",
         invite.created_by,
       )
       .one();
-    return { ...details, status: this.inviteStatus(invite) };
+    const status = this.inviteStatus(invite);
+    const already_member =
+      !!actor &&
+      !!this.sql
+        .exec("SELECT 1 FROM team_members WHERE user_id=? AND status='active'", this.user(actor))
+        .toArray().length;
+    return {
+      ...details,
+      already_member,
+      status:
+        already_member && (status === "active" || status === "exhausted")
+          ? "already_member"
+          : status,
+    };
   }
   join(actor: Actor, hash: string) {
-    return this.write(() => {
+    return this.write((events) => {
       const i = this.invite(hash),
         status = this.inviteStatus(i);
       if (status === "expired" || status === "revoked") fail("invalid_invite");
-      const { team_id } = this.sql.exec<{ team_id: string }>("SELECT team_id FROM team_meta").one();
+      const { team_id } =
+        this.sql
+          .exec<{ team_id: string }>("SELECT team_id FROM team_meta WHERE status='active'")
+          .toArray()[0] ?? fail("team_archived");
       const existing = this.sql
         .exec<{ channel_id: string }>(
-          "SELECT channel_id FROM channel_members JOIN channels ON channels.id=channel_id WHERE user_id=? AND is_default=1",
-          actor.userId,
+          "SELECT channel_id FROM channel_members JOIN channels ON channels.id=channel_id JOIN team_members USING(user_id) WHERE status='active' AND user_id=? AND is_default=1",
+          this.user(actor),
         )
         .toArray()[0];
       if (existing) return { team_id, ...existing };
       if (status !== "active") fail("invalid_invite");
+      events.push({ type: "member.joined", user_id: actor.userId });
       this.addMember(actor, "member", i.created_by);
       this.sql.exec("UPDATE team_invites SET use_count=use_count+1 WHERE code_hash=?", hash);
       return { team_id, channel_id: this.joinGeneral(actor.userId) };
     });
   }
-  members(user: string) {
-    member(this.sql, user);
+  members(actor: Actor) {
+    const user = this.user(actor);
+    assertActiveMember(this.sql, user);
     return {
       members: this.sql
         .exec<{
@@ -163,72 +292,208 @@ export class TeamDurableObject extends DurableObject<Env> {
           "SELECT user_id,display_name,avatar_url,role FROM team_members WHERE status='active' ORDER BY joined_at,user_id",
         )
         .toArray(),
-      bots: this.sql
-        .exec<{ id: string; name: string; owner_user_id: string }>(
-          "SELECT id,name,owner_user_id FROM team_bots WHERE is_team_member=1 ORDER BY name,id",
-        )
-        .toArray(),
+      bots: bots.listTeamBots(this.sql, user),
     };
   }
-  addBot(user: string, input: BotInput) {
-    return this.write(() => {
-      member(this.sql, user);
-      const { id } = this.sql
-        .exec<{ id: string }>(
-          `INSERT INTO team_bots(id,owner_user_id,device_id,local_bot_id,name) VALUES(?,?,?,?,?)
-     ON CONFLICT(device_id,local_bot_id) DO UPDATE SET is_team_member=1,name=excluded.name,updated_at=excluded.updated_at WHERE owner_user_id=excluded.owner_user_id RETURNING id`,
-          v7(),
-          user,
-          input.device_id,
-          input.local_bot_id,
-          input.name,
-        )
-        .one();
-      this.out.bot(id);
-      return { id, name: input.name, owner_user_id: user };
+  snapshot(actor: Actor, cid?: string) {
+    return governance.buildSnapshot(this.sql, this.user(actor), cid, this.hub.onlineUserIds());
+  }
+  listInvites(actor: Actor) {
+    return governance.listInvites(this.sql, this.user(actor));
+  }
+  listChannels(actor: Actor) {
+    return channels.listChannels(this.sql, this.user(actor));
+  }
+  getMyDefaultBot(actor: Actor) {
+    return bots.getMyDefaultBot(this.sql, this.user(actor));
+  }
+  messages(actor: Actor, cid: string, p: Paging) {
+    return listMessages(this.sql, this.user(actor), cid, p);
+  }
+  updateTeam(actor: Actor, input: Parameters<typeof governance.updateTeamMeta>[2]) {
+    return this.write((events) => {
+      const result = governance.updateTeamMeta(this.out, this.user(actor), input);
+      events.push({ type: "team.updated" });
+      return result;
     });
   }
-  removeBot(user: string, id: string) {
-    return this.write(() => {
-      member(this.sql, user);
-      const bot =
-        this.sql
-          .exec<{ owner_user_id: string }>("SELECT owner_user_id FROM team_bots WHERE id=?", id)
-          .toArray()[0] ?? fail("not_found");
-      if (bot.owner_user_id !== user) fail("forbidden");
-      this.sql.exec(
-        "UPDATE team_bots SET is_team_member=0,updated_at=? WHERE id=?",
-        new Date().toISOString(),
-        id,
+  dismissOnboarding(actor: Actor) {
+    return this.write((events) => {
+      const result = governance.dismissOnboarding(this.out, this.user(actor));
+      events.push({ type: "team.updated" });
+      return result;
+    });
+  }
+  transferOwner(actor: Actor, uid: string) {
+    return this.write((events) => {
+      const result = governance.transferOwner(this.out, this.user(actor), uid);
+      events.push({ type: "owner.transferred", owner_user_id: uid });
+      return result;
+    });
+  }
+  leaveTeam(actor: Actor) {
+    return this.write(
+      (events) => {
+        const result = governance.leaveTeam(this.out, this.user(actor));
+        events.push({ type: "member.left", user_id: actor.userId });
+        return result;
+      },
+      () => this.hub.disconnectUser(actor.userId, 4003),
+    );
+  }
+  removeMember(actor: Actor, uid: string) {
+    return this.write(
+      (events) => {
+        const result = governance.removeMember(this.out, this.user(actor), uid);
+        events.push({ type: "member.removed", user_id: uid });
+        return result;
+      },
+      () => this.hub.disconnectUser(uid, 4003),
+    );
+  }
+  archiveTeam(actor: Actor) {
+    return this.write(
+      () => governance.archiveTeam(this.out, this.user(actor)),
+      () => this.hub.disconnectAll(4003),
+    );
+  }
+  deleteTeam(actor: Actor) {
+    return this.write(
+      () => governance.deleteTeam(this.out, this.user(actor)),
+      () => this.hub.disconnectAll(4003),
+    );
+  }
+  revokeInvite(actor: Actor, iid: string) {
+    return this.write(() => governance.revokeInvite(this.out, this.user(actor), iid));
+  }
+  resetInvite(actor: Actor, iid: string, hash: string, hint: string) {
+    return this.write(() => governance.resetInvite(this.out, this.user(actor), iid, hash, hint));
+  }
+  createChannel(actor: Actor, input: Parameters<typeof channels.createChannel>[2]) {
+    return this.write((events) => {
+      const { channel, event } = channels.createChannel(this.out, this.user(actor), input);
+      if (event) events.push(event);
+      return channel;
+    });
+  }
+  updateChannel(actor: Actor, cid: string, input: Parameters<typeof channels.updateChannel>[3]) {
+    return this.write((events) => {
+      const { channel, event } = channels.updateChannel(this.out, this.user(actor), cid, input);
+      if (event) events.push(event);
+      return channel;
+    });
+  }
+  archiveChannel(actor: Actor, cid: string) {
+    return this.write((events) => {
+      const { channel, event } = channels.archiveChannel(this.out, this.user(actor), cid);
+      if (event) events.push(event);
+      return channel;
+    });
+  }
+  createOrGetDm(actor: Actor, peer: string) {
+    return this.write((events) => {
+      const { channel, event } = channels.createOrGetDm(this.out, this.user(actor), peer);
+      if (event) events.push(event);
+      return channel;
+    });
+  }
+  markChannelRead(actor: Actor, cid: string, seq: number) {
+    return this.write((events) => {
+      const result = channels.markChannelRead(this.out, this.user(actor), cid, seq);
+      events.push({ type: "attention.updated", user_id: actor.userId, channel_id: cid });
+      return result;
+    });
+  }
+  addBot(actor: Actor, input: BotInput) {
+    return this.write((events) => {
+      const { bot, event } = bots.addTeamBot(this.out, this.user(actor), input);
+      if (event) events.push(event);
+      return bot;
+    });
+  }
+  removeBot(actor: Actor, bid: string) {
+    return this.write((events) => {
+      const { event, ...result } = bots.removeTeamBot(this.out, this.user(actor), bid);
+      if (event) events.push(event);
+      return result;
+    });
+  }
+  setMyDefaultBot(actor: Actor, input: BotInput | { bot: null }) {
+    return this.write(() => bots.setMyDefaultBot(this.out, this.user(actor), input));
+  }
+  updateBotStatus(actor: Actor, bid: string, status: BotWorkStatus) {
+    return this.write((events) => {
+      const { event, ...result } = bots.updateBotWorkStatus(
+        this.sql,
+        this.user(actor),
+        bid,
+        status,
       );
-      for (const r of this.sql
-        .exec<{ id: string }>(
-          "SELECT id FROM inbox_requests WHERE target_team_bot_id=? AND status='pending'",
-          id,
-        )
-        .toArray())
-        closeRequest(this.out, r.id, "bot_unbound");
-      this.out.bot(id, true);
-      return { id };
+      if (event) events.push(event);
+      return result;
     });
   }
-  send(user: string, cid: string, input: MessageInput) {
-    return this.write(() => sendMessage(this.out, user, cid, input));
+  send(actor: Actor, cid: string, input: MessageInput) {
+    return this.write((events) => {
+      const { wsEvents, ...result } = sendMessage(this.out, this.user(actor), cid, input);
+      events.push(...wsEvents);
+      return result;
+    });
   }
-  messages(user: string, cid: string, p: Paging) {
-    return listMessages(this.sql, user, cid, p);
+  editMessage(actor: Actor, cid: string, mid: string, body: string) {
+    return this.write((events) => {
+      const { wsEvents, ...result } = editMessage(this.out, this.user(actor), cid, mid, body);
+      events.push(...wsEvents);
+      return result;
+    });
   }
-  verifyDelivery(user: string, id: string, input: Delivery) {
-    return this.write(() => verify(this.out, user, id, input));
+  deleteMessage(actor: Actor, cid: string, mid: string) {
+    return this.write((events) => {
+      const result = deleteMessage(this.out, this.user(actor), cid, mid);
+      events.push({ type: "message.deleted", channel_id: cid, message_id: mid });
+      return result;
+    });
   }
-  recordReceipt(user: string, id: string, input: Receipt) {
-    return this.write(() => receipt(this.out, user, id, input));
+  verifyDelivery(actor: Actor, rid: string, input: Delivery) {
+    return this.write(() => verify(this.out, this.user(actor), rid, input));
   }
-  dismiss(user: string, id: string, reason: string | null) {
-    return this.write(() => dismiss(this.out, user, id, reason));
+  recordReceipt(actor: Actor, rid: string, input: Receipt) {
+    return this.write(() => receipt(this.out, this.user(actor), rid, input));
+  }
+  dismiss(actor: Actor, rid: string, reason: string | null) {
+    return this.write(() => dismiss(this.out, this.user(actor), rid, reason));
+  }
+  withdraw(actor: Actor, rid: string) {
+    return this.write(() => withdraw(this.out, this.user(actor), rid));
+  }
+  updateReplyCount(actor: Actor, rid: string, count: number) {
+    return this.write(() => updateReplyCount(this.out, this.user(actor), rid, count));
+  }
+  unbindDeviceBots(deviceId: string, userId: string) {
+    return this.write((events) => {
+      const result = bots.unbindDeviceBots(this.out, deviceId, userId);
+      for (const bot_id of result.publicBotIds) events.push({ type: "bot.removed", bot_id });
+      return result;
+    });
   }
   publishReturn(input: ReturnInput) {
-    return this.write(() => publish(this.out, input));
+    return this.write((events) => {
+      const result = publish(this.out, input);
+      const created = this.sql
+        .exec<{ channel_id: string }>(
+          "SELECT channel_id FROM messages WHERE id=? AND created_epoch=(SELECT sync_epoch FROM team_meta)",
+          result.id,
+        )
+        .toArray()[0];
+      if (created)
+        events.push({
+          type: "message.created",
+          channel_id: created.channel_id,
+          message_id: result.id,
+          ...result,
+        });
+      return result;
+    });
   }
   override async alarm() {
     await this.write(() => {

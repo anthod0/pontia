@@ -31,11 +31,19 @@ export function coworkApp() {
       allowHeaders: ["content-type"],
     }),
   );
+  app.get("/teams/:tid/ws", async (c, next) => {
+    const origin = c.req.header("Origin");
+    if (!origin || origin !== c.env.PUBLIC_DASHBOARD_ORIGIN) fail("forbidden");
+    if (c.req.header("Upgrade")?.toLowerCase() !== "websocket")
+      return c.json({ error: "upgrade_required" }, 426);
+    await next();
+  });
   app.use("*", async (c, next) => {
     const preview = c.req.method === "GET" && /^\/api\/cowork\/invites\/[^/]+$/.test(c.req.path);
     let key = c.req.header("CF-Connecting-IP") ?? "anonymous";
-    if (!preview) {
-      const token = getCookie(c, "__Host-_at") ?? fail("unauthorized");
+    const token = getCookie(c, "__Host-_at");
+    if (!preview || token) {
+      if (!token) fail("unauthorized");
       const secret = new TextEncoder().encode(c.env.JWT_SECRET);
       if (secret.length < 32) throw new Error("JWT_SECRET requires 32 bytes");
       try {
@@ -51,7 +59,7 @@ export function coworkApp() {
         c.set("actor", { userId: v.user_id, displayName: v.display_name, avatarUrl: v.avatar_url });
         key = v.user_id;
       } catch {
-        fail("unauthorized");
+        if (!preview) fail("unauthorized");
       }
     }
     if (c.req.method !== "GET" && c.req.header("Origin") !== c.env.PUBLIC_DASHBOARD_ORIGIN)
@@ -80,4 +88,18 @@ export async function json<T>(c: Context<App>, schema: z.ZodType<T>) {
     fail("invalid_input");
   }
   return parse(schema, value);
+}
+
+export function socketRequest(c: Context<App>) {
+  const headers = new Headers(c.req.raw.headers);
+  for (const key of c.req.raw.headers.keys()) {
+    if (key.toLowerCase().startsWith("x-cowork-")) headers.delete(key);
+  }
+  const actor = c.var.actor;
+  headers.set("X-Cowork-User-Id", actor.userId);
+  if (actor.displayName !== null)
+    headers.set("X-Cowork-Display-Name", encodeURIComponent(actor.displayName));
+  if (actor.avatarUrl !== null)
+    headers.set("X-Cowork-Avatar-Url", encodeURIComponent(actor.avatarUrl));
+  return new Request(c.req.raw, { headers });
 }

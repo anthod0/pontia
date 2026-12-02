@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,10 +16,16 @@ const owner = v7(),
 let mf: Miniflare;
 let db: D1Database;
 const cookies = new Map<string, string>();
-async function token(user: string, iat: number, exp: number, typ = "at+jwt") {
+async function token(
+  user: string,
+  iat: number,
+  exp: number,
+  typ = "at+jwt",
+  displayName = user === owner ? "Owner" : "Guest",
+) {
   return new SignJWT({
     user_id: user,
-    display_name: user === owner ? "Owner" : "Guest",
+    display_name: displayName,
     avatar_url: null,
   })
     .setSubject(v7())
@@ -74,7 +80,7 @@ beforeAll(async () => {
           name: "cloud-client",
           compatibilityDate: "2026-08-11",
           manifest: manifest(
-            "export default { async fetch(r,env){ return Response.json(await env.COWORK_SERVICE.publishReturn(await r.json())) } }",
+            "export default { async fetch(r,env){ return Response.json(r.url.endsWith('/device-removed') ? await env.COWORK_SERVICE.notifyTeamsDeviceRemoved(await r.json()) : await env.COWORK_SERVICE.publishReturn(await r.json())) } }",
           ),
           env: {
             COWORK_SERVICE: { type: "worker", worker: "cowork", exportName: "CoworkInternalRpc" },
@@ -87,11 +93,18 @@ beforeAll(async () => {
   const sql = await Bun.file(
     join(import.meta.dir, "../../cloud/migrations/20261202114701_cowork_phase1/migration.sql"),
   ).text();
+  const attentionSql = await Bun.file(
+    join(
+      import.meta.dir,
+      "../../cloud/migrations/20261202140218_cowork_attention_index/migration.sql",
+    ),
+  ).text();
   await db.batch(
     [
       "CREATE TABLE users(id TEXT PRIMARY KEY)",
       "CREATE TABLE devices(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users)",
       ...sql.split("--> statement-breakpoint"),
+      ...attentionSql.split("--> statement-breakpoint"),
     ].map((s) => db.prepare(s.trim())),
   );
   const now = Math.floor(Date.now() / 1000);
@@ -107,7 +120,7 @@ afterAll(async () => {
   } finally {
     root.remove();
   }
-});
+}, 10000);
 function request(
   path: string,
   user?: string,
@@ -189,7 +202,9 @@ test("invitation quota, membership and device ownership", async () => {
   await api(link + "/join", guest, "POST");
   await api(link + "/join", outsider, "POST", undefined, 410);
   expect(await api(link)).toMatchObject({ status: "exhausted", member_count: 2 });
-  expect((await api(base + "/members", guest)).bots).toEqual([bot]);
+  expect((await api(base + "/members", guest)).bots).toEqual([
+    { ...bot, device_id: null, local_bot_id: null },
+  ]);
   await api(base + "/members", outsider, "GET", undefined, 403);
   await api(msg, outsider, "POST", { body: "private" }, 403);
   await api(base + "/invites", guest, "POST", {}, 403);
@@ -412,3 +427,433 @@ test("a device deleted before a binding retry leaves the team outbox usable", as
     snapshot_body: "For the remaining bot",
   });
 }, 10000);
+
+const openClients = new Set<() => Promise<number>>();
+
+afterEach(async () => {
+  await Promise.all([...openClients].map((close) => close()));
+}, 20000);
+
+async function connect(base: string, user: string, headers: Record<string, string> = {}) {
+  const url = new URL("/api/cowork" + base + "/ws", await mf.ready);
+  url.protocol = "ws:";
+  const ws = new WebSocket(url.href, {
+    headers: { origin, cookie: "__Host-_at=" + cookies.get(user), ...headers },
+  });
+  const frames: Record<string, any>[] = [];
+  ws.addEventListener("message", (event) => frames.push(JSON.parse(String(event.data))));
+  const closed = new Promise<number>((resolve) =>
+    ws.addEventListener("close", (event) => resolve(event.code), { once: true }),
+  );
+  async function waitForClose() {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        closed,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error("WebSocket close timed out for " + base)),
+            15000,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  async function close() {
+    if (ws.readyState === WebSocket.OPEN) ws.close(1000, "done");
+    try {
+      return await waitForClose();
+    } catch (error) {
+      ws.terminate();
+      throw error;
+    }
+  }
+  openClients.add(close);
+  void closed.then(() => openClients.delete(close));
+  await new Promise<void>((resolve, reject) => {
+    ws.addEventListener("open", () => resolve(), { once: true });
+    ws.addEventListener("error", () => reject(new Error("WebSocket upgrade failed for " + base)), {
+      once: true,
+    });
+  });
+  async function waitFor(type: string, fields: Record<string, unknown> = {}) {
+    const match = () =>
+      frames.find(
+        (f) => f.type === type && Object.entries(fields).every(([key, value]) => f[key] === value),
+      );
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline) {
+      const frame = match();
+      if (frame) return frame;
+      await Bun.sleep(10);
+    }
+    throw new Error("Missing " + type + " in " + JSON.stringify(frames));
+  }
+  return { ws, frames, waitFor, waitForClose };
+}
+
+test("websocket authenticates origin and cookie, ignores spoofed headers and routes independently of D1", async () => {
+  const { base, t } = await setupTeam();
+  const url = "https://pontia.dev/api/cowork" + base + "/ws";
+  const upgrade = { upgrade: "websocket" };
+  const cookie = "__Host-_at=" + cookies.get(owner);
+  for (const headers of [
+    { ...upgrade, cookie },
+    { ...upgrade, cookie, origin: "https://pontia.dev" },
+  ])
+    expect((await mf.dispatchFetch(url, { headers })).status).toBe(403);
+  for (const header of ["", "__Host-_at=bad", "__Host-_at=" + (await token(owner, 1, 2))])
+    expect(
+      (await mf.dispatchFetch(url, { headers: { ...upgrade, origin, cookie: header } })).status,
+    ).toBe(401);
+  expect((await request(base + "/ws", owner)).status).toBe(426);
+  expect(
+    (
+      await request(base + "/ws", outsider, "GET", undefined, {
+        ...upgrade,
+        "X-Cowork-User-Id": owner,
+      })
+    ).status,
+  ).toBe(403);
+  await db.prepare("UPDATE teams SET status='archived' WHERE id=?").bind(t.id).run();
+  const live = await connect(base, owner);
+  live.ws.send(JSON.stringify({ type: "ping" }));
+  await live.waitFor("pong");
+  live.ws.close();
+});
+
+test("reconnecting with a refreshed session updates the profile and catches up missed messages", async () => {
+  const { base, msg } = await setupTeam();
+  const previous = await connect(base, owner);
+  previous.ws.close(1000, "reconnecting");
+  await previous.waitForClose();
+  const sent = await api(msg, guest, "POST", { body: "While away" }, 201);
+  const now = Math.floor(Date.now() / 1000);
+  const updated = "Zoë 林";
+  const live = await connect(base, owner, {
+    cookie: "__Host-_at=" + (await token(owner, now, now + 900, "at+jwt", updated)),
+    "X-Cowork-Display-Name": "spoof",
+    "X-Cowork-Avatar-Url": "spoof",
+  });
+  try {
+    const { members } = await api(base + "/snapshot", guest);
+    expect(members.find((member: { user_id: string }) => member.user_id === owner)).toMatchObject({
+      display_name: updated,
+      avatar_url: null,
+    });
+    expect((await api(msg + "?after_seq=0", owner)).messages).toMatchObject([
+      { id: sent.id, body: "While away" },
+    ]);
+    expect(
+      (await api(base + "/members", guest)).members.find(
+        (member: { user_id: string }) => member.user_id === owner,
+      ).display_name,
+    ).toBe("Owner");
+  } finally {
+    live.ws.close();
+  }
+});
+
+test("hibernating sockets keep DM events private and close on membership removal", async () => {
+  const { base, t, bot } = await setupTeam();
+  const invite = await api(base + "/invites", owner, "POST", {}, 201);
+  await api("/invites/" + invite.code + "/join", outsider, "POST");
+  const ownerClient = await connect(base, owner),
+    guestClient = await connect(base, guest),
+    thirdClient = await connect(base, outsider);
+  try {
+    await mf.unsafeEvictDurableObject("cowork", "TeamDurableObject", {
+      name: t.id,
+      webSockets: "hibernate",
+    });
+    expect((await api(base + "/snapshot", owner)).online_user_ids.sort()).toEqual(
+      [owner, guest, outsider].sort(),
+    );
+    const dm = await api(base + "/dms", owner, "POST", { peer_user_id: guest }, 201);
+    expect((await api(base + "/dms", guest, "POST", { peer_user_id: owner }, 201)).id).toBe(dm.id);
+    const path = base + "/channels/" + dm.id;
+    const sent = await api(path + "/messages", guest, "POST", { body: "private" }, 201);
+    await api(path + "/messages", outsider, "GET", undefined, 404);
+    await api(base + "/snapshot?channel_id=" + dm.id, outsider, "GET", undefined, 404);
+    expect(
+      (await api(base + "/channels", outsider)).channels.map((ch: { id: string }) => ch.id),
+    ).not.toContain(dm.id);
+    for (const client of [ownerClient, guestClient])
+      await client.waitFor("message.created", { message_id: sent.id });
+    await ownerClient.waitFor("attention.updated", { channel_id: dm.id });
+    const room = await api(base + "/channels", guest, "POST", { name: "Workshop" }, 201);
+    await api(base + "/channels/" + room.id, owner, "PATCH", { topic: "Release" });
+    const post = await api(
+      base + "/channels/" + room.id + "/messages",
+      owner,
+      "POST",
+      { body: "public" },
+      201,
+    );
+    await thirdClient.waitFor("message.created", { message_id: post.id });
+    expect(thirdClient.frames.some((f) => f.channel_id === dm.id)).toBe(false);
+    expect(guestClient.frames.some((f) => f.type === "attention.updated")).toBe(false);
+    await api(base + "/bots/" + bot.id + "/status", owner, "PUT", { work_status: "processing" });
+    await thirdClient.waitFor("bot.status_changed", { bot_id: bot.id, work_status: "processing" });
+    const pending = await api(
+      path + "/messages",
+      guest,
+      "POST",
+      { body: "Review this", mentions: [{ target_kind: "team_bot", target_id: bot.id }] },
+      201,
+    );
+    await api(base + "/members/" + guest, owner, "DELETE");
+    expect(await guestClient.waitForClose()).toBe(4003);
+    expect((await api(base + "/snapshot", owner)).online_user_ids).not.toContain(guest);
+    expect(
+      (await request(base + "/ws", guest, "GET", undefined, { upgrade: "websocket" })).status,
+    ).toBe(403);
+    expect(await api("/inbox/" + pending.requests[0].request_id, owner)).toMatchObject({
+      status: "dismissed",
+      close_reason: "sender_removed",
+    });
+    await api(base + "/channels/" + room.id, owner, "DELETE");
+    await thirdClient.waitFor("channel.archived", { channel_id: room.id });
+    thirdClient.ws.close(1000, "done");
+    await thirdClient.waitForClose();
+    expect((await api(base + "/snapshot", owner)).online_user_ids).toEqual([owner]);
+    ownerClient.ws.send(JSON.stringify({ type: "ping" }));
+    await ownerClient.waitFor("pong");
+    expect(
+      ownerClient.frames.filter((frame) => frame.type === "presence.updated").at(-1)
+        ?.online_user_ids,
+    ).toEqual([owner]);
+    await api(base + "/archive", owner, "POST");
+    expect(await ownerClient.waitForClose()).toBe(4003);
+  } finally {
+    for (const live of [ownerClient, guestClient, thirdClient])
+      if (live.ws.readyState === 1) live.ws.close();
+  }
+}, 30000);
+
+test("a private default Bot delivers and returns under its owner's public identity", async () => {
+  const { base, msg, t } = await setupTeam();
+  const path = base + "/me/default-bot";
+  const binding = { name: "Private helper", device_id: device, local_bot_id: "private-helper" };
+  await api(path, guest, "PUT", binding, 403);
+  const { bot } = await api(path, owner, "PUT", binding);
+  expect((await api(path, owner)).bot.id).toBe(bot.id);
+  const observer = await connect(base, guest);
+  const receiver = await connect(base, owner);
+  try {
+    const sent = await api(
+      msg,
+      guest,
+      "POST",
+      { body: "Review", mentions: [{ target_kind: "user", target_id: owner }] },
+      201,
+    );
+    const rid = sent.requests[0].request_id;
+    const card = { request_id: rid, target_user_id: owner, target_team_bot_id: null };
+    expect(sent.requests).toMatchObject([card]);
+    expect(
+      (await observer.waitFor("message.created", { message_id: sent.id })).requests,
+    ).toMatchObject([card]);
+    await receiver.waitFor("inbox.updated", { request_id: rid });
+    expect(
+      (await api(base + "/snapshot?channel_id=" + t.channel_id, guest)).active_requests,
+    ).toMatchObject([card]);
+    expect(await api("/inbox/" + rid, owner)).toMatchObject({
+      target_team_bot_id: bot.id,
+      target_device_id: device,
+    });
+    await api("/inbox/" + rid, guest, "GET", undefined, 404);
+    const review = { expected_message_version: 1, target_team_bot_id: bot.id };
+    const req = base + "/requests/" + rid;
+    const { content } = await api(req + "/verify-delivery", owner, "POST", review);
+    await api(req + "/receipt", owner, "POST", {
+      ...review,
+      delivered_prompt_text: content,
+      local_bot_message_id: "reply",
+    });
+    await observer.waitFor("request.updated", { request_id: rid, status: "delivered" });
+    await api(req + "/reply-count", owner, "PATCH", { local_reply_count: 3 });
+    await observer.waitFor("request.updated", { request_id: rid, local_reply_count: 3 });
+    const returned = await rpc(owner, rid, "All done");
+    expect(await observer.waitFor("message.created", { message_id: returned.id })).toMatchObject({
+      sender_user_id: owner,
+      sender_team_bot_id: null,
+    });
+    await observer.waitFor("request.updated", { request_id: rid, status: "returned" });
+    const history = await api(msg, guest);
+    expect(history.messages).toMatchObject([
+      { requests: [card] },
+      { id: returned.id, sender_user_id: owner, sender_team_bot_id: null },
+    ]);
+    expect(observer.frames.some((f) => f.type === "inbox.updated")).toBe(false);
+    for (const privateValue of [bot.id, device, binding.local_bot_id])
+      expect(JSON.stringify([history, observer.frames])).not.toContain(privateValue);
+  } finally {
+    observer.ws.close();
+    receiver.ws.close();
+  }
+});
+
+test("member mentions without a default Bot advance and clear personal attention", async () => {
+  const { base, msg, t } = await setupTeam();
+  const summary = "/inbox/summary?team_id=" + t.id;
+  const sent = await api(
+    msg,
+    guest,
+    "POST",
+    { body: "For you", mentions: [{ target_kind: "user", target_id: owner }] },
+    201,
+  );
+  expect(sent.requests).toEqual([]);
+  expect(await api(summary, owner)).toMatchObject({
+    total_pending_count: 0,
+    total_unread_attention_count: 1,
+    attention_items: [{ message_id: sent.id, attention_kind: "mention" }],
+  });
+  expect((await api(summary, guest)).attention_items).toEqual([]);
+  await api(base + "/channels/" + t.channel_id + "/read", owner, "POST", { seq: sent.seq });
+  expect(await api(summary, owner)).toMatchObject({
+    total_unread_attention_count: 0,
+    attention_items: [],
+  });
+});
+
+test("self triggers carry delivery details, stale edits conflict, deletion and withdrawal close requests", async () => {
+  const { base, msg, bot, mention } = await setupTeam();
+  const send = () => api(msg, owner, "POST", { body: "Review", mentions: [mention] }, 201);
+  const first = await send();
+  const rid = first.requests[0].request_id;
+  expect(first.self_trigger_requests).toEqual([
+    {
+      request_id: rid,
+      target_team_bot_id: bot.id,
+      target_device_id: device,
+      target_local_bot_id: "local-bot",
+      latest_message_version: 1,
+    },
+  ]);
+  expect(await api("/inbox/" + rid, owner)).toMatchObject({
+    status: "pending",
+    is_self_trigger: 1,
+  });
+  const verify = base + "/requests/" + rid + "/verify-delivery";
+  const review = { expected_message_version: 1, target_team_bot_id: bot.id };
+  await api(verify, owner, "POST", review);
+  await api(msg + "/" + first.id, owner, "PATCH", { body: "Updated" });
+  expect(await api(verify, owner, "POST", review, 409)).toMatchObject({
+    error: "version_conflict",
+  });
+  await api(msg + "/" + first.id, owner, "DELETE");
+  expect((await api(msg, guest)).messages[0]).toMatchObject({
+    body: "",
+    requests: [{ status: "dismissed", close_reason: "source_deleted" }],
+  });
+  const second = await send();
+  const secondRid = second.requests[0].request_id;
+  await api(base + "/requests/" + secondRid + "/withdraw", owner, "POST");
+  expect(await api("/inbox/" + secondRid, owner)).toMatchObject({
+    status: "dismissed",
+    close_reason: "withdrawn",
+  });
+});
+
+test("owners rotate and revoke invitations and transfer ownership before leaving", async () => {
+  const { base, link } = await setupTeam();
+  expect(await api(link, guest)).toMatchObject({ status: "already_member" });
+  const invites = base + "/invites";
+  const {
+    invites: [old],
+  } = await api(invites, owner);
+  const reset = await api(invites + "/" + old.id + "/reset", owner, "POST");
+  expect(reset).toMatchObject({ max_uses: 1, use_count: 0 });
+  await api(link + "/join", outsider, "POST", undefined, 410);
+  expect(await api("/invites/" + reset.code)).toMatchObject({ status: "active" });
+  await api(invites + "/" + reset.id, owner, "DELETE");
+  expect(await api("/invites/" + reset.code)).toMatchObject({ status: "revoked" });
+  await api("/invites/" + reset.code + "/join", outsider, "POST", undefined, 410);
+  await api(base + "/members/me", owner, "DELETE", undefined, 409);
+  await api(base + "/transfer-owner", owner, "POST", { member_user_id: guest });
+  await api(base, owner, "PATCH", { name: "Renamed" }, 403);
+  expect(await api(base, guest, "PATCH", { name: "Renamed" })).toMatchObject({
+    name: "Renamed",
+    owner_user_id: guest,
+  });
+  await api(base + "/members/me", owner, "DELETE");
+  expect((await api(base + "/snapshot", guest)).members).toMatchObject([
+    { user_id: guest, role: "owner" },
+  ]);
+  await api(base + "/members/me", guest, "DELETE", undefined, 409);
+  await api(base + "/onboarding/dismiss", guest, "POST");
+  expect((await api(base + "/snapshot", guest)).team.onboarding_dismissed_at).toBeString();
+  await api(base, guest, "DELETE");
+  expect(
+    (await request(base + "/ws", guest, "GET", undefined, { upgrade: "websocket" })).status,
+  ).toBe(403);
+});
+
+test("device removal fans out to public and default Bots, and delivery repairs a missed team", async () => {
+  const removedDevice = v7();
+  await db.prepare("INSERT INTO devices VALUES(?,?)").bind(removedDevice, owner).run();
+  const teams = [];
+  for (let i = 0; i < 3; i++) {
+    const { base, msg, t } = await setupTeam();
+    const input = { name: "Temporary", device_id: removedDevice, local_bot_id: "temporary" };
+    const bot = await api(base + "/bots", owner, "POST", input, 201);
+    await api(base + "/me/default-bot", owner, "PUT", { ...input, local_bot_id: "hidden" });
+    const sent = await api(
+      msg,
+      guest,
+      "POST",
+      {
+        body: "Both",
+        mentions: [
+          { target_kind: "team_bot", target_id: bot.id },
+          { target_kind: "user", target_id: owner },
+        ],
+      },
+      201,
+    );
+    const doObjectId = await db
+      .prepare("SELECT do_object_id FROM teams WHERE id=?")
+      .bind(t.id)
+      .first<string>("do_object_id");
+    teams.push({ base, bot, requests: sent.requests, target: { teamId: t.id, doObjectId } });
+  }
+  await db.prepare("DELETE FROM devices WHERE id=?").bind(removedDevice).run();
+  const caller = await mf.getWorker("cloud-client");
+  const result = await caller.fetch("https://cloud.test/device-removed", {
+    method: "POST",
+    body: JSON.stringify({
+      deviceId: removedDevice,
+      userId: owner,
+      targets: teams.slice(0, 2).map((t) => t.target),
+    }),
+  });
+  expect(await result.json()).toEqual({ failedTeamIds: [] });
+  const missed = teams[2];
+  const rid = missed.requests.find(
+    (r: { target_team_bot_id: string | null }) => r.target_team_bot_id === missed.bot.id,
+  ).request_id;
+  expect(
+    await api(
+      missed.base + "/requests/" + rid + "/verify-delivery",
+      owner,
+      "POST",
+      { target_team_bot_id: missed.bot.id, expected_message_version: 1 },
+      409,
+    ),
+  ).toMatchObject({ error: "invalid_state" });
+  for (const { base, bot, requests } of teams) {
+    expect(
+      (await api(base + "/members", owner)).bots.map((b: { id: string }) => b.id),
+    ).not.toContain(bot.id);
+    expect((await api(base + "/me/default-bot", owner)).bot).toBeNull();
+    for (const { request_id } of requests)
+      expect(await api("/inbox/" + request_id, owner)).toMatchObject({
+        status: "dismissed",
+        close_reason: "bot_unbound",
+      });
+  }
+});
