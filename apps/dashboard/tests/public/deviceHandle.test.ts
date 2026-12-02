@@ -22,6 +22,8 @@ describe("device handle", () => {
 
   test("matches device handles without taking reserved routes", () => {
     expect(matchHandle(handle)).toBe(true);
+    expect(matchHandle("team")).toBe(false);
+    expect(matchHandle("teams")).toBe(false);
     expect(matchHandle("workflows")).toBe(false);
   });
 });

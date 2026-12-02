@@ -14,6 +14,13 @@ describe("device handle", () => {
     expect(isValidDeviceHandle("a".repeat(48))).toBe(true);
   });
 
+  test.each(["team", "teams"])("reserves the %s route", (handle) => {
+    expect(isValidDeviceHandle(handle)).toBe(false);
+    expect(deviceHandleCandidates(handle, "0195e7c1-1b22-7c33-9d44-123456789abc")[0]).toBe(
+      `${handle}-0195e7c1`,
+    );
+  });
+
   test("rejects invalid formats", () => {
     expect(isValidDeviceHandle("abc")).toBe(false);
     expect(isValidDeviceHandle("a".repeat(49))).toBe(false);

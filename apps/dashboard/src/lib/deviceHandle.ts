@@ -8,6 +8,8 @@ const reservedHandles = new Set([
   "login",
   "sessions",
   "settings",
+  "team",
+  "teams",
   "workflow",
   "workflows",
   "workspace",
