@@ -1,0 +1,31 @@
+{
+  "name": "@pontia/cowork",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "module": "src/index.ts",
+  "scripts": {
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "check": "tsc --noEmit",
+    "test": "bun test tests",
+    "deploy": "wrangler deploy",
+    "lint": "oxlint --deny-warnings",
+    "lint:fix": "oxlint --deny-warnings --fix"
+  },
+  "dependencies": {
+    "hono": "4.13.14",
+    "jose": "6.2.12",
+    "uuid": "14.0.2",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260927.1",
+    "@types/bun": "latest",
+    "miniflare": "5.20260926.0-alpha",
+    "oxfmt": "^0.70.0",
+    "oxlint": "^1.93.0",
+    "typescript": "6.0.3",
+    "wrangler": "^4.97.0"
+  }
+}

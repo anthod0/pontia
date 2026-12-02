@@ -25,6 +25,7 @@ fmt:
     cargo fmt
     bun run --cwd apps/dashboard fmt
     bun run --cwd apps/cloud fmt
+    bun run --cwd apps/cowork fmt
     bun run --cwd clients/pi fmt
     ./apps/dashboard/node_modules/.bin/oxfmt clients/claude/src clients/claude/test
     ./apps/dashboard/node_modules/.bin/oxfmt npm/cli/bin npm/cli/test
@@ -33,6 +34,7 @@ fmt-check:
     cargo fmt --check
     bun run --cwd apps/dashboard fmt:check
     bun run --cwd apps/cloud fmt:check
+    bun run --cwd apps/cowork fmt:check
     bun run --cwd clients/pi fmt:check
     ./apps/dashboard/node_modules/.bin/oxfmt --check clients/claude/src clients/claude/test
     ./apps/dashboard/node_modules/.bin/oxfmt --check npm/cli/bin npm/cli/test
@@ -44,6 +46,7 @@ lint:
     bun run --cwd apps/dashboard lint
     bun run --cwd apps/cloud lint
     bun run --cwd apps/cron lint
+    bun run --cwd apps/cowork lint
     bun run --cwd clients/pi lint
     bun run --cwd clients/claude lint
     ./apps/dashboard/node_modules/.bin/oxlint --deny-warnings crates npm scripts
@@ -80,11 +83,13 @@ clippy:
 
 test:
     SQLX_OFFLINE=true cargo test --workspace
+    bun run --cwd apps/cowork test
 
 ts-check:
     bun run --cwd apps/dashboard check
     bun run --cwd apps/cloud check
     bun run --cwd apps/cron check
+    bun run --cwd apps/cowork check
     bun run --cwd clients/pi check
     bun run --cwd clients/claude check
 

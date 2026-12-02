@@ -1,0 +1,162 @@
+type Value = string | number | null;
+type Row = Record<string, Value>;
+const keys = {
+  teams: ["id"],
+  team_memberships: ["team_id", "user_id"],
+  team_invite_routes: ["code_hash"],
+  team_bot_bindings: ["team_id", "team_bot_id"],
+  cowork_inbox_index: ["request_id"],
+} as const;
+type Projection = keyof typeof keys;
+
+export class Outbox {
+  constructor(
+    private storage: DurableObjectStorage,
+    private db: D1Database,
+  ) {}
+  get sql() {
+    return this.storage.sql;
+  }
+
+  private enqueue(table: Projection | "remove_binding", key: string, row: Row) {
+    this.sql.exec(
+      "INSERT INTO d1_sync_outbox(sync_epoch,event_type,entity_key,payload_json) SELECT sync_epoch,?,?,? FROM team_meta",
+      table,
+      key,
+      JSON.stringify(row),
+    );
+  }
+  team() {
+    const row = this.sql
+      .exec<Row>(`SELECT team_id AS id,name,slug,owner_user_id,status,sync_epoch AS sync_seq,
+   (SELECT COUNT(*) FROM team_members WHERE status='active') AS member_count,updated_at FROM team_meta`)
+      .one();
+    this.enqueue("teams", String(row.id), row);
+  }
+  membership(user: string) {
+    const row = this.sql
+      .exec<Row>(
+        `SELECT user_id,role,m.status,joined_at,t.team_id,t.sync_epoch AS sync_seq,t.updated_at,
+   c.id AS last_channel_id,(SELECT COUNT(*) FROM inbox_requests WHERE owner_user_id=m.user_id AND status='pending') AS pending_inbox_count,
+   (SELECT COUNT(*) FROM inbox_requests WHERE owner_user_id=m.user_id AND status='delivered') AS in_progress_inbox_count,
+   (SELECT COUNT(*) FROM inbox_requests WHERE owner_user_id=m.user_id AND status IN ('dismissed','returned')) AS completed_inbox_count
+   FROM team_members m,team_meta t,channels c WHERE user_id=? AND c.is_default=1`,
+        user,
+      )
+      .one();
+    this.enqueue("team_memberships", user, row);
+  }
+  invite(hash: string) {
+    this.enqueue(
+      "team_invite_routes",
+      hash,
+      this.sql
+        .exec<Row>(
+          "SELECT code_hash,team_id,i.id AS invite_id,expires_at,revoked_at FROM team_invites i,team_meta WHERE code_hash=?",
+          hash,
+        )
+        .one(),
+    );
+  }
+  bot(id: string, remove = false) {
+    const row = this.sql
+      .exec<Row>(
+        "SELECT team_id,b.id AS team_bot_id,b.owner_user_id,device_id,local_bot_id,b.name AS bot_name,b.updated_at FROM team_bots b,team_meta WHERE b.id=?",
+        id,
+      )
+      .one();
+    this.enqueue(remove ? "remove_binding" : "team_bot_bindings", id, row);
+  }
+  request(id: string) {
+    const row = this.sql
+      .exec<Row>(
+        `SELECT r.id AS request_id,r.owner_user_id,t.team_id,r.status,r.rejection_reason,r.close_reason,r.channel_id,
+   c.name AS channel_name,r.source_message_id,r.sender_user_id,coalesce(m.display_name,m.user_id) AS sender_display_name,r.sender_role_snapshot AS sender_role,
+   r.target_team_bot_id,r.target_device_id,r.target_local_bot_id,b.name AS target_bot_name,r.snapshot_body,msg.body AS latest_body,
+   r.latest_message_version,r.delivered_prompt_text,r.is_self_trigger,(r.latest_message_version>r.snapshot_message_version) AS source_edited,
+   r.local_bot_message_id,r.local_reply_count,r.expires_at,r.created_at,r.updated_at,t.sync_epoch AS sync_seq
+   FROM inbox_requests r JOIN team_members m ON m.user_id=r.sender_user_id JOIN channels c ON c.id=r.channel_id
+   JOIN team_bots b ON b.id=r.target_team_bot_id JOIN messages msg ON msg.id=r.source_message_id CROSS JOIN team_meta t WHERE r.id=?`,
+        id,
+      )
+      .one();
+    this.enqueue("cowork_inbox_index", id, row);
+    this.membership(String(row.owner_user_id));
+  }
+  private statement(table: Projection | "remove_binding", row: Row) {
+    if (table === "remove_binding")
+      return this.db
+        .prepare("DELETE FROM team_bot_bindings WHERE team_id=? AND team_bot_id=?")
+        .bind(row.team_id, row.team_bot_id);
+    // Team creation reserves its directory row before initializing the DO.
+    if (table === "teams")
+      return this.db
+        .prepare(
+          "UPDATE teams SET member_count=?,updated_at=?,sync_seq=? WHERE id=? AND sync_seq<=?",
+        )
+        .bind(row.member_count, row.updated_at, row.sync_seq, row.id, row.sync_seq);
+    const columns = Object.keys(row);
+    const primary: readonly string[] = keys[table];
+    const updates = columns.filter((k) => !primary.includes(k)).map((k) => k + "=excluded." + k);
+    const guard = "sync_seq" in row ? " WHERE excluded.sync_seq >= " + table + ".sync_seq" : "";
+    const params = columns.map(() => "?").join(",");
+    const checkDevice = table === "team_bot_bindings";
+    const values = checkDevice
+      ? `SELECT ${params} WHERE EXISTS (SELECT 1 FROM devices WHERE id=? AND user_id=?)`
+      : `VALUES(${params})`;
+    return this.db
+      .prepare(`INSERT INTO ${table}(${columns.join(",")}) ${values}
+   ON CONFLICT(${primary}) DO UPDATE SET ${updates.join(",")}${guard}`)
+      .bind(...Object.values(row), ...(checkDevice ? [row.device_id, row.owner_user_id] : []));
+  }
+  async flush() {
+    for (;;) {
+      const batch = this.sql
+        .exec<{
+          seq: number;
+          event_type: Projection | "remove_binding";
+          payload_json: string;
+          attempts: number;
+          next_retry_at: number;
+        }>(
+          "SELECT seq,event_type,payload_json,attempts,next_retry_at FROM d1_sync_outbox ORDER BY seq LIMIT 50",
+        )
+        .toArray();
+      if (!batch.length || batch[0].next_retry_at > Date.now()) break;
+      try {
+        await this.db.batch(
+          batch.map((e) => this.statement(e.event_type, JSON.parse(e.payload_json))),
+        );
+      } catch (error) {
+        const delay = [2, 5, 15, 60, 300][Math.min(batch[0].attempts, 4)];
+        this.sql.exec(
+          "UPDATE d1_sync_outbox SET attempts=attempts+1,next_retry_at=?,last_error=? WHERE seq=?",
+          Date.now() + delay * 1000,
+          String(error),
+          batch[0].seq,
+        );
+        break;
+      }
+      this.sql.exec("DELETE FROM d1_sync_outbox WHERE seq<=?", batch.at(-1)!.seq);
+    }
+    await this.schedule();
+  }
+  async schedule() {
+    const retry = this.sql
+      .exec<{ next_retry_at: number }>(
+        "SELECT next_retry_at FROM d1_sync_outbox ORDER BY seq LIMIT 1",
+      )
+      .toArray()[0];
+    const { expiry } = this.sql
+      .exec<{ expiry: string | null }>(
+        "SELECT MIN(expires_at) AS expiry FROM inbox_requests WHERE status='pending'",
+      )
+      .one();
+    const next = Math.min(
+      retry ? Math.max(Date.now() + 100, retry.next_retry_at) : Infinity,
+      expiry ? Date.parse(expiry) : Infinity,
+    );
+    if (Number.isFinite(next)) await this.storage.setAlarm(next);
+    else await this.storage.deleteAlarm();
+  }
+}
