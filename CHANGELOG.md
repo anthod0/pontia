@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-04
+
+### Added
+
+- Cowork teams can use channels and direct messages on desktop and mobile. Team members can review incoming requests and choose which ones to send to their Bots.
+- The Dashboard supports Antigravity sign-in and recalls recent composer input with the arrow keys.
+
+### Changed
+
+- File previews show the file path, and the Dashboard remembers recently opened previews.
+- Shutdown, Bot tool commands, and Workflow and Schedule commands now use the loopback-only local API.
+
+### Fixed
+
+- ACP Sessions recover after a daemon restart, and OpenCode setup finds native installations outside the shell search path.
+- Codex Session history includes custom tool calls, and an active turn retains its state when the Session becomes ready.
+
 ## [0.10.5] - 2026-12-02
 
 ### Added
@@ -1558,6 +1575,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.0]: https://github.com/anthod0/pontia/compare/v0.10.5...v0.11.0
 [0.10.5]: https://github.com/anthod0/pontia/compare/v0.10.4...v0.10.5
 [0.10.4]: https://github.com/anthod0/pontia/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/anthod0/pontia/compare/v0.10.2...v0.10.3
