@@ -72,7 +72,7 @@ Pontia 直接在本机运行受支持的官方 CLI 和 Claude Agent SDK，复用
     <td width="50%" valign="top">
       <strong>工作流</strong><br>
       查看工作流中并行任务的进度和依赖关系。<br><br>
-      <img src="docs/screenshots/sidebar-workflow.webp" alt="包含 14 个节点的 Cowork 工作流，3 个任务已完成，3 个正在运行">
+      <img src="https://files.pontia.dev/cloud/sidebar-workflow-1120-c73d6cee1fe5.webp" alt="包含 14 个节点的 Cowork 工作流，3 个任务已完成，3 个正在运行">
     </td>
   </tr>
 </table>

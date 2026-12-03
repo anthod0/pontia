@@ -72,7 +72,7 @@ See the [Client setup guide](https://pontia.dev/docs/agent-clients) for setup de
     <td width="50%" valign="top">
       <strong>Workflows</strong><br>
       Track parallel tasks and their dependencies as a workflow runs.<br><br>
-      <img src="docs/screenshots/sidebar-workflow.webp" alt="A 14-node Cowork workflow with three tasks complete and three running">
+      <img src="https://files.pontia.dev/cloud/sidebar-workflow-1120-c73d6cee1fe5.webp" alt="A 14-node Cowork workflow with three tasks complete and three running">
     </td>
   </tr>
 </table>
