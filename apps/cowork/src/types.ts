@@ -25,6 +25,7 @@ export const errors = {
   not_found: 404,
   channel_archived: 410,
   team_archived: 410,
+  team_full: 409,
   conflict: 409,
   invalid_invite: 410,
   request_expired: 410,

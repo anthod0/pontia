@@ -185,3 +185,17 @@ test.each(["invalid", "expired", "exhausted", "revoked"])(
     expect(screen.queryByRole("button", { name: /Join|Open team/ })).toBeNull();
   },
 );
+
+test("a full team disables joining from the invite preview", async () => {
+  invitePreview("team_full");
+  expect(await screen.findByRole("button", { name: "Join team" })).toBeDisabled();
+});
+
+test("joining is disabled when the last place is taken after preview", async () => {
+  const cowork = invitePreview("active");
+  const button = await screen.findByRole("button", { name: "Join team" });
+  cowork.mockRejectedValueOnce(new coworkContext.CoworkError(409, "team_full"));
+  await userEvent.click(button);
+  expect(await screen.findByRole("status")).toBeVisible();
+  expect(button).toBeDisabled();
+});

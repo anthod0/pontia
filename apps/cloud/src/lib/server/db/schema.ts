@@ -216,6 +216,7 @@ export const teams = sqliteTable(
     avatarUrl: text("avatar_url"),
     doObjectId: text("do_object_id").notNull(),
     memberCount: integer("member_count").notNull().default(0),
+    maxMembers: integer("max_members"),
     status: text({ enum: ["active", "archived", "deleted"] }).notNull(),
     syncSeq: integer("sync_seq").notNull(),
     createdAt: text("created_at").notNull().default(timestamp),

@@ -99,12 +99,19 @@ beforeAll(async () => {
       "../../cloud/migrations/20261202140218_cowork_attention_index/migration.sql",
     ),
   ).text();
+  const limitSql = await Bun.file(
+    new URL(
+      "../../cloud/migrations/20261203152507_cowork_member_limit/migration.sql",
+      import.meta.url,
+    ),
+  ).text();
   await db.batch(
     [
       "CREATE TABLE users(id TEXT PRIMARY KEY)",
       "CREATE TABLE devices(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users)",
       ...sql.split("--> statement-breakpoint"),
       ...attentionSql.split("--> statement-breakpoint"),
+      limitSql,
     ].map((s) => db.prepare(s.trim())),
   );
   const now = Math.floor(Date.now() / 1000);
@@ -197,6 +204,57 @@ async function setupTeam() {
   const mention = { target_kind: "team_bot", target_id: bot.id };
   return { base, msg, link, bot, t, mention };
 }
+test("the default team limit admits only one join for the last place", async () => {
+  const t = await api("/teams", owner, "POST", { name: "Capacity" }, 201);
+  const invite = await api("/teams/" + t.id + "/invites", owner, "POST", {}, 201);
+  const link = "/invites/" + invite.code;
+  const now = Math.floor(Date.now() / 1000);
+  for (let n = 0; n < 18; n++) {
+    const user = v7();
+    await db.prepare("INSERT INTO users VALUES(?)").bind(user).run();
+    cookies.set(user, await token(user, now, now + 900));
+    await api(link + "/join", user, "POST");
+  }
+  const users = [guest, outsider];
+  const joins = await Promise.all(users.map((user) => request(link + "/join", user, "POST")));
+  expect(joins.map((r) => r.status).sort()).toEqual([200, 409]);
+  const admitted = users[joins.findIndex((r) => r.status === 200)];
+  const waiting = users[joins.findIndex((r) => r.status === 409)];
+  expect(await joins.find((r) => r.status === 409)!.json()).toMatchObject({ error: "team_full" });
+  expect(await api(link)).toMatchObject({ status: "team_full", member_count: 20 });
+  expect(await api(link, admitted)).toMatchObject({ status: "already_member" });
+  expect(await joins.find((r) => r.status === 200)!.json()).toEqual(
+    await api(link + "/join", admitted, "POST"),
+  );
+
+  await db.prepare("UPDATE teams SET max_members=21 WHERE id=?").bind(t.id).run();
+  expect(await api(link, waiting)).toMatchObject({ status: "active" });
+  await api(link + "/join", waiting, "POST");
+  expect(await api(link)).toMatchObject({ status: "team_full", member_count: 21 });
+});
+
+test("tightened team limits apply to returning members and count only active memberships", async () => {
+  const { base, t, link: exhausted } = await setupTeam();
+  const invite = await api(base + "/invites", owner, "POST", { max_uses: 1 }, 201);
+  const link = "/invites/" + invite.code;
+  const limit = db.prepare("UPDATE teams SET max_members=? WHERE id=?");
+  await limit.bind(1, t.id).run();
+  expect(await api(exhausted, outsider)).toMatchObject({ status: "exhausted" });
+  await api(exhausted + "/join", guest, "POST");
+  await api(base + "/members/me", guest, "DELETE");
+  expect(await api(link, guest)).toMatchObject({ status: "team_full", member_count: 1 });
+  expect(await api(link + "/join", guest, "POST", undefined, 409)).toMatchObject({
+    error: "team_full",
+  });
+  for (const invalid of [0, -1, 0.5]) {
+    await limit.bind(invalid, t.id).run();
+    expect(await api(link, guest)).toMatchObject({ status: "active" });
+  }
+  await limit.bind(2, t.id).run();
+  await api(link + "/join", guest, "POST");
+  expect(await api(link)).toMatchObject({ status: "exhausted", member_count: 2 });
+});
+
 test("invitation quota, membership and device ownership", async () => {
   const { base, msg, link, bot } = await setupTeam();
   await api(link + "/join", guest, "POST");

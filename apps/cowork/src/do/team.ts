@@ -253,7 +253,7 @@ export class TeamDurableObject extends DurableObject<Env> {
     if (i.max_uses !== null && i.use_count >= i.max_uses) return "exhausted";
     return "active";
   }
-  preview(hash: string, actor?: Actor) {
+  preview(hash: string, maxMembers: number, actor?: Actor) {
     const invite = this.invite(hash);
     const details = this.sql
       .exec<{ team_id: string; name: string; inviter: string; member_count: number }>(
@@ -267,16 +267,16 @@ export class TeamDurableObject extends DurableObject<Env> {
       !!this.sql
         .exec("SELECT 1 FROM team_members WHERE user_id=? AND status='active'", this.user(actor))
         .toArray().length;
+    if (already_member && (status === "active" || status === "exhausted")) {
+      return { ...details, already_member, status: "already_member" };
+    }
     return {
       ...details,
       already_member,
-      status:
-        already_member && (status === "active" || status === "exhausted")
-          ? "already_member"
-          : status,
+      status: status === "active" && details.member_count >= maxMembers ? "team_full" : status,
     };
   }
-  join(actor: Actor, hash: string) {
+  join(actor: Actor, hash: string, maxMembers: number) {
     return this.write((events) => {
       const i = this.invite(hash),
         status = this.inviteStatus(i);
@@ -293,6 +293,10 @@ export class TeamDurableObject extends DurableObject<Env> {
         .toArray()[0];
       if (existing) return { team_id, ...existing };
       if (status !== "active") fail("invalid_invite");
+      const { count } = this.sql
+        .exec<{ count: number }>("SELECT count(*) AS count FROM team_members WHERE status='active'")
+        .one();
+      if (count >= maxMembers) fail("team_full");
       events.push({ type: "member.joined", user_id: actor.userId });
       this.addMember(actor, "member", i.created_by);
       this.sql.exec("UPDATE team_invites SET use_count=use_count+1 WHERE code_hash=?", hash);

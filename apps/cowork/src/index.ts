@@ -69,12 +69,12 @@ app.post("/teams/:tid/invites", async (c) => {
   return c.json({ ...result, code }, 201);
 });
 app.get("/invites/:code", async (c) => {
-  const { hash, client } = await invitation(c.env, c.req.param("code"));
-  return c.json(await client.preview(hash, c.var.actor));
+  const { hash, client, maxMembers } = await invitation(c.env, c.req.param("code"));
+  return c.json(await client.preview(hash, maxMembers, c.var.actor));
 });
 app.post("/invites/:code/join", async (c) => {
-  const { hash, client } = await invitation(c.env, c.req.param("code"));
-  return c.json(await client.join(c.var.actor, hash));
+  const { hash, client, maxMembers } = await invitation(c.env, c.req.param("code"));
+  return c.json(await client.join(c.var.actor, hash, maxMembers));
 });
 app.get("/teams/:tid/members", async (c) => c.json(await c.var.team.members(c.var.actor)));
 app.post("/teams/:tid/bots", async (c) => {

@@ -40,7 +40,7 @@
     error = ''
     try {
       preview = await cowork(path)
-      invalid = preview?.status !== 'active' && preview?.status !== 'already_member'
+      invalid = !!preview && !['active', 'already_member', 'team_full'].includes(preview.status)
     } catch (e) {
       if (e instanceof CoworkError && [404, 410].includes(e.status)) {
         preview = undefined
@@ -66,7 +66,9 @@
       await goto('/teams/' + result.team_id)
     } catch (e) {
       if (e instanceof CoworkError && e.message === 'invalid_invite') await load()
-      else error = String(e)
+      else if (e instanceof CoworkError && e.message === 'team_full' && preview) {
+        preview.status = 'team_full'
+      } else error = String(e)
     } finally {
       busy = false
     }
@@ -106,7 +108,11 @@
         <p class="text-sm text-muted-foreground">
           <LockIcon class="inline size-4" /> Join to read the team’s channels. Only participants can read direct messages.
         </p>
-        {#if host.signInUrl}<p class="text-sm">Sign in to join</p>{:else if displayName}<p
+        {#if preview.status === 'team_full'}
+          <p role="status">This team has reached its member limit.</p>
+        {:else if host.signInUrl}
+          <p class="text-sm">Sign in to join</p>
+        {:else if displayName}<p
             class="text-sm"
           >
             {existing ? 'Signed in as' : 'Joining as'}
@@ -125,7 +131,7 @@
           </p>{/if}
         <Button
           class="h-10 w-full"
-          disabled={busy || (!host.signInUrl && !host.listConfirmed)}
+          disabled={preview.status === 'team_full' || busy || (!host.signInUrl && !host.listConfirmed)}
           onclick={join}
         >
           {host.signInUrl ? 'Sign in and join' : existing ? 'Open team' : 'Join team'}

@@ -21,14 +21,20 @@ export async function team(env: Env, tid: string) {
       .first<string>("do_object_id"),
   );
 }
+const DEFAULT_MAX_TEAM_MEMBERS = 20;
+
 export async function invitation(env: Env, raw: string) {
   const hash = await hashCode(raw);
-  const object = await env.DB.prepare(
-    "SELECT do_object_id FROM team_invite_routes JOIN teams ON teams.id=team_id WHERE code_hash=? AND status='active'",
+  const row = await env.DB.prepare(
+    "SELECT do_object_id,max_members FROM team_invite_routes JOIN teams ON teams.id=team_id WHERE code_hash=? AND status='active'",
   )
     .bind(hash)
-    .first<string>("do_object_id");
-  return { hash, client: stub(env, object) };
+    .first<{ do_object_id: string; max_members: number | null }>();
+  if (!row) fail("not_found");
+  const limit = row.max_members;
+  const maxMembers =
+    limit !== null && Number.isInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_TEAM_MEMBERS;
+  return { hash, client: stub(env, row.do_object_id), maxMembers };
 }
 export async function createTeam(env: Env, actor: Actor, input: { name: string; slug?: string }) {
   const id = v7(),

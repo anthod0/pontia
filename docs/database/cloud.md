@@ -198,6 +198,7 @@ CREATE TABLE `teams` (
 	`avatar_url` text,
 	`do_object_id` text NOT NULL,
 	`member_count` integer DEFAULT 0 NOT NULL,
+	`max_members` integer,
 	`status` text NOT NULL,
 	`sync_seq` integer NOT NULL,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
