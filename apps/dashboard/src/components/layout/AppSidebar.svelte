@@ -2,7 +2,7 @@
   import ScheduleEntry from '../../features/schedules/ScheduleEntry.svelte'
   import { githubStar } from '$lib/githubStar.svelte'
   import StarPrompt from './StarPrompt.svelte'
-  import { t } from '$lib/i18n';
+  import { useTranslator } from '$lib/i18n/context';
   import type { Snippet } from 'svelte'
   import { base } from '$app/paths'
   import GearIcon from 'phosphor-svelte/lib/GearIcon'
@@ -43,6 +43,7 @@
     if (settingsScope) void navigate(path, undefined, { scope: settingsScope })
     else void navigate(path)
   }
+  const t = useTranslator()
 </script>
 
 <svelte:window onpopstate={() => { currentPath = dashboardRelativePath() }} />

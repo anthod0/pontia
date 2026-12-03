@@ -5,16 +5,16 @@
 
   const { summary } = useCowork()
   const unread = $derived(summary.totalUnreadAttentionCount > 0)
-  const label = $derived(unread ? '团队 · 有未读 @提醒' : '团队')
+  const label = $derived(unread ? 'Team · Unread mentions' : 'Team')
 </script>
 
 <Sidebar.MenuItem>
   <Sidebar.MenuButton class="relative h-9 px-3 text-13" tooltipContent={label}>
     {#snippet child({ props })}
       <a {...props} href="/teams" aria-label={label}>
-        <UsersThreeIcon /><span>团队</span>
+        <UsersThreeIcon /><span>Team</span>
         {#if unread}
-          <span role="img" aria-label="未读" class="ml-auto size-[7px] shrink-0 rounded-chip bg-primary group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:right-1 group-data-[collapsible=icon]:top-1"></span>
+          <span role="img" aria-label="Unread" class="ml-auto size-[7px] shrink-0 rounded-chip bg-primary group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:right-1 group-data-[collapsible=icon]:top-1"></span>
         {/if}
       </a>
     {/snippet}

@@ -1,4 +1,4 @@
-import type { MessageKey } from "$lib/i18n";
+import type { MessageKey, Translator } from "$lib/i18n";
 import { isApplePlatform } from "./format";
 
 export type KeyCombo = {
@@ -21,7 +21,7 @@ const scopes = {
 };
 
 type Definition = {
-  label: MessageKey;
+  label: MessageKey | { text: string };
   scope: keyof typeof scopes;
   combo: KeyCombo;
   shiftReverses?: boolean;
@@ -42,7 +42,7 @@ const definitions = {
   focusInput: { label: "shortcuts.focusInput", scope: "input", combo: alt("KeyL") },
   toggleGit: { label: "shortcuts.toggleGit", scope: "session", combo: alt("KeyG") },
   openTeamMessagesTab: {
-    label: "shortcuts.openTeamMessagesTab",
+    label: { text: "Open team messages" },
     scope: "panels",
     combo: alt("KeyY"),
   },
@@ -79,6 +79,11 @@ export const shortcutIds = (Object.keys(definitions) as ShortcutId[]).filter(
     (id !== "previousDevice" && id !== "openTeamMessagesTab") ||
     import.meta.env.VITE_DASHBOARD_MODE === "public",
 );
+
+export function shortcutActionLabel(id: ShortcutId, t: Translator): string {
+  const { label } = registry[id];
+  return typeof label === "string" ? t(label) : label.text;
+}
 
 export function activeOnPath(id: ShortcutId, path: string): boolean {
   const page =

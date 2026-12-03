@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { githubStar, today } from '$lib/githubStar.svelte'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
-  import { t } from '$lib/i18n'
+  import { useTranslator } from '$lib/i18n/context'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import StarIcon from 'phosphor-svelte/lib/StarIcon'
   import XIcon from 'phosphor-svelte/lib/XIcon'
@@ -40,6 +40,7 @@
   $effect(() => {
     if (ready && !modal && visible && githubStar.available($today)) void githubStar.shown($today)
   })
+  const t = useTranslator()
 </script>
 
 {#if ready && !modal && host.activeDevice?.state === 'online' && (githubStar.thanks || githubStar.available($today))}

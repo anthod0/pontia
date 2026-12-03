@@ -89,7 +89,7 @@
         Paragraph,
         Text,
         HardBreak,
-        Placeholder.configure({ placeholder: '发消息到 ' + label }),
+        Placeholder.configure({ placeholder: 'Message ' + label }),
         Mention.extend({
           addNodeView() {
             return ({ node }) => {
@@ -147,7 +147,7 @@
       editorProps: {
         attributes: {
           role: 'textbox',
-          'aria-label': '发消息到 ' + label,
+          'aria-label': 'Message ' + label,
           class: 'min-h-10 outline-none whitespace-pre-wrap break-words',
         },
       },
@@ -169,9 +169,9 @@
     try {
       const results = await sendChannelMessage(access, host, teamId, path, body, mentions)
       if (results.some((r) => !r.delivered && r.reason === 'offline'))
-        toast.info('设备离线，上线后再发给 Bot')
+        toast.info('The device is offline. Send to the bot when it is back online.')
       if (results.some((r) => !r.delivered && r.reason === 'error'))
-        toast.error('投递失败，请在原消息下重试')
+        toast.error('Delivery failed. Try again from the original message.')
       editor.commands.clearContent()
       await refresh()
     } catch (e) {
@@ -189,7 +189,7 @@
   {#if options.length}<div
       class="absolute bottom-full left-0 mb-2 w-90 rounded-panel border bg-card p-2 shadow-md"
     >
-      <p class="px-2 text-xs text-muted-foreground">成员</p>
+      <p class="px-2 text-xs text-muted-foreground">Members</p>
       {#each options as candidate, i (candidate.kind + candidate.id)}
         {@const query = suggestion?.query ?? ''}
         {@const match = candidate.name.toLowerCase().indexOf(query.toLowerCase())}
@@ -211,19 +211,19 @@
             </strong>{candidate.name.slice(match + query.length)}
           </span>{#if candidate.tag}<small class="rounded-field bg-muted px-1">{candidate.tag}</small>{/if}
           {#if candidate.bot && candidate.online}<small class="ml-auto">
-              {candidate.bot.work_status === 'processing' ? '处理中' : '空闲'}
+              {candidate.bot.work_status === 'processing' ? 'Processing' : 'Idle'}
             </small>
           {:else}<span
-              aria-label={candidate.online ? '在线' : '离线'}
+              aria-label={candidate.online ? 'Online' : 'Offline'}
               role="img"
               class={['ml-auto size-2 rounded-chip', candidate.online ? 'bg-success' : 'bg-muted-foreground']}
             ></span>{/if}
         </button>{/each}
-      <small class="text-muted-foreground">↑ ↓ 选择 · Enter 插入 · Esc 关闭</small>
+      <small class="text-muted-foreground">↑ ↓ to select · Enter to insert · Esc to close</small>
     </div>{/if}
   <div
     bind:this={element}
     class="min-w-0 flex-1 text-sm [&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:float-left [&_.is-editor-empty:first-child]:before:text-muted-foreground [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]"
   ></div>
-  <Button size="sm" disabled={busy || !body.trim() || body.length > 16000} onclick={send}>发送 ↑</Button>
+  <Button size="sm" disabled={busy || !body.trim() || body.length > 16000} onclick={send}>Send ↑</Button>
 </div>

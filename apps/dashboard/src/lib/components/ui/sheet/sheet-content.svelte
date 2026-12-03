@@ -1,9 +1,9 @@
 <script lang="ts" module>
-  import { t } from '$lib/i18n';
 	export type Side = "top" | "right" | "bottom" | "left";
 </script>
 
 <script lang="ts">
+	import { useTranslator } from "$lib/i18n/context";
 	import { Dialog as SheetPrimitive } from "bits-ui";
 	import type { Snippet } from "svelte";
 	import SheetPortal from "./sheet-portal.svelte";
@@ -27,6 +27,7 @@
 		showCloseButton?: boolean;
 		children: Snippet;
 	} = $props();
+	const t = useTranslator();
 </script>
 
 <SheetPortal {...portalProps}>

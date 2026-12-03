@@ -27,7 +27,7 @@
   })
 </script>
 
-{#if message.deleted_at}<p class="text-muted-foreground">此消息已删除</p>
+{#if message.deleted_at}<p class="text-muted-foreground">This message was deleted.</p>
 {:else}<p class="whitespace-pre-wrap break-words leading-relaxed">
     {#each parts as part}{#if part.mention}<span
           class={[
@@ -43,6 +43,6 @@
         </span>{:else}{part.text}{/if}{/each}{#if message.edited_at || (message.edit_version ?? 1) > 1}<small
         class="ml-2 text-muted-foreground"
       >
-        (已编辑)
+        (Edited)
       </small>{/if}
   </p>{/if}

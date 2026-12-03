@@ -791,6 +791,6 @@ vi.mock("../../src/modes/public/cowork/client", () => ({
 
 test("the public desktop teams link opens the workspace when deliveries are pending", async () => {
   render(MultiDeviceDashboardHarness);
-  const entry = await screen.findByRole("link", { name: "团队", exact: true });
+  const entry = await screen.findByRole("link", { name: "Team", exact: true });
   expect(entry).toHaveAttribute("href", "/teams");
 });

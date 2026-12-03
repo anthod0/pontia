@@ -1,7 +1,8 @@
+import { languagePreference } from "$lib/i18n";
 import { fireEvent, render, screen, within, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { stubAnchoredPopupLayout } from "../components/anchoredPopup";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import * as coworkContext from "../../src/features/cowork/context";
 import * as hostContext from "../../src/device/hostContext";
 import TeamSettings from "../../src/features/cowork/TeamSettings.svelte";
@@ -74,19 +75,21 @@ function settings(role: Team["role"]) {
 
 test("owners manage invitations and other humans and must transfer before leaving", async () => {
   settings("owner");
-  await screen.findByRole("button", { name: "新建链接" });
-  expect(screen.getByRole("button", { name: "离开团队" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "管理 Carol" })).toBeEnabled();
-  expect(screen.queryByRole("button", { name: "管理 Alice" })).toBeNull();
+  await screen.findByRole("button", { name: "New invite link" });
+  expect(screen.getByRole("button", { name: "Leave team" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Manage Carol" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Manage Alice" })).toBeNull();
   expect(screen.getAllByRole("list")[0]).not.toHaveTextContent("Helper");
 });
 
 test("members configure their bots and may leave without governance controls", async () => {
   const request = settings("member");
-  expect(await screen.findByRole("button", { name: "配置" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "离开团队" })).toBeEnabled();
-  expect(screen.queryByRole("heading", { name: "邀请链接" })).toBeNull();
-  expect(screen.queryByRole("button", { name: /管理|编辑团队资料|归档团队|删除团队/ })).toBeNull();
+  expect(await screen.findByRole("button", { name: "Configure" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Leave team" })).toBeEnabled();
+  expect(screen.queryByRole("heading", { name: "Invite links" })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: /Manage|Edit team profile|Archive team|Delete team/ }),
+  ).toBeNull();
   expect(request.mock.calls.some(([path]) => path.endsWith("/invites"))).toBe(false);
 });
 
@@ -94,43 +97,48 @@ test("ownership changes only after confirmation and unlocks leaving", async () =
   stubAnchoredPopupLayout();
   const request = settings("owner");
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "管理 Carol" }));
-  await user.click(await screen.findByRole("menuitem", { name: "转让所有权…" }));
-  const confirmation = await screen.findByRole("alertdialog", { name: "把 Studio 转让给 Carol？" });
+  await user.click(await screen.findByRole("button", { name: "Manage Carol" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Transfer ownership…" }));
+  const confirmation = await screen.findByRole("alertdialog", {
+    name: "Transfer Studio to Carol?",
+  });
   expect(request.mock.calls.some(([path]) => path.endsWith("/transfer-owner"))).toBe(false);
-  await user.click(within(confirmation).getByRole("button", { name: "转让所有权" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "离开团队" })).toBeEnabled());
+  await user.click(within(confirmation).getByRole("button", { name: "Transfer ownership" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Leave team" })).toBeEnabled());
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  expect(screen.queryByRole("button", { name: "新建链接" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "New invite link" })).toBeNull();
 });
 
 test("creating, resetting and revoking an invite replaces then clears its shareable URL", async () => {
+  languagePreference.set("zh-CN");
+  onTestFinished(() => languagePreference.set("system"));
   const request = settings("owner");
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "新建链接" }));
+  await user.click(await screen.findByRole("button", { name: "New invite link" }));
   const form = within(await screen.findByRole("dialog"));
-  await user.type(form.getByRole("textbox", { name: "名称" }), "Workshop");
-  await user.click(form.getByRole("radio", { name: "指定次数" }));
+  expect(form.getByRole("button", { name: "Close" })).toBeEnabled();
+  await user.type(form.getByRole("textbox", { name: "Name" }), "Workshop");
+  await user.click(form.getByRole("radio", { name: "Limit uses" }));
   await fireEvent.input(form.getByRole("spinbutton"), { target: { value: "3" } });
-  await user.click(form.getByRole("button", { name: "创建" }));
+  await user.click(form.getByRole("button", { name: "Create" }));
   expect(request).toHaveBeenCalledWith("/teams/t1/invites", {
     label: "Workshop",
     max_uses: 3,
     expires_at: null,
   });
   await screen.findByText(location.origin + "/teams/join/first-abc");
-  await user.click(screen.getByRole("button", { name: "重置" }));
+  await user.click(screen.getByRole("button", { name: "Reset" }));
   await screen.findByText(location.origin + "/teams/join/next-xyz");
   expect(screen.queryByText(location.origin + "/teams/join/first-abc")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "复制" }));
+  await user.click(screen.getByRole("button", { name: "Copy" }));
   expect(await navigator.clipboard.readText()).toBe(location.origin + "/teams/join/next-xyz");
-  await user.click(screen.getByRole("button", { name: "撤销" }));
+  await user.click(screen.getByRole("button", { name: "Revoke" }));
   await user.click(
-    within(await screen.findByRole("alertdialog")).getByRole("button", { name: "撤销" }),
+    within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Revoke" }),
   );
-  await waitFor(() => expect(screen.queryByRole("button", { name: "复制" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Copy" })).toBeNull());
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  expect(screen.queryByRole("button", { name: "重置" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
 });
 
 function invitePreview(status: string, signInUrl?: string) {
@@ -156,21 +164,24 @@ function invitePreview(status: string, signInUrl?: string) {
 
 test("an existing member can enter the team directly from the invite preview", async () => {
   const cowork = invitePreview("already_member");
-  await fireEvent.click(await screen.findByRole("button", { name: "进入团队" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "Open team" }));
   expect(goto).toHaveBeenCalledWith("/teams/t1");
   expect(cowork).toHaveBeenCalledTimes(1);
 });
 
 test("signed-out visitors can sign in from a valid invite", async () => {
   invitePreview("active", "/login");
-  expect(await screen.findByRole("button", { name: "登录并加入" })).toBeEnabled();
+  expect(await screen.findByRole("button", { name: "Sign in and join" })).toBeEnabled();
 });
 
 test.each(["invalid", "expired", "exhausted", "revoked"])(
   "%s invites offer no join action",
   async (status) => {
     invitePreview(status);
-    expect(await screen.findByRole("link", { name: "返回 Pontia" })).toHaveAttribute("href", "/");
-    expect(screen.queryByRole("button", { name: /加入|进入团队/ })).toBeNull();
+    expect(await screen.findByRole("link", { name: "Back to Pontia" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    expect(screen.queryByRole("button", { name: /Join|Open team/ })).toBeNull();
   },
 );

@@ -18,21 +18,21 @@
     return {
       bot,
       owner,
-      name: card.mention_kind === 'user' ? (owner?.display_name ?? '成员') : (bot?.name ?? 'Bot'),
+      name: card.mention_kind === 'user' ? (owner?.display_name ?? 'Member') : (bot?.name ?? 'Bot'),
     }
   }
   const reasons: Record<string, string> = {
-    rejected: '已忽略',
-    withdrawn: '已撤回',
-    timeout: '已超时',
-    source_deleted: '原消息已删除',
-    bot_unbound: 'Bot 已移出',
-    sender_removed: '发送者已离开',
-    default_changed: '默认 Bot 已更换',
-    channel_archived: '频道已归档',
+    rejected: 'Dismissed',
+    withdrawn: 'Withdrawn',
+    timeout: 'Timed out',
+    source_deleted: 'Original message deleted',
+    bot_unbound: 'Bot removed',
+    sender_removed: 'Sender left the team',
+    default_changed: 'Default bot changed',
+    channel_archived: 'Channel archived',
   }
   export function closeReason(reason: string | null) {
-    return reasons[reason ?? 'rejected'] ?? '已关闭'
+    return reasons[reason ?? 'rejected'] ?? 'Closed'
   }
 </script>
 
@@ -74,7 +74,7 @@
   const member = (id: string | null) => snapshot.members.find((m) => m.user_id === id)
   const userName = (id: string) => member(id)?.display_name ?? id
   const peer = $derived(member(channel.peer_user_id))
-  const title = $derived(channel.kind === 'dm' ? (peer?.display_name ?? channel.peer_user_id ?? '成员') : '# ' + channel.name)
+  const title = $derived(channel.kind === 'dm' ? (peer?.display_name ?? channel.peer_user_id ?? 'Member') : '# ' + channel.name)
   const hasBot = $derived(snapshot.bots.some((b) => b.owner_user_id === myId))
   const invited = $derived(team.role !== 'owner' || snapshot.members.length > 1)
   let dismissed = $state(false)
@@ -207,7 +207,7 @@
       if (!lifetime.signal.aborted) await Promise.all([refresh(), calibrate(), access.summary.refresh()])
     } catch (e) {
       toast.error(
-        e instanceof CoworkError && e.status === 409 ? '请求状态已变更，请查看最新消息' : String(e),
+        e instanceof CoworkError && e.status === 409 ? 'The request has changed. Check the latest message.' : String(e),
       )
       if (!lifetime.signal.aborted) await refresh()
     } finally {
@@ -217,7 +217,7 @@
   function deliver(card: Card, item: InboxItem) {
     return mutate(async () => {
       await access.deliver(host, item, { ...card, target_team_bot_id: item.target_team_bot_id })
-      toast.success('已投递')
+      toast.success('Delivered')
     })
   }
   function resolveRequest(card: Card, action: 'withdraw' | 'dismiss') {
@@ -253,7 +253,7 @@
   <header class="flex h-14 shrink-0 items-center gap-3 border-b bg-card px-5">
     {#if channel.kind === 'dm'}{@render humanAvatar(peer, 'size-6')}<span
         role="img"
-        aria-label={snapshot.online_user_ids.includes(peer?.user_id ?? '') ? '在线' : '离线'}
+        aria-label={snapshot.online_user_ids.includes(peer?.user_id ?? '') ? 'Online' : 'Offline'}
         class={[
           'size-2 rounded-chip',
           snapshot.online_user_ids.includes(peer?.user_id ?? '') ? 'bg-success' : 'bg-muted-foreground',
@@ -269,13 +269,13 @@
           dialog = 'topic'
         }}
       >
-        编辑主题
+        Edit topic
       </Button>
       {#if !channel.is_default}<Button variant="ghost" size="sm" onclick={() => (dialog = 'archive')}>
-          归档频道
+          Archive channel
         </Button>{/if}
     {/if}
-    <Button variant="ghost" size="sm" onclick={toggleMembers} aria-label="成员" aria-expanded={showMembers}>
+    <Button variant="ghost" size="sm" onclick={toggleMembers} aria-label="Members" aria-expanded={showMembers}>
       <span class="flex -space-x-2">
         {#each snapshot.members.slice(0, 4) as person (person.user_id)}{@render humanAvatar(
             person,
@@ -287,14 +287,14 @@
   {#if channel.is_default && !team.onboarding_dismissed_at && !dismissed && !(hasBot && invited)}
     <section
       class="flex flex-wrap items-center gap-3 border-b bg-card px-5 py-2 text-sm"
-      aria-label="团队上手清单"
+      aria-label="Team setup checklist"
     >
-      <strong>创建团队 ✓</strong>
+      <strong>Create team ✓</strong>
       {#if team.role === 'owner'}<a class="text-primary" href={'/teams/' + team.slug + '/settings#invites'}>
-          邀请成员 {invited ? '✓' : ''}
+          Invite members {invited ? '✓' : ''}
         </a>{/if}
       <Button size="sm" variant="outline" onclick={() => (botsOpen = true)}>
-        拉入我的 Bot {hasBot ? '✓' : ''}
+        Add my bots {hasBot ? '✓' : ''}
       </Button>
       <Button
         size="sm"
@@ -307,19 +307,19 @@
             dismissed = true
           })}
       >
-        关闭清单
+        Dismiss checklist
       </Button>
     </section>
   {/if}
   {#if error}<div role="alert" class="px-4 text-destructive">
       {error}
-      <Button size="sm" variant="ghost" onclick={refresh}>重试</Button>
+      <Button size="sm" variant="ghost" onclick={refresh}>Retry</Button>
     </div>{/if}
   <div class="min-h-0 flex-1 overflow-auto p-5" bind:this={feed} onscroll={markVisible}>
     <div class="mx-auto grid max-w-3xl gap-4">
-      {#if olderAvailable}<Button variant="ghost" onclick={older}>加载更早的消息</Button>{/if}
+      {#if olderAvailable}<Button variant="ghost" onclick={older}>Load earlier messages</Button>{/if}
       {#if !messages.length && !error}<p class="text-sm text-muted-foreground">
-          {loading ? '正在加载消息…' : '还没有消息'}
+          {loading ? 'Loading messages…' : 'No messages yet'}
         </p>{/if}
       {#each messages as message (message.id)}
         {@const sender = member(message.sender_user_id)}
@@ -337,11 +337,11 @@
             </strong>
             {#if message.sender_team_bot_id}<small class="rounded-field bg-muted px-1">
                 {message.sender_user_id === myId
-                  ? '你的 Bot'
-                  : userName(message.sender_user_id) + ' 的 Bot'}
+                  ? 'Your bot'
+                  : userName(message.sender_user_id) + '’s bot'}
               </small>{/if}
             <time class="ml-2 text-xs text-muted-foreground">
-              {new Date(message.created_at).toLocaleString()}
+              {new Date(message.created_at).toLocaleString('en')}
             </time>
             {#if !message.deleted_at && message.sender_user_id === myId && message.kind !== 'system'}
               <button
@@ -351,7 +351,7 @@
                   draft = message.body
                 }}
               >
-                编辑
+                Edit
               </button>
               <button
                 class="ml-2 text-xs text-muted-foreground"
@@ -360,7 +360,7 @@
                   dialog = 'delete'
                 }}
               >
-                删除
+                Delete
               </button>
             {/if}
             {#if message.source_request_id}
@@ -368,20 +368,20 @@
                 m.requests.some((r) => r.request_id === message.source_request_id),
               )}
               {#if original}<blockquote class="my-1 truncate border-l-2 pl-2 text-muted-foreground">
-                  ↩ 回复 {userName(original.sender_user_id)}：{original.deleted_at
-                    ? '此消息已删除'
+                  ↩ Reply to {userName(original.sender_user_id)}: {original.deleted_at
+                    ? 'This message was deleted.'
                     : original.body}
                 </blockquote>{/if}
             {/if}
             {#if editId === message.id && !message.deleted_at}
               <textarea
-                aria-label="编辑消息"
+                aria-label="Edit message"
                 maxlength="16000"
                 class="w-full rounded-field border p-2"
                 bind:value={draft}></textarea>
               <Button size="sm" disabled={busy || !draft.trim()} onclick={() => saveEdit(message.id)}>
-                保存
-              </Button><Button size="sm" variant="ghost" onclick={() => (editId = '')}>取消</Button>
+                Save
+              </Button><Button size="sm" variant="ghost" onclick={() => (editId = '')}>Cancel</Button>
             {:else}<MessageBody {message} members={snapshot} {myId} />{/if}
             {#each message.requests as originalCard (originalCard.request_id)}
               {@const card =
@@ -403,14 +403,14 @@
                 {#if card.status === 'pending'}
                   <span class="rounded-chip bg-warning/10 px-2 text-warning">
                     {pendingReceipt
-                      ? '回执待提交'
+                      ? 'Receipt pending'
                       : mine &&
                           card.is_self_trigger &&
                           !host.devices.some((d) => d.id === mine.target_device_id && d.state === 'online')
-                        ? '设备离线，未投递'
+                        ? 'Device offline. Message not delivered.'
                         : mine
-                          ? '等待你确认'
-                          : '等待' + (target.owner?.display_name ?? '主人') + '确认'}
+                          ? 'Waiting for your confirmation'
+                          : `Waiting for confirmation from ${target.owner?.display_name ?? 'the owner'}`}
                   </span>
                   {#if mine}
                     {#if !pendingReceipt}<Button
@@ -419,10 +419,10 @@
                         disabled={busy}
                         onclick={() => resolveRequest(card, 'dismiss')}
                       >
-                        忽略
+                        Dismiss
                       </Button>{/if}
                     <Button size="sm" disabled={busy} onclick={() => deliver(originalCard, mine)}>
-                      {pendingReceipt ? '重试回执' : '发给 Bot'}
+                      {pendingReceipt ? 'Retry receipt' : 'Send to bot'}
                     </Button>
                   {/if}
                   {#if message.sender_user_id === myId}<Button
@@ -431,21 +431,21 @@
                       disabled={busy}
                       onclick={() => resolveRequest(card, 'withdraw')}
                     >
-                      撤回
+                      Withdraw
                     </Button>{/if}
                 {:else if card.status === 'returned'}
                   {@const reply = messages.find((m) => m.source_request_id === card.request_id)}
-                  <span class="text-success">结果已回传</span>{#if reply}
-                    · <a class="text-primary" href={'#message-' + reply.id}>查看回复</a>{/if}
+                  <span class="text-success">Result received</span>{#if reply}
+                    · <a class="text-primary" href={'#message-' + reply.id}>View reply</a>{/if}
                 {:else if card.status === 'delivered'}
                   {#if target.bot?.work_status === 'processing'}<BotAvatar
                       working
                       shape={target.bot.avatar_shape ?? 'classic'}
                       color={target.bot.avatar_color ?? 'aqua'}
                       class="size-4"
-                    /><span class="text-primary">处理中</span>
-                  {:else}<span class="text-primary">已投递</span>{/if}
-                  {#if card.local_reply_count}<span>{card.local_reply_count} 条新回复</span>{/if}
+                    /><span class="text-primary">Processing</span>
+                  {:else}<span class="text-primary">Delivered</span>{/if}
+                  {#if card.local_reply_count}<span>{card.local_reply_count} new {card.local_reply_count === 1 ? 'reply' : 'replies'}</span>{/if}
                 {:else}<span class="text-muted-foreground">{closeReason(card.close_reason)}</span>{/if}
               </div>
             {/each}
@@ -483,16 +483,16 @@
   <Dialog.Content>
     <Dialog.Header>
       <Dialog.Title>
-        {dialog === 'topic' ? '编辑主题' : dialog === 'archive' ? '归档频道？' : '删除这条消息？'}
+        {dialog === 'topic' ? 'Edit topic' : dialog === 'archive' ? 'Archive channel?' : 'Delete this message?'}
       </Dialog.Title>
     </Dialog.Header>
-    {#if dialog === 'topic'}<Input aria-label="频道主题" bind:value={topic} />{/if}
+    {#if dialog === 'topic'}<Input aria-label="Channel topic" bind:value={topic} />{/if}
     <Dialog.Footer>
-      <Button variant="outline" onclick={() => (dialog = '')}>取消</Button><Button
+      <Button variant="outline" onclick={() => (dialog = '')}>Cancel</Button><Button
         disabled={busy}
         onclick={confirmAction}
       >
-        {dialog === 'topic' ? '保存' : dialog === 'archive' ? '归档' : '删除'}
+        {dialog === 'topic' ? 'Save' : dialog === 'archive' ? 'Archive' : 'Delete'}
       </Button>
     </Dialog.Footer>
   </Dialog.Content>

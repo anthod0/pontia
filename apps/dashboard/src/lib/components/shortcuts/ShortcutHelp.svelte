@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { t } from '$lib/i18n'
   import { registerShortcut } from '$lib/shortcuts/dispatch'
-  import { shortcutIds, registry } from '$lib/shortcuts/registry'
+  import { shortcutIds, shortcutActionLabel } from '$lib/shortcuts/registry'
   import { gitShortcuts, messageInputShortcuts } from '$lib/shortcuts/definitions'
   import * as Dialog from '$lib/components/ui/dialog/index.js'
   import ShortcutKeys from './ShortcutKeys.svelte'
@@ -36,7 +36,7 @@
     <div class="space-y-1">
       {#each shortcutIds as id (id)}
         <div class="flex items-center justify-between gap-4 py-1.5">
-          <div class="min-w-0 text-sm">{$t(registry[id].label)}</div>
+          <div class="min-w-0 text-sm">{shortcutActionLabel(id, $t)}</div>
           <ShortcutKeys shortcutId={id} class="inline-flex shrink-0 border border-border bg-transparent" />
         </div>
       {/each}

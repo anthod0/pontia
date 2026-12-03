@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provideEnglish } from '$lib/i18n/context'
   import { onMount, tick } from 'svelte'
   import { goto } from '$app/navigation'
   import { toast } from 'svelte-sonner'
@@ -11,6 +12,8 @@
   import { useCowork } from './context'
   import MyBotsDialog from './MyBotsDialog.svelte'
   import type { TeamInvite, TeamMember, TeamSnapshot } from './types'
+
+  provideEnglish()
 
   let { slug }: { slug?: string } = $props()
   const access = useCowork()
@@ -82,11 +85,11 @@
   function memberAction(member: TeamMember, transfer: boolean) {
     const who = member.display_name ?? member.user_id
     confirmation = {
-      title: transfer ? '把 ' + team!.name + ' 转让给 ' + who + '？' : '把 ' + who + ' 移出团队？',
+      title: transfer ? `Transfer ${team!.name} to ${who}?` : `Remove ${who} from the team?`,
       description: transfer
-        ? '你将成为普通成员，' + who + ' 将成为团队唯一的 Owner。'
-        : '该成员将失去团队访问权限，拉入的 Bot 和默认 Bot 设置也会移除。',
-      action: transfer ? '转让所有权' : '移出团队',
+        ? `You will become a member, and ${who} will become the sole owner.`
+        : 'This member will lose access to the team. Their bots and default bot setting will also be removed.',
+      action: transfer ? 'Transfer ownership' : 'Remove from team',
       transfer,
       async commit() {
         if (transfer) await cowork(path + '/transfer-owner', { member_user_id: member.user_id })
@@ -95,20 +98,20 @@
       },
     }
   }
-  function lifecycle(action: '离开团队' | '归档团队' | '删除团队') {
+  function lifecycle(action: 'Leave team' | 'Archive team' | 'Delete team') {
     confirmation = {
-      title: action + '「' + team!.name + '」？',
+      title: `${action} “${team!.name}”?`,
       action,
       description:
-        action === '离开团队'
-          ? '你拉入的 Bot 和默认 Bot 设置会一起移除。'
-          : action === '归档团队'
-            ? '团队将从活跃团队列表中移除。'
-            : '删除后无法恢复团队。',
+        action === 'Leave team'
+          ? 'Your bots and default bot setting will be removed from this team.'
+          : action === 'Archive team'
+            ? 'This team will be removed from the list of active teams.'
+            : 'Deleting this team is permanent.',
       async commit() {
-        if (action === '归档团队') await cowork(path + '/archive', {})
+        if (action === 'Archive team') await cowork(path + '/archive', {})
         else
-          await cowork(action === '离开团队' ? path + '/members/me' : path, undefined, {
+          await cowork(action === 'Leave team' ? path + '/members/me' : path, undefined, {
             method: 'DELETE',
           })
         await summary.refresh()
@@ -138,9 +141,9 @@
   }
   function revoke(invite: TeamInvite) {
     confirmation = {
-      title: '撤销邀请链接？',
-      description: '撤销后，持有此链接的人将无法通过它加入团队。',
-      action: '撤销',
+      title: 'Revoke invite link?',
+      description: 'People with this link will no longer be able to use it to join the team.',
+      action: 'Revoke',
       async commit() {
         await cowork(path + '/invites/' + invite.id, undefined, { method: 'DELETE' })
         if (banner?.id === invite.id) banner = undefined
@@ -169,42 +172,42 @@
   <div class="mx-auto grid max-w-[760px] gap-4 px-5 py-8">
     <header class="grid gap-2">
       <a href={'/teams/' + slug} class="w-fit text-sm text-muted-foreground hover:text-foreground">
-        ← 返回团队频道
+        ← Back to team channels
       </a>
-      <h1 class="text-2xl font-semibold">团队设置</h1>
+      <h1 class="text-2xl font-semibold">Team settings</h1>
       {#if team}<p class="text-muted-foreground">{team.name}</p>{/if}
     </header>
-    {#if error}<p role="alert">{error} <Button variant="outline" onclick={load}>重试</Button></p>
-    {:else if !team || !data}<p role="status">正在加载团队设置…</p>
+    {#if error}<p role="alert">{error} <Button variant="outline" onclick={load}>Retry</Button></p>
+    {:else if !team || !data}<p role="status">Loading team settings…</p>
     {:else}
       <section class="grid gap-4 rounded-panel border bg-card p-5">
         <div class="flex items-center justify-between">
-          <h2 class="font-semibold">我的 Bot</h2>
-          <Button variant="outline" onclick={() => (botsOpen = true)}>配置</Button>
+          <h2 class="font-semibold">My Bots</h2>
+          <Button variant="outline" onclick={() => (botsOpen = true)}>Configure</Button>
         </div>
         <dl class="grid gap-4 text-sm">
           <div>
-            <dt>拉入团队的 Bot <small class="text-muted-foreground">所有成员可见</small></dt>
+            <dt>Bots added to the team <small class="text-muted-foreground">Visible to all members</small></dt>
             <dd>
               {data.bots
                 .filter((b) => b.owner_user_id === access.userId)
                 .map((b) => b.name)
-                .join('、') || '暂无'}
+                .join(', ') || 'None'}
             </dd>
           </div>
           <div>
             <dt>
-              我的默认 Bot <small class="text-muted-foreground">
-                仅你可见 · 别人 @你 时由它代理
+              My default bot <small class="text-muted-foreground">
+                Only visible to you. Handles mentions on your behalf.
               </small>
             </dt>
-            <dd>{data.my_default_bot.bot?.name ?? '未设置'}</dd>
+            <dd>{data.my_default_bot.bot?.name ?? 'Not set'}</dd>
           </div>
         </dl>
       </section>
       <MyBotsDialog bind:open={botsOpen} {team} onSaved={load} />
       <section class="rounded-panel border bg-card p-5">
-        <h2 class="mb-3 font-semibold">成员与角色</h2>
+        <h2 class="mb-3 font-semibold">Members and roles</h2>
         <ul class="divide-y">
           {#each data.members as member (member.user_id)}
             {@const who = member.display_name ?? member.user_id}
@@ -221,32 +224,32 @@
               <span>{who}</span>{#if member.user_id === access.userId}<small
                   class="text-muted-foreground"
                 >
-                  你
+                  You
                 </small>{/if}
               <span class="ml-auto"></span>
               {#if member.role === 'owner'}<span
                   class="rounded-chip bg-warning/10 px-2 text-warning"
                 >
                   Owner
-                </span>{:else}成员{/if}
+                </span>{:else}Member{/if}
               {#if owner && member.user_id !== access.userId && member.role === 'member'}
                 <DropdownMenu.Root>
                   <DropdownMenu.Trigger
                     disabled={busy}
-                    aria-label={'管理 ' + who}
+                    aria-label={'Manage ' + who}
                     class="size-8 rounded-action hover:bg-muted"
                   >
                     ⋯
                   </DropdownMenu.Trigger>
                   <DropdownMenu.Content align="end">
                     <DropdownMenu.Item onSelect={() => memberAction(member, true)}>
-                      转让所有权…
+                      Transfer ownership…
                     </DropdownMenu.Item>
                     <DropdownMenu.Item
                       variant="destructive"
                       onSelect={() => memberAction(member, false)}
                     >
-                      移出团队
+                      Remove from team
                     </DropdownMenu.Item>
                   </DropdownMenu.Content>
                 </DropdownMenu.Root>
@@ -258,13 +261,13 @@
       {#if owner}
         <section id="invites" class="grid gap-4 rounded-panel border bg-card p-5">
           <div class="flex items-center justify-between">
-            <h2 class="font-semibold">邀请链接</h2>
-            <Button variant="outline" disabled={busy} onclick={openInvite}>新建链接</Button>
+            <h2 class="font-semibold">Invite links</h2>
+            <Button variant="outline" disabled={busy} onclick={openInvite}>New invite link</Button>
           </div>
           {#if banner}<div
               class="grid gap-2 rounded-field border border-primary/30 bg-primary/10 p-3 text-sm text-primary"
             >
-              {#if banner.reset}<p>旧链接已失效</p>{/if}
+              {#if banner.reset}<p>The previous link is no longer valid.</p>{/if}
               <div class="flex items-center gap-2">
                 <span class="min-w-0 flex-1 break-all">{banner.url}</span>
                 <Button
@@ -272,10 +275,10 @@
                   onclick={() =>
                     run(async () => {
                       await navigator.clipboard.writeText(banner!.url)
-                      toast.success('已复制')
+                      toast.success('Copied')
                     })}
                 >
-                  复制
+                  Copy
                 </Button>
               </div>
             </div>{/if}
@@ -284,13 +287,13 @@
               <li class="flex items-center gap-2 py-2 text-sm">
                 <div class="mr-auto">
                   <p class="font-medium">
-                    {invite.label || '邀请链接'}
+                    {invite.label || 'Invite link'}
                     <span class="text-muted-foreground">…{invite.code_hint}</span>
                   </p>
                   <p class="text-muted-foreground">
                     {invite.expires_at
-                      ? new Date(invite.expires_at).toLocaleDateString()
-                      : '不过期'} · {invite.use_count} / {invite.max_uses ?? '无限次'}
+                      ? new Date(invite.expires_at).toLocaleDateString('en')
+                      : 'Never expires'} · {invite.use_count} / {invite.max_uses ?? 'Unlimited'}
                   </p>
                 </div>
                 <Button
@@ -299,7 +302,7 @@
                   disabled={busy}
                   onclick={() => run(() => issueInvite(invite))}
                 >
-                  重置
+                  Reset
                 </Button>
                 <Button
                   variant="destructive"
@@ -307,16 +310,16 @@
                   disabled={busy}
                   onclick={() => revoke(invite)}
                 >
-                  撤销
+                  Revoke
                 </Button>
               </li>
-            {:else}<li class="text-sm text-muted-foreground">暂无邀请链接</li>{/each}
+            {:else}<li class="text-sm text-muted-foreground">No invite links yet</li>{/each}
           </ul>
         </section>
       {/if}
       <section class="grid gap-4 rounded-panel border bg-card p-5">
         <div class="flex items-center justify-between">
-          <h2 class="font-semibold">团队</h2>
+          <h2 class="font-semibold">Team</h2>
           {#if owner}<Button
               variant="outline"
               disabled={busy}
@@ -326,7 +329,7 @@
                 dialog = 'edit'
               }}
             >
-              编辑团队资料
+              Edit team profile
             </Button>{/if}
         </div>
         {#if team.description}<p class="text-sm">{team.description}</p>{/if}
@@ -335,23 +338,23 @@
             variant="outline"
             disabled={busy || owner}
             aria-describedby="leave-note"
-            onclick={() => lifecycle('离开团队')}
+            onclick={() => lifecycle('Leave team')}
           >
-            离开团队
+            Leave team
           </Button>
           {#if owner}
-            <Button variant="outline" disabled={busy} onclick={() => lifecycle('归档团队')}>
-              归档团队
+            <Button variant="outline" disabled={busy} onclick={() => lifecycle('Archive team')}>
+              Archive team
             </Button>
-            <Button variant="destructive" disabled={busy} onclick={() => lifecycle('删除团队')}>
-              删除团队
+            <Button variant="destructive" disabled={busy} onclick={() => lifecycle('Delete team')}>
+              Delete team
             </Button>
           {/if}
         </div>
         <p id="leave-note" class="text-xs text-muted-foreground">
           {owner
-            ? '唯一 Owner 需先转让所有权后再退出'
-            : '离开后，你拉入的 Bot 和默认 Bot 设置会一起移除。'}
+            ? 'Transfer ownership before leaving the team.'
+            : 'Leaving removes your bots and default bot setting from this team.'}
         </p>
       </section>
     {/if}
@@ -366,33 +369,33 @@
 >
   <Dialog.Content>
     <Dialog.Header>
-      <Dialog.Title>{dialog === 'invite' ? '新建链接' : '编辑团队资料'}</Dialog.Title>
+      <Dialog.Title>{dialog === 'invite' ? 'New invite link' : 'Edit team profile'}</Dialog.Title>
     </Dialog.Header>
     <form onsubmit={submit} class="grid gap-4">
       {#if dialog === 'invite'}
-        <label>名称<Input maxlength={100} required bind:value={label} /></label>
+        <label>Name<Input maxlength={100} required bind:value={label} /></label>
         <fieldset class="grid gap-2">
-          <legend>有效期</legend>
+          <legend>Expiration</legend>
           <div class="flex gap-4">
-            <label><input type="radio" bind:group={expiry} value="none" /> 不过期</label>
-            <label><input type="radio" bind:group={expiry} value="date" /> 指定日期</label>
+            <label><input type="radio" bind:group={expiry} value="none" /> Never expires</label>
+            <label><input type="radio" bind:group={expiry} value="date" /> Set a date</label>
           </div>
           {#if expiry === 'date'}<Input
               type="date"
-              aria-label="截止日期"
+              aria-label="Expiration date"
               required
               bind:value={date}
             />{/if}
         </fieldset>
         <fieldset class="grid gap-2">
-          <legend>次数上限</legend>
+          <legend>Usage limit</legend>
           <div class="flex gap-4">
-            <label><input type="radio" bind:group={limit} value="none" /> 无限次</label>
-            <label><input type="radio" bind:group={limit} value="count" /> 指定次数</label>
+            <label><input type="radio" bind:group={limit} value="none" /> Unlimited</label>
+            <label><input type="radio" bind:group={limit} value="count" /> Limit uses</label>
           </div>
           {#if limit === 'count'}<Input
               type="number"
-              aria-label="最大使用次数"
+              aria-label="Maximum uses"
               required
               min="1"
               step="1"
@@ -400,13 +403,13 @@
             />{/if}
         </fieldset>
       {:else}
-        <label>团队名称<Input maxlength={100} required bind:value={name} /></label>
-        <label>团队描述<Textarea bind:value={description} /></label>
+        <label>Team name<Input maxlength={100} required bind:value={name} /></label>
+        <label>Team description<Textarea bind:value={description} /></label>
       {/if}
       <Dialog.Footer>
-        <Button variant="outline" disabled={busy} onclick={() => (dialog = null)}>取消</Button>
+        <Button variant="outline" disabled={busy} onclick={() => (dialog = null)}>Cancel</Button>
         <Button type="submit" disabled={busy || !(dialog === 'invite' ? label : name).trim()}>
-          {dialog === 'invite' ? '创建' : '保存'}
+          {dialog === 'invite' ? 'Create' : 'Save'}
         </Button>
       </Dialog.Footer>
     </form>
@@ -423,9 +426,9 @@
       <AlertDialog.Title>{confirmation?.title}</AlertDialog.Title>
       <AlertDialog.Description>{confirmation?.description}</AlertDialog.Description>
     </AlertDialog.Header>
-    {#if confirmation?.transfer}<p class="rounded-field bg-muted p-3 text-sm">成员 → Owner</p>{/if}
+    {#if confirmation?.transfer}<p class="rounded-field bg-muted p-3 text-sm">Member → Owner</p>{/if}
     <AlertDialog.Footer>
-      <AlertDialog.Cancel disabled={busy}>取消</AlertDialog.Cancel>
+      <AlertDialog.Cancel disabled={busy}>Cancel</AlertDialog.Cancel>
       <AlertDialog.Action
         disabled={busy}
         variant={confirmation?.transfer ? 'default' : 'destructive'}

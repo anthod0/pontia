@@ -163,16 +163,16 @@
     showCloseButton={!busy}
   >
     <Dialog.Header>
-      <Dialog.Title>我的 Bot</Dialog.Title><Dialog.Description>
-        只影响你在 {team.name} 里的 Bot
+      <Dialog.Title>My Bots</Dialog.Title><Dialog.Description>
+        These settings apply to your bots in {team.name}.
       </Dialog.Description>
     </Dialog.Header>
     {#if error}<p role="alert">{error}</p>
-    {:else if !ready}<p role="status">正在加载…</p>
+    {:else if !ready}<p role="status">Loading…</p>
     {:else}
       <fieldset disabled={busy} class="grid gap-2">
-        <legend class="font-medium">拉入团队</legend>
-        <p class="text-xs text-muted-foreground">团队成员可以看到并提及选中的 Bot。</p>
+        <legend class="font-medium">Add to team</legend>
+        <p class="text-xs text-muted-foreground">Team members can see and mention the bots you select.</p>
         {#each choices as c (key(c))}
           <label class="flex min-h-10 items-center gap-2">
             <Checkbox
@@ -192,26 +192,26 @@
                 device(c.device_id)?.state === 'online' ? 'bg-success' : 'bg-muted-foreground',
               ]}
               role="img"
-              aria-label={device(c.device_id)?.state === 'online' ? '在线' : '离线'}
+              aria-label={device(c.device_id)?.state === 'online' ? 'Online' : 'Offline'}
             ></span>
           </label>
-        {:else}<p class="text-muted-foreground">没有可拉入的 Bot</p>{/each}
+        {:else}<p class="text-muted-foreground">No bots available to add</p>{/each}
       </fieldset>
       <div class="grid gap-2">
         <span class="font-medium">
-          我的默认 Bot <small class="text-muted-foreground">可选</small>
+          My default bot <small class="text-muted-foreground">Optional</small>
         </span>
         <Select.Root type="single" bind:value={defaultKey} disabled={busy}>
-          <Select.Trigger class="w-full" aria-label="我的默认 Bot">
+          <Select.Trigger class="w-full" aria-label="My default bot">
             {#if defaultChoice}<BotAvatar
                 shape={defaultChoice.avatar_shape}
                 color={defaultChoice.avatar_color}
                 class="size-5"
               />{defaultChoice.name} · {device(defaultChoice.device_id)?.name ??
-                defaultChoice.device_id}{:else}无{/if}
+                defaultChoice.device_id}{:else}None{/if}
           </Select.Trigger>
           <Select.Content>
-            <Select.Item value="none" label="无" />
+            <Select.Item value="none" label="None" />
             {#each choices as c (key(c))}<Select.Item value={key(c)} label={c.name}>
                 <BotAvatar shape={c.avatar_shape} color={c.avatar_color} class="size-5" />{c.name} · {device(
                   c.device_id,
@@ -220,18 +220,16 @@
           </Select.Content>
         </Select.Root>
         <p class="flex gap-2 rounded-item bg-primary/10 p-3 text-xs text-primary">
-          <EyeSlashIcon class="size-4 shrink-0" />藏在你的身份后，对他人不可见，别人 @你
-          时自动由它代理。请求会先进入你的「团队消息」，由你确认后发给 Bot。选「无」时，别人 @你
-          只会给你普通提醒。
+          <EyeSlashIcon class="size-4 shrink-0" />Your default bot is private. When someone mentions you, you can review the request in Team Messages and send it to your bot. Choose None to receive only a notification.
         </p>
       </div>
     {/if}
     <Dialog.Footer>
-      <Button variant="outline" disabled={busy} onclick={() => (open = false)}>取消</Button><Button
+      <Button variant="outline" disabled={busy} onclick={() => (open = false)}>Cancel</Button><Button
         disabled={busy || !ready}
         onclick={submit}
       >
-        保存
+        Save
       </Button>
     </Dialog.Footer>
   </Dialog.Content>
@@ -239,13 +237,13 @@
 <AlertDialog.Root bind:open={confirm}>
   <AlertDialog.Content>
     <AlertDialog.Header>
-      <AlertDialog.Title>更改默认 Bot？</AlertDialog.Title><AlertDialog.Description>
-        切换后，{previous.bot?.name} 尚未投递的 {previous.pending_proxy_count} 条请求会被关闭。
+      <AlertDialog.Title>Change your default bot?</AlertDialog.Title><AlertDialog.Description>
+        Changing your default bot will close {previous.pending_proxy_count} pending {previous.pending_proxy_count === 1 ? 'request' : 'requests'} for {previous.bot?.name}.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel>取消</AlertDialog.Cancel><AlertDialog.Action onclick={save}>
-        确认保存
+      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel><AlertDialog.Action onclick={save}>
+        Confirm changes
       </AlertDialog.Action>
     </AlertDialog.Footer>
   </AlertDialog.Content>

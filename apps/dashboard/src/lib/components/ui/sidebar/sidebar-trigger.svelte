@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '$lib/i18n';
+	import { useTranslator } from "$lib/i18n/context";
 	import { Button } from "$lib/components/ui/button/index.js";
 	import SidebarSimpleIcon from 'phosphor-svelte/lib/SidebarSimpleIcon';
 	import { cn } from "$lib/utils.js";
@@ -16,6 +16,7 @@
 	} = $props();
 
 	const sidebar = useSidebar();
+	const t = useTranslator();
 </script>
 
 <Button

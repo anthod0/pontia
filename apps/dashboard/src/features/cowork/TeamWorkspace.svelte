@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provideEnglish } from '$lib/i18n/context'
   import { onMount, untrack } from 'svelte'
   import { goto } from '$app/navigation'
   import { toast } from 'svelte-sonner'
@@ -18,6 +19,8 @@
 
   const access = useCowork()
   const { cowork, summary } = access
+  provideEnglish()
+
   let { slug, channelId }: { slug?: string; channelId?: string } = $props()
   const host = useDashboardHost()
   let teams = $state<Team[]>([])
@@ -130,7 +133,7 @@
         clearTimeout(flush)
         lifetime.abort()
         snapshot = undefined
-        toast.info('你已无法访问这个团队')
+        toast.info('You no longer have access to this team.')
         void summary.refresh()
         void goto('/teams', { replaceState: true })
       },
@@ -161,7 +164,7 @@
         const match = value.match(
           /^(?:https?:\/\/[^/?#]+\/teams\/join\/|\/teams\/join\/)?([A-Za-z0-9_-]+)\/?(?:[?#].*)?$/,
         )
-        if (!match) throw new Error('请输入有效的邀请码或邀请链接')
+        if (!match) throw new Error('Enter a valid invite code or link.')
         await goto('/teams/join/' + match[1])
       } else if (dialog === 'team') {
         const team = await cowork<Pick<Team, 'slug'>>('/teams', { name: value })
@@ -189,7 +192,7 @@
     {#snippet deviceSwitcher()}
       <div class="grid gap-2 px-3 py-4">
         <a href={host.routeScope || '/'} onclick={returnToLastPage} class="text-sm text-muted-foreground">
-          ← 返回聊天
+          ← Back to chat
         </a>
         <DropdownMenu.Root>
           <DropdownMenu.Trigger
@@ -201,16 +204,16 @@
                   alt=""
                   class="size-8 rounded-field object-cover"
                 />
-              {:else}{current?.name.slice(0, 2) ?? '团'}{/if}
+              {:else}{current?.name.slice(0, 2) ?? 'T'}{/if}
             </span>
             <span class="flex-1">
-              <strong class="block text-sm">{current?.name ?? '我的团队'}</strong>{#if current}<small>
-                  {current.member_count} 位成员
+              <strong class="block text-sm">{current?.name ?? 'My teams'}</strong>{#if current}<small>
+                  {current.member_count} {current.member_count === 1 ? 'member' : 'members'}
                 </small>{/if}
             </span><CaretUpDownIcon />
           </DropdownMenu.Trigger>
           <DropdownMenu.Content class="min-w-52" align="start">
-            <DropdownMenu.Label>我的团队</DropdownMenu.Label>
+            <DropdownMenu.Label>My teams</DropdownMenu.Label>
             <DropdownMenu.RadioGroup
               value={current?.slug}
               onValueChange={(value) => goto('/teams/' + value)}
@@ -223,15 +226,15 @@
                       {counts.pending_inbox_count}
                     </small>{:else if counts.unread_attention_count}<span
                       role="img"
-                      aria-label="未读提醒"
+                      aria-label="Unread notifications"
                       class="ml-auto size-2 rounded-chip bg-blue-500"
                     ></span>{/if}
                 </DropdownMenu.RadioItem>{/each}
             </DropdownMenu.RadioGroup>
             <DropdownMenu.Separator /><DropdownMenu.Item onSelect={() => openDialog('team')}>
-              创建团队
+              Create team
             </DropdownMenu.Item>
-            <DropdownMenu.Item onSelect={() => openDialog('join')}>加入团队…</DropdownMenu.Item>
+            <DropdownMenu.Item onSelect={() => openDialog('join')}>Join team…</DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Root>
       </div>
@@ -241,11 +244,11 @@
         {#each ['channel', 'dm'] as kind (kind)}
           <Sidebar.Group>
             <div class="flex items-center justify-between">
-              <Sidebar.GroupLabel>{kind === 'dm' ? '私聊' : '频道'}</Sidebar.GroupLabel>
+              <Sidebar.GroupLabel>{kind === 'dm' ? 'Direct messages' : 'Channels'}</Sidebar.GroupLabel>
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label={kind === 'dm' ? '发起私聊' : '创建频道'}
+                aria-label={kind === 'dm' ? 'Start a direct message' : 'Create channel'}
                 onclick={() => openDialog(kind === 'dm' ? 'dm' : 'channel')}
               >
                 +
@@ -269,7 +272,7 @@
                       ></span>
                     {/if}
                     <span class:font-semibold={c.unread_count > 0}>
-                      {kind === 'dm' ? (peer?.display_name ?? c.peer_user_id ?? '成员') : '# ' + c.slug}
+                      {kind === 'dm' ? (peer?.display_name ?? c.peer_user_id ?? 'Member') : '# ' + c.slug}
                     </span>
                     {#if count}<small class="ml-auto rounded-chip bg-primary/10 px-2 text-primary">
                         {count}
@@ -285,14 +288,14 @@
     {#snippet teamEntry()}{#if current}<Sidebar.MenuItem>
           <Sidebar.MenuButton>
             {#snippet child({ props })}<a {...props} href={'/teams/' + current.slug + '/settings'}>
-                团队设置
+                Team settings
               </a>{/snippet}
           </Sidebar.MenuButton>
         </Sidebar.MenuItem>{/if}{/snippet}
   </AppSidebar>
   {#if current && selected && snapshot}
     {#if error}<div role="alert" class="absolute top-14 z-10 rounded-field bg-card p-2 text-destructive">
-        {error}<Button size="sm" onclick={() => calibrate(true)}>重试</Button>
+        {error}<Button size="sm" onclick={() => calibrate(true)}>Retry</Button>
       </div>{/if}
     {#key current.id + selected.id}<Channel
         team={current}
@@ -304,22 +307,22 @@
   {:else if current}
     <main class="m-auto">
       {#if error}<p role="alert">{error}</p>
-        <Button onclick={() => calibrate()}>重新加载</Button>{:else}正在加载频道…{/if}
+        <Button onclick={() => calibrate()}>Reload</Button>{:else}Loading channel…{/if}
     </main>
   {:else}
     <main class="grid flex-1 place-content-center justify-items-center gap-3 bg-surface">
       {#if error}<p role="alert">{error}</p>
-        <Button onclick={load}>重新加载</Button>
-      {:else if !ready}<p role="status">正在加载团队…</p>
-      {:else if slug}<h1>找不到这个团队</h1>
-        <a href="/teams">我的团队</a>
-      {:else}<h1 class="text-xl font-semibold">你还没有加入团队</h1>
-        <p>使用邀请链接加入，或创建自己的团队。</p>
-        <Button onclick={() => openDialog('team')}>创建团队</Button><Button
+        <Button onclick={load}>Reload</Button>
+      {:else if !ready}<p role="status">Loading teams…</p>
+      {:else if slug}<h1>Team not found</h1>
+        <a href="/teams">My teams</a>
+      {:else}<h1 class="text-xl font-semibold">You haven’t joined a team yet</h1>
+        <p>Join a team with an invite link or create your own.</p>
+        <Button onclick={() => openDialog('team')}>Create team</Button><Button
           variant="outline"
           onclick={() => openDialog('join')}
         >
-          加入团队…
+          Join team…
         </Button>{/if}
     </main>
   {/if}
@@ -334,20 +337,20 @@
     <Dialog.Header>
       <Dialog.Title>
         {dialog === 'team'
-          ? '创建团队'
+          ? 'Create team'
           : dialog === 'channel'
-            ? '创建频道'
+            ? 'Create channel'
             : dialog === 'dm'
-              ? '发起私聊'
-              : '加入团队'}
+              ? 'Start a direct message'
+              : 'Join team'}
       </Dialog.Title>
     </Dialog.Header>
     <form class="grid gap-4" onsubmit={submit}>
       {#if dialog === 'dm'}
         <label>
-          选择成员<select required bind:value={name} class="block w-full rounded-field border p-2">
+          Select a member<select required bind:value={name} class="block w-full rounded-field border p-2">
             <option value="">
-              请选择
+              Choose a member
             </option>{#each snapshot?.members.filter((m) => m.user_id !== access.userId) ?? [] as m (m.user_id)}<option
                 value={m.user_id}
               >
@@ -357,7 +360,7 @@
         </label>
       {:else}
         <label>
-          {dialog === 'team' ? '团队名称' : dialog === 'channel' ? '频道名称' : '邀请链接或邀请码'}<Input
+          {dialog === 'team' ? 'Team name' : dialog === 'channel' ? 'Channel name' : 'Invite link or code'}<Input
             required
             maxlength={dialog === 'join' ? undefined : 100}
             bind:value={name}
@@ -365,7 +368,7 @@
         </label>
       {/if}
       <Button type="submit" disabled={busy || !name.trim()}>
-        {dialog === 'join' ? '查看邀请' : dialog === 'dm' ? '打开私聊' : '创建'}
+        {dialog === 'join' ? 'View invite' : dialog === 'dm' ? 'Open direct message' : 'Create'}
       </Button>
     </form>
   </Dialog.Content>

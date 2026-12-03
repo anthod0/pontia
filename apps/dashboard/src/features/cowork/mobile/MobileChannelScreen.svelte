@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provideEnglish } from '$lib/i18n/context'
   import { onMount, tick } from 'svelte'
   import { toast } from 'svelte-sonner'
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
@@ -14,6 +15,8 @@
   import MessageBody from '../MessageBody.svelte'
   import MyBotsDialog from '../MyBotsDialog.svelte'
   import { closeReason, requestIdentity } from '../Channel.svelte'
+
+  provideEnglish()
 
   let { team, channelId }: { team: Team; channelId: string } = $props()
   const access = useCowork()
@@ -149,7 +152,7 @@
         snapshot = undefined
         messages = []
         hasOlder = false
-        error = '你已离开这个团队'
+        error = 'You have left this team.'
         void access.summary.refresh()
       },
     })
@@ -178,7 +181,7 @@
 <svelte:document onvisibilitychange={markRead} />
 <button
   class="mobile-icon absolute right-4 top-[calc(env(safe-area-inset-top)+0.5rem)]"
-  aria-label="成员与频道信息"
+  aria-label="Members and channel details"
   onclick={() => (membersOpen = true)}
   disabled={!channel}
 >
@@ -186,10 +189,10 @@
 </button>
 <div class="flex h-full min-h-0 flex-col">
   {#if error}<p role="alert">{error}</p>
-    {#if !revoked}<button class="min-h-11" onclick={refresh}>重试</button>{/if}{/if}
+    {#if !revoked}<button class="min-h-11" onclick={refresh}>Retry</button>{/if}{/if}
   <div class="min-h-0 flex-1 space-y-4 overflow-auto py-2" bind:this={feed} onscroll={markRead}>
     {#if hasOlder}<button class="min-h-11 w-full" disabled={loadingOlder} onclick={loadOlder}>
-        加载更早的消息
+        Load earlier messages
       </button>{/if}
     {#if snapshot}
       {#each messages as message (message.id)}
@@ -199,7 +202,7 @@
           <header>
             <strong>{bot?.name ?? member?.display_name ?? message.sender_user_id}</strong>
             <time class="ml-2 text-xs text-muted-foreground" datetime={message.created_at}>
-              {new Date(message.created_at).toLocaleString()}
+              {new Date(message.created_at).toLocaleString('en')}
             </time>
           </header>
           <MessageBody {message} members={snapshot} myId={access.userId} />
@@ -211,14 +214,14 @@
               <span class="rounded-chip bg-muted px-2 py-1 text-xs">
                 {target.name} · {card.status === 'pending'
                   ? receipt
-                    ? '回执待提交'
+                    ? 'Receipt pending'
                     : item
-                      ? '等待你确认'
-                      : '等待主人确认'
+                      ? 'Waiting for your confirmation'
+                      : 'Waiting for the owner’s confirmation'
                   : card.status === 'delivered'
-                    ? '已投递'
+                    ? 'Delivered'
                     : card.status === 'returned'
-                      ? '结果已回传'
+                      ? 'Result received'
                       : closeReason(card.close_reason)}
               </span>
               {#if item && card.status === 'pending'}
@@ -228,21 +231,21 @@
                       disabled={busy}
                       onclick={() => act(item, card, false)}
                     >
-                      忽略
+                      Dismiss
                     </button>{/if}
                   <button
                     class="min-h-11 flex-[2] rounded-field bg-primary text-primary-foreground"
                     disabled={busy}
                     onclick={() => act(item, card, true)}
                   >
-                    {receipt ? '重试回执' : '发给 Bot'}
+                    {receipt ? 'Retry receipt' : 'Send to bot'}
                   </button>
                 </div>
               {/if}
             </div>
           {/each}
         </article>
-      {:else}<p class="text-muted-foreground">还没有消息</p>{/each}
+      {:else}<p class="text-muted-foreground">No messages yet</p>{/each}
     {/if}
   </div>
   {#if snapshot && channel}

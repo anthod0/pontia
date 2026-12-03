@@ -80,7 +80,7 @@
 </script>
 
 <section class="grid gap-2" {@attach requireTap}>
-  <h2 class="font-semibold">{preview ? '团队消息' : '待投递'}</h2>
+  <h2 class="font-semibold">{preview ? 'Team Messages' : 'Pending deliveries'}</h2>
   {#each items as item (item.request_id)}
     {@const device = host.devices.find((d) => d.id === item.target_device_id)}
     <DeliveryCard
@@ -93,9 +93,9 @@
       onDeliver={(item) => act(item, true)}
       onDismiss={(item) => act(item, false)}
     />
-  {:else}<p class="text-sm text-muted-foreground">暂无待投递消息</p>{/each}
+  {:else}<p class="text-sm text-muted-foreground">No pending messages</p>{/each}
   {#if !preview}
-    <h2 class="mt-4 font-semibold">@提醒</h2>
+    <h2 class="mt-4 font-semibold">Mentions</h2>
     {#each attention as row (row.id)}
       <button
         class="mobile-row text-left"
@@ -107,6 +107,6 @@
           </small>
         </span>
       </button>
-    {:else}<p class="text-sm text-muted-foreground">暂无提醒</p>{/each}
+    {:else}<p class="text-sm text-muted-foreground">No notifications</p>{/each}
   {/if}
 </section>

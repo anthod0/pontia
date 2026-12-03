@@ -35,18 +35,20 @@ async function deliverRequest(
       const device = () =>
         host.devices.find((d) => d.id === request.target_device_id && d.state === "online")
           ?.runtime;
-      if (!device()) throw new DeviceOffline("设备离线，上线后再发给 Bot");
+      if (!device())
+        throw new DeviceOffline("The device is offline. Send to the bot when it is back online.");
       const target = {
         target_team_bot_id: request.target_team_bot_id,
         expected_message_version: request.latest_message_version,
       };
       const verified = await cowork<Verified>(path + "/verify-delivery", target);
       const runtime = device();
-      if (!runtime) throw new DeviceOffline("设备离线，上线后再发给 Bot");
+      if (!runtime)
+        throw new DeviceOffline("The device is offline. Send to the bot when it is back online.");
       if (verified.target_device_id !== request.target_device_id)
-        throw new Error("设备已变更，请刷新后重试");
+        throw new Error("The device has changed. Refresh and try again.");
       const sent = await runtime.api.sendBotMessage(verified.target_local_bot_id, verified.content);
-      if (sent.status === "failed") throw new Error("Bot 未能接收消息");
+      if (sent.status === "failed") throw new Error("The bot could not receive the message.");
       saved = JSON.stringify({
         ...target,
         delivered_prompt_text: verified.content,

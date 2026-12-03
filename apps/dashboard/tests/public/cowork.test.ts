@@ -297,13 +297,13 @@ test("clearing an offline default with pending proxy requests requires confirmat
   const picker = await screen.findByRole("combobox");
   expect(screen.getByRole("checkbox")).toBeChecked();
   await fireEvent.keyDown(picker, { key: "ArrowDown" });
-  const none = await screen.findByRole("option", { name: "无" });
+  const none = await screen.findByRole("option", { name: "None" });
   await userEvent.click(none);
-  await waitFor(() => expect(picker).toHaveTextContent("无"));
-  await fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(picker).toHaveTextContent("None"));
+  await fireEvent.click(screen.getByRole("button", { name: "Save" }));
   const confirmation = await screen.findByRole("alertdialog");
   expect(network).toHaveBeenCalledTimes(2);
-  await fireEvent.click(within(confirmation).getByRole("button", { name: "确认保存" }));
+  await fireEvent.click(within(confirmation).getByRole("button", { name: "Confirm changes" }));
   await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
   expect(network.mock.calls[2]).toEqual([
     "https://pontia.dev/api/cowork/teams/team/me/default-bot",

@@ -1,6 +1,7 @@
+import { languagePreference } from "$lib/i18n";
 import "../shallowRouting";
 import { fireEvent, render, screen, setup as setupRender, within } from "@testing-library/svelte";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { toast } from "svelte-sonner";
 import { dispatchShortcut } from "$lib/shortcuts/dispatch";
 import { navigate } from "$lib/navigation";
@@ -81,19 +82,21 @@ function item(index: number): InboxItem {
 }
 
 test("the team link shows unread attention and clears when it is read", async () => {
+  languagePreference.set("zh-CN");
+  onTestFinished(() => languagePreference.set("system"));
   const { data, summary } = setup();
   data.total_pending_count = 2;
   data.total_unread_attention_count = 1;
   await summary.refresh();
   await setupRender();
   render(TeamEntry, {}, { wrapper: SidebarProvider });
-  expect(await screen.findByRole("link", { name: "团队 · 有未读 @提醒" })).not.toHaveTextContent(
+  expect(await screen.findByRole("link", { name: "Team · Unread mentions" })).not.toHaveTextContent(
     "2",
   );
-  expect(screen.getByRole("img", { name: "未读" })).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "Unread" })).toBeInTheDocument();
   data.total_unread_attention_count = 0;
   await summary.refresh();
-  expect(await screen.findByRole("link", { name: "团队", exact: true })).toHaveAttribute(
+  expect(await screen.findByRole("link", { name: "Team", exact: true })).toHaveAttribute(
     "href",
     "/teams",
   );
@@ -109,13 +112,13 @@ test("current-device Bot deliveries come first and ignoring one reveals the next
   const cards = screen.getAllByRole("article");
   expect(cards).toHaveLength(5);
   expect(cards[0]).toHaveTextContent("Message 6");
-  expect(cards[0]).toHaveTextContent("当前 Bot");
-  expect(cards[1]).not.toHaveTextContent("当前 Bot");
-  expect(screen.getByRole("link", { name: "在团队页面查看其余 2 条" })).toHaveAttribute(
+  expect(cards[0]).toHaveTextContent("Current bot");
+  expect(cards[1]).not.toHaveTextContent("Current bot");
+  expect(screen.getByRole("link", { name: "View 2 more on the team page" })).toHaveAttribute(
     "href",
     "/teams",
   );
-  await fireEvent.click(within(cards[0]).getByRole("button", { name: "忽略" }));
+  await fireEvent.click(within(cards[0]).getByRole("button", { name: "Dismiss" }));
   expect(access.cowork).toHaveBeenCalledWith(
     "/teams/one/requests/6/dismiss",
     {},
@@ -142,19 +145,23 @@ test("an offline delivery stays pending and its successful retry links to the de
   } as unknown as host.DashboardHost);
   await summary.refresh();
   vi.mocked(access.deliver)
-    .mockRejectedValueOnce(new Error("设备离线，上线后再发给 Bot"))
+    .mockRejectedValueOnce(
+      new Error("The device is offline. Send to the bot when it is back online."),
+    )
     .mockResolvedValueOnce("delivered-id");
   const offline = vi.spyOn(toast, "error");
   const success = vi.spyOn(toast, "success");
   render(TeamMessagesTab);
-  const send = screen.getByRole("button", { name: "发给 Bot" });
+  const send = screen.getByRole("button", { name: "Send to bot" });
   await fireEvent.click(send);
-  expect(offline).toHaveBeenCalledWith("设备离线，上线后再发给 Bot");
+  expect(offline).toHaveBeenCalledWith(
+    "The device is offline. Send to the bot when it is back online.",
+  );
   expect(screen.getByText("Message 1")).toBeInTheDocument();
   await fireEvent.click(send);
   expect(screen.queryByRole("article")).toBeNull();
-  expect(success).toHaveBeenCalledWith("已发给 Bot", {
-    action: { label: "查看", onClick: expect.any(Function) },
+  expect(success).toHaveBeenCalledWith("Sent to Bot", {
+    action: { label: "View", onClick: expect.any(Function) },
   });
   const action = success.mock.calls[0][1]?.action;
   if (!action || !("onClick" in action)) throw new Error("Expected delivery toast action");
@@ -181,12 +188,12 @@ test.each(["local", "public without teams", "public with teams"])(
     render(SessionPanelHarness);
     await screen.findByRole("tab", { name: "Files" });
     if (mode === "public with teams") {
-      expect(screen.getByRole("tab", { name: "团队消息" })).toHaveAttribute(
+      expect(screen.getByRole("tab", { name: "Team Messages" })).toHaveAttribute(
         "aria-selected",
         "true",
       );
     } else {
-      expect(screen.queryByRole("tab", { name: "团队消息" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Team Messages" })).toBeNull();
       expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
       expect(context.useCowork).not.toHaveBeenCalled();
     }

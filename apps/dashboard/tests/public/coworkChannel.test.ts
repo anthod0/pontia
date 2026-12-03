@@ -37,7 +37,7 @@ test("mentions mix public bots and humans, prioritize online names, and filter b
   ]);
   expect(mentionCandidates(members, online, "Bo", "ada")[0]).toMatchObject({
     kind: "team_bot",
-    tag: "Amy 的 Bot",
+    tag: "Amy’s bot",
   });
 });
 
@@ -89,12 +89,12 @@ test("sending delivers each self-trigger through the current host and preserves 
 });
 
 test.each([
-  ["rejected", "已忽略"],
-  ["withdrawn", "已撤回"],
-  ["timeout", "已超时"],
-  ["source_deleted", "原消息已删除"],
-  ["bot_unbound", "Bot 已移出"],
-  ["sender_removed", "发送者已离开"],
-  ["default_changed", "默认 Bot 已更换"],
-  ["channel_archived", "频道已归档"],
+  ["rejected", "Dismissed"],
+  ["withdrawn", "Withdrawn"],
+  ["timeout", "Timed out"],
+  ["source_deleted", "Original message deleted"],
+  ["bot_unbound", "Bot removed"],
+  ["sender_removed", "Sender left the team"],
+  ["default_changed", "Default bot changed"],
+  ["channel_archived", "Channel archived"],
 ])("formats the %s closure", (reason, label) => expect(closeReason(reason)).toBe(label));

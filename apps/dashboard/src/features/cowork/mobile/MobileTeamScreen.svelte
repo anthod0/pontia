@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provideEnglish } from '$lib/i18n/context'
   import { untrack } from 'svelte'
   import { goto } from '$app/navigation'
   import * as Sheet from '$lib/components/ui/sheet'
@@ -13,6 +14,8 @@
 
   const access = useCowork()
   const stack = useMobileStack()!
+  provideEnglish()
+
   let selected = $state('')
   const team = $derived(
     access.summary.teams.find((t) => t.id === selected) ?? access.summary.teams[0],
@@ -21,8 +24,8 @@
   let error = $state('')
   let revision = $state(0)
   let sheetOpen = $state(false)
-  let sheet = $state<'切换团队' | '新建' | '创建团队' | '加入团队' | '创建频道' | '发起私聊'>(
-    '切换团队',
+  let sheet = $state<'Switch team' | 'New' | 'Create team' | 'Join team' | 'Create channel' | 'Start a direct message'>(
+    'Switch team',
   )
   let value = $state('')
   let busy = $state(false)
@@ -59,24 +62,24 @@
   function openChannel(id: string, title: string) {
     if (!covered) overlayTeamId = team.id
     channelId = id
-    stack.open({ title, content: channelScreen })
+    stack.open({ backLabel: 'Back', title, content: channelScreen })
   }
   async function submit(event: SubmitEvent) {
     event.preventDefault()
     if (busy || !value.trim()) return
     busy = true
     try {
-      if (sheet === '加入团队') {
+      if (sheet === 'Join team') {
         const match = value.trim().match(/^(?:https?:\/\/[^/]+\/teams\/join\/)?([\w-]+)\/?$/)
-        if (!match) throw new Error('请输入团队邀请链接或邀请码')
+        if (!match) throw new Error('Enter a team invite link or code.')
         stack.back(() => void goto('/teams/join/' + match[1]))
-      } else if (sheet === '创建团队') {
+      } else if (sheet === 'Create team') {
         const created = await access.cowork<{ id: string }>('/teams', { name: value.trim() })
         await access.summary.refresh()
         selected = created.id
         sheetOpen = false
       } else if (team) {
-        const dm = sheet === '发起私聊'
+        const dm = sheet === 'Start a direct message'
         const peer = snapshot?.members.find((member) => member.user_id === value)
         const channel = await access.cowork<ChannelSummary>(
           '/teams/' + team.id + (dm ? '/dms' : '/channels'),
@@ -99,14 +102,14 @@
 
 {#snippet channelScreen()}
   {#if overlayTeam}<MobileChannelScreen team={overlayTeam} {channelId} />{:else}<p role="status">
-      你已离开这个团队
+      You have left this team.
     </p>{/if}
 {/snippet}
 {#snippet messagesScreen()}
   {#if overlayTeam}<MobileTeamMessagesScreen team={overlayTeam} {openChannel} />{:else}<p
       role="status"
     >
-      你已离开这个团队
+      You have left this team.
     </p>{/if}
 {/snippet}
 
@@ -115,22 +118,22 @@
 >
   <button
     class="flex min-h-11 min-w-0 items-center gap-2 font-semibold"
-    onclick={() => show('切换团队')}
+    onclick={() => show('Switch team')}
   >
     {#if team?.avatar_url}<img src={team.avatar_url} alt="" class="size-8 rounded-field" />
     {:else}<span
         class="grid size-8 shrink-0 place-content-center rounded-field bg-primary/10 text-primary"
       >
-        {team?.name.slice(0, 1) ?? '团'}
+        {team?.name.slice(0, 1) ?? 'T'}
       </span>{/if}
-    <span class="truncate">{team?.name ?? '团队'}</span> ⌄
+    <span class="truncate">{team?.name ?? 'Team'}</span> ⌄
   </button>
 </div>
 {#if team}
   <button
-    aria-label="新建频道或私聊"
+    aria-label="New channel or direct message"
     class="mobile-icon absolute right-4 top-[calc(env(safe-area-inset-top)+0.5rem)] text-xl"
-    onclick={() => show('新建')}
+    onclick={() => show('New')}
   >
     +
   </button>
@@ -139,15 +142,15 @@
     class="mobile-row text-primary"
     onclick={() => {
       overlayTeamId = team.id
-      stack.open({ title: '团队消息', content: messagesScreen })
+      stack.open({ backLabel: 'Back', title: 'Team Messages', content: messagesScreen })
     }}
   >
-    查看全部团队消息
+    View all team messages
   </button>
   {#if error}<p role="alert">{error}</p>
-    <button class="min-h-11" onclick={() => revision++}>重试</button>{/if}
+    <button class="min-h-11" onclick={() => revision++}>Retry</button>{/if}
   {#each ['channel', 'dm'] as kind (kind)}
-    <h2 class="mt-5 font-semibold">{kind === 'channel' ? '频道' : '私聊'}</h2>
+    <h2 class="mt-5 font-semibold">{kind === 'channel' ? 'Channels' : 'Direct messages'}</h2>
     {#each snapshot?.channels.filter((c) => c.kind === kind) ?? [] as channel (channel.id)}
       {@const peer = snapshot?.members.find((m) => m.user_id === channel.peer_user_id)}
       {@const name =
@@ -170,7 +173,7 @@
             {#if snapshot?.online_user_ids.includes(channel.peer_user_id ?? '')}<span
                 class="absolute bottom-0 right-0 size-2 rounded-chip bg-success"
                 role="img"
-                aria-label="在线"
+                aria-label="Online"
               ></span>{/if}
           </span>{/if}
         {name}{#if channel.unread_count}<small
@@ -181,8 +184,8 @@
       </button>
     {/each}
   {/each}
-  <button class="mobile-row mt-4" onclick={() => (bots = true)}>我的 Bot</button>
-  <a href={'/teams/' + team.slug + '/settings'} class="mobile-row">团队设置</a>
+  <button class="mobile-row mt-4" onclick={() => (bots = true)}>My Bots</button>
+  <a href={'/teams/' + team.slug + '/settings'} class="mobile-row">Team settings</a>
   <MyBotsDialog
     bind:open={bots}
     {team}
@@ -191,11 +194,11 @@
     }}
   />
 {:else if access.summary.error}<p role="alert">{String(access.summary.error)}</p>
-  <button class="min-h-11" onclick={() => access.summary.refresh()}>重试</button>
+  <button class="min-h-11" onclick={() => access.summary.refresh()}>Retry</button>
 {:else}
-  <p class="my-4">和团队成员在频道里讨论，把任务交给自己的 Bot。</p>
-  <button class="mobile-row" onclick={() => show('创建团队')}>创建团队</button>
-  <button class="mobile-row" onclick={() => show('加入团队')}>加入团队…</button>
+  <p class="my-4">Chat with your team in channels and send tasks to your bots.</p>
+  <button class="mobile-row" onclick={() => show('Create team')}>Create team</button>
+  <button class="mobile-row" onclick={() => show('Join team')}>Join team…</button>
 {/if}
 <Sheet.Root bind:open={sheetOpen}>
   <BottomSheet
@@ -204,7 +207,7 @@
     class="max-h-[80dvh] overflow-auto"
   >
     <Sheet.Title class="py-3 font-semibold">{sheet}</Sheet.Title>
-    {#if sheet === '切换团队'}
+    {#if sheet === 'Switch team'}
       {#each access.summary.teams as option (option.id)}
         <button
           class="mobile-row"
@@ -221,21 +224,21 @@
             </small>{/if}
         </button>
       {/each}
-      <button class="mobile-row" onclick={() => show('创建团队')}>创建团队</button>
-      <button class="mobile-row" onclick={() => show('加入团队')}>加入团队…</button>
-    {:else if sheet === '新建'}
-      <button class="mobile-row" onclick={() => show('创建频道')}>创建频道</button>
-      <button class="mobile-row" onclick={() => show('发起私聊')}>发起私聊</button>
+      <button class="mobile-row" onclick={() => show('Create team')}>Create team</button>
+      <button class="mobile-row" onclick={() => show('Join team')}>Join team…</button>
+    {:else if sheet === 'New'}
+      <button class="mobile-row" onclick={() => show('Create channel')}>Create channel</button>
+      <button class="mobile-row" onclick={() => show('Start a direct message')}>Start a direct message</button>
     {:else}
       <form class="grid gap-3" onsubmit={submit}>
-        {#if sheet === '发起私聊'}
+        {#if sheet === 'Start a direct message'}
           <label>
-            选择成员<select
+            Select a member<select
               class="block min-h-11 w-full rounded-field border px-3"
               bind:value
               required
             >
-              <option value="">请选择</option>
+              <option value="">Choose a member</option>
               {#each snapshot?.members.filter((m) => m.user_id !== access.userId) ?? [] as member (member.user_id)}
                 <option value={member.user_id}>{member.display_name ?? member.user_id}</option>
               {/each}
@@ -243,15 +246,15 @@
           </label>
         {:else}
           <label>
-            {sheet === '加入团队'
-              ? '团队邀请链接或邀请码'
-              : sheet === '创建频道'
-                ? '频道名称'
-                : '团队名称'}
+            {sheet === 'Join team'
+              ? 'Team invite link or code'
+              : sheet === 'Create channel'
+                ? 'Channel name'
+                : 'Team name'}
             <input
               class="block min-h-11 w-full rounded-field border px-3"
               required
-              maxlength={sheet === '加入团队' ? undefined : 100}
+              maxlength={sheet === 'Join team' ? undefined : 100}
               bind:value
             />
           </label>
@@ -260,7 +263,7 @@
           class="min-h-11 rounded-field bg-primary text-primary-foreground"
           disabled={busy || !value.trim()}
         >
-          {sheet === '加入团队' ? '查看邀请' : sheet}
+          {sheet === 'Join team' ? 'View invite' : sheet}
         </button>
       </form>
     {/if}

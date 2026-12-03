@@ -1023,7 +1023,6 @@
   "git.binaryFile": "Binary file",
   "git.noTextChanges": "No content changes",
   "git.diffTruncated": "The diff is too long; only its beginning is shown.",
-  "shortcuts.openTeamMessagesTab": "Open team messages",
   "shortcuts.toggleGit": "Show or hide the Git tab",
   "shortcuts.gitMove": "Move through Git sections and rows",
   "shortcuts.gitOpen": "Open or expand the selected Git item",

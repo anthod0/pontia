@@ -1,7 +1,8 @@
+import { languagePreference } from "$lib/i18n";
 import "../shallowRouting";
 import { pushState } from "$app/navigation";
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/svelte";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import MobileSettingsHost from "../components/layout/MobileSettingsHost.svelte";
 import MobileDevicePage from "../../src/views/mobile/settings/MobileDevicePage.svelte";
 import * as context from "../../src/features/cowork/context";
@@ -102,7 +103,7 @@ test("local Device screen exposes only its existing tabs and settings", () => {
   const required = vi.spyOn(context, "useCowork");
   devicePage();
   expect(screen.getByRole("button", { name: "Device", exact: true })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /团队/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Team/ })).toBeNull();
   expect(required).not.toHaveBeenCalled();
 });
 
@@ -119,21 +120,23 @@ test("only pending deliveries mark the Device icon across the four tabs", async 
   await summary.refresh();
   expect(await screen.findByRole("button", { name: "Device", exact: true })).toBeInTheDocument();
   expect(nav.querySelector(".bg-warning")).toBeNull();
-  expect(screen.getByRole("button", { name: /团队.*2 条 @提醒/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Team.*2 notifications/ })).toBeInTheDocument();
 });
 
 test("Device pushes Team, Messages and Channel overlays and only taps confirm delivery", async () => {
+  languagePreference.set("zh-CN");
+  onTestFinished(() => languagePreference.set("system"));
   const { deliver, close } = await publicMode();
   devicePage();
-  await fireEvent.click(screen.getByRole("button", { name: /团队.*待投递/ }));
-  await fireEvent.click(await screen.findByRole("button", { name: "查看全部团队消息" }));
+  await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
+  await fireEvent.click(await screen.findByRole("button", { name: "View all team messages" }));
   expect(screen.queryByRole("button", { name: /Device ·/ })).toBeNull();
   const layers = document.querySelectorAll(".mobile-screen");
   expect(layers).toHaveLength(2);
   const card = within(layers[1] as HTMLElement).getByRole("article");
-  const confirm = within(card).getByRole("button", { name: "发给 Bot" });
+  const confirm = within(card).getByRole("button", { name: "Send to bot" });
   expect(confirm).toHaveClass("h-11");
-  expect(within(card).getByRole("button", { name: "忽略" })).toHaveClass("h-11");
+  expect(within(card).getByRole("button", { name: "Dismiss" })).toHaveClass("h-11");
   await fireEvent.pointerDown(confirm, {
     pointerType: "touch",
     pointerId: 1,
@@ -156,9 +159,9 @@ test("Device pushes Team, Messages and Channel overlays and only taps confirm de
   await waitFor(() => expect(document.querySelectorAll(".mobile-screen")).toHaveLength(1));
   await fireEvent.click(await screen.findByRole("button", { name: "# general" }));
   const channel = document.querySelectorAll(".mobile-screen")[1] as HTMLElement;
-  const send = await within(channel).findByRole("button", { name: "发给 Bot" });
+  const send = await within(channel).findByRole("button", { name: "Send to bot" });
   expect(send).toHaveClass("min-h-11");
-  expect(within(channel).getByRole("button", { name: "忽略" })).toHaveClass("min-h-11");
+  expect(within(channel).getByRole("button", { name: "Dismiss" })).toHaveClass("min-h-11");
   await fireEvent.click(within(channel).getByRole("button", { name: "Back" }));
   await waitFor(() => expect(close).toHaveBeenCalled());
 });
@@ -186,8 +189,8 @@ test("opening an attention row reads the visible message and edge-swipe returns 
   ];
   await summary.refresh();
   devicePage();
-  await fireEvent.click(screen.getByRole("button", { name: /团队.*待投递/ }));
-  await fireEvent.click(await screen.findByRole("button", { name: "查看全部团队消息" }));
+  await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
+  await fireEvent.click(await screen.findByRole("button", { name: "View all team messages" }));
   await fireEvent.click(await screen.findByRole("button", { name: /please review/ }));
   const channel = document.querySelectorAll<HTMLElement>(".mobile-screen")[2];
   const message = await within(channel).findByRole("article");

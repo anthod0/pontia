@@ -82,55 +82,55 @@
       class="grid w-full max-w-[460px] justify-items-center gap-4 rounded-panel border bg-card p-8 text-center"
     >
       {#if invalid}<LinkBreakIcon class="size-10 text-destructive" />
-        <h1 class="text-lg font-semibold text-destructive">这个邀请链接已失效</h1>
+        <h1 class="text-lg font-semibold text-destructive">This invite link is no longer valid</h1>
         <p>
           {preview?.status === 'exhausted'
-            ? '加入次数已达上限'
+            ? 'This link has reached its usage limit.'
             : preview?.status === 'expired'
-              ? '链接已过期'
+              ? 'This link has expired.'
               : preview?.status === 'revoked'
-                ? '链接已撤销'
-                : '无法识别此链接'}
+                ? 'This link has been revoked.'
+                : 'This link is invalid.'}
         </p>
-        <p class="text-sm text-muted-foreground">请向邀请人索取新的链接。</p>
-        <a href="/">返回 Pontia</a>
+        <p class="text-sm text-muted-foreground">Ask the person who invited you for a new link.</p>
+        <a href="/">Back to Pontia</a>
       {:else if preview}
-        <p>{preview.inviter} 邀请你加入团队</p>
+        <p>{preview.inviter} invited you to join</p>
         <span
           class="grid size-16 place-items-center rounded-field bg-primary/10 text-2xl text-primary"
         >
           {preview.name.slice(0, 2)}
         </span>
         <h1 class="text-2xl font-semibold">{preview.name}</h1>
-        <p>{preview.member_count} 位成员</p>
+        <p>{preview.member_count} {preview.member_count === 1 ? 'member' : 'members'}</p>
         <p class="text-sm text-muted-foreground">
-          <LockIcon class="inline size-4" /> 加入后才能阅读频道；私聊只有双方可见
+          <LockIcon class="inline size-4" /> Join to read the team’s channels. Only participants can read direct messages.
         </p>
-        {#if host.signInUrl}<p class="text-sm">登录后加入</p>{:else if displayName}<p
+        {#if host.signInUrl}<p class="text-sm">Sign in to join</p>{:else if displayName}<p
             class="text-sm"
           >
-            {existing ? '当前账号' : '你将以'}
-            {displayName}{existing ? '' : ' 的身份加入'} ·
+            {existing ? 'Signed in as' : 'Joining as'}
+            {displayName} ·
             <a
               class="text-primary"
               href="https://pontia.dev/settings/account"
               target="_blank"
               rel="noopener"
             >
-              切换账号
+              Switch account
             </a>
           </p>{/if}
         {#if !existing}<p class="text-sm text-muted-foreground">
-            你的设备和 Bot 不会自动加入。
+            Your devices and bots won’t be added automatically.
           </p>{/if}
         <Button
           class="h-10 w-full"
           disabled={busy || (!host.signInUrl && !host.listConfirmed)}
           onclick={join}
         >
-          {host.signInUrl ? '登录并加入' : existing ? '进入团队' : '加入团队'}
-        </Button><a href="/">暂不加入</a>
-      {:else if !error}<p role="status">正在加载邀请…</p>{/if}
+          {host.signInUrl ? 'Sign in and join' : existing ? 'Open team' : 'Join team'}
+        </Button><a href="/">Maybe later</a>
+      {:else if !error}<p role="status">Loading invite…</p>{/if}
       {#if error || (!host.signInUrl && host.loadError)}<p role="alert">
           {error || (!host.signInUrl && host.loadError)}
         </p>
@@ -141,7 +141,7 @@
             void load()
           }}
         >
-          重试
+          Retry
         </Button>{/if}
     </section>
   </main>
