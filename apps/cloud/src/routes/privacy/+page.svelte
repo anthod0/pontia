@@ -173,8 +173,7 @@
 
   <h2>11. Contact</h2>
   <p>
-    For privacy questions or requests, contact Pontia at
-    <a href="mailto:contact@pontia.dev">contact@pontia.dev</a>. Report abuse or infringement to
-    <a href="mailto:abuse@pontia.dev">abuse@pontia.dev</a>.
+    For privacy questions or requests, or to report abuse or infringement, email Pontia at
+    <a href="mailto:contact@pontia.dev">contact@pontia.dev</a>.
   </p>
 </LegalPage>

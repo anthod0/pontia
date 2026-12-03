@@ -207,8 +207,7 @@
 
   <h2>15. Contact</h2>
   <p>
-    Questions about these Terms may be directed to Pontia at
-    <a href="mailto:contact@pontia.dev">contact@pontia.dev</a>. Report abuse or infringement to
-    <a href="mailto:abuse@pontia.dev">abuse@pontia.dev</a>.
+    To ask about these Terms or report abuse or infringement, email Pontia at
+    <a href="mailto:contact@pontia.dev">contact@pontia.dev</a>.
   </p>
 </LegalPage>
