@@ -46,7 +46,7 @@ function devicePage() {
   pushState("/studio/settings", {});
   render(MobileSettingsHost, { page: MobileDevicePage });
 }
-async function publicMode() {
+async function publicMode(enabled = true) {
   const data: InboxSummary = {
     teams: [team],
     pending_items: [item],
@@ -88,6 +88,7 @@ async function publicMode() {
   const deliver = vi.fn();
   const close = vi.fn();
   const access = {
+    enabled,
     summary,
     cowork,
     deliver,
@@ -210,4 +211,12 @@ test("opening an attention row reads the visible message and edge-swipe returns 
   await waitFor(() => expect(close).toHaveBeenCalled());
   expect(screen.getByRole("button", { name: /please review/ })).toBeVisible();
   expect(deliver).not.toHaveBeenCalled();
+});
+
+test("disabled Cowork hides the mobile Team entry and pending badge", async () => {
+  const { cowork } = await publicMode(false);
+  devicePage();
+  expect(screen.getByRole("button", { name: "Device", exact: true })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Team/ })).toBeNull();
+  expect(cowork).not.toHaveBeenCalled();
 });

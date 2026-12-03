@@ -22,7 +22,7 @@ vi.mock("$lib/navigation", async (original) => ({
 
 afterEach(() => vi.restoreAllMocks());
 
-function setup(teams = true) {
+function setup(teams = true, enabled = true) {
   const data: InboxSummary = {
     teams: teams
       ? [
@@ -45,9 +45,12 @@ function setup(teams = true) {
     total_unread_attention_count: 0,
   };
   const summary = createSummaryStore(vi.fn().mockImplementation(async () => structuredClone(data)));
-  const access = { summary, deliver: vi.fn(), cowork: vi.fn() } as unknown as ReturnType<
-    typeof context.useCowork
-  >;
+  const access = {
+    enabled,
+    summary,
+    deliver: vi.fn(),
+    cowork: vi.fn(),
+  } as unknown as ReturnType<typeof context.useCowork>;
   vi.spyOn(context, "useCowork").mockReturnValue(access);
   vi.spyOn(context, "tryUseCowork").mockReturnValue(access);
   vi.spyOn(host, "useDashboardHost").mockReturnValue({
@@ -173,10 +176,10 @@ test("an offline delivery stays pending and its successful retry links to the de
   );
 });
 
-test.each(["local", "public without teams", "public with teams"])(
+test.each(["local", "public without teams", "public with teams", "public disabled"])(
   "%s resolves a team panel deep link",
   async (mode) => {
-    const { summary } = setup(mode === "public with teams");
+    const { summary } = setup(mode !== "public without teams", mode !== "public disabled");
     if (mode === "local") vi.spyOn(context, "tryUseCowork").mockReturnValue(null);
     await summary.refresh();
     vi.spyOn(testDevice.api, "listWorkflows").mockResolvedValue([]);
@@ -196,6 +199,13 @@ test.each(["local", "public without teams", "public with teams"])(
       expect(screen.queryByRole("tab", { name: "Team Messages" })).toBeNull();
       expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
       expect(context.useCowork).not.toHaveBeenCalled();
+      const shortcut = new KeyboardEvent("keydown", {
+        code: "KeyY",
+        altKey: true,
+        cancelable: true,
+      });
+      dispatchShortcut(shortcut);
+      expect(shortcut.defaultPrevented).toBe(false);
     }
   },
 );

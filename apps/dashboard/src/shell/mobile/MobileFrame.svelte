@@ -69,7 +69,7 @@
     </div>
     <main bind:this={scroller} onscroll={() => scrolled = scroller.scrollTop > 0} class="mobile-body" class:mobile-root={!!tab}>{@render children()}</main>
     {#if hasTabs}
-      <MobileTabBar hasPendingTeamMessages={(cowork?.summary.totalPendingCount ?? 0) > 0} {path} scope={host.routeScope} hasOpenTodos={directory?.hasOpenTodos ?? false}
+      <MobileTabBar hasPendingTeamMessages={!!cowork?.enabled && cowork.summary.totalPendingCount > 0} {path} scope={host.routeScope} hasOpenTodos={directory?.hasOpenTodos ?? false}
         scrollTop={() => scroller.scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})} />
     {/if}
   </div>

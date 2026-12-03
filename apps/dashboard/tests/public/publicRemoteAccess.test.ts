@@ -4,6 +4,7 @@ import {
   cloudDevicesUrl,
   dashboardBootstrapUrl,
   getCloudProfile,
+  getCoworkEnabled,
   dashboardSignInUrl,
   listPublicDevices,
   requestPublicDeviceConnection,
@@ -248,4 +249,16 @@ test("drops a non-HTTPS avatar and rejects an invalid Cloud profile", async () =
     vi.fn(async () => json({ display_name: 1, avatar_url: null })),
   );
   await expect(getCloudProfile()).rejects.toBeInstanceOf(CloudRequestError);
+});
+
+test.each([
+  [200, {}, true],
+  [401, { cowork_enabled: true }, true],
+  [401, { cowork_enabled: false }, false],
+] as const)("reads Cowork availability from auth/me (%s, %o)", async (status, body, expected) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json(body, status)),
+  );
+  await expect(getCoworkEnabled()).resolves.toBe(expected);
 });

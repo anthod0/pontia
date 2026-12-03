@@ -10,6 +10,7 @@
   import { PersistedState, textSerializer } from '$lib/storage';
   import UpdateNotifications from "./UpdateNotifications.svelte";
   import DashboardContent from "./DashboardContent.svelte";
+  import ErrorPage from "../../pages/ErrorPage.svelte";
   import AppShell from '../../shell/AppShell.svelte';
   import { createDeviceConnections, type ConnectedDevice } from './deviceConnections';
   import { provideDashboardHost, type HostDevice } from '../../device/hostContext';
@@ -62,6 +63,15 @@
   ) : undefined);
   const confirmed = $derived(connections?.listConfirmed ?? falseState);
 
+  let coworkEnabled = $state<boolean>();
+  $effect(() => {
+    if (!remote) return;
+    const controller = new AbortController();
+    void remote.getCoworkEnabled(controller.signal).then(enabled => {
+      if (!controller.signal.aborted) coworkEnabled = enabled;
+    }).catch(() => { if (!controller.signal.aborted) coworkEnabled = false; });
+    return () => controller.abort();
+  });
   const summary = createSummaryStore(cowork);
   const userId = $derived.by(() => {
     // Reconciliation publishes the device list even when the new account has no devices.
@@ -69,13 +79,14 @@
     return $confirmed && !$signInRequired ? connections?.userId ?? null : null;
   });
   $effect(() => {
-    if (userId) {
+    if (coworkEnabled && userId) {
       summary.start();
       return () => summary.stop();
     }
   });
 
   provideCowork({
+    get enabled() { return coworkEnabled === true; },
     cowork, deliver, deliverSelfTrigger, syncReplyCount, connectTeamWs, summary,
     async profile(signal) { return (await loadRemoteAccess()).getCloudProfile(signal); },
     get userId() { return userId; }
@@ -102,7 +113,7 @@
 
   // A signed-out browser goes straight to Pontia sign-in, which returns to this page.
   $effect(() => {
-    if (signInUrl && !inviteRoute) redirectToSignIn(signInUrl);
+    if (signInUrl && !inviteRoute && (!teamsRoute || coworkEnabled)) redirectToSignIn(signInUrl);
   });
 
   $effect(() => {
@@ -201,7 +212,7 @@
 {/if}
 
 {#if teamsRoute}
-  {@render children()}
+  {#if coworkEnabled}{@render children()}{:else if coworkEnabled === false || moduleError}<ErrorPage status={404} />{/if}
 {:else}
 <AppShell>
   <DashboardContent {handle}>{@render children()}</DashboardContent>

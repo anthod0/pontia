@@ -1,7 +1,9 @@
+import { cowork } from "../../src/modes/public/cowork/client";
+import { connectTeamWs } from "../../src/modes/public/cowork/ws";
 import { toast } from "svelte-sonner";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import PublicDashboardHarness from "../components/PublicDashboardHarness.svelte";
 import PublicDashboardRouteHarness from "../components/PublicDashboardRouteHarness.svelte";
 import { createRemoteAccessFixture } from "./fixtures/remoteConnections";
@@ -27,7 +29,13 @@ vi.mock("../../src/modes/public/remote-access", async () => ({
   ) => fixture.remote.createRemoteConnection(device, userId, onSignInRequired),
 }));
 
+afterEach(() => vi.unstubAllGlobals());
+
 beforeEach(() => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ cowork_enabled: true })),
+  );
   redirectToSignIn.mockClear();
   fixture = createRemoteAccessFixture();
   window.history.replaceState({}, "", "/office-mac");
@@ -207,4 +215,30 @@ test("waits for the live device list before offering to leave a missing device",
   expect(location.pathname).toBe("/missing-device");
 });
 
-vi.mock("../../src/modes/public/cowork/client", () => ({ cowork: async () => ({ teams: [] }) }));
+vi.mock("../../src/modes/public/cowork/client", () => ({
+  cowork: vi.fn(async () => ({ teams: [] })),
+}));
+
+vi.mock("../../src/modes/public/cowork/ws", () => ({ connectTeamWs: vi.fn() }));
+
+test("disabled Cowork stays hidden across the sidebar and direct team routes", async () => {
+  const permission = Promise.withResolvers<Response>();
+  const fetch = vi.mocked(globalThis.fetch).mockReturnValue(permission.promise);
+  vi.mocked(cowork).mockClear();
+  const view = render(PublicDashboardHarness, { handle: "office-mac" });
+  await screen.findByText("Dashboard content");
+  expect(fetch).toHaveBeenCalledWith(
+    "https://pontia.dev/api/auth/me",
+    expect.objectContaining({ credentials: "include" }),
+  );
+  expect(screen.queryByRole("link", { name: "Team" })).toBeNull();
+  permission.resolve(Response.json({ cowork_enabled: false }));
+  await view.rerender({ handle: "", routeId: "/teams/join/[code]" });
+  await screen.findByText("404");
+  expect(screen.queryByText("Dashboard content")).toBeNull();
+  await view.rerender({ handle: "office-mac", routeId: "/[[handle=handle]]" });
+  await screen.findByText("Dashboard content");
+  expect(screen.queryByRole("link", { name: "Team" })).toBeNull();
+  expect(cowork).not.toHaveBeenCalled();
+  expect(connectTeamWs).not.toHaveBeenCalled();
+});

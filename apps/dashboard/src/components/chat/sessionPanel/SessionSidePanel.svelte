@@ -1,6 +1,7 @@
 <script lang="ts">
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
   import { tryUseCowork } from '../../../features/cowork/context'
+  import TeamMessagesShortcut from '../../../features/cowork/TeamMessagesShortcut.svelte'
   import TeamMessagesTab from '../../../features/cowork/TeamMessagesTab.svelte'
   import { tick, type Snippet } from 'svelte'
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
@@ -22,7 +23,6 @@
   import RecentFileList from '../files/RecentFileList.svelte'
   import RecentPreviewList from '../preview/RecentPreviewList.svelte'
   import GitPanel from '../git/GitPanel.svelte'
-  import { registerShortcut } from '$lib/shortcuts/dispatch'
   import type { SessionPanel, SessionPanelSource, SessionPanelTab } from './sessionPanelContext.svelte'
   import WorkflowPanel from '../../../features/workflows/WorkflowPanel.svelte'
   import { createQuery } from '@tanstack/svelte-query'
@@ -34,8 +34,7 @@
   let { panel, source }: { panel: SessionPanel; source: SessionPanelSource } = $props()
 
   const cowork = tryUseCowork()
-  const showTeam = $derived(cowork?.summary.hasTeams === true)
-  if (cowork) registerShortcut('openTeamMessagesTab', () => { if (showTeam) panel.openTeamMessages() })
+  const showTeam = $derived(cowork?.enabled && cowork.summary.hasTeams)
   let teamTrigger = $state<HTMLButtonElement | null>(null)
   const activeTab = $derived(panel.tab === 'team' && !showTeam ? 'files' : panel.tab)
   $effect(() => {
@@ -86,6 +85,8 @@
     element.focus()
   })
 </script>
+
+{#if showTeam}<TeamMessagesShortcut open={() => panel.openTeamMessages()} />{/if}
 
 {#snippet panelContent(fullscreen: boolean, fullscreenButton: Snippet)}
   {#if !fullscreen}<FilePreviewResizer />{/if}

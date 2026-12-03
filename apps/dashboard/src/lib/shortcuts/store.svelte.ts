@@ -68,8 +68,8 @@ class ShortcutStore {
   changed(id: ShortcutId) {
     return this.#preferences.current.bindings[id] !== undefined;
   }
-  conflicts(id: ShortcutId, combo: KeyCombo) {
-    return shortcutIds.filter((other) => {
+  conflicts(id: ShortcutId, combo: KeyCombo, available = shortcutIds) {
+    return available.filter((other) => {
       const binding = this.binding(other);
       return other !== id && binding && overlaps(id, combo, other, binding);
     });

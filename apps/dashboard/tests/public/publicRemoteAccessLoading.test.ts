@@ -15,6 +15,7 @@ vi.mock("../../src/modes/public/remote-access", async (importOriginal) => {
   }
   return {
     ...(await importOriginal<typeof import("../../src/modes/public/remote-access")>()),
+    getCoworkEnabled: async () => true,
     listPublicDevices: async () => ({
       userId: "user-one",
       hasActiveCliSession: false,

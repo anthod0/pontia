@@ -5,7 +5,7 @@ import { PUBLIC_DASHBOARD_ORIGIN } from "../auth/return-to";
 export { PUBLIC_DASHBOARD_ORIGIN } from "../auth/return-to";
 export const CLOUD_ORIGIN = "https://pontia.dev";
 
-function corsHeaders(): Headers {
+export function dashboardCorsHeaders(): Headers {
   return new Headers({
     "Access-Control-Allow-Credentials": "true",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -21,7 +21,7 @@ function rejectedCorsHeaders(): Headers {
 
 export function dashboardPreflight(request: Request): Response {
   return request.headers.get("origin") === PUBLIC_DASHBOARD_ORIGIN
-    ? new Response(null, { status: 204, headers: corsHeaders() })
+    ? new Response(null, { status: 204, headers: dashboardCorsHeaders() })
     : new Response(null, { status: 403, headers: rejectedCorsHeaders() });
 }
 
@@ -37,7 +37,7 @@ export async function authenticateDashboardRequest(
       response: json({ error: "invalid_origin" }, { status: 403, headers: rejectedCorsHeaders() }),
     };
   }
-  const headers = corsHeaders();
+  const headers = dashboardCorsHeaders();
   const userId = await authenticatedUser(event);
   if (userId) return { userId, headers };
   return {

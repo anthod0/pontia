@@ -46,7 +46,7 @@
     <module.default />
   {:catch error}<p role="alert">{String(error)}</p>{/await}
 {/snippet}
-{#if cowork}
+{#if cowork?.enabled}
   <h2 class="mb-2 text-sm font-medium text-muted-foreground">Collaboration</h2>
   <button class="mobile-row mb-5 w-full rounded-panel border bg-card px-3" onclick={() => stack?.open({ content: teamScreen, backLabel: 'Back' })}>
     <UsersThreeIcon />

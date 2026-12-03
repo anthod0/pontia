@@ -14,6 +14,7 @@ import {
   POST as connect,
   OPTIONS as connectOptions,
 } from "../src/routes/api/dashboard/devices/[device_handle]/connect/+server";
+import { GET as authMe } from "../src/routes/api/auth/me/+server";
 import { GET as profile, OPTIONS as profileOptions } from "../src/routes/api/dashboard/me/+server";
 import { POST as preview } from "../src/routes/api/dashboard/devices/[device_handle]/preview-token/+server";
 import { GET as registration } from "../src/routes/api/device/registration/+server";
@@ -627,4 +628,18 @@ test("preview tokens bind a dashboard login to its ready device, edge, and port 
     iat: result.expires_at - 14400,
     exp: result.expires_at,
   });
+});
+
+test("only the Dashboard origin can use a browser login at auth/me", async () => {
+  const token = await seedDashboardFixtureAndLogin();
+  const call = authMe as unknown as (event: RequestEvent) => Promise<Response>;
+  const req = event("/api/auth/me", { origin: dashboardOrigin, token });
+  req.request.headers.set("cf-ipcountry", "CN");
+  const response = await call(req);
+  expectCredentialedCors(response);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ id: ownerId, cowork_enabled: false });
+  const denied = await call(event("/api/auth/me", { origin: "https://example.com", token }));
+  expect(denied.status).toBe(401);
+  expect(denied.headers.get("access-control-allow-origin")).toBeNull();
 });

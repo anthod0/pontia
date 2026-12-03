@@ -1,6 +1,7 @@
 <script lang="ts">
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
   import { tryUseCowork } from '../../../features/cowork/context'
+  import TeamMessagesShortcut from '../../../features/cowork/TeamMessagesShortcut.svelte'
   import TeamMessagesTab from '../../../features/cowork/TeamMessagesTab.svelte'
   import { createInputHistory } from '../../../features/chat/inputHistory'
   import { navigateReplyHistory } from '../../../features/chat/replyInputHistory'
@@ -82,8 +83,7 @@
   // The Bot chat page's URL says whether the panel is open and on which tab.
   const panel = new SidePanelRoute<PanelTab>(botPanelTabs, 'todo')
   const cowork = tryUseCowork()
-  const showTeam = $derived(cowork?.summary.hasTeams === true)
-  if (cowork) registerShortcut('openTeamMessagesTab', () => { if (showTeam) void panel.show('team') })
+  const showTeam = $derived(cowork?.enabled && cowork.summary.hasTeams)
   let teamTrigger = $state<HTMLButtonElement | null>(null)
   const activeTab = $derived(panel.tab === 'team' && !showTeam ? 'todo' : panel.tab)
   $effect(() => {
@@ -96,7 +96,7 @@
   })
   let lastJump: string | null = null
   $effect(() => {
-    if (!cowork) return
+    if (!cowork?.enabled) return
     const target = page.url.searchParams.get('message')
     if (target && target !== lastJump) untrack(() => void onjump(target))
     lastJump = target
@@ -236,6 +236,8 @@
     else submitReply(current)
   }
 </script>
+
+{#if showTeam}<TeamMessagesShortcut open={() => void panel.show('team')} />{/if}
 
 {#snippet badge(corner = false)}
   {#if count > 0}<Badge class={['h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums', corner && 'pointer-events-none absolute -top-1 -right-1']}>{count > 99 ? '99+' : count}</Badge>{/if}

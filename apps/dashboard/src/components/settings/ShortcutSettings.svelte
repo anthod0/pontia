@@ -2,15 +2,18 @@
   import { Button } from '$lib/components/ui/button/index.js'
   import { Switch } from '$lib/components/ui/switch/index.js'
   import ShortcutKeys from '$lib/components/shortcuts/ShortcutKeys.svelte'
+  import { tryUseCowork } from '../../features/cowork/context'
   import { t, type MessageKey } from '$lib/i18n'
   import { comboKeys, eventCombo, ignoredEvent, recordError, registry, shortcutActionLabel, shortcutIds, type ShortcutId, type KeyCombo } from '$lib/shortcuts/registry'
   import { formatShortcutKeys } from '$lib/shortcuts/format'
   import { shortcuts } from '$lib/shortcuts/store.svelte'
 
+  const cowork = tryUseCowork()
+  const visibleIds = $derived(shortcutIds.filter(id => id !== 'openTeamMessagesTab' || cowork?.enabled))
   let recording = $state<ShortcutId | null>(null)
   let error = $state<MessageKey | null>(null)
   let pending = $state<{ id: ShortcutId; combo: KeyCombo } | null>(null)
-  const conflicts = $derived(pending ? shortcuts.conflicts(pending.id, pending.combo) : [])
+  const conflicts = $derived(pending ? shortcuts.conflicts(pending.id, pending.combo, visibleIds) : [])
 
   function start(id: ShortcutId) {
     pending = null
@@ -21,7 +24,7 @@
   function propose(id: ShortcutId, combo: KeyCombo | null) {
     recording = null
     pending = null
-    if (combo && shortcuts.conflicts(id, combo).length) pending = { id, combo }
+    if (combo && shortcuts.conflicts(id, combo, visibleIds).length) pending = { id, combo }
     else shortcuts.assign(id, combo)
   }
 
@@ -60,11 +63,11 @@
 <section aria-labelledby="shortcut-settings-title" class="mx-auto max-w-4xl space-y-5">
   <header class="flex items-center justify-between gap-4">
     <h1 id="shortcut-settings-title" class="text-xl font-semibold tracking-tight">{$t('settings.shortcuts')}</h1>
-    <Button variant="outline" size="sm" disabled={!shortcutIds.some(id => shortcuts.changed(id))}
+    <Button variant="outline" size="sm" disabled={!visibleIds.some(id => shortcuts.changed(id))}
       onclick={resetAll}>{$t('shortcuts.resetAll')}</Button>
   </header>
   <div class="divide-y rounded-item border bg-card px-5">
-    {#each shortcutIds as id (id)}
+    {#each visibleIds as id (id)}
       {@const action = registry[id]}
       {@const label = shortcutActionLabel(id, $t)}
       <div class="py-3">

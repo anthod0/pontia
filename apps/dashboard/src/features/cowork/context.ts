@@ -20,6 +20,7 @@ export class CoworkError extends Error {
 }
 
 export const [useCowork, provideCowork, hasCowork] = createContext<{
+  readonly enabled: boolean;
   cowork: CoworkRequest;
   deliver(host: DashboardHost, item: InboxItem, card: RequestCard): Promise<string>;
   deliverSelfTrigger(

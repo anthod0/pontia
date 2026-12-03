@@ -14,6 +14,7 @@ const owner = v7(),
   outsider = v7(),
   device = v7();
 let mf: Miniflare;
+let coworkModule: ReturnType<typeof manifest>;
 let db: D1Database;
 const cookies = new Map<string, string>();
 async function token(
@@ -48,7 +49,9 @@ beforeAll(async () => {
     external: ["cloudflare:workers"],
   });
   if (!build.success) throw new AggregateError(build.logs);
+  coworkModule = manifest(await build.outputs[0].text());
   mf = new Miniflare({
+    cf: {},
     unsafeInspectDurableObjects: true,
     resourcePersistencePath: join(root.path, "storage"),
     resourceTmpPath: join(root.path, "tmp"),
@@ -57,7 +60,7 @@ beforeAll(async () => {
         config: {
           name: "cowork",
           compatibilityDate: "2026-08-11",
-          manifest: manifest(await build.outputs[0].text()),
+          manifest: coworkModule,
           exports: {
             TeamDurableObject: { type: "durable-object", storage: "sqlite" },
             CoworkInternalRpc: { type: "worker" },
@@ -1163,5 +1166,46 @@ test("device removal fans out to public and default Bots, and delivery repairs a
         status: "dismissed",
         close_reason: "bot_unbound",
       });
+  }
+});
+
+test("country gate precedes authentication, invitation routing and WebSocket upgrades", async () => {
+  for (const [path, headers] of [
+    ["/teams", {}],
+    ["/invites/test-code", {}],
+    ["/teams/test/ws", { upgrade: "websocket" }],
+  ] as const) {
+    const response = await mf.dispatchFetch("https://pontia.dev/api/cowork" + path, {
+      headers: { ...headers, "cf-ipcountry": "cN" },
+    });
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("Not Found");
+  }
+  for (const country of ["US", undefined]) {
+    const response = await request(
+      "/teams",
+      owner,
+      "GET",
+      undefined,
+      country ? { "cf-ipcountry": country } : {},
+    );
+    expect(response.status).toBe(200);
+  }
+});
+
+test("Worker uses Cloudflare country even when the country header disagrees", async () => {
+  const mainland = new Miniflare({
+    cf: { country: "CN" },
+    workers: [
+      { config: { name: "cowork", compatibilityDate: "2026-08-11", manifest: coworkModule } },
+    ],
+  });
+  try {
+    const response = await mainland.dispatchFetch("https://pontia.dev/api/cowork/teams", {
+      headers: { "cf-ipcountry": "US" },
+    });
+    expect(response.status).toBe(404);
+  } finally {
+    await mainland.dispose();
   }
 });

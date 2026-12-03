@@ -73,6 +73,10 @@ export async function listPublicDevices(
   };
 }
 
+export async function getCoworkEnabled() {
+  return true;
+}
+
 export async function getCloudProfile(signal?: AbortSignal): Promise<CloudProfile> {
   await wait(200, signal);
   if (readScenario() === "signed-out") throw new CloudRequestError("Cloud request failed.", 401);

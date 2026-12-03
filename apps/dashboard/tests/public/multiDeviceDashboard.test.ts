@@ -29,6 +29,7 @@ const redirectToSignIn = vi.hoisted(() => vi.fn());
 vi.mock("../../src/modes/public/signInRedirect", () => ({ redirectToSignIn }));
 vi.mock("../../src/modes/public/remote-access", async () => ({
   ...(await import("../../src/modes/public/remote-access/remoteAccess")),
+  getCoworkEnabled: async () => true,
   deviceListCache: {
     read: () => fixture.remote.deviceListCache.read(),
     save: (listing) => fixture.remote.deviceListCache.save(listing),

@@ -13,12 +13,13 @@ const secret = base64url.encode(new Uint8Array(32).fill(9));
 const credential = `ptr_v1_${sessionId}_${secret}`;
 const get = GET as unknown as (event: RequestEvent) => Promise<Response>;
 
-function request(token?: string) {
+function request(token?: string, country?: string, headers: Record<string, string> = {}) {
   return get({
     request: new Request("https://example.com/api/auth/me", {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: { ...headers, ...(token && { Authorization: `Bearer ${token}` }) },
     }),
-    platform: { env: { DB: database.binding } },
+    cookies: { get: () => undefined },
+    platform: { cf: { country }, env: { DB: database.binding } },
   } as unknown as RequestEvent);
 }
 
@@ -38,8 +39,8 @@ for (const displayName of ["Ada", null]) {
     await signIn(displayName);
     const response = await request(credential);
     expect(response.status).toBe(200);
-    const user = (await response.json()) as { id: string; display_name: string | null };
-    expect(user).toEqual({ id: "current-user", display_name: displayName });
+    const user = (await response.json()) as Record<string, unknown>;
+    expect(user).toEqual({ id: "current-user", display_name: displayName, cowork_enabled: true });
   });
 }
 
@@ -65,4 +66,31 @@ test("browser session secrets cannot authenticate as CLI credentials", async () 
     .set({ kind: "browser" })
     .where(eq(authSessions.id, sessionId));
   expect((await request(credential)).status).toBe(401);
+});
+
+test("only mainland China disables Cowork, preferring Cloudflare metadata", async () => {
+  await signIn("Ada");
+  for (const [country, header, enabled] of [
+    ["cn", "US", false],
+    ["US", "CN", true],
+    [undefined, "cN", false],
+    ["HK", "", true],
+    ["MO", "", true],
+    ["TW", "", true],
+  ] as const) {
+    const response = await request(credential, country, { "cf-ipcountry": header });
+    expect(await response.json()).toMatchObject({ cowork_enabled: enabled });
+  }
+});
+
+test("signed-out Dashboard can check availability before opening an invitation", async () => {
+  const origin = "https://app.pontia.dev";
+  const response = await request(undefined, "CN", { origin });
+  expect(response.status).toBe(401);
+  expect(response.headers.get("access-control-allow-origin")).toBe(origin);
+  expect(response.headers.get("access-control-allow-credentials")).toBe("true");
+  expect((await response.json()) as Record<string, unknown>).toEqual({
+    error: "invalid_credentials",
+    cowork_enabled: false,
+  });
 });

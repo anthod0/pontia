@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { tryUseCowork } from '../../../features/cowork/context'
   import { t } from '$lib/i18n'
   import { registerShortcut } from '$lib/shortcuts/dispatch'
   import { shortcutIds, shortcutActionLabel } from '$lib/shortcuts/registry'
@@ -8,6 +9,8 @@
   import ShortcutKeys from './ShortcutKeys.svelte'
   import { dashboardPath } from '$lib/dashboardRoutes'
   import { navigate } from '$lib/navigation'
+  const cowork = tryUseCowork()
+  const visibleIds = $derived(shortcutIds.filter(id => id !== 'openTeamMessagesTab' || cowork?.enabled))
   let { scope }: { scope?: string } = $props()
   const path = '/settings/shortcuts'
   const settingsHref = $derived(scope ? scope + path : dashboardPath(path))
@@ -34,7 +37,7 @@
     </Dialog.Header>
 
     <div class="space-y-1">
-      {#each shortcutIds as id (id)}
+      {#each visibleIds as id (id)}
         <div class="flex items-center justify-between gap-4 py-1.5">
           <div class="min-w-0 text-sm">{shortcutActionLabel(id, $t)}</div>
           <ShortcutKeys shortcutId={id} class="inline-flex shrink-0 border border-border bg-transparent" />

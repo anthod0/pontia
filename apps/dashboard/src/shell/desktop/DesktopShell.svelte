@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tryUseCowork } from '../../features/cowork/context'
   import TeamEntry from '../../features/cowork/TeamEntry.svelte'
   import type { Snippet } from 'svelte'
   import { useDashboardHost } from '../../device/hostContext'
@@ -15,6 +16,7 @@
   import ShortcutHelp from '$lib/components/shortcuts/ShortcutHelp.svelte'
   import { registerShortcut } from '$lib/shortcuts/dispatch'
   let { children }: { children: Snippet } = $props()
+  const cowork = tryUseCowork()
   const host = useDashboardHost()
   if (host.mode === 'public') registerShortcut('previousDevice', event => {
     if (!event.repeat && host.previousDevice) host.selectDevice(host.previousDevice.handle)
@@ -34,7 +36,7 @@
       <AppSidebar onNewChat={host.openNewChat}
         settingsDisabled={!host.routeScope} settingsScope={host.routeScope}
         onSettings={host.openSettings} showSchedule={Boolean(active?.runtime)} scheduleHandle={active?.handle}>
-        {#snippet teamEntry()}<TeamEntry />{/snippet}
+        {#snippet teamEntry()}{#if cowork?.enabled}<TeamEntry />{/if}{/snippet}
         {#snippet deviceSwitcher()}
           {#if host.canSwitchDevice}
             <SidebarDeviceSwitcher devices={host.devices} selected={active} previous={host.previousDevice} onSelect={host.selectDevice} />

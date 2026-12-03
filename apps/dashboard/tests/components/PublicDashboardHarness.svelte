@@ -2,10 +2,10 @@
   import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte"
   import DashboardModeLayout from '../../src/modes/public/DashboardModeLayout.svelte';
 
-  let { handle }: { handle: string } = $props();
+  let { handle, routeId }: { handle: string; routeId?: string } = $props();
 </script>
 
 <Toaster />
-<DashboardModeLayout {handle}>
+<DashboardModeLayout {handle} {routeId}>
   <p>Dashboard content</p>
 </DashboardModeLayout>
