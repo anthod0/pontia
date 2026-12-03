@@ -119,6 +119,120 @@ async fn native_history_fills_missing_message_times_from_matching_rollout_messag
 }
 
 #[tokio::test]
+async fn native_pages_restore_missing_custom_tool_events_in_turn_order() {
+    let mut first = turn(json!([
+        {"type":"commandExecution","id":"shared","command":"pwd","aggregatedOutput":"native output"},
+        {"type":"dynamicToolCall","id":"combined","tool":"lookup","success":true,"contentItems":[{"text":"ok"}]},
+        {"type":"commandExecution","id":"partial","command":"ls"},
+        {"type":"agentMessage","id":"done","text":"done","completedAtMs":1794614405000_i64}
+    ]));
+    first["items"][0]["startedAtMs"] = json!(1794614400000_i64);
+    let f = Fixture::new(first.clone(), vec![]).await;
+    first["status"] = json!("completed");
+    let mut second = turn(json!([
+        {"type":"agentMessage","id":"reply","text":"finished","completedAtMs":1794614402000_i64}
+    ]));
+    second["id"] = json!("second");
+    second["items"][0]["startedAtMs"] = json!(1794614400000_i64);
+    let turns = vec![first, second];
+    let runtime = CodexRuntime::existing(f.root.path()).await.unwrap();
+    CodexService::new(f.app.event_ingest_service())
+        .reconcile_turns(&f.session, &runtime, &turns)
+        .await
+        .unwrap();
+    *f.server_state.turns.lock().await = turns;
+
+    let call =
+        |id: &str| json!({"type":"custom_tool_call","name":"exec","call_id":id,"input":"pwd"});
+    let result =
+        |id: &str| json!({"type":"custom_tool_call_output","call_id":id,"output":"file output"});
+    let mut records = vec![json!({"type":"session_meta","payload":{"id":"thread"}})];
+    for (turn, events) in [
+        (
+            "second",
+            vec![
+                call("shared"),
+                json!({"type":"message","role":"assistant","content":[{"text":"finished"}]}),
+                result("shared"),
+            ],
+        ),
+        (
+            "native-turn",
+            vec![
+                call("shared"),
+                result("shared"),
+                call("combined"),
+                result("combined"),
+                call("partial"),
+                result("partial"),
+                call("missing"),
+                call("missing"),
+                result("missing"),
+                result("missing"),
+            ],
+        ),
+    ] {
+        records.push(json!({"type":"turn_context","payload":{"turn_id":turn}}));
+        for payload in events {
+            records.push(json!({"timestamp":"2026-11-14T00:00:02Z","type":"response_item","payload":payload}));
+        }
+    }
+    let path = f.root.path().join("rollout.jsonl");
+    std::fs::write(
+        &path,
+        records
+            .iter()
+            .map(|row| format!("{row}\n"))
+            .collect::<String>(),
+    )
+    .unwrap();
+    sqlx::query("UPDATE agent_bindings SET client_session_file=? WHERE session_id=?")
+        .bind(path.to_str().unwrap())
+        .bind(&f.session)
+        .execute(&f.app.db())
+        .await
+        .unwrap();
+
+    let all = page(&f, None, None, 20).await;
+    assert_eq!(all.history_source, Some(HistorySource::Native));
+    assert_eq!(
+        all.items
+            .iter()
+            .map(|entry| (
+                entry.item.raw_kind.as_deref().unwrap(),
+                entry.item.call_id.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("userMessage", None),
+            ("commandExecution", Some("shared")),
+            ("commandExecution", Some("shared")),
+            ("dynamicToolCall", Some("combined")),
+            ("commandExecution", Some("partial")),
+            ("custom_tool_call_output", Some("partial")),
+            ("custom_tool_call", Some("missing")),
+            ("custom_tool_call_output", Some("missing")),
+            ("agentMessage", None),
+            ("userMessage", None),
+            ("custom_tool_call", Some("shared")),
+            ("agentMessage", None),
+            ("custom_tool_call_output", Some("shared")),
+        ]
+    );
+    assert_eq!(all.items[2].item.content_preview, "native output");
+    assert_eq!(all.items[5].item.content_preview, "file output");
+    assert_eq!(
+        all.items[6].item.occurred_at.as_deref(),
+        Some("2026-11-14T00:00:02Z")
+    );
+    let latest = page(&f, None, None, 1).await;
+    assert_eq!(latest.items, all.items[9..]);
+    let older = page(&f, latest.history_source, latest.next_turn_id, 1).await;
+    assert_eq!(older.items, all.items[..9]);
+    f.shutdown().await;
+}
+
+#[tokio::test]
 async fn native_history_pages_exclude_reverted_execution_records_and_keep_the_session() {
     let f = Fixture::new(
         turn(json!([{"type":"agentMessage","id":"answer","text":"first"}])),

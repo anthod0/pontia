@@ -16,7 +16,7 @@ use pontia_agent_control::client_contract::{
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, HashSet},
     sync::Arc,
 };
 use tokio::sync::OnceCell;
@@ -156,25 +156,19 @@ impl CodexHistory {
         Ok(map)
     }
 
-    async fn supplement_message_times(
+    async fn rollout_items(
         &self,
         selection: SessionTimelineSelection,
-        items: &mut [TurnTimelineItem],
-    ) -> std::result::Result<(), TurnTimelineReadError> {
-        let is_message =
-            |item: &TurnTimelineItem| matches!(item.item.kind.as_str(), "user" | "assistant");
-        if self.binding.client_session_file.is_none()
-            || !items
-                .iter()
-                .any(|item| is_message(item) && item.item.occurred_at.is_none())
-        {
-            return Ok(());
+    ) -> std::result::Result<HashMap<String, Vec<TurnTimelineItem>>, TurnTimelineReadError> {
+        let mut by_turn = HashMap::new();
+        if self.binding.client_session_file.is_none() || selection.selected_turn_ids.is_empty() {
+            return Ok(by_turn);
         }
         let file_history = Self::new(self.binding.clone(), self.store.clone());
         let source = match file_history.snapshot(Some(HistorySource::File)).await {
             Ok(Snapshot::File(source)) => source,
             Ok(Snapshot::Native(..)) => unreachable!("file history was explicitly selected"),
-            Err(Error::Unavailable(_)) => return Ok(()),
+            Err(Error::Unavailable(_)) => return Ok(by_turn),
             Err(error) => return Err(error.into()),
         };
         let records = match CodexRollout.read_session_timeline(SessionTimelineReadRequest {
@@ -182,31 +176,18 @@ impl CodexHistory {
             selection,
         }) {
             Ok(records) => records,
-            Err(TurnTimelineReadError::Inner(Error::Unavailable(_))) => return Ok(()),
+            Err(TurnTimelineReadError::Inner(Error::Unavailable(_))) => return Ok(by_turn),
             Err(error) => return Err(error),
         };
-        let mut timestamps = HashMap::new();
-        for entry in records.into_iter().filter(is_message) {
-            timestamps
-                .entry((entry.turn_id, entry.item.kind, entry.item.content_preview))
-                .or_insert_with(VecDeque::new)
-                .push_back(entry.item.occurred_at);
-        }
-        for entry in items.iter_mut().filter(|entry| is_message(entry)) {
-            let key = (
-                entry.turn_id.clone(),
-                entry.item.kind.clone(),
-                entry.item.content_preview.clone(),
-            );
-            let timestamp = timestamps
-                .get_mut(&key)
-                .and_then(VecDeque::pop_front)
-                .flatten();
-            if entry.item.occurred_at.is_none() {
-                entry.item.occurred_at = timestamp;
+        for record in records {
+            if let Some(owner) = &record.turn_id {
+                by_turn
+                    .entry(owner.clone())
+                    .or_insert_with(Vec::new)
+                    .push(record);
             }
         }
-        Ok(())
+        Ok(by_turn)
     }
 }
 
@@ -276,9 +257,9 @@ impl NativeHistory for CodexHistory {
             match self.snapshot(None).await? {
                 Snapshot::Native(connection, turns) => {
                     let turns = self.native_turns(connection, turns).await?;
-                    let mut items = items::timeline(turns, &map, &selection.selected_turn_ids)?;
-                    self.supplement_message_times(selection, &mut items).await?;
-                    Ok(items)
+                    let selected = selection.selected_turn_ids.clone();
+                    let rollout = self.rollout_items(selection).await?;
+                    Ok(items::timeline(turns, &map, &selected, rollout)?)
                 }
                 Snapshot::File(source) => {
                     CodexRollout.read_session_timeline(SessionTimelineReadRequest {
