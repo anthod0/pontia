@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>Getting started — Pontia</title>
-	<meta name="description" content="Run one command, sign in to Pontia, and open app.pontia.dev." />
+	<meta name="description" content="Set up Pontia on Linux or macOS with one command, sign in through your browser, and create your first Bot at app.pontia.dev to give it a coding task." />
 </svelte:head>
 
 # Getting started

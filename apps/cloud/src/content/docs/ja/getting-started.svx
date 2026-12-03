@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>はじめに — Pontia</title>
-	<meta name="description" content="コマンドを実行し、Pontia にサインインして、app.pontia.dev を開きます。" />
+	<meta name="description" content="Linux または macOS でコマンドを実行して Pontia を設定し、ブラウザーでサインインします。最初の Bot を作成したら、依頼したい作業を伝えましょう。" />
 </svelte:head>
 
 # はじめに

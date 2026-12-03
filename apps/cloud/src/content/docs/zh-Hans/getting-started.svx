@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>快速开始 — Pontia</title>
-	<meta name="description" content="运行一条命令，登录 Pontia，然后打开 app.pontia.dev。" />
+	<meta name="description" content="在 Linux 或 macOS 上用一条命令初始化 Pontia，按提示在浏览器中登录账号，然后打开 app.pontia.dev，创建第一个 Bot 并告诉它你想完成的编程任务。" />
 </svelte:head>
 
 # 快速开始

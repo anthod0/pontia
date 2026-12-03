@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>Primeiros passos — Pontia</title>
-	<meta name="description" content="Execute um comando, entre no Pontia e abra app.pontia.dev." />
+	<meta name="description" content="Configure o Pontia no Linux ou macOS com um comando e entre na sua conta pelo navegador. Em app.pontia.dev, crie seu primeiro Bot e delegue uma tarefa a ele." />
 </svelte:head>
 
 # Primeiros passos
