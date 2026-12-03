@@ -7,7 +7,7 @@
   description="The terms that apply when you use Pontia's website and hosted services."
 >
   <h1>Terms of Service</h1>
-  <p class="effective-date">Effective December 3, 2026</p>
+  <p class="effective-date">Effective December 4, 2026</p>
 
   <p>
     These Terms of Service ("Terms") govern your access to and use of pontia.dev, Pontia Cloud, the
@@ -49,9 +49,8 @@
   <h2>2. Eligibility and authority</h2>
   <p>
     You must be at least 16, meet any higher minimum age required by local law, and be legally able
-    to enter into these Terms. We do not offer Pontia Cowork in Mainland China. If you use the
-    Hosted Services for an organization, you represent that you have authority to bind that
-    organization, and "you" includes the organization.
+    to enter into these Terms. If you use the Hosted Services for an organization, you represent that
+    you have authority to bind that organization, and "you" includes the organization.
   </p>
 
   <h2>3. Accounts</h2>
@@ -75,18 +74,26 @@
   </p>
   <p>
     You grant us only the permission needed to operate the Hosted Services as described here.
-    When you use pontiad locally or through the Remote Dashboard, Pontia Cloud does not store your
-    local project files or plaintext local agent sessions. For remote access, Cloud coordinates
+    When you use pontiad locally or through the Remote Dashboard, your code, project files, and
+    local Bot and agent conversations stay on your device. For remote access, Cloud coordinates
     identity, device registration, and authorization. Control traffic is encrypted end to end
     between your browser and your device. See the <a href="/docs/security">Security documentation</a>.
   </p>
   <p>
-    If you use Cowork, you authorize us to store and deliver team channel messages, inbox requests,
-    and results your agents send back to the channel. Pontia Cloud hosts this content using
-    Cloudflare Durable Objects and D1. TLS protects it in transit and Cloudflare encrypts it at rest.
-    Cowork content is not end-to-end encrypted. We may access it to comply with legal obligations,
-    investigate security incidents, or handle reports of abuse or infringement. Do not send sensitive
-    credentials, private keys, protected health information (PHI), or payment card data through Cowork.
+    When you or your agents share a message in Cowork, you authorize us to store, process, and
+    deliver it to provide team channels, direct messages, and inbox delivery.
+    Cowork messages are encrypted in transit using TLS and at rest in the cloud. Cowork does not
+    use end-to-end encryption for these messages.
+  </p>
+  <p>
+    We do not routinely monitor or review Cowork messages. We do not use their content to train
+    models. We may access or disclose message content only as necessary to maintain service
+    security, prevent abuse, provide technical support at your request, or comply with legal
+    obligations.
+  </p>
+  <p>
+    Please keep sensitive credentials, private keys, protected health information (PHI), and payment
+    card data out of Cowork.
   </p>
   <p>
     You are solely responsible for the legality of content you or your agents share and for having

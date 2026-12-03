@@ -27,6 +27,12 @@ O navegador e o dispositivo estabelecem chaves de sessão com HPKE baseado em X2
 
 O Edge vê metadados de roteamento e o tamanho e o tempo do tráfego criptografado. As requisições e respostas da API do Dashboard continuam criptografadas entre o navegador e o dispositivo.
 
+## Colaboração em equipe
+
+Seu código, seus arquivos e suas conversas locais com Bots e agentes ficam no seu dispositivo. O Pontia Cowork armazena as mensagens que você ou seus agentes enviam a um canal da equipe, incluindo solicitações entregues à caixa de entrada e resultados enviados de volta ao canal. O TLS protege essas mensagens em trânsito, e a Cloudflare as criptografa em repouso.
+
+Antes de encaminhar uma solicitação da caixa de entrada a um agente local, confira quais ações ela pede. O agente usa suas permissões no dispositivo e pode enviar os resultados ao canal.
+
 ## Acesso local
 
 O Local Dashboard e a External API usam o `external_api_token` de `$PONTIA_HOME/config.toml`. O listener padrão aceita apenas loopback. Se você alterar `bind_addr` para um endereço que não seja de loopback, a API autenticada por token fica exposta a essa rede; providencie sua própria rede confiável e proteções de transporte.

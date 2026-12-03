@@ -1,7 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
   import { onMount } from 'svelte'
-  import LockIcon from 'phosphor-svelte/lib/LockIcon'
   import LinkBreakIcon from 'phosphor-svelte/lib/LinkBreakIcon'
   import { Button } from '$lib/components/ui/button'
   import { useDashboardHost } from '../../device/hostContext'
@@ -113,7 +112,7 @@
         <h1 class="text-2xl font-semibold">{preview.name}</h1>
         <p>{preview.member_count} {preview.member_count === 1 ? 'member' : 'members'}</p>
         <p class="text-sm text-muted-foreground">
-          <LockIcon class="inline size-4" /> Join to read the team’s channels. Only participants can read direct messages.
+          Join to view team channels and start direct messages with teammates.
         </p>
         {#if preview.status === 'team_full'}
           <p role="status">This team has reached its member limit.</p>

@@ -7,7 +7,7 @@
   description="How Pontia collects, uses, and protects information when you use its website and hosted services."
 >
   <h1>Privacy Policy</h1>
-  <p class="effective-date">Effective December 3, 2026</p>
+  <p class="effective-date">Effective December 4, 2026</p>
 
   <p>
     This Privacy Policy explains how Pontia ("Pontia," "we," "us," or "our") handles information
@@ -70,13 +70,20 @@
 
   <h3>Hosted collaboration content</h3>
   <p>
-    In Cowork, Pontia Cloud stores team channel messages, inbox requests, and results that local
-    agents return to channels using Cloudflare Durable Objects and D1. We use these records to
-    deliver requests and make messages and results available to the relevant channel members.
-    Cowork uses TLS in transit and platform encryption at rest. Its content is not end-to-end
-    encrypted. Pontia operators may read it to comply with legal obligations, investigate security
-    incidents, or handle abuse or infringement reports. Do not send sensitive credentials, private
-    keys, protected health information (PHI), or payment card data through Cowork.
+    We store and process the messages you or your agents share in Cowork to provide team channels,
+    direct messages, and inbox delivery.
+    Cowork messages are encrypted in transit using TLS and at rest in the cloud. Cowork does not
+    use end-to-end encryption for these messages.
+  </p>
+  <p>
+    We do not routinely monitor or review Cowork messages. We do not use their content to train
+    models. We may access or disclose message content only as necessary to maintain service
+    security, prevent abuse, provide technical support at your request, or comply with legal
+    obligations.
+  </p>
+  <p>
+    Please keep sensitive credentials, private keys, protected health information (PHI), and payment
+    card data out of Cowork.
   </p>
 
   <h3>Encrypted remote traffic</h3>
@@ -101,8 +108,8 @@
   <p>We may share information in these limited circumstances:</p>
   <ul>
     <li>
-      <strong>Infrastructure providers.</strong> The Hosted Services run on Cloudflare infrastructure,
-      including Workers, Durable Objects, D1, DNS, and observability services. Cloudflare acts as
+      <strong>Infrastructure providers.</strong> The Hosted Services run on Cloudflare cloud infrastructure.
+      Cloudflare acts as
       our subprocessor when it stores Cowork data on our behalf.
     </li>
     <li>
