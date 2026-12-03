@@ -271,14 +271,13 @@ impl InboxCommandService {
                         actor.finish_start();
                         return Ok(SendOutcome::Delivered);
                     }
-                    Err(crate::DeliveryError::Uncertain(reason)) => {
-                        return Err(crate::DeliveryError::Uncertain(reason));
-                    }
-                    Err(crate::DeliveryError::Unsupported(reason)) => {
-                        return Err(crate::DeliveryError::Unsupported(reason));
-                    }
-                    Err(crate::DeliveryError::Rejected(reason)) => {
-                        return Err(crate::DeliveryError::Rejected(reason));
+                    Err(error @ crate::DeliveryError::Uncertain(_)) => return Err(error),
+                    Err(
+                        error @ (crate::DeliveryError::Unsupported(_)
+                        | crate::DeliveryError::Rejected(_)),
+                    ) => {
+                        actor.cancel_start();
+                        return Err(error);
                     }
                     Err(
                         crate::DeliveryError::Offline(_) | crate::DeliveryError::StateChanged(_),

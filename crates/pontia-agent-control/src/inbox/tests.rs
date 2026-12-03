@@ -1,5 +1,7 @@
 use super::*;
+use pontia_core::domain::EventType;
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+use std::sync::atomic::Ordering;
 
 #[tokio::test]
 async fn runtime_scoped_exit_and_interrupt_reject_replaced_instances_before_native_control() {
@@ -219,6 +221,67 @@ async fn successful_queued_send_deletes_its_row() {
 }
 
 #[tokio::test]
+async fn ready_during_first_delivery_defers_auto_exit_until_turn_completion() {
+    let (_root, state, channel) = connected_inbox().await;
+    let commands = state.session_commands();
+    let inbox = state.inbox_commands();
+    let events = state.event_ingest_service();
+    channel.ready_on_start.store(true, Ordering::SeqCst);
+    commands.exit_when_done("session").await.unwrap();
+    assert_eq!(
+        inbox
+            .send(
+                "session",
+                InputPayload::from("task").force_queue(),
+                SendMode::Queue
+            )
+            .await
+            .unwrap(),
+        SendOutcome::Delivered
+    );
+    commands.auto_exit_if_done("session").await.unwrap();
+    assert_eq!(channel.exit_requests.load(Ordering::SeqCst), 0);
+
+    events
+        .report_client_fact(
+            "session",
+            Some("runtime"),
+            EventType::SessionReady,
+            json!({}),
+        )
+        .await
+        .unwrap();
+    commands.auto_exit_if_done("session").await.unwrap();
+    assert_eq!(channel.exit_requests.load(Ordering::SeqCst), 0);
+
+    complete_first_turn(&events).await;
+    commands.auto_exit_if_done("session").await.unwrap();
+    assert_eq!(channel.exit_requests.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn rejected_start_after_ready_allows_the_next_queued_delivery() {
+    let (_root, state, channel) = connected_inbox().await;
+    channel.ready_on_start.store(true, Ordering::SeqCst);
+    *channel.next_error.lock().unwrap() = Some(Error::Domain("rejected".into()));
+    let inbox = state.inbox_commands();
+    assert!(matches!(
+        inbox.send("session", "first".into(), SendMode::Queue).await,
+        Err(crate::DeliveryError::Rejected(_))
+    ));
+    let outcome = inbox
+        .send(
+            "session",
+            InputPayload::from("second").force_queue(),
+            SendMode::Queue,
+        )
+        .await
+        .unwrap();
+    assert_eq!(outcome, SendOutcome::Delivered);
+    assert_eq!(*channel.input.lock().unwrap(), ["second"]);
+}
+
+#[tokio::test]
 async fn offline_queued_send_remains_pending() {
     let (_root, state, channel) = connected_inbox().await;
     *channel.next_error.lock().unwrap() = Some(Error::Unavailable("channel offline".into()));
@@ -317,23 +380,27 @@ async fn queued_messages_are_fifo_and_cancelled_input_is_not_sent() {
         .await
         .unwrap();
 
-    for delivered in 0..2 {
-        inbox.drain_inbox("session").await.unwrap();
-        if delivered == 0 {
-            state
-                .event_ingest_service()
-                .report_fact(crate::ReportedFact {
-                    session_id: "session".into(),
-                    turn_id: None,
-                    report_key: None,
-                    fact_type: pontia_core::domain::EventType::SessionReady,
-                    data: json!({"runtime_id":"runtime"}),
-                })
-                .await
-                .unwrap();
-        }
-    }
+    inbox.drain_inbox("session").await.unwrap();
+    complete_first_turn(&state.event_ingest_service()).await;
+    inbox.drain_inbox("session").await.unwrap();
 
     assert_eq!(*channel.input.lock().unwrap(), ["0", "2"]);
     assert!(inbox.list_messages("session").await.unwrap().is_empty());
+}
+
+async fn complete_first_turn(events: &crate::EventIngestService) {
+    let mut turn_id = None;
+    for fact_type in [EventType::TurnStarted, EventType::TurnCompleted] {
+        turn_id = events
+            .report_fact(crate::ReportedFact {
+                session_id: "session".into(),
+                turn_id,
+                report_key: None,
+                fact_type,
+                data: json!({"runtime_id":"runtime"}),
+            })
+            .await
+            .unwrap()
+            .turn_id;
+    }
 }

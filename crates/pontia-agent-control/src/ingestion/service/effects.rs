@@ -67,8 +67,7 @@ impl PostCommitEffects {
             EventType::TurnInterruptRequested => self
                 .scheduler
                 .observe_phase(&event.session_id, SessionPhase::Interrupting),
-            EventType::SessionReady
-            | EventType::InteractionUnblocked
+            EventType::InteractionUnblocked
             | EventType::SessionExited
             | EventType::SessionError
             | EventType::TurnCompleted

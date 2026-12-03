@@ -11,7 +11,7 @@ use pontia_runtime::{RuntimeStartRequest, RuntimeStartResult};
 use std::path::Path;
 use std::sync::{
     Arc, OnceLock,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 pub(crate) fn clients() -> super::ClientRegistry {
@@ -55,6 +55,8 @@ pub(crate) struct Channel {
     pub input: std::sync::Mutex<Vec<String>>,
     pub reasoning_efforts: std::sync::Mutex<Vec<String>>,
     pub closed: AtomicBool,
+    pub ready_on_start: AtomicBool,
+    pub exit_requests: AtomicUsize,
     pub delayed: bool,
     pub next_error: std::sync::Mutex<Option<pontia_core::Error>>,
     pub started: tokio::sync::Notify,
@@ -101,12 +103,22 @@ impl ClientSession for Channel {
     }
     fn start_turn<'a>(
         &'a self,
-        _events: EventIngestService,
+        events: EventIngestService,
         target: &'a ControlTarget,
         payload: &'a InputPayload,
         _turn: Option<&'a str>,
     ) -> DeliveryOperation<'a, InputReceipt> {
         Box::pin(async move {
+            if self.ready_on_start.load(Ordering::SeqCst) {
+                events
+                    .report_client_fact(
+                        &target.session_id,
+                        target.runtime_id.as_deref(),
+                        pontia_core::domain::EventType::SessionReady,
+                        serde_json::json!({}),
+                    )
+                    .await?;
+            }
             if let Some(error) = self.next_error.lock().unwrap().take() {
                 if matches!(error, pontia_core::Error::ControlUnknown(_)) {
                     self.input.lock().unwrap().push(payload.text.clone());
@@ -137,6 +149,7 @@ impl ClientSession for Channel {
     ) -> ClientOperation<'a, ClientExitOutcome> {
         Box::pin(async move {
             self.await_receipt().await;
+            self.exit_requests.fetch_add(1, Ordering::SeqCst);
             Ok(ClientExitOutcome::Requested)
         })
     }
