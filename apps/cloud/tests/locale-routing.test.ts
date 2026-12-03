@@ -42,3 +42,13 @@ test("recognizes translated home pages with and without a trailing slash", () =>
   }
   expect(extractLocaleFromUrl(new URL("https://pontia.dev/ZH"))).toBe("en");
 });
+
+test.each(["/ja", "/zh", "/pt-br"])(
+  "preserves the invalid %s API path during routing",
+  (prefix) => {
+    for (const path of ["/api", "/api/", "/api/auth/me"]) {
+      const url = new URL(prefix + path, "https://pontia.dev");
+      expect(deLocalizeUrl(url).pathname).toBe(url.pathname);
+    }
+  },
+);

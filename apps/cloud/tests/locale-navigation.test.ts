@@ -184,6 +184,7 @@ test.each([
 });
 
 test.each([
+  "/api/auth/me",
   "/api/auth/github/callback?code=123",
   "/api",
   "/privacy",
@@ -223,4 +224,11 @@ test("an unsuccessful page does not replace the remembered language", async () =
   );
   expect(response.status).toBe(404);
   expect(response.headers.get("set-cookie")).toBeNull();
+});
+
+test.each(["/ja", "/zh", "/pt-br"])("rejects requests to the %s API namespace", async (prefix) => {
+  for (const path of ["/api", "/api/", "/api/auth/me"]) {
+    const response = await navigate(prefix + path);
+    expect(response.status).toBe(404);
+  }
 });

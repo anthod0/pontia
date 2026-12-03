@@ -1,4 +1,4 @@
-import { languageCookie } from "../locales";
+import { apiRoot, languageCookie } from "../locales";
 import {
   baseLocale,
   deLocalizeUrl,
@@ -18,6 +18,10 @@ export async function localeNavigation(
   resolve: () => Promise<Response>,
 ): Promise<Response> {
   const url = new URL(request.url);
+  const root = apiRoot(url.pathname);
+  if (root) {
+    return root === "/api" ? resolve() : new Response(null, { status: 404 });
+  }
   const path = deLocalizeUrl(url).pathname;
   if (
     !["GET", "HEAD"].includes(request.method) ||
