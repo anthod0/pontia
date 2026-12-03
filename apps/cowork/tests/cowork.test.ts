@@ -308,6 +308,40 @@ test("mention, review, receipt and concurrent CLI returns project the same reque
     (await api("/teams", owner)).teams.find((row: { id: string }) => row.id === t.id),
   ).toMatchObject({ completed_inbox_count: 1, pending_inbox_count: 0, in_progress_inbox_count: 0 });
 });
+test("deleting a delivered message scrubs the inbox even while another projection is retrying", async () => {
+  const { base, msg, mention, bot } = await setupTeam();
+  const sent = await api(msg, guest, "POST", { body: "sensitive", mentions: [mention] }, 201);
+  const rid = sent.requests[0].request_id;
+  const path = base + "/requests/" + rid;
+  const review = { target_team_bot_id: bot.id, expected_message_version: 1 };
+  const { content } = await api(path + "/verify-delivery", owner, "POST", {
+    ...review,
+    owner_instruction: "private instruction",
+  });
+  await api(path + "/receipt", owner, "POST", {
+    ...review,
+    delivered_prompt_text: content,
+    local_bot_message_id: "local",
+  });
+  expect(await api("/inbox/" + rid, owner)).toMatchObject({ delivered_prompt_text: content });
+  await db
+    .prepare(
+      "CREATE TRIGGER delay_team_update BEFORE UPDATE ON teams BEGIN SELECT RAISE(ABORT,'test outage'); END",
+    )
+    .run();
+  try {
+    await api(base, owner, "PATCH", { name: "Queued" });
+    await api(msg + "/" + sent.id, guest, "DELETE");
+    expect(await api("/inbox/" + rid, owner)).toMatchObject({
+      status: "delivered",
+      snapshot_body: "",
+      latest_body: "",
+      delivered_prompt_text: null,
+    });
+  } finally {
+    await db.prepare("DROP TRIGGER delay_team_update").run();
+  }
+});
 test("dismissal and bot removal close pending requests and roll back invalid mentions", async () => {
   const { base, msg, t, bot, mention } = await setupTeam();
   const send = () => api(msg, guest, "POST", { body: "Question", mentions: [mention] }, 201);
@@ -524,6 +558,91 @@ test("websocket authenticates origin and cookie, ignores spoofed headers and rou
   live.ws.close();
 });
 
+test("team deletion purges queued work, storage and directory rows and rejects reconnects", async () => {
+  const { base, msg, t, link, mention } = await setupTeam();
+  const clients = [await connect(base, owner), await connect(base, guest)];
+  await api(
+    msg,
+    guest,
+    "POST",
+    { body: "private", mentions: [mention, { target_kind: "user", target_id: owner }] },
+    201,
+  );
+  await api(base, guest, "DELETE", undefined, 403);
+  const storage = await mf.unsafeGetDurableObjectStorage("cowork", "TeamDurableObject", {
+    name: t.id,
+  });
+  const tables = [
+    "team_memberships",
+    "team_invite_routes",
+    "team_bot_bindings",
+    "cowork_inbox_index",
+    "cowork_attention_index",
+    "teams",
+  ];
+  const counts = async () =>
+    Promise.all(
+      tables.map((table) =>
+        db
+          .prepare(
+            `SELECT COUNT(*) AS n FROM ${table} WHERE ${table === "teams" ? "id" : "team_id"}=?`,
+          )
+          .bind(t.id)
+          .first<number>("n"),
+      ),
+    );
+  expect((await counts()).every((n) => Number(n) > 0)).toBe(true);
+  await db
+    .prepare(
+      "CREATE TRIGGER block_team_projection BEFORE UPDATE ON teams BEGIN SELECT RAISE(ABORT,'test outage'); END",
+    )
+    .run();
+  try {
+    await api(base, owner, "PATCH", { name: "Queued" });
+    expect(await storage.exec("SELECT 1 AS pending FROM d1_sync_outbox LIMIT 1")).toEqual([
+      { pending: 1 },
+    ]);
+    await api(base, owner, "DELETE");
+  } finally {
+    await db.prepare("DROP TRIGGER block_team_projection").run();
+  }
+  expect(await Promise.all(clients.map((c) => c.waitForClose()))).toEqual([4003, 4003]);
+  expect(await counts()).toEqual([0, 0, 0, 0, 0, 0]);
+  await api(base + "/snapshot", owner, "GET", undefined, 404);
+  await api(link, guest, "GET", undefined, 404);
+  const reconnect = () => request(base + "/ws", owner, "GET", undefined, { upgrade: "websocket" });
+  expect((await reconnect()).status).toBe(404);
+  await mf.unsafeEvictDurableObject("cowork", "TeamDurableObject", { name: t.id });
+  expect((await reconnect()).status).toBe(404);
+  expect(
+    await storage.exec(
+      "SELECT name FROM sqlite_master WHERE name IN ('team_meta','schema_migrations','d1_sync_outbox','messages')",
+    ),
+  ).toEqual([]);
+}, 20000);
+
+test("alarm finishes a team deletion interrupted by D1 failure", async () => {
+  const { base, t } = await setupTeam();
+  await db
+    .prepare(
+      "CREATE TRIGGER delay_team_delete BEFORE DELETE ON teams BEGIN SELECT RAISE(ABORT,'test outage'); END",
+    )
+    .run();
+  try {
+    expect((await request(base, owner, "DELETE")).status).toBe(500);
+    expect(await db.prepare("SELECT id FROM teams WHERE id=?").bind(t.id).first<string>("id")).toBe(
+      t.id,
+    );
+  } finally {
+    await db.prepare("DROP TRIGGER delay_team_delete").run();
+  }
+  const directory = db.prepare("SELECT id FROM teams WHERE id=?").bind(t.id);
+  const deadline = Date.now() + 8000;
+  while ((await directory.first()) && Date.now() < deadline) await Bun.sleep(50);
+  expect(await directory.first()).toBeNull();
+  await api(base + "/snapshot", owner, "GET", undefined, 404);
+}, 10000);
+
 test("reconnecting with a refreshed session updates the profile and catches up missed messages", async () => {
   const { base, msg } = await setupTeam();
   const previous = await connect(base, owner);
@@ -722,7 +841,14 @@ test("member mentions without a default Bot advance and clear personal attention
 
 test("self triggers carry delivery details, stale edits conflict, deletion and withdrawal close requests", async () => {
   const { base, msg, bot, mention } = await setupTeam();
-  const send = () => api(msg, owner, "POST", { body: "Review", mentions: [mention] }, 201);
+  const send = () =>
+    api(
+      msg,
+      owner,
+      "POST",
+      { body: "Review", mentions: [mention, { target_kind: "user", target_id: guest }] },
+      201,
+    );
   const first = await send();
   const rid = first.requests[0].request_id;
   expect(first.self_trigger_requests).toEqual([
@@ -750,6 +876,17 @@ test("self triggers carry delivery details, stale edits conflict, deletion and w
     body: "",
     requests: [{ status: "dismissed", close_reason: "source_deleted" }],
   });
+  expect(await api("/inbox/" + rid, owner)).toMatchObject({
+    snapshot_body: "",
+    latest_body: "",
+    delivered_prompt_text: null,
+  });
+  expect(
+    await db
+      .prepare("SELECT preview_text FROM cowork_attention_index WHERE message_id=?")
+      .bind(first.id)
+      .first<string>("preview_text"),
+  ).toBe("");
   const second = await send();
   const secondRid = second.requests[0].request_id;
   await api(base + "/requests/" + secondRid + "/withdraw", owner, "POST");
@@ -760,7 +897,14 @@ test("self triggers carry delivery details, stale edits conflict, deletion and w
 });
 
 test("owners rotate and revoke invitations and transfer ownership before leaving", async () => {
-  const { base, link } = await setupTeam();
+  const { base, link, msg, mention } = await setupTeam();
+  const {
+    requests: [{ request_id }],
+  } = await api(msg, guest, "POST", { body: "question", mentions: [mention] }, 201);
+  const inboxRow = db
+    .prepare("SELECT request_id FROM cowork_inbox_index WHERE request_id=?")
+    .bind(request_id);
+  expect(await inboxRow.first<string>("request_id")).toBe(request_id);
   expect(await api(link, guest)).toMatchObject({ status: "already_member" });
   const invites = base + "/invites";
   const {
@@ -781,6 +925,7 @@ test("owners rotate and revoke invitations and transfer ownership before leaving
     owner_user_id: guest,
   });
   await api(base + "/members/me", owner, "DELETE");
+  expect(await inboxRow.first()).toBeNull();
   expect((await api(base + "/snapshot", guest)).members).toMatchObject([
     { user_id: guest, role: "owner" },
   ]);
@@ -790,7 +935,7 @@ test("owners rotate and revoke invitations and transfer ownership before leaving
   await api(base, guest, "DELETE");
   expect(
     (await request(base + "/ws", guest, "GET", undefined, { upgrade: "websocket" })).status,
-  ).toBe(403);
+  ).toBe(404);
 });
 
 test("device removal fans out to public and default Bots, and delivery repairs a missed team", async () => {

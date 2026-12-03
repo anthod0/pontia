@@ -32,14 +32,24 @@ export class TeamDurableObject extends DurableObject<Env> {
   private hub: RealtimeHub;
   private out: Outbox;
   private sql: SqlStorage;
+  private hasSchema: boolean;
+  private deletingTeamId?: string;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.hub = new RealtimeHub(ctx);
-    migrate(ctx.storage);
     this.sql = ctx.storage.sql;
+    this.hasSchema = !!this.sql.exec("SELECT 1 FROM sqlite_master WHERE name='team_meta'").toArray()
+      .length;
+    if (this.hasSchema) {
+      migrate(ctx.storage);
+      this.deletingTeamId = this.sql
+        .exec<{ team_id: string }>("SELECT team_id FROM team_meta WHERE status='deleted'")
+        .toArray()[0]?.team_id;
+    }
     this.out = new Outbox(ctx.storage, env.DB);
   }
   private user(actor: Actor) {
+    if (!this.hasSchema || this.deletingTeamId) fail("not_found");
     lazyRefreshProfile(this.sql, actor);
     return actor.userId;
   }
@@ -61,6 +71,7 @@ export class TeamDurableObject extends DurableObject<Env> {
       return new Response(null, { status: 426 });
     const uid = request.headers.get("X-Cowork-User-Id");
     if (!uid) return new Response(null, { status: 403 });
+    if (!this.hasSchema || this.deletingTeamId) return new Response(null, { status: 404 });
     const profile = (header: string) => {
       const value = request.headers.get(header);
       return value === null ? null : decodeURIComponent(value);
@@ -95,7 +106,11 @@ export class TeamDurableObject extends DurableObject<Env> {
     ws.close(1011, "socket_error");
     this.presence();
   }
-  private async write<T>(change: (events: WsServerEvent[]) => T, afterCommit?: () => void) {
+  private async write<T>(
+    change: (events: WsServerEvent[]) => T,
+    afterCommit?: () => void | Promise<void>,
+  ) {
+    if (!this.hasSchema || this.deletingTeamId) fail("not_found");
     const events: WsServerEvent[] = [];
     const result = this.ctx.storage.transactionSync(() => {
       this.sql.exec(
@@ -104,9 +119,9 @@ export class TeamDurableObject extends DurableObject<Env> {
       );
       return change(events);
     });
-    afterCommit?.();
     await this.ctx.blockConcurrencyWhile(async () => {
       await this.out.schedule();
+      await afterCommit?.();
       await this.out.flush();
       if (!this.hub.onlineUserIds().length) return;
       for (const event of events) this.emit(event);
@@ -158,6 +173,10 @@ export class TeamDurableObject extends DurableObject<Env> {
     return id;
   }
   initialize(actor: Actor, id: string, name: string, slug: string) {
+    if (!this.hasSchema) {
+      migrate(this.ctx.storage);
+      this.hasSchema = true;
+    }
     return this.write(() => {
       this.sql.exec(
         "INSERT INTO team_meta(id,team_id,slug,name,owner_user_id,sync_epoch) VALUES(1,?,?,?,?,1)",
@@ -176,6 +195,7 @@ export class TeamDurableObject extends DurableObject<Env> {
     });
   }
   creationResult() {
+    if (!this.hasSchema) return null;
     return (
       this.sql
         .exec<{ id: string; name: string; slug: string; channel_id: string }>(
@@ -211,6 +231,7 @@ export class TeamDurableObject extends DurableObject<Env> {
     });
   }
   private invite(hash: string) {
+    if (!this.hasSchema || this.deletingTeamId) fail("not_found");
     return (
       this.sql
         .exec<{
@@ -358,10 +379,26 @@ export class TeamDurableObject extends DurableObject<Env> {
     );
   }
   deleteTeam(actor: Actor) {
-    return this.write(
-      () => governance.deleteTeam(this.out, this.user(actor)),
-      () => this.hub.disconnectAll(4003),
-    );
+    assertOwner(this.sql, this.user(actor));
+    return this.ctx.blockConcurrencyWhile(async () => {
+      // Persist the retry alarm alongside the deletion marker before contacting D1.
+      const alarm = this.ctx.storage.setAlarm(Date.now() + 2000);
+      const { team_id } = this.sql
+        .exec<{ team_id: string }>("UPDATE team_meta SET status='deleted' RETURNING team_id")
+        .one();
+      this.deletingTeamId = team_id;
+      await alarm;
+      await this.destroyTeam(team_id);
+      return { disconnectAll: true };
+    });
+  }
+  private async destroyTeam(teamId: string) {
+    this.hub.disconnectAll(4003);
+    // All directory projections reference teams with ON DELETE CASCADE.
+    await this.env.DB.prepare("DELETE FROM teams WHERE id=?").bind(teamId).run();
+    await this.ctx.storage.deleteAll();
+    this.hasSchema = false;
+    await this.ctx.storage.deleteAlarm();
   }
   revokeInvite(actor: Actor, iid: string) {
     return this.write(() => governance.revokeInvite(this.out, this.user(actor), iid));
@@ -448,11 +485,14 @@ export class TeamDurableObject extends DurableObject<Env> {
     });
   }
   deleteMessage(actor: Actor, cid: string, mid: string) {
-    return this.write((events) => {
-      const result = deleteMessage(this.out, this.user(actor), cid, mid);
-      events.push({ type: "message.deleted", channel_id: cid, message_id: mid });
-      return result;
-    });
+    return this.write(
+      (events) => {
+        const result = deleteMessage(this.out, this.user(actor), cid, mid);
+        events.push({ type: "message.deleted", channel_id: cid, message_id: mid });
+        return result;
+      },
+      () => this.out.flushMessageRedactions(mid),
+    );
   }
   verifyDelivery(actor: Actor, rid: string, input: Delivery) {
     return this.write(() => verify(this.out, this.user(actor), rid, input));
@@ -496,6 +536,14 @@ export class TeamDurableObject extends DurableObject<Env> {
     });
   }
   override async alarm() {
+    if (!this.hasSchema) return;
+    const deleting = this.deletingTeamId;
+    if (deleting) {
+      return this.ctx.blockConcurrencyWhile(async () => {
+        await this.ctx.storage.setAlarm(Date.now() + 60_000);
+        await this.destroyTeam(deleting);
+      });
+    }
     await this.write(() => {
       for (const r of this.sql
         .exec<{ id: string }>(

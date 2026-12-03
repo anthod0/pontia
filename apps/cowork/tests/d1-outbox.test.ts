@@ -300,9 +300,15 @@ test("hidden default bindings survive until both relations end and member cleanu
   out.bot("bot");
   out.attentionUpsert(mention);
   out.attentionUpsert({ ...mention, id: "msg:bob", user_id: "bob" });
+  addRequest(out, "cleanup", 1);
+  await out.flush();
+  expect(
+    await d1.prepare("SELECT request_id FROM cowork_inbox_index").first<string>("request_id"),
+  ).toBe("cleanup");
   out.removeMemberProjections("alice");
   await out.flush();
   expect(await binding.first()).toBeNull();
+  expect(await d1.prepare("SELECT request_id FROM cowork_inbox_index").first()).toBeNull();
   expect((await d1.prepare("SELECT user_id FROM cowork_attention_index").all()).results).toEqual([
     { user_id: "bob" },
   ]);

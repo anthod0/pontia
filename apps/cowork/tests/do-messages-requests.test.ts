@@ -233,6 +233,26 @@ test("withdrawal is sender-only and soft deletion closes only pending requests",
   expect(deleteMessage(out, "alice", "general", msg.id).closed_request_ids).toEqual([mine]);
   expect(() => editMessage(out, "bob", "general", msg.id, "revived")).toThrow("invalid_state");
   const [deleted] = listMessages(out.sql, "bob", "general", { limit: 3 }).messages;
+  expect(db.query("SELECT body,deleted_by FROM messages WHERE id=?").get(msg.id)).toEqual({
+    body: "",
+    deleted_by: "alice",
+  });
+  expect(
+    db
+      .query(
+        "SELECT DISTINCT snapshot_body,owner_instruction,delivered_prompt_text,reviewed_instructions_json FROM inbox_requests WHERE source_message_id=?",
+      )
+      .all(msg.id),
+  ).toEqual([
+    {
+      snapshot_body: "",
+      owner_instruction: null,
+      delivered_prompt_text: null,
+      reviewed_instructions_json: "[]",
+    },
+  ]);
+  for (const row of projections("cowork_inbox_index"))
+    expect(row).toMatchObject({ snapshot_body: "", latest_body: "", delivered_prompt_text: null });
   expect(deleted.deleted_at).toBeString();
   expect(deleted.requests.map((r) => [r.request_id, r.status, r.close_reason])).toEqual(
     expect.arrayContaining([

@@ -103,21 +103,14 @@ export function removeMember(out: Outbox, ownerId: string, targetUserId: string)
   });
 }
 
-function closeTeam(out: Outbox, ownerId: string, status: "archived" | "deleted") {
+export function archiveTeam(out: Outbox, ownerId: string) {
   return out.transaction(() => {
     assertOwner(out.sql, ownerId);
-    out.sql.exec("UPDATE team_meta SET status=?,updated_at=?", status, new Date().toISOString());
-    closePendingWhere(out, "1", [], "team_" + status);
+    out.sql.exec("UPDATE team_meta SET status='archived',updated_at=?", new Date().toISOString());
+    closePendingWhere(out, "1", [], "team_archived");
     out.team();
     return { disconnectAll: true };
   });
-}
-
-export function archiveTeam(out: Outbox, ownerId: string) {
-  return closeTeam(out, ownerId, "archived");
-}
-export function deleteTeam(out: Outbox, ownerId: string) {
-  return closeTeam(out, ownerId, "deleted");
 }
 
 type Invite = {

@@ -11,6 +11,9 @@ const keys = {
 type Projection = keyof typeof keys;
 type Event =
   | Projection
+  | "redact_inbox_message"
+  | "redact_attention_message"
+  | "remove_member_inbox"
   | "remove_binding"
   | "remove_member_bindings"
   | "clear_channel_attention"
@@ -112,7 +115,36 @@ export class Outbox {
   }
   removeMemberProjections(userId: string) {
     this.enqueue("remove_member_bindings", userId, { ...this.teamVersion(), user_id: userId });
+    this.enqueue("remove_member_inbox", userId, { ...this.teamVersion(), user_id: userId });
     this.attentionClearUser(userId);
+  }
+  redactMessage(messageId: string) {
+    // Retries may still hold snapshots from before the deletion.
+    this.sql.exec(
+      `UPDATE d1_sync_outbox SET payload_json=json_set(payload_json,'$.snapshot_body','','$.latest_body','','$.delivered_prompt_text',NULL)
+       WHERE event_type='cowork_inbox_index' AND json_extract(payload_json,'$.source_message_id')=?`,
+      messageId,
+    );
+    this.sql.exec(
+      `UPDATE d1_sync_outbox SET payload_json=json_set(payload_json,'$.preview_text','')
+       WHERE event_type='cowork_attention_index' AND json_extract(payload_json,'$.message_id')=?`,
+      messageId,
+    );
+    const row = { ...this.teamVersion(), message_id: messageId };
+    this.enqueue("redact_inbox_message", messageId, row);
+    this.enqueue("redact_attention_message", messageId, row);
+  }
+  async flushMessageRedactions(messageId: string) {
+    // Older events are already scrubbed, so redaction can bypass an unrelated retry.
+    const row = { ...this.teamVersion(), message_id: messageId };
+    await this.db.batch([
+      this.statement("redact_inbox_message", row),
+      this.statement("redact_attention_message", row),
+    ]);
+    this.sql.exec(
+      "DELETE FROM d1_sync_outbox WHERE entity_key=? AND event_type IN ('redact_inbox_message','redact_attention_message')",
+      messageId,
+    );
   }
   request(id: string) {
     const row = this.sql
@@ -131,6 +163,22 @@ export class Outbox {
     this.membership(String(row.owner_user_id));
   }
   private statement(table: Event, row: Row) {
+    if (table === "redact_inbox_message")
+      return this.db
+        .prepare(
+          "UPDATE cowork_inbox_index SET snapshot_body='',latest_body='',delivered_prompt_text=NULL WHERE team_id=? AND source_message_id=?",
+        )
+        .bind(row.team_id, row.message_id);
+    if (table === "redact_attention_message")
+      return this.db
+        .prepare(
+          "UPDATE cowork_attention_index SET preview_text='' WHERE team_id=? AND message_id=?",
+        )
+        .bind(row.team_id, row.message_id);
+    if (table === "remove_member_inbox")
+      return this.db
+        .prepare("DELETE FROM cowork_inbox_index WHERE team_id=? AND owner_user_id=?")
+        .bind(row.team_id, row.user_id);
     if (table === "remove_binding")
       return this.db
         .prepare("DELETE FROM team_bot_bindings WHERE team_id=? AND team_bot_id=?")

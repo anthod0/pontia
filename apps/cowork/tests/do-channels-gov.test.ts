@@ -21,7 +21,6 @@ import {
 } from "../src/do/bots";
 import {
   archiveTeam,
-  deleteTeam,
   dismissOnboarding,
   leaveTeam,
   listInvites,
@@ -267,16 +266,13 @@ test("member removal closes sender requests and unbinds the member's public and 
   expect(() => listChannels(out.sql, "bob")).toThrow("forbidden");
 });
 
-test.each([
-  ["archived", archiveTeam],
-  ["deleted", deleteTeam],
-] as const)("team status %s closes pending requests", (status, close) => {
+test("archiving a team closes pending requests", () => {
   const a = addTeamBot(out, "alice", local("alice")).bot.id;
   const req = send("bob", [bot(a)]).requests[0];
-  expect(() => close(out, "bob")).toThrow("forbidden");
-  expect(close(out, "alice")).toEqual({ disconnectAll: true });
-  expect(events("teams").at(-1)).toMatchObject({ status });
-  expect(reason(req.request_id)).toBe("team_" + status);
+  expect(() => archiveTeam(out, "bob")).toThrow("forbidden");
+  expect(archiveTeam(out, "alice")).toEqual({ disconnectAll: true });
+  expect(events("teams").at(-1)).toMatchObject({ status: "archived" });
+  expect(reason(req.request_id)).toBe("team_archived");
 });
 
 test("reset rotates invite routes atomically and revoke retains the invitation history", () => {

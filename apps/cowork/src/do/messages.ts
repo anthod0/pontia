@@ -271,8 +271,18 @@ export function deleteMessage(out: Outbox, user: string, cid: string, mid: strin
   const m = mutableMessage(out.sql, user, cid, mid);
   if (m.sender_user_id !== user && member(out.sql, user).role !== "owner") fail("forbidden");
   const deleted_at = m.deleted_at ?? new Date().toISOString();
-  if (!m.deleted_at)
-    out.sql.exec("UPDATE messages SET deleted_at=?,deleted_by=? WHERE id=?", deleted_at, user, mid);
+  out.sql.exec(
+    "UPDATE messages SET body='',deleted_at=?,deleted_by=coalesce(deleted_by,?) WHERE id=?",
+    deleted_at,
+    user,
+    mid,
+  );
+  out.sql.exec(
+    `UPDATE inbox_requests SET snapshot_body='',owner_instruction=NULL,delivered_prompt_text=NULL,
+       reviewed_instructions_json='[]' WHERE source_message_id=?`,
+    mid,
+  );
+  out.redactMessage(mid);
   const closed = closePendingWhere(out, "source_message_id=?", [mid], "source_deleted");
   return { id: mid, deleted_at, closed_request_ids: closed.map((r) => r.id) };
 }
