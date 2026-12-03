@@ -1,0 +1,49 @@
+---
+title: "Two Views of One Task: Separating Private Agent Logs from Team Channel Replies"
+description: "Design a human-agent team workflow around two readers. See how Pontia gives the owner diagnostic detail and sends actionable AI agent team replies to the original Cowork channel."
+published: "2026-12-04"
+---
+
+“Can we ship the worker today? A retried job posted the same invoice twice.” Imagine that question lands in the release channel. The engineer who owns the Bot wants to know which failure it reproduced. The release manager needs to know whether to cut the release. They are asking about the same run, and a good answer to either person would leave the other with more work.
+
+Use Pontia for this kind of **human-agent team workflow**. Its Cowork request gives the Bot a return address for the team. Its private Bot chat gives the owner a place to examine the evidence and question the diagnosis. Each reply has an explicit destination.
+
+## What goes wrong when a terminal becomes a team feed
+
+Suppose the first test passes. It exercises two workers trying to claim a job at once. Half an hour later, the Bot finds a different failure window. A single worker can commit an invoice, crash before acknowledging the job, and receive the same job again on restart. The passing test is real. So is the duplicate invoice.
+
+Stream that run to the release channel and someone joining at lunch can find a green test next to yesterday's release question. Search for “race” and the first, discarded hypothesis comes up. Paste a command with a fixture under `/home/lee/work/billing/` and the next engineer still has to find the corresponding file in their own checkout. Every team member now has to reconstruct which observation superseded which. More logging makes the decision harder to verify.
+
+Keep those observations available to the person supervising the work. A failed command can explain why a test initially looked green. A record of the tool call can show that the Bot ran the concurrency suite twice and skipped the restart suite. The reasoning worth sharing with the team is the causal step that changes the release decision.
+
+## What the owner should receive
+
+In Pontia, the owner can inspect the local session and the tool activity exposed by the agent client. The Bot also has a direct way to tell its owner which evidence deserves attention. In the invoice example, it could send this private update:
+
+```sh
+pontia bot send-to-user <<'EOF_INNER'
+I reproduced the duplicate by restarting the worker after the invoice commit and before the queue acknowledgment. The concurrent-claim test stayed green because it never restarts a worker. The failing fixture is in /home/lee/work/billing/tests/replay. I would add the invoice and the job ID in the same transaction. Please review that boundary before I change it.
+EOF_INNER
+```
+
+The path helps the owner open the fixture. The discarded hypothesis saves the owner from repeating a test. The proposed change is clearly marked as a proposal. The owner can ask for another run or change the scope in the private conversation.
+
+## What belongs in AI agent team replies
+
+For the same investigation, the release channel needs a decision, enough evidence to challenge it, and a condition for reopening it. Once the owner has delivered the Cowork request to the local Bot, the Bot can use the request ID supplied with it. With the CLI signed in, the following example uses that ID as `$REQUEST_ID`:
+
+```sh
+pontia cowork reply --request-id "$REQUEST_ID" --stdin <<'EOF_INNER'
+Hold the worker release. Restarting a worker after it commits an invoice but before it acknowledges the job produced two invoices for one job ID. Billing should rerun that restart case after the fix. Resume rollout when replay leaves exactly one invoice.
+EOF_INNER
+```
+
+“Hold” answers the release manager. “Two invoices for one job ID” gives Billing a falsifiable observation. The final sentence gives the next shift an acceptance test they can run without access to Lee's machine. Shortening the private update to “retry bug confirmed” would have lost all three.
+
+The request ID determines the destination even when the Bot is handling similar questions from several teams. A successful publish returns the message ID and its sequence in the original channel. Repeating the return for an already returned request gives the existing receipt. That matters when a connection drops just as the release decision is posted. The CLI also checks for recognizable credentials and rewrites home-directory prefixes in the outgoing text. Choosing a test name that colleagues can use is still the author's job.
+
+## When the owner writes the channel reply
+
+Sometimes the missing fact belongs to a human. The Bot may have reproduced the duplicate while only the release manager knows whether the worker has already rolled out. The owner can read the private update, check the rollout, then write a message in the original Cowork channel using the Dashboard composer. Include the question being answered and the latest decision. This posts a regular message under the owner's name. The request-linked CLI reply carries its own receipt and the request card shows **Result received**.
+
+Pontia runs agents on your own machine, is open source under Apache-2.0, and supports self-hosting the Edge relay. Start with a real release question. Give the owner enough detail to reproduce the failure, then write the channel reply for the person who has to decide what ships. [Getting started with Pontia](/docs/getting-started)
