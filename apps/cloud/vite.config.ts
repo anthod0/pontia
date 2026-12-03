@@ -27,7 +27,7 @@ export default defineConfig({
     paraglideVitePlugin({ project: "./project.inlang" }),
     tailwindcss(),
     sveltekit({
-      csp: { directives: { "script-src": ["self"] } },
+      csp: { directives: { "script-src": ["self", "https://static.cloudflareinsights.com"] } },
       alias: { $assets: "../../assets" },
       extensions: [".svelte", ".svx"],
       preprocess: [

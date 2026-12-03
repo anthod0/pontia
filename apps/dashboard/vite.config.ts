@@ -49,7 +49,11 @@ export default defineConfig(({ mode }) => {
       ...(process.env.VITEST || devBackend ? [] : [mockApi({ publicDashboard, version })]),
       tailwindcss(),
       sveltekit({
-        csp: { directives: { "script-src": ["self", "wasm-unsafe-eval"] } },
+        csp: {
+          directives: {
+            "script-src": ["self", "wasm-unsafe-eval", "https://static.cloudflareinsights.com"],
+          },
+        },
         preprocess: vitePreprocess(),
         serviceWorker: { files: (file) => file !== "_headers" },
         files: {
