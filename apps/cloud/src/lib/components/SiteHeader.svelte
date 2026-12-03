@@ -55,72 +55,81 @@
 
 <svelte:window onclick={handleWindowClick} onkeydown={handleKeydown} />
 
-<div class:stuck={isStuck} class="site-header-bar" bind:this={headerBar}>
-  <header class="site-header page-width">
-    <a class="brand" href={localizeHref("/")} aria-label={m.home_link_label()}>
-      <img src="/logo.svg" alt="" />
-      <span>Pontia</span>
-    </a>
+<div class="site-header-slot">
+  <div class:stuck={isStuck} class="site-header-bar" bind:this={headerBar}>
+    <header class="site-header page-width">
+      <a class="brand" href={localizeHref("/")} aria-label={m.home_link_label()}>
+        <img src="/logo.svg" alt="" />
+        <span>Pontia</span>
+      </a>
 
-    <nav class="desktop-navigation" aria-label={m.primary_navigation()}>
-      <a class="nav-link" href={localizeHref("/docs")}>{m.nav_docs()}</a>
-      <a class="nav-link" href={localizeHref("/blog")}>{m.nav_blog()}</a>
-      <a
-        class="nav-link"
-        href={localizeHref("/settings/account")}
-        onclick={() => void capturePublicEvent("account_link_clicked")}>{m.nav_account()}</a
-      >
-      <span class="header-controls">
-        <LanguageSwitcher />
-        <ThemeToggle />
-      </span>
-      {#if showGetStarted}
-        {@render getStartedLink()}
-      {/if}
-    </nav>
-
-    <div class="mobile-actions">
-      {#if showGetStarted}
-        {@render getStartedLink()}
-      {/if}
-      <Collapsible.Root class="mobile-menu-root" bind:open={menuOpen}>
-        <Collapsible.Trigger
-          bind:ref={menuButton}
-          class="menu-toggle"
-          aria-label={m.nav_menu()}
+      <nav class="desktop-navigation" aria-label={m.primary_navigation()}>
+        <a class="nav-link" href={localizeHref("/docs")}>{m.nav_docs()}</a>
+        <a class="nav-link" href={localizeHref("/blog")}>{m.nav_blog()}</a>
+        <a
+          class="nav-link"
+          href={localizeHref("/settings/account")}
+          onclick={() => void capturePublicEvent("account_link_clicked")}>{m.nav_account()}</a
         >
-          <ListIcon size={20} />
-        </Collapsible.Trigger>
-        <Collapsible.Content class="mobile-menu-panel">
-          <nav class="page-width" aria-label={m.primary_navigation()}>
-            <a href={localizeHref("/docs")} onclick={() => (menuOpen = false)}>{m.nav_docs()}</a>
-            <a href={localizeHref("/blog")} onclick={() => (menuOpen = false)}>{m.nav_blog()}</a>
-            <a
-              href={localizeHref("/settings/account")}
-              onclick={() => {
-                menuOpen = false;
-                void capturePublicEvent("account_link_clicked");
-              }}>{m.nav_account()}</a
-            >
-            <div class="mobile-preferences">
-              <span>{m.nav_preferences()}</span>
-              <span class="header-controls">
-                <LanguageSwitcher />
-                <ThemeToggle />
-              </span>
-            </div>
-          </nav>
-        </Collapsible.Content>
-      </Collapsible.Root>
-    </div>
-  </header>
+        <span class="header-controls">
+          <LanguageSwitcher />
+          <ThemeToggle />
+        </span>
+        {#if showGetStarted}
+          {@render getStartedLink()}
+        {/if}
+      </nav>
+
+      <div class="mobile-actions">
+        {#if showGetStarted}
+          {@render getStartedLink()}
+        {/if}
+        <Collapsible.Root class="mobile-menu-root" bind:open={menuOpen}>
+          <Collapsible.Trigger
+            bind:ref={menuButton}
+            class="menu-toggle"
+            aria-label={m.nav_menu()}
+          >
+            <ListIcon size={20} />
+          </Collapsible.Trigger>
+          <Collapsible.Content class="mobile-menu-panel">
+            <nav class="page-width" aria-label={m.primary_navigation()}>
+              <a href={localizeHref("/docs")} onclick={() => (menuOpen = false)}>{m.nav_docs()}</a>
+              <a href={localizeHref("/blog")} onclick={() => (menuOpen = false)}>{m.nav_blog()}</a>
+              <a
+                href={localizeHref("/settings/account")}
+                onclick={() => {
+                  menuOpen = false;
+                  void capturePublicEvent("account_link_clicked");
+                }}>{m.nav_account()}</a
+              >
+              <div class="mobile-preferences">
+                <span>{m.nav_preferences()}</span>
+                <span class="header-controls">
+                  <LanguageSwitcher />
+                  <ThemeToggle />
+                </span>
+              </div>
+            </nav>
+          </Collapsible.Content>
+        </Collapsible.Root>
+      </div>
+    </header>
+  </div>
 </div>
 
 <style>
-  .site-header-bar {
+  .site-header-slot {
+    --header-height: 90px;
+    height: calc(var(--header-height) + 1px);
     position: sticky;
     top: 0;
     z-index: 30;
+    pointer-events: none;
+  }
+  .site-header-bar {
+    position: relative;
+    pointer-events: auto;
     border-bottom: 1px solid transparent;
     transition:
       border-color 0.2s,
@@ -130,6 +139,9 @@
     border-color: var(--border);
     background: color-mix(in srgb, var(--background) 86%, transparent);
     backdrop-filter: blur(10px);
+  }
+  .site-header {
+    height: var(--header-height);
   }
   .site-header-bar.stuck :global(.site-header) {
     height: 60px;
@@ -215,7 +227,15 @@
     font-size: 13px;
   }
 
+  @media (max-width: 760px) {
+    .site-header-slot {
+      --header-height: 76px;
+    }
+  }
   @media (max-width: 600px) {
+    .site-header-slot {
+      --header-height: 72px;
+    }
     .desktop-navigation {
       display: none;
     }

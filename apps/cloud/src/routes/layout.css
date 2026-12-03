@@ -247,7 +247,6 @@
   top: 12px;
 }
 .site-header {
-  height: 90px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -363,9 +362,6 @@
   }
 }
 @media (max-width: 760px) {
-  .site-header {
-    height: 76px;
-  }
   .site-header > nav {
     gap: 20px;
   }
@@ -386,9 +382,6 @@
 @media (max-width: 600px) {
   .page-width {
     width: calc(100% - 40px);
-  }
-  .site-header {
-    height: 72px;
   }
   .brand {
     font-size: 19px;
