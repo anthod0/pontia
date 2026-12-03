@@ -70,6 +70,44 @@ fn ids(group: &Value) -> Vec<&str> {
 }
 
 #[tokio::test]
+async fn session_detail_and_overview_identify_the_owning_bot() {
+    let app = TestApp::builder().in_memory_db().build().await;
+    let cases = [
+        ("main", "bot-a:1", "bot-a"),
+        ("helper", "helper:bot-b:task", "bot-b"),
+        ("dreaming", "dreaming:bot-c:1", "bot-c"),
+    ];
+    for (session_id, reference, _) in cases {
+        sqlx::query(
+            "INSERT INTO sessions(session_id, client_type, state, application_id, application_ref)
+             VALUES (?, 'generic', 'exited', 'bot', ?)",
+        )
+        .bind(session_id)
+        .bind(reference)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    }
+
+    let (status, overview) =
+        get(app.state.clone(), "/api/v1/sessions/overview?sections=list").await;
+    assert_eq!(status, StatusCode::OK);
+    let sessions = overview["groups"]["list"]["sessions"].as_array().unwrap();
+    for (session_id, _, bot_id) in cases {
+        let (status, detail) =
+            get(app.state.clone(), &format!("/api/v1/sessions/{session_id}")).await;
+        assert_eq!(status, StatusCode::OK);
+        let expected = serde_json::json!({"application_id": "bot", "bot_id": bot_id});
+        assert_eq!(detail["data"]["session"]["ownership"], expected);
+        let session = sessions
+            .iter()
+            .find(|session| session["session_id"] == session_id)
+            .unwrap();
+        assert_eq!(session["ownership"], expected);
+    }
+}
+
+#[tokio::test]
 async fn get_session_keeps_runtime_environment_private() {
     let app = TestApp::builder().in_memory_db().build().await;
     let metadata = serde_json::json!({

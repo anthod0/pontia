@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use super::ExternalQueryService;
-use pontia_agent_control::SessionView;
+use pontia_agent_control::{SessionOwnership, SessionView};
 
 const DEFAULT_OVERVIEW_LIMIT: u32 = 50;
 const MAX_OVERVIEW_LIMIT: u32 = 200;
@@ -26,51 +26,31 @@ pub struct SessionOverviewRequest {
     pub cursor: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct DashboardSessionView {
-    #[serde(flatten)]
-    session: SessionView,
-    ownership: Option<OwnershipView>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-struct OwnershipView {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    bot_id: Option<String>,
-    application_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    schedule_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    scheduled_for: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    device_timezone: Option<String>,
+#[derive(Debug, Serialize)]
+pub struct SessionOverviewView<T> {
+    pub groups: SessionOverviewGroupsView<T>,
 }
 
 #[derive(Debug, Serialize)]
-pub struct SessionOverviewView {
-    pub groups: SessionOverviewGroupsView,
+pub struct SessionOverviewGroupsView<T> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<SessionOverviewGroupView<T>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archived: Option<SessionOverviewGroupView<T>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active: Option<SessionOverviewGroupView<T>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub list: Option<SessionOverviewListGroupView<T>>,
 }
 
 #[derive(Debug, Serialize)]
-pub struct SessionOverviewGroupsView {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pinned: Option<SessionOverviewGroupView>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub archived: Option<SessionOverviewGroupView>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub active: Option<SessionOverviewGroupView>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub list: Option<SessionOverviewListGroupView>,
+pub struct SessionOverviewGroupView<T> {
+    pub sessions: Vec<T>,
 }
 
 #[derive(Debug, Serialize)]
-pub struct SessionOverviewGroupView {
-    pub sessions: Vec<DashboardSessionView>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct SessionOverviewListGroupView {
-    pub sessions: Vec<DashboardSessionView>,
+pub struct SessionOverviewListGroupView<T> {
+    pub sessions: Vec<T>,
     pub next_cursor: Option<String>,
 }
 
@@ -92,10 +72,11 @@ struct SessionOverviewCursorPayload {
 }
 
 impl ExternalQueryService {
-    pub async fn session_overview(
+    pub async fn session_overview<T: Clone>(
         &self,
         request: SessionOverviewRequest,
-    ) -> Result<SessionOverviewView> {
+        project: fn(SessionView, Option<SessionOwnership>) -> T,
+    ) -> Result<SessionOverviewView<T>> {
         let sections = parse_overview_sections(request.sections.as_deref())?;
         let limit = parse_overview_limit(request.limit.as_deref())?;
         let workspace_id = if sections.list {
@@ -138,26 +119,32 @@ impl ExternalQueryService {
         let mut enriched = HashMap::new();
         let pinned = match rows.pinned {
             Some(rows) => Some(SessionOverviewGroupView {
-                sessions: self.enrich_overview_rows(rows, &mut enriched).await?,
+                sessions: self
+                    .enrich_overview_rows(rows, &mut enriched, project)
+                    .await?,
             }),
             None => None,
         };
         let archived = match rows.archived {
             Some(rows) => Some(SessionOverviewGroupView {
-                sessions: self.enrich_overview_rows(rows, &mut enriched).await?,
+                sessions: self
+                    .enrich_overview_rows(rows, &mut enriched, project)
+                    .await?,
             }),
             None => None,
         };
         let active = match rows.active {
             Some(rows) => Some(SessionOverviewGroupView {
-                sessions: self.enrich_overview_rows(rows, &mut enriched).await?,
+                sessions: self
+                    .enrich_overview_rows(rows, &mut enriched, project)
+                    .await?,
             }),
             None => None,
         };
         let list = match rows.list {
             Some(rows) => Some(SessionOverviewListGroupView {
                 sessions: self
-                    .enrich_overview_rows(rows.sessions, &mut enriched)
+                    .enrich_overview_rows(rows.sessions, &mut enriched, project)
                     .await?,
                 next_cursor: rows
                     .next_cursor
@@ -177,36 +164,12 @@ impl ExternalQueryService {
         })
     }
 
-    pub async fn dashboard_session(&self, session: SessionView) -> Result<DashboardSessionView> {
-        let owner = self.control.session_ownership(&session.session_id).await?;
-        let ownership = owner.map(|owner| {
-            let run = if owner.application_id == pontia_schedule::APPLICATION_ID {
-                match pontia_schedule::RunReference::decode(&owner.reference) {
-                    Ok(run) => Some(run),
-                    Err(err) => {
-                        tracing::warn!(session_id = %session.session_id, %err, "Invalid schedule run reference");
-                        None
-                    }
-                }
-            } else {
-                None
-            };
-            OwnershipView {
-                bot_id: pontia_bot::conversation::session_bot_id(&owner).map(str::to_owned),
-                application_id: owner.application_id,
-                schedule_id: run.as_ref().map(|r| r.schedule_id().to_owned()),
-                device_timezone: run.as_ref().map(|r| pontia_schedule::cron::device_timezone(r.scheduled_for())),
-                scheduled_for: run.map(|r| format!("{:.3}", r.scheduled_for())),
-            }
-        });
-        Ok(DashboardSessionView { session, ownership })
-    }
-
-    async fn enrich_overview_rows(
+    async fn enrich_overview_rows<T: Clone>(
         &self,
         rows: Vec<SessionRow>,
-        enriched: &mut HashMap<String, DashboardSessionView>,
-    ) -> Result<Vec<DashboardSessionView>> {
+        enriched: &mut HashMap<String, T>,
+        project: fn(SessionView, Option<SessionOwnership>) -> T,
+    ) -> Result<Vec<T>> {
         let mut sessions = Vec::with_capacity(rows.len());
         for row in rows {
             if let Some(session) = enriched.get(&row.session_id) {
@@ -214,8 +177,10 @@ impl ExternalQueryService {
                 continue;
             }
             let session = self.control.session_view(row).await?;
-            let session = self.dashboard_session(session).await?;
-            enriched.insert(session.session.session_id.clone(), session.clone());
+            let session_id = session.session_id.clone();
+            let ownership = self.control.session_ownership(&session_id).await?;
+            let session = project(session, ownership);
+            enriched.insert(session_id, session.clone());
             sessions.push(session);
         }
         Ok(sessions)

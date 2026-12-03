@@ -7,7 +7,10 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use pontia_agent_control::{CreateSessionRequest, SessionCreationStatus, UpdateSessionRequest};
+use pontia_agent_control::{
+    CreateSessionRequest, SessionCreationStatus, SessionOwnership, SessionView,
+    UpdateSessionRequest,
+};
 use pontia_application::{AppState, SessionOverviewRequest, SessionOverviewView};
 
 use super::{
@@ -57,18 +60,68 @@ pub struct SessionOverviewQuery {
     cursor: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct DashboardSessionView {
+    #[serde(flatten)]
+    session: SessionView,
+    ownership: Option<OwnershipView>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct OwnershipView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bot_id: Option<String>,
+    application_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    schedule_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scheduled_for: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    device_timezone: Option<String>,
+}
+
+fn dashboard_session(
+    session: SessionView,
+    owner: Option<SessionOwnership>,
+) -> DashboardSessionView {
+    let ownership = owner.map(|owner| {
+        let run = if owner.application_id == pontia_schedule::APPLICATION_ID {
+            match pontia_schedule::RunReference::decode(&owner.reference) {
+                Ok(run) => Some(run),
+                Err(err) => {
+                    tracing::warn!(session_id = %session.session_id, %err, "Invalid schedule run reference");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        OwnershipView {
+            bot_id: pontia_bot::conversation::session_bot_id(&owner).map(str::to_owned),
+            application_id: owner.application_id,
+            schedule_id: run.as_ref().map(|r| r.schedule_id().to_owned()),
+            device_timezone: run.as_ref().map(|r| pontia_schedule::cron::device_timezone(r.scheduled_for())),
+            scheduled_for: run.map(|r| format!("{:.3}", r.scheduled_for())),
+        }
+    });
+    DashboardSessionView { session, ownership }
+}
+
 pub async fn session_overview(
     State(state): State<AppState>,
     Query(query): Query<SessionOverviewQuery>,
-) -> Result<Json<SessionOverviewView>, ApiError> {
+) -> Result<Json<SessionOverviewView<DashboardSessionView>>, ApiError> {
     let overview = state
         .queries()
-        .session_overview(SessionOverviewRequest {
-            sections: query.sections,
-            workspace_id: query.workspace_id,
-            limit: query.limit,
-            cursor: query.cursor,
-        })
+        .session_overview(
+            SessionOverviewRequest {
+                sections: query.sections,
+                workspace_id: query.workspace_id,
+                limit: query.limit,
+                cursor: query.cursor,
+            },
+            dashboard_session,
+        )
         .await?;
     Ok(Json(overview))
 }
@@ -128,8 +181,9 @@ pub async fn get_session(
         .get_session(&session_id)
         .await?
         .ok_or_else(|| ApiError::not_found(format!("session {session_id} not found")))?;
+    let ownership = service.session_ownership(&session_id).await?;
     Ok(ok(
-        json!({ "session": state.queries().dashboard_session(session).await? }),
+        json!({ "session": dashboard_session(session, ownership) }),
     ))
 }
 
