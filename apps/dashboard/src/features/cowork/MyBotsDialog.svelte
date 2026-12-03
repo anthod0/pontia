@@ -1,7 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { toast } from 'svelte-sonner'
-  import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon'
   import * as Dialog from '$lib/components/ui/dialog'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import * as Select from '$lib/components/ui/select'
@@ -219,9 +218,6 @@
               </Select.Item>{/each}
           </Select.Content>
         </Select.Root>
-        <p class="flex gap-2 rounded-item bg-primary/10 p-3 text-xs text-primary">
-          <EyeSlashIcon class="size-4 shrink-0" />Your default bot is private. When someone mentions you, you can review the request in Team Messages and send it to your bot. Choose None to receive only a notification.
-        </p>
       </div>
     {/if}
     <Dialog.Footer>

@@ -201,6 +201,9 @@
         <article data-seq={message.seq} class="grid gap-1 text-sm">
           <header>
             <strong>{bot?.name ?? member?.display_name ?? message.sender_user_id}</strong>
+            {#if message.kind === 'bot_return' && message.sender_team_bot_id === null}
+              <small class="rounded-field bg-muted px-1">Bot reply</small>
+            {/if}
             <time class="ml-2 text-xs text-muted-foreground" datetime={message.created_at}>
               {new Date(message.created_at).toLocaleString('en')}
             </time>
