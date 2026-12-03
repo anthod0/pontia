@@ -17,6 +17,12 @@ export class CoworkError extends Error {
   ) {
     super(message);
   }
+
+  override toString() {
+    if (this.message === "team_limit_reached")
+      return "You can own up to 3 teams. Transfer ownership or delete a team to create another.";
+    return super.toString();
+  }
 }
 
 export const [useCowork, provideCowork, hasCowork] = createContext<{

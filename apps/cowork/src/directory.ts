@@ -38,6 +38,9 @@ export async function invitation(env: Env, raw: string) {
     limit !== null && Number.isInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_TEAM_MEMBERS;
   return { hash, client: stub(env, row.do_object_id), maxMembers };
 }
+const MAX_OWNED_TEAMS = 3;
+const ownedTeamCount = "SELECT count(*) FROM teams WHERE owner_user_id=? AND status='active'";
+
 export async function createTeam(env: Env, actor: Actor, input: { name: string; slug?: string }) {
   const id = v7(),
     object = env.TEAM_DO.idFromName(id);
@@ -53,11 +56,17 @@ export async function createTeam(env: Env, actor: Actor, input: { name: string; 
   for (;;) {
     if (!["new", "join", "inbox", "settings"].includes(slug)) {
       const result = await env.DB.prepare(
-        "INSERT INTO teams(id,name,slug,owner_user_id,do_object_id,status,sync_seq) VALUES(?,?,?,?,?,'active',0) ON CONFLICT(slug) DO NOTHING",
+        `INSERT INTO teams(id,name,slug,owner_user_id,do_object_id,status,sync_seq)
+         SELECT ?,?,?,?,?,'active',0 WHERE (${ownedTeamCount}) < ?
+         ON CONFLICT(slug) DO NOTHING`,
       )
-        .bind(id, input.name, slug, actor.userId, object.toString())
+        .bind(id, input.name, slug, actor.userId, object.toString(), actor.userId, MAX_OWNED_TEAMS)
         .run();
       if (result.meta.changes) break;
+      const atLimit = await env.DB.prepare(`SELECT (${ownedTeamCount}) >= ? AS at_limit`)
+        .bind(actor.userId, MAX_OWNED_TEAMS)
+        .first<number>("at_limit");
+      if (atLimit) fail("team_limit_reached");
     }
     slug = base.slice(0, 39) + "-" + crypto.randomUUID().slice(0, 8);
   }

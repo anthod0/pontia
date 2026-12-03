@@ -135,7 +135,7 @@ test("channel edits keep the slug and archiving closes only that channel's reque
   expect(createChannel(out, "alice", { name: "Dev Chat" }).channel.slug).toBe("dev-chat-2");
   expect(() => createChannel(out, "bob", { name: "X", slug: "dev-chat" })).toThrow("conflict");
   expect(
-    updateChannel(out, "bob", channel.id, { name: "Development", topic: "Updates" }).channel,
+    updateChannel(out, "alice", channel.id, { name: "Development", topic: "Updates" }).channel,
   ).toMatchObject({ name: "Development", topic: "Updates", slug: "dev-chat" });
   expect(() => archiveChannel(out, "bob", channel.id)).toThrow("forbidden");
   expect(() => archiveChannel(out, "alice", "g")).toThrow("invalid_state");

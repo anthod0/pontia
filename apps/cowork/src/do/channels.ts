@@ -90,6 +90,7 @@ export function updateChannel(
   cid: string,
   input: { name?: string; topic?: string },
 ) {
+  assertOwner(out.sql, userId);
   const channel = assertChannelAccess(out.sql, userId, cid);
   if (channel.kind === "dm") fail("invalid_input");
   out.sql.exec(

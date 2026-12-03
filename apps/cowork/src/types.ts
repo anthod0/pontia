@@ -23,6 +23,7 @@ export const errors = {
   invite_expiry_exceeds_seven_days: 400,
   unauthorized: 401,
   forbidden: 403,
+  team_limit_reached: 403,
   member_removed: 403,
   not_found: 404,
   channel_archived: 410,

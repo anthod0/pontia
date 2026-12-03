@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,10 +9,7 @@ import { Miniflare } from "miniflare";
 const root = mkdtempDisposableSync(join(tmpdir(), "pontia-cowork-"));
 const secret = "cowork-local-test-signing-key-at-least-32";
 const origin = "https://app.pontia.dev";
-const owner = v7(),
-  guest = v7(),
-  outsider = v7(),
-  device = v7();
+let owner: string, guest: string, outsider: string, device: string;
 let mf: Miniflare;
 let coworkModule: ReturnType<typeof manifest>;
 let db: D1Database;
@@ -123,6 +120,13 @@ beforeAll(async () => {
       ).text(),
     ].map((s) => db.prepare(s.trim())),
   );
+});
+beforeEach(async () => {
+  owner = v7();
+  guest = v7();
+  outsider = v7();
+  device = v7();
+  cookies.clear();
   const now = Math.floor(Date.now() / 1000);
   for (const user of [owner, guest, outsider]) {
     await db.prepare("INSERT INTO users VALUES(?)").bind(user).run();
@@ -223,6 +227,32 @@ async function setupTeam() {
   const mention = { target_kind: "team_bot", target_id: bot.id };
   return { base, msg, link, bot, t, mention };
 }
+test("concurrent creates share the last ownership slot, and deletion and transfer release it", async () => {
+  const { base } = await setupTeam();
+  const second = await api("/teams", owner, "POST", { name: "Example" }, 201);
+  const attempts = await Promise.all([
+    request("/teams", owner, "POST", { name: "Third" }),
+    request("/teams", owner, "POST", { name: "Fourth" }),
+  ]);
+  expect(attempts.map((r) => r.status).sort()).toEqual([201, 403]);
+  expect(await attempts.find((r) => r.status === 403)!.json()).toMatchObject({
+    error: "team_limit_reached",
+  });
+  expect((await api("/teams", owner)).teams).toHaveLength(3);
+  await api("/teams/" + second.id, owner, "DELETE");
+  await api("/teams", owner, "POST", { name: "After deletion" }, 201);
+  await api(base + "/transfer-owner", owner, "POST", { member_user_id: guest });
+  await api("/teams", owner, "POST", { name: "After transfer" }, 201);
+});
+
+test("only the owner can change a channel's name and topic", async () => {
+  const { base, t } = await setupTeam();
+  const channel = base + "/channels/" + t.channel_id;
+  const edits = { name: "Releases", topic: "Release notes" };
+  expect(await api(channel, guest, "PATCH", edits, 403)).toMatchObject({ error: "forbidden" });
+  expect(await api(channel, owner, "PATCH", edits)).toMatchObject(edits);
+});
+
 test("invite creation and rotation respect the current D1 team policy", async () => {
   const team = await api("/teams", owner, "POST", { name: "Expiry" }, 201);
   const base = "/teams/" + team.slug;

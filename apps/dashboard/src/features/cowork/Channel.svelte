@@ -475,7 +475,7 @@
   />{/if}
 <MyBotsDialog {team} bind:open={botsOpen} onSaved={calibrate} />
 <Dialog.Root
-  open={!!dialog}
+  open={!!dialog && (dialog !== 'topic' || team.role === 'owner')}
   onOpenChange={(open) => {
     if (!open) dialog = ''
   }}
