@@ -493,7 +493,13 @@ async fn serve() -> Result<()> {
     let credential = read_edge_credential(CREDENTIAL_PATH.as_ref())?;
     let access_tokens = AccessTokenVerifier::embedded(credential.edge_id)?;
     let service_credential = credential.value;
-    let tls = RustlsConfig::from_pem_file(TLS_PATH, TLS_PATH).await?;
+    let tls_path = Path::new(TLS_PATH);
+    let tls = startup_tls(
+        tls_path,
+        &config.hostname,
+        issue_service_certificate(&config, &service_credential, None),
+    )
+    .await?;
     let (server_tls, preview) = match config.preview_base_hostname.clone() {
         Some(base) => {
             let resolver = EdgeCertResolver::new(&base, tls.clone());
@@ -571,6 +577,29 @@ async fn serve() -> Result<()> {
     Ok(())
 }
 
+async fn startup_tls(
+    path: &Path,
+    hostname: &str,
+    issue: impl std::future::Future<Output = Result<()>>,
+) -> Result<RustlsConfig> {
+    let covered = match std::fs::File::open(path) {
+        Ok(file) => {
+            let leaf = rustls_pemfile::certs(&mut BufReader::new(file))
+                .next()
+                .context("TLS PEM contains no certificate")??;
+            let cert = rustls::server::ParsedCertificate::try_from(&leaf)?;
+            rustls::client::verify_server_name(&cert, &ServerName::try_from(hostname)?).is_ok()
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(error.into()),
+    };
+    if !covered {
+        tracing::info!(%hostname, "requesting service TLS certificate");
+        issue.await?;
+    }
+    Ok(RustlsConfig::from_pem_file(path, path).await?)
+}
+
 async fn maintain_preview(
     base: String,
     credential: String,
@@ -642,6 +671,16 @@ async fn renew_certificate(
     tls: &RustlsConfig,
     shared_acme: Option<pontia_edge::challenge::ChallengeResponses>,
 ) -> Result<()> {
+    issue_service_certificate(config, credential, shared_acme).await?;
+    tls.reload_from_pem_file(TLS_PATH, TLS_PATH).await?;
+    Ok(())
+}
+
+async fn issue_service_certificate(
+    config: &ServiceConfig,
+    credential: &str,
+    shared_acme: Option<pontia_edge::challenge::ChallengeResponses>,
+) -> Result<()> {
     let issuer = InstantAcmeIssuer::production(ACCOUNT_PATH);
     match config.acme_challenge {
         AcmeChallenge::Http01 => {
@@ -652,9 +691,8 @@ async fn renew_certificate(
                 shared_acme,
                 &mut std::io::stdout(),
             )
-            .await?
+            .await
         }
-        // Edges registered under the managed zone keep renewing through Cloud DNS.
         AcmeChallenge::Dns01 => {
             let client = cloud_client(CLOUD_ORIGIN)?;
             let dns = CloudDnsChallenges {
@@ -669,11 +707,9 @@ async fn renew_certificate(
                 &dns,
                 &mut std::io::stdout(),
             )
-            .await?
+            .await
         }
     }
-    tls.reload_from_pem_file(TLS_PATH, TLS_PATH).await?;
-    Ok(())
 }
 
 struct ShutdownSignals {
@@ -728,6 +764,48 @@ async fn shutdown_signal() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_certificate(hostname: &str) -> String {
+        let rcgen::CertifiedKey { cert, signing_key } =
+            rcgen::generate_simple_self_signed(vec![hostname.to_owned()]).unwrap();
+        format!("{}{}", cert.pem(), signing_key.serialize_pem())
+    }
+
+    #[tokio::test]
+    async fn startup_issues_missing_certificate_and_replaces_mismatched_certificate() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("tls.pem");
+        let hostname = "edge.example.com";
+        let issued = test_certificate(hostname);
+        for previous in [None, Some(test_certificate("old.example.com"))] {
+            if let Some(previous) = previous {
+                std::fs::write(&path, previous).unwrap();
+            }
+            startup_tls(&path, hostname, async {
+                Ok(std::fs::write(&path, &issued)?)
+            })
+            .await
+            .unwrap();
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), issued);
+        }
+    }
+
+    #[tokio::test]
+    async fn startup_reuses_a_certificate_covering_the_hostname() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("tls.pem");
+        for (san, hostname) in [
+            ("*.example.com", "edge.example.com"),
+            ("192.0.2.1", "192.0.2.1"),
+        ] {
+            std::fs::write(&path, test_certificate(san)).unwrap();
+            startup_tls(&path, hostname, async {
+                panic!("unexpected certificate order")
+            })
+            .await
+            .unwrap();
+        }
+    }
 
     // Run the real signal listener in an isolated process, never signal the test runner.
     #[cfg(unix)]
