@@ -1196,17 +1196,17 @@ test("device removal fans out to public and default Bots, and delivery repairs a
 });
 
 test("country gate precedes authentication, invitation routing and WebSocket upgrades", async () => {
-  for (const [path, headers] of [
-    ["/teams", {}],
-    ["/invites/test-code", {}],
-    ["/teams/test/ws", { upgrade: "websocket" }],
-  ] as const) {
-    const response = await mf.dispatchFetch("https://pontia.dev/api/cowork" + path, {
-      headers: { ...headers, "cf-ipcountry": "cN" },
-    });
+  const headers = { "cf-ipcountry": "cN" };
+  for (const path of ["/teams", "/invites/test-code"]) {
+    const response = await mf.dispatchFetch("https://pontia.dev/api/cowork" + path, { headers });
     expect(response.status).toBe(404);
     expect(await response.text()).toBe("Not Found");
   }
+  const upgrade = await mf.dispatchFetch("https://pontia.dev/api/cowork/teams/test/ws", {
+    headers: { ...headers, upgrade: "websocket" },
+  });
+  expect(upgrade.status).toBe(404);
+  expect(upgrade.webSocket).toBeNull();
   for (const country of ["US", undefined]) {
     const response = await request(
       "/teams",
