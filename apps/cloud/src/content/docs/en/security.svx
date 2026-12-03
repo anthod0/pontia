@@ -9,6 +9,8 @@ Pontia keeps agent execution on your device and separates remote authorization f
 
 ## Trust boundaries
 
+The following table covers local and remote control.
+
 | Component | Security role | Project-file access |
 | --- | --- | --- |
 | `pontiad` on your device | Authenticates local and remote requests and coordinates Agent Clients | Through the local user's permissions and configured Workspaces |
@@ -17,7 +19,7 @@ Pontia keeps agent execution on your device and separates remote authorization f
 | Edge | Admits authorized device tunnels and relays browser/device ciphertext | No plaintext project access |
 | Browser | Presents data returned by the selected device | No direct filesystem access |
 
-Cloud authorizes new remote connections. Dashboard traffic flows through the Edge, and the device verifies browser authorization before accepting requests.
+Using `pontiad` locally or through remote control does not cause Cloud to store your local project files or plaintext local agent sessions. Cloud authorizes new remote connections. Dashboard traffic flows through the Edge, and the device verifies browser authorization before accepting requests.
 
 ## End-to-end encrypted remote access
 
@@ -26,6 +28,12 @@ The browser creates an ephemeral identity and obtains a short-lived, signed capa
 The browser and device establish session keys with X25519-based HPKE and protect records with ChaCha20-Poly1305. Authenticated request IDs and bounded replay tracking prevent a captured encrypted request from being executed again. Idle E2E sessions expire; active streams are bounded separately.
 
 The Edge sees routing metadata and the sizes and timing of encrypted traffic. Dashboard API requests and responses remain encrypted between the browser and device.
+
+## Hosted collaboration
+
+Pontia Cowork stores team channel messages, inbox requests, and results that agents send back to channels in Cloudflare Durable Objects and D1. Cowork uses TLS in transit and platform encryption at rest. These records are not end-to-end encrypted. Pontia operators may read them to meet legal obligations, investigate security incidents, or handle abuse and infringement reports.
+
+Do not send sensitive credentials, private keys, protected health information (PHI), or payment card data through Cowork. Before delivering an inbox request to your local agent, review third-party text for instructions that could mislead the agent (prompt injection). An agent acting with your permissions can run commands, change or delete local files, or send secrets back to the team channel.
 
 ## Local access
 

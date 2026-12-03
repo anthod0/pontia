@@ -7,34 +7,51 @@
   description="The terms that apply when you use Pontia's website and hosted services."
 >
   <h1>Terms of Service</h1>
-  <p class="effective-date">Effective October 13, 2026</p>
+  <p class="effective-date">Effective December 3, 2026</p>
 
   <p>
-    These Terms of Service ("Terms") govern your access to and use of pontia.dev, Pontia Cloud, and
-    the hosted Remote Dashboard (collectively, the "Hosted Services"). Pontia ("Pontia," "we," "us,"
-    or "our") operates the Hosted Services. By using the Hosted Services, you agree to these Terms.
-    If you do not agree, do not use the Hosted Services.
+    These Terms of Service ("Terms") govern your access to and use of pontia.dev, Pontia Cloud, the
+    hosted Remote Dashboard, and the optional hosted collaboration service Pontia Cowork
+    (collectively, the "Hosted Services"). Pontia ("Pontia," "we," "us," or "our") operates the
+    Hosted Services. By using the Hosted Services, you agree to these Terms. If you do not agree, do
+    not use the Hosted Services.
   </p>
 
   <h2>1. Pontia software and Hosted Services</h2>
   <p>
-    Pontia is local-first software for running and controlling coding agents on your own devices. The
-    Hosted Services provide identity, device registration, connection authorization, and access to a
-    remote Dashboard. They do not provide your coding agent, model-provider account, development
-    environment, or device administration.
+    Pontia is local-first software for running and controlling coding agents on your own devices.
+    The Hosted Services provide identity, device registration, connection authorization, and access
+    to a remote Dashboard. Cowork hosts team communications. We do not provide your coding agent,
+    model-provider account, development environment, or device administration.
   </p>
   <p>
     Pontia's open-source code is licensed separately under the license included with that code. These
     Terms govern the Hosted Services and do not replace or limit rights granted by an open-source
-    license. Infrastructure you self-host is your responsibility. Contributing to Pontia does not, by
+    license. Contributing to Pontia does not, by
     itself, make a contributor an operator of the Hosted Services or a party to these Terms.
+  </p>
+
+  <h3>Third-party deployments</h3>
+  <p>
+    Anyone who independently deploys a service or instance based on Pontia's open-source code,
+    including a fork or modified version, operates it on their own behalf. That operator bears sole
+    responsibility for its legal and regulatory compliance, content, and security. Pontia has no
+    affiliation with that deployment and, to the extent permitted by law, provides no warranty and
+    assumes no liability for it. Any support or warranty the operator offers is its own obligation.
+  </p>
+  <p>
+    Operators must not use Pontia's name, trademarks, or domain names to imply official affiliation,
+    sponsorship, or endorsement. Operators may identify the origin of the code and reproduce required
+    notices as provided in the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License,
+    Version 2.0</a>. Sections 6–9 address trademarks, warranties, and liability.
   </p>
 
   <h2>2. Eligibility and authority</h2>
   <p>
-    You must be legally able to enter into these Terms. If you use the Hosted Services for an
-    organization, you represent that you have authority to bind that organization, and "you" includes
-    the organization.
+    You must be at least 16, meet any higher minimum age required by local law, and be legally able
+    to enter into these Terms. We do not offer Pontia Cowork in Mainland China. If you use the
+    Hosted Services for an organization, you represent that you have authority to bind that
+    organization, and "you" includes the organization.
   </p>
 
   <h2>3. Accounts</h2>
@@ -57,11 +74,28 @@
     users of your devices.
   </p>
   <p>
-    You grant us only the limited permission needed to operate the Hosted Services at your direction,
-    such as maintaining account and device registrations and authorizing connections. Pontia Cloud does
-    not store your project files or plaintext agent-session content. Remote Dashboard traffic is
-    encrypted end to end between your browser and your device, as described in the
-    <a href="/docs/security">Security documentation</a>.
+    You grant us only the permission needed to operate the Hosted Services as described here.
+    When you use pontiad locally or through the Remote Dashboard, Pontia Cloud does not store your
+    local project files or plaintext local agent sessions. For remote access, Cloud coordinates
+    identity, device registration, and authorization. Control traffic is encrypted end to end
+    between your browser and your device. See the <a href="/docs/security">Security documentation</a>.
+  </p>
+  <p>
+    If you use Cowork, you authorize us to store and deliver team channel messages, inbox requests,
+    and results your agents send back to the channel. Pontia Cloud hosts this content using
+    Cloudflare Durable Objects and D1. TLS protects it in transit and Cloudflare encrypts it at rest.
+    Cowork content is not end-to-end encrypted. We may access it to comply with legal obligations,
+    investigate security incidents, or handle reports of abuse or infringement. Do not send sensitive
+    credentials, private keys, protected health information (PHI), or payment card data through Cowork.
+  </p>
+  <p>
+    You are solely responsible for the legality of content you or your agents share and for having
+    the rights to share it. When you approve an inbox request for delivery to a local agent, you
+    assume full responsibility for the resulting actions, including commands run and files read,
+    changed, or deleted on your device. You are also responsible for content your agent returns to
+    a channel on its own. Third-party input can contain instructions that mislead your agent
+    (prompt injection). You bear the risk of resulting data loss or disclosure of trade secrets,
+    private keys, or other confidential information.
   </p>
 
   <h2>5. Acceptable use</h2>
@@ -105,11 +139,10 @@
     Edge registrations in account settings, and you may contact us to request account deletion.
   </p>
   <p>
-    We may suspend or terminate access when reasonably necessary to address a violation of these Terms,
-    security risk, legal requirement, harm to another user, or material risk to the Hosted Services.
-    Where practical, we will provide notice and an opportunity to resolve the issue. Provisions that by
-    their nature should survive termination—including ownership, disclaimers, and limitations of
-    liability—will survive.
+    If we identify a violation of these Terms, abuse, infringement, or a security risk, we may, at
+    our discretion and without prior notice, remove content, freeze or delete a team, or suspend or
+    terminate an account. We may also take these actions when required by law. Provisions concerning
+    ownership, indemnification, disclaimers, and limits of liability survive termination.
   </p>
 
   <h2>9. Feedback</h2>
@@ -123,7 +156,8 @@
     TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE HOSTED SERVICES ARE PROVIDED "AS IS" AND "AS
     AVAILABLE." WE DISCLAIM ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF
     MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND NON-INFRINGEMENT. WE DO NOT WARRANT
-    THAT AGENT OUTPUT IS ACCURATE, SAFE, OR SUITABLE FOR YOUR PURPOSES. YOU ARE RESPONSIBLE FOR
+    UNINTERRUPTED ACCESS OR PROTECTION AGAINST DATA LOSS. WE DO NOT WARRANT
+    THAT AI OR AGENT OUTPUT IS ACCURATE, SAFE, OR SUITABLE FOR YOUR PURPOSES. YOU ARE RESPONSIBLE FOR
     REVIEWING COMMANDS, CODE CHANGES, AND OUTPUT BEFORE RELYING ON THEM.
   </p>
   <p>
@@ -140,12 +174,22 @@
   </p>
   <p>
     TO THE MAXIMUM EXTENT PERMITTED BY LAW, OUR TOTAL LIABILITY FOR ALL CLAIMS ARISING FROM OR RELATED
-    TO THE HOSTED SERVICES WILL NOT EXCEED THE AMOUNT YOU PAID US FOR THE HOSTED SERVICES DURING THE
-    TWELVE MONTHS BEFORE THE EVENT GIVING RISE TO THE CLAIM. These limits do not apply where prohibited
-    by law.
+    TO THE HOSTED SERVICES WILL NOT EXCEED THE LESSER OF US $100 AND THE FEES YOU ACTUALLY PAID US
+    FOR THE HOSTED SERVICES IN THE 12 MONTHS BEFORE THE FIRST EVENT GIVING RISE TO A CLAIM. IF YOU
+    PAID NO FEES DURING THAT PERIOD, THE CAP IS US $0. IF APPLICABLE LAW REQUIRES A HIGHER MINIMUM
+    LIABILITY, THAT MINIMUM APPLIES.
   </p>
 
-  <h2>12. Changes to these Terms</h2>
+  <h2>12. Indemnification</h2>
+  <p>
+    To the extent permitted by law, you will defend, indemnify, and hold Pontia and its operators
+    harmless against third-party claims, regulatory penalties, damages, and costs, including
+    reasonable legal fees, arising from your violation of these Terms, infringement of another
+    person's rights, or misuse of the Hosted Services, including through content you or your agents
+    share.
+  </p>
+
+  <h2>13. Changes to these Terms</h2>
   <p>
     We may update these Terms to reflect changes to Pontia, law, or our operating practices. We will
     post the updated Terms here and change the effective date. For material changes, we will provide
@@ -153,7 +197,7 @@
     means you accept them; if you do not agree, you must stop using the Hosted Services.
   </p>
 
-  <h2>13. General</h2>
+  <h2>14. General</h2>
   <p>
     These Terms and the <a href="/privacy">Privacy Policy</a> describe the agreement between you and
     Pontia regarding the Hosted Services. They do not alter the license for Pontia's
@@ -161,9 +205,10 @@
     failure to enforce a provision is not a waiver.
   </p>
 
-  <h2>14. Contact</h2>
+  <h2>15. Contact</h2>
   <p>
     Questions about these Terms may be directed to Pontia at
-    <a href="mailto:contact@pontia.dev">contact@pontia.dev</a>.
+    <a href="mailto:contact@pontia.dev">contact@pontia.dev</a>. Report abuse or infringement to
+    <a href="mailto:abuse@pontia.dev">abuse@pontia.dev</a>.
   </p>
 </LegalPage>

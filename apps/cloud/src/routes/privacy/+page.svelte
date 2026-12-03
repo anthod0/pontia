@@ -7,18 +7,20 @@
   description="How Pontia collects, uses, and protects information when you use its website and hosted services."
 >
   <h1>Privacy Policy</h1>
-  <p class="effective-date">Effective October 13, 2026</p>
+  <p class="effective-date">Effective December 3, 2026</p>
 
   <p>
     This Privacy Policy explains how Pontia ("Pontia," "we," "us," or "our") handles information
-    when you use pontia.dev, the hosted Pontia Cloud service, and the hosted Remote Dashboard
-    (collectively, the "Hosted Services").
+    when you use pontia.dev, the hosted Pontia Cloud service, the hosted Remote Dashboard, and
+    Pontia Cowork (collectively, the "Hosted Services").
   </p>
   <p>
-    Pontia is local-first software. Coding agents run on your device, and remote Dashboard traffic
-    is encrypted end to end between your browser and your device. Pontia Cloud coordinates identity,
-    device registration, and remote authorization; it does not store your project files or the
-    plaintext contents of your agent sessions.
+    Pontia is local-first software. Coding agents run on your device, and remote Dashboard control
+    traffic is encrypted end to end between your browser and your device. Pontia Cloud coordinates
+    identity, device registration, and remote authorization. Using pontiad locally or through this
+    control channel does not cause Cloud to store local project files or plaintext local agent
+    sessions. Cowork is an optional service that stores the content you or your agents share with
+    your team.
   </p>
 
   <h2>1. Scope</h2>
@@ -66,6 +68,17 @@
     information to operate, secure, troubleshoot, and prevent abuse of the Hosted Services.
   </p>
 
+  <h3>Hosted collaboration content</h3>
+  <p>
+    In Cowork, Pontia Cloud stores team channel messages, inbox requests, and results that local
+    agents return to channels using Cloudflare Durable Objects and D1. We use these records to
+    deliver requests and make messages and results available to the relevant channel members.
+    Cowork uses TLS in transit and platform encryption at rest. Its content is not end-to-end
+    encrypted. Pontia operators may read it to comply with legal obligations, investigate security
+    incidents, or handle abuse or infringement reports. Do not send sensitive credentials, private
+    keys, protected health information (PHI), or payment card data through Cowork.
+  </p>
+
   <h3>Encrypted remote traffic</h3>
   <p>
     An Edge can observe routing information and the size and timing of encrypted traffic. It cannot
@@ -89,8 +102,8 @@
   <ul>
     <li>
       <strong>Infrastructure providers.</strong> The Hosted Services run on Cloudflare infrastructure,
-      including Workers, D1, DNS, and observability services. Cloudflare processes service data on our
-      behalf and under its own applicable terms.
+      including Workers, Durable Objects, D1, DNS, and observability services. Cloudflare acts as
+      our subprocessor when it stores Cowork data on our behalf.
     </li>
     <li>
       <strong>Sign-in providers.</strong> Google or GitHub receives information needed to complete the
@@ -146,9 +159,9 @@
 
   <h2>9. Children</h2>
   <p>
-    The Hosted Services are not directed to children under 13, and we do not knowingly collect their
-    personal information. If you believe a child has provided personal information, contact us so we
-    can take appropriate action.
+    The Hosted Services are not directed to children under 16 or anyone below a higher minimum age
+    required by local law. We do not knowingly collect their personal information. If you believe a
+    child has provided personal information, contact us so we can take appropriate action.
   </p>
 
   <h2>10. Changes to this policy</h2>
@@ -161,6 +174,7 @@
   <h2>11. Contact</h2>
   <p>
     For privacy questions or requests, contact Pontia at
-    <a href="mailto:contact@pontia.dev">contact@pontia.dev</a>.
+    <a href="mailto:contact@pontia.dev">contact@pontia.dev</a>. Report abuse or infringement to
+    <a href="mailto:abuse@pontia.dev">abuse@pontia.dev</a>.
   </p>
 </LegalPage>
