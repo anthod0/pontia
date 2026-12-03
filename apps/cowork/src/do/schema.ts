@@ -37,8 +37,6 @@ export const schemaV1 = `CREATE TABLE team_meta (
   team_id TEXT NOT NULL,
   slug TEXT NOT NULL,
   name TEXT NOT NULL,
-  encryption_mode TEXT NOT NULL DEFAULT 'platform_at_rest' CHECK(encryption_mode IN ('platform_at_rest','aead_v1')),
-  encryption_key_version INTEGER,
   owner_user_id TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'active',
   sync_epoch INTEGER NOT NULL DEFAULT 0,
