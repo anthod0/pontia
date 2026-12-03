@@ -64,7 +64,7 @@ function deliver(id: string, target = "hidden", version = 1) {
   return ack;
 }
 function reply(requestId: string) {
-  return publish(out, { userId: "alice", requestId, body: "result", sensitiveOverrideAck: false });
+  return publish(out, { userId: "alice", requestId, body: "result" });
 }
 
 test("a private default Bot handles user mentions under the member's public identity", () => {

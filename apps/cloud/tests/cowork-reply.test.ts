@@ -59,8 +59,6 @@ test("rejects malformed JSON and invalid reply fields before forwarding", async 
     JSON.stringify({ ...reply, body: 42 }),
     JSON.stringify({ ...reply, body: "  " }),
     JSON.stringify({ ...reply, body: "x".repeat(16001) }),
-    JSON.stringify({ ...reply, sensitive_override_ack: "true" }),
-    JSON.stringify({ ...reply, sensitive_override_ack: null }),
   ]) {
     const response = await post(body, publish);
     expect(response.status).toBe(400);
@@ -69,25 +67,19 @@ test("rejects malformed JSON and invalid reply fields before forwarding", async 
   expect(publish).not.toHaveBeenCalled();
 });
 
-test("publishes the original text as the authenticated user with the requested acknowledgement", async () => {
+test("publishes the original text as the authenticated user", async () => {
   const publish = mock<Publish>(async () => published);
-  for (const ack of [undefined, false, true]) {
-    const response = await post(
-      JSON.stringify({ ...reply, sensitive_override_ack: ack, user_id: "spoofed" }),
-      publish,
-    );
-    expect(response.status).toBe(200);
-    expect((await response.json()) as Record<string, unknown>).toEqual({
-      id: published.id,
-      seq: 3,
-    });
-    expect(publish).toHaveBeenLastCalledWith({
-      userId,
-      requestId,
-      body: reply.body,
-      sensitiveOverrideAck: ack ?? false,
-    });
-  }
+  const response = await post(JSON.stringify({ ...reply, user_id: "spoofed" }), publish);
+  expect(response.status).toBe(200);
+  expect((await response.json()) as Record<string, unknown>).toEqual({
+    id: published.id,
+    seq: 3,
+  });
+  expect(publish).toHaveBeenCalledWith({
+    userId,
+    requestId,
+    body: reply.body,
+  });
 });
 
 test("maps Cowork domain failures to CLI HTTP responses", async () => {

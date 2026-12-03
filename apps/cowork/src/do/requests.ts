@@ -179,6 +179,7 @@ export function publish(out: Outbox, input: ReturnInput) {
   const sql = out.sql,
     r = owned(sql, input.userId, input.requestId);
   assertChannelAccess(sql, input.userId, r.channel_id);
+  if (containsSensitiveContent(input.body)) fail("sensitive_content_detected");
   const identity = {
     mention_kind: r.mention_kind,
     sender_user_id: r.owner_user_id,
@@ -198,8 +199,6 @@ export function publish(out: Outbox, input: ReturnInput) {
         .one(),
     };
   if (r.status !== "delivered") fail("invalid_state");
-  if (containsSensitiveContent(input.body) && input.sensitiveOverrideAck !== true)
-    fail("sensitive_content_detected");
   const msg = append(sql, input.userId, r.channel_id, input.body, [], r.target_team_bot_id, r.id);
   const now = new Date().toISOString();
   sql.exec(

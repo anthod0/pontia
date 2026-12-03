@@ -30,9 +30,6 @@ enum Action {
         /// Read the reply from standard input until EOF
         #[arg(long)]
         stdin: bool,
-        /// Acknowledge and send potentially sensitive content
-        #[arg(long)]
-        allow_sensitive: bool,
     },
 }
 
@@ -51,7 +48,6 @@ pub(crate) async fn run(
         request_id,
         message,
         stdin,
-        allow_sensitive,
     } = command.action;
     let message = match message {
         Some(message) => message,
@@ -59,20 +55,9 @@ pub(crate) async fn run(
             .map_err(|error| format!("cannot read reply from stdin: {error}"))?,
         None => return Err("provide a reply with --message or --stdin".into()),
     };
-    let body = prepare_body(
-        &message,
-        vars.get("HOME").map(String::as_str),
-        allow_sensitive,
-    )?;
+    let body = prepare_body(&message, vars.get("HOME").map(String::as_str))?;
     let token = login::saved_token(vars)?.ok_or("run `pontia login` before replying")?;
-    post_reply(
-        login::auth_origin(vars)?,
-        &token,
-        request_id,
-        &body,
-        allow_sensitive,
-    )
-    .await
+    post_reply(login::auth_origin(vars)?, &token, request_id, &body).await
 }
 
 // Keep these credential families aligned with apps/cowork/src/sensitive-scanner.ts.
@@ -95,27 +80,21 @@ const FINDINGS: &[(&str, &str)] = &[
     ),
 ];
 
-fn prepare_body(
-    message: &str,
-    home: Option<&str>,
-    allow_sensitive: bool,
-) -> Result<String, String> {
+fn prepare_body(message: &str, home: Option<&str>) -> Result<String, String> {
     if message.trim().is_empty() {
         return Err("reply body is empty".into());
     }
-    if !allow_sensitive {
-        let patterns = RegexSet::new(FINDINGS.iter().map(|(_, pattern)| pattern)).unwrap();
-        let types: Vec<_> = patterns
-            .matches(message)
-            .iter()
-            .map(|i| FINDINGS[i].0)
-            .collect();
-        if !types.is_empty() {
-            return Err(format!(
-                "reply contains suspected {}. Review it or pass --allow-sensitive to send.",
-                types.join(", ")
-            ));
-        }
+    let patterns = RegexSet::new(FINDINGS.iter().map(|(_, pattern)| pattern)).unwrap();
+    let types: Vec<_> = patterns
+        .matches(message)
+        .iter()
+        .map(|i| FINDINGS[i].0)
+        .collect();
+    if !types.is_empty() {
+        return Err(format!(
+            "reply contains suspected {}. Remove the sensitive content and retry.",
+            types.join(", ")
+        ));
     }
     let mut roots = vec![r"\$HOME".to_owned()];
     if let Some(home) = home
@@ -151,7 +130,6 @@ async fn post_reply(
     token: &str,
     request_id: Uuid,
     body: &str,
-    allow_sensitive: bool,
 ) -> Result<String, String> {
     let client = login::http_client_builder(Client::builder().timeout(Duration::from_secs(15)))?
         .build()
@@ -165,7 +143,6 @@ async fn post_reply(
         .json(&serde_json::json!({
             "request_id": request_id,
             "body": body,
-            "sensitive_override_ack": allow_sensitive,
         }))
         .send()
         .await
@@ -207,7 +184,7 @@ async fn post_reply(
         },
         StatusCode::SERVICE_UNAVAILABLE => "the Cowork service is temporarily unavailable",
         StatusCode::UNPROCESSABLE_ENTITY => {
-            "sensitive content detected. Review the reply or pass --allow-sensitive"
+            "sensitive content detected. Remove the sensitive content and retry."
         }
         _ => "the Cowork service rejected the reply",
     };
@@ -239,7 +216,7 @@ mod tests {
     fn paths_are_relative_to_each_profile() {
         let body = "See `/mnt/custom home/project`, $HOME/doc, /Users/alice/src/lib.rs,\n/home/bob/main.rs and C:\\Users\\Jane Doe\\repo\\file. https://example.org/home/alice/src";
         assert_eq!(
-            prepare_body(body, Some("/mnt/custom home"), false).unwrap(),
+            prepare_body(body, Some("/mnt/custom home")).unwrap(),
             "See `./project`, ./doc, ./src/lib.rs,\n./main.rs and .\\repo\\file. https://example.org/home/alice/src"
         );
     }
@@ -248,13 +225,9 @@ mod tests {
     fn sensitive_types_are_reported_without_exposing_the_secret() {
         let secret = "sk-exampleexampleexample";
         let body = format!("/home/bob/file {secret}\n-----BEGIN OPENSSH PRIVATE KEY-----");
-        let error = prepare_body(&body, None, false).unwrap_err();
+        let error = prepare_body(&body, None).unwrap_err();
         assert!(error.contains("API key") && error.contains("private key"));
         assert!(!error.contains(secret));
-        assert_eq!(
-            prepare_body(&body, None, true).unwrap(),
-            format!("./file {secret}\n-----BEGIN OPENSSH PRIVATE KEY-----")
-        );
     }
 
     #[test]
@@ -265,7 +238,7 @@ mod tests {
             r#"{"api_key": "abcdef"}"#,
             "eyJhbGci.payload.signature",
         ] {
-            assert!(prepare_body(input, None, false).is_err(), "{input}");
+            assert!(prepare_body(input, None).is_err(), "{input}");
         }
     }
 
@@ -278,7 +251,7 @@ mod tests {
                     .chain(args.iter().copied()),
             )
         };
-        assert!(parse(ID, &["--stdin", "--allow-sensitive"]).is_ok());
+        assert!(parse(ID, &["--stdin"]).is_ok());
         assert!(parse(ID, &["--stdin", "--message", "text"]).is_err());
         assert!(parse("0199791c-6600-4000-8000-000000000001", &["--stdin"]).is_err());
     }
@@ -293,23 +266,26 @@ mod tests {
     #[tokio::test]
     async fn sends_authenticated_reply_and_displays_receipt() {
         let message_id = Uuid::now_v7();
-        for ack in [false, true] {
-            let origin = server(Router::new().route("/api/remote/cowork/reply", post(move |headers: HeaderMap, Json(input): Json<Value>| async move {
-                assert_eq!(headers["authorization"], "Bearer test-token");
-                assert_eq!(input, json!({"request_id": ID, "body": "first\nsecond", "sensitive_override_ack": ack}));
-                Json(json!({"id": message_id, "seq": 17}))
-            }))).await;
-            let output = post_reply(
-                origin,
-                "test-token",
-                request_id(ID).unwrap(),
-                "first\nsecond",
-                ack,
-            )
-            .await
-            .unwrap();
-            assert!(output.contains(&message_id.to_string()) && output.contains("17"));
-        }
+        let origin = server(Router::new().route(
+            "/api/remote/cowork/reply",
+            post(
+                move |headers: HeaderMap, Json(input): Json<Value>| async move {
+                    assert_eq!(headers["authorization"], "Bearer test-token");
+                    assert_eq!(input, json!({"request_id": ID, "body": "first\nsecond"}));
+                    Json(json!({"id": message_id, "seq": 17}))
+                },
+            ),
+        ))
+        .await;
+        let output = post_reply(
+            origin,
+            "test-token",
+            request_id(ID).unwrap(),
+            "first\nsecond",
+        )
+        .await
+        .unwrap();
+        assert!(output.contains(&message_id.to_string()) && output.contains("17"));
     }
 
     #[tokio::test]
@@ -323,15 +299,9 @@ mod tests {
                 }),
             ))
             .await;
-        let output = post_reply(
-            origin,
-            "test-token",
-            request_id(ID).unwrap(),
-            "reply",
-            false,
-        )
-        .await
-        .unwrap();
+        let output = post_reply(origin, "test-token", request_id(ID).unwrap(), "reply")
+            .await
+            .unwrap();
         assert!(output.contains(&message_id.to_string()) && output.contains("channel sequence 17"));
         assert!(output.contains("original requester is no longer on the team"));
     }
@@ -342,7 +312,7 @@ mod tests {
             (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "sensitive_content_detected",
-                "--allow-sensitive",
+                "Remove the sensitive content",
             ),
             (
                 StatusCode::UNAUTHORIZED,
@@ -380,15 +350,9 @@ mod tests {
                 }),
             ))
             .await;
-            let error = post_reply(
-                origin,
-                "test-token",
-                request_id(ID).unwrap(),
-                "reply",
-                false,
-            )
-            .await
-            .unwrap_err();
+            let error = post_reply(origin, "test-token", request_id(ID).unwrap(), "reply")
+                .await
+                .unwrap_err();
             assert!(
                 error.contains(status.as_str())
                     && error.contains(code)

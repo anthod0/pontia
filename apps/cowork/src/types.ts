@@ -16,7 +16,6 @@ export interface ReturnInput {
   userId: string;
   requestId: string;
   body: string;
-  sensitiveOverrideAck: boolean;
 }
 export const errors = {
   invalid_input: 400,

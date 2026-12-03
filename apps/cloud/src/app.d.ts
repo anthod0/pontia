@@ -11,7 +11,6 @@ interface CoworkInternalRpc {
     userId: string;
     requestId: string;
     body: string;
-    sensitiveOverrideAck: boolean;
   }): Promise<
     | { status: 200; id: string; seq: number }
     | { status: 400; error: "invalid_input" }

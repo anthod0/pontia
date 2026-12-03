@@ -161,11 +161,11 @@ async function api(path: string, user?: string, method = "GET", body?: unknown, 
   expect(res.status, JSON.stringify(data)).toBe(status);
   return data;
 }
-async function rpc(userId: string, requestId: string, body: string, sensitiveOverrideAck = false) {
+async function rpc(userId: string, requestId: string, body: string) {
   const caller = await mf.getWorker("cloud-client");
   const res = await caller.fetch("https://cloud.test/return", {
     method: "POST",
-    body: JSON.stringify({ userId, requestId, body, sensitiveOverrideAck }),
+    body: JSON.stringify({ userId, requestId, body }),
   });
   return (await res.json()) as { status: number; error?: string; id?: string };
 }
@@ -418,11 +418,15 @@ test("mention, review, receipt and concurrent CLI returns project the same reque
     });
   }
   const [a, b] = await Promise.all([
-    rpc(owner, rid, "Found /home/alice/private", true),
-    rpc(owner, rid, "Found /home/alice/private", true),
+    rpc(owner, rid, "Found ./private"),
+    rpc(owner, rid, "Found ./private"),
   ]);
   expect(a.status).toBe(200);
   expect(b).toEqual(a);
+  expect(await rpc(owner, rid, "Found /home/alice/private")).toEqual({
+    status: 422,
+    error: "sensitive_content_detected",
+  });
   const polled = await api(msg + "?after_seq=" + sent.seq, guest);
   expect(polled.messages).toMatchObject([
     { id: a.id, kind: "bot_return", source_request_id: rid, sender_team_bot_id: bot.id },

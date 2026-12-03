@@ -17,8 +17,7 @@ export const POST: RequestHandler = async (event) => {
     !isUuidV7(input.request_id) ||
     typeof input.body !== "string" ||
     !input.body.trim() ||
-    input.body.length > 16000 ||
-    ("sensitive_override_ack" in input && typeof input.sensitive_override_ack !== "boolean")
+    input.body.length > 16000
   ) {
     return json({ error: "invalid_input" }, { status: 400 });
   }
@@ -30,8 +29,6 @@ export const POST: RequestHandler = async (event) => {
       userId: principal.userId,
       requestId: input.request_id.toLowerCase(),
       body: input.body,
-      sensitiveOverrideAck:
-        "sensitive_override_ack" in input && input.sensitive_override_ack === true,
     });
   } catch {
     return json({ error: "cowork_unavailable" }, { status: 503 });
