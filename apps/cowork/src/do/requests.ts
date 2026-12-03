@@ -1,6 +1,5 @@
 import { fail, type ReturnInput } from "../types";
 import type { Delivery, Receipt } from "../validation";
-import { containsSensitiveContent } from "../sensitive-scanner";
 import { member, append } from "./messages";
 import type { Outbox } from "./outbox";
 import { assertActiveMember, assertChannelAccess } from "./permissions";
@@ -179,7 +178,6 @@ export function publish(out: Outbox, input: ReturnInput) {
   const sql = out.sql,
     r = owned(sql, input.userId, input.requestId);
   assertChannelAccess(sql, input.userId, r.channel_id);
-  if (containsSensitiveContent(input.body)) fail("sensitive_content_detected");
   const identity = {
     mention_kind: r.mention_kind,
     sender_user_id: r.owner_user_id,

@@ -89,25 +89,12 @@ test("maps Cowork domain failures to CLI HTTP responses", async () => {
     { status: 403, error: "forbidden" },
     { status: 404, error: "not_found" },
     { status: 409, error: "invalid_state" },
-    { status: 422, error: "sensitive_content_detected", findings: ["private_key"] },
   ] satisfies Awaited<ReturnType<Publish>>[]) {
     const response = await post(JSON.stringify(reply), async () => result);
     const { status, ...payload } = result;
     expect(response.status).toBe(status);
     expect((await response.json()) as Record<string, unknown>).toEqual(payload);
   }
-});
-
-test("includes an empty findings list when Cowork only reports sensitive content", async () => {
-  const response = await post(JSON.stringify(reply), async () => ({
-    status: 422,
-    error: "sensitive_content_detected",
-  }));
-  expect(response.status).toBe(422);
-  expect((await response.json()) as Record<string, unknown>).toEqual({
-    error: "sensitive_content_detected",
-    findings: [],
-  });
 });
 
 test("returns 503 when the Cowork service call fails", async () => {

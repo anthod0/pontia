@@ -404,32 +404,21 @@ test("mention, review, receipt and concurrent CLI returns project the same reque
   await api(path + "/receipt", owner, "POST", receipt);
   await api(path + "/receipt", owner, "POST", receipt);
   expect(await rpc(guest, rid, "Done")).toMatchObject({ status: 403 });
-  expect(await rpc(owner, rid, "Found /home/alice/private")).toEqual({
-    status: 422,
-    error: "sensitive_content_detected",
-  });
-  for (const sensitiveBody of [
-    '{"api_key":"example-long-key"}',
-    "-----BEGIN OPENSSH PRIVATE KEY-----",
-  ]) {
-    expect(await rpc(owner, rid, sensitiveBody)).toEqual({
-      status: 422,
-      error: "sensitive_content_detected",
-    });
-  }
   const [a, b] = await Promise.all([
-    rpc(owner, rid, "Found ./private"),
-    rpc(owner, rid, "Found ./private"),
+    rpc(owner, rid, "Found /home/alice/private"),
+    rpc(owner, rid, "Found /home/alice/private"),
   ]);
   expect(a.status).toBe(200);
   expect(b).toEqual(a);
-  expect(await rpc(owner, rid, "Found /home/alice/private")).toEqual({
-    status: 422,
-    error: "sensitive_content_detected",
-  });
   const polled = await api(msg + "?after_seq=" + sent.seq, guest);
   expect(polled.messages).toMatchObject([
-    { id: a.id, kind: "bot_return", source_request_id: rid, sender_team_bot_id: bot.id },
+    {
+      id: a.id,
+      body: "Found /home/alice/private",
+      kind: "bot_return",
+      source_request_id: rid,
+      sender_team_bot_id: bot.id,
+    },
   ]);
   expect((await api(msg + "?cursor=" + polled.messages[0].seq, guest)).messages).toMatchObject([
     { id: sent.id, requests: [{ status: "returned" }] },

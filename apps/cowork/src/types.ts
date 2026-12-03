@@ -33,7 +33,6 @@ export const errors = {
   request_expired: 410,
   version_conflict: 409,
   invalid_state: 409,
-  sensitive_content_detected: 422,
   rate_limited: 429,
 } as const;
 export function fail(code: keyof typeof errors): never {

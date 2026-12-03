@@ -18,7 +18,6 @@ interface CoworkInternalRpc {
     | { status: 403; error: "forbidden" }
     | { status: 404; error: "not_found" }
     | { status: 409; error: "invalid_state" | "version_conflict" }
-    | { status: 422; error: "sensitive_content_detected"; findings?: unknown[] }
   >;
 }
 

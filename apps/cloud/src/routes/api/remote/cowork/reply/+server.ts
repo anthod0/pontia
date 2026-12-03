@@ -34,9 +34,6 @@ export const POST: RequestHandler = async (event) => {
     return json({ error: "cowork_unavailable" }, { status: 503 });
   }
 
-  if (result.status === 422) {
-    return json({ error: result.error, findings: result.findings ?? [] }, { status: 422 });
-  }
   const { status, ...payload } = result;
   return json(payload, { status });
 };
