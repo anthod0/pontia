@@ -406,6 +406,23 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.0"
+      - name: Check Cowork
+        if: matrix.app == 'cloud'
+        working-directory: apps/cowork
+        run: |
+          bun install --frozen-lockfile
+          bun run check
+          bun run test
+      - name: Deploy Cowork
+        if: matrix.app == 'cloud'
+        working-directory: apps/cowork
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          bun run deploy
       - name: Install Rust with the WASM target
         if: matrix.app == 'dashboard'
         uses: dtolnay/rust-toolchain@stable
