@@ -954,6 +954,37 @@ test("self triggers carry delivery details, stale edits conflict, deletion and w
   });
 });
 
+test("removed members cannot use a new invite or consume its quota", async () => {
+  const { base, link } = await setupTeam();
+  await api(base + "/members/" + guest, owner, "DELETE");
+  expect(await api(link, guest)).toMatchObject({ status: "removed" });
+  const invite = await api(base + "/invites", owner, "POST", { max_uses: 1 }, 201);
+  const fresh = "/invites/" + invite.code;
+  expect(await api(fresh, guest)).toMatchObject({ status: "removed", already_member: false });
+  expect(await api(fresh + "/join", guest, "POST", undefined, 403)).toMatchObject({
+    error: "member_removed",
+  });
+  expect((await api(base + "/invites", owner)).invites).toContainEqual(
+    expect.objectContaining({ id: invite.id, use_count: 0 }),
+  );
+  await api(fresh + "/join", outsider, "POST");
+  await api(base + "/invites/" + invite.id, owner, "DELETE");
+  expect(await api(fresh, guest)).toMatchObject({ status: "revoked" });
+});
+
+test("members who leave can rejoin with a valid invite", async () => {
+  const { base, t } = await setupTeam();
+  await api(base + "/members/me", guest, "DELETE");
+  const invite = await api(base + "/invites", owner, "POST", {}, 201);
+  const link = "/invites/" + invite.code;
+  expect(await api(link, guest)).toMatchObject({ status: "active" });
+  expect(await api(link + "/join", guest, "POST")).toMatchObject({
+    team_id: t.id,
+    channel_id: t.channel_id,
+  });
+  expect(await api(link, guest)).toMatchObject({ status: "already_member" });
+});
+
 test("owners rotate and revoke invitations and transfer ownership before leaving", async () => {
   const { base, link, msg, mention } = await setupTeam();
   const {

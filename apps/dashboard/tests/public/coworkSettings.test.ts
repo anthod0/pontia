@@ -199,3 +199,18 @@ test("joining is disabled when the last place is taken after preview", async () 
   expect(await screen.findByRole("status")).toBeVisible();
   expect(button).toBeDisabled();
 });
+
+test("removed members cannot join from the invite preview", async () => {
+  invitePreview("removed");
+  expect(await screen.findByRole("button", { name: "Join team" })).toBeDisabled();
+  expect(screen.getByRole("alert")).toBeVisible();
+});
+
+test("removal after preview disables further join attempts", async () => {
+  const cowork = invitePreview("active");
+  const join = await screen.findByRole("button", { name: "Join team" });
+  cowork.mockRejectedValueOnce(new coworkContext.CoworkError(403, "member_removed"));
+  await fireEvent.click(join);
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Join team" })).toBeDisabled();
+});

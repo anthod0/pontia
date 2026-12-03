@@ -22,6 +22,7 @@ export const errors = {
   invalid_input: 400,
   unauthorized: 401,
   forbidden: 403,
+  member_removed: 403,
   not_found: 404,
   channel_archived: 410,
   team_archived: 410,

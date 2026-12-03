@@ -66,7 +66,9 @@
       await goto('/teams/' + result.team_id)
     } catch (e) {
       if (e instanceof CoworkError && e.message === 'invalid_invite') await load()
-      else if (e instanceof CoworkError && e.message === 'team_full' && preview) {
+      else if (e instanceof CoworkError && e.message === 'member_removed' && preview) {
+        preview.status = 'removed'
+      } else if (e instanceof CoworkError && e.message === 'team_full' && preview) {
         preview.status = 'team_full'
       } else error = String(e)
     } finally {
@@ -83,7 +85,12 @@
     <section
       class="grid w-full max-w-[460px] justify-items-center gap-4 rounded-panel border bg-card p-8 text-center"
     >
-      {#if invalid}<LinkBreakIcon class="size-10 text-destructive" />
+      {#if preview?.status === 'removed'}
+        <h1 class="text-2xl font-semibold">{preview.name}</h1>
+        <p role="alert">You were removed from this team and cannot rejoin.</p>
+        <Button class="h-10 w-full" disabled>Join team</Button>
+        <a href="/">Back to Pontia</a>
+      {:else if invalid}<LinkBreakIcon class="size-10 text-destructive" />
         <h1 class="text-lg font-semibold text-destructive">This invite link is no longer valid</h1>
         <p>
           {preview?.status === 'exhausted'

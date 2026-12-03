@@ -253,6 +253,14 @@ export class TeamDurableObject extends DurableObject<Env> {
     if (i.max_uses !== null && i.use_count >= i.max_uses) return "exhausted";
     return "active";
   }
+  private memberStatus(actor: Actor) {
+    return this.sql
+      .exec<{ status: "active" | "removed" | "left" }>(
+        "SELECT status FROM team_members WHERE user_id=?",
+        this.user(actor),
+      )
+      .toArray()[0]?.status;
+  }
   preview(hash: string, maxMembers: number, actor?: Actor) {
     const invite = this.invite(hash);
     const details = this.sql
@@ -261,20 +269,14 @@ export class TeamDurableObject extends DurableObject<Env> {
         invite.created_by,
       )
       .one();
-    const status = this.inviteStatus(invite);
-    const already_member =
-      !!actor &&
-      !!this.sql
-        .exec("SELECT 1 FROM team_members WHERE user_id=? AND status='active'", this.user(actor))
-        .toArray().length;
-    if (already_member && (status === "active" || status === "exhausted")) {
-      return { ...details, already_member, status: "already_member" };
+    let status: string = this.inviteStatus(invite);
+    const membership = actor && this.memberStatus(actor);
+    if (status === "active" || status === "exhausted") {
+      if (membership === "active") status = "already_member";
+      if (membership === "removed") status = "removed";
     }
-    return {
-      ...details,
-      already_member,
-      status: status === "active" && details.member_count >= maxMembers ? "team_full" : status,
-    };
+    if (status === "active" && details.member_count >= maxMembers) status = "team_full";
+    return { ...details, already_member: membership === "active", status };
   }
   join(actor: Actor, hash: string, maxMembers: number) {
     return this.write((events) => {
@@ -285,14 +287,15 @@ export class TeamDurableObject extends DurableObject<Env> {
         this.sql
           .exec<{ team_id: string }>("SELECT team_id FROM team_meta WHERE status='active'")
           .toArray()[0] ?? fail("team_archived");
-      const existing = this.sql
-        .exec<{ channel_id: string }>(
-          "SELECT channel_id FROM channel_members JOIN channels ON channels.id=channel_id JOIN team_members USING(user_id) WHERE status='active' AND user_id=? AND is_default=1",
-          this.user(actor),
-        )
-        .toArray()[0];
-      if (existing) return { team_id, ...existing };
+      const membership = this.memberStatus(actor);
+      if (membership === "active") {
+        const { id: channel_id } = this.sql
+          .exec<{ id: string }>("SELECT id FROM channels WHERE is_default=1")
+          .one();
+        return { team_id, channel_id };
+      }
       if (status !== "active") fail("invalid_invite");
+      if (membership === "removed") fail("member_removed");
       const { count } = this.sql
         .exec<{ count: number }>("SELECT count(*) AS count FROM team_members WHERE status='active'")
         .one();
