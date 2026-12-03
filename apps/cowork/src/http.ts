@@ -9,7 +9,11 @@ import type { TeamDurableObject } from "./do/team";
 import { id, parse } from "./validation";
 type App = {
   Bindings: Env;
-  Variables: { actor: Actor; team: DurableObjectStub<TeamDurableObject> };
+  Variables: {
+    actor: Actor;
+    team: DurableObjectStub<TeamDurableObject>;
+    allowPermanentInvites: boolean;
+  };
 };
 const claims = z.object({
   sub: id,

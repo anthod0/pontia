@@ -16,6 +16,7 @@ const team: Team = {
   role: "owner",
   member_count: 1,
   pending_inbox_count: 1,
+  allow_permanent_invites: false,
   last_channel_id: "general",
 };
 const item: InboxItem = {

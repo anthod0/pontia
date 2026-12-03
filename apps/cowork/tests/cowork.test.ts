@@ -112,6 +112,12 @@ beforeAll(async () => {
       ...sql.split("--> statement-breakpoint"),
       ...attentionSql.split("--> statement-breakpoint"),
       limitSql,
+      await Bun.file(
+        new URL(
+          "../../cloud/migrations/20261203154728_cowork_permanent_invites/migration.sql",
+          import.meta.url,
+        ),
+      ).text(),
     ].map((s) => db.prepare(s.trim())),
   );
   const now = Math.floor(Date.now() / 1000);
@@ -186,11 +192,21 @@ test("access cookie claims, credentialed preflight and write origin", async () =
   expect(preflight.headers.get("access-control-allow-origin")).toBe(origin);
   expect(preflight.headers.get("access-control-allow-credentials")).toBe("true");
 });
+function expiresInDays(days: number) {
+  return new Date(Date.now() + days * 86400000).toISOString();
+}
+
 async function setupTeam() {
   const t = await api("/teams", owner, "POST", { name: "Example" }, 201);
   const base = "/teams/" + t.id,
     msg = base + "/channels/" + t.channel_id + "/messages";
-  const invite = await api(base + "/invites", owner, "POST", { max_uses: 1 }, 201);
+  const invite = await api(
+    base + "/invites",
+    owner,
+    "POST",
+    { max_uses: 1, expires_at: expiresInDays(1) },
+    201,
+  );
   const link = "/invites/" + invite.code;
   expect(await api(link)).toMatchObject({ name: "Example", member_count: 1, status: "active" });
   await api(link + "/join", guest, "POST");
@@ -204,9 +220,55 @@ async function setupTeam() {
   const mention = { target_kind: "team_bot", target_id: bot.id };
   return { base, msg, link, bot, t, mention };
 }
+test("invite creation and rotation respect the current D1 team policy", async () => {
+  const team = await api("/teams", owner, "POST", { name: "Expiry" }, 201);
+  const base = "/teams/" + team.slug;
+  const invites = base + "/invites";
+  async function checkPolicy(allowed: boolean) {
+    expect((await api(base + "/snapshot", owner)).team.allow_permanent_invites).toBe(allowed);
+    expect((await api("/teams", owner)).teams).toContainEqual(
+      expect.objectContaining({ id: team.id, allow_permanent_invites: allowed }),
+    );
+  }
+  await checkPolicy(false);
+  for (const body of [{}, { expires_at: null }]) {
+    expect(await api(invites, owner, "POST", body, 400)).toMatchObject({
+      error: "invite_expiry_required",
+    });
+  }
+  await api(invites, owner, "POST", { expires_at: expiresInDays(-1) }, 400);
+  expect(await api(invites, owner, "POST", { expires_at: expiresInDays(8) }, 400)).toMatchObject({
+    error: "invite_expiry_exceeds_seven_days",
+  });
+  const expires_at = expiresInDays(7);
+  const timed = await api(invites, owner, "POST", { expires_at }, 201);
+  expect(await api(invites + "/" + timed.id + "/reset", owner, "POST")).toMatchObject({
+    expires_at,
+  });
+
+  const policy = db.prepare("UPDATE teams SET allow_permanent_invites=? WHERE id=?");
+  await policy.bind(1, team.id).run();
+  await checkPolicy(true);
+  const permanent = await api(invites, owner, "POST", { expires_at: null }, 201);
+  expect((await api(invites, owner)).invites).toContainEqual(
+    expect.objectContaining({ id: permanent.id, expires_at: null }),
+  );
+  const reset = await api(invites + "/" + permanent.id + "/reset", owner, "POST");
+  expect(reset.expires_at).toBeNull();
+  await policy.bind(0, team.id).run();
+  await api(invites + "/" + reset.id + "/reset", owner, "POST", {}, 400);
+  expect(await api("/invites/" + reset.code)).toMatchObject({ status: "active" });
+});
+
 test("the default team limit admits only one join for the last place", async () => {
   const t = await api("/teams", owner, "POST", { name: "Capacity" }, 201);
-  const invite = await api("/teams/" + t.id + "/invites", owner, "POST", {}, 201);
+  const invite = await api(
+    "/teams/" + t.id + "/invites",
+    owner,
+    "POST",
+    { expires_at: expiresInDays(1) },
+    201,
+  );
   const link = "/invites/" + invite.code;
   const now = Math.floor(Date.now() / 1000);
   for (let n = 0; n < 18; n++) {
@@ -235,7 +297,13 @@ test("the default team limit admits only one join for the last place", async () 
 
 test("tightened team limits apply to returning members and count only active memberships", async () => {
   const { base, t, link: exhausted } = await setupTeam();
-  const invite = await api(base + "/invites", owner, "POST", { max_uses: 1 }, 201);
+  const invite = await api(
+    base + "/invites",
+    owner,
+    "POST",
+    { max_uses: 1, expires_at: expiresInDays(1) },
+    201,
+  );
   const link = "/invites/" + invite.code;
   const limit = db.prepare("UPDATE teams SET max_members=? WHERE id=?");
   await limit.bind(1, t.id).run();
@@ -735,7 +803,7 @@ test("reconnecting with a refreshed session updates the profile and catches up m
 
 test("hibernating sockets keep DM events private and close on membership removal", async () => {
   const { base, t, bot } = await setupTeam();
-  const invite = await api(base + "/invites", owner, "POST", {}, 201);
+  const invite = await api(base + "/invites", owner, "POST", { expires_at: expiresInDays(1) }, 201);
   await api("/invites/" + invite.code + "/join", outsider, "POST");
   const ownerClient = await connect(base, owner),
     guestClient = await connect(base, guest),
@@ -958,7 +1026,13 @@ test("removed members cannot use a new invite or consume its quota", async () =>
   const { base, link } = await setupTeam();
   await api(base + "/members/" + guest, owner, "DELETE");
   expect(await api(link, guest)).toMatchObject({ status: "removed" });
-  const invite = await api(base + "/invites", owner, "POST", { max_uses: 1 }, 201);
+  const invite = await api(
+    base + "/invites",
+    owner,
+    "POST",
+    { max_uses: 1, expires_at: expiresInDays(1) },
+    201,
+  );
   const fresh = "/invites/" + invite.code;
   expect(await api(fresh, guest)).toMatchObject({ status: "removed", already_member: false });
   expect(await api(fresh + "/join", guest, "POST", undefined, 403)).toMatchObject({
@@ -975,7 +1049,7 @@ test("removed members cannot use a new invite or consume its quota", async () =>
 test("members who leave can rejoin with a valid invite", async () => {
   const { base, t } = await setupTeam();
   await api(base + "/members/me", guest, "DELETE");
-  const invite = await api(base + "/invites", owner, "POST", {}, 201);
+  const invite = await api(base + "/invites", owner, "POST", { expires_at: expiresInDays(1) }, 201);
   const link = "/invites/" + invite.code;
   expect(await api(link, guest)).toMatchObject({ status: "active" });
   expect(await api(link + "/join", guest, "POST")).toMatchObject({

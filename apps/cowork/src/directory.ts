@@ -12,14 +12,16 @@ function stub(env: Env, object: string | null) {
   return env.TEAM_DO.get(env.TEAM_DO.idFromString(object));
 }
 export async function team(env: Env, tid: string) {
-  return stub(
-    env,
-    await env.DB.prepare(
-      "SELECT do_object_id FROM teams WHERE (id=? OR slug=?) AND status='active' ORDER BY (id=?) DESC LIMIT 1",
-    )
-      .bind(tid, tid, tid)
-      .first<string>("do_object_id"),
-  );
+  const row = await env.DB.prepare(
+    "SELECT do_object_id,allow_permanent_invites FROM teams WHERE (id=? OR slug=?) AND status='active' ORDER BY (id=?) DESC LIMIT 1",
+  )
+    .bind(tid, tid, tid)
+    .first<{ do_object_id: string; allow_permanent_invites: number }>();
+  if (!row) fail("not_found");
+  return {
+    client: stub(env, row.do_object_id),
+    allowPermanentInvites: row.allow_permanent_invites === 1,
+  };
 }
 const DEFAULT_MAX_TEAM_MEMBERS = 20;
 
@@ -73,14 +75,17 @@ const activeTeams = `FROM team_memberships m JOIN teams t ON t.id=m.team_id
  WHERE m.user_id=? AND m.status='active' AND t.status='active'`;
 function teamList(db: D1Database, user: string, teamId?: string) {
   return db
-    .prepare(`SELECT t.id,t.name,t.slug,t.description,t.avatar_url,t.member_count,m.role,m.last_channel_id,
+    .prepare(`SELECT t.id,t.name,t.slug,t.description,t.avatar_url,t.member_count,t.allow_permanent_invites,m.role,m.last_channel_id,
     m.pending_inbox_count,m.in_progress_inbox_count,m.completed_inbox_count,m.unread_attention_count
     ${activeTeams} ${teamId ? "AND m.team_id=?" : ""}
     ORDER BY m.last_visited_at DESC,m.joined_at DESC,t.id`)
     .bind(user, ...(teamId ? [teamId] : []));
 }
+function teamInfo(row: Record<string, unknown>): Record<string, unknown> {
+  return { ...row, allow_permanent_invites: row.allow_permanent_invites === 1 };
+}
 export async function listTeams(db: D1Database, user: string) {
-  return (await teamList(db, user).all()).results;
+  return (await teamList(db, user).all()).results.map(teamInfo);
 }
 
 export async function getInboxSummary(
@@ -111,7 +116,7 @@ export async function getInboxSummary(
   const total = (column: string) =>
     teams.results.reduce((sum, row) => sum + Number(row[column]), 0);
   return {
-    teams: teams.results,
+    teams: teams.results.map(teamInfo),
     pending_items: inbox.results.filter((row) => row.status === "pending"),
     in_progress_items: inbox.results.filter((row) => row.status === "delivered"),
     attention_items: attention.results,

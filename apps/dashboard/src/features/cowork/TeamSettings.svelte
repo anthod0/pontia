@@ -31,9 +31,8 @@
   let name = $state(''),
     description = $state(''),
     label = $state('')
-  let expiry = $state('none'),
+  let expiry = $state<number | null>(7),
     limit = $state('none'),
-    date = $state(''),
     count = $state(1)
   let confirmation = $state<{
     title: string
@@ -121,9 +120,8 @@
   }
   function openInvite() {
     label = ''
-    expiry = 'none'
+    expiry = 7
     limit = 'none'
-    date = ''
     count = 1
     dialog = 'invite'
   }
@@ -132,7 +130,7 @@
       ? await cowork<{ id: string; code: string }>(path + '/invites/' + invite.id + '/reset', {})
       : await cowork<{ id: string; code: string }>(path + '/invites', {
           label: label.trim(),
-          expires_at: expiry === 'none' ? null : new Date(date + 'T23:59:59.999').toISOString(),
+          expires_at: expiry === null ? null : new Date(Date.now() + expiry * 86400000).toISOString(),
           max_uses: limit === 'none' ? null : count,
         })
     banner = { id: result.id, url: location.origin + '/teams/join/' + result.code, reset: !!invite }
@@ -377,15 +375,13 @@
         <fieldset class="grid gap-2">
           <legend>Expiration</legend>
           <div class="flex gap-4">
-            <label><input type="radio" bind:group={expiry} value="none" /> Never expires</label>
-            <label><input type="radio" bind:group={expiry} value="date" /> Set a date</label>
+            {#each [1, 3, 7] as days (days)}
+              <label><input type="radio" bind:group={expiry} value={days} /> {days === 1 ? '1 day' : days + ' days'}</label>
+            {/each}
+            {#if team?.allow_permanent_invites}
+              <label><input type="radio" bind:group={expiry} value={null} /> Never expires</label>
+            {/if}
           </div>
-          {#if expiry === 'date'}<Input
-              type="date"
-              aria-label="Expiration date"
-              required
-              bind:value={date}
-            />{/if}
         </fieldset>
         <fieldset class="grid gap-2">
           <legend>Usage limit</legend>

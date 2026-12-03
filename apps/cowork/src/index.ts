@@ -48,7 +48,9 @@ app.get("/teams/:tid/ws", async (c) => {
   return stub.fetch(socketRequest(c));
 });
 app.use("/teams/:tid/*", async (c, next) => {
-  c.set("team", await team(c.env, c.req.param("tid")));
+  const { client, allowPermanentInvites } = await team(c.env, c.req.param("tid"));
+  c.set("team", client);
+  c.set("allowPermanentInvites", allowPermanentInvites);
   await next();
 });
 app.get("/teams", async (c) => c.json({ teams: await listTeams(c.env.DB, c.var.actor.userId) }));
@@ -65,6 +67,7 @@ app.post("/teams/:tid/invites", async (c) => {
     input.max_uses ?? null,
     input.expires_at ?? null,
     input.label ?? null,
+    c.var.allowPermanentInvites,
   );
   return c.json({ ...result, code }, 201);
 });
@@ -152,9 +155,16 @@ app.delete("/teams/:tid/members/:uid", async (c) =>
 );
 app.post("/teams/:tid/archive", async (c) => c.json(await c.var.team.archiveTeam(c.var.actor)));
 app.delete("/teams/:tid", async (c) => c.json(await c.var.team.deleteTeam(c.var.actor)));
-app.get("/teams/:tid/snapshot", async (c) =>
-  c.json(await c.var.team.snapshot(c.var.actor, parse(snapshotQuery, c.req.query()).channel_id)),
-);
+app.get("/teams/:tid/snapshot", async (c) => {
+  const snapshot = await c.var.team.snapshot(
+    c.var.actor,
+    parse(snapshotQuery, c.req.query()).channel_id,
+  );
+  return c.json({
+    ...snapshot,
+    team: { ...snapshot.team, allow_permanent_invites: c.var.allowPermanentInvites },
+  });
+});
 app.get("/teams/:tid/invites", async (c) =>
   c.json({ invites: await c.var.team.listInvites(c.var.actor) }),
 );
@@ -244,6 +254,7 @@ app.post("/teams/:tid/invites/:iid/reset", async (c) => {
     parse(id, c.req.param("iid")),
     await hashCode(code),
     code.slice(-4),
+    c.var.allowPermanentInvites,
   );
   return c.json({ ...invite, code });
 });

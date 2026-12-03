@@ -1,0 +1,1 @@
+ALTER TABLE `teams` ADD `allow_permanent_invites` integer DEFAULT 0 NOT NULL;

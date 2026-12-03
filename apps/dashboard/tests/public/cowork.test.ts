@@ -289,6 +289,7 @@ test("clearing an offline default with pending proxy requests requires confirmat
       name: "Team",
       role: "member",
       member_count: 2,
+      allow_permanent_invites: false,
       last_channel_id: "general",
       pending_inbox_count: 2,
     },

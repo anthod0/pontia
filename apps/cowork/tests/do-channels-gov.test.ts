@@ -281,10 +281,10 @@ test("reset rotates invite routes atomically and revoke retains the invitation h
   );
   expect(() => listInvites(out.sql, "bob")).toThrow("forbidden");
   expect(() => revokeInvite(out, "bob", "old")).toThrow("forbidden");
-  expect(() => resetInvite(out, "alice", "old", "hash", "new")).toThrow();
+  expect(() => resetInvite(out, "alice", "old", "hash", "new", true)).toThrow();
   expect(listInvites(out.sql, "alice")[0].revoked_at).toBeNull();
   expect(events("team_invite_routes")).toEqual([]);
-  const replacement = resetInvite(out, "alice", "old", "new-hash", "new-hint");
+  const replacement = resetInvite(out, "alice", "old", "new-hash", "new-hint", true);
   expect(replacement).toMatchObject({
     label: "Pilot",
     max_uses: 4,
@@ -296,7 +296,7 @@ test("reset rotates invite routes atomically and revoke retains the invitation h
     { code_hash: "hash", revoked_at: expect.any(String) },
     { code_hash: "new-hash", revoked_at: null },
   ]);
-  expect(() => resetInvite(out, "alice", "old", "another", "hint")).toThrow("invalid_invite");
+  expect(() => resetInvite(out, "alice", "old", "another", "hint", true)).toThrow("invalid_invite");
   revokeInvite(out, "alice", replacement.id);
   for (const invite of listInvites(out.sql, "alice")) {
     expect(invite.revoked_at).toBeString();

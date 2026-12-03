@@ -46,6 +46,7 @@ beforeAll(async () => {
   for (const migration of [
     "20261202114701_cowork_phase1",
     "20261202140218_cowork_attention_index",
+    "20261203154728_cowork_permanent_invites",
   ]) {
     const sql = await Bun.file(
       join(import.meta.dir, "../../cloud/migrations", migration, "migration.sql"),

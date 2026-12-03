@@ -13,8 +13,14 @@ const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
 vi.mock("$app/navigation", () => ({ goto }));
 afterEach(() => vi.restoreAllMocks());
 
-function settings(role: Team["role"]) {
-  const team = { id: "t1", slug: "studio", name: "Studio", role };
+function settings(role: Team["role"], allowPermanentInvites = false) {
+  const team = {
+    id: "t1",
+    slug: "studio",
+    name: "Studio",
+    role,
+    allow_permanent_invites: allowPermanentInvites,
+  };
   const members = [
     { user_id: "me", display_name: "Alice", role },
     { user_id: "u2", display_name: "Carol", role: role === "owner" ? "member" : "owner" },
@@ -45,7 +51,7 @@ function settings(role: Team["role"]) {
               max_uses: Number(body.max_uses),
               code_hint: "abc",
               use_count: 0,
-              expires_at: null,
+              expires_at: body.expires_at as string | null,
             },
           ];
           return { id: "link", code: "first-abc" };
@@ -116,16 +122,28 @@ test("creating, resetting and revoking an invite replaces then clears its sharea
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "New invite link" }));
   const form = within(await screen.findByRole("dialog"));
+  expect(form.queryByRole("radio", { name: "Never expires" })).toBeNull();
+  expect(form.getByRole("radio", { name: "1 day" })).toBeEnabled();
+  expect(form.getByRole("radio", { name: "3 days" })).toBeEnabled();
+  expect(form.getByRole("radio", { name: "7 days" })).toBeChecked();
   expect(form.getByRole("button", { name: "Close" })).toBeEnabled();
   await user.type(form.getByRole("textbox", { name: "Name" }), "Workshop");
   await user.click(form.getByRole("radio", { name: "Limit uses" }));
   await fireEvent.input(form.getByRole("spinbutton"), { target: { value: "3" } });
+  const before = Date.now();
   await user.click(form.getByRole("button", { name: "Create" }));
   expect(request).toHaveBeenCalledWith("/teams/t1/invites", {
     label: "Workshop",
     max_uses: 3,
-    expires_at: null,
+    expires_at: expect.any(String),
   });
+  const expires = Date.parse(
+    String(
+      request.mock.calls.find(([path, body]) => path.endsWith("/invites") && body)?.[1]?.expires_at,
+    ),
+  );
+  expect(expires).toBeGreaterThanOrEqual(before + 7 * 86400000);
+  expect(expires).toBeLessThanOrEqual(Date.now() + 7 * 86400000);
   await screen.findByText(location.origin + "/teams/join/first-abc");
   await user.click(screen.getByRole("button", { name: "Reset" }));
   await screen.findByText(location.origin + "/teams/join/next-xyz");
@@ -139,6 +157,22 @@ test("creating, resetting and revoking an invite replaces then clears its sharea
   await waitFor(() => expect(screen.queryByRole("button", { name: "Copy" })).toBeNull());
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
+});
+
+test("enabled teams can select a permanent invite", async () => {
+  const request = settings("owner", true);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "New invite link" }));
+  const form = within(await screen.findByRole("dialog"));
+  expect(form.getByRole("radio", { name: "7 days" })).toBeChecked();
+  await user.click(form.getByRole("radio", { name: "Never expires" }));
+  await user.type(form.getByRole("textbox", { name: "Name" }), "Permanent");
+  await user.click(form.getByRole("button", { name: "Create" }));
+  expect(request).toHaveBeenCalledWith("/teams/t1/invites", {
+    label: "Permanent",
+    max_uses: null,
+    expires_at: null,
+  });
 });
 
 function invitePreview(status: string, signInUrl?: string) {

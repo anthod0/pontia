@@ -211,10 +211,12 @@ export class TeamDurableObject extends DurableObject<Env> {
     max: number | null,
     expires: string | null,
     label: string | null,
+    allowPermanentInvites: boolean,
   ) {
     return this.write(() => {
       const user = this.user(actor);
       assertOwner(this.sql, user);
+      governance.checkInviteExpiry(expires, allowPermanentInvites);
       const id = v7();
       this.sql.exec(
         "INSERT INTO team_invites(id,created_by,code_hash,code_hint,max_uses,expires_at,label) VALUES(?,?,?,?,?,?,?)",
@@ -410,8 +412,16 @@ export class TeamDurableObject extends DurableObject<Env> {
   revokeInvite(actor: Actor, iid: string) {
     return this.write(() => governance.revokeInvite(this.out, this.user(actor), iid));
   }
-  resetInvite(actor: Actor, iid: string, hash: string, hint: string) {
-    return this.write(() => governance.resetInvite(this.out, this.user(actor), iid, hash, hint));
+  resetInvite(
+    actor: Actor,
+    iid: string,
+    hash: string,
+    hint: string,
+    allowPermanentInvites: boolean,
+  ) {
+    return this.write(() =>
+      governance.resetInvite(this.out, this.user(actor), iid, hash, hint, allowPermanentInvites),
+    );
   }
   createChannel(actor: Actor, input: Parameters<typeof channels.createChannel>[2]) {
     return this.write((events) => {

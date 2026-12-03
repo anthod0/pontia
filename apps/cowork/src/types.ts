@@ -20,6 +20,8 @@ export interface ReturnInput {
 }
 export const errors = {
   invalid_input: 400,
+  invite_expiry_required: 400,
+  invite_expiry_exceeds_seven_days: 400,
   unauthorized: 401,
   forbidden: 403,
   member_removed: 403,

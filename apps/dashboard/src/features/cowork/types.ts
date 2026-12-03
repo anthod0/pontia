@@ -1,6 +1,7 @@
 import type { BotAvatarColor, BotAvatarShape } from "../../api/types";
 
 export interface Team {
+  allow_permanent_invites: boolean;
   id: string;
   name: string;
   slug: string;

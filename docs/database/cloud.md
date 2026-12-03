@@ -199,6 +199,7 @@ CREATE TABLE `teams` (
 	`do_object_id` text NOT NULL,
 	`member_count` integer DEFAULT 0 NOT NULL,
 	`max_members` integer,
+	`allow_permanent_invites` integer DEFAULT 0 NOT NULL,
 	`status` text NOT NULL,
 	`sync_seq` integer NOT NULL,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,

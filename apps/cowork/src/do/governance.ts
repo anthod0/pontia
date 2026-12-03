@@ -160,12 +160,20 @@ export function revokeInvite(out: Outbox, ownerId: string, inviteId: string) {
   });
 }
 
+export function checkInviteExpiry(expiresAt: string | null, allowPermanentInvites: boolean) {
+  if (allowPermanentInvites) return;
+  if (expiresAt === null) fail("invite_expiry_required");
+  if (Date.parse(expiresAt) > Date.now() + 7 * 24 * 60 * 60 * 1000)
+    fail("invite_expiry_exceeds_seven_days");
+}
+
 export function resetInvite(
   out: Outbox,
   ownerId: string,
   inviteId: string,
   newHash: string,
   newHint: string,
+  allowPermanentInvites: boolean,
 ) {
   return out.transaction(() => {
     if (!revoke(out, ownerId, inviteId)) fail("invalid_invite");
@@ -181,6 +189,7 @@ export function resetInvite(
         inviteId,
       )
       .one();
+    checkInviteExpiry(invite.expires_at, allowPermanentInvites);
     out.invite(newHash);
     return invite;
   });
