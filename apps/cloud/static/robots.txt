@@ -1,5 +1,23 @@
-# allow crawling everything by default
 User-agent: *
-Disallow:
+Disallow: /api/
+Disallow: /auth/
+Disallow: /device
+Disallow: /login
+Disallow: /settings
+Disallow: /ja/api/
+Disallow: /ja/auth/
+Disallow: /ja/device
+Disallow: /ja/login
+Disallow: /ja/settings
+Disallow: /pt-br/api/
+Disallow: /pt-br/auth/
+Disallow: /pt-br/device
+Disallow: /pt-br/login
+Disallow: /pt-br/settings
+Disallow: /zh/api/
+Disallow: /zh/auth/
+Disallow: /zh/device
+Disallow: /zh/login
+Disallow: /zh/settings
 
 Sitemap: https://pontia.dev/sitemap.xml
