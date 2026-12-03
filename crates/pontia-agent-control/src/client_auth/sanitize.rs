@@ -1,5 +1,9 @@
 //! Cleaning of client output before it reaches logs, API responses, or SSE.
 
+use std::ops::Range;
+
+use pontia_core::secret_scan;
+
 const REDACTED: &str = "[REDACTED]";
 const MAX_LEN: usize = 512;
 const SENSITIVE_PARAMETERS: &[&str] = &[
@@ -73,28 +77,45 @@ fn ends_value(char: char) -> bool {
 }
 
 fn redact(text: &str) -> String {
+    let mut ranges: Vec<_> = secret_scan::scan(text)
+        .into_iter()
+        .map(|f| f.range)
+        .collect();
+    login_ranges(text, &mut ranges);
+    ranges.sort_unstable_by_key(|r| r.start);
     let mut output = String::with_capacity(text.len());
+    let mut end = 0;
+    for range in ranges {
+        if range.start >= end {
+            output.push_str(&text[end..range.start]);
+            output.push_str(REDACTED);
+        }
+        end = end.max(range.end);
+    }
+    output.push_str(&text[end..]);
+    output
+}
+
+fn login_ranges(text: &str, ranges: &mut Vec<Range<usize>>) {
     let mut rest = text;
     let mut bearer = false;
     while let Some(char) = rest.chars().next() {
         if !is_word(char) {
-            output.push(char);
             rest = &rest[char.len_utf8()..];
             continue;
         }
         let end = rest.find(|char| !is_word(char)).unwrap_or(rest.len());
+        let start = text.len() - rest.len();
         let word = &rest[..end];
         let token = word.trim_end_matches('.');
         rest = &rest[end..];
         if bearer && !token.is_empty() {
             bearer = false;
-            output.push_str(REDACTED);
-            output.push_str(&word[token.len()..]);
+            ranges.push(start..start + token.len());
             continue;
         }
         if word.eq_ignore_ascii_case("bearer") && rest.starts_with(' ') {
             bearer = true;
-            output.push_str(word);
             continue;
         }
         bearer = false;
@@ -104,22 +125,16 @@ fn redact(text: &str) -> String {
                 .any(|name| word.eq_ignore_ascii_case(name))
         {
             let value = rest[1..].find(ends_value).map_or(rest.len(), |end| end + 1);
-            output.push_str(word);
-            output.push('=');
             if value > 1 {
-                output.push_str(REDACTED);
+                ranges.push(start + end + 1..start + end + value);
             }
             rest = &rest[value..];
             continue;
         }
         if is_secret(token) {
-            output.push_str(REDACTED);
-            output.push_str(&word[token.len()..]);
-        } else {
-            output.push_str(word);
+            ranges.push(start..start + token.len());
         }
     }
-    output
 }
 
 fn is_secret(token: &str) -> bool {
@@ -178,13 +193,27 @@ mod tests {
             ),
             ("AIzaSyA1234567890", "[REDACTED]"),
             (
-                "jwt eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl end",
+                &["jwt eyJ", "ABCDEF.ghijkl.012345 end"].concat(),
                 "jwt [REDACTED] end",
             ),
         ];
         for (input, expected) in cases {
             assert_eq!(sanitize_output(input), expected, "{input}");
         }
+    }
+
+    #[test]
+    fn combines_overlapping_shared_and_login_ranges() {
+        let text = [
+            " 日志 code=ok&password='ghp_",
+            "0123456789abcdef+extra!' sk_live_",
+            "0123456789abcdefghijklmn ",
+        ]
+        .concat();
+        assert_eq!(
+            sanitize_output(&text),
+            "日志 code=[REDACTED]&password='[REDACTED]' [REDACTED]"
+        );
     }
 
     #[test]

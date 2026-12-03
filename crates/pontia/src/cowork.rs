@@ -1,11 +1,12 @@
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     io::{self, IsTerminal},
     time::Duration,
 };
 
 use clap::{Args, Subcommand};
-use regex::{Regex, RegexSet};
+use pontia_core::secret_scan;
+use regex::Regex;
 use reqwest::{Client, StatusCode, Url};
 use serde::Deserialize;
 use uuid::{Uuid, Variant};
@@ -60,37 +61,16 @@ pub(crate) async fn run(
     post_reply(login::auth_origin(vars)?, &token, request_id, &body).await
 }
 
-// Keep these credential families aligned with apps/cowork/src/sensitive-scanner.ts.
-const FINDINGS: &[(&str, &str)] = &[
-    (
-        "private key",
-        r"(?i)-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----",
-    ),
-    (
-        "API key",
-        r"\b(?:sk-[\w-]{12,}|AKIA[A-Z0-9]{16}|AIza[\w-]{35}|xai-[\w-]{16,})",
-    ),
-    (
-        "access token",
-        r"\b(?:gh[pousr]_\w{16,}|github_pat_\w{16,}|eyJ[\w-]+\.[\w-]+\.[\w-]+|ptr_v1_[\w-]+)",
-    ),
-    (
-        "credential",
-        r#"(?i)\b(?:bearer\s+|(?:api[_-]?key|(?:access[_-]?)?token|secret|password)["']?\s*[:=]\s*["']?)[^\s"']{6,}"#,
-    ),
-];
-
 fn prepare_body(message: &str, home: Option<&str>) -> Result<String, String> {
     if message.trim().is_empty() {
         return Err("reply body is empty".into());
     }
-    let patterns = RegexSet::new(FINDINGS.iter().map(|(_, pattern)| pattern)).unwrap();
-    let types: Vec<_> = patterns
-        .matches(message)
-        .iter()
-        .map(|i| FINDINGS[i].0)
+    let categories: BTreeSet<_> = secret_scan::scan(message)
+        .into_iter()
+        .map(|f| f.category)
         .collect();
-    if !types.is_empty() {
+    if !categories.is_empty() {
+        let types: Vec<_> = categories.into_iter().map(|c| c.label()).collect();
         return Err(format!(
             "reply contains suspected {}. Remove the sensitive content and retry.",
             types.join(", ")
@@ -223,20 +203,29 @@ mod tests {
 
     #[test]
     fn sensitive_types_are_reported_without_exposing_the_secret() {
-        let secret = "sk-exampleexampleexample";
-        let body = format!("/home/bob/file {secret}\n-----BEGIN OPENSSH PRIVATE KEY-----");
+        let secret = ["sk-proj-", "0123456789abcdefghij"].concat();
+        let header = ["-----BEGIN ", "OPENSSH PRIVATE KEY-----"].concat();
+        let body = format!("/home/bob/file {secret}\n{header}");
         let error = prepare_body(&body, None).unwrap_err();
         assert!(error.contains("API key") && error.contains("private key"));
-        assert!(!error.contains(secret));
+        assert!(!error.contains(&secret));
+    }
+
+    #[test]
+    fn accepts_development_text_and_relativizes_paths() {
+        assert_eq!(
+            prepare_body("export API_KEY=example in /home/alice/app", None).unwrap(),
+            "export API_KEY=example in ./app"
+        );
     }
 
     #[test]
     fn rejects_tokens_and_assigned_credentials() {
         for input in [
-            "github_pat_exampleexampleexample",
-            "Authorization: Bearer abc123",
-            r#"{"api_key": "abcdef"}"#,
-            "eyJhbGci.payload.signature",
+            &["github_pat_", "0123456789abcdef"].concat(),
+            &["Authorization: Bearer ", "0123456789abcdef"].concat(),
+            &[r#"{"api_key": ""#, "0123456789abcdef", r#""}"#].concat(),
+            &["eyJ", "ABCDEF.ghijkl.012345"].concat(),
         ] {
             assert!(prepare_body(input, None).is_err(), "{input}");
         }

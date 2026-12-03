@@ -2651,6 +2651,7 @@ dependencies = [
  "pontia-bot",
  "pontia-clients",
  "pontia-config",
+ "pontia-core",
  "pontia-e2e",
  "pontia-http",
  "pontia-runtime",
@@ -2883,6 +2884,7 @@ dependencies = [
 name = "pontia-core"
 version = "0.0.0"
 dependencies = [
+ "regex",
  "serde",
  "serde_json",
  "sqlx",

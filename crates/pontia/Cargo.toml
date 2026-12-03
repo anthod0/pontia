@@ -9,6 +9,7 @@ repository.workspace = true
 docker-e2e = []
 
 [dependencies]
+pontia-core.workspace = true
 pontia-schedule.workspace = true
 tokio-util = { version = "0.7", features = ["io"] }
 tokio-stream = "0.1"
