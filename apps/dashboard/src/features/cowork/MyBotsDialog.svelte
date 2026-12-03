@@ -201,13 +201,15 @@
           My default bot <small class="text-muted-foreground">Optional</small>
         </span>
         <Select.Root type="single" bind:value={defaultKey} disabled={busy}>
-          <Select.Trigger class="w-full" aria-label="My default bot">
-            {#if defaultChoice}<BotAvatar
-                shape={defaultChoice.avatar_shape}
-                color={defaultChoice.avatar_color}
-                class="size-5"
-              />{defaultChoice.name} · {device(defaultChoice.device_id)?.name ??
-                defaultChoice.device_id}{:else}None{/if}
+          <Select.Trigger class="w-full text-left" aria-label="My default bot">
+            <span data-slot="select-value">
+              {#if defaultChoice}<BotAvatar
+                  shape={defaultChoice.avatar_shape}
+                  color={defaultChoice.avatar_color}
+                  class="size-5"
+                />{defaultChoice.name} · {device(defaultChoice.device_id)?.name ??
+                  defaultChoice.device_id}{:else}None{/if}
+            </span>
           </Select.Trigger>
           <Select.Content>
             <Select.Item value="none" label="None" />
