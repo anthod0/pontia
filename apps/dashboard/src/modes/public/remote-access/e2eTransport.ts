@@ -41,6 +41,7 @@ export function createRemoteConnection(
   const { handle } = device;
   const lifetime = new AbortController();
   let session: Session | null = null;
+  let restoredSession: Session | null = null;
   let sessionTarget: PublicDeviceTarget | null = null;
   let admissionToken: string | null = null;
   let sessionLifetime = new AbortController();
@@ -183,6 +184,7 @@ export function createRemoteConnection(
           cache.remove(cached.serialized);
         }
         if (session) {
+          restoredSession = session;
           saved = cached.serialized;
           sessionTarget = cached.target;
           admissionToken = cached.token;
@@ -376,10 +378,16 @@ export function createRemoteConnection(
     const headers = new Headers(init.headers);
     headers.delete("authorization");
     const request = active.request(init.method ?? "GET", path, requestHeaders(headers));
+    let body: ArrayBuffer;
+    try {
+      body = bodyBytes(await encryptedBody(request, init.body));
+      requestSignal.throwIfAborted();
+    } catch (error) {
+      request.free();
+      throw error;
+    }
     let response: Response;
     try {
-      const body = bodyBytes(await encryptedBody(request, init.body));
-      requestSignal.throwIfAborted();
       response = await fetch(`${target.edgeApiOrigin}/e2e/v1/requests`, {
         method: "POST",
         headers: { "Content-Type": CONTENT_TYPE, Authorization: `Bearer ${token}` },
@@ -387,8 +395,11 @@ export function createRemoteConnection(
         signal: requestSignal,
       });
     } catch (error) {
-      // A network error leaves the E2E session valid; callers retry over the same session.
       request.free();
+      if (error instanceof TypeError && !requestSignal.aborted && active === restoredSession) {
+        invalidateE2eSession();
+        onConnectionFailure?.(error);
+      }
       throw error;
     }
     if (response.status === 401) {
@@ -450,6 +461,7 @@ export function createRemoteConnection(
     sessionLifetime = new AbortController();
     session?.free();
     session = null;
+    restoredSession = null;
     sessionTarget = null;
     admissionToken = null;
     establishing = null;

@@ -515,6 +515,40 @@ function successfulConnectionFetch() {
     .mockResolvedValueOnce(new Response("confirmation"));
 }
 
+test("reconnects through Cloud when a restored Edge origin is unreachable", async () => {
+  const newEdge = "https://b.edge.pontia.cn";
+  const replacement = { ...(await cloudResponse("new-token").json()), edge_api_origin: newEdge };
+  const failure = new TypeError("Failed to fetch");
+  const fetchMock = successfulConnectionFetch()
+    .mockRejectedValueOnce(failure)
+    .mockResolvedValueOnce(Response.json(replacement))
+    .mockResolvedValueOnce(new Response("confirmation"))
+    .mockResolvedValueOnce(new Response("ciphertext"));
+  vi.stubGlobal("fetch", fetchMock);
+  const device = { handle, deviceId, edgeId: deviceId };
+  await remote.connect();
+  remote.dispose();
+  const offline = vi.fn();
+  remote = createRemoteConnection(device, deviceId, offline);
+  await expect(remote.e2eFetch("/api/v1/sessions", { method: "POST" })).rejects.toBe(failure);
+  expect(offline).toHaveBeenCalledExactlyOnceWith(failure);
+  remote.dispose();
+
+  remote = createRemoteConnection(device, deviceId);
+  await expect(remote.connect()).resolves.toMatchObject({ edgeApiOrigin: newEdge });
+  expect(await (await remote.e2eFetch("/api/v1/workspaces")).text()).toBe("ok");
+  expect(fetchMock.mock.calls.slice(2).map(([url]) => url)).toEqual([
+    `${edge}/e2e/v1/requests`,
+    `https://pontia.dev/api/dashboard/devices/${handle}/connect`,
+    `${newEdge}/e2e/v1/sessions`,
+    `${newEdge}/e2e/v1/requests`,
+  ]);
+  remote.dispose();
+  remote = createRemoteConnection(device, deviceId);
+  await expect(remote.connect()).resolves.toMatchObject({ edgeApiOrigin: newEdge });
+  expect(fetchMock).toHaveBeenCalledTimes(6);
+});
+
 test("a network interruption preserves the session for the replacement connection", async () => {
   const failed = vi.fn();
   remote.dispose();
