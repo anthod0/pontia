@@ -48,6 +48,7 @@ pub struct RemoteClient {
     connector: Connector,
     handler: DeviceRequestHandler,
     public_endpoints_only: bool,
+    connected: watch::Sender<bool>,
 }
 
 #[derive(Deserialize)]
@@ -163,7 +164,12 @@ impl RemoteClient {
             connector,
             handler,
             public_endpoints_only: false,
+            connected: watch::Sender::new(false),
         })
+    }
+
+    pub fn connection_state(&self) -> watch::Receiver<bool> {
+        self.connected.subscribe()
     }
 
     pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
@@ -219,7 +225,9 @@ impl RemoteClient {
             },
         };
         info!(device_id = %self.device_id, "remote device connected");
+        self.connected.send_replace(true);
         let _ = serve_device(socket, self.handler.clone(), shutdown).await;
+        self.connected.send_replace(false);
         AttemptError::ConnectionEnded
     }
 

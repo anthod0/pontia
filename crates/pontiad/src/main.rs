@@ -2,6 +2,7 @@ mod app_target_dispatcher;
 mod background;
 mod cowork_reports;
 mod e2e_identity;
+mod heartbeat;
 mod initialization;
 mod shutdown;
 mod uploads;
@@ -171,53 +172,58 @@ async fn serve(
         schedules,
         bots,
     );
-    let remote = device
-        .map(|device_id| {
-            let (sessions, cloud_key) = e2e_identity::load(&config.pontia_home, device_id)
-                .map_err(|message| pontia_core::error::Error::InvalidConfig {
+    if let Some(device_id) = device {
+        let (sessions, cloud_key) =
+            e2e_identity::load(&config.pontia_home, device_id).map_err(|message| {
+                pontia_core::error::Error::InvalidConfig {
                     key: "remote.device_id",
                     message,
-                })?;
-            let ingress = http_entrypoints.e2e_tunnel(sessions);
-            let maintenance = ingress.clone();
-            let mut maintenance_shutdown = cleanup_shutdown.subscribe();
-            background.spawn(async move {
-                loop {
-                    tokio::select! {
-                        _ = tokio::time::sleep(Duration::from_secs(60)) => maintenance.reap(),
-                        _ = maintenance_shutdown.wait_for(|stop| *stop) => break,
-                    }
                 }
-            });
-            let preview = pontiad::LocalPreviewProxy::new(
-                bound_addr.port(),
-                config.preview,
-                device_id,
-                cloud_key,
-                cleanup_shutdown.subscribe(),
-            );
-            let handler = pontia_tunnel::DeviceRequestHandler::new(move |request| {
-                let ingress = ingress.clone();
-                let preview = preview.clone();
-                async move {
-                    preview
-                        .dispatch(request, async |req| ingress.handle(req).await)
-                        .await
+            })?;
+        let ingress = http_entrypoints.e2e_tunnel(sessions);
+        let maintenance = ingress.clone();
+        let mut maintenance_shutdown = cleanup_shutdown.subscribe();
+        background.spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(60)) => maintenance.reap(),
+                    _ = maintenance_shutdown.wait_for(|stop| *stop) => break,
                 }
-            });
-            pontia_tunnel::RemoteClient::new(
-                &config.auth_origin,
-                device_id,
-                &config.pontia_home,
-                handler,
-            )
-            .map_err(|error| pontia_core::error::Error::InvalidConfig {
-                key: "PONTIA_AUTH_ORIGIN",
-                message: error.to_string(),
-            })
-        })
-        .transpose()?;
-    if let Some(remote) = remote {
+            }
+        });
+        let preview = pontiad::LocalPreviewProxy::new(
+            bound_addr.port(),
+            config.preview,
+            device_id,
+            cloud_key,
+            cleanup_shutdown.subscribe(),
+        );
+        let handler = pontia_tunnel::DeviceRequestHandler::new(move |request| {
+            let ingress = ingress.clone();
+            let preview = preview.clone();
+            async move {
+                preview
+                    .dispatch(request, async |req| ingress.handle(req).await)
+                    .await
+            }
+        });
+        let remote = pontia_tunnel::RemoteClient::new(
+            &config.auth_origin,
+            device_id,
+            &config.pontia_home,
+            handler,
+        )
+        .map_err(|error| pontia_core::error::Error::InvalidConfig {
+            key: "PONTIA_AUTH_ORIGIN",
+            message: error.to_string(),
+        })?;
+        background.spawn(heartbeat::run(
+            remote.connection_state(),
+            config.pontia_home.clone(),
+            config.auth_origin.clone(),
+            device_id,
+        ));
+
         background.spawn(remote.run(cleanup_shutdown.subscribe()));
     }
     inbox.resume_pending().await?;

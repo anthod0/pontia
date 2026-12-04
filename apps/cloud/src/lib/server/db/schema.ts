@@ -68,6 +68,7 @@ export const devices = sqliteTable(
     name: text().notNull(),
     e2ePublicKey: text("e2e_public_key"),
     e2eKeyVersion: integer("e2e_key_version"),
+    lastHeartbeatAt: text("last_heartbeat_at"),
     createdAt: text("created_at").notNull().default(timestamp),
     updatedAt: text("updated_at").notNull().default(timestamp),
   },

@@ -9,13 +9,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
-export async function remoteCowork(
+export async function remoteCoworkPrincipal(
   event: RequestEvent,
-  forward: (
-    service: Service,
-    userId: string,
-    input: Record<string, unknown>,
-  ) => Promise<{ status: number }> | null,
   options: { deviceId?: string; lastSeenIntervalMs?: number } = {},
 ) {
   const country = event.platform?.cf?.country ?? event.request.headers.get("cf-ipcountry");
@@ -30,6 +25,20 @@ export async function remoteCowork(
       .get();
     if (!device) return json({ error: "not_found" }, { status: 404 });
   }
+  return principal;
+}
+
+export async function remoteCowork(
+  event: RequestEvent,
+  forward: (
+    service: Service,
+    userId: string,
+    input: Record<string, unknown>,
+  ) => Promise<{ status: number }> | null,
+  options: { deviceId?: string; lastSeenIntervalMs?: number } = {},
+) {
+  const principal = await remoteCoworkPrincipal(event, options);
+  if (principal instanceof Response) return principal;
   const input =
     event.request.method === "DELETE" ? {} : await event.request.json().catch(() => null);
   if (!isRecord(input)) return json({ error: "invalid_input" }, { status: 400 });
