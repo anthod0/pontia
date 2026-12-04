@@ -303,5 +303,11 @@ export function migrate(storage: DurableObjectStorage) {
         FROM inbox_requests r CROSS JOIN team_meta WHERE r.mention_kind='user'`);
       sql.exec("INSERT INTO schema_migrations VALUES(4)");
     }
+    if (version < 5) {
+      sql.exec("ALTER TABLE inbox_requests DROP COLUMN local_reply_count");
+      sql.exec(`UPDATE d1_sync_outbox SET payload_json=json_remove(payload_json,'$.local_reply_count')
+        WHERE event_type='cowork_inbox_index'`);
+      sql.exec("INSERT INTO schema_migrations VALUES(5)");
+    }
   });
 }

@@ -228,9 +228,6 @@
                     ? target.bot?.work_status === 'processing' ? 'Processing' : 'Delivered'
                     : closeReason(card.close_reason)}
               </Badge>
-              {#if card.status === 'delivered' && card.local_reply_count}
-                <span>{card.local_reply_count} new {card.local_reply_count === 1 ? 'reply' : 'replies'}</span>
-              {/if}
               {#if item && card.status === 'pending'}
                 <div class="mt-2 flex w-full gap-2" {@attach requireTap}>
                   {#if !receipt}<Button

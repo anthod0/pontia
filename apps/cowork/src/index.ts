@@ -43,7 +43,6 @@ import {
   defaultBotInput,
   botStatusInput,
   messageEditInput,
-  replyCountInput,
   inboxSummaryQuery,
   snapshotQuery,
 } from "./validation";
@@ -337,15 +336,6 @@ app.delete("/teams/:tid/channels/:cid/messages/:mid", async (c) =>
 );
 app.post("/teams/:tid/requests/:rid/withdraw", async (c) =>
   c.json(await c.var.team.withdraw(c.var.actor, parse(id, c.req.param("rid")))),
-);
-app.patch("/teams/:tid/requests/:rid/reply-count", async (c) =>
-  c.json(
-    await c.var.team.updateReplyCount(
-      c.var.actor,
-      parse(id, c.req.param("rid")),
-      (await json(c, replyCountInput)).local_reply_count,
-    ),
-  ),
 );
 app.post("/teams/:tid/invites/:iid/reset", async (c) => {
   const code = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));

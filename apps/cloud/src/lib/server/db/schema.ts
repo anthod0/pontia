@@ -361,7 +361,6 @@ export const coworkInboxIndex = sqliteTable(
     isSelfTrigger: integer("is_self_trigger").notNull(),
     sourceEdited: integer("source_edited").notNull(),
     localBotMessageId: text("local_bot_message_id"),
-    localReplyCount: integer("local_reply_count").notNull().default(0),
     expiresAt: text("expires_at").notNull(),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),

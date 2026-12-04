@@ -62,6 +62,8 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
     "inbox_requests",
   ];
   const before = tables.map((table) => db.query(`SELECT * FROM ${table} ORDER BY rowid`).all());
+  for (const row of before[tables.indexOf("inbox_requests")])
+    delete (row as Record<string, unknown>).local_reply_count;
   migrate(storage);
   migrate(storage);
   for (const [i, table] of tables.entries()) {
@@ -73,6 +75,7 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
     [2],
     [3],
     [4],
+    [5],
   ]);
   expect(db.query("SELECT kind FROM channels").get()).toEqual({ kind: "channel" });
   expect(

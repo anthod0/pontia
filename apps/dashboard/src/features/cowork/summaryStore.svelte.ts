@@ -38,9 +38,6 @@ export function createSummaryStore(request: CoworkRequest) {
     get pendingItems() {
       return data?.pending_items ?? [];
     },
-    get inProgressItems() {
-      return data?.in_progress_items ?? [];
-    },
     get attentionItems() {
       return data?.attention_items ?? [];
     },

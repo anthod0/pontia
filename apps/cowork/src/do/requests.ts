@@ -22,7 +22,6 @@ type RequestRow = {
   mention_kind: "user" | "team_bot";
   reviewed_message_version: number | null;
   local_bot_message_id: string | null;
-  local_reply_count: number;
   reviewed_instructions_json: string;
   delivered_prompt_text: string | null;
 };
@@ -190,20 +189,6 @@ export function withdraw(out: Outbox, user: string, id: string) {
   pending(r);
   closeRequest(out, id, "withdrawn");
   return { status: "dismissed" };
-}
-export function updateReplyCount(out: Outbox, user: string, id: string, count: number) {
-  const r = owned(out.sql, user, id);
-  if (r.status !== "delivered" && r.status !== "returned") fail("invalid_state");
-  if (!Number.isSafeInteger(count) || count < 0) fail("invalid_input");
-  if (count === r.local_reply_count) return { local_reply_count: count };
-  out.sql.exec(
-    `UPDATE inbox_requests SET local_reply_count=?,updated_at=?,state_sync_seq=(SELECT sync_epoch FROM team_meta) WHERE id=?`,
-    count,
-    new Date().toISOString(),
-    id,
-  );
-  out.request(id);
-  return { local_reply_count: count };
 }
 export function dismiss(out: Outbox, user: string, id: string, rejection: string | null) {
   pending(owned(out.sql, user, id));

@@ -46,7 +46,6 @@ export const [useCowork, provideCowork, hasCowork] = createContext<{
   ): Promise<
     { delivered: true; localMessageId: string } | { delivered: false; reason: "offline" | "error" }
   >;
-  syncReplyCount(teamId: string, requestId: string, localReplyCount: number): Promise<void>;
   connectTeamWs(teamId: string, handlers: TeamWsHandlers): { close(): void };
   summary: ReturnType<typeof createSummaryStore>;
   profile(signal: AbortSignal): Promise<{ displayName: string | null }>;

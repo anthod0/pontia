@@ -162,7 +162,7 @@ export class Outbox {
    coalesce(c.name,'') AS channel_name,r.source_message_id,r.sender_user_id,coalesce(m.display_name,m.user_id) AS sender_display_name,r.sender_role_snapshot AS sender_role,r.mention_kind,
    r.target_team_bot_id,r.target_device_id,r.target_local_bot_id,b.name AS target_bot_name,r.snapshot_body,msg.body AS latest_body,
    r.latest_message_version,r.delivered_prompt_text,r.is_self_trigger,(r.latest_message_version>r.snapshot_message_version) AS source_edited,
-   r.local_bot_message_id,r.local_reply_count,r.expires_at,r.created_at,r.updated_at,t.sync_epoch AS sync_seq
+   r.local_bot_message_id,r.expires_at,r.created_at,r.updated_at,t.sync_epoch AS sync_seq
    FROM inbox_requests r JOIN team_members m ON m.user_id=r.sender_user_id JOIN channels c ON c.id=r.channel_id
    JOIN team_bots b ON b.id=r.target_team_bot_id JOIN messages msg ON msg.id=r.source_message_id CROSS JOIN team_meta t WHERE r.id=?`,
         id,

@@ -22,7 +22,7 @@
   import { watchTeamBots } from './cowork/localSync';
   import { connectTeamWs } from './cowork/ws';
   import { createSummaryStore } from '../../features/cowork/summaryStore.svelte';
-  import { deliver, deliverSelfTrigger, syncReplyCount } from './cowork/deliveryBridge';
+  import { deliver, deliverSelfTrigger } from './cowork/deliveryBridge';
   let { handle, routeId, children }: { routeId?: string | null; handle?: string; children: Snippet } = $props();
   const teamsRoute = $derived(routeId?.startsWith('/teams') ?? false);
   const inviteRoute = $derived(routeId === '/teams/join/[code]');
@@ -88,15 +88,13 @@
 
   $effect(() => {
     if (!coworkEnabled || !userId) return;
-    const stops = summary.teams.map(team => watchTeamBots(
-      team.id, userId!, hostDevices, summary.inProgressItems.filter(item => item.team_id === team.id),
-    ));
+    const stops = summary.teams.map(team => watchTeamBots(team.id, userId!, hostDevices));
     return () => stops.forEach(stop => stop());
   });
 
   provideCowork({
     get enabled() { return coworkEnabled === true; },
-    cowork, coworkFetch, coworkUpload, downloadFile, deliver, deliverSelfTrigger, syncReplyCount, connectTeamWs, summary,
+    cowork, coworkFetch, coworkUpload, downloadFile, deliver, deliverSelfTrigger, connectTeamWs, summary,
     async profile(signal) { return (await loadRemoteAccess()).getCloudProfile(signal); },
     get userId() { return userId; }
   });

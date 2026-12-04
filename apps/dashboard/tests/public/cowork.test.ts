@@ -8,11 +8,7 @@ import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import { cowork, coworkUpload } from "../../src/modes/public/cowork/client";
 import { createSummaryStore } from "../../src/features/cowork/summaryStore.svelte";
 import { connectTeamWs } from "../../src/modes/public/cowork/ws";
-import {
-  deliver,
-  deliverSelfTrigger,
-  syncReplyCount,
-} from "../../src/modes/public/cowork/deliveryBridge";
+import { deliver, deliverSelfTrigger } from "../../src/modes/public/cowork/deliveryBridge";
 import type { DashboardHost } from "../../src/device/hostContext";
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -237,7 +233,6 @@ test("explicit methods preserve JSON bodies, cancellation and empty responses", 
   network.mockImplementation(async () => new Response(null, { status: 204 }));
   const signal = new AbortController().signal;
   await cowork("/default", { bot: null }, { method: "PUT", signal });
-  await syncReplyCount("team", "req", 4);
   await cowork("/bot", undefined, { method: "DELETE" });
   await cowork("/dismiss", undefined, { method: "POST" });
   expect(
@@ -248,7 +243,6 @@ test("explicit methods preserve JSON bodies, cancellation and empty responses", 
     ]),
   ).toEqual([
     ["/default", "PUT", '{"bot":null}'],
-    ["/teams/team/requests/req/reply-count", "PATCH", '{"local_reply_count":4}'],
     ["/bot", "DELETE", undefined],
     ["/dismiss", "POST", undefined],
   ]);
@@ -375,7 +369,6 @@ test("clearing an offline default with pending proxy requests requires confirmat
     summary: createSummaryStore(cowork),
     deliver,
     deliverSelfTrigger,
-    syncReplyCount,
     connectTeamWs,
     profile: vi.fn(),
   });

@@ -356,7 +356,7 @@ export function deleteMessage(out: Outbox, user: string, cid: string, mid: strin
 }
 
 const cardColumns =
-  "r.source_message_id,r.id AS request_id,r.mention_kind,CASE WHEN r.mention_kind='team_bot' THEN r.original_team_bot_id END AS target_team_bot_id,CASE WHEN r.mention_kind='user' THEN r.owner_user_id END AS target_user_id,r.is_self_trigger,r.local_reply_count,r.rejection_reason,r.status,r.latest_message_version,r.close_reason";
+  "r.source_message_id,r.id AS request_id,r.mention_kind,CASE WHEN r.mention_kind='team_bot' THEN r.original_team_bot_id END AS target_team_bot_id,CASE WHEN r.mention_kind='user' THEN r.owner_user_id END AS target_user_id,r.is_self_trigger,r.rejection_reason,r.status,r.latest_message_version,r.close_reason";
 type Card = {
   source_message_id: string;
   request_id: string;
@@ -364,7 +364,6 @@ type Card = {
   target_user_id: string | null;
   mention_kind: Mention["target_kind"];
   is_self_trigger: number;
-  local_reply_count: number;
   rejection_reason: string | null;
   status: string;
   latest_message_version: number;

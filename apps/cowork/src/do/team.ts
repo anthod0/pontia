@@ -31,7 +31,6 @@ import {
   receipt,
   verify,
   withdraw,
-  updateReplyCount,
 } from "./requests";
 
 export class TeamDurableObject extends DurableObject<Env> {
@@ -145,11 +144,10 @@ export class TeamDurableObject extends DurableObject<Env> {
         channel_id: string;
         owner_user_id: string;
         status: string;
-        local_reply_count: number;
         close_reason: string | null;
         latest_message_version: number;
       }>(
-        `SELECT r.id AS request_id, channel_id, r.owner_user_id, r.status, local_reply_count, close_reason, latest_message_version
+        `SELECT r.id AS request_id, channel_id, r.owner_user_id, r.status, close_reason, latest_message_version
           FROM inbox_requests r,team_meta t WHERE state_sync_seq=t.sync_epoch AND t.status='active'`,
       )) {
         const { owner_user_id, ...card } = row;
@@ -654,9 +652,6 @@ export class TeamDurableObject extends DurableObject<Env> {
   }
   withdraw(actor: Actor, rid: string) {
     return this.write(() => withdraw(this.out, this.user(actor), rid));
-  }
-  updateReplyCount(actor: Actor, rid: string, count: number) {
-    return this.write(() => updateReplyCount(this.out, this.user(actor), rid, count));
   }
   async applyDeviceBotChange(bot: DeviceBot, change: DeviceBotChange) {
     if (change.kind === "delete") {

@@ -95,16 +95,3 @@ export async function deliverSelfTrigger(
     } as const;
   }
 }
-
-export function syncReplyCount(
-  teamId: string,
-  requestId: string,
-  localReplyCount: number,
-  signal?: AbortSignal,
-) {
-  return cowork<void>(
-    `/teams/${teamId}/requests/${requestId}/reply-count`,
-    { local_reply_count: localReplyCount },
-    { method: "PATCH", signal },
-  );
-}

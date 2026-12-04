@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, expect, test } from "bun:test";
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { deleteMessage, editMessage, listMessages, sendMessage } from "../src/do/messages";
-import { publish, receipt, updateReplyCount, verify, withdraw } from "../src/do/requests";
+import { publish, receipt, verify, withdraw } from "../src/do/requests";
 import { Outbox } from "../src/do/outbox";
 import { migrate } from "../src/do/schema";
 import type { MessageInput } from "../src/validation";
@@ -277,15 +277,8 @@ test("withdrawal is sender-only and soft deletion closes only pending requests",
 
 test("return checks current team, channel and owner while permitting a departed sender", () => {
   const id = send(atBot("public")).requests[0].request_id;
-  expect(() => updateReplyCount(out, "alice", id, 1)).toThrow("invalid_state");
   db.exec("UPDATE team_bots SET is_team_member=1 WHERE id='hidden'");
   deliver(id, "hidden");
-  expect(() => updateReplyCount(out, "bob", id, 2)).toThrow("forbidden");
-  updateReplyCount(out, "alice", id, 2);
-  expect(projections("cowork_inbox_index").at(-1)).toMatchObject({ local_reply_count: 2 });
-  const queued = projections("cowork_inbox_index").length;
-  updateReplyCount(out, "alice", id, 2);
-  expect(projections("cowork_inbox_index")).toHaveLength(queued);
   db.exec("UPDATE channels SET archived_at='today' WHERE id='general'");
   expect(() => reply(id)).toThrow("channel_archived");
   db.exec("UPDATE channels SET archived_at=NULL; UPDATE team_meta SET status='archived'");
@@ -308,9 +301,7 @@ test("return checks current team, channel and owner while permitting a departed 
     { requests: [{ target_team_bot_id: "public" }] },
     { sender_team_bot_id: "public" },
   ]);
-  updateReplyCount(out, "alice", id, 3);
   expect(projections("cowork_inbox_index").at(-1)).toMatchObject({
-    local_reply_count: 3,
     status: "returned",
   });
 });

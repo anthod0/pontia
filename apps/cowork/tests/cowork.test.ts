@@ -151,6 +151,12 @@ beforeAll(async () => {
           import.meta.url,
         ),
       ).text(),
+      await Bun.file(
+        new URL(
+          "../../cloud/migrations/20261204164942_remove_inbox_local_reply_count/migration.sql",
+          import.meta.url,
+        ),
+      ).text(),
     ].map((s) => db.prepare(s.trim())),
   );
 });
@@ -1101,8 +1107,6 @@ test("a private default Bot delivers and returns under its owner's public identi
       local_bot_message_id: "reply",
     });
     await observer.waitFor("request.updated", { request_id: rid, status: "delivered" });
-    await api(req + "/reply-count", owner, "PATCH", { local_reply_count: 3 });
-    await observer.waitFor("request.updated", { request_id: rid, local_reply_count: 3 });
     const returned = await rpc(owner, rid, "All done");
     expect(await observer.waitFor("message.created", { message_id: returned.id })).toMatchObject({
       sender_user_id: owner,

@@ -51,7 +51,6 @@ export const messageInput = z
   })
   .refine((v) => !!v.body.trim() || !!v.attachment_ids?.length);
 export const messageEditInput = z.object({ body: z.string().max(16000) });
-export const replyCountInput = z.object({ local_reply_count: z.int().nonnegative() });
 export const inboxSummaryQuery = z.object({
   team_id: id.optional(),
   current_device_id: id.optional(),

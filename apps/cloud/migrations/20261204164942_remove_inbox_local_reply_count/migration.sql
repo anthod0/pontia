@@ -1,0 +1,1 @@
+ALTER TABLE `cowork_inbox_index` DROP COLUMN `local_reply_count`;

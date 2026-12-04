@@ -226,7 +226,7 @@ export function buildSnapshot(
       `SELECT id AS request_id,source_message_id,mention_kind,
     CASE WHEN mention_kind='team_bot' THEN original_team_bot_id END AS target_team_bot_id,
     CASE WHEN mention_kind='user' THEN owner_user_id END AS target_user_id,
-    latest_message_version,status,is_self_trigger,local_reply_count,rejection_reason,close_reason
+    latest_message_version,status,is_self_trigger,rejection_reason,close_reason
     FROM inbox_requests WHERE channel_id=? AND status IN ('pending','delivered') ORDER BY created_at,id`,
       channelId ?? null,
     )

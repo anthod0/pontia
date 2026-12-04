@@ -131,7 +131,6 @@ CREATE TABLE `cowork_inbox_index` (
 	`is_self_trigger` integer NOT NULL,
 	`source_edited` integer NOT NULL,
 	`local_bot_message_id` text,
-	`local_reply_count` integer DEFAULT 0 NOT NULL,
 	`expires_at` text NOT NULL,
 	`created_at` text NOT NULL,
 	`updated_at` text NOT NULL,

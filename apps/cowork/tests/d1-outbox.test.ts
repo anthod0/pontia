@@ -51,6 +51,7 @@ beforeAll(async () => {
     "20261203154728_cowork_permanent_invites",
     "20261204093853_cowork_file_storage",
     "20261204112758_cowork_inbox_mention_kind",
+    "20261204164942_remove_inbox_local_reply_count",
   ]) {
     const sql = await Bun.file(
       join(import.meta.dir, "../../cloud/migrations", migration, "migration.sql"),
@@ -137,7 +138,10 @@ test("upgrading a team corrects both projected and queued default-bot mentions",
   local.exec(`UPDATE inbox_requests SET mention_kind='user';
     UPDATE d1_sync_outbox SET payload_json=json_remove(payload_json,'$.mention_kind')
       WHERE event_type='cowork_inbox_index';
-    DELETE FROM schema_migrations WHERE version=4`);
+    ALTER TABLE inbox_requests ADD COLUMN local_reply_count INTEGER NOT NULL DEFAULT 0;
+    UPDATE d1_sync_outbox SET payload_json=json_set(payload_json,'$.local_reply_count',3)
+      WHERE event_type='cowork_inbox_index';
+    DELETE FROM schema_migrations WHERE version>=4`);
   migrate(memoryStorage(local));
   await out.flush();
   for (const rid of ["projected", "queued"])

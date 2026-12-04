@@ -480,9 +480,6 @@
                         class="size-4"
                       /><Badge variant="secondary">Processing</Badge>
                     {:else}<Badge variant="secondary">Delivered</Badge>{/if}
-                    {#if card.local_reply_count}<span>
-                        {card.local_reply_count} new {card.local_reply_count === 1 ? 'reply' : 'replies'}
-                      </span>{/if}
                   {:else}<span class="text-muted-foreground">{closeReason(card.close_reason)}</span>{/if}
                 </div>
               {/if}

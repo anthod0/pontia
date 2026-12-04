@@ -74,7 +74,6 @@ export interface RequestCard<Target extends string | null = string> {
   mention_kind?: MentionKind;
   target_user_id?: string | null;
   is_self_trigger?: Flag;
-  local_reply_count?: number;
   rejection_reason?: string | null;
   close_reason: string | null;
   source_message_id: string;
@@ -115,7 +114,6 @@ export interface InboxItem extends SelfTriggerRequest {
   status: RequestCard["status"];
   mention_kind?: MentionKind;
   local_bot_message_id?: string | null;
-  local_reply_count?: number;
   created_at: string;
 }
 export interface ChannelMessage<Target extends string | null = string> {
