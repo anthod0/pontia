@@ -29,3 +29,8 @@ persist = true
 binding = "DB"
 database_name = "pontia-cloud"
 database_id = "c1c8fe42-98a7-4d89-a650-2e742a744a79"
+
+[[r2_buckets]]
+binding = "COWORK_FILES"
+bucket_name = "pontia-team"
+preview_bucket_name = "pontia-team-preview"

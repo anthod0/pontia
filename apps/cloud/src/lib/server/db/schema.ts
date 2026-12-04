@@ -217,6 +217,7 @@ export const teams = sqliteTable(
     doObjectId: text("do_object_id").notNull(),
     memberCount: integer("member_count").notNull().default(0),
     maxMembers: integer("max_members"),
+    storageQuotaBytes: integer("storage_quota_bytes"),
     allowPermanentInvites: integer("allow_permanent_invites").notNull().default(0),
     status: text({ enum: ["active", "archived", "deleted"] }).notNull(),
     syncSeq: integer("sync_seq").notNull(),
@@ -347,6 +348,8 @@ export const coworkInboxIndex = sqliteTable(
     targetDeviceId: text("target_device_id").notNull(),
     targetLocalBotId: text("target_local_bot_id").notNull(),
     targetBotName: text("target_bot_name").notNull(),
+    attachmentCount: integer("attachment_count").notNull().default(0),
+    attachmentsJson: text("attachments_json").notNull().default("[]"),
     snapshotBody: text("snapshot_body").notNull(),
     latestBody: text("latest_body").notNull(),
     latestMessageVersion: integer("latest_message_version").notNull(),
@@ -362,6 +365,7 @@ export const coworkInboxIndex = sqliteTable(
   },
   (t) => [
     primaryKey({ columns: [t.requestId] }),
+    check("cowork_inbox_attachments_json_check", sql`json_valid(${t.attachmentsJson})`),
     check(
       "cowork_inbox_status_check",
       sql`${t.status} IN ('pending', 'delivered', 'returned', 'dismissed')`,
@@ -419,5 +423,23 @@ export const coworkAttentionIndex = sqliteTable(
     check("cowork_attention_unread_count_check", sql`${t.unreadCount} >= 1`),
     index("idx_cowork_attention_user_created").on(t.userId, sql`${t.createdAt} DESC`, t.id),
     index("idx_cowork_attention_user_channel").on(t.userId, t.teamId, t.channelId, t.messageSeq),
+  ],
+);
+
+export const coworkStorageCleanupQueue = sqliteTable(
+  "cowork_storage_cleanup_queue",
+  {
+    id: text().primaryKey(),
+    teamId: text("team_id").notNull(),
+    targetKind: text("target_kind", { enum: ["key", "prefix"] }).notNull(),
+    targetPath: text("target_path").notNull(),
+    attempts: integer().notNull().default(0),
+    nextRetryAt: text("next_retry_at").notNull().default(timestamp),
+    lastError: text("last_error"),
+    createdAt: text("created_at").notNull().default(timestamp),
+  },
+  (t) => [
+    check("cowork_storage_cleanup_kind_check", sql`${t.targetKind} IN ('key', 'prefix')`),
+    index("idx_cowork_storage_cleanup_retry").on(t.nextRetryAt),
   ],
 );

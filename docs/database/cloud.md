@@ -120,6 +120,8 @@ CREATE TABLE `cowork_inbox_index` (
 	`target_device_id` text NOT NULL,
 	`target_local_bot_id` text NOT NULL,
 	`target_bot_name` text NOT NULL,
+	`attachment_count` integer DEFAULT 0 NOT NULL,
+	`attachments_json` text DEFAULT '[]' NOT NULL,
 	`snapshot_body` text NOT NULL,
 	`latest_body` text NOT NULL,
 	`latest_message_version` integer NOT NULL,
@@ -134,7 +136,20 @@ CREATE TABLE `cowork_inbox_index` (
 	`sync_seq` integer NOT NULL,
 	CONSTRAINT `fk_cowork_inbox_index_owner_user_id_users_id_fk` FOREIGN KEY (`owner_user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_cowork_inbox_index_team_id_teams_id_fk` FOREIGN KEY (`team_id`) REFERENCES `teams`(`id`) ON DELETE CASCADE,
+	CONSTRAINT "cowork_inbox_attachments_json_check" CHECK(json_valid("attachments_json")),
 	CONSTRAINT "cowork_inbox_status_check" CHECK("status" IN ('pending', 'delivered', 'returned', 'dismissed'))
+);
+
+CREATE TABLE `cowork_storage_cleanup_queue` (
+	`id` text PRIMARY KEY,
+	`team_id` text NOT NULL,
+	`target_kind` text NOT NULL,
+	`target_path` text NOT NULL,
+	`attempts` integer DEFAULT 0 NOT NULL,
+	`next_retry_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`last_error` text,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	CONSTRAINT "cowork_storage_cleanup_kind_check" CHECK("target_kind" IN ('key', 'prefix'))
 );
 
 CREATE TABLE `team_bot_bindings` (
@@ -199,6 +214,7 @@ CREATE TABLE `teams` (
 	`do_object_id` text NOT NULL,
 	`member_count` integer DEFAULT 0 NOT NULL,
 	`max_members` integer,
+	`storage_quota_bytes` integer,
 	`allow_permanent_invites` integer DEFAULT 0 NOT NULL,
 	`status` text NOT NULL,
 	`sync_seq` integer NOT NULL,
@@ -228,6 +244,7 @@ CREATE UNIQUE INDEX `idx_device_authorizations_user_code` ON `device_authorizati
 CREATE INDEX `idx_device_authorizations_expires_at` ON `device_authorizations` (`expires_at`);
 CREATE UNIQUE INDEX `idx_edge_tickets_secret_hash` ON `edge_tickets` (`secret_hash`);
 CREATE INDEX `idx_edge_tickets_expires_at` ON `edge_tickets` (`expires_at`);
+CREATE INDEX `idx_cowork_storage_cleanup_retry` ON `cowork_storage_cleanup_queue` (`next_retry_at`);
 CREATE INDEX `idx_cowork_inbox_owner_status` ON `cowork_inbox_index` (`owner_user_id`,`status`,"created_at" DESC,`request_id`);
 CREATE INDEX `idx_cowork_inbox_owner_team` ON `cowork_inbox_index` (`owner_user_id`,`team_id`,`status`,"created_at" DESC);
 CREATE INDEX `idx_cowork_inbox_owner_device` ON `cowork_inbox_index` (`owner_user_id`,`target_device_id`,`status`,`created_at`);

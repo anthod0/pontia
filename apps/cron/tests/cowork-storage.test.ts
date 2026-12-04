@@ -1,0 +1,142 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { mkdtempDisposable } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Miniflare } from "miniflare";
+import { cleanupCoworkStorage } from "../src/cowork-storage";
+
+const root = await mkdtempDisposable(join(tmpdir(), "pontia-storage-"));
+const runtime = new Miniflare({
+  resourcePersistencePath: join(root.path, "storage"),
+  resourceTmpPath: join(root.path, "tmp"),
+  workers: [
+    {
+      config: {
+        name: "cleanup-test",
+        compatibilityDate: "2026-08-11",
+        manifest: {
+          mainModule: "index.js",
+          modulesRoot: root.path,
+          modules: { "index.js": { type: "esm", contents: "export default {}" } },
+        },
+        env: { DB: { type: "d1", id: "db" }, COWORK_FILES: { type: "r2", name: "files" } },
+      },
+    },
+  ],
+});
+let db: D1Database;
+let bucket: R2Bucket;
+const now = new Date("2099-01-01T10:00:00Z");
+const old = "2000-01-01T00:00:00.000Z";
+
+beforeAll(async () => {
+  db = (await runtime.getD1Database("DB")) as unknown as D1Database;
+  bucket = (await runtime.getR2Bucket("COWORK_FILES")) as unknown as R2Bucket;
+  const migration = await Bun.file(
+    new URL(
+      "../../cloud/migrations/20261204093853_cowork_file_storage/migration.sql",
+      import.meta.url,
+    ),
+  ).text();
+  await db.batch([
+    db.prepare("CREATE TABLE teams (id TEXT PRIMARY KEY)"),
+    db.prepare("CREATE TABLE cowork_inbox_index (request_id TEXT PRIMARY KEY)"),
+    ...migration.split("--> statement-breakpoint").map((sql) => db.prepare(sql.trim())),
+  ]);
+});
+beforeEach(async () => {
+  await db.prepare("DELETE FROM cowork_storage_cleanup_queue").run();
+});
+
+afterAll(async () => {
+  try {
+    await runtime.dispose();
+  } finally {
+    await root.remove();
+  }
+});
+
+function enqueue(team: string, name: string, createdAt: string) {
+  const path = `teams/${team}/files/${name}`;
+  return db
+    .prepare(`INSERT INTO cowork_storage_cleanup_queue
+    (id, team_id, target_kind, target_path, created_at, next_retry_at) VALUES (?, ?, ?, ?, ?, ?)`)
+    .bind(path, team, name ? "key" : "prefix", path, createdAt, createdAt)
+    .run();
+}
+
+test("key retries remove old objects and retire missing or reuploaded keys", async () => {
+  const prefix = "teams/objects/files/";
+  await bucket.put(prefix + "old", "old");
+  await bucket.put(prefix + "new", "new");
+  await enqueue("objects", "old", now.toISOString());
+  await enqueue("objects", "missing", old);
+  await enqueue("objects", "new", old);
+  await cleanupCoworkStorage(now, { DB: db, COWORK_FILES: bucket });
+  expect(await bucket.head(prefix + "old")).toBeNull();
+  expect(await bucket.head(prefix + "new")).not.toBeNull();
+  expect(
+    await db
+      .prepare("SELECT id FROM cowork_storage_cleanup_queue WHERE team_id = 'objects'")
+      .first(),
+  ).toBeNull();
+});
+
+test("only deleted teams past their one-hour grace period have their prefix cleared", async () => {
+  await db.prepare("INSERT INTO teams (id) VALUES ('active')").run();
+  for (const team of ["deleted", "recent", "active"]) {
+    await bucket.put(`teams/${team}/files/a`, "a");
+    await enqueue(team, "", team === "recent" ? "2099-01-01T09:00:00.000Z" : old);
+  }
+  await cleanupCoworkStorage(now, { DB: db, COWORK_FILES: bucket });
+  expect(await bucket.head("teams/deleted/files/a")).toBeNull();
+  for (const team of ["recent", "active"])
+    expect(await bucket.head(`teams/${team}/files/a`)).not.toBeNull();
+  expect(
+    (
+      await db
+        .prepare(
+          "SELECT team_id FROM cowork_storage_cleanup_queue WHERE target_kind = 'prefix' ORDER BY team_id",
+        )
+        .all()
+    ).results,
+  ).toEqual([{ team_id: "active" }, { team_id: "recent" }]);
+});
+
+test("failed deletes back off exponentially and recover on a later run", async () => {
+  const path = "teams/retry/files/object";
+  await bucket.put(path, "old");
+  await enqueue("retry", "object", now.toISOString());
+  const failing = {
+    list: bucket.list.bind(bucket),
+    head: (key: string) => bucket.head(key),
+    delete: async () => {
+      throw new Error("R2 unavailable");
+    },
+  };
+  const row = db
+    .prepare(
+      "SELECT attempts, next_retry_at, last_error FROM cowork_storage_cleanup_queue WHERE id = ?",
+    )
+    .bind(path);
+  for (const [offset, attempts, next] of [
+    [0, 1, 11],
+    [0, 1, 11],
+    [1, 2, 13],
+  ] as const) {
+    await cleanupCoworkStorage(new Date(now.getTime() + offset * 3600000), {
+      DB: db,
+      COWORK_FILES: failing,
+    });
+    expect(
+      await row.first<{ attempts: number; next_retry_at: string; last_error: string }>(),
+    ).toEqual({
+      attempts,
+      next_retry_at: `2099-01-01T${next}:00:00.000Z`,
+      last_error: "R2 unavailable",
+    });
+  }
+  await cleanupCoworkStorage(new Date("2099-01-01T13:00:00Z"), { DB: db, COWORK_FILES: bucket });
+  expect(await row.first()).toBeNull();
+  expect(await bucket.head(path)).toBeNull();
+});

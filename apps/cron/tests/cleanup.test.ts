@@ -48,6 +48,7 @@ test("the scheduled entry deletes expired tickets", async () => {
   const logs = logger();
   const handler = createScheduledHandler({
     now: () => now,
+    cleanupStorage: async () => {},
     repository: () => repository,
     logger: logs.value,
   });
