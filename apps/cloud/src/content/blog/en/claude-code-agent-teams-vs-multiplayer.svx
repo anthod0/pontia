@@ -1,21 +1,133 @@
 ---
 title: "Claude Code Agent Teams vs. Multiplayer Teams: Who Owns the Next Decision?"
-description: "A fix has landed. Did it ship? See how one developer can investigate with Claude Code Agent Teams and ask a release engineer to verify the production tag through Pontia."
+description: "A fix landed, but did it ship? Compare Claude Code Agent Teams' single-developer boundaries with Pontia Helpers, Workflows, and explicit Cowork verification across teammates."
 published: "2026-12-04"
 ---
 
-A customer asks whether tonight’s deployment includes a fix for duplicate invoices. You wrote the fix and can point to the commit and its passing regression test. The release engineer has the other half of the answer. Their team keeps a private deployment repository, where each production tag records the service revision that went live.
+A customer asks Support whether tonight's deployment includes the fix for duplicate invoices. Answering that question accurately requires two separate facts, and they rarely sit on the same laptop.
 
-## What one developer can do with Claude Code Agent Teams
+First, **which commit fixed the bug?** As the service developer, you own that half. You can point to commit `b73f214`, rerun the regression test that proves duplicate invoices no longer occur, and confirm which service release branches include the patch. Second, **which commit did tonight's production release tag actually deploy?** That half belongs to the release engineer, whose team maintains a private deployment repository where each production tag pins the exact service revision running live. Support owns the third decision: telling the customer what is in production right now without guessing.
 
-Claude Code Agent Teams is an experimental feature, off by default. Set `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` to enable it. One Claude session leads, and teammates work in their own contexts, claim tasks from a shared list, and message one another. Anthropic recommends starting with 3–5 teammates for most workflows. [Anthropic’s guide to Agent Teams](https://code.claude.com/docs/en/agent-teams)
+Multi-agent tools often treat this as a throughput problem—spawn more agents and finish faster. In practice, the bottleneck is an ownership boundary. Parallel agents on one machine can assemble your evidence quickly, yet they stop cold the moment the next fact belongs to a colleague's repository, credentials, and judgment.
 
-For the invoice fix, one teammate can trace the change to its commit, another can run the regression test, and a third can check which service release branches contain the fix. The sessions run on your machine with your repository access, and if you use a Claude subscription, they draw on that same subscription. You now know which revisions contain the fix. To find out which one shipped, you need someone with access to the production tag.
+## What Claude Code Agent Teams runs—and where it stops
 
-## From the fix commit to the production tag
+[Claude Code Agent Teams](https://code.claude.com/docs/en/agent-teams) is designed for one developer coordinating parallel Claude Code sessions inside a single environment. It is an experimental feature, off by default, enabled by setting `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`. It runs in interactive sessions only: headless `-p` invocations and the Agent SDK do not spawn teammates.
 
-1. **Identify the fix.** In Pontia, the service developer can give their Lead Bot the local checks to split among Helpers. For a check that runs every release, a Workflow can pass the findings along. Each node automatically receives the final reply text of its direct dependencies. A reply can include the commit and test result as JSON, or a workspace path to the full test report. [Helpers](/docs/bots/helpers) · [Workflows](/docs/workflows)
-2. **Ask the release engineer.** In a Cowork channel, the developer mentions the release engineer’s team bot. “Commit `b73f214` fixes duplicate invoices. Does tonight’s production tag pin a revision that includes it?” The engineer reviews the request in their inbox and selects **Send to bot**. In their private bot conversation, they add which deployment repository to use and which tag to check. If the whole team needs that detail, they can post a separate channel message.
-3. **Bring back the result.** On the release engineer’s machine, the bot reads the manifest at the production tag and checks the pinned service revision against the fix commit. Suppose that revision predates the fix. The engineer replies in the channel with the tag and the revision it pins. Support can now tell the customer which deployment they’re running, and the release engineer can schedule the fix.
+Under the hood, a **team lead** coordinates multiple **teammates**, each operating in its own independent context window. Teammates claim work from a shared task list protected by file locking and exchange messages through a local filesystem mailbox at `~/.claude/teams/{team-name}/inboxes/{agent-name}.json`. Anthropic recommends starting with 3–5 teammates—roughly 5–6 tasks per teammate—and warns that token consumption grows linearly with team size, running significantly higher than a single session. Because teammates share the filesystem, two teammates editing the same file will overwrite each other unless tasks keep file ownership disjoint.
 
-When the answer depends on a colleague’s release tag, I recommend Pontia. Ask for the check in Cowork so the person who owns the release can verify it with their own bot and put the evidence where the team needs it.
+Several documented operational limits shape day-to-day use:
+
+- `/resume` and `/rewind` do not restore in-process teammates.
+- A session manages at most one team, teams cannot be shared across sessions, and teams cannot nest.
+- Leadership is fixed for the life of the team; the lead cannot transfer its role to a teammate.
+- Teammates inherit the lead's permissions and cannot be assigned separate per-teammate permission modes.
+
+In a community test published on 2026-12-03, Steve Kinney noted that Agent Teams pays off mainly when workers genuinely need to challenge and change each other's minds mid-flight; otherwise, subagents cut token use roughly in half, while a three-teammate run uses about 3–4× the tokens of a single session.
+
+For the invoice question, teammates can trace `b73f214`, run the regression suite, and audit release branches in parallel. Every teammate still runs on your machine, draws from your account quota, and sees only your local directories—never the release engineer's private deployment repository or production tag.
+
+## When the fix path is still open: explore with Lead Bot and Helpers
+
+At the start of an incident, you rarely begin with a clean checklist. You might not know whether the duplicate-invoice fix landed in a single commit or across a refactor, which test actually exercises the retry window, or whether the patch was cherry-picked onto the release branch.
+
+In Pontia, open-ended investigation on your own machine starts with a long-lived [Bot](/docs/bots) delegating focused tasks to fresh [Helpers](/docs/bots/helpers). Instead of stretching one crowded conversation across three unrelated checks, the Lead Bot splits the investigation horizontally:
+
+1. **Trace the fix commit.** One Helper inspects Git history and billing code in a clean context window to confirm that `b73f214` is the exact commit addressing duplicate invoices.
+2. **Verify the regression test.** A second Helper checks out an independent Git worktree from the project Workspace, runs the billing regression suite against `b73f214`, and captures the passing output without disturbing your working tree or build cache.
+3. **Audit service release branches.** A third Helper checks which release branches contain `b73f214` and notes any branch where the patch is still missing.
+
+Each Helper gets its own context window and, whenever edits or branch checkouts are involved, its own Git worktree. Unlike one-shot background scripts, you can open any Helper Session to inspect tool output or send follow-up instructions—either directly or through the Lead Bot—if a check turns up an unexpected edge case. When each Helper finishes, the Bot closes it to release the active runtime while keeping the transcript available for review.
+
+Helpers also pair naturally with [Agent Profiles](/docs/agent-profiles): a read-only research Profile can inspect history and branches with conservative permissions, while a test-runner Profile runs verification commands in an isolated worktree using the Client and model best suited to the job.
+
+## When checks repeat with known dependencies: move to a Workflow
+
+Once your team fields "did fix X ship in release Y?" every deployment night, exploratory prompting becomes redundant. You already know the steps, which checks can run in parallel, and what evidence the final summary needs.
+
+That is where a Pontia [Workflow](/docs/workflows) replaces ad-hoc delegation. You express the checklist as a JSON definition with `nodes`, `depends_on` edges, and an `execution_profile_id` referencing an [Agent Profile](/docs/agent-profiles) for each node:
+
+```json
+{
+  "title": "Prepare release-check evidence for billing fix",
+  "cwd": ".",
+  "nodes": [
+    {
+      "id": "locate-fix",
+      "phase": "Inspect",
+      "title": "Confirm fix commit",
+      "instructions": "Identify the commit fixing duplicate invoices. Reply with JSON containing commit_sha and summary.",
+      "execution_profile_id": "researcher"
+    },
+    {
+      "id": "regression",
+      "phase": "Verify",
+      "title": "Run regression test",
+      "depends_on": ["locate-fix"],
+      "instructions": "In an isolated worktree, run invoice_dedup_regression on commit_sha. Reply with commit_sha, test name, and pass/fail status.",
+      "execution_profile_id": "coder"
+    },
+    {
+      "id": "branches",
+      "phase": "Verify",
+      "title": "Check release branches",
+      "depends_on": ["locate-fix"],
+      "instructions": "List service release branches containing commit_sha.",
+      "execution_profile_id": "researcher"
+    },
+    {
+      "id": "handoff-note",
+      "phase": "Summary",
+      "title": "Assemble release check",
+      "depends_on": ["regression", "branches"],
+      "instructions": "Combine commit_sha, test status, and branch coverage into a concise note for the release channel.",
+      "execution_profile_id": "researcher"
+    }
+  ]
+}
+```
+
+Pontia starts every ready node whose dependencies have completed, so `regression` and `branches` run in parallel right after `locate-fix`. When a new node launches, Pontia automatically injects the final reply text of each **direct** upstream dependency wrapped with that node's `id`, `title`, and `phase`. Because injection covers direct dependencies only, in a linear chain `A → B → C`, node `C` reads `B`'s final reply by default—so `B` should restate any SHA or test result that `C` needs.
+
+Nodes can include commit SHAs, test results, compact JSON, or local workspace paths to detailed reports inside their reply text. Because the Workflow runs strictly inside your own machine's Workspace, those local files stay on your disk rather than being automatically uploaded to a colleague's computer.
+
+## Crossing the ownership boundary: explicit verification in Cowork
+
+When `handoff-note` finishes, you have complete proof of what fixed the bug on your side—commit `b73f214`, a green regression run, and the list of patched release branches. What you still cannot check is tonight's production tag inside the release team's private deployment repository.
+
+In Pontia, crossing from one person's machine and permissions to another's is intentionally **not** an automatic cross-machine Workflow edge. It is an explicit handoff in **Cowork**, built around an `@`mention and owner confirmation:
+
+1. **Post the portable evidence in the team channel.** The developer mentions the release engineer's Bot in the release channel with the commit SHA and question: *"Commit `b73f214` fixes duplicate invoices and passes `invoice_dedup_regression`. Does tonight's production tag pin a service revision that includes it?"*
+2. **Review and confirm in Team Messages.** The release engineer opens **Team Messages**, inspects who asked, which channel the request came from, and what it asks their Bot to check. Knowing which deployment repository is authoritative—and whether a rollout is currently paused—they choose **Send to bot**. In their private conversation with the Bot, they specify the local deployment repository and the exact production tag to inspect.
+3. **Verify locally and return a correlated answer.** Running on the release engineer's device under their own local permissions, the Bot reads the manifest at tonight's production tag, checks whether the pinned service revision contains `b73f214`, and posts a request-linked reply back to the release channel carrying the production tag, the pinned revision, and a clear yes-or-no verdict on the fix.
+
+This preserves clean trust boundaries ([Security](/docs/security)). Neither engineer shares repository credentials, local checkouts remain on each owner's machine, and every cross-person action runs only after the receiving Bot's owner explicitly approves delivery.
+
+## Returning the verdict to Support—and choosing the right boundary
+
+Suppose the release engineer's Bot checks tonight's tag, `prod-2026-12-04.2`, and finds that the manifest pins service revision `9a4c10e`—a commit that predates `b73f214`. That correlated reply lands directly in the release channel, unblocking every decision owner at once:
+
+- **Support** can give the customer a verified answer immediately: tonight's production deployment (`prod-2026-12-04.2`) does not yet include the duplicate-invoice fix, and the verified patch (`b73f214`) is ready for the next rollout.
+- **The release engineer** sees the exact gap between `9a4c10e` and `b73f214` and can schedule the next tag cut without re-deriving which commit holds the fix.
+- **The service developer** keeps noisy worktree diffs and raw test logs in their private Bot session rather than turning the team channel into a terminal scrollback.
+
+Matching the right orchestration pattern comes down to who owns the evidence and whether the next step crosses a human boundary:
+
+| Mechanism | Scope | Best fit | Handoff boundary |
+| --- | --- | --- | --- |
+| **Claude Code Agent Teams** | One developer, one CLI session | Parallel tasks needing mid-flight peer debate on disjoint files | Local task list and mailbox; stays in one machine, quota, and checkout |
+| **Pontia Lead Bot + Helpers** | One developer, one device | Open-ended exploration with fresh contexts, Git worktrees, and per-task Profiles | Lead Bot tracks Helpers and surfaces follow-ups privately |
+| **Pontia Workflow** | One developer, one device | Repeatable checks with known `depends_on` edges and parallel branches | Direct upstream replies injected per node; files stay local |
+| **Pontia Cowork** | Multiple teammates across devices | Verification requiring another owner's repo, environment, or judgment | Explicit `@`mention, owner approval in **Team Messages** (`Send to bot`), correlated channel reply |
+
+Parallel coding agents inside one session solve the first half of delivery: gathering verified local evidence quickly. Shipping reliably depends on passing that evidence across ownership boundaries without bypassing the people accountable for production. When a customer question spans your fix commit and a colleague's release tag, use Helpers or a Workflow locally, then bring the verified SHA into Pontia Cowork so the release owner can confirm what shipped and put the verdict where Support needs it.
+
+## Related
+
+- [Bots](/docs/bots) — coordinate long-lived work streams on your device with shared Workspaces and memory
+- [Run Helpers in parallel](/docs/bots/helpers) — delegate independent investigations with isolated contexts and Git worktrees
+- [Workflows](/docs/workflows) — run repeatable multi-node DAGs with `depends_on` edges and upstream reply injection
+- [Agent Profiles](/docs/agent-profiles) — configure per-task Client, model, permissions mode, and instructions
+- [Security](/docs/security) — review Pontia's local execution model, device permissions, and trust boundaries
+- [Team Messaging for Humans and AI Agents](/blog/team-messaging-ai-agent-inbox) — owner-reviewed `@`mention delivery in **Team Messages**
+- [Local Coding Agent Workflow: Task DAG Outside, Agent Loop Inside](/blog/local-coding-agent-workflow-task-dag-vs-loop) — task DAGs versus exploratory loops
