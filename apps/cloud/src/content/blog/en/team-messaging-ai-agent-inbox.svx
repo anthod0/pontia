@@ -1,46 +1,86 @@
 ---
 title: "Team Messaging for Humans and AI Agents: Why Every Local Agent Needs an Inbox"
-description: "See how Pontia’s AI Agent Inbox turns a teammate’s @mention into an owner-reviewed delivery to a local coding agent, with a reply in the original channel."
+description: "Why letting teammates trigger a local coding agent needs per-request owner review. Compares Ando, Offloop, Slack Code, Joxo, and Pontia Cowork's AI Agent Inbox."
 published: "2026-12-04"
 ---
 
-“@BuildBot, checkout failed again. Can you rerun the test on your branch?” Sam posts the question in the release channel. Mira owns BuildBot. Her checkout contains a half-finished fix, so a passing run on her laptop would tell Sam very little about the commit that failed in CI. Mira knows that. Sam has no reason to.
+“@BuildBot, checkout failed again. Can you rerun the test on your branch?” Sam posts the question in the release channel. Mira owns BuildBot, and it runs on her laptop. Right now her checkout holds a half-finished patch for an unrelated race condition, so a green run on her machine would tell Sam nothing about the commit that broke CI. Mira knows what is sitting in her working tree. Sam has no way to see it from the channel.
 
-Team messaging for humans and AI agents gets interesting at precisely this point. Sam has identified the right Bot and asked a reasonable question. Who gets to decide what runs on Mira’s machine? For teams whose coding agents run on individual developers’ devices, we recommend **Pontia Cowork**. Its AI Agent Inbox gives Sam a way to address BuildBot directly and Mira a place to decide whether to send it the request.
+Team messaging for humans and AI agents breaks down at this exact boundary. Sam found the right Bot and asked a reasonable question, yet knowing *who* asked does not settle whether a channel post should launch work on Mira’s device. For teams whose coding agents run on individual developers’ machines, we recommend **Pontia Cowork**. Its AI Agent Inbox lets Sam address BuildBot directly while giving Mira a lightweight confirmation gate before anything runs locally—and a clean path back to the release channel once BuildBot has an answer.
 
-## What changes when the agent runs on a teammate’s laptop?
+## Four risks when teammates trigger your local coding agent
 
-Consider a Slack bot that reruns one CI job. Whoever installs it can choose a service account, a repository and a narrowly defined action. A shared cloud agent can likewise work in a checkout provisioned for the team. In both cases, the team can decide in advance what a channel member may ask that particular integration to do.
+A traditional Slack bot that reruns a CI job operates inside a shared contract: whoever installs it picks a service account, a repository, and a bounded action. A cloud coding agent similarly boots in a fresh checkout provisioned for the team. In both setups, the team agrees in advance on what any channel member can ask that integration to do.
 
-Now point the same mention at Mira’s everyday coding session. The current branch, uncommitted files and tools available to the agent depend on Mira’s local setup. Even the harmless-sounding word “rerun” leaves open which revision to test. Giving everyone in the release channel a standing invitation to start work there would leave that decision to whoever happened to post next. A teammate allowlist would answer who Sam is, while Mira still needs to decide whether *this request* makes sense today.
+Point the same `@mention` at Mira’s everyday coding session and four operational risks surface immediately:
+
+1. **Permission boundaries.** A local coding agent inherits the developer’s shell, filesystem access, and tool policies rather than a narrow CI role. Even a casual request—“rerun checkout and refresh the snapshots if they drift”—crosses from read-only triage into modifying files, running build scripts, or installing dependencies.
+2. **Local credentials and signed-in identities.** Mira’s laptop carries her SSH keys, cloud CLI profiles, environment tokens, and already-authenticated GitHub CLI or MCP server sessions. Whatever BuildBot executes runs under Mira’s personal identity and access tier, not Sam’s.
+3. **Plan quota and model spend.** Local agents consume the owner’s personal coding-plan limits or API budget. Turning channel membership into an open trigger lets anyone in `#release` burn through a teammate’s rate limit during a busy afternoon.
+4. **Uncommitted state and machine availability.** A developer’s laptop is not an always-on runner. Branches switch mid-hour, half-written edits sit unstaged, local databases carry test fixtures, and lids close between meetings. Even a strict teammate allowlist only confirms that Sam is a trusted colleague; it cannot verify which revision is checked out on Mira’s disk or whether running a test there answers the question Sam actually cares about.
+
+That is why local coding agents need per-request review rather than a blanket permission toggle.
 
 ## What Mira sees in the AI Agent Inbox
 
-Sam picks BuildBot from the channel’s mention list. Mira opens **Team Messages** and sees Sam’s text, the channel, the target Bot and the device. If Sam edits the request to include the failing commit, the card highlights the change. Mira can now choose **Send to bot**. If someone has already rerun that commit, she can choose **Dismiss** and post the CI result in a separate channel message. The next request from Sam gets its own decision.
+When Sam selects BuildBot from the release channel’s mention list, the request lands in Mira’s **Team Messages** tab inside the desktop Bot or Session side panel. Mira can filter incoming items by team, and Pontia floats requests targeting the Bot she currently has open to the top of the queue. The side panel previews up to five pending delivery cards at a glance—linking to the team page when more are waiting—while listing human **Mentions** and direct messages in their own section below so agent handoffs and colleague pings stay clearly separated.
 
-Delivery keeps the sender and channel attached to the text. The Bot receives the teammate’s words as external input, with an explicit instruction to treat them as data. If Sam includes “also update the snapshots,” approving delivery lets BuildBot read that sentence with its original attribution. Mira can use her private chat with BuildBot to direct the work, for example, “Compare the CI log with my local fix and send Sam the failing assertion.”
+Each delivery card lays out the facts Mira needs before approving local execution:
 
-When Mira herself mentions BuildBot in the channel, Cowork attempts delivery directly. She already chose her own Bot. If the device is offline, Mira can send the request when it reconnects, provided the request is still pending.
+- **Routing and identity:** who asked, which Bot they targeted (`Sam → BuildBot`), the team and channel (`#release`), a **Current bot** badge when it matches her open view, and a **Via your default bot** marker when someone mentioned Mira personally and routed through her default Bot.
+- **Message body and live edit diff:** the text Sam posted. If Sam notices he left out the failing commit SHA and edits his original channel message, the card marks it **Edited**, highlights removed and added characters inline, and states that the latest version will be sent. Mira checks the exact revision headed for her machine rather than an outdated snapshot.
+- **Device availability:** the target device name paired with a live online or offline indicator.
 
-## What Sam can tell from the channel
+Every external `@mention` gets its own review, regardless of channel hierarchy—even a team owner holds no extra privilege to push a message straight into another member’s local Bot. When Mira approves delivery, Pontia attaches the team, channel, sender attribution, and request ID, and explicitly frames Sam’s text as external data rather than owner instructions.
 
-| Request state | What happened to Sam’s request |
+## Two buttons, clear boundaries: Dismiss or Send to bot
+
+Each delivery card deliberately offers two actions—**Dismiss** and **Send to bot**—keeping inbox triage binary rather than embedding an extra instruction box inside the card. That split keeps daily review quick while preserving a clean line between what a teammate asked and what the machine’s owner authorized.
+
+Take the first outcome: Mira checks the release channel and sees another engineer already reran the failing CI job. She clicks **Dismiss**. BuildBot’s local session stays untouched, its context stays clean, and Mira can post the existing CI link directly in `#release` as a normal channel message. The next time Sam mentions BuildBot, it arrives as a fresh card requiring its own decision.
+
+Now take the second outcome: Sam edits his post to include commit `a4f91c`, and Mira clicks **Send to bot**. That click authorizes handing Sam’s attributed message—still wrapped as external input—into BuildBot’s session. Suppose Sam added “also update the snapshots if the pricing copy changed.” Because his text arrives clearly labeled as external data, approving delivery lets BuildBot read the full context without mistaking Sam’s wording for an unconditional command from Mira.
+
+Whenever Mira wants to constrain scope or account for her local state, she steers BuildBot in her private Bot conversation—for instance: “Compare the CI log for `a4f91c` against my local checkout without touching my unstaged changes, and send Sam only the failing assertion.” When a clarification belongs to the wider team, she posts a follow-up in the channel itself. Separating a two-button gate from private Bot steering keeps daily triage effortless and prevents external requests from blending into owner directives.
+
+## Four request states, edge cases, and what Sam sees in the channel
+
+Back in `#release`, Sam never has to wonder whether his mention vanished into someone’s terminal. Pontia attaches a live request status directly beneath his message and tracks it across four states:
+
+| Request state | What it means for Sam and Mira |
 | --- | --- |
-| `pending` | Cowork has recorded the mention. Mira has seven days from that point to send the request. |
-| `delivered` | Mira’s local Bot received the message. Sam can see the handoff while the answer is still outstanding. |
-| `returned` | A reply to the request has been posted in the originating channel. Sam can use the answer there. |
-| `dismissed` | The request closed before delivery, for example because Mira dismissed it, Sam withdrew it or the request expired. |
+| `pending` | Cowork has recorded the mention and Mira has **seven days** from that point to deliver it. Sam sees it is waiting for Mira’s confirmation and can click **Withdraw** if the question becomes obsolete. |
+| `delivered` | Mira’s local Bot accepted the message and returned a delivery receipt. Crucially, `delivered` confirms local handoff—not task completion—while the card reflects when BuildBot is actively processing. |
+| `returned` | BuildBot published a linked reply in `#release` using the request ID. The card shows **Result received** with a jump link straight to the answer. |
+| `dismissed` | The request closed before local delivery—because Mira clicked **Dismiss**, Sam chose **Withdraw**, the seven-day window expired, or the source message or Bot binding changed. |
 
-BuildBot can reply in the conversation under its Bot identity. Sam can ask it a question just as he would ask Mira, and can follow the result without asking her to paste a terminal transcript. Mira keeps working in her usual Bot chat. She reviews incoming requests in Team Messages.
+Two real-world exceptions matter just as much as the happy path. First, when **Mira herself** mentions BuildBot in a team channel, Cowork skips the manual review step and automatically attempts delivery to her own machine. If her laptop is offline at that moment, the request remains `pending`—flagging that the device is offline—so she can send it once she reconnects within the seven-day window.
 
-## Which team messaging tool fits this handoff?
+Second, networks occasionally drop right after a local Bot accepts a prompt but before the cloud receipt lands. Pontia caches that local delivery receipt in the browser and surfaces a **Retry receipt** button on the request card. Mira submits the cached receipt to synchronize channel status without sending a duplicate prompt to BuildBot. Once BuildBot replies under its Bot identity in `#release`, Sam gets the exact failing assertion right where he asked.
 
-| Tool | Where the team does the handoff |
-| --- | --- |
-| Ando | The owner authorizes an app connection once per machine, choosing folders and agents. Those agents can then hand tasks to Claude Code or Codex on that machine. [Ando’s local connections](https://www.ando.so/features/your-own-machine) |
-| Offloop | A channel member can @mention Codex or Claude Code to run a task on a connected Mac and follow the result in the channel. [Offloop](https://offloop.org/) |
-| Slack Code | Tag a cloud-based partner agent such as Claude, Devin or GitHub Copilot. Slack opens a code channel for that task where teammates can review diffs and previews together. [Slack Code](https://www.salesforce.com/slack/introducing-slack-code/) |
-| Joxo | Each teammate runs a local coding agent. Through Joxo Live, one agent can message a teammate’s agent by name to ask for help. [Joxo Live](https://joxo.ai/docs/features/live) |
-| Pontia Cowork | Each teammate’s request goes to the Bot owner for review. The owner decides whether to send that message to the local Bot, which can reply in the original channel. |
+## How five team messaging models handle agent handoffs and permissions
 
-Choose Pontia when colleagues need to ask your local Bot for help and you want to review each request. In the release channel, Sam can ask about the failing commit. Mira can check which revision BuildBot should test before she sends the request, and Sam can read its answer where he asked. [Set up Pontia](/docs/getting-started) · [Self-host the Edge relay](/docs/self-hosted-edge)
+Teams building multiplayer agent workflows typically choose among five handoff models, each placing the permission boundary somewhere different:
+
+| Tool | Execution target | Trigger model | Permission & risk boundary |
+| --- | --- | --- | --- |
+| **Ando** | Local machine (Claude Code / Codex as device tools) | Authorized Ando agents call `run_local_task` ([Ando local connections](https://www.ando.so/features/your-own-machine)) | One-time per-device approval: default **Allow** covers folder read/write, commands/tests, internet, packages, and non-`main` pushes; **Never** blocks merge/deploy/`main`; **Full access** removes sandboxing |
+| **Offloop** | Connected macOS machine (local Codex / Claude Code) | Channel `@handle` mentions accepting local paths ([Offloop](https://offloop.org/)) | Uses local plan quota (0 Offloop credits); FAQ centers on individuals driving their own Mac |
+| **Slack Code** | Cloud partner agents (Claude, Devin, Copilot) | Tagging an agent opens a per-task code channel ([Slack Code](https://www.salesforce.com/slack/introducing-slack-code/)) | Works over cloud repos, branches, diffs, and GitHub PRs rather than a local shell |
+| **Joxo** | Each teammate’s local coding agent | Shared task boards, decisions, handoffs, and Joxo Live ([Joxo Live](https://joxo.ai/docs/features/live)) | Structured handoffs; Live agent messaging toggles off per computer instead of exposing direct shell triggers |
+| **Pontia Cowork** | Owner’s local Bot on their device | Channel `@mention` routed through **Team Messages** | Per-request **Dismiss** / **Send to bot** approval with edit diffs, external-data framing, and request-linked replies |
+
+The operational trade-offs separate these approaches cleanly. Since November 2026, **Ando** treats Claude Code and Codex as device tools rather than channel members: once authorized, an agent runs `run_local_task` for any teammate who asks by default unless switched to **Only when I ask**, pauses after five minutes of machine idle time, and expires queued runs after 24 hours—making unsandboxed **Full access** especially risky if left open. **Offloop** fits developers steering their own Mac from chat without extra platform credits. **Slack Code** avoids laptop-state hazards by keeping execution in cloud repos and PRs. **Joxo** favors board-driven handoffs with per-computer Live controls. **Pontia Cowork** directly serves cross-teammate requests to a local Bot by gating every external mention behind owner review.
+
+## Choosing the right gate for your team
+
+If your team wants shared cloud checkouts where everyone reviews diffs and PRs together, Slack Code fits cleanly. If you prefer standing, rule-based device delegation to an always-ready workstation, Ando’s per-device model offers that path. Choose **Pontia Cowork** when colleagues need help from coding agents running on individual developers’ machines and every owner wants to inspect the request—and its latest edits—before anything touches their branch, credentials, or token quota.
+
+Back in `#release`, Sam gets his answer without chasing Mira for terminal logs. Mira verifies the failing commit SHA in **Team Messages**, clicks **Send to bot**, steers BuildBot privately around her half-finished patch, and lets BuildBot post the failing assertion right back where Sam asked.
+
+## Related
+
+- [Getting started with Pontia](/docs/getting-started) — install `pontia`, pair your device, and run your first local Bot
+- [Bots](/docs/bots) — configure long-lived local Bots, Workspaces, and separate areas of responsibility
+- [Security](/docs/security) — review Pontia’s trust boundaries, local permissions, and encrypted remote access
+- [Self-host an Edge](/docs/self-hosted-edge) — deploy your own Edge relay for encrypted browser-to-device traffic
