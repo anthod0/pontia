@@ -28,6 +28,7 @@
 
 <script lang="ts">
   import { observePromptWrap, promptLineClass } from '$lib/components/file-picker/promptLine'
+  import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import { formatShortcutKeys } from '$lib/shortcuts/format'
   import { PromptInput, PromptInputSubmit } from '$lib/components/ai-elements/prompt-input'
@@ -200,12 +201,25 @@
   }
 </script>
 
+{#snippet addButton()}
+  <Button
+    type="button"
+    variant="ghost"
+    size={mobile ? 'icon-sm' : 'icon-circle-lg'}
+    class={mobile ? 'mobile-icon mb-0.5 shrink-0' : undefined}
+    aria-label="Add files"
+    disabled
+  >
+    <PlusIcon class={mobile ? 'size-4' : 'size-5'} />
+  </Button>
+{/snippet}
+
 <PromptInput
   bind:ref={anchor}
   onSubmit={send}
   class={mobile
     ? 'mobile-glass flex items-end p-1'
-    : ['mx-auto w-full max-w-[760px]', !multiline && 'grid grid-cols-[minmax(0,1fr)_auto] items-center']}
+    : ['mx-auto w-full max-w-[760px]', !multiline && 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center']}
 >
   <Popover.Root
     open={options.length > 0}
@@ -272,10 +286,15 @@
       </small>
     </Popover.Content>
   </Popover.Root>
+  {#if mobile}
+    {@render addButton()}
+  {:else if !multiline}
+    <div class="py-1.5 pl-1.5">{@render addButton()}</div>
+  {/if}
   <div
     bind:this={element}
     class={[
-      mobile ? 'min-w-0 flex-1 px-1' : multiline ? 'px-4' : 'min-w-0 pl-1.5',
+      mobile ? 'min-w-0 flex-1 [&_.ProseMirror]:px-1' : multiline ? '[&_.ProseMirror]:px-4' : 'min-w-0 [&_.ProseMirror]:pl-1.5',
       '[&_.is-editor-empty:first-child]:relative [&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:absolute [&_.is-editor-empty:first-child]:before:inset-0 [&_.is-editor-empty:first-child]:before:truncate [&_.is-editor-empty:first-child]:before:text-muted-foreground [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]',
     ]}
   ></div>
@@ -291,7 +310,8 @@
       <PaperPlaneTiltIcon class="size-4" />
     </button>
   {:else}
-    <div class={multiline ? 'flex justify-end px-1.5 pb-1.5' : 'flex p-1.5'}>
+    <div class={multiline ? 'flex items-center justify-between px-1.5 pb-1.5' : 'flex p-1.5'}>
+      {#if multiline}{@render addButton()}{/if}
       <PromptInputSubmit
         pill
         {busy}
