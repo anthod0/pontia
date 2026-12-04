@@ -74,6 +74,7 @@
     <ResponsiveSelect
       bind:value={filter}
       label="Filter by team"
+      align="start"
       options={[{ id: 'all', name: 'All teams' }, ...summary.teams]}
       keyOf={(t) => t.id}
       labelOf={(t) => t.name}
