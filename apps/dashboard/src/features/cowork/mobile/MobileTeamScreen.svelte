@@ -214,14 +214,13 @@
               stack.back(() => {
                 overlayTeamId = team.id
                 stack.open({
-                  title: 'Team settings',
-                  subtitle: team.name,
+                  singleLineTitle: () => overlayTeam?.name ?? '',
                   backLabel: 'Back',
                   content: settingsScreen,
                 })
               })}
           >
-            <GearIcon />Team settings<CaretRightIcon class="ml-auto" />
+            <GearIcon />{team.role === 'owner' ? 'Team settings' : 'Team info'}<CaretRightIcon class="ml-auto" />
           </button>
           {#if team.role === 'owner'}<button
               class="mobile-row"

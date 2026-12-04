@@ -1,3 +1,4 @@
+import { page } from "$app/state";
 import { languagePreference } from "$lib/i18n";
 import { fireEvent, render, screen, within, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -15,8 +16,20 @@ import type {
 } from "../../src/features/cowork/types";
 
 const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
-vi.mock("$app/navigation", () => ({ goto }));
-afterEach(() => vi.restoreAllMocks());
+vi.mock("$app/state", async () => {
+  const { SvelteURL } = await import("svelte/reactivity");
+  return { page: { url: new SvelteURL("http://localhost/teams/studio/settings"), state: {} } };
+});
+vi.mock("$app/navigation", () => ({
+  goto: (url: URL | string) => {
+    goto(url);
+    if (url instanceof URL) page.url.href = url.href;
+  },
+}));
+afterEach(() => {
+  page.url.hash = "";
+  vi.restoreAllMocks();
+});
 
 function settings(role: Team["role"], allowPermanentInvites = false) {
   const team = {
@@ -147,8 +160,10 @@ test("owners save inline profile edits and recover from a failed save", async ()
 
 test("owners manage invitations and other humans and must transfer before leaving", async () => {
   settings("owner");
+  await userEvent.click(await screen.findByRole("tab", { name: /Invites/ }));
   await screen.findByRole("button", { name: "New invite link" });
-  expect(screen.queryByRole("button", { name: "Leave" })).toBeNull();
+  await userEvent.click(screen.getByRole("tab", { name: /Members/ }));
+  expect(screen.queryByRole("button", { name: "Leave team" })).toBeNull();
   expect(screen.getByRole("button", { name: "Manage Carol" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Manage Alice" })).toBeNull();
   expect(screen.getAllByRole("list")[0]).not.toHaveTextContent("Helper");
@@ -157,7 +172,7 @@ test("owners manage invitations and other humans and must transfer before leavin
 test("members configure their bots and may leave without governance controls", async () => {
   const request = settings("member");
   expect(await screen.findByRole("button", { name: "Configure" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Leave" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Leave team" })).toBeEnabled();
   expect(screen.queryByRole("heading", { name: "Invite links" })).toBeNull();
   expect(
     screen.queryByRole("button", {
@@ -171,6 +186,7 @@ test("ownership changes only after confirmation and unlocks leaving", async () =
   stubAnchoredPopupLayout();
   const request = settings("owner");
   const user = userEvent.setup();
+  await user.click(await screen.findByRole("tab", { name: /Members/ }));
   await user.click(await screen.findByRole("button", { name: "Manage Carol" }));
   await user.click(await screen.findByRole("menuitem", { name: "Transfer ownership…" }));
   const confirmation = await screen.findByRole("alertdialog", {
@@ -178,7 +194,7 @@ test("ownership changes only after confirmation and unlocks leaving", async () =
   });
   expect(request.mock.calls.some(([path]) => path.endsWith("/transfer-owner"))).toBe(false);
   await user.click(within(confirmation).getByRole("button", { name: "Transfer ownership" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Leave" })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Leave team" })).toBeEnabled());
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(screen.queryByRole("button", { name: "New invite link" })).toBeNull();
 });
@@ -188,6 +204,7 @@ test("creating, resetting and revoking an invite replaces then clears its sharea
   onTestFinished(() => languagePreference.set("system"));
   const request = settings("owner");
   const user = userEvent.setup();
+  await user.click(await screen.findByRole("tab", { name: /Invites/ }));
   await user.click(await screen.findByRole("button", { name: "New invite link" }));
   const form = within(await screen.findByRole("dialog"));
   expect(form.queryByRole("radio", { name: "Never expires" })).toBeNull();
@@ -230,6 +247,7 @@ test("creating, resetting and revoking an invite replaces then clears its sharea
 test("enabled teams can select a permanent invite", async () => {
   const request = settings("owner", true);
   const user = userEvent.setup();
+  await user.click(await screen.findByRole("tab", { name: /Invites/ }));
   await user.click(await screen.findByRole("button", { name: "New invite link" }));
   const form = within(await screen.findByRole("dialog"));
   expect(form.getByRole("radio", { name: "7 days" })).toBeChecked();

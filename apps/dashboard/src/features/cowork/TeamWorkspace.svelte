@@ -227,7 +227,7 @@
                   {@render teamSummary(current)}
                   <DropdownMenu.Separator />
                   <DropdownMenu.Item onSelect={() => goto('/teams/' + current!.slug + '/settings')}>
-                    <GearIcon />Team settings
+                    <GearIcon />{current.role === 'owner' ? 'Team settings' : 'Team info'}
                   </DropdownMenu.Item>
                   {#if current.role === 'owner'}
                     <DropdownMenu.Item onSelect={() => goto('/teams/' + current!.slug + '/settings#invites')}>

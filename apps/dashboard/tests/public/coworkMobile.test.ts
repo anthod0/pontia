@@ -275,7 +275,7 @@ test("team settings opens from the team switcher and Back restores the team", as
   await fireEvent.click(await screen.findByRole("button", { name: /Studio$/ }));
   const switcher = within(await screen.findByRole("dialog", { name: "Teams" }));
   await fireEvent.click(switcher.getByRole("button", { name: "Team settings" }));
-  const edit = await screen.findByRole("button", { name: "Edit profile" });
+  const edit = await screen.findByRole("button", { name: "Edit" });
   const settings = edit.closest<HTMLElement>(".mobile-screen")!;
   await fireEvent.click(within(settings).getByRole("button", { name: "Back" }));
   await waitFor(() => expect(edit).not.toBeInTheDocument());
