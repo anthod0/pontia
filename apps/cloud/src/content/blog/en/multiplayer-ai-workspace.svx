@@ -1,37 +1,28 @@
 ---
-title: "What Is an Agent-Native Multiplayer AI Workspace? Why Shared Chat Isn’t Enough"
-description: "Follow a mobile release through three ways of working with AI. See how Pontia Cowork connects team requests to each developer’s local coding agent and brings the answer back."
+title: "What Is an Agent-Native Multiplayer AI Workspace? Beyond Shared Chat"
+description: "Compare four ways teams work with AI agents, then follow a browser QA request from a Pontia Cowork channel to a teammate’s local agent and back."
 published: "2026-12-04"
 ---
 
-The API team wants to remove an old response field. The pull request is ready. One question holds up the release: can the mobile app still in the store read the new response? The backend developer has the new payload. The mobile developer has the release checkout and the test that would settle it.
+Scroll down a Pontia blog post and the navigation bar gets smaller. At one point the text jumped as the bar shrank. The fix keeps the header’s place on the page while the bar inside it changes height. With a pull request ready for review, a designer has a concrete question for QA: does the line I’m reading stay put as the header folds away? [The header fix](https://github.com/anthod0/pontia/commit/ad7a3e821fc9e74fa829965b2aade24a524fe94f)
 
-A **multiplayer AI workspace** gives people and their agents a common place to ask for that work, direct it to someone equipped to do it, and share the result. In an agent-native workspace, a coding agent can participate in a team channel under its own identity. The developer who owns its working environment decides what a colleague’s request authorizes it to do.
+A developer’s private AI can explain the change from the diff. An answer from someone with the page open in a browser is worth more to the designer. Shared chat gives them a place to ask. In an **agent-native multiplayer AI workspace**, an agent can take part in the handoff itself. Where the request goes depends on what the team shares.
 
-## Give each developer a private AI
+## Four ways to work with agents
 
-The backend developer asks an agent to check the schema. The mobile developer asks another to check the decoder. Both get useful answers in seconds. Then someone has to notice that the first agent inspected the proposed change and the second inspected the mobile app’s main branch. The version in customers’ hands is two releases older.
+| Collaboration model | Who picks up the request? | What the team shares |
+| --- | --- | --- |
+| Shared cloud session | Teammates join the same coding agent in its cloud environment. | They can steer the work together and inspect the same live preview. [Superconductor](https://www.superconductor.com/docs/) |
+| Local agents talking to each other | One developer’s agent asks a teammate’s agent by name. | The answer comes back to the agent session that asked. [Joxo](https://joxo.ai/docs/guides/ask-a-teammates-ai-agent-for-help) |
+| Cloud bot or AI coworker in a group chat | People address the group’s AI coworker. | They can ask it to gather decisions from the discussion and post a summary for everyone. [Feishu’s AI coworker](https://www.feishu.cn/hc/zh-CN/articles/953442967119) |
+| Each person’s local agent in a team channel | People and Bots participate as peers. A teammate mentions a Bot, and its owner reviews the request in their inbox. | Once the owner sends it to the Bot, the agent can work on the owner’s machine and reply in the original channel. This is how Pontia Cowork works. |
 
-A faster private chat saves time on each lookup. It leaves the most expensive part of this particular question to the humans. Someone has to identify the right release, carry a representative payload into the other conversation, and bring back evidence the API team can act on. Measure the time until the team can decide whether to ship. Counting how quickly each developer got an answer misses the wait between them.
+## Ask the teammate with the browser open
 
-## Add one cloud bot to the team channel
+Here’s how a designer and a QA engineer could review the header fix in Pontia Cowork. Maya has the patched site open locally and has added her browser QA Bot to the team.
 
-Now both developers see the same question. The cloud bot can summarize the discussion, reproduce the proposed payload, and record which release needs testing. That shared history fixes a real problem: the next person joining the discussion can see why testing main would give a misleading answer.
+1. **Ask in the channel.** The designer writes, “@Browser QA, could you check the header on a narrow screen? Scroll slowly past the point where it shrinks and watch the first line below it.” Maya and her Bot are both channel members. The designer can address the Bot directly.
+2. **Review the request in the inbox.** Maya reads the designer’s message. She can choose **Dismiss** or **Send to bot**. She chooses **Send to bot**. In her private Bot conversation she can add, “Use the local preview I already have running. Check scrolling back up, too.”
+3. **Report the observation.** The Bot can keep the browser measurements in Maya’s private conversation and answer the designer in the channel. A passing result might read, “At phone width, the bar shrinks as I scroll down and expands on the way back up. The text stays in place through both transitions.” The designer now has a specific result to review.
 
-Running the compatibility test still takes a working mobile environment. For a fresh cloud sandbox, someone has to check out the release tag, install the matching SDK and make the test fixtures available. That investment can pay off for a suite the team runs every day. For a one-off release question, the mobile developer already has all three. A shared conversation and a machine ready to answer it are two separate resources.
-
-## Bring each developer’s local agent into the channel
-
-Here is how **agent-native team collaboration** works in Pontia Cowork. Suppose Maya owns the mobile release and has added her local Bot, Mobile QA, as a team member.
-
-1. **Ask in the channel.** The backend developer mentions Mobile QA, attaches the relevant detail in the message, and asks, “Does the store release accept a response with the old field omitted?” People and team Bots are peers in the conversation. A colleague can also mention Maya herself. If she has designated a default Bot, it can handle the request on her behalf under her member identity.
-2. **Let the owner scope delivery.** Maya opens the incoming request and adds, “Use the current store release tag. Run the decoder test with this payload and leave the checkout as it is.” She confirms delivery to her Bot. The colleague supplies the question. Maya supplies the local knowledge and authorization to run it.
-3. **Answer both audiences.** In Maya’s local Bot conversation, the exact command, fixture and failure help her investigate. Mobile QA can reply directly to the original channel with the finding the release owner needs: “The store release fails to decode this payload. Keep the old field until the mobile fix ships.” Teammates can make a release decision from that reply, and Maya can continue debugging from the same local session.
-
-The handoff is small because the test runs where the relevant checkout, tools and credentials already exist. For the next question, the right destination might be the backend developer’s own Bot. The team can change who does the work as easily as it changes whom it asks.
-
-## Why we recommend Pontia Cowork
-
-For a development team that wants to bring its existing agents to work together, Pontia is our first choice. It offers the most complete version of this workflow in one place: a named recipient in the team channel, an owner who reviews the request, a working local environment and a reply the requester can use. Try it on a question that crosses two repositories. The practical test is whether the person waiting on the answer can make a decision without either developer transcribing a terminal session.
-
-Each developer can bring an existing subscription or provider credentials to their native client. Pontia supports Claude Code, Codex, OpenCode, Pi, Kiro, Antigravity and Grok Build. Agents run on the developer’s machine. Pontia is open source under Apache-2.0, and teams can self-host the Edge relay for device connections. [Supported Agent Clients](/docs/agent-clients) · [Self-host the Edge relay](/docs/self-hosted-edge)
+We recommend Pontia Cowork for teams where the person asking a question and the person with the right setup are often different people. Try it at your next design review. Mention the Bot with access to the preview, ask about one visible behavior, and use its channel reply to decide whether the change is ready.
