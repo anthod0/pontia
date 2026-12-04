@@ -24,6 +24,7 @@
   import * as PromptInput from '$lib/components/ai-elements/prompt-input/index.js'
   import UploadAttachments from './UploadAttachments.svelte'
   import { useFileDrop, type FileDropTarget } from './fileDrop.svelte'
+  import { observePromptWrap } from '$lib/components/file-picker/promptLine'
   import ChatCommandInput from './ChatCommandInput.svelte'
   import { type ChatCommand } from '$lib/chatCommands'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -194,16 +195,7 @@
 
   $effect(() => {
     const wrapper = inlineInput
-    if (!fullscreen || !wrapper) return
-    const observer = new ResizeObserver(() => {
-      const textbox = wrapper.querySelector<HTMLElement>('[role="textbox"]')
-      if (multiline || !textbox) return
-      const style = getComputedStyle(textbox)
-      const contentHeight = textbox.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
-      if (contentHeight > parseFloat(style.lineHeight) * 1.5) multiline = true
-    })
-    observer.observe(wrapper)
-    return () => observer.disconnect()
+    if (fullscreen && wrapper && !multiline) return observePromptWrap(wrapper, () => (multiline = true))
   })
 
   export function focusInput(): void {

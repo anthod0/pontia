@@ -247,8 +247,9 @@
     {:else if !error}{@render loadingState('Loading messages…')}{/if}
   </div>
   {#if snapshot && channel}
-    <div class="[&_button]:min-h-11 [&_button]:min-w-11">
+    <div class="-mx-1 -mb-4 pb-[max(.5rem,env(safe-area-inset-bottom))]">
       <Composer
+        mobile
         path={path + '/messages'}
         teamId={team.id}
         {label}

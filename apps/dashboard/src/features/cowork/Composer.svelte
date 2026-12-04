@@ -27,6 +27,8 @@
 </script>
 
 <script lang="ts">
+  import { observePromptWrap, promptLineClass } from '$lib/components/file-picker/promptLine'
+  import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import { formatShortcutKeys } from '$lib/shortcuts/format'
   import { PromptInput, PromptInputSubmit } from '$lib/components/ai-elements/prompt-input'
   import { Kbd } from '$lib/components/ui/kbd'
@@ -54,11 +56,13 @@
     label,
     members,
     onlineUserIds,
+    mobile = false,
     refresh,
   }: {
     path: string
     teamId: string
     label: string
+    mobile?: boolean
     onlineUserIds: string[]
     members: Members
     refresh: () => Promise<void>
@@ -66,7 +70,8 @@
   const access = useCowork()
   const key = new PluginKey('coworkMention')
   let anchor = $state<HTMLFormElement | null>(null)
-  let element: HTMLDivElement
+  let element = $state<HTMLDivElement>()
+  let multiline = $state(false)
   let editor: Editor
   let body = $state('')
   let selected = $state(0)
@@ -75,6 +80,13 @@
   const options = $derived(
     suggestion ? mentionCandidates(members, onlineUserIds, access.userId, suggestion.query) : [],
   )
+  const cannotSend = $derived(busy || !body.trim() || body.length > 16000)
+  $effect(() => {
+    if (!body) multiline = false
+  })
+  $effect(() => {
+    if (!mobile && element && !multiline) return observePromptWrap(element, () => (multiline = true))
+  })
   function update(props: SuggestionProps) {
     if (props.query !== suggestion?.query) selected = 0
     suggestion = props
@@ -153,7 +165,7 @@
         attributes: {
           role: 'textbox',
           'aria-label': 'Message ' + label,
-          class: 'min-h-10 outline-none whitespace-pre-wrap break-words',
+          class: `${promptLineClass} ${mobile ? 'max-h-36' : 'max-h-48'} w-full overflow-y-auto whitespace-pre-wrap break-words outline-none`,
         },
       },
       onUpdate: ({ editor }) => (body = editor.getText({ blockSeparator: '\n' })),
@@ -161,7 +173,7 @@
     return () => editor.destroy()
   })
   async function send() {
-    if (!body.trim() || body.length > 16000 || busy) return
+    if (cannotSend) return
     const mentions: { target_kind: 'team_bot' | 'user'; target_id: string }[] = []
     editor.state.doc.descendants((node) => {
       if (node.type.name === 'mention') {
@@ -188,7 +200,13 @@
   }
 </script>
 
-<PromptInput bind:ref={anchor} onSubmit={send} class="mx-auto mb-4 flex w-full max-w-3xl items-end gap-2 p-3">
+<PromptInput
+  bind:ref={anchor}
+  onSubmit={send}
+  class={mobile
+    ? 'mobile-glass flex items-end p-1'
+    : ['mx-auto w-full max-w-[760px]', !multiline && 'grid grid-cols-[minmax(0,1fr)_auto] items-center']}
+>
   <Popover.Root
     open={options.length > 0}
     onOpenChange={(open) => {
@@ -256,13 +274,32 @@
   </Popover.Root>
   <div
     bind:this={element}
-    class="min-w-0 flex-1 text-sm [&_.is-editor-empty:first-child]:relative [&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:absolute [&_.is-editor-empty:first-child]:before:inset-0 [&_.is-editor-empty:first-child]:before:truncate [&_.is-editor-empty:first-child]:before:text-muted-foreground [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]"
+    class={[
+      mobile ? 'min-w-0 flex-1 px-1' : multiline ? 'px-4' : 'min-w-0 pl-1.5',
+      '[&_.is-editor-empty:first-child]:relative [&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:absolute [&_.is-editor-empty:first-child]:before:inset-0 [&_.is-editor-empty:first-child]:before:truncate [&_.is-editor-empty:first-child]:before:text-muted-foreground [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]',
+    ]}
   ></div>
-  <PromptInputSubmit
-    {busy}
-    disabled={!body.trim() || body.length > 16000}
-    label="Send"
-    tooltip="Send"
-    shortcut={formatShortcutKeys(['Mod', 'Enter'])}
-  />
+  {#if mobile}
+    <button
+      type="submit"
+      class="mobile-icon mb-0.5 bg-primary text-primary-foreground disabled:opacity-40"
+      aria-label="Send"
+      aria-busy={busy}
+      disabled={cannotSend}
+      onmousedown={(event) => event.preventDefault()}
+    >
+      <PaperPlaneTiltIcon class="size-4" />
+    </button>
+  {:else}
+    <div class={multiline ? 'flex justify-end px-1.5 pb-1.5' : 'flex p-1.5'}>
+      <PromptInputSubmit
+        pill
+        {busy}
+        disabled={cannotSend}
+        label="Send"
+        tooltip="Send"
+        shortcut={formatShortcutKeys(['Mod', 'Enter'])}
+      />
+    </div>
+  {/if}
 </PromptInput>

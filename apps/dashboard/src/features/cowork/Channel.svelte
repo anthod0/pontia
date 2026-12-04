@@ -492,7 +492,7 @@
       {/each}
     </div>
   </div>
-  <div class="px-4">
+  <div class="px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:px-8 md:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
     <Composer
       path={messagesPath}
       teamId={team.id}
