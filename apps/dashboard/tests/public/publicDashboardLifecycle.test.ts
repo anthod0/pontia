@@ -215,7 +215,8 @@ test("waits for the live device list before offering to leave a missing device",
   expect(location.pathname).toBe("/missing-device");
 });
 
-vi.mock("../../src/modes/public/cowork/client", () => ({
+vi.mock(import("../../src/modes/public/cowork/client"), async (original) => ({
+  ...(await original()),
   cowork: vi.fn(async () => ({ teams: [] })),
 }));
 

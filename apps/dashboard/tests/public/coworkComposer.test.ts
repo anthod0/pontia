@@ -11,8 +11,21 @@ afterEach(() => vi.restoreAllMocks());
 async function setup() {
   await setupRender();
   const cowork = vi.fn().mockResolvedValue({});
+  const coworkUpload = vi.fn(
+    async (
+      _path: string,
+      file: File,
+      _signal: AbortSignal,
+      reserved: (id: string) => void,
+      progress: (percent: number) => void,
+    ) => {
+      reserved(file.name);
+      progress(100);
+    },
+  );
   vi.spyOn(coworkContext, "useCowork").mockReturnValue({
     cowork,
+    coworkUpload,
     userId: "me",
   } as unknown as ReturnType<typeof coworkContext.useCowork>);
   vi.spyOn(hostContext, "useDashboardHost").mockReturnValue({} as hostContext.DashboardHost);
@@ -20,7 +33,7 @@ async function setup() {
     Composer,
     {
       teamId: "studio",
-      path: "/messages",
+      channelPath: "/teams/studio/channels/general",
       label: "general",
       members: { members: [], bots: [] },
       onlineUserIds: [],
@@ -28,13 +41,13 @@ async function setup() {
     },
     { wrapper: FileDropZone },
   );
-  return { cowork, unmount };
+  return { cowork, coworkUpload, unmount };
 }
 
 const image = new File(["image"], "design.png", { type: "image/png" });
 const notes = new File(["text"], "notes.txt", { type: "text/plain" });
 
-test("picked files stay local and image previews are released on removal and unmount", async () => {
+test("removing and unmounting staged files deletes reservations and releases thumbnails", async () => {
   const { cowork, unmount } = await setup();
   vi.spyOn(URL, "createObjectURL")
     .mockReturnValueOnce("blob:first")
@@ -44,7 +57,7 @@ test("picked files stay local and image previews are released on removal and unm
   const user = userEvent.setup();
   await user.upload(picker, [image, notes]);
   expect(screen.getByRole("img", { name: image.name })).toHaveAttribute("src", "blob:first");
-  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
   await user.click(screen.getByRole("button", { name: "Remove attachment design.png" }));
   expect(revoke.mock.calls).toEqual([["blob:first"]]);
   expect(screen.getByRole("button", { name: "Remove attachment notes.txt" })).toBeEnabled();
@@ -52,10 +65,14 @@ test("picked files stay local and image previews are released on removal and unm
   expect(screen.getByRole("img", { name: image.name })).toHaveAttribute("src", "blob:second");
   await unmount();
   expect(revoke.mock.calls).toEqual([["blob:first"], ["blob:second"]]);
-  expect(cowork).not.toHaveBeenCalled();
+  expect(cowork.mock.calls.map(([path, , options]) => [path, options.method])).toEqual([
+    ["/teams/studio/files/design.png", "DELETE"],
+    ["/teams/studio/files/notes.txt", "DELETE"],
+    ["/teams/studio/files/design.png", "DELETE"],
+  ]);
 });
 
-test("pasted and dropped files survive a failed send and clear after sending the text", async () => {
+test("pasted and dropped files survive a failed send and clear after sending their IDs", async () => {
   const { cowork } = await setup();
   cowork.mockRejectedValueOnce(Error("offline"));
   const editor = screen.getByRole("textbox");
@@ -66,7 +83,11 @@ test("pasted and dropped files survive a failed send and clear after sending the
   await userEvent.setup().type(editor, "Review");
   const send = screen.getByRole("button", { name: "Send" });
   await fireEvent.click(send);
-  expect(cowork).toHaveBeenCalledWith("/messages", { body: "Review", mentions: [] });
+  expect(cowork).toHaveBeenCalledWith("/teams/studio/channels/general/messages", {
+    body: "Review",
+    mentions: [],
+    attachment_ids: ["notes.txt", "data.json"],
+  });
   expect(screen.getAllByRole("button", { name: /Remove attachment/ })).toHaveLength(2);
   await waitFor(() => expect(send).toBeEnabled());
   await fireEvent.click(send);
@@ -74,4 +95,29 @@ test("pasted and dropped files survive a failed send and clear after sending the
     expect(screen.queryAllByRole("button", { name: /Remove attachment/ })).toHaveLength(0),
   );
   expect(cowork).toHaveBeenCalledTimes(2);
+});
+
+test("cancel before reservation finishes aborts the upload and deletes the late reservation", async () => {
+  const { cowork, coworkUpload } = await setup();
+  let finish!: () => void;
+  let signal!: AbortSignal;
+  coworkUpload.mockImplementationOnce(async (_path, _file, uploadSignal, reserved) => {
+    signal = uploadSignal;
+    await new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    reserved("late");
+    signal.throwIfAborted();
+  });
+  const user = userEvent.setup();
+  await user.upload(screen.getByLabelText("Select files"), notes);
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Remove attachment notes.txt" }));
+  expect(signal.aborted).toBe(true);
+  finish();
+  await waitFor(() =>
+    expect(cowork).toHaveBeenCalledExactlyOnceWith("/teams/studio/files/late", undefined, {
+      method: "DELETE",
+    }),
+  );
 });

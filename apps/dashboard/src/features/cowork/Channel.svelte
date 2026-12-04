@@ -414,11 +414,11 @@
             {#if editId === message.id && !message.deleted_at}
               <Textarea aria-label="Edit message" maxlength={16000} bind:value={draft} />
               <div class="mt-2 flex justify-end gap-2">
-                <Button size="sm" disabled={busy || !draft.trim()} onclick={() => saveEdit(message.id)}>
+                <Button size="sm" disabled={busy || (!draft.trim() && !message.attachments?.length)} onclick={() => saveEdit(message.id)}>
                   Save
                 </Button><Button size="sm" variant="ghost" onclick={() => (editId = '')}>Cancel</Button>
               </div>
-            {:else}<MessageBody {message} members={snapshot} {myId} />{/if}
+            {:else}<MessageBody teamId={team.id} {message} members={snapshot} {myId} />{/if}
             {#each message.requests as originalCard (originalCard.request_id)}
               {@const card =
                 (snapshot.sync_seq >= feedSync &&
@@ -493,14 +493,16 @@
     </div>
   </div>
   <div class="px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:px-8 md:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-    <Composer
-      path={messagesPath}
-      teamId={team.id}
-      label={title}
-      members={snapshot}
-      onlineUserIds={snapshot.online_user_ids}
-      {refresh}
-    />
+    {#key channelPath}
+      <Composer
+        {channelPath}
+        teamId={team.id}
+        label={title}
+        members={snapshot}
+        onlineUserIds={snapshot.online_user_ids}
+        {refresh}
+      />
+    {/key}
   </div>
 </main>
 {#if showMembers}<MembersPanel

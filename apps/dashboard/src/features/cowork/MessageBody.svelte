@@ -1,11 +1,13 @@
 <script lang="ts">
+  import FileAttachment from './FileAttachment.svelte'
   import BotAvatar from '../../components/bots/BotAvatar.svelte'
   import type { Members, ChannelMessage } from './types'
   let {
+    teamId,
     message,
     members,
     myId,
-  }: { message: ChannelMessage<string | null>; members: Members; myId: string | null } = $props()
+  }: { teamId: string; message: ChannelMessage<string | null>; members: Members; myId: string | null } = $props()
   const parts = $derived.by(() => {
     const mentions = message.mentions.map((m) => {
       const bot = m.target_kind === 'team_bot' ? members.bots.find((b) => b.id === m.target_id) : null
@@ -45,4 +47,8 @@
       >
         (Edited)
       </small>{/if}
-  </p>{/if}
+  </p>
+  {#each message.attachments ?? [] as file (file.id)}
+    <FileAttachment {file} {teamId} />
+  {/each}
+{/if}

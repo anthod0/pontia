@@ -5,7 +5,7 @@ import * as coworkContext from "../../src/features/cowork/context";
 import * as hostContext from "../../src/device/hostContext";
 import MyBotsDialog from "../../src/features/cowork/MyBotsDialog.svelte";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
-import { cowork } from "../../src/modes/public/cowork/client";
+import { cowork, coworkUpload } from "../../src/modes/public/cowork/client";
 import { createSummaryStore } from "../../src/features/cowork/summaryStore.svelte";
 import { connectTeamWs } from "../../src/modes/public/cowork/ws";
 import {
@@ -93,6 +93,27 @@ test("concurrent 401s refresh once and replay the original credentialed requests
     "https://pontia.dev/api/cowork/teams",
     expect.objectContaining({ credentials: "include", method: "POST", body: '{"name":"One"}' }),
   ]);
+});
+test("a deduplicated upload reserves the digest and completes without a file transfer", async () => {
+  network.mockResolvedValue(reply({ file_id: "existing", deduplicated: true, upload_url: null }));
+  const file = new File(["abc"], "notes.txt", { type: "text/plain" });
+  const reserved = vi.fn(),
+    progress = vi.fn();
+  await coworkUpload(
+    "/teams/one/channels/general/files",
+    file,
+    new AbortController().signal,
+    reserved,
+    progress,
+  );
+  expect(JSON.parse(network.mock.calls[0][1]!.body as string)).toEqual({
+    filename: "notes.txt",
+    content_type: "text/plain",
+    size_bytes: 3,
+    sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  });
+  expect(reserved).toHaveBeenCalledWith("existing");
+  expect(progress).toHaveBeenLastCalledWith(100);
 });
 test("a second 401 ends the request", async () => {
   network.mockImplementation(async () => reply({ error: "unauthorized" }, 401));

@@ -1,6 +1,7 @@
 import { createContext } from "svelte";
 import type { DashboardHost } from "../../device/hostContext";
 import type {
+  CoworkOptions,
   CoworkRequest,
   InboxItem,
   RequestCard,
@@ -28,6 +29,15 @@ export class CoworkError extends Error {
 export const [useCowork, provideCowork, hasCowork] = createContext<{
   readonly enabled: boolean;
   cowork: CoworkRequest;
+  coworkFetch(path: string, body?: object, options?: CoworkOptions): Promise<Response>;
+  coworkUpload(
+    path: string,
+    file: File,
+    signal: AbortSignal,
+    reserved: (id: string) => void,
+    progress: (percent: number) => void,
+  ): Promise<void>;
+  downloadFile(path: string): Promise<void>;
   deliver(host: DashboardHost, item: InboxItem, card: RequestCard): Promise<string>;
   deliverSelfTrigger(
     host: DashboardHost,

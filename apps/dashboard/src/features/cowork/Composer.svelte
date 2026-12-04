@@ -15,10 +15,12 @@
     path: string,
     body: string,
     mentions: { target_kind: 'user' | 'team_bot'; target_id: string }[],
+    attachmentIds: string[] = [],
   ) {
     const res = await access.cowork<{ self_trigger_requests?: SelfTriggerRequest[] }>(path, {
       body,
       mentions,
+      ...(attachmentIds.length && { attachment_ids: attachmentIds }),
     })
     return Promise.all(
       (res.self_trigger_requests ?? []).map((req) => access.deliverSelfTrigger(host, teamId, req)),
@@ -28,6 +30,7 @@
 
 <script lang="ts">
   import { observePromptWrap, promptLineClass } from '$lib/components/file-picker/promptLine'
+  import { PREVIEW_TYPES } from '$lib/downloads/preview'
   import { translate } from '$lib/i18n'
   import { useFileDrop, type FileDropTarget } from '../../components/chat/fileDrop.svelte'
   import AttachmentTile from '../../components/chat/AttachmentTile.svelte'
@@ -56,7 +59,7 @@
   const host = useDashboardHost()
 
   let {
-    path,
+    channelPath,
     teamId,
     label,
     members,
@@ -64,7 +67,7 @@
     mobile = false,
     refresh,
   }: {
-    path: string
+    channelPath: string
     teamId: string
     label: string
     mobile?: boolean
@@ -78,30 +81,75 @@
   let element = $state<HTMLDivElement>()
   let multiline = $state(false)
   let picker: HTMLInputElement
-  type Attachment = { id: number; name: string; size: number; thumbnailUrl?: string }
+  type Attachment = {
+    id: number
+    name: string
+    size: number
+    thumbnailUrl?: string
+    controller: AbortController
+    fileId?: string
+    progress: number
+    error?: string
+  }
   let attachments = $state.raw<Attachment[]>([])
   let nextId = 0
 
-  function addFiles(files: FileList | File[]) {
-    attachments = [...attachments, ...Array.from(files, (file) => ({
+  async function upload(file: File) {
+    const item = $state<Attachment>({
       id: nextId++,
       name: file.name,
       size: file.size,
-      thumbnailUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
-    }))]
+      controller: new AbortController(),
+      progress: 0,
+      thumbnailUrl: PREVIEW_TYPES.has(file.type) ? URL.createObjectURL(file) : undefined,
+    })
+    attachments = [...attachments, item]
+    const team = teamId
+    try {
+      await access.coworkUpload(
+        channelPath + '/files', file, item.controller.signal,
+        id => {
+          item.fileId = id
+          if (item.controller.signal.aborted) discard(team, id)
+        },
+        percent => { item.progress = percent },
+      )
+    } catch (cause) {
+      if (!item.controller.signal.aborted) {
+        item.error = String(cause)
+        toast.error(file.name + ': ' + item.error)
+      }
+    }
   }
 
-  function release(item: Attachment) {
-    if (item.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl)
+  function addFiles(files: FileList | File[]) {
+    for (const file of files) {
+      if (attachments.length >= 10) {
+        toast.error('A message can have up to 10 attachments.')
+        break
+      }
+      if (file.size > 100 * 1024 * 1024) {
+        toast.error(file.name + ' exceeds 100 MiB.')
+        continue
+      }
+      void upload(file)
+    }
+  }
+
+  function discard(team: string, id: string) {
+    void access.cowork('/teams/' + team + '/files/' + id, undefined, {method: 'DELETE'})
+      .catch(cause => toast.error(String(cause)))
   }
 
   function removeFile(item: Attachment) {
-    release(item)
-    attachments = attachments.filter((entry) => entry !== item)
+    item.controller.abort()
+    if (item.fileId) discard(teamId, item.fileId)
+    if (item.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl)
+    attachments = attachments.filter(entry => entry !== item)
   }
 
-  function clearFiles() {
-    attachments.forEach(release)
+  function clearSentFiles() {
+    for (const item of attachments) if (item.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl)
     attachments = []
   }
 
@@ -129,7 +177,10 @@
   const options = $derived(
     suggestion ? mentionCandidates(members, onlineUserIds, access.userId, suggestion.query) : [],
   )
-  const cannotSend = $derived(busy || !body.trim() || body.length > 16000)
+  const cannotSend = $derived(
+    busy || body.length > 16000 || (!body.trim() && !attachments.length)
+    || attachments.some(item => item.progress < 100 || item.error),
+  )
   $effect(() => {
     if (!body) multiline = false
   })
@@ -220,7 +271,7 @@
       onUpdate: ({ editor }) => (body = editor.getText({ blockSeparator: '\n' })),
     })
     return () => {
-      clearFiles()
+      if (!busy) attachments.forEach(removeFile)
       editor.destroy()
     }
   })
@@ -236,19 +287,23 @@
     busy = true
     editor.setEditable(false)
     try {
-      const results = await sendChannelMessage(access, host, teamId, path, body, mentions)
+      const results = await sendChannelMessage(
+        access, host, teamId, channelPath + '/messages', body, mentions, attachments.map(item => item.fileId!),
+      )
       if (results.some((r) => !r.delivered && r.reason === 'offline'))
         toast.info('The device is offline. Send to the bot when it is back online.')
       if (results.some((r) => !r.delivered && r.reason === 'error'))
         toast.error('Delivery failed. Try again from the original message.')
-      clearFiles()
+      clearSentFiles()
+      if (editor.isDestroyed) return
       editor.commands.clearContent()
       await refresh()
     } catch (e) {
+      if (editor.isDestroyed) attachments.forEach(removeFile)
       toast.error(String(e))
     } finally {
       busy = false
-      editor.setEditable(true)
+      if (!editor.isDestroyed) editor.setEditable(true)
     }
   }
 </script>
@@ -275,7 +330,11 @@
   {#if attachments.length}
     <AttachmentTray>
       {#each attachments as item (item.id)}
-        <AttachmentTile name={item.name} size={item.size} thumbnail={item.thumbnailUrl} disabled={busy} onremove={() => removeFile(item)} />
+        <AttachmentTile name={item.name} size={item.size} thumbnail={item.thumbnailUrl} failed={!!item.error} title={item.error} disabled={busy} onremove={() => removeFile(item)}>
+          {#if item.error || item.progress < 100}
+            <span class="absolute inset-x-0 bottom-0 bg-background/90 text-center text-xs font-medium" role="status">{item.error ? 'Failed' : item.progress + '%'}</span>
+          {/if}
+        </AttachmentTile>
       {/each}
     </AttachmentTray>
   {/if}

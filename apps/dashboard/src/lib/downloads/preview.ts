@@ -52,28 +52,29 @@ export function createPreviews(device: DeviceRuntime) {
     return readPreview(await device.fileApi.pathFileContent(sessionId, path, signal));
   }
 
-  async function readPreview(response: Response): Promise<Blob | null> {
-    const type = response.headers.get("Content-Type")?.split(";")[0] ?? "";
-    const size = responseSize(response);
-    if (!PREVIEW_TYPES.has(type) || (size !== null && size > FILE_PREVIEW_LIMIT)) {
-      await response.body?.cancel();
-      return null;
-    }
-    const reader = response.body!.getReader();
-    let received = 0;
-    const chunks: ArrayBuffer[] = [];
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) return new Blob(chunks, { type });
-        received += value.byteLength;
-        if (received > FILE_PREVIEW_LIMIT) return null;
-        chunks.push(value.slice().buffer);
-      }
-    } finally {
-      await reader.cancel();
-      reader.releaseLock();
-    }
-  }
   return { imageUrl, pathImagePreview };
+}
+
+export async function readPreview(response: Response): Promise<Blob | null> {
+  const type = response.headers.get("Content-Type")?.split(";")[0] ?? "";
+  const size = responseSize(response);
+  if (!PREVIEW_TYPES.has(type) || (size !== null && size > FILE_PREVIEW_LIMIT)) {
+    await response.body?.cancel();
+    return null;
+  }
+  const reader = response.body!.getReader();
+  let received = 0;
+  const chunks: ArrayBuffer[] = [];
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return new Blob(chunks, { type });
+      received += value.byteLength;
+      if (received > FILE_PREVIEW_LIMIT) return null;
+      chunks.push(value.slice().buffer);
+    }
+  } finally {
+    await reader.cancel();
+    reader.releaseLock();
+  }
 }

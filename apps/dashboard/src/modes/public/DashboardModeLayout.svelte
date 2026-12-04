@@ -18,7 +18,7 @@
   import { redirectToSignIn } from './signInRedirect';
 
   import { provideCowork } from '../../features/cowork/context';
-  import { cowork } from './cowork/client';
+  import { cowork, coworkFetch, coworkUpload, downloadFile } from './cowork/client';
   import { connectTeamWs } from './cowork/ws';
   import { createSummaryStore } from '../../features/cowork/summaryStore.svelte';
   import { deliver, deliverSelfTrigger, syncReplyCount } from './cowork/deliveryBridge';
@@ -87,7 +87,7 @@
 
   provideCowork({
     get enabled() { return coworkEnabled === true; },
-    cowork, deliver, deliverSelfTrigger, syncReplyCount, connectTeamWs, summary,
+    cowork, coworkFetch, coworkUpload, downloadFile, deliver, deliverSelfTrigger, syncReplyCount, connectTeamWs, summary,
     async profile(signal) { return (await loadRemoteAccess()).getCloudProfile(signal); },
     get userId() { return userId; }
   });

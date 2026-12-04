@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { base } from '$app/paths'
+  import HtmlFilePreview from './HtmlFilePreview.svelte'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button/index.js'
   import * as Tabs from '$lib/components/ui/tabs/index.js'
@@ -115,12 +115,7 @@ const preview = untrack(() => createFilePreview(target, openFile))
         {#if preview.htmlPreview}
           {#if preview.view === 'preview'}
             {#key preview.text}
-              <iframe title={$t('files.previewNamed', {name: preview.name})} src={base + '/file-preview.htm'}
-                onload={(event) => {
-                  const shell = (event.currentTarget as HTMLIFrameElement).contentDocument
-                  shell?.dispatchEvent(new CustomEvent('preview-html', { detail: preview.text }))
-                }}
-                class="block size-full border-0 bg-white"></iframe>
+              <HtmlFilePreview title={$t('files.previewNamed', {name: preview.name})} text={preview.text} />
             {/key}
           {/if}
         {:else if preview.delimiter}

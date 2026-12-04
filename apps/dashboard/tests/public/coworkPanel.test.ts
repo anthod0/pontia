@@ -228,3 +228,22 @@ test("the team shortcut opens a Bot-owned Session's panel with its deliveries fi
   expect(cards[0]).toHaveTextContent("Message 6");
   expect(location.search).toBe("?panel=team");
 });
+
+test("previewing or downloading a pending attachment leaves delivery pending", async () => {
+  const { data, summary, access } = setup();
+  const pending = item(1);
+  pending.attachments_json = JSON.stringify([
+    { id: "notes", filename: "notes.txt", size_bytes: 5, content_type: "text/plain" },
+  ]);
+  data.pending_items = [pending];
+  access.coworkFetch = vi.fn().mockResolvedValue(new Response("draft"));
+  access.downloadFile = vi.fn().mockResolvedValue(undefined);
+  await summary.refresh();
+  render(TeamMessagesTab, {});
+  await fireEvent.click(screen.getByRole("button", { name: /^notes.txt/ }));
+  const dialog = await screen.findByRole("dialog");
+  expect(await within(dialog).findByText("draft")).toBeVisible();
+  await fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  expect(access.downloadFile).toHaveBeenCalledWith("/teams/one/files/notes");
+  expect(access.deliver).not.toHaveBeenCalled();
+});

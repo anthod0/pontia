@@ -17,6 +17,7 @@
   import Composer from '../Composer.svelte'
   import MobileChannelScreen from './MobileChannelScreen.svelte'
   import MembersPanel from '../MembersPanel.svelte'
+  import FileDropZone from '../../../components/chat/FileDropZone.svelte'
   import MessageBody from '../MessageBody.svelte'
   import MyBotsDialog from '../MyBotsDialog.svelte'
   import { closeReason, requestIdentity } from '../Channel.svelte'
@@ -205,7 +206,7 @@
             {/if}
             <MessageTime value={message.created_at} class="ml-2 text-muted-foreground" />
           </header>
-          <MessageBody {message} members={snapshot} myId={access.userId} />
+          <MessageBody teamId={team.id} {message} members={snapshot} myId={access.userId} />
           {#each message.requests as card (card.request_id)}
             {@const item = inbox.find((i) => i.request_id === card.request_id)}
             {@const target = requestIdentity(card, snapshot)}
@@ -254,15 +255,19 @@
   </div>
   {#if snapshot && channel}
     <div class="-mx-1 -mb-4 pb-[max(.5rem,env(safe-area-inset-bottom))]">
-      <Composer
-        mobile
-        path={path + '/messages'}
-        teamId={team.id}
-        {label}
-        members={snapshot}
-        onlineUserIds={snapshot.online_user_ids}
-        {refresh}
-      />
+      <FileDropZone>
+        {#key path}
+          <Composer
+            mobile
+            channelPath={path}
+            teamId={team.id}
+            {label}
+            members={snapshot}
+            onlineUserIds={snapshot.online_user_ids}
+            {refresh}
+          />
+        {/key}
+      </FileDropZone>
     </div>
   {/if}
 </div>

@@ -86,7 +86,19 @@ export interface SelfTriggerRequest {
   target_team_bot_id: string;
   latest_message_version: number;
 }
+export interface AttachmentSummary {
+  id: string;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+}
+export interface MessageAttachment extends AttachmentSummary {
+  width: number | null;
+  height: number | null;
+  sha256: string;
+}
 export interface InboxItem extends SelfTriggerRequest {
+  attachments_json?: string;
   team_id: string;
   owner_user_id: string;
   channel_id: string;
@@ -121,6 +133,7 @@ export interface ChannelMessage<Target extends string | null = string> {
   deleted_at?: string | null;
   reply_to?: string | null;
   mentions: { target_kind: MentionKind; target_id: string }[];
+  attachments?: MessageAttachment[];
   requests: RequestCard<Target>[];
 }
 

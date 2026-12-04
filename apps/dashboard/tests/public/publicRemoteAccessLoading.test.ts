@@ -78,4 +78,7 @@ describe("remote access loading", () => {
   });
 });
 
-vi.mock("../../src/modes/public/cowork/client", () => ({ cowork: async () => ({ teams: [] }) }));
+vi.mock(import("../../src/modes/public/cowork/client"), async (original) => ({
+  ...(await original()),
+  cowork: async () => ({ teams: [] }),
+}));

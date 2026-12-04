@@ -8,7 +8,8 @@
   import { formatRelativeTime } from '$lib/format'
   import BotAvatar from '../../components/bots/BotAvatar.svelte'
   import type { BotAvatarColor, BotAvatarShape } from '../../api/types'
-  import type { InboxItem } from './types'
+  import FileAttachment from './FileAttachment.svelte'
+  import type { AttachmentSummary, InboxItem } from './types'
 
   let {
     item,
@@ -35,6 +36,7 @@
     onDismiss: (item: InboxItem) => void
     onDeliver: (item: InboxItem) => void
   } = $props()
+  const attachments = $derived<AttachmentSummary[]>(JSON.parse(item.attachments_json ?? '[]'))
   const sender = $derived(item.is_self_trigger ? 'You' : item.sender_display_name)
   const diff = $derived.by(() => {
     if (!item.source_edited) return null
@@ -76,6 +78,7 @@
           {diff.added}
         </mark>{diff.suffix}{:else}{item.latest_body}{/if}
     </p>
+    {#each attachments as file (file.id)}<FileAttachment {file} teamId={item.team_id} />{/each}
     {#if diff}<small class="text-warning">
         {sender} edited the original message. The latest version will be sent.
       </small>{/if}

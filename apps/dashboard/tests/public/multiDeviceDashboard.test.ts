@@ -775,7 +775,8 @@ test("device-independent shortcut settings link back to the active device's sett
   await waitFor(() => expect(location.pathname).toBe("/office-mac/settings/shortcuts"));
 });
 
-vi.mock("../../src/modes/public/cowork/client", () => ({
+vi.mock(import("../../src/modes/public/cowork/client"), async (original) => ({
+  ...(await original()),
   cowork: async (path: string) => {
     if (path !== "/inbox/summary") throw new Error(path);
     return {
