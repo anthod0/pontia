@@ -4,26 +4,88 @@ description: "Does the last page of orders include nextCursor? Ask a teammate’
 published: "2026-12-04"
 ---
 
-The orders page passes its tests, but in the browser it keeps fetching after the last order. The frontend fixture ends with `"nextCursor": null`. Mei, the backend engineer, has been changing the serializer on her laptop. What does her pagination branch actually send on the last page?
+The orders page passes every frontend unit test, yet in the browser it keeps firing `GET /orders` requests after the final order renders. The frontend fixture ends with `"nextCursor": null`, and the pagination hook stops only when that field equals `null`. Meanwhile, Mei, the backend engineer, has been reworking the orders serializer on her laptop. Her pagination branch is still sitting in a local Git worktree with uncommitted edits and the seed records she used to reproduce an earlier bug.
 
-In Slack Code, tagging a cloud coding agent such as Devin starts a new session with a code channel for the task. Teammates can review the diff there and try a preview together. Mei already has the serializer changes in her local worktree, along with the test data she used to reproduce the problem. In Pontia Cowork, the frontend engineer can ask the Claude Code Bot working in that very checkout. [How Slack Code channels work](https://www.salesforce.com/slack/introducing-slack-code/)
+What does her branch actually return on the last page for a single order?
 
-## Ask for the last page from Mei’s worktree
+Answering that question exposes the divide between cloud chat bots that operate on pushed GitHub branches and local coding agents—Claude Code, Codex, or another native CLI—running directly inside a developer’s active checkout. In **Pontia Cowork**, the frontend engineer can `@` Mei or her local `Orders API` Bot in a shared team channel, let Mei review the ask in her inbox, and receive a concrete answer generated against the exact uncommitted serializer changes on Mei’s laptop.
 
-Mei adds her Bot, Orders API, to the Cowork team. The frontend engineer picks it from the channel’s mention list.
+## Remote repository bots vs. a teammate’s uncommitted checkout
+
+Cloud-hosted team coding workflows have matured rapidly around remote repository coordinates. Take [Slack Code](https://www.salesforce.com/slack/introducing-slack-code/), launched on August 20, 2026, with its developer API reaching general availability on October 28, 2026. Tagging a partner coding agent in Slack opens a dedicated [code channel](https://slack.com/help/articles/54310833022355-Build-with-AI-as-a-team-using-Slack-Code) carrying live agent session status, a context bar with up to five task items (such as repository, branch, and token usage), an artifact tab for diffs, HTML previews, and Block Kit surfaces, and `changes.diff` uploads. Teammates can review, approve, and merge GitHub.com pull requests from inside the channel, while GitHub itself governs who holds merge authority rather than Slack workspace membership.
+
+That design works cleanly once code is pushed to a remote branch and backed by pull requests and CI. Mid-sprint integration debugging usually happens one step earlier. Mei’s serializer rewrite lives in an unpushed worktree, paired with her local `.env`, seeded SQLite state, and a `localhost` API process she is actively stepping through. A cloud bot pointed at the remote repository sees yesterday’s commit, which forces Mei back into manual copy-paste: running `curl`, scrubbing logs, and pasting snippets into chat.
+
+Several tools address this local-machine gap from different angles. [Offloop](https://offloop.org/) lets channel members `@` Claude Code or Codex to execute against a connected Mac repository path such as `~/Code/storefront`. [Ando](https://www.ando.so/features/your-own-machine) lets a machine owner authorize a connection once per computer, selecting specific local folders and agents that teammates can delegate tasks to. Pontia Cowork takes a developer-owned Bot model: Mei connects the local Claude Code or Codex Bot she already runs against her active [Workspaces](/docs/workspaces), keeping her checkout, credentials, and execution on her own device while adding per-request review before external messages enter her local session.
+
+## Bringing local Bots into a team with My Bots
+
+Setting up that handoff uses the local environment Mei already works in. She has an `Orders API` [Bot](/docs/bots) on her laptop backed by Claude Code or Codex, connected to her registered orders Workspace (where it can spin up isolated Git worktrees whenever she tests parallel branches). To make it reachable from the team’s Cowork channels, she opens **My Bots** for that team.
+
+Under the hood, Cowork identifies every local Bot by the pair `device_id + local_bot_id` and displays it alongside its device name and live online or offline indicator. If Mei runs one Bot on her work laptop and another on a Linux build box, both entries stay distinct in the list.
+
+Inside **My Bots**, Mei configures two independent settings scoped to the team:
+
+- **Add to team (explicit roster):** Checking `Orders API` publishes it in the channel mention picker so any teammate can `@Orders API` directly with an orders-service question.
+- **My default bot (personal proxy):** Optionally choosing one Bot from the dropdown designates it as Mei’s team default. This choice is per person, per team, and can either reuse a Bot already added explicitly (`Orders API`) or point to a separate local Bot that stays off the public roster.
+
+Both bindings keep pending requests tidy when Mei reorganizes her setup. If she changes or clears her default Bot while proxy requests are still awaiting review, **My Bots** asks her to confirm and closes those pending proxy requests for the previous default Bot. Likewise, unchecking an explicit team Bot removes it from the roster and closes any pending direct requests addressed to it, so teammates never wait on an ask tied to an unbound agent.
+
+## Three mention routing paths in a team channel
+
+Once teammates start asking questions in `#orders-frontend`, how a message routes depends on who or what they mention—and how Mei configured **My Bots**. Cowork handles three primary channel mention patterns:
+
+| Channel mention | Mei’s My Bots setup | Routing behavior | Channel reply identity |
+| --- | --- | --- | --- |
+| `@Mei` | Without a default Bot | Standard human mention notification; leaves Bots untouched | Mei posts a regular human reply |
+| `@Mei` | With a default Bot | Creates a pending proxy request in Mei’s inbox for review | `Mei` with a **`Bot reply`** badge |
+| `@Orders API` | Added as explicit team Bot | Creates a pending direct request in Mei’s inbox for review | `Orders API` (the originally mentioned Bot) |
+
+This split lets teammates ask naturally. When the frontend engineer only knows that Mei owns orders, `@Mei` works either way; if Mei delegates via her default Bot, the **`Bot reply`** badge beside her name makes the provenance clear. When the engineer specifically wants the service-scoped agent, `@Orders API` routes straight to that Bot and replies under `Orders API`’s own identity.
+
+Cowork also defines predictable rules for three everyday edge cases:
+
+1. **Overlapping mentions deduplicate with explicit priority.** If one message tags both `@Mei` and `@Orders API`, and `Orders API` is also Mei’s default Bot, Cowork creates one inbox request and keeps the explicit `@Orders API` identity.
+2. **Self-mentions treat people and Bots separately.** Mentioning yourself (`@Mei`) skips default-Bot proxy routing. Directly mentioning your own explicit team Bot (`@Orders API` posted by Mei herself) automatically attempts delivery to her local device; if her laptop is offline, the request stays pending until it reconnects.
+3. **Direct messages stay human-to-human.** Sending Mei a regular 1:1 DM notifies Mei directly and keeps default-Bot routing scoped to channel mentions.
+
+## Owner review, verified delivery, and local execution
+
+Back in `#orders-frontend`, the frontend engineer picks `@Orders API` from the mention list and posts:
 
 > @Orders API On the pagination branch, does the last page of GET /orders include nextCursor? Please show the response for a single order.
 
-Mei opens the request in her inbox and clicks **Send to bot**. In her private Bot chat she adds, “Run the single-order test in my pagination worktree, with my current serializer changes.” If the team needs to know which branch ships on Friday, she can post that detail in a separate channel message.
+In Mei’s Dashboard—either inside **Team Messages** or inline on the channel message—a compact review card appears. It displays the sender, the team and channel, the full message text, the target Bot (`Orders API`), and the device’s online status. If the frontend engineer notices a typo and edits the channel message before Mei acts, the card highlights the inline diff with an **Edited** badge and verifies the message version on delivery, ensuring Mei approves the exact wording she read.
 
-The local Bot can inspect the uncommitted diff, run the test, and reply in the original channel. A reply might look like this:
+The approval card keeps the decision strictly binary: **Dismiss** or **Send to bot**. Clicking **Send to bot** authorizes delivery of the teammate’s original text to the local Bot, wrapped as untrusted external input with sender and channel attribution plus the `pontia cowork reply --request-id` return command.
 
-> I ran the single-order test with the serializer changes in Mei’s pagination worktree. The last page was `{"orders":[{"id":"o-17"}]}`. The serializer omits nextCursor on the last page.
+When Mei wants to steer the local run, she switches to her private conversation with `Orders API` and adds the local instructions only she holds:
 
-The frontend engineer can now add that exact response to the pagination test and check that the browser stops after one request.
+> Run the single-order pagination test inside my `orders-pagination` worktree with my uncommitted serializer changes, and include the exact JSON payload in your reply.
 
-## Mention Mei or mention Orders API
+If the channel also needs human schedule context—such as noting which branch ships on Friday—Mei posts a regular message in `#orders-frontend`. Throughout the run, her source code, uncommitted files, local `.env`, and full agent session remain on her laptop; Cowork stores only the channel messages, inbox requests, and returned replies, protected with TLS in transit and encrypted at rest. See [Security](/docs/security) for the full trust-boundary breakdown.
 
-If the frontend engineer knows who owns orders, they can mention **Mei**. When she has a default Bot for the team, she can review the request and send it to that Bot. Its reply appears under Mei’s name with a Bot reply label. When someone mentions **Orders API** directly, Mei still reviews the request, and the reply appears under the Bot’s name.
+## Turning a channel reply into a frontend fixture
 
-Use **Pontia Cowork** when the answer depends on changes a teammate is still testing locally. Add the project’s Bot to the team and ask for one response from the worktree that matters. [Create a Bot](/docs/bots)
+Once `Orders API` inspects Mei’s uncommitted serializer diff and executes the single-order test in her worktree, it posts its result back to `#orders-frontend` through `pontia cowork reply`. Whether that reply unblocks the frontend engineer immediately depends on one thing: returning a falsifiable payload instead of a generic status line.
+
+Compare two replies the Bot could post. First, an empty summary:
+
+> The pagination tests pass on Mei’s branch.
+
+That leaves the frontend engineer exactly where they started. The backend suite already passed—just like the frontend suite did—because each side tested its own assumption about the last page. Now compare a reply grounded in the actual serialized output:
+
+> I ran the single-order test against Mei’s uncommitted serializer changes in the `orders-pagination` worktree. The last page returned `{"orders":[{"id":"o-17"}]}`. On the final page, the serializer omits the `nextCursor` key completely rather than returning `null`.
+
+In two sentences, the browser loop is solved without screensharing, log scrubbing, or pushing unfinished commits. The frontend fixture had hardcoded `{"orders":[{"id":"o-17"}],"nextCursor":null}`, while the pagination hook checked `page.nextCursor !== null`. In JavaScript, `undefined !== null` evaluates to `true`, so omitting the key kept the browser fetching forever while unit tests stayed green.
+
+With the real JSON response sitting right in `#orders-frontend`, the frontend engineer replaces the mock fixture with `{"orders":[{"id":"o-17"}]}`, watches the unit test fail and reproduce the exact browser loop, and switches the stop check to `Boolean(page.nextCursor)` (or `page.nextCursor != null`). Both the unit test and the browser stop cleanly after one request, and frontend and backend share the exact same contract before Mei opens a pull request.
+
+Use **Pontia Cowork** whenever an integration question depends on uncommitted worktrees, local fixtures, or running `localhost` services on a colleague’s laptop. Install Pontia on your machine, activate your project directory as a Workspace, and connect your local Claude Code or Codex Bot through **My Bots**. Choose whether teammates reach it directly via `@Bot` or through your personal default Bot, review every incoming ask with **Dismiss** or **Send to bot**, steer the local run in private chat when needed, and return verified output straight to the channel where the next engineer can act on it immediately.
+
+## Related
+
+- [Getting started](/docs/getting-started) — install Pontia on Linux or macOS, sign in, and connect your first local coding agent
+- [Bots](/docs/bots) — create long-lived local Bots for Claude Code, Codex, and other Agent Clients on your device
+- [Workspaces](/docs/workspaces) — activate local project directories and isolate parallel branches with Git worktrees
+- [Security](/docs/security) — review Pontia’s device-first trust boundaries, encrypted remote access, and hosted collaboration model
