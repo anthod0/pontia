@@ -2,8 +2,11 @@
   import { currentLocale } from '$lib/i18n'
   import { humanAvatar } from './MembersPanel.svelte'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
-  import { loadingState, errorAlert, teamAvatar } from './CoworkPresentation.svelte'
-  import CameraIcon from 'phosphor-svelte/lib/CameraIcon'
+  import { loadingState, errorAlert } from './CoworkPresentation.svelte'
+  import TeamProfile from './TeamProfile.svelte'
+  import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
+  import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon'
+  import TrashIcon from 'phosphor-svelte/lib/TrashIcon'
   import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon'
   import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
@@ -20,7 +23,6 @@
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { Input } from '$lib/components/ui/input'
-  import { Textarea } from '$lib/components/ui/textarea'
   import { Button } from '$lib/components/ui/button'
   import { useCowork } from './context'
   import MyBotsDialog from './MyBotsDialog.svelte'
@@ -40,10 +42,8 @@
   let busy = $state(false),
     error = $state(''),
     botsOpen = $state(false)
-  let dialog = $state<'invite' | 'edit' | null>(null)
-  let name = $state(''),
-    description = $state(''),
-    label = $state('')
+  let inviteOpen = $state(false)
+  let label = $state('')
   let expiry = $state<number | null>(7),
     limit = $state('none'),
     count = $state(1)
@@ -94,14 +94,6 @@
   async function refreshTeam() {
     await Promise.all([load(), summary.refresh()])
   }
-  let avatarInput = $state<HTMLInputElement>()
-  function changeAvatar(file?: File) {
-    return run(async () => {
-      if (file && file.size > 2 * 1024 * 1024) throw new Error('Choose an image up to 2 MiB.')
-      await cowork(path + '/avatar', file, { method: file ? 'PUT' : 'DELETE' })
-      await refreshTeam()
-    })
-  }
   function memberAction(member: TeamMember, transfer: boolean) {
     const who = member.display_name ?? member.user_id
     confirmation = {
@@ -144,7 +136,7 @@
     expiry = 7
     limit = 'none'
     count = 1
-    dialog = 'invite'
+    inviteOpen = true
   }
   async function issueInvite(invite?: TeamInvite) {
     const result = invite
@@ -155,7 +147,7 @@
           max_uses: limit === 'none' ? null : count,
         })
     banner = { id: result.id, url: location.origin + '/teams/join/' + result.code, reset: !!invite }
-    dialog = null
+    inviteOpen = false
     await loadInvites(path)
   }
   function revoke(invite: TeamInvite) {
@@ -170,18 +162,27 @@
       },
     }
   }
-  async function submit(event: SubmitEvent) {
-    event.preventDefault()
-    await run(async () => {
-      if (dialog === 'invite') await issueInvite()
-      else {
-        await cowork(path, { name: name.trim(), description: description.trim() }, { method: 'PATCH' })
-        dialog = null
-        await refreshTeam()
-      }
-    })
-  }
 </script>
+
+{#snippet actionRow(action: 'Leave' | 'Archive' | 'Delete', consequence: string)}
+  <Item.Root class="flex-nowrap px-0 py-4">
+    <Item.Content>
+      <Item.Title>{action} team</Item.Title>
+      <Item.Description class="line-clamp-none">{consequence}</Item.Description>
+    </Item.Content>
+    <Item.Actions>
+      <Button
+        variant={action === 'Delete' ? 'destructive' : 'outline'}
+        disabled={busy}
+        onclick={() => lifecycle(`${action} team`)}
+      >
+        {#if action === 'Archive'}<ArchiveIcon />{:else if action === 'Delete'}<TrashIcon
+          />{:else}<SignOutIcon />{/if}
+        {action}
+      </Button>
+    </Item.Actions>
+  </Item.Root>
+{/snippet}
 
 <main class="h-svh overflow-y-auto bg-surface">
   <div class="mx-auto grid max-w-[760px] gap-4 px-5 py-8">
@@ -190,48 +191,26 @@
         <CaretLeftIcon /> Back to team channels
       </Button>
       <h1 class="text-2xl font-semibold">Team settings</h1>
-      {#if team}
-        <div class="flex items-center gap-3">
-          {#if owner}
-            <Button
-              variant="ghost"
-              size="icon"
-              class="relative size-12 rounded-field"
-              aria-label="Change team avatar"
-              title="Change team avatar"
-              disabled={busy}
-              onclick={() => avatarInput?.click()}
-            >
-              {@render teamAvatar(team.name, team.avatar_url, 'size-12')}
-              <span class="absolute -right-1 -bottom-1 rounded-chip bg-surface p-1 shadow-sm">
-                <CameraIcon class="size-3" />
-              </span>
-            </Button>
-            <input
-              type="file"
-              hidden
-              aria-label="Team avatar file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              bind:this={avatarInput}
-              onchange={(event) => {
-                const file = event.currentTarget.files?.[0]
-                event.currentTarget.value = ''
-                if (file) void changeAvatar(file)
-              }}
-            />
-          {:else}
-            {@render teamAvatar(team.name, team.avatar_url, 'size-12')}
-          {/if}
-          <p class="min-w-0 flex-1 break-words">{team.name}</p>
-          {#if owner && team.avatar_url}
-            <Button variant="outline" size="sm" disabled={busy} onclick={() => changeAvatar()}>Clear avatar</Button>
-          {/if}
-        </div>
-      {/if}
     </header>
     {#if error}{@render errorAlert(error, load)}
     {:else if !team || !data}{@render loadingState('Loading team settings…')}
     {:else}
+      <TeamProfile
+        {team}
+        members={data.members}
+        onUpdated={(profile) => {
+          if (data)
+            data = {
+              ...data,
+              team: {
+                ...data.team,
+                name: profile.name,
+                description: profile.description,
+                avatar_url: profile.avatar_url,
+              },
+            }
+        }}
+      />
       <Card.Root>
         <Card.Header>
           <Card.Title role="heading" aria-level={2}>My Bots</Card.Title><Card.Action>
@@ -364,46 +343,17 @@
           </Card.Content>
         </Card.Root>
       {/if}
-      <Card.Root>
-        <Card.Header>
-          <Card.Title role="heading" aria-level={2}>Team</Card.Title><Card.Action>
-            {#if owner}<Button
-                variant="outline"
-                disabled={busy}
-                onclick={() => {
-                  name = team!.name
-                  description = team!.description ?? ''
-                  dialog = 'edit'
-                }}
-              >
-                Edit team profile
-              </Button>{/if}
-          </Card.Action>
-        </Card.Header><Card.Content class="grid gap-4">
-          {#if team.description}<Card.Description>{team.description}</Card.Description>{/if}
-          <div class="flex flex-wrap gap-2 border-t pt-4">
-            <Button
-              variant="outline"
-              disabled={busy || owner}
-              aria-describedby="leave-note"
-              onclick={() => lifecycle('Leave team')}
-            >
-              Leave team
-            </Button>
-            {#if owner}
-              <Button variant="outline" disabled={busy} onclick={() => lifecycle('Archive team')}>
-                Archive team
-              </Button>
-              <Button variant="destructive" disabled={busy} onclick={() => lifecycle('Delete team')}>
-                Delete team
-              </Button>
-            {/if}
-          </div>
-          <p id="leave-note" class="text-xs text-muted-foreground">
-            {owner
-              ? 'Transfer ownership before leaving the team.'
-              : 'Leaving removes your bots and default bot setting from this team.'}
-          </p>
+      <Card.Root class="py-0">
+        <Card.Content class="divide-y">
+          {#if owner}
+            {@render actionRow('Archive', 'Remove this team from the list of active teams.')}
+            {@render actionRow('Delete', 'Permanently delete this team.')}
+          {:else}
+            {@render actionRow(
+              'Leave',
+              'Your bots and default bot setting will be removed from this team.',
+            )}
+          {/if}
         </Card.Content>
       </Card.Root>
     {/if}
@@ -411,94 +361,81 @@
 </main>
 
 <Dialog.Root
-  open={!!dialog}
+  open={inviteOpen}
   onOpenChange={(open) => {
-    if (!open && !busy) dialog = null
+    if (!open && !busy) inviteOpen = false
   }}
 >
   <ResponsiveDialog
     mode="sheet"
     dismiss={() => {
-      if (!busy) dialog = null
+      if (!busy) inviteOpen = false
     }}
     aria-describedby={undefined}
   >
     <Dialog.Header class="max-sm:mb-4">
-      <Dialog.Title>{dialog === 'invite' ? 'New invite link' : 'Edit team profile'}</Dialog.Title>
+      <Dialog.Title>New invite link</Dialog.Title>
     </Dialog.Header>
-    <form onsubmit={submit} class="grid gap-4">
-      {#if dialog === 'invite'}
-        <div class="grid gap-2">
-          <Label for="settings-name">Name</Label><Input
-            id="settings-name"
-            maxlength={100}
+    <form
+      onsubmit={(event) => {
+        event.preventDefault()
+        void run(() => issueInvite())
+      }}
+      class="grid gap-4"
+    >
+      <div class="grid gap-2">
+        <Label for="settings-name">Name</Label><Input
+          id="settings-name"
+          maxlength={100}
+          required
+          bind:value={label}
+        />
+      </div>
+      <fieldset class="grid gap-2">
+        <legend>Expiration</legend>
+        <RadioGroup.Root
+          aria-label="Expiration"
+          class="flex flex-wrap gap-4"
+          value={expiry === null ? 'never' : String(expiry)}
+          onValueChange={(value) => (expiry = value === 'never' ? null : Number(value))}
+        >
+          {#each [1, 3, 7] as days (days)}
+            <div class="flex items-center gap-2">
+              <RadioGroup.Item id={'expiry-' + days} value={String(days)} /><Label for={'expiry-' + days}>
+                {days === 1 ? '1 day' : days + ' days'}
+              </Label>
+            </div>
+          {/each}
+          {#if team?.allow_permanent_invites}<div class="flex items-center gap-2">
+              <RadioGroup.Item id="expiry-never" value="never" /><Label for="expiry-never">
+                Never expires
+              </Label>
+            </div>{/if}
+        </RadioGroup.Root>
+      </fieldset>
+      <fieldset class="grid gap-2">
+        <legend>Usage limit</legend>
+        <RadioGroup.Root aria-label="Usage limit" class="flex flex-wrap gap-4" bind:value={limit}>
+          {#each ['none', 'count'] as value (value)}
+            <div class="flex items-center gap-2">
+              <RadioGroup.Item id={'usage-' + value} {value} /><Label for={'usage-' + value}>
+                {value === 'none' ? 'Unlimited' : 'Limit uses'}
+              </Label>
+            </div>
+          {/each}
+        </RadioGroup.Root>
+        {#if limit === 'count'}<Input
+            type="number"
+            aria-label="Maximum uses"
             required
-            bind:value={label}
-          />
-        </div>
-        <fieldset class="grid gap-2">
-          <legend>Expiration</legend>
-          <RadioGroup.Root
-            aria-label="Expiration"
-            class="flex flex-wrap gap-4"
-            value={expiry === null ? 'never' : String(expiry)}
-            onValueChange={(value) => (expiry = value === 'never' ? null : Number(value))}
-          >
-            {#each [1, 3, 7] as days (days)}
-              <div class="flex items-center gap-2">
-                <RadioGroup.Item id={'expiry-' + days} value={String(days)} /><Label for={'expiry-' + days}>
-                  {days === 1 ? '1 day' : days + ' days'}
-                </Label>
-              </div>
-            {/each}
-            {#if team?.allow_permanent_invites}<div class="flex items-center gap-2">
-                <RadioGroup.Item id="expiry-never" value="never" /><Label for="expiry-never">
-                  Never expires
-                </Label>
-              </div>{/if}
-          </RadioGroup.Root>
-        </fieldset>
-        <fieldset class="grid gap-2">
-          <legend>Usage limit</legend>
-          <RadioGroup.Root aria-label="Usage limit" class="flex flex-wrap gap-4" bind:value={limit}>
-            {#each ['none', 'count'] as value (value)}
-              <div class="flex items-center gap-2">
-                <RadioGroup.Item id={'usage-' + value} {value} /><Label for={'usage-' + value}>
-                  {value === 'none' ? 'Unlimited' : 'Limit uses'}
-                </Label>
-              </div>
-            {/each}
-          </RadioGroup.Root>
-          {#if limit === 'count'}<Input
-              type="number"
-              aria-label="Maximum uses"
-              required
-              min="1"
-              step="1"
-              bind:value={count}
-            />{/if}
-        </fieldset>
-      {:else}
-        <div class="grid gap-2">
-          <Label for="settings-team-name">Team name</Label><Input
-            id="settings-team-name"
-            maxlength={100}
-            required
-            bind:value={name}
-          />
-        </div>
-        <div class="grid gap-2">
-          <Label for="settings-team-description">Team description</Label><Textarea
-            id="settings-team-description"
-            bind:value={description}
-          />
-        </div>
-      {/if}
+            min="1"
+            step="1"
+            bind:value={count}
+          />{/if}
+      </fieldset>
       <Dialog.Footer>
-        <Button variant="outline" disabled={busy} onclick={() => (dialog = null)}>Cancel</Button>
-        <Button type="submit" disabled={busy || !(dialog === 'invite' ? label : name).trim()}>
-          {dialog === 'invite' ? 'Create' : 'Save'}
-        </Button>
+        <Button variant="outline" disabled={busy} onclick={() => (inviteOpen = false)}>Cancel</Button>
+        <Button type="submit" disabled={busy || !label.trim()}>Create</Button>
       </Dialog.Footer>
     </form>
   </ResponsiveDialog>

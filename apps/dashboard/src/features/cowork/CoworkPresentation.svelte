@@ -9,10 +9,24 @@
   export { teamAvatar, countBadge, errorAlert, loadingState, emptyState }
 </script>
 
-{#snippet teamAvatar(name: string, image?: string | null, size = 'size-8')}
-  <Avatar.Root class={`rounded-field after:rounded-field ${size}`}>
-    {#if image}<Avatar.Image src={image} alt="" class="rounded-field" />{/if}
-    <Avatar.Fallback class="rounded-field bg-primary/10 text-primary">{name.slice(0, 2)}</Avatar.Fallback>
+{#snippet teamAvatar(name: string, image?: string | null, size = 'size-8', profile = false)}
+  <Avatar.Root
+    class={`${profile ? 'rounded-panel! after:rounded-panel!' : 'rounded-field! after:rounded-field!'} overflow-hidden ${size}`}
+  >
+    {#if image}<Avatar.Image src={image} alt="" class="rounded-none" />{/if}
+    <Avatar.Fallback
+      class={`rounded-none bg-primary/10 text-primary ${profile ? 'text-2xl font-semibold' : ''}`}
+    >
+      {profile
+        ? name
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((word) => Array.from(word)[0])
+            .join('')
+            .toUpperCase()
+        : name.slice(0, 2)}
+    </Avatar.Fallback>
   </Avatar.Root>
 {/snippet}
 {#snippet countBadge(count: number, pending = false)}

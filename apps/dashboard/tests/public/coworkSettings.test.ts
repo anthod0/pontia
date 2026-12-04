@@ -19,6 +19,8 @@ function settings(role: Team["role"], allowPermanentInvites = false) {
     slug: "studio",
     avatar_url: null as string | null,
     name: "Studio",
+    description: "",
+    member_count: 2,
     role,
     allow_permanent_invites: allowPermanentInvites,
   };
@@ -37,6 +39,9 @@ function settings(role: Team["role"], allowPermanentInvites = false) {
             bots: [{ id: "b", name: "Helper", owner_user_id: "me" }],
             my_default_bot: { bot: null },
           };
+        case "/teams/t1":
+          Object.assign(team, body);
+          return { ...team };
         case "/teams/t1/avatar":
           team.avatar_url =
             options?.method === "PUT" ? "https://files.pontia.dev/avatar.png" : null;
@@ -86,20 +91,52 @@ function settings(role: Team["role"], allowPermanentInvites = false) {
 
 test("owners upload and clear the team avatar from settings", async () => {
   const request = settings("owner");
+  stubAnchoredPopupLayout();
+  const name = await screen.findByRole("textbox", { name: "Name" });
+  await fireEvent.input(name, { target: { value: "Draft" } });
   const file = new File(["png"], "team.png", { type: "image/png" });
   await fireEvent.change(await screen.findByLabelText("Team avatar file"), {
     target: { files: [file] },
   });
   expect(request).toHaveBeenCalledWith("/teams/t1/avatar", file, { method: "PUT" });
-  await userEvent.click(await screen.findByRole("button", { name: "Clear avatar" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Clear avatar" })).toBeNull());
+  await userEvent.click(await screen.findByRole("button", { name: "Change team avatar" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Remove image" }));
   expect(request).toHaveBeenCalledWith("/teams/t1/avatar", undefined, { method: "DELETE" });
+  await screen.findByRole("button", { name: "Upload team avatar" });
+  expect(name).toHaveValue("Draft");
+  await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+  expect(name).toHaveValue("Studio");
+  expect(request.mock.calls.some(([, , options]) => options?.method === "PATCH")).toBe(false);
+});
+
+test("owners save inline profile edits and recover from a failed save", async () => {
+  const request = settings("owner");
+  const name = await screen.findByRole("textbox", { name: "Name" });
+  const save = screen.getByRole("button", { name: "Save" });
+  await fireEvent.input(name, { target: { value: " " } });
+  expect(save).toBeDisabled();
+  await fireEvent.input(name, { target: { value: " Workshop " } });
+  await fireEvent.input(screen.getByRole("textbox", { name: "Description" }), {
+    target: { value: "Design" },
+  });
+  request.mockRejectedValueOnce(new Error("Offline"));
+  await userEvent.click(save);
+  await screen.findByRole("alert");
+  expect(name).toHaveValue(" Workshop ");
+  await userEvent.click(save);
+  expect(request).toHaveBeenCalledWith(
+    "/teams/t1",
+    { name: "Workshop", description: "Design" },
+    { method: "PATCH" },
+  );
+  await waitFor(() => expect(save).toBeDisabled());
+  expect(name).toHaveValue("Workshop");
 });
 
 test("owners manage invitations and other humans and must transfer before leaving", async () => {
   settings("owner");
   await screen.findByRole("button", { name: "New invite link" });
-  expect(screen.getByRole("button", { name: "Leave team" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Leave" })).toBeNull();
   expect(screen.getByRole("button", { name: "Manage Carol" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Manage Alice" })).toBeNull();
   expect(screen.getAllByRole("list")[0]).not.toHaveTextContent("Helper");
@@ -108,11 +145,11 @@ test("owners manage invitations and other humans and must transfer before leavin
 test("members configure their bots and may leave without governance controls", async () => {
   const request = settings("member");
   expect(await screen.findByRole("button", { name: "Configure" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Leave team" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Leave" })).toBeEnabled();
   expect(screen.queryByRole("heading", { name: "Invite links" })).toBeNull();
   expect(
     screen.queryByRole("button", {
-      name: /Manage|Edit team profile|Archive team|Delete team|Change team avatar|Clear avatar/,
+      name: /Manage|Save|Archive|Delete|team avatar/,
     }),
   ).toBeNull();
   expect(request.mock.calls.some(([path]) => path.endsWith("/invites"))).toBe(false);
@@ -129,7 +166,7 @@ test("ownership changes only after confirmation and unlocks leaving", async () =
   });
   expect(request.mock.calls.some(([path]) => path.endsWith("/transfer-owner"))).toBe(false);
   await user.click(within(confirmation).getByRole("button", { name: "Transfer ownership" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Leave team" })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Leave" })).toBeEnabled());
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(screen.queryByRole("button", { name: "New invite link" })).toBeNull();
 });
