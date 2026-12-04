@@ -10,9 +10,11 @@ Use Pontia for this kind of **human-agent team workflow**. Its Cowork request gi
 
 ## What goes wrong when a terminal becomes a team feed
 
+In Superconductor, two engineers can open the same cloud session and steer the agent as it tests a fix. In a public Slack Code channel, colleagues across the workspace can join the conversation and prompt the agent together. Both arrangements suit the engineer who spots a missing test and wants to ask for it mid-run. [Superconductor shared sessions](https://www.superconductor.com/integrations/claude-code) · [Slack Code channels](https://slack.com/help/articles/54310833022355-Build-with-AI-as-a-team-using-Slack-Code)
+
 Suppose the first test passes. It exercises two workers trying to claim a job at once. Half an hour later, the Bot finds a different failure window. A single worker can commit an invoice, crash before acknowledging the job, and receive the same job again on restart. The passing test is real. So is the duplicate invoice.
 
-Stream that run to the release channel and someone joining at lunch can find a green test next to yesterday's release question. Search for “race” and the first, discarded hypothesis comes up. Paste a command with a fixture under `/home/lee/work/billing/` and the next engineer still has to find the corresponding file in their own checkout. Every team member now has to reconstruct which observation superseded which. More logging makes the decision harder to verify.
+If the release handoff points colleagues to that shared session or a channel full of raw output, someone joining at lunch can find a green test next to yesterday's release question. Search for “race” and the first, discarded hypothesis comes up. Paste a command with a fixture under `/home/lee/work/billing/` and the next engineer still has to find the corresponding file in their own checkout. Every team member now has to reconstruct which observation superseded which. More logging makes the decision harder to verify.
 
 Keep those observations available to the person supervising the work. A failed command can explain why a test initially looked green. A record of the tool call can show that the Bot ran the concurrency suite twice and skipped the restart suite. The reasoning worth sharing with the team is the causal step that changes the release decision.
 
@@ -46,4 +48,4 @@ The request ID determines the destination even when the Bot is handling similar 
 
 Sometimes the missing fact belongs to a human. The Bot may have reproduced the duplicate while only the release manager knows whether the worker has already rolled out. The owner can read the private update, check the rollout, then write a message in the original Cowork channel using the Dashboard composer. Include the question being answered and the latest decision. This posts a regular message under the owner's name. The request-linked CLI reply carries its own receipt and the request card shows **Result received**.
 
-Pontia runs agents on your own machine, is open source under Apache-2.0, and supports self-hosting the Edge relay. Start with a real release question. Give the owner enough detail to reproduce the failure, then write the channel reply for the person who has to decide what ships. [Getting started with Pontia](/docs/getting-started)
+Use Pontia for your next release investigation. Let the Bot’s owner check the failing test in private. Give the next shift a reply in the original channel that says whether to ship and which test would change that decision. [Getting started with Pontia](/docs/getting-started)
