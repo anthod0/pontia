@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-04
+
+### Changed
+
+- The Cowork blog posts clarify how teammates review local agent requests and hand off work for release.
+- Releases now wait for Cloudflare deployments to succeed before publishing.
+
+### Fixed
+
+- The Dashboard refreshes the route to a remote device when its cached Edge is unreachable or its tunnel fails.
+- Pontia Cloud can resolve Edge addresses, update Cloudflare DNS records, and send Edge update notifications from Cloudflare Workers.
+
 ## [0.11.1] - 2026-12-04
 
 ### Added
@@ -1581,6 +1593,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.2]: https://github.com/anthod0/pontia/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/anthod0/pontia/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/anthod0/pontia/compare/v0.10.5...v0.11.0
 [0.10.5]: https://github.com/anthod0/pontia/compare/v0.10.4...v0.10.5
