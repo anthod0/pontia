@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
@@ -515,38 +515,76 @@ function successfulConnectionFetch() {
     .mockResolvedValueOnce(new Response("confirmation"));
 }
 
-test("reconnects through Cloud when a restored Edge origin is unreachable", async () => {
-  const newEdge = "https://b.edge.pontia.cn";
-  const replacement = { ...(await cloudResponse("new-token").json()), edge_api_origin: newEdge };
-  const failure = new TypeError("Failed to fetch");
-  const fetchMock = successfulConnectionFetch()
-    .mockRejectedValueOnce(failure)
-    .mockResolvedValueOnce(Response.json(replacement))
-    .mockResolvedValueOnce(new Response("confirmation"))
-    .mockResolvedValueOnce(new Response("ciphertext"));
-  vi.stubGlobal("fetch", fetchMock);
-  const device = { handle, deviceId, edgeId: deviceId };
-  await remote.connect();
-  remote.dispose();
-  const offline = vi.fn();
-  remote = createRemoteConnection(device, deviceId, offline);
-  await expect(remote.e2eFetch("/api/v1/sessions", { method: "POST" })).rejects.toBe(failure);
-  expect(offline).toHaveBeenCalledExactlyOnceWith(failure);
-  remote.dispose();
+describe.each(["restored", "live"] as const)("%s Edge route", (route) => {
+  test.each(["network", 404, 502, 503, 504] as const)(
+    "reconnects through Cloud after a routing failure (%s)",
+    async (status) => {
+      const device = { handle, deviceId, edgeId: deviceId };
+      const offline = vi.fn();
+      remote.dispose();
+      remote = createRemoteConnection(device, deviceId, offline);
+      const fetchMock = successfulConnectionFetch();
+      vi.stubGlobal("fetch", fetchMock);
+      await remote.connect();
+      if (route === "restored") {
+        remote.dispose();
+        remote = createRemoteConnection(device, deviceId, offline);
+      }
 
-  remote = createRemoteConnection(device, deviceId);
-  await expect(remote.connect()).resolves.toMatchObject({ edgeApiOrigin: newEdge });
-  expect(await (await remote.e2eFetch("/api/v1/workspaces")).text()).toBe("ok");
-  expect(fetchMock.mock.calls.slice(2).map(([url]) => url)).toEqual([
-    `${edge}/e2e/v1/requests`,
-    `https://pontia.dev/api/dashboard/devices/${handle}/connect`,
-    `${newEdge}/e2e/v1/sessions`,
-    `${newEdge}/e2e/v1/requests`,
-  ]);
+      const failRequest = async () => {
+        if (status === "network") fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        else fetchMock.mockResolvedValueOnce(new Response(null, { status }));
+        await expect(remote.e2eFetch("/api/v1/sessions", { method: "POST" })).rejects.toThrow();
+      };
+      if (route === "live" && (status === "network" || status === 502 || status === 504)) {
+        await failRequest();
+        expect(offline).not.toHaveBeenCalled();
+      }
+      await failRequest();
+      expect(offline).toHaveBeenCalledOnce();
+      expect(fetchMock.mock.calls.at(-1)![0]).toBe(`${edge}/e2e/v1/requests`);
+      remote.dispose();
+
+      const newEdge = "https://b.edge.pontia.cn";
+      const replacement = {
+        ...(await cloudResponse("new-token").json()),
+        edge_api_origin: newEdge,
+      };
+      fetchMock
+        .mockClear()
+        .mockResolvedValueOnce(Response.json(replacement))
+        .mockResolvedValueOnce(new Response("confirmation"))
+        .mockResolvedValueOnce(new Response("ciphertext"));
+      remote = createRemoteConnection(device, deviceId);
+      expect(await (await remote.e2eFetch("/api/v1/workspaces")).text()).toBe("ok");
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        `https://pontia.dev/api/dashboard/devices/${handle}/connect`,
+        `${newEdge}/e2e/v1/sessions`,
+        `${newEdge}/e2e/v1/requests`,
+      ]);
+      remote.dispose();
+      remote = createRemoteConnection(device, deviceId);
+      await expect(remote.connect()).resolves.toMatchObject({ edgeApiOrigin: newEdge });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    },
+  );
+});
+
+test("a recovered route tolerates later isolated gateway failures", async () => {
+  const offline = vi.fn();
   remote.dispose();
-  remote = createRemoteConnection(device, deviceId);
-  await expect(remote.connect()).resolves.toMatchObject({ edgeApiOrigin: newEdge });
-  expect(fetchMock).toHaveBeenCalledTimes(6);
+  remote = createRemoteConnection({ handle, deviceId, edgeId: deviceId }, deviceId, offline);
+  const fetchMock = successfulConnectionFetch();
+  vi.stubGlobal("fetch", fetchMock);
+  for (const status of [502, 504]) {
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status }))
+      .mockResolvedValueOnce(new Response("ciphertext"));
+    await expect(remote.e2eFetch("/api/v1/workspaces")).rejects.toThrow();
+    expect(await (await remote.e2eFetch("/api/v1/workspaces")).text()).toBe("ok");
+  }
+  expect(offline).not.toHaveBeenCalled();
+  expect(fetchMock.mock.calls.filter(([url]) => url.endsWith("/connect"))).toHaveLength(1);
 });
 
 test("a network interruption preserves the session for the replacement connection", async () => {
