@@ -230,7 +230,7 @@ test("DNS-over-HTTPS preflight requires public A or AAAA answers only", async ()
     "https://cloudflare-dns.com/dns-query?name=edge.example.com&type=A",
     "https://cloudflare-dns.com/dns-query?name=edge.example.com&type=AAAA",
   ]);
-  expect(publicV4.requests.every(([, init]) => init.redirect === "error")).toBeTrue();
+  expect(publicV4.requests.every(([, init]) => init.redirect === "manual")).toBeTrue();
   expect(
     await resolvesToPublicAddresses(
       "edge.example.com",
@@ -482,10 +482,10 @@ test("Cloudflare DNS adapter removes the managed A and ACME challenge records", 
   await new CloudflareDnsProvider("secret", "zone").cleanupHostname("brave-atlas.edge.pontia.dev");
 
   expect(requests.map(([url]) => url)).toEqual([
-    "https://api.cloudflare.com./client/v4/zones/zone/dns_records?type=A&name=brave-atlas.edge.pontia.dev&per_page=20&page=1",
-    "https://api.cloudflare.com./client/v4/zones/zone/dns_records?type=TXT&name=_acme-challenge.brave-atlas.edge.pontia.dev&per_page=20&page=1",
-    "https://api.cloudflare.com./client/v4/zones/zone/dns_records/address-record",
-    "https://api.cloudflare.com./client/v4/zones/zone/dns_records/challenge-record",
+    "https://api.cloudflare.com/client/v4/zones/zone/dns_records?type=A&name=brave-atlas.edge.pontia.dev&per_page=20&page=1",
+    "https://api.cloudflare.com/client/v4/zones/zone/dns_records?type=TXT&name=_acme-challenge.brave-atlas.edge.pontia.dev&per_page=20&page=1",
+    "https://api.cloudflare.com/client/v4/zones/zone/dns_records/address-record",
+    "https://api.cloudflare.com/client/v4/zones/zone/dns_records/challenge-record",
   ]);
   expect(requests.slice(2).every(([, init]) => init.method === "DELETE")).toBe(true);
 });
@@ -513,7 +513,7 @@ test("Cloudflare DNS adapter updates only the exact A record", async () => {
   const provider = new CloudflareDnsProvider("secret", "zone");
   await provider.ensureA("brave-atlas.edge.pontia.dev", "8.8.8.8");
   expect(requests[0][0]).toBe(
-    "https://api.cloudflare.com./client/v4/zones/zone/dns_records?type=A&name=brave-atlas.edge.pontia.dev",
+    "https://api.cloudflare.com/client/v4/zones/zone/dns_records?type=A&name=brave-atlas.edge.pontia.dev",
   );
   expect(requests[1][0]).toEndWith("/dns_records/record");
   expect(requests[1][1].method).toBe("PUT");

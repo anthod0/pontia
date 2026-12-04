@@ -41,7 +41,7 @@ test("notifies reachable outdated Edges with a signed one-use challenge and cont
     if (
       url.pathname !== "/__pontia/notify-update" ||
       init.method !== "POST" ||
-      init.redirect !== "error"
+      init.redirect !== "manual"
     )
       return new Response(null, { status: 400 });
     tokens.set(name, new Headers(init.headers).get("authorization")!.slice(7));

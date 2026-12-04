@@ -177,7 +177,7 @@ async function resolveAddresses(hostname: string, type: "A" | "AAAA", fetcher: H
     `${DOH_ENDPOINT}?name=${encodeURIComponent(hostname)}&type=${type}`,
     {
       method: "GET",
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
       headers: { Accept: "application/dns-json" },
     },
@@ -400,7 +400,7 @@ export class CloudflareDnsProvider {
     let response: Response;
     try {
       response = await fetch(
-        `https://api.cloudflare.com./client/v4/zones/${encodeURIComponent(this.zoneId)}/dns_records${path}`,
+        `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(this.zoneId)}/dns_records${path}`,
         {
           ...init,
           signal: AbortSignal.timeout(10_000),
@@ -518,7 +518,7 @@ export class CloudflareDnsProvider {
   }
 
   async ensureA(hostname: string, address: string) {
-    const base = `https://api.cloudflare.com./client/v4/zones/${encodeURIComponent(this.zoneId)}/dns_records`;
+    const base = `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(this.zoneId)}/dns_records`;
     const headers = { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" };
     let lookup: Response;
     try {

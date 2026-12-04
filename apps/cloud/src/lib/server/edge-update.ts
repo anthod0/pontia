@@ -34,7 +34,7 @@ export async function notifyEdgeUpdates(
       try {
         const response = await fetcher(edgeApiOrigin(edge.tunnelUrl) + "/__pontia/notify-update", {
           method: "POST",
-          redirect: "error",
+          redirect: "manual",
           signal: AbortSignal.timeout(5_000),
           headers: { Authorization: "Bearer " + token },
         });
