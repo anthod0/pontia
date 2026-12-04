@@ -13,6 +13,7 @@ type Projection = keyof typeof keys;
 type Event =
   | Projection
   | "redact_inbox_message"
+  | "edit_attention_preview"
   | "redact_attention_message"
   | "remove_member_inbox"
   | "remove_binding"
@@ -119,6 +120,13 @@ export class Outbox {
     this.enqueue("remove_member_inbox", userId, { ...this.teamVersion(), user_id: userId });
     this.attentionClearUser(userId);
   }
+  editAttentionPreview(messageId: string, preview: string) {
+    this.enqueue("edit_attention_preview", messageId, {
+      ...this.teamVersion(),
+      message_id: messageId,
+      preview_text: preview,
+    });
+  }
   redactMessage(messageId: string) {
     // Retries may still hold snapshots from before the deletion.
     this.sql.exec(
@@ -127,8 +135,7 @@ export class Outbox {
       messageId,
     );
     this.sql.exec(
-      `UPDATE d1_sync_outbox SET payload_json=json_set(payload_json,'$.preview_text','')
-       WHERE event_type='cowork_attention_index' AND json_extract(payload_json,'$.message_id')=?`,
+      `DELETE FROM d1_sync_outbox WHERE event_type IN ('cowork_attention_index','edit_attention_preview') AND json_extract(payload_json,'$.message_id')=?`,
       messageId,
     );
     const row = { ...this.teamVersion(), message_id: messageId };
@@ -180,11 +187,15 @@ export class Outbox {
           "UPDATE cowork_inbox_index SET snapshot_body='',latest_body='',delivered_prompt_text=NULL,attachments_json='[]',attachment_count=0 WHERE team_id=? AND source_message_id=?",
         )
         .bind(row.team_id, row.message_id);
-    if (table === "redact_attention_message")
+    if (table === "edit_attention_preview")
       return this.db
         .prepare(
-          "UPDATE cowork_attention_index SET preview_text='' WHERE team_id=? AND message_id=?",
+          "UPDATE cowork_attention_index SET preview_text=?,sync_seq=? WHERE team_id=? AND message_id=? AND sync_seq<=?",
         )
+        .bind(row.preview_text, row.sync_seq, row.team_id, row.message_id, row.sync_seq);
+    if (table === "redact_attention_message")
+      return this.db
+        .prepare("DELETE FROM cowork_attention_index WHERE team_id=? AND message_id=?")
         .bind(row.team_id, row.message_id);
     if (table === "remove_member_inbox")
       return this.db

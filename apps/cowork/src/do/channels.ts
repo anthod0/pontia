@@ -110,13 +110,24 @@ export function archiveChannel(out: Outbox, userId: string, cid: string) {
     assertOwner(out.sql, userId);
     const channel = assertChannelAccess(out.sql, userId, cid);
     if (channel.kind === "dm") fail("invalid_input");
-    if (getChannel(out.sql, userId, cid).is_default) fail("invalid_state");
+    const current = getChannel(out.sql, userId, cid);
+    if (current.is_default) fail("invalid_state");
     out.sql.exec(
       "UPDATE channels SET archived_at=?,archived_by=? WHERE id=?",
       new Date().toISOString(),
       userId,
       cid,
     );
+    const members = out.sql
+      .exec<{ user_id: string }>(
+        "UPDATE channel_members SET unread_mention_count=0 WHERE channel_id=? RETURNING user_id",
+        cid,
+      )
+      .toArray();
+    for (const { user_id } of members) {
+      out.attentionClearByChannel(user_id, cid, current.last_message_seq);
+      out.membership(user_id);
+    }
     closePendingWhere(out, "channel_id=?", [cid], "channel_archived");
     return {
       channel: getChannel(out.sql, userId, cid),
@@ -171,9 +182,23 @@ export function markChannelRead(out: Outbox, userId: string, cid: string, seq: n
         cid,
       )
       .one();
-    const result = out.sql
-      .exec<{ last_read_seq: number; unread_mention_count: number }>(
-        `UPDATE channel_members SET unread_mention_count=(
+    const result = refreshUnreadCount(out, userId, cid, channel.kind, last_read_seq);
+    out.attentionClearByChannel(userId, cid, last_read_seq);
+    out.membership(userId, cid);
+    return result;
+  });
+}
+
+export function refreshUnreadCount(
+  out: Outbox,
+  userId: string,
+  cid: string,
+  kind: string,
+  last_read_seq: number,
+) {
+  return out.sql
+    .exec<{ last_read_seq: number; unread_mention_count: number }>(
+      `UPDATE channel_members SET unread_mention_count=(
       SELECT count(*) FROM message_mentions mm JOIN messages msg ON msg.id=mm.message_id
       WHERE mm.channel_id=? AND mm.target_kind='user' AND mm.target_id=? AND mm.message_seq>?
         AND msg.deleted_at IS NULL AND msg.sender_user_id<>?
@@ -182,21 +207,17 @@ export function markChannelRead(out: Outbox, userId: string, cid: string, seq: n
         SELECT count(*) FROM messages WHERE ?='dm' AND channel_id=? AND kind='user'
           AND sender_user_id<>? AND deleted_at IS NULL AND seq>?)
       WHERE channel_id=? AND user_id=? RETURNING last_read_seq,unread_mention_count`,
-        cid,
-        userId,
-        last_read_seq,
-        userId,
-        userId,
-        channel.kind,
-        cid,
-        userId,
-        last_read_seq,
-        cid,
-        userId,
-      )
-      .one();
-    out.attentionClearByChannel(userId, cid, last_read_seq);
-    out.membership(userId, cid);
-    return result;
-  });
+      cid,
+      userId,
+      last_read_seq,
+      userId,
+      userId,
+      kind,
+      cid,
+      userId,
+      last_read_seq,
+      cid,
+      userId,
+    )
+    .one();
 }

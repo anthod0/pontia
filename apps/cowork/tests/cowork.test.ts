@@ -743,7 +743,7 @@ async function connect(base: string, user: string, headers: Record<string, strin
   return { ws, frames, waitFor, waitForClose };
 }
 
-test("websocket authenticates origin and cookie, ignores spoofed headers and routes independently of D1", async () => {
+test("websocket authenticates origin and cookie, ignores spoofed headers and requires an active D1 team and membership", async () => {
   const { base, t } = await setupTeam();
   const url = "https://pontia.dev/api/cowork" + base + "/ws";
   const upgrade = { upgrade: "websocket" };
@@ -766,11 +766,19 @@ test("websocket authenticates origin and cookie, ignores spoofed headers and rou
       })
     ).status,
   ).toBe(403);
-  await db.prepare("UPDATE teams SET status='archived' WHERE id=?").bind(t.id).run();
-  const live = await connect(base, owner);
+  const live = await connect("/teams/" + t.slug, owner);
   live.ws.send(JSON.stringify({ type: "ping" }));
   await live.waitFor("pong");
   live.ws.close();
+  const handshake = (path: string) => request(path + "/ws", owner, "GET", undefined, upgrade);
+  expect((await handshake("/teams/" + v7())).status).toBe(404);
+  await db
+    .prepare("UPDATE team_memberships SET status='removed' WHERE team_id=? AND user_id=?")
+    .bind(t.id, owner)
+    .run();
+  expect((await handshake(base)).status).toBe(403);
+  await db.prepare("UPDATE teams SET status='archived' WHERE id=?").bind(t.id).run();
+  expect((await handshake(base)).status).toBe(404);
 });
 
 test("team deletion purges queued work, storage and directory rows and rejects reconnects", async () => {
@@ -825,10 +833,9 @@ test("team deletion purges queued work, storage and directory rows and rejects r
   expect(await counts()).toEqual([0, 0, 0, 0, 0, 0]);
   await api(base + "/snapshot", owner, "GET", undefined, 404);
   await api(link, guest, "GET", undefined, 404);
-  const reconnect = () => request(base + "/ws", owner, "GET", undefined, { upgrade: "websocket" });
-  expect((await reconnect()).status).toBe(404);
-  await mf.unsafeEvictDurableObject("cowork", "TeamDurableObject", { name: t.id });
-  expect((await reconnect()).status).toBe(404);
+  expect(
+    (await request(base + "/ws", owner, "GET", undefined, { upgrade: "websocket" })).status,
+  ).toBe(404);
   expect(
     await storage.exec(
       "SELECT name FROM sqlite_master WHERE name IN ('team_meta','schema_migrations','d1_sync_outbox','messages')",
@@ -836,8 +843,10 @@ test("team deletion purges queued work, storage and directory rows and rejects r
   ).toEqual([]);
 }, 20000);
 
-test("alarm finishes a team deletion interrupted by D1 failure", async () => {
+test("deleting an archived team queues its file prefix and retries after D1 failure", async () => {
   const { base, t } = await setupTeam();
+  await api(base + "/archive", owner, "POST");
+  await api(base, guest, "DELETE", undefined, 403);
   await db
     .prepare(
       "CREATE TRIGGER delay_team_delete BEFORE DELETE ON teams BEGIN SELECT RAISE(ABORT,'test outage'); END",
@@ -848,6 +857,12 @@ test("alarm finishes a team deletion interrupted by D1 failure", async () => {
     expect(await db.prepare("SELECT id FROM teams WHERE id=?").bind(t.id).first<string>("id")).toBe(
       t.id,
     );
+    expect(
+      await db
+        .prepare("SELECT target_kind,target_path FROM cowork_storage_cleanup_queue WHERE team_id=?")
+        .bind(t.id)
+        .first<{ target_kind: string; target_path: string }>(),
+    ).toEqual({ target_kind: "prefix", target_path: `teams/${t.id}/files/` });
   } finally {
     await db.prepare("DROP TRIGGER delay_team_delete").run();
   }
@@ -1065,6 +1080,50 @@ test("member mentions without a default Bot advance and clear personal attention
   });
 });
 
+test("archiving a channel clears its mentions and preserves other unread badges", async () => {
+  const { base, t, msg } = await setupTeam();
+  const room = await api(base + "/channels", owner, "POST", { name: "Room" }, 201);
+  const path = base + "/channels/" + room.id;
+  const input = { body: "Hello", mentions: [{ target_kind: "user", target_id: guest }] };
+  const keep = await api(msg, owner, "POST", input, 201);
+  await api(path + "/messages", owner, "POST", input, 201);
+  const summary = "/inbox/summary?team_id=" + t.id;
+  expect((await api(summary, guest)).total_unread_attention_count).toBe(2);
+  await api(path, owner, "DELETE");
+  expect(await api(summary, guest)).toMatchObject({
+    total_unread_attention_count: 1,
+    attention_items: [{ message_id: keep.id }],
+  });
+});
+
+test("deleting unread DMs updates the count and shows the latest surviving preview", async () => {
+  const { base, t } = await setupTeam();
+  const dm = await api(base + "/dms", owner, "POST", { peer_user_id: guest }, 201);
+  const msg = base + "/channels/" + dm.id + "/messages";
+  const send = (body: string) => api(msg, guest, "POST", { body }, 201);
+  const summary = "/inbox/summary?team_id=" + t.id;
+  const older = await send("older"),
+    middle = await send("middle"),
+    latest = await send("latest");
+  await api(msg + "/" + middle.id, owner, "DELETE");
+  expect(await api(summary, owner)).toMatchObject({
+    total_unread_attention_count: 2,
+    attention_items: [{ message_id: latest.id, unread_count: 2 }],
+  });
+  await api(msg + "/" + older.id, guest, "PATCH", { body: "edited" });
+  expect((await api(summary, owner)).attention_items).toMatchObject([{ preview_text: "latest" }]);
+  await api(msg + "/" + latest.id, guest, "DELETE");
+  expect(await api(summary, owner)).toMatchObject({
+    total_unread_attention_count: 1,
+    attention_items: [{ message_id: older.id, preview_text: "edited", unread_count: 1 }],
+  });
+  await api(msg + "/" + older.id, guest, "DELETE");
+  expect(await api(summary, owner)).toMatchObject({
+    total_unread_attention_count: 0,
+    attention_items: [],
+  });
+});
+
 test("self triggers carry delivery details, stale edits conflict, deletion and withdrawal close requests", async () => {
   const { base, msg, bot, mention } = await setupTeam();
   const send = () =>
@@ -1094,6 +1153,9 @@ test("self triggers carry delivery details, stale edits conflict, deletion and w
   const review = { expected_message_version: 1, target_team_bot_id: bot.id };
   await api(verify, owner, "POST", review);
   await api(msg + "/" + first.id, owner, "PATCH", { body: "Updated" });
+  expect((await api("/inbox/summary", guest)).attention_items).toMatchObject([
+    { message_id: first.id, preview_text: "Updated", unread_count: 1 },
+  ]);
   expect(await api(verify, owner, "POST", review, 409)).toMatchObject({
     error: "version_conflict",
   });
@@ -1107,12 +1169,10 @@ test("self triggers carry delivery details, stale edits conflict, deletion and w
     latest_body: "",
     delivered_prompt_text: null,
   });
-  expect(
-    await db
-      .prepare("SELECT preview_text FROM cowork_attention_index WHERE message_id=?")
-      .bind(first.id)
-      .first<string>("preview_text"),
-  ).toBe("");
+  expect(await api("/inbox/summary", guest)).toMatchObject({
+    total_unread_attention_count: 0,
+    attention_items: [],
+  });
   const second = await send();
   const secondRid = second.requests[0].request_id;
   await api(base + "/requests/" + secondRid + "/withdraw", owner, "POST");
@@ -1537,6 +1597,8 @@ test("archiving revokes file access and signed downloads while retaining stored 
   expect(await api(path, owner, "POST", input, 410)).toEqual({ error: "team_archived" });
   const bucket = await mf.getR2Bucket("COWORK_FILES", "cowork");
   expect(await bucket.head("teams/" + t.id + "/files/" + input.sha256)).not.toBeNull();
+  await api(base, owner, "DELETE");
+  expect(await bucket.head("teams/" + t.id + "/files/" + input.sha256)).toBeNull();
 });
 
 test("return grants and publication enforce request ownership and bind all attachments atomically", async () => {

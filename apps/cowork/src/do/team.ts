@@ -475,7 +475,11 @@ export class TeamDurableObject extends DurableObject<Env> {
     );
   }
   deleteTeam(actor: Actor) {
-    assertOwner(this.sql, this.user(actor));
+    const user = this.user(actor);
+    const { owner_user_id } = this.sql
+      .exec<{ owner_user_id: string }>("SELECT owner_user_id FROM team_meta")
+      .one();
+    if (owner_user_id !== user) fail("forbidden");
     return this.ctx.blockConcurrencyWhile(async () => {
       // Persist the retry alarm alongside the deletion marker before contacting D1.
       const alarm = this.ctx.storage.setAlarm(Date.now() + 2000);

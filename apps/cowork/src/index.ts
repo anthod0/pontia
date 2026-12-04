@@ -60,13 +60,13 @@ async function uploadGrant(env: Env, user: string, team: string, file: FileRow) 
 }
 const app = coworkApp();
 app.get("/teams/:tid/ws", async (c) => {
-  const stub = c.env.TEAM_DO.get(c.env.TEAM_DO.idFromName(parse(id, c.req.param("tid"))));
+  const { client: stub } = await team(c.env, c.req.param("tid"), { member: c.var.actor.userId });
   return stub.fetch(socketRequest(c));
 });
 app.post("/teams/:tid/channels/:cid/files", async (c) => {
   if (!(await c.env.FILE_INIT_RATE_LIMIT.limit({ key: c.var.actor.userId })).success)
     fail("rate_limited");
-  const { client, quota } = await team(c.env, c.req.param("tid"), true);
+  const { client, quota } = await team(c.env, c.req.param("tid"), { includeArchived: true });
   const { team_id, file } = await client.reserveFile(
     c.var.actor,
     parse(id, c.req.param("cid")),
@@ -88,16 +88,16 @@ app.put("/uploads/:token", async (c) => {
   return c.json(await completion);
 });
 app.delete("/teams/:tid/files/:fid", async (c) => {
-  const { client } = await team(c.env, c.req.param("tid"), true);
+  const { client } = await team(c.env, c.req.param("tid"), { includeArchived: true });
   return c.json(await client.deleteFile(c.var.actor, parse(id, c.req.param("fid"))));
 });
 app.get("/teams/:tid/files/:fid", async (c) => {
-  const { client } = await team(c.env, c.req.param("tid"), true);
+  const { client } = await team(c.env, c.req.param("tid"), { includeArchived: true });
   const file = await client.readFile(c.var.actor.userId, parse(id, c.req.param("fid")));
   return download(c.env.COWORK_FILES, file, c.req.header("If-None-Match"));
 });
 app.post("/teams/:tid/files/:fid/download-ticket", async (c) => {
-  const { client } = await team(c.env, c.req.param("tid"), true);
+  const { client } = await team(c.env, c.req.param("tid"), { includeArchived: true });
   const file = await client.readFile(c.var.actor.userId, parse(id, c.req.param("fid")));
   const grant = await tickets.issue(
     c.env.JWT_SECRET,
@@ -116,6 +116,10 @@ app.get("/downloads/:ticket", async (c) => {
     await stub.readFile(grant.user, grant.file),
     c.req.header("If-None-Match"),
   );
+});
+app.delete("/teams/:tid", async (c) => {
+  const { client } = await team(c.env, c.req.param("tid"), { includeArchived: true });
+  return c.json(await client.deleteTeam(c.var.actor));
 });
 app.use("/teams/:tid/*", async (c, next) => {
   const { client, allowPermanentInvites } = await team(c.env, c.req.param("tid"));
@@ -230,7 +234,6 @@ app.delete("/teams/:tid/members/:uid", async (c) =>
   c.json(await c.var.team.removeMember(c.var.actor, parse(id, c.req.param("uid")))),
 );
 app.post("/teams/:tid/archive", async (c) => c.json(await c.var.team.archiveTeam(c.var.actor)));
-app.delete("/teams/:tid", async (c) => c.json(await c.var.team.deleteTeam(c.var.actor)));
 app.get("/teams/:tid/snapshot", async (c) => {
   const snapshot = await c.var.team.snapshot(
     c.var.actor,

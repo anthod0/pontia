@@ -12,17 +12,26 @@ function stub(env: Env, object: string | null) {
   return env.TEAM_DO.get(env.TEAM_DO.idFromString(object));
 }
 const DEFAULT_STORAGE_QUOTA = 10 * 1024 ** 3;
-export async function team(env: Env, tid: string, includeArchived = false) {
+export async function team(
+  env: Env,
+  tid: string,
+  { includeArchived = false, member }: { includeArchived?: boolean; member?: string } = {},
+) {
   const row = await env.DB.prepare(
-    "SELECT storage_quota_bytes,do_object_id,allow_permanent_invites FROM teams WHERE (id=? OR slug=?) AND (status='active' OR (? AND status='archived')) ORDER BY (id=?) DESC LIMIT 1",
+    `SELECT t.storage_quota_bytes,t.do_object_id,t.allow_permanent_invites,m.user_id AS member_id
+     FROM teams t LEFT JOIN team_memberships m ON m.team_id=t.id AND m.user_id=? AND m.status='active'
+     WHERE (t.id=? OR t.slug=?) AND (t.status='active' OR (? AND t.status='archived'))
+     ORDER BY (t.id=?) DESC LIMIT 1`,
   )
-    .bind(tid, tid, Number(includeArchived), tid)
+    .bind(member ?? null, tid, tid, Number(includeArchived), tid)
     .first<{
+      member_id: string | null;
       do_object_id: string;
       allow_permanent_invites: number;
       storage_quota_bytes: number | null;
     }>();
   if (!row) fail("not_found");
+  if (member && !row.member_id) fail("forbidden");
   return {
     quota: row.storage_quota_bytes ?? DEFAULT_STORAGE_QUOTA,
     client: stub(env, row.do_object_id),

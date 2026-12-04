@@ -1,3 +1,4 @@
+import { refreshUnreadCount } from "./channels";
 import * as files from "./files";
 import { v7 } from "uuid";
 import { fail, type WsServerEvent } from "../types";
@@ -69,7 +70,7 @@ function attention(
   target: string,
   kind: "mention" | "dm",
   msg: { id: string; seq: number },
-  sender: ReturnType<typeof member>,
+  sender: { user_id: string; display_name: string | null },
   body: string,
 ) {
   const { team_id, name } = out.sql
@@ -79,19 +80,13 @@ function attention(
       cid,
     )
     .one();
-  out.sql.exec(
-    `INSERT INTO channel_members(channel_id,user_id,unread_mention_count) VALUES(?,?,1)
-    ON CONFLICT(channel_id,user_id) DO UPDATE SET unread_mention_count=unread_mention_count+1`,
-    cid,
-    target,
-  );
   const unread =
     kind === "dm"
       ? out.sql
           .exec<{ n: number }>(
             `SELECT count(*) AS n FROM messages m
     JOIN channel_members c ON c.channel_id=m.channel_id WHERE c.channel_id=? AND c.user_id=? AND m.seq>c.last_read_seq
-    AND m.sender_user_id=? AND m.kind='user'`,
+    AND m.sender_user_id=? AND m.kind='user' AND m.deleted_at IS NULL`,
             cid,
             target,
             sender.user_id,
@@ -112,7 +107,23 @@ function attention(
     unread_count: unread,
     updated_at: new Date().toISOString(),
   });
-  out.membership(target);
+}
+
+function messagePreview(body: string, attachments: { filename: string }[]) {
+  return body.trim()
+    ? body
+    : attachments.length === 1
+      ? "[Attachment] " + attachments[0].filename
+      : `[${attachments.length} attachments]`;
+}
+
+function storedPreview(sql: SqlStorage, mid: string, body: string) {
+  if (body.trim()) return body;
+  const attachments = sql
+    .exec<{ filename: string }>("SELECT filename FROM team_files WHERE message_id=?", mid)
+    .toArray();
+  if (!attachments.length) fail("invalid_input");
+  return messagePreview(body, attachments);
 }
 
 export function sendMessage(out: Outbox, user: string, cid: string, input: MessageInput) {
@@ -130,15 +141,18 @@ export function sendMessage(out: Outbox, user: string, cid: string, input: Messa
   ];
   const msg = append(sql, user, cid, input.body, mentions, null, null, input.reply_to);
   const attachments = files.bind(sql, user, cid, msg.id, input.attachment_ids ?? []);
-  const preview = input.body.trim()
-    ? input.body
-    : attachments.length === 1
-      ? "[Attachment] " + attachments[0].filename
-      : `[${attachments.length} attachments]`;
+  const preview = messagePreview(input.body, attachments);
   const targets = new Map<string, { bot: Bot; kind: Mention["target_kind"] }>();
   const wsEvents: WsServerEvent[] = [];
   const notify = (target: string, kind: "dm" | "mention") => {
+    out.sql.exec(
+      `INSERT INTO channel_members(channel_id,user_id,unread_mention_count) VALUES(?,?,1)
+    ON CONFLICT(channel_id,user_id) DO UPDATE SET unread_mention_count=unread_mention_count+1`,
+      cid,
+      target,
+    );
     attention(out, cid, target, kind, msg, sender, preview);
+    out.membership(target);
     wsEvents.push({ type: "attention.updated", user_id: target, channel_id: cid });
   };
   for (const { target_kind, target_id } of mentions) {
@@ -235,26 +249,23 @@ export function sendMessage(out: Outbox, user: string, cid: string, input: Messa
 }
 
 function mutableMessage(sql: SqlStorage, user: string, cid: string, mid: string) {
-  assertChannelAccess(sql, user, cid);
-  return (
+  const c = assertChannelAccess(sql, user, cid);
+  const message =
     sql
-      .exec<{ sender_user_id: string | null; deleted_at: string | null }>(
-        "SELECT sender_user_id,deleted_at FROM messages WHERE id=? AND channel_id=?",
+      .exec<{ sender_user_id: string; deleted_at: string | null; kind: string; seq: number }>(
+        "SELECT sender_user_id,deleted_at,kind,seq FROM messages WHERE id=? AND channel_id=?",
         mid,
         cid,
       )
-      .toArray()[0] ?? fail("not_found")
-  );
+      .toArray()[0] ?? fail("not_found");
+  return { ...message, channelKind: c.kind };
 }
 export function editMessage(out: Outbox, user: string, cid: string, mid: string, body: string) {
   const m = mutableMessage(out.sql, user, cid, mid);
   if (m.sender_user_id !== user) fail("forbidden");
-  if (m.deleted_at) fail("invalid_state");
-  if (
-    !body.trim() &&
-    !out.sql.exec("SELECT 1 FROM team_files WHERE message_id=? LIMIT 1", mid).toArray().length
-  )
-    fail("invalid_input");
+  if (m.deleted_at || m.kind === "bot_return") fail("invalid_state");
+  const preview = storedPreview(out.sql, mid, body);
+  out.editAttentionPreview(mid, preview.slice(0, 140));
   const edited_at = new Date().toISOString();
   const { edit_version } = out.sql
     .exec<{ edit_version: number }>(
@@ -295,6 +306,51 @@ export function deleteMessage(out: Outbox, user: string, cid: string, mid: strin
     mid,
   );
   out.redactMessage(mid);
+  if (!m.deleted_at && m.kind === "user") {
+    const recipients = out.sql
+      .exec<{ user_id: string; last_read_seq: number; status: string }>(
+        `SELECT c.user_id,c.last_read_seq,t.status FROM channel_members c JOIN team_members t ON t.user_id=c.user_id
+       WHERE c.channel_id=? AND c.last_read_seq<? AND c.user_id<>? AND
+       (?='dm' OR c.user_id IN (SELECT target_id FROM message_mentions WHERE message_id=? AND target_kind='user'))`,
+        cid,
+        m.seq,
+        m.sender_user_id,
+        m.channelKind,
+        mid,
+      )
+      .toArray();
+    for (const recipient of recipients) {
+      refreshUnreadCount(out, recipient.user_id, cid, m.channelKind, recipient.last_read_seq);
+      out.membership(recipient.user_id);
+      if (m.channelKind !== "dm" || recipient.status !== "active") continue;
+      const latest = out.sql
+        .exec<{
+          id: string;
+          seq: number;
+          body: string;
+          user_id: string;
+          display_name: string | null;
+        }>(
+          `SELECT m.id,m.seq,m.body,t.user_id,t.display_name FROM messages m JOIN team_members t ON t.user_id=m.sender_user_id
+         WHERE m.channel_id=? AND m.sender_user_id=? AND m.kind='user' AND m.deleted_at IS NULL AND m.seq>?
+         ORDER BY m.seq DESC LIMIT 1`,
+          cid,
+          m.sender_user_id,
+          recipient.last_read_seq,
+        )
+        .toArray()[0];
+      if (latest)
+        attention(
+          out,
+          cid,
+          recipient.user_id,
+          "dm",
+          latest,
+          latest,
+          storedPreview(out.sql, latest.id, latest.body),
+        );
+    }
+  }
   const closed = closePendingWhere(out, "source_message_id=?", [mid], "source_deleted");
   return { id: mid, deleted_at, closed_request_ids: closed.map((r) => r.id) };
 }

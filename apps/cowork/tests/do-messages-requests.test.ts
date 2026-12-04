@@ -161,6 +161,18 @@ test("DM access includes mention targets and reply references stay in the source
   });
 });
 
+test("the bot owner cannot edit a published return", () => {
+  const request = send(atUser("alice")).requests[0].request_id;
+  deliver(request);
+  const returned = reply(request);
+  expect(() => editMessage(out, "alice", "general", returned.id, "replaced")).toThrow(
+    "invalid_state",
+  );
+  expect(listMessages(out.sql, "alice", "general", { limit: 2 }).messages.at(-1)?.body).toBe(
+    "result",
+  );
+});
+
 test("editing invalidates old reviews and a receipt must match the approved target and prompt", () => {
   const msg = send(atUser("alice")),
     id = msg.requests[0].request_id;
