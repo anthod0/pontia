@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-04
+
+### Added
+
+- Five blog posts in English and Chinese cover shared AI workspaces, local agent inboxes, mentioning teammates' coding agents, private logs and channel replies, and how Cowork compares with Claude Code agent teams.
+
 ## [0.11.0] - 2026-12-04
 
 ### Added
@@ -1575,6 +1581,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.1]: https://github.com/anthod0/pontia/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/anthod0/pontia/compare/v0.10.5...v0.11.0
 [0.10.5]: https://github.com/anthod0/pontia/compare/v0.10.4...v0.10.5
 [0.10.4]: https://github.com/anthod0/pontia/compare/v0.10.3...v0.10.4
