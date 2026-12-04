@@ -1,11 +1,19 @@
 import type { DashboardHost } from "../../../device/hostContext";
-import type { InboxItem, RequestCard, SelfTriggerRequest } from "../../../features/cowork/types";
+import type {
+  InboxItem,
+  MessageAttachment,
+  RequestCard,
+  SelfTriggerRequest,
+} from "../../../features/cowork/types";
 import { cowork } from "./client";
 
+import { deliverAttachment } from "./deliveryAttachment";
+import { uploadMessage } from "$lib/uploads/message";
 import { receiptKey } from "../../../features/cowork/context";
-import { readStored, writeStored } from "$lib/storage";
+import { readStored, scopedKey, writeStored } from "$lib/storage";
 
 interface Verified {
+  attachments: MessageAttachment[];
   content: string;
   target_device_id: string;
   target_local_bot_id: string;
@@ -47,7 +55,15 @@ async function deliverRequest(
         throw new DeviceOffline("The device is offline. Send to the bot when it is back online.");
       if (verified.target_device_id !== request.target_device_id)
         throw new Error("The device has changed. Refresh and try again.");
-      const sent = await runtime.api.sendBotMessage(verified.target_local_bot_id, verified.content);
+      const files = [];
+      const storageKeys = [];
+      for (const attachment of verified.attachments) {
+        const storageKey = scopedKey("pontia.coworkUpload", request.request_id, attachment.id);
+        files.push(await deliverAttachment(runtime, teamId, attachment, storageKey));
+        storageKeys.push(storageKey);
+      }
+      const content = files.length ? uploadMessage(verified.content, files) : verified.content;
+      const sent = await runtime.api.sendBotMessage(verified.target_local_bot_id, content);
       if (sent.status === "failed") throw new Error("The bot could not receive the message.");
       saved = JSON.stringify({
         ...target,
@@ -55,6 +71,7 @@ async function deliverRequest(
         local_bot_message_id: sent.id,
       });
       writeStored(key, saved, { required: true });
+      for (const storageKey of storageKeys) writeStored(storageKey, null);
     }
     const receipt = JSON.parse(saved);
     await cowork(path + "/receipt", receipt);

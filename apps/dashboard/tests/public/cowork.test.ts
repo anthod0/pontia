@@ -52,13 +52,19 @@ const card = {
   close_reason: null,
 };
 const send = vi.fn();
+const uploadRequest = vi.fn();
 const host = (state: string) =>
   ({
     devices: [
       {
         id: "device",
         state,
-        runtime: { api: { sendBotMessage: send }, queryClient: { getQueryData: () => [] } },
+        runtime: {
+          uploads: { uploadRequest },
+          access: { apiSignal: (signal: AbortSignal) => signal },
+          api: { sendBotMessage: send },
+          queryClient: { getQueryData: () => [] },
+        },
       },
     ],
   }) as unknown as DashboardHost;
@@ -135,6 +141,7 @@ test("receipt retry after E2E acceptance reuses the exact receipt even offline",
   network
     .mockResolvedValueOnce(
       reply({
+        attachments: [],
         content: "reviewed prompt",
         target_device_id: "device",
         target_local_bot_id: "local",
@@ -154,6 +161,75 @@ test("receipt retry after E2E acceptance reuses the exact receipt even offline",
     expected_message_version: 3,
     delivered_prompt_text: "reviewed prompt",
     local_bot_message_id: "local-msg",
+  });
+});
+
+test("an interrupted attachment resumes from the device offset and only the bot sees its path", async () => {
+  const chunkSize = 1 << 20;
+  const file = {
+    id: "doc",
+    filename: "a&b.txt",
+    size_bytes: chunkSize + 2,
+    sha256: "a".repeat(64),
+  };
+  const verify = () =>
+    reply({
+      content: "signed prompt",
+      attachments: [file],
+      target_device_id: "device",
+      target_local_bot_id: "local",
+    });
+  const bytes = new Uint8Array(file.size_bytes);
+  bytes.fill(1, 0, chunkSize);
+  bytes.set([2, 3], chunkSize);
+  const download = () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.subarray(0, 3));
+          controller.enqueue(bytes.subarray(3));
+          controller.close();
+        },
+      }),
+    );
+  network
+    .mockResolvedValueOnce(verify())
+    .mockResolvedValueOnce(download())
+    .mockResolvedValueOnce(verify())
+    .mockResolvedValueOnce(download())
+    .mockResolvedValueOnce(reply({ status: "delivered" }));
+  const partial = { upload_id: "upload", size: file.size_bytes, offset: 0 };
+  uploadRequest
+    .mockResolvedValueOnce(partial)
+    .mockResolvedValueOnce({ ...partial, offset: chunkSize })
+    .mockRejectedValueOnce(new Error("disconnected"))
+    .mockResolvedValueOnce({ ...partial, offset: chunkSize })
+    .mockResolvedValueOnce({ ...partial, offset: file.size_bytes })
+    .mockResolvedValueOnce({ completed: true, path: "/device/a&b.txt" });
+  await expect(deliver(host("online"), item, card)).rejects.toThrow("disconnected");
+  expect(send).not.toHaveBeenCalled();
+  expect(network).toHaveBeenCalledTimes(2);
+  send.mockResolvedValue({ id: "accepted", status: "normal" });
+  await deliver(host("online"), item, card);
+  const [create, first, , recreate, tail, complete] = uploadRequest.mock.calls;
+  expect(recreate).toEqual(create);
+  expect(new URLSearchParams(create[0]).get("sha256")).toBe(file.sha256);
+  expect(create[1].headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(first[0]).toBe("/upload?offset=0");
+  expect(first[1].body.byteLength).toBe(chunkSize);
+  expect(new Uint8Array(first[1].body).every((b) => b === 1)).toBe(true);
+  expect(tail[0]).toBe(`/upload?offset=${chunkSize}`);
+  expect(Array.from(new Uint8Array(tail[1].body))).toEqual([2, 3]);
+  expect(complete).toEqual(["/upload/complete", { method: "POST" }]);
+  expect(send.mock.calls[0][1]).toContain(
+    '<user_upload path="/device/a&amp;b.txt">a&amp;b.txt</user_upload>',
+  );
+  expect(send.mock.calls[0][1]).toMatch(/signed prompt$/);
+  expect(JSON.parse(String(network.mock.calls.at(-1)?.[1]?.body))).toEqual({
+    target_team_bot_id: "bot",
+    expected_message_version: 3,
+    local_bot_message_id: "accepted",
+    delivered_prompt_text: "signed prompt",
   });
 });
 
@@ -190,7 +266,12 @@ test("self-trigger returns the accepted local message ID or leaves an offline re
   expect(network).not.toHaveBeenCalled();
   network
     .mockResolvedValueOnce(
-      reply({ content: "verified", target_device_id: "device", target_local_bot_id: "local" }),
+      reply({
+        attachments: [],
+        content: "verified",
+        target_device_id: "device",
+        target_local_bot_id: "local",
+      }),
     )
     .mockResolvedValueOnce(reply({ status: "delivered" }));
   send.mockResolvedValue({ id: "msg", status: "normal" });

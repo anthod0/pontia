@@ -22,6 +22,8 @@
       mentions,
       ...(attachmentIds.length && { attachment_ids: attachmentIds }),
     })
+    // Writing attachments to the device requires confirmation in the inbox.
+    if (attachmentIds.length) return []
     return Promise.all(
       (res.self_trigger_requests ?? []).map((req) => access.deliverSelfTrigger(host, teamId, req)),
     )

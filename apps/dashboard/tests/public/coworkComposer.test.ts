@@ -23,9 +23,11 @@ async function setup() {
       progress(100);
     },
   );
+  const deliverSelfTrigger = vi.fn();
   vi.spyOn(coworkContext, "useCowork").mockReturnValue({
     cowork,
     coworkUpload,
+    deliverSelfTrigger,
     userId: "me",
   } as unknown as ReturnType<typeof coworkContext.useCowork>);
   vi.spyOn(hostContext, "useDashboardHost").mockReturnValue({} as hostContext.DashboardHost);
@@ -41,7 +43,7 @@ async function setup() {
     },
     { wrapper: FileDropZone },
   );
-  return { cowork, coworkUpload, unmount };
+  return { cowork, coworkUpload, deliverSelfTrigger, unmount };
 }
 
 const image = new File(["image"], "design.png", { type: "image/png" });
@@ -120,4 +122,21 @@ test("cancel before reservation finishes aborts the upload and deletes the late 
       method: "DELETE",
     }),
   );
+});
+
+test("a message with attachments leaves self-trigger requests for inbox confirmation", async () => {
+  const { cowork, deliverSelfTrigger } = await setup();
+  cowork.mockResolvedValue({ self_trigger_requests: [{ request_id: "pending" }] });
+  const user = userEvent.setup();
+  await user.upload(screen.getByLabelText("Select files"), notes);
+  await user.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: /Remove attachment/ })).toBeNull(),
+  );
+  expect(cowork).toHaveBeenCalledWith("/teams/studio/channels/general/messages", {
+    body: "",
+    mentions: [],
+    attachment_ids: ["notes.txt"],
+  });
+  expect(deliverSelfTrigger).not.toHaveBeenCalled();
 });
