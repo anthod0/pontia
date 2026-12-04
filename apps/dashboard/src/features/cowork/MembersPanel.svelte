@@ -31,6 +31,9 @@
 </script>
 
 <script lang="ts">
+  import { onDestroy } from 'svelte'
+  import { toast } from 'svelte-sonner'
+  import { useCowork } from './context'
   import { currentLocale } from '$lib/i18n'
   import { Badge } from '$lib/components/ui/badge'
   import * as Item from '$lib/components/ui/item'
@@ -46,14 +49,36 @@
     onlineUserIds,
     myId,
     openBots,
+    openDm,
   }: {
     members: Members
     team: Team
     channel: ChannelSummary
     onlineUserIds: string[]
     myId: string | null
+    openDm: (id: string, title: string) => void | Promise<void>
     openBots: () => void
   } = $props()
+  const access = useCowork()
+  const lifetime = new AbortController()
+  onDestroy(() => lifetime.abort())
+  let opening = $state(false)
+  async function message(peer: TeamMember) {
+    if (opening) return
+    opening = true
+    try {
+      const dm = await access.cowork<ChannelSummary>(
+        '/teams/' + team.id + '/dms',
+        { peer_user_id: peer.user_id },
+        { signal: lifetime.signal },
+      )
+      if (!lifetime.signal.aborted) await openDm(dm.id, peer.display_name ?? peer.user_id)
+    } catch (cause) {
+      if (!lifetime.signal.aborted) toast.error(String(cause))
+    } finally {
+      opening = false
+    }
+  }
   let query = $state('')
   const rows = $derived(
     rosterRows(members, onlineUserIds, myId).filter((r) =>
@@ -98,7 +123,7 @@
           {@const group = rows.filter((r) => r.online === online)}
           <h2 class="mt-2 text-xs text-muted-foreground">{online ? 'Online' : 'Offline'} · {group.length}</h2>
           {#each group as row (row.kind + row.id)}
-            <Item.Root size="sm" class={['min-h-11 gap-2 px-1 py-1', !online && 'text-muted-foreground']}>
+            {#snippet content()}
               <Item.Media class={!online ? 'opacity-55' : ''}>
                 {#if row.bot}<BotAvatar
                     shape={row.bot.avatar_shape ?? 'classic'}
@@ -115,6 +140,30 @@
                   <span class="size-1.5 rounded-chip bg-busy"></span>Processing
                 </small>
               {:else}<span class={['size-1.5 rounded-chip', online ? 'bg-idle' : 'bg-inactive']}></span>{/if}
+            {/snippet}
+            {@const recipient = myId && row.member?.user_id !== myId ? row.member : null}
+            <Item.Root
+              size="sm"
+              class={[
+                'min-h-11 gap-2 px-1 py-1',
+                !online && 'text-muted-foreground',
+                recipient && 'cursor-pointer text-left hover:bg-muted',
+              ]}
+            >
+              {#snippet child({ props })}
+                {#if recipient}
+                  <button
+                    {...props}
+                    type="button"
+                    title={'Message ' + row.name}
+                    aria-label={'Message ' + row.name}
+                    disabled={opening}
+                    onclick={() => message(recipient)}
+                  >{@render content()}</button>
+                {:else}
+                  <div {...props}>{@render content()}</div>
+                {/if}
+              {/snippet}
             </Item.Root>
           {/each}
         {/each}

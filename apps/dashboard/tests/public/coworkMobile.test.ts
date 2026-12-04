@@ -2,7 +2,7 @@ import { languagePreference } from "$lib/i18n";
 import "../shallowRouting";
 import { pushState } from "$app/navigation";
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/svelte";
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import MobileSettingsHost from "../components/layout/MobileSettingsHost.svelte";
 import MobileDevicePage from "../../src/views/mobile/settings/MobileDevicePage.svelte";
 import * as context from "../../src/features/cowork/context";
@@ -41,6 +41,9 @@ const item: InboxItem = {
   status: "pending",
   created_at: "2026-12-02T00:00:00Z",
 };
+beforeAll(async () => {
+  await import("../../src/features/cowork/mobile/MobileTeamScreen.svelte");
+});
 afterEach(() => vi.restoreAllMocks());
 function devicePage() {
   pushState("/studio/settings", {});
@@ -62,11 +65,26 @@ async function publicMode(enabled = true) {
     channels: [
       { id: "general", name: "general", slug: "general", kind: "channel", last_read_seq: 0 },
     ],
-    members: [],
-    bots: [],
+    members: [
+      { user_id: "me", display_name: "Morgan", role: "owner" },
+      { user_id: "ada", display_name: "Ada", role: "member" },
+    ],
+    bots: [{ id: "bot", name: "Helper", owner_user_id: "me", work_status: "idle" }],
     online_user_ids: [],
   };
-  const cowork = vi.fn(async (path: string) => {
+  const dm = {
+    id: "ada-dm",
+    name: "",
+    slug: "",
+    kind: "dm",
+    peer_user_id: "ada",
+    last_read_seq: 0,
+  };
+  const cowork = vi.fn(async (path: string, body?: { peer_user_id?: string }) => {
+    if (path === "/teams/team/dms" && body?.peer_user_id === "ada") {
+      snapshot.channels.push(dm);
+      return dm;
+    }
     if (path.includes("/snapshot")) return snapshot;
     if (path.startsWith("/inbox?")) return { items: [item] };
     if (path.endsWith("/messages"))
@@ -219,4 +237,24 @@ test("disabled Cowork hides the mobile Team entry and pending badge", async () =
   expect(screen.getByRole("button", { name: "Device", exact: true })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Team/ })).toBeNull();
   expect(cowork).not.toHaveBeenCalled();
+});
+
+test("tapping another member opens their DM and Back restores the original channel", async () => {
+  await publicMode();
+  devicePage();
+  await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
+  await fireEvent.click(await screen.findByRole("button", { name: "# general" }));
+  await screen.findByRole("textbox", { name: "Message # general" });
+  await fireEvent.click(screen.getByRole("button", { name: "Members and channel details" }));
+  const roster = within(await screen.findByRole("dialog"));
+  for (const name of ["Morgan", "Helper"]) {
+    expect(roster.getByText(name).closest("button")).toBeNull();
+  }
+  await fireEvent.click(roster.getByRole("button", { name: "Message Ada" }));
+  const dm = await screen.findByRole("textbox", { name: "Message Ada" });
+  await fireEvent.click(
+    within(dm.closest<HTMLElement>(".mobile-screen")!).getByRole("button", { name: "Back" }),
+  );
+  await waitFor(() => expect(dm).not.toBeInTheDocument());
+  expect(screen.getByRole("textbox", { name: "Message # general" })).toBeInTheDocument();
 });

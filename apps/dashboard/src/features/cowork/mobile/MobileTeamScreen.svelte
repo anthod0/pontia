@@ -1,5 +1,4 @@
 <script lang="ts">
-  import MemberSelect from '../MemberSelect.svelte'
   import { humanAvatar } from '../MembersPanel.svelte'
   import { teamAvatar, errorAlert, countBadge } from '../CoworkPresentation.svelte'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
@@ -36,9 +35,7 @@
   let error = $state('')
   let revision = $state(0)
   let sheetOpen = $state(false)
-  let sheet = $state<
-    'Switch team' | 'New' | 'Create team' | 'Join team' | 'Create channel' | 'Start a direct message'
-  >('Switch team')
+  let sheet = $state<'Switch team' | 'Create team' | 'Join team' | 'Create channel'>('Switch team')
   let value = $state('')
   let busy = $state(false)
   let bots = $state(false)
@@ -91,18 +88,10 @@
         selected = created.id
         sheetOpen = false
       } else if (team) {
-        const dm = sheet === 'Start a direct message'
-        const peer = snapshot?.members.find((member) => member.user_id === value)
-        const channel = await access.cowork<ChannelSummary>(
-          '/teams/' + team.id + (dm ? '/dms' : '/channels'),
-          dm ? { peer_user_id: value } : { name: value.trim() },
-        )
-        stack.back(() =>
-          openChannel(
-            channel.id,
-            dm ? (peer?.display_name ?? channel.peer_user_id ?? channel.name) : '# ' + channel.slug,
-          ),
-        )
+        const channel = await access.cowork<ChannelSummary>('/teams/' + team.id + '/channels', {
+          name: value.trim(),
+        })
+        stack.back(() => openChannel(channel.id, '# ' + channel.slug))
       }
     } catch (cause) {
       toast.error(String(cause))
@@ -131,9 +120,9 @@
 </div>
 {#if team}
   <button
-    aria-label="New channel or direct message"
+    aria-label="Create channel"
     class="mobile-icon absolute right-4 top-[calc(env(safe-area-inset-top)+0.5rem)] text-xl"
-    onclick={() => show('New')}
+    onclick={() => show('Create channel')}
   >
     <PlusIcon />
   </button>
@@ -225,36 +214,23 @@
       {/each}
       <button class="mobile-row" onclick={() => show('Create team')}>Create team</button>
       <button class="mobile-row" onclick={() => show('Join team')}>Join team…</button>
-    {:else if sheet === 'New'}
-      <button class="mobile-row" onclick={() => show('Create channel')}>Create channel</button>
-      <button class="mobile-row" onclick={() => show('Start a direct message')}>
-        Start a direct message
-      </button>
     {:else}
       <form class="grid gap-3" onsubmit={submit}>
-        {#if sheet === 'Start a direct message'}
-          <MemberSelect
+        <div class="grid gap-2">
+          <Label for="mobile-team-field">
+            {sheet === 'Join team'
+              ? 'Team invite link or code'
+              : sheet === 'Create channel'
+                ? 'Channel name'
+                : 'Team name'}
+          </Label><Input
+            id="mobile-team-field"
+            class="min-h-11"
+            required
+            maxlength={sheet === 'Join team' ? undefined : 100}
             bind:value
-            members={snapshot?.members.filter((m) => m.user_id !== access.userId) ?? []}
-            online={snapshot?.online_user_ids ?? []}
           />
-        {:else}
-          <div class="grid gap-2">
-            <Label for="mobile-team-field">
-              {sheet === 'Join team'
-                ? 'Team invite link or code'
-                : sheet === 'Create channel'
-                  ? 'Channel name'
-                  : 'Team name'}
-            </Label><Input
-              id="mobile-team-field"
-              class="min-h-11"
-              required
-              maxlength={sheet === 'Join team' ? undefined : 100}
-              bind:value
-            />
-          </div>
-        {/if}
+        </div>
         <Button type="submit" class="h-11 w-full" disabled={busy || !value.trim()}>
           {sheet === 'Join team' ? 'View invite' : sheet}
         </Button>

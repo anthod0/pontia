@@ -15,6 +15,7 @@
   import type { Team, TeamSnapshot, ChannelMessage, InboxItem, RequestCard } from '../types'
   import { requireTap } from './MobileTeamMessagesScreen.svelte'
   import Composer from '../Composer.svelte'
+  import MobileChannelScreen from './MobileChannelScreen.svelte'
   import MembersPanel from '../MembersPanel.svelte'
   import MessageBody from '../MessageBody.svelte'
   import MyBotsDialog from '../MyBotsDialog.svelte'
@@ -40,6 +41,7 @@
   type Batch = { messages: ChannelMessage<string | null>[] }
   let messages = $state.raw<Batch['messages']>([])
   let inbox = $state.raw<InboxItem[]>([])
+  let dmId = $state('')
   let membersOpen = $state(false)
   let botsOpen = $state(false)
   let busy = $state(false)
@@ -51,12 +53,12 @@
   let watermark = 0
   let marking = false
   $effect(() => {
-    if (!membersOpen && !botsOpen) void tick().then(markRead)
+    if (!membersOpen && !botsOpen && !dmId) void tick().then(markRead)
   })
   let hasOlder = $state(false)
   let loadingOlder = $state(false)
   async function markRead() {
-    if (document.hidden || membersOpen || botsOpen || marking || !feed || lifetime.signal.aborted) return
+    if (document.hidden || membersOpen || botsOpen || dmId || marking || !feed || lifetime.signal.aborted) return
     const bounds = feed.getBoundingClientRect()
     const visible = Array.from(feed.querySelectorAll<HTMLElement>('article[data-seq]'))
       .reverse()
@@ -172,6 +174,10 @@
   }
 </script>
 
+{#snippet directMessage()}
+  <MobileChannelScreen {team} channelId={dmId} />
+{/snippet}
+
 <svelte:document onvisibilitychange={markRead} />
 <button
   class="mobile-icon absolute right-4 top-[calc(env(safe-area-inset-top)+0.5rem)]"
@@ -274,6 +280,12 @@
         {channel}
         onlineUserIds={snapshot.online_user_ids}
         myId={access.userId}
+        openDm={(id, title) =>
+          stack.back(() => {
+            if (id === channelId) return
+            dmId = id
+            stack.open({ backLabel: 'Back', title, content: directMessage, dismiss: () => (dmId = '') })
+          })}
         openBots={() => stack.back(() => (botsOpen = true))}
       />
     </BottomSheet>

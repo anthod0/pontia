@@ -1,5 +1,4 @@
 <script lang="ts">
-  import MemberSelect from './MemberSelect.svelte'
   import { teamAvatar, countBadge, errorAlert, loadingState } from './CoworkPresentation.svelte'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
@@ -33,7 +32,7 @@
   let teams = $state<Team[]>([])
   let ready = $state(false)
   let error = $state('')
-  let dialog = $state<'' | 'team' | 'join' | 'channel' | 'dm'>('')
+  let dialog = $state<'' | 'team' | 'join' | 'channel'>('')
   let busy = $state(false)
   let name = $state('')
   let channels = $state<ChannelSummary[]>([])
@@ -177,11 +176,7 @@
         const team = await cowork<Pick<Team, 'slug'>>('/teams', { name: value })
         await goto('/teams/' + team.slug)
       } else if (current) {
-        const dm = dialog === 'dm'
-        const channel = await cowork<ChannelSummary>(
-          '/teams/' + current.id + (dm ? '/dms' : '/channels'),
-          dm ? { peer_user_id: value } : { name: value },
-        )
+        const channel = await cowork<ChannelSummary>('/teams/' + current.id + '/channels', { name: value })
         await calibrate()
         await goto('/teams/' + current.slug + '/c/' + channel.id)
       }
@@ -252,19 +247,21 @@
           <Sidebar.Group>
             <div class="flex items-center justify-between">
               <Sidebar.GroupLabel>{kind === 'dm' ? 'Direct messages' : 'Channels'}</Sidebar.GroupLabel>
-              <Tooltip.Root>
-                <Tooltip.Trigger>
-                  {#snippet child({ props })}<Sidebar.GroupAction
-                      {...props}
-                      aria-label={kind === 'dm' ? 'Start a direct message' : 'Create channel'}
-                      onclick={() => openDialog(kind === 'dm' ? 'dm' : 'channel')}
-                    >
-                      <PlusIcon />
-                    </Sidebar.GroupAction>{/snippet}
-                </Tooltip.Trigger><Tooltip.Content>
-                  {kind === 'dm' ? 'Start a direct message' : 'Create channel'}
-                </Tooltip.Content>
-              </Tooltip.Root>
+              {#if kind === 'channel'}
+                <Tooltip.Root>
+                  <Tooltip.Trigger>
+                    {#snippet child({ props })}<Sidebar.GroupAction
+                        {...props}
+                        aria-label="Create channel"
+                        onclick={() => openDialog('channel')}
+                      >
+                        <PlusIcon />
+                      </Sidebar.GroupAction>{/snippet}
+                  </Tooltip.Trigger><Tooltip.Content>
+                    Create channel
+                  </Tooltip.Content>
+                </Tooltip.Root>
+              {/if}
             </div>
             <Sidebar.Menu>
               {#each channels.filter((c) => c.kind === kind) as c (c.id)}
@@ -359,44 +356,28 @@
           ? 'Create team'
           : dialog === 'channel'
             ? 'Create channel'
-            : dialog === 'dm'
-              ? 'Start a direct message'
-              : 'Join team'}
+            : 'Join team'}
       </Dialog.Title><Dialog.Description class="sr-only">
-        {dialog === 'dm'
-          ? 'Select a member'
-          : dialog === 'join'
-            ? 'Invite link or code'
-            : dialog === 'team'
-              ? 'Team name'
-              : 'Channel name'}
+        {dialog === 'join' ? 'Invite link or code' : dialog === 'team' ? 'Team name' : 'Channel name'}
       </Dialog.Description>
     </Dialog.Header>
     <form class="grid gap-4" onsubmit={submit}>
-      {#if dialog === 'dm'}
-        <MemberSelect
+      <div class="grid gap-2">
+        <Label for="team-field">
+          {dialog === 'team' ? 'Team name' : dialog === 'channel' ? 'Channel name' : 'Invite link or code'}
+        </Label><Input
+          id="team-field"
+          required
+          maxlength={dialog === 'join' ? undefined : 100}
           bind:value={name}
-          members={snapshot?.members.filter((m) => m.user_id !== access.userId) ?? []}
-          online={snapshot?.online_user_ids ?? []}
         />
-      {:else}
-        <div class="grid gap-2">
-          <Label for="team-field">
-            {dialog === 'team' ? 'Team name' : dialog === 'channel' ? 'Channel name' : 'Invite link or code'}
-          </Label><Input
-            id="team-field"
-            required
-            maxlength={dialog === 'join' ? undefined : 100}
-            bind:value={name}
-          />
-        </div>
-      {/if}
+      </div>
       <Dialog.Footer>
         <Button variant="outline" disabled={busy} onclick={() => (dialog = '')}>Cancel</Button><Button
           type="submit"
           disabled={busy || !name.trim()}
         >
-          {dialog === 'join' ? 'View invite' : dialog === 'dm' ? 'Open direct message' : 'Create'}
+          {dialog === 'join' ? 'View invite' : 'Create'}
         </Button>
       </Dialog.Footer>
     </form>

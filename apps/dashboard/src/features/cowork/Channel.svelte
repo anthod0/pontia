@@ -509,6 +509,10 @@
     members={snapshot}
     onlineUserIds={snapshot.online_user_ids}
     {myId}
+    openDm={async (id) => {
+      await calibrate()
+      await goto('/teams/' + team.slug + '/c/' + id)
+    }}
     openBots={() => (botsOpen = true)}
   />{/if}
 <MyBotsDialog {team} bind:open={botsOpen} onSaved={calibrate} />
