@@ -7,6 +7,16 @@ expected_bindgen_version="$(awk '
   $0 == "name = \"wasm-bindgen\"" { in_package = 1; next }
   in_package && /^version = / { gsub(/"/, "", $3); print $3; exit }
 ' "$repo_root/Cargo.lock")"
+if [[ -z "$expected_bindgen_version" ]]; then
+  echo "could not determine wasm-bindgen version from Cargo.lock" >&2
+  exit 1
+fi
+
+if [[ $# == 1 && "$1" == "--bindgen-version" ]]; then
+  echo "$expected_bindgen_version"
+  exit 0
+fi
+
 install_bindgen=false
 
 if [[ "${1:-}" == "--install-bindgen" ]]; then
@@ -14,12 +24,7 @@ if [[ "${1:-}" == "--install-bindgen" ]]; then
   shift
 fi
 if (( $# != 0 )); then
-  echo "usage: $0 [--install-bindgen]" >&2
-  exit 1
-fi
-
-if [[ -z "$expected_bindgen_version" ]]; then
-  echo "could not determine wasm-bindgen version from Cargo.lock" >&2
+  echo "usage: $0 [--install-bindgen | --bindgen-version]" >&2
   exit 1
 fi
 

@@ -98,7 +98,7 @@ jobs:
             target: aarch64-unknown-linux-gnu
             packages: --package pontia --package pontiad --package pontia-edge
             binaries: pontia pontiad pontia-edge
-          - runner: macos-15-intel
+          - runner: macos-15
             target: x86_64-apple-darwin
             packages: --package pontia --package pontiad
             binaries: pontia pontiad
@@ -126,10 +126,13 @@ jobs:
           package-manager-cache: false
       - name: Pack Claude client
         run: bash scripts/pack-claude-client.sh "$RUNNER_TEMP/claude-client.tgz"
+      - name: Install Intel macOS Rust target
+        if: matrix.target == 'x86_64-apple-darwin'
+        run: rustup target add x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-      - name: Verify npm Claude client on the release platform
+      - name: Verify npm Claude client on the runner platform
         run: PONTIA_CLAUDE_TEST_PACKAGE="$RUNNER_TEMP/claude-client.tgz" SQLX_OFFLINE=true cargo test --locked -p pontia-client-claude --test delivery -- --ignored
       - name: Build binaries
         env:
@@ -141,6 +144,17 @@ jobs:
           test -n "$RELEASE_PUBLIC_KEY"
           test -n "$E2E_CAPABILITY_VERIFICATION_KEY"
           cargo build --release --locked --target "$TARGET" $PACKAGES
+      - name: Verify Intel macOS binary architectures
+        if: matrix.target == 'x86_64-apple-darwin'
+        env:
+          TARGET: ${{ matrix.target }}
+          BINARIES: ${{ matrix.binaries }}
+        run: |
+          for binary in $BINARIES; do
+            path="target/$TARGET/release/$binary"
+            lipo -info "$path"
+            lipo -archs "$path" | grep -Eq '^[[:space:]]*x86_64[[:space:]]*$'
+          done
       - name: Verify Apple Silicon code signature
         if: matrix.verify_codesign
         env:
@@ -391,7 +405,6 @@ jobs:
     name: Deploy Cloudflare ${{ matrix.app }}
     needs:
       - detect
-      - build
       - build-dashboard
     if: ${{ needs.detect.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
@@ -431,6 +444,18 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+      - name: Read locked wasm-bindgen version
+        if: matrix.app == 'dashboard'
+        id: bindgen
+        run: |
+          version="$(../../scripts/build-dashboard-wasm --bindgen-version)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Cache wasm-bindgen CLI
+        if: matrix.app == 'dashboard'
+        uses: actions/cache@v5
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-cli-${{ runner.os }}-${{ steps.bindgen.outputs.version }}
       - name: Build Dashboard WASM
         if: matrix.app == 'dashboard'
         run: ../../scripts/build-dashboard-wasm --install-bindgen
