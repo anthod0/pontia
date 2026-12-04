@@ -191,6 +191,7 @@ jobs:
       - detect
       - build
       - build-dashboard
+      - deploy-cloudflare
       - publish-claude-client
     if: ${{ needs.detect.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
@@ -250,6 +251,7 @@ jobs:
       - detect
       - build
       - build-dashboard
+      - deploy-cloudflare
     if: ${{ needs.detect.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -290,6 +292,7 @@ jobs:
       - detect
       - build
       - build-dashboard
+      - deploy-cloudflare
     if: ${{ needs.detect.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -447,7 +450,6 @@ jobs:
   notify-edges:
     name: Notify online Edges
     needs: [detect, release, deploy-cloudflare]
-    if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       id-token: write
