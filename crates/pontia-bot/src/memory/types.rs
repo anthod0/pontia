@@ -113,6 +113,26 @@ pub struct MemoryNeighbors {
     pub limit: Option<usize>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct MemoryGraph {
+    pub memories: Vec<Memory>,
+    pub edges: Vec<MemoryEdge>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "action",
+    content = "input",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub enum MemoryEdit {
+    Update(UpdateMemory),
+    Archive(ArchiveMemory),
+    Link(MemoryEdge),
+    Unlink(MemoryEdge),
+}
+
 /// A Dashboard read of active memories, newest change first.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct ListMemories {

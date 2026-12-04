@@ -1005,6 +1005,28 @@ export interface MemoryView {
   last_read_at: string | null;
 }
 
+export interface MemoryEdge {
+  memory_a_id: string;
+  memory_b_id: string;
+}
+
+export interface MemoryGraph {
+  memories: MemoryView[];
+  edges: MemoryEdge[];
+}
+
+export type MemoryEdit =
+  | {
+      action: "update";
+      input: Pick<
+        MemoryView,
+        "id" | "kind" | "content" | "keywords" | "importance" | "sources" | "occurred_at"
+      >;
+    }
+  | { action: "archive"; input: { id: string; archived: boolean } }
+  | { action: "link"; input: MemoryEdge }
+  | { action: "unlink"; input: MemoryEdge };
+
 export interface MemoryListQuery {
   q?: string;
   cursor?: string;

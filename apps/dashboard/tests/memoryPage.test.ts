@@ -114,3 +114,47 @@ test("blocks saves over the character limit", async () => {
   expect(screen.getByText("2,001 / 2,000 characters")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
+
+test("navigates connected memories, returns, and saves an edit visible in the list", async () => {
+  const user = userEvent.setup();
+  render(MemoryPage);
+  await user.click(await screen.findByRole("radio", { name: "Graph" }));
+  const [first, second] = device.data.memory.memories;
+  const node = await screen.findByRole("button", { name: first.content, exact: true });
+  node.focus();
+  await user.keyboard("{Enter}");
+  const panel = await screen.findByRole("complementary", { name: "View details" });
+  await user.click(
+    within(panel).getByRole("button", { name: new RegExp(second.content.slice(0, 12)) }),
+  );
+  await user.click(within(panel).getByRole("button", { name: first.content, exact: true }));
+  await user.click(within(panel).getByRole("button", { name: "Edit" }));
+  const content = within(panel).getByRole("textbox", { name: "Content" });
+  await user.clear(content);
+  await user.type(content, "A revised decision");
+  await user.click(within(panel).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(device.data.memory.memories[0].content).toBe("A revised decision"));
+  await user.click(screen.getByRole("radio", { name: "List" }));
+  expect(
+    await within(screen.getByRole("list", { name: "Memories" })).findByText("A revised decision"),
+  ).toBeInTheDocument();
+});
+
+test("adds and removes a connection from the selected memory", async () => {
+  const user = userEvent.setup();
+  render(MemoryPage);
+  await user.click(await screen.findByRole("radio", { name: "Graph" }));
+  const [origin, , , target] = device.data.memory.memories;
+  (await screen.findByRole("button", { name: origin.content })).focus();
+  await user.keyboard("{Enter}");
+  const panel = await screen.findByRole("complementary", { name: "View details" });
+  await user.click(within(panel).getByRole("button", { name: "Link", exact: true }));
+  await user.type(await screen.findByPlaceholderText("Search memories to link"), "0.8.5");
+  await user.click(screen.getByText(target.content, { selector: "button span" }));
+  const linked = await within(panel).findByRole("button", { name: new RegExp("发布 Pontia") });
+  const row = linked.closest("li")!;
+  await user.click(within(row).getByRole("button", { name: "Unlink" }));
+  await waitFor(() =>
+    expect(within(panel).queryByRole("button", { name: new RegExp("发布 Pontia") })).toBeNull(),
+  );
+});

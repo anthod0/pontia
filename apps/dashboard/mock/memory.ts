@@ -1,8 +1,21 @@
-import type { MemoryView } from "../src/api/types.ts";
+import type { MemoryGraph, MemoryEdit, MemoryView } from "../src/api/types.ts";
 
-export interface MockMemoryData {
+export interface MockMemoryData extends MemoryGraph {
   user: { text: string; updated_at: string | null };
-  memories: MemoryView[];
+}
+
+export function editMockMemory(data: MockMemoryData, edit: MemoryEdit) {
+  if (edit.action === "archive" || edit.action === "update") {
+    const memory = data.memories.find((m) => m.id === edit.input.id);
+    if (!memory) throw new Error("Unknown memory");
+    Object.assign(memory, edit.input, { organized: false, updated_at: new Date().toISOString() });
+  } else {
+    const [a, b] = [edit.input.memory_a_id, edit.input.memory_b_id].sort();
+    const i = data.edges.findIndex((e) => e.memory_a_id === a && e.memory_b_id === b);
+    if (edit.action === "link" && i === -1) data.edges.push({ memory_a_id: a, memory_b_id: b });
+    if (edit.action === "unlink" && i !== -1) data.edges.splice(i, 1);
+  }
+  return { affected: 1 };
 }
 
 function ago(minutes: number): string {
@@ -206,10 +219,20 @@ export function createSampleMemoryData(): MockMemoryData {
   ];
   return {
     user: { text: userText, updated_at: ago(3 * DAY) },
+    edges: [
+      [1, 2],
+      [1, 3],
+      [1, 5],
+      [2, 3],
+      [2, 10],
+      [2, 11],
+      [5, 8],
+      [6, 7],
+    ].map(([a, b]) => ({ memory_a_id: memories[a - 1].id, memory_b_id: memories[b - 1].id })),
     memories,
   };
 }
 
 export function createEmptyMemoryData(): MockMemoryData {
-  return { user: { text: "", updated_at: null }, memories: [] };
+  return { user: { text: "", updated_at: null }, memories: [], edges: [] };
 }

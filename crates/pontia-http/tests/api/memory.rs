@@ -92,10 +92,16 @@ async fn dashboard_reads_memories_and_user_file_with_the_external_api_token() {
     assert!(body["data"]["user"]["updated_at"].is_string());
 }
 
-async fn put_user(state: AppState, body: Value, token: Option<&str>) -> (StatusCode, Value) {
+async fn write(
+    state: AppState,
+    method: &str,
+    uri: &str,
+    body: Value,
+    token: Option<&str>,
+) -> (StatusCode, Value) {
     let mut request = Request::builder()
-        .method("PUT")
-        .uri("/api/v1/memory/user")
+        .method(method)
+        .uri(uri)
         .header(header::CONTENT_TYPE, "application/json");
     if let Some(token) = token {
         request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
@@ -112,6 +118,65 @@ async fn put_user(state: AppState, body: Value, token: Option<&str>) -> (StatusC
         .expect("body")
         .to_bytes();
     (status, serde_json::from_slice(&body).expect("json body"))
+}
+
+async fn put_user(state: AppState, body: Value, token: Option<&str>) -> (StatusCode, Value) {
+    write(state, "PUT", "/api/v1/memory/user", body, token).await
+}
+
+#[tokio::test]
+async fn dashboard_graph_tracks_links_edits_and_archive() {
+    let (state, _root) = TestApp::builder()
+        .database_name("graph.db")
+        .external_api_token(Some(TOKEN.into()))
+        .build_state()
+        .await;
+    let uri = "/api/v1/memories/graph";
+    for id in ["a", "b"] {
+        sqlx::query("INSERT INTO bot_memories (id, kind, content, keywords, organized, created_by, created_at, updated_at) VALUES (?, 'fact', 'old', json_array('graph'), 1, 'bot', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')").bind(id).execute(&state.db()).await.unwrap();
+    }
+    let edge = json!({"memory_a_id":"a","memory_b_id":"b"});
+    let link = json!({"action":"link","input":edge});
+    assert_eq!(
+        get(state.clone(), uri, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        write(state.clone(), "POST", uri, link.clone(), None)
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    for (edit, count) in [
+        (link.clone(), 1),
+        (json!({"action":"unlink","input":edge}), 0),
+        (link, 1),
+        (
+            json!({"action":"archive","input":{"id":"b","archived":true}}),
+            0,
+        ),
+        (
+            json!({"action":"archive","input":{"id":"b","archived":false}}),
+            1,
+        ),
+    ] {
+        let (status, body) = write(state.clone(), "POST", uri, edit, Some(TOKEN)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let graph = get(state.clone(), uri, Some(TOKEN)).await.1;
+        assert_eq!(graph["data"]["edges"].as_array().unwrap().len(), count);
+    }
+    let change = json!({"action":"update","input":{"id":"a","content":"new text","kind":"lesson","importance":"high","keywords":["graph"]}});
+    assert_eq!(
+        write(state.clone(), "POST", uri, change, Some(TOKEN))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let graph = get(state, uri, Some(TOKEN)).await.1;
+    let edited = &graph["data"]["memories"][0];
+    assert_eq!(edited["content"], "new text");
+    assert_eq!(edited["organized"], false);
+    assert_eq!(graph["data"]["edges"], json!([edge]));
 }
 
 #[tokio::test]

@@ -63,6 +63,8 @@ import type {
   WorkspaceView,
   MemoryListQuery,
   MemoryPage,
+  MemoryGraph,
+  MemoryEdit,
   UserFileView,
   ReplaceUserFileInput,
   WorkflowListItemView,
@@ -1289,6 +1291,10 @@ export function createApi(device: DeviceRuntime) {
     getUserFile,
     replaceUserFile,
     listMemories,
+    getMemoryGraph: (options: ReadRequestOptions = {}) =>
+      boundedReadRequest<MemoryGraph>("/memories/graph", options),
+    editMemory: (edit: MemoryEdit) =>
+      request<{ affected: number }>("/memories/graph", { method: "POST", body: edit }),
     createAgentProfile,
     deleteAgentProfile,
     getAgentProfile,

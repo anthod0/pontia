@@ -1,3 +1,6 @@
+import { editMockMemory } from "./memory.ts";
+import type { MemoryEdit } from "../src/api/types.ts";
+
 import type {
   AgentProfileView,
   DashboardStreamEvent,
@@ -596,6 +599,24 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
       return { memories, total: memories.length, next_cursor: null };
     },
+  ],
+  [
+    "GET",
+    "/memories/graph",
+    ({ device }) => {
+      const data = device.data.memory;
+      const memories = data.memories.filter((m) => !m.archived);
+      const ids = new Set(memories.map((m) => m.id));
+      return {
+        memories,
+        edges: data.edges.filter((e) => ids.has(e.memory_a_id) && ids.has(e.memory_b_id)),
+      };
+    },
+  ],
+  [
+    "POST",
+    "/memories/graph",
+    ({ device, body }) => editMockMemory(device.data.memory, body as unknown as MemoryEdit),
   ],
   ["GET", "/auth/validate", () => ({ valid: true })],
 

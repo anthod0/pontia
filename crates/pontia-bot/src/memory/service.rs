@@ -97,34 +97,34 @@ impl MemoryService {
                     .await?;
                 Ok(MemoryResponse::Created { memory })
             }
-            Update(mut input) => {
-                validate_id(&input.id)?;
-                validate_content(&input.content, input.sources.as_deref())?;
-                input.occurred_at = occurred_at(input.occurred_at)?;
-                let keywords = Keywords::parse(std::mem::take(&mut input.keywords))?;
-                self.store
-                    .update(
-                        input,
-                        keywords,
-                        access.workspace_id.as_deref(),
-                        &now.format(&Rfc3339)?,
-                    )
-                    .await?;
-                Ok(MemoryResponse::Changed { affected: 1 })
+            Update(input) => {
+                self.edit(
+                    MemoryEdit::Update(input),
+                    access.workspace_id.as_deref(),
+                    now,
+                )
+                .await
             }
             Archive(input) => {
-                validate_id(&input.id)?;
-                self.store
-                    .archive(
-                        input,
-                        access.workspace_id.as_deref(),
-                        &now.format(&Rfc3339)?,
-                    )
-                    .await?;
-                Ok(MemoryResponse::Changed { affected: 1 })
+                self.edit(
+                    MemoryEdit::Archive(input),
+                    access.workspace_id.as_deref(),
+                    now,
+                )
+                .await
             }
-            Link(input) => self.edge(input, true, access, now).await,
-            Unlink(input) => self.edge(input, false, access, now).await,
+            Link(input) => {
+                self.edit(MemoryEdit::Link(input), access.workspace_id.as_deref(), now)
+                    .await
+            }
+            Unlink(input) => {
+                self.edit(
+                    MemoryEdit::Unlink(input),
+                    access.workspace_id.as_deref(),
+                    now,
+                )
+                .await
+            }
             Read(input) => {
                 validate_ids(&input.ids)?;
                 let workspace = scope(access, input.workspace_id.as_deref())?;
@@ -230,11 +230,50 @@ impl MemoryService {
         })
     }
 
+    pub async fn graph(&self) -> Result<MemoryGraph> {
+        self.store.graph().await
+    }
+
+    pub async fn edit_from_dashboard(&self, edit: MemoryEdit) -> Result<MemoryResponse> {
+        self.edit(edit, None, (self.clock)().to_offset(time::UtcOffset::UTC))
+            .await
+    }
+
+    async fn edit(
+        &self,
+        edit: MemoryEdit,
+        workspace: Option<&str>,
+        now: OffsetDateTime,
+    ) -> Result<MemoryResponse> {
+        use MemoryEdit::*;
+        match edit {
+            Update(mut input) => {
+                validate_id(&input.id)?;
+                validate_content(&input.content, input.sources.as_deref())?;
+                input.occurred_at = occurred_at(input.occurred_at)?;
+                let keywords = Keywords::parse(std::mem::take(&mut input.keywords))?;
+                self.store
+                    .update(input, keywords, workspace, &now.format(&Rfc3339)?)
+                    .await?;
+                Ok(MemoryResponse::Changed { affected: 1 })
+            }
+            Archive(input) => {
+                validate_id(&input.id)?;
+                self.store
+                    .archive(input, workspace, &now.format(&Rfc3339)?)
+                    .await?;
+                Ok(MemoryResponse::Changed { affected: 1 })
+            }
+            Link(input) => self.edge(input, true, workspace, now).await,
+            Unlink(input) => self.edge(input, false, workspace, now).await,
+        }
+    }
+
     async fn edge(
         &self,
         input: MemoryEdge,
         link: bool,
-        access: &BotAccess,
+        workspace: Option<&str>,
         now: OffsetDateTime,
     ) -> Result<MemoryResponse> {
         validate_id(&input.memory_a_id)?;
@@ -249,13 +288,7 @@ impl MemoryService {
         };
         let affected = self
             .store
-            .edge(
-                &a,
-                &b,
-                link,
-                access.workspace_id.as_deref(),
-                &now.format(&Rfc3339)?,
-            )
+            .edge(&a, &b, link, workspace, &now.format(&Rfc3339)?)
             .await?;
         Ok(MemoryResponse::Changed { affected })
     }

@@ -23,19 +23,43 @@ pub async fn memory_command(
         .memory_commands()
         .execute(request)
         .await
-        .map_err(|error| match error {
-            Error::InvalidInput(message) => ApiError::invalid_request(message),
-            Error::Forbidden => {
-                ApiError::custom(StatusCode::FORBIDDEN, "forbidden", error.to_string())
-            }
-            Error::NotFound => ApiError::not_found(error.to_string()),
-            _ => ApiError::custom(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "internal_error",
-                error.to_string(),
-            ),
-        })?;
+        .map_err(memory_error)?;
     Ok(ok(json!(response)))
+}
+
+fn memory_error(error: Error) -> ApiError {
+    match error {
+        Error::InvalidInput(message) => ApiError::invalid_request(message),
+        Error::Forbidden => ApiError::custom(StatusCode::FORBIDDEN, "forbidden", error.to_string()),
+        Error::NotFound => ApiError::not_found(error.to_string()),
+        _ => ApiError::custom(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_error",
+            error.to_string(),
+        ),
+    }
+}
+
+pub async fn memory_graph(
+    State(state): State<BotState>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    Ok(ok(json!(
+        state.memories().graph().await.map_err(memory_error)?
+    )))
+}
+
+pub async fn edit_memory(
+    State(state): State<BotState>,
+    request: Result<Json<pontia_bot::memory::MemoryEdit>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Json(edit) = request.map_err(|err| ApiError::invalid_request(err.body_text()))?;
+    Ok(ok(json!(
+        state
+            .memories()
+            .edit_from_dashboard(edit)
+            .await
+            .map_err(memory_error)?
+    )))
 }
 
 pub async fn list_memories(

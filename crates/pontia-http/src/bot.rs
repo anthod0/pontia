@@ -160,6 +160,10 @@ pub fn bot_router(state: BotState) -> Router {
         .route("/api/v1/bots/{bot_id}/stream", get(api::bots::stream))
         .route("/api/v1/memories", get(api::list_memories))
         .route(
+            "/api/v1/memories/graph",
+            get(api::memory_graph).post(api::edit_memory),
+        )
+        .route(
             "/api/v1/memory/user",
             get(api::get_user_file).put(api::replace_user_file),
         )

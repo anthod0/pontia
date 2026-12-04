@@ -13,6 +13,11 @@
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import { memoryKindLabel } from './kinds'
 
+  import MemoryGraph from './MemoryGraph.svelte'
+  import ListBulletsIcon from 'phosphor-svelte/lib/ListBulletsIcon'
+  import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
+  import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js'
+  let view = $state('list')
   const device = useDeviceRuntime()
   const workspaces = device.workspaceQueries.createWorkspacesQuery()
 
@@ -20,7 +25,7 @@
   let query = $state('')
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  const memories = device.memoryQueries.createMemoriesQuery(() => query)
+  const memories = device.memoryQueries.createMemoriesQuery(() => view === 'list' ? query : '')
   const items = $derived(memories.data?.pages.flatMap((page) => page.memories) ?? [])
   const total = $derived(memories.data?.pages[0]?.total ?? 0)
 
@@ -80,10 +85,19 @@
           <button type="button" class="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-tooltip p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={$t('common.clear')} onclick={clearSearch}><XIcon class="size-3.5" /></button>
         {/if}
       </div>
-      <p class="shrink-0 text-sm text-muted-foreground" aria-live="polite">{query ? $t('memory.resultCount', { count: total }) : $t('memory.count', { count: total })}</p>
+      <p class="shrink-0 text-sm text-muted-foreground" aria-live="polite">{query && view === 'list' ? $t('memory.resultCount', { count: total }) : $t('memory.count', { count: total })}</p>
+      <ToggleGroup.Root type="single" size="sm" value={view} onValueChange={(value) => { if(value) view=value }} class="hidden border md:flex" aria-label={$t('memory.views')}>
+        <ToggleGroup.Item value="list"><ListBulletsIcon />{$t('graph.list')}</ToggleGroup.Item>
+        <ToggleGroup.Item value="graph"><GraphIcon />{$t('graph.graph')}</ToggleGroup.Item>
+      </ToggleGroup.Root>
+      <Button class="md:hidden" variant="outline" size="icon" aria-label={$t(view === 'list' ? 'graph.graph' : 'graph.list')} onclick={() => view = view === 'list' ? 'graph' : 'list'}>
+        {#if view === 'list'}<GraphIcon />{:else}<ListBulletsIcon />{/if}
+      </Button>
     </div>
 
-    {#if !items.length}
+    {#if view === 'graph'}
+      <MemoryGraph {query} {clearSearch} {workspaceName} />
+    {:else if !items.length}
       <Empty.Root class="min-h-64">
         <Empty.Header>
           <Empty.Title>{$t('memory.noMatchTitle')}</Empty.Title>

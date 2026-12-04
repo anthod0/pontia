@@ -175,6 +175,29 @@ impl Store {
     }
 
     /// Lists active memories for the Dashboard; `pattern` is an escaped LIKE pattern.
+    pub async fn graph(&self) -> Result<super::MemoryGraph> {
+        let mut tx = self.0.begin().await?;
+        let memories = sqlx::query_as("SELECT * FROM bot_memories WHERE archived = 0 ORDER BY id")
+            .fetch_all(&mut *tx)
+            .await?;
+        let edges = sqlx::query_as::<_, (String, String)>(
+            "SELECT e.memory_a_id, e.memory_b_id FROM bot_memory_edges e
+             JOIN bot_memories a ON a.id = e.memory_a_id AND a.archived = 0
+             JOIN bot_memories b ON b.id = e.memory_b_id AND b.archived = 0
+             ORDER BY e.memory_a_id, e.memory_b_id",
+        )
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .map(|(memory_a_id, memory_b_id)| super::MemoryEdge {
+            memory_a_id,
+            memory_b_id,
+        })
+        .collect();
+        tx.commit().await?;
+        Ok(super::MemoryGraph { memories, edges })
+    }
+
     pub async fn list(
         &self,
         pattern: Option<&str>,

@@ -12,3 +12,5 @@ const labels: Record<MemoryKind, MessageKey> = {
 export function memoryKindLabel(kind: MemoryKind): MessageKey {
   return labels[kind];
 }
+
+export const memoryKinds = Object.keys(labels) as MemoryKind[];

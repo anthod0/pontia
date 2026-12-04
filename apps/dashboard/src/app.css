@@ -96,6 +96,19 @@
 }
 
 :root {
+  --kind-fact: oklch(0.6 0.11 252);
+  --kind-decision: oklch(0.64 0.13 50);
+  --kind-event: oklch(0.58 0.115 295);
+  --kind-lesson: oklch(0.62 0.1 155);
+  --kind-observation: oklch(0.7 0.115 85);
+  --canvas: #fbfaf7;
+  --grid-dot: rgb(60 56 54 / 10%);
+  --terr: #7c6f64;
+  --terr-a: 0.07;
+  --edge: #bdb6aa;
+  --halo-a: 0.16;
+  --halo-blur: 0px;
+  --label: #5a524c;
   --font-size-scale: 1;
   --layer-toolbar: 40;
   --layer-panel: 50;
@@ -166,6 +179,19 @@
 }
 
 .dark {
+  --kind-fact: oklch(0.73 0.09 250);
+  --kind-decision: oklch(0.75 0.11 55);
+  --kind-event: oklch(0.72 0.095 295);
+  --kind-lesson: oklch(0.75 0.09 150);
+  --kind-observation: oklch(0.8 0.1 90);
+  --canvas: #1d2021;
+  --grid-dot: rgb(251 241 199 / 6.5%);
+  --terr: #d5c4a1;
+  --terr-a: 0.055;
+  --edge: #7c6f64;
+  --halo-a: 0.3;
+  --halo-blur: 3px;
+  --label: #d5c4a1;
   color-scheme: dark;
   --background: #282828;
   --surface: #1d2021;
@@ -671,4 +697,11 @@ body:has([data-mobile-bot-sheet]) [data-sonner-toast] button {
 }
 .mobile-shell .chat-scroll-button button {
   background: var(--glass-strong);
+}
+
+.graph-glass {
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(16px);
 }
