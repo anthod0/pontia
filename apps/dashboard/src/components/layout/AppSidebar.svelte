@@ -2,6 +2,7 @@
   import ScheduleEntry from '../../features/schedules/ScheduleEntry.svelte'
   import { githubStar } from '$lib/githubStar.svelte'
   import StarPrompt from './StarPrompt.svelte'
+  import { t as dashboardTranslator } from '$lib/i18n'
   import { useTranslator } from '$lib/i18n/context';
   import type { Snippet } from 'svelte'
   import { base } from '$app/paths'
@@ -17,7 +18,7 @@
   import DeviceBotList from '../bots/DeviceBotList.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
 
-  let { teamEntry, groups, deviceSwitcher, onNewChat = () => void navigate('/'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true }: {
+  let { teamEntry, groups, deviceSwitcher, onNewChat = () => void navigate('/'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true, showBackToChat = false }: {
     teamEntry?: Snippet
     groups?: Snippet
     deviceSwitcher?: Snippet
@@ -26,6 +27,7 @@
     settingsScope?: string
     settingsDisabled?: boolean
     scheduleHandle?: string
+    showBackToChat?: boolean
     showSchedule?: boolean
   } = $props()
   const sidebar = Sidebar.useSidebar()
@@ -63,14 +65,14 @@
   <Sidebar.Separator class="mx-4 data-[orientation=horizontal]:w-auto group-data-[collapsible=icon]:mx-2" />
   <!-- The device stays in place; everything below it scrolls as one list. -->
   <div class="flex shrink-0 flex-col">
-    {#if settingsPath}
+    {#if settingsPath || showBackToChat}
       <Sidebar.Group>
         <Sidebar.GroupContent>
           <Sidebar.Menu>
             <Sidebar.MenuItem>
-              <Sidebar.MenuButton class="h-9 text-13 text-sidebar-foreground/70" tooltipContent={$t('nav.backToChat')} onclick={backToChat}>
+              <Sidebar.MenuButton class="h-9 text-13 text-sidebar-foreground/70" tooltipContent={$dashboardTranslator('nav.backToChat')} onclick={backToChat}>
                 <ArrowLeftIcon />
-                <span>{$t('nav.backToChat')}</span>
+                <span>{$dashboardTranslator('nav.backToChat')}</span>
               </Sidebar.MenuButton>
             </Sidebar.MenuItem>
           </Sidebar.Menu>

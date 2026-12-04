@@ -9,7 +9,6 @@
   import CaretUpDownIcon from 'phosphor-svelte/lib/CaretUpDownIcon'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import * as Sidebar from '$lib/components/ui/sidebar'
-  import { returnToLastPage } from '$lib/lastPage'
   import AppSidebar from '../../components/layout/AppSidebar.svelte'
   import { useDashboardHost } from '../../device/hostContext'
   import { CoworkError, useCowork } from './context'
@@ -188,12 +187,15 @@
 </script>
 
 <Sidebar.Provider class="h-svh overflow-hidden">
-  <AppSidebar showSchedule={false} onSettings={host.openSettings} settingsDisabled={!host.routeScope}>
+  <AppSidebar
+    showBackToChat
+    showSchedule={false}
+    onNewChat={host.openNewChat}
+    onSettings={host.openSettings}
+    settingsDisabled={!host.routeScope}
+  >
     {#snippet deviceSwitcher()}
       <div class="grid gap-2 px-3 py-4">
-        <a href={host.routeScope || '/'} onclick={returnToLastPage} class="text-sm text-muted-foreground">
-          ← Back to chat
-        </a>
         <DropdownMenu.Root>
           <DropdownMenu.Trigger
             class="flex h-12 items-center gap-2 rounded-field px-2 text-left hover:bg-muted"
