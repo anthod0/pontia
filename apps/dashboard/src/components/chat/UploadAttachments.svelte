@@ -9,11 +9,7 @@
   import AttachmentTile, { formatSize } from './AttachmentTile.svelte'
   import { toast } from 'svelte-sonner'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
-  import { Button } from '$lib/components/ui/button/index.js'
-  import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
-  import CircleNotchIcon from 'phosphor-svelte/lib/CircleNotchIcon'
-  import FolderOpenIcon from 'phosphor-svelte/lib/FolderOpenIcon'
-  import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
+  import UploadOverlay from './UploadOverlay.svelte'
   import { type UploadDraft, type UploadItem } from '$lib/uploads/draft'
 
   let { draft, disabled = false }: { draft: UploadDraft; disabled?: boolean } = $props()
@@ -62,7 +58,6 @@
     else await draft.add(files)
     resumeItem = undefined
   }
-  const overlayButton = 'size-7 rounded-full bg-background/90 text-foreground shadow-sm hover:bg-background'
 </script>
 
 <svelte:window ononline={() => draft.reconnect()} />
@@ -73,30 +68,9 @@
     {#each $draft.items as item (item.id)}
       {@const failed = item.status === 'failed'}
       <AttachmentTile name={displayName(item)} size={item.size} thumbnail={item.thumbnailUrl} secret={item.secret} {failed} {disabled} title={tooltip(item)} onremove={() => void draft.remove(item)}>
-        {#if item.status === 'hashing'}
-          <div class="absolute inset-0 grid place-items-center bg-background/60 backdrop-blur-[1px]">
-            <CircleNotchIcon class="size-5 animate-spin text-foreground" role="status" aria-label={$t('files.checking')} />
-          </div>
-        {:else if item.status === 'uploading'}
-          {@const value = percent(item)}
-          <div class="absolute inset-0 grid place-items-center bg-background/60 backdrop-blur-[1px]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-label={$t('files.uploading', { name: displayName(item) })}>
-            <svg viewBox="0 0 36 36" class="col-start-1 row-start-1 size-9 -rotate-90" aria-hidden="true">
-              <circle cx="18" cy="18" r="15" fill="none" stroke-width="3" class="stroke-foreground/15" />
-              <circle cx="18" cy="18" r="15" fill="none" stroke-width="3" stroke-linecap="round" class="stroke-primary transition-[stroke-dashoffset]" pathLength="100" stroke-dasharray="100" stroke-dashoffset={100 - value} />
-            </svg>
-            <span class="col-start-1 row-start-1 text-10 font-semibold tabular-nums leading-none">{value}%</span>
-          </div>
-        {:else if item.status === 'select' || failed}
-          <div class={['absolute inset-0 flex items-center justify-center gap-1 rounded-item', failed ? 'bg-destructive/15 ring-1 ring-inset ring-destructive/70' : 'bg-background/60']}>
-            {#if !item.recreate}
-              <Button type="button" size="icon-sm" variant="ghost" class={overlayButton} {disabled} aria-label={$t('files.retryUpload', { name: displayName(item) })} title={$t('common.retry')} onclick={() => retry(item)}><ArrowClockwiseIcon class="size-3.5" weight="bold" /></Button>
-              {#if !item.secret && !item.file}<Button type="button" size="icon-sm" variant="ghost" class={overlayButton} {disabled} aria-label={$t('files.selectNamed', { name: displayName(item) })} title={$t('files.select')} onclick={() => choose(item)}><FolderOpenIcon class="size-3.5" weight="bold" /></Button>{/if}
-            {/if}
-          </div>
-          {#if failed}
-            <span role="img" class={['absolute grid place-items-center rounded-full bg-background text-destructive', item.recreate ? 'inset-0 m-auto size-6' : 'bottom-1 left-1 size-4']} aria-label={$t('files.uploadFailedNamed', { name: displayName(item) })}><WarningCircleIcon class="size-full" weight="fill" /></span>
-          {/if}
-        {/if}
+        <UploadOverlay name={displayName(item)} status={item.status} value={percent(item)} {disabled}
+          onretry={item.recreate ? undefined : () => retry(item)}
+          onselect={!item.secret && !item.file ? () => choose(item) : undefined} />
       </AttachmentTile>
     {/each}
   </AttachmentTray>

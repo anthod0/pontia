@@ -36,6 +36,7 @@
   import { translate } from '$lib/i18n'
   import { useFileDrop, type FileDropTarget } from '../../components/chat/fileDrop.svelte'
   import AttachmentTile from '../../components/chat/AttachmentTile.svelte'
+  import UploadOverlay from '../../components/chat/UploadOverlay.svelte'
   import AttachmentTray from '../../components/chat/AttachmentTray.svelte'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
@@ -85,8 +86,7 @@
   let picker: HTMLInputElement
   type Attachment = {
     id: number
-    name: string
-    size: number
+    file: File
     thumbnailUrl?: string
     controller: AbortController
     fileId?: string
@@ -96,16 +96,20 @@
   let attachments = $state.raw<Attachment[]>([])
   let nextId = 0
 
-  async function upload(file: File) {
+  function stageFile(file: File) {
     const item = $state<Attachment>({
       id: nextId++,
-      name: file.name,
-      size: file.size,
+      file,
       controller: new AbortController(),
       progress: 0,
       thumbnailUrl: PREVIEW_TYPES.has(file.type) ? URL.createObjectURL(file) : undefined,
     })
     attachments = [...attachments, item]
+    void upload(item)
+  }
+
+  async function upload(item: Attachment) {
+    const { file } = item
     const team = teamId
     try {
       await access.coworkUpload(
@@ -134,13 +138,21 @@
         toast.error(file.name + ' exceeds 100 MiB.')
         continue
       }
-      void upload(file)
+      stageFile(file)
     }
   }
 
   function discard(team: string, id: string) {
     void access.cowork('/teams/' + team + '/files/' + id, undefined, {method: 'DELETE'})
       .catch(cause => toast.error(String(cause)))
+  }
+
+  function retryUpload(item: Attachment) {
+    if (item.fileId) discard(teamId, item.fileId)
+    item.fileId = undefined
+    item.error = undefined
+    item.progress = 0
+    void upload(item)
   }
 
   function removeFile(item: Attachment) {
@@ -332,10 +344,9 @@
   {#if attachments.length}
     <AttachmentTray>
       {#each attachments as item (item.id)}
-        <AttachmentTile name={item.name} size={item.size} thumbnail={item.thumbnailUrl} failed={!!item.error} title={item.error} disabled={busy} onremove={() => removeFile(item)}>
-          {#if item.error || item.progress < 100}
-            <span class="absolute inset-x-0 bottom-0 bg-background/90 text-center text-xs font-medium" role="status">{item.error ? 'Failed' : item.progress + '%'}</span>
-          {/if}
+        <AttachmentTile name={item.file.name} size={item.file.size} thumbnail={item.thumbnailUrl} failed={!!item.error} title={item.error} disabled={busy} onremove={() => removeFile(item)}>
+          <UploadOverlay name={item.file.name} status={item.error ? 'failed' : item.progress < 100 ? 'uploading' : 'complete'}
+            value={item.progress} disabled={busy} onretry={() => retryUpload(item)} />
         </AttachmentTile>
       {/each}
     </AttachmentTray>

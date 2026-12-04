@@ -140,3 +140,35 @@ test("a message with attachments leaves self-trigger requests for inbox confirma
   });
   expect(deliverSelfTrigger).not.toHaveBeenCalled();
 });
+
+test("a failed upload can be retried and sent with the new reservation", async () => {
+  const { cowork, coworkUpload } = await setup();
+  let fail!: () => void;
+  coworkUpload.mockImplementationOnce(async (_path, _file, _signal, reserved, progress) => {
+    reserved("first");
+    progress(42);
+    await new Promise<void>((_, reject) => {
+      fail = () => reject(Error("offline"));
+    });
+  });
+  const user = userEvent.setup();
+  await user.upload(screen.getByLabelText("Select files"), notes);
+  expect(screen.getByRole("progressbar", { name: /notes.txt/ })).toHaveAttribute(
+    "aria-valuenow",
+    "42",
+  );
+  const send = screen.getByRole("button", { name: "Send" });
+  expect(send).toBeDisabled();
+  fail();
+  await screen.findByRole("img", { name: /Upload failed.*notes.txt/ });
+  expect(send).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Retry upload notes.txt" }));
+  expect(cowork).toHaveBeenCalledWith("/teams/studio/files/first", undefined, { method: "DELETE" });
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  await user.click(send);
+  expect(cowork).toHaveBeenCalledWith("/teams/studio/channels/general/messages", {
+    body: "",
+    mentions: [],
+    attachment_ids: ["notes.txt"],
+  });
+});
