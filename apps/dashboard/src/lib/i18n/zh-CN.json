@@ -791,6 +791,8 @@
   "nav.expandPanel": "全屏展开侧栏",
   "nav.restoreSplitView": "还原分栏",
   "nav.sidebar": "侧栏",
+  "nav.teamMessages": "团队消息",
+  "nav.pendingMessagesCount": "{count} 条待处理",
   "settings.language": "语言",
   "settings.browserLanguage": "跟随浏览器",
   "settings.common": "通用",

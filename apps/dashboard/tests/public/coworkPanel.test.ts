@@ -191,12 +191,12 @@ test.each(["local", "public without teams", "public with teams", "public disable
     render(SessionPanelHarness);
     await screen.findByRole("tab", { name: "Files" });
     if (mode === "public with teams") {
-      expect(screen.getByRole("tab", { name: "Team Messages" })).toHaveAttribute(
+      expect(screen.getByRole("tab", { name: "Team messages" })).toHaveAttribute(
         "aria-selected",
         "true",
       );
     } else {
-      expect(screen.queryByRole("tab", { name: "Team Messages" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Team messages" })).toBeNull();
       expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
       expect(context.useCowork).not.toHaveBeenCalled();
       const shortcut = new KeyboardEvent("keydown", {

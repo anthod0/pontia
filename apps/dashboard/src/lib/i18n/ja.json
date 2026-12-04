@@ -791,6 +791,8 @@
   "nav.expandPanel": "パネルを展開",
   "nav.restoreSplitView": "分割表示に戻す",
   "nav.sidebar": "サイドバー",
+  "nav.teamMessages": "チームメッセージ",
+  "nav.pendingMessagesCount": "未処理 {count} 件",
   "settings.language": "言語",
   "settings.browserLanguage": "ブラウザーの設定に従う",
   "settings.common": "一般",

@@ -5,6 +5,8 @@
   import TeamMessagesTab from '../../../features/cowork/TeamMessagesTab.svelte'
   import { createInputHistory } from '../../../features/chat/inputHistory'
   import { navigateReplyHistory } from '../../../features/chat/replyInputHistory'
+  import SidePanelHeader from '$lib/components/ui/overlay/SidePanelHeader.svelte'
+  import SidePanelTab from '$lib/components/ui/overlay/SidePanelTab.svelte'
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { page } from '$app/state'
@@ -239,10 +241,6 @@
 
 {#if showTeam}<TeamMessagesShortcut open={() => void panel.show('team')} />{/if}
 
-{#snippet badge(corner = false)}
-  {#if count > 0}<Badge class={['h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums', corner && 'pointer-events-none absolute -top-1 -right-1']}>{count > 99 ? '99+' : count}</Badge>{/if}
-{/snippet}
-
 {#snippet sidebarButton()}
   <Button variant="ghost" size="icon-circle" class={['pointer-events-auto mr-3 relative size-8 p-0 ring-1 ring-foreground/10', panel.open ? 'bg-muted text-heading' : 'bg-popover']}
     aria-label={activeWorkflows > 0 ? $t('workflows.sidebarWithActiveItems', { count: sidebarBadgeCount }) : count > 0 ? $t('bots.sidebarWithTodos', { count }) : $t('nav.sidebar')} title={$t('nav.sidebar')} aria-pressed={panel.open} onclick={() => { void (panel.open ? panel.close() : panel.show()) }}>
@@ -293,26 +291,22 @@
 {#snippet panelContent(fullscreen: boolean, fullscreenButton: Snippet)}
   {#if !fullscreen}<FilePreviewResizer />{/if}
   <Tabs.Root bind:value={() => activeTab, next => { panel.tab = next as PanelTab }} class="min-h-0 flex-1 gap-0">
-    <header class="flex h-12 shrink-0 items-center justify-between gap-1 border-b px-2">
-      <Tabs.List variant="line" aria-label={$t('nav.sidebar')} class="h-full min-w-0 justify-start gap-0 overflow-x-auto pb-1.5">
-        <Tabs.Trigger value="files" class="h-full px-2.5"><FileTextIcon />{$t('files.title')}</Tabs.Trigger>
-        <Tabs.Trigger value="preview" class="h-full px-2.5"><GlobeIcon />{$t('preview.title')}</Tabs.Trigger>
-        <Tabs.Trigger value="context" class="h-full px-2.5"><TreeStructureIcon />{$t('bots.context')}</Tabs.Trigger>
-        <Tabs.Trigger value="todo" class="h-full px-2.5"><ListChecksIcon />{$t('bots.todos')}{@render badge()}</Tabs.Trigger>
-        <Tabs.Trigger value="workflows" class="h-full px-2.5" onclick={() => { if (panel.tab === 'workflows') selectedWorkflowId = null }}><GraphIcon />{$t('workflows.title')}{#if activeWorkflows > 0}<Badge class="h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{activeWorkflows > 99 ? '99+' : activeWorkflows}</Badge>{/if}</Tabs.Trigger>
-        <Tabs.Trigger value="search" class="h-full px-2.5"><MagnifyingGlassIcon />{$t('bots.searchTab')}</Tabs.Trigger>
-        <Tabs.Trigger value="git" class="h-full px-2.5"><GitBranchIcon />{$t('git.title')}</Tabs.Trigger>
-        {#if cowork && showTeam}
-          <Tabs.Trigger bind:ref={teamTrigger} value="team" class="h-full px-2.5"><UsersThreeIcon />Team Messages
-            {#if cowork.summary.totalPendingCount > 0}<Badge class="h-4 rounded-chip px-1.5 text-white">{cowork.summary.totalPendingCount}</Badge>{/if}
-          </Tabs.Trigger>
-        {/if}
-      </Tabs.List>
-      <div class="flex shrink-0 items-center gap-1">
+    <SidePanelHeader>
+      <SidePanelTab value="files" icon={FileTextIcon} label={$t('files.title')} />
+      <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
+      <SidePanelTab value="context" icon={TreeStructureIcon} label={$t('bots.context')} />
+      <SidePanelTab value="todo" icon={ListChecksIcon} label={$t('bots.todos')} {count} detail={$t('interaction.count', { n: count })} />
+      <SidePanelTab value="workflows" icon={GraphIcon} label={$t('workflows.title')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'workflows') selectedWorkflowId = null }} />
+      <SidePanelTab value="search" icon={MagnifyingGlassIcon} label={$t('bots.searchTab')} />
+      <SidePanelTab value="git" icon={GitBranchIcon} label={$t('git.title')} />
+      {#if cowork && showTeam}
+        <SidePanelTab value="team" icon={UsersThreeIcon} label={$t('nav.teamMessages')} bind:ref={teamTrigger} count={cowork.summary.totalPendingCount} detail={$t('nav.pendingMessagesCount', { count: cowork.summary.totalPendingCount })} />
+      {/if}
+      {#snippet actions()}
         {@render fullscreenButton()}
         <Button variant="ghost" size="icon-circle-sm" class="p-0 max-lg:size-11 pointer-coarse:size-11" aria-label={$t('common.close')} title={$t('common.close')} onclick={() => panel.close()}><CaretRightIcon /></Button>
-      </div>
-    </header>
+      {/snippet}
+    </SidePanelHeader>
     <Tabs.Content value="preview" class="flex min-h-0 flex-col">
       {#if preview}
         <LocalhostPreviewPanel bind:target={preview} access={device.access} onopen={openPreview} onclose={() => { preview = null }} />

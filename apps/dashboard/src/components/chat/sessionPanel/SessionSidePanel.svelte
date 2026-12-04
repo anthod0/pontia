@@ -4,6 +4,8 @@
   import TeamMessagesShortcut from '../../../features/cowork/TeamMessagesShortcut.svelte'
   import TeamMessagesTab from '../../../features/cowork/TeamMessagesTab.svelte'
   import { tick, type Snippet } from 'svelte'
+  import SidePanelHeader from '$lib/components/ui/overlay/SidePanelHeader.svelte'
+  import SidePanelTab from '$lib/components/ui/overlay/SidePanelTab.svelte'
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
   import { t } from '$lib/i18n'
   import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon'
@@ -13,7 +15,6 @@
   import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import { Button } from '$lib/components/ui/button/index.js'
-  import { Badge } from '$lib/components/ui/badge/index.js'
   import * as Empty from '$lib/components/ui/empty/index.js'
   import * as Tabs from '$lib/components/ui/tabs/index.js'
   import { sessionRecentFiles, withoutSessionRecentFiles } from '$lib/sessionRecentFiles'
@@ -91,23 +92,21 @@
 {#snippet panelContent(fullscreen: boolean, fullscreenButton: Snippet)}
   {#if !fullscreen}<FilePreviewResizer />{/if}
   <Tabs.Root bind:value={() => activeTab, next => { panel.tab = next as SessionPanelTab }} class="min-h-0 flex-1 gap-0">
-    <header class="flex h-12 shrink-0 items-center justify-between gap-1 border-b px-2">
-      <Tabs.List variant="line" aria-label={$t('nav.sidebar')} class={['h-full gap-0', showTeam && 'min-w-0 justify-start overflow-x-auto']}>
-        <Tabs.Trigger value="files" class="h-full px-2.5"><FileTextIcon />{$t('files.title')}</Tabs.Trigger>
-        <Tabs.Trigger value="preview" class="h-full px-2.5"><GlobeIcon />{$t('preview.title')}</Tabs.Trigger>
-        <Tabs.Trigger value="git" class="h-full px-2.5"><GitBranchIcon />{$t('git.title')}</Tabs.Trigger>
-        {#if showWorkflows}<Tabs.Trigger value="workflows" class="h-full px-2.5" onclick={() => { if (panel.tab === 'workflows') panel.workflowId = null }}><GraphIcon />{$t('workflows.title')}{#if activeWorkflows > 0}<Badge class="h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{activeWorkflows > 99 ? '99+' : activeWorkflows}</Badge>{/if}</Tabs.Trigger>{/if}
-        {#if cowork && showTeam}
-          <Tabs.Trigger bind:ref={teamTrigger} value="team" class="h-full px-2.5"><UsersThreeIcon />Team Messages
-            {#if cowork.summary.totalPendingCount > 0}<Badge class="h-4 rounded-chip px-1.5 text-white">{cowork.summary.totalPendingCount}</Badge>{/if}
-          </Tabs.Trigger>
-        {/if}
-      </Tabs.List>
-      <div class="flex shrink-0 items-center gap-1">
+    <SidePanelHeader>
+      <SidePanelTab value="files" icon={FileTextIcon} label={$t('files.title')} />
+      <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
+      <SidePanelTab value="git" icon={GitBranchIcon} label={$t('git.title')} />
+      {#if showWorkflows}
+        <SidePanelTab value="workflows" icon={GraphIcon} label={$t('workflows.title')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'workflows') panel.workflowId = null }} />
+      {/if}
+      {#if cowork && showTeam}
+        <SidePanelTab value="team" icon={UsersThreeIcon} label={$t('nav.teamMessages')} bind:ref={teamTrigger} count={cowork.summary.totalPendingCount} detail={$t('nav.pendingMessagesCount', { count: cowork.summary.totalPendingCount })} />
+      {/if}
+      {#snippet actions()}
         {@render fullscreenButton()}
         <Button variant="ghost" size="icon-circle-sm" class="p-0 max-lg:size-11" aria-label={$t('common.close')} title={$t('common.close')} onclick={() => panel.close()}><CaretRightIcon class="size-4 max-lg:size-5" /></Button>
-      </div>
-    </header>
+      {/snippet}
+    </SidePanelHeader>
     <Tabs.Content value="preview" class="flex min-h-0 flex-col">
       {#if panel.preview}
         <LocalhostPreviewPanel bind:target={panel.preview} access={device.access} onopen={target => panel.openPreview(target)} onclose={() => { panel.preview = null }} />

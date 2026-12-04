@@ -791,6 +791,8 @@
   "nav.expandPanel": "Expand panel",
   "nav.restoreSplitView": "Restore split view",
   "nav.sidebar": "Sidebar",
+  "nav.teamMessages": "Team messages",
+  "nav.pendingMessagesCount": "{count} pending",
   "settings.language": "Language",
   "settings.browserLanguage": "Follow browser",
   "settings.common": "Common",
