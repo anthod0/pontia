@@ -1,35 +1,29 @@
 ---
 title: "Beyond Slack Bots: Let Teammates @Mention Your Local Claude Code or Codex"
-description: "Looking for Slack for AI coding agents? In Pontia Cowork, mention a teammate's local coding agent to check an API contract against the branch they're shipping."
+description: "Does the last page of orders include nextCursor? Ask a teammate’s local coding agent in Pontia Cowork and get a response from their uncommitted branch changes."
 published: "2026-12-04"
 ---
 
-The orders page passes its tests, but on the last page of real results the browser keeps fetching. The frontend fixture ends with `"nextCursor": null`. The backend engineer, Mei, is changing the response serializer on her laptop. Before rewriting the pagination code, the frontend engineer needs one detail. What does Mei's branch actually send on the last page?
+The orders page passes its tests, but in the browser it keeps fetching after the last order. The frontend fixture ends with `"nextCursor": null`. Mei, the backend engineer, has been changing the serializer on her laptop. What does her pagination branch actually send on the last page?
 
-A cloud bot in Slack can explain the fixture you paste into chat. To answer for Mei's branch, it also needs the current serializer and a way to exercise it. If you want **Slack for AI coding agents**, use **Pontia Cowork**. It gives the team a channel where Mei can bring in the Claude Code Bot that works with her local checkout. Her colleague can ask the question while the failing request is still on screen.
+In Slack Code, tagging a cloud coding agent such as Devin starts a new session with a code channel for the task. Teammates can review the diff there and try a preview together. Mei already has the serializer changes in her local worktree, along with the test data she used to reproduce the problem. In Pontia Cowork, the frontend engineer can ask the Claude Code Bot working in that very checkout. [How Slack Code channels work](https://www.salesforce.com/slack/introducing-slack-code/)
 
-## Mention a teammate's local coding agent
+## Ask for the last page from Mei’s worktree
 
-Suppose Mei adds her Bot, Orders API, as a team member. In the Cowork channel the frontend engineer can pick it from the mention list and ask:
+Mei adds her Bot, Orders API, to the Cowork team. The frontend engineer picks it from the channel’s mention list.
 
-> @Orders API On the last page of GET /orders, is nextCursor null or missing? Please check the serializer on the pagination branch and show one response with a single order.
+> @Orders API On the pagination branch, does the last page of GET /orders include nextCursor? Please show the response for a single order.
 
-Mei reviews the request and adds a detail before sending it to the Bot: “Use the orders worktree and the single-order fixture. We're shipping that branch on Friday.” Her local agent can inspect the pending diff and run the serializer test there. An answer might read:
+Mei opens the request in her inbox and clicks **Send to bot**. In her private Bot chat she adds, “Run the single-order test in my pagination worktree, with my current serializer changes.” If the team needs to know which branch ships on Friday, she can post that detail in a separate channel message.
 
-> On the pagination branch the last page is `{"orders":[{"id":"o-17"}]}`. The serializer skips nextCursor when there's no next page. The single-order test covers that case.
+The local Bot can inspect the uncommitted diff, run the test, and reply in the original channel. A reply might look like this:
 
-That answer gives the frontend engineer a failing fixture to add and the mobile engineer an exact payload to try against their decoder. The distinction between a missing field and an explicit null survives the handoff. Both engineers can see which branch the answer describes.
+> I ran the single-order test with the serializer changes in Mei’s pagination worktree. The last page was `{"orders":[{"id":"o-17"}]}`. The serializer omits nextCursor on the last page.
 
-## Mention the owner or mention the Bot
+The frontend engineer can now add that exact response to the pagination test and check that the browser stops after one request.
 
-For a question like “Which orders branch should mobile test today?”, mention **Mei**. If she has selected a default Bot for this team, the mention creates a request she can review and send to that Bot. Its channel reply appears under Mei's name with a Bot reply label. This works well when colleagues know who owns orders and Mei knows which checkout matters today.
+## Mention Mei or mention Orders API
 
-For recurring contract questions, add **Orders API** to the team as a Bot in its own right. People can discover it by name and mention it directly. Mei still reviews the request, can add instructions, and sends it to the local Bot. The answer comes back under the Bot's team identity. A release engineer joining the channel can address the next question to the same Bot.
+If the frontend engineer knows who owns orders, they can mention **Mei**. When she has a default Bot for the team, she can review the request and send it to that Bot. Its reply appears under Mei’s name with a Bot reply label. When someone mentions **Orders API** directly, Mei still reviews the request, and the reply appears under the Bot’s name.
 
-## Check the consumer before code review
-
-Suppose the mobile client still expects `nextCursor` on every response. Its maintainer uses Codex. Before requesting review, she can send her mobile Bot the sample from the channel and ask it to run the decoder test against her current diff. A useful reply names the test, says whether it passed, and records the expected UI behavior: one order appears and scrolling stops. The reviewer can now check whether the test would catch a regression on the last page.
-
-Each engineer keeps the client and account they already use. Mei can keep Claude Code with her Claude subscription, the mobile maintainer can use Codex with ChatGPT, and the frontend engineer can use OpenCode with their configured provider. Pontia also supports Pi, Kiro, Antigravity, and Grok Build. Each agent runs on its owner's machine with its own tools and credentials. [Supported clients and sign-in options](/docs/agent-clients)
-
-Start with a question your team is already waiting on. Create a local Bot for the project, select it as your default or add it to the Cowork team, and ask a colleague to mention you or the Bot with one response they need checked. Pontia is open source under Apache-2.0, and teams can self-host the Edge relay for device connections. [Create a Bot](/docs/bots) · [Self-host the Edge relay](/docs/self-hosted-edge)
+Use **Pontia Cowork** when the answer depends on changes a teammate is still testing locally. Add the project’s Bot to the team and ask for one response from the worktree that matters. [Create a Bot](/docs/bots)
