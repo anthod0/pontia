@@ -60,7 +60,7 @@ where
                     // Native transcript writes may settle after the terminal event.
                     if matches!(
                         error,
-                        TimelineError::Pending
+                        TimelineError::Pending(_)
                             | TimelineError::SourceUnavailable
                             | TimelineError::TurnUnavailable { .. }
                             | TimelineError::NativeAssociationUnavailable { .. }

@@ -5,9 +5,10 @@ use crate::{
 use pontia_agent_control::{PontiaEventType, UpsertAgentBindingRequest};
 use pontia_core::{Error, Result, domain::EventType};
 use serde_json::json;
+use std::sync::Arc;
 
 impl Peer {
-    pub(crate) async fn apply_report(&self, report: Report) -> Result<()> {
+    pub(crate) async fn apply_report(self: &Arc<Self>, report: Report) -> Result<()> {
         let events = &self.events;
         let session = &self.session;
         let runtime = &self.runtime;
@@ -282,6 +283,14 @@ impl Peer {
             } => {
                 self.finish_turn(turn, reason, anchor).await?;
             }
+            Observation::PromptFailed {
+                turn,
+                anchor,
+                message,
+            } => {
+                self.finish_turn_as(turn, EventType::TurnFailed, Some(message), anchor, false)
+                    .await?;
+            }
             Observation::Delivered {
                 registration,
                 digest,
@@ -324,7 +333,7 @@ impl Peer {
     }
 
     async fn finish_turn(
-        &self,
+        self: &Arc<Self>,
         turn: String,
         reason: String,
         anchor: serde_json::Value,
@@ -346,7 +355,7 @@ impl Peer {
     }
 
     pub(crate) async fn fail_turn(
-        &self,
+        self: &Arc<Self>,
         turn: String,
         message: String,
         started: bool,
@@ -378,7 +387,7 @@ impl Peer {
     }
 
     async fn finish_turn_as(
-        &self,
+        self: &Arc<Self>,
         turn: String,
         kind: EventType,
         failure: Option<String>,
@@ -415,11 +424,18 @@ impl Peer {
         let mut state = self.state.lock().await;
         if state.active.as_ref().is_some_and(|p| p.turn == turn) {
             state.history_dirty |= reload_history;
+            let reattached = matches!(
+                state.history_error,
+                Some(crate::history::HistoryIssue::ReattachedPrompt)
+            );
             state.active = None;
             self.remember(&state, None).await?;
             let permissions = std::mem::take(&mut state.permissions);
             state.refresh_capabilities();
             drop(state);
+            if reattached {
+                self.reload_history();
+            }
             crate::interactions::expire(&self.interactions, session, permissions, None).await?;
         }
         if let Some(writer) = events.timeline_cache_writer() {

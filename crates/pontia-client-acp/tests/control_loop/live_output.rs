@@ -595,3 +595,53 @@ async fn load_replay_never_creates_live_tools_or_reasoning() {
     );
     h.stop().await;
 }
+
+#[tokio::test]
+async fn reattached_subscription_receives_active_output_before_history_replays() {
+    let (mut h, session, turn) = start(vec![
+        vec![notification(json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"before"}}))],
+        vec![notification(json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" after"}}))],
+    ]).await;
+    step(&h, 0).await;
+    h.wait_turn(&session, &turn, "running").await;
+    h.restart().await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let view = h
+                .app
+                .queries()
+                .get_session(&session)
+                .await
+                .unwrap()
+                .unwrap();
+            if view.capabilities.interrupt {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(matches!(h.history(&session).await,
+        Err(pontia_agent_control::TurnTimelineServiceError::Pending(reason)) if reason.contains("reattached")));
+    let mut stream = h.app.live_output().subscribe_session(&session);
+    step(&h, 1).await;
+    let event = tokio::time::timeout(Duration::from_secs(5), stream.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let LiveOutputStreamEvent::Snapshot { snapshot } = event else {
+        panic!("expected live output snapshot after reattachment");
+    };
+    assert_eq!(snapshot.identity.turn_id, turn);
+    assert!(matches!(snapshot.items.as_slice(),
+        [pontia_agent_control::LiveOutputItem::AssistantText { text, .. }] if text == " after"));
+    assert_eq!(h.requests("session/load"), 1);
+    h.release("release-1");
+    h.wait_turn(&session, &turn, "completed").await;
+    h.wait_requests("session/load", 2).await;
+    let history = h.history(&session).await.unwrap();
+    assert_eq!(history.items[1].item.content_preview, "before after");
+    assert_eq!(h.requests("session/prompt"), 1);
+    h.stop().await;
+}

@@ -764,7 +764,7 @@ async fn capabilities_remain_unavailable_until_session_setup_finishes() {
     assert_eq!(before.client_details["acp"]["agent_id"], "first");
     assert!(matches!(
         h.history(&session).await,
-        Err(pontia_agent_control::TurnTimelineServiceError::Pending)
+        Err(pontia_agent_control::TurnTimelineServiceError::Pending(_))
     ));
     assert_eq!(h.events(&session, "session.ready").await, 0);
     h.release("release-new");
@@ -808,7 +808,7 @@ async fn unknown_extension_update_cannot_invent_started_or_break_the_connection(
     assert_eq!(h.events(&session, "turn.started").await, 0);
     assert!(matches!(
         h.history(&session).await,
-        Err(pontia_agent_control::TurnTimelineServiceError::Pending)
+        Err(pontia_agent_control::TurnTimelineServiceError::Pending(_))
     ));
     h.release("release-1");
     h.wait_turn(&session, &turn.turn_id, "completed").await;
@@ -2325,7 +2325,7 @@ async fn empty_history_is_distinct_from_a_failed_or_unassociated_replay() {
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
                 match h.history(&session).await {
-                    Err(pontia_agent_control::TurnTimelineServiceError::Pending) => {
+                    Err(pontia_agent_control::TurnTimelineServiceError::Pending(_)) => {
                         tokio::task::yield_now().await
                     }
                     Err(_) => break,
@@ -2552,7 +2552,7 @@ async fn cancelling_a_history_reader_does_not_strand_replay_or_misclassify_late_
     assert!(read.await.unwrap_err().is_cancelled());
     assert!(matches!(
         h.history(&session).await,
-        Err(pontia_agent_control::TurnTimelineServiceError::Pending)
+        Err(pontia_agent_control::TurnTimelineServiceError::Pending(_))
     ));
     assert_eq!(h.requests("session/load"), 2);
     let ((), read) = tokio::join!(
@@ -2756,7 +2756,7 @@ async fn active_prompt_survives_daemon_restart_without_replay_and_releases_the_n
     .unwrap();
     assert!(matches!(
         h.history(&session).await,
-        Err(pontia_agent_control::TurnTimelineServiceError::Pending)
+        Err(pontia_agent_control::TurnTimelineServiceError::Pending(_))
     ));
     assert_eq!(h.requests("initialize"), 1);
     assert_eq!(h.requests("session/load"), 1);
@@ -2802,34 +2802,43 @@ async fn active_prompt_survives_daemon_restart_without_replay_and_releases_the_n
 
 #[tokio::test]
 async fn offline_prompt_result_is_delivered_once_without_native_reexecution() {
-    let mut h = Harness::new(&[("ACP_RESULT_MARKER", "1")]).await;
-    let session = h.create("first").await.unwrap();
-    let turn = h
-        .app
-        .turn_commands()
-        .start_turn(&session, "end_turn".into(), json!({}))
+    for (error, state, event) in [
+        ("0", "completed", "turn.completed"),
+        ("1", "failed", "turn.failed"),
+    ] {
+        let mut h = Harness::new(&[("ACP_RESULT_MARKER", "1"), ("ACP_PROMPT_ERROR", error)]).await;
+        let session = h.create("first").await.unwrap();
+        let turn = h
+            .app
+            .turn_commands()
+            .start_turn(&session, "end_turn".into(), json!({}))
+            .await
+            .unwrap()
+            .unwrap();
+        h.release("update-1");
+        h.wait_turn(&session, &turn.turn_id, "running").await;
+        h.stop_transport().await;
+        h.release("release-1");
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !h.root.path().join("result-written-1").exists() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
         .await
-        .unwrap()
         .unwrap();
-    h.release("update-1");
-    h.wait_turn(&session, &turn.turn_id, "running").await;
-    h.stop_transport().await;
-    h.release("release-1");
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while !h.root.path().join("result-written-1").exists() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .unwrap();
-    assert_eq!(h.events(&session, "turn.completed").await, 0);
-    h.start_transport().await;
-    h.wait_turn(&session, &turn.turn_id, "completed").await;
-    h.restart().await;
-    h.wait_ready(&session, 2).await;
-    assert_eq!(h.events(&session, "turn.completed").await, 1);
-    assert_eq!(h.requests("session/prompt"), 1);
-    h.stop().await;
+        assert_eq!(h.events(&session, event).await, 0);
+        h.start_transport().await;
+        h.wait_turn(&session, &turn.turn_id, state).await;
+        h.wait_requests("session/load", 2).await;
+        let history = h.history(&session).await.unwrap();
+        assert_eq!(history.items.len(), 2);
+        assert_eq!(history.items[1].item.content_preview, "streamed answer");
+        h.restart().await;
+        h.wait_ready(&session, 2).await;
+        assert_eq!(h.events(&session, event).await, 1);
+        assert_eq!(h.requests("session/prompt"), 1);
+        h.stop().await;
+    }
 }
 
 #[tokio::test]

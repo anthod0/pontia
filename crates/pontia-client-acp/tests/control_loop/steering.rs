@@ -103,7 +103,7 @@ async fn expect_pending_history(h: &Harness, session: &str) {
     );
     assert!(matches!(
         h.history(session).await,
-        Err(pontia_agent_control::TurnTimelineServiceError::Pending)
+        Err(pontia_agent_control::TurnTimelineServiceError::Pending(_))
     ));
 }
 

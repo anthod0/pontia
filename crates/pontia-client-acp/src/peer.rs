@@ -949,6 +949,10 @@ impl Peer {
         {
             tracing::warn!(session=%self.session, %error, "ACP protocol failure could not stop the process");
         }
+        self.disconnect(state, error);
+    }
+
+    fn disconnect(&self, state: &mut SessionState, error: &Error) {
         state.reconnect_needed = true;
         state.connection_error = Some(error.to_string());
         state.current = false;
@@ -1079,7 +1083,7 @@ async fn update(
 }
 
 pub(crate) async fn finish(
-    peer: &Peer,
+    peer: &Arc<Peer>,
     id: &Value,
     result: std::result::Result<PromptResponse, agent_client_protocol::Error>,
 ) -> Result<()> {
@@ -1088,8 +1092,12 @@ pub(crate) async fn finish(
         return Ok(());
     }
     if let Err(error) = result {
+        if agent_client_protocol::is_incoming_transport_closed(&error) {
+            let error = protocol_error(error);
+            peer.disconnect(&mut state, &error);
+            return Err(error);
+        }
         if agent_client_protocol::is_connection_terminated(&error)
-            || agent_client_protocol::is_incoming_transport_closed(&error)
             || error.data.as_ref().and_then(|data| data["phase"].as_str())
                 == Some("deserialization")
         {

@@ -67,6 +67,7 @@ pub(crate) fn unavailable() -> Error {
 #[derive(Clone)]
 pub(crate) enum HistoryIssue {
     Pending(&'static str),
+    ReattachedPrompt,
     LoadFailed(String),
     Invalid(&'static str),
     IdentityMismatch,
@@ -76,6 +77,9 @@ impl From<HistoryIssue> for Error {
     fn from(issue: HistoryIssue) -> Self {
         match issue {
             HistoryIssue::Pending(reason) => pending(reason),
+            HistoryIssue::ReattachedPrompt => {
+                pending("Waiting for the reattached ACP prompt to finish before session/load")
+            }
             HistoryIssue::LoadFailed(message) => Error::Conflict {
                 code: "timeline_source_retryable",
                 message,

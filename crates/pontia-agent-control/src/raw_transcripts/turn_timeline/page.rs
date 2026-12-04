@@ -35,7 +35,9 @@ impl TurnTimelineService {
                 .is_some_and(|data| data.timeline_uses_lifecycle_anchors())
             && matches!(session.state.as_str(), "starting" | "created")
         {
-            return Err(TurnTimelineServiceError::Pending);
+            return Err(TurnTimelineServiceError::Pending(
+                "Waiting for native session binding".into(),
+            ));
         }
         if service.require_source && binding.is_none() {
             return Err(TurnTimelineServiceError::SourceUnavailable);

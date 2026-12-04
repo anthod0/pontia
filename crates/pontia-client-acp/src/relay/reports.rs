@@ -22,6 +22,11 @@ pub(crate) enum Observation {
         anchor: Value,
         reason: String,
     },
+    PromptFailed {
+        turn: String,
+        anchor: Value,
+        message: String,
+    },
     KiroSteered {
         turn: String,
         request: String,
@@ -234,7 +239,7 @@ impl Reports {
         Ok(true)
     }
 
-    fn finish_original(&mut self, context: &Value, reason: String) {
+    fn finish_original(&mut self, context: &Value, result: std::result::Result<String, String>) {
         let prompt = &context["active"];
         let Some(turn) = prompt["turn"].as_str() else {
             return;
@@ -254,10 +259,17 @@ impl Reports {
             .as_u64()
             .filter(|_| pending)
             .map_or_else(|| prompt["history_end"].clone(), |i| json!({"prompt": i+1}));
-        self.push(Observation::Finished {
-            turn: turn.into(),
-            anchor,
-            reason,
+        self.push(match result {
+            Ok(reason) => Observation::Finished {
+                turn: turn.into(),
+                anchor,
+                reason,
+            },
+            Err(message) => Observation::PromptFailed {
+                turn: turn.into(),
+                anchor,
+                message,
+            },
         });
     }
 
@@ -349,7 +361,7 @@ impl Reports {
             if let Some((turn, reason)) = self.original_terminal.take()
                 && context["active"]["turn"] == turn
             {
-                self.finish_original(context, reason);
+                self.finish_original(context, Ok(reason));
             }
             self.push(Observation::PromotionStarted {
                 native: native.clone(),
@@ -636,12 +648,17 @@ impl Reports {
             }
             context["config_options"] = json!(options);
         }
-        if !prompt.is_null()
+        if !prompt["request_id"].is_null()
             && frame.get("method").is_none()
             && frame["id"] == prompt["request_id"]
-            && let Some(reason) = frame.pointer("/result/stopReason").and_then(Value::as_str)
         {
-            self.finish_original(context, reason.into());
+            if let Some(reason) = frame.pointer("/result/stopReason").and_then(Value::as_str) {
+                self.finish_original(context, Ok(reason.into()));
+            } else if let Some(error) = frame.get("error")
+                && let Ok(error) = agent_client_protocol::Error::deserialize(error)
+            {
+                self.finish_original(context, Err(format!("ACP prompt failed: {error}")));
+            }
         }
         true
     }
@@ -837,6 +854,29 @@ mod tests {
             &reports.pending.front().unwrap().report.observation,
             Observation::Setup { model: Some(model), .. } if model == "fast"
         ));
+    }
+
+    #[test]
+    fn reattachment_delivers_only_the_active_prompt_failure_once() {
+        let mut reports = Reports::default();
+        let mut context = json!({"ready":true,"active":{
+            "turn":"turn","request_id":2,"history_index":3,"history_end":8
+        }});
+        let failure = |id| json!({"id":id,"error":{"code":-32603,"message":"model unavailable"}});
+        reports.observe(&mut context, &failure(1));
+        assert!(reports.is_empty());
+        reports.observe(&mut context, &failure(2));
+        reports.reattach();
+        reports.observe(&mut context, &failure(2));
+        let observations: Vec<_> = reports
+            .pending
+            .iter()
+            .map(|p| &p.report.observation)
+            .collect();
+        assert!(matches!(observations.as_slice(), [
+            Observation::Started { anchor: head, .. },
+            Observation::PromptFailed { turn, anchor: tail, message },
+        ] if head == 3 && turn == "turn" && tail == 8 && message.contains("model unavailable")));
     }
 
     #[test]

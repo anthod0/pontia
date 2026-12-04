@@ -201,8 +201,8 @@ def prompt(request, ordinal, cancellation):
         return
     if os.environ.get("ACP_PROMPT_ERROR") == "1":
         send({"id": request["id"], "error": {"code": -32603, "message": "Native prompt failed: model unavailable"}})
-        return
-    response(request, {"stopReason": reason})
+    else:
+        response(request, {"stopReason": reason})
     if os.environ.get("ACP_RESULT_MARKER") == "1":
         (root / f"result-written-{ordinal}").touch()
     if os.environ.get("ACP_EXIT_AFTER_RESULT") == "1":

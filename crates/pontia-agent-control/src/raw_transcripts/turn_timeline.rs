@@ -77,7 +77,7 @@ pub enum TurnTimelineServiceError {
     TopologyUnknown { turn_id: String },
     TopologyInvalid { turn_id: String },
     SourceUnavailable,
-    Pending,
+    Pending(String),
     SourceIdentityMismatch,
     Inner(Error),
 }

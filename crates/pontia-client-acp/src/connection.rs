@@ -99,6 +99,15 @@ impl Peer {
         Box::pin(async move { self.relay.call("relay.state", params).await.map(|_| ()) })
     }
 
+    pub(crate) fn reload_history(self: &Arc<Self>) {
+        let peer = self.clone();
+        tokio::spawn(async move {
+            if let Err(error) = peer.load().await {
+                tracing::warn!(session=%peer.session, %error, "ACP history reload after reattachment failed");
+            }
+        });
+    }
+
     pub async fn terminate(&self) -> Result<()> {
         self.relay.terminate().await?;
         self.stop().await;
@@ -163,9 +172,13 @@ pub(crate) async fn restore(
         state.blocked = false;
     }
     // Native history is reloaded when idle; reattachment never reloads or resends an active prompt.
-    state.history_error = Some(crate::history::HistoryIssue::Pending(
-        "ACP history requires a fresh session/load after reattachment",
-    ));
+    state.history_error = Some(if state.active.is_some() {
+        crate::history::HistoryIssue::ReattachedPrompt
+    } else {
+        crate::history::HistoryIssue::Pending(
+            "ACP history requires a fresh session/load after reattachment",
+        )
+    });
     state.refresh_capabilities();
     Ok(())
 }
@@ -271,10 +284,7 @@ impl AcpAdapter {
                 .await
                 .insert(identity.session_id.clone(), peer.clone());
             if status["setup_status"] == "confirmed" && peer.state.lock().await.active.is_none() {
-                let history = peer.clone();
-                tokio::spawn(async move {
-                    let _ = history.load().await;
-                });
+                peer.reload_history();
             }
             app.inbox_commands().notify_available(&identity.session_id);
             Ok(peer)

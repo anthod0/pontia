@@ -28,7 +28,9 @@ impl TurnTimelineService {
                 && newest_turn_id == Some(turn.turn_id.as_str())
                 && turn.state.parse::<TurnState>()?.is_active();
             if lifecycle_anchors && active && turn.state == "queued" && turn.head_cursor.is_none() {
-                return Err(TurnTimelineServiceError::Pending);
+                return Err(TurnTimelineServiceError::Pending(
+                    "Waiting for the native turn history anchor".into(),
+                ));
             }
             let head = turn.head_cursor.clone().ok_or_else(|| {
                 TurnTimelineServiceError::TurnUnavailable {
@@ -303,8 +305,8 @@ pub(super) fn classify_adapter_error(error: Error) -> TurnTimelineServiceError {
         Error::Unavailable(_) => TurnTimelineServiceError::SourceUnavailable,
         Error::Conflict {
             code: "timeline_pending",
-            ..
-        } => TurnTimelineServiceError::Pending,
+            message,
+        } => TurnTimelineServiceError::Pending(message),
         Error::Conflict {
             code: "timeline_source_identity_mismatch",
             ..

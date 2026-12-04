@@ -149,11 +149,9 @@ pub(super) fn turn_timeline_service_error(error: TurnTimelineServiceError) -> Ap
             "timeline_source_unavailable",
             "timeline source is unavailable",
         ),
-        TurnTimelineServiceError::Pending => ApiError::custom(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "timeline_pending",
-            "Native history is still being written. Retry shortly.",
-        ),
+        TurnTimelineServiceError::Pending(reason) => {
+            ApiError::custom(StatusCode::SERVICE_UNAVAILABLE, "timeline_pending", reason)
+        }
         TurnTimelineServiceError::SourceIdentityMismatch => ApiError::custom(
             StatusCode::CONFLICT,
             "timeline_source_identity_mismatch",

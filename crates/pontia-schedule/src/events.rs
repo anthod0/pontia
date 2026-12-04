@@ -94,7 +94,7 @@ impl<D: TargetDispatcher> ResultHandler<D> {
             Ok(page) => page,
             Err(Timeline::Inner(error)) => return Err(error),
             Err(
-                error @ (Timeline::Pending
+                error @ (Timeline::Pending(_)
                 | Timeline::SourceUnavailable
                 | Timeline::TurnUnavailable { .. }
                 | Timeline::NativeAssociationUnavailable { .. }),
