@@ -297,5 +297,11 @@ export function migrate(storage: DurableObjectStorage) {
     if (version < 1) sql.exec(schemaV1);
     if (version < 2) upgradeToV2(sql);
     if (version < 3) sql.exec(schemaV3);
+    if (version < 4) {
+      sql.exec(`INSERT INTO d1_sync_outbox(sync_epoch,event_type,entity_key,payload_json)
+        SELECT sync_epoch,'backfill_user_mention',r.id,json_object('request_id',r.id)
+        FROM inbox_requests r CROSS JOIN team_meta WHERE r.mention_kind='user'`);
+      sql.exec("INSERT INTO schema_migrations VALUES(4)");
+    }
   });
 }

@@ -394,6 +394,8 @@ export class CoworkInternalRpc extends WorkerEntrypoint<Env> {
   async publishReturn(input: ReturnInput) {
     try {
       input = parse(returnInput, input);
+      if (!(await this.env.COWORK_RATE_LIMIT.limit({ key: input.userId })).success)
+        fail("rate_limited");
       const { client } = await requestTeam(this.env, input.requestId);
       return { status: 200 as const, ...(await client.publishReturn(input)) };
     } catch (error) {

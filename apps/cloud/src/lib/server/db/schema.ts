@@ -344,6 +344,9 @@ export const coworkInboxIndex = sqliteTable(
     senderUserId: text("sender_user_id").notNull(),
     senderDisplayName: text("sender_display_name").notNull(),
     senderRole: text("sender_role").notNull(),
+    mentionKind: text("mention_kind", { enum: ["user", "team_bot"] })
+      .notNull()
+      .default("team_bot"),
     targetTeamBotId: text("target_team_bot_id").notNull(),
     targetDeviceId: text("target_device_id").notNull(),
     targetLocalBotId: text("target_local_bot_id").notNull(),

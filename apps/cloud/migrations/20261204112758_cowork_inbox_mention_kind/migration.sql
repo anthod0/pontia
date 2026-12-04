@@ -1,0 +1,1 @@
+ALTER TABLE `cowork_inbox_index` ADD `mention_kind` text DEFAULT 'team_bot' NOT NULL;

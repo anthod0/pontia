@@ -15,6 +15,8 @@ export async function authenticatedReply(
     input: Record<string, unknown>,
   ) => Promise<{ status: number }> | null,
 ) {
+  const country = event.platform?.cf?.country ?? event.request.headers.get("cf-ipcountry");
+  if (country?.toUpperCase() === "CN") return new Response("Not Found", { status: 404 });
   const principal = await cliPrincipal(event);
   if (!principal) return json({ error: "invalid_credentials" }, { status: 401 });
   const input = await event.request.json().catch(() => null);

@@ -12,6 +12,7 @@ const keys = {
 type Projection = keyof typeof keys;
 type Event =
   | Projection
+  | "backfill_user_mention"
   | "redact_inbox_message"
   | "edit_attention_preview"
   | "redact_attention_message"
@@ -158,7 +159,7 @@ export class Outbox {
     const row = this.sql
       .exec<Row>(
         `SELECT r.id AS request_id,r.owner_user_id,t.team_id,r.status,r.rejection_reason,r.close_reason,r.channel_id,
-   coalesce(c.name,'') AS channel_name,r.source_message_id,r.sender_user_id,coalesce(m.display_name,m.user_id) AS sender_display_name,r.sender_role_snapshot AS sender_role,
+   coalesce(c.name,'') AS channel_name,r.source_message_id,r.sender_user_id,coalesce(m.display_name,m.user_id) AS sender_display_name,r.sender_role_snapshot AS sender_role,r.mention_kind,
    r.target_team_bot_id,r.target_device_id,r.target_local_bot_id,b.name AS target_bot_name,r.snapshot_body,msg.body AS latest_body,
    r.latest_message_version,r.delivered_prompt_text,r.is_self_trigger,(r.latest_message_version>r.snapshot_message_version) AS source_edited,
    r.local_bot_message_id,r.local_reply_count,r.expires_at,r.created_at,r.updated_at,t.sync_epoch AS sync_seq
@@ -181,6 +182,10 @@ export class Outbox {
     this.membership(String(row.owner_user_id));
   }
   private statement(table: Event, row: Row) {
+    if (table === "backfill_user_mention")
+      return this.db
+        .prepare("UPDATE cowork_inbox_index SET mention_kind='user' WHERE request_id=?")
+        .bind(row.request_id);
     if (table === "redact_inbox_message")
       return this.db
         .prepare(

@@ -49,6 +49,7 @@ beforeAll(async () => {
     "20261202140218_cowork_attention_index",
     "20261203154728_cowork_permanent_invites",
     "20261204093853_cowork_file_storage",
+    "20261204112758_cowork_inbox_mention_kind",
   ]) {
     const sql = await Bun.file(
       join(import.meta.dir, "../../cloud/migrations", migration, "migration.sql"),
@@ -72,8 +73,8 @@ beforeEach(async () => {
   await d1.prepare("DELETE FROM teams").run();
 });
 
-async function fixture(local: Database, teamId = "team") {
-  const storage = {
+function memoryStorage(local: Database) {
+  return {
     sql: {
       exec(query: string, ...params: SQLQueryBindings[]) {
         if (/^\s*(SELECT|PRAGMA table_info)/i.test(query) || /\bRETURNING\b/i.test(query)) {
@@ -87,6 +88,9 @@ async function fixture(local: Database, teamId = "team") {
     setAlarm: async () => {},
     deleteAlarm: async () => {},
   } as unknown as DurableObjectStorage;
+}
+async function fixture(local: Database, teamId = "team") {
+  const storage = memoryStorage(local);
   migrate(storage);
   local.run(
     "INSERT INTO team_meta(id,team_id,slug,name,owner_user_id,sync_epoch) VALUES(1,?,?,'Team','alice',1)",
@@ -123,6 +127,22 @@ function addRequest(out: Outbox, id: string, seq: number, localBot = "local", de
   );
   out.request(id);
 }
+test("upgrading a team corrects both projected and queued default-bot mentions", async () => {
+  using local = new Database(":memory:");
+  const out = await fixture(local);
+  addRequest(out, "projected", 1);
+  await out.flush();
+  addRequest(out, "queued", 2);
+  local.exec(`UPDATE inbox_requests SET mention_kind='user';
+    UPDATE d1_sync_outbox SET payload_json=json_remove(payload_json,'$.mention_kind')
+      WHERE event_type='cowork_inbox_index';
+    DELETE FROM schema_migrations WHERE version=4`);
+  migrate(memoryStorage(local));
+  await out.flush();
+  for (const rid of ["projected", "queued"])
+    expect(await getInboxItemDetail(d1, "alice", rid)).toMatchObject({ mention_kind: "user" });
+});
+
 const mention = {
   id: "msg:alice",
   user_id: "alice",

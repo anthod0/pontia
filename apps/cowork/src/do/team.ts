@@ -44,13 +44,18 @@ export class TeamDurableObject extends DurableObject<Env> {
     this.sql = ctx.storage.sql;
     this.hasSchema = !!this.sql.exec("SELECT 1 FROM sqlite_master WHERE name='team_meta'").toArray()
       .length;
+    this.out = new Outbox(ctx.storage, env.DB);
     if (this.hasSchema) {
       migrate(ctx.storage);
       this.deletingTeamId = this.sql
         .exec<{ team_id: string }>("SELECT team_id FROM team_meta WHERE status='deleted'")
         .toArray()[0]?.team_id;
+      if (
+        !this.deletingTeamId &&
+        this.sql.exec("SELECT 1 FROM d1_sync_outbox LIMIT 1").toArray().length
+      )
+        ctx.blockConcurrencyWhile(() => this.out.schedule());
     }
-    this.out = new Outbox(ctx.storage, env.DB);
   }
   private user(actor: Actor) {
     if (!this.hasSchema || this.deletingTeamId) fail("not_found");

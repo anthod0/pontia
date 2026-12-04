@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { fail } from "./types";
 export const id = z.uuidv7().lowercase();
+const attachmentIds = z.array(z.uuidv7().toLowerCase());
 const name = z.string().trim().min(1).max(100);
 export const teamInput = z.object({
   name,
@@ -41,7 +42,7 @@ export const botStatusInput = z.object({ work_status: z.enum(["offline", "idle",
 export const messageInput = z
   .object({
     body: z.string().max(16000).default(""),
-    attachment_ids: z.array(id).optional(),
+    attachment_ids: attachmentIds.optional(),
     reply_to: id.optional(),
     mentions: z
       .array(z.object({ target_kind: z.enum(["user", "team_bot"]), target_id: id }))
@@ -115,7 +116,7 @@ export const returnInput = z
     userId: id,
     requestId: id,
     body: z.string().max(16000),
-    attachmentIds: z.array(id).max(10).optional(),
+    attachmentIds: attachmentIds.max(10).optional(),
   })
   .refine((v) => !!v.body.trim() || !!v.attachmentIds?.length);
 export const returnFiles = fileInput.array().min(1).max(10);

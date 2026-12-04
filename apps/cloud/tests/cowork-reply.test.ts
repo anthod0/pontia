@@ -36,6 +36,24 @@ function post(body: string, publishReturn: Publish, credential: string | null = 
   } as unknown as Parameters<typeof POST>[0]);
 }
 
+test("both CLI return routes apply the country gate before authentication", async () => {
+  for (const [country, header, status] of [
+    ["CN", "US", 404],
+    [undefined, "cN", 404],
+    ["US", "CN", 401],
+  ] as const) {
+    const event = {
+      request: new Request("https://pontia.dev", {
+        method: "POST",
+        headers: { "cf-ipcountry": header },
+      }),
+      platform: { cf: { country }, env: { DB: database.binding } },
+    };
+    expect((await POST(event as unknown as Parameters<typeof POST>[0])).status).toBe(status);
+    expect((await grants(event as unknown as Parameters<typeof grants>[0])).status).toBe(status);
+  }
+});
+
 test("rejects missing and invalid CLI credentials before parsing or forwarding", async () => {
   const publish = mock(async () => published);
   for (const credential of [null, "invalid"]) {
@@ -90,6 +108,7 @@ test("maps Cowork domain failures to CLI HTTP responses", async () => {
     { status: 403, error: "forbidden" },
     { status: 404, error: "not_found" },
     { status: 409, error: "invalid_state" },
+    { status: 429, error: "rate_limited" },
   ] satisfies Awaited<ReturnType<Publish>>[]) {
     const response = await post(JSON.stringify(reply), async () => result);
     const { status, ...payload } = result;
@@ -118,7 +137,11 @@ test("attachment-only replies validate IDs and forward them with the authenticat
   expect(
     (
       await post(
-        JSON.stringify({ request_id: requestId, body: "", attachment_ids: [published.id] }),
+        JSON.stringify({
+          request_id: requestId,
+          body: "",
+          attachment_ids: [published.id.toUpperCase()],
+        }),
         publish,
       )
     ).status,

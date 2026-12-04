@@ -21,6 +21,6 @@ export const POST: RequestHandler = (event) =>
       userId,
       requestId,
       body: input.body,
-      ...(ids && { attachmentIds: ids }),
+      ...(ids && { attachmentIds: ids.map((id) => id.toLowerCase()) }),
     });
   });

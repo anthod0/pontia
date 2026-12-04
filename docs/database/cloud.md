@@ -116,6 +116,7 @@ CREATE TABLE `cowork_inbox_index` (
 	`sender_user_id` text NOT NULL,
 	`sender_display_name` text NOT NULL,
 	`sender_role` text NOT NULL,
+	`mention_kind` text DEFAULT 'team_bot' NOT NULL,
 	`target_team_bot_id` text NOT NULL,
 	`target_device_id` text NOT NULL,
 	`target_local_bot_id` text NOT NULL,
