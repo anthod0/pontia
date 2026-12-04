@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import userEvent from "@testing-library/user-event";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/svelte";
 import * as coworkContext from "../../src/features/cowork/context";
@@ -180,6 +181,13 @@ test("self-trigger returns the accepted local message ID or leaves an offline re
   expect(JSON.parse(String(network.mock.calls[1][1]?.body))).toMatchObject({
     local_bot_message_id: "msg",
   });
+});
+
+test("the public dashboard permits the team presence socket on channel pages", () => {
+  const headers = readFileSync("public/_headers", "utf8");
+  const dashboardPolicy = headers.split("\n\n")[0];
+  const sources = dashboardPolicy.match(/\bconnect-src ([^;]+)/)?.[1].split(/\s+/);
+  expect(sources).toContain("wss://pontia.dev/api/cowork/teams/");
 });
 
 test("failed handshakes refresh once, then back off; membership revocation ends the connection", async () => {

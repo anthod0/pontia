@@ -830,6 +830,17 @@ test("reconnecting with a refreshed session updates the profile and catches up m
   }
 });
 
+test("opening a newly created channel shows its connected creator online", async () => {
+  const { base } = await setupTeam();
+  const live = await connect(base, owner);
+  expect((await live.waitFor("presence.updated")).online_user_ids).toEqual([owner]);
+
+  const channel = await api(base + "/channels", owner, "POST", { name: "Workshop" }, 201);
+  const snapshot = await api(base + "/snapshot?channel_id=" + channel.id, owner);
+  expect(snapshot.members).toContainEqual(expect.objectContaining({ user_id: owner }));
+  expect(snapshot.online_user_ids).toEqual([owner]);
+});
+
 test("hibernating sockets keep DM events private and close on membership removal", async () => {
   const { base, t, bot } = await setupTeam();
   const invite = await api(base + "/invites", owner, "POST", { expires_at: expiresInDays(1) }, 201);
