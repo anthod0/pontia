@@ -21,6 +21,7 @@
   import { CoworkError, useCowork } from './context'
   import { humanAvatar } from './MembersPanel.svelte'
   import type { Team, ChannelSummary, TeamSnapshot } from './types'
+  import FileDropZone from '../../components/chat/FileDropZone.svelte'
   import Channel from './Channel.svelte'
 
   const access = useCowork()
@@ -311,7 +312,9 @@
       {#if error}{@render errorAlert(error, () => calibrate(true))}{/if}
       <div class="flex min-h-0 flex-1">
         {#key current.id + selected.id}
-          <Channel team={current} channel={selected} {snapshot} {revision} {calibrate} />
+          <FileDropZone>
+            <Channel team={current} channel={selected} {snapshot} {revision} {calibrate} />
+          </FileDropZone>
         {/key}
       </div>
     </div>

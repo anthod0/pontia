@@ -28,6 +28,10 @@
 
 <script lang="ts">
   import { observePromptWrap, promptLineClass } from '$lib/components/file-picker/promptLine'
+  import { translate } from '$lib/i18n'
+  import { useFileDrop, type FileDropTarget } from '../../components/chat/fileDrop.svelte'
+  import AttachmentTile from '../../components/chat/AttachmentTile.svelte'
+  import AttachmentTray from '../../components/chat/AttachmentTray.svelte'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import { formatShortcutKeys } from '$lib/shortcuts/format'
@@ -73,6 +77,50 @@
   let anchor = $state<HTMLFormElement | null>(null)
   let element = $state<HTMLDivElement>()
   let multiline = $state(false)
+  let picker: HTMLInputElement
+  type Attachment = { id: number; name: string; size: number; thumbnailUrl?: string }
+  let attachments = $state.raw<Attachment[]>([])
+  let nextId = 0
+
+  function addFiles(files: FileList | File[]) {
+    attachments = [...attachments, ...Array.from(files, (file) => ({
+      id: nextId++,
+      name: file.name,
+      size: file.size,
+      thumbnailUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
+    }))]
+  }
+
+  function release(item: Attachment) {
+    if (item.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl)
+  }
+
+  function removeFile(item: Attachment) {
+    release(item)
+    attachments = attachments.filter((entry) => entry !== item)
+  }
+
+  function clearFiles() {
+    attachments.forEach(release)
+    attachments = []
+  }
+
+  function pasteFiles(event: ClipboardEvent) {
+    const data = event.clipboardData
+    if (busy || !data?.files.length || data.types.includes('text/rtf')) return
+    event.preventDefault()
+    event.stopPropagation()
+    addFiles(data.files)
+  }
+
+  const fileDrop = useFileDrop()
+  const dropTarget: FileDropTarget = {
+    get element() { return anchor },
+    get unavailableReason() { return busy ? translate('files.dropSending') : null },
+    add: addFiles,
+  }
+  $effect(() => fileDrop?.register(dropTarget))
+
   let editor: Editor
   let body = $state('')
   let selected = $state(0)
@@ -171,7 +219,10 @@
       },
       onUpdate: ({ editor }) => (body = editor.getText({ blockSeparator: '\n' })),
     })
-    return () => editor.destroy()
+    return () => {
+      clearFiles()
+      editor.destroy()
+    }
   })
   async function send() {
     if (cannotSend) return
@@ -190,6 +241,7 @@
         toast.info('The device is offline. Send to the bot when it is back online.')
       if (results.some((r) => !r.delivered && r.reason === 'error'))
         toast.error('Delivery failed. Try again from the original message.')
+      clearFiles()
       editor.commands.clearContent()
       await refresh()
     } catch (e) {
@@ -208,19 +260,36 @@
     size={mobile ? 'icon-sm' : 'icon-circle-lg'}
     class={mobile ? 'mobile-icon mb-0.5 shrink-0' : undefined}
     aria-label="Add files"
-    disabled
+    disabled={busy}
+    onclick={() => picker.click()}
   >
     <PlusIcon class={mobile ? 'size-4' : 'size-5'} />
   </Button>
 {/snippet}
 
+<input bind:this={picker} type="file" multiple hidden aria-label="Select files" onchange={() => {
+  if (picker.files && !busy) addFiles(picker.files)
+  picker.value = ''
+}} />
+{#snippet tray()}
+  {#if attachments.length}
+    <AttachmentTray>
+      {#each attachments as item (item.id)}
+        <AttachmentTile name={item.name} size={item.size} thumbnail={item.thumbnailUrl} disabled={busy} onremove={() => removeFile(item)} />
+      {/each}
+    </AttachmentTray>
+  {/if}
+{/snippet}
+{#if mobile}{@render tray()}{/if}
 <PromptInput
+  onpastecapture={pasteFiles}
   bind:ref={anchor}
   onSubmit={send}
   class={mobile
     ? 'mobile-glass flex items-end p-1'
-    : ['mx-auto w-full max-w-[760px]', !multiline && 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center']}
+    : ['mx-auto w-full max-w-[760px]', fileDrop?.activeTarget === dropTarget && 'border-primary ring-3 ring-primary/20', !multiline && 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center']}
 >
+  {#if !mobile && attachments.length}<div class="col-span-3">{@render tray()}</div>{/if}
   <Popover.Root
     open={options.length > 0}
     onOpenChange={(open) => {
