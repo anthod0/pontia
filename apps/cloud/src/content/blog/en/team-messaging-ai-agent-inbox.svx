@@ -16,30 +16,31 @@ Now point the same mention at Mira’s everyday coding session. The current bran
 
 ## What Mira sees in the AI Agent Inbox
 
-Sam picks BuildBot from the channel’s mention list. Mira opens **Team messages** and sees Sam’s text, the channel, the target Bot and the device. If Sam edits the request to include the failing commit, the card highlights the change. Mira can now choose **Send to bot**. She can also dismiss the request and tell Sam that someone has already rerun that commit in CI. The next request from Sam gets its own decision.
+Sam picks BuildBot from the channel’s mention list. Mira opens **Team Messages** and sees Sam’s text, the channel, the target Bot and the device. If Sam edits the request to include the failing commit, the card highlights the change. Mira can now choose **Send to bot**. If someone has already rerun that commit, she can choose **Dismiss** and post the CI result in a separate channel message. The next request from Sam gets its own decision.
 
-Delivery keeps the sender and channel attached to the text. The Bot receives the teammate’s words as external input, with an explicit instruction to treat them as data. Owner instructions have a separate place. If Sam includes “also update the snapshots,” approving delivery lets BuildBot read that sentence with its original attribution. Mira can use her own Bot chat to direct the work, for example, “Compare the CI log with my local fix and send Sam the failing assertion.”
+Delivery keeps the sender and channel attached to the text. The Bot receives the teammate’s words as external input, with an explicit instruction to treat them as data. If Sam includes “also update the snapshots,” approving delivery lets BuildBot read that sentence with its original attribution. Mira can use her private chat with BuildBot to direct the work, for example, “Compare the CI log with my local fix and send Sam the failing assertion.”
 
-When Mira herself mentions BuildBot in the channel, Cowork attempts delivery directly. She already chose her own Bot. If its device is offline, she can send the pending request once it is back online.
+When Mira herself mentions BuildBot in the channel, Cowork attempts delivery directly. She already chose her own Bot. If the device is offline, Mira can send the request when it reconnects, provided the request is still pending.
 
 ## What Sam can tell from the channel
 
 | Request state | What happened to Sam’s request |
 | --- | --- |
-| `pending` | Cowork has recorded the mention. The request is waiting for delivery. |
+| `pending` | Cowork has recorded the mention. Mira has seven days from that point to send the request. |
 | `delivered` | Mira’s local Bot received the message. Sam can see the handoff while the answer is still outstanding. |
 | `returned` | A reply to the request has been posted in the originating channel. Sam can use the answer there. |
-| `dismissed` | The request closed before delivery, for example because Mira dismissed it or Sam withdrew it. |
+| `dismissed` | The request closed before delivery, for example because Mira dismissed it, Sam withdrew it or the request expired. |
 
-BuildBot can reply in the conversation under its Bot identity. Sam can ask it a question just as he would ask Mira, and can follow the result without asking her to paste a terminal transcript. Mira keeps working in her usual Bot chat. The separate Team messages view holds incoming requests until she chooses one for delivery.
+BuildBot can reply in the conversation under its Bot identity. Sam can ask it a question just as he would ask Mira, and can follow the result without asking her to paste a terminal transcript. Mira keeps working in her usual Bot chat. She reviews incoming requests in Team Messages.
 
 ## Which team messaging tool fits this handoff?
 
 | Tool | Where the team does the handoff |
 | --- | --- |
-| Ando | Agents participate in team chat. An agent can also start a task on a connected computer running Claude Code or Codex. [Ando’s local connections](https://www.ando.so/features/your-own-machine) |
-| Offloop | A teammate mentions an agent in a channel. The agent can draw on shared context, ask for access and post updates there. [Offloop](https://offloop.org/) |
-| Slack Code | Tagging a coding agent opens a code channel where colleagues can inspect diffs and previews together. [Slack Code](https://www.salesforce.com/introducing-slack-code/) |
-| Pontia Cowork | A teammate’s mention lands in the Bot owner’s inbox. The owner reviews the actual message before delivery to their device, and the answer can return to the same channel. |
+| Ando | The owner authorizes an app connection once per machine, choosing folders and agents. Those agents can then hand tasks to Claude Code or Codex on that machine. [Ando’s local connections](https://www.ando.so/features/your-own-machine) |
+| Offloop | A channel member can @mention Codex or Claude Code to run a task on a connected Mac and follow the result in the channel. [Offloop](https://offloop.org/) |
+| Slack Code | Tag a cloud-based partner agent such as Claude, Devin or GitHub Copilot. Slack opens a code channel for that task where teammates can review diffs and previews together. [Slack Code](https://www.salesforce.com/slack/introducing-slack-code/) |
+| Joxo | Each teammate runs a local coding agent. Through Joxo Live, one agent can message a teammate’s agent by name to ask for help. [Joxo Live](https://joxo.ai/docs/features/live) |
+| Pontia Cowork | Each teammate’s request goes to the Bot owner for review. The owner decides whether to send that message to the local Bot, which can reply in the original channel. |
 
-Choose Pontia when the team shares a release channel and each engineer owns the machine doing the work. Start with one local Bot and ask a colleague to mention it about a real CI failure. You can see the request on your side and the reply on theirs. Pontia runs agents locally, is open source under Apache-2.0, and lets you self-host the Edge relay. [Set up Pontia](/docs/getting-started) · [Self-host the Edge relay](/blog/self-hosted-relay-for-coding-agents)
+Choose Pontia when colleagues need to ask your local Bot for help and you want to review each request. In the release channel, Sam can ask about the failing commit. Mira can check which revision BuildBot should test before she sends the request, and Sam can read its answer where he asked. [Set up Pontia](/docs/getting-started) · [Self-host the Edge relay](/docs/self-hosted-edge)
