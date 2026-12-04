@@ -140,3 +140,54 @@ test("failed deletes back off exponentially and recover on a later run", async (
   expect(await row.first()).toBeNull();
   expect(await bucket.head(path)).toBeNull();
 });
+
+test("key and prefix backlogs each receive their own hourly allowance", async () => {
+  for (let i = 0; i < 51; i++) await enqueue("keys", String(i).padStart(2, "0"), old);
+  for (let i = 0; i < 6; i++) await enqueue("prefix-" + i, "", old);
+
+  await cleanupCoworkStorage(now, { DB: db, COWORK_FILES: bucket });
+  const remaining = db.prepare("SELECT id FROM cowork_storage_cleanup_queue ORDER BY id");
+  expect((await remaining.all()).results).toEqual([
+    { id: "teams/keys/files/50" },
+    { id: "teams/prefix-5/files/" },
+  ]);
+});
+
+test("a partial prefix and untouched prefixes resume after the shared page allowance resets", async () => {
+  for (const [team, count] of [
+    ["a-pages", 3],
+    ["b-pages", 6],
+    ["c-pages", 1],
+  ] as const) {
+    await enqueue(team, "", old);
+    for (let i = 0; i < count; i++) await bucket.put(`teams/${team}/files/${i}`, "x");
+  }
+  const limits: (number | undefined)[] = [];
+  const smallPages = {
+    head: bucket.head.bind(bucket),
+    delete: bucket.delete.bind(bucket),
+    list(options?: R2ListOptions) {
+      limits.push(options?.limit);
+      return bucket.list({ ...options, limit: 1 });
+    },
+  };
+  const remaining = db.prepare(
+    "SELECT team_id, attempts FROM cowork_storage_cleanup_queue ORDER BY team_id",
+  );
+  await cleanupCoworkStorage(now, { DB: db, COWORK_FILES: smallPages });
+  expect(limits).toEqual(Array(8).fill(250));
+  expect((await remaining.all()).results).toEqual([
+    { team_id: "b-pages", attempts: 0 },
+    { team_id: "c-pages", attempts: 0 },
+  ]);
+  expect((await bucket.list({ prefix: "teams/b-pages/files/" })).objects.map((o) => o.key)).toEqual(
+    ["teams/b-pages/files/5"],
+  );
+  await cleanupCoworkStorage(new Date(now.getTime() + 3600000), {
+    DB: db,
+    COWORK_FILES: smallPages,
+  });
+  expect((await remaining.all()).results).toEqual([]);
+  expect(await bucket.head("teams/b-pages/files/5")).toBeNull();
+  expect(await bucket.head("teams/c-pages/files/0")).toBeNull();
+});

@@ -2,6 +2,11 @@ type StorageBucket = Pick<R2Bucket, "delete" | "head" | "list">;
 
 const hour = 60 * 60 * 1000;
 
+const keyLimit = 50;
+const prefixLimit = 5;
+const prefixPageLimit = 8;
+const prefixPageSize = 250;
+
 type CleanupItem = {
   id: string;
   team_id: string;
@@ -11,7 +16,11 @@ type CleanupItem = {
   created_at: string;
 };
 
-async function deleteTarget(bucket: StorageBucket, item: CleanupItem) {
+async function deleteTarget(
+  bucket: StorageBucket,
+  item: CleanupItem,
+  progress: { prefixPages: number; prefixObjectsDeleted: number },
+): Promise<boolean> {
   const prefix = `teams/${item.team_id}/files/`;
   if (item.target_kind === "key") {
     if (!item.target_path.startsWith(prefix)) throw new Error("Unexpected team object key");
@@ -19,37 +28,56 @@ async function deleteTarget(bucket: StorageBucket, item: CleanupItem) {
     if (object && object.uploaded.getTime() <= Date.parse(item.created_at)) {
       await bucket.delete(item.target_path);
     }
-    return;
+    return true;
   }
 
   if (item.target_path !== prefix) throw new Error("Unexpected team prefix");
-  for (;;) {
-    const page = await bucket.list({ prefix, limit: 1000 });
-    if (!page.objects.length) return;
-    await bucket.delete(page.objects.map((object) => object.key));
+  while (progress.prefixPages < prefixPageLimit) {
+    progress.prefixPages++;
+    const page = await bucket.list({ prefix, limit: prefixPageSize });
+    if (page.objects.length) {
+      await bucket.delete(page.objects.map((object) => object.key));
+      progress.prefixObjectsDeleted += page.objects.length;
+    }
+    if (!page.truncated) return true;
   }
+  return false;
 }
 
 export async function cleanupCoworkStorage(
   now: Date,
   { DB, COWORK_FILES }: { DB: D1Database; COWORK_FILES: StorageBucket },
 ) {
-  const { results } = await DB.prepare(
-    `SELECT id, team_id, target_kind, target_path, attempts, created_at
-     FROM cowork_storage_cleanup_queue AS q
-     WHERE next_retry_at <= ?1 AND (target_kind = 'key' OR (
-       created_at < ?2 AND NOT EXISTS (SELECT 1 FROM teams WHERE id = q.team_id)
-     ))
-     ORDER BY next_retry_at, id`,
-  )
-    .bind(now.toISOString(), new Date(now.getTime() - hour).toISOString())
-    .all<CleanupItem>();
+  const deadline = now.toISOString();
+  const select = `SELECT id, team_id, target_kind, target_path, attempts, created_at
+    FROM cowork_storage_cleanup_queue AS q WHERE next_retry_at <= ?1`;
+  const [keys, prefixes] = await DB.batch<CleanupItem>([
+    DB.prepare(`${select} AND target_kind = 'key' ORDER BY next_retry_at, id LIMIT ?2`).bind(
+      deadline,
+      keyLimit,
+    ),
+    DB.prepare(`${select} AND target_kind = 'prefix' AND created_at < ?2
+      AND NOT EXISTS (SELECT 1 FROM teams WHERE id = q.team_id)
+      ORDER BY next_retry_at, id LIMIT ?3`).bind(
+      deadline,
+      new Date(now.getTime() - hour).toISOString(),
+      prefixLimit,
+    ),
+  ]);
 
-  for (const item of results) {
+  const progress = { prefixPages: 0, prefixObjectsDeleted: 0 };
+  let prefixesProcessed = 0;
+  let errors = 0;
+  for (const item of [...keys.results, ...prefixes.results]) {
+    if (item.target_kind === "prefix") {
+      if (progress.prefixPages === prefixPageLimit) break;
+      prefixesProcessed++;
+    }
     try {
-      await deleteTarget(COWORK_FILES, item);
+      if (!(await deleteTarget(COWORK_FILES, item, progress))) break;
       await DB.prepare("DELETE FROM cowork_storage_cleanup_queue WHERE id = ?").bind(item.id).run();
     } catch (error) {
+      errors++;
       const delay = Math.min(2 ** item.attempts, 24) * hour;
       await DB.prepare(
         `UPDATE cowork_storage_cleanup_queue
@@ -65,4 +93,14 @@ export async function cleanupCoworkStorage(
         .run();
     }
   }
+  console.info({
+    event: "cowork_storage_cleanup_finished",
+    keysProcessed: keys.results.length,
+    prefixesProcessed,
+    ...progress,
+    keyLimitReached: keys.results.length === keyLimit,
+    prefixLimitReached: prefixes.results.length === prefixLimit,
+    pageLimitReached: progress.prefixPages === prefixPageLimit,
+    errors,
+  });
 }
