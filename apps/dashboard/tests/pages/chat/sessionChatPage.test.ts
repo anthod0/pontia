@@ -291,6 +291,16 @@ test("keeps loaded conversation visible while native history is pending", async 
 
   expect(await screen.findByText("Waiting for native history…")).toBeVisible();
   expect(screen.getByText("Already loaded answer")).toBeVisible();
+  mocks.loadSessionTimeline.mockImplementationOnce(() => new Promise(() => {}));
+  for (const listener of mocks.dashboardEventListeners)
+    listener({ kind: "history_changed", session_id: "session-branch" });
+  await tick();
+  expect(mocks.loadSessionTimeline).toHaveBeenLastCalledWith("session-branch", {
+    mode: "rebuild",
+    topology: true,
+  });
+  expect(screen.getByText("Waiting for native history…")).toBeVisible();
+  expect(screen.getByText("Already loaded answer")).toBeVisible();
   expect(screen.queryByText("Conversation history unavailable")).not.toBeInTheDocument();
 });
 
@@ -1258,6 +1268,9 @@ test("keeps the selected chat transcript hidden until the initial bottom scroll 
   );
   expect(document.querySelector('[data-chat-initial-scroll-pending="true"]')).toBeInTheDocument();
 
+  mocks.loadSessionTimeline.mockResolvedValueOnce(null);
+  for (const listener of mocks.dashboardEventListeners)
+    listener({ kind: "history_changed", session_id: "session-2" });
   resolveTimeline?.();
   await waitFor(() =>
     expect(

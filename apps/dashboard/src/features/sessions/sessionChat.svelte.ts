@@ -741,12 +741,8 @@ export function createSessionChat(routeSessionId: () => string | null) {
 
   function handleDashboardEvent(streamEvent: DashboardStreamEvent): void {
     if (streamEvent.kind === "history_changed" && streamEvent.session_id === selectedSessionId) {
-      ++liveOutputGeneration;
-      ++selectedSessionLoadGeneration;
-      closeLiveOutputStream?.();
-      closeLiveOutputStream = null;
       liveOutputOverlays = {};
-      resetTimelineState(selectedSessionId);
+      startSelectedLiveOutput(selectedSession);
       void loadSessionTimeline(selectedSessionId, {
         mode: "rebuild",
         topology: selectedSession?.capabilities.topology === true,

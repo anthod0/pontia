@@ -848,6 +848,48 @@ test("forward pagination commits no intermediate page when a later range fails",
   });
 });
 
+test("pending rebuilds keep the waiting state through each request and cap the retry delay", async () => {
+  vi.useFakeTimers();
+  const pending = new ApiError("Waiting for history", "timeline_pending", 503);
+  mocks.getTurnTimeline.mockRejectedValue(pending);
+  const first = loadSessionTimeline("sess-1");
+  expect(get(timelineState)).toMatchObject({ status: "loading", loading: true });
+  await first;
+
+  const states: { status: string; error: string | null; loading: boolean }[] = [];
+  const unsubscribe = timelineState.subscribe(({ status, error, loading }) =>
+    states.push({ status, error, loading }),
+  );
+  try {
+    for (const delay of [1000, 2000, 4000, 5000, 5000]) {
+      const calls = mocks.getTurnTimeline.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(mocks.getTurnTimeline).toHaveBeenCalledTimes(calls);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mocks.getTurnTimeline).toHaveBeenCalledTimes(calls + 1);
+    }
+    for (const state of states)
+      expect(state).toEqual({ status: "pending", error: pending.message, loading: false });
+  } finally {
+    unsubscribe();
+  }
+});
+
+test("a new rebuild replaces the pending timer and restarts the backoff", async () => {
+  vi.useFakeTimers();
+  mocks.getTurnTimeline.mockRejectedValue(new ApiError("Pending", "timeline_pending", 503));
+  await loadSessionTimeline("sess-1");
+  await vi.advanceTimersByTimeAsync(1500);
+  await loadSessionTimeline("sess-1", { mode: "rebuild" });
+  expect(mocks.getTurnTimeline).toHaveBeenCalledTimes(3);
+
+  mocks.getTurnTimeline.mockResolvedValueOnce(page());
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(get(timelineState).status).toBe("ready");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(mocks.getTurnTimeline).toHaveBeenCalledTimes(4);
+});
+
 test("pending native history retries after disk persistence without switching sessions", async () => {
   vi.useFakeTimers();
   mocks.getTurnTimeline
@@ -904,7 +946,7 @@ test.each([false, true])(
       status: "pending",
     });
     expect(hasTimelineSnapshot(get(timelineState), "sess-1")).toBe(true);
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(3000);
     expect(api).toHaveBeenNthCalledWith(
       5,
       "sess-1",

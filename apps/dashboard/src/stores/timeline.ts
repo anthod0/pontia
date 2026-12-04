@@ -50,6 +50,13 @@ export interface TimelineState {
 
 type LoadMode = "rebuild" | "more" | "refresh";
 
+interface TimelineLoadOptions {
+  mode?: LoadMode;
+  limit?: number;
+  latestTurnId?: string | null;
+  topology?: boolean;
+}
+
 export function hasTimelineSnapshot(state: TimelineState, sessionId: string): boolean {
   return (
     state.sessionId === sessionId &&
@@ -76,6 +83,9 @@ export function createTimeline(device: DeviceRuntime) {
 
   const TIMELINE_UPDATE_DEBOUNCE_MS = 100;
 
+  const INITIAL_RETRY_DELAY_MS = 1000;
+  const MAX_RETRY_DELAY_MS = 5000;
+  let retryDelayMs = INITIAL_RETRY_DELAY_MS;
   let pendingRetry: ReturnType<typeof setTimeout> | null = null;
 
   let timelineGeneration = 0;
@@ -174,6 +184,8 @@ export function createTimeline(device: DeviceRuntime) {
       };
     },
     set(state: TimelineState): void {
+      if (state.sessionId !== activeTimelineSessionId || state.status !== "pending")
+        resetPendingRetry();
       activeTimelineSessionId = state.sessionId;
       snapshotObserver?.setOptions(snapshotOptions());
       device.queryClient.setQueryData(
@@ -235,12 +247,17 @@ export function createTimeline(device: DeviceRuntime) {
     timelineState.set(emptyState(sessionId));
   }
 
+  function resetPendingRetry(): void {
+    if (pendingRetry !== null) clearTimeout(pendingRetry);
+    pendingRetry = null;
+    retryDelayMs = INITIAL_RETRY_DELAY_MS;
+  }
+
   function invalidateTimelineRequests(sessionId: string): void {
     timelineGeneration += 1;
     if (activeTimelineSessionId)
       device.timelineQueries.cancelTimelineRequests(activeTimelineSessionId);
-    if (pendingRetry) clearTimeout(pendingRetry);
-    pendingRetry = null;
+    resetPendingRetry();
     if (sessionId) {
       cachedRefreshCursorSessions.delete(sessionId);
       cachedHistoryCursorSessions.delete(sessionId);
@@ -373,7 +390,8 @@ export function createTimeline(device: DeviceRuntime) {
         if (current.sessionId === sessionId && current.status === "pending") {
           void retry();
         }
-      }, 1000);
+      }, retryDelayMs);
+      retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_DELAY_MS);
     }
     timelineState.update((state) =>
       state.sessionId !== sessionId
@@ -392,12 +410,7 @@ export function createTimeline(device: DeviceRuntime) {
 
   async function loadSessionTimeline(
     sessionId: string,
-    options: {
-      mode?: LoadMode;
-      limit?: number;
-      latestTurnId?: string | null;
-      topology?: boolean;
-    } = {},
+    options: TimelineLoadOptions = {},
   ): Promise<TurnTimelinePage | TurnTreeHistoryPage | null> {
     if (!sessionId) {
       resetTimelineState();
@@ -415,6 +428,14 @@ export function createTimeline(device: DeviceRuntime) {
         timelineState.set(emptyState(sessionId));
       }
     }
+    return fetchSessionTimeline(sessionId, options);
+  }
+
+  async function fetchSessionTimeline(
+    sessionId: string,
+    options: TimelineLoadOptions,
+  ): Promise<TurnTimelinePage | TurnTreeHistoryPage | null> {
+    const mode = options.mode ?? "rebuild";
     const current = get(timelineState);
     const sameSession = current.sessionId === sessionId;
     if (!sameSession) timelineGeneration += 1;
@@ -425,18 +446,21 @@ export function createTimeline(device: DeviceRuntime) {
 
     timelineState.update((state) => {
       const scoped = state.sessionId === sessionId ? state : emptyState(sessionId);
+      const initialLoad =
+        mode === "rebuild" &&
+        scoped.status !== "pending" &&
+        !hasTimelineSnapshot(scoped, sessionId);
       return {
         ...scoped,
         mode: topology ? "tree" : "linear",
         latestTurnId: topology
           ? scoped.latestTurnId
           : (options.latestTurnId ?? scoped.latestTurnId),
-        loading: mode === "rebuild",
+        loading: initialLoad,
         refreshing: mode === "more",
         refreshKind: mode === "more" ? "history" : mode === "refresh" ? "tail" : null,
-        status: mode === "rebuild" ? "loading" : scoped.status,
-        errorCode: null,
-        error: null,
+        status: initialLoad ? "loading" : scoped.status,
+        ...(scoped.status === "pending" ? {} : { errorCode: null, error: null }),
       };
     });
 
@@ -549,7 +573,7 @@ export function createTimeline(device: DeviceRuntime) {
         return null;
       }
       applyTimelineError(sessionId, error, () =>
-        loadSessionTimeline(sessionId, { ...options, mode, topology }),
+        fetchSessionTimeline(sessionId, { ...options, mode, topology }),
       );
       return null;
     }
@@ -591,8 +615,9 @@ export function createTimeline(device: DeviceRuntime) {
       ...(state.sessionId === sessionId ? state : emptyState(sessionId)),
       refreshing: true,
       refreshKind: "tail",
-      errorCode: null,
-      error: null,
+      ...(state.sessionId === sessionId && state.status === "pending"
+        ? {}
+        : { errorCode: null, error: null }),
     }));
 
     try {
@@ -644,8 +669,9 @@ export function createTimeline(device: DeviceRuntime) {
       mode: "tree",
       refreshing: true,
       refreshKind: "tail",
-      errorCode: null,
-      error: null,
+      ...(state.sessionId === sessionId && state.status === "pending"
+        ? {}
+        : { errorCode: null, error: null }),
     }));
 
     try {
@@ -708,6 +734,7 @@ export function createTimeline(device: DeviceRuntime) {
     sessionId: string,
     turnId: string | null = null,
   ): Promise<boolean> {
+    if (sessionId === activeTimelineSessionId) resetPendingRetry();
     const existing = timelineUpdateQueues.get(sessionId);
     if (existing) {
       existing.dirty = true;
