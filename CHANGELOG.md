@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-04
+
+### Added
+
+- Cowork channels and direct messages support file attachments with local previews, upload progress, and retries. Confirmed requests can deliver attachments to the Bot's device, and Bots can return files with `pontia cowork reply --file` when permitted.
+- Cowork members can open direct messages from the member list. Team owners can edit the team name, description, and avatar in settings.
+- Memory settings include an interactive graph for exploring relationships and editing memory entries.
+
+### Changed
+
+- Cowork shows pending messages and mentions in separate tabs with counts. Bot activity and request reply counts update from the Dashboard.
+- The five English and Simplified Chinese Cowork guides now cover shared workspaces, Bot inboxes, and local agent collaboration in more detail.
+
+### Fixed
+
+- Pending Session timelines stay visible during retries, and ACP Session history recovers when an active prompt reattaches.
+- Archiving a Cowork channel clears its mentions. Deleting unread direct messages updates the unread count and conversation preview.
+- Team presence updates work in the public Dashboard, and the cursor appears in the correct position in an empty Cowork composer.
+
 ## [0.11.2] - 2026-12-04
 
 ### Changed
@@ -1593,6 +1612,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.3]: https://github.com/anthod0/pontia/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/anthod0/pontia/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/anthod0/pontia/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/anthod0/pontia/compare/v0.10.5...v0.11.0
