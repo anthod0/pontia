@@ -4,48 +4,99 @@ description: "Design a human-agent team workflow around two readers. See how Pon
 published: "2026-12-04"
 ---
 
-“Can we ship the worker today? A retried job posted the same invoice twice.” Imagine that question lands in the release channel. The engineer who owns the Bot wants to know which failure it reproduced. The release manager needs to know whether to cut the release. They are asking about the same run, and a good answer to either person would leave the other with more work.
+“Can we ship the worker today? A retried job posted the same invoice twice.” When that question lands in a release channel, two people read the same investigation for different reasons. Lee, the engineer who owns the local Bot, needs to know which failure mode reproduced, why an earlier green test proved misleading, and whether a proposed database transaction boundary looks sound before code changes begin. The release manager and the Billing shift need a Hold or Go decision, a falsifiable observation, and the exact check that reopens rollout.
 
-Use Pontia for this kind of **human-agent team workflow**. Its Cowork request gives the Bot a return address for the team. Its private Bot chat gives the owner a place to examine the evidence and question the diagnosis. Each reply has an explicit destination.
+Serving both readers from one shared output stream forces one of them to do extra work. A clean **human-agent team workflow** treats the owner and the team as distinct audiences with separate destinations. In Pontia, private [Bot chat](/docs/bots/chat) holds the diagnostic evidence, local paths, and open review items for the owner, while Cowork routes structured **AI agent team replies** back to the channel where the question started.
 
-## What goes wrong when a terminal becomes a team feed
+## Why single-timeline agent feeds fail two readers
 
-In Superconductor, two engineers can open the same cloud session and steer the agent as it tests a fix. In a public Slack Code channel, colleagues across the workspace can join the conversation and prompt the agent together. Both arrangements suit the engineer who spots a missing test and wants to ask for it mid-run. [Superconductor shared sessions](https://www.superconductor.com/integrations/claude-code) · [Slack Code channels](https://slack.com/help/articles/54310833022355-Build-with-AI-as-a-team-using-Slack-Code)
+Follow the duplicate-invoice bug across thirty minutes of debugging. Suppose the Bot runs an existing concurrency suite first, exercising two workers that race to claim one queue job. That suite passes. Half an hour later, the Bot reproduces a different failure window: a single worker commits an invoice, crashes before acknowledging the queue message, restarts, and claims the same job a second time. Both observations are true, yet only the second changes the release decision.
 
-Suppose the first test passes. It exercises two workers trying to claim a job at once. Half an hour later, the Bot finds a different failure window. A single worker can commit an invoice, crash before acknowledging the job, and receive the same job again on restart. The passing test is real. So is the duplicate invoice.
+Putting raw execution transcripts into a team feed breaks down on exactly this kind of mid-run reversal. In [Superconductor shared sessions](https://www.superconductor.com/integrations/claude-code), teammates can open the same cloud session with its full history and live presence indicators. Presence solves who is watching and who is driving, yet every tool round-trip, retry, abandoned guess, and human interjection still accumulates on one timeline. In [Slack Code channels](https://slack.com/help/articles/54310833022355-Build-with-AI-as-a-team-using-Slack-Code), each task gets a dedicated code channel with `changes.diff` uploaded as a channel file and a context bar exposing repository, branch, and token usage. Archived channels remain searchable across the workspace, and even private channels keep tool traces mixed with outward conclusions. Someone joining at lunch searches for “race” and hits the discarded hypothesis; someone else spots a green test next to the release question and has to reconstruct which observation superseded which.
 
-If the release handoff points colleagues to that shared session or a channel full of raw output, someone joining at lunch can find a green test next to yesterday's release question. Search for “race” and the first, discarded hypothesis comes up. Paste a command with a fixture under `/home/lee/work/billing/` and the next engineer still has to find the corresponding file in their own checkout. Every team member now has to reconstruct which observation superseded which. More logging makes the decision harder to verify.
+Across the industry, agent collaboration tools are converging on two separate views. Feishu’s AI Teammate exposes process visibility as a three-tier control: full reasoning, key steps, or final result only. [Offloop](https://offloop.org/) states the boundary explicitly: raw execution logs stay in the run they came from. [Ando](https://www.ando.so/features/your-own-machine) gives the machine owner a dedicated terminal view alongside private task channels. Microsoft Teams Mode and Channel Agent preview messages before posting to a group whenever a draft draws on personal memory or files other channel members lack permission to view. Execution detail belongs with the person supervising the run; the team channel needs a durable conclusion.
 
-Keep those observations available to the person supervising the work. A failed command can explain why a test initially looked green. A record of the tool call can show that the Bot ran the concurrency suite twice and skipped the restart suite. The reasoning worth sharing with the team is the causal step that changes the release decision.
+## Designing the owner’s private diagnostic update
 
-## What the owner should receive
-
-In Pontia, the owner can inspect the local session and the tool activity exposed by the agent client. The Bot also has a direct way to tell its owner which evidence deserves attention. In the invoice example, it could send this private update:
+On the owner’s machine, supervision requires full causal traceability. Lee can inspect the local Session and the tool activity surfaced by the agent client—confirming, for example, that the concurrency suite ran twice while the restart suite had been skipped. Alongside that raw Session view, the Bot sends a concise diagnostic update to private [Bot chat](/docs/bots/chat) with `pontia bot send-to-user`:
 
 ```sh
-pontia bot send-to-user <<'EOF_INNER'
-I reproduced the duplicate by restarting the worker after the invoice commit and before the queue acknowledgment. The concurrent-claim test stayed green because it never restarts a worker. The failing fixture is in /home/lee/work/billing/tests/replay. I would add the invoice and the job ID in the same transaction. Please review that boundary before I change it.
+pontia bot send-to-user \
+  --related-to msg_0195e7d0 \
+  --todo <<'EOF_INNER'
+Reproduced the duplicate invoice by restarting the worker after the invoice commit and before the queue ack.
+The concurrent-claim test stayed green because it never kills a worker mid-flight.
+Replay fixture: /home/lee/work/billing/tests/replay/crash-before-ack.sql
+Proposal: write the invoice row and the processed job ID in the same database transaction.
+Please review that transaction boundary before I patch the worker.
 EOF_INNER
 ```
 
-The path helps the owner open the fixture. The discarded hypothesis saves the owner from repeating a test. The proposed change is clearly marked as a proposal. The owner can ask for another run or change the scope in the private conversation.
+Every detail in that command serves the supervising owner rather than the release channel:
 
-## What belongs in AI agent team replies
+- **Safe multiline input**: `pontia bot send-to-user` reads a non-empty message from `stdin` via a pipe or a single-quoted heredoc (`<<'EOF_INNER'`), keeping backticks, shell variables, and code snippets literal while rejecting empty input or an interactive terminal.
+- **Explicit topic threading**: `--related-to ID` links the update to earlier messages in the same Bot chat (repeatable up to five times), so parallel investigations stay grouped under **View context** without colliding.
+- **Asynchronous review gates**: `--todo` turns the transaction-boundary question into an open Todo item for Lee. Once Lee replies or approves the boundary, a quoted answer closes the Todo automatically, or the Bot can pass repeatable `--resolve-todo ID` flags on its next update to mark settled items done.
 
-For the same investigation, the release channel needs a decision, enough evidence to challenge it, and a condition for reopening it. Once the owner has delivered the Cowork request to the local Bot, the Bot can use the request ID supplied with it. With the CLI signed in, the following example uses that ID as `$REQUEST_ID`:
+Here, the absolute fixture path `/home/lee/work/billing/tests/replay/crash-before-ack.sql` is immediately useful because Lee sits on that machine and can open the file right beside the chat. Naming the discarded concurrency hypothesis saves Lee from re-running it, and marking the fix as a proposal keeps the scope under owner control inside [Bots](/docs/bots) before a single line of production code changes.
+
+## Routing actionable replies back to the originating Cowork channel
+
+The release channel has a different job. The release manager needs a clear Hold or Go call, Billing needs a falsifiable observation it can verify, and the next shift needs a retest condition that works without access to Lee’s checkout. Compressing Lee’s private note into “retry bug confirmed” drops all three.
+
+Once Lee delivers the teammate’s Cowork request to the local Bot, the Bot receives the request’s UUIDv7 identifier as `$REQUEST_ID`. Using the existing `pontia login` session on the device, the Bot publishes the team-facing reply straight back to the originating channel:
 
 ```sh
 pontia cowork reply --request-id "$REQUEST_ID" --stdin <<'EOF_INNER'
-Hold the worker release. Restarting a worker after it commits an invoice but before it acknowledges the job produced two invoices for one job ID. Billing should rerun that restart case after the fix. Resume rollout when replay leaves exactly one invoice.
+Hold the worker release.
+Observation: restarting a worker after committing an invoice and before queue ack produced two invoices for one job ID.
+Retest condition: after Billing patches the write boundary, rerun the restart replay suite and resume rollout only when replaying a crashed job produces exactly one invoice.
 EOF_INNER
 ```
 
-“Hold” answers the release manager. “Two invoices for one job ID” gives Billing a falsifiable observation. The final sentence gives the next shift an acceptance test they can run without access to Lee's machine. Shortening the private update to “retry bug confirmed” would have lost all three.
+For short one-line updates, `--message "Hold the worker release..."` replaces `--stdin`; the two input flags are mutually exclusive, and when text is piped from a non-TTY command, `--stdin` can be omitted altogether.
 
-The request ID determines the destination even when the Bot is handling similar questions from several teams. A successful publish returns the message ID and its sequence in the original channel. Repeating the return for an already returned request gives the existing receipt. That matters when a connection drops just as the release decision is posted. The CLI also checks for recognizable credentials and rewrites home-directory prefixes in the outgoing text. Choosing a test name that colleagues can use is still the author's job.
+Routing by request ID removes manual channel selection—crucial when one Bot fields related incident questions from multiple teams at once. When the CLI submits the reply, the Pontia Cloud route verifies the signed-in CLI credential, checks that `request_id` is a valid UUIDv7, requires non-empty text within the 16,000 JavaScript UTF-16 code-unit limit, and resolves the originating team and channel from the request record. Publishing succeeds only when the authenticated member owns the request and still holds access to that channel.
 
-## When the owner writes the channel reply
+On success, the CLI returns a structured receipt containing the published message ID and its sequence number in the originating channel. If the teammate who asked the original question has since left the team, the receipt notes that change explicitly while still preserving the answer for everyone remaining in the channel.
 
-Sometimes the missing fact belongs to a human. The Bot may have reproduced the duplicate while only the release manager knows whether the worker has already rolled out. The owner can read the private update, check the rollout, then write a message in the original Cowork channel using the Dashboard composer. Include the question being answered and the latest decision. This posts a regular message under the owner's name. The request-linked CLI reply carries its own receipt and the request card shows **Result received**.
+## Pre-publish safety checks and idempotent retries
 
-Use Pontia for your next release investigation. Let the Bot’s owner check the failing test in private. Give the next shift a reply in the original channel that says whether to ship and which test would change that decision. [Getting started with Pontia](/docs/getting-started)
+Moving findings from a local debugging session into a shared team channel introduces two operational risks: accidentally pasting local secrets or workstation paths, and double-posting a release decision when a connection blips mid-request. Pontia builds guardrails for both into `pontia cowork reply`.
+
+Before sending the payload over the network, the CLI runs two local checks on the outgoing body:
+
+1. **Credential scanning**: the CLI scans the message for suspected private keys, API keys, access tokens, and assigned credentials. If a match appears, submission stops locally and the error reports only the detected categories (such as `API key, private key`) without echoing the secret value back into logs or shell output.
+2. **User-directory prefix rewriting**: the CLI rewrites `$HOME`, the active `HOME` value, and standard Linux (`/home/<user>`), macOS (`/Users/<user>`), and Windows (`C:\Users\<user>`) user-directory prefixes into relative paths such as `./billing/tests/replay` or `.\billing\tests\replay`. This rule specifically targets user-directory prefixes; URLs stay intact, and custom mount paths or repository-specific identifiers remain for the author to check so colleagues always receive portable test names.
+
+Network interruptions are handled through idempotent return semantics. Suppose Wi-Fi drops right after Cloud commits the “Hold the worker release” reply, so the local CLI times out before printing the receipt. When the Bot retries `pontia cowork reply` with the same `$REQUEST_ID`, the service detects that the request is already in the `returned` state and returns the existing message ID and channel sequence. It avoids posting a duplicate release notice and preserves the original published body untouched.
+
+If a channel or team has been archived, the request has expired, or the owner was removed from the team, the CLI reports the exact HTTP status and reason while leaving the local Bot conversation intact. Lee keeps every local note, fixture, and diagnostic artifact on the device, consistent with [Pontia’s security boundaries](/docs/security).
+
+## When a human should write the channel message instead
+
+Even with crisp automated replies, the decisive fact for a release sometimes lives outside the local machine. The Bot can prove that a post-commit crash creates duplicate invoices, while only the release manager or Lee knows whether the canary deployment has already started, whether Billing wants a hotfix on the release branch, or whether Finance already paused automated invoicing.
+
+In those cases, Lee reads the private Bot update, checks rollout status directly with the release manager, and replies in the original Cowork channel using the Dashboard composer. Writing there posts a standard channel message under Lee’s own human identity, making it obvious that the decision incorporates human operational context—what question is being answered, whether deployment is paused or rolling back, and who owns the next step.
+
+Teams should keep one state distinction clear between the two paths:
+
+- **Request-linked CLI return (`pontia cowork reply`)**: binds the published message to `$REQUEST_ID`, transitions the request to `returned`, attaches a verifiable receipt, and displays **Result received** on the request card alongside a link to jump directly to the reply.
+- **Human composer message**: posts an ordinary channel message under the owner’s name and leaves the Cowork request’s status unchanged.
+
+In practice, the two paths complement each other well. When the Bot’s technical finding itself answers the request—such as reproducing the duplicate invoice and defining the restart replay gate—let the Bot publish the structured return so the request card cleanly records **Result received**. When policy, timing, or rollout coordination changes the final call, follow up in the composer as a human, or write the human decision directly when the Bot’s work served only as private research.
+
+## Put two views to work on your next incident
+
+Release investigations move faster when diagnostic depth and team clarity stop competing for the same message box. On your next incident, split the output along reader lines from the start:
+
+- Keep raw tool traces, local replay fixture paths, discarded hypotheses, and open transaction-boundary todos in private Bot chat with `pontia bot send-to-user`.
+- Send the Hold or Go call, falsifiable observation, and portable retest condition back to the originating Cowork channel with `pontia cowork reply`—protected by pre-publish credential checks, user-directory prefix rewriting, and idempotent receipts.
+- Step into the Dashboard composer as a human whenever rollout status or team policy shapes the final answer.
+
+## Related
+
+- [Getting started with Pontia](/docs/getting-started) — set up a local Bot and connect your workspace
+- [Bots](/docs/bots) — configure long-lived Bots and manage ongoing investigations
+- [Bot chat](/docs/bots/chat) — use todos, related-message context, quotes, and file previews in private chat
+- [Security](/docs/security) — review local execution, trust boundaries, and credential protections
