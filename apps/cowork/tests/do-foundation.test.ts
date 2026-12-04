@@ -71,6 +71,7 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
   expect(db.query("SELECT version FROM schema_migrations ORDER BY version").values()).toEqual([
     [1],
     [2],
+    [3],
   ]);
   expect(db.query("SELECT kind FROM channels").get()).toEqual({ kind: "channel" });
   expect(

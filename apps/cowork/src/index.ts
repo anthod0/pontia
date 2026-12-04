@@ -1,3 +1,7 @@
+import * as tickets from "./files/tickets";
+import { download, putVerified } from "./files/transfer";
+import { metadata } from "./do/files";
+import { fileInput } from "./validation";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { base64url } from "jose";
 import { coworkApp, json, socketRequest } from "./http";
@@ -46,6 +50,69 @@ const app = coworkApp();
 app.get("/teams/:tid/ws", async (c) => {
   const stub = c.env.TEAM_DO.get(c.env.TEAM_DO.idFromName(parse(id, c.req.param("tid"))));
   return stub.fetch(socketRequest(c));
+});
+app.post("/teams/:tid/channels/:cid/files", async (c) => {
+  if (!(await c.env.FILE_INIT_RATE_LIMIT.limit({ key: c.var.actor.userId })).success)
+    fail("rate_limited");
+  const { client, quota } = await team(c.env, c.req.param("tid"), true);
+  const { team_id, file } = await client.reserveFile(
+    c.var.actor,
+    parse(id, c.req.param("cid")),
+    await json(c, fileInput),
+    quota,
+  );
+  if (file.status === "uploaded")
+    return c.json(
+      { file_id: file.id, deduplicated: true, upload_url: null, file: metadata(file) },
+      201,
+    );
+  const grant = await tickets.issue(c.env.JWT_SECRET, "upload", team_id, c.var.actor.userId, file);
+  return c.json(
+    { file_id: file.id, deduplicated: false, upload_url: grant.url, expires_at: grant.expires_at },
+    201,
+  );
+});
+app.put("/uploads/:token", async (c) => {
+  const grant = await tickets.verify(c.env.JWT_SECRET, "upload", c.req.param("token"));
+  const stub = c.env.TEAM_DO.get(c.env.TEAM_DO.idFromName(grant.team));
+  const file = await stub.authorizeUpload(grant.user, grant.file);
+  const completion = putVerified(
+    c.env.COWORK_FILES,
+    file,
+    c.req.raw.body ?? new Blob([]).stream(),
+  ).then((info) => stub.completeUpload(grant.user, grant.file, file.r2_key, info));
+  c.executionCtx.waitUntil(completion);
+  return c.json(await completion);
+});
+app.delete("/teams/:tid/files/:fid", async (c) => {
+  const { client } = await team(c.env, c.req.param("tid"), true);
+  return c.json(await client.deleteFile(c.var.actor, parse(id, c.req.param("fid"))));
+});
+app.get("/teams/:tid/files/:fid", async (c) => {
+  const { client } = await team(c.env, c.req.param("tid"), true);
+  const file = await client.readFile(c.var.actor.userId, parse(id, c.req.param("fid")));
+  return download(c.env.COWORK_FILES, file, c.req.header("If-None-Match"));
+});
+app.post("/teams/:tid/files/:fid/download-ticket", async (c) => {
+  const { client } = await team(c.env, c.req.param("tid"), true);
+  const file = await client.readFile(c.var.actor.userId, parse(id, c.req.param("fid")));
+  const grant = await tickets.issue(
+    c.env.JWT_SECRET,
+    "download",
+    file.r2_key.split("/")[1],
+    c.var.actor.userId,
+    file,
+  );
+  return c.json({ download_url: grant.url, expires_at: grant.expires_at });
+});
+app.get("/downloads/:ticket", async (c) => {
+  const grant = await tickets.verify(c.env.JWT_SECRET, "download", c.req.param("ticket"));
+  const stub = c.env.TEAM_DO.get(c.env.TEAM_DO.idFromName(grant.team));
+  return download(
+    c.env.COWORK_FILES,
+    await stub.readFile(grant.user, grant.file),
+    c.req.header("If-None-Match"),
+  );
 });
 app.use("/teams/:tid/*", async (c, next) => {
   const { client, allowPermanentInvites } = await team(c.env, c.req.param("tid"));

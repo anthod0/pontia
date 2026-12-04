@@ -1,3 +1,5 @@
+import * as files from "./files";
+import type { FileInput } from "../validation";
 import { DurableObject } from "cloudflare:workers";
 import { v7 } from "uuid";
 import {
@@ -347,6 +349,57 @@ export class TeamDurableObject extends DurableObject<Env> {
   messages(actor: Actor, cid: string, p: Paging) {
     return listMessages(this.sql, this.user(actor), cid, p);
   }
+  reserveFile(actor: Actor, cid: string, input: FileInput, quota: number) {
+    return this.write(() => files.reserve(this.sql, this.user(actor), cid, input, quota));
+  }
+  readFile(user: string, id: string) {
+    if (!this.hasSchema || this.deletingTeamId) fail("not_found");
+    return files.access(this.sql, user, id, "read");
+  }
+  authorizeUpload(user: string, id: string) {
+    if (!this.hasSchema || this.deletingTeamId) fail("not_found");
+    return files.access(this.sql, user, id, "put");
+  }
+  async completeUpload(
+    user: string,
+    id: string,
+    key: string,
+    info: Pick<files.FileRow, "width" | "height" | "content_type">,
+  ) {
+    try {
+      return await this.write(() => {
+        files.access(this.sql, user, id, "put");
+        const row = this.sql
+          .exec<files.FileRow>(
+            "UPDATE team_files SET status='uploaded',content_type=?,width=?,height=? WHERE id=? RETURNING *",
+            info.content_type,
+            info.width,
+            info.height,
+            id,
+          )
+          .one();
+        return { ...files.metadata(row), status: row.status };
+      });
+    } catch (error) {
+      // Cancellation or team deletion can finish while the request is streaming.
+      await this.ctx.blockConcurrencyWhile(() => this.cleanKeys([key]));
+      throw error;
+    }
+  }
+  private async cleanKeys(keys: string[]) {
+    await files.cleanUnusedKeys(this.hasSchema ? this.sql : null, this.env, keys);
+  }
+  deleteFile(actor: Actor, id: string) {
+    let key: string;
+    return this.write(
+      () => {
+        key = files.access(this.sql, this.user(actor), id, "delete").r2_key;
+        this.sql.exec("DELETE FROM team_files WHERE id=?", id);
+        return { id };
+      },
+      () => this.cleanKeys([key]),
+    );
+  }
   async uploadAvatar(actor: Actor, buffer: ArrayBuffer) {
     assertOwner(this.sql, this.user(actor));
     const format = avatarFormat(buffer);
@@ -443,8 +496,24 @@ export class TeamDurableObject extends DurableObject<Env> {
         await this.env.PUBLIC_FILES.delete(page.objects.map((object) => object.key));
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
+    const prefix = `teams/${teamId}/files/`;
+    await this.env.DB.prepare(
+      "INSERT OR IGNORE INTO cowork_storage_cleanup_queue(id,team_id,target_kind,target_path) VALUES(?,?,'prefix',?)",
+    )
+      .bind(teamId, teamId, prefix)
+      .run();
     // All directory projections reference teams with ON DELETE CASCADE.
     await this.env.DB.prepare("DELETE FROM teams WHERE id=?").bind(teamId).run();
+    for (let i = 0; i < 2; i++) {
+      const page = await this.env.COWORK_FILES.list({ prefix, limit: 1000 });
+      if (page.objects.length)
+        await this.env.COWORK_FILES.delete(page.objects.map((obj) => obj.key));
+      if (!page.truncated) break;
+      if (i === 1) return;
+    }
+    await this.env.DB.prepare("DELETE FROM cowork_storage_cleanup_queue WHERE id=?")
+      .bind(teamId)
+      .run();
     await this.ctx.storage.deleteAll();
     this.hasSchema = false;
     await this.ctx.storage.deleteAlarm();
@@ -542,13 +611,24 @@ export class TeamDurableObject extends DurableObject<Env> {
     });
   }
   deleteMessage(actor: Actor, cid: string, mid: string) {
+    let keys: string[] = [];
     return this.write(
       (events) => {
+        keys = this.sql
+          .exec<{ r2_key: string }>(
+            "DELETE FROM team_files WHERE message_id=? RETURNING r2_key",
+            mid,
+          )
+          .toArray()
+          .map((f) => f.r2_key);
         const result = deleteMessage(this.out, this.user(actor), cid, mid);
         events.push({ type: "message.deleted", channel_id: cid, message_id: mid });
         return result;
       },
-      () => this.out.flushMessageRedactions(mid),
+      async () => {
+        await this.cleanKeys(keys);
+        await this.out.flushMessageRedactions(mid);
+      },
     );
   }
   verifyDelivery(actor: Actor, rid: string, input: Delivery) {
@@ -601,14 +681,27 @@ export class TeamDurableObject extends DurableObject<Env> {
         await this.destroyTeam(deleting);
       });
     }
-    await this.write(() => {
-      for (const r of this.sql
-        .exec<{ id: string }>(
-          "SELECT id FROM inbox_requests WHERE status='pending' AND expires_at<=? LIMIT 50",
-          new Date().toISOString(),
-        )
-        .toArray())
-        closeRequest(this.out, r.id, "timeout");
-    });
+    let keys: string[] = [];
+    await this.write(
+      () => {
+        keys = this.sql
+          .exec<{ r2_key: string }>(
+            `DELETE FROM team_files WHERE id IN (SELECT id FROM team_files WHERE
+      (status='init' AND created_at<=?) OR (status='uploaded' AND created_at<=?) LIMIT 100) RETURNING r2_key`,
+            files.cutoff("init"),
+            files.cutoff("uploaded"),
+          )
+          .toArray()
+          .map((f) => f.r2_key);
+        for (const r of this.sql
+          .exec<{ id: string }>(
+            "SELECT id FROM inbox_requests WHERE status='pending' AND expires_at<=? LIMIT 50",
+            new Date().toISOString(),
+          )
+          .toArray())
+          closeRequest(this.out, r.id, "timeout");
+      },
+      () => this.cleanKeys(keys),
+    );
   }
 }

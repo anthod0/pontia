@@ -2,11 +2,13 @@ import type { TeamDurableObject } from "./do/team";
 
 export interface Env {
   DB: D1Database;
+  COWORK_FILES: R2Bucket;
   PUBLIC_FILES: R2Bucket;
   PUBLIC_FILES_ORIGIN: string;
   TEAM_DO: DurableObjectNamespace<TeamDurableObject>;
   JWT_SECRET: string;
   PUBLIC_DASHBOARD_ORIGIN: string;
+  FILE_INIT_RATE_LIMIT: RateLimit;
   COWORK_RATE_LIMIT: RateLimit;
 }
 export interface Actor {
@@ -20,6 +22,11 @@ export interface ReturnInput {
   body: string;
 }
 export const errors = {
+  file_too_large: 413,
+  storage_quota_exceeded: 413,
+  too_many_attachments: 400,
+  file_not_ready: 409,
+  hash_mismatch: 400,
   unsupported_image: 415,
   invalid_input: 400,
   invite_expiry_required: 400,

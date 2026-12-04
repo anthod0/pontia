@@ -1,3 +1,4 @@
+import * as files from "./files";
 import { v7 } from "uuid";
 import { fail, type WsServerEvent } from "../types";
 import type { MessageInput, Paging } from "../validation";
@@ -128,10 +129,16 @@ export function sendMessage(out: Outbox, user: string, cid: string, input: Messa
     ...new Map(input.mentions.map((m) => [m.target_kind + ":" + m.target_id, m])).values(),
   ];
   const msg = append(sql, user, cid, input.body, mentions, null, null, input.reply_to);
+  const attachments = files.bind(sql, user, cid, msg.id, input.attachment_ids ?? []);
+  const preview = input.body.trim()
+    ? input.body
+    : attachments.length === 1
+      ? "[Attachment] " + attachments[0].filename
+      : `[${attachments.length} attachments]`;
   const targets = new Map<string, { bot: Bot; kind: Mention["target_kind"] }>();
   const wsEvents: WsServerEvent[] = [];
   const notify = (target: string, kind: "dm" | "mention") => {
-    attention(out, cid, target, kind, msg, sender, input.body);
+    attention(out, cid, target, kind, msg, sender, preview);
     wsEvents.push({ type: "attention.updated", user_id: target, channel_id: cid });
   };
   for (const { target_kind, target_id } of mentions) {
@@ -224,7 +231,7 @@ export function sendMessage(out: Outbox, user: string, cid: string, input: Messa
     seq: msg.seq,
     requests,
   });
-  return { ...msg, requests, self_trigger_requests, wsEvents };
+  return { ...msg, attachments, requests, self_trigger_requests, wsEvents };
 }
 
 function mutableMessage(sql: SqlStorage, user: string, cid: string, mid: string) {
@@ -243,6 +250,11 @@ export function editMessage(out: Outbox, user: string, cid: string, mid: string,
   const m = mutableMessage(out.sql, user, cid, mid);
   if (m.sender_user_id !== user) fail("forbidden");
   if (m.deleted_at) fail("invalid_state");
+  if (
+    !body.trim() &&
+    !out.sql.exec("SELECT 1 FROM team_files WHERE message_id=? LIMIT 1", mid).toArray().length
+  )
+    fail("invalid_input");
   const edited_at = new Date().toISOString();
   const { edit_version } = out.sql
     .exec<{ edit_version: number }>(
@@ -338,6 +350,12 @@ export function listMessages(sql: SqlStorage, user: string, cid: string, p: Pagi
       JSON.stringify(rows.map((m) => m.id)),
     )
     .toArray();
+  const attachments = sql
+    .exec<files.FileRow>(
+      "SELECT * FROM team_files WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY sort_order,id",
+      JSON.stringify(rows.map((m) => m.id)),
+    )
+    .toArray();
   const { sync_seq } = sql
     .exec<{ sync_seq: number }>("SELECT sync_epoch AS sync_seq FROM team_meta")
     .one();
@@ -361,6 +379,7 @@ export function listMessages(sql: SqlStorage, user: string, cid: string, p: Pagi
     messages: rows.map(({ mentions_json, ...m }) => ({
       ...m,
       mentions: JSON.parse(mentions_json) as MessageInput["mentions"],
+      attachments: attachments.filter((f) => f.message_id === m.id).map(files.metadata),
       requests: cards.filter((card) => card.source_message_id === m.id),
     })),
   };

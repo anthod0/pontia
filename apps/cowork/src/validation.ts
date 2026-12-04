@@ -43,15 +43,18 @@ export const bodyText = z
   .min(1)
   .max(16000)
   .refine((v) => !!v.trim());
-export const messageInput = z.object({
-  body: bodyText,
-  reply_to: id.optional(),
-  mentions: z
-    .array(z.object({ target_kind: z.enum(["user", "team_bot"]), target_id: id }))
-    .max(32)
-    .default([]),
-});
-export const messageEditInput = z.object({ body: bodyText });
+export const messageInput = z
+  .object({
+    body: z.string().max(16000).default(""),
+    attachment_ids: z.array(id).optional(),
+    reply_to: id.optional(),
+    mentions: z
+      .array(z.object({ target_kind: z.enum(["user", "team_bot"]), target_id: id }))
+      .max(32)
+      .default([]),
+  })
+  .refine((v) => !!v.body.trim() || !!v.attachment_ids?.length);
+export const messageEditInput = z.object({ body: z.string().max(16000) });
 export const replyCountInput = z.object({ local_reply_count: z.int().nonnegative() });
 export const inboxSummaryQuery = z.object({
   team_id: id.optional(),
@@ -94,3 +97,20 @@ export type MessageInput = z.infer<typeof messageInput>;
 export type Delivery = z.infer<typeof deliveryInput>;
 export type Receipt = z.infer<typeof receiptInput>;
 export type Paging = z.infer<typeof paging>;
+export const fileInput = z.object({
+  filename: z
+    .string()
+    .min(1)
+    .max(255)
+    .refine((v) => !/[\p{Cc}/\\]/u.test(v) && v !== "." && v !== ".." && v.isWellFormed()),
+  size_bytes: z.int().nonnegative(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  content_type: z
+    .string()
+    .max(255)
+    .transform((v) => v.split(";", 1)[0].trim().toLowerCase() || "application/octet-stream")
+    .pipe(z.string().regex(/^[a-z0-9!#$%&'*+.^_`|~-]+\/[a-z0-9!#$%&'*+.^_`|~-]+$/)),
+  width: z.int().positive().nullish(),
+  height: z.int().positive().nullish(),
+});
+export type FileInput = z.infer<typeof fileInput>;

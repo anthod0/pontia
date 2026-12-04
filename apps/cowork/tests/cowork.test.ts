@@ -65,10 +65,16 @@ beforeAll(async () => {
           env: {
             DB: { type: "d1", id: "test-db" },
             TEAM_DO: { type: "durable-object", worker: "cowork", exportName: "TeamDurableObject" },
+            COWORK_FILES: { type: "r2", name: "private-files" },
             PUBLIC_FILES: { type: "r2", name: "local-public-files" },
             PUBLIC_FILES_ORIGIN: { type: "text", value: "https://files.pontia.dev" },
             PUBLIC_DASHBOARD_ORIGIN: { type: "text", value: origin },
             JWT_SECRET: { type: "text", value: secret },
+            FILE_INIT_RATE_LIMIT: {
+              type: "rate-limit",
+              namespace: "1005",
+              simple: { limit: 500, period: 60 },
+            },
             COWORK_RATE_LIMIT: {
               type: "rate-limit",
               namespace: "1004",
@@ -114,6 +120,14 @@ beforeAll(async () => {
       ...sql.split("--> statement-breakpoint"),
       ...attentionSql.split("--> statement-breakpoint"),
       limitSql,
+      ...(
+        await Bun.file(
+          new URL(
+            "../../cloud/migrations/20261204093853_cowork_file_storage/migration.sql",
+            import.meta.url,
+          ),
+        ).text()
+      ).split("--> statement-breakpoint"),
       await Bun.file(
         new URL(
           "../../cloud/migrations/20261203154728_cowork_permanent_invites/migration.sql",
@@ -1290,4 +1304,236 @@ test("Worker uses Cloudflare country even when the country header disagrees", as
   } finally {
     await mainland.dispose();
   }
+});
+
+test("private DM hashes require proof of bytes until the caller has a readable reference", async () => {
+  const { base, t, msg } = await setupTeam();
+  const invite = await api(
+    base + "/invites",
+    owner,
+    "POST",
+    { max_uses: 1, expires_at: expiresInDays(1) },
+    201,
+  );
+  await api("/invites/" + invite.code + "/join", outsider, "POST");
+  const dm = await api(base + "/dms", owner, "POST", { peer_user_id: guest }, 201);
+  const privateChannel = base + "/channels/" + dm.id;
+  const publicChannel = base + "/channels/" + t.channel_id;
+  const bytes = new TextEncoder().encode("<script>private</script>");
+  const sha256 = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+  const input = {
+    sha256,
+    filename: "你好.html",
+    content_type: "text/html",
+    size_bytes: bytes.length,
+  };
+  const reserve = (channel: string, user: string) =>
+    api(channel + "/files", user, "POST", input, 201);
+  const grant = await reserve(privateChannel, owner);
+  const upload = (g: Record<string, any>, data: Uint8Array, status = 200) =>
+    api(g.upload_url.replace("/api/cowork", ""), undefined, "PUT", data, status);
+  await upload(grant, bytes);
+  const pending = await reserve(privateChannel, guest);
+  expect(pending.deduplicated).toBe(false);
+  expect((await reserve(privateChannel, owner)).deduplicated).toBe(true);
+  await api(msg, owner, "POST", { attachment_ids: [grant.file_id] }, 409);
+  const sent = await api(
+    privateChannel + "/messages",
+    owner,
+    "POST",
+    { attachment_ids: [grant.file_id] },
+    201,
+  );
+  expect(sent.attachments).toMatchObject([{ sha256, filename: input.filename }]);
+  expect((await reserve(publicChannel, guest)).deduplicated).toBe(true);
+  const probe = await reserve(publicChannel, outsider);
+  expect(probe.deduplicated).toBe(false);
+  expect(await upload(probe, new Uint8Array(bytes.length), 400)).toEqual({
+    error: "hash_mismatch",
+  });
+  const path = base + "/files/" + grant.file_id;
+  await api(path, outsider, "GET", undefined, 404);
+  await api(path + "/download-ticket", outsider, "POST", undefined, 404);
+  const ticket = await api(path + "/download-ticket", guest, "POST");
+  const url = ticket.download_url.replace("/api/cowork", "");
+  const read = await request(url);
+  expect(read.headers.get("content-type")).toBe("application/octet-stream");
+  expect(read.headers.get("content-disposition")).toContain("attachment;");
+  expect(read.headers.get("content-security-policy")).toContain("sandbox");
+  expect(await read.text()).toBe("<script>private</script>");
+  await upload(probe, bytes);
+  const publicMessage = await api(msg, outsider, "POST", { attachment_ids: [probe.file_id] }, 201);
+  await api(privateChannel + "/messages/" + sent.id, owner, "DELETE");
+  await api(url, undefined, "GET", undefined, 404);
+  expect(await (await request(base + "/files/" + probe.file_id, guest)).text()).toBe(
+    "<script>private</script>",
+  );
+  await api(msg + "/" + publicMessage.id, outsider, "DELETE");
+});
+
+test("concurrent reservations charge unique bytes and last-reference deletion releases quota", async () => {
+  const { base, t, msg, mention } = await setupTeam();
+  await db.prepare("UPDATE teams SET storage_quota_bytes=3 WHERE id=?").bind(t.id).run();
+  const path = base + "/channels/" + t.channel_id + "/files";
+  const data = new TextEncoder().encode("abc");
+  const hash = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
+  const input = {
+    sha256: hash("abc"),
+    filename: "test.txt",
+    content_type: "text/plain",
+    size_bytes: 3,
+  };
+  const responses = await Promise.all([
+    request(path, guest, "POST", input),
+    request(path, guest, "POST", { ...input, sha256: hash("xyz") }),
+  ]);
+  expect(responses.map((r) => r.status).sort()).toEqual([201, 413]);
+  const winner = responses.findIndex((r) => r.status === 201);
+  const first = (await responses[winner].json()) as { file_id: string; upload_url: string };
+  const bytes = winner === 0 ? data : new TextEncoder().encode("xyz");
+  const sha256 = hash(new TextDecoder().decode(bytes));
+  const second = await api(path, guest, "POST", { ...input, sha256 }, 201);
+  expect(second.deduplicated).toBe(false);
+  await api(second.upload_url.replace("/api/cowork", ""), undefined, "PUT", bytes);
+  const ready = await api(path, guest, "POST", { ...input, sha256 }, 201);
+  const publish = (id: string) =>
+    api(msg, guest, "POST", { attachment_ids: [id], mentions: [mention] }, 201);
+  const a = await publish(second.file_id),
+    b = await publish(ready.file_id);
+  const inbox = () =>
+    db
+      .prepare(
+        "SELECT attachments_json,attachment_count FROM cowork_inbox_index WHERE source_message_id=?",
+      )
+      .bind(a.id)
+      .first();
+  expect(await inbox()).toMatchObject({ attachment_count: 1 });
+  expect(JSON.parse(String((await inbox())!.attachments_json))[0].filename).toBe(input.filename);
+  await api(msg + "/" + a.id, guest, "DELETE");
+  expect(await inbox()).toEqual({ attachments_json: "[]", attachment_count: 0 });
+  const bucket = await mf.getR2Bucket("COWORK_FILES", "cowork");
+  const key = `teams/${t.id}/files/${sha256}`;
+  expect(await bucket.head(key)).not.toBeNull();
+  await api(base + "/files/" + first.file_id, guest, "DELETE");
+  await api(msg + "/" + b.id, guest, "DELETE");
+  expect(await bucket.head(key)).toBeNull();
+  await api(path, guest, "POST", input, 201);
+});
+
+test("upload enforces file size and image signature, and expired staging is reclaimed", async () => {
+  const { base, t, msg } = await setupTeam();
+  const path = base + "/channels/" + t.channel_id + "/files";
+  const data = new TextEncoder().encode("hello");
+  const input = {
+    filename: "hello",
+    size_bytes: 5,
+    content_type: "text/plain",
+    sha256: new Bun.CryptoHasher("sha256").update(data).digest("hex"),
+  };
+  await api(path, owner, "POST", { ...input, size_bytes: 100 * 1024 ** 2 + 1 }, 413);
+  const bad = await api(path, owner, "POST", { ...input, content_type: "image/png" }, 201);
+  const url = bad.upload_url.replace("/api/cowork", "");
+  await api(url, undefined, "PUT", data, 415);
+  await api(url, undefined, "PUT", data.subarray(0, 4), 400);
+  await api(url, undefined, "PUT", new Uint8Array(6), 413);
+  const bucket = await mf.getR2Bucket("COWORK_FILES", "cowork");
+  const key = `teams/${t.id}/files/${input.sha256}`;
+  expect(await bucket.head(key)).toBeNull();
+  const good = await api(path, owner, "POST", input, 201);
+  await api(good.upload_url.replace("/api/cowork", ""), undefined, "PUT", data);
+  const storage = await mf.unsafeGetDurableObjectStorage("cowork", "TeamDurableObject", {
+    name: t.id,
+  });
+  for (const [id, age] of [
+    [bad.file_id, 16 * 60000],
+    [good.file_id, 25 * 3600000],
+  ] as const) {
+    await storage.exec(
+      "UPDATE team_files SET created_at=? WHERE id=?",
+      new Date(Date.now() - age).toISOString(),
+      id,
+    );
+  }
+  await api(msg, owner, "POST", { attachment_ids: [good.file_id] }, 409);
+  const fresh = await api(path, owner, "POST", input, 201);
+  expect(fresh.deduplicated).toBe(false);
+  await api(base + "/files/" + fresh.file_id, owner, "DELETE");
+  for (let i = 0; i < 100 && (await bucket.head(key)); i++) await Bun.sleep(20);
+  expect(await bucket.head(key)).toBeNull();
+  expect(await storage.exec("SELECT id FROM team_files")).toEqual([]);
+});
+
+test("user staging limits count each reservation independently of team deduplication", async () => {
+  const { base, t } = await setupTeam();
+  const path = base + "/channels/" + t.channel_id + "/files";
+  const input = {
+    filename: "staging",
+    content_type: "",
+    size_bytes: 100 * 1024 ** 2,
+    sha256: "0".repeat(64),
+  };
+  for (let n = 0; n < 10; n++) await api(path, owner, "POST", input, 201);
+  await api(path, owner, "POST", { ...input, size_bytes: 24 * 1024 ** 2 }, 201);
+  await api(path, owner, "POST", { ...input, size_bytes: 1 }, 413);
+  const empty = { ...input, size_bytes: 0, sha256: "1".repeat(64) };
+  for (let n = 11; n < 50; n++) await api(path, owner, "POST", empty, 201);
+  await api(path, owner, "POST", empty, 413);
+  await api(path, guest, "POST", input, 201);
+});
+
+test("file transfers accept empty and large bodies, and team deletion clears only its prefix", async () => {
+  const { base, t } = await setupTeam();
+  const bucket = await mf.getR2Bucket("COWORK_FILES", "cowork");
+  const other = "teams/" + v7() + "/files/" + "0".repeat(64);
+  await bucket.put(other, "unrelated");
+  for (const bytes of [new Uint8Array(), new Uint8Array(256 * 1024)]) {
+    const input = {
+      filename: "data",
+      content_type: "",
+      size_bytes: bytes.length,
+      sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
+    };
+    const grant = await api(
+      base + "/channels/" + t.channel_id + "/files",
+      owner,
+      "POST",
+      input,
+      201,
+    );
+    const url = grant.upload_url.replace("/api/cowork", "");
+    await api(url, undefined, "PUT", bytes);
+    const res = await request(base + "/files/" + grant.file_id, owner);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+    await api(url, undefined, "PUT", bytes, 409);
+  }
+  await api(base, owner, "DELETE");
+  expect((await bucket.list({ prefix: "teams/" + t.id + "/files/" })).objects).toHaveLength(0);
+  expect(await bucket.head(other)).not.toBeNull();
+});
+
+test("archiving revokes file access and signed downloads while retaining stored bytes", async () => {
+  const { base, t } = await setupTeam();
+  const bytes = Uint8Array.fromHex(
+    "47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b",
+  );
+  const path = base + "/channels/" + t.channel_id + "/files";
+  const input = {
+    filename: "pixel.gif",
+    content_type: "image/gif",
+    size_bytes: bytes.length,
+    sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
+    width: 999,
+    height: 999,
+  };
+  const grant = await api(path, owner, "POST", input, 201);
+  const meta = await api(grant.upload_url.replace("/api/cowork", ""), undefined, "PUT", bytes);
+  expect(meta).toMatchObject({ content_type: "image/gif", width: 1, height: 1 });
+  const file = base + "/files/" + grant.file_id;
+  const ticket = await api(file + "/download-ticket", owner, "POST");
+  await api(base + "/archive", owner, "POST");
+  for (const url of [file, ticket.download_url.replace("/api/cowork", "")])
+    expect(await api(url, owner, "GET", undefined, 410)).toEqual({ error: "team_archived" });
+  expect(await api(path, owner, "POST", input, 410)).toEqual({ error: "team_archived" });
+  const bucket = await mf.getR2Bucket("COWORK_FILES", "cowork");
+  expect(await bucket.head("teams/" + t.id + "/files/" + input.sha256)).not.toBeNull();
 });

@@ -1,3 +1,4 @@
+import { stagingLifetime } from "./files";
 type Value = string | number | null;
 type Row = Record<string, Value>;
 const keys = {
@@ -121,7 +122,7 @@ export class Outbox {
   redactMessage(messageId: string) {
     // Retries may still hold snapshots from before the deletion.
     this.sql.exec(
-      `UPDATE d1_sync_outbox SET payload_json=json_set(payload_json,'$.snapshot_body','','$.latest_body','','$.delivered_prompt_text',NULL)
+      `UPDATE d1_sync_outbox SET payload_json=json_set(payload_json,'$.snapshot_body','','$.latest_body','','$.delivered_prompt_text',NULL,'$.attachments_json','[]','$.attachment_count',0)
        WHERE event_type='cowork_inbox_index' AND json_extract(payload_json,'$.source_message_id')=?`,
       messageId,
     );
@@ -159,14 +160,24 @@ export class Outbox {
         id,
       )
       .one();
-    this.enqueue("cowork_inbox_index", id, row);
+    const attachments = this.sql
+      .exec<Row>(
+        "SELECT id,filename,size_bytes,content_type FROM team_files WHERE message_id=? ORDER BY sort_order,id",
+        row.source_message_id,
+      )
+      .toArray();
+    this.enqueue("cowork_inbox_index", id, {
+      ...row,
+      attachment_count: attachments.length,
+      attachments_json: JSON.stringify(attachments),
+    });
     this.membership(String(row.owner_user_id));
   }
   private statement(table: Event, row: Row) {
     if (table === "redact_inbox_message")
       return this.db
         .prepare(
-          "UPDATE cowork_inbox_index SET snapshot_body='',latest_body='',delivered_prompt_text=NULL WHERE team_id=? AND source_message_id=?",
+          "UPDATE cowork_inbox_index SET snapshot_body='',latest_body='',delivered_prompt_text=NULL,attachments_json='[]',attachment_count=0 WHERE team_id=? AND source_message_id=?",
         )
         .bind(row.team_id, row.message_id);
     if (table === "redact_attention_message")
@@ -286,6 +297,15 @@ export class Outbox {
     const next = Math.min(
       retry ? Math.max(Date.now() + 100, retry.next_retry_at) : Infinity,
       expiry ? Date.parse(expiry) : Infinity,
+      ...Object.entries(stagingLifetime).map(([status, lifetime]) => {
+        const { created } = this.sql
+          .exec<{ created: string | null }>(
+            "SELECT MIN(created_at) AS created FROM team_files WHERE status IN ('init','uploaded') AND status=?",
+            status,
+          )
+          .one();
+        return created ? Date.parse(created) + lifetime : Infinity;
+      }),
     );
     if (Number.isFinite(next)) await this.storage.setAlarm(next);
     else await this.storage.deleteAlarm();

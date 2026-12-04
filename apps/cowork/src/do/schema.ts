@@ -260,6 +260,30 @@ function upgradeToV2(sql: SqlStorage) {
   sql.exec("INSERT INTO schema_migrations VALUES(2)");
 }
 
+const schemaV3 = `CREATE TABLE team_files (
+  id TEXT PRIMARY KEY,
+  channel_id TEXT REFERENCES channels ON DELETE SET NULL,
+  message_id TEXT REFERENCES messages ON DELETE SET NULL,
+  source_request_id TEXT REFERENCES inbox_requests ON DELETE SET NULL,
+  uploader_user_id TEXT NOT NULL REFERENCES team_members,
+  r2_key TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  content_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
+  width INTEGER CHECK(width IS NULL OR width > 0),
+  height INTEGER CHECK(height IS NULL OR height > 0),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK(status IN ('init', 'uploaded', 'bound')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CHECK((status = 'bound') = (message_id IS NOT NULL))
+);
+
+CREATE INDEX idx_team_files_r2_key ON team_files(r2_key, status, size_bytes);
+CREATE INDEX idx_team_files_message ON team_files(message_id, sort_order, id) WHERE message_id IS NOT NULL;
+CREATE INDEX idx_team_files_staging_expiry ON team_files(status, created_at) WHERE status IN ('init', 'uploaded');
+CREATE INDEX idx_team_files_uploader_staging ON team_files(uploader_user_id, size_bytes) WHERE status IN ('init', 'uploaded');
+INSERT INTO schema_migrations VALUES(3);`;
+
 export function migrate(storage: DurableObjectStorage) {
   const sql = storage.sql;
   sql.exec("PRAGMA foreign_keys = ON");
@@ -272,5 +296,6 @@ export function migrate(storage: DurableObjectStorage) {
       .one();
     if (version < 1) sql.exec(schemaV1);
     if (version < 2) upgradeToV2(sql);
+    if (version < 3) sql.exec(schemaV3);
   });
 }

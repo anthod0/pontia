@@ -33,7 +33,8 @@ export function coworkApp() {
       origin: (origin, c) => (origin === c.env.PUBLIC_DASHBOARD_ORIGIN ? origin : null),
       credentials: true,
       allowMethods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-      allowHeaders: ["content-type"],
+      allowHeaders: ["content-type", "if-none-match"],
+      exposeHeaders: ["etag", "content-disposition"],
     }),
   );
   app.get("/teams/:tid/ws", async (c, next) => {
@@ -44,6 +45,27 @@ export function coworkApp() {
     await next();
   });
   app.use("*", async (c, next) => {
+    const transfer =
+      (c.req.method === "GET" && /^\/api\/cowork\/downloads\/[^/]+$/.test(c.req.path)) ||
+      (c.req.method === "PUT" && /^\/api\/cowork\/uploads\/[^/]+$/.test(c.req.path));
+    if (transfer) {
+      const origin = c.req.header("Origin");
+      if (
+        c.req.method === "PUT" &&
+        origin !== undefined &&
+        origin !== c.env.PUBLIC_DASHBOARD_ORIGIN
+      )
+        fail("forbidden");
+      if (
+        !(
+          await c.env.COWORK_RATE_LIMIT.limit({
+            key: c.req.header("CF-Connecting-IP") ?? "anonymous",
+          })
+        ).success
+      )
+        fail("rate_limited");
+      return next();
+    }
     const preview = c.req.method === "GET" && /^\/api\/cowork\/invites\/[^/]+$/.test(c.req.path);
     let key = c.req.header("CF-Connecting-IP") ?? "anonymous";
     const token = getCookie(c, "__Host-_at");
@@ -70,9 +92,6 @@ export function coworkApp() {
     if (c.req.method !== "GET" && c.req.header("Origin") !== c.env.PUBLIC_DASHBOARD_ORIGIN)
       fail("forbidden");
     if (!(await c.env.COWORK_RATE_LIMIT.limit({ key })).success) fail("rate_limited");
-    await next();
-  });
-  app.use("*", (c, next) => {
     const upload =
       c.req.method === "PUT" && /^\/api\/cowork\/teams\/[^/]+\/avatar$/.test(c.req.path);
     return bodyLimit({

@@ -1,3 +1,4 @@
+import { cleanUnusedKeys } from "../src/do/files";
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { mkdtempDisposableSync } from "node:fs";
@@ -47,6 +48,7 @@ beforeAll(async () => {
     "20261202114701_cowork_phase1",
     "20261202140218_cowork_attention_index",
     "20261203154728_cowork_permanent_invites",
+    "20261204093853_cowork_file_storage",
   ]) {
     const sql = await Bun.file(
       join(import.meta.dir, "../../cloud/migrations", migration, "migration.sql"),
@@ -344,4 +346,31 @@ test("device checks enforce ownership and failed unbinds identify individual tea
     ["bad", "device", "alice"],
     ["good", "device", "alice"],
   ]);
+});
+
+test("R2 delete failure queues only the unreferenced key for cleanup", async () => {
+  using local = new Database(":memory:");
+  const out = await fixture(local);
+  const key = "teams/team/files/" + "0".repeat(64),
+    shared = "teams/team/files/" + "1".repeat(64);
+  out.sql.exec(
+    "INSERT INTO team_files(id,channel_id,uploader_user_id,r2_key,filename,content_type,size_bytes,status) VALUES('file','general','alice',?,'a','text/plain',1,'uploaded')",
+    shared,
+  );
+  const failedDeletes: string[][] = [];
+  const bucket = {
+    async delete(keys: string[]) {
+      failedDeletes.push(keys);
+      throw new Error("R2 unavailable");
+    },
+  } as unknown as R2Bucket;
+  await cleanUnusedKeys(out.sql, { DB: d1, COWORK_FILES: bucket }, [shared, key, key]);
+  expect(failedDeletes).toEqual([[key]]);
+  expect(
+    (
+      await d1
+        .prepare("SELECT team_id,target_kind,target_path FROM cowork_storage_cleanup_queue")
+        .all()
+    ).results,
+  ).toEqual([{ team_id: "team", target_kind: "key", target_path: key }]);
 });

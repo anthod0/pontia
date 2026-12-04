@@ -14,6 +14,11 @@ PUBLIC_FILES_ORIGIN = "https://files.pontia.dev"
 binding = "PUBLIC_FILES"
 bucket_name = "pontia-publish"
 
+[[r2_buckets]]
+binding = "COWORK_FILES"
+bucket_name = "pontia-team"
+preview_bucket_name = "pontia-team-preview"
+
 [secrets]
 required = ["JWT_SECRET"]
 
@@ -35,4 +40,11 @@ name = "COWORK_RATE_LIMIT"
 namespace_id = "1004"
 [ratelimits.simple]
 limit = 120
+period = 60
+
+[[ratelimits]]
+name = "FILE_INIT_RATE_LIMIT"
+namespace_id = "1005"
+[ratelimits.simple]
+limit = 30
 period = 60
