@@ -22,6 +22,7 @@ import { lazyRefreshProfile, assertActiveMember, assertOwner } from "./permissio
 import { RealtimeHub } from "./realtime-hub";
 import { editMessage, deleteMessage, listMessages, sendMessage } from "./messages";
 import {
+  reserveReturnFiles,
   closeRequest,
   dismiss,
   publish,
@@ -652,6 +653,9 @@ export class TeamDurableObject extends DurableObject<Env> {
       for (const bot_id of result.publicBotIds) events.push({ type: "bot.removed", bot_id });
       return result;
     });
+  }
+  reserveReturnFiles(user: string, id: string, inputs: FileInput[], quota: number) {
+    return this.write(() => reserveReturnFiles(this.sql, user, id, inputs, quota));
   }
   publishReturn(input: ReturnInput) {
     return this.write((events) => {

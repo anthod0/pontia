@@ -1,6 +1,9 @@
+mod attachments;
+
 use std::{
     collections::{BTreeSet, HashMap},
     io::{self, IsTerminal},
+    path::PathBuf,
     time::Duration,
 };
 
@@ -31,6 +34,9 @@ enum Action {
         /// Read the reply from standard input until EOF
         #[arg(long)]
         stdin: bool,
+        /// Attach a local file (repeat up to ten times)
+        #[arg(long, value_name = "PATH")]
+        file: Vec<PathBuf>,
     },
 }
 
@@ -49,33 +55,30 @@ pub(crate) async fn run(
         request_id,
         message,
         stdin,
+        file,
     } = command.action;
+    let files = attachments::prepare(&file)?;
     let message = match message {
         Some(message) => message,
         None if stdin || !io::stdin().is_terminal() => io::read_to_string(io::stdin().lock())
             .map_err(|error| format!("cannot read reply from stdin: {error}"))?,
+        None if !files.is_empty() => String::new(),
         None => return Err("provide a reply with --message or --stdin".into()),
     };
-    let body = prepare_body(&message, vars.get("HOME").map(String::as_str))?;
+    let body = if !files.is_empty() && message.trim().is_empty() {
+        String::new()
+    } else {
+        prepare_body(&message, vars.get("HOME").map(String::as_str))?
+    };
     let token = login::saved_token(vars)?.ok_or("run `pontia login` before replying")?;
-    post_reply(login::auth_origin(vars)?, &token, request_id, &body).await
+    post_reply(login::auth_origin(vars)?, &token, request_id, &body, files).await
 }
 
 fn prepare_body(message: &str, home: Option<&str>) -> Result<String, String> {
     if message.trim().is_empty() {
         return Err("reply body is empty".into());
     }
-    let categories: BTreeSet<_> = secret_scan::scan(message)
-        .into_iter()
-        .map(|f| f.category)
-        .collect();
-    if !categories.is_empty() {
-        let types: Vec<_> = categories.into_iter().map(|c| c.label()).collect();
-        return Err(format!(
-            "reply contains suspected {}. Remove the sensitive content and retry.",
-            types.join(", ")
-        ));
-    }
+    check_secrets(message)?;
     let mut roots = vec![r"\$HOME".to_owned()];
     if let Some(home) = home
         .map(|h| h.trim_end_matches('/'))
@@ -97,12 +100,29 @@ fn prepare_body(message: &str, home: Option<&str>) -> Result<String, String> {
     Ok(profile.replace_all(&relative, "${1}.").into_owned())
 }
 
+fn check_secrets(message: &str) -> Result<(), String> {
+    let categories: BTreeSet<_> = secret_scan::scan(message)
+        .into_iter()
+        .map(|f| f.category)
+        .collect();
+    if !categories.is_empty() {
+        let types: Vec<_> = categories.into_iter().map(|c| c.label()).collect();
+        return Err(format!(
+            "reply contains suspected {}. Remove the sensitive content and retry.",
+            types.join(", ")
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Deserialize)]
 struct Published {
     id: Uuid,
     seq: u64,
     #[serde(default)]
     sender_left: bool,
+    #[serde(default)]
+    attachments: Vec<serde::de::IgnoredAny>,
 }
 
 async fn post_reply(
@@ -110,20 +130,28 @@ async fn post_reply(
     token: &str,
     request_id: Uuid,
     body: &str,
+    files: Vec<attachments::Attachment>,
 ) -> Result<String, String> {
-    let client = login::http_client_builder(Client::builder().timeout(Duration::from_secs(15)))?
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = login::http_client_builder(
+        Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(15)),
+    )?
+    .build()
+    .map_err(|e| e.to_string())?;
     let url = origin
         .join("api/remote/cowork/reply")
         .map_err(|e| e.to_string())?;
+    let mut payload = serde_json::json!({"request_id":request_id,"body":body});
+    if !files.is_empty() {
+        payload["attachment_ids"] = serde_json::json!(
+            attachments::upload(&client, &origin, token, request_id, files).await?
+        );
+    }
     let response = client
         .post(url)
         .bearer_auth(token)
-        .json(&serde_json::json!({
-            "request_id": request_id,
-            "body": body,
-        }))
+        .json(&payload)
         .send()
         .await
         .map_err(|e| format!("cannot send Cowork reply: {e}"))?;
@@ -137,6 +165,9 @@ async fn post_reply(
             "Cowork request {request_id} replied to with message {} (channel sequence {}).",
             reply.id, reply.seq
         );
+        if !reply.attachments.is_empty() {
+            receipt.push_str(&format!(" Attachments: {}.", reply.attachments.len()));
+        }
         if reply.sender_left {
             receipt.push_str(" The original requester is no longer on the team.");
         }
@@ -240,9 +271,95 @@ mod tests {
                     .chain(args.iter().copied()),
             )
         };
+        assert!(parse(ID, &["--file", "a", "--file", "b"]).is_ok());
         assert!(parse(ID, &["--stdin"]).is_ok());
         assert!(parse(ID, &["--stdin", "--message", "text"]).is_err());
         assert!(parse("0199791c-6600-4000-8000-000000000001", &["--stdin"]).is_err());
+    }
+
+    #[test]
+    fn rejects_credentials_and_oversized_or_nonregular_attachments() {
+        let dir = tempfile::tempdir().unwrap();
+        for filename in [
+            ".env",
+            ".ENV.local",
+            "private.PEM",
+            "server.key",
+            "id_rsa",
+            "id_ed25519",
+            ".netrc",
+            "credentials.json",
+            "sign.p12",
+            "sign.pfx",
+        ] {
+            let path = dir.path().join(filename);
+            std::fs::write(&path, b"data").unwrap();
+            assert!(attachments::prepare(&[path]).is_err());
+        }
+        let path = dir.path().join("notes.txt");
+        let secret = ["sk-proj-", "0123456789abcdefghij"].concat();
+        std::fs::write(&path, &secret).unwrap();
+        let err = attachments::prepare(std::slice::from_ref(&path))
+            .err()
+            .unwrap();
+        assert!(err.contains("API key") && !err.contains(&secret));
+        std::fs::File::create(&path)
+            .unwrap()
+            .set_len(100 * 1024 * 1024 + 1)
+            .unwrap();
+        assert!(attachments::prepare(&[path]).is_err());
+        assert!(attachments::prepare(&[dir.path().to_owned()]).is_err());
+    }
+
+    #[tokio::test]
+    async fn attachment_only_reply_uploads_only_missing_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = [dir.path().join("existing.txt"), dir.path().join("new.txt")];
+        std::fs::write(&paths[0], b"one").unwrap();
+        std::fs::write(&paths[1], b"two").unwrap();
+        let files = attachments::prepare(&paths).unwrap();
+        std::fs::write(&paths[1], b"changed").unwrap();
+        let first = Uuid::now_v7();
+        let second = Uuid::now_v7();
+        let grants = post(
+            move |headers: HeaderMap, Json(input): Json<Value>| async move {
+                assert_eq!(headers["authorization"], "Bearer test-token");
+                let file = &input["files"][0];
+                let grant = if file["filename"] == "existing.txt" {
+                    json!({"file_id": first, "deduplicated": true})
+                } else {
+                    assert_eq!(file["filename"], "new.txt");
+                    assert_eq!(
+                        file["sha256"],
+                        "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3"
+                    );
+                    json!({"file_id": second, "deduplicated": false, "upload_url": "/api/cowork/uploads/ticket"})
+                };
+                Json(json!({"uploads": [grant]}))
+            },
+        );
+        let put = axum::routing::put(|headers: HeaderMap, data: axum::body::Bytes| async move {
+            assert!(!headers.contains_key("authorization"));
+            assert_eq!(data.as_ref(), b"two");
+        });
+        let publish = post(move |Json(input): Json<Value>| async move {
+            assert_eq!(
+                input,
+                json!({"request_id":ID,"body":"","attachment_ids":[first,second]})
+            );
+            Json(json!({"id":Uuid::now_v7(),"seq":2,"attachments":[{"id":first},{"id":second}]}))
+        });
+        let origin = server(
+            Router::new()
+                .route("/api/remote/cowork/reply/upload-grants", grants)
+                .route("/api/cowork/uploads/ticket", put)
+                .route("/api/remote/cowork/reply", publish),
+        )
+        .await;
+        let result = post_reply(origin, "test-token", request_id(ID).unwrap(), "", files)
+            .await
+            .unwrap();
+        assert!(result.contains("Attachments: 2"));
     }
 
     async fn server(app: Router) -> Url {
@@ -271,6 +388,7 @@ mod tests {
             "test-token",
             request_id(ID).unwrap(),
             "first\nsecond",
+            vec![],
         )
         .await
         .unwrap();
@@ -288,9 +406,15 @@ mod tests {
                 }),
             ))
             .await;
-        let output = post_reply(origin, "test-token", request_id(ID).unwrap(), "reply")
-            .await
-            .unwrap();
+        let output = post_reply(
+            origin,
+            "test-token",
+            request_id(ID).unwrap(),
+            "reply",
+            vec![],
+        )
+        .await
+        .unwrap();
         assert!(output.contains(&message_id.to_string()) && output.contains("channel sequence 17"));
         assert!(output.contains("original requester is no longer on the team"));
     }
@@ -339,9 +463,15 @@ mod tests {
                 }),
             ))
             .await;
-            let error = post_reply(origin, "test-token", request_id(ID).unwrap(), "reply")
-                .await
-                .unwrap_err();
+            let error = post_reply(
+                origin,
+                "test-token",
+                request_id(ID).unwrap(),
+                "reply",
+                vec![],
+            )
+            .await
+            .unwrap_err();
             assert!(
                 error.contains(status.as_str())
                     && error.contains(code)

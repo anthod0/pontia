@@ -7,17 +7,26 @@ interface CoworkInternalRpc {
     userId: string;
     targets: { teamId: string; doObjectId: string }[];
   }): Promise<{ failedTeamIds: string[] }>;
+  createReturnUploadGrants(input: { userId: string; requestId: string; files: unknown[] }): Promise<
+    | {
+        status: 200;
+        uploads: {
+          file_id: string;
+          deduplicated: boolean;
+          upload_url: string | null;
+          expires_at?: string;
+        }[];
+      }
+    | { status: number; error: string }
+  >;
   publishReturn(input: {
     userId: string;
     requestId: string;
     body: string;
+    attachmentIds?: string[];
   }): Promise<
-    | { status: 200; id: string; seq: number }
-    | { status: 400; error: "invalid_input" }
-    | { status: 401; error: "unauthorized" }
-    | { status: 403; error: "forbidden" }
-    | { status: 404; error: "not_found" }
-    | { status: 409; error: "invalid_state" | "version_conflict" }
+    | { status: 200; id: string; seq: number; attachments?: { id: string; sha256: string }[] }
+    | { status: number; error: string }
   >;
 }
 

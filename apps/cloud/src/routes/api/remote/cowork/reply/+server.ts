@@ -1,39 +1,26 @@
-import { json } from "@sveltejs/kit";
-import { cliPrincipal } from "$lib/server/remote-access/http";
 import { isUuidV7 } from "$lib/server/uuid";
+import { authenticatedReply } from "./route";
 import type { RequestHandler } from "./$types";
-
-export const POST: RequestHandler = async (event) => {
-  const principal = await cliPrincipal(event);
-  if (!principal) return json({ error: "invalid_credentials" }, { status: 401 });
-
-  const input: unknown = await event.request.json().catch(() => null);
-  if (
-    !input ||
-    typeof input !== "object" ||
-    !("request_id" in input) ||
-    !("body" in input) ||
-    typeof input.request_id !== "string" ||
-    !isUuidV7(input.request_id) ||
-    typeof input.body !== "string" ||
-    !input.body.trim() ||
-    input.body.length > 16000
-  ) {
-    return json({ error: "invalid_input" }, { status: 400 });
-  }
-
-  const service = event.platform!.env.COWORK_SERVICE;
-  let result;
-  try {
-    result = await service.publishReturn({
-      userId: principal.userId,
-      requestId: input.request_id.toLowerCase(),
+export const POST: RequestHandler = (event) =>
+  authenticatedReply(event, (service, userId, requestId, input) => {
+    const ids = input.attachment_ids;
+    if (
+      ids !== undefined &&
+      (!Array.isArray(ids) ||
+        ids.length > 10 ||
+        !ids.every((id) => typeof id === "string" && isUuidV7(id)))
+    )
+      return null;
+    if (
+      typeof input.body !== "string" ||
+      input.body.length > 16000 ||
+      (!input.body.trim() && !ids?.length)
+    )
+      return null;
+    return service.publishReturn({
+      userId,
+      requestId,
       body: input.body,
+      ...(ids && { attachmentIds: ids }),
     });
-  } catch {
-    return json({ error: "cowork_unavailable" }, { status: 503 });
-  }
-
-  const { status, ...payload } = result;
-  return json(payload, { status });
-};
+  });

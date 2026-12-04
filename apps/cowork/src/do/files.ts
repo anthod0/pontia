@@ -32,6 +32,7 @@ export function reserve(
   cid: string,
   input: FileInput,
   quota: number,
+  requestId: string | null = null,
 ) {
   assertChannelAccess(sql, user, cid);
   if (input.size_bytes > 100 * 1024 ** 2) fail("file_too_large");
@@ -56,19 +57,19 @@ export function reserve(
   const readable = sql
     .exec<FileRow>(
       `SELECT f.* FROM team_files f JOIN channels c ON c.id=f.channel_id WHERE r2_key=? AND
-    ((status='uploaded' AND uploader_user_id=? AND f.created_at>?) OR
-     (status='bound' AND ${readableChannel})) LIMIT 1`,
+    ${readableChannel} AND ((status='uploaded' AND uploader_user_id=? AND f.created_at>?) OR
+     status='bound') LIMIT 1`,
       key,
       user,
-      cutoff("uploaded"),
       user,
+      cutoff("uploaded"),
     )
     .toArray()[0];
   if (readable && readable.size_bytes !== input.size_bytes) fail("invalid_input");
   const file = sql
     .exec<FileRow>(
-      `INSERT INTO team_files(id,channel_id,uploader_user_id,r2_key,filename,content_type,size_bytes,width,height,status)
-    VALUES(?,?,?,?,?,?,?,?,?,?) RETURNING *`,
+      `INSERT INTO team_files(id,channel_id,uploader_user_id,r2_key,filename,content_type,size_bytes,width,height,status,source_request_id)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING *`,
       v7(),
       cid,
       user,
@@ -79,6 +80,7 @@ export function reserve(
       readable ? readable.width : (input.width ?? null),
       readable ? readable.height : (input.height ?? null),
       readable ? "uploaded" : "init",
+      requestId,
     )
     .one();
   return { team_id, file };
@@ -101,19 +103,27 @@ export function access(
     fail("file_not_ready");
   return f;
 }
-export function bind(sql: SqlStorage, user: string, cid: string, mid: string, ids: string[]) {
+export function bind(
+  sql: SqlStorage,
+  user: string,
+  cid: string,
+  mid: string,
+  ids: string[],
+  requestId: string | null = null,
+) {
   const unique = [...new Set(ids)];
   if (unique.length > 10) fail("too_many_attachments");
   return unique.map((id, index) => {
     const f =
       sql
         .exec<FileRow>(
-          `UPDATE team_files SET status='bound',message_id=?,sort_order=? WHERE id=? AND channel_id=? AND uploader_user_id=? AND status='uploaded' AND created_at>? RETURNING *`,
+          `UPDATE team_files SET status='bound',message_id=?,sort_order=? WHERE id=? AND channel_id=? AND uploader_user_id=? AND source_request_id IS ? AND status='uploaded' AND created_at>? RETURNING *`,
           mid,
           index,
           id,
           cid,
           user,
+          requestId,
           cutoff("uploaded"),
         )
         .toArray()[0] ?? fail("file_not_ready");

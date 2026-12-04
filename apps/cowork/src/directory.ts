@@ -11,6 +11,7 @@ function stub(env: Env, object: string | null) {
   if (!object) fail("not_found");
   return env.TEAM_DO.get(env.TEAM_DO.idFromString(object));
 }
+const DEFAULT_STORAGE_QUOTA = 10 * 1024 ** 3;
 export async function team(env: Env, tid: string, includeArchived = false) {
   const row = await env.DB.prepare(
     "SELECT storage_quota_bytes,do_object_id,allow_permanent_invites FROM teams WHERE (id=? OR slug=?) AND (status='active' OR (? AND status='archived')) ORDER BY (id=?) DESC LIMIT 1",
@@ -23,7 +24,7 @@ export async function team(env: Env, tid: string, includeArchived = false) {
     }>();
   if (!row) fail("not_found");
   return {
-    quota: row.storage_quota_bytes ?? 10 * 1024 ** 3,
+    quota: row.storage_quota_bytes ?? DEFAULT_STORAGE_QUOTA,
     client: stub(env, row.do_object_id),
     allowPermanentInvites: row.allow_permanent_invites === 1,
   };
@@ -195,12 +196,14 @@ export async function listInbox(
   ).results;
 }
 export async function requestTeam(env: Env, rid: string) {
-  return stub(
-    env,
-    await env.DB.prepare(
-      "SELECT do_object_id FROM cowork_inbox_index i JOIN teams t ON t.id=i.team_id WHERE request_id=? AND t.status='active'",
-    )
-      .bind(rid)
-      .first<string>("do_object_id"),
-  );
+  const row = await env.DB.prepare(
+    "SELECT do_object_id,storage_quota_bytes FROM cowork_inbox_index i JOIN teams t ON t.id=i.team_id WHERE request_id=? AND t.status='active'",
+  )
+    .bind(rid)
+    .first<{ do_object_id: string; storage_quota_bytes: number | null }>();
+  if (!row) fail("not_found");
+  return {
+    client: stub(env, row.do_object_id),
+    quota: row.storage_quota_bytes ?? DEFAULT_STORAGE_QUOTA,
+  };
 }

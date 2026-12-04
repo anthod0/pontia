@@ -1,6 +1,6 @@
 import * as tickets from "./files/tickets";
 import { download, putVerified } from "./files/transfer";
-import { metadata } from "./do/files";
+import { metadata, type FileRow } from "./do/files";
 import { fileInput } from "./validation";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { base64url } from "jose";
@@ -19,7 +19,8 @@ import {
   team,
 } from "./directory";
 import {
-  bodyText,
+  returnFiles,
+  returnInput,
   botInput,
   deliveryInput,
   dismissInput,
@@ -46,6 +47,17 @@ import {
 } from "./validation";
 import { domainError, fail, type Env, type DeviceUnbindInput, type ReturnInput } from "./types";
 export { TeamDurableObject } from "./do/team";
+async function uploadGrant(env: Env, user: string, team: string, file: FileRow) {
+  if (file.status === "uploaded")
+    return { file_id: file.id, deduplicated: true, upload_url: null, file: metadata(file) };
+  const grant = await tickets.issue(env.JWT_SECRET, "upload", team, user, file);
+  return {
+    file_id: file.id,
+    deduplicated: false,
+    upload_url: grant.url,
+    expires_at: grant.expires_at,
+  };
+}
 const app = coworkApp();
 app.get("/teams/:tid/ws", async (c) => {
   const stub = c.env.TEAM_DO.get(c.env.TEAM_DO.idFromName(parse(id, c.req.param("tid"))));
@@ -61,16 +73,7 @@ app.post("/teams/:tid/channels/:cid/files", async (c) => {
     await json(c, fileInput),
     quota,
   );
-  if (file.status === "uploaded")
-    return c.json(
-      { file_id: file.id, deduplicated: true, upload_url: null, file: metadata(file) },
-      201,
-    );
-  const grant = await tickets.issue(c.env.JWT_SECRET, "upload", team_id, c.var.actor.userId, file);
-  return c.json(
-    { file_id: file.id, deduplicated: false, upload_url: grant.url, expires_at: grant.expires_at },
-    201,
-  );
+  return c.json(await uploadGrant(c.env, c.var.actor.userId, team_id, file), 201);
 });
 app.put("/uploads/:token", async (c) => {
   const grant = await tickets.verify(c.env.JWT_SECRET, "upload", c.req.param("token"));
@@ -364,12 +367,31 @@ export class CoworkInternalRpc extends WorkerEntrypoint<Env> {
   notifyTeamsDeviceRemoved(input: DeviceUnbindInput) {
     return notifyTeamsDeviceRemoved(this.env, input);
   }
+  async createReturnUploadGrants(input: { userId: string; requestId: string; files: unknown }) {
+    try {
+      const user = parse(id, input.userId);
+      const rid = parse(id, input.requestId);
+      const files = parse(returnFiles, input.files);
+      for (let i = 0; i < files.length; i++) {
+        if (!(await this.env.FILE_INIT_RATE_LIMIT.limit({ key: user })).success)
+          fail("rate_limited");
+      }
+      const { client, quota } = await requestTeam(this.env, rid);
+      const rows = await client.reserveReturnFiles(user, rid, files, quota);
+      const uploads = await Promise.all(
+        rows.map(({ team_id, file }) => uploadGrant(this.env, user, team_id, file)),
+      );
+      return { status: 200 as const, uploads };
+    } catch (error) {
+      const failure = domainError(error);
+      if (failure) return failure;
+      throw error;
+    }
+  }
   async publishReturn(input: ReturnInput) {
     try {
-      parse(id, input.requestId);
-      parse(id, input.userId);
-      parse(bodyText, input.body);
-      const client = await requestTeam(this.env, input.requestId);
+      input = parse(returnInput, input);
+      const { client } = await requestTeam(this.env, input.requestId);
       return { status: 200 as const, ...(await client.publishReturn(input)) };
     } catch (error) {
       const failure = domainError(error);

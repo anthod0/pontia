@@ -1,3 +1,4 @@
+import { POST as grants } from "../src/routes/api/remote/cowork/reply/upload-grants/+server";
 import { beforeEach, expect, mock, test } from "bun:test";
 import { sha256Base64url } from "../src/lib/server/crypto";
 import { authSessions, users } from "../src/lib/server/db/schema";
@@ -105,4 +106,47 @@ test("returns 503 when the Cowork service call fails", async () => {
   expect((await response.json()) as Record<string, unknown>).toEqual({
     error: "cowork_unavailable",
   });
+});
+
+test("attachment-only replies validate IDs and forward them with the authenticated identity", async () => {
+  const publish = mock<Publish>(async () => published);
+  for (const ids of [[crypto.randomUUID()], Array(11).fill(requestId), null]) {
+    expect((await post(JSON.stringify({ ...reply, attachment_ids: ids }), publish)).status).toBe(
+      400,
+    );
+  }
+  expect(
+    (
+      await post(
+        JSON.stringify({ request_id: requestId, body: "", attachment_ids: [published.id] }),
+        publish,
+      )
+    ).status,
+  ).toBe(200);
+  expect(publish).toHaveBeenCalledWith({
+    userId,
+    requestId,
+    body: "",
+    attachmentIds: [published.id],
+  });
+});
+
+test("upload grants use CLI credentials and forward metadata under the authenticated user", async () => {
+  const files = [
+    { filename: "result.txt", size_bytes: 0, sha256: "0".repeat(64), content_type: "text/plain" },
+  ];
+  const createReturnUploadGrants = mock(async () => ({ status: 200, uploads: [] }));
+  const call = (credential: string) =>
+    grants({
+      request: new Request("https://pontia.dev/api/remote/cowork/reply/upload-grants", {
+        method: "POST",
+        headers: { authorization: "Bearer " + credential },
+        body: JSON.stringify({ request_id: requestId, user_id: "spoofed", files }),
+      }),
+      platform: { env: { DB: database.binding, COWORK_SERVICE: { createReturnUploadGrants } } },
+    } as unknown as Parameters<typeof grants>[0]);
+  expect((await call("invalid")).status).toBe(401);
+  expect(createReturnUploadGrants).not.toHaveBeenCalled();
+  expect((await call(token)).status).toBe(200);
+  expect(createReturnUploadGrants).toHaveBeenCalledWith({ userId, requestId, files });
 });

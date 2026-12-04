@@ -38,11 +38,6 @@ export const botInput = z.object({
 });
 export const defaultBotInput = z.union([botInput, z.object({ bot: z.null() })]);
 export const botStatusInput = z.object({ work_status: z.enum(["offline", "idle", "processing"]) });
-export const bodyText = z
-  .string()
-  .min(1)
-  .max(16000)
-  .refine((v) => !!v.trim());
 export const messageInput = z
   .object({
     body: z.string().max(16000).default(""),
@@ -114,3 +109,13 @@ export const fileInput = z.object({
   height: z.int().positive().nullish(),
 });
 export type FileInput = z.infer<typeof fileInput>;
+
+export const returnInput = z
+  .object({
+    userId: id,
+    requestId: id,
+    body: z.string().max(16000),
+    attachmentIds: z.array(id).max(10).optional(),
+  })
+  .refine((v) => !!v.body.trim() || !!v.attachmentIds?.length);
+export const returnFiles = fileInput.array().min(1).max(10);

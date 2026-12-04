@@ -20,6 +20,7 @@ export interface ReturnInput {
   userId: string;
   requestId: string;
   body: string;
+  attachmentIds?: string[];
 }
 export const errors = {
   file_too_large: 413,

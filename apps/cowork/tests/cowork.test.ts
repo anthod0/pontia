@@ -88,7 +88,7 @@ beforeAll(async () => {
           name: "cloud-client",
           compatibilityDate: "2026-08-11",
           manifest: manifest(
-            "export default { async fetch(r,env){ return Response.json(r.url.endsWith('/device-removed') ? await env.COWORK_SERVICE.notifyTeamsDeviceRemoved(await r.json()) : await env.COWORK_SERVICE.publishReturn(await r.json())) } }",
+            "export default { async fetch(r,env){ return Response.json(r.url.endsWith('/device-removed') ? await env.COWORK_SERVICE.notifyTeamsDeviceRemoved(await r.json()) : r.url.endsWith('/grants') ? await env.COWORK_SERVICE.createReturnUploadGrants(await r.json()) : await env.COWORK_SERVICE.publishReturn(await r.json())) } }",
           ),
           env: {
             COWORK_SERVICE: { type: "worker", worker: "cowork", exportName: "CoworkInternalRpc" },
@@ -181,11 +181,11 @@ async function api(path: string, user?: string, method = "GET", body?: unknown, 
   expect(res.status, JSON.stringify(data)).toBe(status);
   return data;
 }
-async function rpc(userId: string, requestId: string, body: string) {
+async function rpc(userId: string, requestId: string, body: string, attachmentIds?: string[]) {
   const caller = await mf.getWorker("cloud-client");
   const res = await caller.fetch("https://cloud.test/return", {
     method: "POST",
-    body: JSON.stringify({ userId, requestId, body }),
+    body: JSON.stringify({ userId, requestId, body, attachmentIds }),
   });
   return (await res.json()) as { status: number; error?: string; id?: string };
 }
@@ -475,7 +475,8 @@ test("mention, review, receipt and concurrent CLI returns project the same reque
   expect(body).not.toContain(`</${tag}>`);
   expect(external).toBe(`<${tag}>\n${body}\n</${tag}>`);
   expect(instruction).toBe("Owner instruction: Be brief");
-  expect(command).toBe("pontia cowork reply --request-id " + rid);
+  expect(command).toContain("--request-id " + rid);
+  expect(command).toContain("--file");
   // The local Bot can accept the first prompt while another tab reviews the request.
   await api(path + "/verify-delivery", owner, "POST", {
     ...review,
@@ -1536,4 +1537,84 @@ test("archiving revokes file access and signed downloads while retaining stored 
   expect(await api(path, owner, "POST", input, 410)).toEqual({ error: "team_archived" });
   const bucket = await mf.getR2Bucket("COWORK_FILES", "cowork");
   expect(await bucket.head("teams/" + t.id + "/files/" + input.sha256)).not.toBeNull();
+});
+
+test("return grants and publication enforce request ownership and bind all attachments atomically", async () => {
+  const { base, t, msg, mention, bot } = await setupTeam();
+  const channel = base + "/channels/" + t.channel_id;
+  const bytes = new TextEncoder().encode("incoming file");
+  const meta = {
+    filename: "input.txt",
+    content_type: "text/plain",
+    size_bytes: bytes.length,
+    sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
+  };
+  const initial = await api(channel + "/files", guest, "POST", meta, 201);
+  await api(initial.upload_url.replace("/api/cowork", ""), undefined, "PUT", bytes);
+  async function delivery(ids: string[]) {
+    const sent = await api(
+      msg,
+      guest,
+      "POST",
+      { body: "review", mentions: [mention], attachment_ids: ids },
+      201,
+    );
+    const rid = sent.requests[0].request_id;
+    const path = base + "/requests/" + rid;
+    const review = { target_team_bot_id: bot.id, expected_message_version: 1 };
+    const verified = await api(path + "/verify-delivery", owner, "POST", review);
+    if (ids.length)
+      expect(verified.attachments).toMatchObject([{ id: ids[0], sha256: meta.sha256 }]);
+    await api(path + "/receipt", owner, "POST", {
+      ...review,
+      delivered_prompt_text: verified.content,
+      local_bot_message_id: "local-" + rid,
+    });
+    return rid;
+  }
+  const first = await delivery([initial.file_id]);
+  const second = await delivery([]);
+  async function grants(userId: string, requestId: string, files: unknown[]) {
+    const caller = await mf.getWorker("cloud-client");
+    const res = await caller.fetch("https://cloud.test/grants", {
+      method: "POST",
+      body: JSON.stringify({ userId, requestId, files }),
+    });
+    return (await res.json()) as {
+      status: number;
+      uploads: { file_id: string; deduplicated: boolean; upload_url: string }[];
+    };
+  }
+  expect((await grants(guest, first, [meta])).status).toBe(403);
+  const other = (await grants(owner, second, [meta])).uploads[0];
+  const fresh = new TextEncoder().encode("output");
+  const {
+    uploads: [hit, miss],
+  } = await grants(owner, first, [
+    meta,
+    {
+      ...meta,
+      size_bytes: fresh.length,
+      sha256: new Bun.CryptoHasher("sha256").update(fresh).digest("hex"),
+    },
+  ]);
+  expect(hit.deduplicated).toBe(true);
+  expect(miss.deduplicated).toBe(false);
+  await api(msg, owner, "POST", { attachment_ids: [hit.file_id] }, 409);
+  expect((await rpc(owner, first, "", [hit.file_id, other.file_id])).status).toBe(409);
+  expect((await rpc(owner, first, "", [hit.file_id, miss.file_id])).status).toBe(409);
+  await api(miss.upload_url.replace("/api/cowork", ""), undefined, "PUT", fresh);
+  const receipt = await rpc(owner, first, "", [hit.file_id, miss.file_id]);
+  expect(receipt).toMatchObject({
+    status: 200,
+    attachments: [{ id: hit.file_id }, { id: miss.file_id }],
+  });
+  expect(await rpc(owner, first, "", [hit.file_id, miss.file_id])).toEqual(receipt);
+  expect((await api(msg, guest)).messages).toContainEqual(
+    expect.objectContaining({
+      id: receipt.id,
+      body: "",
+      attachments: expect.arrayContaining([expect.objectContaining({ id: miss.file_id })]),
+    }),
+  );
 });
