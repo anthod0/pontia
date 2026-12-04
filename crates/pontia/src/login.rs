@@ -4,36 +4,15 @@ use std::{
     time::Duration,
 };
 
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use pontia::{private_file, terminal};
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
 use tokio::time::{Instant, sleep};
-use uuid::Uuid;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const SLOW_DOWN_SECONDS: u64 = 5;
 
-#[cfg(feature = "docker-e2e")]
-pub(super) fn http_client_builder(
-    builder: reqwest::ClientBuilder,
-) -> Result<reqwest::ClientBuilder, String> {
-    let Some(path) = std::env::var_os("PONTIA_DOCKER_E2E_CA_CERT") else {
-        return Ok(builder);
-    };
-    let pem = std::fs::read(path)
-        .map_err(|error| format!("failed to read Docker E2E CA certificate: {error}"))?;
-    let certificate = reqwest::Certificate::from_pem(&pem)
-        .map_err(|error| format!("invalid Docker E2E CA certificate: {error}"))?;
-    Ok(builder.add_root_certificate(certificate))
-}
-
-#[cfg(not(feature = "docker-e2e"))]
-pub(super) fn http_client_builder(
-    builder: reqwest::ClientBuilder,
-) -> Result<reqwest::ClientBuilder, String> {
-    Ok(builder)
-}
+pub(super) use pontia_cloud_client::{auth_origin, http_client_builder};
 
 #[derive(Debug, Deserialize)]
 struct AuthorizationResponse {
@@ -218,26 +197,9 @@ fn valid_user_code(value: &str) -> bool {
 }
 
 pub(super) fn validate_token(token: &str) -> Result<(), String> {
-    let Some(value) = token.strip_prefix("ptr_v1_") else {
-        return Err("the login service returned an invalid credential".to_string());
-    };
-    let Some((session_id, secret)) = value.split_once('_') else {
-        return Err("the login service returned an invalid credential".to_string());
-    };
-    let valid_session_id = Uuid::parse_str(session_id)
-        .is_ok_and(|parsed| parsed.get_version_num() == 7 && parsed.to_string() == session_id);
-    let valid_secret = URL_SAFE_NO_PAD
-        .decode(secret)
-        .is_ok_and(|decoded| decoded.len() == 32 && URL_SAFE_NO_PAD.encode(decoded) == secret);
-    if !valid_session_id || !valid_secret {
-        return Err("the login service returned an invalid credential".to_string());
-    }
-    Ok(())
-}
-
-pub(super) fn auth_origin(vars: &HashMap<String, String>) -> Result<Url, String> {
-    let origin = pontia_config::auth_origin(vars).map_err(|error| error.to_string())?;
-    Url::parse(&origin).map_err(|error| format!("PONTIA_AUTH_ORIGIN is invalid: {error}"))
+    pontia_cloud_client::valid_credential(token)
+        .then_some(())
+        .ok_or_else(|| "the login service returned an invalid credential".to_string())
 }
 
 pub(super) fn has_valid_credential(vars: &HashMap<String, String>) -> Result<bool, String> {
@@ -268,22 +230,8 @@ impl Account {
     }
 }
 
-pub(super) fn saved_token(vars: &HashMap<String, String>) -> Result<Option<String>, String> {
-    let path = pontia_home(vars)?.join("auth.json");
-    let contents = match std::fs::read(&path) {
-        Ok(contents) => contents,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("cannot read the login credential: {error}")),
-    };
-    let stored = serde_json::from_slice::<StoredCredential<'_>>(&contents)
-        .map_err(|_| "invalid saved credential; run `pontia login` again".to_string())?;
-    validate_token(stored.token)
-        .map_err(|_| "invalid saved credential; run `pontia login` again".to_string())?;
-    Ok(Some(stored.token.to_owned()))
-}
-
 pub(crate) async fn account(vars: &HashMap<String, String>) -> Result<Option<Account>, String> {
-    let Some(token) = saved_token(vars)? else {
+    let Some(token) = pontia_cloud_client::saved_token(&pontia_home(vars)?)? else {
         return Ok(None);
     };
     let client = http_client_builder(Client::builder().timeout(REQUEST_TIMEOUT))?
@@ -353,6 +301,8 @@ fn write_credential(path: &Path, token: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+    use uuid::Uuid;
 
     #[tokio::test]
     async fn device_login_uses_a_new_connection_for_each_approval_check() {

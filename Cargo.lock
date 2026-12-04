@@ -2650,6 +2650,7 @@ dependencies = [
  "pontia-application",
  "pontia-bot",
  "pontia-clients",
+ "pontia-cloud-client",
  "pontia-config",
  "pontia-core",
  "pontia-e2e",
@@ -2867,6 +2868,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "pontia-cloud-client"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "pontia-config",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "pontia-config"
 version = "0.0.0"
 dependencies = [
@@ -3064,6 +3080,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jsonwebtoken",
+ "pontia-cloud-client",
  "reqwest",
  "rustls",
  "rustls-pemfile",

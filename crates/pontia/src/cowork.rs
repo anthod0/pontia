@@ -4,13 +4,13 @@ use std::{
     collections::{BTreeSet, HashMap},
     io::{self, IsTerminal},
     path::PathBuf,
-    time::Duration,
 };
 
 use clap::{Args, Subcommand};
+use pontia_cloud_client::{CloudClient, RequestError};
 use pontia_core::secret_scan;
 use regex::Regex;
-use reqwest::{Client, StatusCode, Url};
+use reqwest::StatusCode;
 use serde::Deserialize;
 use uuid::{Uuid, Variant};
 
@@ -70,8 +70,9 @@ pub(crate) async fn run(
     } else {
         prepare_body(&message, vars.get("HOME").map(String::as_str))?
     };
-    let token = login::saved_token(vars)?.ok_or("run `pontia login` before replying")?;
-    post_reply(login::auth_origin(vars)?, &token, request_id, &body, files).await
+    let client = CloudClient::load(&login::pontia_home(vars)?, vars)?
+        .ok_or("run `pontia login` before replying")?;
+    post_reply(&client, request_id, &body, files).await
 }
 
 fn prepare_body(message: &str, home: Option<&str>) -> Result<String, String> {
@@ -126,34 +127,20 @@ struct Published {
 }
 
 async fn post_reply(
-    origin: Url,
-    token: &str,
+    client: &CloudClient,
     request_id: Uuid,
     body: &str,
     files: Vec<attachments::Attachment>,
 ) -> Result<String, String> {
-    let client = login::http_client_builder(
-        Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(15)),
-    )?
-    .build()
-    .map_err(|e| e.to_string())?;
-    let url = origin
-        .join("api/remote/cowork/reply")
-        .map_err(|e| e.to_string())?;
     let mut payload = serde_json::json!({"request_id":request_id,"body":body});
     if !files.is_empty() {
-        payload["attachment_ids"] = serde_json::json!(
-            attachments::upload(&client, &origin, token, request_id, files).await?
-        );
+        payload["attachment_ids"] =
+            serde_json::json!(attachments::upload(client, request_id, files).await?);
     }
     let response = client
-        .post(url)
-        .bearer_auth(token)
-        .json(&payload)
-        .send()
+        .post_json("api/remote/cowork/reply", &payload)
         .await
+        .or_else(RequestError::into_response)
         .map_err(|e| format!("cannot send Cowork reply: {e}"))?;
     let status = response.status();
     if status == StatusCode::OK {
@@ -218,6 +205,7 @@ mod tests {
     use super::*;
     use axum::{Json, Router, http::HeaderMap, routing::post};
     use clap::Parser;
+    use reqwest::Url;
     use serde_json::{Value, json};
     use tokio::net::TcpListener;
 
@@ -349,30 +337,34 @@ mod tests {
             );
             Json(json!({"id":Uuid::now_v7(),"seq":2,"attachments":[{"id":first},{"id":second}]}))
         });
-        let origin = server(
+        let client = server(
             Router::new()
                 .route("/api/remote/cowork/reply/upload-grants", grants)
                 .route("/api/cowork/uploads/ticket", put)
                 .route("/api/remote/cowork/reply", publish),
         )
         .await;
-        let result = post_reply(origin, "test-token", request_id(ID).unwrap(), "", files)
+        let result = post_reply(&client, request_id(ID).unwrap(), "", files)
             .await
             .unwrap();
         assert!(result.contains("Attachments: 2"));
     }
 
-    async fn server(app: Router) -> Url {
+    async fn server(app: Router) -> CloudClient {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        Url::parse(&format!("http://{addr}")).unwrap()
+        CloudClient::new(
+            Url::parse(&format!("http://{addr}")).unwrap(),
+            "test-token".into(),
+        )
+        .unwrap()
     }
 
     #[tokio::test]
     async fn sends_authenticated_reply_and_displays_receipt() {
         let message_id = Uuid::now_v7();
-        let origin = server(Router::new().route(
+        let client = server(Router::new().route(
             "/api/remote/cowork/reply",
             post(
                 move |headers: HeaderMap, Json(input): Json<Value>| async move {
@@ -383,22 +375,16 @@ mod tests {
             ),
         ))
         .await;
-        let output = post_reply(
-            origin,
-            "test-token",
-            request_id(ID).unwrap(),
-            "first\nsecond",
-            vec![],
-        )
-        .await
-        .unwrap();
+        let output = post_reply(&client, request_id(ID).unwrap(), "first\nsecond", vec![])
+            .await
+            .unwrap();
         assert!(output.contains(&message_id.to_string()) && output.contains("17"));
     }
 
     #[tokio::test]
     async fn receipt_identifies_when_the_original_requester_has_left() {
         let message_id = Uuid::now_v7();
-        let origin =
+        let client =
             server(Router::new().route(
                 "/api/remote/cowork/reply",
                 post(move || async move {
@@ -406,15 +392,9 @@ mod tests {
                 }),
             ))
             .await;
-        let output = post_reply(
-            origin,
-            "test-token",
-            request_id(ID).unwrap(),
-            "reply",
-            vec![],
-        )
-        .await
-        .unwrap();
+        let output = post_reply(&client, request_id(ID).unwrap(), "reply", vec![])
+            .await
+            .unwrap();
         assert!(output.contains(&message_id.to_string()) && output.contains("channel sequence 17"));
         assert!(output.contains("original requester is no longer on the team"));
     }
@@ -452,7 +432,7 @@ mod tests {
                 "request state conflicts",
             ),
         ] {
-            let origin = server(Router::new().route(
+            let client = server(Router::new().route(
                 "/api/remote/cowork/reply",
                 post(move || async move {
                     let mut body = json!({"error": code});
@@ -463,15 +443,9 @@ mod tests {
                 }),
             ))
             .await;
-            let error = post_reply(
-                origin,
-                "test-token",
-                request_id(ID).unwrap(),
-                "reply",
-                vec![],
-            )
-            .await
-            .unwrap_err();
+            let error = post_reply(&client, request_id(ID).unwrap(), "reply", vec![])
+                .await
+                .unwrap_err();
             assert!(
                 error.contains(status.as_str())
                     && error.contains(code)

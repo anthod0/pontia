@@ -9,10 +9,15 @@ export function bearerCredential(request: Request) {
   return authorization && /^Bearer ([^\s]+)$/.exec(authorization)?.[1];
 }
 
-export async function cliPrincipal(event: RequestEvent) {
+export async function cliPrincipal(event: RequestEvent, lastSeenIntervalMs?: number) {
   const credential = bearerCredential(event.request);
   if (!credential) return null;
-  return authenticateCliCredential(database(environment(event).DB), credential);
+  return authenticateCliCredential(
+    remoteDatabase(event),
+    credential,
+    undefined,
+    lastSeenIntervalMs,
+  );
 }
 
 export function remoteDatabase(event: RequestEvent) {

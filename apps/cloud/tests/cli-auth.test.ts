@@ -107,3 +107,38 @@ test("CLI credential parser rejects other kinds and non-canonical tokens", async
     expect(await authenticateCliCredential(database.db, credential)).toBeNull();
   }
 });
+
+test("throttled authentication records first use and refreshes at the interval boundary", async () => {
+  await database.db.insert(users).values({ id: "user-cli" });
+  await database.db.insert(authSessions).values({
+    id: sessionId,
+    userId: "user-cli",
+    kind: "cli",
+    tokenHash: await sha256Base64url(secret),
+  });
+  for (const [now, recorded] of [
+    [1000, 1000],
+    [1999, 1000],
+    [2000, 2000],
+  ] as const) {
+    expect(
+      await authenticateCliCredential(
+        database.db,
+        `ptr_v1_${sessionId}_${secret}`,
+        new Date(now),
+        1000,
+      ),
+    ).toEqual({ userId: "user-cli", sessionId });
+    expect((await database.db.select().from(authSessions).get())?.lastSeenAt).toBe(
+      new Date(recorded).toISOString(),
+    );
+  }
+  expect(
+    await authenticateCliCredential(
+      database.db,
+      `ptr_v1_${sessionId}_${"A".repeat(43)}`,
+      new Date(2001),
+      1000,
+    ),
+  ).toBeNull();
+});

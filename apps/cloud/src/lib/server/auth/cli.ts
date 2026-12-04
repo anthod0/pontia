@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, gt, lte, isNull, or } from "drizzle-orm";
 import { base64url } from "jose";
 import { sha256Base64url } from "../crypto";
 import { isUuidV7 } from "../uuid";
@@ -48,24 +48,38 @@ export async function authenticateCliCredential(
   db: Database,
   credential: string,
   now = new Date(),
+  lastSeenIntervalMs = 0,
 ): Promise<CliPrincipal | null> {
   const parsed = parseCliCredential(credential);
   if (!parsed) return null;
-  const session = await db
-    .update(authSessions)
-    .set({ lastSeenAt: now.toISOString() })
-    .where(
-      and(
-        eq(authSessions.id, parsed.sessionId),
-        eq(authSessions.kind, "cli"),
-        eq(authSessions.tokenHash, await sha256Base64url(parsed.secret)),
-        or(isNull(authSessions.expiresAt), gt(authSessions.expiresAt, now.toISOString())),
-      ),
-    )
-    .returning({
-      userId: authSessions.userId,
-      sessionId: authSessions.id,
-    })
-    .get();
-  return session ?? null;
+  const valid = and(
+    eq(authSessions.id, parsed.sessionId),
+    eq(authSessions.kind, "cli"),
+    eq(authSessions.tokenHash, await sha256Base64url(parsed.secret)),
+    or(isNull(authSessions.expiresAt), gt(authSessions.expiresAt, now.toISOString())),
+  );
+  const principal = { userId: authSessions.userId, sessionId: authSessions.id };
+  const lastSeenAt = now.toISOString();
+  if (lastSeenIntervalMs > 0) {
+    const session = await db
+      .select({ ...principal, lastSeenAt: authSessions.lastSeenAt })
+      .from(authSessions)
+      .where(valid)
+      .get();
+    if (!session) return null;
+    const cutoff = new Date(now.getTime() - lastSeenIntervalMs).toISOString();
+    if (session.lastSeenAt === null || session.lastSeenAt <= cutoff) {
+      await db
+        .update(authSessions)
+        .set({ lastSeenAt })
+        .where(
+          and(valid, or(isNull(authSessions.lastSeenAt), lte(authSessions.lastSeenAt, cutoff))),
+        );
+    }
+    return { userId: session.userId, sessionId: session.sessionId };
+  }
+  return (
+    (await db.update(authSessions).set({ lastSeenAt }).where(valid).returning(principal).get()) ??
+    null
+  );
 }

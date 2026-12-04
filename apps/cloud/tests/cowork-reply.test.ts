@@ -1,7 +1,8 @@
 import { POST as grants } from "../src/routes/api/remote/cowork/reply/upload-grants/+server";
 import { beforeEach, expect, mock, test } from "bun:test";
 import { sha256Base64url } from "../src/lib/server/crypto";
-import { authSessions, users } from "../src/lib/server/db/schema";
+import { authSessions, devices, edges, users } from "../src/lib/server/db/schema";
+import { remoteCowork } from "../src/lib/server/remote-cowork";
 import { POST } from "../src/routes/api/remote/cowork/reply/+server";
 import { testDatabase } from "./database";
 
@@ -88,7 +89,10 @@ test("rejects malformed JSON and invalid reply fields before forwarding", async 
 
 test("publishes the original text as the authenticated user", async () => {
   const publish = mock<Publish>(async () => published);
-  const response = await post(JSON.stringify({ ...reply, user_id: "spoofed" }), publish);
+  const response = await post(
+    JSON.stringify({ ...reply, user_id: "spoofed", device_id: "unregistered" }),
+    publish,
+  );
   expect(response.status).toBe(200);
   expect((await response.json()) as Record<string, unknown>).toEqual({
     id: published.id,
@@ -164,12 +168,53 @@ test("upload grants use CLI credentials and forward metadata under the authentic
       request: new Request("https://pontia.dev/api/remote/cowork/reply/upload-grants", {
         method: "POST",
         headers: { authorization: "Bearer " + credential },
-        body: JSON.stringify({ request_id: requestId, user_id: "spoofed", files }),
+        body: JSON.stringify({
+          request_id: requestId.toUpperCase(),
+          user_id: "spoofed",
+          device_id: "unregistered",
+          files,
+        }),
       }),
       platform: { env: { DB: database.binding, COWORK_SERVICE: { createReturnUploadGrants } } },
     } as unknown as Parameters<typeof grants>[0]);
   expect((await call("invalid")).status).toBe(401);
   expect(createReturnUploadGrants).not.toHaveBeenCalled();
-  expect((await call(token)).status).toBe(200);
+  const response = await call(token);
+  expect(response.status).toBe(200);
+  expect((await response.json()) as Record<string, unknown>).toEqual({ uploads: [] });
   expect(createReturnUploadGrants).toHaveBeenCalledWith({ userId, requestId, files });
+});
+
+test("device-scoped Cowork requests forward only for the authenticated device owner", async () => {
+  await database.db.insert(users).values({ id: "other" });
+  await database.db.insert(edges).values({
+    id: "edge",
+    userId,
+    name: "edge",
+    tunnelUrl: "https://edge.test",
+    serviceCredentialHash: "hash",
+  });
+  for (const owner of [userId, "other"]) {
+    await database.db
+      .insert(devices)
+      .values({ id: owner, userId: owner, edgeId: "edge", name: "device", handle: "device" });
+  }
+  const forward = mock(async () => published);
+  for (const deviceId of ["other", "missing", userId]) {
+    const event = {
+      request: new Request("https://pontia.dev", {
+        method: "POST",
+        headers: { authorization: "Bearer " + token },
+        body: "{}",
+      }),
+      platform: { env: { DB: database.binding } },
+    } as unknown as Parameters<typeof POST>[0];
+    const response = await remoteCowork(event, forward, { deviceId });
+    if (deviceId === userId) expect(response.status).toBe(200);
+    else {
+      expect(response.status).toBe(404);
+      expect((await response.json()) as Record<string, unknown>).toEqual({ error: "not_found" });
+    }
+  }
+  expect(forward).toHaveBeenCalledTimes(1);
 });

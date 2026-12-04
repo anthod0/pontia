@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use reqwest::{Client, Url};
+use pontia_cloud_client::CloudClient;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio_util::io::ReaderStream;
@@ -115,30 +115,26 @@ struct Grant {
 }
 
 pub(super) async fn upload(
-    client: &Client,
-    origin: &Url,
-    token: &str,
+    client: &CloudClient,
     request_id: Uuid,
     files: Vec<Attachment>,
 ) -> Result<Vec<Uuid>, String> {
-    let url = origin
-        .join("api/remote/cowork/reply/upload-grants")
-        .map_err(|e| e.to_string())?;
+    let origin = client.origin();
     let mut ids = Vec::with_capacity(files.len());
     for file in files {
         let response = client
-            .post(url.clone())
-            .bearer_auth(token)
-            .json(&serde_json::json!({"request_id":request_id,"files":[file]}))
-            .send()
+            .post_json(
+                "api/remote/cowork/reply/upload-grants",
+                &serde_json::json!({"request_id":request_id,"files":[file]}),
+            )
             .await
-            .map_err(|e| e.to_string())?;
-        if !response.status().is_success() {
-            return Err(format!(
-                "Cowork upload authorization failed (HTTP {})",
-                response.status()
-            ));
-        }
+            .map_err(|error| match error.into_response() {
+                Ok(response) => format!(
+                    "Cowork upload authorization failed (HTTP {})",
+                    response.status()
+                ),
+                Err(error) => error.to_string(),
+            })?;
         let grants: Grants = response
             .json()
             .await
@@ -160,6 +156,7 @@ pub(super) async fn upload(
                 file.snapshot,
             )));
             let response = client
+                .http()
                 .put(url)
                 .header(reqwest::header::CONTENT_LENGTH, file.size_bytes)
                 .timeout(Duration::from_secs(30 + file.size_bytes / (128 * 1024)))

@@ -8,6 +8,7 @@ license.workspace = true
 docker-e2e = ["dep:rustls-pemfile"]
 
 [dependencies]
+pontia-cloud-client.workspace = true
 axum = { version = "0.8", features = ["ws"] }
 base64 = "0.22"
 bytes = "1"

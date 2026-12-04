@@ -1,3 +1,4 @@
+use pontia_cloud_client::valid_credential;
 use std::{
     collections::hash_map::DefaultHasher,
     fs,
@@ -436,21 +437,6 @@ async fn wait_for_credential_change(path: &Path, previous: CredentialFingerprint
             return;
         }
     }
-}
-
-fn valid_credential(value: &str) -> bool {
-    let Some(value) = value.strip_prefix("ptr_v1_") else {
-        return false;
-    };
-    let Some((session_id, secret)) = value.split_once('_') else {
-        return false;
-    };
-    let valid_session_id = Uuid::parse_str(session_id)
-        .is_ok_and(|parsed| parsed.get_version_num() == 7 && parsed.to_string() == session_id);
-    let valid_secret = URL_SAFE_NO_PAD
-        .decode(secret)
-        .is_ok_and(|decoded| decoded.len() == 32 && URL_SAFE_NO_PAD.encode(decoded) == secret);
-    valid_session_id && valid_secret
 }
 
 fn valid_ticket(value: &str) -> bool {
