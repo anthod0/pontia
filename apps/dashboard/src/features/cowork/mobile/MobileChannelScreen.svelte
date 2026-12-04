@@ -181,7 +181,7 @@
 <svelte:document onvisibilitychange={markRead} />
 <button
   class="mobile-icon absolute right-4 top-[calc(env(safe-area-inset-top)+0.5rem)]"
-  aria-label="Members and channel details"
+  aria-label="Members"
   onclick={() => (membersOpen = true)}
   disabled={!channel}
 >
@@ -277,7 +277,6 @@
       <MembersPanel
         members={snapshot}
         {team}
-        {channel}
         onlineUserIds={snapshot.online_user_ids}
         myId={access.userId}
         openDm={(id, title) =>

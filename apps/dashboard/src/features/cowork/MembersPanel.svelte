@@ -34,18 +34,15 @@
   import { onDestroy } from 'svelte'
   import { toast } from 'svelte-sonner'
   import { useCowork } from './context'
-  import { currentLocale } from '$lib/i18n'
   import { Badge } from '$lib/components/ui/badge'
   import * as Item from '$lib/components/ui/item'
   import * as Avatar from '$lib/components/ui/avatar'
-  import * as Tabs from '$lib/components/ui/tabs'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import BotAvatar from '../../components/bots/BotAvatar.svelte'
   let {
     members,
     team,
-    channel,
     onlineUserIds,
     myId,
     openBots,
@@ -53,7 +50,6 @@
   }: {
     members: Members
     team: Team
-    channel: ChannelSummary
     onlineUserIds: string[]
     myId: string | null
     openDm: (id: string, title: string) => void | Promise<void>
@@ -100,76 +96,60 @@
 {/snippet}
 
 <aside class="flex w-[300px] shrink-0 flex-col border-l bg-card">
-  <Tabs.Root value="members" class="min-h-0 flex-1">
-    <Tabs.List variant="line" class="h-12 w-full justify-start border-b px-3">
-      <Tabs.Trigger value="members">Members</Tabs.Trigger><Tabs.Trigger value="info">Info</Tabs.Trigger>
-    </Tabs.List>
-    <Tabs.Content value="info" class="p-4 text-sm">
-      <dl class="grid gap-2">
-        <dt>Topic</dt>
-        <dd>{channel.topic || 'No topic'}</dd>
-        <dt>Created</dt>
-        <dd>{new Date(channel.created_at).toLocaleDateString($currentLocale)}</dd>
-        <dt>My role</dt>
-        <dd>{team.role === 'owner' ? 'Owner' : 'Member'}</dd>
-      </dl>
-    </Tabs.Content>
-    <Tabs.Content value="members" class="flex min-h-0 flex-col">
-      <div class="p-3">
-        <Input bind:value={query} placeholder="Search members" aria-label="Search members" />
-      </div>
-      <div class="flex-1 overflow-auto px-3">
-        {#each [true, false] as online (online)}
-          {@const group = rows.filter((r) => r.online === online)}
-          <h2 class="mt-2 text-xs text-muted-foreground">{online ? 'Online' : 'Offline'} · {group.length}</h2>
-          {#each group as row (row.kind + row.id)}
-            {#snippet content()}
-              <Item.Media class={!online ? 'opacity-55' : ''}>
-                {#if row.bot}<BotAvatar
-                    shape={row.bot.avatar_shape ?? 'classic'}
-                    color={row.bot.avatar_color ?? 'aqua'}
-                    class="size-7"
-                  />
-                {:else}{@render humanAvatar(row.member, 'size-7')}{/if}
-              </Item.Media>
-              <Item.Content><Item.Title>{row.name}</Item.Title></Item.Content>
-              {#if row.member?.user_id === myId}<small>You</small>{/if}
-              {#if row.member?.role === 'owner'}<Badge variant="warning">Owner</Badge>{/if}
-              {#if row.tag}<Badge variant="secondary">{row.tag}</Badge>{/if}
-              {#if row.bot?.work_status === 'processing'}<small class="flex items-center gap-1">
-                  <span class="size-1.5 rounded-chip bg-busy"></span>Processing
-                </small>
-              {:else}<span class={['size-1.5 rounded-chip', online ? 'bg-idle' : 'bg-inactive']}></span>{/if}
-            {/snippet}
-            {@const recipient = myId && row.member?.user_id !== myId ? row.member : null}
-            <Item.Root
-              size="sm"
-              class={[
-                'min-h-11 gap-2 px-1 py-1',
-                !online && 'text-muted-foreground',
-                recipient && 'cursor-pointer text-left hover:bg-muted',
-              ]}
-            >
-              {#snippet child({ props })}
-                {#if recipient}
-                  <button
-                    {...props}
-                    type="button"
-                    title={'Message ' + row.name}
-                    aria-label={'Message ' + row.name}
-                    disabled={opening}
-                    onclick={() => message(recipient)}
-                  >{@render content()}</button>
-                {:else}
-                  <div {...props}>{@render content()}</div>
-                {/if}
-              {/snippet}
-            </Item.Root>
-          {/each}
-        {/each}
-      </div>
-    </Tabs.Content>
-  </Tabs.Root>
+  <h2 class="flex h-12 shrink-0 items-center border-b px-3 text-sm font-medium">Members</h2>
+  <div class="p-3">
+    <Input bind:value={query} placeholder="Search members" aria-label="Search members" />
+  </div>
+  <div class="flex-1 overflow-auto px-3">
+    {#each [true, false] as online (online)}
+      {@const group = rows.filter((r) => r.online === online)}
+      <h3 class="mt-2 text-xs text-muted-foreground">{online ? 'Online' : 'Offline'} · {group.length}</h3>
+      {#each group as row (row.kind + row.id)}
+        {#snippet content()}
+          <Item.Media class={!online ? 'opacity-55' : ''}>
+            {#if row.bot}<BotAvatar
+                shape={row.bot.avatar_shape ?? 'classic'}
+                color={row.bot.avatar_color ?? 'aqua'}
+                class="size-7"
+              />
+            {:else}{@render humanAvatar(row.member, 'size-7')}{/if}
+          </Item.Media>
+          <Item.Content><Item.Title>{row.name}</Item.Title></Item.Content>
+          {#if row.member?.user_id === myId}<small>You</small>{/if}
+          {#if row.member?.role === 'owner'}<Badge variant="warning">Owner</Badge>{/if}
+          {#if row.tag}<Badge variant="secondary">{row.tag}</Badge>{/if}
+          {#if row.bot?.work_status === 'processing'}<small class="flex items-center gap-1">
+              <span class="size-1.5 rounded-chip bg-busy"></span>Processing
+            </small>
+          {:else}<span class={['size-1.5 rounded-chip', online ? 'bg-idle' : 'bg-inactive']}></span>{/if}
+        {/snippet}
+        {@const recipient = myId && row.member?.user_id !== myId ? row.member : null}
+        <Item.Root
+          size="sm"
+          class={[
+            'min-h-11 gap-2 px-1 py-1',
+            !online && 'text-muted-foreground',
+            recipient && 'cursor-pointer text-left hover:bg-muted',
+          ]}
+        >
+          {#snippet child({ props })}
+            {#if recipient}
+              <button
+                {...props}
+                type="button"
+                title={'Message ' + row.name}
+                aria-label={'Message ' + row.name}
+                disabled={opening}
+                onclick={() => message(recipient)}
+              >{@render content()}</button>
+            {:else}
+              <div {...props}>{@render content()}</div>
+            {/if}
+          {/snippet}
+        </Item.Root>
+      {/each}
+    {/each}
+  </div>
   <div class="grid gap-2 border-t p-3">
     <Button variant="outline" onclick={openBots}>Add my bots</Button>
     {#if team.role === 'owner'}<Button href={'/teams/' + team.slug + '/settings#invites'}>

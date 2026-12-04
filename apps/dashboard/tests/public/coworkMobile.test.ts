@@ -245,7 +245,7 @@ test("tapping another member opens their DM and Back restores the original chann
   await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
   await fireEvent.click(await screen.findByRole("button", { name: "# general" }));
   await screen.findByRole("textbox", { name: "Message # general" });
-  await fireEvent.click(screen.getByRole("button", { name: "Members and channel details" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Members" }));
   const roster = within(await screen.findByRole("dialog"));
   for (const name of ["Morgan", "Helper"]) {
     expect(roster.getByText(name).closest("button")).toBeNull();

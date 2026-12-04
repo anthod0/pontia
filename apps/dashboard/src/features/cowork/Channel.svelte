@@ -505,7 +505,6 @@
 </main>
 {#if showMembers}<MembersPanel
     {team}
-    {channel}
     members={snapshot}
     onlineUserIds={snapshot.online_user_ids}
     {myId}
