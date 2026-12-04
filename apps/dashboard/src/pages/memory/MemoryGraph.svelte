@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t, currentLocale } from '$lib/i18n'
   import { formatRelativeTime } from '$lib/format'
-  import { toast } from 'svelte-sonner'
+  import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon'
   import { Button } from '$lib/components/ui/button'
   import { Badge } from '$lib/components/ui/badge'
   import * as ToggleGroup from '$lib/components/ui/toggle-group'
@@ -15,16 +15,23 @@
   import type { MemoryKind, MemoryEdit } from '../../api/types'
   import { memoryKinds, memoryKindLabel } from './kinds'
   import GraphCanvas from './GraphCanvas.svelte'
-  import GraphDetail from './GraphDetail.svelte'
+  import MemoryDetail from './MemoryDetail.svelte'
+  import GraphLinks from './GraphLinks.svelte'
   let {
     query,
     clearSearch,
+    write,
+    busy,
     workspaceName,
-  }: { query: string; clearSearch: () => void; workspaceName: (id: string | null) => string | null } =
-    $props()
+  }: {
+    query: string
+    clearSearch: () => void
+    write: (change: MemoryEdit) => Promise<boolean>
+    busy: boolean
+    workspaceName: (id: string | null) => string | null
+  } = $props()
   const device = useDeviceRuntime(),
-    graph = device.memoryQueries.createGraphQuery(),
-    edit = device.memoryQueries.createEditMutation()
+    graph = device.memoryQueries.createGraphQuery()
   const mobile = $derived(isMobileShell()),
     stack = useMobileStack()
   let layer: string | undefined
@@ -68,53 +75,49 @@
     if (layer) stack?.release(layer)
     select(null)
   }
-  async function write(change: MemoryEdit) {
-    try {
-      const { affected } = await edit.mutateAsync(change)
-      if (change.action === 'archive' && change.input.archived) close()
-      if (
-        affected &&
-        (change.action === 'unlink' || (change.action === 'archive' && change.input.archived))
-      ) {
-        const undo: MemoryEdit =
-          change.action === 'unlink'
-            ? { action: 'link', input: change.input }
-            : { action: 'archive', input: { ...change.input, archived: false } }
-        toast.success($t(change.action === 'unlink' ? 'graph.unlinked' : 'common.archived'), {
-          action: { label: $t('common.undo'), onClick: () => void write(undo) },
-        })
-      }
-      return true
-    } catch (error) {
-      toast.error((error as Error).message)
-      return false
-    }
+
+  async function writeDetail(change: MemoryEdit) {
+    const saved = await write(change)
+    if (saved && change.action === 'archive' && change.input.archived) close()
+    return saved
   }
 </script>
 
 {#snippet detail()}
   {#if selected}
     {#key selected.id}
-      <GraphDetail
-        memory={selected}
-        {all}
-        {related}
-        {previous}
-        {query}
-        {workspaceName}
-        {write}
-        busy={edit.isPending}
-        {close}
-        onpeek={(id) => (peek = id)}
-        jump={(id) => {
-          path = [...path, id]
-          peek = null
-        }}
-        back={() => {
-          path = path.slice(0, -1)
-          peek = null
-        }}
-      />
+      <MemoryDetail memory={selected} {query} {workspaceName} {busy} {close} write={writeDetail}>
+        {#snippet header()}
+          {#if previous}
+            <Button
+              variant="ghost"
+              size="sm"
+              class="max-w-full"
+              onclick={() => {
+                path = path.slice(0, -1)
+                peek = null
+              }}
+            >
+              <ArrowLeftIcon /><span class="truncate">{previous.content}</span>
+            </Button>
+          {/if}
+        {/snippet}
+        {#snippet links()}
+          <GraphLinks
+            memory={selected}
+            {all}
+            {related}
+            {workspaceName}
+            {write}
+            {busy}
+            onpeek={(id) => (peek = id)}
+            jump={(id) => {
+              path = [...path, id]
+              peek = null
+            }}
+          />
+        {/snippet}
+      </MemoryDetail>
     {/key}
   {/if}
 {/snippet}

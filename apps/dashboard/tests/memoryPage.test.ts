@@ -1,6 +1,8 @@
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { toast } from "svelte-sonner";
+import Toaster from "../src/lib/components/ui/sonner/sonner.svelte";
 import MemoryPage from "../src/pages/MemoryPage.svelte";
 import { token } from "../src/stores/auth";
 import { createEmptyData, createSampleData } from "../mock/data";
@@ -27,7 +29,10 @@ beforeEach(() => {
   testDevice.queryClient.clear();
   serve();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  toast.dismiss();
+  vi.unstubAllGlobals();
+});
 
 test("lists active memories newest first and searches their text", async () => {
   const user = userEvent.setup();
@@ -157,4 +162,50 @@ test("adds and removes a connection from the selected memory", async () => {
   await waitFor(() =>
     expect(within(panel).queryByRole("button", { name: new RegExp("发布 Pontia") })).toBeNull(),
   );
+});
+
+test("expands a list entry, saves its content and keywords, and collapses it with the keyboard", async () => {
+  const user = userEvent.setup();
+  render(MemoryPage);
+  const memory = device.data.memory.memories[0];
+  const row = await screen.findByRole("button", {
+    name: new RegExp(memory.content.slice(0, 12)),
+    expanded: false,
+  });
+  row.focus();
+  await user.keyboard("{Enter}");
+  await user.click(screen.getByRole("button", { name: "Edit" }));
+  const content = screen.getByRole("textbox", { name: "Content" });
+  await user.clear(content);
+  await user.type(content, "First line{Enter}Second line");
+  const keywords = screen.getByRole("textbox", { name: /Keywords/ });
+  await user.clear(keywords);
+  await user.type(keywords, "one， two");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(memory).toMatchObject({ content: "First line\nSecond line", keywords: ["one", "two"] }),
+  );
+  expect(await screen.findByText("two")).toBeVisible();
+  expect(row).toHaveAttribute("aria-expanded", "true");
+  row.focus();
+  await user.keyboard(" ");
+  expect(row).toHaveAttribute("aria-expanded", "false");
+});
+
+test("archives an expanded list entry and restores it with Undo", async () => {
+  const user = userEvent.setup();
+  render(Toaster);
+  render(MemoryPage);
+  const memory = device.data.memory.memories[0];
+  const name = new RegExp(memory.content.slice(0, 12));
+  await user.click(await screen.findByRole("button", { name }));
+  screen.getByRole("button", { name: "More actions" }).focus();
+  await user.keyboard("{Enter}");
+  await user.click(await screen.findByText("Archive", { selector: '[role="menuitem"]' }));
+  await waitFor(() => expect(memory.archived).toBe(true));
+  expect(screen.queryByRole("button", { name })).toBeNull();
+  const notice = (await screen.findByText("Archived")).closest('[role="status"]') as HTMLElement;
+  within(notice).getByRole("button", { name: "Undo" }).focus();
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("button", { name, expanded: false })).toBeVisible();
 });

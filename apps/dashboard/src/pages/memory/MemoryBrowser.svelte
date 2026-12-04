@@ -13,12 +13,18 @@
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import { memoryKindLabel } from './kinds'
 
+  import MemoryDetail from './MemoryDetail.svelte'
+  import * as Collapsible from '$lib/components/ui/collapsible'
+  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
+  import { toast } from 'svelte-sonner'
+  import type { MemoryEdit } from '../../api/types'
   import MemoryGraph from './MemoryGraph.svelte'
   import ListBulletsIcon from 'phosphor-svelte/lib/ListBulletsIcon'
   import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
   import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js'
   let view = $state('list')
   const device = useDeviceRuntime()
+  const edit = device.memoryQueries.createEditMutation()
   const workspaces = device.workspaceQueries.createWorkspacesQuery()
 
   let search = $state('')
@@ -61,6 +67,27 @@
     }
     return parts
   }
+  async function write(change: MemoryEdit) {
+    try {
+      const { affected } = await edit.mutateAsync(change)
+      if (
+        affected &&
+        (change.action === 'unlink' || (change.action === 'archive' && change.input.archived))
+      ) {
+        const undo: MemoryEdit =
+          change.action === 'unlink'
+            ? { action: 'link', input: change.input }
+            : { action: 'archive', input: { ...change.input, archived: false } }
+        toast.success($t(change.action === 'unlink' ? 'graph.unlinked' : 'common.archived'), {
+          action: { label: $t('common.undo'), onClick: () => void write(undo) },
+        })
+      }
+      return true
+    } catch (error) {
+      toast.error((error as Error).message)
+      return false
+    }
+  }
 </script>
 
 {#if memories.isError}
@@ -96,7 +123,7 @@
     </div>
 
     {#if view === 'graph'}
-      <MemoryGraph {query} {clearSearch} {workspaceName} />
+      <MemoryGraph {write} busy={edit.isPending} {query} {clearSearch} {workspaceName} />
     {:else if !items.length}
       <Empty.Root class="min-h-64">
         <Empty.Header>
@@ -109,11 +136,37 @@
       <ul class="divide-y" aria-label={$t('memory.entries')}>
         {#each items as memory (memory.id)}
           {@const workspace = workspaceName(memory.workspace_id)}
-          <li class="space-y-1 px-1 py-3 sm:px-2">
-            <p class="whitespace-pre-wrap">{#each highlight(memory.content) as part}{#if part.match}<mark class="rounded-tooltip bg-primary/15 px-0.5 text-foreground">{part.text}</mark>{:else}{part.text}{/if}{/each}</p>
-            <p class="truncate text-sm text-muted-foreground">
-              {$t(memoryKindLabel(memory.kind))}{#if workspace}{' · '}{workspace}{/if}{' · '}<time datetime={memory.updated_at} title={formatDateTime(memory.updated_at, $currentLocale)}>{formatRelativeTime(memory.updated_at, $currentLocale)}</time>
-            </p>
+          {#snippet body()}
+            {#each highlight(memory.content) as part}{#if part.match}<mark class="rounded-tooltip bg-primary/15 px-0.5 text-foreground">{part.text}</mark>{:else}{part.text}{/if}{/each}
+          {/snippet}
+          <li>
+            <Collapsible.Root>
+              <Collapsible.Trigger class="group flex min-h-11 w-full items-center gap-2 rounded-action px-2 text-left hover:bg-muted/60 focus-visible:outline-ring sm:gap-3">
+                <CaretRightIcon class="size-3.5 shrink-0 text-muted-foreground group-data-[state=open]:rotate-90" />
+                <span class="min-w-0 flex-1 truncate text-sm">{@render body()}</span>
+                <span class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  <span class="size-2 rounded-full" style:background={'var(--kind-' + memory.kind + ')'}></span>
+                  {$t(memoryKindLabel(memory.kind))}
+                </span>
+                {#if workspace}
+                  <span class="hidden max-w-32 truncate text-xs text-muted-foreground sm:block">{workspace}</span>
+                {/if}
+                <time
+                  class="hidden shrink-0 text-xs text-muted-foreground sm:block"
+                  datetime={memory.updated_at}
+                  title={formatDateTime(memory.updated_at, $currentLocale)}
+                >{formatRelativeTime(memory.updated_at, $currentLocale)}</time>
+              </Collapsible.Trigger>
+              <Collapsible.Content>
+                {#snippet child({ props, open })}
+                  <div {...props} class="rounded-panel bg-muted/30">
+                    {#if open}
+                      <MemoryDetail {memory} {query} {workspaceName} {write} {body} busy={edit.isPending} />
+                    {/if}
+                  </div>
+                {/snippet}
+              </Collapsible.Content>
+            </Collapsible.Root>
           </li>
         {/each}
       </ul>
