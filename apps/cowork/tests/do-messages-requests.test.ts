@@ -283,6 +283,9 @@ test("return checks current team, channel and owner while permitting a departed 
   expect(() => updateReplyCount(out, "bob", id, 2)).toThrow("forbidden");
   updateReplyCount(out, "alice", id, 2);
   expect(projections("cowork_inbox_index").at(-1)).toMatchObject({ local_reply_count: 2 });
+  const queued = projections("cowork_inbox_index").length;
+  updateReplyCount(out, "alice", id, 2);
+  expect(projections("cowork_inbox_index")).toHaveLength(queued);
   db.exec("UPDATE channels SET archived_at='today' WHERE id='general'");
   expect(() => reply(id)).toThrow("channel_archived");
   db.exec("UPDATE channels SET archived_at=NULL; UPDATE team_meta SET status='archived'");

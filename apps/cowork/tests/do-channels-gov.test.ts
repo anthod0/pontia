@@ -159,6 +159,8 @@ test("changing defaults closes proxies and removing public bots closes direct me
   expect(updateBotWorkStatus(out.sql, "bob", id, "processing").event?.type).toBe(
     "bot.status_changed",
   );
+  expect(updateBotWorkStatus(out.sql, "bob", id, "processing").event).toBeNull();
+  expect(() => updateBotWorkStatus(out.sql, "cara", id, "idle")).toThrow("forbidden");
   expect(() => removeTeamBot(out, "cara", id)).toThrow("forbidden");
   const swapped = setMyDefaultBot(out, "bob", hidden);
   expect(swapped).not.toHaveProperty("event");
@@ -170,6 +172,7 @@ test("changing defaults closes proxies and removing public bots closes direct me
   expect(updateBotWorkStatus(out.sql, "bob", hiddenId, "idle").event).toBeNull();
   setMyDefaultBot(out, "bob", input);
   expect(events("remove_binding")).toMatchObject([{ team_bot_id: hiddenId }]);
+  expect(() => updateBotWorkStatus(out.sql, "bob", hiddenId, "processing")).toThrow("not_found");
   const second = send("cara", [user("bob")]).requests[0];
   removeTeamBot(out, "bob", id);
   expect(reason(second.request_id)).toBeNull();

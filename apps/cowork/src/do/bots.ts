@@ -73,8 +73,13 @@ function ownedBot(sql: SqlStorage, userId: string, botId: string) {
   assertActiveMember(sql, userId);
   const bot =
     sql
-      .exec<{ owner_user_id: string; is_team_member: number; is_default_for_owner: number }>(
-        "SELECT owner_user_id,is_team_member,is_default_for_owner FROM team_bots WHERE id=?",
+      .exec<{
+        owner_user_id: string;
+        is_team_member: number;
+        is_default_for_owner: number;
+        work_status: BotWorkStatus;
+      }>(
+        "SELECT owner_user_id,is_team_member,is_default_for_owner,work_status FROM team_bots WHERE id=?",
         botId,
       )
       .toArray()[0] ?? fail("not_found");
@@ -158,6 +163,8 @@ export function updateBotWorkStatus(
   workStatus: BotWorkStatus,
 ) {
   const bot = ownedBot(sql, userId, botId);
+  if (!bot.is_team_member && !bot.is_default_for_owner) fail("not_found");
+  if (workStatus === bot.work_status) return { id: botId, work_status: workStatus, event: null };
   sql.exec(
     "UPDATE team_bots SET work_status=?,work_status_updated_at=? WHERE id=?",
     workStatus,
