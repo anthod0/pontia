@@ -1,8 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state'
-  import TeamSettings from '../../../../features/cowork/TeamSettings.svelte'
+  import TeamWorkspace from '../../../../features/cowork/TeamWorkspace.svelte'
 </script>
 
 {#key page.params.team}
-  <TeamSettings slug={page.params.team} />
+  <TeamWorkspace settings slug={page.params.team} />
 {/key}

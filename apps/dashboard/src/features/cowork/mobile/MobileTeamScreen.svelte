@@ -1,6 +1,10 @@
 <script lang="ts">
   import { humanAvatar } from '../MembersPanel.svelte'
-  import { teamAvatar, errorAlert, countBadge } from '../CoworkPresentation.svelte'
+  import TeamSettings from '../TeamSettings.svelte'
+  import InviteDialog from '../InviteDialog.svelte'
+  import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon'
+  import SignInIcon from 'phosphor-svelte/lib/SignInIcon'
+  import { teamSummary, teamAvatar, errorAlert, countBadge } from '../CoworkPresentation.svelte'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import RobotIcon from 'phosphor-svelte/lib/RobotIcon'
   import GearIcon from 'phosphor-svelte/lib/GearIcon'
@@ -33,11 +37,12 @@
   const team = $derived(access.summary.teams.find((t) => t.id === selected) ?? access.summary.teams[0])
   let snapshot = $state.raw<TeamSnapshot>()
   let error = $state('')
-  let revision = $state(0)
+  let request: AbortController | undefined
   let sheetOpen = $state(false)
-  let sheet = $state<'Switch team' | 'Create team' | 'Join team' | 'Create channel'>('Switch team')
+  let sheet = $state<'Teams' | 'Create team' | 'Join team' | 'Create channel'>('Teams')
   let value = $state('')
   let busy = $state(false)
+  let inviteOpen = $state(false)
   let bots = $state(false)
   let channelId = $state('')
   let overlayTeamId = $state('')
@@ -46,22 +51,26 @@
   $effect(() => {
     if (team && selected !== team.id) selected = team.id
   })
+  async function refreshSnapshot() {
+    request?.abort()
+    const controller = new AbortController()
+    request = controller
+    const id = team.id
+    if (snapshot?.team.id !== id) snapshot = undefined
+    error = ''
+    try {
+      const data = await access.cowork<TeamSnapshot>('/teams/' + id + '/snapshot', undefined, {
+        signal: controller.signal,
+      })
+      if (!controller.signal.aborted) snapshot = data
+    } catch (cause) {
+      if (!controller.signal.aborted) error = String(cause)
+    }
+  }
   $effect(() => {
     const id = team?.id
-    void revision
-    if (!id || covered) return
-    const controller = new AbortController()
-    if (untrack(() => snapshot?.team.id) !== id) snapshot = undefined
-    error = ''
-    void access
-      .cowork<TeamSnapshot>('/teams/' + id + '/snapshot', undefined, { signal: controller.signal })
-      .then((data) => {
-        if (!controller.signal.aborted) snapshot = data
-      })
-      .catch((cause) => {
-        if (!controller.signal.aborted) error = String(cause)
-      })
-    return () => controller.abort()
+    if (id && (!covered || untrack(() => snapshot?.team.id) !== id)) untrack(() => void refreshSnapshot())
+    return () => request?.abort()
   })
   function show(next: typeof sheet) {
     value = ''
@@ -101,6 +110,13 @@
   }
 </script>
 
+{#snippet settingsScreen()}
+  {#if !overlayTeam}<p role="status">You have left this team.</p>
+  {:else if error}{@render errorAlert(error, refreshSnapshot)}
+  {:else if snapshot?.team.id === overlayTeam.id}
+    <TeamSettings bind:data={snapshot} mobile refresh={refreshSnapshot} onExit={() => stack.back()} />
+  {:else}<p role="status">Loading team settings…</p>{/if}
+{/snippet}
 {#snippet channelScreen()}
   {#if overlayTeam}<MobileChannelScreen team={overlayTeam} {channelId} />{:else}<p role="status">
       You have left this team.
@@ -113,7 +129,7 @@
 {/snippet}
 
 <div class="absolute left-16 right-16 top-[calc(env(safe-area-inset-top)+0.5rem)] flex h-11 justify-center">
-  <button class="flex min-h-11 min-w-0 items-center gap-2 font-semibold" onclick={() => show('Switch team')}>
+  <button class="flex min-h-11 min-w-0 items-center gap-2 font-semibold" onclick={() => show('Teams')}>
     {@render teamAvatar(team?.name ?? 'T', team?.avatar_url)}
     <span class="truncate">{team?.name ?? 'Team'}</span><CaretDownIcon size={16} />
   </button>
@@ -138,7 +154,7 @@
       <ChatsCircleIcon />View all team messages<CaretRightIcon class="ml-auto" />
     </button>
   </nav>
-  {#if error}{@render errorAlert(error, () => revision++)}{/if}
+  {#if error}{@render errorAlert(error, refreshSnapshot)}{/if}
   {#each ['channel', 'dm'] as kind (kind)}
     {@const rows = snapshot?.channels.filter((c) => c.kind === kind) ?? []}
     <h2 class="mt-5 font-semibold">{kind === 'channel' ? 'Channels' : 'Direct messages'}</h2>
@@ -170,17 +186,9 @@
     <button class="mobile-row" onclick={() => (bots = true)}>
       <RobotIcon />My Bots<CaretRightIcon class="ml-auto" />
     </button>
-    <a href={'/teams/' + team.slug + '/settings'} class="mobile-row">
-      <GearIcon />Team settings<CaretRightIcon class="ml-auto" />
-    </a>
   </nav>
-  <MyBotsDialog
-    bind:open={bots}
-    {team}
-    onSaved={() => {
-      revision++
-    }}
-  />
+  <InviteDialog {team} bind:open={inviteOpen} />
+  <MyBotsDialog bind:open={bots} {team} onSaved={refreshSnapshot} />
 {:else if access.summary.error}{@render errorAlert(String(access.summary.error), () =>
     access.summary.refresh(),
   )}
@@ -196,24 +204,58 @@
     class="max-h-[80dvh] overflow-auto"
   >
     <Sheet.Title class="py-3 font-semibold">{sheet}</Sheet.Title>
-    {#if sheet === 'Switch team'}
-      {#each access.summary.teams as option (option.id)}
-        <button
-          class="mobile-row aria-pressed:text-primary"
-          aria-pressed={team?.id === option.id}
-          onclick={() => {
-            selected = option.id
-            sheetOpen = false
-          }}
-        >
-          {@render teamAvatar(option.name, option.avatar_url)}{option.name}{#if option.pending_inbox_count}{@render countBadge(
-              option.pending_inbox_count,
-              true,
-            )}{/if}{#if team?.id === option.id}<CheckIcon class="ml-auto" />{/if}
-        </button>
-      {/each}
-      <button class="mobile-row" onclick={() => show('Create team')}>Create team</button>
-      <button class="mobile-row" onclick={() => show('Join team')}>Join team…</button>
+    {#if sheet === 'Teams'}
+      {#if team}
+        <div class="divide-y rounded-panel border bg-card px-3">
+          {@render teamSummary(team)}
+          <button
+            class="mobile-row"
+            onclick={() =>
+              stack.back(() => {
+                overlayTeamId = team.id
+                stack.open({
+                  title: 'Team settings',
+                  subtitle: team.name,
+                  backLabel: 'Back',
+                  content: settingsScreen,
+                })
+              })}
+          >
+            <GearIcon />Team settings<CaretRightIcon class="ml-auto" />
+          </button>
+          {#if team.role === 'owner'}<button
+              class="mobile-row"
+              onclick={() => stack.back(() => (inviteOpen = true))}
+            >
+              <UserPlusIcon />Invite members…<CaretRightIcon class="ml-auto" />
+            </button>{/if}
+        </div>
+      {/if}
+      <h3 class="my-2 mt-4 text-sm font-medium text-muted-foreground">My teams</h3>
+      <div class="divide-y rounded-panel border bg-card px-3">
+        {#each access.summary.teams as option (option.id)}
+          <button
+            class="mobile-row aria-pressed:text-primary"
+            aria-pressed={team?.id === option.id}
+            onclick={() => {
+              selected = option.id
+              sheetOpen = false
+            }}
+          >
+            {@render teamAvatar(
+              option.name,
+              option.avatar_url,
+            )}{option.name}{#if option.pending_inbox_count}{@render countBadge(
+                option.pending_inbox_count,
+                true,
+              )}{/if}{#if team?.id === option.id}<CheckIcon class="ml-auto" />{/if}
+          </button>
+        {/each}
+      </div>
+      <div class="my-3 divide-y rounded-panel border bg-card px-3">
+        <button class="mobile-row" onclick={() => show('Create team')}><PlusIcon />Create team</button>
+        <button class="mobile-row" onclick={() => show('Join team')}><SignInIcon />Join team…</button>
+      </div>
     {:else}
       <form class="grid gap-3" onsubmit={submit}>
         <div class="grid gap-2">

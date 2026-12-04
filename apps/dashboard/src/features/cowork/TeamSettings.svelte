@@ -1,28 +1,33 @@
 <script lang="ts">
+  import InviteDialog from './InviteDialog.svelte'
   import { currentLocale } from '$lib/i18n'
   import { humanAvatar } from './MembersPanel.svelte'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
-  import { loadingState, errorAlert } from './CoworkPresentation.svelte'
+  import { teamAvatar, errorAlert } from './CoworkPresentation.svelte'
   import TeamProfile from './TeamProfile.svelte'
+  import TeamSettingsSection from './TeamSettingsSection.svelte'
+  import UsersIcon from 'phosphor-svelte/lib/UsersIcon'
+  import RobotIcon from 'phosphor-svelte/lib/RobotIcon'
+  import LinkIcon from 'phosphor-svelte/lib/LinkIcon'
+  import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
+  import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon'
+  import AtIcon from 'phosphor-svelte/lib/AtIcon'
+  import WarningIcon from 'phosphor-svelte/lib/WarningIcon'
+  import CameraIcon from 'phosphor-svelte/lib/CameraIcon'
+  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
   import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon'
   import TrashIcon from 'phosphor-svelte/lib/TrashIcon'
   import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon'
   import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
-  import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
-  import { Label } from '$lib/components/ui/label'
   import { Badge } from '$lib/components/ui/badge'
   import * as Item from '$lib/components/ui/item'
-  import * as Card from '$lib/components/ui/card'
-  import * as RadioGroup from '$lib/components/ui/radio-group'
   import { provideEnglish } from '$lib/i18n/context'
-  import { onMount, tick } from 'svelte'
-  import { goto } from '$app/navigation'
+  import { onDestroy, tick } from 'svelte'
   import { toast } from 'svelte-sonner'
   import * as Dialog from '$lib/components/ui/dialog'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
-  import { Input } from '$lib/components/ui/input'
   import { Button } from '$lib/components/ui/button'
   import { useCowork } from './context'
   import MyBotsDialog from './MyBotsDialog.svelte'
@@ -30,23 +35,24 @@
 
   provideEnglish()
 
-  let { slug }: { slug?: string } = $props()
+  let {
+    data = $bindable(),
+    mobile = false,
+    refresh,
+    onExit,
+  }: { data: TeamSnapshot; mobile?: boolean; refresh: () => Promise<void>; onExit: () => void } = $props()
   const access = useCowork()
   const { cowork, summary } = access
-  let data = $state.raw<TeamSnapshot>()
+  let detail = $state<'profile' | 'members'>()
   let invites = $state<TeamInvite[]>([])
   let banner = $state<{ id: string; url: string; reset: boolean }>()
-  const team = $derived(data?.team)
-  const owner = $derived(data?.team.role === 'owner')
-  const path = $derived('/teams/' + team?.id)
+  const team = $derived(data.team)
+  const owner = $derived(data.team.role === 'owner')
+  const path = $derived('/teams/' + team.id)
   let busy = $state(false),
     error = $state(''),
     botsOpen = $state(false)
   let inviteOpen = $state(false)
-  let label = $state('')
-  let expiry = $state<number | null>(7),
-    limit = $state('none'),
-    count = $state(1)
   let confirmation = $state<{
     title: string
     description: string
@@ -54,16 +60,22 @@
     transfer?: boolean
     commit: () => Promise<void>
   }>()
+  const myBots = $derived(
+    data.bots
+      .filter((bot) => bot.owner_user_id === access.userId)
+      .map((bot) => bot.name)
+      .join(', ') || 'None',
+  )
   const controller = new AbortController()
-  const read = <T,>(url: string) => cowork<T>(url, undefined, { signal: controller.signal })
 
   async function loadInvites(base: string) {
-    invites = (await read<{ invites: TeamInvite[] }>(base + '/invites')).invites
+    invites = (
+      await cowork<{ invites: TeamInvite[] }>(base + '/invites', undefined, { signal: controller.signal })
+    ).invites
   }
   async function load() {
     error = ''
     try {
-      data = await read<TeamSnapshot>('/teams/' + slug + '/snapshot')
       if (owner) {
         await loadInvites(path)
         if (location.hash === '#invites') {
@@ -75,10 +87,10 @@
       if (!controller.signal.aborted) error = String(cause)
     }
   }
-  onMount(() => {
+  $effect(() => {
     void load()
-    return () => controller.abort()
   })
+  onDestroy(() => controller.abort())
 
   async function run(task: () => Promise<void>) {
     if (busy) return
@@ -92,12 +104,12 @@
     }
   }
   async function refreshTeam() {
-    await Promise.all([load(), summary.refresh()])
+    await Promise.all([refresh(), summary.refresh()])
   }
   function memberAction(member: TeamMember, transfer: boolean) {
     const who = member.display_name ?? member.user_id
     confirmation = {
-      title: transfer ? `Transfer ${team!.name} to ${who}?` : `Remove ${who} from the team?`,
+      title: transfer ? `Transfer ${team.name} to ${who}?` : `Remove ${who} from the team?`,
       description: transfer
         ? `You will become a member, and ${who} will become the sole owner.`
         : 'This member will lose access to the team. Their bots and default bot setting will also be removed.',
@@ -112,7 +124,7 @@
   }
   function lifecycle(action: 'Leave team' | 'Archive team' | 'Delete team') {
     confirmation = {
-      title: `${action} “${team!.name}”?`,
+      title: `${action} “${team.name}”?`,
       action,
       description:
         action === 'Leave team'
@@ -126,28 +138,14 @@
           await cowork(action === 'Leave team' ? path + '/members/me' : path, undefined, {
             method: 'DELETE',
           })
+        if (!controller.signal.aborted) onExit()
         await summary.refresh()
-        if (!controller.signal.aborted) await goto('/teams')
       },
     }
   }
-  function openInvite() {
-    label = ''
-    expiry = 7
-    limit = 'none'
-    count = 1
-    inviteOpen = true
-  }
-  async function issueInvite(invite?: TeamInvite) {
-    const result = invite
-      ? await cowork<{ id: string; code: string }>(path + '/invites/' + invite.id + '/reset', {})
-      : await cowork<{ id: string; code: string }>(path + '/invites', {
-          label: label.trim(),
-          expires_at: expiry === null ? null : new Date(Date.now() + expiry * 86400000).toISOString(),
-          max_uses: limit === 'none' ? null : count,
-        })
-    banner = { id: result.id, url: location.origin + '/teams/join/' + result.code, reset: !!invite }
-    inviteOpen = false
+  async function resetInvite(invite: TeamInvite) {
+    const result = await cowork<{ id: string; code: string }>(path + '/invites/' + invite.id + '/reset', {})
+    banner = { id: result.id, url: location.origin + '/teams/join/' + result.code, reset: true }
     await loadInvites(path)
   }
   function revoke(invite: TeamInvite) {
@@ -165,281 +163,336 @@
 </script>
 
 {#snippet actionRow(action: 'Leave' | 'Archive' | 'Delete', consequence: string)}
-  <Item.Root class="flex-nowrap px-0 py-4">
-    <Item.Content>
-      <Item.Title>{action} team</Item.Title>
-      <Item.Description class="line-clamp-none">{consequence}</Item.Description>
-    </Item.Content>
-    <Item.Actions>
-      <Button
-        variant={action === 'Delete' ? 'destructive' : 'outline'}
-        disabled={busy}
-        onclick={() => lifecycle(`${action} team`)}
-      >
-        {#if action === 'Archive'}<ArchiveIcon />{:else if action === 'Delete'}<TrashIcon
-          />{:else}<SignOutIcon />{/if}
-        {action}
-      </Button>
-    </Item.Actions>
-  </Item.Root>
+  {#if mobile}
+    <button
+      class="mobile-row"
+      class:text-destructive={action === 'Delete'}
+      disabled={busy}
+      onclick={() => lifecycle(`${action} team`)}
+    >
+      {#if action === 'Archive'}<ArchiveIcon />{:else if action === 'Delete'}<TrashIcon />{:else}<SignOutIcon
+        />{/if}{action} team
+    </button>
+  {:else}
+    <Item.Root class="flex-nowrap px-0 py-4">
+      <Item.Content>
+        <Item.Title>{action} team</Item.Title>
+        <Item.Description class="line-clamp-none">{consequence}</Item.Description>
+      </Item.Content>
+      <Item.Actions>
+        <Button
+          variant={action === 'Delete' ? 'destructive' : 'outline'}
+          disabled={busy}
+          onclick={() => lifecycle(`${action} team`)}
+        >
+          {#if action === 'Archive'}<ArchiveIcon />{:else if action === 'Delete'}<TrashIcon
+            />{:else}<SignOutIcon />{/if}
+          {action}
+        </Button>
+      </Item.Actions>
+    </Item.Root>
+  {/if}
 {/snippet}
 
-<main class="h-svh overflow-y-auto bg-surface">
-  <div class="mx-auto grid max-w-[760px] gap-4 px-5 py-8">
-    <header class="grid gap-2">
-      <Button href={'/teams/' + slug} variant="ghost" size="sm" class="w-fit">
-        <CaretLeftIcon /> Back to team channels
-      </Button>
-      <h1 class="text-2xl font-semibold">Team settings</h1>
-    </header>
-    {#if error}{@render errorAlert(error, load)}
-    {:else if !team || !data}{@render loadingState('Loading team settings…')}
-    {:else}
+{#snippet memberList(rows: TeamMember[])}
+  <ul class="divide-y">
+    {#each rows as member (member.user_id)}
+      {@const who = member.display_name ?? member.user_id}
+      <li>
+        <Item.Root size="sm" class="px-0">
+          <Item.Media>
+            {@render humanAvatar(member, 'size-8', data.online_user_ids.includes(member.user_id))}
+          </Item.Media><Item.Content>
+            <Item.Title>{who}</Item.Title>
+          </Item.Content>{#if member.user_id === access.userId}<small class="text-muted-foreground">
+              You
+            </small>{/if}
+          <Item.Actions>
+            {#if member.role === 'owner'}<Badge variant="warning">Owner</Badge>{:else}Member{/if}
+            {#if owner && member.user_id !== access.userId && member.role === 'member'}
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger disabled={busy} aria-label={'Manage ' + who}>
+                  {#snippet child({ props })}<Button {...props} variant="ghost" size="icon-sm">
+                      <DotsThreeIcon />
+                    </Button>{/snippet}
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Content align="end">
+                  <DropdownMenu.Item onSelect={() => memberAction(member, true)}>
+                    Transfer ownership…
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item variant="destructive" onSelect={() => memberAction(member, false)}>
+                    Remove from team
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Root>
+            {/if}
+          </Item.Actions>
+        </Item.Root>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
+<main class={mobile ? '' : 'flex min-w-0 flex-1 flex-col bg-surface'}>
+  {#if error}{@render errorAlert(error, load)}
+  {:else}
+    {#snippet profileForm()}
       <TeamProfile
         {team}
         members={data.members}
         onUpdated={(profile) => {
-          if (data)
-            data = {
-              ...data,
-              team: {
-                ...data.team,
-                name: profile.name,
-                description: profile.description,
-                avatar_url: profile.avatar_url,
-              },
-            }
+          data = { ...data, team: { ...data.team, ...profile } }
         }}
       />
-      <Card.Root>
-        <Card.Header>
-          <Card.Title role="heading" aria-level={2}>My Bots</Card.Title><Card.Action>
-            <Button variant="outline" onclick={() => (botsOpen = true)}>Configure</Button>
-          </Card.Action>
-        </Card.Header><Card.Content class="grid gap-4">
-          <dl class="grid gap-4 text-sm">
-            <div>
-              <dt>
-                Bots added to the team <small class="text-muted-foreground">Visible to all members</small>
-              </dt>
-              <dd>
-                {data.bots
-                  .filter((b) => b.owner_user_id === access.userId)
-                  .map((b) => b.name)
-                  .join(', ') || 'None'}
-              </dd>
-            </div>
-            <div>
-              <dt>
-                My default bot <small class="text-muted-foreground">
-                  Only visible to you. Handles mentions on your behalf.
-                </small>
-              </dt>
-              <dd>{data.my_default_bot.bot?.name ?? 'Not set'}</dd>
-            </div>
-          </dl>
-        </Card.Content>
-      </Card.Root>
-      <MyBotsDialog bind:open={botsOpen} {team} onSaved={load} />
-      <Card.Root>
-        <Card.Header>
-          <Card.Title role="heading" aria-level={2}>Members and roles</Card.Title>
-        </Card.Header><Card.Content>
-          <ul class="divide-y">
-            {#each data.members as member (member.user_id)}
-              {@const who = member.display_name ?? member.user_id}
-              <li>
-                <Item.Root size="sm" class="px-0">
-                  <Item.Media>{@render humanAvatar(member, 'size-8')}</Item.Media><Item.Content>
-                    <Item.Title>{who}</Item.Title>
-                  </Item.Content>{#if member.user_id === access.userId}<small class="text-muted-foreground">
-                      You
-                    </small>{/if}
-                  <Item.Actions>
-                    {#if member.role === 'owner'}<Badge variant="warning">Owner</Badge>{:else}Member{/if}
-                    {#if owner && member.user_id !== access.userId && member.role === 'member'}
-                      <DropdownMenu.Root>
-                        <DropdownMenu.Trigger disabled={busy} aria-label={'Manage ' + who}>
-                          {#snippet child({ props })}<Button {...props} variant="ghost" size="icon-sm">
-                              <DotsThreeIcon />
-                            </Button>{/snippet}
-                        </DropdownMenu.Trigger>
-                        <DropdownMenu.Content align="end">
-                          <DropdownMenu.Item onSelect={() => memberAction(member, true)}>
-                            Transfer ownership…
-                          </DropdownMenu.Item>
-                          <DropdownMenu.Item
-                            variant="destructive"
-                            onSelect={() => memberAction(member, false)}
-                          >
-                            Remove from team
-                          </DropdownMenu.Item>
-                        </DropdownMenu.Content>
-                      </DropdownMenu.Root>
-                    {/if}
-                  </Item.Actions>
-                </Item.Root>
-              </li>
-            {/each}
-          </ul>
-        </Card.Content>
-      </Card.Root>
-      {#if owner}
-        <Card.Root id="invites">
-          <Card.Header>
-            <Card.Title role="heading" aria-level={2}>Invite links</Card.Title><Card.Action>
-              <Button variant="outline" disabled={busy} onclick={openInvite}>New invite link</Button>
-            </Card.Action>
-          </Card.Header><Card.Content class="grid gap-4">
-            {#if banner}<div
-                class="grid gap-2 rounded-field border border-primary/30 bg-primary/10 p-3 text-sm text-primary"
-              >
-                {#if banner.reset}<p>The previous link is no longer valid.</p>{/if}
-                <div class="flex items-center gap-2">
-                  <span class="min-w-0 flex-1 break-all">{banner.url}</span>
-                  <Button
-                    variant="outline"
-                    onclick={() =>
-                      run(async () => {
-                        await navigator.clipboard.writeText(banner!.url)
-                        toast.success('Copied')
-                      })}
-                  >
-                    Copy
-                  </Button>
-                </div>
-              </div>{/if}
-            <ul class="divide-y">
-              {#each invites.filter((i) => !i.revoked_at) as invite (invite.id)}
-                <li>
-                  <Item.Root size="sm" class="px-0">
-                    <Item.Content>
-                      <Item.Title>
-                        {invite.label || 'Invite link'}
-                        <span class="text-muted-foreground">…{invite.code_hint}</span>
-                      </Item.Title>
-                      <Item.Description>
-                        {invite.expires_at
-                          ? new Date(invite.expires_at).toLocaleDateString($currentLocale)
-                          : 'Never expires'} · {invite.use_count} / {invite.max_uses ?? 'Unlimited'}
-                      </Item.Description>
-                    </Item.Content><Item.Actions>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={busy}
-                        onclick={() => run(() => issueInvite(invite))}
-                      >
-                        Reset
-                      </Button>
-                      <Button variant="destructive" size="sm" disabled={busy} onclick={() => revoke(invite)}>
-                        Revoke
-                      </Button>
-                    </Item.Actions>
-                  </Item.Root>
-                </li>
-              {:else}<li class="text-sm text-muted-foreground">No invite links yet</li>{/each}
-            </ul>
-          </Card.Content>
-        </Card.Root>
-      {/if}
-      <Card.Root class="py-0">
-        <Card.Content class="divide-y">
-          {#if owner}
-            {@render actionRow('Archive', 'Remove this team from the list of active teams.')}
-            {@render actionRow('Delete', 'Permanently delete this team.')}
-          {:else}
-            {@render actionRow(
-              'Leave',
-              'Your bots and default bot setting will be removed from this team.',
-            )}
-          {/if}
-        </Card.Content>
-      </Card.Root>
+    {/snippet}
+    {#if !mobile}
+      <header class="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-5 text-sm">
+        {@render teamAvatar(team.name, team.avatar_url, 'size-6')}
+        <span class="truncate text-muted-foreground">{team.name}</span><CaretRightIcon class="size-3" />
+        <h1 class="shrink-0 text-base font-semibold">Team settings</h1>
+        <Badge variant={owner ? 'warning' : 'secondary'}>{owner ? 'Owner' : 'Member'}</Badge>
+      </header>
     {/if}
-  </div>
-</main>
+    <div class={mobile ? '' : 'min-h-0 overflow-y-auto px-5 py-6 xl:px-8'}>
+      <div
+        class={mobile
+          ? 'grid gap-5'
+          : 'mx-auto grid max-w-[760px] items-start gap-4 xl:max-w-[1104px] xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]'}
+      >
+        <div class="grid min-w-0 gap-4">
+          {#if mobile}
+            <TeamSettingsSection {mobile} title="Team profile" icon={UsersIcon}>
+              <div class="flex items-center gap-3 py-4">
+                {#if owner}
+                  <button
+                    class="relative shrink-0"
+                    aria-label="Edit team avatar"
+                    onclick={() => (detail = 'profile')}
+                  >
+                    {@render teamAvatar(team.name, team.avatar_url, 'size-16', true)}
+                    <span
+                      class="absolute bottom-0 right-0 grid size-5 place-items-center rounded-full border bg-card"
+                    >
+                      <CameraIcon class="size-3" />
+                    </span>
+                  </button>
+                {:else}{@render teamAvatar(team.name, team.avatar_url, 'size-16', true)}{/if}
+                <div>
+                  <strong class="text-lg">{team.name}</strong>{#if team.description}<p class="text-sm">
+                      {team.description}
+                    </p>{/if}
+                </div>
+              </div>
+              {#if owner}<button class="mobile-row text-primary" onclick={() => (detail = 'profile')}>
+                  Edit profile<CaretRightIcon class="ml-auto" />
+                </button>{/if}
+            </TeamSettingsSection>
+          {:else}{@render profileForm()}{/if}
 
-<Dialog.Root
-  open={inviteOpen}
-  onOpenChange={(open) => {
-    if (!open && !busy) inviteOpen = false
-  }}
->
-  <ResponsiveDialog
-    mode="sheet"
-    dismiss={() => {
-      if (!busy) inviteOpen = false
-    }}
-    aria-describedby={undefined}
-  >
-    <Dialog.Header class="max-sm:mb-4">
-      <Dialog.Title>New invite link</Dialog.Title>
-    </Dialog.Header>
-    <form
-      onsubmit={(event) => {
-        event.preventDefault()
-        void run(() => issueInvite())
-      }}
-      class="grid gap-4"
-    >
-      <div class="grid gap-2">
-        <Label for="settings-name">Name</Label><Input
-          id="settings-name"
-          maxlength={100}
-          required
-          bind:value={label}
-        />
+          {#snippet inviteMembers()}<Button variant="outline" href="#invites">
+              <UserPlusIcon />Invite members
+            </Button>{/snippet}
+          <TeamSettingsSection
+            {mobile}
+            title="Members and roles"
+            icon={UsersIcon}
+            count={data.members.length}
+            action={owner ? inviteMembers : undefined}
+          >
+            {@render memberList(mobile ? data.members.slice(0, 3) : data.members)}
+            {#if mobile}<button class="mobile-row" onclick={() => (detail = 'members')}>
+                <UsersIcon />All members<span class="ml-auto text-muted-foreground">
+                  {data.members.length}
+                </span><CaretRightIcon />
+              </button>{/if}
+          </TeamSettingsSection>
+        </div>
+        <div class="grid min-w-0 gap-4">
+          {#if owner}
+            {#snippet newInvite()}<Button variant="outline" onclick={() => (inviteOpen = true)}>
+                <PlusIcon />New invite link
+              </Button>{/snippet}
+            <TeamSettingsSection
+              {mobile}
+              title="Invite links"
+              icon={LinkIcon}
+              id="invites"
+              description="Anyone with an active link can join as a member."
+              action={newInvite}
+            >
+              {#if banner}<div
+                  class="grid gap-2 rounded-field border border-primary/30 bg-primary/10 p-3 text-sm text-primary"
+                >
+                  {#if banner.reset}<p>The previous link is no longer valid.</p>{/if}
+                  <div class="flex items-center gap-2">
+                    <span class="min-w-0 flex-1 break-all">{banner.url}</span>
+                    <Button
+                      variant="outline"
+                      onclick={() =>
+                        run(async () => {
+                          await navigator.clipboard.writeText(banner!.url)
+                          toast.success('Copied')
+                        })}
+                    >
+                      Copy
+                    </Button>
+                  </div>
+                </div>{/if}
+              <ul class="divide-y">
+                {#each invites.filter((i) => !i.revoked_at) as invite (invite.id)}
+                  <li>
+                    <Item.Root size="sm" class="px-0">
+                      <Item.Content>
+                        <Item.Title>
+                          {invite.label || 'Invite link'}
+                          <span class="text-muted-foreground">…{invite.code_hint}</span>
+                        </Item.Title>
+                        <Item.Description>
+                          {invite.expires_at
+                            ? new Date(invite.expires_at).toLocaleDateString($currentLocale)
+                            : 'Never expires'} · {invite.use_count} / {invite.max_uses ?? 'Unlimited'}
+                        </Item.Description>
+                      </Item.Content><Item.Actions>
+                        {#if mobile}
+                          <DropdownMenu.Root>
+                            <DropdownMenu.Trigger
+                              aria-label={'Manage ' + (invite.label || 'invite link')}
+                              class="mobile-icon"
+                            >
+                              <DotsThreeIcon />
+                            </DropdownMenu.Trigger>
+                            <DropdownMenu.Content align="end">
+                              <DropdownMenu.Item
+                                disabled={busy}
+                                onSelect={() => run(() => resetInvite(invite))}
+                              >
+                                Reset
+                              </DropdownMenu.Item>
+                              <DropdownMenu.Item
+                                variant="destructive"
+                                disabled={busy}
+                                onSelect={() => revoke(invite)}
+                              >
+                                Revoke
+                              </DropdownMenu.Item>
+                            </DropdownMenu.Content>
+                          </DropdownMenu.Root>
+                        {:else}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={busy}
+                            onclick={() => run(() => resetInvite(invite))}
+                          >
+                            Reset
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            disabled={busy}
+                            onclick={() => revoke(invite)}
+                          >
+                            Revoke
+                          </Button>
+                        {/if}
+                      </Item.Actions>
+                    </Item.Root>
+                  </li>
+                {:else}<li class="text-sm text-muted-foreground">No invite links yet</li>{/each}
+              </ul>
+
+              {#if mobile}<button class="mobile-row text-primary" onclick={() => (inviteOpen = true)}>
+                  <PlusIcon />New invite link
+                </button>{/if}
+            </TeamSettingsSection>
+          {/if}
+
+          {#snippet configure()}<Button variant="outline" onclick={() => (botsOpen = true)}>
+              Configure
+            </Button>{/snippet}
+          <TeamSettingsSection
+            {mobile}
+            title="My Bots"
+            icon={RobotIcon}
+            description="Your bots in this team."
+            action={configure}
+          >
+            {#if mobile}
+              <button class="mobile-row" onclick={() => (botsOpen = true)}>
+                <RobotIcon />Bots in this team<span class="ml-auto truncate text-muted-foreground">
+                  {myBots}
+                </span><CaretRightIcon />
+              </button>
+              <button class="mobile-row" onclick={() => (botsOpen = true)}>
+                <AtIcon />My default bot<span class="ml-auto truncate text-muted-foreground">
+                  {data.my_default_bot.bot?.name ?? 'Not set'}
+                </span><CaretRightIcon />
+              </button>
+            {:else}
+              <dl class="grid gap-4 text-sm">
+                <div>
+                  <dt>
+                    Bots added to the team <small class="text-muted-foreground">Visible to all members</small>
+                  </dt>
+                  <dd>
+                    {myBots}
+                  </dd>
+                </div>
+                <div>
+                  <dt>
+                    My default bot <small class="text-muted-foreground">
+                      Only visible to you. Handles mentions on your behalf.
+                    </small>
+                  </dt>
+                  <dd>{data.my_default_bot.bot?.name ?? 'Not set'}</dd>
+                </div>
+              </dl>
+            {/if}
+          </TeamSettingsSection>
+
+          <TeamSettingsSection {mobile} title="Danger zone" icon={WarningIcon} destructive>
+            {#if owner}
+              {@render actionRow('Archive', 'Remove this team from the list of active teams.')}
+              {@render actionRow('Delete', 'Permanently delete this team.')}
+            {:else}
+              {@render actionRow(
+                'Leave',
+                'Your bots and default bot setting will be removed from this team.',
+              )}
+            {/if}
+          </TeamSettingsSection>
+        </div>
       </div>
-      <fieldset class="grid gap-2">
-        <legend>Expiration</legend>
-        <RadioGroup.Root
-          aria-label="Expiration"
-          class="flex flex-wrap gap-4"
-          value={expiry === null ? 'never' : String(expiry)}
-          onValueChange={(value) => (expiry = value === 'never' ? null : Number(value))}
+    </div>
+    <MyBotsDialog bind:open={botsOpen} {team} onSaved={refresh} />
+    {#if owner}<InviteDialog
+        {team}
+        bind:open={inviteOpen}
+        onCreated={async (id, url) => {
+          banner = { id, url, reset: false }
+          await loadInvites(path)
+        }}
+      />{/if}
+    {#if mobile}
+      <Dialog.Root
+        open={!!detail}
+        onOpenChange={(open) => {
+          if (!open) detail = undefined
+        }}
+      >
+        <ResponsiveDialog
+          mode="sheet"
+          dismiss={() => (detail = undefined)}
+          aria-describedby={undefined}
+          class="max-h-[85dvh] overflow-auto"
         >
-          {#each [1, 3, 7] as days (days)}
-            <div class="flex items-center gap-2">
-              <RadioGroup.Item id={'expiry-' + days} value={String(days)} /><Label for={'expiry-' + days}>
-                {days === 1 ? '1 day' : days + ' days'}
-              </Label>
-            </div>
-          {/each}
-          {#if team?.allow_permanent_invites}<div class="flex items-center gap-2">
-              <RadioGroup.Item id="expiry-never" value="never" /><Label for="expiry-never">
-                Never expires
-              </Label>
-            </div>{/if}
-        </RadioGroup.Root>
-      </fieldset>
-      <fieldset class="grid gap-2">
-        <legend>Usage limit</legend>
-        <RadioGroup.Root aria-label="Usage limit" class="flex flex-wrap gap-4" bind:value={limit}>
-          {#each ['none', 'count'] as value (value)}
-            <div class="flex items-center gap-2">
-              <RadioGroup.Item id={'usage-' + value} {value} /><Label for={'usage-' + value}>
-                {value === 'none' ? 'Unlimited' : 'Limit uses'}
-              </Label>
-            </div>
-          {/each}
-        </RadioGroup.Root>
-        {#if limit === 'count'}<Input
-            type="number"
-            aria-label="Maximum uses"
-            required
-            min="1"
-            step="1"
-            bind:value={count}
-          />{/if}
-      </fieldset>
-      <Dialog.Footer>
-        <Button variant="outline" disabled={busy} onclick={() => (inviteOpen = false)}>Cancel</Button>
-        <Button type="submit" disabled={busy || !label.trim()}>Create</Button>
-      </Dialog.Footer>
-    </form>
-  </ResponsiveDialog>
-</Dialog.Root>
+          <Dialog.Title>{detail === 'profile' ? 'Edit profile' : 'All members'}</Dialog.Title>
+          {#if detail === 'profile'}{@render profileForm()}{:else}{@render memberList(data.members)}{/if}
+        </ResponsiveDialog>
+      </Dialog.Root>
+    {/if}
+  {/if}
+</main>
 <AlertDialog.Root
   open={!!confirmation}
   onOpenChange={(open) => {

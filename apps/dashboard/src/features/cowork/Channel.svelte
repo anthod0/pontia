@@ -60,6 +60,7 @@
   import { useDashboardHost } from '../../device/hostContext'
   import BotAvatar from '../../components/bots/BotAvatar.svelte'
   import { useCowork, CoworkError, hasReceipt } from './context'
+  import InviteDialog from './InviteDialog.svelte'
   import MembersPanel, { humanAvatar } from './MembersPanel.svelte'
   import MessageBody from './MessageBody.svelte'
   import Composer from './Composer.svelte'
@@ -93,6 +94,7 @@
   const hasBot = $derived(snapshot.bots.some((b) => b.owner_user_id === myId))
   const invited = $derived(team.role !== 'owner' || snapshot.members.length > 1)
   let dismissed = $state(false)
+  let inviteOpen = $state(false)
   let botsOpen = $state(false)
   let dialog = $state<'' | 'topic' | 'archive' | 'delete'>('')
   let topic = $state('')
@@ -311,7 +313,7 @@
       {#if team.role === 'owner'}<Button
           variant="link"
           size="sm"
-          href={'/teams/' + team.slug + '/settings#invites'}
+          onclick={() => (inviteOpen = true)}
         >
           Invite members {#if invited}<CheckIcon />{/if}
         </Button>{/if}
@@ -512,8 +514,10 @@
       await calibrate()
       await goto('/teams/' + team.slug + '/c/' + id)
     }}
+    openInvite={() => (inviteOpen = true)}
     openBots={() => (botsOpen = true)}
   />{/if}
+<InviteDialog {team} bind:open={inviteOpen} />
 <MyBotsDialog {team} bind:open={botsOpen} onSaved={calibrate} />
 <Dialog.Root
   open={dialog === 'topic' && team.role === 'owner'}

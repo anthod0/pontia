@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { HTMLButtonAttributes } from 'svelte/elements'
+  import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
   import CameraIcon from 'phosphor-svelte/lib/CameraIcon'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import SpinnerGapIcon from 'phosphor-svelte/lib/SpinnerGapIcon'
@@ -81,7 +82,8 @@
 
 <Card.Root>
   <Card.Header>
-    <Card.Title id="team-profile-title" role="heading" aria-level={2}>Team profile</Card.Title>
+    <Card.Title id="team-profile-title" role="heading" aria-level={2} class="flex items-center gap-2"><UsersThreeIcon class="size-4" />Team profile</Card.Title>
+    <Card.Description>Name, avatar and description shown to every member.</Card.Description>
   </Card.Header>
   {#if team.role === 'owner'}
     <form

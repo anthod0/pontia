@@ -46,6 +46,7 @@
     onlineUserIds,
     myId,
     openBots,
+    openInvite,
     openDm,
   }: {
     members: Members
@@ -53,6 +54,7 @@
     onlineUserIds: string[]
     myId: string | null
     openDm: (id: string, title: string) => void | Promise<void>
+    openInvite: () => void
     openBots: () => void
   } = $props()
   const access = useCowork()
@@ -152,7 +154,7 @@
   </div>
   <div class="grid gap-2 border-t p-3">
     <Button variant="outline" onclick={openBots}>Add my bots</Button>
-    {#if team.role === 'owner'}<Button href={'/teams/' + team.slug + '/settings#invites'}>
+    {#if team.role === 'owner'}<Button onclick={openInvite}>
         Invite members
       </Button>{/if}
   </div>

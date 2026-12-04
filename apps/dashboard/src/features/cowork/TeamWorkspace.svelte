@@ -1,6 +1,9 @@
 <script lang="ts">
-  import { teamAvatar, countBadge, errorAlert, loadingState } from './CoworkPresentation.svelte'
+  import { teamSummary, teamAvatar, countBadge, errorAlert, loadingState } from './CoworkPresentation.svelte'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
+  import TeamSettings from './TeamSettings.svelte'
+  import GearIcon from 'phosphor-svelte/lib/GearIcon'
+  import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import { Label } from '$lib/components/ui/label'
   import * as Empty from '$lib/components/ui/empty'
@@ -27,7 +30,11 @@
   const { cowork, summary } = access
   provideEnglish()
 
-  let { slug, channelId }: { slug?: string; channelId?: string } = $props()
+  let {
+    slug,
+    channelId,
+    settings = false,
+  }: { slug?: string; channelId?: string; settings?: boolean } = $props()
   const host = useDashboardHost()
   let teams = $state<Team[]>([])
   let ready = $state(false)
@@ -41,9 +48,11 @@
   const listed = $derived(teams.find((team) => team.slug === slug || team.id === slug))
   const current = $derived(listed && { ...listed, ...snapshot?.team })
   const selected = $derived(
-    channelId
-      ? channels.find((c) => c.id === channelId)
-      : (channels.find((c) => c.id === current?.last_channel_id) ?? channels.find((c) => c.is_default)),
+    settings
+      ? undefined
+      : channelId
+        ? channels.find((c) => c.id === channelId)
+        : (channels.find((c) => c.id === current?.last_channel_id) ?? channels.find((c) => c.is_default)),
   )
   const selectedId = $derived(selected?.id)
   const lifetime = new AbortController()
@@ -151,7 +160,7 @@
     }
   })
   $effect(() => {
-    if (selectedId || (channelId && channels.length))
+    if ((settings && listed) || selectedId || (channelId && channels.length))
       untrack(() => {
         void calibrate()
       })
@@ -202,7 +211,7 @@
         <Sidebar.Menu>
           <Sidebar.MenuItem>
             <DropdownMenu.Root>
-              <Sidebar.MenuButton size="lg">
+              <Sidebar.MenuButton size="lg" isActive={settings}>
                 {#snippet child({ props })}<DropdownMenu.Trigger {...props}>
                     {@render teamAvatar(current?.name ?? 'T', current?.avatar_url)}
                     <span class="flex-1">
@@ -213,7 +222,20 @@
                     </span><CaretUpDownIcon />
                   </DropdownMenu.Trigger>{/snippet}
               </Sidebar.MenuButton>
-              <DropdownMenu.Content class="min-w-52" align="start">
+              <DropdownMenu.Content class="min-w-64" align="start">
+                {#if current}
+                  {@render teamSummary(current)}
+                  <DropdownMenu.Separator />
+                  <DropdownMenu.Item onSelect={() => goto('/teams/' + current!.slug + '/settings')}>
+                    <GearIcon />Team settings
+                  </DropdownMenu.Item>
+                  {#if current.role === 'owner'}
+                    <DropdownMenu.Item onSelect={() => goto('/teams/' + current!.slug + '/settings#invites')}>
+                      <UserPlusIcon />Invite members…
+                    </DropdownMenu.Item>
+                  {/if}
+                  <DropdownMenu.Separator />
+                {/if}
                 <DropdownMenu.Label>My teams</DropdownMenu.Label>
                 <DropdownMenu.RadioGroup
                   value={current?.slug}
@@ -221,7 +243,10 @@
                 >
                   {#each teams as team (team.id)}<DropdownMenu.RadioItem value={team.slug}>
                       {@const counts = summary.teams.find((t) => t.id === team.id) ?? team}
-                      {@render teamAvatar(team.name, team.avatar_url)}{team.name}{#if counts.pending_inbox_count}{@render countBadge(
+                      {@render teamAvatar(
+                        team.name,
+                        team.avatar_url,
+                      )}{team.name}{#if counts.pending_inbox_count}{@render countBadge(
                           counts.pending_inbox_count,
                           true,
                         )}{:else if counts.unread_attention_count}<span
@@ -257,9 +282,7 @@
                       >
                         <PlusIcon />
                       </Sidebar.GroupAction>{/snippet}
-                  </Tooltip.Trigger><Tooltip.Content>
-                    Create channel
-                  </Tooltip.Content>
+                  </Tooltip.Trigger><Tooltip.Content>Create channel</Tooltip.Content>
                 </Tooltip.Root>
               {/if}
             </div>
@@ -296,15 +319,10 @@
         {/each}
       {/if}
     {/snippet}
-    {#snippet teamEntry()}{#if current}<Sidebar.MenuItem>
-          <Sidebar.MenuButton>
-            {#snippet child({ props })}<a {...props} href={'/teams/' + current.slug + '/settings'}>
-                Team settings
-              </a>{/snippet}
-          </Sidebar.MenuButton>
-        </Sidebar.MenuItem>{/if}{/snippet}
   </AppSidebar>
-  {#if current && selected && snapshot}
+  {#if current && settings && snapshot && !error}
+    <TeamSettings bind:data={snapshot} refresh={() => calibrate(true)} onExit={() => void goto('/teams')} />
+  {:else if current && selected && snapshot}
     <div class="flex min-w-0 flex-1 flex-col">
       {#if error}{@render errorAlert(error, () => calibrate(true))}{/if}
       <div class="flex min-h-0 flex-1">
@@ -318,7 +336,7 @@
   {:else if current}
     <main class="m-auto">
       {#if error}{@render errorAlert(error, () => calibrate(), 'Reload')}{:else}{@render loadingState(
-          'Loading channel…',
+          settings ? 'Loading team settings…' : 'Loading channel…',
         )}{/if}
     </main>
   {:else}
@@ -352,11 +370,7 @@
   <ResponsiveDialog mode="sheet" dismiss={() => (dialog = '')}>
     <Dialog.Header class="max-sm:mb-4">
       <Dialog.Title>
-        {dialog === 'team'
-          ? 'Create team'
-          : dialog === 'channel'
-            ? 'Create channel'
-            : 'Join team'}
+        {dialog === 'team' ? 'Create team' : dialog === 'channel' ? 'Create channel' : 'Join team'}
       </Dialog.Title><Dialog.Description class="sr-only">
         {dialog === 'join' ? 'Invite link or code' : dialog === 'team' ? 'Team name' : 'Channel name'}
       </Dialog.Description>

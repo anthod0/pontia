@@ -71,6 +71,7 @@ async function publicMode(enabled = true) {
     ],
     bots: [{ id: "bot", name: "Helper", owner_user_id: "me", work_status: "idle" }],
     online_user_ids: [],
+    my_default_bot: { bot: null },
   };
   const dm = {
     id: "ada-dm",
@@ -85,6 +86,7 @@ async function publicMode(enabled = true) {
       snapshot.channels.push(dm);
       return dm;
     }
+    if (path.endsWith("/invites")) return { invites: [] };
     if (path.includes("/snapshot")) return snapshot;
     if (path.startsWith("/inbox?")) return { items: [item] };
     if (path.endsWith("/messages"))
@@ -264,4 +266,18 @@ test("tapping another member opens their DM and Back restores the original chann
   );
   await waitFor(() => expect(dm).not.toBeInTheDocument());
   expect(screen.getByRole("textbox", { name: "Message # general" })).toBeInTheDocument();
+});
+
+test("team settings opens from the team switcher and Back restores the team", async () => {
+  await publicMode();
+  devicePage();
+  await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
+  await fireEvent.click(await screen.findByRole("button", { name: /Studio$/ }));
+  const switcher = within(await screen.findByRole("dialog", { name: "Teams" }));
+  await fireEvent.click(switcher.getByRole("button", { name: "Team settings" }));
+  const edit = await screen.findByRole("button", { name: "Edit profile" });
+  const settings = edit.closest<HTMLElement>(".mobile-screen")!;
+  await fireEvent.click(within(settings).getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(edit).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "# general" })).toBeVisible();
 });

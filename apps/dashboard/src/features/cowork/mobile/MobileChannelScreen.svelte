@@ -16,6 +16,7 @@
   import { requireTap } from './MobileTeamMessagesScreen.svelte'
   import Composer from '../Composer.svelte'
   import MobileChannelScreen from './MobileChannelScreen.svelte'
+  import InviteDialog from '../InviteDialog.svelte'
   import MembersPanel from '../MembersPanel.svelte'
   import FileDropZone from '../../../components/chat/FileDropZone.svelte'
   import MessageBody from '../MessageBody.svelte'
@@ -44,6 +45,7 @@
   let inbox = $state.raw<InboxItem[]>([])
   let dmId = $state('')
   let membersOpen = $state(false)
+  let inviteOpen = $state(false)
   let botsOpen = $state(false)
   let busy = $state(false)
   let revoked = $state(false)
@@ -54,12 +56,12 @@
   let watermark = 0
   let marking = false
   $effect(() => {
-    if (!membersOpen && !botsOpen && !dmId) void tick().then(markRead)
+    if (!membersOpen && !inviteOpen && !botsOpen && !dmId) void tick().then(markRead)
   })
   let hasOlder = $state(false)
   let loadingOlder = $state(false)
   async function markRead() {
-    if (document.hidden || membersOpen || botsOpen || dmId || marking || !feed || lifetime.signal.aborted) return
+    if (document.hidden || membersOpen || inviteOpen || botsOpen || dmId || marking || !feed || lifetime.signal.aborted) return
     const bounds = feed.getBoundingClientRect()
     const visible = Array.from(feed.querySelectorAll<HTMLElement>('article[data-seq]'))
       .reverse()
@@ -287,9 +289,11 @@
             dmId = id
             stack.open({ backLabel: 'Back', title, content: directMessage, dismiss: () => (dmId = '') })
           })}
+        openInvite={() => stack.back(() => (inviteOpen = true))}
         openBots={() => stack.back(() => (botsOpen = true))}
       />
     </BottomSheet>
   </Sheet.Root>
+  <InviteDialog {team} bind:open={inviteOpen} />
   <MyBotsDialog {team} bind:open={botsOpen} onSaved={refresh} />
 {/if}

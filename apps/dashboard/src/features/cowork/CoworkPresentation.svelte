@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import type { Team } from './types'
   import type { Snippet } from 'svelte'
   import * as Avatar from '$lib/components/ui/avatar'
   import * as Alert from '$lib/components/ui/alert'
@@ -6,7 +7,7 @@
   import { Skeleton } from '$lib/components/ui/skeleton'
   import { Button } from '$lib/components/ui/button'
   import { Badge } from '$lib/components/ui/badge'
-  export { teamAvatar, countBadge, errorAlert, loadingState, emptyState }
+  export { teamSummary, teamAvatar, countBadge, errorAlert, loadingState, emptyState }
 </script>
 
 {#snippet teamAvatar(name: string, image?: string | null, size = 'size-8', profile = false)}
@@ -28,6 +29,15 @@
         : name.slice(0, 2)}
     </Avatar.Fallback>
   </Avatar.Root>
+{/snippet}
+{#snippet teamSummary(team: Team)}
+  <div class="flex min-w-0 items-center gap-3 px-2 py-2">
+    {@render teamAvatar(team.name, team.avatar_url, 'size-10')}
+    <div class="min-w-0">
+      <strong class="block truncate text-sm">{team.name}</strong>
+      <small class="text-muted-foreground">{team.member_count} {team.member_count === 1 ? 'member' : 'members'} · {team.role === 'owner' ? 'Owner' : 'Member'}</small>
+    </div>
+  </div>
 {/snippet}
 {#snippet countBadge(count: number, pending = false)}
   <Badge

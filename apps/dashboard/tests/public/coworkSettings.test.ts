@@ -7,7 +7,12 @@ import * as coworkContext from "../../src/features/cowork/context";
 import * as hostContext from "../../src/device/hostContext";
 import TeamSettings from "../../src/features/cowork/TeamSettings.svelte";
 import InvitePreview from "../../src/features/cowork/InvitePreview.svelte";
-import type { CoworkOptions, Team, TeamInvite } from "../../src/features/cowork/types";
+import type {
+  CoworkOptions,
+  Team,
+  TeamInvite,
+  TeamSnapshot,
+} from "../../src/features/cowork/types";
 
 const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
 vi.mock("$app/navigation", () => ({ goto }));
@@ -28,17 +33,18 @@ function settings(role: Team["role"], allowPermanentInvites = false) {
     { user_id: "me", display_name: "Alice", role },
     { user_id: "u2", display_name: "Carol", role: role === "owner" ? "member" : "owner" },
   ];
+  const snapshot = () =>
+    ({
+      team: { ...team },
+      members: members.map((member) => ({ ...member })),
+      bots: [{ id: "b", name: "Helper", owner_user_id: "me" }],
+      my_default_bot: { bot: null },
+      online_user_ids: [],
+    }) as unknown as TeamSnapshot;
   let invites: Partial<TeamInvite>[] = [];
   const request = vi.fn(
     async (path: string, body?: Record<string, unknown>, options?: CoworkOptions) => {
       switch (path) {
-        case "/teams/studio/snapshot":
-          return {
-            team: { ...team },
-            members: members.map((member) => ({ ...member })),
-            bots: [{ id: "b", name: "Helper", owner_user_id: "me" }],
-            my_default_bot: { bot: null },
-          };
         case "/teams/t1":
           Object.assign(team, body);
           return { ...team };
@@ -85,7 +91,13 @@ function settings(role: Team["role"], allowPermanentInvites = false) {
   vi.spyOn(hostContext, "useDashboardHost").mockReturnValue({
     devices: [],
   } as unknown as hostContext.DashboardHost);
-  render(TeamSettings, { slug: "studio" });
+  const settings = render(TeamSettings, {
+    data: snapshot(),
+    refresh: async () => {
+      await settings.rerender({ data: snapshot() });
+    },
+    onExit: vi.fn(),
+  });
   return request;
 }
 
