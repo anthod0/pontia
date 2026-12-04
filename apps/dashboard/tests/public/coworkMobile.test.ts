@@ -97,7 +97,10 @@ async function publicMode(enabled = true) {
             sender_user_id: "ada",
             created_at: item.created_at,
             mentions: [],
-            requests: [{ ...item, close_reason: null }],
+            requests: [
+              { ...item, close_reason: null },
+              { ...item, request_id: "completed", status: "returned", close_reason: null },
+            ],
           },
         ],
       };
@@ -180,6 +183,9 @@ test("Device pushes Team, Messages and Channel overlays and only taps confirm de
   await fireEvent.click(await screen.findByRole("button", { name: "# general" }));
   const channel = document.querySelectorAll(".mobile-screen")[1] as HTMLElement;
   const send = await within(channel).findByRole("button", { name: "Send to bot" });
+  const message = send.closest("article")!;
+  expect(within(message).getByText("Draft")).toBeVisible();
+  expect(message.querySelectorAll('[data-slot="badge"]')).toHaveLength(1);
   expect(send).toHaveClass("min-h-11");
   expect(within(channel).getByRole("button", { name: "Dismiss" })).toHaveClass("min-h-11");
   await fireEvent.click(within(channel).getByRole("button", { name: "Back" }));

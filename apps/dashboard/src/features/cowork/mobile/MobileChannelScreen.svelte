@@ -207,18 +207,14 @@
             <MessageTime value={message.created_at} class="ml-2 text-muted-foreground" />
           </header>
           <MessageBody teamId={team.id} {message} members={snapshot} myId={access.userId} />
-          {#each message.requests as card (card.request_id)}
+          {#each message.requests.filter((r) => r.status !== 'returned') as card (card.request_id)}
             {@const item = inbox.find((i) => i.request_id === card.request_id)}
             {@const target = requestIdentity(card, snapshot)}
             {@const receipt = hasReceipt(card.request_id)}
             <div>
               <Badge
                 class="h-auto whitespace-normal"
-                variant={card.status === 'pending'
-                  ? 'warning'
-                  : card.status === 'returned'
-                    ? 'success'
-                    : 'secondary'}
+                variant={card.status === 'pending' ? 'warning' : 'secondary'}
               >
                 {target.name} · {card.status === 'pending'
                   ? receipt
@@ -228,9 +224,7 @@
                       : 'Waiting for the owner’s confirmation'
                   : card.status === 'delivered'
                     ? target.bot?.work_status === 'processing' ? 'Processing' : 'Delivered'
-                    : card.status === 'returned'
-                      ? 'Result received'
-                      : closeReason(card.close_reason)}
+                    : closeReason(card.close_reason)}
               </Badge>
               {#if card.status === 'delivered' && card.local_reply_count}
                 <span>{card.local_reply_count} new {card.local_reply_count === 1 ? 'reply' : 'replies'}</span>

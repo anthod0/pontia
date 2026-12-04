@@ -424,68 +424,66 @@
                 (snapshot.sync_seq >= feedSync &&
                   snapshot.active_requests.find((r) => r.request_id === originalCard.request_id)) ||
                 originalCard}
-              {@const target = requestIdentity(card, snapshot)}
-              {@const mine =
-                inbox.find((i) => i.request_id === card.request_id) ??
-                access.summary.pendingItems.find((i) => i.request_id === card.request_id)}
-              {@const pendingReceipt = hasReceipt(card.request_id)}
-              <div class="mt-1.5 flex min-h-7 flex-wrap items-center gap-2 text-xs">
-                {#if message.requests.length > 1}{#if target.bot}<BotAvatar
-                      shape={target.bot.avatar_shape ?? 'classic'}
-                      color={target.bot.avatar_color ?? 'aqua'}
-                      class="size-4"
-                    />
-                  {:else}{@render humanAvatar(target.owner, 'size-4')}{/if}{target.name}{/if}
-                {#if card.status === 'pending'}
-                  <Badge variant="warning" class="h-auto whitespace-normal">
-                    {pendingReceipt
-                      ? 'Receipt pending'
-                      : mine &&
-                          card.is_self_trigger &&
-                          !host.devices.some((d) => d.id === mine.target_device_id && d.state === 'online')
-                        ? 'Device offline. Message not delivered.'
-                        : mine
-                          ? 'Waiting for your confirmation'
-                          : `Waiting for confirmation from ${target.owner?.display_name ?? 'the owner'}`}
-                  </Badge>
-                  {#if mine}
-                    {#if !pendingReceipt}<Button
+              {#if card.status !== 'returned'}
+                {@const target = requestIdentity(card, snapshot)}
+                {@const mine =
+                  inbox.find((i) => i.request_id === card.request_id) ??
+                  access.summary.pendingItems.find((i) => i.request_id === card.request_id)}
+                {@const pendingReceipt = hasReceipt(card.request_id)}
+                <div class="mt-1.5 flex min-h-7 flex-wrap items-center gap-2 text-xs">
+                  {#if message.requests.length > 1}{#if target.bot}<BotAvatar
+                        shape={target.bot.avatar_shape ?? 'classic'}
+                        color={target.bot.avatar_color ?? 'aqua'}
+                        class="size-4"
+                      />
+                    {:else}{@render humanAvatar(target.owner, 'size-4')}{/if}{target.name}{/if}
+                  {#if card.status === 'pending'}
+                    <Badge variant="warning" class="h-auto whitespace-normal">
+                      {pendingReceipt
+                        ? 'Receipt pending'
+                        : mine &&
+                            card.is_self_trigger &&
+                            !host.devices.some((d) => d.id === mine.target_device_id && d.state === 'online')
+                          ? 'Device offline. Message not delivered.'
+                          : mine
+                            ? 'Waiting for your confirmation'
+                            : `Waiting for confirmation from ${target.owner?.display_name ?? 'the owner'}`}
+                    </Badge>
+                    {#if mine}
+                      {#if !pendingReceipt}<Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onclick={() => resolveRequest(card, 'dismiss')}
+                        >
+                          Dismiss
+                        </Button>{/if}
+                      <Button size="sm" disabled={busy} onclick={() => deliver(originalCard, mine)}>
+                        {pendingReceipt ? 'Retry receipt' : 'Send to bot'}
+                      </Button>
+                    {/if}
+                    {#if message.sender_user_id === myId}<Button
                         size="sm"
-                        variant="outline"
+                        variant="ghost"
                         disabled={busy}
-                        onclick={() => resolveRequest(card, 'dismiss')}
+                        onclick={() => resolveRequest(card, 'withdraw')}
                       >
-                        Dismiss
+                        Withdraw
                       </Button>{/if}
-                    <Button size="sm" disabled={busy} onclick={() => deliver(originalCard, mine)}>
-                      {pendingReceipt ? 'Retry receipt' : 'Send to bot'}
-                    </Button>
-                  {/if}
-                  {#if message.sender_user_id === myId}<Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      onclick={() => resolveRequest(card, 'withdraw')}
-                    >
-                      Withdraw
-                    </Button>{/if}
-                {:else if card.status === 'returned'}
-                  {@const reply = messages.find((m) => m.source_request_id === card.request_id)}
-                  <Badge variant="success">Result received</Badge>{#if reply}
-                    · <Button variant="link" size="sm" href={'#message-' + reply.id}>View reply</Button>{/if}
-                {:else if card.status === 'delivered'}
-                  {#if target.bot?.work_status === 'processing'}<BotAvatar
-                      working
-                      shape={target.bot.avatar_shape ?? 'classic'}
-                      color={target.bot.avatar_color ?? 'aqua'}
-                      class="size-4"
-                    /><Badge variant="secondary">Processing</Badge>
-                  {:else}<Badge variant="secondary">Delivered</Badge>{/if}
-                  {#if card.local_reply_count}<span>
-                      {card.local_reply_count} new {card.local_reply_count === 1 ? 'reply' : 'replies'}
-                    </span>{/if}
-                {:else}<span class="text-muted-foreground">{closeReason(card.close_reason)}</span>{/if}
-              </div>
+                  {:else if card.status === 'delivered'}
+                    {#if target.bot?.work_status === 'processing'}<BotAvatar
+                        working
+                        shape={target.bot.avatar_shape ?? 'classic'}
+                        color={target.bot.avatar_color ?? 'aqua'}
+                        class="size-4"
+                      /><Badge variant="secondary">Processing</Badge>
+                    {:else}<Badge variant="secondary">Delivered</Badge>{/if}
+                    {#if card.local_reply_count}<span>
+                        {card.local_reply_count} new {card.local_reply_count === 1 ? 'reply' : 'replies'}
+                      </span>{/if}
+                  {:else}<span class="text-muted-foreground">{closeReason(card.close_reason)}</span>{/if}
+                </div>
+              {/if}
             {/each}
           </div>
         </article>
