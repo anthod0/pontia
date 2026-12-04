@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
+  import FlowArrowIcon from 'phosphor-svelte/lib/FlowArrowIcon'
   import XIcon from 'phosphor-svelte/lib/XIcon'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import { t } from '$lib/i18n'
@@ -81,7 +81,7 @@
               ]}
               onclick={() => onopen?.(reference.workflow_id)}
             >
-              <GraphIcon class="size-3.5 shrink-0 text-primary" />
+              <FlowArrowIcon class="size-3.5 shrink-0 text-primary" />
               <span class={['truncate font-medium', mobile ? 'max-w-42' : 'max-w-60']}>{title}</span>
             </Tooltip.Trigger>
             {#if !mobile}

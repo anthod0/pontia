@@ -3,7 +3,7 @@
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
-  import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
+  import FlowArrowIcon from 'phosphor-svelte/lib/FlowArrowIcon'
   import MobileDeviceMenuItems from '../../../shell/mobile/MobileDeviceMenuItems.svelte'
   import type { Bot } from '../../../api/types'
   import { useDeviceRuntime } from '../../../device/context'
@@ -60,7 +60,7 @@
       ['search', 'bots.search', MagnifyingGlassIcon],
       ['files', 'files.title', FileTextIcon],
       ['git', 'git.title', GitBranchIcon],
-      ['workflows', 'workflows.title', GraphIcon],
+      ['workflows', 'workflows.title', FlowArrowIcon],
     ] as const as [key, label, Icon]}
       <button class="mobile-row" onclick={() => stack.back(() => onselect?.(key))}>
         <Icon class="size-5 shrink-0" />{$t(label)}

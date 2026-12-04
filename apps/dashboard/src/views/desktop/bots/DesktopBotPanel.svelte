@@ -22,7 +22,7 @@
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
   import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
-  import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
+  import FlowArrowIcon from 'phosphor-svelte/lib/FlowArrowIcon'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
@@ -296,7 +296,7 @@
       <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
       <SidePanelTab value="context" icon={TreeStructureIcon} label={$t('bots.context')} />
       <SidePanelTab value="todo" icon={ListChecksIcon} label={$t('bots.todos')} {count} detail={$t('interaction.count', { n: count })} />
-      <SidePanelTab value="workflows" icon={GraphIcon} label={$t('workflows.title')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'workflows') selectedWorkflowId = null }} />
+      <SidePanelTab value="workflows" icon={FlowArrowIcon} label={$t('workflows.title')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'workflows') selectedWorkflowId = null }} />
       <SidePanelTab value="search" icon={MagnifyingGlassIcon} label={$t('bots.searchTab')} />
       <SidePanelTab value="git" icon={GitBranchIcon} label={$t('git.title')} />
       {#if cowork && showTeam}

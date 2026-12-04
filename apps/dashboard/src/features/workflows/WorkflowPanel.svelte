@@ -9,7 +9,7 @@
   import CaretUpIcon from 'phosphor-svelte/lib/CaretUpIcon'
   import ClockIcon from 'phosphor-svelte/lib/ClockIcon'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
-  import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
+  import FlowArrowIcon from 'phosphor-svelte/lib/FlowArrowIcon'
   import HandPalmIcon from 'phosphor-svelte/lib/HandPalmIcon'
   import PauseIcon from 'phosphor-svelte/lib/PauseIcon'
   import PlayIcon from 'phosphor-svelte/lib/PlayIcon'
@@ -243,7 +243,7 @@
       </div>
     {:else if !items?.length}
       <Empty.Root class="min-h-full p-8">
-        <Empty.Header><Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground"><GraphIcon class="size-6" /></Empty.Media><Empty.Title>{$t('workflows.empty')}</Empty.Title><Empty.Description>{$t('workflows.emptyDescription')}</Empty.Description></Empty.Header>
+        <Empty.Header><Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground"><FlowArrowIcon class="size-6" /></Empty.Media><Empty.Title>{$t('workflows.empty')}</Empty.Title><Empty.Description>{$t('workflows.emptyDescription')}</Empty.Description></Empty.Header>
       </Empty.Root>
     {:else}
       <Tabs.Root value="active" class="min-w-0 gap-3 p-3">
