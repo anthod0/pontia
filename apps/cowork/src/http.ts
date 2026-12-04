@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { getCookie } from "hono/cookie";
+import { avatarMaxSize } from "./team-avatar";
 import { bodyLimit } from "hono/body-limit";
 import { jwtVerify } from "jose";
 import { z } from "zod";
@@ -71,10 +72,14 @@ export function coworkApp() {
     if (!(await c.env.COWORK_RATE_LIMIT.limit({ key })).success) fail("rate_limited");
     await next();
   });
-  app.use(
-    "*",
-    bodyLimit({ maxSize: 128 * 1024, onError: (c) => c.json({ error: "body_too_large" }, 413) }),
-  );
+  app.use("*", (c, next) => {
+    const upload =
+      c.req.method === "PUT" && /^\/api\/cowork\/teams\/[^/]+\/avatar$/.test(c.req.path);
+    return bodyLimit({
+      maxSize: upload ? avatarMaxSize : 128 * 1024,
+      onError: (c) => c.json({ error: "body_too_large" }, 413),
+    })(c, next);
+  });
   app.onError((e, c) => {
     const failure = domainError(e);
     if (failure) return c.json({ error: failure.error }, failure.status);

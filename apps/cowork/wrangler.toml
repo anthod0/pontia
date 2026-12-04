@@ -8,6 +8,11 @@ routes = [{ pattern = "pontia.dev/api/cowork/*", zone_name = "pontia.dev" }]
 
 [vars]
 PUBLIC_DASHBOARD_ORIGIN = "https://app.pontia.dev"
+PUBLIC_FILES_ORIGIN = "https://files.pontia.dev"
+
+[[r2_buckets]]
+binding = "PUBLIC_FILES"
+bucket_name = "pontia-publish"
 
 [secrets]
 required = ["JWT_SECRET"]

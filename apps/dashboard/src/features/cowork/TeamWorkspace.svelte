@@ -221,7 +221,7 @@
                 >
                   {#each teams as team (team.id)}<DropdownMenu.RadioItem value={team.slug}>
                       {@const counts = summary.teams.find((t) => t.id === team.id) ?? team}
-                      {team.name}{#if counts.pending_inbox_count}{@render countBadge(
+                      {@render teamAvatar(team.name, team.avatar_url)}{team.name}{#if counts.pending_inbox_count}{@render countBadge(
                           counts.pending_inbox_count,
                           true,
                         )}{:else if counts.unread_attention_count}<span

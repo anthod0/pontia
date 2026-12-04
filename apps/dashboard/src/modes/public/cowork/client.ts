@@ -26,8 +26,10 @@ export async function cowork<T>(path: string, body?: object, options?: CoworkOpt
       method: options?.method ?? (body ? "POST" : "GET"),
       signal: options?.signal,
       ...(body && {
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        headers: {
+          "Content-Type": body instanceof Blob ? "application/octet-stream" : "application/json",
+        },
+        body: body instanceof Blob ? body : JSON.stringify(body),
       }),
     });
   let response = await send();

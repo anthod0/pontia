@@ -15,6 +15,7 @@
   const path = $derived('/invites/' + encodeURIComponent(code))
   let preview = $state<{
     name: string
+    avatar_url: string | null
     member_count: number
     inviter: string
     status: string
@@ -106,7 +107,7 @@
           <Button variant="ghost" size="sm" href="/"><CaretLeftIcon />Back to Pontia</Button>
         {:else if preview}
           <p>{preview.inviter} invited you to join</p>
-          {@render teamAvatar(preview.name, undefined, 'size-16 text-2xl')}
+          {@render teamAvatar(preview.name, preview.avatar_url, 'size-16 text-2xl')}
           <h1 class="text-2xl font-semibold">{preview.name}</h1>
           <p>{preview.member_count} {preview.member_count === 1 ? 'member' : 'members'}</p>
           <p class="text-sm text-muted-foreground">

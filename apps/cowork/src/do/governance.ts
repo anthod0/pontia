@@ -23,16 +23,17 @@ const teamFields =
 export function updateTeamMeta(
   out: Outbox,
   userId: string,
-  input: { name?: string; description?: string; avatar_url?: string },
+  input: { name?: string; description?: string; avatar_url?: string | null },
 ) {
   return out.transaction(() => {
     assertOwner(out.sql, userId);
     const team = out.sql
       .exec<TeamMeta>(
         `UPDATE team_meta SET name=coalesce(?,name),description=coalesce(?,description),
-      avatar_url=coalesce(?,avatar_url),updated_at=? RETURNING ${teamFields}`,
+      avatar_url=CASE WHEN ? THEN ? ELSE avatar_url END,updated_at=? RETURNING ${teamFields}`,
         input.name ?? null,
         input.description ?? null,
+        Number(input.avatar_url !== undefined),
         input.avatar_url ?? null,
         new Date().toISOString(),
       )

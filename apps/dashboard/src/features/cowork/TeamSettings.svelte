@@ -2,7 +2,8 @@
   import { currentLocale } from '$lib/i18n'
   import { humanAvatar } from './MembersPanel.svelte'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
-  import { loadingState, errorAlert } from './CoworkPresentation.svelte'
+  import { loadingState, errorAlert, teamAvatar } from './CoworkPresentation.svelte'
+  import CameraIcon from 'phosphor-svelte/lib/CameraIcon'
   import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon'
   import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
@@ -93,6 +94,14 @@
   async function refreshTeam() {
     await Promise.all([load(), summary.refresh()])
   }
+  let avatarInput = $state<HTMLInputElement>()
+  function changeAvatar(file?: File) {
+    return run(async () => {
+      if (file && file.size > 2 * 1024 * 1024) throw new Error('Choose an image up to 2 MiB.')
+      await cowork(path + '/avatar', file, { method: file ? 'PUT' : 'DELETE' })
+      await refreshTeam()
+    })
+  }
   function memberAction(member: TeamMember, transfer: boolean) {
     const who = member.display_name ?? member.user_id
     confirmation = {
@@ -181,7 +190,44 @@
         <CaretLeftIcon /> Back to team channels
       </Button>
       <h1 class="text-2xl font-semibold">Team settings</h1>
-      {#if team}<p class="text-muted-foreground">{team.name}</p>{/if}
+      {#if team}
+        <div class="flex items-center gap-3">
+          {#if owner}
+            <Button
+              variant="ghost"
+              size="icon"
+              class="relative size-12 rounded-field"
+              aria-label="Change team avatar"
+              title="Change team avatar"
+              disabled={busy}
+              onclick={() => avatarInput?.click()}
+            >
+              {@render teamAvatar(team.name, team.avatar_url, 'size-12')}
+              <span class="absolute -right-1 -bottom-1 rounded-chip bg-surface p-1 shadow-sm">
+                <CameraIcon class="size-3" />
+              </span>
+            </Button>
+            <input
+              type="file"
+              hidden
+              aria-label="Team avatar file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              bind:this={avatarInput}
+              onchange={(event) => {
+                const file = event.currentTarget.files?.[0]
+                event.currentTarget.value = ''
+                if (file) void changeAvatar(file)
+              }}
+            />
+          {:else}
+            {@render teamAvatar(team.name, team.avatar_url, 'size-12')}
+          {/if}
+          <p class="min-w-0 flex-1 break-words">{team.name}</p>
+          {#if owner && team.avatar_url}
+            <Button variant="outline" size="sm" disabled={busy} onclick={() => changeAvatar()}>Clear avatar</Button>
+          {/if}
+        </div>
+      {/if}
     </header>
     {#if error}{@render errorAlert(error, load)}
     {:else if !team || !data}{@render loadingState('Loading team settings…')}

@@ -65,6 +65,8 @@ beforeAll(async () => {
           env: {
             DB: { type: "d1", id: "test-db" },
             TEAM_DO: { type: "durable-object", worker: "cowork", exportName: "TeamDurableObject" },
+            PUBLIC_FILES: { type: "r2", name: "local-public-files" },
+            PUBLIC_FILES_ORIGIN: { type: "text", value: "https://files.pontia.dev" },
             PUBLIC_DASHBOARD_ORIGIN: { type: "text", value: origin },
             JWT_SECRET: { type: "text", value: secret },
             COWORK_RATE_LIMIT: {
@@ -156,7 +158,7 @@ function request(
       ...(user ? { cookie: "__Host-_at=" + cookies.get(user) } : {}),
       ...headers,
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body instanceof Uint8Array ? body : body === undefined ? undefined : JSON.stringify(body),
   });
 }
 async function api(path: string, user?: string, method = "GET", body?: unknown, status = 200) {
@@ -227,6 +229,49 @@ async function setupTeam() {
   const mention = { target_kind: "team_bot", target_id: bot.id };
   return { base, msg, link, bot, t, mention };
 }
+test("team avatar upload, projection, replacement and scoped cleanup", async () => {
+  const { base, link, t } = await setupTeam();
+  const path = base + "/avatar";
+  const bucket = await mf.getR2Bucket("PUBLIC_FILES", "cowork");
+  const prefix = "cowork/team-avatars/" + t.id + "/";
+  const origin = "https://files.pontia.dev/";
+  const png = new Uint8Array(2 * 1024 * 1024);
+  png.set([137, 80, 78, 71, 13, 10, 26, 10]);
+  await api(path, guest, "PUT", png, 403);
+  await api(path, guest, "DELETE", undefined, 403);
+  await api(path, owner, "PUT", new Uint8Array(png.length + 1), 413);
+  await api(base, owner, "PATCH", { description: "x".repeat(128 * 1024) }, 413);
+  for (const invalid of ["<svg/>", "<html>", "RIFF0000WAVE"]) {
+    await api(path, owner, "PUT", new TextEncoder().encode(invalid), 415);
+  }
+  const otherKey = "cowork/team-avatars/other/avatar.png";
+  await bucket.put(otherKey, "keep");
+  await api(base, owner, "PATCH", { avatar_url: origin + otherKey });
+  let previousKey: string | undefined;
+  for (const [bytes, ext, mime] of [
+    [png, "png", "image/png"],
+    [new Uint8Array([255, 216, 255]), "jpg", "image/jpeg"],
+    [new TextEncoder().encode("GIF89a"), "gif", "image/gif"],
+    [new TextEncoder().encode("RIFF0000WEBP"), "webp", "image/webp"],
+  ] as const) {
+    const { avatar_url } = await api(path, owner, "PUT", bytes);
+    const key = avatar_url.slice(origin.length);
+    expect(avatar_url.startsWith(origin + prefix)).toBe(true);
+    expect(key.endsWith("." + ext)).toBe(true);
+    expect((await bucket.head(key))?.httpMetadata?.contentType).toBe(mime);
+    if (previousKey) expect(await bucket.head(previousKey)).toBeNull();
+    previousKey = key;
+    expect((await api(link, guest)).avatar_url).toBe(avatar_url);
+    expect((await api("/teams", owner)).teams[0].avatar_url).toBe(avatar_url);
+  }
+  await api(path, owner, "DELETE");
+  expect(await bucket.head(previousKey!)).toBeNull();
+  expect((await api("/teams", owner)).teams[0].avatar_url).toBeNull();
+  await bucket.put(prefix + "orphan.png", "orphan");
+  await api(base, owner, "DELETE");
+  expect((await bucket.list({ prefix })).objects).toHaveLength(0);
+  expect(await bucket.head(otherKey)).not.toBeNull();
+});
 test("concurrent creates share the last ownership slot, and deletion and transfer release it", async () => {
   const { base } = await setupTeam();
   const second = await api("/teams", owner, "POST", { name: "Example" }, 201);

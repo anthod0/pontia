@@ -138,6 +138,12 @@ app.post("/teams/:tid/requests/:rid/dismiss", async (c) =>
     ),
   ),
 );
+app.put("/teams/:tid/avatar", async (c) =>
+  c.json(await c.var.team.uploadAvatar(c.var.actor, await c.req.arrayBuffer())),
+);
+app.delete("/teams/:tid/avatar", async (c) =>
+  c.json(await c.var.team.updateTeam(c.var.actor, { avatar_url: null })),
+);
 app.patch("/teams/:tid", async (c) =>
   c.json(await c.var.team.updateTeam(c.var.actor, await json(c, teamUpdateInput))),
 );

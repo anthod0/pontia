@@ -2,6 +2,8 @@ import type { TeamDurableObject } from "./do/team";
 
 export interface Env {
   DB: D1Database;
+  PUBLIC_FILES: R2Bucket;
+  PUBLIC_FILES_ORIGIN: string;
   TEAM_DO: DurableObjectNamespace<TeamDurableObject>;
   JWT_SECRET: string;
   PUBLIC_DASHBOARD_ORIGIN: string;
@@ -18,6 +20,7 @@ export interface ReturnInput {
   body: string;
 }
 export const errors = {
+  unsupported_image: 415,
   invalid_input: 400,
   invite_expiry_required: 400,
   invite_expiry_exceeds_seven_days: 400,

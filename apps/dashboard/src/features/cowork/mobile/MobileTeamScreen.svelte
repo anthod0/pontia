@@ -206,7 +206,7 @@
             sheetOpen = false
           }}
         >
-          {option.name}{#if option.pending_inbox_count}{@render countBadge(
+          {@render teamAvatar(option.name, option.avatar_url)}{option.name}{#if option.pending_inbox_count}{@render countBadge(
               option.pending_inbox_count,
               true,
             )}{/if}{#if team?.id === option.id}<CheckIcon class="ml-auto" />{/if}

@@ -10,6 +10,7 @@ import {
   type ReturnInput,
 } from "../types";
 import type { BotInput, Delivery, MessageInput, Paging, Receipt } from "../validation";
+import { avatarFormat, avatarPrefix, managedAvatarKey } from "../team-avatar";
 import { Outbox } from "./outbox";
 import { migrate } from "./schema";
 import * as bots from "./bots";
@@ -266,8 +267,14 @@ export class TeamDurableObject extends DurableObject<Env> {
   preview(hash: string, maxMembers: number, actor?: Actor) {
     const invite = this.invite(hash);
     const details = this.sql
-      .exec<{ team_id: string; name: string; inviter: string; member_count: number }>(
-        "SELECT team_id,name,coalesce(display_name,user_id) AS inviter,(SELECT count(*) FROM team_members WHERE status='active') AS member_count FROM team_meta,team_members WHERE user_id=?",
+      .exec<{
+        team_id: string;
+        name: string;
+        avatar_url: string | null;
+        inviter: string;
+        member_count: number;
+      }>(
+        "SELECT team_id,name,team_meta.avatar_url,coalesce(display_name,user_id) AS inviter,(SELECT count(*) FROM team_members WHERE status='active') AS member_count FROM team_meta,team_members WHERE user_id=?",
         invite.created_by,
       )
       .one();
@@ -340,12 +347,38 @@ export class TeamDurableObject extends DurableObject<Env> {
   messages(actor: Actor, cid: string, p: Paging) {
     return listMessages(this.sql, this.user(actor), cid, p);
   }
-  updateTeam(actor: Actor, input: Parameters<typeof governance.updateTeamMeta>[2]) {
-    return this.write((events) => {
-      const result = governance.updateTeamMeta(this.out, this.user(actor), input);
-      events.push({ type: "team.updated" });
-      return result;
+  async uploadAvatar(actor: Actor, buffer: ArrayBuffer) {
+    assertOwner(this.sql, this.user(actor));
+    const format = avatarFormat(buffer);
+    const { team_id } = this.sql.exec<{ team_id: string }>("SELECT team_id FROM team_meta").one();
+    const key = avatarPrefix(team_id) + crypto.randomUUID() + "." + format.ext;
+    return this.ctx.blockConcurrencyWhile(async () => {
+      await this.env.PUBLIC_FILES.put(key, buffer, { httpMetadata: { contentType: format.type } });
+      return this.updateTeam(actor, { avatar_url: this.env.PUBLIC_FILES_ORIGIN + "/" + key });
     });
+  }
+  updateTeam(actor: Actor, input: Parameters<typeof governance.updateTeamMeta>[2]) {
+    let oldKey: string | undefined;
+    return this.write(
+      (events) => {
+        if (input.avatar_url !== undefined) {
+          const { team_id, avatar_url } = this.sql
+            .exec<{ team_id: string; avatar_url: string | null }>(
+              "SELECT team_id, avatar_url FROM team_meta",
+            )
+            .one();
+          const origin = this.env.PUBLIC_FILES_ORIGIN;
+          const previous = managedAvatarKey(origin, team_id, avatar_url);
+          if (previous !== managedAvatarKey(origin, team_id, input.avatar_url)) oldKey = previous;
+        }
+        const result = governance.updateTeamMeta(this.out, this.user(actor), input);
+        events.push({ type: "team.updated" });
+        return result;
+      },
+      () => {
+        if (oldKey) this.ctx.waitUntil(this.env.PUBLIC_FILES.delete(oldKey));
+      },
+    );
   }
   dismissOnboarding(actor: Actor) {
     return this.write((events) => {
@@ -403,6 +436,13 @@ export class TeamDurableObject extends DurableObject<Env> {
   }
   private async destroyTeam(teamId: string) {
     this.hub.disconnectAll(4003);
+    let cursor: string | undefined;
+    do {
+      const page = await this.env.PUBLIC_FILES.list({ prefix: avatarPrefix(teamId), cursor });
+      if (page.objects.length)
+        await this.env.PUBLIC_FILES.delete(page.objects.map((object) => object.key));
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
     // All directory projections reference teams with ON DELETE CASCADE.
     await this.env.DB.prepare("DELETE FROM teams WHERE id=?").bind(teamId).run();
     await this.ctx.storage.deleteAll();

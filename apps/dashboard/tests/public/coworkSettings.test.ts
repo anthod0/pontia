@@ -17,6 +17,7 @@ function settings(role: Team["role"], allowPermanentInvites = false) {
   const team = {
     id: "t1",
     slug: "studio",
+    avatar_url: null as string | null,
     name: "Studio",
     role,
     allow_permanent_invites: allowPermanentInvites,
@@ -36,6 +37,10 @@ function settings(role: Team["role"], allowPermanentInvites = false) {
             bots: [{ id: "b", name: "Helper", owner_user_id: "me" }],
             my_default_bot: { bot: null },
           };
+        case "/teams/t1/avatar":
+          team.avatar_url =
+            options?.method === "PUT" ? "https://files.pontia.dev/avatar.png" : null;
+          return { ...team };
         case "/teams/t1/transfer-owner":
           expect(body).toEqual({ member_user_id: "u2" });
           team.role = "member";
@@ -79,6 +84,18 @@ function settings(role: Team["role"], allowPermanentInvites = false) {
   return request;
 }
 
+test("owners upload and clear the team avatar from settings", async () => {
+  const request = settings("owner");
+  const file = new File(["png"], "team.png", { type: "image/png" });
+  await fireEvent.change(await screen.findByLabelText("Team avatar file"), {
+    target: { files: [file] },
+  });
+  expect(request).toHaveBeenCalledWith("/teams/t1/avatar", file, { method: "PUT" });
+  await userEvent.click(await screen.findByRole("button", { name: "Clear avatar" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Clear avatar" })).toBeNull());
+  expect(request).toHaveBeenCalledWith("/teams/t1/avatar", undefined, { method: "DELETE" });
+});
+
 test("owners manage invitations and other humans and must transfer before leaving", async () => {
   settings("owner");
   await screen.findByRole("button", { name: "New invite link" });
@@ -94,7 +111,9 @@ test("members configure their bots and may leave without governance controls", a
   expect(screen.getByRole("button", { name: "Leave team" })).toBeEnabled();
   expect(screen.queryByRole("heading", { name: "Invite links" })).toBeNull();
   expect(
-    screen.queryByRole("button", { name: /Manage|Edit team profile|Archive team|Delete team/ }),
+    screen.queryByRole("button", {
+      name: /Manage|Edit team profile|Archive team|Delete team|Change team avatar|Clear avatar/,
+    }),
   ).toBeNull();
   expect(request.mock.calls.some(([path]) => path.endsWith("/invites"))).toBe(false);
 });
