@@ -339,7 +339,7 @@ export class TeamDurableObject extends DurableObject<Env> {
           "SELECT user_id,display_name,avatar_url,role FROM team_members WHERE status='active' ORDER BY joined_at,user_id",
         )
         .toArray(),
-      bots: bots.listTeamBots(this.sql, user),
+      bots: bots.listTeamBots(this.sql),
     };
   }
   snapshot(actor: Actor, cid?: string) {

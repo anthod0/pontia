@@ -18,15 +18,10 @@ type PublicBot = {
 const publicFields =
   "id,owner_user_id,name,description,avatar_shape,avatar_color,work_status,work_status_updated_at";
 
-export function listTeamBots(sql: SqlStorage, userId: string) {
+export function listTeamBots(sql: SqlStorage) {
   return sql
-    .exec<PublicBot & { device_id: string | null; local_bot_id: string | null }>(
-      `SELECT ${publicFields},
-    CASE WHEN owner_user_id=? THEN device_id END AS device_id,
-    CASE WHEN owner_user_id=? THEN local_bot_id END AS local_bot_id
-    FROM team_bots WHERE is_team_member=1 ORDER BY name,id`,
-      userId,
-      userId,
+    .exec<PublicBot & { device_id: string; local_bot_id: string }>(
+      `SELECT ${publicFields},device_id,local_bot_id FROM team_bots WHERE is_team_member=1 ORDER BY name,id`,
     )
     .toArray();
 }

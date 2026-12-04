@@ -122,6 +122,12 @@ beforeAll(async () => {
     [
       "CREATE TABLE users(id TEXT PRIMARY KEY)",
       "CREATE TABLE devices(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users)",
+      await Bun.file(
+        new URL(
+          "../../cloud/migrations/20261204162009_device_heartbeat/migration.sql",
+          import.meta.url,
+        ),
+      ).text(),
       ...sql.split("--> statement-breakpoint"),
       ...attentionSql.split("--> statement-breakpoint"),
       limitSql,
@@ -159,7 +165,7 @@ beforeEach(async () => {
     await db.prepare("INSERT INTO users VALUES(?)").bind(user).run();
     cookies.set(user, await token(user, now, now + 900));
   }
-  await db.prepare("INSERT INTO devices VALUES(?,?)").bind(device, owner).run();
+  await db.prepare("INSERT INTO devices(id,user_id) VALUES(?,?)").bind(device, owner).run();
 });
 afterAll(async () => {
   try {
@@ -258,6 +264,38 @@ async function setupTeam(previewUser?: string) {
   const mention = { target_kind: "team_bot", target_id: bot.id };
   return { base, msg, link, bot, t, mention };
 }
+test("team and default Bot reads apply device heartbeats and preserve binding privacy", async () => {
+  const { base, bot } = await setupTeam();
+  const { bot: privateBot } = await api(base + "/me/default-bot", owner, "PUT", {
+    name: "Private",
+    local_bot_id: "private",
+    device_id: device,
+  });
+  await api(base + "/bots/" + bot.id + "/status", owner, "PUT", { work_status: "idle" });
+  await api(base + "/bots/" + privateBot.id + "/status", owner, "PUT", {
+    work_status: "processing",
+  });
+  const heartbeat = db.prepare("UPDATE devices SET last_heartbeat_at=? WHERE id=?");
+  await heartbeat.bind(new Date().toISOString(), device).run();
+  expect((await api(base + "/members", guest)).bots).toMatchObject([
+    { id: bot.id, work_status: "idle", device_id: null, local_bot_id: null },
+  ]);
+  const snapshot = await api(base + "/snapshot", owner);
+  expect(snapshot.bots).toMatchObject([{ id: bot.id, work_status: "idle", device_id: device }]);
+  expect(snapshot.my_default_bot.bot).toMatchObject({
+    id: privateBot.id,
+    work_status: "processing",
+  });
+  for (const stale of [new Date(Date.now() - 181_000).toISOString(), null, "invalid"]) {
+    await heartbeat.bind(stale, device).run();
+    expect((await api(base + "/me/default-bot", owner)).bot.work_status).toBe("offline");
+  }
+  await db.prepare("DELETE FROM devices WHERE id=?").bind(device).run();
+  expect((await api(base + "/snapshot", guest)).bots).toMatchObject([
+    { id: bot.id, work_status: "offline", device_id: null, local_bot_id: null },
+  ]);
+});
+
 test("team avatar upload, projection, replacement and scoped cleanup", async () => {
   const { base, link, t } = await setupTeam();
   const path = base + "/avatar";
@@ -677,7 +715,7 @@ test("delivery expires after seven days and the alarm closes the request", async
 test("a device deleted before a binding retry leaves the team outbox usable", async () => {
   const { base, t, msg, mention } = await setupTeam();
   const removedDevice = v7();
-  await db.prepare("INSERT INTO devices VALUES(?,?)").bind(removedDevice, owner).run();
+  await db.prepare("INSERT INTO devices(id,user_id) VALUES(?,?)").bind(removedDevice, owner).run();
   await db
     .prepare(
       "CREATE TRIGGER delay_binding BEFORE INSERT ON team_bot_bindings BEGIN SELECT RAISE(ABORT,'test outage'); END",
@@ -1292,7 +1330,7 @@ test("owners rotate and revoke invitations and transfer ownership before leaving
 
 test("device removal fans out to public and default Bots, and delivery repairs a missed team", async () => {
   const removedDevice = v7();
-  await db.prepare("INSERT INTO devices VALUES(?,?)").bind(removedDevice, owner).run();
+  await db.prepare("INSERT INTO devices(id,user_id) VALUES(?,?)").bind(removedDevice, owner).run();
   const teams = [];
   for (let i = 0; i < 3; i++) {
     const { base, msg, t } = await setupTeam();
@@ -1718,6 +1756,10 @@ test("return grants and publication enforce request ownership and bind all attac
 
 test("device Bot reports reach bound teams and delete only the matching public and private bindings", async () => {
   const { base, bot, msg, mention } = await setupTeam(guest);
+  await db
+    .prepare("UPDATE devices SET last_heartbeat_at=? WHERE id=?")
+    .bind(new Date().toISOString(), device)
+    .run();
   const other = await api("/teams", owner, "POST", { name: "Second" }, 201);
   const privateBase = "/teams/" + other.id;
   await api(privateBase + "/me/default-bot", owner, "PUT", {

@@ -1,3 +1,4 @@
+import { botView } from "./bot-view";
 import * as tickets from "./files/tickets";
 import { download, putVerified } from "./files/transfer";
 import { metadata, type FileRow } from "./do/files";
@@ -163,7 +164,11 @@ app.post("/invites/:code/join", async (c) => {
   const { hash, client, maxMembers } = await invitation(c.env, c.req.param("code"));
   return c.json(await client.join(c.var.actor, hash, maxMembers));
 });
-app.get("/teams/:tid/members", async (c) => c.json(await c.var.team.members(c.var.actor)));
+app.get("/teams/:tid/members", async (c) => {
+  const { members, bots } = await c.var.team.members(c.var.actor);
+  const view = await botView(c.env.DB, c.var.actor.userId, bots);
+  return c.json({ members, bots: bots.map(view) });
+});
 app.post("/teams/:tid/bots", async (c) => {
   const input = await json(c, botInput);
   if (!(await deviceOwnedByUser(c.env.DB, input.device_id, c.var.actor.userId))) fail("forbidden");
@@ -249,8 +254,12 @@ app.get("/teams/:tid/snapshot", async (c) => {
     c.var.actor,
     parse(snapshotQuery, c.req.query()).channel_id,
   );
+  const defaultBot = snapshot.my_default_bot.bot;
+  const view = await botView(c.env.DB, c.var.actor.userId, [...snapshot.bots, defaultBot]);
   return c.json({
     ...snapshot,
+    bots: snapshot.bots.map(view),
+    my_default_bot: { ...snapshot.my_default_bot, bot: defaultBot && view(defaultBot) },
     team: { ...snapshot.team, allow_permanent_invites: c.var.allowPermanentInvites },
   });
 });
@@ -293,9 +302,11 @@ app.post("/teams/:tid/channels/:cid/read", async (c) =>
     ),
   ),
 );
-app.get("/teams/:tid/me/default-bot", async (c) =>
-  c.json(await c.var.team.getMyDefaultBot(c.var.actor)),
-);
+app.get("/teams/:tid/me/default-bot", async (c) => {
+  const result = await c.var.team.getMyDefaultBot(c.var.actor);
+  const view = await botView(c.env.DB, c.var.actor.userId, [result.bot]);
+  return c.json({ ...result, bot: result.bot && view(result.bot) });
+});
 app.put("/teams/:tid/bots/:bid/status", async (c) =>
   c.json(
     await c.var.team.updateBotStatus(

@@ -235,7 +235,7 @@ export function buildSnapshot(
     team: { ...meta, role, member_count: members.length },
     channels,
     members,
-    bots: listTeamBots(sql, userId),
+    bots: listTeamBots(sql),
     online_user_ids: members.map((m) => m.user_id).filter((id) => online.has(id)),
     my_default_bot: getMyDefaultBot(sql, userId),
     sync_seq,
