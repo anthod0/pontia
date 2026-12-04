@@ -89,7 +89,11 @@ beforeAll(async () => {
           name: "cloud-client",
           compatibilityDate: "2026-08-11",
           manifest: manifest(
-            "export default { async fetch(r,env){ return Response.json(r.url.endsWith('/device-removed') ? await env.COWORK_SERVICE.notifyTeamsDeviceRemoved(await r.json()) : r.url.endsWith('/grants') ? await env.COWORK_SERVICE.createReturnUploadGrants(await r.json()) : await env.COWORK_SERVICE.publishReturn(await r.json())) } }",
+            `export default { async fetch(request, env) {
+              const path = new URL(request.url).pathname.slice(1);
+              const method = { "device-removed": "notifyTeamsDeviceRemoved", grants: "createReturnUploadGrants", return: "publishReturn" }[path] ?? path;
+              return Response.json(await env.COWORK_SERVICE[method](await request.json()));
+            } }`,
           ),
           env: {
             COWORK_SERVICE: { type: "worker", worker: "cowork", exportName: "CoworkInternalRpc" },
@@ -226,7 +230,7 @@ function expiresInDays(days: number) {
   return new Date(Date.now() + days * 86400000).toISOString();
 }
 
-async function setupTeam() {
+async function setupTeam(previewUser?: string) {
   const t = await api("/teams", owner, "POST", { name: "Example" }, 201);
   const base = "/teams/" + t.id,
     msg = base + "/channels/" + t.channel_id + "/messages";
@@ -238,7 +242,11 @@ async function setupTeam() {
     201,
   );
   const link = "/invites/" + invite.code;
-  expect(await api(link)).toMatchObject({ name: "Example", member_count: 1, status: "active" });
+  expect(await api(link, previewUser)).toMatchObject({
+    name: "Example",
+    member_count: 1,
+    status: "active",
+  });
   await api(link + "/join", guest, "POST");
   const bot = await api(
     base + "/bots",
@@ -1706,4 +1714,72 @@ test("return grants and publication enforce request ownership and bind all attac
       attachments: expect.arrayContaining([expect.objectContaining({ id: miss.file_id })]),
     }),
   );
+});
+
+test("device Bot reports reach bound teams and delete only the matching public and private bindings", async () => {
+  const { base, bot, msg, mention } = await setupTeam(guest);
+  const other = await api("/teams", owner, "POST", { name: "Second" }, 201);
+  const privateBase = "/teams/" + other.id;
+  await api(privateBase + "/me/default-bot", owner, "PUT", {
+    device_id: device,
+    local_bot_id: "local-bot",
+    name: "Private",
+  });
+  const sibling = await api(
+    base + "/bots",
+    owner,
+    "POST",
+    { device_id: device, local_bot_id: "sibling", name: "Sibling" },
+    201,
+  );
+  const pending = await api(msg, guest, "POST", { body: "Review", mentions: [mention] }, 201);
+  const publicClient = await connect(base, guest);
+  const privateClient = await connect(privateBase, owner);
+  const caller = await mf.getWorker("cloud-client");
+  async function report(method: string, patch = {}) {
+    const result = await caller.fetch("https://cloud.test/" + method, {
+      method: "POST",
+      body: JSON.stringify({ userId: owner, deviceId: device, localBotId: "local-bot", ...patch }),
+    });
+    expect(await result.json()).toEqual({ status: 200 });
+  }
+  await report("deleteDeviceBot", { userId: guest });
+  await report("updateDeviceBotStatus", { workStatus: "processing" });
+  await publicClient.waitFor("bot.status_changed", { bot_id: bot.id, work_status: "processing" });
+  await report("updateDeviceBotMetadata", {
+    displayName: "New",
+    description: "note",
+    avatarShape: "cloud",
+    avatarColor: "rose",
+  });
+  expect(await publicClient.waitFor("bot.updated")).toMatchObject({
+    bot: { id: bot.id, name: "New" },
+  });
+  await report("updateDeviceBotMetadata", { description: null });
+  expect((await api(privateBase + "/me/default-bot", owner)).bot).toMatchObject({
+    name: "New",
+    description: null,
+    avatar_shape: "cloud",
+    avatar_color: "rose",
+    work_status: "processing",
+  });
+  await report("deleteDeviceBot");
+  await publicClient.waitFor("bot.removed", { bot_id: bot.id });
+  expect((await api(base + "/members", owner)).bots.map((b: { id: string }) => b.id)).toEqual([
+    sibling.id,
+  ]);
+  expect((await api(privateBase + "/me/default-bot", owner)).bot).toBeNull();
+  expect(privateClient.frames.some((f) => f.type.startsWith("bot."))).toBe(false);
+  expect(
+    await db
+      .prepare("SELECT local_bot_id FROM team_bot_bindings WHERE device_id=?")
+      .bind(device)
+      .all(),
+  ).toMatchObject({ results: [{ local_bot_id: "sibling" }] });
+  expect(
+    await db
+      .prepare("SELECT close_reason FROM cowork_inbox_index WHERE request_id=?")
+      .bind(pending.requests[0].request_id)
+      .first(),
+  ).toMatchObject({ close_reason: "bot_unbound" });
 });

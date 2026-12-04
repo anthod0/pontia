@@ -125,11 +125,18 @@ pub enum CreateError {
     },
 }
 
+#[derive(Clone, Debug)]
+pub enum BotRecordChange {
+    Updated(String),
+    Deleted(String),
+}
+
 #[derive(Clone)]
 pub struct BotService {
     pool: SqlitePool,
     home: PathBuf,
     clients: AgentClientService,
+    changes: tokio::sync::broadcast::Sender<BotRecordChange>,
     initialization_gate: Arc<tokio::sync::Mutex<()>>,
 }
 
@@ -139,8 +146,19 @@ impl BotService {
             clients: AgentClientService::new(pool.clone(), clients),
             pool,
             home: pontia_home.to_owned(),
+            changes: tokio::sync::broadcast::channel(256).0,
             initialization_gate: Arc::default(),
         }
+    }
+
+    pub fn subscribe(&self) -> tokio::sync::broadcast::Receiver<BotRecordChange> {
+        self.changes.subscribe()
+    }
+
+    fn updated(&self, bot_id: &str) {
+        let _ = self
+            .changes
+            .send(BotRecordChange::Updated(bot_id.to_owned()));
     }
 
     pub async fn create(
@@ -175,6 +193,7 @@ impl BotService {
         )
         .await?;
         tx.commit().await.map_err(Error::from)?;
+        self.updated(&bot.bot_id);
         self.initialize(&bot.bot_id)
             .await
             .map_err(|source| CreateError::Initialization {
@@ -211,7 +230,7 @@ impl BotService {
 
     pub async fn update(&self, bot_id: &str, configuration: BotConfiguration) -> Result<Bot> {
         self.validate(&configuration).await?;
-        Ok(sqlx::query_as(
+        let bot = sqlx::query_as(
             "UPDATE bots SET name = ?, description = ?, client_type = ?, client_key = ?, model = ?, reasoning_effort = ?,
              avatar_shape = COALESCE(?, avatar_shape), avatar_color = COALESCE(?, avatar_color),
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE bot_id = ? RETURNING *",
@@ -226,7 +245,9 @@ impl BotService {
         .bind(configuration.avatar_color)
         .bind(bot_id)
         .fetch_one(&self.pool)
-        .await?)
+        .await?;
+        self.updated(bot_id);
+        Ok(bot)
     }
 
     pub(crate) async fn set_description_if_empty(
@@ -254,6 +275,7 @@ impl BotService {
         .fetch_optional(&self.pool)
         .await?;
         if let Some(bot) = bot {
+            self.updated(bot_id);
             return Ok(bot);
         }
         if self.get(bot_id).await?.current_session_id.as_deref() != Some(session_id) {
@@ -283,6 +305,9 @@ impl BotService {
             _ => {}
         }
         tx.commit().await?;
+        let _ = self
+            .changes
+            .send(BotRecordChange::Deleted(bot_id.to_owned()));
         Ok(())
     }
 

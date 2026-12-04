@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { Miniflare } from "miniflare";
 import {
   deviceOwnedByUser,
+  fanOutDeviceBot,
   getInboxItemDetail,
   getInboxSummary,
   listTeams,
@@ -393,4 +394,36 @@ test("R2 delete failure queues only the unreferenced key for cleanup", async () 
         .all()
     ).results,
   ).toEqual([{ team_id: "team", target_kind: "key", target_path: key }]);
+});
+
+test("Bot reports skip archived teams and reach the remaining teams when one DO is unavailable", async () => {
+  for (const team of ["one", "two", "archived"]) {
+    using local = new Database(":memory:");
+    const out = await fixture(local, team);
+    out.bot("bot");
+    await out.flush();
+  }
+  await d1.prepare("UPDATE teams SET status='archived' WHERE id='archived'").run();
+  const reached: string[] = [];
+  const env = {
+    DB: d1,
+    COWORK_RATE_LIMIT: { limit: async () => ({ success: true }) },
+    TEAM_DO: {
+      idFromString: (id: string) => id,
+      get: (id: string) => ({
+        applyDeviceBotChange: async () => {
+          if (id === "one") throw new Error("unavailable");
+          reached.push(id);
+        },
+      }),
+    },
+  } as unknown as Env;
+  expect(
+    await fanOutDeviceBot(
+      env,
+      { userId: "alice", deviceId: "device", localBotId: "local" },
+      { kind: "delete" },
+    ),
+  ).toEqual({ status: 503, error: "cowork_unavailable" });
+  expect(reached).toEqual(["two"]);
 });

@@ -1,6 +1,13 @@
 import { base64url } from "jose";
 import { v7 } from "uuid";
-import { fail, type Actor, type DeviceUnbindInput, type Env } from "./types";
+import {
+  fail,
+  type Actor,
+  type DeviceBot,
+  type DeviceBotChange,
+  type DeviceUnbindInput,
+  type Env,
+} from "./types";
 
 export async function hashCode(raw: string) {
   return base64url.encode(
@@ -170,6 +177,25 @@ export async function deviceOwnedByUser(
       .bind(deviceId, userId)
       .first()) !== null
   );
+}
+
+export async function fanOutDeviceBot(env: Env, bot: DeviceBot, change: DeviceBotChange) {
+  if (!(await env.COWORK_RATE_LIMIT.limit({ key: bot.userId })).success)
+    return { status: 429, error: "rate_limited" };
+  const targets = await env.DB.prepare(
+    `SELECT t.do_object_id FROM team_bot_bindings b JOIN teams t ON t.id=b.team_id
+     WHERE b.owner_user_id=? AND b.device_id=? AND b.local_bot_id=? AND t.status='active'`,
+  )
+    .bind(bot.userId, bot.deviceId, bot.localBotId)
+    .all<{ do_object_id: string }>();
+  const results = await Promise.allSettled(
+    targets.results.map(async (target) =>
+      stub(env, target.do_object_id).applyDeviceBotChange(bot, change),
+    ),
+  );
+  return results.some((result) => result.status === "rejected")
+    ? { status: 503, error: "cowork_unavailable" }
+    : { status: 200 };
 }
 
 export async function notifyTeamsDeviceRemoved(env: Env, input: DeviceUnbindInput) {

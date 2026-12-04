@@ -67,6 +67,9 @@ function service(
 ): CoworkService {
   return {
     notifyTeamsDeviceRemoved,
+    updateDeviceBotStatus: async () => ({ status: 404 }),
+    updateDeviceBotMetadata: async () => ({ status: 404 }),
+    deleteDeviceBot: async () => ({ status: 404 }),
     createReturnUploadGrants: async () => ({ status: 404, error: "not_found" }),
     publishReturn: async () => ({ status: 404, error: "not_found" }),
   };

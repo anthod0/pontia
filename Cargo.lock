@@ -3154,6 +3154,7 @@ dependencies = [
  "pontia-application",
  "pontia-bot",
  "pontia-clients",
+ "pontia-cloud-client",
  "pontia-config",
  "pontia-core",
  "pontia-e2e",

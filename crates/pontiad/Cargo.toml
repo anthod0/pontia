@@ -6,9 +6,10 @@ license.workspace = true
 repository.workspace = true
 
 [features]
-docker-e2e = ["pontia-tunnel/docker-e2e"]
+docker-e2e = ["pontia-tunnel/docker-e2e", "pontia-cloud-client/docker-e2e"]
 
 [dependencies]
+pontia-cloud-client.workspace = true
 pontia-schedule.workspace = true
 bytes = "1"
 futures-util = { version = "0.3", features = ["sink"] }

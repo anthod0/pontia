@@ -1,7 +1,20 @@
 import "../worker-configuration.d.ts";
 import type { Locale } from "$lib/paraglide/runtime";
 
+type DeviceBot = { userId: string; deviceId: string; localBotId: string };
 interface CoworkInternalRpc {
+  updateDeviceBotStatus(
+    input: DeviceBot & { workStatus: "idle" | "processing" | "offline" },
+  ): Promise<{ status: number }>;
+  updateDeviceBotMetadata(
+    input: DeviceBot & {
+      displayName?: string;
+      description?: string | null;
+      avatarShape?: string;
+      avatarColor?: string;
+    },
+  ): Promise<{ status: number }>;
+  deleteDeviceBot(input: DeviceBot): Promise<{ status: number }>;
   notifyTeamsDeviceRemoved(input: {
     deviceId: string;
     userId: string;

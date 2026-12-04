@@ -8,6 +8,8 @@ import {
   type Actor,
   type Env,
   type BotWorkStatus,
+  type DeviceBot,
+  type DeviceBotChange,
   type WsServerEvent,
   type ReturnInput,
 } from "../types";
@@ -656,9 +658,32 @@ export class TeamDurableObject extends DurableObject<Env> {
   updateReplyCount(actor: Actor, rid: string, count: number) {
     return this.write(() => updateReplyCount(this.out, this.user(actor), rid, count));
   }
-  unbindDeviceBots(deviceId: string, userId: string) {
+  async applyDeviceBotChange(bot: DeviceBot, change: DeviceBotChange) {
+    if (change.kind === "delete") {
+      await this.unbindDeviceBots(bot.deviceId, bot.userId, bot.localBotId);
+      return;
+    }
     return this.write((events) => {
-      const result = bots.unbindDeviceBots(this.out, deviceId, userId);
+      const bound = this.sql
+        .exec<{ id: string }>(
+          `SELECT b.id FROM team_bots b,team_meta t WHERE b.owner_user_id=? AND device_id=? AND local_bot_id=? AND t.status='active'
+         AND (is_team_member=1 OR is_default_for_owner=1)`,
+          bot.userId,
+          bot.deviceId,
+          bot.localBotId,
+        )
+        .toArray()[0];
+      if (!bound) return;
+      const event =
+        change.kind === "metadata"
+          ? bots.updateDeviceBotMetadata(this.out, bound.id, change.metadata)
+          : bots.updateBotWorkStatus(this.sql, bot.userId, bound.id, change.workStatus).event;
+      if (event) events.push(event);
+    });
+  }
+  unbindDeviceBots(deviceId: string, userId: string, localBotId?: string) {
+    return this.write((events) => {
+      const result = bots.unbindDeviceBots(this.out, deviceId, userId, localBotId);
       for (const bot_id of result.publicBotIds) events.push({ type: "bot.removed", bot_id });
       return result;
     });

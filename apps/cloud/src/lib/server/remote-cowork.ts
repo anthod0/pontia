@@ -30,7 +30,8 @@ export async function remoteCowork(
       .get();
     if (!device) return json({ error: "not_found" }, { status: 404 });
   }
-  const input = await event.request.json().catch(() => null);
+  const input =
+    event.request.method === "DELETE" ? {} : await event.request.json().catch(() => null);
   if (!isRecord(input)) return json({ error: "invalid_input" }, { status: 400 });
   try {
     const result = await forward(event.platform!.env.COWORK_SERVICE, principal.userId, input);

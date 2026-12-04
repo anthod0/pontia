@@ -1,3 +1,8 @@
+import { PUT } from "../src/routes/api/remote/cowork/devices/[device_id]/bots/[local_bot_id]/status/+server";
+import {
+  PATCH,
+  DELETE,
+} from "../src/routes/api/remote/cowork/devices/[device_id]/bots/[local_bot_id]/+server";
 import { POST as grants } from "../src/routes/api/remote/cowork/reply/upload-grants/+server";
 import { beforeEach, expect, mock, test } from "bun:test";
 import { sha256Base64url } from "../src/lib/server/crypto";
@@ -217,4 +222,75 @@ test("device-scoped Cowork requests forward only for the authenticated device ow
     }
   }
   expect(forward).toHaveBeenCalledTimes(1);
+});
+
+test("Bot report routes authorize the device, validate patches and forward the path identity", async () => {
+  const params = { device_id: userId, local_bot_id: "local" };
+  await database.db.insert(edges).values({
+    id: "edge",
+    userId,
+    name: "edge",
+    tunnelUrl: "https://edge.test",
+    serviceCredentialHash: "hash",
+  });
+  await database.db
+    .insert(devices)
+    .values({ id: userId, userId, edgeId: "edge", name: "device", handle: "device" });
+  const ok = async () => ({ status: 200 });
+  const service = {
+    updateDeviceBotStatus: mock(ok),
+    updateDeviceBotMetadata: mock(ok),
+    deleteDeviceBot: mock(ok),
+  };
+  const handlers = { PUT, PATCH, DELETE };
+  function call(method: keyof typeof handlers, body?: unknown, deviceId = userId, headers = {}) {
+    const event = {
+      params: { ...params, device_id: deviceId },
+      platform: { env: { DB: database.binding, COWORK_SERVICE: service } },
+      request: new Request("https://pontia.dev", {
+        method,
+        body: JSON.stringify(body),
+        headers: { authorization: "Bearer " + token, ...headers },
+      }),
+    };
+    return method === "PUT"
+      ? PUT(event as unknown as Parameters<typeof PUT>[0])
+      : handlers[method](event as unknown as Parameters<typeof PATCH>[0]);
+  }
+  for (const method of ["PUT", "PATCH", "DELETE"] as const) {
+    expect((await call(method, undefined, userId, { "cf-ipcountry": "CN" })).status).toBe(404);
+    expect(
+      (await call(method, undefined, userId, { authorization: "Bearer invalid" })).status,
+    ).toBe(401);
+    expect((await call(method, undefined, "other")).status).toBe(404);
+  }
+  expect((await call("PUT", { work_status: "busy" })).status).toBe(400);
+  for (const body of [{}, { description: 1 }, { display_name: " " }, { avatar_shape: null }])
+    expect((await call("PATCH", body)).status).toBe(400);
+  for (const work_status of ["idle", "processing", "offline"])
+    expect((await call("PUT", { work_status, user_id: "spoof" })).status).toBe(200);
+  const identity = { userId, deviceId: userId, localBotId: "local" };
+  expect(service.updateDeviceBotStatus).toHaveBeenLastCalledWith({
+    ...identity,
+    workStatus: "offline",
+  });
+  expect(
+    (
+      await call("PATCH", {
+        description: null,
+        display_name: "Test",
+        avatar_color: "blue",
+        avatar_shape: "cloud",
+      })
+    ).status,
+  ).toBe(200);
+  expect(service.updateDeviceBotMetadata).toHaveBeenCalledWith({
+    ...identity,
+    description: null,
+    displayName: "Test",
+    avatarShape: "cloud",
+    avatarColor: "blue",
+  });
+  expect((await call("DELETE")).status).toBe(200);
+  expect(service.deleteDeviceBot).toHaveBeenCalledWith(identity);
 });

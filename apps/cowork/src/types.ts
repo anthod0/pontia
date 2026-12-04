@@ -60,6 +60,17 @@ export function domainError(error: unknown) {
 
 export type TeamRole = "owner" | "member";
 export type BotWorkStatus = "offline" | "idle" | "processing";
+export type DeviceBot = { userId: string; deviceId: string; localBotId: string };
+export type BotMetadata = {
+  displayName?: string;
+  description?: string | null;
+  avatarShape?: string;
+  avatarColor?: string;
+};
+export type DeviceBotChange =
+  | { kind: "status"; workStatus: BotWorkStatus }
+  | { kind: "metadata"; metadata: BotMetadata }
+  | { kind: "delete" };
 export interface DeviceUnbindInput {
   deviceId: string;
   userId: string;
@@ -82,6 +93,7 @@ type EventType =
   | "member.removed"
   | "owner.transferred"
   | "bot.added"
+  | "bot.updated"
   | "bot.removed"
   | "bot.status_changed"
   | "presence.updated"

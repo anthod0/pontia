@@ -1,5 +1,5 @@
 import { v7 } from "uuid";
-import { fail, type BotWorkStatus } from "../types";
+import { fail, type BotMetadata, type BotWorkStatus } from "../types";
 import type { BotInput } from "../validation";
 import type { Outbox } from "./outbox";
 import { assertActiveMember } from "./permissions";
@@ -181,14 +181,45 @@ export function updateBotWorkStatus(
   };
 }
 
-export function unbindDeviceBots(out: Outbox, deviceId: string, userId: string) {
+export function updateDeviceBotMetadata(out: Outbox, botId: string, patch: BotMetadata) {
+  const bot = out.sql
+    .exec<PublicBot & { is_team_member: number }>(
+      `UPDATE team_bots SET name=COALESCE(?,name),
+     description=CASE WHEN ? THEN ? ELSE description END,
+     avatar_shape=COALESCE(?,avatar_shape),avatar_color=COALESCE(?,avatar_color),updated_at=?
+     WHERE id=? AND ((?1 IS NOT NULL AND name IS NOT ?1) OR (?2 AND description IS NOT ?3)
+       OR (?4 IS NOT NULL AND avatar_shape IS NOT ?4) OR (?5 IS NOT NULL AND avatar_color IS NOT ?5))
+     RETURNING ${publicFields},is_team_member`,
+      patch.displayName ?? null,
+      Number(patch.description !== undefined),
+      patch.description ?? null,
+      patch.avatarShape ?? null,
+      patch.avatarColor ?? null,
+      new Date().toISOString(),
+      botId,
+    )
+    .toArray()[0];
+  if (!bot) return null;
+  out.bot(botId);
+  const { is_team_member, ...fields } = bot;
+  return is_team_member ? { type: "bot.updated" as const, bot: fields } : null;
+}
+
+export function unbindDeviceBots(
+  out: Outbox,
+  deviceId: string,
+  userId: string,
+  localBotId?: string,
+) {
   return out.transaction(() => {
     const bots = out.sql
       .exec<{ id: string; is_team_member: number }>(
         `SELECT id,is_team_member FROM team_bots WHERE device_id=? AND owner_user_id=?
-    AND (is_team_member=1 OR is_default_for_owner=1) ORDER BY id`,
+    AND (? IS NULL OR local_bot_id=?) AND (is_team_member=1 OR is_default_for_owner=1) ORDER BY id`,
         deviceId,
         userId,
+        localBotId ?? null,
+        localBotId ?? null,
       )
       .toArray();
     const closedRequestIds: string[] = [];

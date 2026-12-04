@@ -1,5 +1,6 @@
 mod app_target_dispatcher;
 mod background;
+mod cowork_reports;
 mod e2e_identity;
 mod initialization;
 mod shutdown;
@@ -78,14 +79,13 @@ async fn serve(
         app_state.db(),
         app_state.control().clients(),
     );
+    let workflow_queries = pontia_workflow::WorkflowQueryService::new(workflows.clone());
     let bots = pontia_bot::conversation::ConversationService::new(
         app_state.control().clone(),
         std::env::home_dir(),
         app_state.workspace_browser().roots,
     )
-    .with_workflows(pontia_workflow::WorkflowQueryService::new(
-        workflows.clone(),
-    ))
+    .with_workflows(workflow_queries.clone())
     .with_tool_address(local_addr(bound_addr))
     .with_generation_limits(pontia_bot::conversation::GenerationLimits::new(
         config.bot.context_token_limit.get(),
@@ -123,6 +123,33 @@ async fn serve(
             .run(shutdown.subscribe()),
     );
     background.spawn(bot.dreaming().clone().run(shutdown.subscribe()));
+    let device = config
+        .remote
+        .as_ref()
+        .and_then(|r| r.device_id.as_deref())
+        .map(|id| {
+            uuid::Uuid::parse_str(id)
+                .ok()
+                .filter(|id| id.get_version_num() == 7)
+                .ok_or_else(|| pontia_core::Error::InvalidConfig {
+                    key: "remote.device_id",
+                    message: "must be a UUIDv7".into(),
+                })
+        })
+        .transpose()?;
+    if let Some(device) = device {
+        background.spawn(
+            cowork_reports::Reporter {
+                bots: bots.clone(),
+                events: app_state.control().agent_events(),
+                workflows: workflow_queries,
+                home: config.pontia_home.clone(),
+                origin: config.auth_origin.clone(),
+                device,
+            }
+            .run(shutdown.subscribe()),
+        );
+    }
     let cleanup_shutdown = shutdown.clone();
     let local_api = http::bot_local_router(bot.clone())
         .merge(http::workflow_local_router(bot.clone(), workflows.clone()));
@@ -144,23 +171,8 @@ async fn serve(
         schedules,
         bots,
     );
-    let remote = config
-        .remote
-        .as_ref()
-        .and_then(|remote| remote.device_id.as_deref())
+    let remote = device
         .map(|device_id| {
-            let device_id = uuid::Uuid::parse_str(device_id).map_err(|_| {
-                pontia_core::error::Error::InvalidConfig {
-                    key: "remote.device_id",
-                    message: "must be a UUIDv7".to_string(),
-                }
-            })?;
-            if device_id.get_version_num() != 7 {
-                return Err(pontia_core::error::Error::InvalidConfig {
-                    key: "remote.device_id",
-                    message: "must be a UUIDv7".to_string(),
-                });
-            }
             let (sessions, cloud_key) = e2e_identity::load(&config.pontia_home, device_id)
                 .map_err(|message| pontia_core::error::Error::InvalidConfig {
                     key: "remote.device_id",

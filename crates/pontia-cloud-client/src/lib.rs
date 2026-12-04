@@ -130,11 +130,64 @@ impl CloudClient {
     ) -> Result<Response, RequestError> {
         let mut url = self.origin.clone();
         url.set_path(path);
-        let response = self
-            .http
-            .post(url)
+        self.send(self.http.post(url).json(body)).await
+    }
+
+    fn device_bot_url(&self, device: Uuid, bot: &str) -> Url {
+        let mut url = self.origin.clone();
+        url.path_segments_mut()
+            .expect("HTTP origin")
+            .clear()
+            .extend([
+                "api",
+                "remote",
+                "cowork",
+                "devices",
+                &device.to_string(),
+                "bots",
+                bot,
+            ]);
+        url
+    }
+
+    pub async fn update_bot_status(
+        &self,
+        device: Uuid,
+        bot: &str,
+        status: &str,
+    ) -> Result<Response, RequestError> {
+        let mut url = self.device_bot_url(device, bot);
+        url.path_segments_mut().expect("HTTP origin").push("status");
+        self.send(
+            self.http
+                .put(url)
+                .json(&serde_json::json!({"work_status": status})),
+        )
+        .await
+    }
+
+    pub async fn update_bot_metadata(
+        &self,
+        device: Uuid,
+        bot: &str,
+        metadata: &impl Serialize,
+    ) -> Result<Response, RequestError> {
+        self.send(
+            self.http
+                .patch(self.device_bot_url(device, bot))
+                .json(metadata),
+        )
+        .await
+    }
+
+    pub async fn delete_bot(&self, device: Uuid, bot: &str) -> Result<Response, RequestError> {
+        self.send(self.http.delete(self.device_bot_url(device, bot)))
+            .await
+    }
+
+    async fn send(&self, request: reqwest::RequestBuilder) -> Result<Response, RequestError> {
+        let response = request
             .bearer_auth(&self.token)
-            .json(body)
             .send()
             .await
             .map_err(RequestError::Transport)?;

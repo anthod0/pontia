@@ -7,6 +7,7 @@ import { base64url } from "jose";
 import { coworkApp, json, socketRequest } from "./http";
 import {
   createTeam,
+  fanOutDeviceBot,
   deviceOwnedByUser,
   getInboxItemDetail,
   getInboxSummary,
@@ -45,7 +46,16 @@ import {
   inboxSummaryQuery,
   snapshotQuery,
 } from "./validation";
-import { domainError, fail, type Env, type DeviceUnbindInput, type ReturnInput } from "./types";
+import {
+  domainError,
+  fail,
+  type Env,
+  type BotMetadata,
+  type BotWorkStatus,
+  type DeviceBot,
+  type DeviceUnbindInput,
+  type ReturnInput,
+} from "./types";
 export { TeamDurableObject } from "./do/team";
 async function uploadGrant(env: Env, user: string, team: string, file: FileRow) {
   if (file.status === "uploaded")
@@ -367,6 +377,19 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 export class CoworkInternalRpc extends WorkerEntrypoint<Env> {
+  updateDeviceBotStatus({ workStatus, ...bot }: DeviceBot & { workStatus: BotWorkStatus }) {
+    return fanOutDeviceBot(this.env, bot, { kind: "status", workStatus });
+  }
+  updateDeviceBotMetadata({ userId, deviceId, localBotId, ...metadata }: DeviceBot & BotMetadata) {
+    return fanOutDeviceBot(
+      this.env,
+      { userId, deviceId, localBotId },
+      { kind: "metadata", metadata },
+    );
+  }
+  deleteDeviceBot(bot: DeviceBot) {
+    return fanOutDeviceBot(this.env, bot, { kind: "delete" });
+  }
   notifyTeamsDeviceRemoved(input: DeviceUnbindInput) {
     return notifyTeamsDeviceRemoved(this.env, input);
   }
