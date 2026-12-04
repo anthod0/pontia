@@ -13,6 +13,7 @@
   import { navigate } from '$lib/navigation'
   import { useDashboardHost } from '../../device/hostContext'
   import { useCowork } from './context'
+  import TeamMessageTabs from './TeamMessageTabs.svelte'
   import DeliveryCard from './DeliveryCard.svelte'
   import type { InboxItem } from './types'
 
@@ -82,68 +83,64 @@
     </ResponsiveSelect>
     <Button variant="link" size="sm" href="/teams">Open team page <ArrowUpRightIcon /></Button>
   </div>
-  <section class="grid gap-2">
-    <header class="flex items-center justify-between gap-2">
-      <h3 class="font-semibold">Pending · {pending.length}</h3>
+  <TeamMessageTabs pendingCount={pending.length} mentionCount={attention.length}>
+    {#snippet deliveries()}
       <small class="text-muted-foreground">Confirm to send to your bot</small>
-    </header>
-    {#each pending.slice(0, 5) as item (item.request_id)}
-      {@const device = host.devices.find((d) => d.id === item.target_device_id)}
-      <DeliveryCard
-        {item}
-        teamName={summary.teams.find((t) => t.id === item.team_id)?.name ?? ''}
-        deviceName={device?.name ?? item.target_device_id}
-        online={device?.state === 'online'}
-        currentBot={current(item)}
-        busy={busy.has(item.request_id)}
-        onDeliver={(item) => act(item, true)}
-        onDismiss={(item) => act(item, false)}
-      />
-    {:else}
-      {#snippet tray()}<TrayIcon size={24} />{/snippet}
-      {@render emptyState('No pending messages', 'Requests from teammates to your bots appear here.', tray)}
-    {/each}
-    {#if pending.length > 5}<Button href={inboxUrl} variant="link">
-        View {pending.length - 5} more on the team page
-      </Button>{/if}
-  </section>
-  <section class="grid gap-2">
-    <header class="flex items-center justify-between gap-2">
-      <h3 class="font-semibold">Mentions · {attention.length}</h3>
+      {#each pending.slice(0, 5) as item (item.request_id)}
+        {@const device = host.devices.find((d) => d.id === item.target_device_id)}
+        <DeliveryCard
+          {item}
+          teamName={summary.teams.find((t) => t.id === item.team_id)?.name ?? ''}
+          deviceName={device?.name ?? item.target_device_id}
+          online={device?.state === 'online'}
+          currentBot={current(item)}
+          busy={busy.has(item.request_id)}
+          onDeliver={(item) => act(item, true)}
+          onDismiss={(item) => act(item, false)}
+        />
+      {:else}
+        {#snippet tray()}<TrayIcon size={24} />{/snippet}
+        {@render emptyState('No pending messages', 'Requests from teammates to your bots appear here.', tray)}
+      {/each}
+      {#if pending.length > 5}<Button href={inboxUrl} variant="link">
+          View {pending.length - 5} more on the team page
+        </Button>{/if}
+    {/snippet}
+    {#snippet mentions()}
       <small class="text-muted-foreground">Open a message on the team page</small>
-    </header>
-    {#each attention as item (item.id)}
-      {@const origin = summary.teams.find((t) => t.id === item.team_id)}
-      {#if origin}
-        <Item.Root size="sm">
-          {#snippet child({ props })}<a
-              {...props}
-              href={`/teams/${encodeURIComponent(origin.slug)}/c/${encodeURIComponent(item.channel_id)}#message-${encodeURIComponent(item.message_id)}`}
-            >
-              <Item.Media>
-                <Avatar.Root class="size-6">
-                  <Avatar.Fallback>{item.actor_display_name.slice(0, 1)}</Avatar.Fallback>
-                </Avatar.Root>
-              </Item.Media>
-              <Item.Content>
-                <div class="text-xs text-muted-foreground">
-                  <strong>{item.actor_display_name}</strong>
-                  {item.attention_kind === 'dm' ? 'sent you a direct message' : 'mentioned you'} in {origin.name}
-                  · #{item.channel_name} · {formatRelativeTime(item.created_at, 'en')}
-                  {#if item.unread_count > 0}<span
-                      aria-label="Unread"
-                      role="img"
-                      class="inline-block size-[7px] rounded-chip bg-primary"
-                    ></span>{/if}
-                </div>
-                <p class="whitespace-pre-wrap break-words">
-                  {#if item.attention_kind === 'mention'}<Badge variant="warning">@you</Badge>
-                  {/if}{item.preview_text}
-                </p>
-              </Item.Content><Item.Actions><ArrowUpRightIcon size={16} /></Item.Actions>
-            </a>{/snippet}
-        </Item.Root>
-      {/if}
-    {:else}{@render emptyState('No notifications')}{/each}
-  </section>
+      {#each attention as item (item.id)}
+        {@const origin = summary.teams.find((t) => t.id === item.team_id)}
+        {#if origin}
+          <Item.Root size="sm">
+            {#snippet child({ props })}<a
+                {...props}
+                href={`/teams/${encodeURIComponent(origin.slug)}/c/${encodeURIComponent(item.channel_id)}#message-${encodeURIComponent(item.message_id)}`}
+              >
+                <Item.Media>
+                  <Avatar.Root class="size-6">
+                    <Avatar.Fallback>{item.actor_display_name.slice(0, 1)}</Avatar.Fallback>
+                  </Avatar.Root>
+                </Item.Media>
+                <Item.Content>
+                  <div class="text-xs text-muted-foreground">
+                    <strong>{item.actor_display_name}</strong>
+                    {item.attention_kind === 'dm' ? 'sent you a direct message' : 'mentioned you'} in {origin.name}
+                    · #{item.channel_name} · {formatRelativeTime(item.created_at, 'en')}
+                    {#if item.unread_count > 0}<span
+                        aria-label="Unread"
+                        role="img"
+                        class="inline-block size-[7px] rounded-chip bg-primary"
+                      ></span>{/if}
+                  </div>
+                  <p class="whitespace-pre-wrap break-words">
+                    {#if item.attention_kind === 'mention'}<Badge variant="warning">@you</Badge>
+                    {/if}{item.preview_text}
+                  </p>
+                </Item.Content><Item.Actions><ArrowUpRightIcon size={16} /></Item.Actions>
+              </a>{/snippet}
+          </Item.Root>
+        {/if}
+      {:else}{@render emptyState('No notifications')}{/each}
+    {/snippet}
+  </TeamMessageTabs>
 </div>

@@ -44,6 +44,7 @@
   import { toast } from 'svelte-sonner'
   import { useDashboardHost } from '../../../device/hostContext'
   import { useCowork } from '../context'
+  import TeamMessageTabs from '../TeamMessageTabs.svelte'
   import DeliveryCard from '../DeliveryCard.svelte'
   import type { Team, InboxItem } from '../types'
 
@@ -75,8 +76,7 @@
   }
 </script>
 
-<section class="grid gap-2" {@attach requireTap}>
-  <h2 class="font-semibold">{preview ? 'Team Messages' : 'Pending deliveries'}</h2>
+{#snippet deliveries()}
   {#each items as item (item.request_id)}
     {@const device = host.devices.find((d) => d.id === item.target_device_id)}
     <DeliveryCard
@@ -92,16 +92,25 @@
   {:else}{#if preview}<p class="text-sm text-muted-foreground">
         No pending messages
       </p>{:else}{@render emptyState('No pending messages')}{/if}{/each}
-  {#if !preview}
-    <h2 class="mt-4 font-semibold">Mentions</h2>
-    {#each attention as row (row.id)}
-      <button class="mobile-row text-left" onclick={() => openChannel(row.channel_id, row.channel_name)}>
-        <span>
-          <strong>{row.actor_display_name}</strong> · {row.channel_name}<small class="block">
-            {row.preview_text}
-          </small>
-        </span>
-      </button>
-    {:else}{@render emptyState('No notifications')}{/each}
+{/snippet}
+
+{#snippet mentions()}
+  {#each attention as row (row.id)}
+    <button class="mobile-row text-left" onclick={() => openChannel(row.channel_id, row.channel_name)}>
+      <span>
+        <strong>{row.actor_display_name}</strong> · {row.channel_name}<small class="block">
+          {row.preview_text}
+        </small>
+      </span>
+    </button>
+  {:else}{@render emptyState('No notifications')}{/each}
+{/snippet}
+
+<section class="grid gap-2" {@attach requireTap}>
+  {#if preview}
+    <h2 class="font-semibold">Team Messages</h2>
+    {@render deliveries()}
+  {:else}
+    <TeamMessageTabs pendingCount={pending.length} mentionCount={attention.length} {deliveries} {mentions} />
   {/if}
 </section>

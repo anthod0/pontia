@@ -5,6 +5,7 @@
   import ArrowUUpLeftIcon from 'phosphor-svelte/lib/ArrowUUpLeftIcon'
   import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
   import { Button } from '$lib/components/ui/button'
+  import CountedTabsList from '$lib/components/CountedTabsList.svelte'
   import * as Tabs from '$lib/components/ui/tabs'
   import { currentLocale, t } from '$lib/i18n'
   import { todoSummary } from '$lib/botQuote'
@@ -43,16 +44,13 @@
     if (date.toDateString() === yesterday.toDateString()) return $t('bots.yesterday')
     return date.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })
   }
-  const segment = $derived(['h-full min-h-0! flex-none rounded-chip px-2.5 text-xs aria-selected:bg-card group-data-[variant=default]/tabs-list:aria-selected:shadow-sm',
-    !heading && 'dark:aria-selected:bg-[#45403d]',
-  ])
 </script>
 
 {#snippet segments()}
-  <Tabs.List aria-label={$t('bots.todos')} class="self-start rounded-action p-0.5 h-[30px] pointer-coarse:h-9">
-    <Tabs.Trigger value="pending" class={segment}>{$t('bots.pending')} <span class="text-muted-foreground tabular-nums">{count}</span></Tabs.Trigger>
-    <Tabs.Trigger value="resolved" class={segment}>{$t('bots.resolved')} <span class="text-muted-foreground tabular-nums">{rows.length}</span></Tabs.Trigger>
-  </Tabs.List>
+  <CountedTabsList label={$t('bots.todos')} onPopover={!!heading} tabs={[
+    { value: 'pending', label: $t('bots.pending'), count },
+    { value: 'resolved', label: $t('bots.resolved'), count: rows.length },
+  ]} />
 {/snippet}
 
 <Tabs.Root value="pending" class="min-w-0 gap-3">

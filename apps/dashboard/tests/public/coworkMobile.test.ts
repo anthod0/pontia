@@ -211,6 +211,7 @@ test("opening an attention row reads the visible message and edge-swipe returns 
   devicePage();
   await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
   await fireEvent.click(await screen.findByRole("button", { name: "View all team messages" }));
+  await fireEvent.click(await screen.findByRole("tab", { name: "Mentions 1" }));
   await fireEvent.click(await screen.findByRole("button", { name: /please review/ }));
   const channel = document.querySelectorAll<HTMLElement>(".mobile-screen")[2];
   const message = await within(channel).findByRole("article");
