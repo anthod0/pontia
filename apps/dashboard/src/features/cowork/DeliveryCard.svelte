@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon'
+  import * as Avatar from '$lib/components/ui/avatar'
+  import { Badge } from '$lib/components/ui/badge'
   import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon'
   import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import { Button } from '$lib/components/ui/button'
@@ -51,24 +54,15 @@
   })
 </script>
 
-<article
-  class={[
-    'grid gap-1.5 rounded-item border bg-card p-3 text-sm',
-    currentBot && 'border-primary/33',
-  ]}
->
+<article class={['grid gap-1.5 rounded-item border bg-card p-3 text-sm', currentBot && 'border-primary/33']}>
   <header class="flex flex-wrap items-center gap-1.5">
-    <span class="grid size-6 place-content-center rounded-full bg-muted">{sender.slice(0, 1)}</span>
-    <strong>{sender}</strong><span aria-hidden="true">→</span>
+    <Avatar.Root class="size-6"><Avatar.Fallback>{sender.slice(0, 1)}</Avatar.Fallback></Avatar.Root>
+    <strong>{sender}</strong><ArrowRightIcon size={14} />
     <BotAvatar shape={avatarShape} color={avatarColor} class="size-[18px]" />
     <strong>{item.target_bot_name}</strong>
     {#if item.mention_kind === 'user'}<small class="text-muted-foreground">Via your default bot</small>{/if}
-    {#if currentBot}<small class="rounded-full bg-primary/10 px-1.5 text-primary">
-        Current bot
-      </small>{/if}
-    {#if item.source_edited}<small class="ml-auto rounded-full bg-warning/10 px-1.5 text-warning">
-        Edited
-      </small>
+    {#if currentBot}<Badge variant="secondary">Current bot</Badge>{/if}
+    {#if item.source_edited}<Badge variant="warning" class="ml-auto">Edited</Badge>
     {:else}<time class="ml-auto text-xs text-muted-foreground" datetime={item.created_at}>
         {formatRelativeTime(item.created_at, 'en')}
       </time>{/if}
@@ -82,14 +76,16 @@
           {diff.added}
         </mark>{diff.suffix}{:else}{item.latest_body}{/if}
     </p>
-    {#if diff}<small class="text-warning">{sender} edited the original message. The latest version will be sent.</small>{/if}
+    {#if diff}<small class="text-warning">
+        {sender} edited the original message. The latest version will be sent.
+      </small>{/if}
   </div>
   <footer class={['flex gap-2', mobile ? 'flex-col' : 'items-center justify-between pl-[30px]']}>
     <small class={['flex items-center gap-1.5 text-muted-foreground', mobile && 'pl-[30px]']}>
       <DesktopIcon size={14} />{deviceName}<span
         aria-label={online ? 'Online' : 'Offline'}
         role="img"
-        class={['size-1.5 rounded-full', online ? 'bg-success' : 'bg-muted-foreground']}
+        class={['size-1.5 rounded-full', online ? 'bg-idle' : 'bg-inactive']}
       ></span>
     </small>
     <div class={mobile ? 'grid grid-cols-[1fr_2fr] gap-2' : 'flex gap-2'}>
@@ -102,12 +98,7 @@
       >
         Dismiss
       </Button>
-      <Button
-        size="sm"
-        class={mobile ? 'h-11' : ''}
-        disabled={busy}
-        onclick={() => onDeliver(item)}
-      >
+      <Button size="sm" class={mobile ? 'h-11' : ''} disabled={busy} onclick={() => onDeliver(item)}>
         <PaperPlaneTiltIcon />Send to bot
       </Button>
     </div>

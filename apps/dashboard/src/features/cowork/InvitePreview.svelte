@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { teamAvatar, errorAlert, loadingState } from './CoworkPresentation.svelte'
+  import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
+  import * as Card from '$lib/components/ui/card'
   import { goto } from '$app/navigation'
   import { onMount } from 'svelte'
   import LinkBreakIcon from 'phosphor-svelte/lib/LinkBreakIcon'
@@ -81,80 +84,70 @@
     <img src="/logo.svg" alt="" class="size-8" />Pontia
   </a>
   <main class="grid flex-1 place-items-center p-4">
-    <section
-      class="grid w-full max-w-[460px] justify-items-center gap-4 rounded-panel border bg-card p-8 text-center"
-    >
-      {#if preview?.status === 'removed'}
-        <h1 class="text-2xl font-semibold">{preview.name}</h1>
-        <p role="alert">You were removed from this team and cannot rejoin.</p>
-        <Button class="h-10 w-full" disabled>Join team</Button>
-        <a href="/">Back to Pontia</a>
-      {:else if invalid}<LinkBreakIcon class="size-10 text-destructive" />
-        <h1 class="text-lg font-semibold text-destructive">This invite link is no longer valid</h1>
-        <p>
-          {preview?.status === 'exhausted'
-            ? 'This link has reached its usage limit.'
-            : preview?.status === 'expired'
-              ? 'This link has expired.'
-              : preview?.status === 'revoked'
-                ? 'This link has been revoked.'
-                : 'This link is invalid.'}
-        </p>
-        <p class="text-sm text-muted-foreground">Ask the person who invited you for a new link.</p>
-        <a href="/">Back to Pontia</a>
-      {:else if preview}
-        <p>{preview.inviter} invited you to join</p>
-        <span
-          class="grid size-16 place-items-center rounded-field bg-primary/10 text-2xl text-primary"
-        >
-          {preview.name.slice(0, 2)}
-        </span>
-        <h1 class="text-2xl font-semibold">{preview.name}</h1>
-        <p>{preview.member_count} {preview.member_count === 1 ? 'member' : 'members'}</p>
-        <p class="text-sm text-muted-foreground">
-          Join to view team channels and start direct messages with teammates.
-        </p>
-        {#if preview.status === 'team_full'}
-          <p role="status">This team has reached its member limit.</p>
-        {:else if host.signInUrl}
-          <p class="text-sm">Sign in to join</p>
-        {:else if displayName}<p
-            class="text-sm"
+    <Card.Root class="w-full max-w-[460px]">
+      <Card.Content class="grid justify-items-center gap-4 text-center">
+        {#if preview?.status === 'removed'}
+          <h1 class="text-2xl font-semibold">{preview.name}</h1>
+          {@render errorAlert('You were removed from this team and cannot rejoin.')}
+          <Button class="h-10 w-full" disabled>Join team</Button>
+          <Button variant="ghost" size="sm" href="/"><CaretLeftIcon />Back to Pontia</Button>
+        {:else if invalid}<LinkBreakIcon class="size-10 text-destructive" />
+          <h1 class="text-lg font-semibold text-destructive">This invite link is no longer valid</h1>
+          <p>
+            {preview?.status === 'exhausted'
+              ? 'This link has reached its usage limit.'
+              : preview?.status === 'expired'
+                ? 'This link has expired.'
+                : preview?.status === 'revoked'
+                  ? 'This link has been revoked.'
+                  : 'This link is invalid.'}
+          </p>
+          <p class="text-sm text-muted-foreground">Ask the person who invited you for a new link.</p>
+          <Button variant="ghost" size="sm" href="/"><CaretLeftIcon />Back to Pontia</Button>
+        {:else if preview}
+          <p>{preview.inviter} invited you to join</p>
+          {@render teamAvatar(preview.name, undefined, 'size-16 text-2xl')}
+          <h1 class="text-2xl font-semibold">{preview.name}</h1>
+          <p>{preview.member_count} {preview.member_count === 1 ? 'member' : 'members'}</p>
+          <p class="text-sm text-muted-foreground">
+            Join to view team channels and start direct messages with teammates.
+          </p>
+          {#if preview.status === 'team_full'}
+            <p role="status">This team has reached its member limit.</p>
+          {:else if host.signInUrl}
+            <p class="text-sm">Sign in to join</p>
+          {:else if displayName}<p class="text-sm">
+              {existing ? 'Signed in as' : 'Joining as'}
+              {displayName} ·
+              <Button
+                variant="link"
+                size="sm"
+                href="https://pontia.dev/settings/account"
+                target="_blank"
+                rel="noopener"
+              >
+                Switch account
+              </Button>
+            </p>{/if}
+          {#if !existing}<p class="text-sm text-muted-foreground">
+              Your devices and bots won’t be added automatically.
+            </p>{/if}
+          <Button
+            class="h-10 w-full"
+            disabled={preview.status === 'team_full' || busy || (!host.signInUrl && !host.listConfirmed)}
+            onclick={join}
           >
-            {existing ? 'Signed in as' : 'Joining as'}
-            {displayName} ·
-            <a
-              class="text-primary"
-              href="https://pontia.dev/settings/account"
-              target="_blank"
-              rel="noopener"
-            >
-              Switch account
-            </a>
-          </p>{/if}
-        {#if !existing}<p class="text-sm text-muted-foreground">
-            Your devices and bots won’t be added automatically.
-          </p>{/if}
-        <Button
-          class="h-10 w-full"
-          disabled={preview.status === 'team_full' || busy || (!host.signInUrl && !host.listConfirmed)}
-          onclick={join}
-        >
-          {host.signInUrl ? 'Sign in and join' : existing ? 'Open team' : 'Join team'}
-        </Button><a href="/">Maybe later</a>
-      {:else if !error}<p role="status">Loading invite…</p>{/if}
-      {#if error || (!host.signInUrl && host.loadError)}<p role="alert">
-          {error || (!host.signInUrl && host.loadError)}
-        </p>
-        <Button
-          variant="outline"
-          onclick={() => {
-            host.retryActiveOrRefresh()
-            void load()
-          }}
-        >
-          Retry
-        </Button>{/if}
-    </section>
+            {host.signInUrl ? 'Sign in and join' : existing ? 'Open team' : 'Join team'}
+          </Button><Button variant="link" href="/">Maybe later</Button>
+        {:else if !error}{@render loadingState('Loading invite…')}{/if}
+        {#if error || (!host.signInUrl && host.loadError)}{@render errorAlert(
+            error || String(host.loadError),
+            () => {
+              host.retryActiveOrRefresh()
+              void load()
+            },
+          )}{/if}
+      </Card.Content>
+    </Card.Root>
   </main>
 </div>

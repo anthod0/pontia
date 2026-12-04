@@ -31,6 +31,10 @@
 </script>
 
 <script lang="ts">
+  import { currentLocale } from '$lib/i18n'
+  import { Badge } from '$lib/components/ui/badge'
+  import * as Item from '$lib/components/ui/item'
+  import * as Avatar from '$lib/components/ui/avatar'
   import * as Tabs from '$lib/components/ui/tabs'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
@@ -58,17 +62,16 @@
   )
 </script>
 
-{#snippet humanAvatar(member: TeamMember | undefined, size: string)}
-  <span
-    aria-hidden="true"
-    class={[
-      'inline-grid shrink-0 place-items-center overflow-hidden rounded-chip bg-muted text-muted-foreground',
-      size,
-    ]}
-  >
-    {#if member?.avatar_url}<img alt="" class="size-full object-cover" src={member.avatar_url} />
-    {:else}{(member?.display_name ?? member?.user_id ?? 'Member').slice(0, 1)}{/if}
-  </span>
+{#snippet humanAvatar(member: TeamMember | undefined, size: string, online?: boolean)}
+  <Avatar.Root class={size}>
+    {#if member?.avatar_url}<Avatar.Image src={member.avatar_url} alt="" />{/if}
+    <Avatar.Fallback>{(member?.display_name ?? member?.user_id ?? 'Member').slice(0, 1)}</Avatar.Fallback>
+    {#if online !== undefined}<Avatar.Badge
+        role="img"
+        aria-label={online ? 'Online' : 'Offline'}
+        class={online ? 'size-1.5! bg-idle' : 'size-1.5! bg-inactive'}
+      />{/if}
+  </Avatar.Root>
 {/snippet}
 
 <aside class="flex w-[300px] shrink-0 flex-col border-l bg-card">
@@ -81,36 +84,38 @@
         <dt>Topic</dt>
         <dd>{channel.topic || 'No topic'}</dd>
         <dt>Created</dt>
-        <dd>{new Date(channel.created_at).toLocaleString('en')}</dd>
+        <dd>{new Date(channel.created_at).toLocaleDateString($currentLocale)}</dd>
         <dt>My role</dt>
         <dd>{team.role === 'owner' ? 'Owner' : 'Member'}</dd>
       </dl>
     </Tabs.Content>
     <Tabs.Content value="members" class="flex min-h-0 flex-col">
-      <div class="p-3"><Input bind:value={query} placeholder="Search members" aria-label="Search members" /></div>
+      <div class="p-3">
+        <Input bind:value={query} placeholder="Search members" aria-label="Search members" />
+      </div>
       <div class="flex-1 overflow-auto px-3">
         {#each [true, false] as online (online)}
           {@const group = rows.filter((r) => r.online === online)}
           <h2 class="mt-2 text-xs text-muted-foreground">{online ? 'Online' : 'Offline'} · {group.length}</h2>
           {#each group as row (row.kind + row.id)}
-            <div class={['flex h-11 items-center gap-2 text-sm', !online && 'text-muted-foreground']}>
-              <span class:opacity-55={!online}>
+            <Item.Root size="sm" class={['min-h-11 gap-2 px-1 py-1', !online && 'text-muted-foreground']}>
+              <Item.Media class={!online ? 'opacity-55' : ''}>
                 {#if row.bot}<BotAvatar
                     shape={row.bot.avatar_shape ?? 'classic'}
                     color={row.bot.avatar_color ?? 'aqua'}
                     class="size-7"
                   />
                 {:else}{@render humanAvatar(row.member, 'size-7')}{/if}
-              </span>
-              {row.name}
+              </Item.Media>
+              <Item.Content><Item.Title>{row.name}</Item.Title></Item.Content>
               {#if row.member?.user_id === myId}<small>You</small>{/if}
-              {#if row.member?.role === 'owner'}<small class="rounded-chip bg-warning/10 px-2 text-warning">
-                  Owner
-                </small>{/if}
-              {#if row.tag}<small class="rounded-field bg-muted px-1">{row.tag}</small>{/if}
-              {#if row.bot?.work_status === 'processing'}<small class="ml-auto text-primary">Processing</small>
-              {:else if online}<span class="ml-auto size-2 rounded-chip bg-success"></span>{/if}
-            </div>
+              {#if row.member?.role === 'owner'}<Badge variant="warning">Owner</Badge>{/if}
+              {#if row.tag}<Badge variant="secondary">{row.tag}</Badge>{/if}
+              {#if row.bot?.work_status === 'processing'}<small class="flex items-center gap-1">
+                  <span class="size-1.5 rounded-chip bg-busy"></span>Processing
+                </small>
+              {:else}<span class={['size-1.5 rounded-chip', online ? 'bg-idle' : 'bg-inactive']}></span>{/if}
+            </Item.Root>
           {/each}
         {/each}
       </div>

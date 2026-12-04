@@ -37,6 +37,19 @@
 </script>
 
 <script lang="ts">
+  import MessageTime from '$lib/components/MessageTime.svelte'
+  import { emptyState, errorAlert, loadingState } from './CoworkPresentation.svelte'
+  import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
+  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
+  import { Textarea } from '$lib/components/ui/textarea'
+  import { Label } from '$lib/components/ui/label'
+  import { Badge } from '$lib/components/ui/badge'
+  import * as Tooltip from '$lib/components/ui/tooltip'
+  import * as Item from '$lib/components/ui/item'
+  import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
+  import * as Avatar from '$lib/components/ui/avatar'
+  import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import { onMount, tick, untrack } from 'svelte'
   import { replaceState, goto } from '$app/navigation'
   import { page } from '$app/state'
@@ -74,7 +87,9 @@
   const member = (id: string | null) => snapshot.members.find((m) => m.user_id === id)
   const userName = (id: string) => member(id)?.display_name ?? id
   const peer = $derived(member(channel.peer_user_id))
-  const title = $derived(channel.kind === 'dm' ? (peer?.display_name ?? channel.peer_user_id ?? 'Member') : '# ' + channel.name)
+  const title = $derived(
+    channel.kind === 'dm' ? (peer?.display_name ?? channel.peer_user_id ?? 'Member') : '# ' + channel.name,
+  )
   const hasBot = $derived(snapshot.bots.some((b) => b.owner_user_id === myId))
   const invited = $derived(team.role !== 'owner' || snapshot.members.length > 1)
   let dismissed = $state(false)
@@ -207,7 +222,9 @@
       if (!lifetime.signal.aborted) await Promise.all([refresh(), calibrate(), access.summary.refresh()])
     } catch (e) {
       toast.error(
-        e instanceof CoworkError && e.status === 409 ? 'The request has changed. Check the latest message.' : String(e),
+        e instanceof CoworkError && e.status === 409
+          ? 'The request has changed. Check the latest message.'
+          : String(e),
       )
       if (!lifetime.signal.aborted) await refresh()
     } finally {
@@ -251,14 +268,11 @@
 <svelte:document onvisibilitychange={markVisible} />
 <main class="flex min-w-0 flex-1 flex-col bg-surface">
   <header class="flex h-14 shrink-0 items-center gap-3 border-b bg-card px-5">
-    {#if channel.kind === 'dm'}{@render humanAvatar(peer, 'size-6')}<span
-        role="img"
-        aria-label={snapshot.online_user_ids.includes(peer?.user_id ?? '') ? 'Online' : 'Offline'}
-        class={[
-          'size-2 rounded-chip',
-          snapshot.online_user_ids.includes(peer?.user_id ?? '') ? 'bg-success' : 'bg-muted-foreground',
-        ]}
-      ></span>{/if}
+    {#if channel.kind === 'dm'}{@render humanAvatar(
+        peer,
+        'size-6',
+        snapshot.online_user_ids.includes(peer?.user_id ?? ''),
+      )}{/if}
     <h1 class="shrink-0 font-semibold">{title}</h1>
     <span class="flex-1 truncate text-sm text-muted-foreground">{channel.topic}</span>
     {#if team.role === 'owner' && channel.kind === 'channel'}<Button
@@ -275,26 +289,34 @@
           Archive channel
         </Button>{/if}
     {/if}
-    <Button variant="ghost" size="sm" onclick={toggleMembers} aria-label="Members" aria-expanded={showMembers}>
-      <span class="flex -space-x-2">
+    <Button
+      variant="ghost"
+      size="sm"
+      onclick={toggleMembers}
+      aria-label="Members"
+      aria-expanded={showMembers}
+    >
+      <Avatar.Group>
         {#each snapshot.members.slice(0, 4) as person (person.user_id)}{@render humanAvatar(
             person,
-            'size-6 border border-card',
+            'size-6',
           )}{/each}
-      </span>{snapshot.members.length}
+        <Avatar.GroupCount class="size-6">{snapshot.members.length}</Avatar.GroupCount>
+      </Avatar.Group>
     </Button>
   </header>
   {#if channel.is_default && !team.onboarding_dismissed_at && !dismissed && !(hasBot && invited)}
-    <section
-      class="flex flex-wrap items-center gap-3 border-b bg-card px-5 py-2 text-sm"
-      aria-label="Team setup checklist"
-    >
-      <strong>Create team ✓</strong>
-      {#if team.role === 'owner'}<a class="text-primary" href={'/teams/' + team.slug + '/settings#invites'}>
-          Invite members {invited ? '✓' : ''}
-        </a>{/if}
+    <Item.Root size="sm" class="rounded-none border-b bg-card px-5" aria-label="Team setup checklist">
+      <strong class="inline-flex items-center gap-1">Create team <CheckIcon /></strong>
+      {#if team.role === 'owner'}<Button
+          variant="link"
+          size="sm"
+          href={'/teams/' + team.slug + '/settings#invites'}
+        >
+          Invite members {#if invited}<CheckIcon />{/if}
+        </Button>{/if}
       <Button size="sm" variant="outline" onclick={() => (botsOpen = true)}>
-        Add my bots {hasBot ? '✓' : ''}
+        Add my bots {#if hasBot}<CheckIcon />{/if}
       </Button>
       <Button
         size="sm"
@@ -309,22 +331,19 @@
       >
         Dismiss checklist
       </Button>
-    </section>
+    </Item.Root>
   {/if}
-  {#if error}<div role="alert" class="px-4 text-destructive">
-      {error}
-      <Button size="sm" variant="ghost" onclick={refresh}>Retry</Button>
-    </div>{/if}
+  {#if error}{@render errorAlert(error, refresh)}{/if}
   <div class="min-h-0 flex-1 overflow-auto p-5" bind:this={feed} onscroll={markVisible}>
     <div class="mx-auto grid max-w-3xl gap-4">
       {#if olderAvailable}<Button variant="ghost" onclick={older}>Load earlier messages</Button>{/if}
-      {#if !messages.length && !error}<p class="text-sm text-muted-foreground">
-          {loading ? 'Loading messages…' : 'No messages yet'}
-        </p>{/if}
+      {#if !messages.length && !error}{#if loading}{@render loadingState(
+            'Loading messages…',
+          )}{:else}{@render emptyState('No messages yet')}{/if}{/if}
       {#each messages as message (message.id)}
         {@const sender = member(message.sender_user_id)}
         {@const bot = snapshot.bots.find((b) => b.id === message.sender_team_bot_id)}
-        <article id={'message-' + message.id} data-seq={message.seq} class="flex gap-3">
+        <article id={'message-' + message.id} data-seq={message.seq} class="group/message flex gap-3">
           {#if message.sender_team_bot_id}<BotAvatar
               shape={bot?.avatar_shape ?? 'classic'}
               color={bot?.avatar_color ?? 'aqua'}
@@ -335,56 +354,70 @@
             <strong>
               {message.sender_team_bot_id ? (bot?.name ?? 'Bot') : userName(message.sender_user_id)}
             </strong>
-            {#if message.sender_team_bot_id}<small class="rounded-field bg-muted px-1">
-                {message.sender_user_id === myId
-                  ? 'Your bot'
-                  : userName(message.sender_user_id) + '’s bot'}
-              </small>
+            {#if message.sender_team_bot_id}<Badge variant="secondary">
+                {message.sender_user_id === myId ? 'Your bot' : userName(message.sender_user_id) + '’s bot'}
+              </Badge>
             {:else if message.kind === 'bot_return' && message.sender_team_bot_id === null}
-              <small class="rounded-field bg-muted px-1">Bot reply</small>
+              <Badge variant="secondary">Bot reply</Badge>
             {/if}
-            <time class="ml-2 text-xs text-muted-foreground">
-              {new Date(message.created_at).toLocaleString('en')}
-            </time>
+            <MessageTime value={message.created_at} class="ml-2 text-muted-foreground" />
             {#if !message.deleted_at && message.sender_user_id === myId && message.kind !== 'system'}
-              <button
-                class="ml-2 text-xs text-muted-foreground"
-                onclick={() => {
-                  editId = message.id
-                  draft = message.body
-                }}
-              >
-                Edit
-              </button>
-              <button
-                class="ml-2 text-xs text-muted-foreground"
-                onclick={() => {
-                  deleteId = message.id
-                  dialog = 'delete'
-                }}
-              >
-                Delete
-              </button>
+              <DropdownMenu.Root>
+                <Tooltip.Root>
+                  <Tooltip.Trigger>
+                    {#snippet child({ props: tip })}<span {...tip} class="inline-flex">
+                        <DropdownMenu.Trigger>
+                          {#snippet child({ props: menu })}<Button
+                              {...menu}
+                              variant="ghost"
+                              size="icon-xs"
+                              class="ml-2 pointer-fine:opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100 data-[state=open]:opacity-100"
+                              aria-label="Message actions"
+                            >
+                              <DotsThreeIcon />
+                            </Button>{/snippet}
+                        </DropdownMenu.Trigger>
+                      </span>{/snippet}
+                  </Tooltip.Trigger><Tooltip.Content>Message actions</Tooltip.Content>
+                </Tooltip.Root>
+                <DropdownMenu.Content align="end">
+                  <DropdownMenu.Item
+                    onSelect={() => {
+                      editId = message.id
+                      draft = message.body
+                    }}
+                  >
+                    Edit
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    variant="destructive"
+                    onSelect={() => {
+                      deleteId = message.id
+                      dialog = 'delete'
+                    }}
+                  >
+                    Delete
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Root>
             {/if}
             {#if message.source_request_id}
               {@const original = messages.find((m) =>
                 m.requests.some((r) => r.request_id === message.source_request_id),
               )}
               {#if original}<blockquote class="my-1 truncate border-l-2 pl-2 text-muted-foreground">
-                  ↩ Reply to {userName(original.sender_user_id)}: {original.deleted_at
+                  <ArrowBendUpLeftIcon class="inline size-3" /> Reply to {userName(original.sender_user_id)}: {original.deleted_at
                     ? 'This message was deleted.'
                     : original.body}
                 </blockquote>{/if}
             {/if}
             {#if editId === message.id && !message.deleted_at}
-              <textarea
-                aria-label="Edit message"
-                maxlength="16000"
-                class="w-full rounded-field border p-2"
-                bind:value={draft}></textarea>
-              <Button size="sm" disabled={busy || !draft.trim()} onclick={() => saveEdit(message.id)}>
-                Save
-              </Button><Button size="sm" variant="ghost" onclick={() => (editId = '')}>Cancel</Button>
+              <Textarea aria-label="Edit message" maxlength={16000} bind:value={draft} />
+              <div class="mt-2 flex justify-end gap-2">
+                <Button size="sm" disabled={busy || !draft.trim()} onclick={() => saveEdit(message.id)}>
+                  Save
+                </Button><Button size="sm" variant="ghost" onclick={() => (editId = '')}>Cancel</Button>
+              </div>
             {:else}<MessageBody {message} members={snapshot} {myId} />{/if}
             {#each message.requests as originalCard (originalCard.request_id)}
               {@const card =
@@ -404,7 +437,7 @@
                     />
                   {:else}{@render humanAvatar(target.owner, 'size-4')}{/if}{target.name}{/if}
                 {#if card.status === 'pending'}
-                  <span class="rounded-chip bg-warning/10 px-2 text-warning">
+                  <Badge variant="warning" class="h-auto whitespace-normal">
                     {pendingReceipt
                       ? 'Receipt pending'
                       : mine &&
@@ -414,7 +447,7 @@
                         : mine
                           ? 'Waiting for your confirmation'
                           : `Waiting for confirmation from ${target.owner?.display_name ?? 'the owner'}`}
-                  </span>
+                  </Badge>
                   {#if mine}
                     {#if !pendingReceipt}<Button
                         size="sm"
@@ -438,17 +471,19 @@
                     </Button>{/if}
                 {:else if card.status === 'returned'}
                   {@const reply = messages.find((m) => m.source_request_id === card.request_id)}
-                  <span class="text-success">Result received</span>{#if reply}
-                    · <a class="text-primary" href={'#message-' + reply.id}>View reply</a>{/if}
+                  <Badge variant="success">Result received</Badge>{#if reply}
+                    · <Button variant="link" size="sm" href={'#message-' + reply.id}>View reply</Button>{/if}
                 {:else if card.status === 'delivered'}
                   {#if target.bot?.work_status === 'processing'}<BotAvatar
                       working
                       shape={target.bot.avatar_shape ?? 'classic'}
                       color={target.bot.avatar_color ?? 'aqua'}
                       class="size-4"
-                    /><span class="text-primary">Processing</span>
-                  {:else}<span class="text-primary">Delivered</span>{/if}
-                  {#if card.local_reply_count}<span>{card.local_reply_count} new {card.local_reply_count === 1 ? 'reply' : 'replies'}</span>{/if}
+                    /><Badge variant="secondary">Processing</Badge>
+                  {:else}<Badge variant="secondary">Delivered</Badge>{/if}
+                  {#if card.local_reply_count}<span>
+                      {card.local_reply_count} new {card.local_reply_count === 1 ? 'reply' : 'replies'}
+                    </span>{/if}
                 {:else}<span class="text-muted-foreground">{closeReason(card.close_reason)}</span>{/if}
               </div>
             {/each}
@@ -478,25 +513,54 @@
   />{/if}
 <MyBotsDialog {team} bind:open={botsOpen} onSaved={calibrate} />
 <Dialog.Root
-  open={!!dialog && (dialog !== 'topic' || team.role === 'owner')}
+  open={dialog === 'topic' && team.role === 'owner'}
   onOpenChange={(open) => {
-    if (!open) dialog = ''
+    if (!open && !busy) dialog = ''
   }}
 >
-  <Dialog.Content>
-    <Dialog.Header>
-      <Dialog.Title>
-        {dialog === 'topic' ? 'Edit topic' : dialog === 'archive' ? 'Archive channel?' : 'Delete this message?'}
-      </Dialog.Title>
-    </Dialog.Header>
-    {#if dialog === 'topic'}<Input aria-label="Channel topic" bind:value={topic} />{/if}
-    <Dialog.Footer>
-      <Button variant="outline" onclick={() => (dialog = '')}>Cancel</Button><Button
+  <Dialog.Content aria-describedby={undefined}>
+    <Dialog.Header><Dialog.Title>Edit topic</Dialog.Title></Dialog.Header>
+    <form
+      class="grid gap-4"
+      onsubmit={(e) => {
+        e.preventDefault()
+        void confirmAction()
+      }}
+    >
+      <div class="grid gap-2">
+        <Label for="channel-topic">Channel topic</Label><Input id="channel-topic" bind:value={topic} />
+      </div>
+      <Dialog.Footer>
+        <Button variant="outline" disabled={busy} onclick={() => (dialog = '')}>Cancel</Button><Button
+          type="submit"
+          disabled={busy}
+        >
+          Save
+        </Button>
+      </Dialog.Footer>
+    </form>
+  </Dialog.Content>
+</Dialog.Root>
+<AlertDialog.Root
+  open={dialog === 'archive' || dialog === 'delete'}
+  onOpenChange={(open) => {
+    if (!open && !busy) dialog = ''
+  }}
+>
+  <AlertDialog.Content aria-describedby={undefined}>
+    <AlertDialog.Header>
+      <AlertDialog.Title>
+        {dialog === 'archive' ? 'Archive channel?' : 'Delete this message?'}
+      </AlertDialog.Title>
+    </AlertDialog.Header>
+    <AlertDialog.Footer>
+      <AlertDialog.Cancel disabled={busy}>Cancel</AlertDialog.Cancel><AlertDialog.Action
+        variant="destructive"
         disabled={busy}
         onclick={confirmAction}
       >
-        {dialog === 'topic' ? 'Save' : dialog === 'archive' ? 'Archive' : 'Delete'}
-      </Button>
-    </Dialog.Footer>
-  </Dialog.Content>
-</Dialog.Root>
+        {dialog === 'archive' ? 'Archive' : 'Delete'}
+      </AlertDialog.Action>
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>

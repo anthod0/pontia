@@ -40,6 +40,7 @@
 </script>
 
 <script lang="ts">
+  import { emptyState } from '../CoworkPresentation.svelte'
   import { toast } from 'svelte-sonner'
   import { useDashboardHost } from '../../../device/hostContext'
   import { useCowork } from '../context'
@@ -55,21 +56,16 @@
   const host = useDashboardHost()
   const pending = $derived(access.summary.pendingItems.filter((item) => item.team_id === team.id))
   const items = $derived(
-    preview
-      ? pending.toSorted((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 1)
-      : pending,
+    preview ? pending.toSorted((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 1) : pending,
   )
-  const attention = $derived(
-    access.summary.attentionItems.filter((item) => item.team_id === team.id),
-  )
+  const attention = $derived(access.summary.attentionItems.filter((item) => item.team_id === team.id))
   let busy = $state(false)
   async function act(item: InboxItem, deliver: boolean) {
     if (busy) return
     busy = true
     try {
       if (deliver) await access.deliver(host, item, { ...item, close_reason: null })
-      else
-        await access.cowork('/teams/' + team.id + '/requests/' + item.request_id + '/dismiss', {})
+      else await access.cowork('/teams/' + team.id + '/requests/' + item.request_id + '/dismiss', {})
     } catch (error) {
       toast.error(String(error))
     } finally {
@@ -93,20 +89,19 @@
       onDeliver={(item) => act(item, true)}
       onDismiss={(item) => act(item, false)}
     />
-  {:else}<p class="text-sm text-muted-foreground">No pending messages</p>{/each}
+  {:else}{#if preview}<p class="text-sm text-muted-foreground">
+        No pending messages
+      </p>{:else}{@render emptyState('No pending messages')}{/if}{/each}
   {#if !preview}
     <h2 class="mt-4 font-semibold">Mentions</h2>
     {#each attention as row (row.id)}
-      <button
-        class="mobile-row text-left"
-        onclick={() => openChannel(row.channel_id, row.channel_name)}
-      >
+      <button class="mobile-row text-left" onclick={() => openChannel(row.channel_id, row.channel_name)}>
         <span>
           <strong>{row.actor_display_name}</strong> · {row.channel_name}<small class="block">
             {row.preview_text}
           </small>
         </span>
       </button>
-    {:else}<p class="text-sm text-muted-foreground">No notifications</p>{/each}
+    {:else}{@render emptyState('No notifications')}{/each}
   {/if}
 </section>

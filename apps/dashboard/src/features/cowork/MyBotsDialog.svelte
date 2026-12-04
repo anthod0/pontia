@@ -1,9 +1,13 @@
 <script lang="ts">
+  import { Label } from '$lib/components/ui/label'
+  import * as Item from '$lib/components/ui/item'
   import { untrack } from 'svelte'
   import { toast } from 'svelte-sonner'
   import * as Dialog from '$lib/components/ui/dialog'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
-  import * as Select from '$lib/components/ui/select'
+  import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
+  import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
+  import { errorAlert, loadingState } from './CoworkPresentation.svelte'
   import { Checkbox } from '$lib/components/ui/checkbox'
   import { Button } from '$lib/components/ui/button'
   import BotAvatar from '../../components/bots/BotAvatar.svelte'
@@ -28,8 +32,7 @@
     device_id: string
     local_bot_id: string
   }
-  const key = (bot: Pick<Choice, 'device_id' | 'local_bot_id'>) =>
-    bot.device_id + '/' + bot.local_bot_id
+  const key = (bot: Pick<Choice, 'device_id' | 'local_bot_id'>) => bot.device_id + '/' + bot.local_bot_id
   const device = (id: string) => host.devices.find((d) => d.id === id)
   let choices = $state<Choice[]>([])
   let joined = $state<Record<string, string>>({})
@@ -150,93 +153,98 @@
   }
 </script>
 
-<Dialog.Root bind:open>
-  <Dialog.Content
-    class="sm:max-w-[540px]"
-    onInteractOutside={(e) => {
-      if (busy) e.preventDefault()
-    }}
-    onEscapeKeydown={(e) => {
-      if (busy) e.preventDefault()
+<Dialog.Root
+  bind:open={
+    () => open,
+    (value) => {
+      if (!busy) open = value
+    }
+  }
+>
+  <ResponsiveDialog
+    mode="sheet"
+    dismiss={() => {
+      if (!busy) open = false
     }}
     showCloseButton={!busy}
+    class="sm:max-w-[540px]"
   >
-    <Dialog.Header>
-      <Dialog.Title>My Bots</Dialog.Title><Dialog.Description>
-        These settings apply to your bots in {team.name}.
-      </Dialog.Description>
-    </Dialog.Header>
-    {#if error}<p role="alert">{error}</p>
-    {:else if !ready}<p role="status">Loading…</p>
-    {:else}
-      <fieldset disabled={busy} class="grid gap-2">
-        <legend class="font-medium">Add to team</legend>
-        <p class="text-xs text-muted-foreground">Team members can see and mention the bots you select.</p>
-        {#each choices as c (key(c))}
-          <label class="flex min-h-10 items-center gap-2">
-            <Checkbox
-              checked={selected.includes(key(c))}
-              onCheckedChange={(checked) =>
-                (selected = checked
-                  ? [...selected, key(c)]
-                  : selected.filter((id) => id !== key(c)))}
-            />
-            <BotAvatar shape={c.avatar_shape} color={c.avatar_color} class="size-7" />{c.name}
-            <small class="ml-auto text-muted-foreground">
-              {device(c.device_id)?.name ?? c.device_id}
-            </small>
-            <span
-              class={[
-                'size-1.5 rounded-full',
-                device(c.device_id)?.state === 'online' ? 'bg-success' : 'bg-muted-foreground',
-              ]}
-              role="img"
-              aria-label={device(c.device_id)?.state === 'online' ? 'Online' : 'Offline'}
-            ></span>
-          </label>
-        {:else}<p class="text-muted-foreground">No bots available to add</p>{/each}
-      </fieldset>
-      <div class="grid gap-2">
-        <span class="font-medium">
-          My default bot <small class="text-muted-foreground">Optional</small>
-        </span>
-        <Select.Root type="single" bind:value={defaultKey} disabled={busy}>
-          <Select.Trigger class="w-full text-left" aria-label="My default bot">
-            <span data-slot="select-value">
-              {#if defaultChoice}<BotAvatar
-                  shape={defaultChoice.avatar_shape}
-                  color={defaultChoice.avatar_color}
-                  class="size-5"
-                />{defaultChoice.name} · {device(defaultChoice.device_id)?.name ??
-                  defaultChoice.device_id}{:else}None{/if}
-            </span>
-          </Select.Trigger>
-          <Select.Content>
-            <Select.Item value="none" label="None" />
-            {#each choices as c (key(c))}<Select.Item value={key(c)} label={c.name}>
-                <BotAvatar shape={c.avatar_shape} color={c.avatar_color} class="size-5" />{c.name} · {device(
-                  c.device_id,
-                )?.name ?? c.device_id}
-              </Select.Item>{/each}
-          </Select.Content>
-        </Select.Root>
-      </div>
-    {/if}
-    <Dialog.Footer>
-      <Button variant="outline" disabled={busy} onclick={() => (open = false)}>Cancel</Button><Button
-        disabled={busy || !ready}
-        onclick={submit}
-      >
-        Save
-      </Button>
-    </Dialog.Footer>
-  </Dialog.Content>
+    <div class="grid gap-4">
+      <Dialog.Header>
+        <Dialog.Title>My Bots</Dialog.Title><Dialog.Description>
+          These settings apply to your bots in {team.name}.
+        </Dialog.Description>
+      </Dialog.Header>
+      {#if error}{@render errorAlert(error)}
+      {:else if !ready}{@render loadingState('Loading…')}
+      {:else}
+        <fieldset disabled={busy} class="grid gap-2">
+          <legend class="font-medium">Add to team</legend>
+          <p class="text-xs text-muted-foreground">Team members can see and mention the bots you select.</p>
+          {#each choices as c (key(c))}
+            <Item.Root size="sm" class="px-0">
+              <Item.Media>
+                <Checkbox
+                  id={'bot-' + key(c)}
+                  checked={selected.includes(key(c))}
+                  onCheckedChange={(checked) =>
+                    (selected = checked ? [...selected, key(c)] : selected.filter((id) => id !== key(c)))}
+                />
+              </Item.Media><Label class="min-w-0 flex-1" for={'bot-' + key(c)}>
+                <BotAvatar shape={c.avatar_shape} color={c.avatar_color} class="size-7" />{c.name}
+              </Label>
+              <small class="ml-auto text-muted-foreground">
+                {device(c.device_id)?.name ?? c.device_id}
+              </small>
+              <span
+                class={[
+                  'size-1.5 rounded-full',
+                  device(c.device_id)?.state === 'online' ? 'bg-idle' : 'bg-inactive',
+                ]}
+                role="img"
+                aria-label={device(c.device_id)?.state === 'online' ? 'Online' : 'Offline'}
+              ></span>
+            </Item.Root>
+          {:else}<p class="text-sm text-muted-foreground">No bots available to add</p>{/each}
+        </fieldset>
+        <div class="grid gap-2">
+          <Label for="default-team-bot">
+            My default bot <small class="text-muted-foreground">Optional</small>
+          </Label>
+          <ResponsiveSelect
+            id="default-team-bot"
+            bind:value={defaultKey}
+            options={[null, ...choices]}
+            disabled={busy}
+            label="My default bot"
+            triggerClass="w-full"
+            keyOf={(c) => (c ? key(c) : 'none')}
+            labelOf={(c) => (c ? c.name + ' · ' + (device(c.device_id)?.name ?? c.device_id) : 'None')}
+          >
+            {#snippet trigger()}{@render botOption(defaultChoice)}{/snippet}
+            {#snippet option(c)}{@render botOption(c)}{/snippet}
+          </ResponsiveSelect>
+        </div>
+      {/if}
+      <Dialog.Footer>
+        <Button variant="outline" disabled={busy} onclick={() => (open = false)}>Cancel</Button><Button
+          disabled={busy || !ready}
+          onclick={submit}
+        >
+          Save
+        </Button>
+      </Dialog.Footer>
+    </div>
+  </ResponsiveDialog>
 </Dialog.Root>
 <AlertDialog.Root bind:open={confirm}>
   <AlertDialog.Content>
     <AlertDialog.Header>
       <AlertDialog.Title>Change your default bot?</AlertDialog.Title><AlertDialog.Description>
-        Changing your default bot will close {previous.pending_proxy_count} pending {previous.pending_proxy_count === 1 ? 'request' : 'requests'} for {previous.bot?.name}.
+        Changing your default bot will close {previous.pending_proxy_count} pending {previous.pending_proxy_count ===
+        1
+          ? 'request'
+          : 'requests'} for {previous.bot?.name}.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
@@ -246,3 +254,9 @@
     </AlertDialog.Footer>
   </AlertDialog.Content>
 </AlertDialog.Root>
+
+{#snippet botOption(c: Choice | null | undefined)}
+  {#if c}<BotAvatar shape={c.avatar_shape} color={c.avatar_color} class="size-5" />{c.name} · {device(
+      c.device_id,
+    )?.name ?? c.device_id}{:else}None{/if}
+{/snippet}

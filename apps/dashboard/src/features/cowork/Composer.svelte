@@ -3,12 +3,7 @@
   import { rosterRows, humanAvatar } from './MembersPanel.svelte'
   import type { DashboardHost } from '../../device/hostContext'
   import { useCowork } from './context'
-  export function mentionCandidates(
-    members: Members,
-    online: string[],
-    myId: string | null,
-    query: string,
-  ) {
+  export function mentionCandidates(members: Members, online: string[], myId: string | null, query: string) {
     return rosterRows(members, online, myId)
       .filter((row) => row.name.toLowerCase().includes(query.toLowerCase()))
       .slice(0, 5)
@@ -32,6 +27,11 @@
 </script>
 
 <script lang="ts">
+  import { formatShortcutKeys } from '$lib/shortcuts/format'
+  import { PromptInput, PromptInputSubmit } from '$lib/components/ai-elements/prompt-input'
+  import { Kbd } from '$lib/components/ui/kbd'
+  import { Badge } from '$lib/components/ui/badge'
+  import * as Popover from '$lib/components/ui/popover'
   import { Editor } from '@tiptap/core'
   import Document from '@tiptap/extension-document'
   import HardBreak from '@tiptap/extension-hard-break'
@@ -65,6 +65,7 @@
   } = $props()
   const access = useCowork()
   const key = new PluginKey('coworkMention')
+  let anchor = $state<HTMLFormElement | null>(null)
   let element: HTMLDivElement
   let editor: Editor
   let body = $state('')
@@ -135,8 +136,7 @@
                 else if (!options.length) return false
                 else if (event.key === 'Enter') choose(options[selected] ?? options[0])
                 else if (event.key === 'ArrowUp' || event.key === 'ArrowDown')
-                  selected =
-                    (selected + (event.key === 'ArrowUp' ? -1 : 1) + options.length) % options.length
+                  selected = (selected + (event.key === 'ArrowUp' ? -1 : 1) + options.length) % options.length
                 else return false
                 return true
               },
@@ -145,6 +145,11 @@
         }),
       ],
       editorProps: {
+        handleKeyDown: (_view, event) => {
+          if (event.isComposing || event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return false
+          void send()
+          return true
+        },
         attributes: {
           role: 'textbox',
           'aria-label': 'Message ' + label,
@@ -156,7 +161,7 @@
     return () => editor.destroy()
   })
   async function send() {
-    if (!body.trim() || busy) return
+    if (!body.trim() || body.length > 16000 || busy) return
     const mentions: { target_kind: 'team_bot' | 'user'; target_id: string }[] = []
     editor.state.doc.descendants((node) => {
       if (node.type.name === 'mention') {
@@ -183,47 +188,81 @@
   }
 </script>
 
-<div
-  class="relative mx-auto mb-4 flex w-full max-w-3xl items-end gap-2 rounded-composer border bg-card p-3"
->
-  {#if options.length}<div
-      class="absolute bottom-full left-0 mb-2 w-90 rounded-panel border bg-card p-2 shadow-md"
+<PromptInput bind:ref={anchor} onSubmit={send} class="mx-auto mb-4 flex w-full max-w-3xl items-end gap-2 p-3">
+  <Popover.Root
+    open={options.length > 0}
+    onOpenChange={(open) => {
+      if (!open && suggestion) exitSuggestion(editor.view, key)
+    }}
+  >
+    <Popover.Content
+      customAnchor={anchor}
+      trapFocus={false}
+      side="top"
+      align="start"
+      class="max-h-(--bits-popover-content-available-height) w-[min(22.5rem,calc(100vw-2rem))] overflow-y-auto p-2"
+      onOpenAutoFocus={(e) => e.preventDefault()}
+      onCloseAutoFocus={(e) => e.preventDefault()}
+      onInteractOutside={(e) => {
+        if (anchor?.contains(e.target as Node)) e.preventDefault()
+      }}
     >
       <p class="px-2 text-xs text-muted-foreground">Members</p>
-      {#each options as candidate, i (candidate.kind + candidate.id)}
-        {@const query = suggestion?.query ?? ''}
-        {@const match = candidate.name.toLowerCase().indexOf(query.toLowerCase())}
-        <button
-          class="flex h-9 w-full items-center gap-2 rounded-field px-2 text-left"
-          class:bg-muted={i === selected}
-          onmousedown={(e) => e.preventDefault()}
-          onclick={() => choose(candidate)}
-        >
-          {#if candidate.bot}<BotAvatar
-              shape={candidate.bot.avatar_shape ?? 'classic'}
-              color={candidate.bot.avatar_color ?? 'aqua'}
-              class="size-6"
-            />
-          {:else}{@render humanAvatar(candidate.member, 'size-6')}{/if}
-          <span>
-            {candidate.name.slice(0, match)}<strong class="text-primary">
-              {candidate.name.slice(match, match + query.length)}
-            </strong>{candidate.name.slice(match + query.length)}
-          </span>{#if candidate.tag}<small class="rounded-field bg-muted px-1">{candidate.tag}</small>{/if}
-          {#if candidate.bot && candidate.online}<small class="ml-auto">
-              {candidate.bot.work_status === 'processing' ? 'Processing' : 'Idle'}
-            </small>
-          {:else}<span
-              aria-label={candidate.online ? 'Online' : 'Offline'}
-              role="img"
-              class={['ml-auto size-2 rounded-chip', candidate.online ? 'bg-success' : 'bg-muted-foreground']}
-            ></span>{/if}
-        </button>{/each}
-      <small class="text-muted-foreground">↑ ↓ to select · Enter to insert · Esc to close</small>
-    </div>{/if}
+      <div role="listbox" aria-label="Members">
+        {#each options as candidate, i (candidate.kind + candidate.id)}
+          {@const query = suggestion?.query ?? ''}
+          {@const match = candidate.name.toLowerCase().indexOf(query.toLowerCase())}
+          <Button
+            variant="ghost"
+            role="option"
+            aria-selected={i === selected}
+            tabindex={-1}
+            class={['w-full justify-start pointer-coarse:min-h-11', i === selected && 'bg-muted']}
+            onmousedown={(e) => e.preventDefault()}
+            onclick={() => choose(candidate)}
+          >
+            {#if candidate.bot}<BotAvatar
+                shape={candidate.bot.avatar_shape ?? 'classic'}
+                color={candidate.bot.avatar_color ?? 'aqua'}
+                class="size-6"
+              />
+            {:else}{@render humanAvatar(candidate.member, 'size-6')}{/if}
+            <span>
+              {candidate.name.slice(0, match)}<strong class="text-primary">
+                {candidate.name.slice(match, match + query.length)}
+              </strong>{candidate.name.slice(match + query.length)}
+            </span>{#if candidate.tag}<Badge variant="secondary">{candidate.tag}</Badge>{/if}
+            {#if candidate.bot && candidate.online}<small class="ml-auto flex items-center gap-1">
+                <span
+                  class={[
+                    'size-1.5 rounded-chip',
+                    candidate.bot.work_status === 'processing' ? 'bg-busy' : 'bg-idle',
+                  ]}
+                ></span>
+                {candidate.bot.work_status === 'processing' ? 'Processing' : 'Idle'}
+              </small>
+            {:else}<span
+                aria-label={candidate.online ? 'Online' : 'Offline'}
+                role="img"
+                class={['ml-auto size-1.5 rounded-chip', candidate.online ? 'bg-idle' : 'bg-inactive']}
+              ></span>{/if}
+          </Button>{/each}
+      </div>
+      <small class="text-muted-foreground">
+        <Kbd>↑</Kbd>
+        <Kbd>↓</Kbd> to select · <Kbd>Enter</Kbd> to insert · <Kbd>Esc</Kbd> to close
+      </small>
+    </Popover.Content>
+  </Popover.Root>
   <div
     bind:this={element}
     class="min-w-0 flex-1 text-sm [&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:float-left [&_.is-editor-empty:first-child]:before:text-muted-foreground [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]"
   ></div>
-  <Button size="sm" disabled={busy || !body.trim() || body.length > 16000} onclick={send}>Send ↑</Button>
-</div>
+  <PromptInputSubmit
+    {busy}
+    disabled={!body.trim() || body.length > 16000}
+    label="Send"
+    tooltip="Send"
+    shortcut={formatShortcutKeys(['Mod', 'Enter'])}
+  />
+</PromptInput>

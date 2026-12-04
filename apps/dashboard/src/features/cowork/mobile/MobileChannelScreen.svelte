@@ -1,4 +1,8 @@
 <script lang="ts">
+  import MessageTime from '$lib/components/MessageTime.svelte'
+  import { errorAlert, emptyState, loadingState } from '../CoworkPresentation.svelte'
+  import { Badge } from '$lib/components/ui/badge'
+  import { Button } from '$lib/components/ui/button'
   import { provideEnglish } from '$lib/i18n/context'
   import { onMount, tick } from 'svelte'
   import { toast } from 'svelte-sonner'
@@ -52,8 +56,7 @@
   let hasOlder = $state(false)
   let loadingOlder = $state(false)
   async function markRead() {
-    if (document.hidden || membersOpen || botsOpen || marking || !feed || lifetime.signal.aborted)
-      return
+    if (document.hidden || membersOpen || botsOpen || marking || !feed || lifetime.signal.aborted) return
     const bounds = feed.getBoundingClientRect()
     const visible = Array.from(feed.querySelectorAll<HTMLElement>('article[data-seq]'))
       .reverse()
@@ -85,20 +88,12 @@
       const [data, batch, owned] = await Promise.all([
         access.cowork<TeamSnapshot>(base + '/snapshot?channel_id=' + channelId, undefined, opts),
         access.cowork<Batch>(path + '/messages', undefined, opts),
-        access.cowork<{ items: InboxItem[] }>(
-          '/inbox?status=pending&team_id=' + team.id,
-          undefined,
-          opts,
-        ),
+        access.cowork<{ items: InboxItem[] }>('/inbox?status=pending&team_id=' + team.id, undefined, opts),
       ])
       let rows = batch.messages
       let more = rows.length === 50
       while (more && messages.length && rows[0].seq > messages[0].seq) {
-        const older = await access.cowork<Batch>(
-          path + '/messages?cursor=' + rows[0].seq,
-          undefined,
-          opts,
-        )
+        const older = await access.cowork<Batch>(path + '/messages?cursor=' + rows[0].seq, undefined, opts)
         rows = [...older.messages, ...rows]
         more = older.messages.length === 50
       }
@@ -166,8 +161,7 @@
     if (busy) return
     busy = true
     try {
-      if (send)
-        await access.deliver(host, item, { ...card, target_team_bot_id: item.target_team_bot_id })
+      if (send) await access.deliver(host, item, { ...card, target_team_bot_id: item.target_team_bot_id })
       else await access.cowork(base + '/requests/' + card.request_id + '/dismiss', {})
     } catch (cause) {
       toast.error(String(cause))
@@ -188,12 +182,11 @@
   <UsersThreeIcon />
 </button>
 <div class="flex h-full min-h-0 flex-col">
-  {#if error}<p role="alert">{error}</p>
-    {#if !revoked}<button class="min-h-11" onclick={refresh}>Retry</button>{/if}{/if}
+  {#if error}{@render errorAlert(error, revoked ? undefined : refresh)}{/if}
   <div class="min-h-0 flex-1 space-y-4 overflow-auto py-2" bind:this={feed} onscroll={markRead}>
-    {#if hasOlder}<button class="min-h-11 w-full" disabled={loadingOlder} onclick={loadOlder}>
+    {#if hasOlder}<Button variant="ghost" class="h-11 w-full" disabled={loadingOlder} onclick={loadOlder}>
         Load earlier messages
-      </button>{/if}
+      </Button>{/if}
     {#if snapshot}
       {#each messages as message (message.id)}
         {@const member = snapshot.members.find((m) => m.user_id === message.sender_user_id)}
@@ -202,11 +195,9 @@
           <header>
             <strong>{bot?.name ?? member?.display_name ?? message.sender_user_id}</strong>
             {#if message.kind === 'bot_return' && message.sender_team_bot_id === null}
-              <small class="rounded-field bg-muted px-1">Bot reply</small>
+              <Badge variant="secondary">Bot reply</Badge>
             {/if}
-            <time class="ml-2 text-xs text-muted-foreground" datetime={message.created_at}>
-              {new Date(message.created_at).toLocaleString('en')}
-            </time>
+            <MessageTime value={message.created_at} class="ml-2 text-muted-foreground" />
           </header>
           <MessageBody {message} members={snapshot} myId={access.userId} />
           {#each message.requests as card (card.request_id)}
@@ -214,7 +205,14 @@
             {@const target = requestIdentity(card, snapshot)}
             {@const receipt = hasReceipt(card.request_id)}
             <div>
-              <span class="rounded-chip bg-muted px-2 py-1 text-xs">
+              <Badge
+                class="h-auto whitespace-normal"
+                variant={card.status === 'pending'
+                  ? 'warning'
+                  : card.status === 'returned'
+                    ? 'success'
+                    : 'secondary'}
+              >
                 {target.name} · {card.status === 'pending'
                   ? receipt
                     ? 'Receipt pending'
@@ -226,33 +224,30 @@
                     : card.status === 'returned'
                       ? 'Result received'
                       : closeReason(card.close_reason)}
-              </span>
+              </Badge>
               {#if item && card.status === 'pending'}
                 <div class="mt-2 flex w-full gap-2" {@attach requireTap}>
-                  {#if !receipt}<button
-                      class="min-h-11 flex-1 rounded-field border"
+                  {#if !receipt}<Button
+                      variant="outline"
+                      class="min-h-11 flex-1"
                       disabled={busy}
                       onclick={() => act(item, card, false)}
                     >
                       Dismiss
-                    </button>{/if}
-                  <button
-                    class="min-h-11 flex-[2] rounded-field bg-primary text-primary-foreground"
-                    disabled={busy}
-                    onclick={() => act(item, card, true)}
-                  >
+                    </Button>{/if}
+                  <Button class="min-h-11 flex-[2]" disabled={busy} onclick={() => act(item, card, true)}>
                     {receipt ? 'Retry receipt' : 'Send to bot'}
-                  </button>
+                  </Button>
                 </div>
               {/if}
             </div>
           {/each}
         </article>
-      {:else}<p class="text-muted-foreground">No messages yet</p>{/each}
-    {/if}
+      {:else}{@render emptyState('No messages yet')}{/each}
+    {:else if !error}{@render loadingState('Loading messages…')}{/if}
   </div>
   {#if snapshot && channel}
-    <div class="[&_button]:min-h-11 [&_button]:min-w-11 [&_.w-90]:max-w-full">
+    <div class="[&_button]:min-h-11 [&_button]:min-w-11">
       <Composer
         path={path + '/messages'}
         teamId={team.id}

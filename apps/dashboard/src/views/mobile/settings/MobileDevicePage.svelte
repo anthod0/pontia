@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countBadge, errorAlert } from '../../../features/cowork/CoworkPresentation.svelte'
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
   import { tryUseCowork } from '../../../features/cowork/context'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
@@ -44,15 +45,15 @@
 {#snippet teamScreen()}
   {#await import('../../../features/cowork/mobile/MobileTeamScreen.svelte') then module}
     <module.default />
-  {:catch error}<p role="alert">{String(error)}</p>{/await}
+  {:catch error}{@render errorAlert(String(error))}{/await}
 {/snippet}
 {#if cowork?.enabled}
   <h2 class="mb-2 text-sm font-medium text-muted-foreground">Collaboration</h2>
   <button class="mobile-row mb-5 w-full rounded-panel border bg-card px-3" onclick={() => stack?.open({ content: teamScreen, backLabel: 'Back' })}>
     <UsersThreeIcon />
     <span class="flex-1 text-left"><strong class="block">Team</strong><small class="text-muted-foreground">{cowork.summary.hasTeams ? `${cowork.summary.totalPendingCount} pending · ${cowork.summary.totalUnreadAttentionCount} ${cowork.summary.totalUnreadAttentionCount === 1 ? 'notification' : 'notifications'}` : 'Create or join a team'}</small></span>
-    {#if cowork.summary.totalPendingCount}<span class="rounded-chip bg-warning/15 px-2 text-warning">{cowork.summary.totalPendingCount}</span>
-    {:else if cowork.summary.totalUnreadAttentionCount}<span class="size-2 rounded-chip bg-primary"></span>{/if}
+    {#if cowork.summary.totalPendingCount}{@render countBadge(cowork.summary.totalPendingCount, true)}
+    {:else if cowork.summary.totalUnreadAttentionCount}<span class="size-[7px] rounded-chip bg-primary"></span>{/if}
     <CaretRightIcon />
   </button>
 {/if}

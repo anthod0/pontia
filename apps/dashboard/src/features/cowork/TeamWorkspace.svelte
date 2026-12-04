@@ -1,4 +1,11 @@
 <script lang="ts">
+  import MemberSelect from './MemberSelect.svelte'
+  import { teamAvatar, countBadge, errorAlert, loadingState } from './CoworkPresentation.svelte'
+  import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
+  import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
+  import { Label } from '$lib/components/ui/label'
+  import * as Empty from '$lib/components/ui/empty'
+  import * as Tooltip from '$lib/components/ui/tooltip'
   import { provideEnglish } from '$lib/i18n/context'
   import { onMount, untrack } from 'svelte'
   import { goto } from '$app/navigation'
@@ -36,7 +43,7 @@
   const selected = $derived(
     channelId
       ? channels.find((c) => c.id === channelId)
-      : channels.find((c) => c.id === current?.last_channel_id) ?? channels.find((c) => c.is_default),
+      : (channels.find((c) => c.id === current?.last_channel_id) ?? channels.find((c) => c.is_default)),
   )
   const selectedId = $derived(selected?.id)
   const lifetime = new AbortController()
@@ -195,94 +202,98 @@
     settingsDisabled={!host.routeScope}
   >
     {#snippet deviceSwitcher()}
-      <div class="grid gap-2 px-3 py-4">
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger
-            class="flex h-12 items-center gap-2 rounded-field px-2 text-left hover:bg-muted"
-          >
-            <span class="grid size-8 place-content-center rounded-field bg-primary/10 text-primary">
-              {#if current?.avatar_url}<img
-                  src={current.avatar_url}
-                  alt=""
-                  class="size-8 rounded-field object-cover"
-                />
-              {:else}{current?.name.slice(0, 2) ?? 'T'}{/if}
-            </span>
-            <span class="flex-1">
-              <strong class="block text-sm">{current?.name ?? 'My teams'}</strong>{#if current}<small>
-                  {current.member_count} {current.member_count === 1 ? 'member' : 'members'}
-                </small>{/if}
-            </span><CaretUpDownIcon />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content class="min-w-52" align="start">
-            <DropdownMenu.Label>My teams</DropdownMenu.Label>
-            <DropdownMenu.RadioGroup
-              value={current?.slug}
-              onValueChange={(value) => goto('/teams/' + value)}
-            >
-              {#each teams as team (team.id)}<DropdownMenu.RadioItem value={team.slug}>
-                  {@const counts = summary.teams.find((t) => t.id === team.id) ?? team}
-                  {team.name}{#if counts.pending_inbox_count}<small
-                      class="ml-auto rounded-chip bg-warning/10 px-2 text-warning"
-                    >
-                      {counts.pending_inbox_count}
-                    </small>{:else if counts.unread_attention_count}<span
-                      role="img"
-                      aria-label="Unread notifications"
-                      class="ml-auto size-2 rounded-chip bg-blue-500"
-                    ></span>{/if}
-                </DropdownMenu.RadioItem>{/each}
-            </DropdownMenu.RadioGroup>
-            <DropdownMenu.Separator /><DropdownMenu.Item onSelect={() => openDialog('team')}>
-              Create team
-            </DropdownMenu.Item>
-            <DropdownMenu.Item onSelect={() => openDialog('join')}>Join team…</DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-      </div>
+      <Sidebar.Group>
+        <Sidebar.Menu>
+          <Sidebar.MenuItem>
+            <DropdownMenu.Root>
+              <Sidebar.MenuButton size="lg">
+                {#snippet child({ props })}<DropdownMenu.Trigger {...props}>
+                    {@render teamAvatar(current?.name ?? 'T', current?.avatar_url)}
+                    <span class="flex-1">
+                      <strong class="block text-sm">{current?.name ?? 'My teams'}</strong>{#if current}<small>
+                          {current.member_count}
+                          {current.member_count === 1 ? 'member' : 'members'}
+                        </small>{/if}
+                    </span><CaretUpDownIcon />
+                  </DropdownMenu.Trigger>{/snippet}
+              </Sidebar.MenuButton>
+              <DropdownMenu.Content class="min-w-52" align="start">
+                <DropdownMenu.Label>My teams</DropdownMenu.Label>
+                <DropdownMenu.RadioGroup
+                  value={current?.slug}
+                  onValueChange={(value) => goto('/teams/' + value)}
+                >
+                  {#each teams as team (team.id)}<DropdownMenu.RadioItem value={team.slug}>
+                      {@const counts = summary.teams.find((t) => t.id === team.id) ?? team}
+                      {team.name}{#if counts.pending_inbox_count}{@render countBadge(
+                          counts.pending_inbox_count,
+                          true,
+                        )}{:else if counts.unread_attention_count}<span
+                          role="img"
+                          aria-label="Unread notifications"
+                          class="ml-auto size-[7px] rounded-chip bg-primary"
+                        ></span>{/if}
+                    </DropdownMenu.RadioItem>{/each}
+                </DropdownMenu.RadioGroup>
+                <DropdownMenu.Separator /><DropdownMenu.Item onSelect={() => openDialog('team')}>
+                  Create team
+                </DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => openDialog('join')}>Join team…</DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          </Sidebar.MenuItem>
+        </Sidebar.Menu>
+      </Sidebar.Group>
     {/snippet}
     {#snippet groups()}
-      {#if current}
+      {#if current && !snapshot}<Sidebar.MenuSkeleton />{:else if current}
         {#each ['channel', 'dm'] as kind (kind)}
           <Sidebar.Group>
             <div class="flex items-center justify-between">
               <Sidebar.GroupLabel>{kind === 'dm' ? 'Direct messages' : 'Channels'}</Sidebar.GroupLabel>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label={kind === 'dm' ? 'Start a direct message' : 'Create channel'}
-                onclick={() => openDialog(kind === 'dm' ? 'dm' : 'channel')}
-              >
-                +
-              </Button>
+              <Tooltip.Root>
+                <Tooltip.Trigger>
+                  {#snippet child({ props })}<Sidebar.GroupAction
+                      {...props}
+                      aria-label={kind === 'dm' ? 'Start a direct message' : 'Create channel'}
+                      onclick={() => openDialog(kind === 'dm' ? 'dm' : 'channel')}
+                    >
+                      <PlusIcon />
+                    </Sidebar.GroupAction>{/snippet}
+                </Tooltip.Trigger><Tooltip.Content>
+                  {kind === 'dm' ? 'Start a direct message' : 'Create channel'}
+                </Tooltip.Content>
+              </Tooltip.Root>
             </div>
-            {#each channels.filter((c) => c.kind === kind) as c (c.id)}
-              {@const peer = snapshot?.members.find((m) => m.user_id === c.peer_user_id)}
-              {@const count = kind === 'dm' ? c.unread_count : c.unread_mention_count}
-              <Sidebar.MenuButton isActive={c.id === selected?.id}>
-                {#snippet child({ props })}
-                  <a {...props} href={'/teams/' + current.slug + '/c/' + c.id}>
-                    {#if kind === 'dm'}
-                      {@render humanAvatar(peer, 'size-5')}
-                      <span
-                        class={[
-                          'size-1.5 rounded-chip',
-                          snapshot?.online_user_ids.includes(c.peer_user_id ?? '')
-                            ? 'bg-success'
-                            : 'bg-muted-foreground',
-                        ]}
-                      ></span>
-                    {/if}
-                    <span class:font-semibold={c.unread_count > 0}>
-                      {kind === 'dm' ? (peer?.display_name ?? c.peer_user_id ?? 'Member') : '# ' + c.slug}
-                    </span>
-                    {#if count}<small class="ml-auto rounded-chip bg-primary/10 px-2 text-primary">
-                        {count}
-                      </small>{/if}
-                  </a>
-                {/snippet}
-              </Sidebar.MenuButton>
-            {/each}
+            <Sidebar.Menu>
+              {#each channels.filter((c) => c.kind === kind) as c (c.id)}
+                {@const peer = snapshot?.members.find((m) => m.user_id === c.peer_user_id)}
+                {@const count = kind === 'dm' ? c.unread_count : c.unread_mention_count}
+                <Sidebar.MenuItem>
+                  <Sidebar.MenuButton class={count ? 'pr-9' : ''} isActive={c.id === selected?.id}>
+                    {#snippet child({ props })}
+                      <a {...props} href={'/teams/' + current.slug + '/c/' + c.id}>
+                        {#if kind === 'dm'}
+                          {@render humanAvatar(
+                            peer,
+                            'size-5',
+                            snapshot?.online_user_ids.includes(c.peer_user_id ?? ''),
+                          )}
+                        {/if}
+                        <span class:font-semibold={c.unread_count > 0}>
+                          {kind === 'dm' ? (peer?.display_name ?? c.peer_user_id ?? 'Member') : '# ' + c.slug}
+                        </span>
+                      </a>
+                    {/snippet}
+                  </Sidebar.MenuButton>
+                  {#if count}<Sidebar.MenuBadge
+                      class="h-4 min-w-4 rounded-chip bg-primary-solid px-1 text-10 text-white"
+                    >
+                      {count > 99 ? '99+' : count}
+                    </Sidebar.MenuBadge>{/if}
+                </Sidebar.MenuItem>
+              {/each}
+            </Sidebar.Menu>
           </Sidebar.Group>
         {/each}
       {/if}
@@ -296,36 +307,39 @@
         </Sidebar.MenuItem>{/if}{/snippet}
   </AppSidebar>
   {#if current && selected && snapshot}
-    {#if error}<div role="alert" class="absolute top-14 z-10 rounded-field bg-card p-2 text-destructive">
-        {error}<Button size="sm" onclick={() => calibrate(true)}>Retry</Button>
-      </div>{/if}
-    {#key current.id + selected.id}<Channel
-        team={current}
-        channel={selected}
-        {snapshot}
-        {revision}
-        {calibrate}
-      />{/key}
+    <div class="flex min-w-0 flex-1 flex-col">
+      {#if error}{@render errorAlert(error, () => calibrate(true))}{/if}
+      <div class="flex min-h-0 flex-1">
+        {#key current.id + selected.id}
+          <Channel team={current} channel={selected} {snapshot} {revision} {calibrate} />
+        {/key}
+      </div>
+    </div>
   {:else if current}
     <main class="m-auto">
-      {#if error}<p role="alert">{error}</p>
-        <Button onclick={() => calibrate()}>Reload</Button>{:else}Loading channel…{/if}
+      {#if error}{@render errorAlert(error, () => calibrate(), 'Reload')}{:else}{@render loadingState(
+          'Loading channel…',
+        )}{/if}
     </main>
   {:else}
     <main class="grid flex-1 place-content-center justify-items-center gap-3 bg-surface">
-      {#if error}<p role="alert">{error}</p>
-        <Button onclick={load}>Reload</Button>
-      {:else if !ready}<p role="status">Loading teams…</p>
+      {#if error}{@render errorAlert(error, load, 'Reload')}
+      {:else if !ready}{@render loadingState('Loading teams…')}
       {:else if slug}<h1>Team not found</h1>
-        <a href="/teams">My teams</a>
-      {:else}<h1 class="text-xl font-semibold">You haven’t joined a team yet</h1>
-        <p>Join a team with an invite link or create your own.</p>
-        <Button onclick={() => openDialog('team')}>Create team</Button><Button
-          variant="outline"
-          onclick={() => openDialog('join')}
-        >
-          Join team…
-        </Button>{/if}
+        <Button variant="link" href="/teams">My teams</Button>
+      {:else}<Empty.Root>
+          <Empty.Header>
+            <Empty.Title role="heading" aria-level={1}>You haven’t joined a team yet</Empty.Title>
+            <Empty.Description>Join a team with an invite link or create your own.</Empty.Description>
+          </Empty.Header><Empty.Content>
+            <Button onclick={() => openDialog('team')}>Create team</Button><Button
+              variant="outline"
+              onclick={() => openDialog('join')}
+            >
+              Join team…
+            </Button>
+          </Empty.Content>
+        </Empty.Root>{/if}
     </main>
   {/if}
 </Sidebar.Provider>
@@ -335,8 +349,8 @@
     if (!v) dialog = ''
   }}
 >
-  <Dialog.Content>
-    <Dialog.Header>
+  <ResponsiveDialog mode="sheet" dismiss={() => (dialog = '')}>
+    <Dialog.Header class="max-sm:mb-4">
       <Dialog.Title>
         {dialog === 'team'
           ? 'Create team'
@@ -345,33 +359,43 @@
             : dialog === 'dm'
               ? 'Start a direct message'
               : 'Join team'}
-      </Dialog.Title>
+      </Dialog.Title><Dialog.Description class="sr-only">
+        {dialog === 'dm'
+          ? 'Select a member'
+          : dialog === 'join'
+            ? 'Invite link or code'
+            : dialog === 'team'
+              ? 'Team name'
+              : 'Channel name'}
+      </Dialog.Description>
     </Dialog.Header>
     <form class="grid gap-4" onsubmit={submit}>
       {#if dialog === 'dm'}
-        <label>
-          Select a member<select required bind:value={name} class="block w-full rounded-field border p-2">
-            <option value="">
-              Choose a member
-            </option>{#each snapshot?.members.filter((m) => m.user_id !== access.userId) ?? [] as m (m.user_id)}<option
-                value={m.user_id}
-              >
-                {m.display_name ?? m.user_id}
-              </option>{/each}
-          </select>
-        </label>
+        <MemberSelect
+          bind:value={name}
+          members={snapshot?.members.filter((m) => m.user_id !== access.userId) ?? []}
+          online={snapshot?.online_user_ids ?? []}
+        />
       {:else}
-        <label>
-          {dialog === 'team' ? 'Team name' : dialog === 'channel' ? 'Channel name' : 'Invite link or code'}<Input
+        <div class="grid gap-2">
+          <Label for="team-field">
+            {dialog === 'team' ? 'Team name' : dialog === 'channel' ? 'Channel name' : 'Invite link or code'}
+          </Label><Input
+            id="team-field"
             required
             maxlength={dialog === 'join' ? undefined : 100}
             bind:value={name}
           />
-        </label>
+        </div>
       {/if}
-      <Button type="submit" disabled={busy || !name.trim()}>
-        {dialog === 'join' ? 'View invite' : dialog === 'dm' ? 'Open direct message' : 'Create'}
-      </Button>
+      <Dialog.Footer>
+        <Button variant="outline" disabled={busy} onclick={() => (dialog = '')}>Cancel</Button><Button
+          type="submit"
+          disabled={busy || !name.trim()}
+        >
+          {dialog === 'join' ? 'View invite' : dialog === 'dm' ? 'Open direct message' : 'Create'}
+        </Button>
+      </Dialog.Footer>
     </form>
-  </Dialog.Content>
+  </ResponsiveDialog>
 </Dialog.Root>

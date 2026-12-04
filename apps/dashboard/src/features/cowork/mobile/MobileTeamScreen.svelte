@@ -1,4 +1,18 @@
 <script lang="ts">
+  import MemberSelect from '../MemberSelect.svelte'
+  import { humanAvatar } from '../MembersPanel.svelte'
+  import { teamAvatar, errorAlert, countBadge } from '../CoworkPresentation.svelte'
+  import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
+  import RobotIcon from 'phosphor-svelte/lib/RobotIcon'
+  import GearIcon from 'phosphor-svelte/lib/GearIcon'
+  import ChatsCircleIcon from 'phosphor-svelte/lib/ChatsCircleIcon'
+  import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon'
+  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
+  import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
+  import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
+  import { Label } from '$lib/components/ui/label'
+  import { Input } from '$lib/components/ui/input'
+  import { Button } from '$lib/components/ui/button'
   import { provideEnglish } from '$lib/i18n/context'
   import { untrack } from 'svelte'
   import { goto } from '$app/navigation'
@@ -17,16 +31,14 @@
   provideEnglish()
 
   let selected = $state('')
-  const team = $derived(
-    access.summary.teams.find((t) => t.id === selected) ?? access.summary.teams[0],
-  )
+  const team = $derived(access.summary.teams.find((t) => t.id === selected) ?? access.summary.teams[0])
   let snapshot = $state.raw<TeamSnapshot>()
   let error = $state('')
   let revision = $state(0)
   let sheetOpen = $state(false)
-  let sheet = $state<'Switch team' | 'New' | 'Create team' | 'Join team' | 'Create channel' | 'Start a direct message'>(
-    'Switch team',
-  )
+  let sheet = $state<
+    'Switch team' | 'New' | 'Create team' | 'Join team' | 'Create channel' | 'Start a direct message'
+  >('Switch team')
   let value = $state('')
   let busy = $state(false)
   let bots = $state(false)
@@ -106,27 +118,15 @@
     </p>{/if}
 {/snippet}
 {#snippet messagesScreen()}
-  {#if overlayTeam}<MobileTeamMessagesScreen team={overlayTeam} {openChannel} />{:else}<p
-      role="status"
-    >
+  {#if overlayTeam}<MobileTeamMessagesScreen team={overlayTeam} {openChannel} />{:else}<p role="status">
       You have left this team.
     </p>{/if}
 {/snippet}
 
-<div
-  class="absolute left-16 right-16 top-[calc(env(safe-area-inset-top)+0.5rem)] flex h-11 justify-center"
->
-  <button
-    class="flex min-h-11 min-w-0 items-center gap-2 font-semibold"
-    onclick={() => show('Switch team')}
-  >
-    {#if team?.avatar_url}<img src={team.avatar_url} alt="" class="size-8 rounded-field" />
-    {:else}<span
-        class="grid size-8 shrink-0 place-content-center rounded-field bg-primary/10 text-primary"
-      >
-        {team?.name.slice(0, 1) ?? 'T'}
-      </span>{/if}
-    <span class="truncate">{team?.name ?? 'Team'}</span> ⌄
+<div class="absolute left-16 right-16 top-[calc(env(safe-area-inset-top)+0.5rem)] flex h-11 justify-center">
+  <button class="flex min-h-11 min-w-0 items-center gap-2 font-semibold" onclick={() => show('Switch team')}>
+    {@render teamAvatar(team?.name ?? 'T', team?.avatar_url)}
+    <span class="truncate">{team?.name ?? 'Team'}</span><CaretDownIcon size={16} />
   </button>
 </div>
 {#if team}
@@ -135,57 +135,56 @@
     class="mobile-icon absolute right-4 top-[calc(env(safe-area-inset-top)+0.5rem)] text-xl"
     onclick={() => show('New')}
   >
-    +
+    <PlusIcon />
   </button>
   <MobileTeamMessagesScreen {team} preview {openChannel} />
-  <button
-    class="mobile-row text-primary"
-    onclick={() => {
-      overlayTeamId = team.id
-      stack.open({ backLabel: 'Back', title: 'Team Messages', content: messagesScreen })
-    }}
-  >
-    View all team messages
-  </button>
-  {#if error}<p role="alert">{error}</p>
-    <button class="min-h-11" onclick={() => revision++}>Retry</button>{/if}
+  <nav class="divide-y rounded-panel border bg-card px-3">
+    <button
+      class="mobile-row"
+      onclick={() => {
+        overlayTeamId = team.id
+        stack.open({ backLabel: 'Back', title: 'Team Messages', content: messagesScreen })
+      }}
+    >
+      <ChatsCircleIcon />View all team messages<CaretRightIcon class="ml-auto" />
+    </button>
+  </nav>
+  {#if error}{@render errorAlert(error, () => revision++)}{/if}
   {#each ['channel', 'dm'] as kind (kind)}
+    {@const rows = snapshot?.channels.filter((c) => c.kind === kind) ?? []}
     <h2 class="mt-5 font-semibold">{kind === 'channel' ? 'Channels' : 'Direct messages'}</h2>
-    {#each snapshot?.channels.filter((c) => c.kind === kind) ?? [] as channel (channel.id)}
-      {@const peer = snapshot?.members.find((m) => m.user_id === channel.peer_user_id)}
-      {@const name =
-        kind === 'channel'
-          ? '# ' + channel.slug
-          : (peer?.display_name ?? channel.peer_user_id ?? channel.name)}
-      <button
-        class="mobile-row"
-        class:font-semibold={channel.unread_count > 0}
-        onclick={() => openChannel(channel.id, name)}
-      >
-        {#if kind === 'dm'}<span
-            class="relative grid size-8 place-items-center rounded-chip bg-muted"
+    {#if rows.length}<nav class="divide-y rounded-panel border bg-card px-3">
+        {#each rows as channel (channel.id)}
+          {@const peer = snapshot?.members.find((m) => m.user_id === channel.peer_user_id)}
+          {@const name =
+            kind === 'channel'
+              ? '# ' + channel.slug
+              : (peer?.display_name ?? channel.peer_user_id ?? channel.name)}
+          <button
+            class="mobile-row"
+            class:font-semibold={channel.unread_count > 0}
+            onclick={() => openChannel(channel.id, name)}
           >
-            {#if peer?.avatar_url}<img
-                class="size-full rounded-chip"
-                alt=""
-                src={peer.avatar_url}
-              />{:else}{name.slice(0, 1)}{/if}
-            {#if snapshot?.online_user_ids.includes(channel.peer_user_id ?? '')}<span
-                class="absolute bottom-0 right-0 size-2 rounded-chip bg-success"
-                role="img"
-                aria-label="Online"
-              ></span>{/if}
-          </span>{/if}
-        {name}{#if channel.unread_count}<small
-            class="ml-auto rounded-chip bg-primary/10 px-2 text-primary"
-          >
-            {channel.unread_count}
-          </small>{/if}
-      </button>
-    {/each}
+            {#if kind === 'dm'}{@render humanAvatar(
+                peer,
+                'size-8',
+                snapshot?.online_user_ids.includes(channel.peer_user_id ?? ''),
+              )}{:else}<ChatCircleIcon />{/if}
+            <span class="flex-1 text-left">{name}</span>{#if channel.unread_count}{@render countBadge(
+                channel.unread_count,
+              )}{/if}<CaretRightIcon />
+          </button>
+        {/each}
+      </nav>{/if}
   {/each}
-  <button class="mobile-row mt-4" onclick={() => (bots = true)}>My Bots</button>
-  <a href={'/teams/' + team.slug + '/settings'} class="mobile-row">Team settings</a>
+  <nav class="mt-4 divide-y rounded-panel border bg-card px-3">
+    <button class="mobile-row" onclick={() => (bots = true)}>
+      <RobotIcon />My Bots<CaretRightIcon class="ml-auto" />
+    </button>
+    <a href={'/teams/' + team.slug + '/settings'} class="mobile-row">
+      <GearIcon />Team settings<CaretRightIcon class="ml-auto" />
+    </a>
+  </nav>
   <MyBotsDialog
     bind:open={bots}
     {team}
@@ -193,8 +192,9 @@
       revision++
     }}
   />
-{:else if access.summary.error}<p role="alert">{String(access.summary.error)}</p>
-  <button class="min-h-11" onclick={() => access.summary.refresh()}>Retry</button>
+{:else if access.summary.error}{@render errorAlert(String(access.summary.error), () =>
+    access.summary.refresh(),
+  )}
 {:else}
   <p class="my-4">Chat with your team in channels and send tasks to your bots.</p>
   <button class="mobile-row" onclick={() => show('Create team')}>Create team</button>
@@ -210,61 +210,54 @@
     {#if sheet === 'Switch team'}
       {#each access.summary.teams as option (option.id)}
         <button
-          class="mobile-row"
+          class="mobile-row aria-pressed:text-primary"
           aria-pressed={team?.id === option.id}
           onclick={() => {
             selected = option.id
             sheetOpen = false
           }}
         >
-          {option.name}{#if option.pending_inbox_count}<small
-              class="ml-auto rounded-chip bg-warning/15 px-2 text-warning"
-            >
-              {option.pending_inbox_count}
-            </small>{/if}
+          {option.name}{#if option.pending_inbox_count}{@render countBadge(
+              option.pending_inbox_count,
+              true,
+            )}{/if}{#if team?.id === option.id}<CheckIcon class="ml-auto" />{/if}
         </button>
       {/each}
       <button class="mobile-row" onclick={() => show('Create team')}>Create team</button>
       <button class="mobile-row" onclick={() => show('Join team')}>Join team…</button>
     {:else if sheet === 'New'}
       <button class="mobile-row" onclick={() => show('Create channel')}>Create channel</button>
-      <button class="mobile-row" onclick={() => show('Start a direct message')}>Start a direct message</button>
+      <button class="mobile-row" onclick={() => show('Start a direct message')}>
+        Start a direct message
+      </button>
     {:else}
       <form class="grid gap-3" onsubmit={submit}>
         {#if sheet === 'Start a direct message'}
-          <label>
-            Select a member<select
-              class="block min-h-11 w-full rounded-field border px-3"
-              bind:value
-              required
-            >
-              <option value="">Choose a member</option>
-              {#each snapshot?.members.filter((m) => m.user_id !== access.userId) ?? [] as member (member.user_id)}
-                <option value={member.user_id}>{member.display_name ?? member.user_id}</option>
-              {/each}
-            </select>
-          </label>
+          <MemberSelect
+            bind:value
+            members={snapshot?.members.filter((m) => m.user_id !== access.userId) ?? []}
+            online={snapshot?.online_user_ids ?? []}
+          />
         {:else}
-          <label>
-            {sheet === 'Join team'
-              ? 'Team invite link or code'
-              : sheet === 'Create channel'
-                ? 'Channel name'
-                : 'Team name'}
-            <input
-              class="block min-h-11 w-full rounded-field border px-3"
+          <div class="grid gap-2">
+            <Label for="mobile-team-field">
+              {sheet === 'Join team'
+                ? 'Team invite link or code'
+                : sheet === 'Create channel'
+                  ? 'Channel name'
+                  : 'Team name'}
+            </Label><Input
+              id="mobile-team-field"
+              class="min-h-11"
               required
               maxlength={sheet === 'Join team' ? undefined : 100}
               bind:value
             />
-          </label>
+          </div>
         {/if}
-        <button
-          class="min-h-11 rounded-field bg-primary text-primary-foreground"
-          disabled={busy || !value.trim()}
-        >
+        <Button type="submit" class="h-11 w-full" disabled={busy || !value.trim()}>
           {sheet === 'Join team' ? 'View invite' : sheet}
-        </button>
+        </Button>
       </form>
     {/if}
   </BottomSheet>
