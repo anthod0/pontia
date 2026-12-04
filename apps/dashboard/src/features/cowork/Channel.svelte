@@ -43,7 +43,6 @@
   import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import { Textarea } from '$lib/components/ui/textarea'
-  import { Label } from '$lib/components/ui/label'
   import { Badge } from '$lib/components/ui/badge'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import * as Item from '$lib/components/ui/item'
@@ -51,16 +50,15 @@
   import * as Avatar from '$lib/components/ui/avatar'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import { onMount, tick, untrack } from 'svelte'
-  import { replaceState, goto } from '$app/navigation'
+  import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import { toast } from 'svelte-sonner'
   import { Button } from '$lib/components/ui/button'
-  import { Input } from '$lib/components/ui/input'
-  import * as Dialog from '$lib/components/ui/dialog'
   import { useDashboardHost } from '../../device/hostContext'
   import BotAvatar from '../../components/bots/BotAvatar.svelte'
   import { useCowork, CoworkError, hasReceipt } from './context'
   import InviteDialog from './InviteDialog.svelte'
+  import ChannelSettings from './ChannelSettings.svelte'
   import MembersPanel, { humanAvatar } from './MembersPanel.svelte'
   import MessageBody from './MessageBody.svelte'
   import Composer from './Composer.svelte'
@@ -74,12 +72,14 @@
     snapshot,
     revision,
     calibrate,
+    onUpdated,
   }: {
     team: Team
     channel: ChannelSummary
     snapshot: TeamSnapshot
     revision: number
-    calibrate: () => Promise<void>
+    onUpdated: (updated: ChannelSummary) => void
+    calibrate: (unscoped?: boolean) => Promise<void>
   } = $props()
   const path = $derived('/teams/' + team.id)
   const channelPath = $derived(path + '/channels/' + channel.id)
@@ -96,13 +96,14 @@
   let dismissed = $state(false)
   let inviteOpen = $state(false)
   let botsOpen = $state(false)
-  let dialog = $state<'' | 'topic' | 'archive' | 'delete'>('')
-  let topic = $state('')
+  let confirmDelete = $state(false)
   let editId = $state('')
   let draft = $state('')
   let deleteId = $state('')
   let busy = $state(false)
-  let showMembers = $derived(page.url.searchParams.get('members') !== '0')
+  const panel = $derived(page.url.searchParams.get('members'))
+  const showSettings = $derived(panel === 'settings' && team.role === 'owner' && channel.kind === 'channel')
+  const showMembers = $derived(!showSettings && panel !== '0')
   let feed: HTMLElement
   let messages = $state.raw<ChannelMessage<string | null>[]>([])
   type Batch = { messages: typeof messages; sync_seq: number }
@@ -248,22 +249,16 @@
       editId = ''
     })
   }
-  function confirmAction() {
+  function deleteMessage() {
     return mutate(async () => {
-      if (dialog === 'topic') await access.cowork(channelPath, { topic }, { method: 'PATCH' })
-      else if (dialog === 'delete')
-        await access.cowork(messagesPath + '/' + deleteId, undefined, { method: 'DELETE' })
-      else if (dialog === 'archive') {
-        await access.cowork(channelPath, undefined, { method: 'DELETE' })
-        await goto('/teams/' + team.slug)
-      }
-      dialog = ''
+      await access.cowork(messagesPath + '/' + deleteId, undefined, { method: 'DELETE' })
+      confirmDelete = false
     })
   }
-  function toggleMembers() {
+  function setMembers(open: boolean) {
     const url = new URL(page.url)
-    url.searchParams.set('members', showMembers ? '0' : '1')
-    replaceState(url, page.state)
+    url.searchParams.set('members', open ? '1' : '0')
+    void goto(url, { replaceState: true, noScroll: true, keepFocus: true })
   }
 </script>
 
@@ -277,24 +272,10 @@
       )}{/if}
     <h1 class="shrink-0 font-semibold">{title}</h1>
     <span class="flex-1 truncate text-sm text-muted-foreground">{channel.topic}</span>
-    {#if team.role === 'owner' && channel.kind === 'channel'}<Button
-        variant="ghost"
-        size="sm"
-        onclick={() => {
-          topic = channel.topic ?? ''
-          dialog = 'topic'
-        }}
-      >
-        Edit topic
-      </Button>
-      {#if !channel.is_default}<Button variant="ghost" size="sm" onclick={() => (dialog = 'archive')}>
-          Archive channel
-        </Button>{/if}
-    {/if}
     <Button
       variant="ghost"
       size="sm"
-      onclick={toggleMembers}
+      onclick={() => setMembers(!showMembers)}
       aria-label="Members"
       aria-expanded={showMembers}
     >
@@ -395,7 +376,7 @@
                     variant="destructive"
                     onSelect={() => {
                       deleteId = message.id
-                      dialog = 'delete'
+                      confirmDelete = true
                     }}
                   >
                     Delete
@@ -502,7 +483,15 @@
     {/key}
   </div>
 </main>
-{#if showMembers}<MembersPanel
+{#if showSettings}
+  <ChannelSettings
+    {team}
+    {channel}
+    {onUpdated}
+    onClose={() => setMembers(false)}
+    onArchived={() => calibrate(true)}
+  />
+{:else if showMembers}<MembersPanel
     {team}
     members={snapshot}
     onlineUserIds={snapshot.online_user_ids}
@@ -516,54 +505,23 @@
   />{/if}
 <InviteDialog {team} bind:open={inviteOpen} />
 <MyBotsDialog {team} bind:open={botsOpen} onSaved={calibrate} />
-<Dialog.Root
-  open={dialog === 'topic' && team.role === 'owner'}
-  onOpenChange={(open) => {
-    if (!open && !busy) dialog = ''
-  }}
->
-  <Dialog.Content aria-describedby={undefined}>
-    <Dialog.Header><Dialog.Title>Edit topic</Dialog.Title></Dialog.Header>
-    <form
-      class="grid gap-4"
-      onsubmit={(e) => {
-        e.preventDefault()
-        void confirmAction()
-      }}
-    >
-      <div class="grid gap-2">
-        <Label for="channel-topic">Channel topic</Label><Input id="channel-topic" bind:value={topic} />
-      </div>
-      <Dialog.Footer>
-        <Button variant="outline" disabled={busy} onclick={() => (dialog = '')}>Cancel</Button><Button
-          type="submit"
-          disabled={busy}
-        >
-          Save
-        </Button>
-      </Dialog.Footer>
-    </form>
-  </Dialog.Content>
-</Dialog.Root>
 <AlertDialog.Root
-  open={dialog === 'archive' || dialog === 'delete'}
+  open={confirmDelete}
   onOpenChange={(open) => {
-    if (!open && !busy) dialog = ''
+    if (!open && !busy) confirmDelete = false
   }}
 >
   <AlertDialog.Content aria-describedby={undefined}>
     <AlertDialog.Header>
-      <AlertDialog.Title>
-        {dialog === 'archive' ? 'Archive channel?' : 'Delete this message?'}
-      </AlertDialog.Title>
+      <AlertDialog.Title>Delete this message?</AlertDialog.Title>
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel disabled={busy}>Cancel</AlertDialog.Cancel><AlertDialog.Action
         variant="destructive"
         disabled={busy}
-        onclick={confirmAction}
+        onclick={deleteMessage}
       >
-        {dialog === 'archive' ? 'Archive' : 'Delete'}
+        Delete
       </AlertDialog.Action>
     </AlertDialog.Footer>
   </AlertDialog.Content>

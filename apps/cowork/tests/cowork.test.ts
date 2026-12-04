@@ -363,11 +363,13 @@ test("concurrent creates share the last ownership slot, and deletion and transfe
   await api("/teams", owner, "POST", { name: "After transfer" }, 201);
 });
 
-test("only the owner can change a channel's name and topic", async () => {
-  const { base, t } = await setupTeam();
-  const channel = base + "/channels/" + t.channel_id;
+test("only the owner can edit or archive a channel", async () => {
+  const { base } = await setupTeam();
+  const room = await api(base + "/channels", guest, "POST", { name: "Workshop" }, 201);
+  const channel = base + "/channels/" + room.id;
   const edits = { name: "Releases", topic: "Release notes" };
   expect(await api(channel, guest, "PATCH", edits, 403)).toMatchObject({ error: "forbidden" });
+  expect(await api(channel, guest, "DELETE", undefined, 403)).toMatchObject({ error: "forbidden" });
   expect(await api(channel, owner, "PATCH", edits)).toMatchObject(edits);
 });
 

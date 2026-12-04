@@ -10,6 +10,7 @@
   import * as Tooltip from '$lib/components/ui/tooltip'
   import { provideEnglish } from '$lib/i18n/context'
   import { onMount, untrack } from 'svelte'
+  import { page } from '$app/state'
   import { goto } from '$app/navigation'
   import { toast } from 'svelte-sonner'
   import { Button } from '$lib/components/ui/button'
@@ -288,10 +289,13 @@
             </div>
             <Sidebar.Menu>
               {#each channels.filter((c) => c.kind === kind) as c (c.id)}
+                {@const editable = current.role === 'owner' && c.kind === 'channel'}
+                {@const active = c.id === selectedId}
+                {@const panelOpen = active && page.url.searchParams.get('members') === 'settings'}
                 {@const peer = snapshot?.members.find((m) => m.user_id === c.peer_user_id)}
                 {@const count = kind === 'dm' ? c.unread_count : c.unread_mention_count}
                 <Sidebar.MenuItem>
-                  <Sidebar.MenuButton class={count ? 'pr-9' : ''} isActive={c.id === selected?.id}>
+                  <Sidebar.MenuButton class={count || editable ? 'pr-9' : ''} isActive={active}>
                     {#snippet child({ props })}
                       <a {...props} href={'/teams/' + current.slug + '/c/' + c.id}>
                         {#if kind === 'dm'}
@@ -302,13 +306,44 @@
                           )}
                         {/if}
                         <span class:font-semibold={c.unread_count > 0}>
-                          {kind === 'dm' ? (peer?.display_name ?? c.peer_user_id ?? 'Member') : '# ' + c.slug}
+                          {kind === 'dm' ? (peer?.display_name ?? c.peer_user_id ?? 'Member') : '# ' + c.name}
                         </span>
                       </a>
                     {/snippet}
                   </Sidebar.MenuButton>
-                  {#if count}<Sidebar.MenuBadge
-                      class="h-4 min-w-4 rounded-chip bg-primary-solid px-1 text-10 text-white"
+                  {#if editable}
+                    <Tooltip.Root>
+                      <Tooltip.Trigger>
+                        {#snippet child({ props })}
+                          <Sidebar.MenuAction
+                            {...props}
+                            showOnHover={!active}
+                            class="bg-transparent text-muted-foreground hover:bg-transparent hover:text-heading aria-pressed:text-primary"
+                            aria-label={'Channel settings for #' + c.name}
+                            aria-pressed={panelOpen}
+                            onclick={() =>
+                              goto(
+                                '/teams/' +
+                                  current!.slug +
+                                  '/c/' +
+                                  c.id +
+                                  '?members=' +
+                                  (panelOpen ? '0' : 'settings'),
+                              )}
+                          >
+                            <GearIcon />
+                          </Sidebar.MenuAction>
+                        {/snippet}
+                      </Tooltip.Trigger>
+                      <Tooltip.Content side="right">Channel settings</Tooltip.Content>
+                    </Tooltip.Root>
+                  {/if}
+                  {#if count && !(editable && active)}<Sidebar.MenuBadge
+                      class={[
+                        'h-4 min-w-4 rounded-chip bg-primary-solid px-1 text-10 text-white',
+                        editable &&
+                          'group-hover/menu-item:hidden group-has-[:focus-visible]/menu-item:hidden touch-target:hidden',
+                      ]}
                     >
                       {count > 99 ? '99+' : count}
                     </Sidebar.MenuBadge>{/if}
@@ -328,7 +363,14 @@
       <div class="flex min-h-0 flex-1">
         {#key current.id + selected.id}
           <FileDropZone>
-            <Channel team={current} channel={selected} {snapshot} {revision} {calibrate} />
+            <Channel
+              team={current}
+              channel={selected}
+              {snapshot}
+              {revision}
+              {calibrate}
+              onUpdated={(updated) => (channels = channels.map((c) => (c.id === updated.id ? updated : c)))}
+            />
           </FileDropZone>
         {/key}
       </div>

@@ -38,7 +38,7 @@
       ? (snapshot?.members.find((m) => m.user_id === channel.peer_user_id)?.display_name ??
           channel.peer_user_id ??
           channel.name)
-      : '# ' + (channel?.slug ?? ''),
+      : '# ' + (channel?.name ?? ''),
   )
   type Batch = { messages: ChannelMessage<string | null>[] }
   let messages = $state.raw<Batch['messages']>([])

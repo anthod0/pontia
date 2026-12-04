@@ -1,5 +1,6 @@
 <script lang="ts">
   import { humanAvatar } from '../MembersPanel.svelte'
+  import ChannelSettings from '../ChannelSettings.svelte'
   import TeamSettings from '../TeamSettings.svelte'
   import InviteDialog from '../InviteDialog.svelte'
   import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon'
@@ -100,7 +101,7 @@
         const channel = await access.cowork<ChannelSummary>('/teams/' + team.id + '/channels', {
           name: value.trim(),
         })
-        stack.back(() => openChannel(channel.id, '# ' + channel.slug))
+        stack.back(() => openChannel(channel.id, '# ' + channel.name))
       }
     } catch (cause) {
       toast.error(String(cause))
@@ -116,6 +117,24 @@
   {:else if snapshot?.team.id === overlayTeam.id}
     <TeamSettings bind:data={snapshot} mobile refresh={refreshSnapshot} onExit={() => stack.back()} />
   {:else}<p role="status">Loading team settings…</p>{/if}
+{/snippet}
+{#snippet channelSettingsScreen()}
+  {@const channel = snapshot?.channels.find((c) => c.id === channelId)}
+  {#if overlayTeam && snapshot?.team.id === overlayTeam.id && snapshot.team.role === 'owner' && channel?.kind === 'channel'}
+    <ChannelSettings
+      team={snapshot.team}
+      {channel}
+      mobile
+      onUpdated={(updated) => {
+        if (snapshot)
+          snapshot = {
+            ...snapshot,
+            channels: snapshot.channels.map((c) => (c.id === updated.id ? updated : c)),
+          }
+      }}
+      onArchived={() => stack.back()}
+    />
+  {/if}
 {/snippet}
 {#snippet channelScreen()}
   {#if overlayTeam}<MobileChannelScreen team={overlayTeam} {channelId} />{:else}<p role="status">
@@ -163,22 +182,44 @@
           {@const peer = snapshot?.members.find((m) => m.user_id === channel.peer_user_id)}
           {@const name =
             kind === 'channel'
-              ? '# ' + channel.slug
+              ? '# ' + channel.name
               : (peer?.display_name ?? channel.peer_user_id ?? channel.name)}
-          <button
-            class="mobile-row"
-            class:font-semibold={channel.unread_count > 0}
-            onclick={() => openChannel(channel.id, name)}
-          >
-            {#if kind === 'dm'}{@render humanAvatar(
-                peer,
-                'size-8',
-                snapshot?.online_user_ids.includes(channel.peer_user_id ?? ''),
-              )}{:else}<ChatCircleIcon />{/if}
-            <span class="flex-1 text-left">{name}</span>{#if channel.unread_count}{@render countBadge(
-                channel.unread_count,
-              )}{/if}<CaretRightIcon />
-          </button>
+          {@const editable = snapshot?.team.role === 'owner' && channel.kind === 'channel'}
+          <div class="flex items-center">
+            <button
+              class="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 text-left"
+              class:font-semibold={channel.unread_count > 0}
+              onclick={() => openChannel(channel.id, name)}
+            >
+              {#if kind === 'dm'}{@render humanAvatar(
+                  peer,
+                  'size-8',
+                  snapshot?.online_user_ids.includes(channel.peer_user_id ?? ''),
+                )}{:else}<ChatCircleIcon />{/if}
+              <span class="min-w-0 flex-1 truncate text-left">
+                {name}
+              </span>{#if channel.unread_count}{@render countBadge(
+                  channel.unread_count,
+                )}{/if}{#if !editable}<CaretRightIcon />{/if}
+            </button>
+            {#if editable}
+              <button
+                class="grid size-11 shrink-0 place-items-center bg-transparent text-muted-foreground hover:text-heading active:text-primary"
+                aria-label={'Channel settings for #' + channel.name}
+                onclick={() => {
+                  overlayTeamId = team.id
+                  channelId = channel.id
+                  stack.open({
+                    singleLineTitle: () => 'Channel settings',
+                    backLabel: 'Back',
+                    content: channelSettingsScreen,
+                  })
+                }}
+              >
+                <GearIcon size={20} />
+              </button>
+            {/if}
+          </div>
         {/each}
       </nav>{/if}
   {/each}
