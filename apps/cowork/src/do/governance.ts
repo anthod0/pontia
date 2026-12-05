@@ -4,7 +4,7 @@ import { getMyDefaultBot, listTeamBots, unbindDeviceBots } from "./bots";
 import { listChannels } from "./channels";
 import type { Outbox } from "./outbox";
 import { assertActiveMember, assertChannelAccess, assertOwner } from "./permissions";
-import { closePendingWhere } from "./request-closer";
+import { closeDeliveredOwnerRequests, closePendingWhere } from "./request-closer";
 
 type TeamMeta = {
   id: string;
@@ -53,10 +53,14 @@ export function dismissOnboarding(out: Outbox, userId: string) {
     .one();
 }
 
+export function assertOwnershipTransfer(sql: SqlStorage, ownerId: string, memberUserId: string) {
+  assertOwner(sql, ownerId);
+  if (assertActiveMember(sql, memberUserId).role !== "member") fail("invalid_state");
+}
+
 export function transferOwner(out: Outbox, ownerId: string, memberUserId: string) {
   return out.transaction(() => {
-    assertOwner(out.sql, ownerId);
-    if (assertActiveMember(out.sql, memberUserId).role !== "member") fail("invalid_state");
+    assertOwnershipTransfer(out.sql, ownerId, memberUserId);
     out.sql.exec("UPDATE team_members SET role='member' WHERE user_id=?", ownerId);
     out.sql.exec("UPDATE team_members SET role='owner' WHERE user_id=?", memberUserId);
     out.sql.exec(
@@ -79,6 +83,13 @@ function endMembership(out: Outbox, target: string, status: "left" | "removed") 
     new Date().toISOString(),
     target,
   );
+  out.sql.exec(
+    `UPDATE channel_members SET unread_mention_count=0,
+    last_read_seq=(SELECT last_message_seq FROM channels WHERE id=channel_members.channel_id)
+    WHERE user_id=?`,
+    target,
+  );
+  closeDeliveredOwnerRequests(out, target);
   closePendingWhere(out, "sender_user_id=?", [target], "sender_removed");
   const devices = out.sql
     .exec<{ device_id: string }>(

@@ -246,6 +246,7 @@ CREATE INDEX `idx_device_authorizations_expires_at` ON `device_authorizations` (
 CREATE UNIQUE INDEX `idx_edge_tickets_secret_hash` ON `edge_tickets` (`secret_hash`);
 CREATE INDEX `idx_edge_tickets_expires_at` ON `edge_tickets` (`expires_at`);
 CREATE INDEX `idx_cowork_storage_cleanup_retry` ON `cowork_storage_cleanup_queue` (`next_retry_at`);
+CREATE INDEX `idx_cowork_inbox_team_message` ON `cowork_inbox_index` (`team_id`,`source_message_id`);
 CREATE INDEX `idx_cowork_inbox_owner_status` ON `cowork_inbox_index` (`owner_user_id`,`status`,"created_at" DESC,`request_id`);
 CREATE INDEX `idx_cowork_inbox_owner_team` ON `cowork_inbox_index` (`owner_user_id`,`team_id`,`status`,"created_at" DESC);
 CREATE INDEX `idx_cowork_inbox_owner_device` ON `cowork_inbox_index` (`owner_user_id`,`target_device_id`,`status`,`created_at`);
@@ -283,6 +284,7 @@ CREATE TABLE `cowork_attention_index` (
 	CONSTRAINT "cowork_attention_unread_count_check" CHECK("unread_count" >= 1)
 );
 
+CREATE INDEX `idx_cowork_attention_team_message` ON `cowork_attention_index` (`team_id`,`message_id`);
 CREATE INDEX `idx_cowork_attention_user_created` ON `cowork_attention_index` (`user_id`,"created_at" DESC,`id`);
 CREATE INDEX `idx_cowork_attention_user_channel` ON `cowork_attention_index` (`user_id`,`team_id`,`channel_id`,`message_seq`);
 ```

@@ -20,6 +20,7 @@ type RequestRow = {
   original_team_bot_id: string;
   source_message_id: string;
   mention_kind: "user" | "team_bot";
+  delivery_lease_until: number;
   reviewed_message_version: number | null;
   local_bot_message_id: string | null;
   reviewed_instructions_json: string;
@@ -113,24 +114,19 @@ export function verify(out: Outbox, user: string, id: string, input: Delivery) {
   checkVersion(r, input.expected_message_version);
   assertChannelAccess(sql, user, r.channel_id);
   const bot = deliveryBot(sql, r, input.target_team_bot_id);
+  if (r.delivery_lease_until > Date.now()) fail("delivery_in_progress");
   const sourceFiles = attachments(sql, r.source_message_id);
   const content = deliveryPrompt(sql, r, input.owner_instruction, sourceFiles.length > 0);
-  const allowed = reviews(r);
-  if (
-    !allowed.some(
-      (review) =>
-        typeof review !== "string" &&
-        review.target === bot.id &&
-        review.content === content &&
-        review.instruction === input.owner_instruction,
-    )
-  ) {
-    allowed.push({ target: bot.id, instruction: input.owner_instruction, content });
-  }
+  const allowed = reviews(r).filter(
+    (review) =>
+      typeof review === "string" || review.target !== bot.id || review.content !== content,
+  );
+  allowed.push({ target: bot.id, instruction: input.owner_instruction, content });
   sql.exec(
-    "UPDATE inbox_requests SET reviewed_message_version=?,reviewed_instructions_json=? WHERE id=?",
+    "UPDATE inbox_requests SET reviewed_message_version=?,reviewed_instructions_json=?,delivery_lease_until=? WHERE id=?",
     r.latest_message_version,
-    JSON.stringify(allowed),
+    JSON.stringify(allowed.slice(-5)),
+    Date.now() + 30_000,
     id,
   );
   return {
@@ -208,13 +204,18 @@ export function publish(out: Outbox, input: ReturnInput) {
       .toArray().length,
   };
   if (r.status === "returned") {
-    const msg = sql
-      .exec<{ id: string; seq: number }>(
-        "SELECT id,seq FROM messages WHERE source_request_id=?",
-        r.id,
-      )
-      .one();
-    return { ...identity, ...msg, attachments: attachments(sql, msg.id) };
+    const msg =
+      sql
+        .exec<{ id: string; seq: number }>(
+          "SELECT id,seq FROM messages WHERE source_request_id=? AND body=? AND deleted_at IS NULL",
+          r.id,
+          input.body,
+        )
+        .toArray()[0] ?? fail("invalid_state");
+    const bound = attachments(sql, msg.id);
+    const ids = new Set(input.attachmentIds);
+    if (ids.size !== bound.length || bound.some((file) => !ids.has(file.id))) fail("invalid_state");
+    return { ...identity, ...msg, attachments: bound };
   }
   if (r.status !== "delivered") fail("invalid_state");
   const msg = append(sql, input.userId, r.channel_id, input.body, [], r.target_team_bot_id, r.id);

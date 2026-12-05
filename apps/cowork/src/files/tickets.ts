@@ -13,6 +13,7 @@ export async function issue(
   team: string,
   user: string,
   file: FileRow,
+  cliUpload = false,
 ) {
   const exp = Math.floor(Date.now() / 1000) + (purpose === "upload" ? 300 : 60);
   const token = await new SignJWT({
@@ -27,7 +28,7 @@ export async function issue(
     .setExpirationTime(exp)
     .sign(key(secret));
   return {
-    url: `/api/cowork/${purpose}s/${token}`,
+    url: `/api/cowork/${purpose}s${cliUpload ? "/" : ""}?${purpose === "upload" ? "token" : "ticket"}=${token}`,
     expires_at: new Date(exp * 1000).toISOString(),
   };
 }

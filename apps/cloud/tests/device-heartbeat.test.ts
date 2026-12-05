@@ -40,14 +40,20 @@ beforeEach(async () => {
   }
 });
 
-function post(deviceId: string, credential = token, country = "US") {
+function post(deviceId: string, credential = token, country = "US", allowed = true) {
   return POST({
     params: { device_id: deviceId },
     request: new Request("https://pontia.dev", {
       method: "POST",
       headers: { authorization: "Bearer " + credential },
     }),
-    platform: { cf: { country }, env: { DB: database.binding } },
+    platform: {
+      cf: { country },
+      env: {
+        DB: database.binding,
+        REMOTE_COWORK_RATE_LIMIT: { limit: async () => ({ success: allowed }) },
+      },
+    },
   } as unknown as Parameters<typeof POST>[0]);
 }
 
@@ -101,4 +107,13 @@ test("renews the device timestamp and requests fast reports only for active team
     expect(heartbeat).toBeLessThanOrEqual(Date.now());
   }
   expect((await db.select().from(authSessions).get())?.lastSeenAt).toBe(lastSeenAt);
+});
+
+test("rate-limited heartbeats leave the device timestamp untouched", async () => {
+  const response = await post("owner", token, "US", false);
+  expect(response.status).toBe(429);
+  expect((await response.json()) as Record<string, unknown>).toEqual({ error: "rate_limited" });
+  expect((await database.db.select().from(devices)).every((d) => d.lastHeartbeatAt === null)).toBe(
+    true,
+  );
 });

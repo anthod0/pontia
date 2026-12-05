@@ -314,5 +314,11 @@ export function migrate(storage: DurableObjectStorage) {
         CHECK(presence_preference IN ('online','invisible'))`);
       sql.exec("INSERT INTO schema_migrations VALUES(6)");
     }
+    if (version < 7) {
+      sql.exec(
+        "ALTER TABLE inbox_requests ADD COLUMN delivery_lease_until INTEGER NOT NULL DEFAULT 0",
+      );
+      sql.exec("INSERT INTO schema_migrations VALUES(7)");
+    }
   });
 }

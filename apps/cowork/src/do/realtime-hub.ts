@@ -8,8 +8,27 @@ export class RealtimeHub {
     assertActiveMember(this.ctx.storage.sql, actor.userId);
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, ["user:" + actor.userId]);
-    server.serializeAttachment(actor);
+    server.serializeAttachment({ ...actor, expiresAt: Date.now() + 60 * 60_000 });
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  nextExpiry() {
+    let next = Infinity;
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState === WebSocket.OPEN)
+        next = Math.min(next, ws.deserializeAttachment().expiresAt ?? 0);
+    }
+    return next;
+  }
+
+  closeExpired() {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (
+        ws.readyState === WebSocket.OPEN &&
+        (ws.deserializeAttachment().expiresAt ?? 0) <= Date.now()
+      )
+        ws.close(4001, "session_expired");
+    }
   }
 
   broadcastToChannel(sql: SqlStorage, channelId: string, event: WsServerEvent) {

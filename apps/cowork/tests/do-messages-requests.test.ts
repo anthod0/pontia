@@ -190,6 +190,8 @@ test("editing invalidates old reviews and a receipt must match the approved targ
   const stale = { ...old, local_bot_message_id: "local", delivered_prompt_text: old.content };
   expect(() => receipt(out, "alice", id, stale)).toThrow("version_conflict");
   expect(() => verify(out, "alice", id, reviewInput())).toThrow("version_conflict");
+  expect(() => verify(out, "alice", id, reviewInput("public", 2))).toThrow("delivery_in_progress");
+  db.run("UPDATE inbox_requests SET delivery_lease_until=0 WHERE id=?", [id]);
   const rerouted = verify(out, "alice", id, reviewInput("public", 2, "be brief"));
   expect(rerouted.content).toContain("new body");
   expect(rerouted.content).not.toContain("initial body");
@@ -198,7 +200,7 @@ test("editing invalidates old reviews and a receipt must match the approved targ
     local_bot_message_id: "local",
     delivered_prompt_text: rerouted.content,
   };
-  verify(out, "alice", id, reviewInput("hidden", 2));
+  expect(() => verify(out, "alice", id, reviewInput("hidden", 2))).toThrow("delivery_in_progress");
   expect(() => receipt(out, "alice", id, { ...ack, target_team_bot_id: "hidden" })).toThrow(
     "invalid_state",
   );
@@ -304,4 +306,32 @@ test("return checks current team, channel and owner while permitting a departed 
   expect(projections("cowork_inbox_index").at(-1)).toMatchObject({
     status: "returned",
   });
+});
+
+test("expired delivery leases can be reacquired and retain the last five reviews", () => {
+  const id = send(atUser("alice")).requests[0].request_id;
+  for (let i = 0; i < 6; i++) {
+    verify(out, "alice", id, reviewInput("hidden", 1, String(i)));
+    expect(() => verify(out, "alice", id, reviewInput())).toThrow("delivery_in_progress");
+    db.run("UPDATE inbox_requests SET delivery_lease_until=? WHERE id=?", [Date.now() - 1, id]);
+  }
+  expect(
+    db
+      .query("SELECT j.value FROM inbox_requests,json_each(reviewed_instructions_json) j")
+      .values()
+      .map(([value]) => JSON.parse(String(value)).instruction),
+  ).toEqual(["1", "2", "3", "4", "5"]);
+});
+
+test("a return retry must match its live message and attachment IDs", () => {
+  const id = send(atUser("alice")).requests[0].request_id;
+  deliver(id);
+  const msg = reply(id);
+  expect(reply(id).id).toBe(msg.id);
+  for (const input of [{ body: "changed" }, { body: "result", attachmentIds: ["missing"] }])
+    expect(() => publish(out, { userId: "alice", requestId: id, ...input })).toThrow(
+      "invalid_state",
+    );
+  deleteMessage(out, "alice", "general", msg.id);
+  expect(() => reply(id)).toThrow("invalid_state");
 });

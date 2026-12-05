@@ -72,6 +72,7 @@ declare global {
         LEGACY_EDGE_DNS_OWNER_IDS?: string;
         EDGE_CONFIRM_RATE_LIMIT: RateLimit;
         EDGE_DNS_RATE_LIMIT: RateLimit;
+        REMOTE_COWORK_RATE_LIMIT: RateLimit;
         EDGE_HEALTH_RATE_LIMIT: RateLimit;
       };
       ctx: ExecutionContext;

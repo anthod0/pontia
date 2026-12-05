@@ -44,6 +44,7 @@ export const errors = {
   invalid_invite: 410,
   request_expired: 410,
   version_conflict: 409,
+  delivery_in_progress: 409,
   invalid_state: 409,
   rate_limited: 429,
 } as const;

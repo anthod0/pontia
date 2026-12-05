@@ -373,6 +373,7 @@ export const coworkInboxIndex = sqliteTable(
       "cowork_inbox_status_check",
       sql`${t.status} IN ('pending', 'delivered', 'returned', 'dismissed')`,
     ),
+    index("idx_cowork_inbox_team_message").on(t.teamId, t.sourceMessageId),
     index("idx_cowork_inbox_owner_status").on(
       t.ownerUserId,
       t.status,
@@ -424,6 +425,7 @@ export const coworkAttentionIndex = sqliteTable(
     primaryKey({ columns: [t.id] }),
     check("cowork_attention_kind_check", sql`${t.attentionKind} IN ('mention', 'dm')`),
     check("cowork_attention_unread_count_check", sql`${t.unreadCount} >= 1`),
+    index("idx_cowork_attention_team_message").on(t.teamId, t.messageId),
     index("idx_cowork_attention_user_created").on(t.userId, sql`${t.createdAt} DESC`, t.id),
     index("idx_cowork_attention_user_channel").on(t.userId, t.teamId, t.channelId, t.messageSeq),
   ],

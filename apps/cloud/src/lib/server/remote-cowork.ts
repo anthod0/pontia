@@ -17,6 +17,10 @@ export async function remoteCoworkPrincipal(
   if (country?.toUpperCase() === "CN") return new Response("Not Found", { status: 404 });
   const principal = await cliPrincipal(event, options.lastSeenIntervalMs);
   if (!principal) return json({ error: "invalid_credentials" }, { status: 401 });
+  if (
+    !(await event.platform!.env.REMOTE_COWORK_RATE_LIMIT.limit({ key: principal.userId })).success
+  )
+    return json({ error: "rate_limited" }, { status: 429 });
   if (options.deviceId !== undefined) {
     const device = await remoteDatabase(event)
       .select({ id: devices.id })

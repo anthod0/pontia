@@ -1,0 +1,2 @@
+CREATE INDEX `idx_cowork_attention_team_message` ON `cowork_attention_index` (`team_id`,`message_id`);--> statement-breakpoint
+CREATE INDEX `idx_cowork_inbox_team_message` ON `cowork_inbox_index` (`team_id`,`source_message_id`);

@@ -26,6 +26,7 @@ export class Outbox {
   constructor(
     private storage: DurableObjectStorage,
     private db: D1Database,
+    private socketExpiry = () => Infinity,
   ) {}
   get sql() {
     return this.storage.sql;
@@ -311,6 +312,7 @@ export class Outbox {
       )
       .one();
     const next = Math.min(
+      this.socketExpiry(),
       retry ? Math.max(Date.now() + 100, retry.next_retry_at) : Infinity,
       expiry ? Date.parse(expiry) : Infinity,
       ...Object.entries(stagingLifetime).map(([status, lifetime]) => {

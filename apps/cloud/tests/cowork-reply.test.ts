@@ -13,6 +13,7 @@ import { testDatabase } from "./database";
 
 type Publish = App.Platform["env"]["COWORK_SERVICE"]["publishReturn"];
 const database = testDatabase();
+const rateLimit = { limit: async () => ({ success: true }) };
 const userId = "0195e7d0-1b22-7c33-9d44-123456789abc";
 const sessionId = "0195e7d1-1b22-7c33-9d44-123456789abc";
 const requestId = "0195e7d2-1b22-7c33-9d44-123456789abc";
@@ -38,7 +39,13 @@ function post(body: string, publishReturn: Publish, credential: string | null = 
       headers: credential ? { authorization: `Bearer ${credential}` } : {},
       body,
     }),
-    platform: { env: { DB: database.binding, COWORK_SERVICE: { publishReturn } } },
+    platform: {
+      env: {
+        DB: database.binding,
+        REMOTE_COWORK_RATE_LIMIT: rateLimit,
+        COWORK_SERVICE: { publishReturn },
+      },
+    },
   } as unknown as Parameters<typeof POST>[0]);
 }
 
@@ -53,7 +60,13 @@ test("both CLI return routes apply the country gate before authentication", asyn
         method: "POST",
         headers: { "cf-ipcountry": header },
       }),
-      platform: { cf: { country }, env: { DB: database.binding } },
+      platform: {
+        cf: { country },
+        env: {
+          DB: database.binding,
+          REMOTE_COWORK_RATE_LIMIT: rateLimit,
+        },
+      },
     };
     expect((await POST(event as unknown as Parameters<typeof POST>[0])).status).toBe(status);
     expect((await grants(event as unknown as Parameters<typeof grants>[0])).status).toBe(status);
@@ -180,7 +193,13 @@ test("upload grants use CLI credentials and forward metadata under the authentic
           files,
         }),
       }),
-      platform: { env: { DB: database.binding, COWORK_SERVICE: { createReturnUploadGrants } } },
+      platform: {
+        env: {
+          DB: database.binding,
+          REMOTE_COWORK_RATE_LIMIT: rateLimit,
+          COWORK_SERVICE: { createReturnUploadGrants },
+        },
+      },
     } as unknown as Parameters<typeof grants>[0]);
   expect((await call("invalid")).status).toBe(401);
   expect(createReturnUploadGrants).not.toHaveBeenCalled();
@@ -212,7 +231,12 @@ test("device-scoped Cowork requests forward only for the authenticated device ow
         headers: { authorization: "Bearer " + token },
         body: "{}",
       }),
-      platform: { env: { DB: database.binding } },
+      platform: {
+        env: {
+          DB: database.binding,
+          REMOTE_COWORK_RATE_LIMIT: rateLimit,
+        },
+      },
     } as unknown as Parameters<typeof POST>[0];
     const response = await remoteCowork(event, forward, { deviceId });
     if (deviceId === userId) expect(response.status).toBe(200);
@@ -246,7 +270,13 @@ test("Bot report routes authorize the device, validate patches and forward the p
   function call(method: keyof typeof handlers, body?: unknown, deviceId = userId, headers = {}) {
     const event = {
       params: { ...params, device_id: deviceId },
-      platform: { env: { DB: database.binding, COWORK_SERVICE: service } },
+      platform: {
+        env: {
+          DB: database.binding,
+          REMOTE_COWORK_RATE_LIMIT: rateLimit,
+          COWORK_SERVICE: service,
+        },
+      },
       request: new Request("https://pontia.dev", {
         method,
         body: JSON.stringify(body),

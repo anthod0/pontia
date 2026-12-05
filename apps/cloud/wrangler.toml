@@ -68,6 +68,14 @@ namespace_id = "1003"
 limit = 12
 period = 60
 
+[[ratelimits]]
+name = "REMOTE_COWORK_RATE_LIMIT"
+namespace_id = "1006"
+
+[ratelimits.simple]
+limit = 120
+period = 60
+
 [assets]
 binding = "ASSETS"
 directory = ".svelte-kit/cloudflare"

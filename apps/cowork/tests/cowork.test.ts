@@ -322,7 +322,7 @@ test("team avatar upload, projection, replacement and scoped cleanup", async () 
   }
   const otherKey = "cowork/team-avatars/other/avatar.png";
   await bucket.put(otherKey, "keep");
-  await api(base, owner, "PATCH", { avatar_url: origin + otherKey });
+  await api(base, owner, "PATCH", { avatar_url: origin + otherKey }, 400);
   let previousKey: string | undefined;
   for (const [bytes, ext, mime] of [
     [png, "png", "image/png"],
@@ -551,11 +551,18 @@ test("mention, review, receipt and concurrent CLI returns project the same reque
   expect(instruction).toBe("Owner instruction: Be brief");
   expect(command).toContain("--request-id " + rid);
   expect(command).toContain("--file");
-  // The local Bot can accept the first prompt while another tab reviews the request.
-  await api(path + "/verify-delivery", owner, "POST", {
-    ...review,
-    owner_instruction: "Include detail",
-  });
+  expect(
+    await api(
+      path + "/verify-delivery",
+      owner,
+      "POST",
+      {
+        ...review,
+        owner_instruction: "Include detail",
+      },
+      409,
+    ),
+  ).toMatchObject({ error: "delivery_in_progress" });
   const receipt = {
     ...review,
     delivered_prompt_text: content,
@@ -1531,6 +1538,7 @@ test("private DM hashes require proof of bytes until the caller has a readable r
   const grant = await reserve(privateChannel, owner);
   const upload = (g: Record<string, any>, data: Uint8Array, status = 200) =>
     api(g.upload_url.replace("/api/cowork", ""), undefined, "PUT", data, status);
+  expect(grant.upload_url).toMatch(/^\/api\/cowork\/uploads\?token=/);
   await upload(grant, bytes);
   const pending = await reserve(privateChannel, guest);
   expect(pending.deduplicated).toBe(false);
@@ -1554,6 +1562,7 @@ test("private DM hashes require proof of bytes until the caller has a readable r
   await api(path, outsider, "GET", undefined, 404);
   await api(path + "/download-ticket", outsider, "POST", undefined, 404);
   const ticket = await api(path + "/download-ticket", guest, "POST");
+  expect(ticket.download_url).toMatch(/^\/api\/cowork\/downloads\?ticket=/);
   const url = ticket.download_url.replace("/api/cowork", "");
   const read = await request(url);
   expect(read.headers.get("content-type")).toBe("application/octet-stream");
@@ -1809,13 +1818,18 @@ test("return grants and publication enforce request ownership and bind all attac
   await api(msg, owner, "POST", { attachment_ids: [hit.file_id] }, 409);
   expect((await rpc(owner, first, "", [hit.file_id, other.file_id])).status).toBe(409);
   expect((await rpc(owner, first, "", [hit.file_id, miss.file_id])).status).toBe(409);
+  expect(miss.upload_url).toMatch(/^\/api\/cowork\/uploads\/\?token=/);
   await api(miss.upload_url.replace("/api/cowork", ""), undefined, "PUT", fresh);
   const receipt = await rpc(owner, first, "", [hit.file_id.toUpperCase(), miss.file_id]);
   expect(receipt).toMatchObject({
     status: 200,
     attachments: [{ id: hit.file_id }, { id: miss.file_id }],
   });
-  expect(await rpc(owner, first, "", [hit.file_id, miss.file_id])).toEqual(receipt);
+  expect(await rpc(owner, first, "", [miss.file_id, hit.file_id])).toEqual(receipt);
+  expect(await rpc(owner, first, "", [miss.file_id])).toMatchObject({
+    status: 409,
+    error: "invalid_state",
+  });
   expect((await api(msg, guest)).messages).toContainEqual(
     expect.objectContaining({
       id: receipt.id,
@@ -1895,4 +1909,45 @@ test("device Bot reports reach bound teams and delete only the matching public a
       .bind(pending.requests[0].request_id)
       .first(),
   ).toMatchObject({ close_reason: "bot_unbound" });
+});
+
+test("transferring ownership respects the recipient's active team quota", async () => {
+  const { base } = await setupTeam();
+  const first = await api("/teams", guest, "POST", { name: "First" }, 201);
+  for (const name of ["Second", "Third"]) await api("/teams", guest, "POST", { name }, 201);
+  const transfer = base + "/transfer-owner";
+  expect(await api(transfer, owner, "POST", { member_user_id: guest }, 403)).toMatchObject({
+    error: "team_limit_reached",
+  });
+  await api("/teams/" + first.id + "/archive", guest, "POST");
+  await api(transfer, owner, "POST", { member_user_id: guest });
+});
+
+test("archived teams disappear from the inbox even with an active membership", async () => {
+  const { base, msg, mention, t } = await setupTeam();
+  const {
+    requests: [{ request_id }],
+  } = await api(msg, guest, "POST", { body: "question", mentions: [mention] }, 201);
+  expect((await api("/inbox?team_id=" + t.id, owner)).items).toMatchObject([{ request_id }]);
+  await api(base + "/archive", owner, "POST");
+  expect((await api("/inbox?team_id=" + t.id, owner)).items).toEqual([]);
+});
+
+test("team descriptions, channel topics and bot metadata are bounded", async () => {
+  const { base } = await setupTeam();
+  await api(base, owner, "PATCH", { description: "x".repeat(2001) }, 400);
+  await api(base + "/channels", owner, "POST", { name: "channel", topic: "x".repeat(1001) }, 400);
+  for (const patch of [
+    { description: "x".repeat(2001) },
+    { avatar_shape: "invalid" },
+    { avatar_color: "invalid" },
+  ]) {
+    await api(
+      base + "/bots",
+      owner,
+      "POST",
+      { device_id: device, local_bot_id: "test", name: "Bot", ...patch },
+      400,
+    );
+  }
 });

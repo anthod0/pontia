@@ -6,6 +6,7 @@ function closeMatching(
   params: SqlStorageValue[],
   reason: string,
   rejection: string | null,
+  status: "pending" | "delivered",
 ) {
   return out.transaction(() => {
     const now = new Date().toISOString();
@@ -13,11 +14,12 @@ function closeMatching(
       .exec<{ id: string; owner_user_id: string }>(
         `UPDATE inbox_requests SET status='dismissed', close_reason=?, rejection_reason=?,
        state_sync_seq=(SELECT sync_epoch FROM team_meta), reviewed_instructions_json='[]',
-       resolved_at=?, updated_at=? WHERE status='pending' AND (${whereSql}) RETURNING id,owner_user_id`,
+       resolved_at=?, updated_at=? WHERE status=? AND (${whereSql}) RETURNING id,owner_user_id`,
         reason,
         rejection,
         now,
         now,
+        status,
         ...params,
       )
       .toArray();
@@ -32,7 +34,7 @@ export function closeRequest(
   reason: string,
   rejection: string | null = null,
 ) {
-  return closeMatching(out, "id=?", [id], reason, rejection);
+  return closeMatching(out, "id=?", [id], reason, rejection, "pending");
 }
 
 export function closePendingWhere(
@@ -41,5 +43,9 @@ export function closePendingWhere(
   params: SqlStorageValue[],
   reason: string,
 ) {
-  return closeMatching(out, whereSql, params, reason, null);
+  return closeMatching(out, whereSql, params, reason, null, "pending");
+}
+
+export function closeDeliveredOwnerRequests(out: Outbox, userId: string) {
+  return closeMatching(out, "owner_user_id=?", [userId], "owner_left", null, "delivered");
 }

@@ -63,6 +63,14 @@ export async function invitation(env: Env, raw: string) {
 const MAX_OWNED_TEAMS = 3;
 const ownedTeamCount = "SELECT count(*) FROM teams WHERE owner_user_id=? AND status='active'";
 
+export async function assertOwnershipCapacity(db: D1Database, userId: string) {
+  const atLimit = await db
+    .prepare(`SELECT (${ownedTeamCount}) >= ? AS at_limit`)
+    .bind(userId, MAX_OWNED_TEAMS)
+    .first<number>("at_limit");
+  if (atLimit) fail("team_limit_reached");
+}
+
 export async function createTeam(env: Env, actor: Actor, input: { name: string; slug?: string }) {
   const id = v7(),
     object = env.TEAM_DO.idFromName(id);
@@ -85,10 +93,7 @@ export async function createTeam(env: Env, actor: Actor, input: { name: string; 
         .bind(id, input.name, slug, actor.userId, object.toString(), actor.userId, MAX_OWNED_TEAMS)
         .run();
       if (result.meta.changes) break;
-      const atLimit = await env.DB.prepare(`SELECT (${ownedTeamCount}) >= ? AS at_limit`)
-        .bind(actor.userId, MAX_OWNED_TEAMS)
-        .first<number>("at_limit");
-      if (atLimit) fail("team_limit_reached");
+      await assertOwnershipCapacity(env.DB, actor.userId);
     }
     slug = base.slice(0, 39) + "-" + crypto.randomUUID().slice(0, 8);
   }
@@ -225,6 +230,7 @@ export async function listInbox(
   return (
     await db
       .prepare(`SELECT i.* FROM cowork_inbox_index i JOIN team_memberships m ON m.team_id=i.team_id AND m.user_id=i.owner_user_id
+ JOIN teams t ON t.id=i.team_id AND t.status='active'
  WHERE i.owner_user_id=? AND m.status='active' ${filters.map(([column]) => " AND i." + column + "=?").join("")} ORDER BY i.created_at DESC,i.request_id`)
       .bind(user, ...filters.map(([, v]) => v))
       .all()

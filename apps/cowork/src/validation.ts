@@ -11,13 +11,16 @@ export const teamInput = z.object({
     .optional(),
 });
 export const teamUpdateInput = z.object({
+  avatar_url: z.never().optional(),
   name: name.optional(),
-  description: z.string().optional(),
-  avatar_url: z.url().optional(),
+  description: z.string().max(2000).optional(),
 });
 export const transferOwnerInput = z.object({ member_user_id: id });
-export const channelCreateInput = teamInput.extend({ topic: z.string().optional() });
-export const channelUpdateInput = z.object({ name: name.optional(), topic: z.string().optional() });
+export const channelCreateInput = teamInput.extend({ topic: z.string().max(1000).optional() });
+export const channelUpdateInput = z.object({
+  name: name.optional(),
+  topic: z.string().max(1000).optional(),
+});
 export const dmCreateInput = z.object({ peer_user_id: id });
 export const readWatermarkInput = z.object({ seq: z.int().nonnegative() });
 export const inviteInput = z.object({
@@ -33,9 +36,19 @@ export const botInput = z.object({
   device_id: id,
   local_bot_id: z.string().trim().min(1).max(128),
   name,
-  description: z.string().optional(),
-  avatar_shape: z.string().optional(),
-  avatar_color: z.string().optional(),
+  description: z.string().max(2000).optional(),
+  avatar_shape: z
+    .enum(["classic", "mochi", "cloud", "drop", "blob", "ghost", "onigiri", "egg", "pudding"])
+    .optional(),
+  avatar_color: z
+    .enum(["blue", "aqua", "green", "yellow", "orange", "purple", "indigo", "brown", "rose"])
+    .optional(),
+});
+export const botMetadataInput = z.object({
+  displayName: name.optional(),
+  description: botInput.shape.description.nullable(),
+  avatarShape: botInput.shape.avatar_shape,
+  avatarColor: botInput.shape.avatar_color,
 });
 export const defaultBotInput = z.union([botInput, z.object({ bot: z.null() })]);
 export const botStatusInput = z.object({ work_status: z.enum(["offline", "idle", "processing"]) });

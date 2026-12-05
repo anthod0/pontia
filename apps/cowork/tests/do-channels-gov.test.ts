@@ -320,3 +320,18 @@ test("failed default swap rolls back the previous identity, requests and binding
   expect(reason(proxy.request_id)).toBeNull();
   expect(events("remove_binding")).toEqual([]);
 });
+
+test("leaving closes delivered requests and advances unread channel watermarks", () => {
+  const b = addTeamBot(out, "bob", local("bob")).bot.id;
+  const id = send("cara", [bot(b), user("bob")]).requests[0].request_id;
+  db.run("UPDATE inbox_requests SET status='delivered' WHERE id=?", [id]);
+  leaveTeam(out, "bob");
+  expect(reason(id)).toBe("owner_left");
+  expect(
+    db
+      .query(
+        "SELECT unread_mention_count,last_read_seq FROM channel_members WHERE user_id='bob' AND channel_id='g'",
+      )
+      .values(),
+  ).toEqual([[0, 1]]);
+});

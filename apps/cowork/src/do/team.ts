@@ -1,3 +1,4 @@
+import { assertOwnershipCapacity } from "../directory";
 import * as files from "./files";
 import type { FileInput, PresencePreference } from "../validation";
 import { DurableObject } from "cloudflare:workers";
@@ -41,13 +42,17 @@ export class TeamDurableObject extends DurableObject<Env> {
   private deletingTeamId?: string;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'),
+    );
     this.hub = new RealtimeHub(ctx);
     this.sql = ctx.storage.sql;
     this.hasSchema = !!this.sql.exec("SELECT 1 FROM sqlite_master WHERE name='team_meta'").toArray()
       .length;
-    this.out = new Outbox(ctx.storage, env.DB);
+    this.out = new Outbox(ctx.storage, env.DB, () => this.hub.nextExpiry());
     if (this.hasSchema) {
       migrate(ctx.storage);
+      this.hub.closeExpired();
       if (ctx.getWebSockets().length && !ctx.storage.kv.get("published_presence"))
         ctx.storage.kv.put("published_presence", this.hub.onlineUserIds());
       this.deletingTeamId = this.sql
@@ -109,6 +114,7 @@ export class TeamDurableObject extends DurableObject<Env> {
       throw error;
     }
     this.user(actor);
+    await this.out.schedule();
     this.presence();
     return response;
   }
@@ -468,7 +474,9 @@ export class TeamDurableObject extends DurableObject<Env> {
       return result;
     });
   }
-  transferOwner(actor: Actor, uid: string) {
+  async transferOwner(actor: Actor, uid: string) {
+    governance.assertOwnershipTransfer(this.sql, this.user(actor), uid);
+    await assertOwnershipCapacity(this.env.DB, uid);
     return this.write((events) => {
       const result = governance.transferOwner(this.out, this.user(actor), uid);
       events.push({ type: "owner.transferred", owner_user_id: uid });
@@ -729,6 +737,7 @@ export class TeamDurableObject extends DurableObject<Env> {
   }
   override async alarm() {
     if (!this.hasSchema) return;
+    this.hub.closeExpired();
     const deleting = this.deletingTeamId;
     if (deleting) {
       return this.ctx.blockConcurrencyWhile(async () => {

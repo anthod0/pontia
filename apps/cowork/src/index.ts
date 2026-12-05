@@ -24,6 +24,7 @@ import {
   returnFiles,
   returnInput,
   botInput,
+  botMetadataInput,
   deliveryInput,
   dismissInput,
   id,
@@ -58,10 +59,10 @@ import {
   type ReturnInput,
 } from "./types";
 export { TeamDurableObject } from "./do/team";
-async function uploadGrant(env: Env, user: string, team: string, file: FileRow) {
+async function uploadGrant(env: Env, user: string, team: string, file: FileRow, cliUpload = false) {
   if (file.status === "uploaded")
     return { file_id: file.id, deduplicated: true, upload_url: null, file: metadata(file) };
-  const grant = await tickets.issue(env.JWT_SECRET, "upload", team, user, file);
+  const grant = await tickets.issue(env.JWT_SECRET, "upload", team, user, file, cliUpload);
   return {
     file_id: file.id,
     deduplicated: false,
@@ -86,8 +87,12 @@ app.post("/teams/:tid/channels/:cid/files", async (c) => {
   );
   return c.json(await uploadGrant(c.env, c.var.actor.userId, team_id, file), 201);
 });
-app.put("/uploads/:token", async (c) => {
-  const grant = await tickets.verify(c.env.JWT_SECRET, "upload", c.req.param("token"));
+app.on("PUT", ["/uploads", "/uploads/"], async (c) => {
+  const grant = await tickets.verify(
+    c.env.JWT_SECRET,
+    "upload",
+    c.req.query("token") ?? fail("unauthorized"),
+  );
   const stub = c.env.TEAM_DO.get(c.env.TEAM_DO.idFromName(grant.team));
   const file = await stub.authorizeUpload(grant.user, grant.file);
   const completion = putVerified(
@@ -95,7 +100,7 @@ app.put("/uploads/:token", async (c) => {
     file,
     c.req.raw.body ?? new Blob([]).stream(),
   ).then((info) => stub.completeUpload(grant.user, grant.file, file.r2_key, info));
-  c.executionCtx.waitUntil(completion);
+  c.executionCtx.waitUntil(completion.catch(() => {}));
   return c.json(await completion);
 });
 app.delete("/teams/:tid/files/:fid", async (c) => {
@@ -119,8 +124,12 @@ app.post("/teams/:tid/files/:fid/download-ticket", async (c) => {
   );
   return c.json({ download_url: grant.url, expires_at: grant.expires_at });
 });
-app.get("/downloads/:ticket", async (c) => {
-  const grant = await tickets.verify(c.env.JWT_SECRET, "download", c.req.param("ticket"));
+app.get("/downloads", async (c) => {
+  const grant = await tickets.verify(
+    c.env.JWT_SECRET,
+    "download",
+    c.req.query("ticket") ?? fail("unauthorized"),
+  );
   const stub = c.env.TEAM_DO.get(c.env.TEAM_DO.idFromName(grant.team));
   return download(
     c.env.COWORK_FILES,
@@ -386,10 +395,12 @@ export class CoworkInternalRpc extends WorkerEntrypoint<Env> {
     return fanOutDeviceBot(this.env, bot, { kind: "status", workStatus });
   }
   updateDeviceBotMetadata({ userId, deviceId, localBotId, ...metadata }: DeviceBot & BotMetadata) {
+    const parsed = botMetadataInput.safeParse(metadata);
+    if (!parsed.success) return { status: 400, error: "invalid_input" };
     return fanOutDeviceBot(
       this.env,
       { userId, deviceId, localBotId },
-      { kind: "metadata", metadata },
+      { kind: "metadata", metadata: parsed.data },
     );
   }
   deleteDeviceBot(bot: DeviceBot) {
@@ -410,7 +421,7 @@ export class CoworkInternalRpc extends WorkerEntrypoint<Env> {
       const { client, quota } = await requestTeam(this.env, rid);
       const rows = await client.reserveReturnFiles(user, rid, files, quota);
       const uploads = await Promise.all(
-        rows.map(({ team_id, file }) => uploadGrant(this.env, user, team_id, file)),
+        rows.map(({ team_id, file }) => uploadGrant(this.env, user, team_id, file, true)),
       );
       return { status: 200 as const, uploads };
     } catch (error) {

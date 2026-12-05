@@ -77,6 +77,7 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
     [4],
     [5],
     [6],
+    [7],
   ]);
   expect(db.query("SELECT DISTINCT presence_preference FROM team_members").values()).toEqual([
     ["online"],
@@ -137,9 +138,12 @@ class MemberSocket {
   readyState: number = WebSocket.OPEN;
   frames: string[] = [];
   closed?: [number, string];
-  constructor(readonly userId: string) {}
+  constructor(
+    readonly userId: string,
+    readonly expiresAt?: number,
+  ) {}
   deserializeAttachment() {
-    return { userId: this.userId };
+    return { userId: this.userId, expiresAt: this.expiresAt };
   }
   send(frame: string) {
     this.frames.push(JSON.parse(frame).type);
@@ -189,4 +193,21 @@ test("hibernated sockets route channel, DM and private events to eligible users 
   expect(hub.onlineUserIds()).toEqual(["charlie"]);
   hub.disconnectAll();
   expect(sockets.slice(2).map((s) => s.closed)).toEqual(Array(3).fill([4003, "team_closed"]));
+});
+
+test("socket expiry survives hibernation and closes only expired connections", () => {
+  const next = Date.now() + 60_000;
+  const sockets = [
+    new MemberSocket("old"),
+    new MemberSocket("expired", Date.now() - 1),
+    new MemberSocket("live", next),
+  ];
+  const hub = new RealtimeHub({ getWebSockets: () => sockets } as unknown as DurableObjectState);
+  hub.closeExpired();
+  expect(sockets.map((s) => s.closed)).toEqual([
+    [4001, "session_expired"],
+    [4001, "session_expired"],
+    undefined,
+  ]);
+  expect(hub.nextExpiry()).toBe(next);
 });

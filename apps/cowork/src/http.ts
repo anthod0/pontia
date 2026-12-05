@@ -46,8 +46,8 @@ export function coworkApp() {
   });
   app.use("*", async (c, next) => {
     const transfer =
-      (c.req.method === "GET" && /^\/api\/cowork\/downloads\/[^/]+$/.test(c.req.path)) ||
-      (c.req.method === "PUT" && /^\/api\/cowork\/uploads\/[^/]+$/.test(c.req.path));
+      (c.req.method === "GET" && c.req.path === "/api/cowork/downloads") ||
+      (c.req.method === "PUT" && /^\/api\/cowork\/uploads\/?$/.test(c.req.path));
     if (transfer) {
       const origin = c.req.header("Origin");
       if (
