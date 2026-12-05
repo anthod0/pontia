@@ -105,7 +105,7 @@ pub(super) fn prepare(paths: &[PathBuf]) -> Result<Vec<Attachment>, String> {
 
 #[derive(Deserialize)]
 struct Grants {
-    uploads: [Grant; 1],
+    uploads: Vec<Grant>,
 }
 #[derive(Deserialize)]
 struct Grant {
@@ -119,27 +119,29 @@ pub(super) async fn upload(
     request_id: Uuid,
     files: Vec<Attachment>,
 ) -> Result<Vec<Uuid>, String> {
+    let response = client
+        .post_json(
+            "api/remote/cowork/reply/upload-grants",
+            &serde_json::json!({"request_id":request_id,"files":files}),
+        )
+        .await
+        .map_err(|error| match error.into_response() {
+            Ok(response) => format!(
+                "Cowork upload authorization failed (HTTP {})",
+                response.status()
+            ),
+            Err(error) => error.to_string(),
+        })?;
+    let grants: Grants = response
+        .json()
+        .await
+        .map_err(|_| "invalid Cowork upload grants")?;
+    if grants.uploads.len() != files.len() {
+        return Err("invalid Cowork upload grant count".into());
+    }
     let origin = client.origin();
     let mut ids = Vec::with_capacity(files.len());
-    for file in files {
-        let response = client
-            .post_json(
-                "api/remote/cowork/reply/upload-grants",
-                &serde_json::json!({"request_id":request_id,"files":[file]}),
-            )
-            .await
-            .map_err(|error| match error.into_response() {
-                Ok(response) => format!(
-                    "Cowork upload authorization failed (HTTP {})",
-                    response.status()
-                ),
-                Err(error) => error.to_string(),
-            })?;
-        let grants: Grants = response
-            .json()
-            .await
-            .map_err(|_| "invalid Cowork upload grants")?;
-        let [grant] = grants.uploads;
+    for (file, grant) in files.into_iter().zip(grants.uploads) {
         if !grant.deduplicated {
             let url = origin
                 .join(

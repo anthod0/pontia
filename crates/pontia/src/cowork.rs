@@ -102,7 +102,11 @@ fn prepare_body(message: &str, home: Option<&str>) -> Result<String, String> {
     .unwrap();
     let relative = prefix.replace_all(message, "${1}.${2}");
     let profile = Regex::new(&format!(r"(?m)(^|[^\w./\\-]){profile_root}[\w.-]+")).unwrap();
-    Ok(profile.replace_all(&relative, "${1}.").into_owned())
+    let body = profile.replace_all(&relative, "${1}.");
+    if body.encode_utf16().count() > 16_000 {
+        return Err("reply body exceeds 16000 UTF-16 code units".into());
+    }
+    Ok(body.into_owned())
 }
 
 fn check_secrets(message: &str) -> Result<(), String> {
@@ -240,6 +244,25 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn oversized_reply_with_attachment_is_rejected_locally() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes.txt");
+        std::fs::write(&path, b"notes").unwrap();
+        let vars = HashMap::from([("PONTIA_HOME".into(), dir.path().display().to_string())]);
+        let limit = "🙂".repeat(8000);
+        assert_eq!(prepare_body(&limit, None).unwrap(), limit);
+        let command = CoworkCommand {
+            action: Action::Reply {
+                request_id: Uuid::now_v7(),
+                message: Some(limit + "a"),
+                stdin: false,
+                file: vec![path],
+            },
+        };
+        assert!(run(command, &vars).await.unwrap_err().contains("16000"));
+    }
+
     #[test]
     fn sensitive_types_are_reported_without_exposing_the_secret() {
         let secret = ["sk-proj-", "0123456789abcdefghij"].concat();
@@ -332,18 +355,19 @@ mod tests {
         let grants = post(
             move |headers: HeaderMap, Json(input): Json<Value>| async move {
                 assert_eq!(headers["authorization"], "Bearer test-token");
-                let file = &input["files"][0];
-                let grant = if file["filename"] == "existing.txt" {
-                    json!({"file_id": first, "deduplicated": true})
-                } else {
-                    assert_eq!(file["filename"], "new.txt");
-                    assert_eq!(
-                        file["sha256"],
-                        "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3"
-                    );
-                    json!({"file_id": second, "deduplicated": false, "upload_url": "/api/cowork/uploads/ticket"})
-                };
-                Json(json!({"uploads": [grant]}))
+                assert_eq!(input["request_id"], ID);
+                let files = input["files"].as_array().unwrap();
+                assert_eq!(files.len(), 2);
+                assert_eq!(files[0]["filename"], "existing.txt");
+                assert_eq!(files[1]["filename"], "new.txt");
+                assert_eq!(
+                    files[1]["sha256"],
+                    "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3"
+                );
+                Json(json!({"uploads": [
+                    {"file_id": first, "deduplicated": true},
+                    {"file_id": second, "deduplicated": false, "upload_url": "/api/cowork/uploads/ticket"}
+                ]}))
             },
         );
         let put = axum::routing::put(|headers: HeaderMap, data: axum::body::Bytes| async move {
@@ -368,6 +392,23 @@ mod tests {
             .await
             .unwrap();
         assert!(result.contains("Attachments: 2"));
+    }
+
+    #[tokio::test]
+    async fn rejects_a_batch_with_missing_grants() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes.txt");
+        std::fs::write(&path, b"notes").unwrap();
+        let files = attachments::prepare(&[path]).unwrap();
+        let client = server(Router::new().route(
+            "/api/remote/cowork/reply/upload-grants",
+            post(|| async { Json(json!({"uploads": []})) }),
+        ))
+        .await;
+        let error = post_reply(&client, request_id(ID).unwrap(), "", files)
+            .await
+            .unwrap_err();
+        assert!(error.contains("grant count"));
     }
 
     async fn server(app: Router) -> CloudClient {
