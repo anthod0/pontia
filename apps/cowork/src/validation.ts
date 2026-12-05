@@ -84,7 +84,7 @@ export const deliveryInput = z.object({
 export const receiptInput = z.object({
   target_team_bot_id: id,
   expected_message_version: z.int().positive(),
-  delivered_prompt_text: z.string().min(1).max(22000),
+  delivered_prompt_text: z.string().min(1).max(100000),
   local_bot_message_id: z.string().trim().min(1).max(128),
 });
 export const dismissInput = z.object({ rejection_reason: z.string().max(2000).optional() });

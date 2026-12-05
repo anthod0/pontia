@@ -383,3 +383,15 @@ test("context requires a receipt and current DM access", () => {
   db.exec("DELETE FROM channel_members WHERE channel_id='dm' AND user_id='alice'");
   expect(() => read(delivered)).toThrow("not_found");
 });
+
+test("DM delivery escapes metadata, removes illegal XML characters and omits the owner note", () => {
+  db.exec("UPDATE team_meta SET name=?", ["<T&\"'\x01>😀"]);
+  const sent = sendMessage(out, "bob", "dm", {
+    body: "A\x02<B&\"'😀",
+    mentions: [atUser("alice")],
+  });
+  const { content } = verify(out, "alice", sent.requests[0].request_id, reviewInput());
+  expect(content).toContain('team="&lt;T&amp;&#34;&#39;&gt;😀" channel_kind="dm" sender="bob"');
+  expect(content).toContain("A&lt;B&amp;&#34;&#39;😀</external_message>");
+  expect(content).not.toContain("<owner_instruction>");
+});

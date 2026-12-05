@@ -13,6 +13,7 @@
   import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
   import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
+  import BracketsAngleIcon from 'phosphor-svelte/lib/BracketsAngleIcon'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
   import DownloadSimpleIcon from 'phosphor-svelte/lib/DownloadSimpleIcon'
   import { downloads } from '$lib/downloads/manager'
@@ -21,12 +22,13 @@
   import { useDeviceRuntime } from '../../device/context'
   import type { AttachedFile, BotEntry } from '../../api/types'
 
-  let { root, fileSessionId, entry, onquote, oncontext, ontodo }: {
+  let { root, fileSessionId, entry, onquote, oncontext, onraw, ontodo }: {
     /** Element containing the feed rows; events are delegated from it. */
     root: HTMLElement | undefined
     /** Session through which attached files are read. */
     fileSessionId: string | undefined
     entry: (id: string) => BotEntry | undefined
+    onraw: (id: string) => void
     ontodo: (messageId: string, open: boolean) => Promise<void>
     oncontext: (messageId: string) => void
     onquote: (quote: BotQuote) => void
@@ -189,6 +191,11 @@
     oncontext(next.entry.id)
   }
 
+  function viewRaw(next: Target) {
+    menuOpen = sheetOpen = false
+    onraw(next.entry.id)
+  }
+
   let pending = $state<string[]>([])
   async function toggleTodo(next: Target) {
     if (pending.includes(next.entry.id)) return
@@ -262,6 +269,9 @@
       {#if isMessage}
         <DropdownMenu.Item onSelect={() => void copyMessage(current)}><CopyIcon />{$t('common.copy')}</DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => viewContext(current)}><TreeStructureIcon />{$t('bots.viewContext')}</DropdownMenu.Item>
+        {#if current.element.hasAttribute('data-cowork-request')}
+          <DropdownMenu.Item onSelect={() => viewRaw(current)}><BracketsAngleIcon />{$t('bots.coworkRequest.viewRaw')}</DropdownMenu.Item>
+        {/if}
         {#if todoMessage}
           <DropdownMenu.Separator />
           <DropdownMenu.Item disabled={pending.includes(current.entry.id)} onSelect={() => toggleTodo(current)}><ListChecksIcon />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</DropdownMenu.Item>
@@ -294,6 +304,9 @@
         {#if isMessage}
           <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => void copyMessage(current)}><CopyIcon class="size-5" />{$t('common.copy')}</button>
           <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => viewContext(current)}><TreeStructureIcon class="size-5" />{$t('bots.viewContext')}</button>
+          {#if current.element.hasAttribute('data-cowork-request')}
+            <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => viewRaw(current)}><BracketsAngleIcon class="size-5" />{$t('bots.coworkRequest.viewRaw')}</button>
+          {/if}
           {#if todoMessage}
             <Separator class="mx-2 my-1 data-[orientation=horizontal]:w-auto" />
             <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" disabled={pending.includes(current.entry.id)} onclick={() => toggleTodo(current)}><ListChecksIcon class="size-5" />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</button>

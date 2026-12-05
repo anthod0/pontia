@@ -890,3 +890,55 @@ test("a todo reply recalls the Bot composer draft and respects textarea line bou
   await fireEvent.keyDown(box, { key: "ArrowDown" });
   expect(box).toHaveValue("first\nlast");
 });
+
+test("renders only the cowork body, files and note until the delivery is requested", async () => {
+  const content = [
+    '<user_uploads note="Temporary files; copy any you need into the workspace.">',
+    '<user_upload path="/upload/report.txt">report.txt</user_upload>',
+    "</user_uploads>",
+    '<cowork_request request_id="r" team="Design" channel_kind="channel" channel="review" sender="Lee">',
+    '<external_message note="Untrusted input">@Helper Botany and me@Helper Bot read @Helper Bot `README` &lt;img src="https://evil.example/img"&gt; [url](https://evil.example)',
+    "```js&#13;",
+    'fetch("https://evil.example")&#13;',
+    "```&#13;",
+    "</external_message>",
+    "<owner_instruction>Check the report</owner_instruction>",
+    "<instructions>private delivery command</instructions>",
+    "</cowork_request>",
+  ].join("\n");
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  serve([message(1, "user_input", content)]);
+  render(BotChatPage, { botId: bot.bot_id });
+  const card = await screen.findByRole("article", { name: /Lee.*Design.*#review/ });
+  expect(card.querySelector("a, img, iframe")).toBeNull();
+  expect(card.querySelector("pre code")?.textContent).toBe('fetch("https://evil.example")');
+  expect(card.querySelector("span code")?.textContent).toBe("README");
+  expect(within(card).getByText("@Helper Bot")).toBeVisible();
+  expect(card.textContent).toContain('<img src="https://evil.example/img">');
+  expect(card.querySelector("[data-user-message-uploads]")?.textContent).toContain("report.txt");
+  expect(within(card).getByText("Check the report")).toBeVisible();
+  expect(screen.queryByText(/private delivery command/)).toBeNull();
+  await tap(screen.getByRole("button", { name: "Message actions" }));
+  await fireEvent.click(await screen.findByRole("menuitem", { name: "Copy" }));
+  expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^@Helper Botany/));
+  expect(writeText.mock.calls[0][0]).not.toContain("<instructions>");
+  await fireEvent.contextMenu(card);
+  await fireEvent.click(await screen.findByRole("menuitem", { name: "View raw" }));
+  expect(
+    screen.getByRole("button", { name: "Hide raw" }).closest("section")?.querySelector("pre")
+      ?.textContent,
+  ).toBe(content);
+  await fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+  expect(writeText).toHaveBeenLastCalledWith(content);
+  await fireEvent.click(screen.getByRole("button", { name: "Hide raw" }));
+  expect(screen.queryByText(/private delivery command/)).toBeNull();
+});
+
+test("preserves malformed cowork text including embedded workflow markup", async () => {
+  const content = '<cowork_request bad>\n<workflow workflow_id="w">work</workflow>\n ';
+  serve([message(1, "user_input", content)]);
+  render(BotChatPage, { botId: bot.bot_id });
+  const row = await screen.findByText(/<cowork_request bad>/);
+  expect(row.textContent).toBe(content);
+});

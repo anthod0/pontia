@@ -10,10 +10,9 @@
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import type { Bot, BotMessage } from '../../api/types'
   import { splitAttachments } from '$lib/attachmentBlocks'
-  import { parseQuotedMessage, type BotQuote } from '$lib/botQuote'
+  import { parseUserInput, type BotQuote } from '$lib/botQuote'
   import { isImagePath } from '$lib/downloads/localFilePath'
   import { t } from '$lib/i18n'
-  import { parseUploadMessage } from '$lib/uploads/message'
   import { MessageResponse } from '$lib/components/ai-elements/message/index.js'
   import { Badge } from '$lib/components/ui/badge/index.js'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -25,6 +24,7 @@
   import SharedFiles from '../chat/files/SharedFiles.svelte'
   import UploadedFiles from '../chat/files/UploadedFiles.svelte'
   import BotAvatar from './BotAvatar.svelte'
+  import CoworkRequestCard from './CoworkRequestCard.svelte'
   import BotQuoteBlock from './BotQuoteBlock.svelte'
 
   type FileLinkSession = { session_id: string; workspace: string | null } | null
@@ -242,8 +242,7 @@
         {#each messages as message (message.id)}
           {@const current = message.id === selected}
           {@const user = message.kind === 'user_input'}
-          {@const quoted = user ? parseQuotedMessage(message.content) : null}
-          {@const uploaded = quoted ? parseUploadMessage(quoted.text) : null}
+          {@const uploaded = user ? parseUserInput(message.content) : null}
           {@const expanded = open.has(message.id)}
           {@const isClamped = clamped.has(message.id)}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -307,13 +306,17 @@
                   {@attach node => observeBody(message.id, node)}
                 >
                   {#if user && uploaded}
-                    {#if uploaded.secrets.length}<SentSecrets secrets={uploaded.secrets} class="mb-2 justify-start" />{/if}
-                    {#if uploaded.files.length}<UploadedFiles files={uploaded.files} class="mb-2 ml-0" />{/if}
-                    {#if quoted?.quote}
-                      {@const quote = quoted.quote}
-                      <BotQuoteBlock quote={quote} speaker={quoteSpeaker(quote)} image={quoteImage(quote)} onjump={() => void quoteJump(quote)} />
+                    {#if uploaded.request}
+                      <CoworkRequestCard request={uploaded.request} files={uploaded.files} botName={bot.name} />
+                    {:else}
+                      {#if uploaded.secrets.length}<SentSecrets secrets={uploaded.secrets} class="mb-2 justify-start" />{/if}
+                      {#if uploaded.files.length}<UploadedFiles files={uploaded.files} class="mb-2 ml-0" />{/if}
+                      {#if uploaded.quote}
+                        {@const quote = uploaded.quote}
+                        <BotQuoteBlock quote={quote} speaker={quoteSpeaker(quote)} image={quoteImage(quote)} onjump={() => void quoteJump(quote)} />
+                      {/if}
+                      {#if uploaded.text}<p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{uploaded.text}</p>{/if}
                     {/if}
-                    {#if uploaded.text}<p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{uploaded.text}</p>{/if}
                   {:else if !user}
                     {#each splitAttachments(message.content) as part}
                       {#if part.kind === 'text'}

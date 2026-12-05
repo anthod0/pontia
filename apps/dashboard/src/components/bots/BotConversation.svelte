@@ -10,14 +10,17 @@
   import { fileActionButton, fileActionClass, type FileActionLook } from '../chat/files/fileActionButton'
   import SentSecrets from '../chat/SentSecrets.svelte'
   import UploadedFiles from '../chat/files/UploadedFiles.svelte'
-  import { parseUploadMessage } from '$lib/uploads/message'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import { botBubbleClass, highlightableClass, userBubbleClass } from './messageBubble'
+  import CoworkRequestCard from './CoworkRequestCard.svelte'
+  import { isCoworkPrompt } from '$lib/coworkRequest'
+  import { copyText } from '$lib/copyText'
+  import { toast } from 'svelte-sonner'
   import BotMessageActions from './BotMessageActions.svelte'
   import BotQuoteBlock from './BotQuoteBlock.svelte'
   import MessageTime from '$lib/components/MessageTime.svelte'
-  import { parseQuotedMessage } from '$lib/botQuote'
+  import { parseUserInput } from '$lib/botQuote'
   import { splitAttachments } from '$lib/attachmentBlocks'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import WorkflowReferenceCard from '../../features/workflows/WorkflowReferenceCard.svelte'
@@ -29,6 +32,11 @@
   const timeline = $derived(chat.timeline)
   let feedRoot = $state<HTMLElement>()
   let actions = $state<BotMessageActions>()
+  let rawId = $state<string | null>(null)
+  async function copyRaw(content: string) {
+    if (await copyText(content)) toast.success($t('common.copied'))
+    else toast.error($t('files.copyFailed'))
+  }
   const quotableProps = { 'data-bot-quotable': '', tabindex: 0, role: 'article' } as const
   const device = useDeviceRuntime()
   const workflows = createQuery(() => botWorkflowsQuery(device, chat.botId), () => device.queryClient)
@@ -57,12 +65,12 @@
     onclick={(event: MouseEvent) => actions?.openMenu(id, event)}><DotsThreeVerticalIcon weight="bold" /></Button>
 {/snippet}
 
-    <BotMessageActions root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} entry={id => timeline.entries.find(row => row.id === id)} bind:this={actions} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={quote => void chat.addQuote(quote)} />
+    <BotMessageActions onraw={id => rawId = id} root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} entry={id => timeline.entries.find(row => row.id === id)} bind:this={actions} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={quote => void chat.addQuote(quote)} />
     <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} {bottomInset} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
       {#snippet row(entry)}
         {#if 'content' in entry}
-          {@const quoted = entry.kind === 'user_input' ? parseQuotedMessage(entry.content) : { text: entry.content, quote: null }}
-          {@const parts = entry.kind === 'user_input' ? { ...parseUploadMessage(quoted.text), quote: quoted.quote } : { ...quoted, files: [], secrets: [] }}
+          {@const parts = entry.kind === 'user_input' ? parseUserInput(entry.content) : { text: entry.content, quote: null, files: [], secrets: [], request: null }}
+          {@const request = parts.request}
           {@const fileSession = timeline.fileLinkSession?.session_id}
           <div class={['flex gap-1', entry.kind === 'user_input' ? 'justify-end' : 'justify-start', timeline.isPending(entry.id) ? 'opacity-60' : '']} aria-busy={timeline.isPending(entry.id)}>
             {#if !mobile && entry.kind === 'user_input'}{@render menuButton(entry.id)}{#if entry.todo?.state === 'open'}{@render todoButton()}{/if}{/if}
@@ -75,7 +83,7 @@
               {#if parts.secrets.length}
                 <SentSecrets secrets={parts.secrets} class={parts.text ? undefined : highlightableClass} {...(!parts.text ? quotableProps : {})} />
               {/if}
-              {#if parts.files.length}
+              {#if parts.files.length && !request}
                 <UploadedFiles files={parts.files} class={parts.text ? undefined : highlightableClass} {...(!parts.text ? quotableProps : {})} />
               {/if}
               {#if entry.kind === 'bot_reply'}
@@ -97,6 +105,18 @@
                     </SharedFiles>
                   {/if}
                 {/each}
+              {:else if request}
+                <CoworkRequestCard {request} files={parts.files} botName={timeline.bot?.name ?? ''} class={highlightableClass} {...quotableProps} data-cowork-request />
+                {#if rawId === entry.id}
+                  <section class="min-w-0 rounded-item border border-dashed bg-surface p-3 text-xs text-muted-foreground">
+                    <header class="mb-2 flex flex-wrap items-center gap-2">
+                      <span class="mr-auto">{$t('bots.coworkRequest.rawTitle')}</span>
+                      <Button size="sm" variant="ghost" onclick={() => void copyRaw(entry.content)}>{$t('common.copy')}</Button>
+                      <Button size="sm" variant="ghost" onclick={() => rawId = null}>{$t('bots.coworkRequest.hideRaw')}</Button>
+                    </header>
+                    <pre class="max-h-[260px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono">{#each entry.content.split(/(<\/?(?:cowork_request|external_message|owner_instruction|instructions|user_uploads?)\b)/g) as token, i}{#if i % 2}<span class="text-primary">{token}</span>{:else}{token}{/if}{/each}</pre>
+                  </section>
+                {/if}
               {:else if parts.text}
                 <div class="{userBubbleClass} {highlightableClass} space-y-2 text-sm leading-6" {...quotableProps}>
                   {#if parts.quote}
@@ -104,13 +124,17 @@
                     {@const target = current.messageId}
                     <BotQuoteBlock quote={current} speaker={chat.quoteSpeaker(current)} image={chat.quoteImage(current)} missing={chat.missingQuotes.includes(target)} busy={chat.jumping === target} onjump={() => void chat.jumpTo(target, current.kind === 'file' ? current.path : null)} />
                   {/if}
-                  {#each parseWorkflowReferences(parts.text) as part}
-                    {#if part.kind === 'workflow'}
-                      <WorkflowReferenceCard workflowId={part.workflow.workflow_id} title={part.workflow.title} workflow={workflows.data?.find(item => item.workflow_id === part.workflow.workflow_id)} onopen={onworkflowopen} />
-                    {:else if part.text.trim()}
-                      <p class="whitespace-pre-wrap [overflow-wrap:anywhere]" data-bot-quote-source>{part.text.trim()}</p>
-                    {/if}
-                  {/each}
+                  {#if isCoworkPrompt(parts.text)}
+                    <p class="whitespace-pre-wrap [overflow-wrap:anywhere]" data-bot-quote-source>{parts.text}</p>
+                  {:else}
+                    {#each parseWorkflowReferences(parts.text) as part}
+                      {#if part.kind === 'workflow'}
+                        <WorkflowReferenceCard workflowId={part.workflow.workflow_id} title={part.workflow.title} workflow={workflows.data?.find(item => item.workflow_id === part.workflow.workflow_id)} onopen={onworkflowopen} />
+                      {:else if part.text.trim()}
+                        <p class="whitespace-pre-wrap [overflow-wrap:anywhere]" data-bot-quote-source>{part.text.trim()}</p>
+                      {/if}
+                    {/each}
+                  {/if}
                 </div>
               {/if}
               <div class={['-mt-1 flex items-center gap-2 text-xs text-muted-foreground', entry.kind === 'user_input' ? 'justify-end' : 'justify-start']} data-bot-message-meta>
