@@ -10,6 +10,7 @@ import type {
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { fanOutDeviceBot, notifyTeamsDeviceRemoved, requestTeam } from "./directory";
 import {
+  contextInput,
   returnFiles,
   returnInput,
   botMetadataInput,
@@ -65,6 +66,19 @@ export class CoworkInternalRpc extends WorkerEntrypoint<Env> implements CoworkRp
         rows.map(({ team_id, file }) => uploadGrant(this.env, user, team_id, file, true)),
       );
       return { status: 200 as const, uploads };
+    } catch (error) {
+      const failure = domainError(error);
+      if (failure) return failure;
+      throw error;
+    }
+  }
+  async requestContext(raw: Parameters<CoworkRpc["requestContext"]>[0]) {
+    try {
+      const input = parse(contextInput, raw);
+      if (!(await this.env.COWORK_RATE_LIMIT.limit({ key: input.userId })).success)
+        fail("rate_limited");
+      const { client } = await requestTeam(this.env, input.requestId);
+      return { status: 200 as const, ...(await client.requestContext(input)) };
     } catch (error) {
       const failure = domainError(error);
       if (failure) return failure;

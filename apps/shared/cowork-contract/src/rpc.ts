@@ -55,7 +55,22 @@ export type ReturnUploadResult = { status: 200; uploads: ReturnUploadGrant[] } |
 export type PublishReturnResult =
   | { status: 200; id: string; seq: number; attachments?: { id: string; sha256: string }[] }
   | RpcFailure;
+export type ContextMessage = {
+  id: string;
+  sender: string;
+  created_at: string;
+  body: string;
+};
 export interface CoworkInternalRpc {
+  requestContext(input: {
+    userId: string;
+    requestId: unknown;
+    limit?: unknown;
+    before?: unknown;
+  }): Promise<
+    | { status: 200; messages: ContextMessage[]; has_more: boolean; next_before: string | null }
+    | RpcFailure
+  >;
   updateDeviceBotStatus(input: DeviceBotStatusInput): Promise<RpcStatus>;
   updateDeviceBotMetadata(input: DeviceBotMetadataInput): Promise<RpcStatus>;
   deleteDeviceBot(input: DeviceBot): Promise<RpcStatus>;

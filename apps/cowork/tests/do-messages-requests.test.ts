@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, expect, test } from "bun:test";
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { deleteMessage, editMessage, listMessages, sendMessage } from "../src/do/messages";
-import { publish, receipt, verify, withdraw } from "../src/do/requests";
+import { dismiss, publish, requestContext, receipt, verify, withdraw } from "../src/do/requests";
 import { Outbox } from "../src/do/outbox";
 import { migrate } from "../src/do/schema";
 import type { MessageInput } from "../src/validation";
@@ -334,4 +334,52 @@ test("a return retry must match its live message and attachment IDs", () => {
     );
   deleteMessage(out, "alice", "general", msg.id);
   expect(() => reply(id)).toThrow("invalid_state");
+});
+
+test("context stays within the delivered request's channel and source sequence on every page", () => {
+  const first = send();
+  const deleted = send();
+  deleteMessage(out, "bob", "general", deleted.id);
+  const middle = send();
+  const foreign = sendMessage(out, "alice", "dm", { body: "private", mentions: [] });
+  const trigger = send(atUser("alice"));
+  const requestId = trigger.requests[0].request_id;
+  const page = (before?: string, userId = "alice") =>
+    requestContext(out.sql, { userId, requestId, limit: 2, before });
+  expect(() => page()).toThrow("invalid_state");
+  deliver(requestId);
+  const later = send();
+  expect(() => page(undefined, "bob")).toThrow("forbidden");
+  for (const cursor of [foreign.id, later.id]) expect(() => page(cursor)).toThrow("invalid_input");
+  expect(page()).toMatchObject({
+    messages: [{ id: middle.id, sender: "bob" }, { id: trigger.id }],
+    has_more: true,
+    next_before: middle.id,
+  });
+  reply(requestId);
+  expect(page(middle.id)).toMatchObject({
+    messages: [{ id: first.id }],
+    has_more: false,
+    next_before: null,
+  });
+  expect(page(first.id)).toEqual({ messages: [], has_more: false, next_before: null });
+  db.exec("UPDATE team_members SET status='left' WHERE user_id='alice'");
+  expect(() => page()).toThrow("forbidden");
+});
+
+test("context requires a receipt and current DM access", () => {
+  const request = () =>
+    sendMessage(out, "bob", "dm", { body: "review", mentions: [atUser("alice")] }).requests[0]
+      .request_id;
+  const read = (requestId: string) =>
+    requestContext(out.sql, { userId: "alice", requestId, limit: 20 });
+  const pending = request();
+  verify(out, "alice", pending, reviewInput());
+  expect(() => read(pending)).toThrow("invalid_state");
+  dismiss(out, "alice", pending, null);
+  expect(() => read(pending)).toThrow("invalid_state");
+  const delivered = request();
+  deliver(delivered);
+  db.exec("DELETE FROM channel_members WHERE channel_id='dm' AND user_id='alice'");
+  expect(() => read(delivered)).toThrow("not_found");
 });

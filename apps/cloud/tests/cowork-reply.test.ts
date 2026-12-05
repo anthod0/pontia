@@ -8,6 +8,7 @@ import { beforeEach, expect, mock, test } from "bun:test";
 import { sha256Base64url } from "@pontia/cloud-auth";
 import { authSessions, devices, edges, users } from "@pontia/cloud-db/schema";
 import { remoteCowork } from "../src/lib/server/remote-cowork";
+import { POST as context } from "../src/routes/api/remote/cowork/context/+server";
 import { POST } from "../src/routes/api/remote/cowork/reply/+server";
 import { testDatabase } from "./database";
 
@@ -309,4 +310,39 @@ test("Bot report routes authorize the device and forward the path identity", asy
   });
   expect((await call("DELETE")).status).toBe(200);
   expect(service.deleteDeviceBot).toHaveBeenCalledWith(identity);
+});
+
+test("context authenticates before forwarding only the request and paging parameters", async () => {
+  const page = { messages: [], has_more: false, next_before: null };
+  const requestContext = mock(async () => ({ status: 200, ...page }));
+  const call = (credential: string) =>
+    context({
+      request: new Request("https://pontia.dev/api/remote/cowork/context", {
+        method: "POST",
+        headers: { authorization: "Bearer " + credential },
+        body: JSON.stringify({
+          user_id: "spoofed",
+          channel_id: "other",
+          request_id: requestId,
+          limit: 10,
+          before: published.id,
+        }),
+      }),
+      platform: {
+        env: {
+          DB: database.binding,
+          REMOTE_COWORK_RATE_LIMIT: rateLimit,
+          COWORK_SERVICE: { requestContext },
+        },
+      },
+    } as unknown as Parameters<typeof context>[0]);
+  expect((await call("invalid")).status).toBe(401);
+  expect(requestContext).not.toHaveBeenCalled();
+  expect((await (await call(token)).json()) as Record<string, unknown>).toEqual(page);
+  expect(requestContext).toHaveBeenCalledWith({
+    userId,
+    requestId,
+    before: published.id,
+    limit: 10,
+  });
 });

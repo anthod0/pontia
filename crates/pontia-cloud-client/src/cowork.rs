@@ -35,6 +35,21 @@ pub struct Reply<'a> {
 }
 
 #[derive(Deserialize)]
+pub struct ContextPage {
+    pub messages: Vec<ContextMessage>,
+    pub has_more: bool,
+    pub next_before: Option<Uuid>,
+}
+
+#[derive(Deserialize)]
+pub struct ContextMessage {
+    pub id: Uuid,
+    pub sender: String,
+    pub created_at: String,
+    pub body: String,
+}
+
+#[derive(Deserialize)]
 pub struct PublishedReply {
     pub id: Uuid,
     pub seq: u64,
@@ -76,6 +91,33 @@ pub struct UploadGrant {
 }
 
 impl CloudClient {
+    pub async fn request_context(
+        &self,
+        request_id: Uuid,
+        limit: u8,
+        before: Option<Uuid>,
+    ) -> Result<ContextPage, RequestError> {
+        #[derive(Serialize)]
+        struct Query {
+            request_id: Uuid,
+            limit: u8,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            before: Option<Uuid>,
+        }
+        self.post_json(
+            "api/remote/cowork/context",
+            &Query {
+                request_id,
+                limit,
+                before,
+            },
+        )
+        .await?
+        .json()
+        .await
+        .map_err(RequestError::Transport)
+    }
+
     pub async fn reply(&self, reply: &Reply<'_>) -> Result<PublishedReply, RequestError> {
         self.post_json("api/remote/cowork/reply", reply)
             .await?

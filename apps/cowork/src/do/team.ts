@@ -7,7 +7,14 @@ import { DurableObject } from "cloudflare:workers";
 import { v7 } from "uuid";
 import { domainError, fail, type Actor, type Env } from "../types";
 import type { DeviceBot, DeviceBotChange, ReturnInput } from "@pontia/cowork-contract/rpc";
-import type { BotInput, Delivery, MessageInput, Paging, Receipt } from "../validation";
+import type {
+  BotInput,
+  ContextInput,
+  Delivery,
+  MessageInput,
+  Paging,
+  Receipt,
+} from "../validation";
 import * as invites from "./invites";
 import { deleteAvatar, replacedAvatar, uploadAvatar } from "./avatar";
 import { markDeleted, destroyTeam } from "./delete-team";
@@ -21,6 +28,7 @@ import { lazyRefreshProfile, assertActiveMember, assertOwner } from "./permissio
 import { RealtimeHub } from "./realtime-hub";
 import { editMessage, deleteMessage, listMessages, sendMessage } from "./messages";
 import {
+  requestContext,
   reserveReturnFiles,
   closeRequest,
   dismiss,
@@ -573,6 +581,10 @@ export class TeamDurableObject extends DurableObject<Env> {
       for (const bot_id of result.publicBotIds) events.push({ type: "bot.removed", bot_id });
       return result;
     });
+  }
+  requestContext(input: ContextInput) {
+    if (!this.hasSchema || this.deletingTeamId) fail("not_found");
+    return requestContext(this.sql, input);
   }
   reserveReturnFiles(user: string, id: string, inputs: FileInput[], quota: number) {
     return this.write(

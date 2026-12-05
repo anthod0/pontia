@@ -129,6 +129,14 @@ export const fileInput = z.object({
 });
 export type FileInput = z.infer<typeof fileInput>;
 
+export const contextInput = z.object({
+  userId: id,
+  requestId: replyRequestId,
+  limit: z.int().min(1).max(50).default(20),
+  before: z.uuidv7().toLowerCase().optional(),
+});
+export type ContextInput = z.infer<typeof contextInput>;
+
 export const returnInput = z
   .object({
     userId: id,

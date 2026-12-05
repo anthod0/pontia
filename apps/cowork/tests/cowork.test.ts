@@ -235,6 +235,9 @@ test("CLI payload validation rejects invalid replies, grants and Bot updates", a
         attachmentIds,
       })),
     ].map((value) => ["return", value] as const),
+    ...[{ limit: 0 }, { limit: 51 }, { limit: 1.5 }, { before: "invalid" }].map(
+      (options) => ["requestContext", { requestId, ...options }] as const,
+    ),
     ["grants", { requestId, files: [] }],
     ["updateDeviceBotStatus", { workStatus: "busy" }],
     ...[{}, { description: 1 }, { displayName: " " }, { avatarShape: null }].map(
@@ -623,6 +626,15 @@ test("mention, review, receipt and concurrent CLI returns project the same reque
   ]);
   expect(a.status).toBe(200);
   expect(b).toEqual(a);
+  const caller = await mf.getWorker("cloud-client");
+  const context = await caller.fetch("https://cloud.test/requestContext", {
+    method: "POST",
+    body: JSON.stringify({ userId: owner, requestId: rid, limit: 1 }),
+  });
+  expect(await context.json()).toMatchObject({
+    status: 200,
+    messages: [{ id: sent.id, sender: "Guest", body }],
+  });
   const polled = await api(msg + "?after_seq=" + sent.seq, guest);
   expect(polled.messages).toMatchObject([
     {

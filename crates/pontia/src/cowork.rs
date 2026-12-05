@@ -24,6 +24,16 @@ pub(crate) struct CoworkCommand {
 
 #[derive(Debug, Subcommand)]
 enum Action {
+    /// Read channel messages up to the message that triggered this request
+    Context {
+        #[arg(long, value_name = "UUIDv7", value_parser = request_id)]
+        request_id: Uuid,
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u8).range(1..=50))]
+        limit: u8,
+        /// Continue with messages older than this message
+        #[arg(long, value_name = "MESSAGE_ID", value_parser = uuid_v7)]
+        before: Option<Uuid>,
+    },
     /// Publish a reply to the original Cowork channel
     Reply {
         #[arg(long, value_name = "UUIDv7", value_parser = request_id)]
@@ -41,10 +51,14 @@ enum Action {
 }
 
 fn request_id(value: &str) -> Result<Uuid, String> {
+    uuid_v7(value).map_err(|_| "expected a UUIDv7 request ID".into())
+}
+
+fn uuid_v7(value: &str) -> Result<Uuid, String> {
     Uuid::parse_str(value)
         .ok()
         .filter(|id| id.get_version_num() == 7 && id.get_variant() == Variant::RFC4122)
-        .ok_or_else(|| "expected a UUIDv7 request ID".into())
+        .ok_or_else(|| "expected a UUIDv7".into())
 }
 
 pub(crate) async fn run(
@@ -55,12 +69,23 @@ pub(crate) async fn run(
     if !config.cowork.enabled {
         return Err("Cowork is disabled on this device".into());
     }
-    let Action::Reply {
-        request_id,
-        message,
-        stdin,
-        file,
-    } = command.action;
+    let (request_id, message, stdin, file) = match command.action {
+        Action::Context {
+            request_id,
+            limit,
+            before,
+        } => {
+            let client = CloudClient::load(&config.pontia_home, vars)?
+                .ok_or("run `pontia login` before reading Cowork context")?;
+            return read_context(&client, request_id, limit, before).await;
+        }
+        Action::Reply {
+            request_id,
+            message,
+            stdin,
+            file,
+        } => (request_id, message, stdin, file),
+    };
     let files = attachments::prepare(&file)?;
     let message = match message {
         Some(message) => message,
@@ -77,6 +102,44 @@ pub(crate) async fn run(
     let client = CloudClient::load(&config.pontia_home, vars)?
         .ok_or("run `pontia login` before replying")?;
     post_reply(&client, request_id, &body, files).await
+}
+
+async fn read_context(
+    client: &CloudClient,
+    request_id: Uuid,
+    limit: u8,
+    before: Option<Uuid>,
+) -> Result<String, String> {
+    let page = match client.request_context(request_id, limit, before).await {
+        Ok(page) => page,
+        Err(error) => {
+            let response = error
+                .into_response()
+                .map_err(|e| format!("cannot read Cowork context: {e}"))?;
+            let status = response.status();
+            let error = response.json::<Rejection>().await.ok();
+            let reason =
+                error.map_or_else(|| status.to_string(), |r| format!("{status} ({})", r.error));
+            return Err(format!("cannot read Cowork context: HTTP {reason}"));
+        }
+    };
+    let mut lines: Vec<_> = page
+        .messages
+        .into_iter()
+        .map(|m| format!("[{}] {} ({})\n{}", m.created_at, m.sender, m.id, m.body))
+        .collect();
+    lines.push(format!("has_more: {}", page.has_more));
+    if let Some(cursor) = page.next_before {
+        lines.push(format!(
+            "pontia cowork context --request-id {request_id} --limit {limit} --before {cursor}"
+        ));
+    }
+    Ok(lines.join("\n"))
+}
+
+#[derive(Deserialize)]
+struct Rejection {
+    error: String,
 }
 
 fn prepare_body(message: &str, home: Option<&str>) -> Result<String, String> {
@@ -166,10 +229,6 @@ async fn post_reply(
         }
     })?;
     let status = response.status();
-    #[derive(Deserialize)]
-    struct Rejection {
-        error: String,
-    }
     let rejection = response.json::<Rejection>().await.ok();
     let reason = match status {
         StatusCode::UNAUTHORIZED => "credential rejected. Run `pontia login` again",
@@ -280,6 +339,44 @@ mod tests {
             &["eyJ", "ABCDEF.ghijkl.012345"].concat(),
         ] {
             assert!(prepare_body(input, None).is_err(), "{input}");
+        }
+    }
+
+    #[test]
+    fn context_parses_paging_options() {
+        let parse = |args: &[&str]| {
+            crate::Cli::try_parse_from(
+                ["pontia", "cowork", "context", "--request-id", ID]
+                    .into_iter()
+                    .chain(args.iter().copied()),
+            )
+        };
+        assert!(parse(&[]).is_ok());
+        assert!(parse(&["--before", ID, "--limit", "50"]).is_ok());
+        assert!(parse(&["--before", "invalid"]).is_err());
+        for limit in ["0", "51"] {
+            assert!(parse(&["--limit", limit]).is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn context_sends_credentials_and_formats_messages_and_continuation() {
+        let id = request_id(ID).unwrap();
+        let cursor = Uuid::now_v7();
+        let client = server(Router::new().route("/api/remote/cowork/context", post(move |headers: HeaderMap, Json(input): Json<Value>| async move {
+            assert_eq!(headers["authorization"], "Bearer test-token");
+            assert_eq!(input, json!({"request_id": id, "limit": 1, "before": id}));
+            Json(json!({"messages":[{"id":cursor,"created_at":"2026-12-05T00:00:00Z","sender":"Alice","body":"first line\nsecond line"}],"has_more":true,"next_before":cursor}))
+        }))).await;
+        let output = read_context(&client, id, 1, Some(id)).await.unwrap();
+        for value in [
+            "Alice",
+            "2026-12-05T00:00:00Z",
+            "first line\nsecond line",
+            "has_more: true",
+            &format!("--before {cursor}"),
+        ] {
+            assert!(output.contains(value));
         }
     }
 
