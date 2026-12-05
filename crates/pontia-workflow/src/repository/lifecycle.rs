@@ -32,11 +32,25 @@ impl WorkflowState {
     }
 
     pub async fn pause_workflow(&self, workflow_id: &str) -> Result<()> {
+        self.pause_with_targets(workflow_id).await.map(|_| ())
+    }
+
+    pub(crate) async fn pause_with_targets(
+        &self,
+        workflow_id: &str,
+    ) -> Result<Vec<(String, Option<String>)>> {
         self.transition_workflow_state(workflow_id, "running", "paused")
             .await
     }
 
     pub async fn resume_workflow(&self, workflow_id: &str) -> Result<()> {
+        self.resume_with_targets(workflow_id).await.map(|_| ())
+    }
+
+    pub(crate) async fn resume_with_targets(
+        &self,
+        workflow_id: &str,
+    ) -> Result<Vec<(String, Option<String>)>> {
         self.transition_workflow_state(workflow_id, "paused", "running")
             .await
     }
@@ -46,7 +60,27 @@ impl WorkflowState {
         workflow_id: &str,
         expected_state: &str,
         state: &str,
-    ) -> Result<()> {
+    ) -> Result<Vec<(String, Option<String>)>> {
+        let mut targets = Vec::new();
+        for session_id in self.active_session_ids(workflow_id).await? {
+            let Some(session) = self.queries.session_snapshot(&session_id).await? else {
+                continue;
+            };
+            let turn_id = match (state, session.state.as_str()) {
+                ("paused", "busy" | "waiting_for_interaction") => session
+                    .turns
+                    .iter()
+                    .find(|turn| matches!(turn.state.as_str(), "queued" | "running"))
+                    .map(|turn| turn.turn_id.clone()),
+                ("running", "interrupted") => {
+                    crate::models::interrupted_turn(&session).map(str::to_owned)
+                }
+                _ => continue,
+            };
+            if turn_id.is_some() || session.state == "waiting_for_interaction" {
+                targets.push((session_id, turn_id));
+            }
+        }
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let result = sqlx::query(
             r#"UPDATE workflows
@@ -73,9 +107,18 @@ impl WorkflowState {
                 "workflow {workflow_id} must be {expected_state} without a node activation"
             )));
         }
+        for (session_id, turn_id) in &targets {
+            sqlx::query("UPDATE workflow_nodes SET pause_turn_id=? WHERE workflow_id=? AND session_id=?
+                         AND completed_at IS NULL AND failure_message IS NULL AND blocked_reason IS NULL")
+                .bind(turn_id)
+                .bind(workflow_id)
+                .bind(session_id)
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
         self.notify_changed(workflow_id);
-        Ok(())
+        Ok(targets)
     }
 
     pub async fn complete_workflow(&self, workflow_id: &str) -> Result<()> {

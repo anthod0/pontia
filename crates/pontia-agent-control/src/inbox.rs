@@ -64,6 +64,32 @@ impl InboxCommandService {
         Ok(inserted)
     }
 
+    /// Queue one continuation for the interrupted Turn, including across restarts.
+    pub async fn continue_interrupted_turn(&self, session_id: &str, turn_id: &str) -> Result<bool> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let claimed = sqlx::query(
+            "UPDATE turns SET continuation_queued=1
+             WHERE turn_id=?1 AND session_id=?2 AND state='interrupted' AND continuation_queued=0
+               AND EXISTS (SELECT 1 FROM sessions WHERE session_id=?2 AND state='interrupted')
+               AND NOT EXISTS (SELECT 1 FROM turns WHERE session_id=?2 AND turn_id>?1)",
+        )
+        .bind(turn_id)
+        .bind(session_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+            == 1;
+        if claimed {
+            sqlx::query("INSERT INTO inbox_messages(message_id,session_id,input_summary) VALUES (?,?,'continue')")
+                .bind(new_message_id().to_string()).bind(session_id).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        if claimed {
+            self.notify_available(session_id);
+        }
+        Ok(claimed)
+    }
+
     async fn enqueue_message_locked(
         &self,
         message_id: &str,

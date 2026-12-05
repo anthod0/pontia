@@ -27,10 +27,25 @@ pub struct WorkflowNodeRow {
     pub instructions: String,
     pub execution_profile_id: Option<String>,
     pub session_id: Option<String>,
+    pub pause_turn_id: Option<String>,
     pub completed_at: Option<String>,
     pub final_reply: Option<String>,
     pub blocked_reason: Option<String>,
     pub activating: bool,
     pub failure_message: Option<String>,
     pub created_at: String,
+}
+
+pub(crate) fn interrupted_turn(
+    session: &pontia_agent_control::queries::SessionSnapshot,
+) -> Option<&str> {
+    if session.state != "interrupted" {
+        return None;
+    }
+    session
+        .turns
+        .iter()
+        .max_by_key(|turn| &turn.turn_id)
+        .filter(|turn| turn.state == "interrupted")
+        .map(|turn| turn.turn_id.as_str())
 }

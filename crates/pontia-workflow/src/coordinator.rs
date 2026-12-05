@@ -42,6 +42,7 @@ pub struct WorkflowRuntime<S> {
     repository: WorkflowState,
     sessions: S,
     commands: SessionCommandService,
+    inbox: std::sync::Arc<pontia_agent_control::InboxCommandService>,
     timeline: pontia_agent_control::TurnTimelineService,
 }
 
@@ -64,6 +65,7 @@ where
             repository,
             sessions,
             commands: app.session_commands(),
+            inbox: app.inbox_commands(),
             timeline: pontia_agent_control::TurnTimelineService::new(app.event_ingest_service()),
         }
     }

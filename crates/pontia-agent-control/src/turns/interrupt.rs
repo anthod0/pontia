@@ -15,11 +15,6 @@ impl TurnCommandService {
         session_id: &str,
         actor: &crate::inbox::SessionActor,
     ) -> Result<ControlCommandOutcome> {
-        let query = &self.queries;
-        let session = query
-            .get_session_control(session_id)
-            .await?
-            .ok_or_else(|| Error::NotFound(format!("session {session_id} not found")))?;
         if let Some(active_turn) = SqliteTurnRepository::new(self.pool.clone())
             .active_turn(session_id)
             .await?
@@ -28,6 +23,36 @@ impl TurnCommandService {
                 .interrupt_turn_scoped_locked(session_id, &active_turn.turn_id, None, actor)
                 .await;
         }
+        self.interrupt_waiting_session_locked(session_id, actor)
+            .await
+    }
+
+    /// Interrupt an interaction observed without a Turn, only while that is still true.
+    pub async fn interrupt_waiting_session(
+        &self,
+        session_id: &str,
+    ) -> Result<ControlCommandOutcome> {
+        let actor = self.scheduler.session(session_id);
+        let _guard = actor.lock().await;
+        if self.queries.active_turn(session_id).await?.is_some() {
+            return Err(Error::StateConflict(format!(
+                "session {session_id} now has an active turn"
+            )));
+        }
+        self.interrupt_waiting_session_locked(session_id, &actor)
+            .await
+    }
+
+    async fn interrupt_waiting_session_locked(
+        &self,
+        session_id: &str,
+        actor: &crate::inbox::SessionActor,
+    ) -> Result<ControlCommandOutcome> {
+        let query = &self.queries;
+        let session = query
+            .get_session_control(session_id)
+            .await?
+            .ok_or_else(|| Error::NotFound(format!("session {session_id} not found")))?;
         if session.state != "waiting_for_interaction" {
             return Err(Error::StateConflict(format!(
                 "session {session_id} has no active turn to interrupt"

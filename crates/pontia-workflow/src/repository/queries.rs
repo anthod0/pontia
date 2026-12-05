@@ -100,20 +100,17 @@ impl WorkflowState {
         .await?)
     }
 
-    pub(crate) async fn interrupted_before_resume(
+    pub(crate) async fn workflow_state_for_pause(
         &self,
-        workflow_id: &str,
-        interrupted_at: &str,
-    ) -> Result<bool> {
+        node_id: &str,
+        session_id: &str,
+        turn_id: &str,
+    ) -> Result<Option<String>> {
         Ok(sqlx::query_scalar(
-            "SELECT state != 'running' OR (started_at IS NOT updated_at
-                AND substr(?, 1, 23) <= substr(updated_at, 1, 23))
-             FROM workflows WHERE workflow_id = ?",
-        )
-        .bind(interrupted_at)
-        .bind(workflow_id)
-        .fetch_one(&self.pool)
-        .await?)
+            "SELECT w.state FROM workflow_nodes n JOIN workflows w USING(workflow_id)
+             WHERE n.node_id=? AND n.session_id=? AND n.pause_turn_id=?
+               AND n.completed_at IS NULL AND n.blocked_reason IS NULL AND n.failure_message IS NULL",
+        ).bind(node_id).bind(session_id).bind(turn_id).fetch_optional(&self.pool).await?)
     }
 
     pub async fn has_delivery_target(
@@ -247,7 +244,7 @@ impl WorkflowState {
         Ok(sqlx::query_as::<_, WorkflowNodeRow>(
             r#"SELECT node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions,
                       final_reply, blocked_reason, activating, failure_message, execution_profile_id,
-                      session_id, completed_at,
+                      session_id, pause_turn_id, completed_at,
                       created_at
                FROM workflow_nodes WHERE workflow_id = ? ORDER BY step_index"#,
         )
@@ -260,7 +257,7 @@ impl WorkflowState {
         Ok(sqlx::query_as::<_, WorkflowNodeRow>(
             r#"SELECT node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions,
                       final_reply, blocked_reason, activating, failure_message, execution_profile_id,
-                      session_id, completed_at,
+                      session_id, pause_turn_id, completed_at,
                       created_at
                FROM workflow_nodes WHERE node_id = ?"#,
         )
@@ -273,7 +270,7 @@ impl WorkflowState {
         let nodes = sqlx::query_as::<_, WorkflowNodeRow>(
             r#"SELECT node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions,
                       final_reply, blocked_reason, activating, failure_message, execution_profile_id,
-                      session_id, completed_at,
+                      session_id, pause_turn_id, completed_at,
                       created_at
                FROM workflow_nodes WHERE session_id = ?
                ORDER BY created_at, node_id

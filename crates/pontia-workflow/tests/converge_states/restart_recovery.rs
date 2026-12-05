@@ -122,68 +122,105 @@ async fn repeated_reconciliation_activates_a_downstream_node_once() {
 }
 
 #[tokio::test]
-async fn restart_recovery_does_not_treat_a_pause_interruption_as_failure() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let pool = test_pool(&temp.path().join("paused-interruption.db")).await;
-    let repository = WorkflowState::new(
-        pool.clone(),
-        &pontia_agent_control::AgentControl::builder(pool.clone(), temp.path().into()).build(),
-    )
-    .await
-    .unwrap();
-    seed_linear_workflow(&repository, "wf_paused_restart", false).await;
+async fn resume_before_interrupt_confirmation_recovers_after_restart() {
+    check_pause_interruption(false).await;
+}
+
+#[tokio::test]
+async fn resume_after_interrupt_confirmation_continues_once() {
+    check_pause_interruption(true).await;
+}
+
+async fn check_pause_interruption(confirm_first: bool) {
+    use pontia_workflow::{WorkflowAgentStatus, WorkflowControlService, WorkflowQueryService};
+    let temp = tempfile::tempdir().unwrap();
+    let pool = test_pool(&temp.path().join("pause.db")).await;
+    let app = pontia_agent_control::AgentControl::builder(pool.clone(), temp.path().into())
+        .clients(crate::test_doubles::clients())
+        .build();
+    app.inbox_commands().stop_scheduling().await;
+    let repository = WorkflowState::new(pool.clone(), &app).await.unwrap();
+    seed_linear_workflow(&repository, "wf", true).await;
+    repository.start_workflow("wf").await.unwrap();
     repository
-        .start_workflow("wf_paused_restart")
+        .bind_node_session("wf_root", "root")
         .await
-        .expect("start workflow");
-    repository
-        .bind_node_session("wf_paused_restart_root", "session_root")
+        .unwrap();
+    sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,current_turn_id) VALUES ('root','pi','busy','t1');
+        INSERT INTO turns(turn_id,session_id,state) VALUES ('t1','root','running')")
+        .execute(&pool).await.unwrap();
+    repository.pause_workflow("wf").await.unwrap();
+    let confirm = || async {
+        sqlx::raw_sql("UPDATE turns SET state='interrupted' WHERE turn_id='t1';
+            UPDATE sessions SET state='interrupted' WHERE session_id='root';
+            INSERT INTO events(event_id,session_id,turn_id,source,client_type,event_type,occurred_at)
+            VALUES ('ack','root','t1','agent_client','pi','turn.interrupted','2026-01-01')")
+            .execute(&pool).await.unwrap();
+    };
+    if confirm_first {
+        confirm().await;
+    }
+    let outcome = WorkflowControlService::new(repository.clone(), &app)
+        .resume("wf")
         .await
-        .expect("bind existing Session");
-    repository
-        .pause_workflow("wf_paused_restart")
+        .unwrap();
+    assert_eq!(outcome.continue_sent, confirm_first);
+    if !confirm_first {
+        confirm().await;
+    }
+
+    drop(repository);
+    drop(app);
+    let app = pontia_agent_control::AgentControl::builder(pool.clone(), temp.path().into())
+        .clients(crate::test_doubles::clients())
+        .build();
+    app.inbox_commands().stop_scheduling().await;
+    let restarted = WorkflowState::new(pool.clone(), &app).await.unwrap();
+    let query = WorkflowQueryService::new(restarted.clone());
+    let overview = || async { query.get_workflow("wf").await.unwrap().unwrap() };
+    assert_eq!(
+        overview().await.nodes[0].status,
+        WorkflowAgentStatus::Running
+    );
+    let coordinator =
+        WorkflowRuntime::with_services(restarted, &app, SequencedSessionCreator::new([]));
+    let (a, b) = tokio::join!(coordinator.reconcile("wf"), coordinator.reconcile("wf"));
+    a.unwrap();
+    b.unwrap();
+    let queued: Vec<String> =
+        sqlx::query_scalar("SELECT input_summary FROM inbox_messages WHERE session_id='root'")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(queued, ["continue"]);
+    sqlx::query("DELETE FROM inbox_messages WHERE session_id='root'")
+        .execute(&pool)
         .await
-        .expect("pause workflow");
-    sqlx::query(
-        r#"INSERT INTO events
-           (event_id, session_id, turn_id, source, client_type, event_type, occurred_at, payload)
-           VALUES ('evt_turn_interrupted', 'session_root', 'turn_root', 'agent_adapter', 'pi',
-                   'turn.interrupted', '2026-07-31T00:00:00Z',
-                   '{"runtime_id":"runtime_session_root"}')"#,
+        .unwrap();
+    coordinator.reconcile("wf").await.unwrap();
+    assert!(
+        app.inbox_commands()
+            .list_messages("root")
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // A different Turn on the same Session is outside the pause request.
+    sqlx::raw_sql(
+        "INSERT INTO turns(turn_id,session_id,state) VALUES ('t2','root','interrupted');
+        INSERT INTO events(event_id,session_id,turn_id,source,client_type,event_type,occurred_at)
+        VALUES ('unexpected','root','t2','agent_client','pi','turn.interrupted','2026-01-01')",
     )
     .execute(&pool)
     .await
-    .expect("persist pause interruption");
-    repository
-        .resume_workflow("wf_paused_restart")
-        .await
-        .expect("resume workflow");
-    // Exercise an interruption persisted in the same millisecond as start and resume.
-    sqlx::raw_sql("UPDATE workflows SET started_at=substr(updated_at,1,23) || 'Z' WHERE workflow_id='wf_paused_restart';
-        UPDATE events SET created_at=(SELECT started_at FROM workflows WHERE workflow_id='wf_paused_restart') WHERE event_id='evt_turn_interrupted'")
-        .execute(&pool).await.unwrap();
-
-    let coordinator = WorkflowRuntime::with_services(
-        repository.clone(),
-        &pontia_agent_control::AgentControl::builder(pool.clone(), temp.path().join("pontia-home"))
-            .clients(crate::test_doubles::clients())
-            .build(),
-        SequencedSessionCreator::new([]),
-    );
-    coordinator
-        .reconcile("wf_paused_restart")
-        .await
-        .expect("reconcile resumed Workflow");
-
+    .unwrap();
     assert_eq!(
-        repository
-            .get_workflow("wf_paused_restart")
-            .await
-            .expect("load Workflow")
-            .expect("Workflow exists")
-            .state,
-        "running"
+        overview().await.nodes[0].status,
+        WorkflowAgentStatus::Failed
     );
+    coordinator.reconcile("wf").await.unwrap();
+    assert_eq!(overview().await.state, "failed");
 }
 
 #[tokio::test]

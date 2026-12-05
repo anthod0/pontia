@@ -1,8 +1,5 @@
 use crate::repository::WorkflowState;
-use pontia_agent_control::{
-    ControlQueryService, InboxCommandService, InputPayload, SendMode, SessionCommandService,
-    TurnCommandService,
-};
+use pontia_agent_control::{InboxCommandService, SessionCommandService, TurnCommandService};
 use serde::Serialize;
 
 use crate::{EditWorkflowOutcome, EditWorkflowRequest, Error, Result};
@@ -29,7 +26,6 @@ pub struct CancelWorkflowOutcome {
 
 #[derive(Clone)]
 pub struct WorkflowControlService {
-    queries: ControlQueryService,
     turns: TurnCommandService,
     inbox: std::sync::Arc<InboxCommandService>,
     sessions: SessionCommandService,
@@ -42,7 +38,6 @@ impl WorkflowControlService {
     pub fn new(workflows: WorkflowState, app: &pontia_agent_control::AgentControl) -> Self {
         Self {
             workflows,
-            queries: app.queries(),
             turns: app.turn_commands(),
             inbox: app.inbox_commands(),
             sessions: app.session_commands(),
@@ -53,19 +48,17 @@ impl WorkflowControlService {
 
     pub async fn pause(&self, workflow_id: &str) -> Result<WorkflowControlOutcome> {
         self.require_state(workflow_id, "running").await?;
-        self.workflows.pause_workflow(workflow_id).await?;
-
+        let targets = self.workflows.pause_with_targets(workflow_id).await?;
         let mut interrupt_requested = false;
-        for session_id in self.active_session_ids(workflow_id).await? {
-            let session = self.queries.get_session(&session_id).await?;
-            if session.as_ref().is_some_and(|session| {
-                matches!(session.state.as_str(), "busy" | "waiting_for_interaction")
-            }) {
-                match self.turns.interrupt_current_turn(&session_id).await {
-                    Ok(_) => interrupt_requested = true,
-                    Err(pontia_core::Error::StateConflict(_)) => {}
-                    Err(error) => return Err(error.into()),
-                }
+        for (session_id, turn_id) in targets {
+            let interrupt = match turn_id {
+                Some(turn_id) => self.turns.interrupt_turn(&session_id, &turn_id).await,
+                None => self.turns.interrupt_waiting_session(&session_id).await,
+            };
+            match interrupt {
+                Ok(_) => interrupt_requested = true,
+                Err(pontia_core::Error::StateConflict(_)) => {}
+                Err(error) => return Err(error.into()),
             }
         }
 
@@ -79,22 +72,16 @@ impl WorkflowControlService {
 
     pub async fn resume(&self, workflow_id: &str) -> Result<WorkflowControlOutcome> {
         self.require_state(workflow_id, "paused").await?;
+        let targets = self.workflows.resume_with_targets(workflow_id).await?;
         let mut continue_sent = false;
-        for session_id in self.active_session_ids(workflow_id).await? {
-            let session = self.queries.get_session(&session_id).await?;
-            if session
-                .as_ref()
-                .is_some_and(|session| session.state == "interrupted")
-            {
-                self.inbox
-                    .send(&session_id, InputPayload::from("continue"), SendMode::Queue)
-                    .await
-                    .map_err(pontia_core::Error::from)?;
-                continue_sent = true;
+        for (session_id, turn_id) in targets {
+            if let Some(turn_id) = turn_id {
+                continue_sent |= self
+                    .inbox
+                    .continue_interrupted_turn(&session_id, &turn_id)
+                    .await?;
             }
         }
-
-        self.workflows.resume_workflow(workflow_id).await?;
         Ok(WorkflowControlOutcome {
             workflow_id: workflow_id.to_string(),
             state: "running".to_string(),
@@ -194,19 +181,6 @@ impl WorkflowControlService {
         request: EditWorkflowRequest,
     ) -> Result<EditWorkflowOutcome> {
         self.workflows.edit_definition(workflow_id, request).await
-    }
-
-    async fn active_session_ids(&self, workflow_id: &str) -> Result<Vec<String>> {
-        let nodes = self.workflows.list_nodes(workflow_id).await?;
-        Ok(nodes
-            .into_iter()
-            .filter(|node| {
-                node.completed_at.is_none()
-                    && node.blocked_reason.is_none()
-                    && node.failure_message.is_none()
-            })
-            .filter_map(|node| node.session_id)
-            .collect())
     }
 
     async fn require_state(&self, workflow_id: &str, expected: &str) -> Result<()> {

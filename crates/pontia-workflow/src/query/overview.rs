@@ -177,7 +177,7 @@ impl WorkflowQueryService {
                 None => None,
             };
             let session_state = session.as_ref().map(|session| session.state.clone());
-            let status = derive_status(&workflow, node, session_state.as_deref());
+            let status = session_status(&workflow, node, session.as_ref());
             views.push(WorkflowNodeView {
                 id: node.node_key.clone(),
                 node_id: node.node_id.clone(),
@@ -255,11 +255,7 @@ impl WorkflowQueryService {
             statuses.push(WorkflowListNodeStatusView {
                 id: node.node_key.clone(),
                 node_id: node.node_id.clone(),
-                status: derive_status(
-                    workflow,
-                    node,
-                    session.as_ref().map(|session| session.state.as_str()),
-                ),
+                status: session_status(workflow, node, session.as_ref()),
             });
         }
         Ok(statuses)
@@ -318,10 +314,24 @@ fn current_node(nodes: &[WorkflowNodeRow]) -> Option<&WorkflowNodeRow> {
         .or_else(|| nodes.last())
 }
 
+fn session_status(
+    workflow: &WorkflowRow,
+    node: &WorkflowNodeRow,
+    session: Option<&pontia_agent_control::queries::SessionSnapshot>,
+) -> WorkflowAgentStatus {
+    derive_status(
+        workflow,
+        node,
+        session.map(|s| s.state.as_str()),
+        session.and_then(crate::models::interrupted_turn),
+    )
+}
+
 fn derive_status(
     workflow: &WorkflowRow,
     node: &WorkflowNodeRow,
     session_state: Option<&str>,
+    interrupted_turn: Option<&str>,
 ) -> WorkflowAgentStatus {
     if node.blocked_reason.is_some() {
         return WorkflowAgentStatus::Blocked;
@@ -354,6 +364,13 @@ fn derive_status(
         Some("created" | "starting") => WorkflowAgentStatus::Starting,
         Some("busy") => WorkflowAgentStatus::Running,
         Some("waiting_for_interaction") => WorkflowAgentStatus::WaitingForInteraction,
+        Some("interrupted")
+            if workflow.state == "running"
+                && interrupted_turn.is_some()
+                && interrupted_turn == node.pause_turn_id.as_deref() =>
+        {
+            WorkflowAgentStatus::Running
+        }
         Some("interrupted" | "error" | "exited") => WorkflowAgentStatus::Failed,
         Some("idle") => WorkflowAgentStatus::Running,
         _ => WorkflowAgentStatus::Unknown,

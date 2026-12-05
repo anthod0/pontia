@@ -1,6 +1,14 @@
 use crate::models::{WorkflowNodeRow, WorkflowRow};
 
-use super::{WorkflowAgentStatus, WorkflowQueryService, derive_status, elapsed_ms};
+use super::{WorkflowAgentStatus, WorkflowQueryService, elapsed_ms};
+
+fn derive_status(
+    workflow: &WorkflowRow,
+    node: &WorkflowNodeRow,
+    state: Option<&str>,
+) -> WorkflowAgentStatus {
+    super::derive_status(workflow, node, state, None)
+}
 
 fn workflow(state: &str) -> WorkflowRow {
     WorkflowRow {
@@ -30,6 +38,7 @@ fn node(session_id: Option<&str>, completed: bool) -> WorkflowNodeRow {
         title: "Test".to_string(),
         instructions: String::new(),
         execution_profile_id: None,
+        pause_turn_id: None,
         session_id: session_id.map(str::to_string),
         final_reply: None,
         blocked_reason: None,

@@ -119,19 +119,25 @@ where
             let Some(terminal) = AgentTerminal::from_event_type(&event.event_type) else {
                 continue;
             };
-            if terminal == AgentTerminal::TurnInterrupted
-                && self
-                    .repository
-                    .interrupted_before_resume(workflow_id, &event.created_at)
-                    .await?
-            {
-                continue;
-            }
             let turns = self.repository.queries.list_turns(session_id).await?;
             let last = turns.last();
             if terminal != AgentTerminal::SessionExited
                 && last.is_some_and(|turn| Some(turn.turn_id.as_str()) != event.turn_id.as_deref())
             {
+                continue;
+            }
+            if terminal == AgentTerminal::TurnInterrupted
+                && let Some(turn_id) = event.turn_id.as_deref()
+                && let Some(state) = self
+                    .repository
+                    .workflow_state_for_pause(&node.node_id, session_id, turn_id)
+                    .await?
+            {
+                if state == "running" {
+                    self.inbox
+                        .continue_interrupted_turn(session_id, turn_id)
+                        .await?;
+                }
                 continue;
             }
             if node.blocked_reason.is_some() {

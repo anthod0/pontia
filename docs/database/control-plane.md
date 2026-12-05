@@ -240,6 +240,7 @@ CREATE TABLE turns (
   tail_cursor TEXT,
   parent_turn_id TEXT,
   topology_status TEXT NOT NULL DEFAULT 'unknown',
+  continuation_queued INTEGER NOT NULL DEFAULT 0 CHECK (continuation_queued IN (0, 1)),
   FOREIGN KEY (session_id) REFERENCES sessions (session_id)
 );
 
@@ -391,6 +392,7 @@ CREATE TABLE workflow_nodes (
   phase TEXT NOT NULL DEFAULT '', final_reply TEXT, blocked_reason TEXT,
   activating INTEGER NOT NULL DEFAULT 0 CHECK (activating IN (0, 1)),
   failure_message TEXT,
+  pause_turn_id TEXT,
   FOREIGN KEY (workflow_id) REFERENCES workflows (workflow_id),
   UNIQUE (workflow_id, step_index)
 );

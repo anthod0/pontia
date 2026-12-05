@@ -114,6 +114,58 @@ async fn external_workflow_pause_and_resume_are_persisted_and_idempotent() {
 }
 
 #[tokio::test]
+async fn rapid_resume_delivers_continue_to_the_client_after_its_interrupt_fact() {
+    let app = TestApp::new().await;
+    let (peer, mut requests) = super::workflow_block::seed_running_workflow(&app).await;
+    let client = tokio::spawn(async move {
+        while let Some(request) = requests.recv().await {
+            match request.method.as_str() {
+                "history.read" => peer
+                    .reply_error(request.id, -32601, "unsupported")
+                    .await
+                    .unwrap(),
+                "interrupt" => peer
+                    .reply(request.id, json!({"accepted": true}))
+                    .await
+                    .unwrap(),
+                "submit" => {
+                    peer.reply(request.id, json!({"accepted": true}))
+                        .await
+                        .unwrap();
+                    return request.params["input"].clone();
+                }
+                method => panic!("unexpected Pi request {method}"),
+            }
+        }
+        panic!("Pi disconnected before continuation")
+    });
+    let report = |kind: &str, turn: Option<String>| {
+        crate::common::reporting::report_fact_result(
+            app.state.clone(),
+            json!({"session_id":"sess_http_node","turn_id":turn,"type":kind,
+            "data":{"runtime_id":"rtinst_http_node"}}),
+        )
+    };
+    let turn = report("turn.started", None).await.unwrap().turn_id.unwrap();
+    let (status, pause) = post(&app, "/api/v1/workflows/wf_http_node/pause", "pause").await;
+    assert_eq!(status, StatusCode::OK, "{pause}");
+    assert_eq!(pause["data"]["control"]["interrupt_requested"], true);
+    let (status, resume) = post(&app, "/api/v1/workflows/wf_http_node/resume", "resume").await;
+    assert_eq!(status, StatusCode::OK, "{resume}");
+    assert_eq!(resume["data"]["control"]["continue_sent"], false);
+    report("turn.interrupted", Some(turn)).await.unwrap();
+    pontia_workflow::WorkflowRuntime::new(app.workflows.clone(), app.state.control())
+        .reconcile("wf_http_node")
+        .await
+        .unwrap();
+    let input = tokio::time::timeout(std::time::Duration::from_secs(5), client)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(input, "continue");
+}
+
+#[tokio::test]
 async fn external_workflow_controls_reject_invalid_source_states() {
     let app = TestApp::new().await;
     seed_running_workflow(&app).await;
