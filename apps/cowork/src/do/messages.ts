@@ -4,18 +4,9 @@ import { v7 } from "uuid";
 import { fail, type WsServerEvent } from "../types";
 import type { MessageInput, Paging } from "../validation";
 import type { Outbox } from "./outbox";
-import { assertChannelAccess } from "./permissions";
+import { assertActiveMember, assertChannelAccess } from "./permissions";
 import { closePendingWhere } from "./request-closer";
 
-export function member(sql: SqlStorage, user: string) {
-  const m = sql
-    .exec<{ role: string; user_id: string; display_name: string | null }>(
-      "SELECT user_id,role,display_name FROM team_members,team_meta WHERE user_id=? AND team_members.status='active' AND team_meta.status='active'",
-      user,
-    )
-    .toArray()[0];
-  return m ?? fail("forbidden");
-}
 export function channel(sql: SqlStorage, cid: string) {
   return (
     sql
@@ -129,7 +120,7 @@ function storedPreview(sql: SqlStorage, mid: string, body: string) {
 export function sendMessage(out: Outbox, user: string, cid: string, input: MessageInput) {
   const sql = out.sql;
   const c = assertChannelAccess(sql, user, cid);
-  const sender = member(sql, user);
+  const sender = assertActiveMember(sql, user);
   if (
     input.reply_to &&
     !sql.exec("SELECT id FROM messages WHERE id=? AND channel_id=?", input.reply_to, cid).toArray()
@@ -292,7 +283,8 @@ export function editMessage(out: Outbox, user: string, cid: string, mid: string,
 }
 export function deleteMessage(out: Outbox, user: string, cid: string, mid: string) {
   const m = mutableMessage(out.sql, user, cid, mid);
-  if (m.sender_user_id !== user && member(out.sql, user).role !== "owner") fail("forbidden");
+  if (m.sender_user_id !== user && assertActiveMember(out.sql, user).role !== "owner")
+    fail("forbidden");
   const deleted_at = m.deleted_at ?? new Date().toISOString();
   out.sql.exec(
     "UPDATE messages SET body='',deleted_at=?,deleted_by=coalesce(deleted_by,?) WHERE id=?",

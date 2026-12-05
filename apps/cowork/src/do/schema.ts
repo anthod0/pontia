@@ -320,5 +320,12 @@ export function migrate(storage: DurableObjectStorage) {
       );
       sql.exec("INSERT INTO schema_migrations VALUES(7)");
     }
+    if (version < 8) {
+      sql.exec("ALTER TABLE d1_sync_outbox ADD COLUMN dead_letter_at INTEGER");
+      sql.exec(
+        "CREATE INDEX idx_outbox_pending ON d1_sync_outbox(seq) WHERE dead_letter_at IS NULL",
+      );
+      sql.exec("INSERT INTO schema_migrations VALUES(8)");
+    }
   });
 }

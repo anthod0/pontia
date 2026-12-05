@@ -6,10 +6,11 @@ export function assertActiveMember(sql: SqlStorage, userId: string) {
     .exec<{
       user_id: string;
       role: TeamRole;
+      display_name: string | null;
       presence_preference: PresencePreference;
       team_status: string;
     }>(
-      `SELECT user_id,role,presence_preference,t.status AS team_status FROM team_members m CROSS JOIN team_meta t
+      `SELECT user_id,role,display_name,presence_preference,t.status AS team_status FROM team_members m CROSS JOIN team_meta t
      WHERE m.user_id=? AND m.status='active'`,
       userId,
     )

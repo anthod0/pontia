@@ -1,3 +1,4 @@
+import type { PresencePreference } from "../validation";
 import type { Actor, WsServerEvent } from "../types";
 import { assertActiveMember } from "./permissions";
 
@@ -12,6 +13,33 @@ export class RealtimeHub {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  restorePresence() {
+    this.closeExpired();
+    if (this.ctx.getWebSockets().length && !this.ctx.storage.kv.get("published_presence"))
+      this.ctx.storage.kv.put("published_presence", this.onlineUserIds());
+  }
+
+  publishPresence() {
+    const online = this.onlineUserIds();
+    // Close callbacks can wake a hibernated DO after the socket has already closed.
+    const last = this.ctx.storage.kv.get<string[]>("published_presence") ?? [];
+    if (last.length === online.length && last.every((id, i) => id === online[i])) return;
+    this.ctx.storage.kv.put("published_presence", online);
+    this.sendToUsers(this.connectedUserIds(), {
+      type: "presence.updated",
+      online_user_ids: online,
+    });
+  }
+  setPresence(user: string, preference: PresencePreference) {
+    const sql = this.ctx.storage.sql;
+    const member = assertActiveMember(sql, user);
+    if (member.presence_preference !== preference) {
+      sql.exec("UPDATE team_members SET presence_preference=? WHERE user_id=?", preference, user);
+      this.publishPresence();
+      this.sendToUsers([user], { type: "self.presence_updated", preference });
+    }
+    return { preference };
+  }
   nextExpiry() {
     let next = Infinity;
     for (const ws of this.ctx.getWebSockets()) {

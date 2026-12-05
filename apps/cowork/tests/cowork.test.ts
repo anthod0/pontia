@@ -733,7 +733,7 @@ test("delivery expires after seven days and the alarm closes the request", async
     { target_team_bot_id: bot.id, expected_message_version: 1 },
     410,
   );
-  await api(msg, guest, "POST", { body: "Advance the alarm" }, 201);
+  await api(msg, guest, "POST", { body: "Another pending request", mentions: [mention] }, 201);
   expect(await waitForItem(t.id, "dismissed")).toMatchObject({
     request_id: rid,
     close_reason: "timeout",
@@ -1502,6 +1502,83 @@ test("country gate precedes authentication, invitation routing and WebSocket upg
       country ? { "cf-ipcountry": country } : {},
     );
     expect(response.status).toBe(200);
+  }
+});
+
+test("team RPC writes, reads and WebSocket broadcasts complete while D1 is suspended", async () => {
+  const worker = `
+    import { TeamDurableObject } from "./index.js";
+    export class DelayedTeam extends TeamDurableObject {
+      constructor(ctx, env) {
+        const started = Promise.withResolvers(), release = Promise.withResolvers();
+        super(ctx, { ...env, DB: {
+          prepare() { return { bind() { return this; } }; },
+          async batch() { started.resolve(); await release.promise; }
+        }});
+        this.started = started;
+        this.release = release;
+      }
+      waitForBatch() { return this.started.promise; }
+      setAlarm(time) { return this.ctx.storage.setAlarm(time); }
+      alarmTime() { return this.ctx.storage.getAlarm(); }
+      resume() { this.release.resolve(); }
+    }
+    export default { async fetch(request, env) {
+      const team = env.TEAM.getByName("delayed");
+      const actor = {userId:"owner", displayName:"Owner", avatarUrl:null};
+      await team.initialize(actor, "delayed", "First", "delayed");
+      await team.waitForBatch();
+      const response = await team.fetch(new Request("https://team/ws", {
+        headers: {Upgrade:"websocket", "X-Cowork-User-Id":"owner"}
+      }));
+      const socket = response.webSocket;
+      const updated = new Promise(resolve => socket.addEventListener("message", frame => {
+        const event = JSON.parse(frame.data);
+        if (event.type === "team.updated") resolve(event.type);
+      }));
+      socket.accept();
+      try {
+        await team.updateTeam(actor, {name:"Second"});
+        const event = await updated;
+        const deadline = Date.now() + 60_000;
+        await team.setAlarm(deadline);
+        await team.dismissOnboarding(actor);
+        return Response.json({name:(await team.creationResult()).name, event, keptAlarm:await team.alarmTime() === deadline});
+      } finally {
+        await team.resume();
+        socket.close();
+      }
+    }};
+  `;
+  const runtime = new Miniflare({
+    workers: [
+      {
+        config: {
+          name: "delayed",
+          compatibilityDate: "2026-08-11",
+          manifest: {
+            ...coworkModule,
+            mainModule: "delayed.js",
+            modules: {
+              ...coworkModule.modules,
+              "delayed.js": { type: "esm", contents: worker },
+            },
+          },
+          exports: { DelayedTeam: { type: "durable-object", storage: "sqlite" } },
+          env: { TEAM: { type: "durable-object", worker: "delayed", exportName: "DelayedTeam" } },
+        },
+      },
+    ],
+  });
+  try {
+    const response = await runtime.dispatchFetch("https://team/test");
+    expect(await response.json()).toEqual({
+      name: "Second",
+      event: "team.updated",
+      keptAlarm: true,
+    });
+  } finally {
+    await runtime.dispose();
   }
 });
 

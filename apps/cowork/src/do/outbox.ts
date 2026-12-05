@@ -1,4 +1,3 @@
-import { stagingLifetime } from "./files";
 type Value = string | number | null;
 type Row = Record<string, Value>;
 const keys = {
@@ -22,11 +21,27 @@ type Event =
   | "clear_channel_attention"
   | "clear_user_attention";
 
+type Entry = {
+  seq: number;
+  event_type: Event;
+  entity_key: string;
+  payload_json: string;
+  attempts: number;
+  next_retry_at: number;
+};
+const pending = "dead_letter_at IS NULL";
+const redaction = "event_type IN ('redact_inbox_message','redact_attention_message')";
+const fields = "seq,event_type,entity_key,payload_json,attempts,next_retry_at";
+
 export class Outbox {
+  enqueued = 0;
+  requestChanges = 0;
+  private flushing?: Promise<void>;
+  private requested = false;
+
   constructor(
     private storage: DurableObjectStorage,
     private db: D1Database,
-    private socketExpiry = () => Infinity,
   ) {}
   get sql() {
     return this.storage.sql;
@@ -37,6 +52,7 @@ export class Outbox {
   }
 
   private enqueue(table: Event, key: string, row: Row) {
+    this.enqueued++;
     this.sql.exec(
       "INSERT INTO d1_sync_outbox(sync_epoch,event_type,entity_key,payload_json) SELECT sync_epoch,?,?,? FROM team_meta",
       table,
@@ -144,19 +160,8 @@ export class Outbox {
     this.enqueue("redact_inbox_message", messageId, row);
     this.enqueue("redact_attention_message", messageId, row);
   }
-  async flushMessageRedactions(messageId: string) {
-    // Older events are already scrubbed, so redaction can bypass an unrelated retry.
-    const row = { ...this.teamVersion(), message_id: messageId };
-    await this.db.batch([
-      this.statement("redact_inbox_message", row),
-      this.statement("redact_attention_message", row),
-    ]);
-    this.sql.exec(
-      "DELETE FROM d1_sync_outbox WHERE entity_key=? AND event_type IN ('redact_inbox_message','redact_attention_message')",
-      messageId,
-    );
-  }
   request(id: string) {
+    this.requestChanges++;
     const row = this.sql
       .exec<Row>(
         `SELECT r.id AS request_id,r.owner_user_id,t.team_id,r.status,r.rejection_reason,r.close_reason,r.channel_id,
@@ -268,64 +273,110 @@ export class Outbox {
    ON CONFLICT(${primary}) DO UPDATE SET ${updates.join(",")}${guard}`)
       .bind(...Object.values(row), ...(checkDevice ? [row.device_id, row.owner_user_id] : []));
   }
-  async flush() {
+  flush(onFailure?: () => Promise<void>) {
+    this.requested = true;
+    this.flushing ??= Promise.resolve().then(async () => {
+      try {
+        do {
+          this.requested = false;
+          await this.drain(onFailure);
+        } while (this.requested);
+      } finally {
+        this.flushing = undefined;
+      }
+    });
+    return this.flushing;
+  }
+
+  private retry(entry: Entry, error: unknown) {
+    const delay = [2, 5, 15, 60, 300][Math.min(entry.attempts, 4)];
+    this.sql.exec(
+      "UPDATE d1_sync_outbox SET attempts=attempts+1,next_retry_at=?,last_error=? WHERE seq=?",
+      Date.now() + delay * 1000,
+      String(error),
+      entry.seq,
+    );
+  }
+
+  private deadLetter(entry: Entry, error: unknown) {
+    this.sql.exec(
+      "UPDATE d1_sync_outbox SET dead_letter_at=?,attempts=attempts+1,last_error=? WHERE seq=?",
+      Date.now(),
+      String(error),
+      entry.seq,
+    );
+    console.error({
+      event: "outbox.dead_letter",
+      seq: entry.seq,
+      event_type: entry.event_type,
+      entity_key: entry.entity_key,
+      team_id: this.teamVersion().team_id,
+      error: String(error),
+    });
+  }
+
+  private async drain(onFailure?: () => Promise<void>) {
     for (;;) {
-      const batch = this.sql
-        .exec<{
-          seq: number;
-          event_type: Event;
-          payload_json: string;
-          attempts: number;
-          next_retry_at: number;
-        }>(
-          "SELECT seq,event_type,payload_json,attempts,next_retry_at FROM d1_sync_outbox ORDER BY seq LIMIT 50",
-        )
+      let batch = this.sql
+        .exec<Entry>(`SELECT ${fields} FROM d1_sync_outbox WHERE ${pending} ORDER BY seq LIMIT 50`)
         .toArray();
-      if (!batch.length || batch[0].next_retry_at > Date.now()) break;
+      if (!batch.length) return;
+      if (batch[0].next_retry_at > Date.now()) {
+        // Queued snapshots were scrubbed in the deletion transaction.
+        batch = this.sql
+          .exec<Entry>(
+            `SELECT ${fields} FROM d1_sync_outbox WHERE ${pending} AND ${redaction} AND next_retry_at<=? ORDER BY seq LIMIT 50`,
+            Date.now(),
+          )
+          .toArray();
+        if (!batch.length) return;
+      }
       try {
         await this.db.batch(
           batch.map((e) => this.statement(e.event_type, JSON.parse(e.payload_json))),
         );
       } catch (error) {
-        const delay = [2, 5, 15, 60, 300][Math.min(batch[0].attempts, 4)];
-        this.sql.exec(
-          "UPDATE d1_sync_outbox SET attempts=attempts+1,next_retry_at=?,last_error=? WHERE seq=?",
-          Date.now() + delay * 1000,
-          String(error),
-          batch[0].seq,
-        );
-        break;
+        if (batch[0].attempts < 2) {
+          this.retry(batch[0], error);
+          await onFailure?.();
+          continue;
+        }
+        for (const { seq } of batch) {
+          // A concurrent delete can remove attention events or scrub an inbox snapshot.
+          const entry = this.sql
+            .exec<Entry>(`SELECT ${fields} FROM d1_sync_outbox WHERE seq=? AND ${pending}`, seq)
+            .toArray()[0];
+          if (!entry) continue;
+          let statement: D1PreparedStatement;
+          try {
+            statement = this.statement(entry.event_type, JSON.parse(entry.payload_json));
+          } catch (error) {
+            this.deadLetter(entry, error);
+            continue;
+          }
+          try {
+            await statement.run();
+          } catch (error) {
+            if (
+              /SQLITE_CONSTRAINT|constraint failed|has no column named|no such column/i.test(
+                String(error),
+              )
+            ) {
+              this.deadLetter(entry, error);
+              continue;
+            }
+            this.retry(entry, error);
+            await onFailure?.();
+            break;
+          }
+          this.sql.exec("DELETE FROM d1_sync_outbox WHERE seq=?", seq);
+        }
+        continue;
       }
-      this.sql.exec("DELETE FROM d1_sync_outbox WHERE seq<=?", batch.at(-1)!.seq);
+      this.sql.exec(
+        "DELETE FROM d1_sync_outbox WHERE seq IN (SELECT value FROM json_each(?))",
+        JSON.stringify(batch.map((e) => e.seq)),
+      );
     }
-    await this.schedule();
-  }
-  async schedule() {
-    const retry = this.sql
-      .exec<{ next_retry_at: number }>(
-        "SELECT next_retry_at FROM d1_sync_outbox ORDER BY seq LIMIT 1",
-      )
-      .toArray()[0];
-    const { expiry } = this.sql
-      .exec<{ expiry: string | null }>(
-        "SELECT MIN(expires_at) AS expiry FROM inbox_requests WHERE status='pending'",
-      )
-      .one();
-    const next = Math.min(
-      this.socketExpiry(),
-      retry ? Math.max(Date.now() + 100, retry.next_retry_at) : Infinity,
-      expiry ? Date.parse(expiry) : Infinity,
-      ...Object.entries(stagingLifetime).map(([status, lifetime]) => {
-        const { created } = this.sql
-          .exec<{ created: string | null }>(
-            "SELECT MIN(created_at) AS created FROM team_files WHERE status IN ('init','uploaded') AND status=?",
-            status,
-          )
-          .one();
-        return created ? Date.parse(created) + lifetime : Infinity;
-      }),
-    );
-    if (Number.isFinite(next)) await this.storage.setAlarm(next);
-    else await this.storage.deleteAlarm();
   }
 }

@@ -13,6 +13,8 @@ import {
   listTeams,
   notifyTeamsDeviceRemoved,
 } from "../src/directory";
+import { AlarmScheduler } from "../src/do/alarm-scheduler";
+import { uploadAvatar } from "../src/do/avatar";
 import { Outbox } from "../src/do/outbox";
 import { closePendingWhere, closeRequest } from "../src/do/request-closer";
 import { migrate } from "../src/do/schema";
@@ -143,6 +145,8 @@ test("upgrading a team corrects both projected and queued default-bot mentions",
       WHERE event_type='cowork_inbox_index';
     ALTER TABLE team_members DROP COLUMN presence_preference;
     ALTER TABLE inbox_requests DROP COLUMN delivery_lease_until;
+    DROP INDEX idx_outbox_pending;
+    ALTER TABLE d1_sync_outbox DROP COLUMN dead_letter_at;
     DELETE FROM schema_migrations WHERE version>=4`);
   migrate(memoryStorage(local));
   await out.flush();
@@ -432,4 +436,144 @@ test("Bot reports skip archived teams and reach the remaining teams when one DO 
     ),
   ).toEqual({ status: 503, error: "cowork_unavailable" });
   expect(reached).toEqual(["two"]);
+});
+
+test("a single flush drains writes committed while the first D1 batch is waiting", async () => {
+  using local = new Database(":memory:");
+  await fixture(local);
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let active = 0;
+  let peak = 0;
+  const out = new Outbox(memoryStorage(local), {
+    prepare: (sql: string) => d1.prepare(sql),
+    async batch(statements: D1PreparedStatement[]) {
+      peak = Math.max(peak, ++active);
+      started.resolve();
+      await resume.promise;
+      try {
+        return await d1.batch(statements);
+      } finally {
+        active--;
+      }
+    },
+  } as D1Database);
+  out.team();
+  const first = out.flush();
+  await started.promise;
+  out.transaction(() => {
+    out.sql.exec("UPDATE team_meta SET name='Second',sync_epoch=2");
+    out.team();
+  });
+  const second = out.flush();
+  resume.resolve();
+  await Promise.all([first, second]);
+  expect(peak).toBe(1);
+  expect(await d1.prepare("SELECT name FROM teams").first<string>("name")).toBe("Second");
+  expect(local.query("SELECT seq FROM d1_sync_outbox").all()).toEqual([]);
+});
+
+test("a persistent invalid projection is isolated between healthy events", async () => {
+  using local = new Database(":memory:");
+  const out = await fixture(local);
+  out.membership("alice");
+  out.attentionUpsert({ ...mention, user_id: "missing-user" });
+  out.membership("bob");
+  for (let i = 0; i < 2; i++) {
+    await out.flush();
+    expect(
+      local.query("SELECT count(*) FROM d1_sync_outbox WHERE dead_letter_at IS NULL").values(),
+    ).toEqual([[3]]);
+    local.exec("UPDATE d1_sync_outbox SET next_retry_at=0");
+  }
+  await out.flush();
+  expect(
+    local.query("SELECT entity_key,dead_letter_at,last_error FROM d1_sync_outbox").all(),
+  ).toEqual([
+    {
+      entity_key: mention.id,
+      dead_letter_at: expect.any(Number),
+      last_error: expect.stringContaining("CONSTRAINT"),
+    },
+  ]);
+  expect(
+    (await d1.prepare("SELECT user_id FROM team_memberships ORDER BY user_id").all()).results,
+  ).toEqual([{ user_id: "alice" }, { user_id: "bob" }]);
+});
+
+test("transient D1 failures in isolation mode preserve the queue for recovery", async () => {
+  using local = new Database(":memory:");
+  const healthy = await fixture(local);
+  healthy.team();
+  local.exec("UPDATE d1_sync_outbox SET attempts=2");
+  const offline = () => Promise.reject(new TypeError("network disconnected"));
+  const statement = { bind: () => statement, run: offline };
+  const out = new Outbox(memoryStorage(local), {
+    prepare: () => statement,
+    batch: offline,
+  } as unknown as D1Database);
+  let failures = 0;
+  await out.flush(async () => {
+    failures++;
+  });
+  expect(failures).toBe(1);
+  expect(local.query("SELECT attempts,dead_letter_at FROM d1_sync_outbox").get()).toEqual({
+    attempts: 3,
+    dead_letter_at: null,
+  });
+  local.exec("UPDATE d1_sync_outbox SET next_retry_at=0");
+  await healthy.flush();
+  expect(local.query("SELECT seq FROM d1_sync_outbox").all()).toBeEmpty();
+});
+
+test("alarms follow the earliest live deadline and skip unchanged deadlines and dead letters", async () => {
+  using local = new Database(":memory:");
+  const out = await fixture(local);
+  const storage = memoryStorage(local);
+  let alarm: number | null = null;
+  const writes: (number | null)[] = [];
+  storage.getAlarm = async () => alarm;
+  storage.setAlarm = async (value) => {
+    writes.push((alarm = Number(value)));
+  };
+  storage.deleteAlarm = async () => {
+    writes.push((alarm = null));
+  };
+  const scheduler = new AlarmScheduler(storage, () => Infinity);
+  out.team();
+  await scheduler.schedule();
+  expect(writes).toBeEmpty();
+  await scheduler.schedule(true);
+  expect(writes).toHaveLength(1);
+  local.exec("UPDATE d1_sync_outbox SET dead_letter_at=1");
+  addRequest(out, "scheduled", 1);
+  await Promise.all([scheduler.schedule(), scheduler.schedule()]);
+  expect(writes.slice(1)).toEqual([Date.parse("2029-01-01")]);
+  closeRequest(out, "scheduled", "timeout");
+  await Promise.all([scheduler.schedule(), scheduler.schedule()]);
+  expect(writes.slice(1)).toEqual([Date.parse("2029-01-01"), null]);
+});
+
+test("a rejected avatar pointer switch removes only the freshly uploaded object", async () => {
+  using local = new Database(":memory:");
+  const out = await fixture(local);
+  const objects = new Set(["existing"]);
+  const env = {
+    PUBLIC_FILES_ORIGIN: "https://files.example",
+    PUBLIC_FILES: {
+      put: async (key: string) => {
+        objects.add(key);
+      },
+      delete: async (key: string) => {
+        objects.delete(key);
+      },
+    },
+  } as unknown as Env;
+  await expect(
+    uploadAvatar(out.sql, env, Uint8Array.of(255, 216, 255).buffer, (url) => {
+      expect(objects.has(new URL(url).pathname.slice(1))).toBe(true);
+      throw new Error("ownership changed");
+    }),
+  ).rejects.toThrow("ownership changed");
+  expect([...objects]).toEqual(["existing"]);
 });

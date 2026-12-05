@@ -2,7 +2,7 @@ import { fail, type ReturnInput } from "../types";
 import type { Delivery, Receipt } from "../validation";
 import * as files from "./files";
 import type { FileInput } from "../validation";
-import { member, append } from "./messages";
+import { append } from "./messages";
 import type { Outbox } from "./outbox";
 import { assertActiveMember, assertChannelAccess } from "./permissions";
 import { closeRequest } from "./request-closer";
@@ -78,7 +78,7 @@ function deliveryPrompt(
   hasAttachments: boolean,
   legacy = false,
 ) {
-  const sender = member(sql, r.sender_user_id);
+  const sender = assertActiveMember(sql, r.sender_user_id);
   const { name, channel, body } = sql
     .exec<{ name: string; channel: string; body: string }>(
       `SELECT t.name,coalesce(c.name,'DM') AS channel,m.body
