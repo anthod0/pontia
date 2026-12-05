@@ -53,6 +53,7 @@ function settings(role: Team["role"], allowPermanentInvites = false) {
       bots: [{ id: "b", name: "Helper", owner_user_id: "me" }],
       my_default_bot: { bot: null },
       online_user_ids: [],
+      my_presence_preference: "online",
     }) as unknown as TeamSnapshot;
   let invites: Partial<TeamInvite>[] = [];
   const request = vi.fn(

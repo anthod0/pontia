@@ -1377,5 +1377,13 @@
   "workflows.node.failed": "失败",
   "workflows.node.cancelled": "已取消",
   "workflows.node.completed": "完成",
-  "workflows.node.unknown": "未知"
+  "workflows.node.unknown": "未知",
+  "presence.title": "在{team}中的状态",
+  "presence.online": "在线",
+  "presence.invisible": "显示为离线",
+  "presence.onlineHint": "队友可以看到你在线",
+  "presence.invisibleHint": "队友看到你处于离线状态",
+  "presence.selfOnline": "你 · 在线",
+  "presence.selfInvisible": "你 · 显示为离线",
+  "presence.saveError": "未能更新你的状态。"
 }

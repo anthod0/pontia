@@ -12,6 +12,7 @@
   import { onMount, untrack } from 'svelte'
   import { page } from '$app/state'
   import { goto } from '$app/navigation'
+  import { teamPresence } from './presence.svelte'
   import { toast } from 'svelte-sonner'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
@@ -57,6 +58,9 @@
   )
   const selectedId = $derived(selected?.id)
   const lifetime = new AbortController()
+  const presence = teamPresence(access.cowork, (fields) => {
+    if (snapshot) snapshot = { ...snapshot, ...fields }
+  }, lifetime.signal)
   let generation = 0
   async function load() {
     try {
@@ -75,6 +79,7 @@
   })
   async function calibrate(unscoped = false) {
     if (!listed) return
+    presence.beginLoad()
     const request = ++generation
     const cid = unscoped ? undefined : selected?.id
     try {
@@ -85,7 +90,7 @@
       )
       if (request !== generation || lifetime.signal.aborted) return
       error = ''
-      snapshot = data
+      snapshot = presence.finishLoad(data)
       channels = data.channels
       if (channelId && !channels.some((c) => c.id === channelId)) {
         await goto('/teams/' + slug, { replaceState: true })
@@ -123,6 +128,7 @@
         void summary.refresh()
       },
       onEvent(event) {
+        if (presence.receive(event)) return
         feedChanged ||=
           (event.type.startsWith('message.') ||
             event.type === 'request.updated' ||
@@ -367,6 +373,7 @@
               team={current}
               channel={selected}
               {snapshot}
+              {presence}
               {revision}
               {calibrate}
               onUpdated={(updated) => (channels = channels.map((c) => (c.id === updated.id ? updated : c)))}

@@ -161,10 +161,12 @@ export interface InboxSummary {
   total_pending_count: number;
   total_unread_attention_count: number;
 }
+export type PresencePreference = "online" | "invisible";
 export interface TeamSnapshot extends Members {
   team: Team;
   channels: ChannelSummary[];
   online_user_ids: string[];
+  my_presence_preference: PresencePreference;
   my_default_bot: DefaultBot;
   sync_seq: number;
   active_requests: RequestCard<string | null>[];
@@ -187,9 +189,11 @@ type EventType =
   | "bot.added"
   | "bot.removed"
   | "bot.status_changed"
-  | "presence.updated"
   | "team.updated";
-export type WsServerEvent = { [T in EventType]: { type: T; [field: string]: unknown } }[EventType];
+export type WsServerEvent =
+  | { [T in EventType]: { type: T; [field: string]: unknown } }[EventType]
+  | { type: "presence.updated"; online_user_ids: string[] }
+  | { type: "self.presence_updated"; preference: PresencePreference };
 export interface CoworkOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   signal?: AbortSignal;

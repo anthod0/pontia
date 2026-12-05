@@ -1377,5 +1377,13 @@
   "workflows.node.failed": "Failed",
   "workflows.node.cancelled": "Cancelled",
   "workflows.node.completed": "Done",
-  "workflows.node.unknown": "Unknown"
+  "workflows.node.unknown": "Unknown",
+  "presence.title": "Status in {team}",
+  "presence.online": "Online",
+  "presence.invisible": "Appear offline",
+  "presence.onlineHint": "Teammates see when you’re here",
+  "presence.invisibleHint": "Teammates see you as offline",
+  "presence.selfOnline": "You · Online",
+  "presence.selfInvisible": "You · Appearing offline",
+  "presence.saveError": "Couldn’t update your status."
 }

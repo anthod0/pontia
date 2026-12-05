@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import type { TeamPresence } from './presence.svelte'
   import type {
     Team,
     TeamSnapshot,
@@ -70,6 +71,7 @@
     team,
     channel,
     snapshot,
+    presence,
     revision,
     calibrate,
     onUpdated,
@@ -77,6 +79,7 @@
     team: Team
     channel: ChannelSummary
     snapshot: TeamSnapshot
+    presence: TeamPresence
     revision: number
     onUpdated: (updated: ChannelSummary) => void
     calibrate: (unscoped?: boolean) => Promise<void>
@@ -492,6 +495,8 @@
     onArchived={() => calibrate(true)}
   />
 {:else if showMembers}<MembersPanel
+    {presence}
+    preference={snapshot.my_presence_preference}
     {team}
     members={snapshot}
     onlineUserIds={snapshot.online_user_ids}

@@ -5,6 +5,7 @@
   import { Button } from '$lib/components/ui/button'
   import { provideEnglish } from '$lib/i18n/context'
   import { onMount, tick } from 'svelte'
+  import { teamPresence } from '../presence.svelte'
   import { toast } from 'svelte-sonner'
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
   import * as Sheet from '$lib/components/ui/sheet'
@@ -52,6 +53,9 @@
   let error = $state('')
   let feed: HTMLElement
   const lifetime = new AbortController()
+  const presence = teamPresence(access.cowork, (fields) => {
+    if (snapshot) snapshot = { ...snapshot, ...fields }
+  }, lifetime.signal)
   let current: AbortController | undefined
   let watermark = 0
   let marking = false
@@ -87,6 +91,7 @@
   async function refresh() {
     if (lifetime.signal.aborted) return
     current?.abort()
+    presence.beginLoad()
     const controller = (current = new AbortController())
     const opts = { signal: controller.signal }
     try {
@@ -104,7 +109,7 @@
       }
       if (controller.signal.aborted) return
       const follow = !messages.length || feed.scrollHeight - feed.clientHeight - feed.scrollTop < 64
-      snapshot = data
+      snapshot = presence.finishLoad(data)
       messages = rows
       hasOlder = more
       inbox = owned.items
@@ -142,6 +147,7 @@
     const socket = access.connectTeamWs(team.id, {
       onOpen: refresh,
       onEvent(event) {
+        if (presence.receive(event)) return
         void access.summary.applyEvent(event)
         void refresh()
       },
@@ -276,6 +282,9 @@
     >
       <Sheet.Title class="py-3 font-semibold">{label}</Sheet.Title>
       <MembersPanel
+        mobile
+        {presence}
+        preference={snapshot.my_presence_preference}
         members={snapshot}
         {team}
         onlineUserIds={snapshot.online_user_ids}

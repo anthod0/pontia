@@ -1,5 +1,6 @@
 import { languagePreference } from "$lib/i18n";
 import "../shallowRouting";
+import { toast } from "svelte-sonner";
 import { pushState } from "$app/navigation";
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
@@ -71,6 +72,7 @@ async function publicMode(enabled = true) {
     ],
     bots: [{ id: "bot", name: "Helper", owner_user_id: "me", work_status: "idle" }],
     online_user_ids: [],
+    my_presence_preference: "online",
     my_default_bot: { bot: null },
   };
   const dm = {
@@ -256,9 +258,7 @@ test("tapping another member opens their DM and Back restores the original chann
   await screen.findByRole("textbox", { name: "Message # general" });
   await fireEvent.click(screen.getByRole("button", { name: "Members" }));
   const roster = within(await screen.findByRole("dialog"));
-  for (const name of ["Morgan", "Helper"]) {
-    expect(roster.getByText(name).closest("button")).toBeNull();
-  }
+  expect(roster.getByText("Helper").closest("button")).toBeNull();
   await fireEvent.click(roster.getByRole("button", { name: "Message Ada" }));
   const dm = await screen.findByRole("textbox", { name: "Message Ada" });
   await fireEvent.click(
@@ -280,4 +280,29 @@ test("team settings opens from the team switcher and Back restores the team", as
   await fireEvent.click(within(settings).getByRole("button", { name: "Back" }));
   await waitFor(() => expect(edit).not.toBeInTheDocument());
   expect(screen.getByRole("button", { name: "# general" })).toBeVisible();
+});
+
+test("changing presence returns to the roster and restores the previous choice on failure", async () => {
+  const { cowork } = await publicMode();
+  devicePage();
+  await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
+  await fireEvent.click(await screen.findByRole("button", { name: "# general" }));
+  await screen.findByRole("textbox", { name: "Message # general" });
+  await fireEvent.click(screen.getByRole("button", { name: "Members" }));
+  await fireEvent.click(await screen.findByRole("button", { name: /Morgan.*You/ }));
+  const picker = within(await screen.findByRole("dialog", { name: "Status in Studio" }));
+  expect(picker.getByRole("radio", { name: /^Online/ })).toBeChecked();
+  const request = Promise.withResolvers<never>();
+  cowork.mockImplementationOnce(() => request.promise);
+  await fireEvent.click(picker.getByRole("radio", { name: /^Appear offline/ }));
+  expect(await screen.findByRole("button", { name: /Morgan.*Appearing offline/ })).toBeVisible();
+  expect(cowork).toHaveBeenCalledWith(
+    "/teams/team/me/presence",
+    { preference: "invisible" },
+    { method: "PATCH", signal: expect.any(AbortSignal) },
+  );
+  const error = vi.spyOn(toast, "error");
+  request.reject(new Error("Unavailable"));
+  expect(await screen.findByRole("button", { name: /Morgan.*Online/ })).toBeEnabled();
+  expect(error).toHaveBeenCalled();
 });

@@ -1377,5 +1377,13 @@
   "workflows.node.failed": "失敗",
   "workflows.node.cancelled": "キャンセル済み",
   "workflows.node.completed": "完了",
-  "workflows.node.unknown": "不明"
+  "workflows.node.unknown": "不明",
+  "presence.title": "{team}でのステータス",
+  "presence.online": "オンライン",
+  "presence.invisible": "オフラインとして表示",
+  "presence.onlineHint": "チームメイトにオンラインと表示されます",
+  "presence.invisibleHint": "チームメイトにオフラインと表示されます",
+  "presence.selfOnline": "あなた · オンライン",
+  "presence.selfInvisible": "あなた · オフラインとして表示中",
+  "presence.saveError": "ステータスを更新できませんでした。"
 }
