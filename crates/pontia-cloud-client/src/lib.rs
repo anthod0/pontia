@@ -5,6 +5,13 @@ use reqwest::{Client, Response, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+#[derive(Debug, Deserialize, PartialEq)]
+pub struct DeviceHeartbeat {
+    pub heartbeat_secs: std::num::NonZeroU32,
+    #[serde(default)]
+    pub bound_local_bot_ids: Vec<String>,
+}
+
 pub fn auth_origin(vars: &HashMap<String, String>) -> Result<Url, String> {
     let origin = pontia_config::auth_origin(vars).map_err(|error| error.to_string())?;
     Url::parse(&origin).map_err(|error| format!("PONTIA_AUTH_ORIGIN is invalid: {error}"))
@@ -133,6 +140,17 @@ impl CloudClient {
         self.send(self.http.post(url).json(body)).await
     }
 
+    pub async fn heartbeat(&self, device: Uuid) -> Result<DeviceHeartbeat, RequestError> {
+        self.post_json(
+            &format!("/api/remote/cowork/devices/{device}/heartbeat"),
+            &(),
+        )
+        .await?
+        .json()
+        .await
+        .map_err(RequestError::Transport)
+    }
+
     fn device_bot_url(&self, device: Uuid, bot: &str) -> Url {
         let mut url = self.origin.clone();
         url.path_segments_mut()
@@ -204,7 +222,38 @@ impl CloudClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{Router, routing::post};
+    use axum::{Json, Router, http::HeaderMap, routing::post};
+
+    #[tokio::test]
+    async fn posts_authenticated_heartbeat_and_isolates_http_and_transport_failures() {
+        let device = Uuid::now_v7();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new().route(
+            &format!("/api/remote/cowork/devices/{device}/heartbeat"),
+            post(|headers: HeaderMap| async move {
+                let auth = headers["authorization"].to_str().unwrap();
+                let code = auth.strip_prefix("Bearer ").unwrap().parse().unwrap();
+                (StatusCode::from_u16(code).unwrap(), Json(serde_json::json!({"heartbeat_secs": 60, "lease_ttl_secs": 180, "active": true})))
+            }),
+        );
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        for code in [200, 401, 404, 429] {
+            let client = CloudClient::new(origin.parse().unwrap(), code.to_string()).unwrap();
+            assert_eq!(
+                client
+                    .heartbeat(device)
+                    .await
+                    .ok()
+                    .map(|h| (h.heartbeat_secs.get(), h.bound_local_bot_ids)),
+                (code == 200).then(|| (60, Vec::new()))
+            );
+        }
+        server.abort();
+        assert!(server.await.unwrap_err().is_cancelled());
+        let client = CloudClient::new(origin.parse().unwrap(), "200".into()).unwrap();
+        assert!(client.heartbeat(device).await.is_err());
+    }
 
     #[test]
     fn loads_saved_credentials_and_configured_origin() {

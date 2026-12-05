@@ -139,6 +139,7 @@ async fn serve(
         })
         .transpose()?;
     let cowork_enabled = app_state.settings().cowork_enabled();
+    let (bindings, bound_bots) = tokio::sync::watch::channel(Vec::new());
     if let Some(device) = device {
         background.spawn(
             cowork_reports::Reporter {
@@ -149,7 +150,7 @@ async fn serve(
                 origin: config.auth_origin.clone(),
                 device,
             }
-            .run(shutdown.subscribe(), cowork_enabled.clone()),
+            .run(shutdown.subscribe(), bound_bots),
         );
     }
     let cleanup_shutdown = shutdown.clone();
@@ -224,6 +225,7 @@ async fn serve(
             config.pontia_home.clone(),
             config.auth_origin.clone(),
             device_id,
+            bindings,
         ));
 
         background.spawn(remote.run(cleanup_shutdown.subscribe()));

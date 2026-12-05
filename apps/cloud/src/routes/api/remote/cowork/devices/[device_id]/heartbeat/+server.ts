@@ -10,7 +10,7 @@ export const POST: RequestHandler = async (event) => {
   const principal = await remoteCoworkPrincipal(event, { deviceId, lastSeenIntervalMs: 300_000 });
   if (principal instanceof Response) return principal;
   const db = remoteDatabase(event);
-  const [updates, bindings] = await db.batch([
+  const [updates, activeBindings, bindings] = await db.batch([
     db
       .update(devices)
       .set({ lastHeartbeatAt: new Date().toISOString() })
@@ -22,8 +22,17 @@ export const POST: RequestHandler = async (event) => {
       .innerJoin(teams, eq(teams.id, teamBotBindings.teamId))
       .where(and(eq(teamBotBindings.deviceId, deviceId), eq(teams.status, "active")))
       .limit(1),
+    db
+      .selectDistinct({ localBotId: teamBotBindings.localBotId })
+      .from(teamBotBindings)
+      .where(eq(teamBotBindings.deviceId, deviceId)),
   ]);
   if (!updates.length) return json({ error: "not_found" }, { status: 404 });
-  const active = bindings.length > 0;
-  return json({ active, heartbeat_secs: active ? 60 : 300, lease_ttl_secs: 180 });
+  const active = activeBindings.length > 0;
+  return json({
+    bound_local_bot_ids: bindings.map((binding) => binding.localBotId),
+    active,
+    heartbeat_secs: active ? 60 : 300,
+    lease_ttl_secs: 180,
+  });
 };

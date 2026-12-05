@@ -51,7 +51,7 @@ export const botMetadataInput = z.object({
   avatarColor: botInput.shape.avatar_color,
 });
 export const defaultBotInput = z.union([botInput, z.object({ bot: z.null() })]);
-export const botStatusInput = z.object({ work_status: z.enum(["offline", "idle", "processing"]) });
+
 export const messageInput = z
   .object({
     body: z.string().max(16000).default(""),

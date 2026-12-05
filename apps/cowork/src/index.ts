@@ -42,7 +42,6 @@ import {
   dmCreateInput,
   readWatermarkInput,
   defaultBotInput,
-  botStatusInput,
   messageEditInput,
   inboxSummaryQuery,
   snapshotQuery,
@@ -319,15 +318,6 @@ app.get("/teams/:tid/me/default-bot", async (c) => {
   const view = await botView(c.env.DB, c.var.actor.userId, [result.bot]);
   return c.json({ ...result, bot: result.bot && view(result.bot) });
 });
-app.put("/teams/:tid/bots/:bid/status", async (c) =>
-  c.json(
-    await c.var.team.updateBotStatus(
-      c.var.actor,
-      parse(id, c.req.param("bid")),
-      (await json(c, botStatusInput)).work_status,
-    ),
-  ),
-);
 app.patch("/teams/:tid/channels/:cid/messages/:mid", async (c) =>
   c.json(
     await c.var.team.editMessage(

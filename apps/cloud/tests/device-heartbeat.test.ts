@@ -90,13 +90,54 @@ test("renews the device timestamp and requests fast reports only for active team
         localBotId: "local",
         botName: "bot",
       });
+      await db.insert(teams).values({
+        id: "second",
+        ownerUserId: "owner",
+        slug: "second",
+        name: "second",
+        doObjectId: "do2",
+        status,
+        syncSeq: 1,
+      });
+      await db.insert(teamBotBindings).values([
+        {
+          teamId: "second",
+          teamBotId: "duplicate",
+          ownerUserId: "owner",
+          deviceId: "owner",
+          localBotId: "local",
+          botName: "bot",
+        },
+        {
+          teamId: "second",
+          teamBotId: "another",
+          ownerUserId: "owner",
+          deviceId: "owner",
+          localBotId: "second-local",
+          botName: "second",
+        },
+        {
+          teamId: "second",
+          teamBotId: "foreign",
+          ownerUserId: "other",
+          deviceId: "other",
+          localBotId: "other-bot",
+          botName: "other",
+        },
+      ]);
     }
     if (status === "active") await db.update(teams).set({ status });
     await db.update(devices).set({ lastHeartbeatAt: null });
     const start = Date.now();
     const response = await post("owner");
     expect(response.status).toBe(200);
-    expect((await response.json()) as Record<string, unknown>).toEqual({
+    const { bound_local_bot_ids, ...heartbeatSettings } = (await response.json()) as {
+      bound_local_bot_ids: string[];
+    };
+    expect(bound_local_bot_ids.sort()).toEqual(
+      status === "unbound" ? [] : ["local", "second-local"],
+    );
+    expect(heartbeatSettings).toEqual({
       active: status === "active",
       heartbeat_secs: status === "active" ? 60 : 300,
       lease_ttl_secs: 180,

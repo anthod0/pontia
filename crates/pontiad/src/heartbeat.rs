@@ -1,20 +1,7 @@
 use pontia_cloud_client::{CloudClient, saved_token};
-use serde::Deserialize;
 use std::{path::PathBuf, time::Duration};
 use tokio::sync::watch;
 use uuid::Uuid;
-
-#[derive(Deserialize)]
-struct Heartbeat {
-    heartbeat_secs: std::num::NonZeroU32,
-}
-
-async fn report(client: &CloudClient, device_id: Uuid) -> Option<Duration> {
-    let path = format!("/api/remote/cowork/devices/{device_id}/heartbeat");
-    let response = client.post_json(&path, &()).await.ok()?;
-    let heartbeat = response.json::<Heartbeat>().await.ok()?;
-    Some(Duration::from_secs(heartbeat.heartbeat_secs.get().into()))
-}
 
 pub(super) async fn run(
     connected: watch::Receiver<bool>,
@@ -22,29 +9,46 @@ pub(super) async fn run(
     home: PathBuf,
     origin: String,
     device_id: Uuid,
+    bindings: watch::Sender<Vec<String>>,
 ) {
-    schedule(connected, enabled, || async {
+    schedule(connected, enabled, &bindings, || async {
         let token = saved_token(&home).ok()??;
         let client = CloudClient::new(origin.parse().ok()?, token).ok()?;
-        report(&client, device_id).await
+        client.heartbeat(device_id).await.ok()
     })
     .await;
 }
 
-async fn schedule<F: Future<Output = Option<Duration>>>(
+async fn schedule<F: Future<Output = Option<pontia_cloud_client::DeviceHeartbeat>>>(
     mut connected: watch::Receiver<bool>,
     mut enabled: watch::Receiver<bool>,
+    bindings: &watch::Sender<Vec<String>>,
     mut report: impl FnMut() -> F,
 ) {
+    let delays = [5, 15, 30, 60, 300];
+    let mut failures = 0;
     loop {
         let online = *connected.borrow_and_update();
         let active = *enabled.borrow_and_update();
+        if !online || !active {
+            failures = 0;
+            bindings.send_replace(Vec::new());
+        }
         tokio::select! {
             biased;
             changed = enabled.wait_for(|value| *value != active) => if changed.is_err() { return },
             changed = connected.wait_for(|value| *value != online) => if changed.is_err() { return },
             _ = async {
-                let interval = report().await.unwrap_or(Duration::from_secs(300));
+                let secs = if let Some(heartbeat) = report().await {
+                    bindings.send_replace(heartbeat.bound_local_bot_ids);
+                    failures = 0;
+                    u64::from(heartbeat.heartbeat_secs.get())
+                } else {
+                    let delay = delays[failures];
+                    failures = (failures + 1).min(delays.len()-1);
+                    delay
+                };
+                let interval = Duration::from_secs(secs);
                 tokio::time::sleep(interval).await;
             }, if online && active => {}
         }
@@ -54,11 +58,6 @@ async fn schedule<F: Future<Output = Option<Duration>>>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{
-        Json, Router,
-        http::{HeaderMap, StatusCode},
-        routing::post,
-    };
     use tokio::sync::mpsc;
 
     #[tokio::test(start_paused = true)]
@@ -66,9 +65,14 @@ mod tests {
         let (online, state) = watch::channel(false);
         let (sent, mut calls) = mpsc::unbounded_channel();
         let (_enabled, enabled) = watch::channel(true);
+        let (bindings, snapshot) = watch::channel(Vec::new());
         let task = tokio::spawn(async move {
-            let mut intervals = [Some(Duration::from_secs(60)), None].into_iter();
-            schedule(state, enabled, || {
+            let heartbeat = serde_json::from_value(
+                serde_json::json!({"heartbeat_secs":60,"bound_local_bot_ids":["bot"]}),
+            )
+            .unwrap();
+            let mut intervals = [Some(heartbeat), None].into_iter();
+            schedule(state, enabled, &bindings, || {
                 sent.send(()).unwrap();
                 std::future::ready(intervals.next().flatten())
             })
@@ -78,7 +82,8 @@ mod tests {
         assert!(calls.try_recv().is_err());
         online.send(true).unwrap();
         calls.recv().await.unwrap();
-        for delay in [60, 300] {
+        assert_eq!(*snapshot.borrow(), ["bot"]);
+        for delay in [60, 5, 15, 30, 60, 300, 300] {
             tokio::time::advance(Duration::from_secs(delay - 1)).await;
             tokio::task::yield_now().await;
             assert!(calls.try_recv().is_err());
@@ -89,6 +94,7 @@ mod tests {
         }
         online.send(false).unwrap();
         tokio::task::yield_now().await;
+        assert!(snapshot.borrow().is_empty());
         tokio::time::advance(Duration::from_secs(600)).await;
         assert!(calls.try_recv().is_err());
         online.send(true).unwrap();
@@ -104,11 +110,19 @@ mod tests {
         let (_online, connected) = watch::channel(true);
         let (toggle, enabled) = watch::channel(false);
         let (started, mut requests) = mpsc::unbounded_channel();
-        let task = tokio::spawn(schedule(connected, enabled, move || {
-            let (response, pending) = tokio::sync::oneshot::channel();
-            started.send(response).unwrap();
-            async move { pending.await.unwrap() }
-        }));
+        let task = tokio::spawn(async move {
+            schedule(
+                connected,
+                enabled,
+                &watch::channel(Vec::new()).0,
+                move || {
+                    let (response, pending) = tokio::sync::oneshot::channel();
+                    started.send(response).unwrap();
+                    async move { pending.await.unwrap() }
+                },
+            )
+            .await
+        });
         tokio::time::advance(Duration::from_secs(600)).await;
         assert!(requests.try_recv().is_err());
         toggle.send(true).unwrap();
@@ -123,32 +137,5 @@ mod tests {
         assert_eq!(before.elapsed(), Duration::ZERO);
         drop(toggle);
         task.await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn posts_authenticated_heartbeat_and_isolates_http_and_transport_failures() {
-        let device = Uuid::now_v7();
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let origin = format!("http://{}", listener.local_addr().unwrap());
-        let app = Router::new().route(
-            &format!("/api/remote/cowork/devices/{device}/heartbeat"),
-            post(|headers: HeaderMap| async move {
-                let auth = headers["authorization"].to_str().unwrap();
-                let code = auth.strip_prefix("Bearer ").unwrap().parse().unwrap();
-                (StatusCode::from_u16(code).unwrap(), Json(serde_json::json!({"heartbeat_secs": 60, "lease_ttl_secs": 180, "active": true})))
-            }),
-        );
-        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        for code in [200, 401, 404, 429] {
-            let client = CloudClient::new(origin.parse().unwrap(), code.to_string()).unwrap();
-            assert_eq!(
-                report(&client, device).await,
-                (code == 200).then(|| Duration::from_secs(60))
-            );
-        }
-        server.abort();
-        assert!(server.await.unwrap_err().is_cancelled());
-        let client = CloudClient::new(origin.parse().unwrap(), "200".into()).unwrap();
-        assert_eq!(report(&client, device).await, None);
     }
 }

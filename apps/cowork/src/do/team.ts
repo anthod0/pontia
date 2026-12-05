@@ -8,7 +8,6 @@ import {
   fail,
   type Actor,
   type Env,
-  type BotWorkStatus,
   type DeviceBot,
   type DeviceBotChange,
   type WsServerEvent,
@@ -623,18 +622,6 @@ export class TeamDurableObject extends DurableObject<Env> {
   }
   setMyDefaultBot(actor: Actor, input: BotInput | { bot: null }) {
     return this.write(() => bots.setMyDefaultBot(this.out, this.user(actor), input));
-  }
-  updateBotStatus(actor: Actor, bid: string, status: BotWorkStatus) {
-    return this.write((events) => {
-      const { event, ...result } = bots.updateBotWorkStatus(
-        this.sql,
-        this.user(actor),
-        bid,
-        status,
-      );
-      if (event) events.push(event);
-      return result;
-    });
   }
   send(actor: Actor, cid: string, input: MessageInput) {
     return this.write((events) => {

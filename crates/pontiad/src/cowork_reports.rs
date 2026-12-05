@@ -1,4 +1,9 @@
-use std::{collections::HashMap, future::pending, path::PathBuf, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    future::pending,
+    path::PathBuf,
+    time::Duration,
+};
 
 use pontia_agent_control::AgentEventBroker;
 use pontia_bot::{
@@ -11,7 +16,7 @@ use pontia_workflow::WorkflowQueryService;
 use serde::Serialize;
 use tokio::{
     sync::{broadcast::error::RecvError, watch},
-    task::JoinSet,
+    task::{AbortHandle, JoinSet},
     time::{Instant, sleep_until},
 };
 use uuid::Uuid;
@@ -55,53 +60,59 @@ fn remote_status(status: WorkStatus) -> &'static str {
     }
 }
 
-impl Reporter {
-    pub async fn run(self, mut stop: watch::Receiver<bool>, mut enabled: watch::Receiver<bool>) {
-        loop {
-            tokio::select! {
-                biased;
-                _ = stop.wait_for(|stopped| *stopped) => return,
-                ready = enabled.wait_for(|active| *active) => if ready.is_err() { return },
-            }
-            let mut workers = HashMap::new();
-            let mut tasks = JoinSet::new();
-            tokio::select! {
-                biased;
-                _ = stop.wait_for(|stopped| *stopped) => return,
-                change = enabled.wait_for(|active| !*active) => if change.is_err() { return },
-                _ = self.run_enabled(&mut workers, &mut tasks) => return,
-            }
-            tasks.abort_all();
-            workers.clear();
-        }
-    }
+struct Worker {
+    task: AbortHandle,
+    changes: Option<watch::Sender<()>>,
+}
 
-    async fn run_enabled(
-        &self,
-        workers: &mut HashMap<String, watch::Sender<()>>,
-        tasks: &mut JoinSet<()>,
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+impl Reporter {
+    pub async fn run(
+        self,
+        mut stop: watch::Receiver<bool>,
+        mut bindings: watch::Receiver<Vec<String>>,
     ) {
+        let mut tasks = JoinSet::new();
+        let mut workers = HashMap::<String, Worker>::new();
         let mut records = self.bots.records().subscribe();
         let mut reconcile = true;
+        let mut bound = HashSet::new();
         loop {
-            if reconcile && let Ok(bots) = self.bots.records().list().await {
-                workers.retain(|id, _| bots.iter().any(|bot| &bot.bot_id == id));
-                for bot in bots {
-                    self.wake(workers, tasks, bot.bot_id);
+            if reconcile {
+                bound = bindings.borrow_and_update().iter().cloned().collect();
+                workers.retain(|id, _| bound.contains(id));
+                if bound.is_empty() {
+                    reconcile = false;
+                } else if let Ok(bots) = self.bots.records().list().await {
+                    let local: HashSet<_> = bots.into_iter().map(|bot| bot.bot_id).collect();
+                    for id in &bound {
+                        self.update_worker(&mut workers, &mut tasks, id, local.contains(id));
+                    }
+                    reconcile = false;
                 }
-                reconcile = false;
             }
             tokio::select! {
+                biased;
+                _ = stop.wait_for(|stopped| *stopped) => return,
+                changed = bindings.changed() => {
+                    if changed.is_err() { return }
+                    reconcile = true;
+                }
                 _ = tokio::time::sleep(MAX_BACKOFF), if reconcile => {},
                 _ = tasks.join_next(), if !tasks.is_empty() => {},
                 change = records.recv() => match change {
-                    Ok(BotRecordChange::Updated(id)) => self.wake(workers, tasks, id),
-                    Ok(BotRecordChange::Deleted(id)) => {
-                        if workers.remove(&id).is_none() {
-                            let reporter = self.clone();
-                            tasks.spawn(async move { reporter.delete(&id).await });
-                        }
+                    Ok(BotRecordChange::Updated(id)) if bound.contains(&id) => {
+                        self.update_worker(&mut workers, &mut tasks, &id, true);
                     }
+                    Ok(BotRecordChange::Deleted(id)) if bound.contains(&id) => {
+                        self.update_worker(&mut workers, &mut tasks, &id, false);
+                    }
+                    Ok(_) => {},
                     Err(RecvError::Lagged(_)) => reconcile = true,
                     Err(RecvError::Closed) => return,
                 },
@@ -109,20 +120,38 @@ impl Reporter {
         }
     }
 
-    fn wake(
+    fn update_worker(
         &self,
-        workers: &mut HashMap<String, watch::Sender<()>>,
+        workers: &mut HashMap<String, Worker>,
         tasks: &mut JoinSet<()>,
-        id: String,
+        id: &str,
+        exists: bool,
     ) {
-        if let Some(worker) = workers.get(&id) {
-            worker.send_replace(());
-        } else {
-            let (tx, rx) = watch::channel(());
-            workers.insert(id.clone(), tx);
-            let reporter = self.clone();
-            tasks.spawn(async move { reporter.watch_bot(id, rx).await });
+        if let Some(worker) = workers.get(id)
+            && worker.changes.is_some() == exists
+            && !worker.task.is_finished()
+        {
+            if let Some(changes) = &worker.changes {
+                changes.send_replace(());
+            }
+            return;
         }
+        workers.remove(id);
+        let reporter = self.clone();
+        let bot_id = id.to_owned();
+        let worker = if exists {
+            let (tx, rx) = watch::channel(());
+            Worker {
+                task: tasks.spawn(async move { reporter.watch_bot(bot_id, rx).await }),
+                changes: Some(tx),
+            }
+        } else {
+            Worker {
+                task: tasks.spawn(async move { reporter.delete(&bot_id).await }),
+                changes: None,
+            }
+        };
+        workers.insert(id.to_owned(), worker);
     }
 
     fn client(&self) -> Option<CloudClient> {
@@ -132,13 +161,18 @@ impl Reporter {
     async fn delete(&self, id: &str) {
         let mut delay = Duration::from_secs(1);
         loop {
-            if let Some(client) = self.client()
-                && matches!(
-                    client.delete_bot(self.device, id).await,
-                    Ok(_) | Err(RequestError::NotFound(_))
-                )
-            {
-                return;
+            if let Some(client) = self.client() {
+                match client.delete_bot(self.device, id).await {
+                    Ok(_) | Err(RequestError::NotFound(_) | RequestError::Unauthorized(_)) => {
+                        return;
+                    }
+                    Err(RequestError::HttpError(response))
+                        if response.status() == axum::http::StatusCode::FORBIDDEN =>
+                    {
+                        return;
+                    }
+                    Err(_) => {}
+                }
             }
             tokio::time::sleep(delay).await;
             delay = (delay * 2).min(MAX_BACKOFF);
@@ -158,7 +192,6 @@ impl Reporter {
             tokio::select! {
                 changed = record.changed() => {
                     if changed.is_err() {
-                        self.delete(&id).await;
                         return;
                     }
                 }

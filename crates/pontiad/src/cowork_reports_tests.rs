@@ -53,6 +53,11 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
             } else {
                 serde_json::from_slice(&body).unwrap()
             };
+            let delete_rejection = match uri.path().rsplit('/').next() {
+                Some("missing") => Some(StatusCode::FORBIDDEN),
+                Some("expired") => Some(StatusCode::UNAUTHORIZED),
+                _ => None,
+            };
             let fail = data["display_name"] == "Final" && !rejected.swap(true, Ordering::Relaxed);
             tx.send((method, uri.path().to_owned(), data)).unwrap();
             let hold = first.swap(false, Ordering::Relaxed);
@@ -61,7 +66,9 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
                 if hold {
                     gate.notified().await;
                 }
-                if fail {
+                if let Some(status) = delete_rejection {
+                    status
+                } else if fail {
                     StatusCode::TOO_MANY_REQUESTS
                 } else {
                     StatusCode::OK
@@ -97,14 +104,14 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
         device,
     };
     let (stop, shutdown) = watch::channel(false);
-    let (toggle, enabled) = watch::channel(false);
-    let task = tokio::spawn(reporter.run(shutdown, enabled));
+    let (bindings, bound_bots) = watch::channel(Vec::new());
+    let task = tokio::spawn(reporter.run(shutdown, bound_bots));
     assert!(
         tokio::time::timeout(DEBOUNCE * 2, requests.recv())
             .await
             .is_err()
     );
-    toggle.send(true).unwrap();
+    bindings.send(vec!["a".into()]).unwrap();
     async fn next(
         requests: &mut mpsc::UnboundedReceiver<(Method, String, Value)>,
     ) -> (Method, String, Value) {
@@ -121,7 +128,7 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
             json!({"display_name":"Initial","description":null,"avatar_shape":"classic","avatar_color":"blue"})
         )
     );
-    toggle.send(false).unwrap();
+    bindings.send(Vec::new()).unwrap();
     tokio::task::yield_now().await;
     release_first.notify_one();
     assert!(
@@ -129,7 +136,7 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
             .await
             .is_err()
     );
-    toggle.send(true).unwrap();
+    bindings.send(vec!["a".into()]).unwrap();
     assert_eq!(
         next(&mut requests).await,
         (
@@ -205,7 +212,7 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
             .is_err()
     );
     assert_eq!(next(&mut requests).await, patch);
-    toggle.send(false).unwrap();
+    bindings.send(Vec::new()).unwrap();
     sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('b','Second','pi','default','test')")
         .execute(&db).await.unwrap();
     assert!(
@@ -213,26 +220,27 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
             .await
             .is_err()
     );
-    toggle.send(true).unwrap();
-    let second_path = format!("/api/remote/cowork/devices/{device}/bots/b");
+    bindings
+        .send(vec!["a".into(), "missing".into(), "expired".into()])
+        .unwrap();
     let mut expected = vec![
         patch,
-        (
-            Method::PATCH,
-            second_path.clone(),
-            json!({"display_name":"Second","description":null,"avatar_shape":"classic","avatar_color":"blue"}),
-        ),
         (
             Method::PUT,
             format!("{path}/status"),
             json!({"work_status":"idle"}),
         ),
         (
-            Method::PUT,
-            format!("{second_path}/status"),
-            json!({"work_status":"idle"}),
+            Method::DELETE,
+            path.replace("/bots/a", "/bots/missing"),
+            Value::Null,
         ),
     ];
+    expected.push((
+        Method::DELETE,
+        path.replace("/bots/a", "/bots/expired"),
+        Value::Null,
+    ));
     while !expected.is_empty() {
         let received = next(&mut requests).await;
         let index = expected
@@ -245,6 +253,11 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
     assert_eq!(
         next(&mut requests).await,
         (Method::DELETE, path, Value::Null)
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_millis(1500), requests.recv())
+            .await
+            .is_err()
     );
     stop.send(true).unwrap();
     task.await.unwrap();

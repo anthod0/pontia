@@ -207,6 +207,14 @@ async function api(path: string, user?: string, method = "GET", body?: unknown, 
   expect(res.status, JSON.stringify(data)).toBe(status);
   return data;
 }
+async function reportStatus(localBotId: string, workStatus: string) {
+  const caller = await mf.getWorker("cloud-client");
+  const response = await caller.fetch("https://cloud.test/updateDeviceBotStatus", {
+    method: "POST",
+    body: JSON.stringify({ userId: owner, deviceId: device, localBotId, workStatus }),
+  });
+  expect(await response.json()).toEqual({ status: 200 });
+}
 async function rpc(userId: string, requestId: string, body: string, attachmentIds?: string[]) {
   const caller = await mf.getWorker("cloud-client");
   const res = await caller.fetch("https://cloud.test/return", {
@@ -280,10 +288,12 @@ test("team and default Bot reads apply device heartbeats and preserve binding pr
     local_bot_id: "private",
     device_id: device,
   });
-  await api(base + "/bots/" + bot.id + "/status", owner, "PUT", { work_status: "idle" });
-  await api(base + "/bots/" + privateBot.id + "/status", owner, "PUT", {
-    work_status: "processing",
-  });
+  expect(
+    (await request(base + "/bots/" + bot.id + "/status", owner, "PUT", { work_status: "idle" }))
+      .status,
+  ).toBe(404);
+  await reportStatus("local-bot", "idle");
+  await reportStatus("private", "processing");
   const heartbeat = db.prepare("UPDATE devices SET last_heartbeat_at=? WHERE id=?");
   await heartbeat.bind(new Date().toISOString(), device).run();
   expect((await api(base + "/members", guest)).bots).toMatchObject([
@@ -1098,7 +1108,7 @@ test("hibernating sockets keep DM events private and close on membership removal
     await thirdClient.waitFor("message.created", { message_id: post.id });
     expect(thirdClient.frames.some((f) => f.channel_id === dm.id)).toBe(false);
     expect(guestClient.frames.some((f) => f.type === "attention.updated")).toBe(false);
-    await api(base + "/bots/" + bot.id + "/status", owner, "PUT", { work_status: "processing" });
+    await reportStatus("local-bot", "processing");
     await thirdClient.waitFor("bot.status_changed", { bot_id: bot.id, work_status: "processing" });
     const pending = await api(
       path + "/messages",
