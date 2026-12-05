@@ -76,9 +76,6 @@
     "cron": {
       "name": "@pontia/cron",
       "version": "0.0.0",
-      "dependencies": {
-        "@pontia/cowork-contract": "workspace:*",
-      },
       "devDependencies": {
         "@cloudflare/workers-types": "^5.20260927.1",
         "@pontia/cloud-db": "workspace:*",

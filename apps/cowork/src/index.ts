@@ -1,3 +1,5 @@
+import { cleanupCoworkStorage } from "./cowork-storage";
+import { retryDeviceUnbinds } from "./device-unbind";
 import { isCoworkRegionBlocked } from "@pontia/cowork-contract/constants";
 import { coworkApp } from "./http";
 import type { Env } from "./types";
@@ -13,6 +15,12 @@ teamsRoutes(app);
 channelsRoutes(app);
 inboxRoutes(app);
 export default {
+  async scheduled(controller, env) {
+    await Promise.all([
+      cleanupCoworkStorage(new Date(controller.scheduledTime), env),
+      retryDeviceUnbinds(env),
+    ]);
+  },
   fetch(request, env, ctx) {
     const country = request.cf?.country ?? request.headers.get("cf-ipcountry");
     if (isCoworkRegionBlocked(country)) return new Response("Not Found", { status: 404 });

@@ -4,16 +4,29 @@ import type {
   DeviceBotMetadataInput,
   ReturnUploadInput,
   DeviceBot,
-  DeviceUnbindInput,
-  ReturnInput,
+  UserDevice,
+  PublishReturnInput,
 } from "@pontia/cowork-contract/rpc";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { fanOutDeviceBot, notifyTeamsDeviceRemoved, requestTeam } from "./directory";
-import { returnFiles, returnInput, botMetadataInput, id, parse } from "./validation";
+import {
+  returnFiles,
+  returnInput,
+  botMetadataInput,
+  id,
+  replyRequestId,
+  parse,
+} from "./validation";
 import { domainError, fail, type Env } from "./types";
 import { uploadGrant } from "./files/upload-grant";
+import { isBotWorkStatus } from "@pontia/cowork-contract/enums";
+import { heartbeat } from "./heartbeat";
 export class CoworkInternalRpc extends WorkerEntrypoint<Env> implements CoworkRpc {
-  updateDeviceBotStatus({ workStatus, ...bot }: DeviceBotStatusInput) {
+  heartbeat(input: UserDevice) {
+    return heartbeat(this.env.DB, input);
+  }
+  async updateDeviceBotStatus({ workStatus, ...bot }: DeviceBotStatusInput) {
+    if (!isBotWorkStatus(workStatus)) return { status: 400, error: "invalid_input" };
     return fanOutDeviceBot(this.env, bot, { kind: "status", workStatus });
   }
   async updateDeviceBotMetadata({
@@ -23,7 +36,8 @@ export class CoworkInternalRpc extends WorkerEntrypoint<Env> implements CoworkRp
     ...metadata
   }: DeviceBotMetadataInput) {
     const parsed = botMetadataInput.safeParse(metadata);
-    if (!parsed.success) return { status: 400, error: "invalid_input" };
+    if (!parsed.success || Object.values(parsed.data).every((value) => value === undefined))
+      return { status: 400, error: "invalid_input" };
     return fanOutDeviceBot(
       this.env,
       { userId, deviceId, localBotId },
@@ -33,13 +47,13 @@ export class CoworkInternalRpc extends WorkerEntrypoint<Env> implements CoworkRp
   deleteDeviceBot(bot: DeviceBot) {
     return fanOutDeviceBot(this.env, bot, { kind: "delete" });
   }
-  notifyTeamsDeviceRemoved(input: DeviceUnbindInput) {
+  notifyTeamsDeviceRemoved(input: UserDevice) {
     return notifyTeamsDeviceRemoved(this.env, input);
   }
   async createReturnUploadGrants(input: ReturnUploadInput) {
     try {
       const user = parse(id, input.userId);
-      const rid = parse(id, input.requestId);
+      const rid = parse(replyRequestId, input.requestId);
       const files = parse(returnFiles, input.files);
       for (let i = 0; i < files.length; i++) {
         if (!(await this.env.FILE_INIT_RATE_LIMIT.limit({ key: user })).success)
@@ -57,9 +71,9 @@ export class CoworkInternalRpc extends WorkerEntrypoint<Env> implements CoworkRp
       throw error;
     }
   }
-  async publishReturn(input: ReturnInput) {
+  async publishReturn(raw: PublishReturnInput) {
     try {
-      input = parse(returnInput, input);
+      const input = parse(returnInput, raw);
       if (!(await this.env.COWORK_RATE_LIMIT.limit({ key: input.userId })).success)
         fail("rate_limited");
       const { client } = await requestTeam(this.env, input.requestId);

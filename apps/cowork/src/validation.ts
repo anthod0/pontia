@@ -9,6 +9,7 @@ import {
 import { z } from "zod";
 import { fail } from "./types";
 export const id = z.uuidv7().lowercase();
+export const replyRequestId = z.uuidv7().toLowerCase();
 const attachmentIds = z.array(z.uuidv7().toLowerCase());
 const name = z.string().trim().min(1).max(100);
 export const teamInput = z.object({
@@ -131,7 +132,7 @@ export type FileInput = z.infer<typeof fileInput>;
 export const returnInput = z
   .object({
     userId: id,
-    requestId: id,
+    requestId: replyRequestId,
     body: z.string().max(MAX_MESSAGE_LENGTH),
     attachmentIds: attachmentIds.max(MAX_ATTACHMENTS).optional(),
   })

@@ -12,20 +12,15 @@ export function markDeleted(sql: SqlStorage, user: string) {
   return team_id;
 }
 export async function destroyTeam(storage: DurableObjectStorage, env: Env, teamId: string) {
-  let cursor: string | undefined;
-  do {
-    const page = await env.PUBLIC_FILES.list({ prefix: avatarPrefix(teamId), cursor });
-    if (page.objects.length)
-      await env.PUBLIC_FILES.delete(page.objects.map((object) => object.key));
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor);
+  const avatars = avatarPrefix(teamId);
   const prefix = teamFilesPrefix(teamId);
-  await env.DB.prepare(
+  const enqueue = env.DB.prepare(
     "INSERT OR IGNORE INTO cowork_storage_cleanup_queue(id,team_id,target_kind,target_path) VALUES(?,?,'prefix',?)",
-  )
-    .bind(teamId, teamId, prefix)
-    .run();
-  // All directory projections reference teams with ON DELETE CASCADE.
+  );
+  await env.DB.batch([
+    enqueue.bind(avatars, teamId, avatars),
+    enqueue.bind(teamId, teamId, prefix),
+  ]);
   await env.DB.prepare("DELETE FROM teams WHERE id=?").bind(teamId).run();
   for (let i = 0; i < 2; i++) {
     const page = await env.COWORK_FILES.list({ prefix, limit: 1000 });

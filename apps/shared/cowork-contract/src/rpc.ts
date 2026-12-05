@@ -11,10 +11,9 @@ export type DeviceBotChange =
   | { kind: "status"; workStatus: BotWorkStatus }
   | { kind: "metadata"; metadata: BotMetadata }
   | { kind: "delete" };
-export interface DeviceUnbindInput {
+export interface UserDevice {
   deviceId: string;
   userId: string;
-  targets: { teamId: string; doObjectId: string }[];
 }
 
 export interface ReturnInput {
@@ -23,12 +22,18 @@ export interface ReturnInput {
   body: string;
   attachmentIds?: string[];
 }
-export type DeviceBotStatusInput = DeviceBot & { workStatus: BotWorkStatus };
-export type DeviceBotMetadataInput = DeviceBot & BotMetadata;
+export type DeviceBotStatusInput = DeviceBot & { workStatus: unknown };
+export type DeviceBotMetadataInput = DeviceBot & Partial<Record<keyof BotMetadata, unknown>>;
+export type PublishReturnInput = {
+  userId: string;
+  requestId: unknown;
+  body: unknown;
+  attachmentIds?: unknown;
+};
 export interface ReturnUploadInput {
   userId: string;
-  requestId: string;
-  files: unknown[];
+  requestId: unknown;
+  files: unknown;
 }
 export interface ReturnUploadGrant {
   file_id: string;
@@ -54,7 +59,17 @@ export interface CoworkInternalRpc {
   updateDeviceBotStatus(input: DeviceBotStatusInput): Promise<RpcStatus>;
   updateDeviceBotMetadata(input: DeviceBotMetadataInput): Promise<RpcStatus>;
   deleteDeviceBot(input: DeviceBot): Promise<RpcStatus>;
-  notifyTeamsDeviceRemoved(input: DeviceUnbindInput): Promise<DeviceUnbindResult>;
+  heartbeat(input: UserDevice): Promise<
+    | RpcFailure
+    | {
+        status: 200;
+        active: boolean;
+        bound_local_bot_ids: string[];
+        heartbeat_secs: number;
+        lease_ttl_secs: number;
+      }
+  >;
+  notifyTeamsDeviceRemoved(input: UserDevice): Promise<DeviceUnbindResult>;
   createReturnUploadGrants(input: ReturnUploadInput): Promise<ReturnUploadResult>;
-  publishReturn(input: ReturnInput): Promise<PublishReturnResult>;
+  publishReturn(input: PublishReturnInput): Promise<PublishReturnResult>;
 }

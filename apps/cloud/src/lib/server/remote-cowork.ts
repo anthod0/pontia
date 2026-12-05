@@ -9,7 +9,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
-export async function remoteCoworkPrincipal(
+async function remoteCoworkPrincipal(
   event: RequestEvent,
   options: { deviceId?: string; lastSeenIntervalMs?: number } = {},
 ) {
@@ -38,17 +38,18 @@ export async function remoteCowork(
     service: CoworkInternalRpc,
     userId: string,
     input: Record<string, unknown>,
-  ) => Promise<RpcStatus> | null,
-  options: { deviceId?: string; lastSeenIntervalMs?: number } = {},
+  ) => Promise<RpcStatus>,
+  options: { deviceId?: string; lastSeenIntervalMs?: number; bodyless?: boolean } = {},
 ) {
   const principal = await remoteCoworkPrincipal(event, options);
   if (principal instanceof Response) return principal;
   const input =
-    event.request.method === "DELETE" ? {} : await event.request.json().catch(() => null);
+    options.bodyless || event.request.method === "DELETE"
+      ? {}
+      : await event.request.json().catch(() => null);
   if (!isRecord(input)) return json({ error: "invalid_input" }, { status: 400 });
   try {
     const result = await forward(event.platform!.env.COWORK_SERVICE, principal.userId, input);
-    if (!result) return json({ error: "invalid_input" }, { status: 400 });
     const { status, ...payload } = result;
     return json(payload, { status });
   } catch {

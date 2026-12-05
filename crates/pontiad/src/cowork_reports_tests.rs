@@ -16,7 +16,7 @@ use tokio::sync::{Notify, mpsc};
 
 #[test]
 fn collapses_all_active_work_to_processing() {
-    assert_eq!(remote_status(WorkStatus::Idle), "idle");
+    assert_eq!(remote_status(WorkStatus::Idle), BotStatus::Idle);
     for status in [
         WorkStatus::Processing,
         WorkStatus::Busy,
@@ -24,7 +24,7 @@ fn collapses_all_active_work_to_processing() {
             title: "review".into(),
         },
     ] {
-        assert_eq!(remote_status(status), "processing");
+        assert_eq!(remote_status(status), BotStatus::Processing);
     }
 }
 

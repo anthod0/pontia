@@ -1,9 +1,6 @@
-import { MAX_ATTACHMENTS } from "@pontia/cowork-contract/constants";
-import { authenticatedReply } from "../route";
+import { remoteCowork } from "$lib/server/remote-cowork";
 import type { RequestHandler } from "./$types";
 export const POST: RequestHandler = (event) =>
-  authenticatedReply(event, (service, userId, requestId, input) => {
-    if (!Array.isArray(input.files) || !input.files.length || input.files.length > MAX_ATTACHMENTS)
-      return null;
-    return service.createReturnUploadGrants({ userId, requestId, files: input.files });
-  });
+  remoteCowork(event, (service, userId, input) =>
+    service.createReturnUploadGrants({ userId, requestId: input.request_id, files: input.files }),
+  );

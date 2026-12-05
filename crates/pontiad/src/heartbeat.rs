@@ -19,7 +19,7 @@ pub(super) async fn run(
     .await;
 }
 
-async fn schedule<F: Future<Output = Option<pontia_cloud_client::DeviceHeartbeat>>>(
+async fn schedule<F: Future<Output = Option<pontia_cloud_client::cowork::DeviceHeartbeat>>>(
     mut connected: watch::Receiver<bool>,
     mut enabled: watch::Receiver<bool>,
     bindings: &watch::Sender<Vec<String>>,

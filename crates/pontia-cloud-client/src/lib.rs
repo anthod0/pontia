@@ -5,12 +5,7 @@ use reqwest::{Client, Response, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Deserialize, PartialEq)]
-pub struct DeviceHeartbeat {
-    pub heartbeat_secs: std::num::NonZeroU32,
-    #[serde(default)]
-    pub bound_local_bot_ids: Vec<String>,
-}
+pub mod cowork;
 
 pub fn auth_origin(vars: &HashMap<String, String>) -> Result<Url, String> {
     let origin = pontia_config::auth_origin(vars).map_err(|error| error.to_string())?;
@@ -130,77 +125,10 @@ impl CloudClient {
         &self.http
     }
 
-    pub async fn post_json(
-        &self,
-        path: &str,
-        body: &impl Serialize,
-    ) -> Result<Response, RequestError> {
+    async fn post_json(&self, path: &str, body: &impl Serialize) -> Result<Response, RequestError> {
         let mut url = self.origin.clone();
         url.set_path(path);
         self.send(self.http.post(url).json(body)).await
-    }
-
-    pub async fn heartbeat(&self, device: Uuid) -> Result<DeviceHeartbeat, RequestError> {
-        self.post_json(
-            &format!("/api/remote/cowork/devices/{device}/heartbeat"),
-            &(),
-        )
-        .await?
-        .json()
-        .await
-        .map_err(RequestError::Transport)
-    }
-
-    fn device_bot_url(&self, device: Uuid, bot: &str) -> Url {
-        let mut url = self.origin.clone();
-        url.path_segments_mut()
-            .expect("HTTP origin")
-            .clear()
-            .extend([
-                "api",
-                "remote",
-                "cowork",
-                "devices",
-                &device.to_string(),
-                "bots",
-                bot,
-            ]);
-        url
-    }
-
-    pub async fn update_bot_status(
-        &self,
-        device: Uuid,
-        bot: &str,
-        status: &str,
-    ) -> Result<Response, RequestError> {
-        let mut url = self.device_bot_url(device, bot);
-        url.path_segments_mut().expect("HTTP origin").push("status");
-        self.send(
-            self.http
-                .put(url)
-                .json(&serde_json::json!({"work_status": status})),
-        )
-        .await
-    }
-
-    pub async fn update_bot_metadata(
-        &self,
-        device: Uuid,
-        bot: &str,
-        metadata: &impl Serialize,
-    ) -> Result<Response, RequestError> {
-        self.send(
-            self.http
-                .patch(self.device_bot_url(device, bot))
-                .json(metadata),
-        )
-        .await
-    }
-
-    pub async fn delete_bot(&self, device: Uuid, bot: &str) -> Result<Response, RequestError> {
-        self.send(self.http.delete(self.device_bot_url(device, bot)))
-            .await
     }
 
     async fn send(&self, request: reqwest::RequestBuilder) -> Result<Response, RequestError> {

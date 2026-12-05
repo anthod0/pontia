@@ -9,7 +9,7 @@ import { domainError, fail, type Actor, type Env } from "../types";
 import type { DeviceBot, DeviceBotChange, ReturnInput } from "@pontia/cowork-contract/rpc";
 import type { BotInput, Delivery, MessageInput, Paging, Receipt } from "../validation";
 import * as invites from "./invites";
-import { replacedAvatar, uploadAvatar } from "./avatar";
+import { deleteAvatar, replacedAvatar, uploadAvatar } from "./avatar";
 import { markDeleted, destroyTeam } from "./delete-team";
 import { AlarmScheduler } from "./alarm-scheduler";
 import { Outbox } from "./outbox";
@@ -355,18 +355,18 @@ export class TeamDurableObject extends DurableObject<Env> {
     );
   }
   updateTeam(actor: Actor, input: Parameters<typeof governance.updateTeamMeta>[2]) {
-    let oldKey: string | undefined;
+    let oldAvatar: ReturnType<typeof replacedAvatar>;
     return this.write(
       (events) => {
         if (input.avatar_url !== undefined) {
-          oldKey = replacedAvatar(this.sql, this.env.PUBLIC_FILES_ORIGIN, input.avatar_url);
+          oldAvatar = replacedAvatar(this.sql, this.env.PUBLIC_FILES_ORIGIN, input.avatar_url);
         }
         const result = governance.updateTeamMeta(this.out, this.user(actor), input);
         events.push({ type: "team.updated" });
         return result;
       },
       () => {
-        if (oldKey) this.ctx.waitUntil(this.env.PUBLIC_FILES.delete(oldKey));
+        if (oldAvatar) return deleteAvatar(this.env, oldAvatar);
       },
     );
   }

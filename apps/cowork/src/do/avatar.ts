@@ -2,6 +2,18 @@ import { avatarFormat, managedAvatarKey } from "../team-avatar";
 import { avatarPrefix } from "@pontia/cowork-contract/constants";
 import type { Env } from "../types";
 
+export async function deleteAvatar(env: Env, { teamId, key }: { teamId: string; key: string }) {
+  try {
+    await env.PUBLIC_FILES.delete(key);
+  } catch {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO cowork_storage_cleanup_queue(id,team_id,target_kind,target_path) VALUES(?,?,'key',?)",
+    )
+      .bind(key, teamId, key)
+      .run();
+  }
+}
+
 export async function uploadAvatar<T>(
   sql: SqlStorage,
   env: Env,
@@ -15,7 +27,7 @@ export async function uploadAvatar<T>(
   try {
     return commit(env.PUBLIC_FILES_ORIGIN + "/" + key);
   } catch (error) {
-    await env.PUBLIC_FILES.delete(key);
+    await deleteAvatar(env, { teamId: team_id, key });
     throw error;
   }
 }
@@ -26,5 +38,6 @@ export function replacedAvatar(sql: SqlStorage, origin: string, next: string | n
     )
     .one();
   const previous = managedAvatarKey(origin, team_id, avatar_url);
-  if (previous !== managedAvatarKey(origin, team_id, next)) return previous;
+  if (previous && previous !== managedAvatarKey(origin, team_id, next))
+    return { teamId: team_id, key: previous };
 }

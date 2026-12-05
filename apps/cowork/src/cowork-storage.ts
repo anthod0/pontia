@@ -1,4 +1,4 @@
-import { teamFilesPrefix } from "@pontia/cowork-contract/constants";
+import { avatarPrefix, teamFilesPrefix } from "@pontia/cowork-contract/constants";
 type StorageBucket = Pick<R2Bucket, "delete" | "head" | "list">;
 
 const hour = 60 * 60 * 1000;
@@ -19,10 +19,10 @@ type CleanupItem = {
 
 async function deleteTarget(
   bucket: StorageBucket,
+  prefix: string,
   item: CleanupItem,
   progress: { prefixPages: number; prefixObjectsDeleted: number },
 ): Promise<boolean> {
-  const prefix = teamFilesPrefix(item.team_id);
   if (item.target_kind === "key") {
     if (!item.target_path.startsWith(prefix)) throw new Error("Unexpected team object key");
     const object = await bucket.head(item.target_path);
@@ -47,7 +47,11 @@ async function deleteTarget(
 
 export async function cleanupCoworkStorage(
   now: Date,
-  { DB, COWORK_FILES }: { DB: D1Database; COWORK_FILES: StorageBucket },
+  {
+    DB,
+    COWORK_FILES,
+    PUBLIC_FILES,
+  }: { DB: D1Database; COWORK_FILES: StorageBucket; PUBLIC_FILES: StorageBucket },
 ) {
   const deadline = now.toISOString();
   const select = `SELECT id, team_id, target_kind, target_path, attempts, created_at
@@ -75,7 +79,17 @@ export async function cleanupCoworkStorage(
       prefixesProcessed++;
     }
     try {
-      if (!(await deleteTarget(COWORK_FILES, item, progress))) break;
+      const avatars = avatarPrefix(item.team_id);
+      const isAvatar = item.target_path.startsWith(avatars);
+      if (
+        !(await deleteTarget(
+          isAvatar ? PUBLIC_FILES : COWORK_FILES,
+          isAvatar ? avatars : teamFilesPrefix(item.team_id),
+          item,
+          progress,
+        ))
+      )
+        break;
       await DB.prepare("DELETE FROM cowork_storage_cleanup_queue WHERE id = ?").bind(item.id).run();
     } catch (error) {
       errors++;

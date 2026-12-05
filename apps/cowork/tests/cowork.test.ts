@@ -53,6 +53,7 @@ beforeAll(async () => {
   mf = new Miniflare({
     cf: {},
     unsafeInspectDurableObjects: true,
+    unsafeTriggerHandlers: true,
     resourcePersistencePath: join(root.path, "storage"),
     resourceTmpPath: join(root.path, "tmp"),
     workers: [
@@ -179,6 +180,74 @@ async function rpc(userId: string, requestId: string, body: string, attachmentId
   });
   return (await res.json()) as { status: number; error?: string; id?: string };
 }
+test("heartbeats renew the owned device and return distinct bound Bots across active and archived teams", async () => {
+  const caller = await mf.getWorker("cloud-client");
+  const report = async (userId: string) =>
+    (
+      await caller.fetch("https://cloud.test/heartbeat", {
+        method: "POST",
+        body: JSON.stringify({ deviceId: device, userId }),
+      })
+    ).json();
+  const timestamp = db.prepare("SELECT last_heartbeat_at FROM devices WHERE id=?").bind(device);
+  expect(await report(guest)).toEqual({ status: 404, error: "not_found" });
+  expect(await timestamp.first("last_heartbeat_at")).toBeNull();
+  const idle = {
+    status: 200,
+    active: false,
+    heartbeat_secs: 300,
+    lease_ttl_secs: 180,
+    bound_local_bot_ids: [],
+  };
+  expect(await report(owner)).toEqual(idle);
+  expect(Date.parse((await timestamp.first<string>("last_heartbeat_at"))!)).toBeGreaterThan(0);
+  const first = await setupTeam();
+  const second = await setupTeam();
+  await api(
+    second.base + "/bots",
+    owner,
+    "POST",
+    { name: "Another", device_id: device, local_bot_id: "unique" },
+    201,
+  );
+  expect(await report(owner)).toEqual({
+    ...idle,
+    active: true,
+    heartbeat_secs: 60,
+    bound_local_bot_ids: ["local-bot", "unique"],
+  });
+  for (const { base } of [first, second]) await api(base + "/archive", owner, "POST");
+  expect(await report(owner)).toEqual({ ...idle, bound_local_bot_ids: ["local-bot", "unique"] });
+});
+test("CLI payload validation rejects invalid replies, grants and Bot updates", async () => {
+  const caller = await mf.getWorker("cloud-client");
+  const requestId = v7();
+  for (const [method, input] of [
+    ...[
+      {},
+      { requestId: crypto.randomUUID(), body: "ok" },
+      { requestId, body: 42 },
+      { requestId, body: "  " },
+      { requestId, body: "x".repeat(16001) },
+      ...[[crypto.randomUUID()], Array(11).fill(requestId), null].map((attachmentIds) => ({
+        requestId,
+        body: "ok",
+        attachmentIds,
+      })),
+    ].map((value) => ["return", value] as const),
+    ["grants", { requestId, files: [] }],
+    ["updateDeviceBotStatus", { workStatus: "busy" }],
+    ...[{}, { description: 1 }, { displayName: " " }, { avatarShape: null }].map(
+      (value) => ["updateDeviceBotMetadata", value] as const,
+    ),
+  ] as const) {
+    const res = await caller.fetch("https://cloud.test/" + method, {
+      method: "POST",
+      body: JSON.stringify({ userId: owner, deviceId: device, localBotId: "local", ...input }),
+    });
+    expect(await res.json()).toEqual({ status: 400, error: "invalid_input" });
+  }
+});
 test("access cookie claims, credentialed preflight and write origin", async () => {
   const now = Math.floor(Date.now() / 1000);
   for (const invalid of [
@@ -311,6 +380,10 @@ test("team avatar upload, projection, replacement and scoped cleanup", async () 
   expect((await api("/teams", owner)).teams[0].avatar_url).toBeNull();
   await bucket.put(prefix + "orphan.png", "orphan");
   await api(base, owner, "DELETE");
+  const scheduled = await mf.dispatchFetch(
+    "http://localhost/cdn-cgi/local/scheduled?time=" + (Date.now() + 2 * 3600000),
+  );
+  expect(scheduled.status).toBe(200);
   expect((await bucket.list({ prefix })).objects).toHaveLength(0);
   expect(await bucket.head(otherKey)).not.toBeNull();
 });
@@ -910,11 +983,18 @@ test("deleting an archived team queues its file prefix and retries after D1 fail
       t.id,
     );
     expect(
-      await db
-        .prepare("SELECT target_kind,target_path FROM cowork_storage_cleanup_queue WHERE team_id=?")
-        .bind(t.id)
-        .first<{ target_kind: string; target_path: string }>(),
-    ).toEqual({ target_kind: "prefix", target_path: `teams/${t.id}/files/` });
+      (
+        await db
+          .prepare(
+            "SELECT target_kind,target_path FROM cowork_storage_cleanup_queue WHERE team_id=? ORDER BY target_path",
+          )
+          .bind(t.id)
+          .all()
+      ).results,
+    ).toEqual([
+      { target_kind: "prefix", target_path: `cowork/team-avatars/${t.id}/` },
+      { target_kind: "prefix", target_path: `teams/${t.id}/files/` },
+    ]);
   } finally {
     await db.prepare("DROP TRIGGER delay_team_delete").run();
   }
@@ -1387,7 +1467,7 @@ test("device removal fans out to public and default Bots, and delivery repairs a
     .run();
   const teams = [];
   for (let i = 0; i < 3; i++) {
-    const { base, msg, t } = await setupTeam();
+    const { base, msg } = await setupTeam();
     const input = { name: "Temporary", device_id: removedDevice, local_bot_id: "temporary" };
     const bot = await api(base + "/bots", owner, "POST", input, 201);
     await api(base + "/me/default-bot", owner, "PUT", { ...input, local_bot_id: "hidden" });
@@ -1404,23 +1484,9 @@ test("device removal fans out to public and default Bots, and delivery repairs a
       },
       201,
     );
-    const doObjectId = await db
-      .prepare("SELECT do_object_id FROM teams WHERE id=?")
-      .bind(t.id)
-      .first<string>("do_object_id");
-    teams.push({ base, bot, requests: sent.requests, target: { teamId: t.id, doObjectId } });
+    teams.push({ base, bot, requests: sent.requests });
   }
   await db.prepare("DELETE FROM devices WHERE id=?").bind(removedDevice).run();
-  const caller = await mf.getWorker("cloud-client");
-  const result = await caller.fetch("https://cloud.test/device-removed", {
-    method: "POST",
-    body: JSON.stringify({
-      deviceId: removedDevice,
-      userId: owner,
-      targets: teams.slice(0, 2).map((t) => t.target),
-    }),
-  });
-  expect(await result.json()).toEqual({ failedTeamIds: [] });
   const missed = teams[2];
   const rid = missed.requests.find(
     (r: { target_team_bot_id: string | null }) => r.target_team_bot_id === missed.bot.id,
@@ -1434,6 +1500,15 @@ test("device removal fans out to public and default Bots, and delivery repairs a
       409,
     ),
   ).toMatchObject({ error: "invalid_state" });
+  const caller = await mf.getWorker("cloud-client");
+  const result = await caller.fetch("https://cloud.test/device-removed", {
+    method: "POST",
+    body: JSON.stringify({
+      deviceId: removedDevice,
+      userId: owner,
+    }),
+  });
+  expect(await result.json()).toEqual({ failedTeamIds: [] });
   for (const { base, bot, requests } of teams) {
     expect(
       (await api(base + "/members", owner)).bots.map((b: { id: string }) => b.id),
@@ -1858,7 +1933,7 @@ test("return grants and publication enforce request ownership and bind all attac
   const fresh = new TextEncoder().encode("output");
   const {
     uploads: [hit, miss],
-  } = await grants(owner, first, [
+  } = await grants(owner, first.toUpperCase(), [
     meta,
     {
       ...meta,
@@ -1873,7 +1948,10 @@ test("return grants and publication enforce request ownership and bind all attac
   expect((await rpc(owner, first, "", [hit.file_id, miss.file_id])).status).toBe(409);
   expect(miss.upload_url).toMatch(/^\/api\/cowork\/uploads\/\?token=/);
   await api(miss.upload_url.replace("/api/cowork", ""), undefined, "PUT", fresh);
-  const receipt = await rpc(owner, first, "", [hit.file_id.toUpperCase(), miss.file_id]);
+  const receipt = await rpc(owner, first.toUpperCase(), "", [
+    hit.file_id.toUpperCase(),
+    miss.file_id,
+  ]);
   expect(receipt).toMatchObject({
     status: 200,
     attachments: [{ id: hit.file_id }, { id: miss.file_id }],

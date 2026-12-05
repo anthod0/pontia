@@ -7,7 +7,7 @@ import {
 import { sha256Base64url } from "@pontia/cloud-auth";
 import { v7 } from "uuid";
 import { fail, type Actor, type Env } from "./types";
-import type { DeviceBot, DeviceBotChange, DeviceUnbindInput } from "@pontia/cowork-contract/rpc";
+import type { DeviceBot, DeviceBotChange, UserDevice } from "@pontia/cowork-contract/rpc";
 
 function stub(env: Env, object: string | null) {
   if (!object) fail("not_found");
@@ -177,6 +177,8 @@ export async function deviceOwnedByUser(
 }
 
 export async function fanOutDeviceBot(env: Env, bot: DeviceBot, change: DeviceBotChange) {
+  if (!bot.localBotId.trim() || bot.localBotId.length > 128)
+    return { status: 400, error: "invalid_input" };
   if (!(await env.COWORK_RATE_LIMIT.limit({ key: bot.userId })).success)
     return { status: 429, error: "rate_limited" };
   const targets = await env.DB.prepare(
@@ -195,19 +197,17 @@ export async function fanOutDeviceBot(env: Env, bot: DeviceBot, change: DeviceBo
     : { status: 200 };
 }
 
-export async function notifyTeamsDeviceRemoved(env: Env, input: DeviceUnbindInput) {
+export async function notifyTeamsDeviceRemoved(env: Env, input: UserDevice) {
+  const { results: targets } = await env.DB.prepare(`SELECT t.id,t.do_object_id ${activeTeams}`)
+    .bind(input.userId)
+    .all<{ id: string; do_object_id: string }>();
   const results = await Promise.allSettled(
-    input.targets.map(async ({ doObjectId }) => {
-      const client = stub(env, doObjectId) as ReturnType<typeof stub> & {
-        unbindDeviceBots(deviceId: string, userId: string): Promise<unknown>;
-      };
-      await client.unbindDeviceBots(input.deviceId, input.userId);
-    }),
+    targets.map(({ do_object_id }) =>
+      stub(env, do_object_id).unbindDeviceBots(input.deviceId, input.userId),
+    ),
   );
   return {
-    failedTeamIds: input.targets
-      .filter((_, i) => results[i].status === "rejected")
-      .map((target) => target.teamId),
+    failedTeamIds: targets.filter((_, i) => results[i].status === "rejected").map((t) => t.id),
   };
 }
 

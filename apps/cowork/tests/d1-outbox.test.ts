@@ -15,6 +15,7 @@ import {
   notifyTeamsDeviceRemoved,
 } from "../src/directory";
 import { AlarmScheduler } from "../src/do/alarm-scheduler";
+import { retryDeviceUnbinds } from "../src/device-unbind";
 import { uploadAvatar } from "../src/do/avatar";
 import { Outbox } from "../src/do/outbox";
 import { closePendingWhere, closeRequest } from "../src/do/request-closer";
@@ -338,14 +339,22 @@ test("hidden default bindings survive until both relations end and member cleanu
 test("device checks enforce ownership and failed unbinds identify individual teams", async () => {
   expect(await deviceOwnedByUser(d1, "device", "alice")).toBe(true);
   expect(await deviceOwnedByUser(d1, "device", "bob")).toBe(false);
+  for (const teamId of ["bad", "good"]) {
+    using local = new Database(":memory:");
+    const out = await fixture(local, teamId);
+    out.membership("alice");
+    await out.flush();
+  }
+  let offline = true;
   const calls: string[][] = [];
   const env = {
+    DB: d1,
     TEAM_DO: {
       idFromString: (id: string) => id,
       get: (id: string) => ({
         unbindDeviceBots: async (device: string, user: string) => {
           calls.push([id, device, user]);
-          if (id === "bad") throw new Error("offline");
+          if (offline && id === "bad") throw new Error("offline");
         },
       }),
     },
@@ -354,16 +363,26 @@ test("device checks enforce ownership and failed unbinds identify individual tea
     await notifyTeamsDeviceRemoved(env, {
       deviceId: "device",
       userId: "alice",
-      targets: [
-        { teamId: "one", doObjectId: "bad" },
-        { teamId: "two", doObjectId: "good" },
-      ],
     }),
-  ).toEqual({ failedTeamIds: ["one"] });
-  expect(calls).toEqual([
+  ).toEqual({ failedTeamIds: ["bad"] });
+  expect(calls.sort()).toEqual([
     ["bad", "device", "alice"],
     ["good", "device", "alice"],
   ]);
+  await d1
+    .prepare("INSERT INTO cowork_device_unbind_queue VALUES ('device','alice'),('removed','alice')")
+    .run();
+  calls.length = 0;
+  await retryDeviceUnbinds(env);
+  expect(calls.sort()).toEqual([
+    ["bad", "removed", "alice"],
+    ["good", "removed", "alice"],
+  ]);
+  const queued = d1.prepare("SELECT device_id FROM cowork_device_unbind_queue");
+  expect((await queued.all()).results).toEqual([{ device_id: "removed" }]);
+  offline = false;
+  await retryDeviceUnbinds(env);
+  expect(await queued.first()).toBeNull();
 });
 
 test("R2 delete failure queues only the unreferenced key for cleanup", async () => {

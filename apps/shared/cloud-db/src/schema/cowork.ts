@@ -256,3 +256,12 @@ export const coworkStorageCleanupQueue = sqliteTable(
     index("idx_cowork_storage_cleanup_retry").on(t.nextRetryAt),
   ],
 );
+
+export const coworkDeviceUnbindQueue = sqliteTable(
+  "cowork_device_unbind_queue",
+  {
+    deviceId: text("device_id").notNull(),
+    userId: text("user_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.deviceId, t.userId] })],
+);

@@ -7,7 +7,7 @@ use std::{
 };
 
 use clap::{Args, Subcommand};
-use pontia_cloud_client::{CloudClient, RequestError};
+use pontia_cloud_client::{CloudClient, cowork::Reply};
 use pontia_core::secret_scan;
 use regex::Regex;
 use reqwest::StatusCode;
@@ -124,55 +124,51 @@ fn check_secrets(message: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[derive(Deserialize)]
-struct Published {
-    id: Uuid,
-    seq: u64,
-    #[serde(default)]
-    sender_left: bool,
-    #[serde(default)]
-    attachments: Vec<serde::de::IgnoredAny>,
-}
-
 async fn post_reply(
     client: &CloudClient,
     request_id: Uuid,
     body: &str,
     files: Vec<attachments::Attachment>,
 ) -> Result<String, String> {
-    let mut payload = serde_json::json!({"request_id":request_id,"body":body});
-    if !files.is_empty() {
-        payload["attachment_ids"] =
-            serde_json::json!(attachments::upload(client, request_id, files).await?);
-    }
-    let response = client
-        .post_json("api/remote/cowork/reply", &payload)
+    let attachment_ids = if files.is_empty() {
+        Vec::new()
+    } else {
+        attachments::upload(client, request_id, files).await?
+    };
+    let error = match client
+        .reply(&Reply {
+            request_id,
+            body,
+            attachment_ids: &attachment_ids,
+        })
         .await
-        .or_else(RequestError::into_response)
-        .map_err(|e| format!("cannot send Cowork reply: {e}"))?;
+    {
+        Ok(reply) => {
+            let mut receipt = format!(
+                "Cowork request {request_id} replied to with message {} (channel sequence {}).",
+                reply.id, reply.seq
+            );
+            if !reply.attachments.is_empty() {
+                receipt.push_str(&format!(" Attachments: {}.", reply.attachments.len()));
+            }
+            if reply.sender_left {
+                receipt.push_str(" The original requester is no longer on the team.");
+            }
+            return Ok(receipt);
+        }
+        Err(error) => error,
+    };
+    let response = error.into_response().map_err(|e| {
+        if e.is_decode() {
+            "invalid Cowork reply receipt".to_string()
+        } else {
+            format!("cannot send Cowork reply: {e}")
+        }
+    })?;
     let status = response.status();
-    if status == StatusCode::OK {
-        let reply: Published = response
-            .json()
-            .await
-            .map_err(|_| "invalid Cowork reply receipt".to_string())?;
-        let mut receipt = format!(
-            "Cowork request {request_id} replied to with message {} (channel sequence {}).",
-            reply.id, reply.seq
-        );
-        if !reply.attachments.is_empty() {
-            receipt.push_str(&format!(" Attachments: {}.", reply.attachments.len()));
-        }
-        if reply.sender_left {
-            receipt.push_str(" The original requester is no longer on the team.");
-        }
-        return Ok(receipt);
-    }
     #[derive(Deserialize)]
     struct Rejection {
         error: String,
-        #[serde(default)]
-        findings: Vec<String>,
     }
     let rejection = response.json::<Rejection>().await.ok();
     let reason = match status {
@@ -189,15 +185,9 @@ async fn post_reply(
             _ => "the request is no longer available",
         },
         StatusCode::SERVICE_UNAVAILABLE => "the Cowork service is temporarily unavailable",
-        StatusCode::UNPROCESSABLE_ENTITY => {
-            "sensitive content detected. Remove the sensitive content and retry."
-        }
         _ => "the Cowork service rejected the reply",
     };
     let detail = match rejection {
-        Some(rejection) if !rejection.findings.is_empty() => {
-            format!(" ({}: {})", rejection.error, rejection.findings.join(", "))
-        }
         Some(rejection) => format!(" ({})", rejection.error),
         None => String::new(),
     };
@@ -461,13 +451,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reports_domain_errors_with_status_and_sensitive_findings() {
+    async fn reports_domain_errors_with_status() {
         for (status, code, explanation) in [
-            (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "sensitive_content_detected",
-                "Remove the sensitive content",
-            ),
             (
                 StatusCode::UNAUTHORIZED,
                 "invalid_credentials",
@@ -495,13 +480,7 @@ mod tests {
         ] {
             let client = server(Router::new().route(
                 "/api/remote/cowork/reply",
-                post(move || async move {
-                    let mut body = json!({"error": code});
-                    if status == StatusCode::UNPROCESSABLE_ENTITY {
-                        body["findings"] = json!(["private_key"]);
-                    }
-                    (status, Json(body))
-                }),
+                post(move || async move { (status, Json(json!({"error": code}))) }),
             ))
             .await;
             let error = post_reply(&client, request_id(ID).unwrap(), "reply", vec![])
@@ -515,9 +494,6 @@ mod tests {
             );
             if matches!(status, StatusCode::FORBIDDEN | StatusCode::GONE) {
                 assert!(error.contains("local Bot conversation is untouched"));
-            }
-            if status == StatusCode::UNPROCESSABLE_ENTITY {
-                assert!(error.contains("private_key"));
             }
         }
     }

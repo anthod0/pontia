@@ -8,12 +8,12 @@ use std::{
 use pontia_agent_control::AgentEventBroker;
 use pontia_bot::{
     conversation::{ConversationService, ConversationUpdate, WorkStatus},
-    records::{AvatarColor, AvatarShape, Bot, BotRecordChange},
+    records::{AvatarColor, AvatarShape, BotRecordChange},
 };
+use pontia_cloud_client::cowork::{BotMetadata, BotStatus};
 use pontia_cloud_client::{CloudClient, RequestError, saved_token};
 use pontia_core::delivery::DeliveryTarget;
 use pontia_workflow::WorkflowQueryService;
-use serde::Serialize;
 use tokio::{
     sync::{broadcast::error::RecvError, watch},
     task::{AbortHandle, JoinSet},
@@ -34,29 +34,14 @@ pub(super) struct Reporter {
     pub device: Uuid,
 }
 
-#[derive(PartialEq, Serialize)]
-struct Metadata {
-    display_name: String,
-    description: Option<String>,
-    avatar_shape: AvatarShape,
-    avatar_color: AvatarColor,
-}
+type Metadata = BotMetadata<AvatarShape, AvatarColor>;
 
-impl From<Bot> for Metadata {
-    fn from(bot: Bot) -> Self {
-        Self {
-            display_name: bot.name,
-            description: bot.description,
-            avatar_shape: bot.avatar_shape,
-            avatar_color: bot.avatar_color,
-        }
-    }
-}
-
-fn remote_status(status: WorkStatus) -> &'static str {
+fn remote_status(status: WorkStatus) -> BotStatus {
     match status {
-        WorkStatus::Idle => "idle",
-        WorkStatus::Processing | WorkStatus::Working { .. } | WorkStatus::Busy => "processing",
+        WorkStatus::Idle => BotStatus::Idle,
+        WorkStatus::Processing | WorkStatus::Working { .. } | WorkStatus::Busy => {
+            BotStatus::Processing
+        }
     }
 }
 
@@ -249,7 +234,7 @@ async fn wait_until(deadline: Option<Instant>) {
 #[derive(Default)]
 struct SentReports {
     metadata: Option<Metadata>,
-    status: Option<&'static str>,
+    status: Option<BotStatus>,
 }
 
 impl SentReports {
@@ -261,7 +246,12 @@ impl SentReports {
             return false;
         };
         let status = remote_status(status);
-        let metadata = Metadata::from(bot);
+        let metadata = Metadata {
+            display_name: bot.name,
+            description: bot.description,
+            avatar_color: bot.avatar_color,
+            avatar_shape: bot.avatar_shape,
+        };
         if self.metadata.as_ref() != Some(&metadata) {
             if cloud
                 .update_bot_metadata(reporter.device, id, &metadata)

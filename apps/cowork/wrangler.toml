@@ -7,6 +7,9 @@ preview_urls = false
 routes = [{ pattern = "pontia.dev/api/cowork/*", zone_name = "pontia.dev" }]
 keep_vars = true
 
+[triggers]
+crons = ["0 * * * *"]
+
 [observability]
 enabled = true
 head_sampling_rate = 1

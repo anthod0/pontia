@@ -3,6 +3,7 @@ import { issueLogin } from "../src/lib/server/auth/jwt";
 import { sha256Base64url } from "@pontia/cloud-auth";
 import {
   authSessions,
+  coworkDeviceUnbindQueue,
   devices,
   edges,
   teamBotBindings,
@@ -23,6 +24,7 @@ type CoworkService = App.Platform["env"]["COWORK_SERVICE"];
 
 beforeEach(async () => {
   const edgeId = Bun.randomUUIDv7();
+  await database.db.delete(coworkDeviceUnbindQueue);
   await database.db.insert(users).values({ id: userId });
   await database.db.insert(edges).values({
     id: edgeId,
@@ -67,6 +69,7 @@ function service(
 ): CoworkService {
   return {
     notifyTeamsDeviceRemoved,
+    heartbeat: async () => ({ status: 404, error: "not_found" }),
     updateDeviceBotStatus: async () => ({ status: 404 }),
     updateDeviceBotMetadata: async () => ({ status: 404 }),
     deleteDeviceBot: async () => ({ status: 404 }),
@@ -110,7 +113,7 @@ async function settingsDelete(cowork: CoworkService) {
 }
 
 test.each(["API", "settings"] as const)(
-  "%s removal notifies each active bound team once after cascade",
+  "%s removal notifies Cowork after cascade and retires the queued removal",
   async (entry) => {
     let bindingCountAtNotification: number | undefined;
     const notify = mock<CoworkService["notifyTeamsDeviceRemoved"]>(async () => {
@@ -123,17 +126,8 @@ test.each(["API", "settings"] as const)(
 
     expect(notify).toHaveBeenCalledTimes(1);
     const [input] = notify.mock.calls[0];
-    expect({
-      ...input,
-      targets: input.targets.toSorted((a, b) => a.teamId.localeCompare(b.teamId)),
-    }).toEqual({
-      deviceId,
-      userId,
-      targets: [
-        { teamId: "alpha", doObjectId: "do-alpha" },
-        { teamId: "beta", doObjectId: "do-beta" },
-      ],
-    });
+    expect(input).toEqual({ deviceId, userId });
+    expect(await database.db.select().from(coworkDeviceUnbindQueue)).toEqual([]);
     expect(bindingCountAtNotification).toBe(0);
   },
 );
@@ -153,17 +147,17 @@ test("RPC failure leaves the device deleted", async () => {
   });
   expect(await deleteUserDevice(database.db, userId, deviceId, service(notify))).toEqual({
     status: "deleted",
-    notifiedTeamIds: [],
   });
+  expect(await database.db.select().from(coworkDeviceUnbindQueue)).toEqual([{ deviceId, userId }]);
   expect(notify).toHaveBeenCalledTimes(1);
   expect(await database.db.select().from(devices)).toEqual([]);
   expect(await database.db.select().from(teamBotBindings)).toEqual([]);
 });
 
-test("partial notification reports only successful teams", async () => {
+test("partial notification leaves the removal queued", async () => {
   const cowork = service(async () => ({ failedTeamIds: ["beta"] }));
   expect(await deleteUserDevice(database.db, userId, deviceId, cowork)).toEqual({
     status: "deleted",
-    notifiedTeamIds: ["alpha"],
   });
+  expect(await database.db.select().from(coworkDeviceUnbindQueue)).toEqual([{ deviceId, userId }]);
 });

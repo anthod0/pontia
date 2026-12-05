@@ -289,4 +289,10 @@ CREATE TABLE `cowork_attention_index` (
 CREATE INDEX `idx_cowork_attention_team_message` ON `cowork_attention_index` (`team_id`,`message_id`);
 CREATE INDEX `idx_cowork_attention_user_created` ON `cowork_attention_index` (`user_id`,"created_at" DESC,`id`);
 CREATE INDEX `idx_cowork_attention_user_channel` ON `cowork_attention_index` (`user_id`,`team_id`,`channel_id`,`message_seq`);
+
+CREATE TABLE `cowork_device_unbind_queue` (
+	`device_id` text NOT NULL,
+	`user_id` text NOT NULL,
+	CONSTRAINT `cowork_device_unbind_queue_pk` PRIMARY KEY(`device_id`, `user_id`)
+);
 ```
