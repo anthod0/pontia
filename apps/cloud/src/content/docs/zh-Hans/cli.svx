@@ -37,6 +37,16 @@
 
 停止 `pontiad` 会停止观察、输入接收和 Workflow 调度。Agent Client 会单独管理其原生对话的生命周期。
 
+## Agent Profile
+
+在本机终端或 Bot 会话中管理共享 Agent Profile。添加 `--json` 可输出 JSON。
+
+| 命令 | 用途 |
+| --- | --- |
+| `pontia profile templates` / `list` / `show` | 获取模板、列出 Profile 或读取完整 Profile |
+| `pontia profile clients` / `models` | 列出 Profile 可用的 Client 或模型 |
+| `pontia profile create` / `update` / `delete` | 创建、修改或删除共享 Agent Profile |
+
 ## Bot 命令
 
 Bot 工具在 Pontia Bot、helper、检索或 Dreaming Session 中运行。添加全局 `--json` 可获得机器可读输出。
@@ -52,9 +62,6 @@ Bot 工具在 Pontia Bot、helper、检索或 Dreaming Session 中运行。添�
 | `pontia bot session-messages` | 按 Turn 和类别分页读取目标 Session 消息 |
 | `pontia bot helper create` / `list` / `send` / `reply` | 创建、列出和协调 helper，并向 Bot 汇报结果 |
 | `pontia bot helper check` / `compact` / `close` | 查看 helper、请求上下文压缩或结束 helper Session |
-| `pontia bot profile templates` / `list` / `show` | 获取模板、列出 Profile 或读取完整 Profile |
-| `pontia bot profile clients` / `models` | 列出 Profile 可用的 Client 或模型 |
-| `pontia bot profile create` / `update` / `delete` | 创建、修改或删除共享 Agent Profile |
 | `pontia bot workspace register` / `describe` | 注册并激活目录，或设置、清除 Workspace 描述 |
 | `pontia bot memory pending` / `organize` | 列出并整理待组织的记忆 |
 | `pontia bot memory create` / `update` / `archive` | 创建、替换、归档或恢复记忆 |

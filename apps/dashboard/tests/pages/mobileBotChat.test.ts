@@ -216,7 +216,7 @@ test.each(["zh-CN", "en"] as const)(
     await waitFor(() => expect(ask).not.toBeInTheDocument());
     expect(send).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenLastCalledWith("review", translate("bots.profileHint.askMessage"));
-    expect(send.mock.calls[1][1]).toContain("pontia bot profile create -h");
+    expect(send.mock.calls[1][1]).toContain("pontia profile create -h");
     expect(input).toHaveTextContent("My unfinished message");
   },
 );

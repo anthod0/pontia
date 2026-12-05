@@ -180,7 +180,6 @@ pub fn bot_local_router(state: BotState) -> Router {
         .route("/bot/chat-history", post(api::bots::chat_history))
         .route("/bot/memory", post(api::memory_command))
         .route("/bot/user", post(api::update_user))
-        .route("/bot/profile", post(api::profile_command))
         .route("/bot/workspace", post(api::workspace_command))
         .route("/bot/description", post(api::bots::set_description))
         .route("/bot/link-message", post(api::bots::link_message))

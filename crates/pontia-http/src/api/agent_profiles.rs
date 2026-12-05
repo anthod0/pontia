@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -13,6 +13,14 @@ use super::{
     idempotency::idempotent,
     response::{ApiError, ApiResponse, ok},
 };
+
+pub async fn profile_command(
+    State(bots): State<pontia_bot::conversation::ConversationService>,
+    request: Result<Json<pontia_bot::conversation::profiles::ProfileRequest>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    Ok(ok(bots.profile_command(request).await?))
+}
 
 pub async fn list_agent_profiles(
     State(state): State<AppState>,

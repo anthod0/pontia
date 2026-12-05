@@ -37,6 +37,16 @@ Pontia が起動したエージェントが動作中の場合、`pontia down` �
 
 `pontiad` を停止すると、監視、入力の受信、Workflow のスケジューリングが停止します。Agent Client のネイティブな会話のライフサイクルは、各 Agent Client が別途管理します。
 
+## Agent Profile
+
+ローカル端末または Bot Session から共有 Agent Profile を管理できます。`--json` を付けると JSON 形式で出力します。
+
+| コマンド | 用途 |
+| --- | --- |
+| `pontia profile templates` / `list` / `show` | テンプレート取得、Profile 一覧、完全な Profile 読み取りを行います |
+| `pontia profile clients` / `models` | Profile で使える Client またはモデルを一覧表示します |
+| `pontia profile create` / `update` / `delete` | 共有 Agent Profile を作成、変更、削除します |
+
 ## Bot コマンド
 
 Bot ツールは Pontia の Bot、helper、検索、Dreaming Session 内で実行します。機械可読出力にはグローバルの `--json` を追加します。
@@ -52,9 +62,6 @@ Bot ツールは Pontia の Bot、helper、検索、Dreaming Session 内で実�
 | `pontia bot session-messages` | 対象 Session のメッセージを Turn とカテゴリ別にページングして読みます |
 | `pontia bot helper create` / `list` / `send` / `reply` | helper の作成、一覧、連絡、Bot への結果報告を行います |
 | `pontia bot helper check` / `compact` / `close` | helper の確認、コンテキスト圧縮の依頼、Session の終了を行います |
-| `pontia bot profile templates` / `list` / `show` | テンプレート取得、Profile 一覧、完全な Profile 読み取りを行います |
-| `pontia bot profile clients` / `models` | Profile で使える Client またはモデルを一覧表示します |
-| `pontia bot profile create` / `update` / `delete` | 共有 Agent Profile を作成、変更、削除します |
 | `pontia bot workspace register` / `describe` | ディレクトリを登録・有効化し、Workspace の説明を設定・消去します |
 | `pontia bot memory pending` / `organize` | 整理待ちメモリを一覧し、整理状態を更新します |
 | `pontia bot memory create` / `update` / `archive` | メモリを作成、置換、アーカイブ、復元します |

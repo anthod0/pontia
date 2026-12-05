@@ -24,8 +24,8 @@ export function renderAgentProfileTemplatesMarkdown(
   const lines = [
     "# Agent Profile Templates",
     "",
-    "Use these templates as starting points when creating shared Agent Profiles with `pontia bot profile create`.",
-    "Check available clients and models with `pontia bot profile clients` and `pontia bot profile models --client TYPE/KEY`, then customize fields for the user's requirements or keep template defaults when unspecified.",
+    "Use these templates as starting points when creating shared Agent Profiles with `pontia profile create`.",
+    "Check available clients and models with `pontia profile clients` and `pontia profile models --client TYPE/KEY`, then customize fields for the user's requirements or keep template defaults when unspecified.",
   ];
   for (const template of document.templates) {
     const { name, description, system_prompt } = template.text.en;

@@ -92,12 +92,13 @@ impl HttpEntrypoints {
             .merge(schedule::dashboard_router(
                 state.app().clone(),
                 schedules.clone(),
-                bots,
+                bots.clone(),
             ))
             .layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
         let local_api = local_api
             .merge(
                 Router::new()
+                    .route("/profiles", post(api::profile_command).with_state(bots))
                     .route("/shutdown", post(api::shutdown_agents))
                     .route_layer(middleware::from_fn_with_state(
                         state.app().clone(),

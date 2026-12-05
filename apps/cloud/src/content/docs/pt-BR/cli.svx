@@ -37,6 +37,16 @@ Veja [Inicialização](/docs/initialization) para a configuração interativa e 
 
 Parar o `pontiad` interrompe a observação, o recebimento de entradas e o agendamento de Workflows. Os Agent Clients gerenciam o ciclo de vida das suas conversas nativas separadamente.
 
+## Agent Profiles
+
+Gerencie Agent Profiles compartilhados pelo terminal local ou por uma sessão de Bot. Use `--json` para obter a saída em JSON.
+
+| Comando | Finalidade |
+| --- | --- |
+| `pontia profile templates` / `list` / `show` | Buscar templates, listar Profiles ou ler um Profile completo |
+| `pontia profile clients` / `models` | Listar Clients ou modelos disponíveis para Profiles |
+| `pontia profile create` / `update` / `delete` | Criar, alterar ou excluir um Agent Profile compartilhado |
+
 ## Comandos de Bot
 
 As ferramentas de Bot rodam dentro de uma Session de Bot, helper, recuperação ou Dreaming do Pontia. Adicione a opção global `--json` para saída legível por máquinas.
@@ -52,9 +62,6 @@ As ferramentas de Bot rodam dentro de uma Session de Bot, helper, recuperação 
 | `pontia bot session-messages` | Ler mensagens paginadas de uma Session por Turn e categoria |
 | `pontia bot helper create` / `list` / `send` / `reply` | Criar, listar e coordenar helpers e relatar resultados ao Bot |
 | `pontia bot helper check` / `compact` / `close` | Inspecionar um helper, pedir compactação ou encerrar sua Session |
-| `pontia bot profile templates` / `list` / `show` | Buscar templates, listar Profiles ou ler um Profile completo |
-| `pontia bot profile clients` / `models` | Listar Clients ou modelos disponíveis para Profiles |
-| `pontia bot profile create` / `update` / `delete` | Criar, alterar ou excluir um Agent Profile compartilhado |
 | `pontia bot workspace register` / `describe` | Registrar e ativar um diretório ou definir e limpar a descrição da Workspace |
 | `pontia bot memory pending` / `organize` | Listar e organizar memórias pendentes |
 | `pontia bot memory create` / `update` / `archive` | Criar, substituir, arquivar ou restaurar uma memória |

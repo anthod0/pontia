@@ -37,6 +37,21 @@ See [Initialization](/docs/initialization) for interactive setup and the equival
 
 Stopping `pontiad` stops observation, input reception, and Workflow scheduling. Agent Clients manage the lifecycle of their native conversations separately.
 
+## Agent Profiles
+
+Manage shared Agent Profiles from a local terminal or a Bot Session. Add `--json` for machine-readable output.
+
+| Command | Purpose |
+| --- | --- |
+| `pontia profile templates` | Fetch recommended Agent Profile templates |
+| `pontia profile list` | List shared Profiles and their availability |
+| `pontia profile show` | Read one Profile, including its system prompt |
+| `pontia profile clients` | List enabled Clients available to Profiles |
+| `pontia profile models` | List models offered by a Client |
+| `pontia profile create` | Create a shared Agent Profile |
+| `pontia profile update` | Change selected Profile fields |
+| `pontia profile delete` | Delete a shared Profile |
+
 ## Bot commands
 
 Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add the global `--json` option for machine-readable output.
@@ -59,14 +74,6 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot helper check` | Read helper status, capabilities, and paginated messages |
 | `pontia bot helper compact` | Request context compaction for an idle or interrupted helper |
 | `pontia bot helper close` | Exit a helper Session while retaining its history |
-| `pontia bot profile templates` | Fetch recommended Agent Profile templates |
-| `pontia bot profile list` | List shared Profiles and their availability |
-| `pontia bot profile show` | Read one Profile, including its system prompt |
-| `pontia bot profile clients` | List enabled Clients available to Profiles |
-| `pontia bot profile models` | List models offered by a Client |
-| `pontia bot profile create` | Create a shared Agent Profile |
-| `pontia bot profile update` | Change selected Profile fields |
-| `pontia bot profile delete` | Delete a shared Profile |
 | `pontia bot workspace register` | Register and activate a directory within a configured root |
 | `pontia bot workspace describe` | Set or clear a Workspace description |
 | `pontia bot memory pending` | List active memories awaiting organization |

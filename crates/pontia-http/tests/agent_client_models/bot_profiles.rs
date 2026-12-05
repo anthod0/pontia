@@ -2,17 +2,18 @@ use super::*;
 
 async fn profile_tool(
     app: &Router,
-    session: &str,
-    token: &str,
+    credential: Option<(&str, &str)>,
     command: Value,
 ) -> (StatusCode, Value) {
-    let body = json!({"session_id":session, "command":command});
+    let body = json!({"command":command});
+    let mut request = Request::post("/local/profiles");
+    if let Some((header, value)) = credential {
+        request = request.header(header, value);
+    }
     let response = app
         .clone()
         .oneshot(
-            Request::post("/local/bot/profile")
-                .header("Authorization", "Bearer test-token")
-                .header(pontia_bot::identity::TOOL_TOKEN_HEADER, token)
+            request
                 .header("Content-Type", "application/json")
                 .body(Body::from(body.to_string()))
                 .unwrap(),
@@ -24,57 +25,41 @@ async fn profile_tool(
     (status, serde_json::from_slice(&body).unwrap())
 }
 
-async fn bot_fixture() -> (Router, sqlx::SqlitePool, tempfile::TempDir, EnvGuard) {
-    let (app, db, root, _env) = fixture(json!({"success":true,"data":{"models":[
+async fn profile_fixture() -> (Router, sqlx::SqlitePool, tempfile::TempDir, EnvGuard) {
+    fixture(json!({"success":true,"data":{"models":[
         {"provider":"p","id":"one","name":"One"}, {"provider":"p","id":"two","name":"Two"}
     ]}}))
-    .await;
-    for (session, owner) in [
-        ("current", "bot-a:current"),
-        ("old", "bot-a:old"),
-        ("helper", "helper:bot-a:1"),
-        ("retrieval", "helper:bot-a:2"),
-        ("dream", "dreaming:bot-a:round"),
-    ] {
-        sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES (?, 'pi', 'idle', 'bot', ?)")
-            .bind(session).bind(owner)
-            .execute(&db).await.unwrap();
-    }
-    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token) VALUES ('bot-a','Bot','pi','default','p/one','current','current')")
-        .execute(&db).await.unwrap();
-    (app, db, root, _env)
+    .await
 }
 
 #[tokio::test]
-async fn only_the_current_bot_can_read_or_change_profiles() {
-    let (app, _, _root, _env) = bot_fixture().await;
-    for (session, token) in [
-        ("current", "wrong"),
-        ("old", "current"),
-        ("helper", "current"),
-        ("retrieval", "current"),
-        ("dream", "current"),
+async fn profiles_require_the_local_bearer_token() {
+    let (app, _, _root, _env) = profile_fixture().await;
+    for credential in [
+        None,
+        Some(("authorization", "Bearer wrong")),
+        Some((pontia_bot::identity::TOOL_TOKEN_HEADER, "bot-token")),
     ] {
         for command in [
             json!({"action":"list"}),
             json!({"action":"delete", "input":{"profile_id":"reviewer"}}),
         ] {
             assert_eq!(
-                profile_tool(&app, session, token, command).await.0,
-                StatusCode::FORBIDDEN
+                profile_tool(&app, credential, command).await.0,
+                StatusCode::UNAUTHORIZED
             );
         }
     }
 }
 
 #[tokio::test]
-async fn bot_profile_crud_uses_catalog_models_and_preserves_omitted_fields() {
-    let (app, db, _root, _env) = bot_fixture().await;
+async fn profile_crud_uses_catalog_models_and_preserves_omitted_fields() {
+    let (app, db, _root, _env) = profile_fixture().await;
     let target = json!({"profile_id":"reviewer"});
     let client = json!({"client_type":"pi","client_key":"default"});
     let input = json!({"profile_id":"reviewer","name":"Reviewer","description":"Review changes","client":client,"model":"p/one","system_prompt":"Review carefully"});
     let create = json!({"action":"create","input":input});
-    let call = |command| profile_tool(&app, "current", "current", command);
+    let call = |command| profile_tool(&app, Some(("authorization", "Bearer test-token")), command);
     let (status, clients) = call(json!({"action":"clients"})).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(clients["data"]["clients"].as_array().unwrap().len(), 1);

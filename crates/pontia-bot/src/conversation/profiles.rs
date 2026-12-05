@@ -33,7 +33,7 @@ impl FromStr for ProfileClient {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileRequest {
-    pub session_id: String,
+    session_id: Option<String>,
     command: ProfileCommand,
 }
 
@@ -152,8 +152,7 @@ impl ProfileUpdate {
 
 impl ConversationService {
     pub async fn profile_command(&self, request: ProfileRequest) -> Result<Value> {
-        self.require_bot(&request.session_id).await?;
-        let source = Some(request.session_id.as_str());
+        let source = request.session_id.as_deref();
         let profiles = self.control.agent_profiles();
         let clients = AgentClientService::new(self.control.db(), self.control.clients());
         let home = self.control.pontia_home();

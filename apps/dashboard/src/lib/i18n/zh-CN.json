@@ -97,7 +97,7 @@
   "bots.profileHint.promptCollapsed": "已由模板填写，可展开修改",
   "bots.profileHint.editInSettings": "在设置中编辑全部字段",
   "bots.profileHint.added": "已添加 {profile}，{name} 会在合适的任务中选用它。",
-  "bots.profileHint.askMessage": "帮我创建几个 Agent 配置，让你能按任务派出合适的助手。请先查看 pontia bot profile create -h 的说明，并检查这台设备上可用的 Agent 客户端和模型，再推荐 2–3 个配置，写明每个配置的名称、用途、客户端和模型。如果不清楚我平时做哪些工作，可以先问我。我确认后再创建。",
+  "bots.profileHint.askMessage": "帮我创建几个 Agent 配置，让你能按任务派出合适的助手。请先查看 pontia profile create -h 的说明，并检查这台设备上可用的 Agent 客户端和模型，再推荐 2–3 个配置，写明每个配置的名称、用途、客户端和模型。如果不清楚我平时做哪些工作，可以先问我。我确认后再创建。",
   "bots.profileHint.view": "查看",
   "bots.deleteDescription": "将永久删除该 Bot、它的聊天记录，以及它与 helper、通知和 Workspace 的关联，无法恢复。",
   "bots.deleteKeeps": "共享的记忆、USER.md 和 Workspace 会保留，helper Session 的历史仍可查看。",

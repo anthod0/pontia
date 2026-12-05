@@ -22,7 +22,6 @@ const BOT_TOOLS: &[&str] = &[
     "chat-history",
     "memory",
     "user",
-    "profile",
     "workspace",
     "description",
     "link-message",
@@ -47,6 +46,7 @@ const SCHEDULE_ROUTES: &[(Method, &str)] = &[
 pub(super) fn local_routes() -> Vec<(Method, String)> {
     let mut routes = vec![
         (Method::POST, "/local/shutdown".into()),
+        (Method::POST, "/local/profiles".into()),
         (Method::GET, "/local/workflows".into()),
         (Method::POST, "/local/workflows".into()),
         (Method::GET, "/local/workflows/missing/context".into()),

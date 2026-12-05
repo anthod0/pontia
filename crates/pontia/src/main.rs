@@ -1,7 +1,9 @@
 mod bot;
+mod command_output;
 mod cowork;
 mod diagnostics;
 mod login;
+mod profile;
 mod remote;
 mod schedule;
 mod shutdown;
@@ -52,7 +54,7 @@ Configuration and state live in $PONTIA_HOME (default: ~/.pontia).
 For documentation, see https://pontia.dev/llms.txt
 Source code: https://github.com/anthod0/pontia\n";
 
-const AGENT_TOOLS: [&str; 4] = ["workflow", "bot", "schedule", "cowork"];
+const AGENT_TOOLS: [&str; 5] = ["workflow", "bot", "profile", "schedule", "cowork"];
 
 const INIT_HELP: &str = "\
 Prompts on the terminal. Rerunning checks the service and defaults to enabled clients.
@@ -173,6 +175,8 @@ enum Command {
     },
     /// Reply to Cowork requests
     Cowork(cowork::CoworkCommand),
+    /// Manage shared Agent Profiles
+    Profile(profile::ProfileArgs),
     /// Manage local cron schedules
     Schedule(schedule::ScheduleCommand),
     /// Run and interact with Workflows
@@ -343,6 +347,10 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
         }
         Command::Bot(command) => {
             bot::run(command).await?;
+            Ok(true)
+        }
+        Command::Profile(args) => {
+            profile::run(args.command, args.json).await?;
             Ok(true)
         }
         Command::Schedule(command) => {

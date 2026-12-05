@@ -1,0 +1,105 @@
+use serde::Deserialize;
+use serde_json::Value;
+use std::fmt::Write;
+
+#[derive(Deserialize)]
+struct ApiResponse {
+    data: Option<Value>,
+    error: Option<ApiError>,
+}
+
+#[derive(Deserialize)]
+struct ApiError {
+    code: String,
+    message: String,
+}
+
+pub(crate) async fn send(request: reqwest::RequestBuilder) -> Result<Value, String> {
+    let response = request
+        .send()
+        .await
+        .map_err(|err| format!("Cannot reach pontiad: {err}"))?;
+    let status = response.status();
+    let body: ApiResponse = response
+        .json()
+        .await
+        .map_err(|err| format!("Invalid service response: {err}"))?;
+    if !status.is_success() {
+        let error = body.error.ok_or("Service response has no error details")?;
+        return Err(format!("{status}: {}: {}", error.code, error.message));
+    }
+    body.data
+        .ok_or_else(|| "Service response has no data".into())
+}
+
+pub(crate) fn print_data(data: &Value, json: bool) -> Result<(), String> {
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string(data).map_err(|err| err.to_string())?
+        );
+    } else {
+        print!("{}", plain_text(data));
+    }
+    Ok(())
+}
+
+/// Keep all returned fields available in text mode, including sources and opaque IDs.
+fn plain_text(data: &Value) -> String {
+    let mut output = String::new();
+    fields(data, 0, &mut output);
+    output
+}
+
+fn fields(value: &Value, indent: usize, output: &mut String) {
+    match value {
+        Value::Object(object) if !object.is_empty() => {
+            for (key, value) in object {
+                let label = key.replace('_', " ");
+                write!(output, "{:indent$}{label}:", "").unwrap();
+                field_value(value, indent, output);
+            }
+        }
+        Value::Array(items) if !items.is_empty() => {
+            for item in items {
+                write!(output, "{:indent$}-", "").unwrap();
+                field_value(item, indent, output);
+            }
+        }
+        _ => {
+            write!(output, "{:indent$}", "").unwrap();
+            scalar(value, output);
+            output.push('\n');
+        }
+    }
+}
+
+fn field_value(value: &Value, indent: usize, output: &mut String) {
+    if value.as_object().is_some_and(|v| !v.is_empty())
+        || value.as_array().is_some_and(|v| !v.is_empty())
+        || value.as_str().is_some_and(|v| v.contains('\n'))
+    {
+        output.push('\n');
+        if let Some(text) = value.as_str() {
+            for line in text.split('\n') {
+                writeln!(output, "{:width$}{line}", "", width = indent + 2).unwrap();
+            }
+        } else {
+            fields(value, indent + 2, output);
+        }
+    } else {
+        output.push(' ');
+        scalar(value, output);
+        output.push('\n');
+    }
+}
+
+fn scalar(value: &Value, output: &mut String) {
+    match value {
+        Value::String(text) => output.push_str(text),
+        Value::Null => output.push_str("none"),
+        Value::Array(_) | Value::Object(_) => output.push_str("(empty)"),
+        Value::Bool(value) => output.push_str(if *value { "yes" } else { "no" }),
+        Value::Number(value) => write!(output, "{value}").unwrap(),
+    }
+}

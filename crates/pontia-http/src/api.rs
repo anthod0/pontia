@@ -1,7 +1,6 @@
 mod bot_context;
 pub use bot_context::{
-    dreaming_command, helper_command, profile_command, session_messages, update_user,
-    workspace_command,
+    dreaming_command, helper_command, session_messages, update_user, workspace_command,
 };
 mod bot_memory;
 pub use bot_memory::{
@@ -54,7 +53,7 @@ mod workspaces;
 
 pub use agent_profiles::{
     create_agent_profile, delete_agent_profile, get_agent_profile, list_agent_profiles,
-    update_agent_profile,
+    profile_command, update_agent_profile,
 };
 pub use auth::validate_auth;
 pub(crate) use authentication::authenticate;

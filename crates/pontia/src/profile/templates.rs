@@ -43,7 +43,7 @@ struct TemplateText {
 impl TemplatesDocument {
     fn markdown(&self) -> String {
         let mut result = String::from(
-            "# Agent Profile Templates\n\nUse these templates as starting points when creating shared Agent Profiles with `pontia bot profile create`.\nCheck available clients and models with `pontia bot profile clients` and `pontia bot profile models --client TYPE/KEY`, then customize fields for the user's requirements or keep template defaults when unspecified.\n",
+            "# Agent Profile Templates\n\nUse these templates as starting points when creating shared Agent Profiles with `pontia profile create`.\nCheck available clients and models with `pontia profile clients` and `pontia profile models --client TYPE/KEY`, then customize fields for the user's requirements or keep template defaults when unspecified.\n",
         );
         for template in &self.templates {
             let TemplateText {
