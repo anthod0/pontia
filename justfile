@@ -21,44 +21,32 @@ dev-cloud:
 install-local:
     ./scripts/install-local.sh
 
-fmt:
-    cargo fmt
-    bun run --cwd apps/dashboard fmt
-    bun run --cwd apps/cloud fmt
-    bun run --cwd apps/cowork fmt
-    bun run --cwd clients/pi fmt
-    ./apps/node_modules/.bin/oxfmt clients/claude/src clients/claude/test
-    ./apps/node_modules/.bin/oxfmt npm/cli/bin npm/cli/test
-    ./apps/node_modules/.bin/oxfmt --no-error-on-unmatched-pattern apps/package.json "apps/shared/**/*"
+fmt-rust:
+    cargo fmt --all
 
-fmt-check:
-    cargo fmt --check
-    bun run --cwd apps/dashboard fmt:check
-    bun run --cwd apps/cloud fmt:check
-    bun run --cwd apps/cowork fmt:check
-    bun run --cwd clients/pi fmt:check
-    ./apps/node_modules/.bin/oxfmt --check clients/claude/src clients/claude/test
-    ./apps/node_modules/.bin/oxfmt --check npm/cli/bin npm/cli/test
-    ./apps/node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern apps/package.json "apps/shared/**/*"
+fmt-check-rust:
+    cargo fmt --all --check
+
+check-crate $crate:
+    SQLX_OFFLINE=true cargo check -p "$crate" --all-targets --all-features
+
+test-crate $crate:
+    SQLX_OFFLINE=true cargo test -p "$crate"
+
+clippy-crate $crate:
+    SQLX_OFFLINE=true cargo clippy -p "$crate" --all-targets --all-features -- -D warnings
+
+lint-crate-js $crate:
+    ./apps/node_modules/.bin/oxlint --deny-warnings "crates/$crate"
+
+lint-scripts:
+    ./apps/node_modules/.bin/oxlint --deny-warnings scripts
 
 sqlx-prepare:
     ./scripts/sqlx-prepare.sh
 
-lint:
-    bun run --cwd apps/dashboard lint
-    bun run --cwd apps/cloud lint
-    bun run --cwd apps/cron lint
-    bun run --cwd apps/cowork lint
-    bun run --cwd clients/pi lint
-    bun run --cwd clients/claude lint
-    ./apps/node_modules/.bin/oxlint --deny-warnings crates npm scripts
-    if [ -d apps/shared ]; then ./apps/node_modules/.bin/oxlint --deny-warnings apps/shared; fi
-
 sqlx-prepare-check:
     ./scripts/sqlx-prepare.sh --check
-
-sqlx-check:
-    SQLX_OFFLINE=true cargo check --workspace --all-targets --all-features
 
 macos-check:
     just macos-check-target aarch64-apple-darwin
@@ -81,20 +69,80 @@ macos-check-target target:
         sh -c 'set -eu; zig_dir="/opt/pontia-zig/zig-$(uname -m)-linux-0.15.2"; if [ ! -x "$zig_dir/zig" ]; then curl -fsSL "https://ziglang.org/download/0.15.2/zig-$(uname -m)-linux-0.15.2.tar.xz" | tar -xJ -C /opt/pontia-zig; fi; export CARGO_ZIGBUILD_ZIG_PATH="$zig_dir/zig"; rustup toolchain install stable --profile minimal; rustup target add --toolchain stable "$1"; cargo +stable zigbuild --locked --target "$1" --package pontia --package pontiad' \
         sh "{{ target }}"
 
-clippy:
-    SQLX_OFFLINE=true cargo clippy --workspace --all-targets --all-features -- -D warnings
+claude-delivery-test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    test_root=$(mktemp -d)
+    trap 'rm -rf "$test_root"' EXIT
+    bash scripts/pack-claude-client.sh "$test_root/claude-client.tgz"
+    PONTIA_CLAUDE_TEST_PACKAGE="$test_root/claude-client.tgz" SQLX_OFFLINE=true cargo test -p pontia-client-claude --test delivery -- --ignored
 
-test:
-    SQLX_OFFLINE=true cargo test --workspace
-    bun run --cwd apps/cowork test
+fmt-dashboard:
+    bun run --cwd apps/dashboard fmt
 
-ts-check:
-    bun run --cwd apps/dashboard check
-    bun run --cwd apps/cloud check
-    bun run --cwd apps/cron check
-    bun run --cwd apps/cowork check
+check-dashboard: (_check-app "dashboard")
+
+fmt-cloud:
+    bun run --cwd apps/cloud fmt
+
+check-cloud: (_check-app "cloud")
+
+fmt-cowork:
+    bun run --cwd apps/cowork fmt
+
+check-cowork: (_check-app "cowork")
+
+fmt-cron:
+    bun run --cwd apps/cron fmt
+
+check-cron: (_check-app "cron")
+
+[private]
+_check-app app:
+    bun run --cwd apps/{{app}} fmt:check
+    bun run --cwd apps/{{app}} lint
+    bun run --cwd apps/{{app}} check
+    bun run --cwd apps/{{app}} test
+
+fmt-shared:
+    ./apps/node_modules/.bin/oxfmt apps/package.json apps/shared
+
+check-shared:
+    ./apps/node_modules/.bin/oxfmt --check apps/package.json apps/shared
+    ./apps/node_modules/.bin/oxlint --deny-warnings apps/shared
+
+fmt-pi-client:
+    bun run --cwd clients/pi fmt
+
+check-pi-client:
+    bun run --cwd clients/pi fmt:check
+    bun run --cwd clients/pi lint
     bun run --cwd clients/pi check
+    just pi-client-test
+
+fmt-claude-client:
+    ./apps/node_modules/.bin/oxfmt clients/claude/src clients/claude/test
+
+check-claude-client:
+    ./apps/node_modules/.bin/oxfmt --check clients/claude/src clients/claude/test
+    bun run --cwd clients/claude lint
     bun run --cwd clients/claude check
+    just claude-client-test
+
+fmt-shared-client:
+    ./apps/node_modules/.bin/oxfmt clients/shared
+
+check-shared-client:
+    ./apps/node_modules/.bin/oxfmt --check clients/shared
+    ./apps/node_modules/.bin/oxlint --deny-warnings clients/shared
+
+fmt-npm-cli:
+    ./apps/node_modules/.bin/oxfmt npm/cli/bin npm/cli/test
+
+check-npm-cli:
+    ./apps/node_modules/.bin/oxfmt --check npm/cli/bin npm/cli/test
+    ./apps/node_modules/.bin/oxlint --deny-warnings npm/cli
+    just npm-cli-test
 
 dashboard-test:
     bun run --cwd apps/dashboard test
@@ -107,49 +155,3 @@ claude-client-test:
 
 npm-cli-test:
     cd npm/cli && node --test
-
-claude-delivery-test:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    test_root=$(mktemp -d)
-    trap 'rm -rf "$test_root"' EXIT
-    bash scripts/pack-claude-client.sh "$test_root/claude-client.tgz"
-    PONTIA_CLAUDE_TEST_PACKAGE="$test_root/claude-client.tgz" SQLX_OFFLINE=true cargo test -p pontia-client-claude --test delivery -- --ignored
-
-check: fmt-check lint sqlx-check clippy test ts-check dashboard-test pi-client-test claude-client-test npm-cli-test
-
-check-rust:
-    cargo fmt --check
-    ./apps/node_modules/.bin/oxlint --deny-warnings crates
-    just sqlx-check clippy
-    SQLX_OFFLINE=true cargo test --workspace
-
-check-dashboard: (_check-app "dashboard")
-
-check-cloud: (_check-app "cloud")
-
-check-cowork: (_check-app "cowork")
-
-check-cron: (_check-app "cron")
-
-[private]
-_check-app app:
-    bun run --cwd apps/{{app}} fmt:check
-    bun run --cwd apps/{{app}} lint
-    bun run --cwd apps/{{app}} check
-    bun run --cwd apps/{{app}} test
-
-check-clients:
-    bun run --cwd clients/pi fmt:check
-    ./apps/node_modules/.bin/oxfmt --check clients/shared clients/claude/src clients/claude/test npm/cli/bin npm/cli/test
-    bun run --cwd clients/pi lint
-    bun run --cwd clients/claude lint
-    ./apps/node_modules/.bin/oxlint --deny-warnings clients/shared npm/cli
-    bun run --cwd clients/pi check
-    bun run --cwd clients/claude check
-    just pi-client-test claude-client-test npm-cli-test
-
-[private]
-check-shared:
-    ./apps/node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern apps/package.json "apps/shared/**/*"
-    ./apps/node_modules/.bin/oxlint --deny-warnings apps/shared

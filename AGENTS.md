@@ -16,9 +16,12 @@ Read `../pontia-docs/AGENTS.local.md` if it exists and treat it as part of this 
 
 ## Development checks
 
-For daily development and parallel tasks, run checks and tests only for the affected crates or modules. For Rust, use `cargo test -p <crate>` and `cargo clippy -p <crate> --all-targets`. For apps and clients, use the corresponding recipe, such as `just check-dashboard`, `just check-cloud`, `just check-cowork`, `just check-cron`, or `just check-clients`.
+Run checks for each affected module.
 
-Reserve workspace-wide checks (`just check`, `just check-rust`, or `cargo test --workspace`) for explicit requests, broad cross-module changes, changes to shared infrastructure, coordinated validation after merging into `main`, or release preparation.
+- Rust crates use `just check-crate <crate>`, `just clippy-crate <crate>`, and `just test-crate <crate>`. Use `just lint-crate-js <crate>` for JavaScript or TypeScript in a crate. Format the Rust workspace with `just fmt-rust` or verify formatting with `just fmt-check-rust`.
+- Apps use `just check-dashboard`, `just check-cloud`, `just check-cowork`, and `just check-cron`. Use `just check-shared` for `apps/shared` and the apps workspace manifest.
+- Client and npm packages use `just check-pi-client`, `just check-claude-client`, `just check-shared-client`, and `just check-npm-cli`.
+- Each app and client entry above has a matching `fmt-*` recipe, including `fmt-shared` and `fmt-npm-cli`. Use `just lint-scripts` for repository scripts.
 
 In a fresh worktree, generate the Dashboard WASM bindings with `scripts/build-dashboard-wasm` and Cloud translations with `(cd apps/cloud && bun run paraglide-js compile --project ./project.inlang)` before checking those apps.
 
