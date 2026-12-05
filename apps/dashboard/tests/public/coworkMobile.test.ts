@@ -289,13 +289,17 @@ test("changing presence returns to the roster and restores the previous choice o
   await fireEvent.click(await screen.findByRole("button", { name: "# general" }));
   await screen.findByRole("textbox", { name: "Message # general" });
   await fireEvent.click(screen.getByRole("button", { name: "Members" }));
-  await fireEvent.click(await screen.findByRole("button", { name: /Morgan.*You/ }));
+  const roster = within(await screen.findByRole("dialog"));
+  const orderedMembers = ["Morgan", "Helper", "Ada"].map((name) => roster.getByText(name));
+  expect(roster.getAllByText(/^(Morgan|Helper|Ada)$/)).toEqual(orderedMembers);
+  await fireEvent.click(roster.getByRole("button", { name: /Morgan.*You/ }));
   const picker = within(await screen.findByRole("dialog", { name: "Status in Studio" }));
   expect(picker.getByRole("radio", { name: /^Online/ })).toBeChecked();
   const request = Promise.withResolvers<never>();
   cowork.mockImplementationOnce(() => request.promise);
   await fireEvent.click(picker.getByRole("radio", { name: /^Appear offline/ }));
   expect(await screen.findByRole("button", { name: /Morgan.*Appearing offline/ })).toBeVisible();
+  expect(roster.getAllByText(/^(Morgan|Helper|Ada)$/)).toEqual(orderedMembers);
   expect(cowork).toHaveBeenCalledWith(
     "/teams/team/me/presence",
     { preference: "invisible" },

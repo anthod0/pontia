@@ -90,14 +90,10 @@
   const selected = $derived(presence.pending ?? preference)
   let query = $state('')
   const rows = $derived(
-    rosterRows(members, onlineUserIds, myId, selected).filter((r) =>
-      r.name.toLowerCase().includes(query.trim().toLowerCase()),
-    ),
+    rosterRows(members, onlineUserIds, myId, selected)
+      .filter((row) => row.name.toLowerCase().includes(query.trim().toLowerCase()))
+      .sort((a, b) => Number(b.member?.user_id === myId) - Number(a.member?.user_id === myId)),
   )
-  const list = $derived([true, false].flatMap((online) => {
-    const group = rows.filter((row) => row.online === online)
-    return [{ kind: 'heading' as const, id: String(online), online, count: group.length }, ...group]
-  }))
 </script>
 
 {#snippet humanAvatar(member: TeamMember | undefined, size: string, online?: boolean)}
@@ -118,68 +114,64 @@
     <Input bind:value={query} placeholder="Search members" aria-label="Search members" />
   </div>
   <div class="flex-1 overflow-auto px-3">
-    {#each list as row (row.kind + row.id)}
+    {#each rows as row (row.kind + row.id)}
       {@const online = row.online}
-      {#if row.kind === 'heading'}
-        <h3 class="mt-2 text-xs text-muted-foreground">{online ? 'Online' : 'Offline'} · {row.count}</h3>
-      {:else}
-        {@const self = row.kind === 'user' && row.id === myId}
-        {#snippet content()}
-          <Item.Media class={!online && !self ? 'opacity-55' : ''}>
-            {#if row.bot}<BotAvatar
-                shape={row.bot.avatar_shape ?? 'classic'}
-                color={row.bot.avatar_color ?? 'aqua'}
-                class="size-7"
-              />
-            {:else}{@render humanAvatar(row.member, 'size-7')}{/if}
-          </Item.Media>
-          <Item.Content>
-            <Item.Title>
-              {row.name}
-              {#if row.member?.role === 'owner'}<Badge variant="warning">Owner</Badge>{/if}
-              {#if row.tag}<Badge variant="secondary">{row.tag}</Badge>{/if}
-            </Item.Title>
-            {#if self}
-              <small class="flex items-center gap-1 text-xs text-muted-foreground">
-                {$t(selected === 'online' ? 'presence.selfOnline' : 'presence.selfInvisible')}<CaretDownIcon class="size-2.5" />
-              </small>
-            {/if}
-          </Item.Content>
-          {#if row.bot?.work_status === 'processing'}<small class="flex items-center gap-1">
-              <span class="size-1.5 rounded-chip bg-busy"></span>Processing
+      {@const self = row.kind === 'user' && row.id === myId}
+      {#snippet content()}
+        <Item.Media class={!online && !self ? 'opacity-55' : ''}>
+          {#if row.bot}<BotAvatar
+              shape={row.bot.avatar_shape ?? 'classic'}
+              color={row.bot.avatar_color ?? 'aqua'}
+              class="size-7"
+            />
+          {:else}{@render humanAvatar(row.member, 'size-7')}{/if}
+        </Item.Media>
+        <Item.Content>
+          <Item.Title>
+            {row.name}
+            {#if row.member?.role === 'owner'}<Badge variant="warning">Owner</Badge>{/if}
+            {#if row.tag}<Badge variant="secondary">{row.tag}</Badge>{/if}
+          </Item.Title>
+          {#if self}
+            <small class="flex items-center gap-1 text-xs text-muted-foreground">
+              {$t(selected === 'online' ? 'presence.selfOnline' : 'presence.selfInvisible')}<CaretDownIcon class="size-2.5" />
             </small>
-          {:else if self && !online}<span class="size-2 rounded-full border-2 border-inactive"></span>
-          {:else}<span class={[row.bot ? 'size-1.5' : 'size-2', 'rounded-chip', online ? 'bg-idle' : 'bg-inactive']}></span>{/if}
+          {/if}
+        </Item.Content>
+        {#if row.bot?.work_status === 'processing'}<small class="flex items-center gap-1">
+            <span class="size-1.5 rounded-chip bg-busy"></span>Processing
+          </small>
+        {:else if self && !online}<span class="size-2 rounded-full border-2 border-inactive"></span>
+        {:else}<span class={[row.bot ? 'size-1.5' : 'size-2', 'rounded-chip', online ? 'bg-idle' : 'bg-inactive']}></span>{/if}
+      {/snippet}
+      {@const recipient = myId && row.member?.user_id !== myId ? row.member : null}
+      <Item.Root
+        size="sm"
+        class={[
+          'min-h-11 gap-2 px-1 py-1',
+          !online && !self && 'text-muted-foreground',
+          (recipient || self) && 'cursor-pointer text-left hover:bg-muted data-[state=open]:bg-muted',
+        ]}
+      >
+        {#snippet child({ props })}
+          {#if self}
+            <PresencePicker {team} {mobile} {presence} preference={selected} rowClass={String(props.class)}>
+              {@render content()}
+            </PresencePicker>
+          {:else if recipient}
+            <button
+              {...props}
+              type="button"
+              title={'Message ' + row.name}
+              aria-label={'Message ' + row.name}
+              disabled={opening}
+              onclick={() => message(recipient)}
+            >{@render content()}</button>
+          {:else}
+            <div {...props}>{@render content()}</div>
+          {/if}
         {/snippet}
-        {@const recipient = myId && row.member?.user_id !== myId ? row.member : null}
-        <Item.Root
-          size="sm"
-          class={[
-            'min-h-11 gap-2 px-1 py-1',
-            !online && !self && 'text-muted-foreground',
-            (recipient || self) && 'cursor-pointer text-left hover:bg-muted data-[state=open]:bg-muted',
-          ]}
-        >
-          {#snippet child({ props })}
-            {#if self}
-              <PresencePicker {team} {mobile} {presence} preference={selected} rowClass={String(props.class)}>
-                {@render content()}
-              </PresencePicker>
-            {:else if recipient}
-              <button
-                {...props}
-                type="button"
-                title={'Message ' + row.name}
-                aria-label={'Message ' + row.name}
-                disabled={opening}
-                onclick={() => message(recipient)}
-              >{@render content()}</button>
-            {:else}
-              <div {...props}>{@render content()}</div>
-            {/if}
-          {/snippet}
-        </Item.Root>
-      {/if}
+      </Item.Root>
     {/each}
   </div>
   <div class="grid gap-2 border-t p-3">
