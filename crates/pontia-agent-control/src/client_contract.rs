@@ -19,6 +19,7 @@ mod data;
 mod delivery;
 pub mod history;
 pub mod native_history;
+pub mod quota;
 mod service;
 mod session;
 mod setup;
@@ -28,6 +29,7 @@ pub use data::{
     TimelineCachePolicy,
 };
 pub use delivery::{DeliveryError, DeliveryOperation, InputPayload};
+pub use quota::ClientQuota;
 pub use service::{ClientService, ClientServicePhase, PreparedServiceShutdown};
 pub use session::{
     ClientExitMode, ClientExitOutcome, ClientOperation, ClientSession, ClientSessionDetails,
