@@ -62,6 +62,9 @@
   import { useCowork, CoworkError, hasReceipt } from './context'
   import InviteDialog from './InviteDialog.svelte'
   import ChannelSettings from './ChannelSettings.svelte'
+  import { slide } from 'svelte/transition'
+  import { linear } from 'svelte/easing'
+  import { prefersReducedMotion } from 'svelte/motion'
   import MembersPanel, { humanAvatar } from './MembersPanel.svelte'
   import MessageBody from './MessageBody.svelte'
   import Composer from './Composer.svelte'
@@ -395,20 +398,29 @@
     onClose={() => setMembers(false)}
     onArchived={() => calibrate(true)}
   />
-{:else if showMembers}<MembersPanel
-    {presence}
-    preference={snapshot.my_presence_preference}
-    {team}
-    members={snapshot}
-    onlineUserIds={snapshot.online_user_ids}
-    {myId}
-    openDm={async (id) => {
-      await calibrate()
-      await goto('/teams/' + team.slug + '/c/' + id)
-    }}
-    openInvite={() => (inviteOpen = true)}
-    openBots={() => (botsOpen = true)}
-  />{/if}
+{:else}
+  {#if showMembers}
+    <div
+      class="flex shrink-0 overflow-clip"
+      transition:slide={{ axis: 'x', duration: prefersReducedMotion.current ? 0 : 200, easing: linear }}
+    >
+      <MembersPanel
+        {presence}
+        preference={snapshot.my_presence_preference}
+        {team}
+        members={snapshot}
+        onlineUserIds={snapshot.online_user_ids}
+        {myId}
+        openDm={async (id) => {
+          await calibrate()
+          await goto('/teams/' + team.slug + '/c/' + id)
+        }}
+        openInvite={() => (inviteOpen = true)}
+        openBots={() => (botsOpen = true)}
+      />
+    </div>
+  {/if}
+{/if}
 <InviteDialog {team} bind:open={inviteOpen} />
 <MyBotsDialog {team} bind:open={botsOpen} onSaved={calibrate} />
 <AlertDialog.Root
