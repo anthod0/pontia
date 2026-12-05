@@ -257,40 +257,32 @@ test("disabled Cowork stays hidden across the sidebar and direct team routes", a
   expect(connectTeamWs).not.toHaveBeenCalled();
 });
 
-test("a direct Team route waits for device settings, then follows device switches and settings events", async () => {
-  const pending = Promise.withResolvers<Response>();
+test("a direct Team route stays available unless every device explicitly disables Cowork", async () => {
+  const pending = Promise.withResolvers<boolean>();
+  let laptopEnabled = pending.promise;
   const original = fixture.request.getMockImplementation()!;
   fixture.request.mockImplementation(async (handle, path, init) => {
-    if (handle === "office-mac" && path.endsWith("/system/settings"))
-      return pending.promise.then((response) => response.clone());
-    return original(handle, path, init);
+    if (!path.endsWith("/system/settings")) return original(handle, path, init);
+    const enabled = handle === "travel-laptop" && (await laptopEnabled);
+    return Response.json({ cowork: { enabled } });
   });
-  vi.mocked(cowork).mockClear();
-  const view = render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
+
+  render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
   await waitFor(() => expect(fixture.streams.size).toBe(2));
-  expect(screen.queryByText("Dashboard content")).toBeNull();
-  pending.resolve(Response.json({ cowork: { enabled: false } }));
+  await screen.findByText("Dashboard content");
+
+  pending.resolve(false);
   expect(await screen.findByRole("link", { name: "Open Common settings" })).toHaveAttribute(
     "href",
     "/office-mac/settings/common",
   );
-  expect(cowork).not.toHaveBeenCalled();
-  expect(connectTeamWs).not.toHaveBeenCalled();
+  expect(screen.queryByText("Dashboard content")).toBeNull();
 
-  await view.rerender({ handle: "travel-laptop", routeId: "/teams" });
-  await screen.findByText("Dashboard content");
-  fixture.request.mockImplementation(async (handle, path, init) =>
-    path.endsWith("/system/settings")
-      ? Response.json({ cowork: { enabled: false } })
-      : original(handle, path, init),
-  );
+  laptopEnabled = Promise.resolve(true);
   fixture.streams
     .get("travel-laptop")!
     .enqueue(new TextEncoder().encode('data: {"kind":"system_settings_changed"}\n\n'));
-  expect(await screen.findByRole("link", { name: "Open Common settings" })).toHaveAttribute(
-    "href",
-    "/travel-laptop/settings/common",
-  );
+  await screen.findByText("Dashboard content");
 });
 
 test.each(["/teams", "/teams/join/[code]"])(

@@ -20,7 +20,6 @@
 
   import { provideCowork } from '../../features/cowork/context';
   import { cowork, coworkFetch, coworkUpload, downloadFile } from './cowork/client';
-  import { watchTeamBots } from './cowork/localSync';
   import { connectTeamWs } from './cowork/ws';
   import { createSummaryStore } from '../../features/cowork/summaryStore.svelte';
   import { deliver, deliverSelfTrigger } from './cowork/deliveryBridge';
@@ -90,12 +89,6 @@
       summary.start();
       return () => summary.stop();
     }
-  });
-
-  $effect(() => {
-    if (!teamEnabled || !userId) return;
-    const stops = summary.teams.map(team => watchTeamBots(team.id, userId!, hostDevices));
-    return () => stops.forEach(stop => stop());
   });
 
   provideCowork({
