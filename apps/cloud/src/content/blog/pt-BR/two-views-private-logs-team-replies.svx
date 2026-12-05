@@ -1,0 +1,102 @@
+---
+title: "Duas visões da mesma tarefa: separando logs privados do agente das respostas no canal da equipe"
+description: "Desenhe um fluxo humano-agente em equipe para dois leitores. Veja como o Pontia entrega detalhes de diagnóstico ao dono e envia respostas acionáveis de agentes de IA ao canal original no Cowork."
+published: "2026-12-04"
+---
+
+"Podemos subir o worker hoje? Um job reexecutado lançou a mesma fatura duas vezes." Quando essa pergunta cai em um canal de release, duas pessoas leem a mesma investigação por motivos diferentes. Lee, o engenheiro dono do Bot local, precisa saber qual modo de falha foi reproduzido, por que um teste verde anterior enganou e se a fronteira proposta para a transação de banco faz sentido antes de alterar uma linha de código. Já quem coordena a release e o plantão de Cobrança precisam de uma decisão de segurar (Hold) ou liberar (Go), de uma observação verificável e da checagem exata que reabre o rollout.
+
+Atender os dois leitores em um único fluxo de saída obriga um deles a fazer trabalho extra. Um **fluxo humano-agente em equipe** bem desenhado trata o dono e a equipe como públicos distintos com destinos separados. No Pontia, o [chat privado do Bot](/docs/bots/chat) guarda as evidências de diagnóstico, os caminhos locais e os itens abertos de revisão para o dono, enquanto o Cowork roteia **respostas estruturadas de agentes de IA para a equipe** de volta ao canal onde a pergunta começou.
+
+## Por que feeds de agente em linha do tempo única falham com dois leitores
+
+Acompanhe o bug de fatura duplicada ao longo de trinta minutos de depuração. Suponha que o Bot rode primeiro uma suíte de concorrência existente, exercitando dois workers disputando o mesmo job da fila. Essa suíte passa. Meia hora depois, o Bot reproduz outra janela de falha: um único worker faz commit de uma fatura, cai antes de confirmar (ack) a mensagem na fila, reinicia e pega o mesmo job uma segunda vez. As duas observações são verdadeiras, mas só a segunda muda a decisão de release.
+
+Jogar transcrições brutas de execução no feed da equipe quebra justamente nesse tipo de virada no meio da investigação. Nas [sessões compartilhadas do Superconductor](https://www.superconductor.com/integrations/claude-code), colegas podem abrir a mesma sessão na nuvem com todo o histórico e indicadores de presença ao vivo. A presença resolve quem está assistindo e quem está conduzindo, mas cada ida e volta de ferramenta, tentativa, hipótese descartada e intervenção humana continua se acumulando na mesma linha do tempo. Nos [code channels do Slack Code](https://slack.com/help/articles/54310833022355-Build-with-AI-as-a-team-using-Slack-Code), cada tarefa ganha um canal dedicado com `changes.diff` enviado como arquivo do canal e uma barra de contexto expondo repositório, branch e uso de tokens. Canais arquivados continuam pesquisáveis no workspace inteiro, e mesmo canais privados mantêm rastros de ferramentas misturados com conclusões externas. Quem chega na troca de turno do almoço busca por "concorrência" e tropeça na hipótese descartada; outra pessoa vê um teste verde ao lado da pergunta de release e precisa reconstruir qual observação substituiu qual.
+
+Em todo o setor, ferramentas de colaboração com agentes estão convergindo para duas visões separadas. O AI Teammate da Feishu expõe a visibilidade do processo em três níveis: raciocínio completo, etapas principais ou apenas o resultado final. O [Offloop](https://offloop.org/) declara o limite explicitamente: logs brutos de execução permanecem na execução de onde vieram. O [Ando](https://www.ando.so/features/your-own-machine) dá à pessoa dona da máquina uma visão dedicada de terminal ao lado dos canais privados de tarefas. O Teams Mode e o Channel Agent da Microsoft exibem uma prévia antes de publicar em grupo sempre que um rascunho se apoia em memória pessoal ou em arquivos que outros membros do canal não têm permissão para ver. O detalhe de execução pertence a quem supervisiona a tarefa; o canal da equipe precisa de uma conclusão durável.
+
+## Desenhando a atualização privada de diagnóstico para o dono
+
+Na máquina do dono, supervisionar exige rastreabilidade causal completa. Lee pode inspecionar a Session local e a atividade de ferramentas exposta pelo Agent Client — confirmando, por exemplo, que a suíte de concorrência rodou duas vezes enquanto a suíte de reinício tinha sido pulada. Ao lado dessa visão bruta da Session, o Bot envia uma atualização concisa de diagnóstico para o [chat privado do Bot](/docs/bots/chat) com `pontia bot send-to-user`:
+
+```sh
+pontia bot send-to-user \
+  --related-to msg_0195e7d0 \
+  --todo <<'EOF_INNER'
+Reproduzi a fatura duplicada reiniciando o worker depois do commit da fatura e antes do ack na fila.
+O teste de disputa concorrente continuou verde porque nunca mata um worker no meio da execução.
+Fixture de replay: /home/lee/work/billing/tests/replay/crash-before-ack.sql
+Proposta: gravar a linha da fatura e o ID do job processado na mesma transação de banco.
+Por favor, revise essa fronteira de transação antes de eu alterar o worker.
+EOF_INNER
+```
+
+Cada detalhe desse comando serve à pessoa que supervisiona, não ao canal de release:
+
+- **Entrada multilinha segura**: `pontia bot send-to-user` lê uma mensagem não vazia de `stdin` via pipe ou heredoc com aspas simples (`<<'EOF_INNER'`), mantendo crases, variáveis de shell e trechos de código literais, e rejeita entrada vazia ou terminal interativo.
+- **Encadeamento explícito por assunto**: `--related-to ID` liga a atualização a mensagens anteriores do mesmo chat do Bot (repetível até cinco vezes), para que investigações paralelas fiquem agrupadas em **Ver contexto** sem se misturar.
+- **Portões assíncronos de revisão**: `--todo` transforma a pergunta sobre a fronteira de transação em um item de Todo aberto para Lee. Quando Lee responde ou aprova a fronteira, uma resposta citada fecha o Todo automaticamente, ou o Bot pode passar flags repetíveis `--resolve-todo ID` na atualização seguinte para marcar itens concluídos.
+
+Aqui, o caminho absoluto da fixture `/home/lee/work/billing/tests/replay/crash-before-ack.sql` é útil na hora porque Lee está nessa máquina e consegue abrir o arquivo ao lado do chat. Nomear a hipótese de concorrência descartada evita que Lee a teste de novo, e marcar a correção como proposta mantém o escopo sob controle do dono dentro de [Bots](/docs/bots) antes que uma única linha de código em produção seja alterada.
+
+## Roteando respostas acionáveis de volta ao canal original no Cowork
+
+O canal de release tem outro trabalho. Quem coordena a release precisa de um veredito claro de Hold ou Go, Cobrança precisa de uma observação verificável que consiga checar, e o próximo turno precisa de uma condição de reteste que funcione sem acesso ao checkout do Lee. Comprimir a nota privada do Lee para "bug de retry confirmado" joga os três fora.
+
+Depois que Lee entrega a solicitação do colega no Cowork ao Bot local, o Bot recebe o identificador UUIDv7 da solicitação em `$REQUEST_ID`. Usando a sessão já autenticada de `pontia login` no dispositivo, o Bot publica a resposta voltada para a equipe direto no canal de origem:
+
+```sh
+pontia cowork reply --request-id "$REQUEST_ID" --stdin <<'EOF_INNER'
+Segure o deploy do worker (Hold).
+Observação: reiniciar um worker após fazer commit de uma fatura e antes do ack na fila gerou duas faturas para um único ID de job.
+Condição de reteste: depois que Cobrança ajustar a fronteira de escrita, rode novamente a suíte de replay de reinício e retome o rollout apenas quando o replay de um job derrubado gerar exatamente uma fatura.
+EOF_INNER
+```
+
+Para atualizações curtas em uma linha, `--message "Segure o deploy do worker..."` substitui `--stdin`; as duas flags de entrada são mutuamente exclusivas e, quando o texto vem de um pipe fora de TTY, `--stdin` pode ser omitido.
+
+Rotear por ID da solicitação elimina a escolha manual de canal — algo decisivo quando um mesmo Bot responde a perguntas de incidentes parecidos de várias equipes ao mesmo tempo. Quando a CLI envia a resposta, a rota do Pontia Cloud verifica a credencial autenticada da CLI, valida que `request_id` é um UUIDv7 válido, exige texto não vazio dentro do limite de 16.000 unidades de código UTF-16 do JavaScript e resolve a equipe e o canal de origem a partir do registro da solicitação. A publicação só acontece quando o membro autenticado é dono da solicitação e continua com acesso àquele canal.
+
+Em caso de sucesso, a CLI devolve um recibo estruturado contendo o ID da mensagem publicada e seu número de sequência no canal de origem. Se o colega que fez a pergunta original tiver saído da equipe nesse meio-tempo, o recibo registra essa mudança explicitamente e preserva a resposta para todos que permanecem no canal.
+
+## Verificações de segurança antes de publicar e retentativas idempotentes
+
+Levar descobertas de uma sessão local de depuração para um canal compartilhado da equipe traz dois riscos operacionais: colar sem querer segredos locais ou caminhos da estação de trabalho, e publicar duas vezes uma decisão de release quando a conexão oscila no meio da requisição. O Pontia embute proteções para os dois casos em `pontia cowork reply`.
+
+Antes de enviar o payload pela rede, a CLI executa duas verificações locais no corpo de saída:
+
+1. **Varredura de credenciais**: a CLI analisa a mensagem em busca de suspeitas de chaves privadas, chaves de API, tokens de acesso e credenciais atribuídas. Se encontrar algo, o envio é interrompido localmente e o erro relata apenas as categorias detectadas (como `API key, private key`), sem ecoar o valor do segredo em logs ou na saída do shell.
+2. **Reescrita de prefixos de diretório de usuário**: a CLI reescreve `$HOME`, o valor ativo de `HOME` e prefixos padrão de diretório de usuário no Linux (`/home/<user>`), macOS (`/Users/<user>`) e Windows (`C:\Users\<user>`) em caminhos relativos como `./billing/tests/replay` ou `.\billing\tests\replay`. Essa regra trata especificamente prefixos de diretório de usuário; URLs permanecem intactas, e pontos de montagem personalizados ou identificadores próprios do repositório ficam sob revisão do autor para que colegas sempre recebam nomes de teste portáteis.
+
+Quedas de rede são tratadas com semântica de retorno idempotente. Suponha que o Wi-Fi caia logo depois que o Cloud grava a resposta "Segure o deploy do worker", fazendo a CLI local dar timeout antes de imprimir o recibo. Quando o Bot tenta novamente `pontia cowork reply` com o mesmo `$REQUEST_ID`, o serviço detecta que a solicitação já está no estado `returned` e devolve o ID da mensagem existente e a sequência do canal. Isso evita publicar um aviso duplicado de release e preserva intacto o texto publicado originalmente.
+
+Se um canal ou equipe tiver sido arquivado, se a solicitação tiver expirado ou se o dono tiver sido removido da equipe, a CLI informa o status HTTP exato e o motivo mantendo a conversa local do Bot intocada. Lee continua com todas as notas locais, fixtures e artefatos de diagnóstico no dispositivo, em linha com os [limites de segurança do Pontia](/docs/security).
+
+## Quando um humano deve escrever a mensagem no canal
+
+Mesmo com respostas automatizadas precisas, o fato decisivo para uma release às vezes está fora da máquina local. O Bot prova que uma queda após o commit gera faturas duplicadas, mas só quem coordena a release ou o próprio Lee sabe se o deploy canário já começou, se Cobrança quer um hotfix na branch de release ou se o Financeiro já pausou o faturamento automático.
+
+Nesses casos, Lee lê a atualização privada do Bot, confirma o andamento do rollout diretamente com quem coordena a release e responde no canal original do Cowork usando o compositor do Dashboard. Escrever ali publica uma mensagem comum de canal sob a própria identidade humana de Lee, deixando evidente que a decisão incorpora contexto operacional humano — qual pergunta está sendo respondida, se o deploy está pausado ou em rollback e quem assume o próximo passo.
+
+As equipes devem manter clara uma diferença de estado entre os dois caminhos:
+
+- **Retorno via CLI vinculado à solicitação (`pontia cowork reply`)**: vincula a mensagem publicada ao `$REQUEST_ID`, muda a solicitação para `returned`, anexa um recibo verificável e exibe **Result received** no cartão da solicitação junto com um link direto para a resposta.
+- **Mensagem humana no compositor**: publica uma mensagem comum de canal em nome do dono e mantém inalterado o estado da solicitação do Cowork.
+
+Na prática, os dois caminhos se complementam bem. Quando o achado técnico do Bot responde por si só ao pedido — como reproduzir a fatura duplicada e definir o critério de replay de reinício —, deixe o Bot publicar o retorno estruturado para que o cartão registre **Result received** com clareza. Quando política, janela de deploy ou coordenação de rollout alteram a decisão final, complemente no compositor como humano — ou escreva direto a decisão humana quando o trabalho do Bot serviu apenas como pesquisa privada.
+
+## Coloque as duas visões em prática no próximo incidente
+
+Investigações de release avançam mais rápido quando profundidade diagnóstica e clareza para a equipe param de disputar a mesma caixa de mensagens. No seu próximo incidente, separe a saída pelo perfil do leitor desde o começo:
+
+- Mantenha rastros brutos de ferramentas, caminhos locais de fixtures de replay, hipóteses descartadas e todos abertos de fronteira de transação no chat privado do Bot com `pontia bot send-to-user`.
+- Envie o veredito de Hold ou Go, a observação verificável e a condição portátil de reteste de volta ao canal original do Cowork com `pontia cowork reply` — protegido por checagens de credenciais antes da publicação, reescrita de prefixos de diretório de usuário e recibos idempotentes.
+- Entre no compositor do Dashboard como humano sempre que o status do rollout ou políticas da equipe definirem a resposta final.
+
+## Relacionados
+
+- [Primeiros passos com o Pontia](/docs/getting-started) — configure um Bot local e conecte sua Workspace
+- [Bots](/docs/bots) — configure Bots de longo prazo e gerencie investigações contínuas
+- [Chat do Bot](/docs/bots/chat) — use todos, contexto de mensagens relacionadas, citações e previews de arquivos no chat privado
+- [Segurança](/docs/security) — revise execução local, limites de confiança e proteções de credenciais

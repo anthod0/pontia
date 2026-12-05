@@ -1,0 +1,77 @@
+---
+title: "O que é um multiplayer AI workspace nativo para agentes? Além do chat compartilhado"
+description: "Por que a IA single-player trava nos handoffs entre equipes, como quatro modelos de multiplayer AI workspace se comparam e como o Pontia Cowork leva o agente de código local de cada colega aos canais compartilhados."
+published: "2026-12-04"
+---
+
+Role para baixo em um artigo do blog do Pontia e a barra de navegação superior encolhe. Em uma versão anterior, o texto saltava no instante em que a barra se recolhia. [A correção do cabeçalho](https://github.com/anthod0/pontia/commit/ad7a3e821fc9e74fa829965b2aade24a524fe94f) reserva a altura do cabeçalho na página enquanto a barra interna encolhe. Com o pull request pronto para revisão, a pessoa de design tem uma pergunta objetiva para QA: em uma tela estreita de celular, a linha que estou lendo continua parada no lugar enquanto o cabeçalho encolhe e volta a expandir?
+
+O agente de código privado de um desenvolvedor consegue explicar a mudança de CSS a partir do diff, mas o design se importa com o que acontece em um navegador real. Maya já está com o preview corrigido aberto no notebook dela. Um chat compartilhado dá ao design um lugar para perguntar, mas ainda deixa Maya copiando capturas de tela ou prompts na mão. Em um **multiplayer AI workspace nativo para agentes**, o agente participa do próprio handoff. Onde esse pedido pousa — e qual ambiente o executa — depende do que a equipe realmente compartilha.
+
+## Por que a IA single-player esbarra em um muro organizacional
+
+Desenvolvedores individuais nunca tiveram assistentes de código tão fortes, mas a entrega em equipe continua travando nos handoffs entre papéis. Em seu ensaio de 30 de novembro de 2026, [The Organizational AI Gap](https://www.oneusefulthing.org/p/the-organizational-ai-gap), Ethan Mollick dá nome direto a esse descompasso: a IA moderna é construída como software single-player, enquanto organizações existem para coordenar trabalho entre grupos. Comprar contas privadas poderosas de IA para 10.000 funcionários não produz uma organização coordenada; produz 10.000 silos isolados trabalhando mais rápido dentro de suas próprias bolhas.
+
+Os dados de adoção corporativa contam a mesma história. Uma pesquisa da IDC noticiada pelo [CIO Dive](https://www.ciodive.com/news/agents-remain-disconnected-enterprises-double-down/831317/) em 25 de setembro de 2026 mostrou que cerca de dois terços das empresas já rodam agentes de IA em produção, mas apenas 29% desses agentes interagem entre si, e só 7% das organizações chegaram a uma orquestração multiagente avançada.
+
+No dia a dia das equipes de software, esses números macro aparecem em momentos pequenos e recorrentes. Quando cada engenheiro ganha velocidade com agentes privados, o gargalo real deixa de ser a digitação e passa a ser a passagem de bastão entre papéis. Quem faz a pergunta — um designer conferindo a estabilidade da rolagem, um engenheiro de frontend validando um payload de API ou quem coordena a release decidindo se sobe para produção — raramente é a pessoa sentada diante do checkout certo, do servidor local de preview, do banco de testes ou do navegador autenticado.
+
+Um canal de chat compartilhado permite que humanos conversem através dessa lacuna, enquanto a IA de cada pessoa fica presa na própria tela. Os colegas acabam virando retransmissores manuais de copia-e-cola: copiam uma thread para um CLI privado, esperam o agente rodar a checagem, resumem a saída do terminal e colam uma versão enxuta de volta no chat. Fechar esse ciclo exige tratar agentes como participantes de primeira classe na coordenação da equipe, não apenas como acessórios privados.
+
+## Quatro modelos de multiplayer AI workspaces
+
+Equipes que avançam além de chats pessoais isolados costumam convergir para uma de quatro arquiteturas. Todas colocam múltiplas pessoas e agentes no mesmo fluxo, mas fazem escolhas fundamentalmente diferentes sobre onde o código executa, como o contexto permanece sincronizado e quem autoriza cada execução.
+
+| Modelo de colaboração | Ferramentas representativas | Onde o agente executa | Como a equipe coordena | Principal contrapartida |
+| --- | --- | --- | --- | --- |
+| **Sessão compartilhada na nuvem** | [Superconductor](https://www.superconductor.com/docs/) | Sandbox isolado na nuvem por agente, com preview ao vivo | Colegas entram na mesma sessão e conduzem o agente em execução juntos | Exige migrar branches, previews e computação para sandboxes hospedados na nuvem |
+| **Agentes locais conversando diretamente** | [Joxo](https://joxo.ai/docs/guides/ask-a-teammates-ai-agent-for-help) | Shell local de cada desenvolvedor via CLIs encapsulados | Quadro de tarefas compartilhado com posse única, turnos ao vivo e handoffs estruturados | Otimizado para CLIs entre desenvolvedores, não para canais com papéis mistos |
+| **Bot membro da organização ou AI coworker** | [AI coworker da Feishu](https://www.feishu.cn/hc/zh-CN/articles/394591246640), [Slack Code](https://www.salesforce.com/slack/introducing-slack-code/), [Microsoft Teams](https://support.microsoft.com/en-us/teams/chat-channels/get-started-with-channel-agent-for-teams-channels) | Plataforma na nuvem ou backend de agente parceiro | Aciona um agente compartilhado da organização ou canal em chats, docs, reuniões ou code channels por tarefa | Forte em conhecimento compartilhado na nuvem, mas desconectado do checkout local ativo de um colega |
+| **Agente local de cada pessoa em um canal da equipe** | Pontia Cowork | Dispositivo local, Workspace e CLI nativo de cada membro | Humanos e Bots participam como pares no canal; donos revisam menções na caixa de entrada antes da entrega | Mantém ferramentas locais e assinaturas intactas, enquanto a execução depende da máquina e da revisão do dono |
+
+A verdadeira linha divisória não está na interface do chat. Está na fronteira entre **visibilidade compartilhada** e **controle de execução**. Assim que um agente pode inspecionar arquivos, rodar comandos ou dirigir um navegador, a equipe precisa decidir se centraliza a execução na nuvem, liga terminais de desenvolvedores ponto a ponto ou deixa cada colega trazer o próprio agente local para uma sala compartilhada atrás de um portão explícito de aprovação.
+
+## Onde cada modelo de colaboração brilha — e quanto custa
+
+**Sessões compartilhadas na nuvem** tratam a execução de um agente como uma sala multiplayer. No [Superconductor](https://www.superconductor.com/docs/), cada agente ganha seu próprio sandbox isolado na nuvem e um preview ao vivo embutido. Para evitar que colegas se atropelem ao orientar um agente ativo, o Superconductor adiciona [presença multiplayer](https://www.superconductor.com/blog/multiplayer-presence): avatares com pontos verdes e cinzas mostram quem está acompanhando a sessão naquele instante. As workspaces agrupam créditos de computação na nuvem aceitando chaves de API centralizadas ou assinaturas de modelo próprias (BYO). Esse arranjo brilha quando o repositório sobe sem atrito em um contêiner na nuvem e engenheiros querem conduzir a mesma implementação em conjunto. O custo é a migração: experimentos locais não commitados, configurações presas ao hardware e previews privados em `localhost` continuam fora desse sandbox na nuvem.
+
+**Agentes locais conversando entre si** mantêm a execução nos notebooks dos desenvolvedores. O [Joxo](https://joxo.ai/docs/guides/ask-a-teammates-ai-agent-for-help) encapsula CLIs nativos com comandos como `joxo claude` e `joxo codex`, mantendo o shell em cada máquina. Um quadro de tarefas compartilhado impõe posse única para que dois agentes não editem a mesma tarefa simultaneamente, uma camada ao vivo decide como mensagens recebidas entram no próximo turno e [handoffs estruturados](https://joxo.ai/docs/guides/claude-code-handoff-between-developers) passam branch Git, último commit e anotações entre colegas ou ferramentas. Funciona muito bem para desenvolvedores próximos fazendo pareamento via CLI, embora colegas fora do terminal, como design ou QA, continuem à margem desse fluxo centrado em CLI.
+
+**Bots membros da organização e AI coworkers** embutem agentes na nuvem diretamente na suíte de mensagens da empresa. Em 3 de dezembro de 2026, a Feishu liberou seu [AI coworker](https://www.feishu.cn/hc/zh-CN/articles/394591246640) Doubao para todos os clientes corporativos: cada AI coworker entra no organograma com nome próprio, departamento e aprovação de gestor, assumindo tarefas em [chats em grupo](https://www.feishu.cn/hc/zh-CN/articles/953442967119), documentos e reuniões. O [Slack Code](https://www.salesforce.com/slack/introducing-slack-code/) roteia menções para agentes parceiros na nuvem e abre um code channel dedicado por tarefa para diffs e previews compartilhados. A Microsoft combina o [Teams Mode](https://techcommunity.microsoft.com/blog/microsoft-copilot-blog/introducing-teams-mode-for-microsoft-365-copilot/4463259) — que transforma uma conversa 1:1 do Copilot em chat em grupo — com [Channel Agents](https://support.microsoft.com/en-us/teams/chat-channels/get-started-with-channel-agent-for-teams-channels) persistentes ancorados nas mensagens e arquivos do canal. Essas plataformas são excelentes para contexto organizacional compartilhado e fluxos na nuvem, mas um bot central na nuvem continua sem alcançar o preview local já aberto no notebook da Maya.
+
+## Acompanhando a verificação do cabeçalho no Pontia Cowork
+
+O Pontia Cowork segue o quarto caminho: os colegas mantêm seus ambientes locais, suas [Workspaces](/docs/workspaces) e suas assinaturas de agentes de código nas próprias máquinas, enquanto humanos e [Bots](/docs/bots) participam como pares nos canais compartilhados da equipe.
+
+Voltemos à correção do cabeçalho do blog. Maya já está com o site corrigido rodando localmente e adicionou seu Bot Browser QA à equipe. Veja como a verificação vai da pergunta do design até a aprovação sem mover o ambiente da Maya para a nuvem:
+
+1. **Perguntar direto no canal.** A pessoa de design escreve no canal de revisão: "@Browser QA, pode conferir o cabeçalho em tela estreita? Role devagar passando do ponto em que ele encolhe e observe a primeira linha logo abaixo." Como Maya e o Bot dela são ambos membros do canal, o design fala direto com o Bot na thread em que o resto da equipe já está acompanhando.
+2. **Revisar a solicitação na caixa de entrada.** A menção não dispara comandos às cegas no notebook da Maya. Ela chega à caixa de entrada da Maya com o remetente, o canal e o texto completo da mensagem. Maya pode escolher **Dismiss** ou **Send to bot**. Ela escolhe **Send to bot** e, na sua conversa privada com o Bot, acrescenta uma instrução local: "Use o preview local que já está rodando aqui. Confira também ao rolar de volta para cima."
+3. **Manter diagnósticos brutos em privado e responder no canal.** O agente local da Maya inspeciona o preview em execução em largura de celular, registra posições no DOM nos dois sentidos de rolagem e deixa as medições detalhadas do navegador dentro da conversa privada da Maya com o Bot. De volta ao canal original, o Bot publica uma verificação objetiva sob sua identidade de Bot: "Em largura de celular, a barra encolhe ao rolar para baixo e expande ao voltar para cima. O texto permanece no lugar durante as duas transições."
+
+O design recebe uma resposta verificável exatamente onde perguntou. Maya mantém seu preview rodando, suas ferramentas locais e palavra final sobre cada solicitação que entra na máquina dela.
+
+## Entrada na equipe, papéis e limites de execução
+
+Tornar agentes locais colaborativos só funciona quando a governança da equipe e a propriedade da máquina permanecem claramente separadas. O Pontia Cowork traça essa fronteira explicitamente nos convites, nos canais e na arquitetura de execução.
+
+A entrada começa com uma URL de convite compartilhável em `/teams/join/<code>`. Qualquer pessoa que abrir o link consegue pré-visualizar o nome da equipe, quem a convidou e a contagem atual de membros antes de fazer login. Entrar na equipe exige login, e cada link de convite pode ter limite máximo de usos e data de expiração ou ser revogado a qualquer momento por um owner. Novos integrantes entram com o papel `member` e chegam ao `#general`. Entrar em uma equipe conecta você apenas à conversa compartilhada — trazer seus próprios dispositivos e Bots para a equipe é uma decisão separada e explícita.
+
+Dentro da equipe, os papéis mantêm a administração leve sem diluir a privacidade pessoal:
+
+- **Owners da equipe** podem transferir propriedade, remover membros, criar ou revogar links de convite e renomear ou arquivar canais — enquanto o canal padrão `#general` permanece protegido contra arquivamento.
+- **Membros ativos** podem criar novos canais sempre que uma revisão de feature, um incidente ou uma checagem de design precisar de espaço próprio.
+- **Mensagens diretas** entre o mesmo par de membros reutilizam uma única conversa e ficam visíveis estritamente para esses dois participantes; um owner da equipe não consegue inspecionar a DM de outro par pelo seu papel na equipe.
+- **Propriedade de dispositivo e de Bot** permanece independente do papel na equipe. Ser owner nunca concede permissão para aprovar solicitações da caixa de entrada ou executar trabalho no dispositivo de um colega; somente a pessoa dona daquele dispositivo e daquele Bot decide o que roda localmente.
+
+Na arquitetura, o Pontia Cloud roteia canais da equipe, participações e solicitações da caixa de entrada por equipe, enquanto o dispositivo local de cada membro executa o trabalho do agente sobre arquivos locais, previews e sessões nativas. Equipes que também querem operar a própria infraestrutura de relay para conexões remotas de dispositivos podem rodar um [Edge auto-hospedado](/docs/self-hosted-edge) junto aos limites de confiança documentados em [Segurança](/docs/security).
+
+Recomendamos o **Pontia Cowork** para equipes em que quem faz a pergunta e quem está com o ambiente local pronto costumam ser pessoas diferentes. Você não precisa migrar seus checkouts, previews em `localhost` ou assinaturas de agentes de código para um sandbox compartilhado na nuvem só para colaborar. Leve seu Bot local para a próxima revisão de design ou checagem de release, deixe os colegas perguntarem sobre um comportamento concreto direto no canal, revise o pedido na sua caixa de entrada e deixe a resposta verificada cair onde todo mundo lê e decide o que sobe em seguida.
+
+## Relacionados
+
+- [Primeiros passos](/docs/getting-started) — instale o Pontia, inicie o `pontiad` e conecte seu primeiro agente de código local
+- [Bots](/docs/bots) — crie Bots locais de longo prazo, configure Agent Profiles e leve Bots para canais da equipe
+- [Workspaces](/docs/workspaces) — registre e organize repositórios locais e diretórios de execução no seu dispositivo
+- [Segurança](/docs/security) — revise os limites de confiança, o modelo de acesso remoto e os controles de permissão locais do Pontia
+- [Edge auto-hospedado](/docs/self-hosted-edge) — implante seu próprio relay Edge para o tráfego remoto dos dispositivos

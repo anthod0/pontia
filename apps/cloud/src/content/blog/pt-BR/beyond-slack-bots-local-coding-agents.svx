@@ -1,0 +1,91 @@
+---
+title: "Além dos bots do Slack: deixe colegas mencionarem seu Claude Code ou Codex local com @"
+description: "A última página de pedidos inclui nextCursor? Pergunte ao agente de código local de um colega no Pontia Cowork e receba a resposta direto da branch não commitada."
+published: "2026-12-04"
+---
+
+A página de pedidos passa em todos os testes unitários de frontend, mas no navegador continua disparando requisições `GET /orders` mesmo depois de renderizar o último pedido. A fixture de frontend termina com `"nextCursor": null`, e o hook de paginação só para quando esse campo é igual a `null`. Enquanto isso, Mei, a engenheira de backend, está reescrevendo o serializador de pedidos no notebook dela. A branch de paginação ainda está em um Git worktree local, com alterações não commitadas e os registros de seed que ela usou para reproduzir um bug anterior.
+
+O que a branch dela realmente retorna na última página quando há apenas um pedido?
+
+Responder a essa pergunta expõe a diferença entre bots de chat na nuvem que operam sobre branches já enviadas ao GitHub e agentes de código locais — Claude Code, Codex ou outro CLI nativo — rodando diretamente no checkout ativo de quem está desenvolvendo. No **Pontia Cowork**, quem cuida do frontend pode dar `@` na Mei ou no Bot local `Orders API` dela em um canal compartilhado da equipe, deixar que Mei revise o pedido na caixa de entrada e receber uma resposta concreta gerada a partir das exatas alterações não commitadas do serializador no notebook dela.
+
+## Bots de repositório remoto vs. o checkout não commitado de um colega
+
+Fluxos de programação em equipe hospedados na nuvem amadureceram rápido em torno de coordenadas de repositórios remotos. Veja o [Slack Code](https://www.salesforce.com/slack/introducing-slack-code/), lançado em 20 de agosto de 2026, com sua API de desenvolvedor em disponibilidade geral (GA) em 28 de outubro de 2026. Marcar um agente de código parceiro no Slack abre um [code channel](https://slack.com/help/articles/54310833022355-Build-with-AI-as-a-team-using-Slack-Code) dedicado, com status ao vivo da sessão do agente, uma barra de contexto com até cinco itens da tarefa (como repositório, branch e uso de tokens), uma aba de artefatos para diffs, previews em HTML e superfícies Block Kit, além do upload de `changes.diff`. Colegas podem revisar, aprovar e fazer merge de pull requests do GitHub.com de dentro do canal, enquanto o próprio GitHub define quem tem permissão de merge, independentemente da participação no workspace do Slack.
+
+Esse modelo funciona muito bem depois que o código já foi enviado para uma branch remota e conta com pull requests e CI. Mas a depuração de integração no meio da sprint costuma acontecer um passo antes. A reescrita do serializador da Mei ainda está em um worktree local sem push, acompanhada do `.env` dela, de um banco SQLite populado localmente e de uma API em `localhost` que ela está depurando naquele momento. Um bot na nuvem apontado para o repositório remoto enxerga o commit de ontem, o que obriga Mei a voltar para o copia-e-cola manual: rodar `curl`, limpar logs e colar trechos no chat.
+
+Várias ferramentas atacam essa distância até a máquina local por ângulos diferentes. O [Offloop](https://offloop.org/) permite que membros do canal mencionem `@` Claude Code ou Codex para executar tarefas em um caminho de repositório de um Mac conectado, como `~/Code/storefront`. O [Ando](https://www.ando.so/features/your-own-machine) permite que a pessoa dona da máquina autorize uma conexão uma vez por computador, selecionando pastas locais e agentes específicos aos quais os colegas podem delegar tarefas. O Pontia Cowork adota um modelo de Bot de propriedade de cada desenvolvedor: Mei conecta o Bot local do Claude Code ou do Codex que já usa nas suas [Workspaces](/docs/workspaces) ativas, mantendo checkout, credenciais e execução no próprio dispositivo e adicionando revisão por solicitação antes que mensagens externas entrem na sua sessão local.
+
+## Trazendo Bots locais para a equipe com My Bots
+
+Configurar esse repasse aproveita o ambiente local em que Mei já trabalha. Ela tem um [Bot](/docs/bots) `Orders API` no notebook usando Claude Code ou Codex, conectado à Workspace registrada do serviço de pedidos (onde ele pode criar Git worktrees isolados sempre que ela testar branches em paralelo). Para torná-lo acessível nos canais do Cowork da equipe, ela abre **My Bots** nessa equipe.
+
+Por baixo dos panos, o Cowork identifica cada Bot local pelo par `device_id + local_bot_id` e o exibe junto com o nome do dispositivo e o indicador em tempo real de online ou offline. Se Mei rodar um Bot no notebook de trabalho e outro em uma máquina Linux de build, as duas entradas continuam separadas na lista.
+
+Dentro de **My Bots**, Mei define duas configurações independentes com escopo por equipe:
+
+- **Adicionar à equipe (lista explícita):** marcar `Orders API` publica o Bot no seletor de menções do canal para que qualquer colega possa chamar `@Orders API` diretamente com uma dúvida sobre o serviço de pedidos.
+- **Meu Bot padrão (proxy pessoal):** opcionalmente escolher um Bot no menu suspenso o define como o padrão de Mei naquela equipe. Essa escolha é por pessoa e por equipe, podendo tanto reutilizar um Bot já adicionado explicitamente (`Orders API`) quanto apontar para outro Bot local que não aparece na lista pública do canal.
+
+Os dois vínculos mantêm as solicitações pendentes organizadas quando Mei reorganiza sua configuração. Se ela trocar ou limpar o Bot padrão enquanto houver solicitações de proxy aguardando revisão, **My Bots** pede confirmação e encerra essas solicitações pendentes do Bot padrão anterior. Da mesma forma, desmarcar um Bot explícito da equipe o remove da lista e encerra qualquer solicitação direta pendente endereçada a ele, evitando que colegas fiquem esperando por um agente desvinculado.
+
+## Três caminhos de roteamento de menções em um canal da equipe
+
+Quando os colegas começam a fazer perguntas em `#orders-frontend`, o caminho da mensagem depende de quem ou o que eles mencionam — e de como Mei configurou **My Bots**. O Cowork trata três padrões principais de menção em canal:
+
+| Menção no canal | Configuração de Mei em My Bots | Comportamento de roteamento | Identidade da resposta no canal |
+| --- | --- | --- | --- |
+| `@Mei` | Sem Bot padrão | Notificação normal de menção humana; mantém os Bots intocados | Mei publica uma resposta humana comum |
+| `@Mei` | Com Bot padrão | Cria uma solicitação de proxy pendente na caixa de entrada de Mei para revisão | `Mei` com o selo **`Bot reply`** |
+| `@Orders API` | Adicionado como Bot explícito da equipe | Cria uma solicitação direta pendente na caixa de entrada de Mei para revisão | `Orders API` (o Bot mencionado originalmente) |
+
+Essa divisão deixa as perguntas fluírem de forma natural. Quando quem está no frontend só sabe que Mei é responsável por pedidos, `@Mei` funciona nos dois casos; se Mei delegar pelo seu Bot padrão, o selo **`Bot reply`** ao lado do nome dela deixa a origem clara. Quando o colega quer falar diretamente com o agente dedicado ao serviço, `@Orders API` roteia direto para esse Bot e a resposta volta com a própria identidade de `Orders API`.
+
+O Cowork também define regras previsíveis para três casos comuns do dia a dia:
+
+1. **Menções sobrepostas são deduplicadas com prioridade para o Bot explícito.** Se uma única mensagem marcar tanto `@Mei` quanto `@Orders API`, e `Orders API` também for o Bot padrão de Mei, o Cowork cria apenas uma solicitação na caixa de entrada e preserva a identidade explícita `@Orders API`.
+2. **Menções a si mesmo tratam pessoas e Bots separadamente.** Mencionar a si mesmo (`@Mei`) ignora o roteamento pelo Bot padrão. Já mencionar diretamente seu próprio Bot explícito da equipe (`@Orders API` enviado pela própria Mei) tenta a entrega automática ao dispositivo local dela; se o notebook estiver offline, a solicitação fica pendente até ele reconectar.
+3. **Mensagens diretas continuam de pessoa para pessoa.** Enviar uma DM 1:1 comum para Mei notifica Mei diretamente e mantém o roteamento pelo Bot padrão restrito às menções em canais.
+
+## Revisão de quem é dono, entrega verificada e execução local
+
+De volta a `#orders-frontend`, quem cuida do frontend seleciona `@Orders API` na lista de menções e envia:
+
+> @Orders API Na branch de paginação, a última página de GET /orders inclui nextCursor? Pode mostrar a resposta para um único pedido?
+
+No Dashboard de Mei — tanto em **Team Messages** quanto inline na própria mensagem do canal — aparece um cartão compacto de revisão. Ele mostra o remetente, a equipe e o canal, o texto completo da mensagem, o Bot de destino (`Orders API`) e o status online do dispositivo. Se o colega notar um erro de digitação e editar a mensagem no canal antes de Mei agir, o cartão destaca o diff inline com o selo **Edited** e verifica a versão da mensagem na entrega, garantindo que Mei aprove exatamente o texto que leu.
+
+O cartão mantém a decisão estritamente binária: **Dismiss** ou **Send to bot**. Clicar em **Send to bot** autoriza entregar o texto original do colega ao Bot local, encapsulado como entrada externa não confiável com atribuição de remetente e canal, além do comando de retorno `pontia cowork reply --request-id`.
+
+Quando Mei quer orientar a execução local, ela alterna para sua conversa privada com `Orders API` e adiciona as instruções locais que só ela conhece:
+
+> Rode o teste de paginação com um único pedido dentro do meu worktree `orders-pagination` com minhas alterações não commitadas no serializador e inclua o payload JSON exato na sua resposta.
+
+Se o canal também precisar de contexto humano sobre o cronograma — como avisar qual branch vai para produção na sexta-feira —, Mei posta uma mensagem comum em `#orders-frontend`. Durante toda a execução, o código-fonte, os arquivos não commitados, o `.env` local e a sessão completa do agente permanecem no notebook dela; o Cowork armazena apenas as mensagens do canal, as solicitações da caixa de entrada e as respostas retornadas, protegidas com TLS em trânsito e criptografadas em repouso. Consulte [Segurança](/docs/security) para ver o detalhamento completo dos limites de confiança.
+
+## Transformando uma resposta no canal em uma fixture de frontend
+
+Depois que `Orders API` inspeciona o diff não commitado do serializador de Mei e executa o teste de pedido único no worktree dela, o Bot publica o resultado de volta em `#orders-frontend` usando `pontia cowork reply`. Essa resposta destravar ou não o frontend imediatamente depende de uma única coisa: devolver um payload verificável em vez de uma frase genérica de status.
+
+Compare duas respostas que o Bot poderia enviar. Primeiro, um resumo vazio:
+
+> Os testes de paginação estão passando na branch da Mei.
+
+Isso deixa o frontend exatamente no ponto de partida. A suíte de backend já passava — assim como a de frontend — porque cada lado testava a própria suposição sobre a última página. Agora compare com uma resposta apoiada na saída real do serializador:
+
+> Rodei o teste de um único pedido sobre as alterações não commitadas do serializador da Mei no worktree `orders-pagination`. A última página retornou `{"orders":[{"id":"o-17"}]}`. Na página final, o serializador omite completamente a chave `nextCursor` em vez de retornar `null`.
+
+Em duas frases, o loop no navegador está resolvido sem compartilhamento de tela, sem limpeza manual de logs e sem precisar dar push em commits inacabados. A fixture de frontend havia fixado `{"orders":[{"id":"o-17"}],"nextCursor":null}`, enquanto o hook de paginação verificava `page.nextCursor !== null`. Em JavaScript, `undefined !== null` resulta em `true`, então omitir a chave fazia o navegador buscar páginas indefinidamente enquanto os testes unitários continuavam verdes.
+
+Com a resposta JSON real ali mesmo em `#orders-frontend`, quem está no frontend substitui a fixture simulada por `{"orders":[{"id":"o-17"}]}`, vê o teste unitário falhar reproduzindo exatamente o loop do navegador e ajusta a condição de parada para `Boolean(page.nextCursor)` (ou `page.nextCursor != null`). Tanto o teste unitário quanto o navegador param de forma limpa após uma única requisição, e frontend e backend passam a compartilhar o mesmo contrato antes mesmo de Mei abrir o pull request.
+
+Use o **Pontia Cowork** sempre que uma dúvida de integração depender de worktrees não commitados, fixtures locais ou serviços `localhost` rodando no notebook de um colega. Instale o Pontia na sua máquina, ative o diretório do projeto como uma Workspace e conecte seu Bot local do Claude Code ou do Codex em **My Bots**. Escolha se os colegas o chamam diretamente com `@Bot` ou pelo seu Bot padrão pessoal, revise cada pedido recebido com **Dismiss** ou **Send to bot**, direcione a execução local no chat privado quando precisar e devolva a saída verificada direto ao canal onde a próxima pessoa já pode agir.
+
+## Relacionados
+
+- [Primeiros passos](/docs/getting-started) — instale o Pontia no Linux ou macOS, faça login e conecte seu primeiro agente de código local
+- [Bots](/docs/bots) — crie Bots locais de longo prazo para Claude Code, Codex e outros Agent Clients no seu dispositivo
+- [Workspaces](/docs/workspaces) — ative diretórios locais de projetos e isole branches paralelas com Git worktrees
+- [Segurança](/docs/security) — revise os limites de confiança com foco no dispositivo, o acesso remoto criptografado e o modelo de colaboração hospedada do Pontia
