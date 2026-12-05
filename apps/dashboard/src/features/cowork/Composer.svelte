@@ -38,6 +38,7 @@
 </script>
 
 <script lang="ts">
+  import { MAX_FILE_BYTES, MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH } from "@pontia/cowork-contract/constants"
   import { observePromptWrap, promptLineClass } from '$lib/components/file-picker/promptLine'
   import { PREVIEW_TYPES } from '$lib/downloads/preview'
   import { translate } from '$lib/i18n'
@@ -139,11 +140,11 @@
 
   function addFiles(files: FileList | File[]) {
     for (const file of files) {
-      if (attachments.length >= 10) {
+      if (attachments.length >= MAX_ATTACHMENTS) {
         toast.error('A message can have up to 10 attachments.')
         break
       }
-      if (file.size > 100 * 1024 * 1024) {
+      if (file.size > MAX_FILE_BYTES) {
         toast.error(file.name + ' exceeds 100 MiB.')
         continue
       }
@@ -201,7 +202,7 @@
     suggestion ? mentionCandidates(members, onlineUserIds, access.userId, suggestion.query, dmPeerId) : [],
   )
   const cannotSend = $derived(
-    busy || body.length > 16000 || (!body.trim() && !attachments.length)
+    busy || body.length > MAX_MESSAGE_LENGTH || (!body.trim() && !attachments.length)
     || attachments.some(item => item.progress < 100 || item.error),
   )
   $effect(() => {

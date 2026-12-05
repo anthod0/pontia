@@ -1,5 +1,5 @@
-import { isValidDeviceHandle } from "../../../lib/deviceHandle";
-import { isEdgePort, isPublicEdgeHost } from "./edgeEndpoint";
+import { isValidDeviceHandle } from "@pontia/remote-access-core/deviceHandle";
+import { isEdgePort, isValidEdgeHost } from "@pontia/remote-access-core/edgeEndpoint";
 
 const CLOUD_ORIGIN = "https://pontia.dev";
 const PUBLIC_DASHBOARD_ORIGIN = "https://app.pontia.dev";
@@ -93,7 +93,7 @@ function parseEdgeOrigin(value: unknown): string {
     url.pathname !== "/" ||
     url.search ||
     url.hash ||
-    !isPublicEdgeHost(hostname) ||
+    !isValidEdgeHost(hostname) ||
     NON_EDGE_HOSTS.has(hostname) ||
     !isEdgePort(Number(url.port || 443))
   ) {

@@ -1,3 +1,4 @@
+import { type WsClientFrame, WS_MEMBERSHIP_REVOKED } from "@pontia/cowork-contract/ws";
 import type { WsServerEvent, TeamWsHandlers } from "../../../features/cowork/types";
 import { refreshCoworkSession } from "./client";
 
@@ -29,7 +30,7 @@ export function connectTeamWs(teamId: string, handlers: TeamWsHandlers) {
       attempt = 0;
       heartbeat = setInterval(() => {
         if (socket.readyState !== socket.OPEN) return;
-        socket.send(JSON.stringify({ type: "ping" }));
+        socket.send(JSON.stringify({ type: "ping" } satisfies WsClientFrame));
         pongTimeout = setTimeout(() => socket.close(), 10000);
       }, 30000);
       handlers.onOpen?.();
@@ -45,7 +46,7 @@ export function connectTeamWs(teamId: string, handlers: TeamWsHandlers) {
       clearTimeout(pongTimeout);
       handlers.onClose?.(event);
       if (stopped) return;
-      if (event.code === 4003) {
+      if (event.code === WS_MEMBERSHIP_REVOKED) {
         stopped = true;
         handlers.onMembershipRevoked?.();
       } else if (!opened && !refreshed && event.code !== 1000) {

@@ -2,7 +2,7 @@ import { and, eq, exists } from "drizzle-orm";
 import { consumeEdgeTicket, issueEdgeTicket, type EdgeTicketDependencies } from "../edge-tickets";
 import type { Database } from "@pontia/cloud-db";
 import { devices, edges } from "@pontia/cloud-db/schema";
-import { isUuidV7 } from "../uuid";
+import { isUuidV7 } from "@pontia/cloud-auth";
 import { edgeIsAccessibleTo, findOwnedDeviceTarget } from "./resources";
 
 const TICKET_LIFETIME_MS = 60_000;

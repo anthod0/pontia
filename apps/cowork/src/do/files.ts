@@ -1,3 +1,8 @@
+import {
+  teamFilesPrefix,
+  MAX_ATTACHMENTS,
+  MAX_FILE_BYTES,
+} from "@pontia/cowork-contract/constants";
 import { v7 } from "uuid";
 import { fail, type Env } from "../types";
 import type { FileInput } from "../validation";
@@ -35,9 +40,9 @@ export function reserve(
   requestId: string | null = null,
 ) {
   assertChannelAccess(sql, user, cid);
-  if (input.size_bytes > 100 * 1024 ** 2) fail("file_too_large");
+  if (input.size_bytes > MAX_FILE_BYTES) fail("file_too_large");
   const { team_id } = sql.exec<{ team_id: string }>("SELECT team_id FROM team_meta").one();
-  const key = `teams/${team_id}/files/${input.sha256}`;
+  const key = teamFilesPrefix(team_id) + input.sha256;
   const staging = sql
     .exec<{ n: number; bytes: number }>(
       "SELECT count(*) AS n, coalesce(sum(size_bytes),0) AS bytes FROM team_files WHERE uploader_user_id=? AND status IN ('init','uploaded')",
@@ -112,7 +117,7 @@ export function bind(
   requestId: string | null = null,
 ) {
   const unique = [...new Set(ids)];
-  if (unique.length > 10) fail("too_many_attachments");
+  if (unique.length > MAX_ATTACHMENTS) fail("too_many_attachments");
   return unique.map((id, index) => {
     const f =
       sql

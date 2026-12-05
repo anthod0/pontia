@@ -329,7 +329,7 @@ test.each(["local", "public without teams", "public with teams", "public disable
       agent_node: null,
       has_related_workflows: false,
     });
-    history.replaceState({}, "", "/device/chat/session-1?panel=team");
+    history.replaceState({}, "", "/laptop/chat/session-1?panel=team");
     render(SessionPanelHarness);
     await screen.findByRole("tab", { name: "Files" });
     if (mode === "public with teams") {
@@ -362,7 +362,7 @@ test("the team shortcut opens a Bot-owned Session's panel with its deliveries fi
     agent_node: null,
     has_related_workflows: false,
   });
-  history.replaceState({}, "", "/device/chat/session-1");
+  history.replaceState({}, "", "/laptop/chat/session-1");
   render(SessionPanelHarness, { botId: "current" });
   await screen.findByRole("button", { name: "Sidebar" });
   dispatchShortcut(new KeyboardEvent("keydown", { code: "KeyY", altKey: true }));

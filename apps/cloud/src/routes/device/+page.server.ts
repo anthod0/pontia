@@ -6,7 +6,7 @@ import {
   recordUserCodeAttempt,
 } from "$lib/server/auth/device";
 import { currentLogin, environment } from "$lib/server/auth/http";
-import { isUuidV7 } from "$lib/server/uuid";
+import { isUuidV7 } from "@pontia/cloud-auth";
 import { PUBLIC_DASHBOARD_ORIGIN } from "$lib/server/auth/return-to";
 import { database } from "@pontia/cloud-db";
 import { m } from "$lib/paraglide/messages";

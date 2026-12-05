@@ -1,3 +1,4 @@
+import { LOGIN_COOKIE_NAME, verifySignedLogin, verifyLogin, AuthError } from "@pontia/cloud-auth";
 import { error, isRedirect, redirect, type Cookies, type RequestEvent } from "@sveltejs/kit";
 import { eq } from "drizzle-orm";
 import { baseLocale, isLocale, localizeHref } from "$lib/paraglide/runtime";
@@ -14,7 +15,7 @@ import {
   logout,
   verifiedEmailCandidate,
 } from "./identity";
-import { issueLogin, signedLogin, verifyLogin } from "./jwt";
+import { issueLogin } from "./jwt";
 import { beginOAuth, exchangeAccount, OAUTH_SECONDS, readOAuth } from "./oauth";
 import { normalizeLoginReturnTo } from "./return-to";
 import { issuePendingAccount, PENDING_ACCOUNT_SECONDS, readPendingAccount } from "./pending";
@@ -24,9 +25,8 @@ import {
   refreshBrowserSession,
 } from "./refresh";
 import { authSessionRequest } from "./session-request";
-import { AuthError, type Provider } from "./types";
+import type { Provider } from "./types";
 
-const LOGIN_COOKIE = "__Host-_at";
 const REFRESH_COOKIE = "__Host-_rt";
 const OAUTH_COOKIE = "__Host-_oauth";
 const PENDING_ACCOUNT_COOKIE = "__Host-_pending_account";
@@ -86,7 +86,7 @@ function sameOriginPost(event: RequestEvent) {
 }
 
 export async function currentLogin(event: Pick<RequestEvent, "platform" | "cookies">) {
-  const token = event.cookies.get(LOGIN_COOKIE);
+  const token = event.cookies.get(LOGIN_COOKIE_NAME);
   const refreshToken = event.cookies.get(REFRESH_COOKIE);
   if (!token && !refreshToken) return null;
   const env = environment(event);
@@ -109,7 +109,7 @@ export async function currentLogin(event: Pick<RequestEvent, "platform" | "cooki
       new Date(),
       session.userId,
     );
-    event.cookies.set(LOGIN_COOKIE, credential.token, {
+    event.cookies.set(LOGIN_COOKIE_NAME, credential.token, {
       ...cookieOptions,
       expires: credential.expiresAt,
     });
@@ -120,7 +120,7 @@ export async function currentLogin(event: Pick<RequestEvent, "platform" | "cooki
     return await verifyLogin(credential.token, env.JWT_SECRET);
   } catch (cause) {
     if (!(cause instanceof AuthError)) throw cause;
-    event.cookies.delete(LOGIN_COOKIE, cookieOptions);
+    event.cookies.delete(LOGIN_COOKIE_NAME, cookieOptions);
     event.cookies.delete(REFRESH_COOKIE, cookieOptions);
     return null;
   }
@@ -131,7 +131,7 @@ export function clearPendingAccount(cookies: Cookies) {
 }
 
 function clearCookies(cookies: Cookies) {
-  cookies.delete(LOGIN_COOKIE, cookieOptions);
+  cookies.delete(LOGIN_COOKIE_NAME, cookieOptions);
   cookies.delete(REFRESH_COOKIE, cookieOptions);
   cookies.delete(OAUTH_COOKIE, cookieOptions);
   clearPendingAccount(cookies);
@@ -148,7 +148,7 @@ async function establishBrowserLogin(
     issueLogin(db, loginId, secret),
     createBrowserRefreshToken(db, loginId),
   ]);
-  event.cookies.set(LOGIN_COOKIE, credential.token, {
+  event.cookies.set(LOGIN_COOKIE_NAME, credential.token, {
     ...cookieOptions,
     expires: credential.expiresAt,
   });
@@ -346,7 +346,7 @@ export async function callback(event: RequestEvent) {
 export async function endLogin(event: RequestEvent) {
   sameOriginPost(event);
   const locale = authLocale(event);
-  const token = event.cookies.get(LOGIN_COOKIE);
+  const token = event.cookies.get(LOGIN_COOKIE_NAME);
   const refreshToken = event.cookies.get(REFRESH_COOKIE);
   try {
     const env = environment(event);
@@ -354,7 +354,7 @@ export async function endLogin(event: RequestEvent) {
     if (token) {
       let claims;
       try {
-        claims = await signedLogin(token, env.JWT_SECRET);
+        claims = await verifySignedLogin(token, env.JWT_SECRET);
       } catch (cause) {
         if (!(cause instanceof AuthError)) throw cause;
       }

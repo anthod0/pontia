@@ -1,6 +1,6 @@
 import { and, eq, gt, isNull, type SQL, sql } from "drizzle-orm";
 import { base64url } from "jose";
-import { sha256Base64url } from "./crypto";
+import { sha256Base64url } from "@pontia/cloud-auth";
 import type { Database } from "@pontia/cloud-db";
 import { edgeTickets } from "@pontia/cloud-db/schema";
 

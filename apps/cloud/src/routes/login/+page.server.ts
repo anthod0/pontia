@@ -1,3 +1,4 @@
+import { LOGIN_COOKIE_NAME } from "@pontia/cloud-auth";
 import { redirect } from "@sveltejs/kit";
 import { currentLogin, loginReturnTo } from "$lib/server/auth/http";
 import { localizeHref } from "$lib/paraglide/runtime";
@@ -12,7 +13,7 @@ export const load: PageServerLoad = async (event) => {
   if (await currentLogin(event)) redirect(303, returnTo);
   return {
     error: event.url.searchParams.get("error"),
-    hasCredential: !!event.cookies.get("__Host-_at"),
+    hasCredential: !!event.cookies.get(LOGIN_COOKIE_NAME),
     returnTo,
   };
 };

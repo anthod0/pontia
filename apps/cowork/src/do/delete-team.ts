@@ -1,5 +1,5 @@
+import { teamFilesPrefix, avatarPrefix } from "@pontia/cowork-contract/constants";
 import { fail, type Env } from "../types";
-import { avatarPrefix } from "../team-avatar";
 
 export function markDeleted(sql: SqlStorage, user: string) {
   const { owner_user_id } = sql
@@ -19,7 +19,7 @@ export async function destroyTeam(storage: DurableObjectStorage, env: Env, teamI
       await env.PUBLIC_FILES.delete(page.objects.map((object) => object.key));
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
-  const prefix = `teams/${teamId}/files/`;
+  const prefix = teamFilesPrefix(teamId);
   await env.DB.prepare(
     "INSERT OR IGNORE INTO cowork_storage_cleanup_queue(id,team_id,target_kind,target_path) VALUES(?,?,'prefix',?)",
   )

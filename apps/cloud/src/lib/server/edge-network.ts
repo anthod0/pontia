@@ -1,10 +1,17 @@
+import {
+  DNS_LABEL,
+  isValidEdgeHost,
+  isGlobalUnicastIp,
+  isGlobalUnicastIpv4,
+  isEdgePort,
+  edgeAuthority,
+} from "@pontia/remote-access-core/edgeEndpoint";
 import { base64url } from "jose";
 import {
   DnsProviderError,
   readDnsProviderResponse,
   type DnsOperation,
 } from "./cloudflare-dns-errors";
-import { isEdgePort, edgeAuthority } from "../edge-port";
 import { capabilitySigningKey, signEdgeControlToken } from "./edge-auth";
 
 const EDGE_ZONE = "edge.pontia.dev";
@@ -14,19 +21,6 @@ const HEALTH_RESPONSE = "ok";
 const DOH_ENDPOINT = "https://cloudflare-dns.com/dns-query";
 const RELEASE_VERSION =
   /^\d+\.\d+\.\d+(?:-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i;
-const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const TOP_LEVEL_LABEL = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59}[a-z0-9])$/;
-// Local, private, and special-use names (RFC 6761, RFC 6762, RFC 8375, RFC 9476).
-const RESERVED_TOP_LEVEL_LABELS = new Set([
-  "localhost",
-  "local",
-  "internal",
-  "arpa",
-  "localdomain",
-  "invalid",
-  "onion",
-  "alt",
-]);
 const OWNERSHIP_KEY_LABEL = "pontia-edge-ownership-key-v1\0";
 const OWNERSHIP_PROOF_LABEL = "pontia-edge-ownership-v1\0";
 
@@ -40,23 +34,6 @@ export type EdgeHealth =
   | { status: "unreachable" };
 
 type HttpFetcher = (input: string, init: RequestInit) => Promise<Response>;
-
-function isValidEdgeHostname(value: string): boolean {
-  if (typeof value !== "string" || value.length === 0 || value.length > 253) return false;
-  const labels = value.split(".");
-  const topLevel = labels.at(-1) ?? "";
-  return (
-    labels.length >= 2 &&
-    labels.every((label) => DNS_LABEL.test(label)) &&
-    TOP_LEVEL_LABEL.test(topLevel) &&
-    !RESERVED_TOP_LEVEL_LABELS.has(topLevel)
-  );
-}
-
-/** A canonical public DNS name or public unicast IP address. */
-export function isValidEdgeHost(value: unknown): value is string {
-  return typeof value === "string" && (isValidEdgeHostname(value) || isGlobalUnicastIp(value));
-}
 
 function urlHostname(parsed: URL) {
   return parsed.hostname.startsWith("[") ? parsed.hostname.slice(1, -1) : parsed.hostname;
@@ -111,63 +88,6 @@ export function isLegacyEdgeDnsOwner(env: App.Platform["env"], userId: string): 
     .map((id) => id.trim())
     .filter(Boolean)
     .includes(userId);
-}
-
-export function isGlobalUnicastIpv4(value: string): boolean {
-  const parts = value.split(".");
-  if (parts.length !== 4 || parts.some((part) => !/^(?:0|[1-9][0-9]{0,2})$/.test(part))) {
-    return false;
-  }
-  const octets = parts.map(Number);
-  if (octets.some((part) => part > 255)) return false;
-  const [a, b, c] = octets;
-  return !(
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    a >= 224 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 0 && c === 0 && octets[3] !== 9 && octets[3] !== 10) ||
-    (a === 192 && b === 0 && c === 2) ||
-    (a === 192 && b === 88 && c === 99) ||
-    (a === 192 && b === 168) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    (a === 198 && b === 51 && c === 100) ||
-    (a === 203 && b === 0 && c === 113)
-  );
-}
-
-function ipv6Segments(value: string): number[] | null {
-  if (!/^[0-9a-f:]+$/i.test(value) || value.split("::").length > 2) return null;
-  const [head, tail] = value.includes("::") ? value.split("::") : [value, undefined];
-  const parse = (part: string) => (part === "" ? [] : part.split(":"));
-  const left = parse(head);
-  const right = tail === undefined ? [] : parse(tail);
-  const missing = 8 - left.length - right.length;
-  if (tail === undefined ? missing !== 0 : missing < 1) return null;
-  const groups = [...left, ...Array<string>(tail === undefined ? 0 : missing).fill("0"), ...right];
-  if (groups.some((group) => !/^[0-9a-f]{1,4}$/i.test(group))) return null;
-  return groups.map((group) => Number.parseInt(group, 16));
-}
-
-/** Allocated global unicast space (2000::/3) without special-purpose or address-embedding blocks. */
-export function isGlobalUnicastIpv6(value: string): boolean {
-  const segments = ipv6Segments(value);
-  if (!segments) return false;
-  const [a, b] = segments;
-  return (
-    (a & 0xe000) === 0x2000 &&
-    !(a === 0x2001 && b < 0x0200) &&
-    !(a === 0x2001 && b === 0x0db8) &&
-    a !== 0x2002 &&
-    !(a === 0x3fff && b < 0x1000)
-  );
-}
-
-export function isGlobalUnicastIp(value: string): boolean {
-  return value.includes(":") ? isGlobalUnicastIpv6(value) : isGlobalUnicastIpv4(value);
 }
 
 export type PublicDnsResult = "public" | "non_public";

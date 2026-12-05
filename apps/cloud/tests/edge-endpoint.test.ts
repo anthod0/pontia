@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { generateKeyPair } from "jose";
-import { isEdgePort } from "../src/lib/edge-port";
+import { isEdgePort } from "@pontia/remote-access-core/edgeEndpoint";
 import { edgeApiOrigin, probeEdgeHealth } from "../src/lib/server/edge-network";
 
 test("port policy rejects unsafe ports, not an application whitelist", () => {

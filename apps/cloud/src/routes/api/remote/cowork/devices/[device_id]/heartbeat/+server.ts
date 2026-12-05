@@ -1,3 +1,8 @@
+import {
+  ACTIVE_HEARTBEAT_SECONDS,
+  IDLE_HEARTBEAT_SECONDS,
+  HEARTBEAT_LEASE_SECONDS,
+} from "@pontia/cowork-contract/constants";
 import { json } from "@sveltejs/kit";
 import { and, eq } from "drizzle-orm";
 import { devices, teamBotBindings, teams } from "@pontia/cloud-db/schema";
@@ -32,7 +37,7 @@ export const POST: RequestHandler = async (event) => {
   return json({
     bound_local_bot_ids: bindings.map((binding) => binding.localBotId),
     active,
-    heartbeat_secs: active ? 60 : 300,
-    lease_ttl_secs: 180,
+    heartbeat_secs: active ? ACTIVE_HEARTBEAT_SECONDS : IDLE_HEARTBEAT_SECONDS,
+    lease_ttl_secs: HEARTBEAT_LEASE_SECONDS,
   });
 };

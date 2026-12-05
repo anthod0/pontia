@@ -1,12 +1,27 @@
-// https://fetch.spec.whatwg.org/#port-blocking, plus ports the control-plane runtime cannot reach.
-const UNSAFE_PORTS = new Set([
+// https://fetch.spec.whatwg.org/#port-blocking (includes Workers' prohibited TCP 25).
+const unsafePorts = [
   1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102,
   103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465,
   512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993,
   995, 1719, 1720, 1723, 2049, 3659, 4045, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669,
   6697, 10080,
-]);
-const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+];
+export function isEdgePort(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= 65535 &&
+    !unsafePorts.includes(value)
+  );
+}
+
+export function edgeAuthority(hostname: string, port: number): string {
+  const host = hostname.includes(":") ? `[${hostname}]` : hostname;
+  return port === 443 ? host : `${host}:${port}`;
+}
+
+export const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const TOP_LEVEL_LABEL = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59}[a-z0-9])$/;
 // Local, private, and special-use names (RFC 6761, RFC 6762, RFC 8375, RFC 9476).
 const RESERVED_TOP_LEVEL_LABELS = new Set([
@@ -19,30 +34,31 @@ const RESERVED_TOP_LEVEL_LABELS = new Set([
   "onion",
   "alt",
 ]);
-
-export function isEdgePort(value: number): boolean {
-  return Number.isInteger(value) && value >= 1 && value <= 65535 && !UNSAFE_PORTS.has(value);
-}
-
-export function isPublicHostname(value: string): boolean {
+function isValidEdgeHostname(value: string): boolean {
+  if (value.length > 253) return false;
   const labels = value.split(".");
   const topLevel = labels.at(-1) ?? "";
   return (
-    value.length <= 253 &&
     labels.length >= 2 &&
-    labels.every((label) => LABEL.test(label)) &&
+    labels.every((label) => DNS_LABEL.test(label)) &&
     TOP_LEVEL_LABEL.test(topLevel) &&
     !RESERVED_TOP_LEVEL_LABELS.has(topLevel)
   );
 }
 
-function isPublicIpv4(value: string): boolean {
+/** A canonical public DNS name or public unicast IP address. */
+export function isValidEdgeHost(value: unknown): value is string {
+  return typeof value === "string" && (isValidEdgeHostname(value) || isGlobalUnicastIp(value));
+}
+
+export function isGlobalUnicastIpv4(value: string): boolean {
   const parts = value.split(".");
   if (parts.length !== 4 || parts.some((part) => !/^(?:0|[1-9][0-9]{0,2})$/.test(part))) {
     return false;
   }
-  const [a, b, c, d] = parts.map(Number);
-  if ([a, b, c, d].some((part) => part > 255)) return false;
+  const octets = parts.map(Number);
+  if (octets.some((part) => part > 255)) return false;
+  const [a, b, c] = octets;
   return !(
     a === 0 ||
     a === 10 ||
@@ -51,7 +67,7 @@ function isPublicIpv4(value: string): boolean {
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 0 && c === 0 && d !== 9 && d !== 10) ||
+    (a === 192 && b === 0 && c === 0 && octets[3] !== 9 && octets[3] !== 10) ||
     (a === 192 && b === 0 && c === 2) ||
     (a === 192 && b === 88 && c === 99) ||
     (a === 192 && b === 168) ||
@@ -62,18 +78,20 @@ function isPublicIpv4(value: string): boolean {
 }
 
 function ipv6Segments(value: string): number[] | null {
-  if (!/^[0-9a-f:]+$/.test(value) || value.split("::").length > 2) return null;
+  if (!/^[0-9a-f:]+$/i.test(value) || value.split("::").length > 2) return null;
   const [head, tail] = value.includes("::") ? value.split("::") : [value, undefined];
-  const left = head === "" ? [] : head.split(":");
-  const right = tail === undefined || tail === "" ? [] : tail.split(":");
+  const parse = (part: string) => (part === "" ? [] : part.split(":"));
+  const left = parse(head);
+  const right = tail === undefined ? [] : parse(tail);
   const missing = 8 - left.length - right.length;
   if (tail === undefined ? missing !== 0 : missing < 1) return null;
   const groups = [...left, ...Array<string>(tail === undefined ? 0 : missing).fill("0"), ...right];
-  if (groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
+  if (groups.some((group) => !/^[0-9a-f]{1,4}$/i.test(group))) return null;
   return groups.map((group) => Number.parseInt(group, 16));
 }
 
-function isPublicIpv6(value: string): boolean {
+/** Allocated global unicast space (2000::/3) without special-purpose or address-embedding blocks. */
+export function isGlobalUnicastIpv6(value: string): boolean {
   const segments = ipv6Segments(value);
   if (!segments) return false;
   const [a, b] = segments;
@@ -86,6 +104,6 @@ function isPublicIpv6(value: string): boolean {
   );
 }
 
-export function isPublicEdgeHost(value: string): boolean {
-  return isPublicHostname(value) || isPublicIpv4(value) || isPublicIpv6(value);
+export function isGlobalUnicastIp(value: string): boolean {
+  return value.includes(":") ? isGlobalUnicastIpv6(value) : isGlobalUnicastIpv4(value);
 }

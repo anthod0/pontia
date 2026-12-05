@@ -1,4 +1,5 @@
-import { avatarFormat, avatarPrefix, managedAvatarKey } from "../team-avatar";
+import { avatarFormat, managedAvatarKey } from "../team-avatar";
+import { avatarPrefix } from "@pontia/cowork-contract/constants";
 import type { Env } from "../types";
 
 export async function uploadAvatar<T>(

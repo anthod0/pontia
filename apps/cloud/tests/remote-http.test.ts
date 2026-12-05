@@ -9,7 +9,7 @@ import {
   PATCH as patchDevice,
   PUT as putDevice,
 } from "../src/routes/api/remote/devices/[device_id]/+server";
-import { sha256Base64url } from "../src/lib/server/crypto";
+import { sha256Base64url } from "@pontia/cloud-auth";
 import { authSessions, devices, edges, users } from "@pontia/cloud-db/schema";
 import { testDatabase } from "./database";
 

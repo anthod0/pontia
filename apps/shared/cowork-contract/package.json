@@ -1,0 +1,15 @@
+{
+  "name": "@pontia/cowork-contract",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./rpc": "./src/rpc.ts",
+    "./ws": "./src/ws.ts",
+    "./constants": "./src/constants.ts",
+    "./errors": "./src/errors.ts",
+    "./dto": "./src/dto.ts",
+    "./enums": "./src/enums.ts"
+  }
+}

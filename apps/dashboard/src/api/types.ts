@@ -1,25 +1,7 @@
 export type JsonObject = Record<string, unknown>;
 
-export type BotAvatarShape =
-  | "classic"
-  | "mochi"
-  | "cloud"
-  | "drop"
-  | "blob"
-  | "ghost"
-  | "onigiri"
-  | "egg"
-  | "pudding";
-export type BotAvatarColor =
-  | "blue"
-  | "aqua"
-  | "green"
-  | "yellow"
-  | "orange"
-  | "purple"
-  | "indigo"
-  | "brown"
-  | "rose";
+import type { BotAvatarColor, BotAvatarShape } from "@pontia/cowork-contract/enums";
+export type { BotAvatarColor, BotAvatarShape } from "@pontia/cowork-contract/enums";
 
 export interface BotConfiguration {
   name: string;

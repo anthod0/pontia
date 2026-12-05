@@ -1,6 +1,6 @@
 // Development-only stand-in for src/modes/public/remote-access. The mock Vite plugin
 // resolves the remote-access entry point to this module, so it must keep the same exports.
-import { isValidDeviceHandle } from "../src/lib/deviceHandle.ts";
+import { isValidDeviceHandle } from "@pontia/remote-access-core/deviceHandle";
 import type {
   CloudProfile,
   PublicDevice,

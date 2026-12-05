@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { base64url } from "jose";
-import { sha256Base64url } from "../src/lib/server/crypto";
+import { sha256Base64url } from "@pontia/cloud-auth";
 import { parseEdgeTicket } from "../src/lib/server/edge-tickets";
 import { devices, edgeTickets, edges, users } from "@pontia/cloud-db/schema";
 import {

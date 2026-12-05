@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { base64url } from "jose";
 import { authenticateCliCredential } from "../src/lib/server/auth/cli";
 import { issueLogin } from "../src/lib/server/auth/jwt";
-import { sha256Base64url } from "../src/lib/server/crypto";
+import { sha256Base64url } from "@pontia/cloud-auth";
 import { accounts, authSessions, devices, edges, users } from "@pontia/cloud-db/schema";
 import { redeemTunnelTicket } from "../src/lib/server/remote-access/tickets";
 import { POST as issueTunnelTicket } from "../src/routes/api/remote/devices/[device_id]/tunnel-tickets/+server";

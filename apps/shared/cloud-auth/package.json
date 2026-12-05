@@ -1,0 +1,11 @@
+{
+  "name": "@pontia/cloud-auth",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "jose": "6.2.12"
+  }
+}

@@ -1,5 +1,5 @@
 import { parseDeviceTarget, type PublicDevice, type PublicDeviceTarget } from "./remoteAccess";
-import { isValidDeviceHandle } from "../../../lib/deviceHandle";
+import { isValidDeviceHandle } from "@pontia/remote-access-core/deviceHandle";
 
 const PREFIX = "pontia.remote-connection:";
 const DEVICE_LIST_KEY = "pontia.remote-device-list";

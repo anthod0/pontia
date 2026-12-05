@@ -6,7 +6,7 @@ import { updateRegisteredDevice } from "../src/lib/server/remote-access/registra
 import { base64url, jwtVerify } from "jose";
 import { POST as redeem } from "../src/routes/api/edge/tunnel-tickets/redeem/+server";
 import { POST as issue } from "../src/routes/api/remote/devices/[device_id]/tunnel-tickets/+server";
-import { sha256Base64url } from "../src/lib/server/crypto";
+import { sha256Base64url } from "@pontia/cloud-auth";
 import { authSessions, devices, edges, users } from "@pontia/cloud-db/schema";
 import { testDatabase } from "./database";
 

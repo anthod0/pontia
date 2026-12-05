@@ -1,7 +1,7 @@
 import { and, eq, ne } from "drizzle-orm";
 import type { Database } from "@pontia/cloud-db";
 import { devices, teamBotBindings, teams } from "@pontia/cloud-db/schema";
-import { isUuidV7 } from "../uuid";
+import { isUuidV7 } from "@pontia/cloud-auth";
 import type { DeviceUnregistration } from "./registration";
 
 export async function deleteUserDevice(

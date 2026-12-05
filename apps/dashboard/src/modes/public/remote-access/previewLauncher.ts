@@ -1,5 +1,5 @@
 import { CloudRequestError, requestPreviewToken, type PublicDevice } from "./remoteAccess";
-import { isEdgePort } from "./edgeEndpoint";
+import { isEdgePort } from "@pontia/remote-access-core/edgeEndpoint";
 
 export async function launchLocalhostPreview(
   device: Pick<PublicDevice, "handle" | "deviceId"> & { edgeApiOrigin?: string | null },

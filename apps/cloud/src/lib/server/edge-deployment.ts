@@ -1,13 +1,16 @@
-import { isEdgePort, edgeAuthority } from "../edge-port";
+import {
+  isEdgePort,
+  edgeAuthority,
+  isValidEdgeHost,
+} from "@pontia/remote-access-core/edgeEndpoint";
 import { and, eq, gt, isNull, like, ne, notExists, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
-import { sha256Base64url } from "./crypto";
+import { sha256Base64url, isUuidV7 } from "@pontia/cloud-auth";
 import type { Database } from "@pontia/cloud-db";
 import { edgeTickets, edges } from "@pontia/cloud-db/schema";
-import { edgeHost, isValidEdgeHost, managedEdgeDns } from "./edge-network";
+import { edgeHost, managedEdgeDns } from "./edge-network";
 import { issueEdgeTicket, parseEdgeTicket, type EdgeTicketDependencies } from "./edge-tickets";
 import { parseEdgeCredential } from "./remote-access/resources";
-import { isUuidV7 } from "./uuid";
 
 const DEPLOYMENT_LIFETIME_MS = 60 * 60 * 1000;
 const databaseTimestamp = sql<string>`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;

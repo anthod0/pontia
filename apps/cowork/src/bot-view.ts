@@ -1,4 +1,5 @@
-import type { BotWorkStatus } from "./types";
+import { HEARTBEAT_LEASE_SECONDS } from "@pontia/cowork-contract/constants";
+import type { BotWorkStatus } from "@pontia/cowork-contract/enums";
 
 type BoundBot = {
   owner_user_id: string;
@@ -6,9 +7,6 @@ type BoundBot = {
   local_bot_id: string;
   work_status: BotWorkStatus;
 };
-
-// Matches lease_ttl_secs returned by the device heartbeat endpoint.
-const heartbeatLeaseMs = 180_000;
 
 export async function botView(db: D1Database, userId: string, bots: (BoundBot | null)[]) {
   const deviceIds = new Set(bots.flatMap((bot) => (bot ? [bot.device_id] : [])));
@@ -20,7 +18,7 @@ export async function botView(db: D1Database, userId: string, bots: (BoundBot | 
       )
       .bind(JSON.stringify([...deviceIds]))
       .all<{ id: string; last_heartbeat_at: string | null }>();
-    const cutoff = Date.now() - heartbeatLeaseMs;
+    const cutoff = Date.now() - HEARTBEAT_LEASE_SECONDS * 1000;
     for (const { id, last_heartbeat_at } of results) {
       if (last_heartbeat_at && Date.parse(last_heartbeat_at) >= cutoff) active.add(id);
     }

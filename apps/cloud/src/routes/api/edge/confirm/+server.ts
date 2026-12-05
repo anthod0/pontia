@@ -1,5 +1,5 @@
 import { json } from "@sveltejs/kit";
-import { isEdgePort } from "$lib/edge-port";
+import { isEdgePort } from "@pontia/remote-access-core/edgeEndpoint";
 import { environment } from "$lib/server/auth/http";
 import { logDeploymentEvent } from "$lib/server/deployment-observability";
 import { confirmEdgeDeployment, type OwnershipVerification } from "$lib/server/edge-deployment";

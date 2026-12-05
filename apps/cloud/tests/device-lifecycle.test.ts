@@ -1,6 +1,6 @@
 import { beforeEach, expect, mock, test } from "bun:test";
 import { issueLogin } from "../src/lib/server/auth/jwt";
-import { sha256Base64url } from "../src/lib/server/crypto";
+import { sha256Base64url } from "@pontia/cloud-auth";
 import {
   authSessions,
   devices,

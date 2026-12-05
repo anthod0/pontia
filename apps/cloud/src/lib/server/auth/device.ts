@@ -1,7 +1,7 @@
 import { and, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { base64url } from "jose";
 import { v7 as uuidv7 } from "uuid";
-import { sha256Base64url } from "../crypto";
+import { sha256Base64url } from "@pontia/cloud-auth";
 import type { Database } from "@pontia/cloud-db";
 import { authSessions, deviceAuthorizations, deviceRateLimits } from "@pontia/cloud-db/schema";
 import type { AuthSessionRequest } from "./session-request";

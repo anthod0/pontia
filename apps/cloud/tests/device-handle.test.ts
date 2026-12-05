@@ -3,7 +3,7 @@ import {
   deviceHandleCandidates,
   isValidDeviceHandle,
   reservedDeviceHandles,
-} from "../src/lib/server/remote-access/device-handle";
+} from "@pontia/remote-access-core/deviceHandle";
 
 describe("device handle", () => {
   test("accepts canonical handles", () => {

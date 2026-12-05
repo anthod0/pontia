@@ -1,47 +1,7 @@
 import "../worker-configuration.d.ts";
 import type { Locale } from "$lib/paraglide/runtime";
 
-type DeviceBot = { userId: string; deviceId: string; localBotId: string };
-interface CoworkInternalRpc {
-  updateDeviceBotStatus(
-    input: DeviceBot & { workStatus: "idle" | "processing" | "offline" },
-  ): Promise<{ status: number }>;
-  updateDeviceBotMetadata(
-    input: DeviceBot & {
-      displayName?: string;
-      description?: string | null;
-      avatarShape?: string;
-      avatarColor?: string;
-    },
-  ): Promise<{ status: number }>;
-  deleteDeviceBot(input: DeviceBot): Promise<{ status: number }>;
-  notifyTeamsDeviceRemoved(input: {
-    deviceId: string;
-    userId: string;
-    targets: { teamId: string; doObjectId: string }[];
-  }): Promise<{ failedTeamIds: string[] }>;
-  createReturnUploadGrants(input: { userId: string; requestId: string; files: unknown[] }): Promise<
-    | {
-        status: 200;
-        uploads: {
-          file_id: string;
-          deduplicated: boolean;
-          upload_url: string | null;
-          expires_at?: string;
-        }[];
-      }
-    | { status: number; error: string }
-  >;
-  publishReturn(input: {
-    userId: string;
-    requestId: string;
-    body: string;
-    attachmentIds?: string[];
-  }): Promise<
-    | { status: 200; id: string; seq: number; attachments?: { id: string; sha256: string }[] }
-    | { status: number; error: string }
-  >;
-}
+import type { CoworkInternalRpc } from "@pontia/cowork-contract/rpc";
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces

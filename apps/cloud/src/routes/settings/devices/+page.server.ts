@@ -5,7 +5,7 @@ import { database } from "@pontia/cloud-db";
 import { m } from "$lib/paraglide/messages";
 import { localizeHref } from "$lib/paraglide/runtime";
 import { devices, edges } from "@pontia/cloud-db/schema";
-import { isValidDeviceHandle } from "$lib/server/remote-access/device-handle";
+import { isValidDeviceHandle } from "@pontia/remote-access-core/deviceHandle";
 import { deleteUserDevice } from "$lib/server/remote-access/device-lifecycle";
 import type { Actions, PageServerLoad } from "./$types";
 

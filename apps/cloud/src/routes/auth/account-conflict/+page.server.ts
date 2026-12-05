@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { clearPendingAccount, pendingAccountSummary } from "$lib/server/auth/http";
-import { AuthError } from "$lib/server/auth/types";
+import { AuthError } from "@pontia/cloud-auth";
 import { localizeHref } from "$lib/paraglide/runtime";
 import type { PageServerLoad } from "./$types";
 

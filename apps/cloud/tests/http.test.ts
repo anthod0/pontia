@@ -12,7 +12,8 @@ import {
   startPendingBinding,
 } from "../src/lib/server/auth/http";
 import { activeLogin, login, logout } from "../src/lib/server/auth/identity";
-import { issueLogin, verifyLogin } from "../src/lib/server/auth/jwt";
+import { issueLogin } from "../src/lib/server/auth/jwt";
+import { verifyLogin } from "@pontia/cloud-auth";
 import { accounts, authSessions, users } from "@pontia/cloud-db/schema";
 import { testDatabase } from "./database";
 

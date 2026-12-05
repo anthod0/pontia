@@ -1,7 +1,7 @@
 import { base64url, jwtVerify, SignJWT } from "jose";
 import { isLocale, type Locale } from "$lib/paraglide/runtime";
-import { signingKey } from "./jwt";
-import { AuthError, type AccountProfile, type Provider } from "./types";
+import { signingKey, sha256Base64url, AuthError } from "@pontia/cloud-auth";
+import type { AccountProfile, Provider } from "./types";
 
 export interface OAuthConfig {
   GOOGLE_CLIENT_ID: string;
@@ -54,9 +54,7 @@ export async function beginOAuth(
   const { id } = client(config, provider);
   const state = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
   const verifier = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
-  const challenge = base64url.encode(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))),
-  );
+  const challenge = await sha256Base64url(verifier);
   const url = new URL(endpoints[provider].authorize);
   url.search = new URLSearchParams({
     client_id: id,

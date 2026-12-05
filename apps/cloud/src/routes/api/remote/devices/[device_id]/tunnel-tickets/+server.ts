@@ -1,6 +1,6 @@
 import { json } from "@sveltejs/kit";
 import { cliPrincipal, remoteDatabase } from "$lib/server/remote-access/http";
-import { isUuidV7 } from "$lib/server/uuid";
+import { isUuidV7 } from "@pontia/cloud-auth";
 import {
   bindAutomaticEdge,
   tunnelCandidates,

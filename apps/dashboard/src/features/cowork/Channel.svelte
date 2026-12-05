@@ -37,6 +37,7 @@
 </script>
 
 <script lang="ts">
+  import { MAX_MESSAGE_LENGTH } from "@pontia/cowork-contract/constants"
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { emptyState, errorAlert, loadingState } from './CoworkPresentation.svelte'
   import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
@@ -325,7 +326,7 @@
                 </blockquote>{/if}
             {/if}
             {#if editId === message.id && !message.deleted_at}
-              <Textarea aria-label="Edit message" maxlength={16000} bind:value={draft} />
+              <Textarea aria-label="Edit message" maxlength={MAX_MESSAGE_LENGTH} bind:value={draft} />
               <div class="mt-2 flex justify-end gap-2">
                 <Button size="sm" disabled={busy || (!draft.trim() && !message.attachments?.length)} onclick={() => saveEdit(team.id, channel.id, message.id)}>
                   Save

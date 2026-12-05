@@ -1,7 +1,9 @@
+import type { AttentionKind } from "@pontia/cowork-contract/enums";
 import { refreshUnreadCount } from "./channels";
 import * as files from "./files";
 import { v7 } from "uuid";
-import { fail, type WsServerEvent } from "../types";
+import { fail } from "../types";
+import type { WsServerEvent } from "@pontia/cowork-contract/ws";
 import type { MessageInput, Paging } from "../validation";
 import type { Outbox } from "./outbox";
 import { assertActiveMember, assertChannelAccess } from "./permissions";
@@ -59,7 +61,7 @@ function attention(
   out: Outbox,
   cid: string,
   target: string,
-  kind: "mention" | "dm",
+  kind: AttentionKind,
   msg: { id: string; seq: number },
   sender: { user_id: string; display_name: string | null },
   body: string,
@@ -135,7 +137,7 @@ export function sendMessage(out: Outbox, user: string, cid: string, input: Messa
   const preview = messagePreview(input.body, attachments);
   const targets = new Map<string, { bot: Bot; kind: Mention["target_kind"] }>();
   const wsEvents: WsServerEvent[] = [];
-  const notify = (target: string, kind: "dm" | "mention") => {
+  const notify = (target: string, kind: AttentionKind) => {
     out.sql.exec(
       `INSERT INTO channel_members(channel_id,user_id,unread_mention_count) VALUES(?,?,1)
     ON CONFLICT(channel_id,user_id) DO UPDATE SET unread_mention_count=unread_mention_count+1`,

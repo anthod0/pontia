@@ -1,14 +1,11 @@
+import type { TeamRole } from "@pontia/cowork-contract/enums";
 import { v7 } from "uuid";
-import { fail, type Actor, type WsServerEvent } from "../types";
+import { fail, type Actor } from "../types";
+import type { WsServerEvent } from "@pontia/cowork-contract/ws";
 import { assertOwner } from "./permissions";
 import * as governance from "./governance";
 import type { Outbox } from "./outbox";
-export function addMember(
-  sql: SqlStorage,
-  actor: Actor,
-  role: "owner" | "member",
-  inviter: string | null,
-) {
+export function addMember(sql: SqlStorage, actor: Actor, role: TeamRole, inviter: string | null) {
   sql.exec(
     "INSERT INTO team_members(user_id,display_name,avatar_url,role,invited_by_user_id) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET status='active',role=excluded.role,display_name=excluded.display_name,avatar_url=excluded.avatar_url,invited_by_user_id=excluded.invited_by_user_id,left_at=NULL,joined_at=excluded.joined_at",
     actor.userId,

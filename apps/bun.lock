@@ -15,7 +15,10 @@
       "dependencies": {
         "@fontsource/ibm-plex-mono": "^5.3.0",
         "@fontsource/ibm-plex-sans": "^5.3.0",
+        "@pontia/cloud-auth": "workspace:*",
         "@pontia/cloud-db": "workspace:*",
+        "@pontia/cowork-contract": "workspace:*",
+        "@pontia/remote-access-core": "workspace:*",
         "drizzle-orm": "1.0.0-rc.4",
         "jose": "6.2.12",
         "phosphor-svelte": "^3.1.1",
@@ -54,6 +57,8 @@
       "name": "@pontia/cowork",
       "version": "0.0.0",
       "dependencies": {
+        "@pontia/cloud-auth": "workspace:*",
+        "@pontia/cowork-contract": "workspace:*",
         "hono": "4.13.14",
         "jose": "6.2.12",
         "uuid": "14.0.2",
@@ -71,6 +76,9 @@
     "cron": {
       "name": "@pontia/cron",
       "version": "0.0.0",
+      "dependencies": {
+        "@pontia/cowork-contract": "workspace:*",
+      },
       "devDependencies": {
         "@cloudflare/workers-types": "^5.20260927.1",
         "@pontia/cloud-db": "workspace:*",
@@ -90,6 +98,8 @@
         "@lucide/svelte": "^1.73.0",
         "@noble/hashes": "^2.4.0",
         "@panzoom/panzoom": "^4.6.2",
+        "@pontia/cowork-contract": "workspace:*",
+        "@pontia/remote-access-core": "workspace:*",
         "@tanstack/svelte-query": "^6.3.1",
         "@tanstack/svelte-virtual": "^3.13.52",
         "@tiptap/core": "^3.31.3",
@@ -141,6 +151,13 @@
         "wrangler": "^4.142.0",
       },
     },
+    "shared/cloud-auth": {
+      "name": "@pontia/cloud-auth",
+      "version": "0.0.0",
+      "dependencies": {
+        "jose": "6.2.12",
+      },
+    },
     "shared/cloud-db": {
       "name": "@pontia/cloud-db",
       "version": "0.0.0",
@@ -150,6 +167,14 @@
       "devDependencies": {
         "drizzle-kit": "1.0.0-rc.4",
       },
+    },
+    "shared/cowork-contract": {
+      "name": "@pontia/cowork-contract",
+      "version": "0.0.0",
+    },
+    "shared/remote-access-core": {
+      "name": "@pontia/remote-access-core",
+      "version": "0.0.0",
     },
   },
   "trustedDependencies": [
@@ -549,13 +574,19 @@
 
     "@pontia/cloud": ["@pontia/cloud@workspace:cloud"],
 
+    "@pontia/cloud-auth": ["@pontia/cloud-auth@workspace:shared/cloud-auth"],
+
     "@pontia/cloud-db": ["@pontia/cloud-db@workspace:shared/cloud-db"],
 
     "@pontia/cowork": ["@pontia/cowork@workspace:cowork"],
 
+    "@pontia/cowork-contract": ["@pontia/cowork-contract@workspace:shared/cowork-contract"],
+
     "@pontia/cron": ["@pontia/cron@workspace:cron"],
 
     "@pontia/dashboard": ["@pontia/dashboard@workspace:dashboard"],
+
+    "@pontia/remote-access-core": ["@pontia/remote-access-core@workspace:shared/remote-access-core"],
 
     "@poppinss/colors": ["@poppinss/colors@4.1.6", "", { "dependencies": { "kleur": "^4.1.5" } }, "sha512-H9xkIdFswbS8n1d6vmRd8+c10t2Qe+rZITbbDHHkQixH5+2x1FDGmi/0K+WgWiqQFKPSlIYB7jlH6Kpfn6Fleg=="],
 

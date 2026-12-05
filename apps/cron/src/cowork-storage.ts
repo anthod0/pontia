@@ -1,3 +1,4 @@
+import { teamFilesPrefix } from "@pontia/cowork-contract/constants";
 type StorageBucket = Pick<R2Bucket, "delete" | "head" | "list">;
 
 const hour = 60 * 60 * 1000;
@@ -21,7 +22,7 @@ async function deleteTarget(
   item: CleanupItem,
   progress: { prefixPages: number; prefixObjectsDeleted: number },
 ): Promise<boolean> {
-  const prefix = `teams/${item.team_id}/files/`;
+  const prefix = teamFilesPrefix(item.team_id);
   if (item.target_kind === "key") {
     if (!item.target_path.startsWith(prefix)) throw new Error("Unexpected team object key");
     const object = await bucket.head(item.target_path);

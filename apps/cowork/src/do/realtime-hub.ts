@@ -1,5 +1,10 @@
-import type { PresencePreference } from "../validation";
-import type { Actor, WsServerEvent } from "../types";
+import {
+  WS_MEMBERSHIP_REVOKED,
+  WS_SESSION_EXPIRED,
+  type WsServerEvent,
+} from "@pontia/cowork-contract/ws";
+import type { PresencePreference } from "@pontia/cowork-contract/enums";
+import type { Actor } from "../types";
 import { assertActiveMember } from "./permissions";
 
 export class RealtimeHub {
@@ -55,7 +60,7 @@ export class RealtimeHub {
         ws.readyState === WebSocket.OPEN &&
         (ws.deserializeAttachment().expiresAt ?? 0) <= Date.now()
       )
-        ws.close(4001, "session_expired");
+        ws.close(WS_SESSION_EXPIRED, "session_expired");
     }
   }
 
@@ -81,11 +86,11 @@ export class RealtimeHub {
     }
   }
 
-  disconnectUser(userId: string, code = 4003, reason = "membership_revoked") {
+  disconnectUser(userId: string, code = WS_MEMBERSHIP_REVOKED, reason = "membership_revoked") {
     for (const ws of this.ctx.getWebSockets("user:" + userId)) ws.close(code, reason);
   }
 
-  disconnectAll(code = 4003, reason = "team_closed") {
+  disconnectAll(code = WS_MEMBERSHIP_REVOKED, reason = "team_closed") {
     for (const ws of this.ctx.getWebSockets()) ws.close(code, reason);
   }
 

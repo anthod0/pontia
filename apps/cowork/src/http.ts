@@ -1,13 +1,13 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { getCookie } from "hono/cookie";
-import { avatarMaxSize } from "./team-avatar";
+import { avatarMaxSize } from "@pontia/cowork-contract/constants";
 import { bodyLimit } from "hono/body-limit";
-import { jwtVerify } from "jose";
-import { z } from "zod";
+import { verifyLogin, LOGIN_COOKIE_NAME, AuthError } from "@pontia/cloud-auth";
+import type { z } from "zod";
 import { domainError, fail, type Env, type Actor } from "./types";
 import type { TeamDurableObject } from "./do/team";
-import { id, parse } from "./validation";
+import { parse } from "./validation";
 type App = {
   Bindings: Env;
   Variables: {
@@ -16,15 +16,6 @@ type App = {
     allowPermanentInvites: boolean;
   };
 };
-const claims = z.object({
-  sub: id,
-  user_id: id,
-  iat: z.int().nonnegative(),
-  exp: z.int(),
-  nbf: z.int().optional(),
-  display_name: z.string().nullable(),
-  avatar_url: z.string().nullable(),
-});
 export function coworkApp() {
   const app = new Hono<App>().basePath("/api/cowork");
   app.use(
@@ -68,24 +59,15 @@ export function coworkApp() {
     }
     const preview = c.req.method === "GET" && /^\/api\/cowork\/invites\/[^/]+$/.test(c.req.path);
     let key = c.req.header("CF-Connecting-IP") ?? "anonymous";
-    const token = getCookie(c, "__Host-_at");
+    const token = getCookie(c, LOGIN_COOKIE_NAME);
     if (!preview || token) {
       if (!token) fail("unauthorized");
-      const secret = new TextEncoder().encode(c.env.JWT_SECRET);
-      if (secret.length < 32) throw new Error("JWT_SECRET requires 32 bytes");
       try {
-        const { payload, protectedHeader } = await jwtVerify(token, secret, {
-          algorithms: ["HS256"],
-          typ: "at+jwt",
-          requiredClaims: ["exp", "iat"],
-          maxTokenAge: 900,
-        });
-        const v = claims.parse(payload);
-        if (protectedHeader.typ !== "at+jwt" || v.exp <= v.iat || v.exp - v.iat > 900)
-          fail("unauthorized");
+        const v = await verifyLogin(token, c.env.JWT_SECRET);
         c.set("actor", { userId: v.user_id, displayName: v.display_name, avatarUrl: v.avatar_url });
         key = v.user_id;
-      } catch {
+      } catch (cause) {
+        if (!(cause instanceof AuthError)) throw cause;
         if (!preview) fail("unauthorized");
       }
     }

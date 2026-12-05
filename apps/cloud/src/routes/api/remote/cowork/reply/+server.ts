@@ -1,4 +1,5 @@
-import { isUuidV7 } from "$lib/server/uuid";
+import { MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH } from "@pontia/cowork-contract/constants";
+import { isUuidV7 } from "@pontia/cloud-auth";
 import { authenticatedReply } from "./route";
 import type { RequestHandler } from "./$types";
 export const POST: RequestHandler = (event) =>
@@ -7,13 +8,13 @@ export const POST: RequestHandler = (event) =>
     if (
       ids !== undefined &&
       (!Array.isArray(ids) ||
-        ids.length > 10 ||
+        ids.length > MAX_ATTACHMENTS ||
         !ids.every((id) => typeof id === "string" && isUuidV7(id)))
     )
       return null;
     if (
       typeof input.body !== "string" ||
-      input.body.length > 16000 ||
+      input.body.length > MAX_MESSAGE_LENGTH ||
       (!input.body.trim() && !ids?.length)
     )
       return null;

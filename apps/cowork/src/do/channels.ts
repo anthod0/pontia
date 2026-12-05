@@ -1,3 +1,4 @@
+import type { ChannelKind } from "@pontia/cowork-contract/enums";
 import { v7 } from "uuid";
 import { fail } from "../types";
 import type { Outbox } from "./outbox";
@@ -6,7 +7,7 @@ import { closePendingWhere } from "./request-closer";
 
 type Channel = {
   id: string;
-  kind: "channel" | "dm";
+  kind: ChannelKind;
   slug: string | null;
   name: string | null;
   topic: string | null;

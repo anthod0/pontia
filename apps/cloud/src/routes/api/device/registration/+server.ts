@@ -3,7 +3,7 @@ import { and, eq, gte } from "drizzle-orm";
 import { currentLogin, environment } from "$lib/server/auth/http";
 import { database } from "@pontia/cloud-db";
 import { devices } from "@pontia/cloud-db/schema";
-import { isUuidV7 } from "$lib/server/uuid";
+import { isUuidV7 } from "@pontia/cloud-auth";
 import type { RequestHandler } from "./$types";
 
 export const GET: RequestHandler = async (event) => {

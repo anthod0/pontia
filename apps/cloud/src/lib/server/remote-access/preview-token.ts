@@ -1,12 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { SignJWT } from "jose";
-import { edgeAuthority } from "../../edge-port";
+import { edgeAuthority, isGlobalUnicastIp } from "@pontia/remote-access-core/edgeEndpoint";
 import type { Database } from "@pontia/cloud-db";
 import { devices, edges } from "@pontia/cloud-db/schema";
 import { edgeIsAccessibleTo } from "./resources";
-import { isValidDeviceHandle } from "./device-handle";
+import { isValidDeviceHandle } from "@pontia/remote-access-core/deviceHandle";
 import { capabilitySigningKey } from "../edge-auth";
-import { edgeApiOrigin, edgeHost, isGlobalUnicastIp, previewBase } from "../edge-network";
+import { edgeApiOrigin, edgeHost, previewBase } from "../edge-network";
 
 // Fetch Standard bad ports, also enforced at the device's loopback dialer.
 const blockedPorts = new Set([

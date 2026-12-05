@@ -2,7 +2,7 @@
   import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte"
   import DashboardModeLayout from '../../src/modes/public/DashboardModeLayout.svelte'
   import DashboardEntryPage from '../../src/pages/DashboardEntryPage.svelte'
-  import { isValidDeviceHandle } from '../../src/lib/deviceHandle'
+  import { isValidDeviceHandle } from '@pontia/remote-access-core/deviceHandle'
   import ShortcutSettings from '../../src/components/settings/ShortcutSettings.svelte'
   import BotChatPage from '../../src/pages/BotChatPage.svelte'
   import ChatRouteStub from './ChatRouteStub.svelte'

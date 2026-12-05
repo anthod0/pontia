@@ -1,24 +1,18 @@
-import { base64url } from "jose";
-import { v7 } from "uuid";
 import {
-  fail,
-  type Actor,
-  type DeviceBot,
-  type DeviceBotChange,
-  type DeviceUnbindInput,
-  type Env,
-} from "./types";
+  RESERVED_TEAM_SLUGS,
+  MAX_OWNED_TEAMS,
+  DEFAULT_MAX_TEAM_MEMBERS,
+  DEFAULT_STORAGE_QUOTA,
+} from "@pontia/cowork-contract/constants";
+import { sha256Base64url } from "@pontia/cloud-auth";
+import { v7 } from "uuid";
+import { fail, type Actor, type Env } from "./types";
+import type { DeviceBot, DeviceBotChange, DeviceUnbindInput } from "@pontia/cowork-contract/rpc";
 
-export async function hashCode(raw: string) {
-  return base64url.encode(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw))),
-  );
-}
 function stub(env: Env, object: string | null) {
   if (!object) fail("not_found");
   return env.TEAM_DO.get(env.TEAM_DO.idFromString(object));
 }
-const DEFAULT_STORAGE_QUOTA = 10 * 1024 ** 3;
 export async function team(
   env: Env,
   tid: string,
@@ -45,10 +39,9 @@ export async function team(
     allowPermanentInvites: row.allow_permanent_invites === 1,
   };
 }
-const DEFAULT_MAX_TEAM_MEMBERS = 20;
 
 export async function invitation(env: Env, raw: string) {
-  const hash = await hashCode(raw);
+  const hash = await sha256Base64url(raw);
   const row = await env.DB.prepare(
     "SELECT do_object_id,max_members FROM team_invite_routes JOIN teams ON teams.id=team_id WHERE code_hash=? AND status='active'",
   )
@@ -60,7 +53,6 @@ export async function invitation(env: Env, raw: string) {
     limit !== null && Number.isInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_TEAM_MEMBERS;
   return { hash, client: stub(env, row.do_object_id), maxMembers };
 }
-const MAX_OWNED_TEAMS = 3;
 const ownedTeamCount = "SELECT count(*) FROM teams WHERE owner_user_id=? AND status='active'";
 
 export async function assertOwnershipCapacity(db: D1Database, userId: string) {
@@ -84,7 +76,7 @@ export async function createTeam(env: Env, actor: Actor, input: { name: string; 
   if (base.length < 3) base = "team";
   let slug = base;
   for (;;) {
-    if (!["new", "join", "inbox", "settings"].includes(slug)) {
+    if (!RESERVED_TEAM_SLUGS.includes(slug)) {
       const result = await env.DB.prepare(
         `INSERT INTO teams(id,name,slug,owner_user_id,do_object_id,status,sync_seq)
          SELECT ?,?,?,?,?,'active',0 WHERE (${ownedTeamCount}) < ?

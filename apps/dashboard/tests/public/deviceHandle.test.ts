@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { match as matchHandle } from "../../src/params/handle";
-import { isValidDeviceHandle } from "../../src/lib/deviceHandle";
+import { isValidDeviceHandle } from "@pontia/remote-access-core/deviceHandle";
 
 const handle = "office-mac";
 
@@ -22,6 +22,8 @@ describe("device handle", () => {
 
   test("matches device handles without taking reserved routes", () => {
     expect(matchHandle(handle)).toBe(true);
+    expect(matchHandle("agent-profiles")).toBe(true);
+    expect(matchHandle("billing")).toBe(false);
     expect(matchHandle("team")).toBe(false);
     expect(matchHandle("teams")).toBe(false);
     expect(matchHandle("workflows")).toBe(false);

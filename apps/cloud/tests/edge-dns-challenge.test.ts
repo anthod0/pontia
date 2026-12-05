@@ -1,7 +1,7 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { RequestEvent } from "@sveltejs/kit";
 import { base64url } from "jose";
-import { sha256Base64url } from "../src/lib/server/crypto";
+import { sha256Base64url } from "@pontia/cloud-auth";
 import { edges, users } from "@pontia/cloud-db/schema";
 import { CloudflareDnsProvider } from "../src/lib/server/edge-network";
 import { POST } from "../src/routes/api/edge/dns-challenge/+server";

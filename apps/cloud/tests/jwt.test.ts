@@ -4,7 +4,8 @@ import { CompactSign } from "jose";
 import { v7 as uuidv7 } from "uuid";
 import { authSessions, users } from "@pontia/cloud-db/schema";
 import { activeLogin, login, logout } from "../src/lib/server/auth/identity";
-import { issueLogin, signedLogin, signingKey, verifyLogin } from "../src/lib/server/auth/jwt";
+import { issueLogin } from "../src/lib/server/auth/jwt";
+import { verifySignedLogin, signingKey, verifyLogin } from "@pontia/cloud-auth";
 import { testDatabase } from "./database";
 
 const database = testDatabase();
@@ -83,7 +84,7 @@ test("signed JWT parsing rejects tampering, wrong headers, and malformed claims"
   const { token, claims } = await credential();
   const parts = token.split(".");
   parts[1] = Buffer.from(JSON.stringify({ ...claims, user_id: uuidv7() })).toString("base64url");
-  await expect(signedLogin(parts.join("."), secret, now)).rejects.toThrow();
+  await expect(verifySignedLogin(parts.join("."), secret, now)).rejects.toThrow();
   for (const [payload, header] of [
     [claims, { alg: "HS384", typ: "at+jwt" }],
     [claims, { alg: "HS256", typ: "oauth-state+jwt" }],
@@ -111,6 +112,6 @@ test("signed JWT parsing rejects tampering, wrong headers, and malformed claims"
     const invalid = await new CompactSign(new TextEncoder().encode(JSON.stringify(payload)))
       .setProtectedHeader(header)
       .sign(signingKey(secret));
-    await expect(signedLogin(invalid, secret, now)).rejects.toThrow();
+    await expect(verifySignedLogin(invalid, secret, now)).rejects.toThrow();
   }
 });

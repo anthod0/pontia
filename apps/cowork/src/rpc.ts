@@ -1,22 +1,27 @@
+import type {
+  CoworkInternalRpc as CoworkRpc,
+  DeviceBotStatusInput,
+  DeviceBotMetadataInput,
+  ReturnUploadInput,
+  DeviceBot,
+  DeviceUnbindInput,
+  ReturnInput,
+} from "@pontia/cowork-contract/rpc";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { fanOutDeviceBot, notifyTeamsDeviceRemoved, requestTeam } from "./directory";
 import { returnFiles, returnInput, botMetadataInput, id, parse } from "./validation";
-import {
-  domainError,
-  fail,
-  type Env,
-  type BotMetadata,
-  type BotWorkStatus,
-  type DeviceBot,
-  type DeviceUnbindInput,
-  type ReturnInput,
-} from "./types";
+import { domainError, fail, type Env } from "./types";
 import { uploadGrant } from "./files/upload-grant";
-export class CoworkInternalRpc extends WorkerEntrypoint<Env> {
-  updateDeviceBotStatus({ workStatus, ...bot }: DeviceBot & { workStatus: BotWorkStatus }) {
+export class CoworkInternalRpc extends WorkerEntrypoint<Env> implements CoworkRpc {
+  updateDeviceBotStatus({ workStatus, ...bot }: DeviceBotStatusInput) {
     return fanOutDeviceBot(this.env, bot, { kind: "status", workStatus });
   }
-  updateDeviceBotMetadata({ userId, deviceId, localBotId, ...metadata }: DeviceBot & BotMetadata) {
+  async updateDeviceBotMetadata({
+    userId,
+    deviceId,
+    localBotId,
+    ...metadata
+  }: DeviceBotMetadataInput) {
     const parsed = botMetadataInput.safeParse(metadata);
     if (!parsed.success) return { status: 400, error: "invalid_input" };
     return fanOutDeviceBot(
@@ -31,7 +36,7 @@ export class CoworkInternalRpc extends WorkerEntrypoint<Env> {
   notifyTeamsDeviceRemoved(input: DeviceUnbindInput) {
     return notifyTeamsDeviceRemoved(this.env, input);
   }
-  async createReturnUploadGrants(input: { userId: string; requestId: string; files: unknown }) {
+  async createReturnUploadGrants(input: ReturnUploadInput) {
     try {
       const user = parse(id, input.userId);
       const rid = parse(id, input.requestId);

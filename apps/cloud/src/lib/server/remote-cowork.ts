@@ -1,9 +1,9 @@
+import type { CoworkInternalRpc, RpcStatus } from "@pontia/cowork-contract/rpc";
+import { isCoworkRegionBlocked } from "@pontia/cowork-contract/constants";
 import { json, type RequestEvent } from "@sveltejs/kit";
 import { and, eq } from "drizzle-orm";
 import { devices } from "@pontia/cloud-db/schema";
 import { cliPrincipal, remoteDatabase } from "./remote-access/http";
-
-type Service = App.Platform["env"]["COWORK_SERVICE"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -14,7 +14,7 @@ export async function remoteCoworkPrincipal(
   options: { deviceId?: string; lastSeenIntervalMs?: number } = {},
 ) {
   const country = event.platform?.cf?.country ?? event.request.headers.get("cf-ipcountry");
-  if (country?.toUpperCase() === "CN") return new Response("Not Found", { status: 404 });
+  if (isCoworkRegionBlocked(country)) return new Response("Not Found", { status: 404 });
   const principal = await cliPrincipal(event, options.lastSeenIntervalMs);
   if (!principal) return json({ error: "invalid_credentials" }, { status: 401 });
   if (
@@ -35,10 +35,10 @@ export async function remoteCoworkPrincipal(
 export async function remoteCowork(
   event: RequestEvent,
   forward: (
-    service: Service,
+    service: CoworkInternalRpc,
     userId: string,
     input: Record<string, unknown>,
-  ) => Promise<{ status: number }> | null,
+  ) => Promise<RpcStatus> | null,
   options: { deviceId?: string; lastSeenIntervalMs?: number } = {},
 ) {
   const principal = await remoteCoworkPrincipal(event, options);

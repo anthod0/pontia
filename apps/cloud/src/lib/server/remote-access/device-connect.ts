@@ -5,7 +5,7 @@ import type { Database } from "@pontia/cloud-db";
 import { devices, edges } from "@pontia/cloud-db/schema";
 import { edgeApiOrigin } from "../edge-network";
 import { edgeIsAccessibleTo } from "./resources";
-import { isValidDeviceHandle } from "./device-handle";
+import { isValidDeviceHandle } from "@pontia/remote-access-core/deviceHandle";
 const LABEL = new TextEncoder().encode("pontia-e2e-capability-v1\0");
 
 function buffer(value: Uint8Array): ArrayBuffer {

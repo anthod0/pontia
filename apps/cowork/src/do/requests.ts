@@ -1,4 +1,6 @@
-import { fail, type ReturnInput } from "../types";
+import type { MentionKind } from "@pontia/cowork-contract/enums";
+import { fail } from "../types";
+import type { ReturnInput } from "@pontia/cowork-contract/rpc";
 import type { Delivery, Receipt } from "../validation";
 import * as files from "./files";
 import type { FileInput } from "../validation";
@@ -19,7 +21,7 @@ type RequestRow = {
   latest_message_version: number;
   original_team_bot_id: string;
   source_message_id: string;
-  mention_kind: "user" | "team_bot";
+  mention_kind: MentionKind;
   delivery_lease_until: number;
   reviewed_message_version: number | null;
   local_bot_message_id: string | null;

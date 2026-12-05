@@ -1,5 +1,7 @@
 import { v7 } from "uuid";
-import { fail, type BotMetadata, type BotWorkStatus } from "../types";
+import { fail } from "../types";
+import type { BotMetadata } from "@pontia/cowork-contract/rpc";
+import type { BotWorkStatus } from "@pontia/cowork-contract/enums";
 import type { BotInput } from "../validation";
 import type { Outbox } from "./outbox";
 import { assertActiveMember } from "./permissions";

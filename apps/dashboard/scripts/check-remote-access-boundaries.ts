@@ -7,7 +7,12 @@ const src = resolve(import.meta.dirname, "../src");
 const publicMode = resolve(src, "modes/public");
 const remoteAccess = resolve(publicMode, "remote-access");
 const wasm = resolve(src, "e2e-wasm");
-const handleValidator = resolve(src, "lib/deviceHandle");
+const core = resolve(src, "../../shared/remote-access-core");
+const coreSrc = resolve(core, "src");
+const allowedCoreImports = new Set([
+  "@pontia/remote-access-core/deviceHandle",
+  "@pontia/remote-access-core/edgeEndpoint",
+]);
 // The only SPA module that may reference remote access; it loads the separately built module.
 const loader = resolve(publicMode, "remoteAccessLoader.svelte.ts");
 const imports: { file: string; specifier: string; target: string }[] = [];
@@ -37,7 +42,7 @@ function collectImports(file: string, source: string): void {
   }
 }
 
-for (const file of sourceFiles(src)) {
+for (const file of [...sourceFiles(src), ...sourceFiles(coreSrc)]) {
   const source = readFileSync(file, "utf8");
   if (file.endsWith(".svelte")) {
     await preprocess(source, {
@@ -51,20 +56,30 @@ for (const file of sourceFiles(src)) {
 }
 
 const violations: string[] = [];
+const manifest = JSON.parse(readFileSync(resolve(core, "package.json"), "utf8"));
+for (const field of [
+  "dependencies",
+  "peerDependencies",
+  "optionalDependencies",
+  "devDependencies",
+]) {
+  if (Object.keys(manifest[field] ?? {}).length)
+    violations.push("remote-access-core must have zero dependencies.");
+}
 for (const { file, specifier, target } of imports) {
   const report = (message: string) => {
     violations.push(`${relative(src, file)}: ${specifier}: ${message}`);
   };
-  if (file === `${handleValidator}.ts`) {
-    report("Device handle validation must remain dependency-free.");
+  if (within(file, coreSrc) && !(specifier.startsWith(".") && within(target, coreSrc))) {
+    report("remote-access-core must remain dependency-free.");
   }
   if (
     within(file, remoteAccess) &&
     !within(target, remoteAccess) &&
-    target !== handleValidator &&
+    !allowedCoreImports.has(specifier) &&
     !within(target, wasm)
   ) {
-    report("Remote access may depend only on its own modules, handle validation and E2E wasm.");
+    report("Remote access may depend only on its own modules, remote-access-core and E2E wasm.");
   }
   if (!within(file, remoteAccess) && !within(file, wasm)) {
     if (within(target, wasm)) {

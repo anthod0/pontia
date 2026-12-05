@@ -1,3 +1,11 @@
+import { MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH } from "@pontia/cowork-contract/constants";
+import {
+  MENTION_KINDS,
+  REQUEST_STATUSES,
+  PRESENCE_PREFERENCES,
+  BOT_AVATAR_COLORS,
+  BOT_AVATAR_SHAPES,
+} from "@pontia/cowork-contract/enums";
 import { z } from "zod";
 import { fail } from "./types";
 export const id = z.uuidv7().lowercase();
@@ -37,12 +45,8 @@ export const botInput = z.object({
   local_bot_id: z.string().trim().min(1).max(128),
   name,
   description: z.string().max(2000).optional(),
-  avatar_shape: z
-    .enum(["classic", "mochi", "cloud", "drop", "blob", "ghost", "onigiri", "egg", "pudding"])
-    .optional(),
-  avatar_color: z
-    .enum(["blue", "aqua", "green", "yellow", "orange", "purple", "indigo", "brown", "rose"])
-    .optional(),
+  avatar_shape: z.enum(BOT_AVATAR_SHAPES).optional(),
+  avatar_color: z.enum(BOT_AVATAR_COLORS).optional(),
 });
 export const botMetadataInput = z.object({
   displayName: name.optional(),
@@ -54,23 +58,22 @@ export const defaultBotInput = z.union([botInput, z.object({ bot: z.null() })]);
 
 export const messageInput = z
   .object({
-    body: z.string().max(16000).default(""),
+    body: z.string().max(MAX_MESSAGE_LENGTH).default(""),
     attachment_ids: attachmentIds.optional(),
     reply_to: id.optional(),
     mentions: z
-      .array(z.object({ target_kind: z.enum(["user", "team_bot"]), target_id: id }))
+      .array(z.object({ target_kind: z.enum(MENTION_KINDS), target_id: id }))
       .max(32)
       .default([]),
   })
   .refine((v) => !!v.body.trim() || !!v.attachment_ids?.length);
-export const messageEditInput = z.object({ body: z.string().max(16000) });
+export const messageEditInput = z.object({ body: z.string().max(MAX_MESSAGE_LENGTH) });
 export const inboxSummaryQuery = z.object({
   team_id: id.optional(),
   current_device_id: id.optional(),
   current_bot_id: botInput.shape.local_bot_id.optional(),
 });
-export const presenceInput = z.object({ preference: z.enum(["online", "invisible"]) });
-export type PresencePreference = z.infer<typeof presenceInput>["preference"];
+export const presenceInput = z.object({ preference: z.enum(PRESENCE_PREFERENCES) });
 export const snapshotQuery = z.object({ channel_id: id.optional() });
 export const deliveryInput = z.object({
   target_team_bot_id: id,
@@ -94,7 +97,7 @@ export const paging = z
   .refine((p) => p.cursor === undefined || p.after_seq === undefined);
 export const inboxFilter = z.object({
   team_id: id.optional(),
-  status: z.enum(["pending", "delivered", "returned", "dismissed"]).optional(),
+  status: z.enum(REQUEST_STATUSES).optional(),
   target_device_id: id.optional(),
   target_local_bot_id: z.string().optional(),
 });
@@ -129,8 +132,8 @@ export const returnInput = z
   .object({
     userId: id,
     requestId: id,
-    body: z.string().max(16000),
-    attachmentIds: attachmentIds.max(10).optional(),
+    body: z.string().max(MAX_MESSAGE_LENGTH),
+    attachmentIds: attachmentIds.max(MAX_ATTACHMENTS).optional(),
   })
   .refine((v) => !!v.body.trim() || !!v.attachmentIds?.length);
-export const returnFiles = fileInput.array().min(1).max(10);
+export const returnFiles = fileInput.array().min(1).max(MAX_ATTACHMENTS);

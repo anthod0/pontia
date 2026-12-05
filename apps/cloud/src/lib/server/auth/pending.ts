@@ -1,7 +1,7 @@
 import { base64url, EncryptJWT, jwtDecrypt } from "jose";
 import type { AccountProfile, Provider } from "./types";
 import { isValidLoginReturnTo } from "./return-to";
-import { AuthError } from "./types";
+import { AuthError } from "@pontia/cloud-auth";
 
 export interface PendingAccountLink {
   profile: AccountProfile;

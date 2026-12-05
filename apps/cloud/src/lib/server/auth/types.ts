@@ -8,15 +8,3 @@ export interface AccountProfile {
   displayName: string | null;
   avatarUrl: string | null;
 }
-
-export class AuthError extends Error {
-  constructor(
-    public readonly code:
-      | "invalid_credentials"
-      | "invalid_oauth"
-      | "account_conflict"
-      | "provider_failed",
-  ) {
-    super(code);
-  }
-}

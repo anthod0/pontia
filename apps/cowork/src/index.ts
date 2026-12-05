@@ -1,5 +1,6 @@
+import { isCoworkRegionBlocked } from "@pontia/cowork-contract/constants";
 import { coworkApp } from "./http";
-import { type Env } from "./types";
+import type { Env } from "./types";
 import { filesRoutes } from "./routes/files";
 import { teamsRoutes } from "./routes/teams";
 import { inboxRoutes } from "./routes/inbox";
@@ -14,7 +15,7 @@ inboxRoutes(app);
 export default {
   fetch(request, env, ctx) {
     const country = request.cf?.country ?? request.headers.get("cf-ipcountry");
-    if (country?.toUpperCase() === "CN") return new Response("Not Found", { status: 404 });
+    if (isCoworkRegionBlocked(country)) return new Response("Not Found", { status: 404 });
     return app.fetch(request, env, ctx);
   },
 } satisfies ExportedHandler<Env>;

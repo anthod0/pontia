@@ -1,10 +1,9 @@
 import { and, eq, gt } from "drizzle-orm";
 import { base64url } from "jose";
-import { sha256Base64url } from "../crypto";
+import { sha256Base64url, AuthError } from "@pontia/cloud-auth";
 import type { Database } from "@pontia/cloud-db";
 import { authSessions } from "@pontia/cloud-db/schema";
 import { sessionExpiry } from "./identity";
-import { AuthError } from "./types";
 
 const REFRESH_TOKEN_PREFIX = "ptb_";
 const REFRESH_TOKEN_SECRET_BYTES = 32;

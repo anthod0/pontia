@@ -1,8 +1,11 @@
 import { and, asc, eq, exists, sql } from "drizzle-orm";
 import type { Database } from "@pontia/cloud-db";
 import { devices, edges } from "@pontia/cloud-db/schema";
-import { isUuidV7 } from "../uuid";
-import { deviceHandleCandidates, isValidDeviceHandle } from "./device-handle";
+import { isUuidV7 } from "@pontia/cloud-auth";
+import {
+  deviceHandleCandidates,
+  isValidDeviceHandle,
+} from "@pontia/remote-access-core/deviceHandle";
 import { deleteUserDevice } from "./device-lifecycle";
 import { edgeIsAccessibleTo } from "./resources";
 

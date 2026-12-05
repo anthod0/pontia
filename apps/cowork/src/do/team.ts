@@ -1,18 +1,12 @@
+import type { WsServerEvent } from "@pontia/cowork-contract/ws";
 import { assertOwnershipCapacity } from "../directory";
 import * as files from "./files";
-import type { FileInput, PresencePreference } from "../validation";
+import type { FileInput } from "../validation";
+import type { PresencePreference } from "@pontia/cowork-contract/enums";
 import { DurableObject } from "cloudflare:workers";
 import { v7 } from "uuid";
-import {
-  domainError,
-  fail,
-  type Actor,
-  type Env,
-  type DeviceBot,
-  type DeviceBotChange,
-  type WsServerEvent,
-  type ReturnInput,
-} from "../types";
+import { domainError, fail, type Actor, type Env } from "../types";
+import type { DeviceBot, DeviceBotChange, ReturnInput } from "@pontia/cowork-contract/rpc";
 import type { BotInput, Delivery, MessageInput, Paging, Receipt } from "../validation";
 import * as invites from "./invites";
 import { replacedAvatar, uploadAvatar } from "./avatar";
@@ -80,7 +74,7 @@ export class TeamDurableObject extends DurableObject<Env> {
     if (event.type === "inbox.updated" || event.type === "attention.updated") {
       const uid = String(event.owner_user_id ?? event.user_id);
       this.hub.sendToUsers([uid], event);
-    } else if (typeof event.channel_id === "string") {
+    } else if ("channel_id" in event && typeof event.channel_id === "string") {
       this.hub.broadcastToChannel(this.sql, event.channel_id, event);
     } else {
       this.hub.sendToUsers(this.hub.connectedUserIds(), event);
@@ -399,7 +393,7 @@ export class TeamDurableObject extends DurableObject<Env> {
         events.push({ type: "member.left", user_id: actor.userId });
         return result;
       },
-      () => this.hub.disconnectUser(actor.userId, 4003),
+      () => this.hub.disconnectUser(actor.userId),
     );
   }
   removeMember(actor: Actor, uid: string) {
@@ -409,13 +403,13 @@ export class TeamDurableObject extends DurableObject<Env> {
         events.push({ type: "member.removed", user_id: uid });
         return result;
       },
-      () => this.hub.disconnectUser(uid, 4003),
+      () => this.hub.disconnectUser(uid),
     );
   }
   archiveTeam(actor: Actor) {
     return this.write(
       () => governance.archiveTeam(this.out, this.user(actor)),
-      () => this.hub.disconnectAll(4003),
+      () => this.hub.disconnectAll(),
     );
   }
   async deleteTeam(actor: Actor) {
@@ -428,7 +422,7 @@ export class TeamDurableObject extends DurableObject<Env> {
   }
   private finishDeletion(teamId: string) {
     this.deletion ??= (async () => {
-      this.hub.disconnectAll(4003);
+      this.hub.disconnectAll();
       await this.flushTask;
       if (await destroyTeam(this.ctx.storage, this.env, teamId)) this.hasSchema = false;
     })().finally(() => {

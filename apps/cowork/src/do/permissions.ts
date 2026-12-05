@@ -1,5 +1,5 @@
-import { fail, type Actor, type TeamRole } from "../types";
-import type { PresencePreference } from "../validation";
+import { fail, type Actor } from "../types";
+import type { TeamRole, PresencePreference, ChannelKind } from "@pontia/cowork-contract/enums";
 
 export function assertActiveMember(sql: SqlStorage, userId: string) {
   const member = sql
@@ -38,7 +38,7 @@ export function assertChannelAccess(
 ) {
   assertActiveMember(sql, userId);
   const channel = sql
-    .exec<{ id: string; kind: "channel" | "dm"; archived_at: string | null }>(
+    .exec<{ id: string; kind: ChannelKind; archived_at: string | null }>(
       `SELECT id,kind,archived_at FROM channels c WHERE id=? AND ${readableChannel}`,
       channelId,
       userId,

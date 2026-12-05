@@ -4,10 +4,7 @@ import {
   CloudflareDnsProvider,
   edgeApiOrigin,
   edgeHost,
-  isGlobalUnicastIp,
-  isGlobalUnicastIpv4,
   isLegacyEdgeDnsOwner,
-  isValidEdgeHost,
   managedEdgeDns,
   ownershipMessage,
   probeEdgeHealth,
@@ -15,6 +12,11 @@ import {
   verifyEdgeOwnership,
   verifyOwnershipProof,
 } from "../src/lib/server/edge-network";
+import {
+  isGlobalUnicastIp,
+  isGlobalUnicastIpv4,
+  isValidEdgeHost,
+} from "@pontia/remote-access-core/edgeEndpoint";
 
 afterEach(() => mock.restore());
 

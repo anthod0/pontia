@@ -1,7 +1,5 @@
+import { avatarPrefix } from "@pontia/cowork-contract/constants";
 import { fail } from "./types";
-
-export const avatarMaxSize = 2 * 1024 * 1024;
-export const avatarPrefix = (teamId: string) => `cowork/team-avatars/${teamId}/`;
 
 export function managedAvatarKey(origin: string, teamId: string, avatar: string | null) {
   const url = avatar && URL.parse(avatar);

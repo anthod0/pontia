@@ -1,7 +1,8 @@
+import { sha256Base64url } from "@pontia/cloud-auth";
 import { botView } from "../bot-view";
 import { base64url } from "jose";
 import { type coworkApp, json, socketRequest } from "../http";
-import { createTeam, deviceOwnedByUser, hashCode, invitation, listTeams, team } from "../directory";
+import { createTeam, deviceOwnedByUser, invitation, listTeams, team } from "../directory";
 import {
   botInput,
   id,
@@ -39,7 +40,7 @@ export function teamsRoutes(app: ReturnType<typeof coworkApp>) {
     const code = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
     const result = await c.var.team.createInvite(
       c.var.actor,
-      await hashCode(code),
+      await sha256Base64url(code),
       code.slice(-4),
       input.max_uses ?? null,
       input.expires_at ?? null,
@@ -130,7 +131,7 @@ export function teamsRoutes(app: ReturnType<typeof coworkApp>) {
     const invite = await c.var.team.resetInvite(
       c.var.actor,
       parse(id, c.req.param("iid")),
-      await hashCode(code),
+      await sha256Base64url(code),
       code.slice(-4),
       c.var.allowPermanentInvites,
     );
