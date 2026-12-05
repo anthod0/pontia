@@ -438,6 +438,7 @@ jobs:
       - name: Build Dashboard WASM
         run: ../../scripts/build-dashboard-wasm --install-bindgen
       - run: bun install --frozen-lockfile
+        working-directory: apps
       - name: Deploy production
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -464,13 +465,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.0"
+      - run: bun install --frozen-lockfile
+        working-directory: apps
       - name: Check Cowork
         working-directory: apps/cowork
         run: |
-          bun install --frozen-lockfile
           bun run check
           bun run test
-      - run: bun install --frozen-lockfile
       - name: Build Cloud
         env:
           VITE_POSTHOG_KEY: ${{ vars.POSTHOG_PROJECT_KEY }}
@@ -499,9 +500,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bun run wrangler deploy --env=
-      - name: Install Cron dependencies
-        working-directory: apps/cron
-        run: bun install --frozen-lockfile
       - name: Deploy Cron
         working-directory: apps/cron
         env:

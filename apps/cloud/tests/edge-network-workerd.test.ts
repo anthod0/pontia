@@ -18,7 +18,6 @@ test("workerd accepts a 200 DoH answer and rejects a redirect without following 
     workers: [
       {
         config: {
-          type: "worker",
           name: "edge-network-test",
           compatibilityDate: "2026-08-11",
           manifest: {

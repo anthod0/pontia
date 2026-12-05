@@ -27,8 +27,9 @@ fmt:
     bun run --cwd apps/cloud fmt
     bun run --cwd apps/cowork fmt
     bun run --cwd clients/pi fmt
-    ./apps/dashboard/node_modules/.bin/oxfmt clients/claude/src clients/claude/test
-    ./apps/dashboard/node_modules/.bin/oxfmt npm/cli/bin npm/cli/test
+    ./apps/node_modules/.bin/oxfmt clients/claude/src clients/claude/test
+    ./apps/node_modules/.bin/oxfmt npm/cli/bin npm/cli/test
+    ./apps/node_modules/.bin/oxfmt --no-error-on-unmatched-pattern apps/package.json "apps/shared/**/*"
 
 fmt-check:
     cargo fmt --check
@@ -36,8 +37,9 @@ fmt-check:
     bun run --cwd apps/cloud fmt:check
     bun run --cwd apps/cowork fmt:check
     bun run --cwd clients/pi fmt:check
-    ./apps/dashboard/node_modules/.bin/oxfmt --check clients/claude/src clients/claude/test
-    ./apps/dashboard/node_modules/.bin/oxfmt --check npm/cli/bin npm/cli/test
+    ./apps/node_modules/.bin/oxfmt --check clients/claude/src clients/claude/test
+    ./apps/node_modules/.bin/oxfmt --check npm/cli/bin npm/cli/test
+    ./apps/node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern apps/package.json "apps/shared/**/*"
 
 sqlx-prepare:
     ./scripts/sqlx-prepare.sh
@@ -49,7 +51,8 @@ lint:
     bun run --cwd apps/cowork lint
     bun run --cwd clients/pi lint
     bun run --cwd clients/claude lint
-    ./apps/dashboard/node_modules/.bin/oxlint --deny-warnings crates npm scripts
+    ./apps/node_modules/.bin/oxlint --deny-warnings crates npm scripts
+    if [ -d apps/shared ]; then ./apps/node_modules/.bin/oxlint --deny-warnings apps/shared; fi
 
 sqlx-prepare-check:
     ./scripts/sqlx-prepare.sh --check

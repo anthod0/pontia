@@ -45,7 +45,9 @@ def check() -> None:
     for relative in (
         "clients/pi/package.json",
         "clients/claude/package.json",
+        "apps/package.json",
         "apps/cloud/package.json",
+        "apps/cowork/package.json",
         "apps/dashboard/package.json",
         "apps/cron/package.json",
         "npm/cli/package.json",

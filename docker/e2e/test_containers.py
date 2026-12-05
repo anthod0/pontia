@@ -204,7 +204,7 @@ class ContainerSmokeTests(unittest.TestCase):
             self.assertNotEqual(json.loads((first.state / "network.json").read_text()),
                                 json.loads((second.state / "network.json").read_text()))
             second.compose(["exec", "-T", "device", "touch", "/home/e2e/workspace/keep-me"])
-            public_edge = compose("exec", "-T", "cloud", "./node_modules/.bin/wrangler", "d1", "execute", "DB",
+            public_edge = compose("exec", "-T", "cloud", "../node_modules/.bin/wrangler", "d1", "execute", "DB",
                                   "--local", "--persist-to", "/state", "--json", "--command",
                                   "SELECT access_scope, tunnel_url FROM edges;")
             self.assertEqual(json.loads(public_edge.stdout)[0]["results"], [{
@@ -251,7 +251,7 @@ class ContainerSmokeTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 compose("exec", "-T", "device", "codex", "login", "status")
             compose("exec", "-T", "device", "touch", "/home/e2e/workspace/discard-me")
-            compose("exec", "-T", "cloud", "./node_modules/.bin/wrangler", "d1", "execute", "DB",
+            compose("exec", "-T", "cloud", "../node_modules/.bin/wrangler", "d1", "execute", "DB",
                     "--local", "--persist-to", "/state", "--command",
                     "INSERT INTO users (id) VALUES ('discard-me');")
             # Stopping Cloud must leave its domain pinned, not resolve production.
@@ -309,7 +309,7 @@ class ContainerSmokeTests(unittest.TestCase):
                              "print(urllib.request.urlopen(r).read().decode())")
             self.assertIn("gpt-4o-mini", [model["id"] for model in json.loads(models.stdout)["data"]])
             compose("exec", "-T", "device", "test", "!", "-e", "/run/claude-proxy/auth/kv.db")
-            fresh = compose("exec", "-T", "cloud", "./node_modules/.bin/wrangler", "d1", "execute", "DB",
+            fresh = compose("exec", "-T", "cloud", "../node_modules/.bin/wrangler", "d1", "execute", "DB",
                             "--local", "--persist-to", "/state", "--json", "--command",
                             "SELECT count(*) AS count FROM users WHERE id='discard-me';")
             self.assertEqual(json.loads(fresh.stdout)[0]["results"][0]["count"], 0)

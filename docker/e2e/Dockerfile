@@ -79,22 +79,23 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp target/release/pontia target/release/pontiad target/release/pontia-edge /out/ \
     && bash scripts/build-dashboard-wasm --install-bindgen
 
-FROM base AS dashboard-build
-WORKDIR /src/apps/dashboard
+FROM base AS apps-workspace
+WORKDIR /src/apps
 COPY VERSION /src/VERSION
-COPY apps/dashboard ./
 COPY assets /src/assets
+COPY apps ./
+RUN bun install --frozen-lockfile
+
+FROM apps-workspace AS dashboard-build
+WORKDIR /src/apps/dashboard
 COPY crates /src/crates
 COPY --from=rust-build /src/apps/dashboard/src/e2e-wasm ./src/e2e-wasm
-RUN bun install --frozen-lockfile \
-    && bun run build && mkdir -p /out && cp -a dist /out/local \
+RUN bun run build && mkdir -p /out && cp -a dist /out/local \
     && bun run build:public && cp -a dist /out/public
 
-FROM base AS cloud
+FROM apps-workspace AS cloud
 WORKDIR /src/apps/cloud
-COPY assets /src/assets
-COPY apps/cloud ./
-RUN bun install --frozen-lockfile && bun run build
+RUN bun run build
 COPY docker/e2e/cloud-entrypoint /usr/local/bin/cloud-entrypoint
 # The banner's npm update check can keep a socket alive after local D1 commands finish.
 ENV WRANGLER_HIDE_BANNER=true WRANGLER_SEND_METRICS=false CI=true

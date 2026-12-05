@@ -1,0 +1,25 @@
+{
+  "name": "@pontia/apps",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "workspaces": [
+    "cloud",
+    "cowork",
+    "cron",
+    "dashboard",
+    "shared/*"
+  ],
+  "devDependencies": {
+    "oxfmt": "^0.70.0",
+    "oxlint": "^1.93.0"
+  },
+  "patchedDependencies": {
+    "@humanspeak/svelte-markdown@1.9.2": "dashboard/patches/@humanspeak%2Fsvelte-markdown@1.9.2.patch"
+  },
+  "trustedDependencies": [
+    "@tailwindcss/oxide",
+    "esbuild",
+    "workerd"
+  ]
+}

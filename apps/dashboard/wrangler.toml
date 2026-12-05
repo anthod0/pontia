@@ -1,4 +1,4 @@
-"$schema" = "./node_modules/wrangler/config-schema.json"
+"$schema" = "../node_modules/wrangler/config-schema.json"
 name = "pontia-dashboard"
 compatibility_date = "2026-09-30"
 workers_dev = false

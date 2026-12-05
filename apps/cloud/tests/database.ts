@@ -31,7 +31,6 @@ export function testDatabase() {
         {
           config: {
             name: "auth-test",
-            type: "worker",
             compatibilityDate: "2026-08-11",
             manifest: {
               mainModule: "index.js",

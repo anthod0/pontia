@@ -1,5 +1,5 @@
 {
-  "$schema": "./apps/dashboard/node_modules/oxlint/configuration_schema.json",
+  "$schema": "./apps/node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc"],
   "categories": {
     "correctness": "error"

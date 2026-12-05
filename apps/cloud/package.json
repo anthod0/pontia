@@ -47,22 +47,15 @@
     "cn": "^0.3.0",
     "drizzle-kit": "1.0.0-rc.4",
     "mdsvex": "^0.12.8",
-    "miniflare": "5.20260918.0-alpha",
-    "oxfmt": "^0.70.0",
-    "oxlint": "^1.93.0",
+    "miniflare": "5.20260926.0-alpha",
     "rehype-slug": "^6.0.0",
     "shadcn-svelte": "^1.7.0",
     "svelte": "^5.56.1",
     "svelte-check": "^4.6.0",
     "tailwind-variants": "^3.3.1",
     "tailwindcss": "^4.3.0",
-    "typescript": "^6.0.3",
+    "typescript": "6.0.3",
     "vite": "^8.0.16",
-    "wrangler": "^4.97.0"
-  },
-  "trustedDependencies": [
-    "@tailwindcss/oxide",
-    "esbuild",
-    "workerd"
-  ]
+    "wrangler": "^4.142.0"
+  }
 }

@@ -34,8 +34,8 @@ done
 
 cd "$REPO_ROOT"
 
-echo "Installing Dashboard dependencies..."
-bun install --cwd apps/dashboard --frozen-lockfile
+echo "Installing app workspace dependencies..."
+bun install --cwd apps --frozen-lockfile
 
 echo "Building Dashboard..."
 bun run --cwd apps/dashboard build

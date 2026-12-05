@@ -11,8 +11,8 @@ command -v bun >/dev/null 2>&1 || {
 }
 
 (
+  bun install --cwd "$repo_root/apps" --frozen-lockfile
   cd "$dashboard_dir"
-  bun install --frozen-lockfile
   bun run build
 )
 

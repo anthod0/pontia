@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 edge_state() {
-  scripts/docker-e2e compose exec -T cloud ./node_modules/.bin/wrangler d1 execute DB \
+  scripts/docker-e2e compose exec -T cloud ../node_modules/.bin/wrangler d1 execute DB \
     --local --persist-to /state --json --command "$1" | jq -e '.[0].results'
 }
 
