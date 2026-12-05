@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isExecutingSessionState } from '$lib/sessionState'
   import { t } from '$lib/i18n';
   import SentSecrets from '../../../components/chat/SentSecrets.svelte'
   import UploadedFiles from '../../../components/chat/files/UploadedFiles.svelte'
@@ -40,6 +41,8 @@
     workspace?: string | null
     sessionState?: string | null
     activeTurnId?: string | null
+    historyLoaded?: boolean
+    hasQueuedMessages?: boolean
     loading?: boolean
     hasMoreHistory?: boolean
     historyLoading?: boolean
@@ -61,6 +64,8 @@
     workspace = null,
     sessionState = null,
     activeTurnId = null,
+    historyLoaded = false,
+    hasQueuedMessages = false,
     loading = false,
     hasMoreHistory = false,
     historyLoading = false,
@@ -78,8 +83,14 @@
   let copiedMessageResetTimer: ReturnType<typeof setTimeout> | null = null
   const displayMessages = $derived(messages)
   const displayItems = $derived(conversationDisplayItems(displayMessages, timelineItems, compactionBusy))
-  const displayTurns = $derived(conversationDisplayTurns(displayItems))
   const turnsById = $derived(new Map(turns.map((turn) => [turn.turn_id, turn])))
+  const showEmptyState = $derived(
+    historyLoaded && !displayItems.length && !hasQueuedMessages &&
+    !(activeTurnId && !turnsById.has(activeTurnId)) &&
+    !turns.some(turn => turn.state === 'queued' || turn.state === 'running') &&
+    sessionState !== 'created' && sessionState !== 'starting' && !isExecutingSessionState(sessionState ?? undefined)
+  )
+  const displayTurns = $derived(conversationDisplayTurns(displayItems))
   const busy = $derived(sessionState === 'busy')
   const showBottomStatus = $derived(sessionState === 'starting' || sessionState === 'exited' || sessionState === 'interrupted')
   // The Turn whose footer shows live progress: the active Turn, else the latest one.
@@ -449,7 +460,7 @@
 <Conversation.Root class="h-auto min-h-0 min-w-0 flex-1 overflow-visible">
   {#if loading}
     <SessionConversationSkeleton class="min-h-80" />
-  {:else if !displayMessages.length && !compactionBusy && !timelineItems.some(item => item.kind === 'context_compaction')}
+  {:else if showEmptyState}
     <Empty.Root class="h-full">
       <Empty.Header>
         <Empty.Media><RobotIcon class="size-6" /></Empty.Media>

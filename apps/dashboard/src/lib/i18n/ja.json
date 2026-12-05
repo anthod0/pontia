@@ -365,7 +365,6 @@
   "chat.notFound": "セッションが見つかりません",
   "chat.chooseSession": "新しいチャットを始めるか、サイドバーから最近のセッションを選んでください。",
   "chat.startNew": "新しいチャットを始める",
-  "chat.waitingHistory": "ネイティブ履歴を待機中",
   "chat.conversationUnavailable": "会話履歴を表示できません",
   "chat.noConversationHistory": "このセッションの会話履歴を表示できません。",
   "chat.clientConnectionFailed": "エージェントへの接続に失敗しました",

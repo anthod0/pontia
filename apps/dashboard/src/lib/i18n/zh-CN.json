@@ -365,7 +365,6 @@
   "chat.notFound": "会话不存在",
   "chat.chooseSession": "新建聊天，或从侧栏选择最近的会话。",
   "chat.startNew": "新建聊天",
-  "chat.waitingHistory": "等待原生历史记录",
   "chat.conversationUnavailable": "对话历史不可用",
   "chat.noConversationHistory": "此会话的对话历史不可用。",
   "chat.clientConnectionFailed": "Agent 连接失败",

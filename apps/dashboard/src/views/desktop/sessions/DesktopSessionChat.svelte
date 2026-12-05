@@ -29,6 +29,7 @@
     metadataItems={chat.selectedSessionMetadataItems}
     metadataSummary={chat.selectedSessionMetadataSummary}
     queuedMessages={chat.queuedMessages}
+    displayedInboxId={chat.displayedInboxId}
     queueBusyMessageId={chat.queueActionMessageId}
     submitting={chat.submitting}
     actionBusy={chat.actionBusy}

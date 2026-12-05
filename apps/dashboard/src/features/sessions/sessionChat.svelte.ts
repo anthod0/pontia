@@ -24,7 +24,11 @@ import {
   compactionEventItems,
 } from "$lib/session-chat/compaction";
 import type { ChatMessageRole, SessionChatMessage } from "$lib/session-chat/sessionChat";
-import { canSendSessionMessage, timelineItemsToChatMessages } from "$lib/session-chat/sessionChat";
+import {
+  canSendSessionMessage,
+  timelineItemsToChatMessages,
+  userPromptForDisplay,
+} from "$lib/session-chat/sessionChat";
 import type { LiveOutputEvent, LiveOutputOverlays } from "$lib/session-chat/liveOutput";
 import {
   applyLiveOutputEvent,
@@ -32,7 +36,7 @@ import {
   mergeLiveOutputMessages,
   removeLiveOutputOverlay,
 } from "$lib/session-chat/liveOutput";
-import { hasTimelineSnapshot } from "../../stores/timeline";
+import { hasTimelineSnapshot, timelineHistoryLoaded } from "../../stores/timeline";
 import { scrollDocumentToBottom } from "../../lib/session-chat/autoScroll";
 import {
   sessionMetadataItems,
@@ -340,12 +344,44 @@ export function createSessionChat(routeSessionId: () => string | null) {
       timeline = timelineMessages;
     untrack(() => reconcileOptimisticMessages(id, timeline));
   });
-  const messages = $derived(
-    chatMessagesWithOptimistic(
-      timelineMessages,
-      optimisticChatQueryValue.current.data?.[selectedSessionId] ?? [],
-    ),
+  const queuedMessages = $derived(
+    selectedSessionId && sessionDetailValue.current?.session.session_id === selectedSessionId
+      ? sessionDetailValue.current.queuedMessages
+      : [],
   );
+
+  const initialInbox = $derived(selectedTurns.length === 0 ? queuedMessages[0] : undefined);
+  const optimisticMessages = $derived(
+    optimisticChatQueryValue.current.data?.[selectedSessionId] ?? [],
+  );
+  const messages = $derived.by((): SessionChatMessage[] => {
+    const merged = chatMessagesWithOptimistic(timelineMessages, optimisticMessages);
+    if (merged.some((message) => message.role === "user")) return merged;
+
+    const turn = selectedTurns.length === 1 ? selectedTurns[0] : undefined;
+    const initialTurn =
+      !turn?.parent_turn_id && (turn?.state === "queued" || turn?.state === "running")
+        ? turn
+        : undefined;
+    const source = initialTurn ?? initialInbox;
+    if (!source) return merged;
+    const id = "turn_id" in source ? source.turn_id : source.message_id;
+    const content = userPromptForDisplay(
+      "turn_id" in source ? (source.input?.summary ?? "") : source.input,
+    ).trim();
+    if (!content) return merged;
+    return [
+      {
+        id: `initial:${id}:user`,
+        turnId: id,
+        role: "user",
+        content,
+        status: "pending",
+        createdAt: source.created_at,
+      },
+      ...merged,
+    ];
+  });
 
   const branchActionInputs = $derived(eligibleBranchActionInputs(selectedSession, messages));
 
@@ -354,10 +390,13 @@ export function createSessionChat(routeSessionId: () => string | null) {
   const timelineUnavailable = $derived(
     timelineStateValue.current.sessionId === selectedSessionId &&
       Boolean(timelineStateValue.current.error) &&
-      !(
-        timelineStateValue.current.status === "pending" &&
-        timelineStateValue.current.items.length > 0
-      ),
+      timelineStateValue.current.status !== "pending",
+  );
+
+  const showConversation = $derived(
+    sessionSupportsTimeline(selectedSession)
+      ? !timelineUnavailable
+      : selectedSession?.capabilities.stream_output || Object.keys(liveOutputOverlays).length > 0,
   );
 
   const rulerTurns = $derived(
@@ -379,12 +418,6 @@ export function createSessionChat(routeSessionId: () => string | null) {
         ? timelineStateValue.current.latestTurnId
         : null,
     ),
-  );
-
-  const queuedMessages = $derived(
-    selectedSessionId && sessionDetailValue.current?.session.session_id === selectedSessionId
-      ? sessionDetailValue.current.queuedMessages
-      : [],
   );
 
   const canSend = $derived(canSendSessionMessage(selectedSession, "x") && !submitting);
@@ -1375,11 +1408,31 @@ export function createSessionChat(routeSessionId: () => string | null) {
       return initialChatScrollPending;
     },
     interruptSelectedSession,
-    get liveOutputOverlays() {
-      return liveOutputOverlays;
-    },
     loadEarlierMessages,
     loadSelectedSession,
+    get showConversation() {
+      return showConversation;
+    },
+    get historyLoaded() {
+      return timelineHistoryLoaded(timelineStateValue.current, selectedSessionId);
+    },
+    get hasProvisionalInput() {
+      return (
+        messages.some((message) => message.role === "user") &&
+        !transcriptMessages.some((message) => message.role === "user")
+      );
+    },
+    get displayedInboxId() {
+      return showConversation &&
+        initialInbox &&
+        messages.some(
+          (message) =>
+            message.role === "user" &&
+            message.content.trim() === userPromptForDisplay(initialInbox.input).trim(),
+        )
+        ? initialInbox.message_id
+        : null;
+    },
     get messages() {
       return messages;
     },

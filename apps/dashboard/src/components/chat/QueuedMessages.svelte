@@ -7,12 +7,13 @@
 
   interface Props {
     sessionId: string
+    displayedInboxId?: string | null
     messages: QueuedMessageView[]
     busyMessageId: string | null
     onCancel: (message: QueuedMessageView) => void
   }
 
-  let { sessionId, messages, busyMessageId, onCancel }: Props = $props()
+  let { sessionId, messages, displayedInboxId, busyMessageId, onCancel }: Props = $props()
   let visibleMessages = $derived(messages.filter((message) => message.session_id === sessionId))
 </script>
 
@@ -24,7 +25,7 @@
         {@const summary = parts.text || [...parts.files.map(file => file.name), ...parts.secrets.map(secret => secret.label || secret.masked)].join(', ')}
         <li class="group flex min-w-0 items-center gap-2 px-3 py-1.5 text-sm">
           <div class="min-w-0 flex-1">
-            <p class="truncate" title={summary}>{summary}</p>
+            {#if message.message_id !== displayedInboxId}<p class="truncate" title={summary}>{summary}</p>{/if}
             <p class="text-xs text-muted-foreground">{$t('common.waiting')}</p>
           </div>
           <div class="flex shrink-0 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">

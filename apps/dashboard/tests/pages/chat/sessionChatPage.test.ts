@@ -1057,84 +1057,140 @@ test("keeps the divergent suffix until a projected tree update replaces it", asy
   expect(screen.queryByText("Abandoned suffix question")).not.toBeInTheDocument();
 });
 
-test("shows the initial prompt immediately after starting a chat while timeline is empty", async () => {
-  const user = userEvent.setup();
-  const created = session({
-    session_id: "session-new",
-    state: "busy",
-    current_turn_id: "turn-new",
-  });
-  const initialTurn = turn({
-    turn_id: "turn-new",
-    session_id: "session-new",
-    state: "running",
-    input: { summary: "hi" },
-    output: null,
-    completed_at: null,
-  });
-  mocks.createSession.mockImplementation(async () => {
-    mocks.sessions.set([created]);
+test.each([true, false])(
+  "shows the first prompt through pending history (initial Turn returned: %s)",
+  async (withTurn) => {
+    const user = userEvent.setup();
+    const created = session({
+      session_id: "session-new",
+      state: "busy",
+      current_turn_id: "turn-new",
+    });
+    const initialTurn = turn({
+      turn_id: "turn-new",
+      session_id: "session-new",
+      state: "running",
+      input: { summary: "hi" },
+      output: null,
+      completed_at: null,
+    });
+    mocks.createSession.mockImplementation(async () => {
+      mocks.sessions.set([created]);
+      mocks.sessionDetail.set({
+        session: created,
+        turns: withTurn ? [initialTurn] : [],
+        queuedMessages: [],
+        events: [],
+      });
+      return {
+        session: created,
+        initial_turn: withTurn ? initialTurn : null,
+      } satisfies CreateSessionResult;
+    });
+    mocks.loadSessionTimeline.mockImplementation(async (sessionId: string) => {
+      mocks.timelineState.set(
+        timelineStateValue({
+          sessionId,
+          status: "pending",
+          error: "Timeline is being written",
+          errorCode: "timeline_pending",
+        }),
+      );
+      return null;
+    });
+    render(NewChatPage);
+
+    await user.type(await screen.findByPlaceholderText("Describe a task…"), "hi");
+    await fireEvent.click(screen.getByRole("button", { name: /start session/i }));
+
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/chat/session-new"));
+
+    cleanup();
+    window.history.pushState({}, "", "/dashboard/chat/session-new");
+    mocks.pathParams = { sessionId: "session-new" };
+    render(SessionChatPage);
+
+    await waitFor(() => expect(mocks.timelineState.get().status).toBe("pending"));
+    expect(await screen.findByText("hi")).toBeVisible();
+    expect(screen.getAllByText("hi")).toHaveLength(1);
+    mocks.timelineState.set(
+      timelineStateValue({
+        sessionId: created.session_id,
+        status: "ready",
+        items: timelineItemsFromTurns([initialTurn]),
+      }),
+    );
+    await tick();
+    expect(screen.getAllByText("hi")).toHaveLength(1);
+    expect(screen.queryByText("No messages yet")).not.toBeInTheDocument();
+  },
+);
+
+test.each(["turn", "inbox"])(
+  "cold opens a session using its first %s input until native history arrives",
+  async (source) => {
+    const selected = session({
+      session_id: "session-tui",
+      state: "busy",
+      client_type: "acp",
+      metadata: { acp_agent_id: "kiro" },
+      current_turn_id: source === "turn" ? "turn-tui" : null,
+    });
+    const activeTurn = turn({
+      turn_id: "turn-tui",
+      session_id: "session-tui",
+      state: "running",
+      input: { summary: "typed in tui" },
+      output: null,
+      completed_at: null,
+    });
+    window.history.pushState({}, "", "/dashboard/chat/session-tui");
+    mocks.pathParams = { sessionId: "session-tui" };
+    mocks.loadedSessions = [selected];
+    mocks.sessions.set([selected]);
     mocks.sessionDetail.set({
-      session: created,
-      turns: [initialTurn],
-      queuedMessages: [],
+      session: selected,
+      turns: source === "turn" ? [activeTurn] : [],
+      queuedMessages:
+        source === "inbox"
+          ? [queuedMessage({ session_id: selected.session_id, input: "typed in tui" })]
+          : [],
       events: [],
     });
-    return { session: created, initial_turn: initialTurn } satisfies CreateSessionResult;
-  });
-  mocks.loadSessionTimeline.mockImplementation(async (sessionId: string) => {
-    mocks.timelineState.set(timelineStateValue({ sessionId, status: "empty" }));
-    return null;
-  });
-  render(NewChatPage);
+    mocks.loadSessionTimeline.mockImplementation(async (sessionId: string) => {
+      mocks.timelineState.set(timelineStateValue({ sessionId, loading: true, status: "loading" }));
+      return new Promise<null>(() => {});
+    });
 
-  await user.type(await screen.findByPlaceholderText("Describe a task…"), "hi");
-  await fireEvent.click(screen.getByRole("button", { name: /start session/i }));
+    render(SessionChatPage);
 
-  await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/chat/session-new"));
-
-  cleanup();
-  window.history.pushState({}, "", "/dashboard/chat/session-new");
-  mocks.pathParams = { sessionId: "session-new" };
-  render(SessionChatPage);
-
-  expect(screen.queryByText("No messages yet")).not.toBeInTheDocument();
-});
-
-test("does not substitute projected Turn summaries while timeline history is still loading", async () => {
-  const selected = session({
-    session_id: "session-tui",
-    state: "busy",
-    current_turn_id: "turn-tui",
-  });
-  const activeTurn = turn({
-    turn_id: "turn-tui",
-    session_id: "session-tui",
-    state: "running",
-    input: { summary: "typed in tui" },
-    output: null,
-    completed_at: null,
-  });
-  window.history.pushState({}, "", "/dashboard/chat/session-tui");
-  mocks.pathParams = { sessionId: "session-tui" };
-  mocks.loadedSessions = [selected];
-  mocks.sessions.set([selected]);
-  mocks.sessionDetail.set({
-    session: selected,
-    turns: [activeTurn],
-    queuedMessages: [],
-    events: [],
-  });
-  mocks.loadSessionTimeline.mockImplementation(async (sessionId: string) => {
-    mocks.timelineState.set(timelineStateValue({ sessionId, loading: true, status: "loading" }));
-    return null;
-  });
-
-  render(SessionChatPage);
-
-  await screen.findAllByRole("status", { name: "Loading conversation" });
-  expect(screen.queryByText("typed in tui")).not.toBeInTheDocument();
-});
+    expect(await within(await screen.findByRole("log")).findByText("typed in tui")).toBeVisible();
+    expect(screen.getAllByText("typed in tui")).toHaveLength(1);
+    mocks.timelineState.set(
+      timelineStateValue({
+        sessionId: selected.session_id,
+        status: "pending",
+        error: source === "turn" ? "Timeline is being written" : null,
+      }),
+    );
+    await tick();
+    expect(screen.getByText("typed in tui")).toBeVisible();
+    expect(screen.queryByText("No messages yet")).not.toBeInTheDocument();
+    mocks.timelineState.set(
+      timelineStateValue({
+        sessionId: selected.session_id,
+        status: "ready",
+        items: timelineItemsFromTurns([activeTurn]),
+      }),
+    );
+    await tick();
+    expect(screen.getAllByText("typed in tui")).toHaveLength(1);
+    expect(
+      document.querySelector('[data-chat-initial-scroll-pending="true"]'),
+    ).not.toBeInTheDocument();
+    expect(within(screen.getByRole("log")).getByText("typed in tui")).toBeVisible();
+  },
+);
 
 test("shows workspace git status in the selected chat composer summary", async () => {
   const selected = session({

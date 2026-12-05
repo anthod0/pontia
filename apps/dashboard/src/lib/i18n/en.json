@@ -365,7 +365,6 @@
   "chat.notFound": "Session not found",
   "chat.chooseSession": "Start a new chat or select a recent session from the sidebar.",
   "chat.startNew": "Start a new chat",
-  "chat.waitingHistory": "Waiting for native history",
   "chat.conversationUnavailable": "Conversation history unavailable",
   "chat.noConversationHistory": "Conversation history is unavailable for this session.",
   "chat.clientConnectionFailed": "Agent connection failed",

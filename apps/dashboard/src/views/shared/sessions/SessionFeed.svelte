@@ -37,6 +37,15 @@
   const sessionDetailErrorKind = $derived(chat.sessionDetailErrorKind)
   const sessionDetailLoading = $derived(chat.sessionDetailLoading)
   const timelineState = $derived(chat.timelineState)
+  let revealedSessionId = $state<string | null>(null)
+  $effect(() => {
+    if (chat.hasProvisionalInput) revealedSessionId = chat.selectedSessionId
+    else if (revealedSessionId !== chat.selectedSessionId) revealedSessionId = null
+  })
+  const concealForScroll = $derived(
+    (chat.initialChatScrollPending || chat.transcriptResolving) &&
+    !chat.hasProvisionalInput && revealedSessionId !== chat.selectedSessionId
+  )
 </script>
 
 <section
@@ -130,26 +139,20 @@
         </Empty.Root>
       {:else}
         <div
-          data-chat-initial-scroll-pending={chat.initialChatScrollPending || chat.transcriptResolving
-            ? 'true'
-            : 'false'}
-          class={chat.initialChatScrollPending || chat.transcriptResolving ? 'relative min-h-80' : 'relative'}
+          data-chat-initial-scroll-pending={concealForScroll ? 'true' : 'false'}
+          class={concealForScroll ? 'relative min-h-80' : 'relative'}
         >
-          {#if chat.initialChatScrollPending}
+          {#if chat.initialChatScrollPending && concealForScroll}
             <SessionConversationSkeleton class="pointer-events-none absolute inset-x-0 top-0 z-10" />
           {/if}
-          <div class={chat.initialChatScrollPending || chat.transcriptResolving ? 'opacity-0' : ''}>
+          <div class={concealForScroll ? 'opacity-0' : ''}>
             {#if !chat.sessionSupportsTimeline(selectedSession) || chat.timelineUnavailable}
               {#if selectedSession.state === 'waiting_for_interaction'}
                 <AgentStatus state={selectedSession.state} />
               {/if}
               <Empty.Root data-timeline-status={$timelineState.status} class="min-h-80">
                 <Empty.Header>
-                  <Empty.Title
-                    >{$timelineState.status === 'pending'
-                      ? $t('chat.waitingHistory')
-                      : $t('chat.conversationUnavailable')}</Empty.Title
-                  >
+                  <Empty.Title>{$t('chat.conversationUnavailable')}</Empty.Title>
                   <Empty.Description
                     >{!chat.sessionSupportsTimeline(selectedSession)
                       ? (selectedSession.timeline_unavailable_reason ?? $t('chat.noConversationHistory'))
@@ -166,7 +169,7 @@
               {#if chat.compactedHistoryNotice}
                 <p role="status" class="py-2 text-sm text-muted-foreground">{$t('compaction.earlierHistory')}</p>
               {/if}
-              {#if $timelineState.status === 'pending'}
+              {#if $timelineState.status === 'pending' && $timelineState.items.length > 0}
                 <p role="status" class="py-2 text-sm text-muted-foreground">{$t('chat.loadingHistory')}</p>
               {/if}
               {#if $timelineState.compactionHistoryError}
@@ -199,7 +202,7 @@
                 </Alert.Root>
               {/each}
             {/if}
-            {#if (chat.sessionSupportsTimeline(selectedSession) && !chat.timelineUnavailable) || (!chat.sessionSupportsTimeline(selectedSession) && (selectedSession.capabilities.stream_output || Object.keys(chat.liveOutputOverlays).length > 0))}
+            {#if chat.showConversation}
               {#key chat.selectedSessionId}
                 <SessionConversation
                   {stepsCard}
@@ -211,10 +214,13 @@
                   turns={chat.selectedTurns}
                   sessionState={selectedSession.state}
                   activeTurnId={selectedSession.current_turn_id}
+                  historyLoaded={chat.historyLoaded}
+                  hasQueuedMessages={chat.queuedMessages.length > 0}
                   loading={(chat.initialChatScrollPending ||
                     chat.transcriptResolving ||
                     $sessionDetailLoading ||
-                    $timelineState.loading) &&
+                    $timelineState.loading ||
+                    $timelineState.status === 'pending') &&
                     !chat.messages.length}
                   hasMoreHistory={$timelineState.hasMore}
                   historyLoading={$timelineState.refreshKind === 'history'}

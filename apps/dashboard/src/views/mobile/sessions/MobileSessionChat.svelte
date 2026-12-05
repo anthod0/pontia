@@ -68,6 +68,7 @@
     <QueuedMessages
       sessionId={session.session_id}
       messages={chat.queuedMessages}
+      displayedInboxId={chat.displayedInboxId}
       busyMessageId={chat.queueActionMessageId}
       onCancel={chat.cancelQueueMessage}
     />

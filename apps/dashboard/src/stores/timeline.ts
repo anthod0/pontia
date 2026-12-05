@@ -57,12 +57,14 @@ interface TimelineLoadOptions {
   topology?: boolean;
 }
 
+export function timelineHistoryLoaded(state: TimelineState, sessionId: string): boolean {
+  return state.sessionId === sessionId && (state.status === "ready" || state.status === "empty");
+}
+
 export function hasTimelineSnapshot(state: TimelineState, sessionId: string): boolean {
   return (
-    state.sessionId === sessionId &&
-    (state.status === "ready" ||
-      state.status === "empty" ||
-      (state.status === "pending" && state.items.length > 0))
+    timelineHistoryLoaded(state, sessionId) ||
+    (state.sessionId === sessionId && state.status === "pending" && state.items.length > 0)
   );
 }
 

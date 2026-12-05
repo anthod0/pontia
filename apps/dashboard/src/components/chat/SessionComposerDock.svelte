@@ -18,6 +18,7 @@
     gitStatus?: WorkspaceGitStatusView
     metadataItems: SessionMetadataItem[]
     metadataSummary: string
+    displayedInboxId?: string | null
     queuedMessages: QueuedMessageView[]
     queueBusyMessageId: string | null
     input: string
@@ -42,6 +43,7 @@
     metadataItems,
     metadataSummary,
     queuedMessages,
+    displayedInboxId,
     queueBusyMessageId,
     input = $bindable(''),
     height = $bindable(0),
@@ -74,6 +76,7 @@
     <QueuedMessages
       sessionId={session.session_id}
       messages={queuedMessages}
+      {displayedInboxId}
       busyMessageId={queueBusyMessageId}
       onCancel={onCancelQueuedMessage}
     />

@@ -6,6 +6,21 @@ import type { SessionChatMessage } from "../src/lib/session-chat/sessionChat";
 import { timelineItemsToChatMessages } from "../src/lib/session-chat/sessionChat";
 import type { TurnTimelineItem } from "../src/api/types";
 
+test("only shows an empty conversation once history and the session have settled", async () => {
+  const { rerender } = render(SessionConversation, { messages: [], sessionState: "idle" });
+  expect(screen.queryByText("No messages yet")).not.toBeInTheDocument();
+  for (const sessionState of ["created", "starting", "busy", "waiting_for_interaction"]) {
+    await rerender({ historyLoaded: true, sessionState });
+    expect(screen.queryByText("No messages yet")).not.toBeInTheDocument();
+  }
+  await rerender({ sessionState: "idle", activeTurnId: "turn-active" });
+  expect(screen.queryByText("No messages yet")).not.toBeInTheDocument();
+  await rerender({ activeTurnId: null, hasQueuedMessages: true });
+  expect(screen.queryByText("No messages yet")).not.toBeInTheDocument();
+  await rerender({ hasQueuedMessages: false });
+  expect(screen.getByText("No messages yet")).toBeVisible();
+});
+
 test("checkpoints preserve their native positions inside and between Turns without becoming messages", () => {
   const item = (id: string, kind: string, turnId: string | null): TurnTimelineItem => ({
     item_id: id,
