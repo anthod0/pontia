@@ -13,7 +13,7 @@ function memoryStorage(db: Database) {
   const sql = {
     exec(query: string, ...bindings: string[]) {
       if (/^(SELECT|PRAGMA table_info)/i.test(query)) {
-        const rows = db.query(query).all(...bindings);
+        const rows = db.prepare(query).all(...bindings);
         return { toArray: () => rows, one: () => rows[0], [Symbol.iterator]: () => rows.values() };
       }
       db.exec(query, bindings);
@@ -61,13 +61,13 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
     "message_mentions",
     "inbox_requests",
   ];
-  const before = tables.map((table) => db.query(`SELECT * FROM ${table} ORDER BY rowid`).all());
+  const before = tables.map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
   for (const row of before[tables.indexOf("inbox_requests")])
     delete (row as Record<string, unknown>).local_reply_count;
   migrate(storage);
   migrate(storage);
   for (const [i, table] of tables.entries()) {
-    expect(db.query(`SELECT * FROM ${table} ORDER BY rowid`).all()).toMatchObject(before[i]);
+    expect(db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()).toMatchObject(before[i]);
   }
   expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.query("SELECT version FROM schema_migrations ORDER BY version").values()).toEqual([

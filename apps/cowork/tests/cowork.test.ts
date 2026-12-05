@@ -14,6 +14,7 @@ let mf: Miniflare;
 let coworkModule: ReturnType<typeof manifest>;
 let db: D1Database;
 const coworkRateLimit = 60;
+let testClientNumber = 0;
 const cookies = new Map<string, string>();
 async function token(
   user: string,
@@ -161,6 +162,7 @@ beforeAll(async () => {
   );
 });
 beforeEach(async () => {
+  testClientNumber++;
   owner = v7();
   guest = v7();
   outsider = v7();
@@ -191,6 +193,7 @@ function request(
     method,
     headers: {
       origin,
+      "CF-Connecting-IP": `2001:db8::${testClientNumber.toString(16)}`,
       "content-type": "application/json",
       ...(user ? { cookie: "__Host-_at=" + cookies.get(user) } : {}),
       ...headers,
