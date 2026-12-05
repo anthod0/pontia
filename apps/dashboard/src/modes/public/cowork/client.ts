@@ -42,7 +42,15 @@ export async function coworkFetch(
     if (initial === generation) await refreshCoworkSession();
     response = await send();
   }
-  if (!response.ok) throw new CoworkError(response.status, (await response.json()).error);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new CoworkError(
+      response.status,
+      typeof body?.error === "string"
+        ? body.error
+        : response.statusText || `HTTP ${response.status}`,
+    );
+  }
   return response;
 }
 

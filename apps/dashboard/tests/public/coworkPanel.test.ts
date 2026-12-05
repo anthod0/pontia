@@ -1,3 +1,6 @@
+import userEvent from "@testing-library/user-event";
+import Channel from "../../src/features/cowork/Channel.svelte";
+import { teamPresence } from "../../src/features/cowork/presence.svelte";
 import { languagePreference } from "$lib/i18n";
 import "../shallowRouting";
 import { fireEvent, render, screen, setup as setupRender, within } from "@testing-library/svelte";
@@ -83,6 +86,100 @@ function item(index: number): InboxItem {
     created_at: "2026-12-02T00:00:00Z",
   };
 }
+
+test("channel delivery uses the reviewed snapshot and owners can delete others' messages and bot replies", async () => {
+  const { access, data } = setup();
+  vi.spyOn(context, "useCowork").mockReturnValue({ ...access, userId: "me" });
+  const request = item(1);
+  const original = { ...request, close_reason: null };
+  const latest = { ...original, latest_message_version: 2 };
+  const team = { ...data.teams[0], role: "owner" as const };
+  const channel = {
+    id: "general",
+    kind: "channel" as const,
+    name: "general",
+    slug: "general",
+    peer_user_id: null,
+    topic: null,
+    is_default: 0,
+    created_at: request.created_at,
+    last_message_seq: 2,
+    last_read_seq: 2,
+    unread_count: 0,
+    unread_mention_count: 0,
+  };
+  const snapshot = {
+    team,
+    channels: [channel],
+    members: [],
+    bots: [],
+    active_requests: [latest],
+    sync_seq: 3,
+    online_user_ids: [],
+    my_default_bot: { bot: null, pending_proxy_count: 0 },
+    my_presence_preference: "online" as const,
+  };
+  const message = {
+    id: "source",
+    seq: 1,
+    body: "Source",
+    sender_user_id: "alice",
+    created_at: request.created_at,
+    mentions: [],
+    requests: [original],
+  };
+  vi.mocked(access.cowork).mockImplementation(async (path) =>
+    path.endsWith("/messages")
+      ? {
+          sync_seq: 2,
+          messages: [
+            message,
+            {
+              ...message,
+              seq: 2,
+              id: "reply",
+              kind: "bot_return",
+              sender_user_id: "me",
+              body: "Reply",
+              requests: [],
+            },
+          ],
+        }
+      : { items: [{ ...request }] },
+  );
+  const receiptKey = context.receiptKey(request.request_id);
+  localStorage.setItem(receiptKey, JSON.stringify({ local_bot_message_id: "accepted" }));
+  onTestFinished(() => localStorage.removeItem(receiptKey));
+  vi.mocked(access.deliver).mockImplementationOnce(async () => {
+    localStorage.removeItem(receiptKey);
+    throw new context.CoworkError(409, "version_conflict");
+  });
+  await setupRender();
+  render(
+    Channel,
+    {
+      team,
+      channel,
+      snapshot,
+      revision: 0,
+      calibrate: vi.fn(),
+      onUpdated: vi.fn(),
+      presence: teamPresence(access.cowork, vi.fn(), new AbortController().signal),
+    },
+    { wrapper: SidebarProvider },
+  );
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Retry receipt" }));
+  expect(await screen.findByRole("button", { name: "Send to bot" })).toBeEnabled();
+  expect(access.deliver).toHaveBeenCalledWith(expect.anything(), request, latest);
+  for (const row of screen.getAllByRole("article")) {
+    within(row).getByRole("button", { name: "Message actions" }).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("Delete", { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText("Edit", { exact: true })).toBeNull();
+    await user.keyboard("{Escape}");
+  }
+});
 
 test("the team link shows unread attention and clears when it is read", async () => {
   languagePreference.set("zh-CN");

@@ -41,6 +41,22 @@ test("mentions mix public bots and humans, prioritize online names, and filter b
   });
 });
 
+test("DM mentions include the peer and both participants' bots", () => {
+  const roster = {
+    ...members,
+    bots: [
+      ...members.bots,
+      { ...members.bots[0], id: "mine", owner_user_id: "Bo" },
+      { ...members.bots[0], id: "other", owner_user_id: "Dave" },
+    ],
+  };
+  expect(
+    mentionCandidates(roster, [], "Bo", "", "Amy")
+      .map((row) => row.id)
+      .sort(),
+  ).toEqual(["Amy", "mine", "public"]);
+});
+
 test("a proxy request always uses the member identity, even when its default bot is also public", () => {
   const target = requestIdentity(
     {

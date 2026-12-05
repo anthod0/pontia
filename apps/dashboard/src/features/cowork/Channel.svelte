@@ -347,7 +347,7 @@
               <Badge variant="secondary">Bot reply</Badge>
             {/if}
             <MessageTime value={message.created_at} class="ml-2 text-muted-foreground" />
-            {#if !message.deleted_at && message.sender_user_id === myId && message.kind !== 'system'}
+            {#if !message.deleted_at && (message.sender_user_id === myId || team.role === 'owner') && message.kind !== 'system'}
               <DropdownMenu.Root>
                 <Tooltip.Root>
                   <Tooltip.Trigger>
@@ -367,14 +367,16 @@
                   </Tooltip.Trigger><Tooltip.Content>Message actions</Tooltip.Content>
                 </Tooltip.Root>
                 <DropdownMenu.Content align="end">
-                  <DropdownMenu.Item
-                    onSelect={() => {
-                      editId = message.id
-                      draft = message.body
-                    }}
-                  >
-                    Edit
-                  </DropdownMenu.Item>
+                  {#if message.sender_user_id === myId && message.kind !== 'bot_return'}
+                    <DropdownMenu.Item
+                      onSelect={() => {
+                        editId = message.id
+                        draft = message.body
+                      }}
+                    >
+                      Edit
+                    </DropdownMenu.Item>
+                  {/if}
                   <DropdownMenu.Item
                     variant="destructive"
                     onSelect={() => {
@@ -415,7 +417,7 @@
                 {@const mine =
                   inbox.find((i) => i.request_id === card.request_id) ??
                   access.summary.pendingItems.find((i) => i.request_id === card.request_id)}
-                {@const pendingReceipt = hasReceipt(card.request_id)}
+                {@const pendingReceipt = mine && hasReceipt(mine.request_id)}
                 <div class="mt-1.5 flex min-h-7 flex-wrap items-center gap-2 text-xs">
                   {#if message.requests.length > 1}{#if target.bot}<BotAvatar
                         shape={target.bot.avatar_shape ?? 'classic'}
@@ -444,7 +446,7 @@
                         >
                           Dismiss
                         </Button>{/if}
-                      <Button size="sm" disabled={busy} onclick={() => deliver(originalCard, mine)}>
+                      <Button size="sm" disabled={busy} onclick={() => deliver(card, mine)}>
                         {pendingReceipt ? 'Retry receipt' : 'Send to bot'}
                       </Button>
                     {/if}
@@ -477,6 +479,7 @@
     {#key channelPath}
       <Composer
         {channelPath}
+        dmPeerId={channel.kind === 'dm' ? channel.peer_user_id : undefined}
         teamId={team.id}
         label={title}
         members={snapshot}

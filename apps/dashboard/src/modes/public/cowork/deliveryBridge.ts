@@ -9,7 +9,7 @@ import { cowork } from "./client";
 
 import { deliverAttachment } from "./deliveryAttachment";
 import { uploadMessage } from "$lib/uploads/message";
-import { receiptKey } from "../../../features/cowork/context";
+import { CoworkError, receiptKey } from "../../../features/cowork/context";
 import { readStored, scopedKey, writeStored } from "$lib/storage";
 
 interface Verified {
@@ -80,7 +80,13 @@ async function deliverRequest(
     }
     const receipt = JSON.parse(saved);
     targetDevice();
-    await cowork(path + "/receipt", receipt);
+    try {
+      await cowork(path + "/receipt", receipt);
+    } catch (error) {
+      if (error instanceof CoworkError && [400, 403, 404, 409, 410].includes(error.status))
+        writeStored(key, null);
+      throw error;
+    }
     writeStored(key, null);
     return receipt.local_bot_message_id;
   });

@@ -1,3 +1,5 @@
+import { scopedKey } from "$lib/storage";
+import PublicDashboardHarness from "../components/PublicDashboardHarness.svelte";
 import { toast } from "svelte-sonner";
 import { File } from "node:buffer";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
@@ -795,4 +797,28 @@ test("the public desktop teams link opens the workspace when deliveries are pend
   render(MultiDeviceDashboardHarness);
   const entry = await screen.findByRole("link", { name: "Team", exact: true });
   expect(entry).toHaveAttribute("href", "/teams");
+});
+
+test("the teams route opens when a second device enables Team", async () => {
+  const otherDevice = Promise.withResolvers<Response>();
+  const request = fixture.request.getMockImplementation()!;
+  fixture.request.mockImplementation((handle, path, init) => {
+    if (!path.endsWith("/system/settings")) return request(handle, path, init);
+    return handle === "office-mac"
+      ? Promise.resolve(Response.json({ cowork: { enabled: false } }))
+      : otherDevice.promise;
+  });
+  localStorage.setItem(scopedKey("pontia.teamSetting", "travel-laptop"), "disabled");
+  render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
+  expect(await screen.findByText("Team is turned off on this device.")).toBeInTheDocument();
+  otherDevice.resolve(Response.json({ cowork: { enabled: true } }));
+  expect(await screen.findByText("Dashboard content")).toBeInTheDocument();
+});
+
+test("the teams route opens with only an offline device whose setting is unknown", async () => {
+  fixture.listed.splice(1);
+  fixture.connect.mockRejectedValue(new Error("offline"));
+  render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
+  await waitFor(() => expect(fixture.connect).toHaveBeenCalled());
+  expect(await screen.findByText("Dashboard content")).toBeInTheDocument();
 });

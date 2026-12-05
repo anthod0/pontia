@@ -5,7 +5,7 @@ import * as coworkContext from "../../src/features/cowork/context";
 import * as hostContext from "../../src/device/hostContext";
 import MyBotsDialog from "../../src/features/cowork/MyBotsDialog.svelte";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
-import { cowork, coworkUpload } from "../../src/modes/public/cowork/client";
+import { cowork, coworkUpload, downloadFile } from "../../src/modes/public/cowork/client";
 import { createSummaryStore } from "../../src/features/cowork/summaryStore.svelte";
 import { connectTeamWs } from "../../src/modes/public/cowork/ws";
 import { deliver, deliverSelfTrigger } from "../../src/modes/public/cowork/deliveryBridge";
@@ -97,6 +97,45 @@ test("concurrent 401s refresh once and replay the original credentialed requests
     expect.objectContaining({ credentials: "include", method: "POST", body: '{"name":"One"}' }),
   ]);
 });
+test.each([
+  [404, "Not Found"],
+  [502, "<html>Bad gateway</html>"],
+])("a non-JSON HTTP %i response preserves the Cowork error status", async (status, body) => {
+  network.mockResolvedValue(new Response(body, { status }));
+  const error = await cowork("/teams").catch((cause) => cause);
+  expect(error).toBeInstanceOf(coworkContext.CoworkError);
+  expect(error).toMatchObject({ status, message: `HTTP ${status}` });
+});
+
+test("download links preserve the issued ticket query string", async () => {
+  const url = "/api/cowork/downloads?ticket=signed%2Bticket";
+  network.mockResolvedValue(reply({ download_url: url }));
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  await downloadFile("/teams/team/files/doc");
+  const link = click.mock.contexts[0];
+  expect(link.href).toBe("https://pontia.dev" + url);
+  expect(link.referrerPolicy).toBe("no-referrer");
+});
+
+test("uploads use the issued token query string", async () => {
+  const url = "/api/cowork/uploads?token=signed%2Btoken";
+  network.mockResolvedValue(reply({ file_id: "doc", upload_url: url }));
+  const open = vi.spyOn(XMLHttpRequest.prototype, "open");
+  vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (this: XMLHttpRequest) {
+    Object.defineProperty(this, "status", { value: 200 });
+    this.dispatchEvent(new Event("load"));
+    this.dispatchEvent(new Event("loadend"));
+  });
+  await coworkUpload(
+    "/teams/team/channels/general/files",
+    new File(["abc"], "notes.txt"),
+    new AbortController().signal,
+    vi.fn(),
+    vi.fn(),
+  );
+  expect(open).toHaveBeenCalledWith("PUT", "https://pontia.dev" + url);
+});
+
 test("a deduplicated upload reserves the digest and completes without a file transfer", async () => {
   network.mockResolvedValue(reply({ file_id: "existing", deduplicated: true, upload_url: null }));
   const file = new File(["abc"], "notes.txt", { type: "text/plain" });
@@ -134,6 +173,19 @@ test("a review version conflict prevents E2E delivery", async () => {
   expect(send).not.toHaveBeenCalled();
   expect(network).toHaveBeenCalledTimes(1);
 });
+test.each([400, 403, 404, 409, 410, 429, 503])(
+  "a receipt HTTP %i only clears terminal failures",
+  async (status) => {
+    const key = coworkContext.receiptKey(item.request_id);
+    const receipt = JSON.stringify({ local_bot_message_id: "accepted" });
+    localStorage.setItem(key, receipt);
+    network.mockResolvedValue(new Response("request failed", { status }));
+    await expect(deliver(host("offline"), item, card)).rejects.toMatchObject({ status });
+    expect(localStorage.getItem(key)).toBe(status === 429 || status === 503 ? receipt : null);
+    localStorage.removeItem(key);
+  },
+);
+
 test("receipt retry after E2E acceptance reuses the exact receipt even offline", async () => {
   network
     .mockResolvedValueOnce(
@@ -318,12 +370,20 @@ test("failed handshakes refresh once, then back off; membership revocation ends 
   expect(event).toHaveBeenCalledWith({ type: "team.updated" });
   await vi.advanceTimersByTimeAsync(30000);
   expect(sockets[2].send).toHaveBeenCalledWith('{"type":"ping"}');
-  sockets[2].onclose(new CloseEvent("close", { code: 4003 }));
+  sockets[2].onmessage(new MessageEvent("message", { data: '{"type":"pong"}' }));
+  await vi.advanceTimersByTimeAsync(39999);
+  expect(sockets[2].close).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(sockets[2].close).toHaveBeenCalledTimes(1);
+  sockets[2].onclose(new CloseEvent("close", { code: 1000 }));
+  await vi.advanceTimersByTimeAsync(1000);
+  sockets[3].onopen();
+  sockets[3].onclose(new CloseEvent("close", { code: 4003 }));
   await vi.advanceTimersByTimeAsync(60000);
   expect(revoked).toHaveBeenCalledTimes(1);
   expect(refresh).toHaveBeenCalledTimes(1);
-  expect(sockets).toHaveLength(3);
-  expect(sockets[2].send).toHaveBeenCalledTimes(1);
+  expect(sockets).toHaveLength(4);
+  expect(sockets[2].send).toHaveBeenCalledTimes(2);
 });
 
 test("summary reads absolute counts, refreshes on personal events and discards stopped reads", async () => {

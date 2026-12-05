@@ -262,6 +262,7 @@
           <Composer
             mobile
             channelPath={path}
+            dmPeerId={channel.kind === 'dm' ? channel.peer_user_id : undefined}
             teamId={team.id}
             {label}
             members={snapshot}

@@ -9,6 +9,7 @@ export function connectTeamWs(teamId: string, handlers: TeamWsHandlers) {
   let attempt = 0;
   let retry: ReturnType<typeof setTimeout>;
   let heartbeat: ReturnType<typeof setInterval>;
+  let pongTimeout: ReturnType<typeof setTimeout>;
   let socket: WebSocket;
 
   function reconnect() {
@@ -27,17 +28,21 @@ export function connectTeamWs(teamId: string, handlers: TeamWsHandlers) {
       refreshed = false;
       attempt = 0;
       heartbeat = setInterval(() => {
-        if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "ping" }));
+        if (socket.readyState !== socket.OPEN) return;
+        socket.send(JSON.stringify({ type: "ping" }));
+        pongTimeout = setTimeout(() => socket.close(), 10000);
       }, 30000);
       handlers.onOpen?.();
     };
     socket.onmessage = ({ data }) => {
       if (stopped) return;
       const event: WsServerEvent | { type: "pong" } = JSON.parse(data);
-      if (event.type !== "pong") handlers.onEvent(event);
+      if (event.type === "pong") clearTimeout(pongTimeout);
+      else handlers.onEvent(event);
     };
     socket.onclose = (event) => {
       clearInterval(heartbeat);
+      clearTimeout(pongTimeout);
       handlers.onClose?.(event);
       if (stopped) return;
       if (event.code === 4003) {
@@ -58,6 +63,7 @@ export function connectTeamWs(teamId: string, handlers: TeamWsHandlers) {
       stopped = true;
       clearTimeout(retry);
       clearInterval(heartbeat);
+      clearTimeout(pongTimeout);
       socket.close();
     },
   };

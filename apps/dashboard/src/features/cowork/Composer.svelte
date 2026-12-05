@@ -3,8 +3,15 @@
   import { rosterRows, humanAvatar } from './MembersPanel.svelte'
   import type { DashboardHost } from '../../device/hostContext'
   import { useCowork } from './context'
-  export function mentionCandidates(members: Members, online: string[], myId: string | null, query: string) {
+  export function mentionCandidates(
+    members: Members, online: string[], myId: string | null, query: string, dmPeerId?: string | null,
+  ) {
     return rosterRows(members, online, myId)
+      .filter((row) => {
+        if (dmPeerId === undefined) return true
+        if (row.bot) return row.bot.owner_user_id === myId || row.bot.owner_user_id === dmPeerId
+        return row.id === dmPeerId
+      })
       .filter((row) => row.name.toLowerCase().includes(query.toLowerCase()))
       .slice(0, 5)
   }
@@ -63,6 +70,7 @@
 
   let {
     channelPath,
+    dmPeerId,
     teamId,
     label,
     members,
@@ -71,6 +79,7 @@
     refresh,
   }: {
     channelPath: string
+    dmPeerId?: string | null
     teamId: string
     label: string
     mobile?: boolean
@@ -189,7 +198,7 @@
   let busy = $state(false)
   let suggestion = $state.raw<SuggestionProps | null>(null)
   const options = $derived(
-    suggestion ? mentionCandidates(members, onlineUserIds, access.userId, suggestion.query) : [],
+    suggestion ? mentionCandidates(members, onlineUserIds, access.userId, suggestion.query, dmPeerId) : [],
   )
   const cannotSend = $derived(
     busy || body.length > 16000 || (!body.trim() && !attachments.length)

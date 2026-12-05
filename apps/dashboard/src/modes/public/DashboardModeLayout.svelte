@@ -75,8 +75,10 @@
     }).catch(() => { if (!controller.signal.aborted) cloudCoworkAllowed = false; });
     return () => controller.abort();
   });
-  const deviceCoworkEnabled = $derived(active ? active.coworkEnabled : ($confirmed && !hostDevices.length ? true : undefined));
-  const teamEnabled = $derived(cloudCoworkAllowed === true && deviceCoworkEnabled === true);
+  const devicesAllowCowork = $derived(
+    hostDevices.length ? hostDevices.some(device => device.coworkEnabled !== false) : $confirmed
+  );
+  const teamEnabled = $derived(cloudCoworkAllowed === true && devicesAllowCowork);
   const summary = createSummaryStore(cowork);
   const userId = $derived.by(() => {
     // Reconciliation publishes the device list even when the new account has no devices.
@@ -225,7 +227,7 @@
     {@render children()}
   {:else}
     <main class="grid min-h-svh place-content-center justify-items-center gap-4 p-6 text-center">
-      {#if cloudCoworkAllowed && active && deviceCoworkEnabled === false}
+      {#if cloudCoworkAllowed && active && !devicesAllowCowork}
         <h1 class="text-xl font-semibold text-heading">{$t('teamSettings.disabled')}</h1>
         <Button variant="outline" href={'/' + active.handle + '/settings/common'}>{$t('teamSettings.openSettings')}</Button>
       {:else if active?.runtime?.systemSettings.failed || loadError}
