@@ -292,13 +292,18 @@ test("changing presence returns to the roster and restores the previous choice o
   const roster = within(await screen.findByRole("dialog"));
   const orderedMembers = ["Morgan", "Helper", "Ada"].map((name) => roster.getByText(name));
   expect(roster.getAllByText(/^(Morgan|Helper|Ada)$/)).toEqual(orderedMembers);
-  await fireEvent.click(roster.getByRole("button", { name: /Morgan.*You/ }));
+  const self = roster.getByRole("button", { name: /Morgan.*You/ });
+  const peer = roster.getByRole("button", { name: "Message Ada" });
+  expect(peer.querySelector('[data-slot="presence-indicator"]')).toBeNull();
+  expect(self.querySelector('[data-slot="presence-indicator"]')).toBeVisible();
+  await fireEvent.click(self);
   const picker = within(await screen.findByRole("dialog", { name: "Status in Studio" }));
   expect(picker.getByRole("radio", { name: /^Online/ })).toBeChecked();
   const request = Promise.withResolvers<never>();
   cowork.mockImplementationOnce(() => request.promise);
   await fireEvent.click(picker.getByRole("radio", { name: /^Appear offline/ }));
   expect(await screen.findByRole("button", { name: /Morgan.*Appearing offline/ })).toBeVisible();
+  expect(self.querySelector('[data-slot="presence-indicator"]')).toBeVisible();
   expect(roster.getAllByText(/^(Morgan|Helper|Ada)$/)).toEqual(orderedMembers);
   expect(cowork).toHaveBeenCalledWith(
     "/teams/team/me/presence",

@@ -141,8 +141,8 @@
         {#if row.bot?.work_status === 'processing'}<small class="flex items-center gap-1">
             <span class="size-1.5 rounded-chip bg-busy"></span>Processing
           </small>
-        {:else if self && !online}<span class="size-2 rounded-full border-2 border-inactive"></span>
-        {:else}<span class={[row.bot ? 'size-1.5' : 'size-2', 'rounded-chip', online ? 'bg-idle' : 'bg-inactive']}></span>{/if}
+        {:else if self && !online}<span data-slot="presence-indicator" class="size-2 rounded-full border-2 border-inactive"></span>
+        {:else if online || row.bot}<span data-slot="presence-indicator" class={[row.bot ? 'size-1.5' : 'size-2', 'rounded-chip', online ? 'bg-idle' : 'bg-inactive']}></span>{/if}
       {/snippet}
       {@const recipient = myId && row.member?.user_id !== myId ? row.member : null}
       <Item.Root
