@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.5] - 2026-12-05
+
+### Added
+
+- Explore memory connections over time in the Dashboard and jump to a selected memory on the timeline.
+- Edge operators can use a custom domain and supply their own TLS certificate for previews.
+
+### Changed
+
+- Manage shared Agent Profiles from the local CLI with `pontia profile`.
+
+### Fixed
+
+- Cowork retries interrupted deliveries and recovers team connections after a disconnect.
+
 ## [0.11.4] - 2026-12-05
 
 ### Added
@@ -1629,6 +1644,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.5]: https://github.com/anthod0/pontia/compare/v0.11.4...v0.11.5
 [0.11.4]: https://github.com/anthod0/pontia/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/anthod0/pontia/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/anthod0/pontia/compare/v0.11.1...v0.11.2
