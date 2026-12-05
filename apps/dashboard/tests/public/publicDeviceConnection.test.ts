@@ -520,15 +520,16 @@ describe.each(["restored", "live"] as const)("%s Edge route", (route) => {
     "reconnects through Cloud after a routing failure (%s)",
     async (status) => {
       const device = { handle, deviceId, edgeId: deviceId };
+      const invalidated = vi.fn();
       const offline = vi.fn();
       remote.dispose();
-      remote = createRemoteConnection(device, deviceId, offline);
+      remote = createRemoteConnection(device, deviceId, offline, invalidated);
       const fetchMock = successfulConnectionFetch();
       vi.stubGlobal("fetch", fetchMock);
       await remote.connect();
       if (route === "restored") {
         remote.dispose();
-        remote = createRemoteConnection(device, deviceId, offline);
+        remote = createRemoteConnection(device, deviceId, offline, invalidated);
       }
 
       const failRequest = async () => {
@@ -541,7 +542,8 @@ describe.each(["restored", "live"] as const)("%s Edge route", (route) => {
         expect(offline).not.toHaveBeenCalled();
       }
       await failRequest();
-      expect(offline).toHaveBeenCalledOnce();
+      expect(invalidated).toHaveBeenCalledOnce();
+      expect(offline).not.toHaveBeenCalled();
       expect(fetchMock.mock.calls.at(-1)![0]).toBe(`${edge}/e2e/v1/requests`);
       remote.dispose();
 
@@ -569,6 +571,37 @@ describe.each(["restored", "live"] as const)("%s Edge route", (route) => {
     },
   );
 });
+
+test.each(["network", 502, 504])(
+  "concurrent %s failures leave a live route usable",
+  async (status) => {
+    const offline = vi.fn();
+    const invalidated = vi.fn();
+    remote.dispose();
+    remote = createRemoteConnection(
+      { handle, deviceId, edgeId: deviceId },
+      deviceId,
+      offline,
+      invalidated,
+    );
+    const fetchMock = successfulConnectionFetch();
+    for (let i = 0; i < 2; i++) {
+      if (status === "network") fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      else fetchMock.mockResolvedValueOnce(new Response(null, { status: Number(status) }));
+    }
+    fetchMock.mockResolvedValueOnce(new Response("ciphertext"));
+    vi.stubGlobal("fetch", fetchMock);
+    await remote.connect();
+    const results = await Promise.allSettled([
+      remote.e2eFetch("/api/v1/workspaces"),
+      remote.e2eFetch("/api/v1/sessions"),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+    expect(await (await remote.e2eFetch("/api/v1/workspaces")).text()).toBe("ok");
+    expect(invalidated).not.toHaveBeenCalled();
+    expect(offline).not.toHaveBeenCalled();
+  },
+);
 
 test("a recovered route tolerates later isolated gateway failures", async () => {
   const offline = vi.fn();
@@ -768,15 +801,19 @@ test("a transient Cloud failure while reconnecting keeps the device connected", 
   expect(failed).not.toHaveBeenCalled();
 });
 
-test("an unavailable device still reports the connection failure", async () => {
+test("failed rediscovery reports an unavailable device", async () => {
   const failed = vi.fn();
   remote.dispose();
   remote = createRemoteConnection({ handle, deviceId, edgeId: deviceId }, deviceId, failed);
   vi.stubGlobal(
     "fetch",
-    successfulConnectionFetch().mockResolvedValueOnce(new Response(null, { status: 503 })),
+    successfulConnectionFetch()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 })),
   );
   await expect(remote.e2eFetch("/api/v1/workspaces")).rejects.toThrow();
+  expect(failed).not.toHaveBeenCalled();
+  await expect(remote.connect()).rejects.toThrow();
   expect(failed).toHaveBeenCalledOnce();
 });
 

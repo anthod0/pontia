@@ -47,7 +47,7 @@ test("connects all devices concurrently and receives independent events", async 
   expect(get(a.connection.dashboardStreamCursor)).toBe("a-1");
   expect(get(b.connection.dashboardStreamCursor)).toBe("b-1");
   a.chatDraft.setChatDraft("keep this draft");
-  manager.focus();
+  window.dispatchEvent(new Event("focus"));
   await settle();
   expect(device().runtime).toBe(a);
   expect(get(a.chatDraft.chatDraft)).toBe("keep this draft");
@@ -118,7 +118,7 @@ test.each(["focus", "manual"])(
     await manager.refreshDevices();
     await settle();
     expect(device().state).toBe("offline");
-    if (action === "focus") manager.focus();
+    if (action === "focus") window.dispatchEvent(new Event("focus"));
     else manager.retry("office-mac");
     await settle();
     expect(device().state).toBe("online");
@@ -131,6 +131,66 @@ test.each(["focus", "manual"])(
     expect(device().state).toBe("online");
   },
 );
+
+test.each(["visibilitychange", "pageshow", "online", "focus"])(
+  "%s recovers a suspended connection while the Cloud list is pending",
+  async (event) => {
+    const suspended = Promise.withResolvers<ReturnType<typeof fixture.target>>();
+    fixture.connect.mockReturnValueOnce(suspended.promise);
+    await manager.refreshDevices();
+    await settle();
+    const list = vi.mocked(fixture.remote.listPublicDevices);
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof list>>>();
+    list.mockReturnValueOnce(pending.promise);
+    const peer = device("travel-laptop").runtime;
+
+    if (event === "visibilitychange") {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+      document.dispatchEvent(new Event(event));
+    } else window.dispatchEvent(new Event(event));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(device().state).toBe("online");
+    suspended.reject(new TypeError("old connection failed"));
+    await settle();
+    expect(device().state).toBe("online");
+    expect(device("travel-laptop").runtime).toBe(peer);
+
+    pending.reject(new TypeError("list unavailable"));
+    await settle();
+    expect(device().state).toBe("online");
+  },
+);
+
+test("a failure arriving after the foreground list refresh gets one immediate recovery", async () => {
+  await manager.refreshDevices();
+  await settle();
+  window.dispatchEvent(new Event("focus"));
+  await settle();
+
+  const recovery = Promise.withResolvers<ReturnType<typeof fixture.target>>();
+  fixture.connect.mockReturnValueOnce(recovery.promise);
+  fixture.connectionFailures.get("office-mac")!(new TypeError("old connection failed"));
+  window.dispatchEvent(new Event("pageshow"));
+  expect(device()).toMatchObject({ state: "connecting", retryState: undefined });
+  recovery.reject(new TypeError("device unreachable"));
+  await settle();
+  expect(device().state).toBe("offline");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(device().state).toBe("online");
+});
+
+test("an invalidated route reconnects before reporting the device offline", async () => {
+  await manager.refreshDevices();
+  await settle();
+  const recovery = Promise.withResolvers<ReturnType<typeof fixture.target>>();
+  fixture.connect.mockReturnValueOnce(recovery.promise);
+  fixture.routeFailures.get("office-mac")!();
+  expect(device().state).toBe("connecting");
+  recovery.reject(new Error("device unavailable"));
+  await settle();
+  expect(device().state).toBe("offline");
+  expect(device("travel-laptop").state).toBe("online");
+});
 
 test("reports a pending manual retry and preserves its failed result", async () => {
   fixture.connect.mockRejectedValueOnce(new Error("handshake failed"));
@@ -155,7 +215,7 @@ test("an automatic focus retry does not report manual retry feedback", async () 
 
   const retry = Promise.withResolvers<ReturnType<typeof fixture.target>>();
   fixture.connect.mockReturnValueOnce(retry.promise);
-  manager.focus();
+  window.dispatchEvent(new Event("focus"));
   await settle();
   expect(device()).toMatchObject({ state: "connecting", retryState: undefined });
 
@@ -250,7 +310,7 @@ test.each(["list", "connect", "reauthorize"])(
     finish();
     const attempts = fixture.connect.mock.calls.length;
     const lists = vi.mocked(fixture.remote.listPublicDevices).mock.calls.length;
-    manager.focus();
+    window.dispatchEvent(new Event("focus"));
     manager.retry("offline-device");
     await manager.refreshDevices();
     await vi.advanceTimersByTimeAsync(180000);
@@ -541,7 +601,7 @@ test("reads device versions at stream open and rechecks after reconnection", asy
   await settle();
   expect(device().update.version).toBe("1.2.0");
   version = "1.3.0";
-  manager.focus();
+  window.dispatchEvent(new Event("focus"));
   await settle();
   expect(device().update.version).toBe("1.2.0");
   fixture.streams.get("office-mac")!.close();

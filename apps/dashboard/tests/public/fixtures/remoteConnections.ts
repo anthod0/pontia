@@ -15,6 +15,7 @@ export function createRemoteAccessFixture() {
   const streams = new Map<string, ReadableStreamDefaultController<Uint8Array>>();
   const signals = new Map<string, AbortSignal[]>();
   const connectionFailures = new Map<string, (error: unknown) => void>();
+  const routeFailures = new Map<string, () => void>();
   const authorizationFailures = new Map<string, () => void>();
   const target = (handle: string) => ({
     handle,
@@ -52,9 +53,10 @@ export function createRemoteAccessFixture() {
       hasActiveCliSession: false,
       devices: [...listed],
     })),
-    createRemoteConnection({ handle }, _userId, onConnectionFailure) {
+    createRemoteConnection({ handle }, _userId, onConnectionFailure, onRouteInvalidated) {
       const controller = new AbortController();
       signals.set(handle, [...(signals.get(handle) ?? []), controller.signal]);
+      routeFailures.set(handle, () => onRouteInvalidated?.());
       connectionFailures.set(handle, (error) => onConnectionFailure?.(error));
       authorizationFailures.set(handle, () =>
         onConnectionFailure?.(new cloud.CloudRequestError("unauthorized", 401)),
@@ -88,6 +90,7 @@ export function createRemoteAccessFixture() {
     listed,
     streams,
     signals,
+    routeFailures,
     authorizationFailures,
     connectionFailures,
     connect,

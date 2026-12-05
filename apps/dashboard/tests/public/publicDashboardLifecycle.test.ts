@@ -123,6 +123,19 @@ test.each([false, true])(
   },
 );
 
+test("pageshow clears the offline warning while the device reconnects automatically", async () => {
+  fixture.connect.mockRejectedValueOnce(new Error("handshake failed"));
+  render(PublicDashboardHarness, { props: { handle: "office-mac" } });
+  const status = () => toast.getActiveToasts().find(({ id }) => id === "connection-status");
+  await waitFor(() => expect(status()?.type).toBe("warning"));
+  const retry = Promise.withResolvers<ReturnType<typeof fixture.target>>();
+  fixture.connect.mockReturnValueOnce(retry.promise);
+  await fireEvent(window, new Event("pageshow"));
+  expect(status()?.type).not.toBe("warning");
+  retry.resolve(fixture.target("office-mac"));
+  await waitFor(() => expect(fixture.streams.has("office-mac")).toBe(true));
+});
+
 test("an unsuccessful device retry shows progress before reporting that it is still offline", async () => {
   fixture.connect.mockRejectedValueOnce(new Error("handshake failed"));
   render(PublicDashboardHarness, { props: { handle: "office-mac" } });

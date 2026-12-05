@@ -82,6 +82,9 @@
         } } })
       }
     }, delay)
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+      if (state === 'offline' || state === 'retryFailed') toast.dismiss(id)
+    }
   })
 </script>

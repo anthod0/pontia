@@ -214,11 +214,6 @@
   });
 </script>
 
-<svelte:window onfocus={() => connections?.focus()} ononline={() => connections?.focus()} />
-<svelte:document onvisibilitychange={() => {
-  if (document.visibilityState === 'visible') connections?.focus();
-}} />
-
 {#if activeUpdate}
   {#key activeUpdate}<UpdateNotifications update={activeUpdate} online={$activeStream === 'open'} />{/key}
 {/if}

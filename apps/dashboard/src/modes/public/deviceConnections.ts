@@ -8,6 +8,8 @@ import { createApiAccess } from "./apiAccess";
 import type { RemoteAccess } from "./remoteAccessLoader.svelte";
 type PublicDevice = Awaited<ReturnType<RemoteAccess["listPublicDevices"]>>["devices"][number];
 
+const RESUME_GRACE_MS = 1000;
+
 export type DeviceConnectionState = "connecting" | "online" | "offline" | "sign-in-required";
 export type ConnectedDevice = PublicDevice & {
   state: DeviceConnectionState;
@@ -20,6 +22,8 @@ type Entry = ConnectedDevice & {
   connection: ReturnType<RemoteAccess["createRemoteConnection"]> | null;
   retryTimer?: ReturnType<typeof setTimeout>;
   retryDelay: number;
+  retryOnFailure: boolean;
+  recoveringSince?: number;
   unsubscribe?: () => void;
   edgeApiOrigin: string | null;
   entryLifetime: AbortController;
@@ -91,6 +95,10 @@ export function createDeviceConnections(remote: RemoteAccess) {
   }
 
   function offline(entry: Entry): void {
+    if (entry.retryOnFailure) {
+      void connect(entry, "recovery");
+      return;
+    }
     const manualRetryFailed = entry.retryState === "retrying";
     disconnectTransport(entry);
     entry.state = "offline";
@@ -140,16 +148,32 @@ export function createDeviceConnections(remote: RemoteAccess) {
     }
   }
 
-  async function connect(entry: Entry, manualRetry = false): Promise<void> {
+  async function connect(
+    entry: Entry,
+    reason: "automatic" | "manual" | "recovery" | "rediscovery" = "automatic",
+  ): Promise<void> {
     if (lifetime.signal.aborted || userId === null) return;
     disconnectTransport(entry);
+    entry.retryOnFailure = false;
+    entry.recoveringSince =
+      reason === "recovery" || reason === "rediscovery" ? Date.now() : undefined;
     entry.state = "connecting";
+    const manualRetry = reason === "manual" || entry.retryState === "retrying";
     entry.retryState = manualRetry ? "retrying" : undefined;
-    const connection = remote.createRemoteConnection(entry, userId, (failure) => {
-      if (entry.connection !== connection) return;
-      if (failure instanceof remote.CloudRequestError && failure.status === 401) requireSignIn();
-      else offline(entry);
-    });
+    const connection = remote.createRemoteConnection(
+      entry,
+      userId,
+      (failure) => {
+        if (entry.connection !== connection) return;
+        if (failure instanceof remote.CloudRequestError && failure.status === 401) requireSignIn();
+        else offline(entry);
+      },
+      () => {
+        if (entry.connection !== connection) return;
+        if (reason === "rediscovery" && entry.state === "connecting") offline(entry);
+        else void connect(entry, "rediscovery");
+      },
+    );
     entry.connection = connection;
     const runtime = (entry.runtime ??= new DeviceRuntime(
       connection.storageScope,
@@ -173,6 +197,9 @@ export function createDeviceConnections(remote: RemoteAccess) {
         return;
       }
       if (!entry.update.pendingTarget) entry.update.connected(fetchDevice);
+      clearTimeout(entry.retryTimer);
+      entry.retryTimer = undefined;
+      entry.recoveringSince = undefined;
       entry.state = "online";
       entry.retryState = undefined;
       entry.retryDelay = 5000;
@@ -221,6 +248,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
           runtime: null,
           connection: null,
           retryDelay: 5000,
+          retryOnFailure: false,
           edgeApiOrigin: null,
           entryLifetime: new AbortController(),
         };
@@ -265,15 +293,34 @@ export function createDeviceConnections(remote: RemoteAccess) {
 
   function retry(handle: string): void {
     const entry = entries.get(handle);
-    if (entry && !get(signInRequired)) void connect(entry, true);
+    if (entry && !get(signInRequired)) void connect(entry, "manual");
   }
 
-  function focus(): void {
-    void refreshDevices().then(() => {
-      if (!get(error))
-        for (const entry of entries.values()) if (entry.state === "offline") void connect(entry);
-    });
+  function resume(): void {
+    for (const entry of entries.values()) {
+      if (entry.state === "online") entry.retryOnFailure = true;
+      else if (entry.state === "connecting" && entry.recoveringSince === undefined) {
+        // A newly opened page can receive focus during a healthy first handshake.
+        entry.retryOnFailure = true;
+        entry.retryTimer ??= setTimeout(() => void connect(entry, "recovery"), RESUME_GRACE_MS);
+      } else if (
+        entry.recoveringSince === undefined ||
+        Date.now() - entry.recoveringSince >= RESUME_GRACE_MS
+      )
+        void connect(entry, "recovery");
+    }
+    void refreshDevices();
   }
+
+  for (const event of ["pageshow", "focus", "online"])
+    window.addEventListener(event, resume, { signal: lifetime.signal });
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.visibilityState === "visible") resume();
+    },
+    { signal: lifetime.signal },
+  );
 
   const cached = remote.deviceListCache.read();
   if (cached) {
@@ -293,7 +340,6 @@ export function createDeviceConnections(remote: RemoteAccess) {
     signInRequired,
     refreshDevices,
     retry,
-    focus,
     dispose() {
       clearTimeout(refreshRetryTimer);
       lifetime.abort();

@@ -37,11 +37,12 @@ export function createRemoteConnection(
   device: Pick<PublicDevice, "handle" | "deviceId" | "edgeId">,
   userId: string,
   onConnectionFailure?: (error: unknown) => void,
+  onRouteInvalidated?: () => void,
 ) {
   const { handle } = device;
   const lifetime = new AbortController();
   let session: Session | null = null;
-  let retryingRoute = false;
+  let routeCheck: symbol | null = null;
   let sessionTarget: PublicDeviceTarget | null = null;
   let admissionToken: string | null = null;
   let sessionLifetime = new AbortController();
@@ -184,7 +185,7 @@ export function createRemoteConnection(
           cache.remove(cached.serialized);
         }
         if (session) {
-          retryingRoute = true;
+          routeCheck = Symbol();
           saved = cached.serialized;
           sessionTarget = cached.target;
           admissionToken = cached.token;
@@ -359,17 +360,6 @@ export function createRemoteConnection(
     return new Response(body, { status: head[1], headers });
   }
 
-  function routeFailed(active: Session, signal: AbortSignal, error: unknown, transient: boolean) {
-    if (signal.aborted || session !== active) return;
-    // Allow one transient failure on a live route. A restored route already needs verification.
-    if (transient && !retryingRoute) {
-      retryingRoute = true;
-      return;
-    }
-    invalidateE2eSession();
-    onConnectionFailure?.(error);
-  }
-
   async function e2eFetch(
     path: string,
     init: RequestInit = {},
@@ -386,6 +376,17 @@ export function createRemoteConnection(
     const active = session;
     const token = admissionToken;
     const requestSignal = AbortSignal.any([signal, sessionLifetime.signal]);
+    const pendingCheck = routeCheck;
+    function routeFailed(transient: boolean) {
+      if (requestSignal.aborted || session !== active) return;
+      // Requests sent before the first failure belong to the same attempt.
+      if (transient && (!pendingCheck || pendingCheck !== routeCheck)) {
+        routeCheck ??= Symbol();
+        return;
+      }
+      invalidateE2eSession();
+      onRouteInvalidated?.();
+    }
     const headers = new Headers(init.headers);
     headers.delete("authorization");
     const request = active.request(init.method ?? "GET", path, requestHeaders(headers));
@@ -407,7 +408,7 @@ export function createRemoteConnection(
       });
     } catch (error) {
       request.free();
-      if (error instanceof TypeError) routeFailed(active, requestSignal, error, true);
+      if (error instanceof TypeError) routeFailed(true);
       throw error;
     }
     if (response.status === 401) {
@@ -446,7 +447,7 @@ export function createRemoteConnection(
       request.free();
       const error = new Error(`E2E transport failed (${response.status})`);
       if ([404, 502, 503, 504].includes(response.status)) {
-        routeFailed(active, requestSignal, error, TRANSIENT_STATUSES.includes(response.status));
+        routeFailed(TRANSIENT_STATUSES.includes(response.status));
       } else if (session === active) {
         // The device's per-session request budget is exhausted with a 429.
         if ([401, 409, 429].includes(response.status)) invalidateE2eSession();
@@ -454,7 +455,7 @@ export function createRemoteConnection(
       }
       throw error;
     }
-    if (session === active) retryingRoute = false;
+    if (session === active) routeCheck = null;
     return decryptResponse(response, request);
   }
 
@@ -472,7 +473,7 @@ export function createRemoteConnection(
     sessionLifetime = new AbortController();
     session?.free();
     session = null;
-    retryingRoute = false;
+    routeCheck = null;
     sessionTarget = null;
     admissionToken = null;
     establishing = null;
