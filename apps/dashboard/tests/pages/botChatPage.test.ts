@@ -45,14 +45,14 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
 });
 
-test("renders Bot replies as markdown while keeping user messages as plain text", async () => {
+test("renders Markdown links in both user messages and Bot replies", async () => {
   vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue({
     bot,
     entries: [
       {
         id: "msg-user",
         kind: "user_input",
-        content: "Keep [literal](https://example.com/user) raw",
+        content: "Read [guide](https://example.com/user)",
         status: "normal",
         created_at: "2026-11-20T00:00:00Z",
       },
@@ -95,8 +95,10 @@ test("renders Bot replies as markdown while keeping user messages as plain text"
   });
   expect(container.querySelector("script")).not.toBeInTheDocument();
 
-  expect(screen.queryByRole("link", { name: /literal/i })).not.toBeInTheDocument();
-  expect(screen.getByText("Keep [literal](https://example.com/user) raw")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /guide/i })).toHaveAttribute(
+    "href",
+    "https://example.com/user",
+  );
 });
 
 test("shows the send time of every message and notice in the feed", async () => {

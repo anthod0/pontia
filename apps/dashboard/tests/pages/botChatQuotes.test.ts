@@ -262,6 +262,23 @@ test("keeps the quote when sending fails", async () => {
   expect(screen.getByRole("button", { name: /^Remove quote/ })).toBeInTheDocument();
 });
 
+test("renders Markdown in the body of a quoted user message", async () => {
+  serve([
+    message(
+      3,
+      "user_input",
+      `<user_quote message_id="${id(1)}" speaker="Bot">Earlier</user_quote>\n> **Check** the [report](https://example.com/report)`,
+    ),
+  ]);
+  render(BotChatPage, { botId: bot.bot_id });
+  expect(
+    await screen.findByRole("button", { name: /Quote from Helper Bot.*Earlier/ }),
+  ).toBeVisible();
+  const link = screen.getByRole("link", { name: /report/ });
+  expect(link).toHaveAttribute("href", "https://example.com/report");
+  expect(link.closest("blockquote")?.querySelector("strong")).toHaveTextContent("Check");
+});
+
 test("copies the visible text of a user message", async () => {
   serve([
     message(

@@ -131,7 +131,7 @@
                       {#if part.kind === 'workflow'}
                         <WorkflowReferenceCard workflowId={part.workflow.workflow_id} title={part.workflow.title} workflow={workflows.data?.find(item => item.workflow_id === part.workflow.workflow_id)} onopen={onworkflowopen} />
                       {:else if part.text.trim()}
-                        <p class="whitespace-pre-wrap [overflow-wrap:anywhere]" data-bot-quote-source>{part.text.trim()}</p>
+                        <MessageResponse content={part.text} markdown variant="user" data-bot-quote-source />
                       {/if}
                     {/each}
                   {/if}

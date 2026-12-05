@@ -390,12 +390,12 @@
                 {#if part.kind === 'workflow'}
                   <WorkflowReferenceCard workflowId={part.workflow.workflow_id} title={part.workflow.title} onopen={onWorkflowOpen} />
                 {:else if part.text.trim()}
-                  <Message.Response content={part.text.trim()} markdown={false} />
+                  <Message.Response content={part.text} markdown variant="user" />
                 {/if}
               {/each}
             </div>
           {:else}
-            <Message.Response content={uploadParts?.text ?? ''} markdown={false} />
+            <Message.Response content={uploadParts?.text ?? ''} markdown variant="user" />
           {/if}
         </Message.Content>
       {/if}

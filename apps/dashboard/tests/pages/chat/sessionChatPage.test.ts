@@ -1945,7 +1945,7 @@ test("shows idle thought summary trigger above the final assistant response", as
   expect(screen.getByText("I should inspect the code.")).not.toBeVisible();
 });
 
-test("renders assistant output as markdown while leaving user prompts as plain text", async () => {
+test("renders Markdown in both user prompts and assistant output", async () => {
   const selected = session({ session_id: "session-2", state: "idle" });
   window.history.pushState({}, "", "/dashboard/chat/session-2");
   mocks.pathParams = { sessionId: "session-2" };
@@ -1956,7 +1956,7 @@ test("renders assistant output as markdown while leaving user prompts as plain t
     turns: [
       turn({
         session_id: "session-2",
-        input: { summary: "**literal prompt**" },
+        input: { summary: "**bold prompt**" },
         output: { summary: "**bold output**\n\n- first item" },
       }),
     ],
@@ -1966,8 +1966,8 @@ test("renders assistant output as markdown while leaving user prompts as plain t
 
   const { container } = render(SessionChatPage);
 
-  expect(await screen.findByText("**literal prompt**")).toBeInTheDocument();
-  expect(container.querySelector("strong")?.textContent).toBe("bold output");
+  expect(await screen.findByText("bold prompt", { selector: "strong" })).toBeInTheDocument();
+  expect(screen.getByText("bold output", { selector: "strong" })).toBeInTheDocument();
   expect(container.querySelector("li")?.textContent).toBe("first item");
 });
 

@@ -166,6 +166,33 @@ const messages: SessionChatMessage[] = [
   },
 ];
 
+test("renders uploaded files separately from the user’s Markdown body", () => {
+  const content = [
+    '<user_uploads note="Temporary files; copy any you need into the workspace.">',
+    '<user_upload path="/uploads/input.csv">input.csv</user_upload>',
+    "</user_uploads>",
+    "- Review `input.csv`",
+    "",
+    "| Result |",
+    "| --- |",
+    "| *ready* |",
+    "",
+    "```text",
+    "<sample>",
+    "```",
+    "",
+    '<iframe src="https://example.com"></iframe>',
+  ].join("\n");
+  const { container } = render(SessionConversation, {
+    messages: [{ id: "user", role: "user", status: "sent", content }],
+  });
+  expect(container.querySelector("[data-user-message-uploads]")).toHaveTextContent("input.csv");
+  expect(screen.getByRole("listitem").querySelector("code")).toHaveTextContent("input.csv");
+  expect(screen.getByRole("cell").querySelector("em")).toHaveTextContent("ready");
+  expect(container.querySelector("pre code")).toHaveTextContent("<sample>");
+  expect(container.querySelector("iframe")).toBeNull();
+});
+
 test("conversation groups each Turn’s user and assistant messages with its status", () => {
   const firstTurn: SessionChatMessage[] = messages.map((message) => ({
     ...message,
