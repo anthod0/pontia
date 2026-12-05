@@ -14,52 +14,6 @@ interface Cloud extends Point {
   key: string;
   title: string;
   nodes: GraphNode[];
-  radius: number;
-}
-
-function relax(nodes: GraphNode[], byId: Map<string, GraphNode>) {
-  const links = nodes.flatMap((a) =>
-    [...a.neighbors]
-      .filter((id) => id > a.memory.id && byId.get(id)?.group === a.group)
-      .map((id) => [a, byId.get(id)!]),
-  );
-  if (!links.length) return;
-  for (let pass = 0; pass < 100; pass++) {
-    const cells = new Map<string, GraphNode[]>();
-    for (const node of nodes) {
-      node.x *= 0.992;
-      node.y *= 0.992;
-      const cx = Math.floor(node.x / 48),
-        cy = Math.floor(node.y / 48);
-      for (let x = cx - 1; x <= cx + 1; x++)
-        for (let y = cy - 1; y <= cy + 1; y++) {
-          for (const other of cells.get(x + "," + y) ?? []) {
-            const dx = node.x - other.x,
-              dy = node.y - other.y,
-              distance = Math.hypot(dx, dy) || 0.01;
-            const force =
-              (Math.max(0, node.radius + other.radius + 25 - distance) * 0.2) / distance;
-            node.x += dx * force;
-            node.y += dy * force;
-            other.x -= dx * force;
-            other.y -= dy * force;
-          }
-        }
-      const key = cx + "," + cy;
-      if (!cells.has(key)) cells.set(key, []);
-      cells.get(key)!.push(node);
-    }
-    for (const [a, b] of links) {
-      const dx = b.x - a.x,
-        dy = b.y - a.y,
-        d = Math.hypot(dx, dy) || 1;
-      const f = ((d - 46) / d) * 0.04;
-      a.x += dx * f;
-      a.y += dy * f;
-      b.x -= dx * f;
-      b.y -= dy * f;
-    }
-  }
 }
 
 // Move each memory into the neighboring community with the largest modularity gain.
@@ -107,7 +61,13 @@ function topicTitle(nodes: GraphNode[]) {
     .join(" · ");
 }
 
-export function graphLayout(data: MemoryGraph, grouping: "topic" | "workspace", mobile: boolean) {
+export const day = 86_400_000;
+export const depthDays = 95;
+export function memoryTime(memory: MemoryView) {
+  return Date.parse(memory.occurred_at ?? memory.created_at);
+}
+
+export function graphLayout(data: MemoryGraph) {
   const nodes = new Map<string, GraphNode>();
   for (const memory of data.memories) {
     nodes.set(memory.id, { memory, neighbors: new Set(), radius: 0, group: "", x: 0, y: 0 });
@@ -117,59 +77,46 @@ export function graphLayout(data: MemoryGraph, grouping: "topic" | "workspace", 
       b = nodes.get(memory_b_id)!;
     a.neighbors.add(b.memory.id);
     b.neighbors.add(a.memory.id);
-    return {
-      a,
-      b,
-      bend:
-        [...(memory_a_id + memory_b_id)].reduce((hash, c) => (hash * 31 + c.charCodeAt(0)) | 0, 0) %
-        2
-          ? 0.09
-          : -0.09,
-    };
+    return { a, b };
   });
-  if (grouping === "topic") assignTopics(nodes, edges.length);
+  assignTopics(nodes, edges.length);
   const groups = new Map<string, Cloud>();
   for (const node of nodes.values()) {
     const m = node.memory;
-    const title = grouping === "workspace" ? (m.workspace_id ?? "") : "";
-    const key = grouping === "topic" ? node.group : "workspace:" + title;
-    node.group = key;
+    const key = node.group;
     node.radius = Math.min(
       11.5,
       4 + 1.45 * Math.sqrt(node.neighbors.size) + (m.importance === "high" ? 1.3 : 0),
     );
-    if (!groups.has(key)) groups.set(key, { key, title, nodes: [], x: 0, y: 0, radius: 0 });
-    const cloud = groups.get(key)!;
-    const i = cloud.nodes.length,
-      angle = i * 2.39996,
-      r = 19 * Math.sqrt(i);
-    node.x = r * Math.cos(angle);
-    node.y = r * Math.sin(angle);
-    cloud.nodes.push(node);
+    if (!groups.has(key)) groups.set(key, { key, title: "", nodes: [], x: 0, y: 0 });
+    groups.get(key)!.nodes.push(node);
   }
-  const clouds = [...groups.values()];
-  for (const cloud of clouds) {
-    if (grouping === "topic" && cloud.key !== "isolated") cloud.title = topicTitle(cloud.nodes);
-    relax(cloud.nodes, nodes);
-    cloud.radius = Math.max(35, ...cloud.nodes.map((n) => Math.hypot(n.x, n.y) + n.radius + 21));
-  }
-  clouds.sort((a, b) => b.radius - a.radius);
-  const placed: Cloud[] = [];
-  for (const cloud of clouds) {
-    for (let i = 0; ; i++) {
-      cloud.x = i * 1.6 * Math.cos(i * 0.17) * (mobile ? 0.65 : 1.6);
-      cloud.y = i * 1.6 * Math.sin(i * 0.17);
-      if (
-        placed.every((p) => Math.hypot(p.x - cloud.x, p.y - cloud.y) > p.radius + cloud.radius + 24)
-      )
-        break;
+  const topics = new Map<string, Cloud>();
+  for (const group of groups.values()) {
+    group.title = topicTitle(group.nodes);
+    const key = group.key === "isolated" || !group.title ? group.key : group.title;
+    const topic = topics.get(key);
+    if (topic) {
+      for (const node of group.nodes) {
+        node.group = topic.key;
+        topic.nodes.push(node);
+      }
+    } else {
+      topics.set(key, group);
     }
-    for (const n of cloud.nodes) {
-      n.x += cloud.x;
-      n.y += cloud.y;
-    }
-    placed.push(cloud);
   }
+  const clouds = [...topics.values()];
+  clouds.forEach((cloud, index) => {
+    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / clouds.length + 0.18;
+    cloud.x = Math.cos(angle) * 430;
+    cloud.y = Math.sin(angle) * 238;
+    cloud.nodes.forEach((node, i) => {
+      const a = i * 2.39996 + index,
+        r = 18 + 15 * Math.sqrt(i);
+      node.x = cloud.x + Math.cos(a) * r * 1.25;
+      node.y = cloud.y + Math.sin(a) * r * 0.85;
+    });
+  });
   return { nodes, edges, clouds };
 }
 

@@ -13,6 +13,7 @@
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import XIcon from 'phosphor-svelte/lib/XIcon'
   import type { MemoryView, MemoryEdit, MemoryKind, MemoryImportance } from '../../api/types'
+  import { memoryTime } from './graph'
   import { memoryKinds, memoryKindLabel } from './kinds'
   let {
     memory,
@@ -172,31 +173,41 @@
         </Badge>{/each}
     </div>
     <p class="text-xs text-muted-foreground">
-      {workspaceName(memory.workspace_id) ?? $t('graph.noWorkspace')} · {$t('common.updated')}
-      {formatRelativeTime(memory.updated_at, $currentLocale)}
+      {workspaceName(memory.workspace_id) ?? $t('graph.noWorkspace')} ·
+      {#if links}{new Date(memoryTime(memory)).toLocaleDateString($currentLocale, {
+          dateStyle: 'full',
+        })}
+      {:else}{$t('common.updated')} {formatRelativeTime(memory.updated_at, $currentLocale)}{/if}
     </p>
     {@render links?.()}
-    <dl
-      class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 border-t pt-3 text-xs break-all [&_dt]:text-muted-foreground"
-    >
-      <dt>{$t('graph.workspace')}</dt>
-      <dd>{workspaceName(memory.workspace_id) ?? $t('graph.noWorkspace')}</dd>
-      {#if memory.session_id}<dt>{$t('graph.session')}</dt>
-        <dd>{memory.session_id}</dd>{/if}
-      <dt>{$t('graph.recorded')}</dt>
-      <dd>{formatDateTime(memory.created_at, $currentLocale)} · {memory.created_by}</dd>
-      {#if memory.occurred_at}<dt>{$t('graph.occurred')}</dt>
-        <dd>{formatDateTime(memory.occurred_at, $currentLocale)}</dd>{/if}
-      <dt>{$t('graph.read')}</dt>
-      <dd>
-        {memory.last_read_at
-          ? formatRelativeTime(memory.last_read_at, $currentLocale)
-          : $t('graph.never')}
-      </dd>
-      {#if memory.sources}<dt>{$t('graph.sources')}</dt>
-        <dd>{memory.sources}</dd>{/if}
-      <dt>ID</dt>
-      <dd class="font-mono">{memory.id}</dd>
-    </dl>
+    {#snippet metadata()}
+      <dl
+        class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 border-t pt-3 text-xs break-all [&_dt]:text-muted-foreground"
+      >
+        <dt>{$t('graph.workspace')}</dt>
+        <dd>{workspaceName(memory.workspace_id) ?? $t('graph.noWorkspace')}</dd>
+        {#if memory.session_id}<dt>{$t('graph.session')}</dt>
+          <dd>{memory.session_id}</dd>{/if}
+        <dt>{$t('graph.recorded')}</dt>
+        <dd>{formatDateTime(memory.created_at, $currentLocale)} · {memory.created_by}</dd>
+        {#if memory.occurred_at}<dt>{$t('graph.occurred')}</dt>
+          <dd>{formatDateTime(memory.occurred_at, $currentLocale)}</dd>{/if}
+        <dt>{$t('graph.read')}</dt>
+        <dd>
+          {memory.last_read_at
+            ? formatRelativeTime(memory.last_read_at, $currentLocale)
+            : $t('graph.never')}
+        </dd>
+        {#if memory.sources}<dt>{$t('graph.sources')}</dt>
+          <dd>{memory.sources}</dd>{/if}
+        <dt>ID</dt>
+        <dd class="font-mono">{memory.id}</dd>
+      </dl>
+    {/snippet}
+    {#if links}<details class="text-xs">
+        <summary class="cursor-pointer text-muted-foreground">
+          {$t('graph.recordInfo')}
+        </summary>{@render metadata()}
+      </details>{:else}{@render metadata()}{/if}
   {/if}
 </div>

@@ -4,12 +4,12 @@
   import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon'
   import { Button } from '$lib/components/ui/button'
   import { Badge } from '$lib/components/ui/badge'
-  import * as ToggleGroup from '$lib/components/ui/toggle-group'
+  import GraphTimeline from './GraphTimeline.svelte'
+  import { memoryTime, day, depthDays } from './graph'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import CrosshairIcon from 'phosphor-svelte/lib/CrosshairIcon'
-  import MinusIcon from 'phosphor-svelte/lib/MinusIcon'
-  import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
+
   import XIcon from 'phosphor-svelte/lib/XIcon'
   import { useDeviceRuntime } from '../../device/context'
   import type { MemoryKind, MemoryEdit } from '../../api/types'
@@ -35,12 +35,29 @@
   const mobile = $derived(isMobileShell()),
     stack = useMobileStack()
   let layer: string | undefined
-  let grouping = $state<'topic' | 'workspace'>('topic'),
-    kinds = $state<MemoryKind[]>([])
+  let kinds = $state<MemoryKind[]>([])
   let path = $state<string[]>([]),
     peek = $state<string | null>(null)
   let canvas = $state<GraphCanvas>()
   const all = $derived(graph.data?.memories ?? [])
+  let timeline = $state<GraphTimeline>()
+  const today = Date.now()
+  const end = $derived(all.reduce((last, m) => Math.max(last, memoryTime(m)), today))
+  const start = $derived(all.reduce((first, m) => Math.min(first, memoryTime(m)), end) - 2 * day)
+  let focus = $state(today)
+  function seek(value: number) {
+    focus = Math.max(start, Math.min(end, value))
+  }
+  function travel(value: number) {
+    timeline?.pause()
+    seek(value)
+  }
+  const count = $derived(
+    all.filter((m) => {
+      const age = (focus - memoryTime(m)) / day
+      return age >= 0 && age < depthDays
+    }).length,
+  )
   const selected = $derived(all.find((m) => m.id === path.at(-1)))
   const previous = $derived(all.find((m) => m.id === path.at(-2)))
   const related = $derived.by(() => {
@@ -54,7 +71,7 @@
             : [],
       ),
     )
-    return all.filter((m) => ids.has(m.id))
+    return all.filter((m) => ids.has(m.id)).sort((a, b) => memoryTime(a) - memoryTime(b))
   })
   const matches = $derived(
     new Set(
@@ -83,6 +100,12 @@
   }
 </script>
 
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key === 'Escape' && selected && !layer && !event.defaultPrevented) close()
+  }}
+/>
+
 {#snippet detail()}
   {#if selected}
     {#key selected.id}
@@ -94,6 +117,7 @@
               size="sm"
               class="max-w-full"
               onclick={() => {
+                travel(memoryTime(previous!))
                 path = path.slice(0, -1)
                 peek = null
               }}
@@ -107,15 +131,18 @@
             memory={selected}
             {all}
             {related}
-            {workspaceName}
             {write}
             {busy}
             onpeek={(id) => (peek = id)}
             jump={(id) => {
+              travel(memoryTime(all.find((m) => m.id === id)!))
               path = [...path, id]
               peek = null
             }}
           />
+          <Button class="w-full" size="sm" onclick={() => travel(memoryTime(selected!))}>
+            {$t('graph.jumpTime')}
+          </Button>
         {/snippet}
       </MemoryDetail>
     {/key}
@@ -127,45 +154,54 @@
   <p role="status">{$t('common.loading')}</p>
 {:else}
   <div
-    class="relative isolate h-[clamp(360px,calc(100dvh-10.5rem),1100px)] md:h-[clamp(360px,calc(100dvh-14rem),1100px)] overflow-hidden rounded-panel border"
+    class="@container relative isolate h-[clamp(360px,calc(100dvh-10.5rem),1100px)] md:h-[clamp(360px,calc(100dvh-14rem),1100px)] overflow-hidden rounded-panel border"
   >
     <GraphCanvas
       bind:this={canvas}
       data={graph.data}
-      {grouping}
+      time={focus}
+      seek={travel}
       {mobile}
       selected={selected?.id ?? null}
       {peek}
       {matches}
       filtering={!!(query || kinds.length)}
-      {workspaceName}
       {select}
     />
-    <div class="absolute top-3 left-3 flex flex-wrap items-start gap-2">
-      <ToggleGroup.Root
-        type="single"
+    <div class="pointer-events-none absolute top-3 left-4">
+      <h3 class="text-xl font-semibold tracking-tight text-heading sm:text-2xl">
+        {new Date(focus).toLocaleDateString($currentLocale, {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        })}
+      </h3>
+      <p class="text-xs text-muted-foreground">
+        {new Date(focus).toLocaleDateString($currentLocale, { weekday: 'short' })} · {$t(
+          'graph.inView',
+          { count, days: depthDays },
+        )}
+      </p>
+    </div>
+    <div class="absolute top-3 right-3 flex flex-col items-end gap-2">
+      <Button
         size="sm"
-        value={grouping}
-        onValueChange={(v) => {
-          if (v === 'workspace' || v === 'topic') grouping = v
-        }}
-        class="graph-glass p-0.5"
+        variant="ghost"
+        class="graph-glass rounded-full"
+        onclick={() => canvas?.reset()}
       >
-        <ToggleGroup.Item value="topic">{$t('graph.topic')}</ToggleGroup.Item><ToggleGroup.Item
-          value="workspace"
-        >
-          {$t('graph.workspace')}
-        </ToggleGroup.Item>
-      </ToggleGroup.Root>
+        {$t('graph.reset')}
+      </Button>
       {#if query || kinds.length}
         <div class="graph-glass flex items-center gap-1 rounded-action px-2 text-xs">
           {$t('graph.matches', { count: matches.size })}
           <Button
             size="icon-xs"
             variant="ghost"
-            aria-label={$t('graph.fitMatches')}
+            aria-label={$t('graph.latestMatch')}
             disabled={!matches.size}
-            onclick={() => canvas?.fitMatches()}
+            onclick={() =>
+              travel(Math.max(...all.filter((m) => matches.has(m.id)).map(memoryTime)))}
           >
             <CrosshairIcon />
           </Button>
@@ -185,7 +221,7 @@
     </div>
     {#if !mobile || !selected}
       <div
-        class="graph-glass absolute bottom-3 left-3 flex max-w-[calc(100%-4.5rem)] flex-wrap rounded-action p-1"
+        class="graph-glass absolute bottom-20 right-2 flex max-w-full flex-wrap rounded-panel p-0.5 sm:right-3"
       >
         {#each memoryKinds as kind}
           <Button
@@ -196,47 +232,24 @@
             onclick={() =>
               (kinds = kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind])}
           >
-            <span class="size-2 rounded-full" style:background={'var(--kind-' + kind + ')'}></span>{$t(
-              memoryKindLabel(kind),
-            )}
+            <span class="size-2 rounded-full" style:background={'var(--kind-' + kind + ')'}
+            ></span>{$t(memoryKindLabel(kind))}
           </Button>
         {/each}
+        <span class="inline-flex items-center gap-1 px-2 text-xs text-muted-foreground">
+          <i class="size-2 rounded-full border border-current"></i>{$t('graph.pending')}
+        </span>
       </div>
       <div
-        class="graph-glass absolute bottom-3 flex rounded-action p-1"
-        style:right={selected && !mobile ? '408px' : '12px'}
+        class="pointer-events-none absolute bottom-20 left-3 hidden rounded-full px-3 py-1 text-xs text-muted-foreground @min-[950px]:block graph-glass"
       >
-        {#if !mobile}
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={$t('graph.zoomOut')}
-            onclick={() => canvas?.zoom(0.8)}
-          >
-            <MinusIcon />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={$t('graph.zoomIn')}
-            onclick={() => canvas?.zoom(1.25)}
-          >
-            <PlusIcon />
-          </Button>
-        {/if}
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={$t('graph.fit')}
-          onclick={() => canvas?.fitAll()}
-        >
-          <CrosshairIcon />
-        </Button>
+        {$t('graph.hints')}
       </div>
     {/if}
+    <GraphTimeline bind:this={timeline} {all} time={focus} {start} {end} {today} {seek} />
     {#if selected}
       {#if mobile}
-        <div class="graph-glass absolute inset-x-2 bottom-2 space-y-2 rounded-sheet p-3">
+        <div class="graph-glass absolute inset-x-2 bottom-20 space-y-2 rounded-sheet p-3">
           <div class="flex items-center justify-between">
             <Badge variant="outline">{$t(memoryKindLabel(selected.kind))}</Badge><Button
               size="icon-xs"
@@ -273,7 +286,7 @@
         </div>
       {:else}
         <aside
-          class="graph-glass absolute inset-y-3 right-3 w-96 overflow-y-auto rounded-panel"
+          class="graph-glass absolute top-14 right-3 max-h-[calc(100%-11rem)] w-[min(340px,45%)] overflow-y-auto rounded-panel"
           aria-label={$t('graph.detail')}
         >
           {@render detail()}

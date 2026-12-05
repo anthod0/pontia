@@ -209,3 +209,26 @@ test("archives an expanded list entry and restores it with Undo", async () => {
   await user.keyboard("{Enter}");
   expect(await screen.findByRole("button", { name, expanded: false })).toBeVisible();
 });
+
+test("travels to an older connection and returns to recent memories", async () => {
+  const user = userEvent.setup();
+  const [recent, older] = device.data.memory.memories;
+  older.occurred_at = new Date(Date.now() - 180 * 86_400_000).toISOString();
+  render(MemoryPage);
+  await user.click(await screen.findByRole("radio", { name: "Graph" }));
+  const graph = await screen.findByRole("group", { name: "Graph" });
+  expect(within(graph).queryByRole("button", { name: older.content })).toBeNull();
+  (await within(graph).findByRole("button", { name: recent.content })).focus();
+  await user.keyboard("{Enter}");
+  const panel = await screen.findByRole("complementary", { name: "View details" });
+  await user.click(
+    within(panel).getByRole("button", { name: new RegExp(older.content.slice(0, 12)) }),
+  );
+  expect(within(graph).getByRole("button", { name: older.content })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(within(graph).queryByRole("button", { name: recent.content })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Today", exact: true }));
+  expect(within(graph).getByRole("button", { name: recent.content })).toBeInTheDocument();
+});

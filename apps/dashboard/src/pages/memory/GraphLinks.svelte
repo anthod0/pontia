@@ -3,6 +3,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import * as Popover from '$lib/components/ui/popover'
+  import { day, memoryTime } from './graph'
   import LinkBreakIcon from 'phosphor-svelte/lib/LinkBreakIcon'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import type { MemoryView, MemoryEdit } from '../../api/types'
@@ -10,7 +11,6 @@
     memory,
     all,
     related,
-    workspaceName,
     write,
     busy,
     onpeek,
@@ -19,7 +19,6 @@
     memory: MemoryView
     all: MemoryView[]
     related: MemoryView[]
-    workspaceName: (id: string | null) => string | null
     write: (edit: MemoryEdit) => Promise<boolean>
     busy: boolean
     onpeek: (id: string | null) => void
@@ -48,7 +47,12 @@
       {#snippet child({ props })}<Button {...props} size="sm" variant="ghost">
           <PlusIcon />{$t('graph.link')}
         </Button>{/snippet}
-    </Popover.Trigger><Popover.Content role="dialog" aria-label={$t('graph.find')} align="end" class="max-w-[90vw] space-y-2">
+    </Popover.Trigger><Popover.Content
+      role="dialog"
+      aria-label={$t('graph.find')}
+      align="end"
+      class="max-w-[90vw] space-y-2"
+    >
       <Input bind:value={search} placeholder={$t('graph.find')} aria-label={$t('graph.find')} />
       <div class="max-h-56 overflow-y-auto">
         {#each candidates as m (m.id)}<Button
@@ -70,8 +74,15 @@
     </Popover.Content>
   </Popover.Root>
 </div>
-<ul class="divide-y">
+<p class="text-xs text-muted-foreground">
+  {$t('graph.chronology', {
+    early: related.filter((m) => memoryTime(m) < memoryTime(memory)).length,
+    later: related.filter((m) => memoryTime(m) > memoryTime(memory)).length,
+  })}
+</p>
+<ul class="max-h-48 overflow-y-auto">
   {#each related as m (m.id)}
+    {@const delta = Math.round((memoryTime(m) - memoryTime(memory)) / day)}
     <li
       class="group flex items-center gap-1"
       onpointerenter={() => onpeek(m.id)}
@@ -87,14 +98,11 @@
           class="mt-1.5 size-2 shrink-0 rounded-full"
           style:background={'var(--kind-' + m.kind + ')'}
         ></span>
-        <span>
-          <span class="line-clamp-2 text-sm">{m.content}</span><span
-            class="text-xs text-muted-foreground"
-          >
-            {shared(m).length
-              ? $t('graph.shared', { words: shared(m).join(', ') })
-              : (workspaceName(m.workspace_id) ?? $t('graph.noWorkspace'))}
-          </span>
+        <span class="min-w-0 flex-1 truncate text-sm">{m.content}</span>
+        <span class="shrink-0 font-mono text-xs text-muted-foreground">
+          {delta === 0
+            ? $t('graph.sameDay')
+            : $t('graph.dayOffset', { count: (delta > 0 ? '+' : '') + delta })}
         </span>
       </button>
       <Button

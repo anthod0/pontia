@@ -2,257 +2,294 @@
   import { untrack } from 'svelte'
   import { Tween } from 'svelte/motion'
   import { cubicOut } from 'svelte/easing'
-  import { t } from '$lib/i18n'
+  import { t, currentLocale } from '$lib/i18n'
+  import {
+    graphLayout,
+    placeLabels,
+    memoryTime,
+    day,
+    depthDays,
+    type Point,
+    type GraphNode,
+  } from './graph'
   import type { MemoryGraph } from '../../api/types'
-  import { graphLayout, placeLabels, type Point, type GraphNode } from './graph'
-  import { memoryKindLabel } from './kinds'
   let {
     data,
-    grouping,
     mobile,
+    time,
     selected,
     peek,
     matches,
     filtering,
-    workspaceName,
     select,
+    seek,
   }: {
     data: MemoryGraph
-    grouping: 'topic' | 'workspace'
     mobile: boolean
+    time: number
     selected: string | null
     peek: string | null
     matches: Set<string>
     filtering: boolean
-    workspaceName: (id: string | null) => string | null
     select: (id: string | null) => void
+    seek: (t: number) => void
   } = $props()
   let width = $state(0),
     height = $state(0),
     svg: SVGSVGElement
-  let hover = $state<string | null>(null)
-  const layout = $derived(graphLayout(data, grouping, mobile))
+  let hover = $state<string | null>(null),
+    camera = $state({ x: 0, y: 0 })
+  let offsets = $state<Record<string, Point>>({})
+  const layout = $derived(graphLayout(data))
   const focused = $derived(layout.nodes.get(selected ?? hover ?? ''))
-  const camera = new Tween({ x: 0, y: 0, k: 1 }, { duration: 340, easing: cubicOut })
-  const view = $derived(camera.current)
-  const screen = (p: Point) => ({ x: p.x * view.k + view.x, y: p.y * view.k + view.y })
-  const radius = (node: GraphNode) => node.radius * Math.sqrt(view.k)
-  function fit(points: Point[], details: boolean, animate: boolean) {
-    if (!points.length || !width || !height) return
-    const left = Math.min(...points.map((p) => p.x)),
-      right = Math.max(...points.map((p) => p.x)),
-      top = Math.min(...points.map((p) => p.y)),
-      bottom = Math.max(...points.map((p) => p.y))
-    const w = Math.max(90, width - (details && !mobile ? 408 : 0)),
-      h = Math.max(90, height - (details && mobile ? 190 : 0))
-    const k = Math.max(
-      0.06,
-      Math.min(
-        details ? 2.6 : 2.2,
-        (w - 48) / Math.max(1, right - left),
-        (h - 90) / Math.max(1, bottom - top),
-      ),
-    )
-    void camera.set(
-      { k, x: w / 2 - ((right + left) / 2) * k, y: h / 2 - ((top + bottom) / 2) * k },
-      { duration: animate && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 340 : 0 },
-    )
+  const active = (id: string) => focused?.memory.id === id || focused?.neighbors.has(id)
+  const color = (n: GraphNode) => 'var(--kind-' + n.memory.kind + ')'
+  const scale = $derived(Math.min(width / 1320, height / 880))
+  const verticalStretch = $derived(mobile && width ? Math.min(2.6, height / 880 / scale) : 1)
+  function project(x: number, y: number, z: number) {
+    const k = (620 / (620 + z)) * scale,
+      parallax = 1 - z / 760
+    return {
+      x: width / 2 - (selected && !mobile ? width * 0.15 : 0) + (x - camera.x * parallax) * k,
+      y: height * 0.44 + (y - camera.y * parallax) * k * verticalStretch,
+      k,
+    }
   }
-  export function fitAll(animate = true) {
-    fit(
-      layout.clouds.flatMap((g) => [
-        { x: g.x - g.radius, y: g.y - g.radius - 8 },
-        { x: g.x + g.radius, y: g.y + g.radius },
-      ]),
-      false,
-      animate,
-    )
-  }
-  export function fitMatches() {
-    fit(
-      [...layout.nodes.values()].filter((n) => matches.has(n.memory.id)),
-      !!selected,
-      true,
-    )
-  }
-  export function zoom(factor: number, x = width / 2, y = height / 2) {
-    const k = Math.max(0.06, Math.min(8, view.k * factor)),
-      ratio = k / view.k
-    void camera.set({ k, x: x - (x - view.x) * ratio, y: y - (y - view.y) * ratio }, { duration: 0 })
-  }
+  const depthTime = new Tween(
+    untrack(() => time),
+    { duration: 220, easing: cubicOut },
+  )
   $effect(() => {
-    const target = layout.nodes.get(selected ?? '')
-    if (!width || !height) return
-    untrack(() =>
-      target
-        ? fit([target, ...[...target.neighbors].map((id) => layout.nodes.get(id)!)], true, true)
-        : fitAll(false),
+    void depthTime.set(time, {
+      duration: width && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 220 : 0,
+    })
+  })
+  const sceneTime = $derived(width ? depthTime.current : time)
+  const world = $derived(
+    new Map(
+      [...layout.nodes.values()].map((n) => {
+        const offset = offsets[n.memory.id]
+        return [
+          n,
+          {
+            x: n.x + (offset?.x ?? 0),
+            y: n.y + (offset?.y ?? 0),
+            z: ((sceneTime - memoryTime(n.memory)) / day) * 20,
+          },
+        ]
+      }),
+    ),
+  )
+  const far = depthDays * 20
+  const near = -300
+  const visible = $derived.by(() => {
+    const points = []
+    for (const [n, position] of world) {
+      const { x, y, z } = position
+      if (z <= near || z >= far) continue
+      const p = project(x, y, z)
+      points.push({
+        ...p,
+        n,
+        z,
+        r: Math.max(2, n.radius * 1.8 * p.k),
+        opacity: Math.min(1, 1 - z / near, (far - z) / 300) * (1 - (0.55 * Math.max(0, z)) / far),
+      })
+    }
+    return points.sort((a, b) => b.z - a.z)
+  })
+  const byId = $derived(new Map(visible.map((p) => [p.n.memory.id, p])))
+  function clipped(from: Point & { z: number }, to: Point & { z: number }) {
+    const z = Math.max(near, Math.min(far, from.z))
+    const ratio = z === from.z ? 0 : (z - from.z) / (to.z - from.z)
+    return project(from.x + (to.x - from.x) * ratio, from.y + (to.y - from.y) * ratio, z)
+  }
+  const segments = $derived.by(() => {
+    const lines = []
+    for (const edge of layout.edges) {
+      const a = world.get(edge.a)!,
+        b = world.get(edge.b)!
+      if (Math.min(a.z, b.z) > far || Math.max(a.z, b.z) < near) continue
+      lines.push({ edge, a: clipped(a, b), b: clipped(b, a) })
+    }
+    return lines
+  })
+  const frames = $derived.by(() => {
+    const result = []
+    const date = new Date(depthTime.current - (depthDays + 1) * day)
+    date.setHours(0, 0, 0, 0)
+    for (; date.getTime() < depthTime.current + 12 * day; date.setDate(date.getDate() + 1)) {
+      const month = date.getDate() === 1
+      if (!month && date.getDay() !== 0) continue
+      const z = ((depthTime.current - date.getTime()) / day) * 20
+      const p = project(-610, -352, z)
+      result.push({
+        ...p,
+        month,
+        label: month ? date.toLocaleDateString($currentLocale, { month: 'short' }) : '',
+        opacity: month ? 0.35 : 0.18,
+      })
+    }
+    return result
+  })
+  const labels = $derived.by(() => {
+    const candidates = visible
+      .filter((p) => (focused ? active(p.n.memory.id) : p.z < 700))
+      .sort((a, b) => Number(b.n === focused) - Number(a.n === focused) || b.r - a.r)
+      .slice(0, 14)
+    const occupied = visible.map((p) => ({ x: p.x - p.r, y: p.y - p.r, w: 2 * p.r, h: 2 * p.r }))
+    for (const g of layout.clouds) {
+      const p = project(g.x * 1.2, g.y * 1.24 + 6, 60)
+      const w = Math.max(48, g.title.length * 9)
+      occupied.push({ x: p.x - w / 2, y: p.y - 13, w, h: 29 })
+    }
+    if (selected && !mobile)
+      occupied.push({ x: width - Math.min(340, width * 0.45) - 12, y: 52, w: 350, h: height - 140 })
+    return placeLabels(
+      candidates.map((p) => {
+        const chars = [...p.n.memory.content],
+          text =
+            chars.slice(0, focused ? 18 : 14).join('') +
+            (chars.length > (focused ? 18 : 14) ? '…' : '')
+        return {
+          ...p,
+          id: p.n.memory.id,
+          text,
+          width: [...text].reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 12 : 7), 0),
+          radius: p.r,
+          pill: !!focused,
+        }
+      }),
+      occupied,
+      width,
+      height - 80,
     )
   })
-  const pointers = new Map<number, Point>()
-  let dragged = false
-  let start: Point
-  function down(event: PointerEvent) {
-    if (event.button !== 0) return
-    const point = { x: event.clientX, y: event.clientY }
-    if (!pointers.size) {
-      start = point
-      dragged = false
+  let drag: {
+    id: string | null
+    pointer: number
+    x: number
+    y: number
+    offset: Point
+    k: number
+    time: number
+    moved: boolean
+  } | null = null
+  function down(e: PointerEvent) {
+    if (e.button !== 0 || drag) return
+    const id = (e.target as Element).closest('[data-node]')?.getAttribute('data-node') ?? null
+    drag = {
+      id,
+      pointer: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      offset: offsets[id ?? ''] ?? { x: 0, y: 0 },
+      k: byId.get(id ?? '')?.k ?? 1,
+      time,
+      moved: false,
     }
-    pointers.set(event.pointerId, point)
-    if (pointers.size > 1) dragged = true
-    svg.setPointerCapture(event.pointerId)
+    svg.setPointerCapture(e.pointerId)
   }
-  function move(event: PointerEvent) {
-    const previous = pointers.get(event.pointerId)
-    if (!previous) return
-    const next = { x: event.clientX, y: event.clientY }
-    if (!dragged && Math.hypot(next.x - start.x, next.y - start.y) < 4) return
-    dragged = true
-    hover = null
-    pointers.set(event.pointerId, next)
-    const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1]
-    if (other) {
-      const oldDistance = Math.hypot(previous.x - other.x, previous.y - other.y)
-      if (!oldDistance) return
-      const bounds = svg.getBoundingClientRect()
-      zoom(
-        Math.hypot(next.x - other.x, next.y - other.y) / oldDistance,
-        other.x - bounds.left,
-        other.y - bounds.top,
-      )
-    } else {
-      void camera.set(
-        { ...view, x: view.x + next.x - previous.x, y: view.y + next.y - previous.y },
-        { duration: 0 },
-      )
+  function move(e: PointerEvent) {
+    if (!drag) {
+      if (e.pointerType === 'mouse' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const rect = svg.getBoundingClientRect()
+        camera = {
+          x: ((e.clientX - rect.left) / width - 0.5) * 100,
+          y: ((e.clientY - rect.top) / height - 0.5) * 62,
+        }
+      }
+      return
     }
+    if (e.pointerId !== drag.pointer) return
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return
+    drag.moved = true
+    if (drag.id)
+      offsets[drag.id] = {
+        x: drag.offset.x + dx / drag.k,
+        y: drag.offset.y + dy / (drag.k * verticalStretch),
+      }
+    else seek(drag.time - dy * 0.18 * day)
   }
-  function up(event: PointerEvent) {
-    if (!pointers.delete(event.pointerId)) return
-    if (!dragged) {
-      const target = document.elementFromPoint(event.clientX, event.clientY)
-      select(target?.closest('[data-node]')?.getAttribute('data-node') ?? null)
-    }
+  function up(e: PointerEvent) {
+    if (drag?.pointer !== e.pointerId) return
+    if (!drag.moved) select(drag.id)
+    drag = null
   }
   function wheel(node: SVGSVGElement) {
-    const scroll = (event: WheelEvent) => {
-      event.preventDefault()
-      const r = node.getBoundingClientRect()
-      zoom(Math.exp(-event.deltaY * 0.0015), event.clientX - r.left, event.clientY - r.top)
+    const scroll = (e: WheelEvent) => {
+      e.preventDefault()
+      seek(time - e.deltaY * (e.deltaMode === 1 ? 16 : 1) * 0.045 * day)
     }
     node.addEventListener('wheel', scroll, { passive: false })
     return { destroy: () => node.removeEventListener('wheel', scroll) }
   }
-  const color = (n: GraphNode) => 'var(--kind-' + n.memory.kind + ')'
-  const active = (id: string) => focused?.memory.id === id || focused?.neighbors.has(id)
-  const title = (g: (typeof layout.clouds)[number]) =>
-    g.key === 'isolated'
-      ? $t('graph.isolated')
-      : grouping === 'workspace'
-        ? workspaceName(g.title) || $t('graph.noWorkspace')
-        : g.title || $t('graph.topic')
-  let measure: CanvasRenderingContext2D | null
-  function textWidth(text: string) {
-    measure ??= document.createElement('canvas').getContext('2d')
-    if (!measure) return text.length * 12
-    measure.font = '11.5px "IBM Plex Sans",sans-serif'
-    return measure.measureText(text).width
+  export function reset() {
+    offsets = {}
+    camera = { x: 0, y: 0 }
   }
-  const labels = $derived.by(() => {
-    if (!width || !height) return []
-    const nodes = [...layout.nodes.values()]
-    const occupied = nodes.map((n) => {
-      const p = screen(n),
-        r = radius(n)
-      return { x: p.x - r, y: p.y - r, w: r * 2, h: r * 2 }
-    })
-    if (selected)
-      occupied.push(
-        mobile
-          ? { x: 0, y: height - 170, w: width, h: 170 }
-          : { x: width - 402, y: 0, w: 402, h: height },
-      )
-    for (const g of layout.clouds) {
-      const p = screen(g),
-        w = textWidth(title(g) + ' · ' + g.nodes.length) * 1.15
-      occupied.push({ x: p.x - w / 2, y: p.y - g.radius * view.k - 17, w, h: 17 })
-    }
-    function rank(n: GraphNode) {
-      const id = n.memory.id
-      return (
-        (peek === id ? 20000 : 0) +
-        (focused?.memory.id === id ? 10000 : 0) +
-        (active(id) ? 5000 : 0) +
-        (filtering && matches.has(id) ? 2000 : 0) +
-        n.radius
-      )
-    }
-    const candidates = nodes
-      .sort((a, b) => rank(b) - rank(a))
-      .map((n) => {
-        const id = n.memory.id,
-          chars = [...n.memory.content],
-          text = chars.slice(0, 12).join('') + (chars.length > 12 ? '…' : '')
-        return {
-          ...screen(n),
-          id,
-          text,
-          width: textWidth(text),
-          radius: radius(n),
-          pill: !!active(id) || peek === id,
-        }
-      })
-    return placeLabels(candidates, occupied, width, height)
-  })
-  const tip = $derived(!selected && !mobile ? layout.nodes.get(hover ?? '') : undefined)
 </script>
 
-<div
-  class="canvas absolute inset-0"
-  bind:clientWidth={width}
-  bind:clientHeight={height}
-  style:background-size={Math.max(8, 20 * view.k) + 'px ' + Math.max(8, 20 * view.k) + 'px'}
-  style:background-position={view.x + 'px ' + view.y + 'px'}
->
+<div class="canvas absolute inset-0" bind:clientWidth={width} bind:clientHeight={height}>
   <svg
     bind:this={svg}
     use:wheel
-    class="h-full w-full touch-none select-none"
+    class="h-full w-full touch-none select-none cursor-ns-resize"
     role="group"
     aria-label={$t('graph.graph')}
     onpointerdown={down}
     onpointermove={move}
     onpointerup={up}
-    onpointercancel={(e) => pointers.delete(e.pointerId)}
+    onpointercancel={() => (drag = null)}
     onpointerleave={() => (hover = null)}
   >
-    <defs>
-      <radialGradient id="memory-cloud">
-        <stop stop-color="var(--terr)" stop-opacity="var(--terr-a)" /><stop
-          offset="1"
-          stop-color="var(--terr)"
-          stop-opacity="0"
-        />
-      </radialGradient>
-    </defs>
-    {#each layout.clouds as g (g.key)}
-      {@const p = screen(g)}
-      <circle cx={p.x} cy={p.y} r={g.radius * view.k} fill="url(#memory-cloud)" />
+    {#each [[-610, -352], [0, -352], [610, -352], [-610, 0], [610, 0], [-610, 352], [0, 352], [610, 352]] as [x, y]}
+      {@const a = project(x, y, -210)}{@const b = project(x, y, 1900)}
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--terr)" opacity=".12" />
+    {/each}
+    {#each frames as f}
+      <rect
+        x={f.x}
+        y={f.y}
+        width={1220 * f.k}
+        height={704 * f.k * verticalStretch}
+        rx={30 * f.k}
+        fill="none"
+        stroke="var(--terr)"
+        opacity={f.opacity}
+        stroke-dasharray={f.month ? undefined : '3 5'}
+      />
+      {#if f.month}<text
+          x={f.x + 12}
+          y={f.y + 704 * f.k * verticalStretch - 8}
+          fill="var(--label)"
+          font-size="11"
+        >
+          {f.label}
+        </text>{/if}
+    {/each}
+    {#each layout.clouds as g}
+      {@const p = project(g.x * 1.2, g.y * 1.24 + 6, 60)}
       <text
         x={p.x}
-        y={p.y - g.radius * view.k - 3}
+        y={p.y}
         text-anchor="middle"
-        font-size="12.5"
-        font-weight="500"
         fill="var(--label)"
-        opacity={filtering && !g.nodes.some((n) => matches.has(n.memory.id)) ? 0.25 : 1}
+        font-size="12"
+        opacity={focused?.group === g.key || !focused ? 0.85 : 0.5}
       >
-        {title(g)} · {g.nodes.length}
+        {g.title || $t(g.key === 'isolated' ? 'graph.isolated' : 'graph.topic')}
+        <tspan x={p.x} dy="14" font-size="10">
+          {g.nodes.filter((n) => {
+            const z = byId.get(n.memory.id)?.z
+            return z !== undefined && z > -40 && z < 700
+          }).length}
+        </tspan>
       </text>
     {/each}
-    {#each layout.edges as edge, i}
-      {@const a = screen(edge.a)}{@const b = screen(edge.b)}
+    {#each segments as { edge, a, b }, i}
       {@const lit = focused === edge.a || focused === edge.b}
       {#if lit}<defs>
           <linearGradient
@@ -266,27 +303,18 @@
             <stop stop-color={color(edge.a)} /><stop offset="1" stop-color={color(edge.b)} />
           </linearGradient>
         </defs>{/if}
-      <path
-        d={'M' +
-          a.x +
-          ' ' +
-          a.y +
-          'Q' +
-          ((a.x + b.x) / 2 - (b.y - a.y) * edge.bend) +
-          ' ' +
-          ((a.y + b.y) / 2 + (b.x - a.x) * edge.bend) +
-          ' ' +
-          b.x +
-          ' ' +
-          b.y}
-        fill="none"
+      <line
+        x1={a.x}
+        y1={a.y}
+        x2={b.x}
+        y2={b.y}
         stroke={lit ? 'url(#memory-edge-' + i + ')' : 'var(--edge)'}
-        stroke-width={lit ? 1.6 : 1}
-        opacity={lit ? 1 : focused || filtering ? 0.06 : edge.a.group === edge.b.group ? 0.6 : 0.22}
+        stroke-width={lit ? 1.7 : 1}
+        opacity={lit ? 1 : focused || filtering ? 0.14 : 0.65}
       />
     {/each}
-    {#each layout.nodes.values() as n (n.memory.id)}
-      {@const p = screen(n)}{@const r = radius(n)}{@const id = n.memory.id}
+    {#each visible as p (p.n.memory.id)}
+      {@const n = p.n}{@const r = p.r}{@const id = n.memory.id}
       <g
         data-node={id}
         role="button"
@@ -295,16 +323,18 @@
         aria-pressed={selected === id}
         transform={'translate(' + p.x + ' ' + p.y + ')'}
         style:color={color(n)}
-        class="cursor-pointer outline-none"
-        opacity={filtering && !matches.has(id)
-          ? 0.14
-          : focused && !active(id)
-            ? selected
-              ? 0.16
-              : 0.42
-            : 1}
+        style:filter={p.z > 700 ? 'blur(' + Math.min(1.8, (p.z - 700) / 650) + 'px)' : undefined}
+        class="cursor-grab outline-none active:cursor-grabbing"
+        opacity={p.opacity *
+          (filtering && !matches.has(id)
+            ? 0.14
+            : focused && !active(id)
+              ? selected
+                ? 0.16
+                : 0.42
+              : 1)}
         onpointerenter={(e) => {
-          if (e.pointerType === 'mouse' && !pointers.size) hover = id
+          if (e.pointerType === 'mouse' && !drag) hover = id
         }}
         onpointerleave={() => (hover = null)}
         onkeydown={(e) => {
@@ -353,7 +383,12 @@
               rx="11"
               fill={l.id === selected ? 'var(--heading)' : 'var(--glass-strong)'}
               stroke="var(--glass-line)"
-            /><circle cx={l.x + 8} cy={l.y + l.h / 2} r="3" fill={color(layout.nodes.get(l.id)!)} />{/if}
+            /><circle
+              cx={l.x + 8}
+              cy={l.y + l.h / 2}
+              r="3"
+              fill={color(layout.nodes.get(l.id)!)}
+            />{/if}
           <text
             x={l.x + (l.pill ? 15 : 2)}
             y={l.y + l.h / 2}
@@ -369,29 +404,22 @@
       {/each}
     </g>
   </svg>
-  {#if tip}
-    {@const p = screen(tip)}
-    <div
-      class="graph-glass pointer-events-none absolute w-56 rounded-panel p-3 text-sm"
-      style:left={Math.max(4, Math.min(width - 230, p.x + 16)) + 'px'}
-      style:top={Math.max(4, Math.min(height - 110, p.y + 16)) + 'px'}
-    >
-      <p>{[...tip.memory.content].slice(0, 58).join('')}</p>
-      <p class="mt-1 text-xs text-muted-foreground">
-        {$t(memoryKindLabel(tip.memory.kind))} · {workspaceName(tip.memory.workspace_id) ??
-          $t('graph.noWorkspace')} · {$t('graph.links', { count: tip.neighbors.size })}
-      </p>
-    </div>
-  {/if}
 </div>
 
 <style>
   .canvas {
     background-color: var(--canvas);
-    background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+    background-image: radial-gradient(
+      ellipse at 50% 44%,
+      color-mix(in srgb, var(--primary) 8%, transparent),
+      transparent 65%
+    );
     box-shadow: inset 0 0 65px color-mix(in srgb, var(--terr) 6%, transparent);
   }
-  [data-node]:focus-visible circle:first-child { stroke: var(--primary); stroke-width: 2px; }
+  [data-node]:focus-visible circle:first-child {
+    stroke: var(--primary);
+    stroke-width: 2px;
+  }
   .halo {
     opacity: var(--halo-a);
     filter: blur(var(--halo-blur));
