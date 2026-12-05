@@ -14,7 +14,8 @@ use uuid::Uuid;
 use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret};
 
 use crate::login;
-use pontia::{private_file, terminal};
+use pontia::terminal;
+use pontia_core::private_fs::atomic_write;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -584,7 +585,7 @@ fn write_identity(path: &Path, identity: &StoredIdentity) -> Result<(), String> 
     let mut bytes = serde_json::to_vec_pretty(identity)
         .map_err(|error| format!("failed to serialize device identity: {error}"))?;
     bytes.push(b'\n');
-    private_file::atomic_write(path, &bytes)
+    atomic_write(path, &bytes)
 }
 
 fn stored_identity_matches(path: &Path, device: &Device) -> Result<bool, String> {
@@ -742,7 +743,7 @@ fn ensure_device_id(path: &Path, planned_id: Option<String>) -> Result<String, S
 
     let device_id = planned_id.unwrap_or_else(|| Uuid::now_v7().to_string());
     document["remote"]["device_id"] = toml_edit::value(&device_id);
-    private_file::atomic_write(path, document.to_string().as_bytes())?;
+    atomic_write(path, document.to_string().as_bytes())?;
     Ok(device_id)
 }
 
@@ -769,7 +770,7 @@ fn remove_device_id(path: &Path, expected_device_id: &str) -> Result<(), String>
     if remote_is_empty {
         document.remove("remote");
     }
-    private_file::atomic_write(path, document.to_string().as_bytes())
+    atomic_write(path, document.to_string().as_bytes())
 }
 
 fn uuid_v7(value: &str) -> bool {

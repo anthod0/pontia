@@ -18,11 +18,12 @@ async fn report(client: &CloudClient, device_id: Uuid) -> Option<Duration> {
 
 pub(super) async fn run(
     connected: watch::Receiver<bool>,
+    enabled: watch::Receiver<bool>,
     home: PathBuf,
     origin: String,
     device_id: Uuid,
 ) {
-    schedule(connected, || async {
+    schedule(connected, enabled, || async {
         let token = saved_token(&home).ok()??;
         let client = CloudClient::new(origin.parse().ok()?, token).ok()?;
         report(&client, device_id).await
@@ -32,16 +33,20 @@ pub(super) async fn run(
 
 async fn schedule<F: Future<Output = Option<Duration>>>(
     mut connected: watch::Receiver<bool>,
+    mut enabled: watch::Receiver<bool>,
     mut report: impl FnMut() -> F,
 ) {
-    while connected.wait_for(|online| *online).await.is_ok() {
+    loop {
+        let online = *connected.borrow_and_update();
+        let active = *enabled.borrow_and_update();
         tokio::select! {
             biased;
-            changed = connected.changed() => if changed.is_err() { return },
+            changed = enabled.wait_for(|value| *value != active) => if changed.is_err() { return },
+            changed = connected.wait_for(|value| *value != online) => if changed.is_err() { return },
             _ = async {
                 let interval = report().await.unwrap_or(Duration::from_secs(300));
                 tokio::time::sleep(interval).await;
-            } => {}
+            }, if online && active => {}
         }
     }
 }
@@ -60,9 +65,10 @@ mod tests {
     async fn follows_server_interval_backs_off_and_resumes_on_reconnect() {
         let (online, state) = watch::channel(false);
         let (sent, mut calls) = mpsc::unbounded_channel();
+        let (_enabled, enabled) = watch::channel(true);
         let task = tokio::spawn(async move {
             let mut intervals = [Some(Duration::from_secs(60)), None].into_iter();
-            schedule(state, || {
+            schedule(state, enabled, || {
                 sent.send(()).unwrap();
                 std::future::ready(intervals.next().flatten())
             })
@@ -90,6 +96,32 @@ mod tests {
         calls.recv().await.unwrap();
         assert_eq!(before.elapsed(), Duration::ZERO);
         drop(online);
+        task.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn disabled_heartbeat_cancels_in_flight_and_resumes_immediately() {
+        let (_online, connected) = watch::channel(true);
+        let (toggle, enabled) = watch::channel(false);
+        let (started, mut requests) = mpsc::unbounded_channel();
+        let task = tokio::spawn(schedule(connected, enabled, move || {
+            let (response, pending) = tokio::sync::oneshot::channel();
+            started.send(response).unwrap();
+            async move { pending.await.unwrap() }
+        }));
+        tokio::time::advance(Duration::from_secs(600)).await;
+        assert!(requests.try_recv().is_err());
+        toggle.send(true).unwrap();
+        let mut in_flight = requests.recv().await.unwrap();
+        toggle.send(false).unwrap();
+        in_flight.closed().await;
+        tokio::time::advance(Duration::from_secs(600)).await;
+        assert!(requests.try_recv().is_err());
+        let before = tokio::time::Instant::now();
+        toggle.send(true).unwrap();
+        let _resumed = requests.recv().await.unwrap();
+        assert_eq!(before.elapsed(), Duration::ZERO);
+        drop(toggle);
         task.await.unwrap();
     }
 

@@ -9,6 +9,10 @@ completed_retention_days = 30
 # Cleanup runs at service startup and then at this interval. All values must be positive integers.
 cleanup_interval_hours = 24
 
+[cowork]
+# Share Bot metadata and status with Cowork and allow Cowork replies.
+enabled = true
+
 [preview]
 # Allow remote HTTP and WebSocket previews on this device.
 enabled = true

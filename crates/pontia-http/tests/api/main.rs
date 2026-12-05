@@ -29,6 +29,7 @@ mod session_reasoning_effort;
 mod session_workspace_linking;
 mod shutdown;
 mod support;
+mod system_settings;
 mod test_app_support;
 mod turn_submit;
 mod workflow_authentication;

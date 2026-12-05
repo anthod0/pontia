@@ -7,7 +7,7 @@ pub mod session_files;
 pub mod uploads;
 pub mod views;
 pub mod workspaces;
-pub use app::AppState;
+pub use app::{AppState, SystemSettings};
 pub use git_status::{GitRefreshCoordinator, WorkspaceGitStatusService};
 pub use idempotency::{IdempotencyCoordinator, IdempotencyOutcome};
 pub use pontia_agent_control::EventView;

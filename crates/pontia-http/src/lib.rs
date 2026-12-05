@@ -222,6 +222,10 @@ pub fn core_router(state: AppState) -> Router {
         )
         .route("/api/v1/system/update", post(api::start_update))
         .route("/api/v1/system/update/{operation_id}", get(api::get_update))
+        .route(
+            "/api/v1/system/settings",
+            get(api::system_settings).patch(api::patch_system_settings),
+        )
         .route("/api/v1/system/version", get(api::system_version))
         .route("/api/v1/auth/validate", get(api::validate_auth))
         .route("/api/v1/sessions", post(api::create_session))

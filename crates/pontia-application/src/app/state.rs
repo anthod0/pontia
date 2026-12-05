@@ -8,6 +8,7 @@ pub struct AppState {
     external_api_token: Option<String>,
 }
 struct AppStateInner {
+    settings: super::SystemSettings,
     control: AgentControl,
     workspace_browser: WorkspaceBrowserConfig,
     file_picker: FilePickerConfig,
@@ -22,6 +23,10 @@ impl AppState {
         Self {
             external_api_token: builder.external_api_token,
             inner: Arc::new(AppStateInner {
+                settings: super::SystemSettings::new(
+                    builder.control.pontia_home().to_owned(),
+                    builder.cowork.enabled,
+                ),
                 control: builder.control,
                 workspace_browser: builder.workspace_browser,
                 file_picker: builder.file_picker,
@@ -29,6 +34,9 @@ impl AppState {
                 idempotency: builder.idempotency,
             }),
         }
+    }
+    pub fn settings(&self) -> &super::SystemSettings {
+        &self.inner.settings
     }
     pub fn control(&self) -> &AgentControl {
         &self.inner.control

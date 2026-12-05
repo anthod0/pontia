@@ -56,25 +56,46 @@ fn remote_status(status: WorkStatus) -> &'static str {
 }
 
 impl Reporter {
-    pub async fn run(self, mut stop: watch::Receiver<bool>) {
+    pub async fn run(self, mut stop: watch::Receiver<bool>, mut enabled: watch::Receiver<bool>) {
+        loop {
+            tokio::select! {
+                biased;
+                _ = stop.wait_for(|stopped| *stopped) => return,
+                ready = enabled.wait_for(|active| *active) => if ready.is_err() { return },
+            }
+            let mut workers = HashMap::new();
+            let mut tasks = JoinSet::new();
+            tokio::select! {
+                biased;
+                _ = stop.wait_for(|stopped| *stopped) => return,
+                change = enabled.wait_for(|active| !*active) => if change.is_err() { return },
+                _ = self.run_enabled(&mut workers, &mut tasks) => return,
+            }
+            tasks.abort_all();
+            workers.clear();
+        }
+    }
+
+    async fn run_enabled(
+        &self,
+        workers: &mut HashMap<String, watch::Sender<()>>,
+        tasks: &mut JoinSet<()>,
+    ) {
         let mut records = self.bots.records().subscribe();
-        let mut workers = HashMap::<String, watch::Sender<()>>::new();
-        let mut tasks = JoinSet::new();
         let mut reconcile = true;
         loop {
             if reconcile && let Ok(bots) = self.bots.records().list().await {
                 workers.retain(|id, _| bots.iter().any(|bot| &bot.bot_id == id));
                 for bot in bots {
-                    self.wake(&mut workers, &mut tasks, bot.bot_id);
+                    self.wake(workers, tasks, bot.bot_id);
                 }
                 reconcile = false;
             }
             tokio::select! {
-                _ = stop.wait_for(|stopped| *stopped) => return,
                 _ = tokio::time::sleep(MAX_BACKOFF), if reconcile => {},
                 _ = tasks.join_next(), if !tasks.is_empty() => {},
                 change = records.recv() => match change {
-                    Ok(BotRecordChange::Updated(id)) => self.wake(&mut workers, &mut tasks, id),
+                    Ok(BotRecordChange::Updated(id)) => self.wake(workers, tasks, id),
                     Ok(BotRecordChange::Deleted(id)) => {
                         if workers.remove(&id).is_none() {
                             let reporter = self.clone();

@@ -4,7 +4,8 @@ use std::{
     time::Duration,
 };
 
-use pontia::{private_file, terminal};
+use pontia::terminal;
+use pontia_core::private_fs::atomic_write;
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
 use tokio::time::{Instant, sleep};
@@ -295,7 +296,7 @@ fn write_credential(path: &Path, token: &str) -> Result<(), String> {
     let mut contents = serde_json::to_vec_pretty(&StoredCredential { token })
         .map_err(|error| format!("failed to serialize login credential: {error}"))?;
     contents.push(b'\n');
-    private_file::atomic_write(path, &contents)
+    atomic_write(path, &contents)
 }
 
 #[cfg(test)]

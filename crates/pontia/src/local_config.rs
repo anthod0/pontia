@@ -4,7 +4,7 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use pontia_config::AppConfig;
 use toml_edit::DocumentMut;
 
-use crate::private_file;
+use pontia_core::private_fs::atomic_write;
 
 /// Load only configuration that the installed service will use.
 pub fn load(vars: &HashMap<String, String>) -> Result<AppConfig, String> {
@@ -58,7 +58,7 @@ pub fn persist_token(config: &AppConfig, token: &str) -> Result<bool, String> {
         }
         return Ok(false);
     }
-    private_file::atomic_write(&path, updated.as_bytes())?;
+    atomic_write(&path, updated.as_bytes())?;
     Ok(updated != original)
 }
 

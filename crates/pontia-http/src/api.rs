@@ -24,7 +24,9 @@ pub use client_auth::{
     submit_client_auth_input,
 };
 mod system;
-pub use system::{get_update, start_update, system_version};
+pub use system::{
+    get_update, patch_system_settings, start_update, system_settings, system_version,
+};
 
 mod auth;
 mod authentication;

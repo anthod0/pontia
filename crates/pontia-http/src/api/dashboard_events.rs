@@ -99,6 +99,7 @@ fn dashboard_sse_stream(
 ) -> Sse<impl Stream<Item = std::result::Result<Event, Infallible>>> {
     let events = state.control().events();
     let mut interactions = state.control().interactions().subscribe();
+    let mut cowork_enabled = state.settings().cowork_enabled();
     let mut history = events.subscribe_history();
     let mut workflow_changes = workflows.subscribe_changes();
     let mut shutdown = state.control().shutdown().subscribe();
@@ -113,6 +114,12 @@ fn dashboard_sse_stream(
                     change = interactions.recv() => {
                         let Some(event) = interaction_stream_event(change) else { break 'tail };
                         yield Ok(event);
+                    }
+                    changed = cowork_enabled.changed() => {
+                        if changed.is_err() { break 'tail; }
+                        yield Ok(Event::default().event("dashboard_event").json_data(
+                            serde_json::json!({"kind":"system_settings_changed"})
+                        ).expect("system settings notification"));
                     }
                     change = history.recv() => {
                         let Ok(session_id) = change else { break 'tail };

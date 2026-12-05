@@ -76,3 +76,33 @@ pub async fn get_update(
         })?;
     Ok(Json(json!({ "operation": operation })))
 }
+
+#[derive(serde::Deserialize, serde::Serialize)]
+pub struct Settings {
+    cowork: Cowork,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Cowork {
+    enabled: bool,
+}
+
+pub async fn system_settings(State(state): State<AppState>) -> Json<Settings> {
+    let enabled = *state.settings().cowork_enabled().borrow();
+    Json(Settings {
+        cowork: Cowork { enabled },
+    })
+}
+
+pub async fn patch_system_settings(
+    State(state): State<AppState>,
+    body: Result<Json<Settings>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<Settings>, ApiError> {
+    let Json(settings) = body.map_err(|err| ApiError::invalid_request(err.body_text()))?;
+    state
+        .settings()
+        .set_cowork_enabled(settings.cowork.enabled)
+        .await
+        .map_err(internal)?;
+    Ok(Json(settings))
+}

@@ -14,7 +14,7 @@ use reqwest::StatusCode;
 use serde::Deserialize;
 use uuid::{Uuid, Variant};
 
-use crate::login;
+use pontia_config::AppConfig;
 
 #[derive(Debug, Args)]
 pub(crate) struct CoworkCommand {
@@ -51,6 +51,10 @@ pub(crate) async fn run(
     command: CoworkCommand,
     vars: &HashMap<String, String>,
 ) -> Result<String, String> {
+    let config = AppConfig::from_vars(vars).map_err(|error| error.to_string())?;
+    if !config.cowork.enabled {
+        return Err("Cowork is disabled on this device".into());
+    }
     let Action::Reply {
         request_id,
         message,
@@ -70,7 +74,7 @@ pub(crate) async fn run(
     } else {
         prepare_body(&message, vars.get("HOME").map(String::as_str))?
     };
-    let client = CloudClient::load(&login::pontia_home(vars)?, vars)?
+    let client = CloudClient::load(&config.pontia_home, vars)?
         .ok_or("run `pontia login` before replying")?;
     post_reply(&client, request_id, &body, files).await
 }
@@ -210,6 +214,22 @@ mod tests {
     use tokio::net::TcpListener;
 
     const ID: &str = "0199791c-6600-7000-8000-000000000001";
+
+    #[tokio::test]
+    async fn disabled_device_rejects_reply_before_loading_credentials() {
+        let home = tempfile::tempdir().unwrap();
+        pontia_config::set_cowork_enabled(home.path(), false).unwrap();
+        let vars = HashMap::from([("PONTIA_HOME".into(), home.path().display().to_string())]);
+        let command = CoworkCommand {
+            action: Action::Reply {
+                request_id: Uuid::now_v7(),
+                message: Some("reply".into()),
+                stdin: false,
+                file: vec![],
+            },
+        };
+        assert!(run(command, &vars).await.unwrap_err().contains("disabled"));
+    }
 
     #[test]
     fn paths_are_relative_to_each_profile() {

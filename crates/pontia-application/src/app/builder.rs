@@ -5,6 +5,7 @@ pub struct AppStateBuilder {
     pub(super) control: AgentControl,
     pub(super) external_api_token: Option<String>,
     pub(super) workspace_browser: WorkspaceBrowserConfig,
+    pub(super) cowork: pontia_config::CoworkConfig,
     pub(super) file_picker: FilePickerConfig,
     pub(super) git_refresh: crate::GitRefreshCoordinator,
     pub(super) idempotency: crate::IdempotencyCoordinator,
@@ -15,6 +16,7 @@ impl AppStateBuilder {
             control,
             external_api_token: None,
             workspace_browser: Default::default(),
+            cowork: Default::default(),
             file_picker: Default::default(),
             git_refresh: Default::default(),
             idempotency: Default::default(),
@@ -26,6 +28,10 @@ impl AppStateBuilder {
     }
     pub fn workspace_browser(mut self, config: WorkspaceBrowserConfig) -> Self {
         self.workspace_browser = config;
+        self
+    }
+    pub fn cowork(mut self, config: pontia_config::CoworkConfig) -> Self {
+        self.cowork = config;
         self
     }
     pub fn file_picker(mut self, config: FilePickerConfig) -> Self {

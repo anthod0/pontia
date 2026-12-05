@@ -138,6 +138,7 @@ async fn serve(
                 })
         })
         .transpose()?;
+    let cowork_enabled = app_state.settings().cowork_enabled();
     if let Some(device) = device {
         background.spawn(
             cowork_reports::Reporter {
@@ -148,7 +149,7 @@ async fn serve(
                 origin: config.auth_origin.clone(),
                 device,
             }
-            .run(shutdown.subscribe()),
+            .run(shutdown.subscribe(), cowork_enabled.clone()),
         );
     }
     let cleanup_shutdown = shutdown.clone();
@@ -219,6 +220,7 @@ async fn serve(
         })?;
         background.spawn(heartbeat::run(
             remote.connection_state(),
+            cowork_enabled,
             config.pontia_home.clone(),
             config.auth_origin.clone(),
             device_id,

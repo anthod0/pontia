@@ -8,7 +8,11 @@ use pontia_agent_control::AgentControl;
 use pontia_bot::records::BotConfiguration;
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use tokio::sync::{Notify, mpsc};
 
 #[test]
 fn collapses_all_active_work_to_processing() {
@@ -37,7 +41,10 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
     let expected_auth = format!("Bearer {token}");
     let path = format!("/api/remote/cowork/devices/{device}/bots/a");
     let (tx, mut requests) = mpsc::unbounded_channel();
-    let rejected = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let rejected = Arc::new(AtomicBool::new(false));
+    let release_first = Arc::new(Notify::new());
+    let gate = release_first.clone();
+    let first = Arc::new(AtomicBool::new(true));
     let app = Router::new().fallback(
         move |method: Method, uri: Uri, headers: HeaderMap, body: Bytes| {
             assert_eq!(headers["authorization"], expected_auth);
@@ -46,10 +53,14 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
             } else {
                 serde_json::from_slice(&body).unwrap()
             };
-            let fail = data["display_name"] == "Final"
-                && !rejected.swap(true, std::sync::atomic::Ordering::Relaxed);
+            let fail = data["display_name"] == "Final" && !rejected.swap(true, Ordering::Relaxed);
             tx.send((method, uri.path().to_owned(), data)).unwrap();
+            let hold = first.swap(false, Ordering::Relaxed);
+            let gate = gate.clone();
             async move {
+                if hold {
+                    gate.notified().await;
+                }
                 if fail {
                     StatusCode::TOO_MANY_REQUESTS
                 } else {
@@ -86,7 +97,14 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
         device,
     };
     let (stop, shutdown) = watch::channel(false);
-    let task = tokio::spawn(reporter.run(shutdown));
+    let (toggle, enabled) = watch::channel(false);
+    let task = tokio::spawn(reporter.run(shutdown, enabled));
+    assert!(
+        tokio::time::timeout(DEBOUNCE * 2, requests.recv())
+            .await
+            .is_err()
+    );
+    toggle.send(true).unwrap();
     async fn next(
         requests: &mut mpsc::UnboundedReceiver<(Method, String, Value)>,
     ) -> (Method, String, Value) {
@@ -95,6 +113,23 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
             .unwrap()
             .unwrap()
     }
+    assert_eq!(
+        next(&mut requests).await,
+        (
+            Method::PATCH,
+            path.clone(),
+            json!({"display_name":"Initial","description":null,"avatar_shape":"classic","avatar_color":"blue"})
+        )
+    );
+    toggle.send(false).unwrap();
+    tokio::task::yield_now().await;
+    release_first.notify_one();
+    assert!(
+        tokio::time::timeout(DEBOUNCE * 2, requests.recv())
+            .await
+            .is_err()
+    );
+    toggle.send(true).unwrap();
     assert_eq!(
         next(&mut requests).await,
         (
@@ -170,6 +205,42 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
             .is_err()
     );
     assert_eq!(next(&mut requests).await, patch);
+    toggle.send(false).unwrap();
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('b','Second','pi','default','test')")
+        .execute(&db).await.unwrap();
+    assert!(
+        tokio::time::timeout(DEBOUNCE * 2, requests.recv())
+            .await
+            .is_err()
+    );
+    toggle.send(true).unwrap();
+    let second_path = format!("/api/remote/cowork/devices/{device}/bots/b");
+    let mut expected = vec![
+        patch,
+        (
+            Method::PATCH,
+            second_path.clone(),
+            json!({"display_name":"Second","description":null,"avatar_shape":"classic","avatar_color":"blue"}),
+        ),
+        (
+            Method::PUT,
+            format!("{path}/status"),
+            json!({"work_status":"idle"}),
+        ),
+        (
+            Method::PUT,
+            format!("{second_path}/status"),
+            json!({"work_status":"idle"}),
+        ),
+    ];
+    while !expected.is_empty() {
+        let received = next(&mut requests).await;
+        let index = expected
+            .iter()
+            .position(|item| item == &received)
+            .expect("unexpected report after enabling Cowork");
+        expected.swap_remove(index);
+    }
     bots.delete("a").await.unwrap();
     assert_eq!(
         next(&mut requests).await,

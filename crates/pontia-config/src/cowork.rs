@@ -1,0 +1,40 @@
+use serde::Deserialize;
+use std::{fs, io::ErrorKind, path::Path};
+use toml_edit::{DocumentMut, Item, Table, Value};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct CoworkConfig {
+    pub enabled: bool,
+}
+
+impl Default for CoworkConfig {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+pub fn set_cowork_enabled(home: &Path, enabled: bool) -> Result<(), String> {
+    let path = super::paths::config_path(home);
+    let mut document = match fs::read_to_string(&path) {
+        Ok(text) => text
+            .parse::<DocumentMut>()
+            .map_err(|err| format!("failed to parse {}: {err}", path.display()))?,
+        Err(err) if err.kind() == ErrorKind::NotFound => DocumentMut::new(),
+        Err(err) => return Err(format!("failed to read {}: {err}", path.display())),
+    };
+    let table = document
+        .entry("cowork")
+        .or_insert(Item::Table(Table::new()))
+        .as_table_like_mut()
+        .ok_or("cowork must be a table")?;
+    let value = table
+        .entry("enabled")
+        .or_insert(toml_edit::value(enabled))
+        .as_value_mut()
+        .ok_or("cowork.enabled must be a boolean")?;
+    let decor = value.decor().clone();
+    *value = Value::from(enabled);
+    *value.decor_mut() = decor;
+    pontia_core::private_fs::atomic_write(&path, document.to_string().as_bytes())
+}

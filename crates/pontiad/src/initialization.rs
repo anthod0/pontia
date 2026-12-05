@@ -21,6 +21,7 @@ pub async fn initialize(config: &AppConfig) -> Result<AppState> {
     )
     .external_api_token(config.external_api_token.clone())
     .workspace_browser(config.workspace_browser.clone())
+    .cowork(config.cowork)
     .file_picker(config.file_picker.clone())
     .build();
     state.control().interactions().recover_pending().await?;
