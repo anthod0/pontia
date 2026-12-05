@@ -152,6 +152,26 @@ pub enum QuotaFetchOutcome {
     },
 }
 
+impl QuotaFetchOutcome {
+    pub fn unsupported(client_type: &str, client_key: &str) -> Self {
+        Self::Resolved(Box::new(ClientQuotaSnapshot {
+            client_type: client_type.into(),
+            client_key: client_key.into(),
+            state: ClientQuotaState::Unsupported,
+            plan: None,
+            usage_allowed: None,
+            windows: vec![],
+            balances: vec![],
+            source: None,
+            fetched_at: None,
+            checked_at: rfc3339(pontia_core::time::utc_now()),
+            stale: false,
+            next_refresh_at: None,
+            detail: None,
+        }))
+    }
+}
+
 pub trait ClientQuota: Send + Sync {
     /// Checks client support without I/O.
     fn supports_quota(&self, key: &str) -> bool;

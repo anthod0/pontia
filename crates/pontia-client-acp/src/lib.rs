@@ -19,6 +19,7 @@ mod live_output;
 mod models;
 mod observations;
 mod peer;
+mod quota;
 pub mod relay;
 mod restrictions;
 pub use restrictions::{AgentProfile, RestrictedExecution};

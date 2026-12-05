@@ -9,6 +9,7 @@ mod instructions;
 pub mod ipc;
 mod lifecycle;
 mod models;
+mod quota;
 pub mod raw_transcripts;
 pub mod rpc;
 mod service;

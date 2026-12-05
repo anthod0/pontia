@@ -10,6 +10,7 @@ mod instructions;
 mod interactions;
 mod live_output;
 mod models;
+mod quota;
 pub mod service;
 mod session;
 pub mod setup;
