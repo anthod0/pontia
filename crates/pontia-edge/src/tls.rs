@@ -64,6 +64,57 @@ impl rustls::server::ResolvesServerCert for EdgeCertResolver {
     }
 }
 
+pub struct LocalPreviewCertificate {
+    cert_path: std::path::PathBuf,
+    key_path: std::path::PathBuf,
+    fingerprint: Option<[u8; 32]>,
+}
+
+impl LocalPreviewCertificate {
+    pub fn new(cert_path: std::path::PathBuf, key_path: std::path::PathBuf) -> Self {
+        Self {
+            cert_path,
+            key_path,
+            fingerprint: None,
+        }
+    }
+
+    pub async fn reload(&mut self, resolver: &EdgeCertResolver) -> anyhow::Result<()> {
+        use anyhow::Context;
+        use x509_parser::prelude::{FromDer, GeneralName, X509Certificate};
+
+        let cert = tokio::fs::read(&self.cert_path)
+            .await
+            .with_context(|| self.cert_path.display().to_string())?;
+        let key = tokio::fs::read(&self.key_path)
+            .await
+            .with_context(|| self.key_path.display().to_string())?;
+        let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
+        digest.update(&cert.len().to_be_bytes());
+        digest.update(&cert);
+        digest.update(&key);
+        let fingerprint = digest.finish().as_ref().try_into()?;
+        if self.fingerprint == Some(fingerprint) {
+            return Ok(());
+        }
+        let leaf = rustls_pemfile::certs(&mut cert.as_slice())
+            .next()
+            .context("missing preview certificate")??;
+        let (_, parsed) = X509Certificate::from_der(&leaf)?;
+        let wildcard = format!("*{}", resolver.suffix);
+        let covers_base = parsed.subject_alternative_name()?.is_some_and(|san| {
+            san.value.general_names.iter().any(|name| {
+                matches!(name, GeneralName::DNSName(dns) if dns.eq_ignore_ascii_case(&wildcard))
+            })
+        });
+        anyhow::ensure!(covers_base, "preview certificate must cover {wildcard}");
+        let config = RustlsConfig::from_pem(cert, key).await?;
+        *resolver.preview.write().unwrap() = Some(config);
+        self.fingerprint = Some(fingerprint);
+        Ok(())
+    }
+}
+
 pub trait ConnectionIo: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> ConnectionIo for T {}
 
@@ -181,9 +232,27 @@ mod tests {
                 .status()
                 .is_success()
         );
+        let key_path = root.path().join("preview-key.pem");
+        let mut local = LocalPreviewCertificate::new(preview_path.clone(), key_path.clone());
+        let managed = write_cert(&preview_path, vec!["*.demo.pontia.run".into()]);
+        resolver.load_preview(&preview_path).await.unwrap();
+        let mut previous = managed;
         for _ in 0..2 {
-            let cert = write_cert(&preview_path, vec!["*.demo.pontia.run".into()]);
-            resolver.load_preview(&preview_path).await.unwrap();
+            let pair =
+                rcgen::generate_simple_self_signed(vec!["*.demo.pontia.run".into()]).unwrap();
+            let cert = reqwest::Certificate::from_der(pair.cert.der()).unwrap();
+            std::fs::write(&preview_path, pair.cert.pem()).unwrap();
+            assert!(local.reload(&resolver).await.is_err());
+            assert!(
+                request(preview_name, previous)
+                    .await
+                    .unwrap()
+                    .status()
+                    .is_success()
+            );
+            std::fs::write(&key_path, pair.signing_key.serialize_pem()).unwrap();
+            local.reload(&resolver).await.unwrap();
+            previous = cert.clone();
             assert!(
                 request(preview_name, cert)
                     .await

@@ -41,6 +41,7 @@ export async function issuePreviewToken(
         id: devices.id,
         edge: edges.id,
         tunnel: edges.tunnelUrl,
+        previewBaseHostname: edges.previewBaseHostname,
         previewLabel: edges.previewLabel,
         enabled: edges.previewEnabled,
         accessScope: edges.accessScope,
@@ -53,7 +54,7 @@ export async function issuePreviewToken(
       )
       .get());
   if (!device) return { status: 404, body: { error: "device_not_found" } };
-  const base = previewBase(device.previewLabel, env.PREVIEW_ZONE);
+  const base = device.previewBaseHostname ?? previewBase(device.previewLabel, env.PREVIEW_ZONE);
   const now = Math.floor(Date.now() / 1000);
   const expires = now + 4 * 3600;
   const token = await new SignJWT({ purpose: "localhost_preview", did: device.id, port })

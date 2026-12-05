@@ -99,3 +99,35 @@ async fn only_a_fresh_cloud_challenge_for_this_endpoint_receives_a_proof() {
     assert_eq!(proof.len(), 43);
     assert_eq!(URL_SAFE_NO_PAD.decode(&proof).unwrap().len(), 32);
 }
+
+#[tokio::test]
+async fn custom_preview_proof_is_bound_to_the_probe_host() {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+    let server = TestEdge::start().await;
+    let router =
+        server
+            .edge
+            .router_with_custom_preview("edge.example.com", 8443, "preview.example.com");
+    let probe = "probe.preview.example.com";
+    let now = get_current_timestamp();
+    let claims = json!({"aud":EDGE_ID,"jti":URL_SAFE_NO_PAD.encode([9;32]),"host":probe,"port":8443,"iat":now,"exp":now+60});
+    for (host, status) in [
+        (probe, StatusCode::OK),
+        ("other.preview.example.com", StatusCode::NOT_FOUND),
+        ("edge.example.com", StatusCode::UNAUTHORIZED),
+    ] {
+        let request = Request::get("/__pontia/verify-ownership")
+            .header("host", format!("{host}:8443"))
+            .header(
+                "authorization",
+                format!("Bearer {}", signed_jwt(TYP, &claims, &[5; 32])),
+            )
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            router.clone().oneshot(request).await.unwrap().status(),
+            status
+        );
+    }
+}

@@ -34,7 +34,7 @@ const RESERVED_TOP_LEVEL_LABELS = new Set([
   "onion",
   "alt",
 ]);
-function isValidEdgeHostname(value: string): boolean {
+export function isValidEdgeHostname(value: string): boolean {
   if (value.length > 253) return false;
   const labels = value.split(".");
   const topLevel = labels.at(-1) ?? "";

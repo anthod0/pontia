@@ -1,4 +1,7 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result};
 use pontia_tunnel::endpoint::{is_public_host, is_public_hostname};
@@ -177,6 +180,10 @@ pub struct ServiceConfig {
     pub browser_dashboard_origin: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_base_hostname: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_tls_cert_path: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_tls_key_path: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "PortPreviewSetting::is_auto")]
     pub port_preview: PortPreviewSetting,
 }
@@ -197,6 +204,12 @@ impl ServiceConfig {
         anyhow::ensure!(
             is_public_host(&config.hostname),
             "configured edge host is not a public DNS name or unicast IP address"
+        );
+        anyhow::ensure!(
+            config.preview_tls_cert_path.is_some() == config.preview_tls_key_path.is_some()
+                && (config.preview_tls_cert_path.is_none()
+                    || config.preview_base_hostname.is_some()),
+            "preview TLS paths require both files and preview_base_hostname"
         );
         if let Some(base) = &config.preview_base_hostname {
             anyhow::ensure!(
@@ -293,6 +306,8 @@ mod tests {
                 acme_challenge,
                 browser_dashboard_origin: default_dashboard_origin(),
                 preview_base_hostname: preview.map(str::to_owned),
+                preview_tls_cert_path: None,
+                preview_tls_key_path: None,
                 port_preview: PortPreviewSetting::Disabled,
             };
             config.save(&path).unwrap();
@@ -363,6 +378,36 @@ mod tests {
                 .enabled()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn local_preview_requires_both_tls_paths_and_a_dedicated_base() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("config.json");
+        let config = serde_json::json!({"hostname":"edge.example.com", "preview_base_hostname":"preview.example.com",
+            "preview_tls_cert_path":"cert.pem", "preview_tls_key_path":"key.pem"});
+        std::fs::write(&path, config.to_string()).unwrap();
+        assert_eq!(
+            ServiceConfig::read(&path)
+                .unwrap()
+                .preview_tls_key_path
+                .unwrap(),
+            Path::new("key.pem")
+        );
+        for missing in [
+            "preview_base_hostname",
+            "preview_tls_cert_path",
+            "preview_tls_key_path",
+        ] {
+            let mut invalid = config.clone();
+            invalid.as_object_mut().unwrap().remove(missing);
+            std::fs::write(&path, invalid.to_string()).unwrap();
+            assert!(ServiceConfig::read(&path).is_err());
+        }
+        let mut invalid = config;
+        invalid["port_preview"] = serde_json::json!({"ranges":["20000"]});
+        std::fs::write(&path, invalid.to_string()).unwrap();
+        assert!(ServiceConfig::read(&path).is_err());
     }
 
     #[test]

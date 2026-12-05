@@ -105,13 +105,15 @@ impl HttpCloudClient {
         Ok(provision.manage_certificate)
     }
 
-    pub async fn confirm_preview(&self, credential: &str) -> Result<()> {
-        let response = self
+    pub async fn confirm_preview(&self, credential: &str, base: Option<&str>) -> Result<()> {
+        let mut request = self
             .client
             .post(self.endpoint("api/edge/preview/confirm")?)
-            .bearer_auth(credential)
-            .send()
-            .await?;
+            .bearer_auth(credential);
+        if let Some(base) = base {
+            request = request.json(&serde_json::json!({ "preview_base_hostname": base }));
+        }
+        let response = request.send().await?;
         Self::require_ok(response, "preview health confirmation failed").await?;
         Ok(())
     }

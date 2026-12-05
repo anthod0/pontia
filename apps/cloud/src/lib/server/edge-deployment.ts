@@ -320,6 +320,7 @@ export async function confirmEdgeDeployment(
               userId: edgeTickets.userId,
               accessScope: sql<"private">`'private'`.as("access_scope"),
               name: sql<string>`${deployment.hostname}`.as("name"),
+              previewBaseHostname: sql<null>`null`.as("preview_base_hostname"),
               previewLabel: sql<
                 string | null
               >`${managedEdgeDns(identity.tunnelUrl)?.label ?? null}`.as("preview_label"),

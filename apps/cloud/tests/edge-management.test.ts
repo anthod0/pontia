@@ -13,7 +13,10 @@ const managed = {
   previewLabel: "brave-atlas",
   tunnelUrl: "wss://brave-atlas.edge.pontia.dev/tunnel",
 };
-const selfHosted = { tunnelUrl: "wss://edge.example.com/tunnel" };
+const selfHosted = {
+  tunnelUrl: "wss://edge.example.com/tunnel",
+  previewBaseHostname: "preview.example.com",
+};
 
 async function insertEdgeResources(
   accessScope: "private" | "public" = "private",

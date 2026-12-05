@@ -142,12 +142,14 @@ pub(super) fn router(
     hostname: &str,
     port: u16,
     base: Option<&str>,
+    custom_preview: bool,
 ) -> Router {
     Router::new().fallback(dispatch).with_state(Hosts {
         edge,
         control,
         control_hostname: hostname.into(),
         port,
+        custom_preview,
         preview_suffix: base.map(|base| format!(".{base}")),
     })
 }
@@ -159,6 +161,7 @@ struct Hosts {
     control_hostname: String,
     port: u16,
     preview_suffix: Option<String>,
+    custom_preview: bool,
 }
 
 async fn dispatch(State(hosts): State<Hosts>, req: Request) -> Response {
@@ -191,6 +194,14 @@ async fn dispatch(State(hosts): State<Hosts>, req: Request) -> Response {
         && req.uri().path() == "/__pontia_preview_health"
     {
         return "ok".into_response();
+    }
+    if label == "probe"
+        && hosts.custom_preview
+        && req.method() == Method::GET
+        && req.uri().path() == "/__pontia/verify-ownership"
+    {
+        return crate::ownership::verify(hosts.edge, req.into_parts().0.headers, &host, hosts.port)
+            .await;
     }
     let Some(target) = Target::parse(label) else {
         return StatusCode::NOT_FOUND.into_response();

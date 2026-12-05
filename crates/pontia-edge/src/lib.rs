@@ -90,7 +90,11 @@ impl Edge {
     }
 
     pub fn router(&self, hostname: &str, port: u16, preview_base: Option<&str>) -> Router {
-        self.router_inner(hostname, port, preview_base, None)
+        self.router_inner(hostname, port, preview_base, None, false)
+    }
+
+    pub fn router_with_custom_preview(&self, hostname: &str, port: u16, base: &str) -> Router {
+        self.router_inner(hostname, port, Some(base), None, true)
     }
 
     pub fn router_with_port_preview(
@@ -110,7 +114,7 @@ impl Edge {
                 tls,
             )
         });
-        self.router_inner(hostname, port, preview_base, manager)
+        self.router_inner(hostname, port, preview_base, manager, false)
     }
 
     fn router_inner(
@@ -119,6 +123,7 @@ impl Edge {
         port: u16,
         preview_base: Option<&str>,
         port_preview: Option<preview::port_manager::PreviewPortManager>,
+        custom_preview: bool,
     ) -> Router {
         let ownership_host = hostname.to_owned();
         let preview_open = match port_preview {
@@ -170,8 +175,15 @@ impl Edge {
             .merge(preview_open)
             .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
             .with_state(self.clone());
-        preview::router(self.clone(), control, hostname, port, preview_base)
-            .layer(middleware::from_fn(disallow_indexing))
+        preview::router(
+            self.clone(),
+            control,
+            hostname,
+            port,
+            preview_base,
+            custom_preview,
+        )
+        .layer(middleware::from_fn(disallow_indexing))
     }
 
     pub fn shutdown(&self) {

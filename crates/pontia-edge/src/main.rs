@@ -27,7 +27,7 @@ use pontia_edge::{
     pending_init::{self, PENDING_INIT_PATH, PendingInit},
     port::{parse_edge_port, tunnel_url},
     systemd::{Systemd, UNIT_DIRECTORY, UNIT_PATH},
-    tls::{AcmeAcceptor, EdgeCertResolver},
+    tls::{AcmeAcceptor, EdgeCertResolver, LocalPreviewCertificate},
 };
 use rustls::{
     RootCertStore,
@@ -207,6 +207,8 @@ async fn init_with_output<W: Write + ?Sized>(
         acme_challenge: AcmeChallenge::Http01,
         browser_dashboard_origin: "https://app.pontia.dev".to_owned(),
         preview_base_hostname: None,
+        preview_tls_cert_path: None,
+        preview_tls_key_path: None,
         port_preview: match preview {
             Some(setting) => setting,
             None if hostname.parse::<std::net::IpAddr>().is_ok() => {
@@ -503,19 +505,47 @@ async fn serve() -> Result<()> {
     let (server_tls, preview) = match config.preview_base_hostname.clone() {
         Some(base) => {
             let resolver = EdgeCertResolver::new(&base, tls.clone());
-            let preview_path = Path::new("/etc/pontia/edge/preview-tls.pem");
-            if preview_path.exists()
-                && let Err(error) = resolver.load_preview(preview_path).await
-            {
-                tracing::warn!(%error,"could not load preview certificate");
-            }
             let server_tls = resolver.server();
-            let preview = tokio::spawn(maintain_preview(
-                base,
-                service_credential.clone(),
-                resolver,
-                preview_path,
-            ));
+            let preview = if let Some((cert, key)) = config
+                .preview_tls_cert_path
+                .clone()
+                .zip(config.preview_tls_key_path.clone())
+            {
+                let mut local = LocalPreviewCertificate::new(cert, key);
+                local.reload(&resolver).await?;
+                let client = cloud_client(CLOUD_ORIGIN)?;
+                let credential = service_credential.clone();
+                tokio::spawn(async move {
+                    let mut confirmed = false;
+                    loop {
+                        if !confirmed {
+                            match client.confirm_preview(&credential, Some(&base)).await {
+                                Ok(()) => confirmed = true,
+                                Err(error) => {
+                                    tracing::warn!(%error, "custom preview confirmation failed")
+                                }
+                            }
+                        }
+                        tokio::time::sleep(Duration::from_secs(60)).await;
+                        if let Err(error) = local.reload(&resolver).await {
+                            tracing::warn!(%error, "could not reload local preview certificate");
+                        }
+                    }
+                })
+            } else {
+                let path = Path::new("/etc/pontia/edge/preview-tls.pem");
+                if path.exists()
+                    && let Err(error) = resolver.load_preview(path).await
+                {
+                    tracing::warn!(%error, "could not load preview certificate");
+                }
+                tokio::spawn(maintain_preview(
+                    base,
+                    service_credential.clone(),
+                    resolver,
+                    path,
+                ))
+            };
             (server_tls, Some(preview))
         }
         None => (tls.clone(), None),
@@ -541,13 +571,19 @@ async fn serve() -> Result<()> {
     let address = listener.local_addr()?;
     let shared_acme = (config.port == 80 && config.acme_challenge == AcmeChallenge::Http01)
         .then(pontia_edge::challenge::ChallengeResponses::default);
-    let router = edge.router_with_port_preview(
-        &config.hostname,
-        config.port,
-        config.preview_base_hostname.as_deref(),
-        config.port_preview.enabled(),
-        tls.clone(),
-    );
+    let router = if let (Some(base), Some(_)) =
+        (&config.preview_base_hostname, &config.preview_tls_cert_path)
+    {
+        edge.router_with_custom_preview(&config.hostname, config.port, base)
+    } else {
+        edge.router_with_port_preview(
+            &config.hostname,
+            config.port,
+            config.preview_base_hostname.as_deref(),
+            config.port_preview.enabled(),
+            tls.clone(),
+        )
+    };
     let renewal = tokio::spawn(renew_certificates(
         config,
         service_credential,
@@ -631,7 +667,7 @@ async fn maintain_preview(
             if path.exists() {
                 resolver.load_preview(path).await?;
             }
-            client.confirm_preview(&credential).await
+            client.confirm_preview(&credential, None).await
         }
         .await;
         let delay = match result {

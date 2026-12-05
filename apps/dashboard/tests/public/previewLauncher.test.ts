@@ -122,6 +122,15 @@ test("a blocked popup provides a second user gesture that submits without anothe
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+test("accepts a custom preview origin for the requested device and port", async () => {
+  const custom = origin.replace("private-edge.pontia.run", "preview.team.example.com");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(Response.json({ ...response, preview_origin: custom })),
+  );
+  expect(await requestPreviewToken(device, 5173, signal)).toMatchObject({ origin: custom });
+});
+
 test.each([
   { preview_origin: origin.replace(":8443", ":0") },
   { preview_origin: origin.replace(":8443", ":6000") },
@@ -131,8 +140,8 @@ test.each([
   { preview_origin: origin + "/page" },
   { preview_origin: origin + "?query" },
   { preview_origin: origin + "#fragment" },
-  { preview_origin: origin.replace("private-edge", "nested.edge") },
-  { preview_origin: origin.replace("pontia.run", "pontia.run.example") },
+  { preview_origin: origin.replace("private-edge.pontia.run", "pontia.dev") },
+  { preview_origin: origin.replace("pontia.run", "pontia.dev") },
   { preview_origin: origin.replace("//", "//user@") },
   { token: "" },
   { expires_at: 1.5 },

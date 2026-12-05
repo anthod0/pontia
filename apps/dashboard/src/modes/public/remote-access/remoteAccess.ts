@@ -1,5 +1,9 @@
 import { isValidDeviceHandle } from "@pontia/remote-access-core/deviceHandle";
-import { isEdgePort, isValidEdgeHost } from "@pontia/remote-access-core/edgeEndpoint";
+import {
+  isEdgePort,
+  isValidEdgeHost,
+  isValidEdgeHostname,
+} from "@pontia/remote-access-core/edgeEndpoint";
 
 const CLOUD_ORIGIN = "https://pontia.dev";
 const PUBLIC_DASHBOARD_ORIGIN = "https://app.pontia.dev";
@@ -371,9 +375,9 @@ export async function requestPreviewToken(
     origin.protocol !== "https:" ||
     !isEdgePort(Number(origin.port || 443)) ||
     !origin.hostname.startsWith(hostPrefix) ||
-    !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.pontia\.run$/.test(
-      origin.hostname.slice(hostPrefix.length),
-    ) ||
+    !isValidEdgeHostname(origin.hostname.slice(hostPrefix.length)) ||
+    !isValidEdgeHostname(origin.hostname) ||
+    origin.hostname.endsWith(".pontia.dev") ||
     typeof value.token !== "string" ||
     !value.token.trim() ||
     !Number.isSafeInteger(value.expires_at)

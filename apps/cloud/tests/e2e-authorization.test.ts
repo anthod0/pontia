@@ -198,6 +198,21 @@ test("a managed preview token keeps its origin and audience after moving the tun
   }
 });
 
+test("custom preview hostname takes precedence over the managed label", async () => {
+  const keys = await capabilityKeys();
+  await seedDevice(base64url.encode(new Uint8Array(32).fill(7)));
+  await database.db
+    .update(edges)
+    .set({ previewEnabled: 1, previewBaseHostname: "preview.team.example.com" });
+  const result = await issuePreviewToken(database.db, "user-owner", handle, 5173, {
+    PREVIEW_ZONE: "pontia.run",
+    E2E_CAPABILITY_SIGNING_KEY: keys.privateKey,
+  } as App.Platform["env"]);
+  expect(result.body.preview_origin).toBe(
+    `https://5173-${deviceId.replaceAll("-", "")}.preview.team.example.com`,
+  );
+});
+
 test("owned private IP edges receive edge-port preview tokens", async () => {
   const keys = await capabilityKeys();
   await seedDevice(base64url.encode(new Uint8Array(32).fill(7)));
