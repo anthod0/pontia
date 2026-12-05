@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { CompactSign } from "jose";
 import { v7 as uuidv7 } from "uuid";
-import { authSessions, users } from "../src/lib/server/db/schema";
+import { authSessions, users } from "@pontia/cloud-db/schema";
 import { activeLogin, login, logout } from "../src/lib/server/auth/identity";
 import { issueLogin, signedLogin, signingKey, verifyLogin } from "../src/lib/server/auth/jwt";
 import { testDatabase } from "./database";

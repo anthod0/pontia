@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { base64url } from "jose";
 import { GET } from "../src/routes/api/auth/me/+server";
 import { sha256Base64url } from "../src/lib/server/crypto";
-import { authSessions, users } from "../src/lib/server/db/schema";
+import { authSessions, users } from "@pontia/cloud-db/schema";
 import { testDatabase } from "./database";
 
 const database = testDatabase();

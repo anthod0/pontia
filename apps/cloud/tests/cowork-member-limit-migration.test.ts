@@ -1,15 +1,16 @@
+import { readMigrationSql } from "@pontia/cloud-db/migrations";
+import { insertTeam, migrateSqlite } from "./sqlite-migrations";
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 
-test("existing and new teams inherit the default until their limit is set", async () => {
+test("existing and new teams inherit the default until their limit is set", () => {
   using db = new Database(":memory:");
-  db.exec("CREATE TABLE teams (id INTEGER PRIMARY KEY); INSERT INTO teams VALUES (1)");
-  db.exec(
-    await Bun.file(
-      new URL("../migrations/20261203152507_cowork_member_limit/migration.sql", import.meta.url),
-    ).text(),
-  );
-  db.exec("INSERT INTO teams (id) VALUES (2)");
+  const migration = "20261203152507_cowork_member_limit";
+  migrateSqlite(db, migration);
+  db.exec("INSERT INTO users(id) VALUES ('owner')");
+  insertTeam(db, "1");
+  db.exec(readMigrationSql(migration));
+  insertTeam(db, "2");
   const limits = db.query<{ max_members: number | null }, []>(
     "SELECT max_members FROM teams ORDER BY id",
   );

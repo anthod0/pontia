@@ -1,10 +1,11 @@
+import { applyD1Migrations } from "@pontia/cloud-db/migrations";
 import { afterAll, beforeAll, beforeEach } from "bun:test";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { Miniflare } from "miniflare";
-import { database, type Database } from "../src/lib/server/db";
-import { devices, edges, teams, users } from "../src/lib/server/db/schema";
+import { database, type Database } from "@pontia/cloud-db";
+import { devices, edges, teams, users } from "@pontia/cloud-db/schema";
 
 export function testDatabase() {
   let binding: D1Database;
@@ -48,18 +49,7 @@ export function testDatabase() {
       ],
     });
     binding = (await runtime.getD1Database("DB")) as unknown as D1Database;
-    const migrationRoot = new URL("../migrations/", import.meta.url);
-    for (const directory of (await readdir(migrationRoot)).sort()) {
-      const migration = await readFile(
-        new URL(`${directory}/migration.sql`, migrationRoot),
-        "utf8",
-      );
-      await binding.batch(
-        migration
-          .split("--> statement-breakpoint")
-          .map((statement) => binding.prepare(statement.trim())),
-      );
-    }
+    await applyD1Migrations(binding);
     db = database(binding);
   }, 30_000);
   beforeEach(async () => {

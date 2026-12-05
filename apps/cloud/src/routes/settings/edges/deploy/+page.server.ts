@@ -1,6 +1,6 @@
 import { fail, redirect } from "@sveltejs/kit";
 import { currentLogin, environment } from "$lib/server/auth/http";
-import { database } from "$lib/server/db";
+import { database } from "@pontia/cloud-db";
 import { m } from "$lib/paraglide/messages";
 import { localizeHref } from "$lib/paraglide/runtime";
 import { issueEdgeDeployment } from "$lib/server/edge-deployment";

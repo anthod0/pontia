@@ -1,3 +1,4 @@
+import { applyD1Migrations } from "@pontia/cloud-db/migrations";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -104,62 +105,12 @@ beforeAll(async () => {
     ],
   });
   db = (await mf.getD1Database("DB", "cowork")) as unknown as D1Database;
-  const sql = await Bun.file(
-    join(import.meta.dir, "../../cloud/migrations/20261202114701_cowork_phase1/migration.sql"),
-  ).text();
-  const attentionSql = await Bun.file(
-    join(
-      import.meta.dir,
-      "../../cloud/migrations/20261202140218_cowork_attention_index/migration.sql",
-    ),
-  ).text();
-  const limitSql = await Bun.file(
-    new URL(
-      "../../cloud/migrations/20261203152507_cowork_member_limit/migration.sql",
-      import.meta.url,
-    ),
-  ).text();
-  await db.batch(
-    [
-      "CREATE TABLE users(id TEXT PRIMARY KEY)",
-      "CREATE TABLE devices(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users)",
-      await Bun.file(
-        new URL(
-          "../../cloud/migrations/20261204162009_device_heartbeat/migration.sql",
-          import.meta.url,
-        ),
-      ).text(),
-      ...sql.split("--> statement-breakpoint"),
-      ...attentionSql.split("--> statement-breakpoint"),
-      limitSql,
-      ...(
-        await Bun.file(
-          new URL(
-            "../../cloud/migrations/20261204093853_cowork_file_storage/migration.sql",
-            import.meta.url,
-          ),
-        ).text()
-      ).split("--> statement-breakpoint"),
-      await Bun.file(
-        new URL(
-          "../../cloud/migrations/20261203154728_cowork_permanent_invites/migration.sql",
-          import.meta.url,
-        ),
-      ).text(),
-      await Bun.file(
-        new URL(
-          "../../cloud/migrations/20261204112758_cowork_inbox_mention_kind/migration.sql",
-          import.meta.url,
-        ),
-      ).text(),
-      await Bun.file(
-        new URL(
-          "../../cloud/migrations/20261204164942_remove_inbox_local_reply_count/migration.sql",
-          import.meta.url,
-        ),
-      ).text(),
-    ].map((s) => db.prepare(s.trim())),
-  );
+  await applyD1Migrations(db);
+  await db.prepare("INSERT INTO users(id) VALUES ('edge-owner')").run();
+  await db
+    .prepare(`INSERT INTO edges(id,user_id,name,tunnel_url,service_credential_hash)
+    VALUES ('edge','edge-owner','Edge','wss://edge.test/tunnel','hash')`)
+    .run();
 });
 beforeEach(async () => {
   testClientNumber++;
@@ -170,10 +121,15 @@ beforeEach(async () => {
   cookies.clear();
   const now = Math.floor(Date.now() / 1000);
   for (const user of [owner, guest, outsider]) {
-    await db.prepare("INSERT INTO users VALUES(?)").bind(user).run();
+    await db.prepare("INSERT INTO users(id) VALUES(?)").bind(user).run();
     cookies.set(user, await token(user, now, now + 900));
   }
-  await db.prepare("INSERT INTO devices(id,user_id) VALUES(?,?)").bind(device, owner).run();
+  await db
+    .prepare(
+      "INSERT INTO devices(id,user_id,edge_id,handle,name) VALUES(?1,?2,'edge','dev-' || ?1,'Device')",
+    )
+    .bind(device, owner)
+    .run();
 });
 afterAll(async () => {
   try {
@@ -439,7 +395,7 @@ test("the default team limit admits only one join for the last place", async () 
   const now = Math.floor(Date.now() / 1000);
   for (let n = 0; n < 18; n++) {
     const user = v7();
-    await db.prepare("INSERT INTO users VALUES(?)").bind(user).run();
+    await db.prepare("INSERT INTO users(id) VALUES(?)").bind(user).run();
     cookies.set(user, await token(user, now, now + 900));
     await api(link + "/join", user, "POST");
   }
@@ -743,7 +699,12 @@ test("delivery expires after seven days and the alarm closes the request", async
 test("a device deleted before a binding retry leaves the team outbox usable", async () => {
   const { base, t, msg, mention } = await setupTeam();
   const removedDevice = v7();
-  await db.prepare("INSERT INTO devices(id,user_id) VALUES(?,?)").bind(removedDevice, owner).run();
+  await db
+    .prepare(
+      "INSERT INTO devices(id,user_id,edge_id,handle,name) VALUES(?1,?2,'edge','dev-' || ?1,'Device')",
+    )
+    .bind(removedDevice, owner)
+    .run();
   await db
     .prepare(
       "CREATE TRIGGER delay_binding BEFORE INSERT ON team_bot_bindings BEGIN SELECT RAISE(ABORT,'test outage'); END",
@@ -1418,7 +1379,12 @@ test("owners rotate and revoke invitations and transfer ownership before leaving
 
 test("device removal fans out to public and default Bots, and delivery repairs a missed team", async () => {
   const removedDevice = v7();
-  await db.prepare("INSERT INTO devices(id,user_id) VALUES(?,?)").bind(removedDevice, owner).run();
+  await db
+    .prepare(
+      "INSERT INTO devices(id,user_id,edge_id,handle,name) VALUES(?1,?2,'edge','dev-' || ?1,'Device')",
+    )
+    .bind(removedDevice, owner)
+    .run();
   const teams = [];
   for (let i = 0; i < 3; i++) {
     const { base, msg, t } = await setupTeam();

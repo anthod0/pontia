@@ -7,7 +7,7 @@ import {
   issueEdgeDeployment,
   type DeploymentDependencies,
 } from "../src/lib/server/edge-deployment";
-import { edgeTickets, edges, users } from "../src/lib/server/db/schema";
+import { edgeTickets, edges, users } from "@pontia/cloud-db/schema";
 import { testDatabase } from "./database";
 
 const database = testDatabase();

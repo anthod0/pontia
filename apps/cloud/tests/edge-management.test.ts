@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { removeOwnedEdge, type EdgeDnsCleanup } from "../src/lib/server/edge-management";
-import { devices, edges, edgeTickets, users } from "../src/lib/server/db/schema";
+import { devices, edges, edgeTickets, users } from "@pontia/cloud-db/schema";
 import { testDatabase } from "./database";
 
 const database = testDatabase();

@@ -1,3 +1,4 @@
+import { migrateSqlite } from "./sqlite-migrations";
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import {
@@ -21,10 +22,11 @@ async function changeAccess(
 ) {
   const db = new Database(":memory:");
   try {
-    db.exec(`CREATE TABLE edges (
-      id TEXT PRIMARY KEY, name TEXT, tunnel_url TEXT, access_scope TEXT, updated_at TEXT
-    )`);
-    const insert = db.prepare("INSERT INTO edges VALUES (?, 'edge', ?, ?, 'before')");
+    migrateSqlite(db);
+    db.exec("INSERT INTO users(id) VALUES ('owner')");
+    const insert =
+      db.prepare(`INSERT INTO edges(id,user_id,name,tunnel_url,access_scope,updated_at,service_credential_hash)
+      VALUES (?, 'owner', 'edge', ?, ?, 'before','hash')`);
     if (exists) insert.run(EDGE_ID, tunnelUrl, initial);
     insert.run(OTHER_ID, "wss://other.example.com/tunnel", initial);
     let confirmations = 0;

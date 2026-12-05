@@ -2,8 +2,8 @@ import { and, eq, gt, lte, isNull, or } from "drizzle-orm";
 import { base64url } from "jose";
 import { sha256Base64url } from "../crypto";
 import { isUuidV7 } from "../uuid";
-import type { Database } from "../db";
-import { authSessions } from "../db/schema";
+import type { Database } from "@pontia/cloud-db";
+import { authSessions } from "@pontia/cloud-db/schema";
 
 export type CliPrincipal = {
   userId: string;

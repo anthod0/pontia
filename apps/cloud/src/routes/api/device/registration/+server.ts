@@ -1,8 +1,8 @@
 import { json } from "@sveltejs/kit";
 import { and, eq, gte } from "drizzle-orm";
 import { currentLogin, environment } from "$lib/server/auth/http";
-import { database } from "$lib/server/db";
-import { devices } from "$lib/server/db/schema";
+import { database } from "@pontia/cloud-db";
+import { devices } from "@pontia/cloud-db/schema";
 import { isUuidV7 } from "$lib/server/uuid";
 import type { RequestHandler } from "./$types";
 

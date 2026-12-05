@@ -1,6 +1,8 @@
+import { readMigrationSql } from "@pontia/cloud-db/migrations";
+import { migrateSqlite } from "./sqlite-migrations";
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { devices, edges, users } from "../src/lib/server/db/schema";
+import { devices, edges, users } from "@pontia/cloud-db/schema";
 import {
   findRegisteredDevice,
   registerDevice as registerDeviceWithIdentity,
@@ -238,17 +240,23 @@ test("automatic registration requires an accessible edge and keeps its binding o
   });
 });
 
-test("the selection migration keeps existing devices pinned and defaults new rows to auto", async () => {
+test("the selection migration keeps existing devices pinned and defaults new rows to auto", () => {
   const db = new Database(":memory:");
   try {
-    db.exec("CREATE TABLE devices(id TEXT PRIMARY KEY, edge_id TEXT NOT NULL)");
-    const insert = "INSERT INTO devices (id, edge_id) VALUES (?, ?)";
+    const migration = "20261124104004_auto_edge_selection";
+    migrateSqlite(db, migration);
+    db.exec("INSERT INTO users(id) VALUES ('owner')");
+    for (const edge of [edgeTokyo, edgeSingapore]) {
+      db.run(
+        `INSERT INTO edges(id,user_id,name,dns_label,tunnel_url,service_credential_hash)
+        VALUES (?1,'owner','Edge',?1,'wss://' || ?1 || '/tunnel','hash')`,
+        [edge],
+      );
+    }
+    const insert =
+      "INSERT INTO devices (id,user_id,edge_id,handle,name) VALUES (?1,'owner',?2,?1,'Device')";
     db.run(insert, ["before", edgeTokyo]);
-    const migration = new URL(
-      "../migrations/20261124104004_auto_edge_selection/migration.sql",
-      import.meta.url,
-    );
-    db.exec(await Bun.file(migration).text());
+    db.exec(readMigrationSql(migration));
     db.run(insert, ["after", edgeSingapore]);
     expect(db.query("SELECT id, edge_id, edge_mode FROM devices ORDER BY id").all()).toEqual([
       { id: "after", edge_id: edgeSingapore, edge_mode: "auto" },

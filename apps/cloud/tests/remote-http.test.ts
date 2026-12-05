@@ -10,7 +10,7 @@ import {
   PUT as putDevice,
 } from "../src/routes/api/remote/devices/[device_id]/+server";
 import { sha256Base64url } from "../src/lib/server/crypto";
-import { authSessions, devices, edges, users } from "../src/lib/server/db/schema";
+import { authSessions, devices, edges, users } from "@pontia/cloud-db/schema";
 import { testDatabase } from "./database";
 
 const callListEdges = listEdges as unknown as (event: RequestEvent) => Promise<Response>;

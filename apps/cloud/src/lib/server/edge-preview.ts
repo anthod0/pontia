@@ -1,7 +1,7 @@
 import { json, type RequestEvent } from "@sveltejs/kit";
 import { eq } from "drizzle-orm";
 import { environment } from "./auth/http";
-import { edges } from "./db/schema";
+import { edges } from "@pontia/cloud-db/schema";
 import {
   previewIpv4,
   isLegacyEdgeDnsOwner,

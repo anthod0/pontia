@@ -1,8 +1,8 @@
 import { and, eq, gt, isNull, type SQL, sql } from "drizzle-orm";
 import { base64url } from "jose";
 import { sha256Base64url } from "./crypto";
-import type { Database } from "./db";
-import { edgeTickets } from "./db/schema";
+import type { Database } from "@pontia/cloud-db";
+import { edgeTickets } from "@pontia/cloud-db/schema";
 
 const TICKET_PREFIX = "pet_v1_";
 const SECRET_BYTES = 32;

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { migrate, schemaV1 } from "../src/do/schema";
+import { migrate, migrationTable, schemaV1 } from "../src/do/schema";
 import {
   assertActiveMember,
   assertChannelAccess,
@@ -36,7 +36,8 @@ const dm = `INSERT INTO channels(id,kind,dm_pair_key,created_by,is_default) VALU
 test("v2 preserves all v1 thread rows and their foreign keys on repeated migration", () => {
   using db = new Database(":memory:");
   const storage = memoryStorage(db);
-  db.exec("PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY)");
+  db.exec("PRAGMA foreign_keys=ON");
+  db.exec(migrationTable);
   db.exec(schemaV1);
   db.exec(team);
   db.exec(`

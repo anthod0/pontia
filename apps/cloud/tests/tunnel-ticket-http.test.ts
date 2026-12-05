@@ -7,7 +7,7 @@ import { base64url, jwtVerify } from "jose";
 import { POST as redeem } from "../src/routes/api/edge/tunnel-tickets/redeem/+server";
 import { POST as issue } from "../src/routes/api/remote/devices/[device_id]/tunnel-tickets/+server";
 import { sha256Base64url } from "../src/lib/server/crypto";
-import { authSessions, devices, edges, users } from "../src/lib/server/db/schema";
+import { authSessions, devices, edges, users } from "@pontia/cloud-db/schema";
 import { testDatabase } from "./database";
 
 const callIssue = issue as unknown as (event: RequestEvent) => Promise<Response>;

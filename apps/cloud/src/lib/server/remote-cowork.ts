@@ -1,6 +1,6 @@
 import { json, type RequestEvent } from "@sveltejs/kit";
 import { and, eq } from "drizzle-orm";
-import { devices } from "./db/schema";
+import { devices } from "@pontia/cloud-db/schema";
 import { cliPrincipal, remoteDatabase } from "./remote-access/http";
 
 type Service = App.Platform["env"]["COWORK_SERVICE"];

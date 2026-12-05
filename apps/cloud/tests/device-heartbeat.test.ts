@@ -8,7 +8,7 @@ import {
   teamBotBindings,
   teams,
   users,
-} from "../src/lib/server/db/schema";
+} from "@pontia/cloud-db/schema";
 import { POST } from "../src/routes/api/remote/cowork/devices/[device_id]/heartbeat/+server";
 import { testDatabase } from "./database";
 

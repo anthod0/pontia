@@ -32,6 +32,9 @@ const requestDetails = `original_team_bot_id TEXT NOT NULL REFERENCES team_bots,
   CHECK(latest_message_version>=snapshot_message_version),
   CHECK((status='dismissed')=(close_reason IS NOT NULL)),
   UNIQUE(source_message_id,original_team_bot_id)`;
+export const migrationTable =
+  "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY)";
+
 export const schemaV1 = `CREATE TABLE team_meta (
   id INTEGER PRIMARY KEY CHECK(id=1),
   team_id TEXT NOT NULL,
@@ -288,7 +291,7 @@ export function migrate(storage: DurableObjectStorage) {
   const sql = storage.sql;
   sql.exec("PRAGMA foreign_keys = ON");
   storage.transactionSync(() => {
-    sql.exec("CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY)");
+    sql.exec(migrationTable);
     const { version } = sql
       .exec<{ version: number }>(
         "SELECT coalesce(max(version),0) AS version FROM schema_migrations",

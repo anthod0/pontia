@@ -1,8 +1,8 @@
 import { error, isRedirect, redirect, type Cookies, type RequestEvent } from "@sveltejs/kit";
 import { eq } from "drizzle-orm";
 import { baseLocale, isLocale, localizeHref } from "$lib/paraglide/runtime";
-import { database, type Database } from "../db";
-import { authSessions } from "../db/schema";
+import { database, type Database } from "@pontia/cloud-db";
+import { authSessions } from "@pontia/cloud-db/schema";
 import {
   accountById,
   accountForProfile,

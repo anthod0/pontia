@@ -1,7 +1,7 @@
 import { json } from "@sveltejs/kit";
 import { beginDeviceAuthorization, recordAuthorizationAttempt } from "$lib/server/auth/device";
 import { environment, origin } from "$lib/server/auth/http";
-import { database } from "$lib/server/db";
+import { database } from "@pontia/cloud-db";
 import type { RequestHandler } from "./$types";
 
 export const POST: RequestHandler = async (event) => {

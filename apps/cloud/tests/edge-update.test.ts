@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { base64url, exportJWK, generateKeyPair, jwtVerify, SignJWT } from "jose";
-import { edges, users } from "../src/lib/server/db/schema";
+import { edges, users } from "@pontia/cloud-db/schema";
 import { notifyEdgeUpdates } from "../src/lib/server/edge-update";
 import { testDatabase } from "./database";
 

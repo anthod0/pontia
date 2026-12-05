@@ -8,7 +8,7 @@ import {
   teamBotBindings,
   teams,
   users,
-} from "../src/lib/server/db/schema";
+} from "@pontia/cloud-db/schema";
 import { deleteUserDevice } from "../src/lib/server/remote-access/device-lifecycle";
 import { DELETE } from "../src/routes/api/remote/devices/[device_id]/+server";
 import { actions } from "../src/routes/settings/devices/+page.server";

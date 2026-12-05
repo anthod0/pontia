@@ -1,7 +1,7 @@
 import type { RequestEvent } from "@sveltejs/kit";
 import { authenticateCliCredential } from "../auth/cli";
 import { environment } from "../auth/http";
-import { database, type Database } from "../db";
+import { database, type Database } from "@pontia/cloud-db";
 import { authenticateEdgeCredential } from "./resources";
 
 export function bearerCredential(request: Request) {

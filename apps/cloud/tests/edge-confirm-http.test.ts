@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, mock, spyOn, test } from "bun:test";
 import type { RequestEvent } from "@sveltejs/kit";
 import { base64url, decodeJwt, generateKeyPair } from "jose";
-import { edges, edgeTickets, users } from "../src/lib/server/db/schema";
+import { edges, edgeTickets, users } from "@pontia/cloud-db/schema";
 import { issueEdgeDeployment } from "../src/lib/server/edge-deployment";
 import { POST as confirm } from "../src/routes/api/edge/confirm/+server";
 import { testDatabase } from "./database";

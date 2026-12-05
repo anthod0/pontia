@@ -1,5 +1,5 @@
 import { compactVerify, SignJWT } from "jose";
-import type { Database } from "../db";
+import type { Database } from "@pontia/cloud-db";
 import { activeLogin } from "./identity";
 import { AuthError } from "./types";
 

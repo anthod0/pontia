@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { base64url, jwtVerify } from "jose";
 import { eq } from "drizzle-orm";
-import { devices, edges, users } from "../src/lib/server/db/schema";
+import { devices, edges, users } from "@pontia/cloud-db/schema";
 import { connectDashboardDevice } from "../src/lib/server/remote-access/device-connect";
 import { verifyDeviceKeyProof } from "../src/lib/server/remote-access/device-key-proof";
 import { issuePreviewToken } from "../src/lib/server/remote-access/preview-token";

@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
-import type { Database } from "./db";
-import { devices, edges, edgeTickets } from "./db/schema";
+import type { Database } from "@pontia/cloud-db";
+import { devices, edges, edgeTickets } from "@pontia/cloud-db/schema";
 import { managedEdgeDns } from "./edge-network";
 
 export type EdgeDnsCleanup = {

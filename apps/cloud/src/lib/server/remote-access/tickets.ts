@@ -1,7 +1,7 @@
 import { and, eq, exists } from "drizzle-orm";
 import { consumeEdgeTicket, issueEdgeTicket, type EdgeTicketDependencies } from "../edge-tickets";
-import type { Database } from "../db";
-import { devices, edges } from "../db/schema";
+import type { Database } from "@pontia/cloud-db";
+import { devices, edges } from "@pontia/cloud-db/schema";
 import { isUuidV7 } from "../uuid";
 import { edgeIsAccessibleTo, findOwnedDeviceTarget } from "./resources";
 

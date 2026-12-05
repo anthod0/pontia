@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
-import type { Database } from "../db";
-import { devices } from "../db/schema";
+import type { Database } from "@pontia/cloud-db";
+import { devices } from "@pontia/cloud-db/schema";
 
 export type DashboardDevice = {
   deviceHandle: string;

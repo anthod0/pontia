@@ -1,6 +1,6 @@
 import { and, eq, ne } from "drizzle-orm";
-import type { Database } from "../db";
-import { devices, teamBotBindings, teams } from "../db/schema";
+import type { Database } from "@pontia/cloud-db";
+import { devices, teamBotBindings, teams } from "@pontia/cloud-db/schema";
 import { isUuidV7 } from "../uuid";
 import type { DeviceUnregistration } from "./registration";
 

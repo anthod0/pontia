@@ -1,6 +1,6 @@
 import { json } from "@sveltejs/kit";
 import { eq } from "drizzle-orm";
-import { users } from "$lib/server/db/schema";
+import { users } from "@pontia/cloud-db/schema";
 import {
   authenticateDashboardRequest,
   dashboardPreflight,

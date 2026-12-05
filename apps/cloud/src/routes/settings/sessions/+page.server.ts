@@ -1,10 +1,10 @@
 import { fail, redirect, type RequestEvent } from "@sveltejs/kit";
 import { and, asc, eq, gt, isNull, ne, or } from "drizzle-orm";
 import { currentLogin, environment } from "$lib/server/auth/http";
-import { database } from "$lib/server/db";
+import { database } from "@pontia/cloud-db";
 import { m } from "$lib/paraglide/messages";
 import { localizeHref } from "$lib/paraglide/runtime";
-import { accounts, authSessions } from "$lib/server/db/schema";
+import { accounts, authSessions } from "@pontia/cloud-db/schema";
 import type { Actions, PageServerLoad } from "./$types";
 
 async function authenticated(event: RequestEvent) {

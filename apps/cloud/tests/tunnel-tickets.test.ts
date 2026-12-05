@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { base64url } from "jose";
 import { sha256Base64url } from "../src/lib/server/crypto";
 import { parseEdgeTicket } from "../src/lib/server/edge-tickets";
-import { devices, edgeTickets, edges, users } from "../src/lib/server/db/schema";
+import { devices, edgeTickets, edges, users } from "@pontia/cloud-db/schema";
 import {
   decodeDeviceTunnelPayload,
   issueTunnelTicket,

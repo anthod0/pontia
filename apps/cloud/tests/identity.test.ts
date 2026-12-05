@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
-import { accounts, authSessions, users } from "../src/lib/server/db/schema";
+import { accounts, authSessions, users } from "@pontia/cloud-db/schema";
 import {
   activeLogin,
   bindAccount,

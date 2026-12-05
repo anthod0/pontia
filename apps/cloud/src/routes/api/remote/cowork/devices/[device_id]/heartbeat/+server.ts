@@ -1,6 +1,6 @@
 import { json } from "@sveltejs/kit";
 import { and, eq } from "drizzle-orm";
-import { devices, teamBotBindings, teams } from "$lib/server/db/schema";
+import { devices, teamBotBindings, teams } from "@pontia/cloud-db/schema";
 import { remoteDatabase } from "$lib/server/remote-access/http";
 import { remoteCoworkPrincipal } from "$lib/server/remote-cowork";
 import type { RequestHandler } from "./$types";

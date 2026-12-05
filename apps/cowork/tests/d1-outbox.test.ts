@@ -1,3 +1,4 @@
+import { applyD1Migrations } from "@pontia/cloud-db/migrations";
 import { cleanUnusedKeys } from "../src/do/files";
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { Database, type SQLQueryBindings } from "bun:sqlite";
@@ -43,28 +44,14 @@ beforeAll(async () => {
     ],
   });
   d1 = (await mf.getD1Database("DB")) as unknown as D1Database;
-  const statements = [
-    "CREATE TABLE users(id TEXT PRIMARY KEY)",
-    "CREATE TABLE devices(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users)",
-  ];
-  for (const migration of [
-    "20261202114701_cowork_phase1",
-    "20261202140218_cowork_attention_index",
-    "20261203154728_cowork_permanent_invites",
-    "20261204093853_cowork_file_storage",
-    "20261204112758_cowork_inbox_mention_kind",
-    "20261204164942_remove_inbox_local_reply_count",
-  ]) {
-    const sql = await Bun.file(
-      join(import.meta.dir, "../../cloud/migrations", migration, "migration.sql"),
-    ).text();
-    statements.push(...sql.split("--> statement-breakpoint"));
-  }
-  statements.push(
-    "INSERT INTO users VALUES('alice'),('bob')",
-    "INSERT INTO devices VALUES('device','alice')",
-  );
-  await d1.batch(statements.map((s) => d1.prepare(s.trim())));
+  await applyD1Migrations(d1);
+  await d1.batch([
+    d1.prepare("INSERT INTO users(id) VALUES('alice'),('bob')"),
+    d1.prepare(`INSERT INTO edges(id,user_id,name,tunnel_url,service_credential_hash)
+      VALUES ('edge','alice','Edge','wss://edge.test/tunnel','hash')`),
+    d1.prepare(`INSERT INTO devices(id,user_id,edge_id,handle,name)
+      VALUES ('device','alice','edge','device','Device')`),
+  ]);
 });
 afterAll(async () => {
   try {

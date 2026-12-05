@@ -26,4 +26,4 @@ Run [Docker E2E](docs/docker-e2e.md) after relevant automated tests pass and bef
 
 - Database documents are final SQL schema snapshots, not descriptions of code behavior, workflows, or architecture. When adding a migration, update the corresponding database document in the same change.
 - `docs/database/control-plane.md` for the local control-plane SQLite database; migrations live in `crates/pontia-storage-sqlite/migrations/`.
-- `docs/database/cloud.md` for the cloud database; migrations live in `apps/cloud/migrations/`.
+- `docs/database/cloud.md` for the cloud database; migrations live in `apps/shared/cloud-db/migrations/`.

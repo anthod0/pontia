@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { login } from "../src/lib/server/auth/identity";
 import { createBrowserRefreshToken, refreshBrowserSession } from "../src/lib/server/auth/refresh";
-import { authSessions } from "../src/lib/server/db/schema";
+import { authSessions } from "@pontia/cloud-db/schema";
 import { testDatabase } from "./database";
 
 const database = testDatabase();

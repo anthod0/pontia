@@ -1,8 +1,8 @@
 import { and, eq, gt } from "drizzle-orm";
 import { base64url } from "jose";
 import { sha256Base64url } from "../crypto";
-import type { Database } from "../db";
-import { authSessions } from "../db/schema";
+import type { Database } from "@pontia/cloud-db";
+import { authSessions } from "@pontia/cloud-db/schema";
 import { sessionExpiry } from "./identity";
 import { AuthError } from "./types";
 

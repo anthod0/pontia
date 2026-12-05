@@ -83,7 +83,12 @@ FROM base AS apps-workspace
 WORKDIR /src/apps
 COPY VERSION /src/VERSION
 COPY assets /src/assets
-COPY apps ./
+COPY apps/package.json apps/bun.lock apps/bunfig.toml ./
+COPY apps/cloud ./cloud
+COPY apps/cowork ./cowork
+COPY apps/cron ./cron
+COPY apps/dashboard ./dashboard
+COPY apps/shared ./shared
 RUN bun install --frozen-lockfile
 
 FROM apps-workspace AS dashboard-build

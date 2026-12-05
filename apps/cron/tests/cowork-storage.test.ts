@@ -1,3 +1,4 @@
+import { applyD1Migrations } from "@pontia/cloud-db/migrations";
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { mkdtempDisposable } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -32,17 +33,7 @@ const old = "2000-01-01T00:00:00.000Z";
 beforeAll(async () => {
   db = (await runtime.getD1Database("DB")) as unknown as D1Database;
   bucket = (await runtime.getR2Bucket("COWORK_FILES")) as unknown as R2Bucket;
-  const migration = await Bun.file(
-    new URL(
-      "../../cloud/migrations/20261204093853_cowork_file_storage/migration.sql",
-      import.meta.url,
-    ),
-  ).text();
-  await db.batch([
-    db.prepare("CREATE TABLE teams (id TEXT PRIMARY KEY)"),
-    db.prepare("CREATE TABLE cowork_inbox_index (request_id TEXT PRIMARY KEY)"),
-    ...migration.split("--> statement-breakpoint").map((sql) => db.prepare(sql.trim())),
-  ]);
+  await applyD1Migrations(db);
 });
 beforeEach(async () => {
   await db.prepare("DELETE FROM cowork_storage_cleanup_queue").run();
@@ -83,7 +74,11 @@ test("key retries remove old objects and retire missing or reuploaded keys", asy
 });
 
 test("only deleted teams past their one-hour grace period have their prefix cleared", async () => {
-  await db.prepare("INSERT INTO teams (id) VALUES ('active')").run();
+  await db.prepare("INSERT INTO users(id) VALUES ('owner')").run();
+  await db
+    .prepare(`INSERT INTO teams(id, owner_user_id, slug, name, do_object_id, status, sync_seq)
+    VALUES ('active','owner','active','Active','object','active',0)`)
+    .run();
   for (const team of ["deleted", "recent", "active"]) {
     await bucket.put(`teams/${team}/files/a`, "a");
     await enqueue(team, "", team === "recent" ? "2099-01-01T09:00:00.000Z" : old);

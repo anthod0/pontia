@@ -1,3 +1,4 @@
+import { applyD1Migrations } from "@pontia/cloud-db/migrations";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -36,17 +37,8 @@ beforeAll(async () => {
     ],
   });
   db = (await runtime.getD1Database("DB")) as unknown as D1Database;
-  await db.batch([
-    db.prepare(`CREATE TABLE edge_tickets (
-      id INTEGER PRIMARY KEY NOT NULL,
-      purpose TEXT NOT NULL,
-      expected_edge_id TEXT NOT NULL,
-      payload TEXT NOT NULL,
-      expires_at TEXT NOT NULL,
-      consumed_at TEXT
-    )`),
-    db.prepare("CREATE INDEX idx_edge_tickets_expires_at ON edge_tickets (expires_at)"),
-  ]);
+  await applyD1Migrations(db);
+  await db.prepare("INSERT INTO users(id) VALUES ('owner')").run();
 });
 
 afterAll(async () => {
@@ -64,8 +56,8 @@ afterAll(async () => {
 
 test("D1 repository applies the inclusive expiration boundary", async () => {
   const insert = db.prepare(
-    `INSERT INTO edge_tickets (id, purpose, expected_edge_id, payload, expires_at, consumed_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, NULL)`,
+    `INSERT INTO edge_tickets (id, purpose, user_id, secret_hash, expected_edge_id, payload, expires_at, consumed_at)
+     VALUES (?1, ?2, 'owner', 'hash-' || ?1, ?3, ?4, ?5, NULL)`,
   );
   await db.batch([
     db.prepare("DELETE FROM edge_tickets"),

@@ -3,7 +3,7 @@ import type { RequestEvent } from "@sveltejs/kit";
 import { jwtVerify } from "jose";
 import { eq } from "drizzle-orm";
 import { issueLogin } from "../src/lib/server/auth/jwt";
-import { authSessions, devices, edges, users } from "../src/lib/server/db/schema";
+import { authSessions, devices, edges, users } from "@pontia/cloud-db/schema";
 import { edgeApiOrigin } from "../src/lib/server/edge-network";
 import { updateRegisteredDevice } from "../src/lib/server/remote-access/registration";
 import {

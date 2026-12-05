@@ -1,6 +1,6 @@
 import { gt } from "drizzle-orm";
-import type { Database } from "./db";
-import { edges } from "./db/schema";
+import type { Database } from "@pontia/cloud-db";
+import { edges } from "@pontia/cloud-db/schema";
 import { edgeApiOrigin, probeEdgeHealth } from "./edge-network";
 import { capabilitySigningKey, signEdgeControlToken } from "./edge-auth";
 

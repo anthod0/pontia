@@ -1,7 +1,7 @@
 import { and, eq, gt, ne, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
-import type { Database } from "../db";
-import { accounts, authSessions, users } from "../db/schema";
+import type { Database } from "@pontia/cloud-db";
+import { accounts, authSessions, users } from "@pontia/cloud-db/schema";
 import { AuthError, type AccountProfile } from "./types";
 
 export const AUTH_SESSION_SECONDS = 30 * 24 * 60 * 60;

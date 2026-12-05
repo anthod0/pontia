@@ -6,7 +6,7 @@ import {
 import { POST as grants } from "../src/routes/api/remote/cowork/reply/upload-grants/+server";
 import { beforeEach, expect, mock, test } from "bun:test";
 import { sha256Base64url } from "../src/lib/server/crypto";
-import { authSessions, devices, edges, users } from "../src/lib/server/db/schema";
+import { authSessions, devices, edges, users } from "@pontia/cloud-db/schema";
 import { remoteCowork } from "../src/lib/server/remote-cowork";
 import { POST } from "../src/routes/api/remote/cowork/reply/+server";
 import { testDatabase } from "./database";

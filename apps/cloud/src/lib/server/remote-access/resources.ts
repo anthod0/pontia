@@ -1,8 +1,8 @@
 import { and, eq, or } from "drizzle-orm";
 import { base64url } from "jose";
 import { sha256Base64url } from "../crypto";
-import type { Database } from "../db";
-import { devices, edges } from "../db/schema";
+import type { Database } from "@pontia/cloud-db";
+import { devices, edges } from "@pontia/cloud-db/schema";
 import { isUuidV7 } from "../uuid";
 
 export type EdgePrincipal = {

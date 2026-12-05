@@ -1,10 +1,10 @@
 import { fail, redirect, type RequestEvent } from "@sveltejs/kit";
 import { and, asc, eq } from "drizzle-orm";
 import { currentLogin, environment } from "$lib/server/auth/http";
-import { database } from "$lib/server/db";
+import { database } from "@pontia/cloud-db";
 import { m } from "$lib/paraglide/messages";
 import { localizeHref } from "$lib/paraglide/runtime";
-import { devices, edges } from "$lib/server/db/schema";
+import { devices, edges } from "@pontia/cloud-db/schema";
 import { isValidDeviceHandle } from "$lib/server/remote-access/device-handle";
 import { deleteUserDevice } from "$lib/server/remote-access/device-lifecycle";
 import type { Actions, PageServerLoad } from "./$types";

@@ -10,7 +10,7 @@ import {
   recordUserCodeAttempt,
 } from "../src/lib/server/auth/device";
 import { activeLogin, login } from "../src/lib/server/auth/identity";
-import { authSessions, deviceAuthorizations } from "../src/lib/server/db/schema";
+import { authSessions, deviceAuthorizations } from "@pontia/cloud-db/schema";
 import { testDatabase } from "./database";
 
 const profile = {

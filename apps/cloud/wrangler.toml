@@ -97,8 +97,8 @@ run_worker_first = [
 binding = "DB"
 database_name = "pontia-cloud"
 database_id = "c1c8fe42-98a7-4d89-a650-2e742a744a79"
-migrations_dir = "migrations"
-migrations_pattern = "migrations/*/migration.sql"
+migrations_dir = "../shared/cloud-db/migrations"
+migrations_pattern = "../shared/cloud-db/migrations/*/migration.sql"
 
 [[services]]
 binding = "COWORK_SERVICE"

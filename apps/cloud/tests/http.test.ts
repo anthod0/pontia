@@ -13,7 +13,7 @@ import {
 } from "../src/lib/server/auth/http";
 import { activeLogin, login, logout } from "../src/lib/server/auth/identity";
 import { issueLogin, verifyLogin } from "../src/lib/server/auth/jwt";
-import { accounts, authSessions, users } from "../src/lib/server/db/schema";
+import { accounts, authSessions, users } from "@pontia/cloud-db/schema";
 import { testDatabase } from "./database";
 
 const database = testDatabase();

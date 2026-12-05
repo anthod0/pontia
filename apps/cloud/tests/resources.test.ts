@@ -6,7 +6,7 @@ import {
   deviceBindingIsCurrent,
   findOwnedDeviceTarget,
 } from "../src/lib/server/remote-access/resources";
-import { devices, edges, users } from "../src/lib/server/db/schema";
+import { devices, edges, users } from "@pontia/cloud-db/schema";
 import { testDatabase } from "./database";
 
 const database = testDatabase();

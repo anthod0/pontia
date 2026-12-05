@@ -1,10 +1,16 @@
+import { readMigrationSql } from "@pontia/cloud-db/migrations";
+import { migrateSqlite } from "./sqlite-migrations";
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 
-test("migration assigns managed preview ownership and reserves it across tunnel changes", async () => {
+test("migration assigns managed preview ownership and reserves it across tunnel changes", () => {
   using db = new Database(":memory:");
-  db.exec("CREATE TABLE edges (id INTEGER PRIMARY KEY, tunnel_url TEXT NOT NULL)");
-  const insert = db.prepare("INSERT INTO edges (tunnel_url) VALUES (?)");
+  const migration = "20261202161649_edge_preview_label";
+  migrateSqlite(db, migration);
+  db.exec("INSERT INTO users(id) VALUES ('owner')");
+  const insert = db.prepare(`INSERT INTO edges (id,user_id,name,tunnel_url,service_credential_hash)
+    VALUES (?1,'owner','Edge',?2,'hash')`);
+  let id = 0;
   for (const host of [
     "heady-cross.edge.pontia.dev:18443",
     "lone.edge.pontia.dev",
@@ -12,13 +18,9 @@ test("migration assigns managed preview ownership and reserves it across tunnel 
     "outside.example.com",
     "n.edge.pontia.dev.example.com",
   ]) {
-    insert.run(`wss://${host}/tunnel`);
+    insert.run(String(++id), `wss://${host}/tunnel`);
   }
-  const migration = new URL(
-    "../migrations/20261202161649_edge_preview_label/migration.sql",
-    import.meta.url,
-  );
-  db.exec(await Bun.file(migration).text());
+  db.exec(readMigrationSql(migration));
   const labels = db
     .query<{ preview_label: string | null }, []>("SELECT preview_label FROM edges ORDER BY id")
     .all();
@@ -29,7 +31,7 @@ test("migration assigns managed preview ownership and reserves it across tunnel 
   });
   expect(() =>
     db.exec(
-      "INSERT INTO edges (tunnel_url, preview_label) VALUES ('wss://other.example.com/tunnel', 'heady-cross')",
+      "INSERT INTO edges (id,user_id,name,tunnel_url,service_credential_hash,preview_label) VALUES ('other','owner','Edge','wss://other.example.com/tunnel','hash','heady-cross')",
     ),
   ).toThrow("UNIQUE");
 });

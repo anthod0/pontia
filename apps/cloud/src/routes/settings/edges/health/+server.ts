@@ -1,8 +1,8 @@
 import { json } from "@sveltejs/kit";
 import { eq, or } from "drizzle-orm";
 import { currentLogin, environment } from "$lib/server/auth/http";
-import { database } from "$lib/server/db";
-import { edges } from "$lib/server/db/schema";
+import { database } from "@pontia/cloud-db";
+import { edges } from "@pontia/cloud-db/schema";
 import { probeEdgeHealth } from "$lib/server/edge-network";
 import { capabilitySigningKey } from "$lib/server/edge-auth";
 import type { RequestHandler } from "./$types";

@@ -3,7 +3,7 @@ import { base64url, generateKeyPair } from "jose";
 import type { RequestEvent } from "@sveltejs/kit";
 import { eq } from "drizzle-orm";
 import { issueLogin } from "../src/lib/server/auth/jwt";
-import { authSessions, edges, users } from "../src/lib/server/db/schema";
+import { authSessions, edges, users } from "@pontia/cloud-db/schema";
 import { actions as edgeActions, load } from "../src/routes/settings/edges/+page.server";
 import { GET as getEdgeHealth } from "../src/routes/settings/edges/health/+server";
 import {

@@ -27,7 +27,7 @@ def migrated_database(test):
     db = sqlite3.connect(":memory:")
     test.addCleanup(db.close)
     db.execute("PRAGMA foreign_keys=ON")
-    for migration in sorted((ROOT / "apps/cloud/migrations").glob("*/migration.sql")):
+    for migration in sorted((ROOT / "apps/shared/cloud-db/migrations").glob("*/migration.sql")):
         db.executescript(migration.read_text())
     return db
 

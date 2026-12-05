@@ -1,7 +1,7 @@
 import { json } from "@sveltejs/kit";
 import { bearerCredential, remoteDatabase } from "$lib/server/remote-access/http";
 import { authenticateEdgeCredential } from "$lib/server/remote-access/resources";
-import { edges } from "$lib/server/db/schema";
+import { edges } from "@pontia/cloud-db/schema";
 import { eq } from "drizzle-orm";
 import type { RequestHandler } from "./$types";
 

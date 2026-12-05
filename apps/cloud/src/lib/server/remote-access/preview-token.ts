@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { SignJWT } from "jose";
 import { edgeAuthority } from "../../edge-port";
-import type { Database } from "../db";
-import { devices, edges } from "../db/schema";
+import type { Database } from "@pontia/cloud-db";
+import { devices, edges } from "@pontia/cloud-db/schema";
 import { edgeIsAccessibleTo } from "./resources";
 import { isValidDeviceHandle } from "./device-handle";
 import { capabilitySigningKey } from "../edge-auth";
