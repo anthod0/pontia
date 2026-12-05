@@ -150,6 +150,98 @@ async fn connected_inbox() -> (
 }
 
 #[tokio::test]
+async fn steer_active_requires_a_busy_session_and_a_current_turn() {
+    let (_root, state, channel) = connected_inbox().await;
+    let inbox = state.inbox_commands();
+    for session_state in ["idle", "busy", "waiting_for_interaction"] {
+        sqlx::query("UPDATE sessions SET state=? WHERE session_id='session'")
+            .bind(session_state)
+            .execute(&inbox.pool)
+            .await
+            .unwrap();
+        assert!(matches!(
+            inbox.steer_active("session", "task".into()).await,
+            Err(crate::DeliveryError::StateChanged(_))
+        ));
+    }
+    assert!(channel.input.lock().unwrap().is_empty());
+    assert!(inbox.list_messages("session").await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn steer_active_delivers_to_the_current_turn_and_only_queues_unsupported_input() {
+    let (_root, state, channel) = connected_inbox().await;
+    let inbox = state.inbox_commands();
+    let events = state.event_ingest_service();
+    let turn = events
+        .report_fact(crate::ReportedFact {
+            session_id: "session".into(),
+            turn_id: None,
+            report_key: None,
+            fact_type: EventType::TurnStarted,
+            data: json!({"runtime_id":"runtime"}),
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        inbox.steer_active("session", "one".into()).await.unwrap(),
+        SendOutcome::Delivered
+    );
+    *channel.next_error.lock().unwrap() = Some(Error::StateConflict("turn ended".into()));
+    assert!(matches!(
+        inbox.steer_active("session", "two".into()).await,
+        Err(crate::DeliveryError::StateChanged(_))
+    ));
+    *channel.next_error.lock().unwrap() = Some(Error::Unsupported("cannot steer".into()));
+    assert!(matches!(
+        inbox.steer_active("session", "three".into()).await.unwrap(),
+        SendOutcome::Queued { .. }
+    ));
+    assert_eq!(*channel.input.lock().unwrap(), ["one"]);
+    let first_terminal = events
+        .report_fact(crate::ReportedFact {
+            session_id: "session".into(),
+            turn_id: turn.turn_id,
+            report_key: None,
+            fact_type: EventType::TurnCompleted,
+            data: json!({"runtime_id":"runtime"}),
+        })
+        .await
+        .unwrap();
+    assert!(
+        inbox
+            .has_unsettled_input_after("session", &first_terminal.event_id)
+            .await
+            .unwrap()
+    );
+    inbox.drain_inbox("session").await.unwrap();
+    assert_eq!(*channel.input.lock().unwrap(), ["one", "three"]);
+    assert!(
+        inbox
+            .has_unsettled_input_after("session", &first_terminal.event_id)
+            .await
+            .unwrap()
+    );
+    complete_first_turn(&events).await;
+    let last = inbox
+        .queries
+        .latest_terminal_event("session", None, None)
+        .await
+        .unwrap()
+        .unwrap();
+    inbox
+        .scheduler
+        .session("session")
+        .set_phase(SessionPhase::Busy);
+    assert!(
+        !inbox
+            .has_unsettled_input_after("session", &last.event_id)
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
 async fn immediate_send_delivers_without_creating_a_queue_row() {
     let (_root, state, channel) = connected_inbox().await;
 

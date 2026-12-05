@@ -14,6 +14,9 @@ pub enum Error {
     #[error("invalid Workflow definition: {0}")]
     InvalidDefinition(String),
 
+    #[error("message must not be blank")]
+    InvalidMessage,
+
     #[error("invalid Workflow ID: {0}")]
     InvalidWorkflowId(String),
 

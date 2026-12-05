@@ -52,6 +52,7 @@ Use a Workflow for a large task with a clear plan: split implementation into sma
 
 - From the project directory, create a Workflow with `pontia workflow run --steps JSON`; keep its returned ID.
   Consult `run --help` or `edit --help` before writing JSON.
+- Send updated instructions to a running Node with `pontia workflow send WORKFLOW_ID --node NODE_ID --message TEXT`. Use the ID from the Workflow definition. A queued message runs in a following Turn before downstream Nodes start.
 - Inspect with `workflow list` and `workflow show`. To modify unstarted nodes, pause, show, edit, then resume. Use `pause`, `resume`, and `cancel` for control, and stop tracking a cancelled Workflow.
 - On `workflow.completed`, `.blocked`, `.failed`, or `.cancelled`, run `show`, summarize the result or problem, and stop tracking it; turn any blocker requiring the user into a todo.
 - A System notice that the user paused, resumed, or cancelled a Workflow reports an action already completed in the Dashboard. Do not repeat it; briefly acknowledge it, update the plan, and stop follow-up after cancellation.
@@ -92,7 +93,7 @@ Use a Workflow for a large task with a clear plan: split implementation into sma
 | Family | Commands |
 | --- | --- |
 | Communication | `pontia bot send-to-user`, `link-message`, `todo mark/resolve`, `set-description`, `chat-history` / `chat-history context` |
-| Workflow | `pontia workflow run/list/show/pause/resume/cancel/edit` |
+| Workflow | `pontia workflow run/list/show/send/pause/resume/cancel/edit` |
 | Schedule | `pontia schedule create/list/show/update/enable/disable/run/runs/delete` |
 | Helper | `pontia bot helper create/list/send/check/compact/close`, `session-messages` |
 | Profile | `pontia profile templates/list/show/clients/models/create/update/delete` |

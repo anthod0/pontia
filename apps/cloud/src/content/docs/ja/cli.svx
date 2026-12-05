@@ -122,6 +122,7 @@ pontia completions powershell | Out-String | Invoke-Expression
 | `pontia workflow run --steps <JSON>` | Pontia Session | JSON 定義を解析し、ローカル API 経由で Workflow を開始します |
 | `pontia workflow list [--bot BOT_ID] [--session SESSION_ID]` | 任意のローカルシェル | Workflow を状態、進捗、アクティブなフェーズ、作成日時とともに一覧表示します。開始元の Bot または Session で絞り込めます |
 | `pontia workflow show [WORKFLOW_ID]` | 任意のローカルシェル。管理対象 Node 内では ID は省略可能 | Workflow を Markdown で表示します。状態、進捗、開始元の Session、アクティブな Node、各 Node の依存関係と状態、完了した Node の出力を含みます |
+| `pontia workflow send [WORKFLOW_ID] --node <NODE_ID> --message <TEXT>` | 任意のローカルシェル。管理対象 Node 内では ID は省略可能 | 実行中の Node に指示を送る |
 | `pontia workflow pause [WORKFLOW_ID]` | 任意のローカルシェル。管理対象 Node 内では ID は省略可能 | スケジューリングを一時停止し、実行中の Node の Turn の中断を要求します |
 | `pontia workflow resume [WORKFLOW_ID]` | 任意のローカルシェル。管理対象 Node 内では ID は省略可能 | 一時停止中の Workflow を再開し、中断された Node の Session を続行させます |
 | `pontia workflow cancel [WORKFLOW_ID]` | 任意のローカルシェル。管理対象 Node 内では ID は省略可能 | Workflow を停止し、アクティブな Node の Session に終了を要求します |

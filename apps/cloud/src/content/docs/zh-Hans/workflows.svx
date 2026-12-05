@@ -87,7 +87,15 @@ pontia workflow list
 pontia workflow show wf_...
 ```
 
-在由 Workflow 管理的 Agent Session 中，`PONTIA_WORKFLOW_ID` 提供当前目标，因此 `pontia workflow show`、`pause`、`resume`、`cancel` 和 `edit` 都可以省略 ID。
+在由 Workflow 管理的 Agent Session 中，`PONTIA_WORKFLOW_ID` 提供当前目标，因此 `pontia workflow show`、`send`、`pause`、`resume`、`cancel` 和 `edit` 都可以省略 ID。
+
+## 向运行中的 Node 发送指令
+
+使用定义中的 Node ID。`accepted` 表示当前 Turn 已接收消息。`queued` 表示 Node 将在后续 Turn 处理消息，处理完成后才启动下游 Node。
+
+```sh
+pontia workflow send wf_... --node implement --message "也测试空输入。"
+```
 
 ## 完成 Agent Node
 

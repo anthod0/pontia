@@ -9,7 +9,58 @@ use pontia_workflow::{WorkflowRuntime, WorkflowState};
 use serde_json::json;
 
 #[tokio::test]
-async fn completed_turn_hands_its_last_assistant_reply_to_the_next_node() {
+async fn send_requires_a_running_workflow_and_an_executing_node_key() {
+    use pontia_workflow::{Error, WorkflowControlService};
+    let root = tempfile::tempdir().unwrap();
+    let pool = test_pool(&root.path().join("send.db")).await;
+    let control =
+        pontia_agent_control::AgentControl::builder(pool.clone(), root.path().into()).build();
+    let state = WorkflowState::new(pool.clone(), &control).await.unwrap();
+    seed_linear_workflow(&state, "wf_send", false).await;
+    let service = WorkflowControlService::new(state.clone(), &control);
+    let send = |key| service.send_to_node("wf_send", key, "update");
+    assert!(matches!(
+        service.send_to_node("wf_send", "root", "  ").await,
+        Err(Error::InvalidMessage)
+    ));
+    assert!(matches!(
+        send("root").await,
+        Err(Error::Pontia(pontia_core::Error::StateConflict(_)))
+    ));
+    state.start_workflow("wf_send").await.unwrap();
+    assert!(matches!(
+        send("wf_send_root").await,
+        Err(Error::WorkflowNodeNotFound(_))
+    ));
+    assert!(matches!(
+        send("root").await,
+        Err(Error::Pontia(pontia_core::Error::StateConflict(_)))
+    ));
+    state
+        .bind_node_session("wf_send_root", "origin")
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO turns(turn_id,session_id,state) VALUES ('turn','origin','running')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (activating, completed, blocked, failed) in [
+        (true, None, None, None),
+        (false, Some("now"), None, None),
+        (false, None, Some("blocked"), None),
+        (false, None, None, Some("failed")),
+    ] {
+        sqlx::query("UPDATE workflow_nodes SET activating=?, completed_at=?, blocked_reason=?, failure_message=? WHERE node_id='wf_send_root'")
+            .bind(activating).bind(completed).bind(blocked).bind(failed).execute(&pool).await.unwrap();
+        assert!(matches!(
+            send("root").await,
+            Err(Error::Pontia(pontia_core::Error::StateConflict(_)))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn queued_input_defers_handoff_until_the_following_turn_completes() {
     let root = tempfile::tempdir().unwrap();
     let pool = test_pool(&root.path().join("workflow.db")).await;
     let mut clients = ClientRegistry::default();
@@ -39,7 +90,7 @@ async fn completed_turn_hands_its_last_assistant_reply_to_the_next_node() {
             .collect::<String>(),
     )
     .unwrap();
-    sqlx::query("INSERT INTO sessions(session_id,client_type,state) VALUES ('writer','pi','idle')")
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state) VALUES ('writer','pi','busy')")
         .execute(&pool)
         .await
         .unwrap();
@@ -54,12 +105,37 @@ async fn completed_turn_hands_its_last_assistant_reply_to_the_next_node() {
         }
         .encode()
     };
-    sqlx::query("INSERT INTO turns(turn_id,session_id,state,head_cursor,tail_cursor,topology_status,created_at) VALUES ('turn-1','writer','completed',?,?,'root','2025-12-01T00:00:00Z')")
+    sqlx::query("INSERT INTO turns(turn_id,session_id,state,head_cursor,tail_cursor,topology_status,created_at) VALUES ('turn-1','writer','running',?,?,'root','2025-12-01T00:00:00Z')")
         .bind(cursor(None)).bind(cursor(Some("a"))).execute(&pool).await.unwrap();
-    sqlx::query("INSERT INTO turns(turn_id,session_id,state,head_cursor,tail_cursor,topology_status) VALUES ('turn-2','writer','completed',?,?,'root')").bind(cursor(Some("a"))).bind(cursor(Some("c"))).execute(&pool).await.unwrap();
-    sqlx::query("INSERT INTO events(event_id,session_id,turn_id,source,client_type,event_type,occurred_at) VALUES ('done','writer','turn-2','agent_client','pi','turn.completed','2026-01-01')").execute(&pool).await.unwrap();
     let sessions = SequencedSessionCreator::new([Some("reviewer")]);
     let runtime = WorkflowRuntime::with_services(state.clone(), &control, sessions.clone());
+    let service = pontia_workflow::WorkflowControlService::new(state.clone(), &control);
+    let outcome = service
+        .send_to_node("wf_chain", "root", "Revise the draft")
+        .await
+        .unwrap();
+    assert_eq!(outcome.delivery, "queued");
+    assert_eq!(outcome.node_id, "root");
+    sqlx::raw_sql("UPDATE turns SET state='completed' WHERE turn_id='turn-1';
+        UPDATE sessions SET state='idle' WHERE session_id='writer';
+        INSERT INTO events(event_id,session_id,turn_id,source,client_type,event_type,occurred_at) VALUES ('first','writer','turn-1','agent_client','pi','turn.completed','2025-12-01')").execute(&pool).await.unwrap();
+    runtime.reconcile("wf_chain").await.unwrap();
+    assert!(
+        state
+            .get_node("wf_chain_root")
+            .await
+            .unwrap()
+            .unwrap()
+            .final_reply
+            .is_none()
+    );
+    assert!(sessions.requests.lock().unwrap().is_empty());
+    sqlx::query("DELETE FROM inbox_messages WHERE session_id='writer'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO turns(turn_id,session_id,state,head_cursor,tail_cursor,topology_status) VALUES ('turn-2','writer','completed',?,?,'root')").bind(cursor(Some("a"))).bind(cursor(Some("c"))).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO events(event_id,session_id,turn_id,source,client_type,event_type,occurred_at) VALUES ('done','writer','turn-2','agent_client','pi','turn.completed','2026-01-01')").execute(&pool).await.unwrap();
     runtime.reconcile("wf_chain").await.unwrap();
     runtime.reconcile("wf_chain").await.unwrap();
     assert_eq!(

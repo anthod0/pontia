@@ -90,7 +90,7 @@ impl InboxCommandService {
         Ok(claimed)
     }
 
-    async fn enqueue_message_locked(
+    async fn queue_input_locked(
         &self,
         message_id: &str,
         session_id: &str,

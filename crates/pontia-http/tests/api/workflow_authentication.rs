@@ -8,7 +8,11 @@ use tower::ServiceExt;
 use super::support::http::json_response;
 use crate::common::test_app::TestApp;
 
-const COMMAND_PATHS: [&str; 2] = ["/local/workflows", "/local/workflows/block"];
+const COMMAND_PATHS: [&str; 3] = [
+    "/local/workflows",
+    "/local/workflows/block",
+    "/local/workflows/wf_http_node/nodes/build/messages",
+];
 
 async fn post(app: &TestApp, path: &str, authorization: Option<&str>) -> (StatusCode, Value) {
     let mut request = Request::builder()
@@ -203,7 +207,14 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
     let (status, data) = bot_post(&app, "list?bot_id=beta", Some("alpha-token"), &caller).await;
     assert_eq!(status, StatusCode::OK, "{data}");
     assert_eq!(data["data"]["workflows"], json!([]));
-    for action in ["context", "pause", "resume", "definition", "cancel"] {
+    for action in [
+        "context",
+        "pause",
+        "resume",
+        "definition",
+        "cancel",
+        "nodes/build/messages",
+    ] {
         let path = format!("wf_alpha/{action}");
         assert_eq!(
             bot_post(&app, &path, Some("beta-token"), &other).await.0,
@@ -254,4 +265,57 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
     let (status, data) = bot_post(&app, "wf_alpha/cancel", Some("alpha-token"), &caller).await;
     assert_eq!(status, StatusCode::OK, "{data}");
     assert_eq!(data["data"]["workflow"]["state"], "cancelled");
+}
+
+#[tokio::test]
+async fn bot_message_is_attributed_and_idempotent_on_the_owned_node() {
+    let app = TestApp::new().await;
+    let _peer = super::workflow_block::seed_running_workflow(&app).await;
+    sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
+        VALUES ('operator','generic','busy','bot','owner:launch'), ('worker','pi','busy','workflow','worker');
+        INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token) VALUES
+        ('owner','Owner','generic','default','model','operator','owner-token');
+        UPDATE workflows SET target_kind='application',target_application_id='bot',target_id='owner' WHERE workflow_id='wf_http_node';
+        UPDATE workflow_nodes SET session_id='worker' WHERE node_id='node_http_node';
+        INSERT INTO turns(turn_id,session_id,state) VALUES ('active','worker','running')").execute(&app.db).await.unwrap();
+    let path = "/local/workflows/wf_http_node/nodes/current/messages";
+    for (message, status) in [
+        (json!({"message":"  "}), StatusCode::BAD_REQUEST),
+        (
+            json!({"message":"extra","source":"user"}),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let request = Request::post(path)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(pontia_bot::identity::TOOL_TOKEN_HEADER, "owner-token")
+            .header(pontia_bot::identity::TOOL_SESSION_HEADER, "operator")
+            .body(Body::from(message.to_string()))
+            .unwrap();
+        assert_eq!(
+            app.router().oneshot(request).await.unwrap().status(),
+            status
+        );
+    }
+    for _ in 0..2 {
+        let request = Request::post(path)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(pontia_bot::identity::TOOL_TOKEN_HEADER, "owner-token")
+            .header(pontia_bot::identity::TOOL_SESSION_HEADER, "operator")
+            .header("Idempotency-Key", "message-one")
+            .body(Body::from(json!({"message":"revise"}).to_string()))
+            .unwrap();
+        let (status, body) = json_response(app.router().oneshot(request).await.unwrap()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["data"],
+            json!({"workflow_id":"wf_http_node","node_id":"current","session_id":"worker","delivery":"queued"})
+        );
+    }
+    let messages: Vec<String> =
+        sqlx::query_scalar("SELECT input_summary FROM inbox_messages WHERE session_id='worker'")
+            .fetch_all(&app.db)
+            .await
+            .unwrap();
+    assert_eq!(messages, ["Source: Bot\n\nrevise"]);
 }

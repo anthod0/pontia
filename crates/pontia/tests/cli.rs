@@ -553,6 +553,40 @@ fn workflow_cancel_posts_command_and_prints_confirmation() {
 }
 
 #[test]
+fn workflow_send_uses_environment_target_and_accepts_hyphenated_message() {
+    let dir = temp_dir("workflow-send");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    write_pontia_config(dir.path(), listener.local_addr().unwrap().port());
+    let request = capture_one_request_with_response(listener, r#"{"data":{"delivery":"queued"}}"#);
+    let output = pontia()
+        .args([
+            "workflow",
+            "send",
+            "--node",
+            "build",
+            "--message",
+            "--check first",
+        ])
+        .env("PONTIA_HOME", dir.path())
+        .env("PONTIA_WORKFLOW_ID", "wf_send")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, b"queued\n");
+    let request = request.join().unwrap();
+    assert!(request.starts_with("POST /local/workflows/wf_send/nodes/build/messages HTTP/1.1"));
+    let (_, body) = request.split_once("\r\n\r\n").unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(body).unwrap(),
+        serde_json::json!({"message": "--check first"})
+    );
+}
+
+#[test]
 fn workflow_edit_reads_revision_then_patches_operations() {
     let dir = temp_dir("edit-success");
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind test server");

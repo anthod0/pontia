@@ -122,6 +122,7 @@ pontia completions powershell | Out-String | Invoke-Expression
 | `pontia workflow run --steps <JSON>` | Pontia 会话 | 解析 JSON 定义，并通过本地 API 启动 Workflow |
 | `pontia workflow list [--bot BOT_ID] [--session SESSION_ID]` | 任意本地 shell | 列出 Workflow 及其状态、进度、活动阶段和创建时间；可按发起的 Bot 或会话筛选 |
 | `pontia workflow show [WORKFLOW_ID]` | 任意本地 shell；在受管理的 Node 内 ID 可省略 | 以 Markdown 查看 Workflow：状态、进度、发起会话、活动 Node、各 Node 的依赖与状态，以及已完成 Node 的输出 |
+| `pontia workflow send [WORKFLOW_ID] --node <NODE_ID> --message <TEXT>` | 任意本地 shell；在受管理的 Node 内 ID 可省略 | 向运行中的 Node 发送指令 |
 | `pontia workflow pause [WORKFLOW_ID]` | 任意本地 shell；在受管理的 Node 内 ID 可省略 | 暂停调度，并请求中断忙碌 Node 的 Turn |
 | `pontia workflow resume [WORKFLOW_ID]` | 任意本地 shell；在受管理的 Node 内 ID 可省略 | 恢复已暂停的 Workflow，并让被中断的 Node 会话继续 |
 | `pontia workflow cancel [WORKFLOW_ID]` | 任意本地 shell；在受管理的 Node 内 ID 可省略 | 停止 Workflow，并要求其活动 Node 会话退出 |

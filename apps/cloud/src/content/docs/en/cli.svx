@@ -142,6 +142,7 @@ pontia completions powershell | Out-String | Invoke-Expression
 | `pontia workflow run --steps <JSON>` | Pontia Session | Parse a JSON definition and start a Workflow through the local API |
 | `pontia workflow list [--bot BOT_ID] [--session SESSION_ID]` | Any local shell | List Workflows with their state, progress, active phase, and creation time; filter by initiating Bot or Session |
 | `pontia workflow show [WORKFLOW_ID]` | Any local shell; ID optional inside a managed Node | Show the Workflow as Markdown: state, progress, initiating Session, active Nodes, each Node's dependencies and status, and completed Node outputs |
+| `pontia workflow send [WORKFLOW_ID] --node <NODE_ID> --message <TEXT>` | Any local shell; ID optional inside a managed Node | Send instructions to a running Node |
 | `pontia workflow pause [WORKFLOW_ID]` | Any local shell; ID optional inside a managed Node | Pause scheduling and request interruption of busy Node Turns |
 | `pontia workflow resume [WORKFLOW_ID]` | Any local shell; ID optional inside a managed Node | Resume a paused Workflow and continue interrupted Node Sessions |
 | `pontia workflow cancel [WORKFLOW_ID]` | Any local shell; ID optional inside a managed Node | Stop the Workflow and ask its active Node Sessions to exit |

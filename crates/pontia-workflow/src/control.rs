@@ -1,5 +1,7 @@
 use crate::repository::WorkflowState;
-use pontia_agent_control::{InboxCommandService, SessionCommandService, TurnCommandService};
+use pontia_agent_control::{
+    InboxCommandService, InputPayload, SendOutcome, SessionCommandService, TurnCommandService,
+};
 use serde::Serialize;
 
 use crate::{EditWorkflowOutcome, EditWorkflowRequest, Error, Result};
@@ -24,6 +26,14 @@ pub struct CancelWorkflowOutcome {
     pub exit_request_failed_session_ids: Vec<String>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct WorkflowSendOutcome {
+    pub workflow_id: String,
+    pub node_id: String,
+    pub session_id: String,
+    pub delivery: &'static str,
+}
+
 #[derive(Clone)]
 pub struct WorkflowControlService {
     turns: TurnCommandService,
@@ -44,6 +54,51 @@ impl WorkflowControlService {
             #[cfg(test)]
             cancel_state_conflict_timeout: CANCEL_STATE_CONFLICT_TIMEOUT,
         }
+    }
+
+    pub async fn send_to_node(
+        &self,
+        workflow_id: &str,
+        node_key: &str,
+        message: &str,
+    ) -> Result<WorkflowSendOutcome> {
+        if message.trim().is_empty() {
+            return Err(Error::InvalidMessage);
+        }
+        self.require_state(workflow_id, "running").await?;
+        let node = self
+            .workflows
+            .get_node_by_key(workflow_id, node_key)
+            .await?
+            .ok_or_else(|| Error::WorkflowNodeNotFound(node_key.into()))?;
+        let session_id = node
+            .session_id
+            .filter(|_| {
+                !node.activating
+                    && node.completed_at.is_none()
+                    && node.blocked_reason.is_none()
+                    && node.failure_message.is_none()
+            })
+            .ok_or_else(|| {
+                pontia_core::Error::StateConflict(format!(
+                    "workflow node {node_key} is not running"
+                ))
+            })?;
+        let delivery = match self
+            .inbox
+            .steer_active(&session_id, InputPayload::new(message))
+            .await
+            .map_err(pontia_core::Error::from)?
+        {
+            SendOutcome::Delivered => "accepted",
+            SendOutcome::Queued { .. } => "queued",
+        };
+        Ok(WorkflowSendOutcome {
+            workflow_id: workflow_id.into(),
+            node_id: node_key.into(),
+            session_id,
+            delivery,
+        })
     }
 
     pub async fn pause(&self, workflow_id: &str) -> Result<WorkflowControlOutcome> {

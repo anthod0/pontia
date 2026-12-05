@@ -53,6 +53,10 @@ pub fn workflow_local_router(
             "/workflows/{workflow_id}/context",
             get(api::get_workflow_context),
         )
+        .route(
+            "/workflows/{workflow_id}/nodes/{node_id}/messages",
+            post(api::workflows::send_workflow_message),
+        )
         .route("/workflows/{workflow_id}/pause", post(api::pause_workflow))
         .route(
             "/workflows/{workflow_id}/resume",

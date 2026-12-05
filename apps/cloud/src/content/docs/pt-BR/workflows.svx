@@ -87,7 +87,15 @@ Mostre o Workflow em Markdown, com os Nodes ativos, as dependências e o estado 
 pontia workflow show wf_...
 ```
 
-Dentro de uma Agent Session gerenciada por um Workflow, `PONTIA_WORKFLOW_ID` fornece o alvo atual, então `pontia workflow show`, `pause`, `resume`, `cancel` e `edit` podem omitir o ID.
+Dentro de uma Agent Session gerenciada por um Workflow, `PONTIA_WORKFLOW_ID` fornece o alvo atual, então `pontia workflow show`, `send`, `pause`, `resume`, `cancel` e `edit` podem omitir o ID.
+
+## Enviar instruções a um Node em execução
+
+Use o ID do Node na definição. `accepted` indica que o Turn atual recebeu a mensagem. Com `queued`, o Node processa a mensagem em um Turn posterior antes do início dos Nodes dependentes.
+
+```sh
+pontia workflow send wf_... --node implement --message "Teste também a entrada vazia."
+```
 
 ## Concluir um Agent Node
 

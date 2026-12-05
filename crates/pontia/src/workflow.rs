@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 const WORKFLOW_HELP: &str = "\
 Requires a running service.
-Start a Workflow from a Pontia Session. Report a blocking problem from its Agent Node Session.
+Start a Workflow from a Pontia Session. Send instructions to a running Agent Node with workflow send. Report a blocking problem from its Agent Node Session.
 
 For Workflows, see https://pontia.dev/docs/workflows.md\n";
 
@@ -113,6 +113,17 @@ enum WorkflowCommandKind {
     List(ListArgs),
     /// Show the Workflow context and active Nodes as Markdown
     Show(ShowArgs),
+    /// Send instructions to the active Turn of a running Workflow node
+    Send {
+        #[command(flatten)]
+        target: ShowArgs,
+        /// Node ID from the Workflow definition
+        #[arg(long, value_name = "NODE_ID")]
+        node: String,
+        /// Instructions to deliver
+        #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+        message: String,
+    },
     /// Pause a Workflow
     Pause(ShowArgs),
     /// Resume a Workflow
@@ -317,6 +328,7 @@ struct WorkflowNodeSummary {
     instructions: String,
     execution_profile_id: Option<String>,
     status: String,
+    session_id: Option<String>,
     final_reply: Option<String>,
 }
 
@@ -413,6 +425,28 @@ pub(crate) async fn run(workflow: WorkflowCommand) -> Result<(), String> {
         WorkflowCommandKind::Run(args) => run_workflow(&api, args).await,
         WorkflowCommandKind::List(args) => list_workflows(&api, args).await,
         WorkflowCommandKind::Show(args) => show_workflow(&api, args).await,
+        WorkflowCommandKind::Send {
+            target,
+            node,
+            message,
+        } => {
+            let id = workflow_id(target)?;
+            let data = crate::command_output::send(
+                api.request(
+                    reqwest::Method::POST,
+                    &["workflows", &id, "nodes", &node, "messages"],
+                )?
+                .json(&serde_json::json!({"message": message})),
+            )
+            .await?;
+            println!(
+                "{}",
+                data["delivery"]
+                    .as_str()
+                    .ok_or("missing Workflow delivery result")?
+            );
+            Ok(())
+        }
         WorkflowCommandKind::Pause(args) => control(&api, args, "pause").await,
         WorkflowCommandKind::Resume(args) => control(&api, args, "resume").await,
         WorkflowCommandKind::Cancel(args) => cancel(&api, args).await,
@@ -588,6 +622,11 @@ fn render_workflow_context(context: &WorkflowContext) -> String {
         ));
         if !node.depends_on.is_empty() {
             document.push_str(&format!(", depends on: {}", node.depends_on.join(", ")));
+        }
+        if matches!(node.status.as_str(), "running" | "waiting_for_interaction")
+            && let Some(session_id) = &node.session_id
+        {
+            document.push_str(&format!("\n  Session: {session_id}"));
         }
         if let Some(profile) = node.execution_profile_id.as_deref() {
             document.push_str(&format!("\n  Profile: {profile}"));

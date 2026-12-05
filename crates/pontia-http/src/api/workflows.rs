@@ -185,6 +185,42 @@ pub async fn cancel_workflow(
     Ok((StatusCode::OK, ok(outcome.data)).into_response())
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WorkflowNodeMessage {
+    message: String,
+}
+
+pub(crate) async fn send_workflow_message(
+    State((state, workflows)): State<(AppState, WorkflowState)>,
+    caller: Option<Extension<BotCaller>>,
+    headers: HeaderMap,
+    Path((workflow_id, node_key)): Path<(String, String)>,
+    request: Result<Json<WorkflowNodeMessage>, axum::extract::rejection::JsonRejection>,
+) -> Result<Response, ApiError> {
+    let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    let operation = format!("send_workflow_message:{}", json!([workflow_id, node_key]));
+    let control = WorkflowControlService::new(workflows, state.control());
+    let outcome = idempotent_api(&state, &headers, operation, || async move {
+        if request.message.trim().is_empty() {
+            return Err(commands::map_command_error(WorkflowError::InvalidMessage));
+        }
+        let message = if caller.is_some() {
+            format!("Source: Bot\n\n{}", request.message)
+        } else {
+            request.message
+        };
+        Ok(json!(
+            control
+                .send_to_node(&workflow_id, &node_key, &message)
+                .await
+                .map_err(commands::map_command_error)?
+        ))
+    })
+    .await?;
+    Ok(ok(outcome.data).into_response())
+}
+
 pub async fn edit_workflow_definition(
     State((state, workflows)): State<(AppState, WorkflowState)>,
     headers: HeaderMap,

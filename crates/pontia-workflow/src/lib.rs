@@ -14,7 +14,9 @@ mod scheduler;
 mod types;
 mod validation;
 
-pub use control::{CancelWorkflowOutcome, WorkflowControlOutcome, WorkflowControlService};
+pub use control::{
+    CancelWorkflowOutcome, WorkflowControlOutcome, WorkflowControlService, WorkflowSendOutcome,
+};
 pub use coordinator::WorkflowRuntime;
 pub use error::{Error, Result};
 pub use ports::{ProfileSessionConfig, SessionCreator};

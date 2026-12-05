@@ -52,6 +52,78 @@ fn immediate_result<T>(
 }
 
 impl InboxCommandService {
+    pub async fn steer_active(
+        &self,
+        session_id: &str,
+        mut input: InputPayload,
+    ) -> std::result::Result<SendOutcome, crate::DeliveryError> {
+        use crate::DeliveryError;
+        if input.text.trim().is_empty() {
+            return Err(DeliveryError::Rejected("input must not be blank".into()));
+        }
+        let actor = self.scheduler.session(session_id);
+        let _guard = actor.lock().await;
+        let inactive =
+            || DeliveryError::StateChanged(format!("session {session_id} is not executing a turn"));
+        let session = self
+            .queries
+            .get_session_control(session_id)
+            .await?
+            .filter(|s| matches!(s.state.as_str(), "busy" | "waiting_for_interaction"))
+            .ok_or_else(inactive)?;
+        let turn = SqliteTurnRepository::new(self.pool.clone())
+            .active_turn(session_id)
+            .await?
+            .ok_or_else(inactive)?;
+        if session.capabilities.steer {
+            let result = self
+                .turns
+                .submit_steer(session_id, input.clone(), &turn.turn_id, None)
+                .await
+                .map_err(DeliveryError::from)
+                .and_then(|(_, result)| result.into_delivery_result());
+            match result {
+                Ok(_) => return Ok(SendOutcome::Delivered),
+                Err(DeliveryError::Unsupported(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let message_id = new_message_id().to_string();
+        // Track the accepted dispatch even when the client reports its Turn later.
+        if let Some(metadata) = input.metadata.as_object_mut() {
+            metadata
+                .entry("correlation_id")
+                .or_insert_with(|| json!(message_id));
+        }
+        self.queue_input_locked(&message_id, session_id, input)
+            .await?;
+        self.notify_available(session_id);
+        Ok(SendOutcome::Queued { message_id })
+    }
+
+    pub async fn has_unsettled_input_after(
+        &self,
+        session_id: &str,
+        terminal_event_id: &str,
+    ) -> Result<bool> {
+        let actor = self.scheduler.session(session_id);
+        let _guard = actor.lock().await;
+        if self
+            .queries
+            .session_snapshot(session_id)
+            .await?
+            .is_some_and(|snapshot| snapshot.has_unsettled_input)
+        {
+            return Ok(true);
+        }
+        // The Inbox row is removed on acceptance. A terminal fact covers the
+        // dispatch only when it is newer than the pre-dispatch event position.
+        Ok(sqlx::query_scalar("SELECT EXISTS(
+            SELECT 1 FROM events WHERE session_id=? AND event_type='inbox.message_dispatched'
+              AND payload ->> '$.after_position' >= (SELECT position FROM domain_event_positions WHERE event_id=?)
+        )").bind(session_id).bind(terminal_event_id).fetch_one(&self.pool).await?)
+    }
+
     pub async fn send(
         &self,
         session_id: &str,
@@ -79,7 +151,8 @@ impl InboxCommandService {
                     })?;
                 let busy = matches!(session.state.as_str(), "busy" | "waiting_for_interaction");
                 if busy && !session.capabilities.steer {
-                    self.queue_input_locked(session_id, input, &actor).await
+                    self.queue_or_deliver_locked(session_id, input, &actor)
+                        .await
                 } else {
                     match self
                         .deliver_immediate_locked(session_id, input.clone(), &actor)
@@ -88,13 +161,17 @@ impl InboxCommandService {
                         Err(ImmediateSendError::Delivery(crate::DeliveryError::Unsupported(_)))
                             if busy =>
                         {
-                            self.queue_input_locked(session_id, input, &actor).await
+                            self.queue_or_deliver_locked(session_id, input, &actor)
+                                .await
                         }
                         result => result.map_err(ImmediateSendError::into_delivery),
                     }
                 }
             }
-            SendMode::Queue => self.queue_input_locked(session_id, input, &actor).await,
+            SendMode::Queue => {
+                self.queue_or_deliver_locked(session_id, input, &actor)
+                    .await
+            }
             SendMode::Interrupt => self.interrupt_input_locked(session_id, input, &actor).await,
         }
     }
@@ -205,7 +282,7 @@ impl InboxCommandService {
         }
     }
 
-    async fn queue_input_locked(
+    async fn queue_or_deliver_locked(
         &self,
         session_id: &str,
         mut input: InputPayload,
@@ -289,9 +366,8 @@ impl InboxCommandService {
             }
         }
         let message_id = new_message_id().to_string();
-        self.enqueue_message_locked(&message_id, session_id, input)
-            .await
-            .map_err(crate::DeliveryError::from)?;
+        self.queue_input_locked(&message_id, session_id, input)
+            .await?;
         if force_queue {
             self.drain_inbox_locked(session_id, actor)
                 .await
@@ -341,7 +417,7 @@ impl InboxCommandService {
             .interrupt_current_turn_locked(session_id, actor)
             .await
         {
-            Ok(_) => self.queue_input_locked(session_id, input, actor).await,
+            Ok(_) => self.queue_or_deliver_locked(session_id, input, actor).await,
             Err(error) => match crate::DeliveryError::from(error) {
                 crate::DeliveryError::StateChanged(_) => {
                     let active = SqliteTurnRepository::new(self.pool.clone())

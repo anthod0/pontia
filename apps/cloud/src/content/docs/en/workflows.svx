@@ -87,7 +87,15 @@ Show the Workflow as Markdown, including active Nodes, each Node's dependencies 
 pontia workflow show wf_...
 ```
 
-Inside a Workflow-managed Agent Session, `PONTIA_WORKFLOW_ID` supplies the current target, so `pontia workflow show`, `pause`, `resume`, `cancel`, and `edit` can omit the ID.
+Inside a Workflow-managed Agent Session, `PONTIA_WORKFLOW_ID` supplies the current target, so `pontia workflow show`, `send`, `pause`, `resume`, `cancel`, and `edit` can omit the ID.
+
+## Send instructions to a running Node
+
+Use the Node ID from the definition. `accepted` means the active Turn received the message. With `queued`, the Node processes the message in a following Turn before downstream Nodes start.
+
+```sh
+pontia workflow send wf_... --node implement --message "Also test empty input."
+```
 
 ## Complete an Agent Node
 

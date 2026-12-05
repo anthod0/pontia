@@ -266,6 +266,24 @@ impl WorkflowState {
         .await?)
     }
 
+    pub async fn get_node_by_key(
+        &self,
+        workflow_id: &str,
+        node_key: &str,
+    ) -> Result<Option<WorkflowNodeRow>> {
+        Ok(sqlx::query_as::<_, WorkflowNodeRow>(
+            r#"SELECT node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions,
+                      final_reply, blocked_reason, activating, failure_message, execution_profile_id,
+                      session_id, pause_turn_id, completed_at,
+                      created_at
+               FROM workflow_nodes WHERE workflow_id = ? AND node_key = ?"#,
+        )
+        .bind(workflow_id)
+        .bind(node_key)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
     pub async fn get_node_by_session(&self, session_id: &str) -> Result<Option<WorkflowNodeRow>> {
         let nodes = sqlx::query_as::<_, WorkflowNodeRow>(
             r#"SELECT node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions,

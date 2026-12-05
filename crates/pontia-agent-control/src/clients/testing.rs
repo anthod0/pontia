@@ -24,6 +24,7 @@ pub(crate) fn clients_with_channel(channel: Arc<Channel>) -> super::ClientRegist
         let mut spec = crate::client_contract::TEST_SPEC.clone();
         spec.client_type = "test-channel";
         spec.capabilities.interrupt = true;
+        spec.capabilities.steer = true;
         spec.adapter.dispatch = DispatchBehavior::Connected;
         spec.adapter.terminate = TerminateBehavior::Connected;
         spec.adapter.turn_lifecycle = TurnLifecycleBehavior::ClientManagedInteractive;

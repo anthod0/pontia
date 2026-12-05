@@ -108,6 +108,7 @@ pub(super) fn map_command_error(error: pontia_workflow::Error) -> ApiError {
         WorkflowError::NodeForSessionNotFound(session_id) => ApiError::not_found(format!(
             "session {session_id} is not bound to a workflow Agent Node"
         )),
+        WorkflowError::InvalidMessage => ApiError::invalid_request(error.to_string()),
         WorkflowError::InvalidDefinition(message) => ApiError::invalid_request(message),
         WorkflowError::InvalidWorkflowId(workflow_id) => {
             ApiError::invalid_request(format!("invalid Workflow ID: {workflow_id}"))

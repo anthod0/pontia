@@ -119,6 +119,15 @@ where
             let Some(terminal) = AgentTerminal::from_event_type(&event.event_type) else {
                 continue;
             };
+            if terminal != AgentTerminal::SessionExited
+                && node.blocked_reason.is_none()
+                && self
+                    .inbox
+                    .has_unsettled_input_after(session_id, &event.event_id)
+                    .await?
+            {
+                continue;
+            }
             let turns = self.repository.queries.list_turns(session_id).await?;
             let last = turns.last();
             if terminal != AgentTerminal::SessionExited
