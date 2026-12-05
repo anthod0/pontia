@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { BotChoice } from './api'
   import { Label } from '$lib/components/ui/label'
   import * as Item from '$lib/components/ui/item'
   import { untrack } from 'svelte'
@@ -14,7 +15,7 @@
   import { useDashboardHost } from '../../device/hostContext'
   import type { Bot } from '../../api/types'
   import { useCowork } from './context'
-  import type { DefaultBot, Members, Team } from './types'
+  import type { DefaultBot, Team } from './types'
 
   let {
     open = $bindable(false),
@@ -27,14 +28,9 @@
   } = $props()
   const access = useCowork(),
     host = useDashboardHost()
-  const path = $derived('/teams/' + team.id)
-  type Choice = Pick<Bot, 'name' | 'avatar_shape' | 'avatar_color'> & {
-    device_id: string
-    local_bot_id: string
-  }
-  const key = (bot: Pick<Choice, 'device_id' | 'local_bot_id'>) => bot.device_id + '/' + bot.local_bot_id
+  const key = (bot: Pick<BotChoice, 'device_id' | 'local_bot_id'>) => bot.device_id + '/' + bot.local_bot_id
   const device = (id: string) => host.devices.find((d) => d.id === id)
-  let loadedChoices = $state<Choice[]>([])
+  let loadedChoices = $state<BotChoice[]>([])
   const choices = $derived(loadedChoices.filter(choice => {
     const target = device(choice.device_id)
     return !target || target.coworkEnabled
@@ -55,8 +51,8 @@
     error = ''
     try {
       const [members, current, lists] = await Promise.all([
-        access.cowork<Members>(base + '/members', undefined, { signal }),
-        access.cowork<DefaultBot>(base + '/me/default-bot', undefined, { signal }),
+        access.api.members(base, signal),
+        access.api.defaultBot(base, signal),
         Promise.all(
           host.devices.filter((d) => d.coworkEnabled).map(async (d) => {
             const bots =
@@ -111,7 +107,7 @@
   $effect(() => {
     if (!open) return
     const controller = new AbortController(),
-      base = path
+      base = team.id
     lifetime = controller.signal
     confirm = false
     busy = false
@@ -124,7 +120,7 @@
   async function save() {
     if (busy || !ready) return
     busy = true
-    const base = path,
+    const base = team.id,
       session = lifetime,
       bindings = joined
     const included = new Set(selected)
@@ -133,15 +129,15 @@
       for (const choice of choices) {
         const id = key(choice)
         if (included.has(id) && !bindings[id]) {
-          const added = await access.cowork<{ id: string }>(base + '/bots', choice)
+          const added = await access.api.addBot(base, choice)
           bindings[id] = added.id
         } else if (!included.has(id) && bindings[id]) {
-          await access.cowork(base + '/bots/' + bindings[id], undefined, { method: 'DELETE' })
+          await access.api.removeBot(base, bindings[id])
           delete bindings[id]
         }
       }
       if (newDefault !== undefined)
-        await access.cowork(base + '/me/default-bot', newDefault, { method: 'PUT' })
+        await access.api.setDefaultBot(base, newDefault)
       if (session?.aborted) return
       open = false
       await onSaved?.()
@@ -259,7 +255,7 @@
   </AlertDialog.Content>
 </AlertDialog.Root>
 
-{#snippet botOption(c: Choice | null | undefined)}
+{#snippet botOption(c: BotChoice | null | undefined)}
   {#if c}<BotAvatar shape={c.avatar_shape} color={c.avatar_color} class="size-5" />{c.name} · {device(
       c.device_id,
     )?.name ?? c.device_id}{:else}None{/if}

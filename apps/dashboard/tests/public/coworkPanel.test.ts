@@ -1,3 +1,4 @@
+import { CoworkApi } from "../../src/features/cowork/api";
 import userEvent from "@testing-library/user-event";
 import Channel from "../../src/features/cowork/Channel.svelte";
 import { teamPresence } from "../../src/features/cowork/presence.svelte";
@@ -47,19 +48,22 @@ function setup(teams = true, enabled = true) {
     total_pending_count: 0,
     total_unread_attention_count: 0,
   };
-  const summary = createSummaryStore(vi.fn().mockImplementation(async () => structuredClone(data)));
+  const summary = createSummaryStore(
+    new CoworkApi(vi.fn().mockImplementation(async () => structuredClone(data))),
+  );
+  const request = vi.fn();
   const access = {
     enabled,
     summary,
     deliver: vi.fn(),
-    cowork: vi.fn(),
+    api: new CoworkApi(request),
   } as unknown as ReturnType<typeof context.useCowork>;
   vi.spyOn(context, "useCowork").mockReturnValue(access);
   vi.spyOn(context, "tryUseCowork").mockReturnValue(access);
   vi.spyOn(host, "useDashboardHost").mockReturnValue({
     devices: [],
   } as unknown as host.DashboardHost);
-  return { data, summary, access };
+  return { data, summary, access, request };
 }
 
 function item(index: number): InboxItem {
@@ -88,7 +92,7 @@ function item(index: number): InboxItem {
 }
 
 test("channel delivery uses the reviewed snapshot and owners can delete others' messages and bot replies", async () => {
-  const { access, data } = setup();
+  const { access, data, request: transport } = setup();
   vi.spyOn(context, "useCowork").mockReturnValue({ ...access, userId: "me" });
   const request = item(1);
   const original = { ...request, close_reason: null };
@@ -128,24 +132,26 @@ test("channel delivery uses the reviewed snapshot and owners can delete others' 
     mentions: [],
     requests: [original],
   };
-  vi.mocked(access.cowork).mockImplementation(async (path) =>
-    path.endsWith("/messages")
-      ? {
-          sync_seq: 2,
-          messages: [
-            message,
-            {
-              ...message,
-              seq: 2,
-              id: "reply",
-              kind: "bot_return",
-              sender_user_id: "me",
-              body: "Reply",
-              requests: [],
-            },
-          ],
-        }
-      : { items: [{ ...request }] },
+  transport.mockImplementation(async (path) =>
+    path.includes("/messages?")
+      ? { sync_seq: 2, messages: [], request_updates: [] }
+      : path.endsWith("/messages")
+        ? {
+            sync_seq: 2,
+            messages: [
+              message,
+              {
+                ...message,
+                seq: 2,
+                id: "reply",
+                kind: "bot_return",
+                sender_user_id: "me",
+                body: "Reply",
+                requests: [],
+              },
+            ],
+          }
+        : { items: [{ ...request }] },
   );
   const receiptKey = context.receiptKey(request.request_id);
   localStorage.setItem(receiptKey, JSON.stringify({ local_bot_message_id: "accepted" }));
@@ -161,10 +167,10 @@ test("channel delivery uses the reviewed snapshot and owners can delete others' 
       team,
       channel,
       snapshot,
-      revision: 0,
+      subscribe: () => () => {},
       calibrate: vi.fn(),
       onUpdated: vi.fn(),
-      presence: teamPresence(access.cowork, vi.fn(), new AbortController().signal),
+      presence: teamPresence(access.api, vi.fn(), new AbortController().signal),
     },
     { wrapper: SidebarProvider },
   );
@@ -203,7 +209,7 @@ test("the team link shows unread attention and clears when it is read", async ()
 });
 
 test("current-device Bot deliveries come first and ignoring one reveals the next pending card", async () => {
-  const { data, summary, access } = setup();
+  const { data, summary, request } = setup();
   data.pending_items = Array.from({ length: 7 }, (_, i) => item(i));
   data.pending_items[0].target_local_bot_id = "current";
   data.pending_items[0].target_device_id = "other-device";
@@ -219,7 +225,7 @@ test("current-device Bot deliveries come first and ignoring one reveals the next
     "/teams",
   );
   await fireEvent.click(within(cards[0]).getByRole("button", { name: "Dismiss" }));
-  expect(access.cowork).toHaveBeenCalledWith(
+  expect(request).toHaveBeenCalledWith(
     "/teams/one/requests/6/dismiss",
     {},
     {
@@ -333,7 +339,7 @@ test("previewing or downloading a pending attachment leaves delivery pending", a
     { id: "notes", filename: "notes.txt", size_bytes: 5, content_type: "text/plain" },
   ]);
   data.pending_items = [pending];
-  access.coworkFetch = vi.fn().mockResolvedValue(new Response("draft"));
+  access.readFile = vi.fn().mockResolvedValue(new Response("draft"));
   access.downloadFile = vi.fn().mockResolvedValue(undefined);
   await summary.refresh();
   render(TeamMessagesTab, {});
@@ -341,6 +347,6 @@ test("previewing or downloading a pending attachment leaves delivery pending", a
   const dialog = await screen.findByRole("dialog");
   expect(await within(dialog).findByText("draft")).toBeVisible();
   await fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
-  expect(access.downloadFile).toHaveBeenCalledWith("/teams/one/files/notes");
+  expect(access.downloadFile).toHaveBeenCalledWith("one", "notes");
   expect(access.deliver).not.toHaveBeenCalled();
 });

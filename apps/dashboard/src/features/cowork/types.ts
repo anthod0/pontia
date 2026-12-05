@@ -186,6 +186,7 @@ type EventType =
   | "member.left"
   | "member.removed"
   | "owner.transferred"
+  | "bot.updated"
   | "bot.added"
   | "bot.removed"
   | "bot.status_changed"

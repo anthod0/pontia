@@ -19,7 +19,7 @@
 
   let { currentDeviceId, currentBotId }: { currentDeviceId?: string; currentBotId?: string } = $props()
   const host = useDashboardHost()
-  const { summary, deliver, cowork } = useCowork()
+  const { summary, deliver, api } = useCowork()
   const busy = new SvelteSet<string>()
   const removed = new SvelteSet<string>()
   let filter = $state('all')
@@ -57,7 +57,7 @@
           },
         })
       } else {
-        await cowork(`/teams/${item.team_id}/requests/${item.request_id}/dismiss`, {}, { method: 'POST' })
+        await api.resolveRequest(item.team_id, item.request_id, 'dismiss')
       }
       removed.add(item.request_id)
       await summary.refresh()

@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { Members, TeamMember, ChannelSummary, Team, PresencePreference } from './types'
+  import type { Members, TeamMember, Team, PresencePreference } from './types'
   export { humanAvatar }
   export function rosterRows(roster: Members, onlineUserIds: string[], myId: string | null, myPreference?: PresencePreference) {
     const humans = roster.members.map((member) => ({
@@ -75,11 +75,7 @@
     if (opening) return
     opening = true
     try {
-      const dm = await access.cowork<ChannelSummary>(
-        '/teams/' + team.id + '/dms',
-        { peer_user_id: peer.user_id },
-        { signal: lifetime.signal },
-      )
+      const dm = await access.api.openDm(team.id, peer.user_id, lifetime.signal)
       if (!lifetime.signal.aborted) await openDm(dm.id, peer.display_name ?? peer.user_id)
     } catch (cause) {
       if (!lifetime.signal.aborted) toast.error(String(cause))

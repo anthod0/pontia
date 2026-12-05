@@ -17,7 +17,6 @@
 
   let { teamId, file }: { teamId: string; file: AttachmentSummary } = $props()
   const access = useCowork()
-  const path = $derived('/teams/' + teamId + '/files/' + file.id)
   const kind = $derived(fileKindOf(file.filename))
   const small = $derived(file.size_bytes <= FILE_PREVIEW_LIMIT)
   const image = $derived(small && PREVIEW_TYPES.has(file.content_type))
@@ -49,7 +48,7 @@
     content = null
     error = ''
     let objectUrl = ''
-    void access.coworkFetch(path, undefined, {signal}).then(async response => {
+    void access.readFile(teamId, file.id, signal).then(async response => {
       if (raster) {
         const blob = await readPreview(response)
         if (!blob) throw new Error('Image preview unavailable')
@@ -69,7 +68,7 @@
     }
   })
   function download() {
-    void access.downloadFile(path).catch(cause => toast.error(String(cause)))
+    void access.downloadFile(teamId, file.id).catch(cause => toast.error(String(cause)))
   }
   function openFile() {
     if (small && (image || kind.text)) open = true

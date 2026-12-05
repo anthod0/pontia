@@ -66,7 +66,7 @@
     busy = true
     try {
       if (deliver) await access.deliver(host, item, { ...item, close_reason: null })
-      else await access.cowork('/teams/' + team.id + '/requests/' + item.request_id + '/dismiss', {})
+      else await access.api.resolveRequest(team.id, item.request_id, 'dismiss')
     } catch (error) {
       toast.error(String(error))
     } finally {

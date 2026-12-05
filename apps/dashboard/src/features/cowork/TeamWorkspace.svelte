@@ -12,7 +12,6 @@
   import { onMount, untrack } from 'svelte'
   import { page } from '$app/state'
   import { goto } from '$app/navigation'
-  import { teamPresence } from './presence.svelte'
   import { toast } from 'svelte-sonner'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
@@ -22,14 +21,15 @@
   import * as Sidebar from '$lib/components/ui/sidebar'
   import AppSidebar from '../../components/layout/AppSidebar.svelte'
   import { useDashboardHost } from '../../device/hostContext'
-  import { CoworkError, useCowork } from './context'
+  import { createTeamSession, inviteCode } from './teamSession.svelte'
+  import { useCowork } from './context'
   import { humanAvatar } from './MembersPanel.svelte'
   import type { Team, ChannelSummary, TeamSnapshot } from './types'
   import FileDropZone from '../../components/chat/FileDropZone.svelte'
   import Channel from './Channel.svelte'
 
   const access = useCowork()
-  const { cowork, summary } = access
+  const { api, summary } = access
   provideEnglish()
 
   let {
@@ -40,13 +40,17 @@
   const host = useDashboardHost()
   let teams = $state<Team[]>([])
   let ready = $state(false)
-  let error = $state('')
+  let listError = $state('')
   let dialog = $state<'' | 'team' | 'join' | 'channel'>('')
   let busy = $state(false)
   let name = $state('')
-  let channels = $state<ChannelSummary[]>([])
-  let snapshot = $state.raw<TeamSnapshot>()
-  let revision = $state(0)
+  const session = createTeamSession(access, (): string | undefined => channelId ?? selected?.id, () => {
+    toast.info('You no longer have access to this team.')
+    void goto('/teams', { replaceState: true })
+  })
+  const snapshot: TeamSnapshot | undefined = $derived(session.snapshot)
+  const channels: ChannelSummary[] = $derived(snapshot?.channels ?? [])
+  const error = $derived(listError || session.error)
   const listed = $derived(teams.find((team) => team.slug === slug || team.id === slug))
   const current = $derived(listed && { ...listed, ...snapshot?.team })
   const selected = $derived(
@@ -56,19 +60,15 @@
         ? channels.find((c) => c.id === channelId)
         : (channels.find((c) => c.id === current?.last_channel_id) ?? channels.find((c) => c.is_default)),
   )
-  const selectedId = $derived(selected?.id)
   const lifetime = new AbortController()
-  const presence = teamPresence(access.cowork, (fields) => {
-    if (snapshot) snapshot = { ...snapshot, ...fields }
-  }, lifetime.signal)
-  let generation = 0
+  const { calibrate } = session
   async function load() {
     try {
-      teams = (await cowork<{ teams: Team[] }>('/teams', undefined, { signal: lifetime.signal })).teams
+      teams = (await api.teams(lifetime.signal)).teams
       if (!slug && teams.length) await goto('/teams/' + teams[0].slug, { replaceState: true })
-      error = ''
+      listError = ''
     } catch (e) {
-      if (!lifetime.signal.aborted) error = String(e)
+      if (!lifetime.signal.aborted) listError = String(e)
     }
     ready = true
   }
@@ -77,100 +77,13 @@
     void summary.refresh()
     return () => lifetime.abort()
   })
-  async function calibrate(unscoped = false) {
-    if (!listed) return
-    presence.beginLoad()
-    const request = ++generation
-    const cid = unscoped ? undefined : selected?.id
-    try {
-      const data = await cowork<TeamSnapshot>(
-        '/teams/' + listed.id + '/snapshot' + (cid ? '?channel_id=' + cid : ''),
-        undefined,
-        { signal: lifetime.signal },
-      )
-      if (request !== generation || lifetime.signal.aborted) return
-      error = ''
-      snapshot = presence.finishLoad(data)
-      channels = data.channels
-      if (channelId && !channels.some((c) => c.id === channelId)) {
-        await goto('/teams/' + slug, { replaceState: true })
-      }
-    } catch (e) {
-      if (request !== generation || lifetime.signal.aborted) return
-      if (cid && e instanceof CoworkError && e.message === 'channel_archived') await calibrate(true)
-      else error = String(e)
-    }
-  }
   $effect(() => {
     const id = listed?.id
-    if (!id) return
-    const controller = new AbortController()
-    async function connect() {
-      try {
-        const list = (
-          await cowork<{ channels: ChannelSummary[] }>('/teams/' + id + '/channels', undefined, {
-            signal: controller.signal,
-          })
-        ).channels
-        if (!snapshot && !controller.signal.aborted) channels = list
-      } catch (e) {
-        if (!controller.signal.aborted) error = String(e)
-      }
-    }
-    void connect()
-    let flush: ReturnType<typeof setTimeout> | undefined
-    let feedChanged = false
-    let summaryChanged = false
-    const ws = access.connectTeamWs(id, {
-      onOpen() {
-        void calibrate()
-        revision++
-        void summary.refresh()
-      },
-      onEvent(event) {
-        if (presence.receive(event)) return
-        feedChanged ||=
-          (event.type.startsWith('message.') ||
-            event.type === 'request.updated' ||
-            event.type === 'inbox.updated') &&
-          (!event.channel_id || event.channel_id === selectedId)
-        summaryChanged ||=
-          event.type === 'attention.updated' ||
-          event.type === 'inbox.updated' ||
-          event.type === 'request.updated' ||
-          event.type.startsWith('member.') ||
-          event.type === 'team.updated' ||
-          event.type === 'owner.transferred'
-        // A single write can broadcast message, request, inbox and attention events.
-        flush ??= setTimeout(() => {
-          flush = undefined
-          void calibrate()
-          if (feedChanged) revision++
-          if (summaryChanged) void summary.refresh()
-          feedChanged = false
-          summaryChanged = false
-        }, 50)
-      },
-      onMembershipRevoked() {
-        clearTimeout(flush)
-        lifetime.abort()
-        snapshot = undefined
-        toast.info('You no longer have access to this team.')
-        void summary.refresh()
-        void goto('/teams', { replaceState: true })
-      },
-    })
-    return () => {
-      clearTimeout(flush)
-      controller.abort()
-      ws.close()
-    }
+    if (id) return untrack(() => session.connect(id))
   })
   $effect(() => {
-    if ((settings && listed) || selectedId || (channelId && channels.length))
-      untrack(() => {
-        void calibrate()
-      })
+    if (channelId && snapshot && !channels.some(c => c.id === channelId))
+      void goto('/teams/' + slug, { replaceState: true })
   })
   function openDialog(mode: typeof dialog) {
     name = ''
@@ -183,16 +96,12 @@
     try {
       const value = name.trim()
       if (dialog === 'join') {
-        const match = value.match(
-          /^(?:https?:\/\/[^/?#]+\/teams\/join\/|\/teams\/join\/)?([A-Za-z0-9_-]+)\/?(?:[?#].*)?$/,
-        )
-        if (!match) throw new Error('Enter a valid invite code or link.')
-        await goto('/teams/join/' + match[1])
+        await goto('/teams/join/' + inviteCode(value))
       } else if (dialog === 'team') {
-        const team = await cowork<Pick<Team, 'slug'>>('/teams', { name: value })
+        const team = await api.createTeam(value)
         await goto('/teams/' + team.slug)
       } else if (current) {
-        const channel = await cowork<ChannelSummary>('/teams/' + current.id + '/channels', { name: value })
+        const channel = await api.createChannel(current.id, value)
         await calibrate()
         await goto('/teams/' + current.slug + '/c/' + channel.id)
       }
@@ -296,7 +205,7 @@
             <Sidebar.Menu>
               {#each channels.filter((c) => c.kind === kind) as c (c.id)}
                 {@const editable = current.role === 'owner' && c.kind === 'channel'}
-                {@const active = c.id === selectedId}
+                {@const active = c.id === selected?.id}
                 {@const panelOpen = active && page.url.searchParams.get('members') === 'settings'}
                 {@const peer = snapshot?.members.find((m) => m.user_id === c.peer_user_id)}
                 {@const count = kind === 'dm' ? c.unread_count : c.unread_mention_count}
@@ -361,9 +270,9 @@
       {/if}
     {/snippet}
   </AppSidebar>
-  {#if current && settings && snapshot && !error}
-    <TeamSettings bind:data={snapshot} refresh={() => calibrate(true)} onExit={() => void goto('/teams')} />
-  {:else if current && selected && snapshot}
+  {#if current && settings && session.snapshot && !error}
+    <TeamSettings bind:data={session.snapshot} refresh={() => calibrate(true)} onExit={() => void goto('/teams')} />
+  {:else if current && selected && snapshot && session.presence}
     <div class="flex min-w-0 flex-1 flex-col">
       {#if error}{@render errorAlert(error, () => calibrate(true))}{/if}
       <div class="flex min-h-0 flex-1">
@@ -373,11 +282,11 @@
               team={current}
               channel={selected}
               {snapshot}
-              {presence}
-              {revision}
+              presence={session.presence}
+              subscribe={session.subscribe}
               {calibrate}
-              onUpdated={(updated) => (channels = channels.map((c) => (c.id === updated.id ? updated : c)))}
-            />
+              onUpdated={session.updateChannel}
+      />
           </FileDropZone>
         {/key}
       </div>

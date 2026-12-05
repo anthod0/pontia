@@ -1,3 +1,4 @@
+import { CoworkApi } from "../../src/features/cowork/api";
 import { expect, test, vi } from "vitest";
 import { teamPresence } from "../../src/features/cowork/presence.svelte";
 import type { TeamSnapshot } from "../../src/features/cowork/types";
@@ -5,7 +6,7 @@ import type { TeamSnapshot } from "../../src/features/cowork/types";
 test("a snapshot in flight preserves presence updates received while loading", () => {
   const current: Partial<TeamSnapshot> = {};
   const update = (fields: Partial<TeamSnapshot>) => Object.assign(current, fields);
-  const presence = teamPresence(vi.fn(), update, new AbortController().signal);
+  const presence = teamPresence(new CoworkApi(vi.fn()), update, new AbortController().signal);
   const snapshot = {
     online_user_ids: ["me"],
     my_presence_preference: "online",
@@ -27,7 +28,7 @@ test("another session's newer selection takes precedence over a late PATCH respo
   const current: Partial<TeamSnapshot> = {};
   const update = (fields: Partial<TeamSnapshot>) => Object.assign(current, fields);
   const presence = teamPresence(
-    vi.fn().mockReturnValue(response.promise),
+    new CoworkApi(vi.fn().mockReturnValue(response.promise)),
     update,
     new AbortController().signal,
   );

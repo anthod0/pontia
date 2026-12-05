@@ -1,11 +1,12 @@
 import { toast } from "svelte-sonner";
 import { translate } from "$lib/i18n";
-import type { CoworkRequest, PresencePreference, TeamSnapshot, WsServerEvent } from "./types";
+import type { CoworkApi } from "./api";
+import type { PresencePreference, TeamSnapshot, WsServerEvent } from "./types";
 
 type Presence = Pick<TeamSnapshot, "online_user_ids" | "my_presence_preference">;
 
 export function teamPresence(
-  cowork: CoworkRequest,
+  api: CoworkApi,
   update: (fields: Partial<Presence>) => void,
   signal: AbortSignal,
 ) {
@@ -47,11 +48,7 @@ export function teamPresence(
       pending = preference;
       saving = true;
       try {
-        const result = await cowork<{ preference: PresencePreference }>(
-          "/teams/" + teamId + "/me/presence",
-          { preference },
-          { method: "PATCH", signal },
-        );
+        const result = await api.presence(teamId, preference, signal);
         if (pending && !signal.aborted) apply({ my_presence_preference: result.preference });
       } catch {
         if (!signal.aborted) toast.error(translate("presence.saveError"));

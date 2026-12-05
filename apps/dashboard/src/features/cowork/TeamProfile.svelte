@@ -18,7 +18,7 @@
 
   type Profile = Pick<Team, 'name' | 'description' | 'avatar_url'>
   let { team, onUpdated }: { team: Team; onUpdated: (profile: Profile) => void } = $props()
-  const { cowork, summary } = useCowork()
+  const { api, summary } = useCowork()
   const mobile = new IsMobile(640)
   let draftName = $state<string>()
   let draftDescription = $state<string>()
@@ -51,16 +51,11 @@
       return
     }
     pending = kind
-    const path = '/teams/' + team.id
     try {
       const profile =
         kind === 'avatar'
-          ? await cowork<Profile>(path + '/avatar', file, { method: file ? 'PUT' : 'DELETE' })
-          : await cowork<Profile>(
-              path,
-              { name: name.trim(), description: description.trim() },
-              { method: 'PATCH' },
-            )
+          ? await api.avatar(team.id, file)
+          : await api.profile(team.id, { name: name.trim(), description: description.trim() })
       onUpdated(profile)
       if (kind === 'profile') discard()
       await summary.refresh()

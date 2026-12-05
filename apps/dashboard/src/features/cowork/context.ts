@@ -1,13 +1,7 @@
+import type { CoworkApi } from "./api";
 import { createContext } from "svelte";
 import type { DashboardHost } from "../../device/hostContext";
-import type {
-  CoworkOptions,
-  CoworkRequest,
-  InboxItem,
-  RequestCard,
-  SelfTriggerRequest,
-  TeamWsHandlers,
-} from "./types";
+import type { InboxItem, RequestCard, SelfTriggerRequest, TeamWsHandlers } from "./types";
 import type { createSummaryStore } from "./summaryStore.svelte";
 import { scopedKey, readStored } from "$lib/storage";
 
@@ -29,16 +23,17 @@ export class CoworkError extends Error {
 export const [useCowork, provideCowork, hasCowork] = createContext<{
   readonly cloudCoworkAllowed?: boolean;
   readonly enabled: boolean;
-  cowork: CoworkRequest;
-  coworkFetch(path: string, body?: object, options?: CoworkOptions): Promise<Response>;
+  api: CoworkApi;
+  readFile(teamId: string, fileId: string, signal: AbortSignal): Promise<Response>;
   coworkUpload(
-    path: string,
+    teamId: string,
+    channelId: string,
     file: File,
     signal: AbortSignal,
     reserved: (id: string) => void,
     progress: (percent: number) => void,
   ): Promise<void>;
-  downloadFile(path: string): Promise<void>;
+  downloadFile(teamId: string, fileId: string): Promise<void>;
   deliver(host: DashboardHost, item: InboxItem, card: RequestCard): Promise<string>;
   deliverSelfTrigger(
     host: DashboardHost,

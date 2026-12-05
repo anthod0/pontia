@@ -2,7 +2,7 @@ import { ApiError } from "../../../api/errors";
 import type { DeviceRuntime } from "../../../device/runtime";
 import type { MessageAttachment } from "../../../features/cowork/types";
 import { readStored, writeStored } from "$lib/storage";
-import { coworkFetch } from "./client";
+import { readFile } from "./client";
 
 const chunkSize = 1 << 20;
 
@@ -58,9 +58,7 @@ export async function deliverAttachment(
   if (upload.offset < upload.size) {
     const controller = new AbortController();
     try {
-      const { body } = await coworkFetch(`/teams/${teamId}/files/${file.id}`, undefined, {
-        signal: runtime.access.apiSignal(controller.signal),
-      });
+      const { body } = await readFile(teamId, file.id, runtime.access.apiSignal(controller.signal));
       if (!body) throw new Error("The attachment download has no body.");
       for await (const chunk of uploadChunks(body, upload.offset)) {
         upload = await uploadRequest(`/${upload.upload_id}?offset=${upload.offset}`, {

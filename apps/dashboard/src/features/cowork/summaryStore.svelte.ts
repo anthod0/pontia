@@ -1,27 +1,20 @@
-import type { CoworkRequest, InboxSummary, WsServerEvent } from "./types";
+import type { CoworkApi, SummaryFilters } from "./api";
+import type { InboxSummary } from "./types";
 
 // The shared summary stays account-wide. Panels filter its rows by team locally.
-type Filters = { current_device_id?: string; current_bot_id?: string };
-
-export function createSummaryStore(request: CoworkRequest) {
+export function createSummaryStore(api: CoworkApi) {
   let data = $state.raw<InboxSummary>();
   let error = $state.raw<unknown>();
-  let filters: Filters = {};
+  let filters: SummaryFilters = {};
   let controller: AbortController | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  async function refresh(opts: Filters = filters) {
+  async function refresh(opts: SummaryFilters = filters) {
     filters = opts;
     controller?.abort();
     const current = (controller = new AbortController());
-    const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(opts)) if (value) query.set(key, value);
     try {
-      const result = await request<InboxSummary>(
-        "/inbox/summary" + (query.size ? "?" + query : ""),
-        undefined,
-        { signal: current.signal },
-      );
+      const result = await api.summary(opts, current.signal);
       if (!current.signal.aborted) {
         data = result;
         error = undefined;
@@ -54,21 +47,7 @@ export function createSummaryStore(request: CoworkRequest) {
       return error;
     },
     refresh,
-    applyEvent(event: WsServerEvent) {
-      if (
-        [
-          "inbox.updated",
-          "attention.updated",
-          "request.updated",
-          "team.updated",
-          "member.joined",
-          "member.left",
-          "member.removed",
-          "owner.transferred",
-        ].includes(event.type)
-      )
-        return refresh();
-    },
+
     start() {
       if (timer !== undefined) return;
       void refresh();

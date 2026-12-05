@@ -25,7 +25,7 @@
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { toast } from 'svelte-sonner'
   import { useCowork } from '../context'
-  import type { ChannelSummary, TeamSnapshot } from '../types'
+  import { createTeamSession, inviteCode } from '../teamSession.svelte'
   import MobileTeamMessagesScreen from './MobileTeamMessagesScreen.svelte'
   import MobileChannelScreen from './MobileChannelScreen.svelte'
   import MyBotsDialog from '../MyBotsDialog.svelte'
@@ -36,9 +36,15 @@
 
   let selected = $state('')
   const team = $derived(access.summary.teams.find((t) => t.id === selected) ?? access.summary.teams[0])
-  let snapshot = $state.raw<TeamSnapshot>()
-  let error = $state('')
-  let request: AbortController | undefined
+  const teamId = $derived(team?.id)
+  const session = createTeamSession(
+    access,
+    () => overlayTeamId === teamId ? channelId || undefined : undefined,
+    () => stack.back(),
+  )
+  const snapshot = $derived(session.snapshot)
+  const error = $derived(session.error)
+  const refreshSnapshot = session.calibrate
   let sheetOpen = $state(false)
   let sheet = $state<'Teams' | 'Create team' | 'Join team' | 'Create channel'>('Teams')
   let value = $state('')
@@ -52,30 +58,12 @@
   $effect(() => {
     if (team && selected !== team.id) selected = team.id
   })
-  async function refreshSnapshot() {
-    request?.abort()
-    const controller = new AbortController()
-    request = controller
-    const id = team.id
-    if (snapshot?.team.id !== id) snapshot = undefined
-    error = ''
-    try {
-      const data = await access.cowork<TeamSnapshot>('/teams/' + id + '/snapshot', undefined, {
-        signal: controller.signal,
-      })
-      if (!controller.signal.aborted) snapshot = data
-    } catch (cause) {
-      if (!controller.signal.aborted) error = String(cause)
-    }
-  }
   $effect(() => {
     if (!access.enabled) {
       if (stack.layers.length) stack.back()
       return
     }
-    const id = team?.id
-    if (id && (!covered || untrack(() => snapshot?.team.id) !== id)) untrack(() => void refreshSnapshot())
-    return () => request?.abort()
+    if (teamId) return untrack(() => session.connect(teamId))
   })
   function show(next: typeof sheet) {
     value = ''
@@ -93,18 +81,16 @@
     busy = true
     try {
       if (sheet === 'Join team') {
-        const match = value.trim().match(/^(?:https?:\/\/[^/]+\/teams\/join\/)?([\w-]+)\/?$/)
-        if (!match) throw new Error('Enter a team invite link or code.')
-        stack.back(() => void goto('/teams/join/' + match[1]))
+        const code = inviteCode(value)
+        stack.back(() => void goto('/teams/join/' + code))
       } else if (sheet === 'Create team') {
-        const created = await access.cowork<{ id: string }>('/teams', { name: value.trim() })
+        const created = await access.api.createTeam(value.trim())
         await access.summary.refresh()
         selected = created.id
         sheetOpen = false
       } else if (team) {
-        const channel = await access.cowork<ChannelSummary>('/teams/' + team.id + '/channels', {
-          name: value.trim(),
-        })
+        const channel = await access.api.createChannel(team.id, value.trim())
+        await refreshSnapshot(true)
         stack.back(() => openChannel(channel.id, '# ' + channel.name))
       }
     } catch (cause) {
@@ -118,8 +104,8 @@
 {#snippet settingsScreen()}
   {#if !overlayTeam}<p role="status">You have left this team.</p>
   {:else if error}{@render errorAlert(error, refreshSnapshot)}
-  {:else if snapshot?.team.id === overlayTeam.id}
-    <TeamSettings bind:data={snapshot} mobile refresh={refreshSnapshot} onExit={() => stack.back()} />
+  {:else if session.snapshot?.team.id === overlayTeam.id}
+    <TeamSettings bind:data={session.snapshot} mobile refresh={refreshSnapshot} onExit={() => stack.back()} />
   {:else}<p role="status">Loading team settings…</p>{/if}
 {/snippet}
 {#snippet channelSettingsScreen()}
@@ -129,21 +115,17 @@
       team={snapshot.team}
       {channel}
       mobile
-      onUpdated={(updated) => {
-        if (snapshot)
-          snapshot = {
-            ...snapshot,
-            channels: snapshot.channels.map((c) => (c.id === updated.id ? updated : c)),
-          }
-      }}
+      onUpdated={session.updateChannel}
       onArchived={() => stack.back()}
     />
   {/if}
 {/snippet}
 {#snippet channelScreen()}
-  {#if overlayTeam}<MobileChannelScreen team={overlayTeam} {channelId} />{:else}<p role="status">
-      You have left this team.
-    </p>{/if}
+  {#if !overlayTeam}<p role="status">You have left this team.</p>
+  {:else if error}{@render errorAlert(error, refreshSnapshot)}
+  {:else if snapshot?.team.id === overlayTeam.id}
+    {#key channelId}<MobileChannelScreen team={overlayTeam} {channelId} {session} />{/key}
+  {:else}<p role="status">Loading channel…</p>{/if}
 {/snippet}
 {#snippet messagesScreen()}
   {#if overlayTeam}<MobileTeamMessagesScreen team={overlayTeam} {openChannel} />{:else}<p role="status">

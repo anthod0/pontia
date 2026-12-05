@@ -1,3 +1,4 @@
+import { CoworkApi } from "../../src/features/cowork/api";
 import { fireEvent, render, screen, setup as setupRender, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
@@ -13,7 +14,8 @@ async function setup() {
   const cowork = vi.fn().mockResolvedValue({});
   const coworkUpload = vi.fn(
     async (
-      _path: string,
+      _team: string,
+      _channel: string,
       file: File,
       _signal: AbortSignal,
       reserved: (id: string) => void,
@@ -25,7 +27,7 @@ async function setup() {
   );
   const deliverSelfTrigger = vi.fn();
   vi.spyOn(coworkContext, "useCowork").mockReturnValue({
-    cowork,
+    api: new CoworkApi(cowork),
     coworkUpload,
     deliverSelfTrigger,
     userId: "me",
@@ -35,7 +37,7 @@ async function setup() {
     Composer,
     {
       teamId: "studio",
-      channelPath: "/teams/studio/channels/general",
+      channelId: "general",
       label: "general",
       members: { members: [], bots: [] },
       onlineUserIds: [],
@@ -103,7 +105,7 @@ test("cancel before reservation finishes aborts the upload and deletes the late 
   const { cowork, coworkUpload } = await setup();
   let finish!: () => void;
   let signal!: AbortSignal;
-  coworkUpload.mockImplementationOnce(async (_path, _file, uploadSignal, reserved) => {
+  coworkUpload.mockImplementationOnce(async (_team, _channel, _file, uploadSignal, reserved) => {
     signal = uploadSignal;
     await new Promise<void>((resolve) => {
       finish = resolve;
@@ -144,13 +146,15 @@ test("a message with attachments leaves self-trigger requests for inbox confirma
 test("a failed upload can be retried and sent with the new reservation", async () => {
   const { cowork, coworkUpload } = await setup();
   let fail!: () => void;
-  coworkUpload.mockImplementationOnce(async (_path, _file, _signal, reserved, progress) => {
-    reserved("first");
-    progress(42);
-    await new Promise<void>((_, reject) => {
-      fail = () => reject(Error("offline"));
-    });
-  });
+  coworkUpload.mockImplementationOnce(
+    async (_team, _channel, _file, _signal, reserved, progress) => {
+      reserved("first");
+      progress(42);
+      await new Promise<void>((_, reject) => {
+        fail = () => reject(Error("offline"));
+      });
+    },
+  );
   const user = userEvent.setup();
   await user.upload(screen.getByLabelText("Select files"), notes);
   expect(screen.getByRole("progressbar", { name: /notes.txt/ })).toHaveAttribute(

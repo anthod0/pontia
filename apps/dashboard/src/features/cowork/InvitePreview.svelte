@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { InvitePreview } from './api'
   import { teamAvatar, errorAlert, loadingState } from './CoworkPresentation.svelte'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
   import * as Card from '$lib/components/ui/card'
@@ -9,19 +10,10 @@
   import { useDashboardHost } from '../../device/hostContext'
   import { useCowork, CoworkError } from './context'
 
-  const { cowork, profile } = useCowork()
+  const { api, profile } = useCowork()
   let { code }: { code: string } = $props()
   const host = useDashboardHost()
-  const path = $derived('/invites/' + encodeURIComponent(code))
-  let preview = $state<{
-    name: string
-    avatar_url: string | null
-    member_count: number
-    inviter: string
-    status: string
-    already_member: boolean
-    team_id: string
-  }>()
+  let preview = $state<InvitePreview>()
   const existing = $derived(
     !host.signInUrl && (preview?.already_member || preview?.status === 'already_member'),
   )
@@ -42,7 +34,7 @@
   async function load() {
     error = ''
     try {
-      preview = await cowork(path)
+      preview = await api.preview(code)
       invalid = !!preview && !['active', 'already_member', 'team_full'].includes(preview.status)
     } catch (e) {
       if (e instanceof CoworkError && [404, 410].includes(e.status)) {
@@ -65,7 +57,7 @@
         await goto('/teams/' + preview.team_id)
         return
       }
-      const result = await cowork<{ team_id: string }>(path + '/join', {})
+      const result = await api.join(code)
       await goto('/teams/' + result.team_id)
     } catch (e) {
       if (e instanceof CoworkError && e.message === 'invalid_invite') await load()

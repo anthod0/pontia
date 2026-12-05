@@ -13,7 +13,7 @@
     open = $bindable(false),
     onCreated,
   }: { team: Team; open?: boolean; onCreated?: (id: string, url: string) => Promise<void> } = $props()
-  const { cowork } = useCowork()
+  const { api } = useCowork()
   let busy = $state(false)
   let url = $state('')
   let label = $state('')
@@ -32,7 +32,7 @@
     if (busy) return
     busy = true
     try {
-      const result = await cowork<{ id: string; code: string }>('/teams/' + team.id + '/invites', {
+      const result = await api.createInvite(team.id, {
         label: label.trim(),
         expires_at: expiry === null ? null : new Date(Date.now() + expiry * 86400000).toISOString(),
         max_uses: limit === 'none' ? null : count,

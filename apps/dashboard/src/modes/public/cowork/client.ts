@@ -1,3 +1,4 @@
+import { CoworkApi, filePath } from "../../../features/cowork/api";
 import { PREVIEW_TYPES } from "$lib/downloads/preview";
 import type { CoworkOptions } from "../../../features/cowork/types";
 import { loadRemoteAccess } from "../remoteAccessLoader.svelte";
@@ -59,8 +60,15 @@ export async function cowork<T>(path: string, body?: object, options?: CoworkOpt
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
+const api = new CoworkApi(cowork);
+
+export function readFile(teamId: string, fileId: string, signal: AbortSignal) {
+  return coworkFetch(filePath(teamId, fileId), undefined, { signal });
+}
+
 export async function coworkUpload(
-  path: string,
+  teamId: string,
+  channelId: string,
   file: File,
   signal: AbortSignal,
   reserved: (id: string) => void,
@@ -78,7 +86,7 @@ export async function coworkUpload(
   bitmap?.close();
   signal.throwIfAborted();
   // Finish the reservation even after cancellation so the caller can release its file ID.
-  const grant = await cowork<{ file_id: string; upload_url: string | null }>(path, {
+  const grant = await api.reserveFile(teamId, channelId, {
     filename: file.name,
     content_type: file.type || "application/octet-stream",
     size_bytes: file.size,
@@ -112,8 +120,8 @@ export async function coworkUpload(
   progress(100);
 }
 
-export async function downloadFile(path: string) {
-  const { download_url } = await cowork<{ download_url: string }>(path + "/download-ticket", {});
+export async function downloadFile(teamId: string, fileId: string) {
+  const { download_url } = await api.downloadTicket(teamId, fileId);
   const link = document.createElement("a");
   link.href = "https://pontia.dev" + download_url;
   link.download = "";

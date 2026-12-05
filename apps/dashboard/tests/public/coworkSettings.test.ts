@@ -1,3 +1,4 @@
+import { CoworkApi } from "../../src/features/cowork/api";
 import { page } from "$app/state";
 import { languagePreference } from "$lib/i18n";
 import { fireEvent, render, screen, within, waitFor } from "@testing-library/svelte";
@@ -99,7 +100,7 @@ function settings(role: Team["role"], allowPermanentInvites = false) {
   );
   vi.spyOn(coworkContext, "useCowork").mockReturnValue({
     userId: "me",
-    cowork: request,
+    api: new CoworkApi(request),
     summary: { refresh: vi.fn() },
   } as unknown as ReturnType<typeof coworkContext.useCowork>);
   vi.spyOn(hostContext, "useDashboardHost").mockReturnValue({
@@ -272,7 +273,7 @@ function invitePreview(status: string, signInUrl?: string) {
     team_id: "t1",
   });
   vi.spyOn(coworkContext, "useCowork").mockReturnValue({
-    cowork,
+    api: new CoworkApi(cowork),
     profile: async () => ({ displayName: "Alice" }),
   } as unknown as ReturnType<typeof coworkContext.useCowork>);
   vi.spyOn(hostContext, "useDashboardHost").mockReturnValue({

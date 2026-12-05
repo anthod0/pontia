@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { Members, SelfTriggerRequest } from './types'
+  import type { Members } from './types'
   import { rosterRows, humanAvatar } from './MembersPanel.svelte'
   import type { DashboardHost } from '../../device/hostContext'
   import { useCowork } from './context'
@@ -19,12 +19,12 @@
     access: ReturnType<typeof useCowork>,
     host: DashboardHost,
     teamId: string,
-    path: string,
+    channelId: string,
     body: string,
     mentions: { target_kind: 'user' | 'team_bot'; target_id: string }[],
     attachmentIds: string[] = [],
   ) {
-    const res = await access.cowork<{ self_trigger_requests?: SelfTriggerRequest[] }>(path, {
+    const res = await access.api.sendMessage(teamId, channelId, {
       body,
       mentions,
       ...(attachmentIds.length && { attachment_ids: attachmentIds }),
@@ -69,7 +69,7 @@
   const host = useDashboardHost()
 
   let {
-    channelPath,
+    channelId,
     dmPeerId,
     teamId,
     label,
@@ -78,7 +78,7 @@
     mobile = false,
     refresh,
   }: {
-    channelPath: string
+    channelId: string
     dmPeerId?: string | null
     teamId: string
     label: string
@@ -122,7 +122,7 @@
     const team = teamId
     try {
       await access.coworkUpload(
-        channelPath + '/files', file, item.controller.signal,
+        team, channelId, file, item.controller.signal,
         id => {
           item.fileId = id
           if (item.controller.signal.aborted) discard(team, id)
@@ -152,7 +152,7 @@
   }
 
   function discard(team: string, id: string) {
-    void access.cowork('/teams/' + team + '/files/' + id, undefined, {method: 'DELETE'})
+    void access.api.discardFile(team, id)
       .catch(cause => toast.error(String(cause)))
   }
 
@@ -311,7 +311,7 @@
     editor.setEditable(false)
     try {
       const results = await sendChannelMessage(
-        access, host, teamId, channelPath + '/messages', body, mentions, attachments.map(item => item.fileId!),
+        access, host, teamId, channelId, body, mentions, attachments.map(item => item.fileId!),
       )
       if (results.some((r) => !r.delivered && r.reason === 'offline'))
         toast.info('The device is offline. Send to the bot when it is back online.')

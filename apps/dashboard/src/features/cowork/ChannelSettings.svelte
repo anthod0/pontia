@@ -30,9 +30,8 @@
     onClose?: () => void
     onArchived: () => void
   } = $props()
-  const { cowork } = useCowork()
+  const { api } = useCowork()
   const stack = useMobileStack()
-  const path = $derived('/teams/' + team.id + '/channels/' + channel.id)
   let draftName = $state<string>()
   let draftTopic = $state<string>()
   const name = $derived(draftName ?? channel.name)
@@ -54,7 +53,7 @@
     busy = true
     error = ''
     try {
-      const updated = await cowork<ChannelSummary>(path, { name: name.trim(), topic }, { method: 'PATCH' })
+      const updated = await api.editChannel(team.id, channel.id, { name: name.trim(), topic })
       onUpdated(updated)
       discard()
     } catch (cause) {
@@ -68,7 +67,7 @@
     busy = true
     error = ''
     try {
-      await cowork(path, undefined, { method: 'DELETE' })
+      await api.archiveChannel(team.id, channel.id)
       if (mobile && stack && confirming) stack.back(onArchived)
       else onArchived()
     } catch (cause) {

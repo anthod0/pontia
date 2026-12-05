@@ -18,8 +18,9 @@
   import { loadedRemoteAccess, loadRemoteAccess } from './remoteAccessLoader.svelte';
   import { redirectToSignIn } from './signInRedirect';
 
+  import { CoworkApi } from '../../features/cowork/api'
   import { provideCowork } from '../../features/cowork/context';
-  import { cowork, coworkFetch, coworkUpload, downloadFile } from './cowork/client';
+  import { cowork, readFile, coworkUpload, downloadFile } from './cowork/client';
   import { connectTeamWs } from './cowork/ws';
   import { createSummaryStore } from '../../features/cowork/summaryStore.svelte';
   import { deliver, deliverSelfTrigger } from './cowork/deliveryBridge';
@@ -78,7 +79,8 @@
     hostDevices.length ? hostDevices.some(device => device.coworkEnabled !== false) : $confirmed
   );
   const teamEnabled = $derived(cloudCoworkAllowed === true && devicesAllowCowork);
-  const summary = createSummaryStore(cowork);
+  const api = new CoworkApi(cowork);
+  const summary = createSummaryStore(api);
   const userId = $derived.by(() => {
     // Reconciliation publishes the device list even when the new account has no devices.
     void $devices;
@@ -94,7 +96,7 @@
   provideCowork({
     get enabled() { return teamEnabled; },
     get cloudCoworkAllowed() { return cloudCoworkAllowed; },
-    cowork, coworkFetch, coworkUpload, downloadFile, deliver, deliverSelfTrigger, connectTeamWs, summary,
+    api, readFile, coworkUpload, downloadFile, deliver, deliverSelfTrigger, connectTeamWs, summary,
     async profile(signal) { return (await loadRemoteAccess()).getCloudProfile(signal); },
     get userId() { return userId; }
   });

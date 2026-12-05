@@ -1,3 +1,4 @@
+import { CoworkApi } from "../../src/features/cowork/api";
 import { languagePreference } from "$lib/i18n";
 import "../shallowRouting";
 import { toast } from "svelte-sonner";
@@ -60,12 +61,15 @@ async function publicMode(enabled = true) {
     total_pending_count: 1,
     total_unread_attention_count: 0,
   };
-  const summary = createSummaryStore(vi.fn().mockImplementation(async () => structuredClone(data)));
+  const summary = createSummaryStore(
+    new CoworkApi(vi.fn().mockImplementation(async () => structuredClone(data))),
+  );
   const snapshot = {
     team,
     channels: [
       { id: "general", name: "general", slug: "general", kind: "channel", last_read_seq: 0 },
     ],
+    active_requests: [],
     members: [
       { user_id: "me", display_name: "Morgan", role: "owner" },
       { user_id: "ada", display_name: "Ada", role: "member" },
@@ -91,8 +95,10 @@ async function publicMode(enabled = true) {
     if (path.endsWith("/invites")) return { invites: [] };
     if (path.includes("/snapshot")) return snapshot;
     if (path.startsWith("/inbox?")) return { items: [item] };
+    if (path.includes("/messages?")) return { messages: [], request_updates: [], sync_seq: 1 };
     if (path.endsWith("/messages"))
       return {
+        sync_seq: 1,
         messages: [
           {
             id: "m1",
@@ -115,7 +121,7 @@ async function publicMode(enabled = true) {
   const access = {
     enabled,
     summary,
-    cowork,
+    api: new CoworkApi(cowork),
     deliver,
     userId: "me",
     connectTeamWs: vi.fn(() => ({ close })),
@@ -193,11 +199,13 @@ test("Device pushes Team, Messages and Channel overlays and only taps confirm de
   expect(send).toHaveClass("min-h-11");
   expect(within(channel).getByRole("button", { name: "Dismiss" })).toHaveClass("min-h-11");
   await fireEvent.click(within(channel).getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(channel).not.toBeInTheDocument());
+  await fireEvent.click(screen.getByRole("button", { name: "Back" }));
   await waitFor(() => expect(close).toHaveBeenCalled());
 });
 
 test("opening an attention row reads the visible message and edge-swipe returns to Messages", async () => {
-  const { data, summary, cowork, close, deliver } = await publicMode();
+  const { data, summary, cowork, deliver } = await publicMode();
   data.attention_items = [
     {
       id: "attention",
@@ -237,7 +245,7 @@ test("opening an attention row reads the visible message and edge-swipe returns 
   const pointer = { pointerId: 7, pointerType: "touch", isPrimary: true };
   await fireEvent.pointerDown(channel, { ...pointer, clientX: 5 });
   await fireEvent.pointerUp(channel, { ...pointer, clientX: 110 });
-  await waitFor(() => expect(close).toHaveBeenCalled());
+  await waitFor(() => expect(channel).not.toBeInTheDocument());
   expect(screen.getByRole("button", { name: /please review/ })).toBeVisible();
   expect(deliver).not.toHaveBeenCalled();
 });

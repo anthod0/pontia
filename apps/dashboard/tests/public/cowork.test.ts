@@ -1,3 +1,4 @@
+import { CoworkApi } from "../../src/features/cowork/api";
 import { readFileSync } from "node:fs";
 import userEvent from "@testing-library/user-event";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/svelte";
@@ -111,7 +112,7 @@ test("download links preserve the issued ticket query string", async () => {
   const url = "/api/cowork/downloads?ticket=signed%2Bticket";
   network.mockResolvedValue(reply({ download_url: url }));
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  await downloadFile("/teams/team/files/doc");
+  await downloadFile("team", "doc");
   const link = click.mock.contexts[0];
   expect(link.href).toBe("https://pontia.dev" + url);
   expect(link.referrerPolicy).toBe("no-referrer");
@@ -127,7 +128,8 @@ test("uploads use the issued token query string", async () => {
     this.dispatchEvent(new Event("loadend"));
   });
   await coworkUpload(
-    "/teams/team/channels/general/files",
+    "team",
+    "general",
     new File(["abc"], "notes.txt"),
     new AbortController().signal,
     vi.fn(),
@@ -141,13 +143,7 @@ test("a deduplicated upload reserves the digest and completes without a file tra
   const file = new File(["abc"], "notes.txt", { type: "text/plain" });
   const reserved = vi.fn(),
     progress = vi.fn();
-  await coworkUpload(
-    "/teams/one/channels/general/files",
-    file,
-    new AbortController().signal,
-    reserved,
-    progress,
-  );
+  await coworkUpload("one", "general", file, new AbortController().signal, reserved, progress);
   expect(JSON.parse(network.mock.calls[0][1]!.body as string)).toEqual({
     filename: "notes.txt",
     content_type: "text/plain",
@@ -386,9 +382,9 @@ test("failed handshakes refresh once, then back off; membership revocation ends 
   expect(sockets[2].send).toHaveBeenCalledTimes(2);
 });
 
-test("summary reads absolute counts, refreshes on personal events and discards stopped reads", async () => {
+test("summary reads absolute counts, preserves filters on refresh and discards stopped reads", async () => {
   vi.useFakeTimers();
-  const summary = createSummaryStore(cowork);
+  const summary = createSummaryStore(new CoworkApi(cowork));
   const data = {
     teams: [{ id: "team" }],
     pending_items: [item],
@@ -409,7 +405,7 @@ test("summary reads absolute counts, refreshes on personal events and discards s
     "https://pontia.dev/api/cowork/inbox/summary?current_bot_id=a%2Fb",
   );
   network.mockResolvedValueOnce(reply({ ...data, total_pending_count: 1 }));
-  await summary.applyEvent({ type: "inbox.updated" });
+  await summary.refresh();
   expect(summary.totalPendingCount).toBe(1);
   await vi.advanceTimersByTimeAsync(30000);
   expect(summary.totalPendingCount).toBe(8);
@@ -426,8 +422,8 @@ test("clearing an offline default with pending proxy requests requires confirmat
   vi.spyOn(hostContext, "useDashboardHost").mockReturnValue(host("offline"));
   vi.spyOn(coworkContext, "useCowork").mockReturnValue({
     userId: "me",
-    cowork,
-    summary: createSummaryStore(cowork),
+    api: new CoworkApi(cowork),
+    summary: createSummaryStore(new CoworkApi(cowork)),
     deliver,
     deliverSelfTrigger,
     connectTeamWs,

@@ -43,7 +43,7 @@
     onExit,
   }: { data: TeamSnapshot; mobile?: boolean; refresh: () => Promise<void>; onExit: () => void } = $props()
   const access = useCowork()
-  const { cowork, summary } = access
+  const { api, summary } = access
   const stack = useMobileStack()
   const tabs = [
     { name: 'General', hash: '' },
@@ -64,7 +64,6 @@
   let banner = $state<{ id: string; url: string; reset: boolean }>()
   const team = $derived(data.team)
   const owner = $derived(data.team.role === 'owner')
-  const path = $derived('/teams/' + team.id)
   let busy = $state(false),
     error = $state(''),
     botsOpen = $state(false)
@@ -90,14 +89,14 @@
 
   async function loadInvites(base: string) {
     invites = (
-      await cowork<{ invites: TeamInvite[] }>(base + '/invites', undefined, { signal: controller.signal })
+      await api.invites(base, controller.signal)
     ).invites
   }
   async function load() {
     error = ''
     try {
       if (owner) {
-        await loadInvites(path)
+        await loadInvites(team.id)
       } else banner = undefined
     } catch (cause) {
       if (!controller.signal.aborted) error = String(cause)
@@ -132,8 +131,8 @@
       action: transfer ? 'Transfer ownership' : 'Remove from team',
       transfer,
       async commit() {
-        if (transfer) await cowork(path + '/transfer-owner', { member_user_id: member.user_id })
-        else await cowork(path + '/members/' + member.user_id, undefined, { method: 'DELETE' })
+        if (transfer) await api.transfer(team.id, member.user_id)
+        else await api.removeMember(team.id, member.user_id)
         await refreshTeam()
       },
     }
@@ -149,20 +148,18 @@
             ? 'This team will be removed from the list of active teams.'
             : 'Deleting this team is permanent.',
       async commit() {
-        if (action === 'Archive team') await cowork(path + '/archive', {})
-        else
-          await cowork(action === 'Leave team' ? path + '/members/me' : path, undefined, {
-            method: 'DELETE',
-          })
+        if (action === 'Archive team') await api.archiveTeam(team.id)
+        else if (action === 'Leave team') await api.removeMember(team.id, 'me')
+        else await api.deleteTeam(team.id)
         if (!controller.signal.aborted) onExit()
         await summary.refresh()
       },
     }
   }
   async function resetInvite(invite: TeamInvite) {
-    const result = await cowork<{ id: string; code: string }>(path + '/invites/' + invite.id + '/reset', {})
+    const result = await api.resetInvite(team.id, invite.id)
     banner = { id: result.id, url: location.origin + '/teams/join/' + result.code, reset: true }
-    await loadInvites(path)
+    await loadInvites(team.id)
   }
   function revoke(invite: TeamInvite) {
     confirmation = {
@@ -170,9 +167,9 @@
       description: 'People with this link will no longer be able to use it to join the team.',
       action: 'Revoke',
       async commit() {
-        await cowork(path + '/invites/' + invite.id, undefined, { method: 'DELETE' })
+        await api.revokeInvite(team.id, invite.id)
         if (banner?.id === invite.id) banner = undefined
-        await loadInvites(path)
+        await loadInvites(team.id)
       },
     }
   }
@@ -595,7 +592,7 @@
         bind:open={inviteOpen}
         onCreated={async (id, url) => {
           banner = { id, url, reset: false }
-          await loadInvites(path)
+          await loadInvites(team.id)
         }}
       />{/if}
   {/if}

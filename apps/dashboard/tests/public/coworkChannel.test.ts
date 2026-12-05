@@ -1,3 +1,4 @@
+import { CoworkApi } from "../../src/features/cowork/api";
 import { expect, test, vi } from "vitest";
 import { mentionCandidates, sendChannelMessage } from "../../src/features/cowork/Composer.svelte";
 import { closeReason, requestIdentity } from "../../src/features/cowork/Channel.svelte";
@@ -89,14 +90,19 @@ test("sending delivers each self-trigger through the current host and preserves 
     .fn()
     .mockResolvedValueOnce({ delivered: true, localMessageId: "sent" })
     .mockResolvedValueOnce({ delivered: false, reason: "offline" });
-  const access = { cowork, deliverSelfTrigger } as unknown as ReturnType<typeof useCowork>;
+  const access = { api: new CoworkApi(cowork), deliverSelfTrigger } as unknown as ReturnType<
+    typeof useCowork
+  >;
   const host = { devices: [] } as unknown as DashboardHost;
   const mentions = [
     { target_kind: "user" as const, target_id: "Amy" },
     { target_kind: "team_bot" as const, target_id: "public" },
   ];
-  const result = await sendChannelMessage(access, host, "team", "/messages", "@Amy @Ada", mentions);
-  expect(cowork).toHaveBeenCalledWith("/messages", { body: "@Amy @Ada", mentions });
+  const result = await sendChannelMessage(access, host, "team", "general", "@Amy @Ada", mentions);
+  expect(cowork).toHaveBeenCalledWith("/teams/team/channels/general/messages", {
+    body: "@Amy @Ada",
+    mentions,
+  });
   expect(deliverSelfTrigger.mock.calls).toEqual([
     [host, "team", req],
     [host, "team", second],

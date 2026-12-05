@@ -1,10 +1,6 @@
+import { CoworkApi } from "../../../features/cowork/api";
 import type { DashboardHost } from "../../../device/hostContext";
-import type {
-  InboxItem,
-  MessageAttachment,
-  RequestCard,
-  SelfTriggerRequest,
-} from "../../../features/cowork/types";
+import type { InboxItem, RequestCard, SelfTriggerRequest } from "../../../features/cowork/types";
 import { cowork } from "./client";
 
 import { deliverAttachment } from "./deliveryAttachment";
@@ -12,12 +8,7 @@ import { uploadMessage } from "$lib/uploads/message";
 import { CoworkError, receiptKey } from "../../../features/cowork/context";
 import { readStored, scopedKey, writeStored } from "$lib/storage";
 
-interface Verified {
-  attachments: MessageAttachment[];
-  content: string;
-  target_device_id: string;
-  target_local_bot_id: string;
-}
+const api = new CoworkApi(cowork);
 
 export async function deliver(host: DashboardHost, item: InboxItem, card: RequestCard) {
   return deliverRequest(host, item.team_id, {
@@ -36,7 +27,7 @@ async function deliverRequest(
   request: Omit<SelfTriggerRequest, "target_local_bot_id">,
 ): Promise<string> {
   const key = receiptKey(request.request_id);
-  const path = `/teams/${teamId}/requests/${request.request_id}`;
+
   return navigator.locks.request(key, async () => {
     function targetDevice() {
       const target = host.devices.find((d) => d.id === request.target_device_id);
@@ -57,7 +48,7 @@ async function deliverRequest(
         target_team_bot_id: request.target_team_bot_id,
         expected_message_version: request.latest_message_version,
       };
-      const verified = await cowork<Verified>(path + "/verify-delivery", target);
+      const verified = await api.verify(teamId, request.request_id, target);
       if (verified.target_device_id !== request.target_device_id)
         throw new Error("The device has changed. Refresh and try again.");
       const files = [];
@@ -81,7 +72,7 @@ async function deliverRequest(
     const receipt = JSON.parse(saved);
     targetDevice();
     try {
-      await cowork(path + "/receipt", receipt);
+      await api.receipt(teamId, request.request_id, receipt);
     } catch (error) {
       if (error instanceof CoworkError && [400, 403, 404, 409, 410].includes(error.status))
         writeStored(key, null);

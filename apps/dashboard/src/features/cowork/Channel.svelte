@@ -4,7 +4,6 @@
     Team,
     TeamSnapshot,
     ChannelSummary,
-    ChannelMessage,
     Members,
     RequestCard,
     InboxItem,
@@ -50,7 +49,10 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import * as Avatar from '$lib/components/ui/avatar'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
-  import { onMount, tick, untrack } from 'svelte'
+  import { createChannelFeed } from './channelFeed.svelte'
+  import { channelViewport } from './channelViewport'
+  import type { FeedChange } from './teamSession.svelte'
+  import { onMount, untrack } from 'svelte'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import { toast } from 'svelte-sonner'
@@ -72,7 +74,7 @@
     channel,
     snapshot,
     presence,
-    revision,
+    subscribe,
     calibrate,
     onUpdated,
   }: {
@@ -80,13 +82,10 @@
     channel: ChannelSummary
     snapshot: TeamSnapshot
     presence: TeamPresence
-    revision: number
+    subscribe: (cid: string, callback: (change: FeedChange) => void) => () => void
     onUpdated: (updated: ChannelSummary) => void
     calibrate: (unscoped?: boolean) => Promise<void>
   } = $props()
-  const path = $derived('/teams/' + team.id)
-  const channelPath = $derived(path + '/channels/' + channel.id)
-  const messagesPath = $derived(channelPath + '/messages')
   const myId = $derived(access.userId)
   const member = (id: string | null) => snapshot.members.find((m) => m.user_id === id)
   const userName = (id: string) => member(id)?.display_name ?? id
@@ -108,124 +107,28 @@
   const showSettings = $derived(panel === 'settings' && team.role === 'owner' && channel.kind === 'channel')
   const showMembers = $derived(!showSettings && panel !== '0')
   let feed: HTMLElement
-  let messages = $state.raw<ChannelMessage<string | null>[]>([])
-  type Batch = { messages: typeof messages; sync_seq: number }
-  let feedSync = $state(0)
-  let olderAvailable = $state(false)
-  let loading = $state(true)
-  let error = $state('')
-  let inbox = $state.raw<InboxItem[]>([])
   const lifetime = new AbortController()
-  let version = 0
-  let reading = false
-  let readSeq = -1
-  let feedReady = false
-  let fetchingOlder = false
-  onMount(() => () => lifetime.abort())
-  async function refresh() {
-    const request = ++version
-    const firstSeq = messages[0]?.seq
-    try {
-      const opts = { signal: lifetime.signal }
-      const [batch, owned] = await Promise.all([
-        access.cowork<Batch>(messagesPath, undefined, opts),
-        access.cowork<{ items: InboxItem[] }>('/inbox?status=pending&team_id=' + team.id, undefined, opts),
-      ])
-      let rows = batch.messages
-      let more = rows.length === 50
-      const anchor = !feedReady && page.url.hash.startsWith('#message-') ? page.url.hash.slice(9) : ''
-      while (
-        request === version &&
-        more &&
-        ((firstSeq && rows[0].seq > firstSeq) || (anchor && !rows.some((m) => m.id === anchor)))
-      ) {
-        const earlier = await access.cowork<Batch>(messagesPath + '?cursor=' + rows[0].seq, undefined, opts)
-        rows = [...earlier.messages, ...rows]
-        more = earlier.messages.length === 50
-      }
-      if (request !== version || lifetime.signal.aborted) return
-      const follow = !messages.length || feed.scrollHeight - feed.scrollTop - feed.clientHeight < 64
-      if (firstSeq && rows[0]?.seq < firstSeq) {
-        rows = rows.filter((m) => m.seq >= firstSeq)
-        more = true
-      }
-      const pagedDuringRefresh = firstSeq ? messages.filter((m) => m.seq < firstSeq) : []
-      if (pagedDuringRefresh.length) more = olderAvailable
-      messages = [...pagedDuringRefresh, ...rows]
-      feedSync = batch.sync_seq
-      inbox = owned.items
-      olderAvailable = more
-      error = ''
-      await tick()
-      if (lifetime.signal.aborted) return
-      const target = anchor && document.getElementById('message-' + anchor)
-      if (target) target.scrollIntoView({ block: 'center' })
-      else if (follow) feed.scrollTop = feed.scrollHeight
-      feedReady = true
-      void markVisible()
-    } catch (e) {
-      if (request === version && !lifetime.signal.aborted) error = String(e)
-    } finally {
-      if (request === version) loading = false
+  const channelFeed = untrack(() => createChannelFeed(access, team.id, channel.id, lifetime.signal))
+  const { refresh, older, markVisible } = channelViewport(
+    channelFeed, () => feed, () => channel.last_read_seq, lifetime.signal, () => true,
+  )
+  const messages = $derived(channelFeed.messages)
+  const error = $derived(channelFeed.error)
+
+  onMount(() => {
+    const stop = subscribe(channel.id, refresh)
+    void refresh(undefined, page.url.hash.startsWith('#message-') ? page.url.hash.slice(9) : undefined)
+    return () => {
+      stop()
+      lifetime.abort()
     }
-  }
-  $effect(() => {
-    void revision
-    untrack(() => {
-      void refresh()
-    })
   })
-  async function older() {
-    if (fetchingOlder || !messages.length) return
-    fetchingOlder = true
-    const first = messages[0].seq
-    try {
-      const batch = await access.cowork<Batch>(messagesPath + '?cursor=' + first, undefined, {
-        signal: lifetime.signal,
-      })
-      if (messages[0]?.seq !== first || lifetime.signal.aborted) return
-      const height = feed.scrollHeight
-      messages = [...batch.messages, ...messages]
-      olderAvailable = batch.messages.length === 50
-      await tick()
-      if (!lifetime.signal.aborted) feed.scrollTop += feed.scrollHeight - height
-    } catch (e) {
-      if (!lifetime.signal.aborted) toast.error(String(e))
-    } finally {
-      fetchingOlder = false
-    }
-  }
-  async function markVisible() {
-    if (!feed || !feedReady || document.hidden || reading || lifetime.signal.aborted) return
-    const { top, bottom } = feed.getBoundingClientRect()
-    const visible = Array.from(feed.querySelectorAll<HTMLElement>('article[data-seq]'))
-      .reverse()
-      .find((el) => {
-        const rect = el.getBoundingClientRect()
-        return rect.top < bottom && rect.bottom > top
-      })
-    const seq = Number(visible?.dataset.seq ?? 0)
-    if ((!visible && messages.length) || (readSeq >= 0 && seq <= Math.max(readSeq, channel.last_read_seq)))
-      return
-    reading = true
-    try {
-      await access.cowork(channelPath + '/read', { seq }, { signal: lifetime.signal })
-      readSeq = seq
-      await Promise.all([calibrate(), access.summary.refresh()])
-    } catch (e) {
-      if (!lifetime.signal.aborted) toast.error(String(e))
-      return
-    } finally {
-      reading = false
-    }
-    void markVisible()
-  }
-  async function mutate(operation: () => Promise<void>) {
+  async function mutate(operation: () => Promise<unknown>, changedMessages: string[] = []) {
     if (busy) return
     busy = true
     try {
       await operation()
-      if (!lifetime.signal.aborted) await Promise.all([refresh(), calibrate(), access.summary.refresh()])
+      if (!lifetime.signal.aborted) await Promise.all([refresh({ full: false, changedMessages }), access.summary.refresh()])
     } catch (e) {
       toast.error(
         e instanceof CoworkError && e.status === 409
@@ -239,24 +142,24 @@
   }
   function deliver(card: Card, item: InboxItem) {
     return mutate(async () => {
-      await access.deliver(host, item, { ...card, target_team_bot_id: item.target_team_bot_id })
+      await channelFeed.deliver(host, item, card)
       toast.success('Delivered')
     })
   }
   function resolveRequest(card: Card, action: 'withdraw' | 'dismiss') {
-    return mutate(() => access.cowork(path + '/requests/' + card.request_id + '/' + action, {}))
+    return mutate(() => channelFeed.resolve(card, action))
   }
   function saveEdit(id: string) {
     return mutate(async () => {
-      await access.cowork(messagesPath + '/' + id, { body: draft }, { method: 'PATCH' })
+      await access.api.editMessage(team.id, channel.id, id, draft)
       editId = ''
-    })
+    }, [id])
   }
   function deleteMessage() {
     return mutate(async () => {
-      await access.cowork(messagesPath + '/' + deleteId, undefined, { method: 'DELETE' })
+      await access.api.deleteMessage(team.id, channel.id, deleteId)
       confirmDelete = false
-    })
+    }, [deleteId])
   }
   function setMembers(open: boolean) {
     const url = new URL(page.url)
@@ -311,7 +214,7 @@
         disabled={busy}
         onclick={() =>
           mutate(async () => {
-            await access.cowork(path + '/onboarding/dismiss', {})
+            await access.api.dismissOnboarding(team.id)
             dismissed = true
           })}
       >
@@ -319,11 +222,11 @@
       </Button>
     </Item.Root>
   {/if}
-  {#if error}{@render errorAlert(error, refresh)}{/if}
+  {#if error}{@render errorAlert(error, () => refresh())}{/if}
   <div class="min-h-0 flex-1 overflow-auto p-5" bind:this={feed} onscroll={markVisible}>
     <div class="mx-auto grid max-w-3xl gap-4">
-      {#if olderAvailable}<Button variant="ghost" onclick={older}>Load earlier messages</Button>{/if}
-      {#if !messages.length && !error}{#if loading}{@render loadingState(
+      {#if channelFeed.hasOlder}<Button variant="ghost" onclick={older}>Load earlier messages</Button>{/if}
+      {#if !messages.length && !error}{#if channelFeed.loading}{@render loadingState(
             'Loading messages…',
           )}{:else}{@render emptyState('No messages yet')}{/if}{/if}
       {#each messages as message (message.id)}
@@ -408,15 +311,10 @@
               </div>
             {:else}<MessageBody teamId={team.id} {message} members={snapshot} {myId} />{/if}
             {#each message.requests as originalCard (originalCard.request_id)}
-              {@const card =
-                (snapshot.sync_seq >= feedSync &&
-                  snapshot.active_requests.find((r) => r.request_id === originalCard.request_id)) ||
-                originalCard}
+              {@const card = channelFeed.card(originalCard, snapshot)}
               {#if card.status !== 'returned'}
                 {@const target = requestIdentity(card, snapshot)}
-                {@const mine =
-                  inbox.find((i) => i.request_id === card.request_id) ??
-                  access.summary.pendingItems.find((i) => i.request_id === card.request_id)}
+                {@const mine = channelFeed.item(card)}
                 {@const pendingReceipt = mine && hasReceipt(mine.request_id)}
                 <div class="mt-1.5 flex min-h-7 flex-wrap items-center gap-2 text-xs">
                   {#if message.requests.length > 1}{#if target.bot}<BotAvatar
@@ -476,9 +374,9 @@
     </div>
   </div>
   <div class="px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:px-8 md:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-    {#key channelPath}
+    {#key channel.id}
       <Composer
-        {channelPath}
+        channelId={channel.id}
         dmPeerId={channel.kind === 'dm' ? channel.peer_user_id : undefined}
         teamId={team.id}
         label={title}
