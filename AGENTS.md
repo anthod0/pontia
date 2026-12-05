@@ -14,6 +14,12 @@ Read `../pontia-docs/AGENTS.local.md` if it exists and treat it as part of this 
 
 - Undocumented means unsupported. Do not write "X is not supported"; mention a limitation only when it is especially important.
 
+## Development checks
+
+For daily work, run `just check-changed` to check committed changes since the merge base with local `main`, plus staged, unstaged, and untracked files. Pass another base with `just check-changed <base>`, or run a module directly with `just check-rust`, `just check-dashboard`, `just check-cloud`, `just check-cowork`, `just check-cron`, or `just check-clients`. Run the full `just check` for broad cross-module changes, shared infrastructure changes, and before releases.
+
+In a fresh worktree, generate the Dashboard WASM bindings with `scripts/build-dashboard-wasm` and Cloud translations with `(cd apps/cloud && bun run paraglide-js compile --project ./project.inlang)` before checking those apps.
+
 ## End-to-end validation
 
 Run [Docker E2E](docs/docker-e2e.md) after relevant automated tests pass and before delivery when changes require full-chain validation; use frontend tests and browser validation for changes limited to presentation and local UI interactions.

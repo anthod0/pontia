@@ -117,3 +117,42 @@ claude-delivery-test:
     PONTIA_CLAUDE_TEST_PACKAGE="$test_root/claude-client.tgz" SQLX_OFFLINE=true cargo test -p pontia-client-claude --test delivery -- --ignored
 
 check: fmt-check lint sqlx-check clippy test ts-check dashboard-test pi-client-test claude-client-test npm-cli-test
+
+check-rust:
+    cargo fmt --check
+    ./apps/node_modules/.bin/oxlint --deny-warnings crates
+    just sqlx-check clippy
+    SQLX_OFFLINE=true cargo test --workspace
+
+check-dashboard: (_check-app "dashboard")
+
+check-cloud: (_check-app "cloud")
+
+check-cowork: (_check-app "cowork")
+
+check-cron: (_check-app "cron")
+
+[private]
+_check-app app:
+    bun run --cwd apps/{{app}} fmt:check
+    bun run --cwd apps/{{app}} lint
+    bun run --cwd apps/{{app}} check
+    bun run --cwd apps/{{app}} test
+
+check-clients:
+    bun run --cwd clients/pi fmt:check
+    ./apps/node_modules/.bin/oxfmt --check clients/shared clients/claude/src clients/claude/test npm/cli/bin npm/cli/test
+    bun run --cwd clients/pi lint
+    bun run --cwd clients/claude lint
+    ./apps/node_modules/.bin/oxlint --deny-warnings clients/shared npm/cli
+    bun run --cwd clients/pi check
+    bun run --cwd clients/claude check
+    just pi-client-test claude-client-test npm-cli-test
+
+[private]
+check-shared:
+    ./apps/node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern apps/package.json "apps/shared/**/*"
+    ./apps/node_modules/.bin/oxlint --deny-warnings apps/shared
+
+check-changed base="main":
+    python3 scripts/check-changed.py {{quote(base)}}
