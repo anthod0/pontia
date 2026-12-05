@@ -153,6 +153,3 @@ check-clients:
 check-shared:
     ./apps/node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern apps/package.json "apps/shared/**/*"
     ./apps/node_modules/.bin/oxlint --deny-warnings apps/shared
-
-check-changed base="main":
-    python3 scripts/check-changed.py {{quote(base)}}

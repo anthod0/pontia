@@ -16,7 +16,9 @@ Read `../pontia-docs/AGENTS.local.md` if it exists and treat it as part of this 
 
 ## Development checks
 
-For daily work, run `just check-changed` to check committed changes since the merge base with local `main`, plus staged, unstaged, and untracked files. Pass another base with `just check-changed <base>`, or run a module directly with `just check-rust`, `just check-dashboard`, `just check-cloud`, `just check-cowork`, `just check-cron`, or `just check-clients`. Run the full `just check` for broad cross-module changes, shared infrastructure changes, and before releases.
+For daily development and parallel tasks, run checks and tests only for the affected crates or modules. For Rust, use `cargo test -p <crate>` and `cargo clippy -p <crate> --all-targets`. For apps and clients, use the corresponding recipe, such as `just check-dashboard`, `just check-cloud`, `just check-cowork`, `just check-cron`, or `just check-clients`.
+
+Reserve workspace-wide checks (`just check`, `just check-rust`, or `cargo test --workspace`) for explicit requests, broad cross-module changes, changes to shared infrastructure, coordinated validation after merging into `main`, or release preparation.
 
 In a fresh worktree, generate the Dashboard WASM bindings with `scripts/build-dashboard-wasm` and Cloud translations with `(cd apps/cloud && bun run paraglide-js compile --project ./project.inlang)` before checking those apps.
 
