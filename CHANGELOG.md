@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-12-05
+
+### Added
+
+- Choose Online or Invisible separately for each Cowork team from your row in the member list.
+- Five Cowork guides are now available in Japanese and Brazilian Portuguese.
+
+### Changed
+
+- Team owners can manage members, invites, and channels from the desktop or mobile workspace. Members have a settings view for their own Bots and team membership.
+- The Cowork member list shows you first and hides presence dots for other offline users.
+- Cowork updates Bot availability from the device connection and respects the device's Team settings when reporting Bot activity or replying to requests.
+
+### Fixed
+
+- Channels hide request rows after a Bot returns a reply. Cowork requests no longer display local Bot reply counts.
+
 ## [0.11.3] - 2026-12-04
 
 ### Added
@@ -1612,6 +1629,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.4]: https://github.com/anthod0/pontia/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/anthod0/pontia/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/anthod0/pontia/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/anthod0/pontia/compare/v0.11.0...v0.11.1
