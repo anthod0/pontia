@@ -43,6 +43,9 @@ export function channelViewport(
       !state.messages.length ||
       feed.scrollHeight - feed.scrollTop - feed.clientHeight < 64;
     await state.refresh(change, anchor);
+    await position(follow, anchor);
+  }
+  async function position(follow: boolean, anchor?: string) {
     await tick();
     if (signal.aborted) return;
     const target = anchor && document.getElementById("message-" + anchor);
@@ -59,5 +62,5 @@ export function channelViewport(
     await tick();
     if (!signal.aborted) feed.scrollTop += feed.scrollHeight - height;
   }
-  return { refresh, older, markVisible };
+  return { refresh, older, markVisible, position };
 }

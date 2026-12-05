@@ -77,27 +77,31 @@
     channel,
     snapshot,
     presence,
+    channelId = channel?.id,
+    loadingError = false,
     subscribe,
     calibrate,
     onUpdated,
   }: {
-    team: Team
-    channel: ChannelSummary
-    snapshot: TeamSnapshot
-    presence: TeamPresence
+    team?: Team
+    channel?: ChannelSummary
+    channelId?: string
+    snapshot?: TeamSnapshot
+    presence?: TeamPresence
+    loadingError?: boolean
     subscribe: (cid: string, callback: (change: FeedChange) => void) => () => void
     onUpdated: (updated: ChannelSummary) => void
     calibrate: (unscoped?: boolean) => Promise<void>
   } = $props()
   const myId = $derived(access.userId)
-  const member = (id: string | null) => snapshot.members.find((m) => m.user_id === id)
+  const member = (id: string | null) => snapshot?.members.find((m) => m.user_id === id)
   const userName = (id: string) => member(id)?.display_name ?? id
-  const peer = $derived(member(channel.peer_user_id))
+  const peer = $derived(member(channel?.peer_user_id ?? null))
   const title = $derived(
-    channel.kind === 'dm' ? (peer?.display_name ?? channel.peer_user_id ?? 'Member') : '# ' + channel.name,
+    channel?.kind === 'dm' ? (peer?.display_name ?? channel.peer_user_id ?? 'Member') : '# ' + (channel?.name ?? ''),
   )
-  const hasBot = $derived(snapshot.bots.some((b) => b.owner_user_id === myId))
-  const invited = $derived(team.role !== 'owner' || snapshot.members.length > 1)
+  const hasBot = $derived(snapshot?.bots.some((b) => b.owner_user_id === myId))
+  const invited = $derived(team?.role !== 'owner' || (snapshot?.members.length ?? 0) > 1)
   let dismissed = $state(false)
   let inviteOpen = $state(false)
   let botsOpen = $state(false)
@@ -107,60 +111,72 @@
   let deleteId = $state('')
   let busy = $state(false)
   const panel = $derived(page.url.searchParams.get('members'))
-  const showSettings = $derived(panel === 'settings' && team.role === 'owner' && channel.kind === 'channel')
+  const showSettings = $derived(panel === 'settings' && team?.role === 'owner' && channel?.kind === 'channel')
   const showMembers = $derived(!showSettings && panel !== '0')
   let feed: HTMLElement
   const lifetime = new AbortController()
-  const channelFeed = untrack(() => createChannelFeed(access, team.id, channel.id, lifetime.signal))
-  const { refresh, older, markVisible } = channelViewport(
-    channelFeed, () => feed, () => channel.last_read_seq, lifetime.signal, () => true,
+  const channelFeed = untrack(() => team && channelId
+    ? createChannelFeed(access, team.id, channelId, lifetime.signal)
+    : undefined)
+  const viewport = channelFeed && channelViewport(
+    channelFeed, () => feed, () => channel?.last_read_seq, lifetime.signal, () => true,
   )
-  const messages = $derived(channelFeed.messages)
-  const error = $derived(channelFeed.error)
+  const messages = $derived(channelFeed?.messages ?? [])
+  const error = $derived(channelFeed?.error)
+  const anchor = untrack(() => page.url.hash.startsWith('#message-') ? page.url.hash.slice(9) : undefined)
 
   onMount(() => {
-    const stop = subscribe(channel.id, refresh)
-    void refresh(undefined, page.url.hash.startsWith('#message-') ? page.url.hash.slice(9) : undefined)
+    if (!channelFeed || !channelId || !viewport) return
+    const stop = subscribe(channelId, viewport.refresh)
+    void channelFeed.refresh(undefined, anchor)
     return () => {
       stop()
       lifetime.abort()
     }
   })
+  let positioned = false
+  $effect(() => {
+    if (positioned || !channel || !snapshot || !channelFeed || channelFeed.loading || error || !viewport) return
+    positioned = true
+    void viewport.position(true, anchor)
+  })
   async function mutate(operation: () => Promise<unknown>, changedMessages: string[] = []) {
-    if (busy) return
+    if (busy || !viewport) return
     busy = true
     try {
       await operation()
-      if (!lifetime.signal.aborted) await Promise.all([refresh({ full: false, changedMessages }), access.summary.refresh()])
+      if (!lifetime.signal.aborted) await Promise.all([viewport.refresh({ full: false, changedMessages }), access.summary.refresh()])
     } catch (e) {
       toast.error(
         e instanceof CoworkError && e.status === 409
           ? 'The request has changed. Check the latest message.'
           : String(e),
       )
-      if (!lifetime.signal.aborted) await refresh()
+      if (!lifetime.signal.aborted) await viewport.refresh()
     } finally {
       busy = false
     }
   }
   function deliver(card: Card, item: InboxItem) {
+    if (!channelFeed) return
     return mutate(async () => {
       await channelFeed.deliver(host, item, card)
       toast.success('Delivered')
     })
   }
   function resolveRequest(card: Card, action: 'withdraw' | 'dismiss') {
+    if (!channelFeed) return
     return mutate(() => channelFeed.resolve(card, action))
   }
-  function saveEdit(id: string) {
+  function saveEdit(teamId: string, cid: string, id: string) {
     return mutate(async () => {
-      await access.api.editMessage(team.id, channel.id, id, draft)
+      await access.api.editMessage(teamId, cid, id, draft)
       editId = ''
     }, [id])
   }
-  function deleteMessage() {
+  function deleteMessage(teamId: string, cid: string) {
     return mutate(async () => {
-      await access.api.deleteMessage(team.id, channel.id, deleteId)
+      await access.api.deleteMessage(teamId, cid, deleteId)
       confirmDelete = false
     }, [deleteId])
   }
@@ -171,33 +187,35 @@
   }
 </script>
 
-<svelte:document onvisibilitychange={markVisible} />
+<svelte:document onvisibilitychange={() => viewport?.markVisible()} />
 <main class="flex min-w-0 flex-1 flex-col bg-surface">
   <header class="flex h-14 shrink-0 items-center gap-3 border-b bg-card px-5">
-    {#if channel.kind === 'dm'}{@render humanAvatar(
-        peer,
-        'size-6',
-        snapshot.online_user_ids.includes(peer?.user_id ?? ''),
-      )}{/if}
-    <h1 class="shrink-0 font-semibold">{title}</h1>
-    <span class="flex-1 truncate text-sm text-muted-foreground">{channel.topic}</span>
-    <Button
-      variant="ghost"
-      size="sm"
-      onclick={() => setMembers(!showMembers)}
-      aria-label="Members"
-      aria-expanded={showMembers}
-    >
-      <Avatar.Group>
-        {#each snapshot.members.slice(0, 4) as person (person.user_id)}{@render humanAvatar(
-            person,
-            'size-6',
-          )}{/each}
-        <Avatar.GroupCount class="size-6">{snapshot.members.length}</Avatar.GroupCount>
-      </Avatar.Group>
-    </Button>
+    {#if channel && snapshot}
+      {#if channel.kind === 'dm'}{@render humanAvatar(
+          peer,
+          'size-6',
+          snapshot.online_user_ids.includes(peer?.user_id ?? ''),
+        )}{/if}
+      <h1 class="shrink-0 font-semibold">{title}</h1>
+      <span class="flex-1 truncate text-sm text-muted-foreground">{channel.topic}</span>
+      <Button
+        variant="ghost"
+        size="sm"
+        onclick={() => setMembers(!showMembers)}
+        aria-label="Members"
+        aria-expanded={showMembers}
+      >
+        <Avatar.Group>
+          {#each snapshot.members.slice(0, 4) as person (person.user_id)}{@render humanAvatar(
+              person,
+              'size-6',
+            )}{/each}
+          <Avatar.GroupCount class="size-6">{snapshot.members.length}</Avatar.GroupCount>
+        </Avatar.Group>
+      </Button>
+    {/if}
   </header>
-  {#if channel.is_default && !team.onboarding_dismissed_at && !dismissed && !(hasBot && invited)}
+  {#if team && channel?.is_default && channelFeed && !channelFeed.loading && !team.onboarding_dismissed_at && !dismissed && !(hasBot && invited)}
     <Item.Root size="sm" class="rounded-none border-b bg-card px-5" aria-label="Team setup checklist">
       <strong class="inline-flex items-center gap-1">Create team <CheckIcon /></strong>
       {#if team.role === 'owner'}<Button
@@ -225,13 +243,14 @@
       </Button>
     </Item.Root>
   {/if}
-  {#if error}{@render errorAlert(error, () => refresh())}{/if}
-  <div class="min-h-0 flex-1 overflow-auto p-5" bind:this={feed} onscroll={markVisible}>
+  {#if error && viewport && channel}{@render errorAlert(error, () => viewport.refresh())}{/if}
+  <div class="min-h-0 flex-1 overflow-auto p-5" bind:this={feed} onscroll={() => viewport?.markVisible()}>
     <div class="mx-auto grid max-w-3xl gap-4">
-      {#if channelFeed.hasOlder}<Button variant="ghost" onclick={older}>Load earlier messages</Button>{/if}
-      {#if !messages.length && !error}{#if channelFeed.loading}{@render loadingState(
-            'Loading messages…',
-          )}{:else}{@render emptyState('No messages yet')}{/if}{/if}
+      {#if !team || !channel || !snapshot || !channelFeed || !viewport || channelFeed.loading}
+        {#if !loadingError}{@render loadingState('Loading messages…')}{/if}
+      {:else}
+      {#if channelFeed.hasOlder}<Button variant="ghost" onclick={viewport.older}>Load earlier messages</Button>{/if}
+      {#if !messages.length && !error}{@render emptyState('No messages yet')}{/if}
       {#each messages as message (message.id)}
         {@const sender = member(message.sender_user_id)}
         {@const bot = snapshot.bots.find((b) => b.id === message.sender_team_bot_id)}
@@ -308,7 +327,7 @@
             {#if editId === message.id && !message.deleted_at}
               <Textarea aria-label="Edit message" maxlength={16000} bind:value={draft} />
               <div class="mt-2 flex justify-end gap-2">
-                <Button size="sm" disabled={busy || (!draft.trim() && !message.attachments?.length)} onclick={() => saveEdit(message.id)}>
+                <Button size="sm" disabled={busy || (!draft.trim() && !message.attachments?.length)} onclick={() => saveEdit(team.id, channel.id, message.id)}>
                   Save
                 </Button><Button size="sm" variant="ghost" onclick={() => (editId = '')}>Cancel</Button>
               </div>
@@ -374,10 +393,11 @@
           </div>
         </article>
       {/each}
+      {/if}
     </div>
   </div>
   <div class="px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:px-8 md:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-    {#key channel.id}
+    {#if channel && team && snapshot && viewport}
       <Composer
         channelId={channel.id}
         dmPeerId={channel.kind === 'dm' ? channel.peer_user_id : undefined}
@@ -385,12 +405,12 @@
         label={title}
         members={snapshot}
         onlineUserIds={snapshot.online_user_ids}
-        {refresh}
+        refresh={viewport.refresh}
       />
-    {/key}
+    {/if}
   </div>
 </main>
-{#if showSettings}
+{#if showSettings && team && channel}
   <ChannelSettings
     {team}
     {channel}
@@ -398,29 +418,32 @@
     onClose={() => setMembers(false)}
     onArchived={() => calibrate(true)}
   />
-{:else}
-  {#if showMembers}
+{:else if showMembers}
     <div
       class="flex shrink-0 overflow-clip"
       transition:slide={{ axis: 'x', duration: prefersReducedMotion.current ? 0 : 200, easing: linear }}
     >
-      <MembersPanel
-        {presence}
-        preference={snapshot.my_presence_preference}
-        {team}
-        members={snapshot}
-        onlineUserIds={snapshot.online_user_ids}
-        {myId}
-        openDm={async (id) => {
-          await calibrate()
-          await goto('/teams/' + team.slug + '/c/' + id)
-        }}
-        openInvite={() => (inviteOpen = true)}
-        openBots={() => (botsOpen = true)}
-      />
+      {#if team && channel && snapshot && presence}
+        <MembersPanel
+          {presence}
+          preference={snapshot.my_presence_preference}
+          {team}
+          members={snapshot}
+          onlineUserIds={snapshot.online_user_ids}
+          {myId}
+          openDm={async (id) => {
+            await calibrate()
+            await goto('/teams/' + team.slug + '/c/' + id)
+          }}
+          openInvite={() => (inviteOpen = true)}
+          openBots={() => (botsOpen = true)}
+        />
+      {:else}
+        <aside aria-hidden="true" class="w-[300px] shrink-0 border-l bg-card"></aside>
+      {/if}
     </div>
-  {/if}
 {/if}
+{#if team && channel}
 <InviteDialog {team} bind:open={inviteOpen} />
 <MyBotsDialog {team} bind:open={botsOpen} onSaved={calibrate} />
 <AlertDialog.Root
@@ -437,10 +460,11 @@
       <AlertDialog.Cancel disabled={busy}>Cancel</AlertDialog.Cancel><AlertDialog.Action
         variant="destructive"
         disabled={busy}
-        onclick={deleteMessage}
+        onclick={() => deleteMessage(team.id, channel.id)}
       >
         Delete
       </AlertDialog.Action>
     </AlertDialog.Footer>
   </AlertDialog.Content>
 </AlertDialog.Root>
+{/if}

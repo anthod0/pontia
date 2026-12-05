@@ -5,11 +5,13 @@ import type { InboxSummary } from "./types";
 export function createSummaryStore(api: CoworkApi) {
   let data = $state.raw<InboxSummary>();
   let error = $state.raw<unknown>();
+  let refreshing = $state(false);
   let filters: SummaryFilters = {};
   let controller: AbortController | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
 
   async function refresh(opts: SummaryFilters = filters) {
+    refreshing = true;
     filters = opts;
     controller?.abort();
     const current = (controller = new AbortController());
@@ -21,10 +23,18 @@ export function createSummaryStore(api: CoworkApi) {
       }
     } catch (cause) {
       if (!current.signal.aborted) error = cause;
+    } finally {
+      if (!current.signal.aborted) refreshing = false;
     }
   }
 
   return {
+    get refreshing() {
+      return refreshing;
+    },
+    get ready() {
+      return data !== undefined;
+    },
     get teams() {
       return data?.teams ?? [];
     },
@@ -59,6 +69,7 @@ export function createSummaryStore(api: CoworkApi) {
       clearInterval(timer);
       timer = undefined;
       controller?.abort();
+      refreshing = false;
       filters = {};
       data = undefined;
       error = undefined;

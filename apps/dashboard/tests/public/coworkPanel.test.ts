@@ -4,7 +4,14 @@ import Channel from "../../src/features/cowork/Channel.svelte";
 import { teamPresence } from "../../src/features/cowork/presence.svelte";
 import { languagePreference } from "$lib/i18n";
 import "../shallowRouting";
-import { fireEvent, render, screen, setup as setupRender, within } from "@testing-library/svelte";
+import {
+  fireEvent,
+  render,
+  screen,
+  setup as setupRender,
+  waitFor,
+  within,
+} from "@testing-library/svelte";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { toast } from "svelte-sonner";
 import { dispatchShortcut } from "$lib/shortcuts/dispatch";
@@ -166,6 +173,7 @@ test("channel delivery uses the reviewed snapshot and owners can delete others' 
     {
       team,
       channel,
+      channelId: channel.id,
       snapshot,
       subscribe: () => () => {},
       calibrate: vi.fn(),
@@ -187,15 +195,46 @@ test("channel delivery uses the reviewed snapshot and owners can delete others' 
   }
 });
 
+test("starts the requested channel feed while its team snapshot is pending", async () => {
+  const { data, request } = setup();
+  const page = Promise.withResolvers<unknown>();
+  request.mockImplementation((path) =>
+    path.endsWith("/messages") ? page.promise : Promise.resolve({ items: [] }),
+  );
+  await setupRender();
+  const view = render(
+    Channel,
+    {
+      team: data.teams[0],
+      channelId: "general",
+      subscribe: () => () => {},
+      calibrate: vi.fn(),
+      onUpdated: vi.fn(),
+    },
+    { wrapper: SidebarProvider },
+  );
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("/teams/one/channels/general/messages", undefined, {
+      signal: expect.any(AbortSignal),
+    }),
+  );
+  const signal = request.mock.calls.find(([path]) => path.endsWith("/messages"))![2].signal;
+  view.unmount();
+  expect(signal.aborted).toBe(true);
+  page.resolve({ messages: [], sync_seq: 1 });
+});
+
 test("the team link shows unread attention and clears when it is read", async () => {
   languagePreference.set("zh-CN");
   onTestFinished(() => languagePreference.set("system"));
   const { data, summary } = setup();
+  data.teams[0].slug = "first-team";
   data.total_pending_count = 2;
   data.total_unread_attention_count = 1;
-  await summary.refresh();
   await setupRender();
   render(TeamEntry, {}, { wrapper: SidebarProvider });
+  expect(screen.getByRole("link", { name: "Team", exact: true })).toHaveAttribute("href", "/teams");
+  await summary.refresh();
   expect(await screen.findByRole("link", { name: "Team · Unread mentions" })).not.toHaveTextContent(
     "2",
   );
@@ -204,7 +243,7 @@ test("the team link shows unread attention and clears when it is read", async ()
   await summary.refresh();
   expect(await screen.findByRole("link", { name: "Team", exact: true })).toHaveAttribute(
     "href",
-    "/teams",
+    "/teams/first-team",
   );
 });
 

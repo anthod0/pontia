@@ -53,9 +53,6 @@ function query(values?: MessageQuery | SummaryFilters) {
 
 export class CoworkApi {
   constructor(private readonly request: CoworkRequest) {}
-  teams(signal: AbortSignal) {
-    return this.request<{ teams: Team[] }>("/teams", undefined, { signal });
-  }
   createTeam(name: string) {
     return this.request<Pick<Team, "id" | "name" | "slug"> & { channel_id: string }>("/teams", {
       name,

@@ -10,7 +10,7 @@
   import { useDashboardHost } from '../../device/hostContext'
   import { useCowork, CoworkError } from './context'
 
-  const { api, profile } = useCowork()
+  const { api, profile, summary } = useCowork()
   let { code }: { code: string } = $props()
   const host = useDashboardHost()
   let preview = $state<InvitePreview>()
@@ -58,6 +58,7 @@
         return
       }
       const result = await api.join(code)
+      await summary.refresh()
       await goto('/teams/' + result.team_id)
     } catch (e) {
       if (e instanceof CoworkError && e.message === 'invalid_invite') await load()

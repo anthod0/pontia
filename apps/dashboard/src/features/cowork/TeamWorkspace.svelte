@@ -9,7 +9,7 @@
   import * as Empty from '$lib/components/ui/empty'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import { provideEnglish } from '$lib/i18n/context'
-  import { onMount, untrack } from 'svelte'
+  import { untrack } from 'svelte'
   import { page } from '$app/state'
   import { goto } from '$app/navigation'
   import { toast } from 'svelte-sonner'
@@ -24,7 +24,7 @@
   import { createTeamSession, inviteCode } from './teamSession.svelte'
   import { useCowork } from './context'
   import { humanAvatar } from './MembersPanel.svelte'
-  import type { Team, ChannelSummary, TeamSnapshot } from './types'
+  import type { ChannelSummary, TeamSnapshot } from './types'
   import FileDropZone from '../../components/chat/FileDropZone.svelte'
   import Channel from './Channel.svelte'
 
@@ -38,9 +38,7 @@
     settings = false,
   }: { slug?: string; channelId?: string; settings?: boolean } = $props()
   const host = useDashboardHost()
-  let teams = $state<Team[]>([])
-  let ready = $state(false)
-  let listError = $state('')
+  const teams = $derived(summary.teams)
   let dialog = $state<'' | 'team' | 'join' | 'channel'>('')
   let busy = $state(false)
   let name = $state('')
@@ -50,8 +48,8 @@
   })
   const snapshot: TeamSnapshot | undefined = $derived(session.snapshot)
   const channels: ChannelSummary[] = $derived(snapshot?.channels ?? [])
-  const error = $derived(listError || session.error)
   const listed = $derived(teams.find((team) => team.slug === slug || team.id === slug))
+  const teamId = $derived(listed?.id)
   const current = $derived(listed && { ...listed, ...snapshot?.team })
   const selected = $derived(
     settings
@@ -60,25 +58,15 @@
         ? channels.find((c) => c.id === channelId)
         : (channels.find((c) => c.id === current?.last_channel_id) ?? channels.find((c) => c.is_default)),
   )
-  const lifetime = new AbortController()
   const { calibrate } = session
-  async function load() {
-    try {
-      teams = (await api.teams(lifetime.signal)).teams
-      if (!slug && teams.length) await goto('/teams/' + teams[0].slug, { replaceState: true })
-      listError = ''
-    } catch (e) {
-      if (!lifetime.signal.aborted) listError = String(e)
+  const feedId = $derived(channelId ?? selected?.id)
+  $effect(() => {
+    if (!slug && !summary.refreshing && !summary.error && teams[0]) {
+      void goto('/teams/' + teams[0].slug, { replaceState: true })
     }
-    ready = true
-  }
-  onMount(() => {
-    void load()
-    void summary.refresh()
-    return () => lifetime.abort()
   })
   $effect(() => {
-    const id = listed?.id
+    const id = teamId
     if (id) return untrack(() => session.connect(id))
   })
   $effect(() => {
@@ -99,6 +87,7 @@
         await goto('/teams/join/' + inviteCode(value))
       } else if (dialog === 'team') {
         const team = await api.createTeam(value)
+        await summary.refresh()
         await goto('/teams/' + team.slug)
       } else if (current) {
         const channel = await api.createChannel(current.id, value)
@@ -158,14 +147,13 @@
                   onValueChange={(value) => goto('/teams/' + value)}
                 >
                   {#each teams as team (team.id)}<DropdownMenu.RadioItem value={team.slug}>
-                      {@const counts = summary.teams.find((t) => t.id === team.id) ?? team}
                       {@render teamAvatar(
                         team.name,
                         team.avatar_url,
-                      )}{team.name}{#if counts.pending_inbox_count}{@render countBadge(
-                          counts.pending_inbox_count,
+                      )}{team.name}{#if team.pending_inbox_count}{@render countBadge(
+                          team.pending_inbox_count,
                           true,
-                        )}{:else if counts.unread_attention_count}<span
+                        )}{:else if team.unread_attention_count}<span
                           role="img"
                           aria-label="Unread notifications"
                           class="ml-auto size-[7px] rounded-chip bg-primary"
@@ -183,7 +171,7 @@
       </Sidebar.Group>
     {/snippet}
     {#snippet groups()}
-      {#if current && !snapshot}<Sidebar.MenuSkeleton />{:else if current}
+      {#if current && snapshot}
         {#each ['channel', 'dm'] as kind (kind)}
           <Sidebar.Group>
             <div class="flex items-center justify-between">
@@ -270,37 +258,37 @@
       {/if}
     {/snippet}
   </AppSidebar>
-  {#if current && settings && session.snapshot && !error}
+  {#if current && settings && session.snapshot && !session.error}
     <TeamSettings bind:data={session.snapshot} refresh={() => calibrate(true)} onExit={() => void goto('/teams')} />
-  {:else if current && selected && snapshot && session.presence}
+  {:else if settings && current}
+    <main class="m-auto">
+      {#if session.error}{@render errorAlert(session.error, () => calibrate(true), 'Reload')}
+      {:else}{@render loadingState('Loading team settings…')}{/if}
+    </main>
+  {:else if current || (!summary.error && (!summary.ready || (!slug && teams.length)))}
     <div class="flex min-w-0 flex-1 flex-col">
-      {#if error}{@render errorAlert(error, () => calibrate(true))}{/if}
+      {#if session.error}{@render errorAlert(session.error, () => calibrate(true))}{/if}
       <div class="flex min-h-0 flex-1">
-        {#key current.id + selected.id}
+        {#key current?.id + '/' + feedId}
           <FileDropZone>
             <Channel
               team={current}
               channel={selected}
+              channelId={feedId}
               {snapshot}
               presence={session.presence}
               subscribe={session.subscribe}
               {calibrate}
               onUpdated={session.updateChannel}
-      />
+              loadingError={!!session.error}
+            />
           </FileDropZone>
         {/key}
       </div>
     </div>
-  {:else if current}
-    <main class="m-auto">
-      {#if error}{@render errorAlert(error, () => calibrate(), 'Reload')}{:else}{@render loadingState(
-          settings ? 'Loading team settings…' : 'Loading channel…',
-        )}{/if}
-    </main>
   {:else}
     <main class="grid flex-1 place-content-center justify-items-center gap-3 bg-surface">
-      {#if error}{@render errorAlert(error, load, 'Reload')}
-      {:else if !ready}{@render loadingState('Loading teams…')}
+      {#if summary.error}{@render errorAlert(String(summary.error), () => summary.refresh(), 'Reload')}
       {:else if slug}<h1>Team not found</h1>
         <Button variant="link" href="/teams">My teams</Button>
       {:else}<Empty.Root>

@@ -103,7 +103,7 @@
     {#if snapshot && channelFeed.hasOlder}<Button variant="ghost" class="h-11 w-full" disabled={channelFeed.loadingOlder} onclick={older}>
         Load earlier messages
       </Button>{/if}
-    {#if snapshot}
+    {#if snapshot && !channelFeed.loading}
       {#each channelFeed.messages as message (message.id)}
         {@const member = snapshot.members.find((m) => m.user_id === message.sender_user_id)}
         {@const bot = snapshot.bots.find((b) => b.id === message.sender_team_bot_id)}
@@ -156,7 +156,7 @@
             {/if}
           {/each}
         </article>
-      {:else}{@render emptyState('No messages yet')}{/each}
+      {:else}{#if !error}{@render emptyState('No messages yet')}{/if}{/each}
     {:else if !error}{@render loadingState('Loading messages…')}{/if}
   </div>
   {#if snapshot && channel}

@@ -5,7 +5,7 @@
   import InviteDialog from '../InviteDialog.svelte'
   import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon'
   import SignInIcon from 'phosphor-svelte/lib/SignInIcon'
-  import { teamSummary, teamAvatar, errorAlert, countBadge } from '../CoworkPresentation.svelte'
+  import { teamSummary, teamAvatar, errorAlert, countBadge, loadingState } from '../CoworkPresentation.svelte'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import RobotIcon from 'phosphor-svelte/lib/RobotIcon'
   import GearIcon from 'phosphor-svelte/lib/GearIcon'
@@ -134,7 +134,7 @@
 {/snippet}
 
 <div class="absolute left-16 right-16 top-[calc(env(safe-area-inset-top)+0.5rem)] flex h-11 justify-center">
-  <button class="flex min-h-11 min-w-0 items-center gap-2 font-semibold" onclick={() => show('Teams')}>
+  <button class="flex min-h-11 min-w-0 items-center gap-2 font-semibold" disabled={!access.summary.ready} onclick={() => show('Teams')}>
     {@render teamAvatar(team?.name ?? 'T', team?.avatar_url)}
     <span class="truncate">{team?.name ?? 'Team'}</span><CaretDownIcon size={16} />
   </button>
@@ -219,6 +219,7 @@
 {:else if access.summary.error}{@render errorAlert(String(access.summary.error), () =>
     access.summary.refresh(),
   )}
+{:else if !access.summary.ready}{@render loadingState('Loading teams…')}
 {:else}
   <p class="my-4">Chat with your team in channels and send tasks to your bots.</p>
   <button class="mobile-row" onclick={() => show('Create team')}>Create team</button>
