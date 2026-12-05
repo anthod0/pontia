@@ -120,6 +120,29 @@ test("blocks saves over the character limit", async () => {
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
 
+test("shows node labels on hover and keeps them visible while selected", async () => {
+  using _width = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1320);
+  using _height = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(880);
+  const [memory] = device.data.memory.memories;
+  memory.content = "Focus memory";
+  const user = userEvent.setup();
+  render(MemoryPage);
+  await user.click(await screen.findByRole("radio", { name: "Graph" }));
+  const graph = within(await screen.findByRole("group", { name: "Graph" }));
+  const node = graph.getByRole("button", { name: memory.content });
+  const label = () => graph.queryByText(memory.content);
+  expect(label()).toBeNull();
+  await user.hover(node);
+  expect(label()).toBeInTheDocument();
+  await user.unhover(node);
+  expect(label()).toBeNull();
+  node.focus();
+  await user.keyboard("{Enter}");
+  expect(label()).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Close" }));
+  expect(label()).toBeNull();
+});
+
 test("navigates connected memories, returns, and saves an edit visible in the list", async () => {
   const user = userEvent.setup();
   render(MemoryPage);

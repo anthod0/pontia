@@ -132,7 +132,7 @@ export function placeLabels(
     radius: number;
     x: number;
     y: number;
-    pill: boolean;
+    focused: boolean;
   }[],
   occupied: Rect[],
   width: number,
@@ -140,15 +140,22 @@ export function placeLabels(
 ) {
   const labels = [];
   for (const c of candidates) {
-    const h = c.pill ? 22 : 16,
-      w = c.width + (c.pill ? 24 : 4),
+    const h = 22,
+      w = c.width + 24,
       gap = c.radius + 4;
-    for (const [x, y] of [
+    const positions = [
       [c.x + gap, c.y - h / 2],
       [c.x - gap - w, c.y - h / 2],
       [c.x - w / 2, c.y + gap],
       [c.x - w / 2, c.y - gap - h],
-    ]) {
+    ];
+    if (c.focused) {
+      const x = Math.max(0, Math.min(c.x - w / 2, width - w));
+      for (let offset = gap; offset < height; offset += h + 2) {
+        positions.push([x, c.y + offset], [x, c.y - offset - h]);
+      }
+    }
+    for (const [x, y] of positions) {
       if (
         x < 0 ||
         y < 0 ||

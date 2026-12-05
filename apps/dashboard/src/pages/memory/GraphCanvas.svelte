@@ -133,8 +133,9 @@
     return result
   })
   const labels = $derived.by(() => {
+    if (!focused) return []
     const candidates = visible
-      .filter((p) => (focused ? active(p.n.memory.id) : p.z < 700))
+      .filter((p) => active(p.n.memory.id))
       .sort((a, b) => Number(b.n === focused) - Number(a.n === focused) || b.r - a.r)
       .slice(0, 14)
     const occupied = visible.map((p) => ({ x: p.x - p.r, y: p.y - p.r, w: 2 * p.r, h: 2 * p.r }))
@@ -148,16 +149,14 @@
     return placeLabels(
       candidates.map((p) => {
         const chars = [...p.n.memory.content],
-          text =
-            chars.slice(0, focused ? 18 : 14).join('') +
-            (chars.length > (focused ? 18 : 14) ? '…' : '')
+          text = chars.slice(0, 18).join('') + (chars.length > 18 ? '…' : '')
         return {
           ...p,
           id: p.n.memory.id,
           text,
           width: [...text].reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 12 : 7), 0),
           radius: p.r,
-          pill: !!focused,
+          focused: p.n === focused,
         }
       }),
       occupied,
@@ -374,29 +373,27 @@
     {/each}
     <g pointer-events="none" font-size="11.5">
       {#each labels as l (l.id)}
-        <g opacity={filtering && !matches.has(l.id) ? 0.16 : focused && !active(l.id) ? 0.26 : 1}>
-          {#if l.pill}<rect
-              x={l.x}
-              y={l.y}
-              width={l.w}
-              height={l.h}
-              rx="11"
-              fill={l.id === selected ? 'var(--heading)' : 'var(--glass-strong)'}
-              stroke="var(--glass-line)"
-            /><circle
-              cx={l.x + 8}
-              cy={l.y + l.h / 2}
-              r="3"
-              fill={color(layout.nodes.get(l.id)!)}
-            />{/if}
+        <g opacity={filtering && !matches.has(l.id) ? 0.16 : 1}>
+          <rect
+            x={l.x}
+            y={l.y}
+            width={l.w}
+            height={l.h}
+            rx="11"
+            fill={l.id === selected ? 'var(--heading)' : 'var(--glass-strong)'}
+            stroke="var(--glass-line)"
+          />
+          <circle
+            cx={l.x + 8}
+            cy={l.y + l.h / 2}
+            r="3"
+            fill={color(layout.nodes.get(l.id)!)}
+          />
           <text
-            x={l.x + (l.pill ? 15 : 2)}
+            x={l.x + 15}
             y={l.y + l.h / 2}
             dominant-baseline="central"
             fill={selected === l.id ? 'var(--canvas)' : 'var(--label)'}
-            stroke={l.pill ? 'none' : 'var(--canvas)'}
-            stroke-width="3"
-            paint-order="stroke"
           >
             {l.text}
           </text>
