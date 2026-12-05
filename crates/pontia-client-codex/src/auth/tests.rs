@@ -1,3 +1,5 @@
+mod quota;
+
 use super::*;
 use futures_util::{SinkExt, StreamExt};
 use pontia_agent_control::client_contract::auth::AuthErrorCode;
@@ -10,6 +12,7 @@ use tokio_tungstenite::{accept_async, tungstenite::Message};
 
 #[derive(Default)]
 struct Server {
+    quota_reply: Mutex<Value>,
     account: Mutex<Value>,
     requests: Mutex<Vec<Value>>,
     peers: Mutex<Vec<mpsc::UnboundedSender<Option<Value>>>>,
@@ -75,6 +78,12 @@ impl Fixture {
                                 let request: Value = serde_json::from_str(&frame).unwrap();
                                 let Some(id) = request.get("id").cloned() else { continue };
                                 shared.requests.lock().await.push(request.clone());
+                                if request["method"] == "account/rateLimits/read" {
+                                    let mut reply = shared.quota_reply.lock().await.clone();
+                                    reply["id"] = id;
+                                    if wire.send(Message::Text(reply.to_string().into())).await.is_err() { break; }
+                                    continue;
+                                }
                                 let result = match request["method"].as_str().unwrap() {
                                     "initialize" => json!({"userAgent":"codex/test","codexHome":home,"platformFamily":"unix","platformOs":std::env::consts::OS}),
                                     "account/read" => shared.account.lock().await.clone(),

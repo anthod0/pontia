@@ -5,7 +5,7 @@ use std::{sync::Arc, time::Duration};
 use pontia_agent_control::{
     client_auth::sanitize_output,
     client_contract::{
-        ClientAuth, ClientOperation,
+        ClientAuth, ClientOperation, DetectionContext,
         auth::{
             AuthAccountInfo, AuthContext, AuthErrorCode, AuthEventSink, AuthFlowHandle,
             AuthFlowUpdate, AuthMethodDescriptor, AuthMethodKind, AuthSessionState, AuthState,
@@ -39,15 +39,14 @@ fn methods() -> Vec<AuthMethodDescriptor> {
 }
 
 /// Prefer the user daemon so it updates its account state immediately.
-async fn connect(context: &AuthContext) -> Result<Arc<Connection>> {
-    let runtime = match CodexRuntime::ensure(&context.pontia_home, CodexServerTarget::User).await {
+pub(crate) async fn connect(context: &DetectionContext<'_>) -> Result<Arc<Connection>> {
+    let runtime = match CodexRuntime::ensure(context.pontia_home, CodexServerTarget::User).await {
         Ok(runtime) => runtime,
         Err(user) => {
-            if crate::setup::resolve_executable(context.detection_context().search_path()).is_err()
-            {
+            if crate::setup::resolve_executable(context.search_path()).is_err() {
                 return Err(user);
             }
-            CodexRuntime::ensure(&context.pontia_home, CodexServerTarget::Background).await?
+            CodexRuntime::ensure(context.pontia_home, CodexServerTarget::Background).await?
         }
     };
     runtime.connection().await
@@ -90,7 +89,7 @@ fn status_from_account(response: &Value) -> ClientAuthStatus {
     status
 }
 
-async fn read_account(connection: &Connection) -> Result<Value> {
+pub(crate) async fn read_account(connection: &Connection) -> Result<Value> {
     tokio::time::timeout(
         READ_TIMEOUT,
         connection.call("account/read", json!({"refreshToken": false})),
@@ -118,7 +117,9 @@ impl ClientAuth for CodexAuth {
         context: &'a AuthContext,
     ) -> ClientOperation<'a, ClientAuthStatus> {
         Box::pin(async move {
-            let result = async { read_account(connect(context).await?.as_ref()).await }.await;
+            let result =
+                async { read_account(connect(&context.detection_context()).await?.as_ref()).await }
+                    .await;
             Ok(match result {
                 Ok(response) => status_from_account(&response),
                 Err(error) => ClientAuthStatus::new(AuthState::Unknown, methods(), true)
@@ -141,7 +142,7 @@ impl ClientAuth for CodexAuth {
                     "Unsupported Codex login method: {method_id}"
                 )));
             }
-            let connection = connect(context).await?;
+            let connection = connect(&context.detection_context()).await?;
             // Subscribe first: completion can arrive right after the response.
             let mut events = connection.events.subscribe();
             let response = connection
@@ -212,7 +213,7 @@ impl ClientAuth for CodexAuth {
         context: &'a AuthContext,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
-            connect(context)
+            connect(&context.detection_context())
                 .await?
                 .call("account/logout", Value::Null)
                 .await
