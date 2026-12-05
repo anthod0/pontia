@@ -72,7 +72,9 @@ test.each([
       active: true,
     });
     expect(screen.getByText("native failure")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Output", exact: true }));
+    if (!managedToolUse) {
+      await user.click(screen.getByRole("button", { name: "Output", exact: true }));
+    }
     expect(screen.getByText("first chunk and second")).toBeVisible();
   },
 );
@@ -256,36 +258,56 @@ test("groups adjacent file operations by type and reveals their file lists", asy
   expect(screen.getByText("b.ts")).toBeInTheDocument();
 });
 
-test("run command reveals its command from a nested disclosure", async () => {
+test("expanded commands expose the original invocation and copy the displayed command and output", async () => {
   const user = userEvent.setup();
-  render(ThoughtSummary, {
-    props: {
-      active: true,
-      steps: [
-        step({
-          id: "bash-1",
-          kind: "tool_call",
-          title: "Run command",
-          content: "pnpm test",
-          managedToolUse: { tool_name: "bash", input: { type: "bash", command: "pnpm test" } },
-        }),
-      ],
+  const command = "/usr/bin/bash -lc 'pnpm test'";
+  const call = step({
+    kind: "tool_call",
+    content: command,
+    managedToolUse: { tool_name: "bash", input: { type: "bash", command } },
+    result: {
+      status: "error",
+      occurredAt: null,
+      content: "\n    compiling\r\n\n  \nerror: failed\n",
     },
   });
-
+  const { rerender } = render(ThoughtSummary, { props: { steps: [call] } });
   await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
-
-  const trigger = screen.getByRole("button", { name: "Show Run command details" });
-  expect(document.querySelector(".command-code")).not.toBeVisible();
-
-  await user.click(trigger);
-
-  expect(screen.getByRole("button", { name: "Hide Run command details" })).toHaveAttribute(
-    "aria-expanded",
-    "true",
+  expect(screen.getByTitle(command)).not.toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Show Run command details" }));
+  expect(screen.getByTitle(command)).toHaveTextContent("pnpm test");
+  expect(screen.getByRole("status")).toHaveTextContent(/^Failed$/);
+  expect(screen.getByText("error: failed").closest("pre")?.textContent).toBe(
+    "    compiling\n\nerror: failed",
   );
-  expect(document.querySelector(".command-code")).toBeVisible();
-  expect(document.querySelector(".command-code")).toHaveTextContent("pnpm test");
+  await user.click(screen.getByRole("button", { name: "Copy command" }));
+  expect(await navigator.clipboard.readText()).toBe("pnpm test");
+  await user.click(screen.getByRole("button", { name: "Copy output" }));
+  expect(await navigator.clipboard.readText()).toBe("    compiling\n\nerror: failed");
+  await rerender({ steps: [{ ...call, exitCode: 101 }] });
+  expect(screen.getByRole("status")).toHaveTextContent("Exit code 101");
+});
+
+test("opening a long command log and receiving new output scroll to the end", async () => {
+  const user = userEvent.setup();
+  const call = step({
+    kind: "tool_call",
+    content: "run",
+    managedToolUse: { tool_name: "bash", input: { type: "bash", command: "run" } },
+    executionStatus: "running",
+    processOutput: { text: "Starting", truncated: false },
+  });
+  const { rerender } = render(ThoughtSummary, { props: { steps: [call] } });
+  await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
+  const viewport = screen.getByText("Starting").closest("pre")!.parentElement!;
+  Object.defineProperty(viewport, "scrollHeight", { configurable: true, value: 800 });
+  await user.click(screen.getByRole("button", { name: "Show Run command details" }));
+  await waitFor(() => expect(viewport.scrollTop).toBe(800));
+  Object.defineProperty(viewport, "scrollHeight", { value: 1000 });
+  await rerender({
+    steps: [{ ...call, processOutput: { text: "Starting\nFinished", truncated: false } }],
+  });
+  await waitFor(() => expect(viewport.scrollTop).toBe(1000));
 });
 
 test("streaming updates and activity changes preserve the user disclosure state", async () => {

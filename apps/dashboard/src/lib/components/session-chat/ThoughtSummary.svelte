@@ -108,11 +108,7 @@
       <div class="space-y-1">
         {#each visibleSteps as step, index (step.id)}
           {#if step.kind === 'tool_call' && step.managedToolUse?.input.type === 'bash'}
-            <ThoughtCommandStep title={step.managedToolUse ? managedToolUseTitle(step.managedToolUse, $t) : step.title} command={step.content} result={step.executionStatus ? undefined : step.result?.content} error={step.result?.status === 'error'} connected={hasConnectorAfter(index)}>
-              {#if step.executionStatus}
-                <ThoughtExecution {step} />
-              {/if}
-            </ThoughtCommandStep>
+            <ThoughtCommandStep title={stepTitle(step)} {step} connected={hasConnectorAfter(index)} />
           {:else if step.kind === 'tool_call' && step.managedToolUse?.input.type === 'file_changes'}
             <ThoughtFileStep operation="change" files={[...new Set(step.managedToolUse.input.changes.map((change) => change.path))]} changes={step.managedToolUse.input.changes} results={step.result && !step.executionStatus ? [{ file: '', content: step.result.content, error: step.result.status === 'error' }] : []} connected={hasConnectorAfter(index)}>
               {#if step.executionStatus}

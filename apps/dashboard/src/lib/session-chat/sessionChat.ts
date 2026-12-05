@@ -1,4 +1,4 @@
-import { translate as defaultTranslate, type Translator } from "$lib/i18n";
+import { translate as defaultTranslate, type MessageKey, type Translator } from "$lib/i18n";
 import type { ManagedToolUse, SessionView, TimelineItem, TurnView } from "../../api/types";
 import { untitledSessionLabel } from "../sessionTitle";
 import { parseUploadMessage } from "../uploads/message";
@@ -23,6 +23,16 @@ export type SessionChatExecutionStatus =
   | "rejected"
   | "interrupted";
 
+export const executionStatusLabels = {
+  generated: "chat.callGenerated",
+  running: "common.running",
+  ended: "chat.unknownOutcome",
+  succeeded: "common.succeeded",
+  failed: "common.failed",
+  rejected: "common.rejected",
+  interrupted: "common.interrupted",
+} satisfies Record<SessionChatExecutionStatus, MessageKey>;
+
 export interface SessionChatThoughtStep {
   id: string;
   kind: "thinking" | "tool_call" | "tool_result";
@@ -34,6 +44,7 @@ export interface SessionChatThoughtStep {
   result?: SessionChatToolResult;
   managedToolUse?: ManagedToolUse;
   executionStatus?: SessionChatExecutionStatus;
+  exitCode?: number;
   processOutput?: { text: string; truncated: boolean };
   truncated?: boolean;
 }
