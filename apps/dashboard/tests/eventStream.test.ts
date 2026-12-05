@@ -1,5 +1,5 @@
 import { testDevice } from "./deviceFixture";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { waitFor } from "@testing-library/svelte";
 import { get } from "svelte/store";
 import { token } from "../src/stores/auth";
@@ -41,7 +41,12 @@ vi.mock("../src/services/dashboardSnapshotRefresh", async (importOriginal) => {
   };
 });
 
+beforeEach(() => {
+  vi.spyOn(testDevice.api, "getSystemSettings").mockResolvedValue({ cowork: { enabled: true } });
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
   stopEventStream();
   vi.useRealTimers();
   vi.unstubAllGlobals();

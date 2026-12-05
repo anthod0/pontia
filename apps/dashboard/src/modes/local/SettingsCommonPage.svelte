@@ -13,6 +13,7 @@
   import { Label } from '$lib/components/ui/label/index.js'
   import { token } from '$dashboard-mode/auth'
   import type { Snippet } from 'svelte'
+  import TeamSettingsSection from '../../components/settings/TeamSettingsSection.svelte'
   import AppearanceSettings from '../../components/settings/AppearanceSettings.svelte'
   export let appearance: Snippet | undefined = undefined
   const device = useDeviceRuntime();
@@ -54,6 +55,7 @@
 
 <section class="space-y-6">
   {#if appearance}{@render appearance()}{:else}<AppearanceSettings />{/if}
+  <TeamSettingsSection />
 
   {#if !$token.trim()}
     <Alert.Root variant="destructive">

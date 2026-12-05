@@ -18,6 +18,7 @@ export function watchTeamBots(teamId: string, userId: string, devices: HostDevic
     for (const bot of bindings.values()) {
       if (bot.owner_user_id !== userId || !bot.device_id || !bot.local_bot_id) continue;
       const device = devices.find((device) => device.id === bot.device_id);
+      if (device && !device.coworkEnabled) continue;
       const stop = watchBot(teamId, device, bot.local_bot_id, bot, signal);
       if (stop) stops.push(stop);
     }

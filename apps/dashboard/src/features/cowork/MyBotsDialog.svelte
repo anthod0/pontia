@@ -34,7 +34,11 @@
   }
   const key = (bot: Pick<Choice, 'device_id' | 'local_bot_id'>) => bot.device_id + '/' + bot.local_bot_id
   const device = (id: string) => host.devices.find((d) => d.id === id)
-  let choices = $state<Choice[]>([])
+  let loadedChoices = $state<Choice[]>([])
+  const choices = $derived(loadedChoices.filter(choice => {
+    const target = device(choice.device_id)
+    return !target || target.coworkEnabled
+  }))
   let joined = $state<Record<string, string>>({})
   let selected = $state<string[]>([])
   let previous = $state<DefaultBot>({ bot: null, pending_proxy_count: 0 })
@@ -54,7 +58,7 @@
         access.cowork<Members>(base + '/members', undefined, { signal }),
         access.cowork<DefaultBot>(base + '/me/default-bot', undefined, { signal }),
         Promise.all(
-          host.devices.map(async (d) => {
+          host.devices.filter((d) => d.coworkEnabled).map(async (d) => {
             const bots =
               d.state === 'online' && d.runtime
                 ? await d.runtime.queryClient.fetchQuery({
@@ -88,7 +92,7 @@
         if (!available.has(key(choice))) available.set(key(choice), choice)
         if (mine.some((member) => member.id === bot.id)) bindings[key(choice)] = bot.id
       }
-      choices = [...available.values()].sort(
+      loadedChoices = [...available.values()].sort(
         (a, b) =>
           (device(a.device_id)?.name ?? a.device_id).localeCompare(
             device(b.device_id)?.name ?? b.device_id,
@@ -124,7 +128,7 @@
       session = lifetime,
       bindings = joined
     const included = new Set(selected)
-    const newDefault = defaultKey === original ? undefined : (defaultChoice ?? { bot: null })
+    const newDefault = defaultKey === original ? undefined : defaultKey === 'none' ? { bot: null } : defaultChoice
     try {
       for (const choice of choices) {
         const id = key(choice)

@@ -29,10 +29,11 @@ export interface MockDevice {
   streams: Set<(event: DashboardStreamEvent) => void>;
   timers: Map<string, ReturnType<typeof setTimeout>>;
   authProbed: boolean;
+  teamEnabled: boolean;
 }
 
 export function createMockDevice(data: MockData): MockDevice {
-  return { data, streams: new Set(), timers: new Map(), authProbed: false };
+  return { data, streams: new Set(), timers: new Map(), authProbed: false, teamEnabled: true };
 }
 
 const messageDeliveries = new WeakMap<MockSession, Map<string, MessageDelivery>>();
@@ -567,6 +568,23 @@ function eventStream(device: MockDevice, signal: AbortSignal): Response {
 
 // Routes mirror the pontiad `/api/v1` paths used by src/api/client.ts.
 const routes: [method: string, pattern: string, handler: Handler][] = [
+  [
+    "GET",
+    "/system/settings",
+    ({ device }) => new Unwrapped({ cowork: { enabled: device.teamEnabled } }),
+  ],
+  [
+    "PATCH",
+    "/system/settings",
+    ({ device, body }) => {
+      const enabled = (body.cowork as { enabled?: unknown } | undefined)?.enabled;
+      if (typeof enabled !== "boolean")
+        throw new HttpError(400, "invalid_request", "Expected a boolean");
+      device.teamEnabled = enabled;
+      broadcast(device, { kind: "system_settings_changed" });
+      return new Unwrapped({ cowork: { enabled } });
+    },
+  ],
   [
     "GET",
     "/memory/user",

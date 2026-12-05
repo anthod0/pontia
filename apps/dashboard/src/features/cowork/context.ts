@@ -27,6 +27,7 @@ export class CoworkError extends Error {
 }
 
 export const [useCowork, provideCowork, hasCowork] = createContext<{
+  readonly cloudCoworkAllowed?: boolean;
   readonly enabled: boolean;
   cowork: CoworkRequest;
   coworkFetch(path: string, body?: object, options?: CoworkOptions): Promise<Response>;

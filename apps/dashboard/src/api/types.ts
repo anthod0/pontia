@@ -882,7 +882,12 @@ export interface TurnTreeUpdatesPage {
   groups: TurnTimelineGroup[];
 }
 
+export interface SystemSettings {
+  cowork: { enabled: boolean };
+}
+
 export type DashboardStreamEvent =
+  | { kind: "system_settings_changed" }
   | { kind: "session_event"; id: string; occurred_at: string; event: EventView }
   | { kind: "history_changed"; session_id: string }
   | { kind: "interaction_changed"; session_id: string; interaction_id: string }

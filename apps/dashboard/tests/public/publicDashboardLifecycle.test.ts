@@ -243,3 +243,49 @@ test("disabled Cowork stays hidden across the sidebar and direct team routes", a
   expect(cowork).not.toHaveBeenCalled();
   expect(connectTeamWs).not.toHaveBeenCalled();
 });
+
+test("a direct Team route waits for device settings, then follows device switches and settings events", async () => {
+  const pending = Promise.withResolvers<Response>();
+  const original = fixture.request.getMockImplementation()!;
+  fixture.request.mockImplementation(async (handle, path, init) => {
+    if (handle === "office-mac" && path.endsWith("/system/settings"))
+      return pending.promise.then((response) => response.clone());
+    return original(handle, path, init);
+  });
+  vi.mocked(cowork).mockClear();
+  const view = render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
+  await waitFor(() => expect(fixture.streams.size).toBe(2));
+  expect(screen.queryByText("Dashboard content")).toBeNull();
+  pending.resolve(Response.json({ cowork: { enabled: false } }));
+  expect(await screen.findByRole("link", { name: "Open Common settings" })).toHaveAttribute(
+    "href",
+    "/office-mac/settings/common",
+  );
+  expect(cowork).not.toHaveBeenCalled();
+  expect(connectTeamWs).not.toHaveBeenCalled();
+
+  await view.rerender({ handle: "travel-laptop", routeId: "/teams" });
+  await screen.findByText("Dashboard content");
+  fixture.request.mockImplementation(async (handle, path, init) =>
+    path.endsWith("/system/settings")
+      ? Response.json({ cowork: { enabled: false } })
+      : original(handle, path, init),
+  );
+  fixture.streams
+    .get("travel-laptop")!
+    .enqueue(new TextEncoder().encode('data: {"kind":"system_settings_changed"}\n\n'));
+  expect(await screen.findByRole("link", { name: "Open Common settings" })).toHaveAttribute(
+    "href",
+    "/travel-laptop/settings/common",
+  );
+});
+
+test.each(["/teams", "/teams/join/[code]"])(
+  "allows %s during zero-device onboarding",
+  async (routeId) => {
+    fixture.listed.length = 0;
+    render(PublicDashboardHarness, { handle: "", routeId });
+    await screen.findByText("Dashboard content");
+    expect(fixture.connect).not.toHaveBeenCalled();
+  },
+);

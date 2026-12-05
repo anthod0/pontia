@@ -130,6 +130,7 @@ export function createEvents(device: DeviceRuntime) {
     );
     device.connection.lastConnectionError.set(null);
 
+    void device.systemSettings.refresh(localController.signal);
     try {
       const after = get(device.connection.dashboardStreamCursor);
       const query = after ? `?after=${encodeURIComponent(after)}` : "";
@@ -227,6 +228,8 @@ export function createEvents(device: DeviceRuntime) {
   }
 
   function handleDashboardEvent(streamEvent: DashboardStreamEvent, cursor: string | null): void {
+    if (streamEvent.kind === "system_settings_changed")
+      void device.systemSettings.refresh(controller?.signal);
     if (cursor) device.connection.dashboardStreamCursor.set(cursor);
     void device.invalidation.invalidateQueriesForDashboardEvent(streamEvent);
     refreshScheduler.handleEvent(streamEvent);

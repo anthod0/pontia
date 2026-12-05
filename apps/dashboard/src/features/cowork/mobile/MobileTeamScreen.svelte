@@ -69,6 +69,10 @@
     }
   }
   $effect(() => {
+    if (!access.enabled) {
+      if (stack.layers.length) stack.back()
+      return
+    }
     const id = team?.id
     if (id && (!covered || untrack(() => snapshot?.team.id) !== id)) untrack(() => void refreshSnapshot())
     return () => request?.abort()

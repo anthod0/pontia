@@ -10,6 +10,7 @@
   import { PersistedState, textSerializer } from '$lib/storage';
   import UpdateNotifications from "./UpdateNotifications.svelte";
   import DashboardContent from "./DashboardContent.svelte";
+  import { Button } from '$lib/components/ui/button'
   import ErrorPage from "../../pages/ErrorPage.svelte";
   import AppShell from '../../shell/AppShell.svelte';
   import { createDeviceConnections, type ConnectedDevice } from './deviceConnections';
@@ -45,6 +46,7 @@
   // The device shown before the active one changed; starts from the last device of the previous visit.
   let shownHandle = lastHandle.current;
   const hostDevices = $derived($devices.map((target): HostDevice => ({
+    coworkEnabled: target.runtime?.systemSettings.ready ? target.runtime.systemSettings.enabled : undefined,
     id: target.deviceId, update: target.update, handle: target.handle, name: target.name, runtime: target.runtime,
     state: target.state === 'sign-in-required' ? 'sign_in_required' : target.state, retryState: target.retryState,
   })));
@@ -64,15 +66,17 @@
   ) : undefined);
   const confirmed = $derived(connections?.listConfirmed ?? falseState);
 
-  let coworkEnabled = $state<boolean>();
+  let cloudCoworkAllowed = $state<boolean>();
   $effect(() => {
     if (!remote) return;
     const controller = new AbortController();
     void remote.getCoworkEnabled(controller.signal).then(enabled => {
-      if (!controller.signal.aborted) coworkEnabled = enabled;
-    }).catch(() => { if (!controller.signal.aborted) coworkEnabled = false; });
+      if (!controller.signal.aborted) cloudCoworkAllowed = enabled;
+    }).catch(() => { if (!controller.signal.aborted) cloudCoworkAllowed = false; });
     return () => controller.abort();
   });
+  const deviceCoworkEnabled = $derived(active ? active.coworkEnabled : ($confirmed && !hostDevices.length ? true : undefined));
+  const teamEnabled = $derived(cloudCoworkAllowed === true && deviceCoworkEnabled === true);
   const summary = createSummaryStore(cowork);
   const userId = $derived.by(() => {
     // Reconciliation publishes the device list even when the new account has no devices.
@@ -80,20 +84,21 @@
     return $confirmed && !$signInRequired ? connections?.userId ?? null : null;
   });
   $effect(() => {
-    if (coworkEnabled && userId) {
+    if (teamEnabled && userId) {
       summary.start();
       return () => summary.stop();
     }
   });
 
   $effect(() => {
-    if (!coworkEnabled || !userId) return;
+    if (!teamEnabled || !userId) return;
     const stops = summary.teams.map(team => watchTeamBots(team.id, userId!, hostDevices));
     return () => stops.forEach(stop => stop());
   });
 
   provideCowork({
-    get enabled() { return coworkEnabled === true; },
+    get enabled() { return teamEnabled; },
+    get cloudCoworkAllowed() { return cloudCoworkAllowed; },
     cowork, coworkFetch, coworkUpload, downloadFile, deliver, deliverSelfTrigger, connectTeamWs, summary,
     async profile(signal) { return (await loadRemoteAccess()).getCloudProfile(signal); },
     get userId() { return userId; }
@@ -120,7 +125,7 @@
 
   // A signed-out browser goes straight to Pontia sign-in, which returns to this page.
   $effect(() => {
-    if (signInUrl && !inviteRoute && (!teamsRoute || coworkEnabled)) redirectToSignIn(signInUrl);
+    if (signInUrl && !inviteRoute && (!teamsRoute || cloudCoworkAllowed)) redirectToSignIn(signInUrl);
   });
 
   $effect(() => {
@@ -219,7 +224,22 @@
 {/if}
 
 {#if teamsRoute}
-  {#if coworkEnabled}{@render children()}{:else if coworkEnabled === false || moduleError}<ErrorPage status={404} />{/if}
+  {#if cloudCoworkAllowed === false || moduleError}
+    <ErrorPage status={404} />
+  {:else if teamEnabled || (cloudCoworkAllowed && inviteRoute && signInUrl)}
+    {@render children()}
+  {:else}
+    <main class="grid min-h-svh place-content-center justify-items-center gap-4 p-6 text-center">
+      {#if cloudCoworkAllowed && active && deviceCoworkEnabled === false}
+        <h1 class="text-xl font-semibold text-heading">{$t('teamSettings.disabled')}</h1>
+        <Button variant="outline" href={'/' + active.handle + '/settings/common'}>{$t('teamSettings.openSettings')}</Button>
+      {:else if active?.runtime?.systemSettings.failed || loadError}
+        <Button variant="outline" onclick={() => active?.runtime ? active.runtime.systemSettings.refresh() : retry()}>{$t('common.retry')}</Button>
+      {:else}
+        <p role="status" class="text-sm text-muted-foreground">{$t('common.loading')}</p>
+      {/if}
+    </main>
+  {/if}
 {:else}
 <AppShell>
   <DashboardContent {handle}>{@render children()}</DashboardContent>

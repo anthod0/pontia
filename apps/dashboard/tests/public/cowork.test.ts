@@ -55,6 +55,7 @@ const host = (state: string) =>
       {
         id: "device",
         state,
+        coworkEnabled: true,
         runtime: {
           uploads: { uploadRequest },
           access: { apiSignal: (signal: AbortSignal) => signal },
@@ -413,4 +414,12 @@ test("clearing an offline default with pending proxy requests requires confirmat
     "https://pontia.dev/api/cowork/teams/team/me/default-bot",
     expect.objectContaining({ method: "PUT", body: '{"bot":null}' }),
   ]);
+});
+
+test("a disabled online target rejects delivery before verifying the request", async () => {
+  const dashboard = host("online");
+  dashboard.devices[0].coworkEnabled = false;
+  await expect(deliver(dashboard, item, card)).rejects.toThrow();
+  expect(network).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
 });

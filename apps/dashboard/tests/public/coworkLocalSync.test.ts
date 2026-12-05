@@ -18,6 +18,7 @@ const getBotMessages = vi.fn();
 const device = {
   id: "device",
   state: "online",
+  coworkEnabled: true,
   runtime: { api: { getBotMessages } },
 } as unknown as HostDevice;
 const changes = () =>
@@ -95,4 +96,14 @@ test("stopping a watcher discards stale device reads", async () => {
   finish({ status: { kind: "processing" } });
   await advance();
   expect(changes()).toEqual([]);
+});
+
+test("skips a disabled device even when the team snapshot still lists its bot", async () => {
+  setup("processing");
+  const stop = watchTeamBots("team", "me", [{ ...device, coworkEnabled: false }]);
+  await advance();
+  expect(changes()).toEqual([]);
+  expect(getBotMessages).not.toHaveBeenCalled();
+  expect(openBotChatStream).not.toHaveBeenCalled();
+  stop();
 });

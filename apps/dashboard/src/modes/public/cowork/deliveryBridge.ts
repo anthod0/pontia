@@ -38,32 +38,37 @@ async function deliverRequest(
   const key = receiptKey(request.request_id);
   const path = `/teams/${teamId}/requests/${request.request_id}`;
   return navigator.locks.request(key, async () => {
+    function targetDevice() {
+      const target = host.devices.find((d) => d.id === request.target_device_id);
+      if (target?.coworkEnabled === false || (target?.state === "online" && !target.coworkEnabled))
+        throw new Error("Team is unavailable on this device.");
+      return target;
+    }
     let saved = readStored(key, { required: true });
     if (!saved) {
-      const device = () =>
-        host.devices.find((d) => d.id === request.target_device_id && d.state === "online")
-          ?.runtime;
-      if (!device())
-        throw new DeviceOffline("The device is offline. Send to the bot when it is back online.");
+      function onlineRuntime() {
+        const device = targetDevice();
+        if (device?.state !== "online" || !device.runtime)
+          throw new DeviceOffline("The device is offline. Send to the bot when it is back online.");
+        return device.runtime;
+      }
+      onlineRuntime();
       const target = {
         target_team_bot_id: request.target_team_bot_id,
         expected_message_version: request.latest_message_version,
       };
       const verified = await cowork<Verified>(path + "/verify-delivery", target);
-      const runtime = device();
-      if (!runtime)
-        throw new DeviceOffline("The device is offline. Send to the bot when it is back online.");
       if (verified.target_device_id !== request.target_device_id)
         throw new Error("The device has changed. Refresh and try again.");
       const files = [];
       const storageKeys = [];
       for (const attachment of verified.attachments) {
         const storageKey = scopedKey("pontia.coworkUpload", request.request_id, attachment.id);
-        files.push(await deliverAttachment(runtime, teamId, attachment, storageKey));
+        files.push(await deliverAttachment(onlineRuntime(), teamId, attachment, storageKey));
         storageKeys.push(storageKey);
       }
       const content = files.length ? uploadMessage(verified.content, files) : verified.content;
-      const sent = await runtime.api.sendBotMessage(verified.target_local_bot_id, content);
+      const sent = await onlineRuntime().api.sendBotMessage(verified.target_local_bot_id, content);
       if (sent.status === "failed") throw new Error("The bot could not receive the message.");
       saved = JSON.stringify({
         ...target,
@@ -74,6 +79,7 @@ async function deliverRequest(
       for (const storageKey of storageKeys) writeStored(storageKey, null);
     }
     const receipt = JSON.parse(saved);
+    targetDevice();
     await cowork(path + "/receipt", receipt);
     writeStored(key, null);
     return receipt.local_bot_message_id;

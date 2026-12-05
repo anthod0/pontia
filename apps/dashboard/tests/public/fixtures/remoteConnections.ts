@@ -35,6 +35,7 @@ export function createRemoteAccessFixture() {
         }),
       );
     }
+    if (path.endsWith("/system/settings")) return Response.json({ cowork: { enabled: true } });
     if (path.endsWith("/schedules")) return Response.json({ data: [] });
     const data = path.endsWith("/workspaces")
       ? { workspaces: [] }

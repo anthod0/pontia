@@ -163,6 +163,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
         },
       ),
       entry.name,
+      entry.deviceId,
     ));
     const fetchDevice = (path: string, init: RequestInit) =>
       connection.e2eFetch(path, { ...init, signal: AbortSignal.timeout(15_000) });

@@ -3,6 +3,7 @@ import type { Locale } from "$lib/i18n";
 import { ApiError } from "./errors";
 
 import type {
+  SystemSettings,
   Schedule,
   ScheduleRun,
   Interaction,
@@ -1249,6 +1250,14 @@ export function createApi(device: DeviceRuntime) {
         directResponse: true,
       });
     },
+    getSystemSettings: (signal?: AbortSignal) =>
+      request<SystemSettings>("/system/settings", { signal, directResponse: true }),
+    patchSystemSettings: (settings: SystemSettings) =>
+      request<SystemSettings>("/system/settings", {
+        method: "PATCH",
+        body: settings,
+        directResponse: true,
+      }),
     listBots,
     listBotClients,
     listAgentClientModels,

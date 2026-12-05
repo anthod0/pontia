@@ -28,15 +28,19 @@ import { createUploadDrafts } from "../lib/uploads/draft";
 import { createPreviews } from "../lib/downloads/preview";
 import { createRecentPreviews } from "../lib/recentPreviews";
 import { downloads } from "../lib/downloads/manager";
+import { DeviceSystemSettings } from "./systemSettings.svelte";
 
 export class DeviceRuntime {
   readonly queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   private readonly unregisterDownloads: () => void;
+  readonly systemSettings: DeviceSystemSettings;
   constructor(
     readonly id: string,
     readonly access: ApiAccess,
     readonly name: string | null = null,
+    deviceId = id,
   ) {
+    this.systemSettings = new DeviceSystemSettings(deviceId, this.api);
     this.queryClient.mount();
     this.unregisterDownloads = downloads.registerDevice(this);
   }
