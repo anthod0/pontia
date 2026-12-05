@@ -1,3 +1,5 @@
+pub(crate) mod quota;
+
 use crate::AcpLaunch;
 use pontia_agent_control::client_contract::LaunchFile;
 use pontia_core::SessionMode;
