@@ -1,5 +1,5 @@
 use pontia_core::{
-    domain::{DomainEvent, ProjectionState},
+    domain::{DomainEvent, ProjectionState, TurnProjection},
     error::{Error, Result},
 };
 use pontia_storage_sqlite::repositories::{
@@ -51,6 +51,7 @@ pub(super) async fn insert_event_in_tx(
 pub(super) async fn persist_projections_in_tx(
     tx: &mut Transaction<'_, Sqlite>,
     projection: &ProjectionState,
+    changed_turns: Vec<&TurnProjection>,
     state_version: i64,
 ) -> Result<()> {
     for session in projection.sessions() {
@@ -73,7 +74,7 @@ pub(super) async fn persist_projections_in_tx(
         .await?;
     }
 
-    for turn in projection.turns() {
+    for turn in changed_turns {
         let metadata = serde_json::to_string(&turn.metadata)?;
         SqliteTurnRepository::upsert_projection_in_tx(
             tx,

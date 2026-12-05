@@ -33,6 +33,7 @@ pub(crate) enum SessionPhase {
 #[derive(Debug, Default)]
 pub(crate) struct SessionActor {
     serial: AsyncMutex<()>,
+    pub(crate) runtime_replacement: tokio::sync::RwLock<()>,
     phase: AtomicU8,
 }
 

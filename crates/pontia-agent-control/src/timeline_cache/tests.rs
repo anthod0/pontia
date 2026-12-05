@@ -81,6 +81,40 @@ fn item(role: &str, text: &str) -> TurnTimelineItem {
 }
 
 #[tokio::test]
+async fn fresh_page_can_be_read_while_another_connection_holds_the_write_lock() {
+    let f = Fixture::new().await;
+    let binding = f.session("session", false, "exited").await;
+    let key = key(&binding);
+    let items = vec![item("user", "question")];
+    f.cache.write(&key, &turn(), &items).await.unwrap();
+    let db = f.cache.db().await.unwrap();
+    let writer = db.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let page = tokio::time::timeout(Duration::from_secs(2), f.cache.read(&key, &[turn()]))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(page, Some(items));
+    writer.rollback().await.unwrap();
+}
+
+#[tokio::test]
+async fn decode_failure_evicts_the_corrupt_page() {
+    let f = Fixture::new().await;
+    let binding = f.session("session", false, "exited").await;
+    let key = key(&binding);
+    f.cache
+        .write(&key, &turn(), &[item("user", "question")])
+        .await
+        .unwrap();
+    sqlx::query("UPDATE cached_turns SET payload=x'ff'")
+        .execute(f.cache.db().await.unwrap())
+        .await
+        .unwrap();
+    assert!(f.cache.read(&key, &[turn()]).await.is_err());
+    assert_eq!(f.cache.read(&key, &[turn()]).await.unwrap(), None);
+}
+
+#[tokio::test]
 async fn persisted_page_preserves_entries_positions_and_cursor_boundaries() {
     let f = Fixture::new().await;
     let binding = f.session("session", false, "exited").await;

@@ -367,7 +367,7 @@ impl SessionCommandService {
         let Some(runtime) = runtime else {
             return self.command_session(session_id).await;
         };
-        self.upsert_resumed_runtime_binding(session_id, &runtime, target.control_runtime_role)
+        self.upsert_runtime_binding(session_id, &runtime, target.control_runtime_role)
             .await?;
         ingest
             .ingest_pontia_event(PontiaEvent::new(
@@ -457,6 +457,9 @@ impl SessionCommandService {
                 "A Session cannot restart a shared runtime".into(),
             ));
         }
+        let actor = self.inbox.scheduler.session(session_id);
+        let _delivery = actor.lock().await;
+        let _replacement = actor.runtime_replacement.write().await;
         let target = crate::runtime::ControlTarget::resolve(
             &self.pool,
             self.clients.registry(),
@@ -469,15 +472,11 @@ impl SessionCommandService {
         let mode = self.queries.session_mode(session_id).await?;
         let launch_mode = self.queries.session_launch_mode(session_id).await?;
         let _launch = pontia_runtime::launch_lock::launch(pontia_home)?;
-        let mut runtime_replacement_tx = self.pool.begin().await?;
-        SqliteTurnRepository::serialize_session_turn_writes_in_tx(
-            &mut runtime_replacement_tx,
-            session_id,
-        )
-        .await?;
-        if SqliteTurnRepository::active_turn_in_tx(&mut runtime_replacement_tx, session_id)
-            .await?
-            .is_some()
+        if actor.phase() != crate::inbox::SessionPhase::Idle
+            || SqliteTurnRepository::new(self.pool.clone())
+                .active_turn(session_id)
+                .await?
+                .is_some()
         {
             return Err(Error::StateConflict(format!(
                 "session {session_id} has an active Turn and its runtime cannot be replaced"
@@ -514,14 +513,8 @@ impl SessionCommandService {
                 prior_restart_count + 1,
             )
             .await?;
-        self.upsert_runtime_binding_in_tx(
-            &mut runtime_replacement_tx,
-            session_id,
-            &runtime,
-            target.control_runtime_role,
-        )
-        .await?;
-        runtime_replacement_tx.commit().await?;
+        self.upsert_runtime_binding(session_id, &runtime, target.control_runtime_role)
+            .await?;
         let ingest = self.event_ingest.clone();
         ingest
             .ingest_pontia_event(PontiaEvent::new(

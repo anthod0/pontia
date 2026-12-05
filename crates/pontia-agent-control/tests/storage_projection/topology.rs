@@ -6,6 +6,36 @@ use pontia_core::{
 use crate::fixture::{event, service};
 
 #[tokio::test]
+async fn recovered_topology_persists_without_advancing_the_turn_version() {
+    let service = service().await;
+    for (id, kind, turn) in [
+        ("created", EventType::SessionCreated, None),
+        ("started", EventType::TurnStarted, Some("turn")),
+        ("done", EventType::TurnCompleted, Some("turn")),
+    ] {
+        service
+            .ingest_reported_event(event(id, kind, "session", turn))
+            .await
+            .unwrap();
+    }
+    let mut recovery = event(
+        "recovered",
+        EventType::TurnTopologyRecovered,
+        "session",
+        Some("turn"),
+    );
+    recovery.source = pontia_core::domain::EventSource::SystemMonitor;
+    let result = service
+        .ingest_event_with_topology(recovery, TurnTopology::Root)
+        .await
+        .unwrap();
+    let turn = service.get_turn("turn").await.unwrap().unwrap();
+    assert_eq!(turn.topology, TurnTopology::Root);
+    assert_eq!(turn.state_version, 2);
+    assert_eq!(result.state_version, 4);
+}
+
+#[tokio::test]
 async fn topology_enrichment_is_atomic_durable_and_replayable() {
     let service = service().await;
     service

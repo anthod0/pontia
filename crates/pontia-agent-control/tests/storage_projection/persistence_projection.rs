@@ -6,6 +6,39 @@ use serde_json::json;
 use crate::fixture::{event, service};
 
 #[tokio::test]
+async fn session_exit_updates_only_the_active_turn() {
+    let service = service().await;
+    for (id, kind, turn) in [
+        ("create", EventType::SessionCreated, None),
+        ("first", EventType::TurnStarted, Some("old")),
+        ("done", EventType::TurnCompleted, Some("old")),
+        ("second", EventType::TurnStarted, Some("active")),
+    ] {
+        service
+            .ingest_reported_event(event(id, kind, "session", turn))
+            .await
+            .unwrap();
+    }
+    sqlx::query("UPDATE turns SET updated_at='2000-01-01T00:00:00Z' WHERE turn_id='old'")
+        .execute(&service.pool)
+        .await
+        .unwrap();
+    let result = service
+        .ingest_reported_event(event("exit", EventType::SessionExited, "session", None))
+        .await
+        .unwrap();
+    let updated: String = sqlx::query_scalar("SELECT updated_at FROM turns WHERE turn_id='old'")
+        .fetch_one(&service.pool)
+        .await
+        .unwrap();
+    assert_eq!(updated, "2000-01-01T00:00:00Z");
+    assert_eq!(result.state_version, 5);
+    let active = service.get_turn("active").await.unwrap().unwrap();
+    assert_eq!(active.state, TurnState::Interrupted);
+    assert_eq!(active.state_version, 2);
+}
+
+#[tokio::test]
 async fn ingest_persists_events_and_updates_projections() {
     let service = service().await;
 

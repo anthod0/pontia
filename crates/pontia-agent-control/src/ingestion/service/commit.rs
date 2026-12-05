@@ -16,6 +16,7 @@ use pontia_storage_sqlite::repositories::{
     events::SqliteEventRepository, sessions::SqliteSessionRepository, turns::SqliteTurnRepository,
 };
 use sqlx::SqlitePool;
+use std::collections::HashMap;
 
 pub(super) enum CommitCondition {
     SessionState(SessionState),
@@ -37,11 +38,16 @@ pub(super) enum CommitOutcome {
 pub(super) struct EventCommitter {
     pool: SqlitePool,
     clients: ClientRegistry,
+    scheduler: crate::inbox::InboxScheduler,
 }
 
 impl EventCommitter {
-    pub(super) fn new(pool: SqlitePool, clients: ClientRegistry) -> Self {
-        Self { pool, clients }
+    pub(super) fn new(service: &super::EventIngestService) -> Self {
+        Self {
+            pool: service.db(),
+            clients: service.clients.clone(),
+            scheduler: service.effects.scheduler.clone(),
+        }
     }
     pub(super) async fn commit(
         &self,
@@ -324,8 +330,18 @@ impl EventCommitter {
             let event_id = event.event_id.clone();
             return duplicate_without_effects(&mut tx, event, event_id).await;
         }
+        // A Session terminal event can interrupt the active Turn without naming it.
+        let active_turn_id = turns
+            .iter()
+            .find(|turn| turn.state.is_active())
+            .map(|turn| turn.turn_id.clone());
         let mut projection = ProjectionState::with_existing(sessions, turns)
             .with_execution_lifetime(lifecycle.execution_lifetime);
+        let mut prior_turns: HashMap<_, _> = active_turn_id
+            .iter()
+            .chain(&event.turn_id)
+            .map(|id| (id.clone(), projection.turn(id).cloned()))
+            .collect();
         let interaction_history =
             SqliteEventRepository::interaction_history_in_tx(&mut tx, &event.session_id)
                 .await?
@@ -342,8 +358,38 @@ impl EventCommitter {
             .transpose()?
             .flatten();
         if let Some(runtime_event) = &runtime_event {
+            if let Some(id) = &runtime_event.turn_id {
+                prior_turns
+                    .entry(id.clone())
+                    .or_insert_with(|| projection.turn(id).cloned());
+            }
             projection.apply(runtime_event)?;
         }
+
+        let changed_turns = prior_turns
+            .into_iter()
+            .filter_map(|(id, before)| {
+                projection
+                    .turn(&id)
+                    .filter(|after| Some(*after) != before.as_ref())
+            })
+            .collect::<Vec<_>>();
+        // A replacement must see any active Turn committed before its check.
+        // Adapter callbacks can still commit unrelated facts during restart.
+        let actor = changed_turns
+            .iter()
+            .any(|turn| turn.state.is_active())
+            .then(|| self.scheduler.session(&event.session_id));
+        let _turn_guard = if let Some(actor) = &actor {
+            Some(actor.runtime_replacement.try_read().map_err(|_| {
+                Error::StateConflict(format!(
+                    "session {} runtime is being replaced",
+                    event.session_id
+                ))
+            })?)
+        } else {
+            None
+        };
 
         project_runtime_in_tx(&mut tx, &event).await?;
         insert_event_in_tx(&mut tx, &event).await?;
@@ -356,7 +402,7 @@ impl EventCommitter {
         let state_version =
             SqliteEventRepository::session_event_count_in_tx(&mut tx, &event.session_id).await?;
 
-        persist_projections_in_tx(&mut tx, &projection, state_version).await?;
+        persist_projections_in_tx(&mut tx, &projection, changed_turns, state_version).await?;
         if event.event_type == EventType::SessionCreated {
             let environment = runtime_environment.unwrap_or_else(|| serde_json::json!({}));
             sqlx::query("UPDATE sessions SET application_id=?, application_ref=?, runtime_environment=? WHERE session_id=?")

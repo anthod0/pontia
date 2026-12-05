@@ -27,6 +27,11 @@ async fn sqlite_connections_use_wal_journal_and_ten_second_busy_timeout() {
         .await
         .expect("query busy_timeout");
 
+    let synchronous: i64 = sqlx::query_scalar("PRAGMA synchronous")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(synchronous, 1);
     assert_eq!(journal_mode, "wal");
     assert_eq!(busy_timeout, 10_000);
 }

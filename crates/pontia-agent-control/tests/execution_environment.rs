@@ -9,7 +9,10 @@ use pontia_agent_control::{
     control::InputReceipt,
     runtime::ControlTarget,
 };
-use pontia_core::Result;
+use pontia_core::{
+    Result,
+    domain::{EventSource, EventType, ReportedEvent},
+};
 use pontia_runtime::{GenericRuntimeManager, RuntimeStartRequest, RuntimeStartResult};
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 use serde_json::json;
@@ -18,9 +21,13 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
+use tokio::sync::oneshot;
 
 #[derive(Default)]
-struct Launcher(Mutex<Vec<RuntimeStartRequest>>);
+struct Launcher {
+    launches: Mutex<Vec<RuntimeStartRequest>>,
+    pause_restart: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
+}
 impl pontia_agent_control::client_contract::ClientConfiguration for Launcher {
     fn supports_mode(&self, _: &str, _: pontia_core::SessionMode) -> bool {
         true
@@ -40,7 +47,7 @@ impl pontia_agent_control::client_contract::ClientConfiguration for Launcher {
 }
 impl Launcher {
     fn launch(&self, request: ClientLaunchRequest<'_>) -> Result<RuntimeStartResult> {
-        self.0.lock().unwrap().push(request.runtime.clone());
+        self.launches.lock().unwrap().push(request.runtime.clone());
         GenericRuntimeManager.start_in_process(
             request.root,
             request.runtime,
@@ -74,7 +81,14 @@ impl ClientSession for Launcher {
         _target: &'a ControlTarget,
         request: ClientLaunchRequest<'a>,
     ) -> ClientOperation<'a, Option<RuntimeStartResult>> {
-        Box::pin(async move { self.launch(request).map(Some) })
+        Box::pin(async move {
+            let pause = self.pause_restart.lock().unwrap().take();
+            if let Some((entered, resume)) = pause {
+                entered.send(()).unwrap();
+                resume.await.unwrap();
+            }
+            self.launch(request).map(Some)
+        })
     }
     fn start_turn<'a>(
         &'a self,
@@ -118,14 +132,16 @@ async fn owned_private_directory_supports_restart_and_resume_but_rejects_fork() 
     check_launch_context(true).await;
 }
 
-async fn check_launch_context(private: bool) {
-    let root = tempfile::tempdir().unwrap();
+async fn setup_launcher(
+    root: &Path,
+    private: bool,
+) -> (sqlx::SqlitePool, ClientRegistry, Arc<Launcher>) {
     let pool = connect_sqlite("sqlite::memory:").await.unwrap();
     run_migrations(&pool).await.unwrap();
     if !private {
         pontia_agent_control::workspaces::upsert_canonical_workspace(
             &pool,
-            root.path().canonicalize().unwrap().to_str().unwrap(),
+            root.canonicalize().unwrap().to_str().unwrap(),
             None,
         )
         .await
@@ -143,6 +159,12 @@ async fn check_launch_context(private: bool) {
     client.configuration = Some(launcher.clone());
     let mut clients = ClientRegistry::default();
     clients.register(client);
+    (pool, clients, launcher)
+}
+
+async fn check_launch_context(private: bool) {
+    let root = tempfile::tempdir().unwrap();
+    let (pool, clients, launcher) = setup_launcher(root.path(), private).await;
     let environment = BTreeMap::from([
         ("CALLER_CONTEXT".to_string(), "context-1".to_string()),
         ("CALLER_EXTENSION".to_string(), "extension-2".to_string()),
@@ -235,7 +257,7 @@ async fn check_launch_context(private: bool) {
         .await
         .unwrap();
     {
-        let launches = launcher.0.lock().unwrap();
+        let launches = launcher.launches.lock().unwrap();
         assert_eq!(launches.len(), 3);
         for launch in launches.iter() {
             assert_eq!(launch.session_id, session);
@@ -264,6 +286,75 @@ async fn check_launch_context(private: bool) {
                 .contains("fixture-secret-must-not-leak")
         );
     }
+}
+
+#[tokio::test]
+async fn restart_allows_unrelated_writes_and_excludes_an_active_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let (pool, clients, launcher) = setup_launcher(root.path(), false).await;
+    let control = AgentControl::builder(pool, root.path().into())
+        .clients(clients)
+        .build();
+    let commands = control.session_commands();
+    let session = commands
+        .create_session(
+            serde_json::from_value(json!({
+                "client_type": "generic", "workspace": root.path()
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap()
+        .session
+        .session_id;
+    let (entered, restarting) = oneshot::channel();
+    let (resume, paused) = oneshot::channel();
+    *launcher.pause_restart.lock().unwrap() = Some((entered, paused));
+    let events = control.event_ingest_service();
+    let start = ReportedEvent::new(
+        "start".into(),
+        session.clone(),
+        Some("turn".into()),
+        EventSource::ExternalApi,
+        "generic".into(),
+        EventType::TurnStarted,
+        json!({}),
+    );
+    let concurrent_write = async {
+        restarting.await.unwrap();
+        events
+            .ingest_reported_event(ReportedEvent::new(
+                "other-created".into(),
+                "another-session".into(),
+                None,
+                EventSource::ExternalApi,
+                "generic".into(),
+                EventType::SessionCreated,
+                json!({}),
+            ))
+            .await
+            .unwrap();
+        assert!(matches!(
+            events.ingest_reported_event(start.clone()).await,
+            Err(pontia_core::Error::StateConflict(_))
+        ));
+        resume.send(()).unwrap();
+    };
+    let restart = async {
+        let (restart, ()) = tokio::join!(
+            commands.restart_session(&session, root.path()),
+            concurrent_write
+        );
+        restart.unwrap();
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(15), restart)
+        .await
+        .unwrap();
+    events.ingest_reported_event(start).await.unwrap();
+    assert!(matches!(
+        commands.restart_session(&session, root.path()).await,
+        Err(pontia_core::Error::StateConflict(_))
+    ));
 }
 
 #[test]
@@ -415,7 +506,7 @@ async fn owned_creation_is_idempotent_and_keeps_the_original_environment() {
     let second = second.unwrap();
     assert_eq!(first.session.session_id, second.session.session_id);
     assert_ne!(first.status, second.status);
-    assert_eq!(launcher.0.lock().unwrap().len(), 1);
+    assert_eq!(launcher.launches.lock().unwrap().len(), 1);
     assert_eq!(
         app.queries()
             .find_session_by_ownership(&ownership)

@@ -88,7 +88,7 @@ impl EventIngestService {
             .validate(&event)?;
         self.ensure_confirmed_event_matches_session_boundary(&event)
             .await?;
-        let outcome = super::commit::EventCommitter::new(self.db(), self.clients.clone())
+        let outcome = super::commit::EventCommitter::new(self)
             .commit(event, None, true, None, Some(write))
             .await?;
         self.apply_outcome(outcome).await?;

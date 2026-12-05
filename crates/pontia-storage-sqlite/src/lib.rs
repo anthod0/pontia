@@ -6,7 +6,7 @@ use std::time::Duration;
 use pontia_core::{Error, Result};
 use sqlx::{
     SqlitePool,
-    sqlite::{SqliteConnectOptions, SqliteJournalMode},
+    sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteSynchronous},
 };
 
 pub async fn connect_sqlite(database_url: &str) -> Result<SqlitePool> {
@@ -21,6 +21,7 @@ pub async fn connect_sqlite(database_url: &str) -> Result<SqlitePool> {
         .parse::<SqliteConnectOptions>()?
         .foreign_keys(true)
         .journal_mode(SqliteJournalMode::Wal)
+        .synchronous(SqliteSynchronous::Normal)
         .busy_timeout(Duration::from_secs(10));
 
     prepare_database_file(&options)?;

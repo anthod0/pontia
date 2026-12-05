@@ -299,7 +299,7 @@ impl EventIngestService {
         enforce_runtime_fence: bool,
         condition: Option<commit::CommitCondition>,
     ) -> Result<Option<EventIngestResult>> {
-        let outcome = commit::EventCommitter::new(self.db(), self.clients.clone())
+        let outcome = commit::EventCommitter::new(self)
             .commit(
                 event,
                 initial_agent_binding,

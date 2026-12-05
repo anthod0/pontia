@@ -3,6 +3,8 @@ use crate::{AgentBinding, client_contract::raw_transcripts::TurnTimelineItem};
 use pontia_core::{Error, Result};
 use sqlx::Row;
 
+const READ_TOUCH_INTERVAL_SECS: i64 = 60;
+
 pub(crate) struct CacheKey<'a> {
     pub binding: &'a AgentBinding,
     pub source: &'a str,
@@ -30,7 +32,7 @@ impl TimelineCache {
         let id = &key.binding.session_id;
         let db = self.db().await?;
         let (protected, updated) = self.activity(id).await?;
-        let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = db.begin().await?;
         let session: Option<(i64, bool)> = sqlx::query_as(
             "SELECT last_active_at, EXISTS (
                 SELECT 1 FROM cached_sources WHERE session_id=?1 AND source_key=?2
@@ -52,11 +54,12 @@ impl TimelineCache {
             return Ok(None);
         };
         if !protected && active.max(updated) < now() - RETENTION {
-            sqlx::query("DELETE FROM cached_sessions WHERE session_id=?")
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
             tx.commit().await?;
+            sqlx::query("DELETE FROM cached_sessions WHERE session_id=? AND last_active_at=?")
+                .bind(id)
+                .bind(active)
+                .execute(db)
+                .await?;
             return Ok(None);
         }
         if !valid_source {
@@ -78,35 +81,46 @@ impl TimelineCache {
         .bind(serde_json::to_string(turns)?)
         .bind(id).bind(key.source).bind(key.generation).bind(key.revision)
         .fetch_all(&mut *tx).await?;
+        tx.commit().await?;
         if rows.len() != turns.len() {
             return Ok(None);
         }
         let mut items = Vec::new();
         for row in rows {
             let turn_id: &str = row.try_get("turn_id")?;
-            match decode_page(
-                turn_id,
-                row.try_get("encoding")?,
-                row.try_get("payload")?,
-                row.try_get("checkpoints")?,
-            ) {
+            let encoding = row.try_get("encoding")?;
+            let payload: &[u8] = row.try_get("payload")?;
+            let checkpoints: &str = row.try_get("checkpoints")?;
+            match decode_page(turn_id, encoding, payload, checkpoints) {
                 Ok(entries) => items.extend(entries),
                 Err(error) => {
-                    sqlx::query("DELETE FROM cached_turns WHERE session_id=? AND source_key=? AND generation=? AND turn_id=?")
-                        .bind(id).bind(key.source).bind(key.generation).bind(turn_id).execute(&mut *tx).await?;
-                    tx.commit().await?;
+                    // A writer may already have repaired the page after our snapshot.
+                    sqlx::query(
+                        "DELETE FROM cached_turns AS t
+                         WHERE session_id=? AND source_key=? AND generation=? AND turn_id=?
+                           AND revision=? AND encoding=? AND payload=?
+                           AND (SELECT json_group_array(json_array(position, item_json) ORDER BY position)
+                                FROM cached_checkpoints c WHERE (c.session_id,c.source_key,c.generation,c.turn_id)
+                                = (t.session_id,t.source_key,t.generation,t.turn_id))=?",
+                    )
+                    .bind(id)
+                    .bind(key.source)
+                    .bind(key.generation)
+                    .bind(turn_id)
+                    .bind(key.revision)
+                    .bind(encoding)
+                    .bind(payload)
+                    .bind(checkpoints)
+                    .execute(db)
+                    .await?;
                     return Err(error);
                 }
             }
         }
-        sqlx::query(
-            "UPDATE cached_sessions SET last_active_at=max(last_active_at,?) WHERE session_id=?",
-        )
-        .bind(now().max(updated))
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
+        let at = now().max(updated);
+        if at.saturating_sub(active) >= READ_TOUCH_INTERVAL_SECS {
+            self.touch(id, at).await;
+        }
         Ok(Some(items))
     }
 
