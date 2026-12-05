@@ -141,6 +141,7 @@ test("upgrading a team corrects both projected and queued default-bot mentions",
     ALTER TABLE inbox_requests ADD COLUMN local_reply_count INTEGER NOT NULL DEFAULT 0;
     UPDATE d1_sync_outbox SET payload_json=json_set(payload_json,'$.local_reply_count',3)
       WHERE event_type='cowork_inbox_index';
+    ALTER TABLE team_members DROP COLUMN presence_preference;
     DELETE FROM schema_migrations WHERE version>=4`);
   migrate(memoryStorage(local));
   await out.flush();

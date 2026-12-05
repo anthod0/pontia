@@ -45,6 +45,7 @@ import {
   messageEditInput,
   inboxSummaryQuery,
   snapshotQuery,
+  presenceInput,
 } from "./validation";
 import {
   domainError,
@@ -248,6 +249,9 @@ app.delete("/teams/:tid/members/:uid", async (c) =>
   c.json(await c.var.team.removeMember(c.var.actor, parse(id, c.req.param("uid")))),
 );
 app.post("/teams/:tid/archive", async (c) => c.json(await c.var.team.archiveTeam(c.var.actor)));
+app.patch("/teams/:tid/me/presence", async (c) =>
+  c.json(await c.var.team.setPresence(c.var.actor, (await json(c, presenceInput)).preference)),
+);
 app.get("/teams/:tid/snapshot", async (c) => {
   const snapshot = await c.var.team.snapshot(
     c.var.actor,

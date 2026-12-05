@@ -97,6 +97,7 @@ type EventType =
   | "bot.removed"
   | "bot.status_changed"
   | "presence.updated"
+  | "self.presence_updated"
   | "team.updated";
 export type WsServerEvent = { [T in EventType]: { type: T; [field: string]: unknown } }[EventType];
 export type WsClientFrame = { type: "ping" };

@@ -56,6 +56,8 @@ export const inboxSummaryQuery = z.object({
   current_device_id: id.optional(),
   current_bot_id: botInput.shape.local_bot_id.optional(),
 });
+export const presenceInput = z.object({ preference: z.enum(["online", "invisible"]) });
+export type PresencePreference = z.infer<typeof presenceInput>["preference"];
 export const snapshotQuery = z.object({ channel_id: id.optional() });
 export const deliveryInput = z.object({
   target_team_bot_id: id,

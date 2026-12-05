@@ -76,7 +76,12 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
     [3],
     [4],
     [5],
+    [6],
   ]);
+  expect(db.query("SELECT DISTINCT presence_preference FROM team_members").values()).toEqual([
+    ["online"],
+  ]);
+  expect(() => db.exec("UPDATE team_members SET presence_preference='away'")).toThrow(/CHECK/);
   expect(db.query("SELECT kind FROM channels").get()).toEqual({ kind: "channel" });
   expect(
     db.query("SELECT last_read_seq,muted,unread_mention_count FROM channel_members").values(),
@@ -153,7 +158,9 @@ test("hibernated sockets route channel, DM and private events to eligible users 
   db.run(dm, ["dm"]);
   db.exec("INSERT INTO channel_members(channel_id,user_id) VALUES('dm','alice'),('dm','bob')");
   const sockets = ["alice", "alice", "bob", "charlie", "former"].map((id) => new MemberSocket(id));
+  db.exec("UPDATE team_members SET presence_preference='invisible' WHERE user_id='bob'");
   const hub = new RealtimeHub({
+    storage,
     getWebSockets: (tag?: string) =>
       sockets.filter((socket) => tag === undefined || tag === "user:" + socket.userId),
   } as unknown as DurableObjectState);
@@ -168,7 +175,8 @@ test("hibernated sockets route channel, DM and private events to eligible users 
     ["channel.updated"],
     [],
   ]);
-  expect(hub.onlineUserIds()).toEqual(["alice", "bob", "charlie", "former"]);
+  expect(hub.connectedUserIds()).toEqual(["alice", "bob", "charlie", "former"]);
+  expect(hub.onlineUserIds()).toEqual(["alice", "charlie"]);
   hub.disconnectUser("alice");
   expect(sockets.map((s) => s.closed)).toEqual([
     [4003, "membership_revoked"],
@@ -177,7 +185,8 @@ test("hibernated sockets route channel, DM and private events to eligible users 
     undefined,
     undefined,
   ]);
-  expect(hub.onlineUserIds()).toEqual(["bob", "charlie", "former"]);
+  expect(hub.connectedUserIds()).toEqual(["bob", "charlie", "former"]);
+  expect(hub.onlineUserIds()).toEqual(["charlie"]);
   hub.disconnectAll();
   expect(sockets.slice(2).map((s) => s.closed)).toEqual(Array(3).fill([4003, "team_closed"]));
 });

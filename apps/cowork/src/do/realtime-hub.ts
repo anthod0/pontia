@@ -53,12 +53,25 @@ export class RealtimeHub {
     if (frame?.type === "ping") ws.send(JSON.stringify({ type: "pong", ts: Date.now() }));
   }
 
-  onlineUserIds() {
-    const online = new Set<string>();
+  connectedUserIds() {
+    const connected = new Set<string>();
     for (const ws of this.ctx.getWebSockets()) {
       if (ws.readyState === WebSocket.OPEN)
-        online.add((ws.deserializeAttachment() as Actor).userId);
+        connected.add((ws.deserializeAttachment() as Actor).userId);
     }
-    return [...online];
+    return [...connected];
+  }
+
+  onlineUserIds() {
+    const connected = this.connectedUserIds();
+    if (!connected.length) return [];
+    return this.ctx.storage.sql
+      .exec<{ user_id: string }>(
+        `SELECT user_id FROM team_members WHERE status='active' AND presence_preference='online'
+       AND user_id IN (SELECT value FROM json_each(?)) ORDER BY user_id`,
+        JSON.stringify(connected),
+      )
+      .toArray()
+      .map((row) => row.user_id);
   }
 }

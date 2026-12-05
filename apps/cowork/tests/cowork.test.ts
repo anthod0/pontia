@@ -987,6 +987,68 @@ test("opening a newly created channel shows its connected creator online", async
   expect(snapshot.online_user_ids).toEqual([owner]);
 });
 
+test("presence changes broadcast visible members and synchronize only the caller's tabs", async () => {
+  const { base, t } = await setupTeam(guest);
+  const path = base + "/me/presence";
+  const snapshot = base + "/snapshot";
+  const observer = await connect(base, owner);
+  const first = await connect(base, guest);
+  const second = await connect(base, guest);
+  const all = [guest, owner].sort();
+  expect(await api(snapshot, guest)).toMatchObject({
+    my_presence_preference: "online",
+    online_user_ids: expect.arrayContaining(all),
+  });
+  await api(path, guest, "PATCH", { preference: "away" }, 400);
+  await api(path, outsider, "PATCH", { preference: "invisible" }, 403);
+  expect(await api(path, guest, "PATCH", { preference: "invisible" })).toEqual({
+    preference: "invisible",
+  });
+  for (const tab of [first, second])
+    await tab.waitFor("self.presence_updated", { preference: "invisible" });
+  const publicView = await api(snapshot, owner);
+  expect(publicView).toMatchObject({ my_presence_preference: "online", online_user_ids: [owner] });
+  for (const member of publicView.members) expect(member).not.toHaveProperty("presence_preference");
+
+  await mf.unsafeEvictDurableObject("cowork", "TeamDurableObject", {
+    name: t.id,
+    webSockets: "hibernate",
+  });
+  for (const tab of [first, second]) {
+    tab.ws.close(1000, "done");
+    await tab.waitForClose();
+  }
+  const reconnected = await connect(base, guest);
+  expect(await api(snapshot, guest)).toMatchObject({
+    my_presence_preference: "invisible",
+    online_user_ids: [owner],
+  });
+  await api(path, guest, "PATCH", { preference: "online" });
+  await reconnected.waitFor("self.presence_updated", { preference: "online" });
+  observer.ws.send(JSON.stringify({ type: "ping" }));
+  await observer.waitFor("pong");
+  expect(
+    observer.frames
+      .filter((f) => f.type === "presence.updated")
+      .map((f) => f.online_user_ids.sort()),
+  ).toEqual([[owner], all, [owner], all]);
+  expect(observer.frames.some((f) => f.type === "self.presence_updated")).toBe(false);
+});
+
+test("an invisible member receives channel and DM messages as the team's only connection", async () => {
+  const { base, msg } = await setupTeam(guest);
+  await api(base + "/me/presence", guest, "PATCH", { preference: "invisible" });
+  const other = await setupTeam(guest);
+  expect((await api(other.base + "/snapshot", guest)).my_presence_preference).toBe("online");
+  const hidden = await connect(base, guest);
+  const dm = await api(base + "/dms", owner, "POST", { peer_user_id: guest }, 201);
+  for (const path of [msg, base + "/channels/" + dm.id + "/messages"]) {
+    const sent = await api(path, owner, "POST", { body: "hello" }, 201);
+    await hidden.waitFor("message.created", { message_id: sent.id });
+  }
+  expect(hidden.frames.some((f) => f.type === "presence.updated")).toBe(false);
+});
+
 test("hibernating sockets keep DM events private and close on membership removal", async () => {
   const { base, t, bot } = await setupTeam();
   const invite = await api(base + "/invites", owner, "POST", { expires_at: expiresInDays(1) }, 201);

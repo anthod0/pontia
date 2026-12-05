@@ -309,5 +309,10 @@ export function migrate(storage: DurableObjectStorage) {
         WHERE event_type='cowork_inbox_index'`);
       sql.exec("INSERT INTO schema_migrations VALUES(5)");
     }
+    if (version < 6) {
+      sql.exec(`ALTER TABLE team_members ADD COLUMN presence_preference TEXT NOT NULL DEFAULT 'online'
+        CHECK(presence_preference IN ('online','invisible'))`);
+      sql.exec("INSERT INTO schema_migrations VALUES(6)");
+    }
   });
 }

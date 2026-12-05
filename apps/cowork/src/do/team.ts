@@ -1,5 +1,5 @@
 import * as files from "./files";
-import type { FileInput } from "../validation";
+import type { FileInput, PresencePreference } from "../validation";
 import { DurableObject } from "cloudflare:workers";
 import { v7 } from "uuid";
 import {
@@ -48,6 +48,8 @@ export class TeamDurableObject extends DurableObject<Env> {
     this.out = new Outbox(ctx.storage, env.DB);
     if (this.hasSchema) {
       migrate(ctx.storage);
+      if (ctx.getWebSockets().length && !ctx.storage.kv.get("published_presence"))
+        ctx.storage.kv.put("published_presence", this.hub.onlineUserIds());
       this.deletingTeamId = this.sql
         .exec<{ team_id: string }>("SELECT team_id FROM team_meta WHERE status='deleted'")
         .toArray()[0]?.team_id;
@@ -70,11 +72,17 @@ export class TeamDurableObject extends DurableObject<Env> {
     } else if (typeof event.channel_id === "string") {
       this.hub.broadcastToChannel(this.sql, event.channel_id, event);
     } else {
-      this.hub.sendToUsers(this.hub.onlineUserIds(), event);
+      this.hub.sendToUsers(this.hub.connectedUserIds(), event);
     }
   }
   private presence() {
-    this.emit({ type: "presence.updated", online_user_ids: this.hub.onlineUserIds() });
+    if (!this.hasSchema) return;
+    const online = this.hub.onlineUserIds();
+    // Close callbacks can wake a hibernated DO after the socket has already closed.
+    const last = this.ctx.storage.kv.get<string[]>("published_presence") ?? [];
+    if (last.length === online.length && last.every((id, i) => id === online[i])) return;
+    this.ctx.storage.kv.put("published_presence", online);
+    this.emit({ type: "presence.updated", online_user_ids: online });
   }
   override async fetch(request: Request) {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
@@ -133,7 +141,7 @@ export class TeamDurableObject extends DurableObject<Env> {
       await this.out.schedule();
       await afterCommit?.();
       await this.out.flush();
-      if (!this.hub.onlineUserIds().length) return;
+      if (!this.hub.connectedUserIds().length) return;
       for (const event of events) this.emit(event);
       // Include indirect changes, such as pending requests closed by a channel archive.
       const inboxUpdates = new Set(
@@ -339,6 +347,20 @@ export class TeamDurableObject extends DurableObject<Env> {
         .toArray(),
       bots: bots.listTeamBots(this.sql),
     };
+  }
+  setPresence(actor: Actor, preference: PresencePreference) {
+    const user = this.user(actor);
+    const member = assertActiveMember(this.sql, user);
+    if (member.presence_preference !== preference) {
+      this.sql.exec(
+        "UPDATE team_members SET presence_preference=? WHERE user_id=?",
+        preference,
+        user,
+      );
+      this.presence();
+      this.hub.sendToUsers([user], { type: "self.presence_updated", preference });
+    }
+    return { preference };
   }
   snapshot(actor: Actor, cid?: string) {
     return governance.buildSnapshot(this.sql, this.user(actor), cid, this.hub.onlineUserIds());

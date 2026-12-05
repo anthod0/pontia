@@ -1,9 +1,15 @@
 import { fail, type Actor, type TeamRole } from "../types";
+import type { PresencePreference } from "../validation";
 
 export function assertActiveMember(sql: SqlStorage, userId: string) {
   const member = sql
-    .exec<{ user_id: string; role: TeamRole; team_status: string }>(
-      `SELECT user_id,role,t.status AS team_status FROM team_members m CROSS JOIN team_meta t
+    .exec<{
+      user_id: string;
+      role: TeamRole;
+      presence_preference: PresencePreference;
+      team_status: string;
+    }>(
+      `SELECT user_id,role,presence_preference,t.status AS team_status FROM team_members m CROSS JOIN team_meta t
      WHERE m.user_id=? AND m.status='active'`,
       userId,
     )

@@ -202,7 +202,7 @@ export function buildSnapshot(
   channelId: string | null | undefined,
   onlineUserIds: string[],
 ) {
-  const { role } = assertActiveMember(sql, userId);
+  const { role, presence_preference } = assertActiveMember(sql, userId);
   if (channelId) assertChannelAccess(sql, userId, channelId);
   const channels = listChannels(sql, userId);
   const members = sql
@@ -236,6 +236,7 @@ export function buildSnapshot(
     channels,
     members,
     bots: listTeamBots(sql),
+    my_presence_preference: presence_preference,
     online_user_ids: members.map((m) => m.user_id).filter((id) => online.has(id)),
     my_default_bot: getMyDefaultBot(sql, userId),
     sync_seq,
