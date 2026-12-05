@@ -8,6 +8,8 @@ license.workspace = true
 pontia-agent-control.workspace = true
 pontia-core.workspace = true
 pontia-runtime.workspace = true
+serde = { workspace = true, features = ["derive"] }
+time = { workspace = true, features = ["parsing"] }
 serde_json.workspace = true
 uuid = { workspace = true, features = ["v4"] }
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "process", "sync", "io-util", "net", "time"] }

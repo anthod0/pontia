@@ -8,6 +8,7 @@ mod interactions;
 mod models;
 mod output;
 mod peer;
+mod quota;
 mod reports;
 mod resume;
 pub mod setup;

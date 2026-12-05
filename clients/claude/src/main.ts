@@ -2,10 +2,15 @@ import { bootstrap, serve } from "./server.js";
 import { historyInfo, readHistory } from "./history.js";
 import { listModels } from "./models.js";
 import { preflight } from "./preflight.js";
+import { usage } from "./usage.js";
 
 async function main(): Promise<void> {
   if (process.argv[2] === "preflight") {
     await preflight();
+    return;
+  }
+  if (process.argv[2] === "usage") {
+    process.stdout.write(JSON.stringify(await usage(process.cwd())) + "\n");
     return;
   }
   if (process.argv[2] === "models") {
