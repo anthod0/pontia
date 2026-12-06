@@ -173,7 +173,10 @@ async fn workflow_run_creates_and_starts_a_linear_agent_workflow() {
         nodes[0].session_id.as_deref(),
         body["data"]["started_nodes"][0]["session_id"].as_str()
     );
-    assert_eq!(workflow.initiator_session_id, "sess_http_node");
+    assert_eq!(
+        workflow.initiator_session_id.as_deref(),
+        Some("sess_http_node")
+    );
 }
 
 #[tokio::test]
@@ -455,6 +458,6 @@ async fn codex_session_without_a_runtime_id_starts_a_workflow() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(row.initiator_session_id, "codex-origin");
+    assert_eq!(row.initiator_session_id.as_deref(), Some("codex-origin"));
     assert_eq!(row.state, "running");
 }

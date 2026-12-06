@@ -30,7 +30,7 @@ async fn repository_persists_workflow_nodes_bindings() {
     .expect("create associated session");
     repository
         .create_workflow(CreateWorkflowRecord {
-            initiator_session_id: "origin".into(),
+            initiator_session_id: Some("origin".into()),
             workflow_id: "wf_1".to_string(),
             title: "Draft release notes".to_string(),
             cwd: "/work/project".to_string(),
@@ -84,7 +84,7 @@ async fn repository_persists_workflow_nodes_bindings() {
     assert_eq!(workflow.title, "Draft release notes");
     assert_eq!(workflow.cwd, "/work/project");
     assert_eq!(workflow.state, "running");
-    assert_eq!(workflow.initiator_session_id, "origin");
+    assert_eq!(workflow.initiator_session_id.as_deref(), Some("origin"));
 
     let nodes = repository.list_nodes("wf_1").await.expect("list nodes");
     assert_eq!(nodes.len(), 2);
@@ -125,7 +125,7 @@ async fn starting_a_pending_workflow_sets_the_start_time() {
     .unwrap();
     repository
         .create_workflow(CreateWorkflowRecord {
-            initiator_session_id: "origin".into(),
+            initiator_session_id: Some("origin".into()),
             workflow_id: "wf_start".to_string(),
             title: "Start me".to_string(),
             cwd: "/work/project".to_string(),
@@ -165,7 +165,7 @@ async fn completing_a_running_workflow_sets_the_completion_time() {
     .unwrap();
     repository
         .create_workflow(CreateWorkflowRecord {
-            initiator_session_id: "origin".into(),
+            initiator_session_id: Some("origin".into()),
             workflow_id: "wf_complete".to_string(),
             title: "Complete me".to_string(),
             cwd: "/work/project".to_string(),
@@ -204,7 +204,7 @@ async fn node_activation_claim_blocks_pause_until_the_session_is_bound() {
     .unwrap();
     repository
         .create_workflow(CreateWorkflowRecord {
-            initiator_session_id: "origin".into(),
+            initiator_session_id: Some("origin".into()),
             workflow_id: "wf_activation_gate".to_string(),
             title: "Activation gate".to_string(),
             cwd: "/work/project".to_string(),

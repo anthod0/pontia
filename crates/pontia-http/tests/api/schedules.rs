@@ -281,7 +281,7 @@ async fn dashboard_bot_target_and_run_history_use_persisted_outcomes() {
     let app = TestApp::new().await;
     sqlx::raw_sql("
         INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('b','Night watch','generic','default','test');
-        INSERT INTO schedules VALUES ('s','* * * * *','p','w','prompt','bot','b',0,'a','a');
+        INSERT INTO schedules(schedule_id,cron_expr,profile_id,workspace_id,prompt,delivery_target_kind,delivery_target_id,enabled,created_at,updated_at) VALUES ('s','* * * * *','p','w','prompt','bot','b',0,'a','a');
         INSERT INTO sessions(session_id,client_type,state) VALUES
             ('r','generic','busy'), ('c','generic','exited'), ('f','generic','exited'),
             ('i','generic','exited'), ('e','generic','exited');
@@ -296,7 +296,7 @@ async fn dashboard_bot_target_and_run_history_use_persisted_outcomes() {
             ('ie','i','i','test','generic','turn.interrupted','2026-01-01T10:00:03Z');
     ").execute(&app.db).await.unwrap();
     for (minute, session) in ["missing", "e", "i", "f", "c", "r"].iter().enumerate() {
-        sqlx::query("INSERT INTO schedule_runs VALUES (?, 's', ?, ?, 'a')")
+        sqlx::query("INSERT INTO schedule_runs(run_id,schedule_id,session_id,scheduled_for,created_at) VALUES (?, 's', ?, ?, 'a')")
             .bind(format!("run-{session}"))
             .bind(session)
             .bind(format!("2026-01-01T10:{minute:02}:00.000Z"))

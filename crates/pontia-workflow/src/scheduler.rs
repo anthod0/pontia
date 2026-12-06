@@ -39,34 +39,13 @@ where
         }
     }
 
-    pub async fn run(&self, mut request: RunWorkflowRequest) -> Result<RunWorkflowOutcome> {
-        validate_run_request(&request)?;
+    pub async fn run(&self, request: RunWorkflowRequest) -> Result<RunWorkflowOutcome> {
+        validate_run_request(&request.workflow_id, &request.title, &request.nodes)?;
         self.ensure_control_target(&request.session_id, request.runtime_id.as_deref())
             .await?;
-        for node in &mut request.nodes {
-            node.id = node.id.trim().to_string();
-            node.phase = node.phase.trim().to_string();
-            for dependency in &mut node.depends_on {
-                *dependency = dependency.trim().to_string();
-            }
-        }
-        let mut nodes = Vec::with_capacity(request.nodes.len());
-        for (index, definition) in request.nodes.iter().enumerate() {
-            let node_id = format!("node_{}", Uuid::now_v7());
-            nodes.push(CreateWorkflowNodeRecord {
-                node_id,
-                workflow_id: request.workflow_id.clone(),
-                node_key: definition.id.clone(),
-                depends_on: definition.depends_on.clone(),
-                step_index: index as i64,
-                phase: definition.phase.clone(),
-                title: definition.title.clone(),
-                instructions: definition.instructions.clone(),
-                execution_profile_id: Some(definition.execution_profile_id.clone()),
-            });
-        }
+        let nodes = prepare_nodes(&request.workflow_id, request.nodes);
         let record = CreateWorkflowRecord {
-            initiator_session_id: request.session_id,
+            initiator_session_id: Some(request.session_id),
             workflow_id: request.workflow_id.clone(),
             title: request.title,
             cwd: request.cwd,
@@ -75,7 +54,7 @@ where
         match request.target {
             Some(target) => {
                 self.repository
-                    .create_definition_for_target(record, nodes, target)
+                    .create_definition_for_target(record, nodes, target, None, None)
                     .await
             }
             None => self.repository.create_definition(record, nodes).await,
@@ -86,6 +65,34 @@ where
             workflow_id: request.workflow_id,
             started_nodes: started.started_nodes,
         })
+    }
+
+    pub async fn run_from_origin(&self, request: crate::OriginWorkflowRequest) -> Result<String> {
+        validate_run_request(&request.workflow_id, &request.title, &request.nodes)?;
+        let nodes = prepare_nodes(&request.workflow_id, request.nodes);
+        let record = CreateWorkflowRecord {
+            initiator_session_id: None,
+            workflow_id: request.workflow_id.clone(),
+            title: request.title,
+            cwd: request.cwd,
+            state: "pending".into(),
+        };
+        self.repository
+            .create_definition_for_target(
+                record,
+                nodes,
+                request.target,
+                Some(&request.origin),
+                request.session_mode,
+            )
+            .await?;
+        if let Err(error) = self.start(&request.workflow_id).await {
+            let workflow = self.repository.get_workflow(&request.workflow_id).await?;
+            if !workflow.is_some_and(|row| row.state == "failed") {
+                return Err(error);
+            }
+        }
+        Ok(request.workflow_id)
     }
 
     pub async fn start(&self, workflow_id: &str) -> Result<StartWorkflowOutcome> {
@@ -225,4 +232,29 @@ where
             tracing::warn!(workflow_id, %session_id, %error, "failed to stop unbound Session after Workflow startup failure");
         }
     }
+}
+
+fn prepare_nodes(
+    workflow_id: &str,
+    definitions: Vec<crate::WorkflowNodeDefinition>,
+) -> Vec<CreateWorkflowNodeRecord> {
+    definitions
+        .into_iter()
+        .enumerate()
+        .map(|(index, node)| CreateWorkflowNodeRecord {
+            node_id: format!("node_{}", Uuid::now_v7()),
+            workflow_id: workflow_id.to_owned(),
+            node_key: node.id.trim().to_owned(),
+            depends_on: node
+                .depends_on
+                .into_iter()
+                .map(|key| key.trim().to_owned())
+                .collect(),
+            step_index: index as i64,
+            phase: node.phase.trim().to_owned(),
+            title: node.title,
+            instructions: node.instructions,
+            execution_profile_id: Some(node.execution_profile_id),
+        })
+        .collect()
 }

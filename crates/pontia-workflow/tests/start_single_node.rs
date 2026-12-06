@@ -53,7 +53,7 @@ async fn start_launches_every_root_node() {
     repository
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_parallel".into(),
                 title: "Parallel".into(),
                 cwd: "/workspace/project".into(),
@@ -117,7 +117,7 @@ async fn start_launches_first_node_with_its_profile_and_workflow_context() {
     .unwrap();
     repository
         .create_workflow(CreateWorkflowRecord {
-            initiator_session_id: "origin".into(),
+            initiator_session_id: Some("origin".into()),
             workflow_id: "wf_start".to_string(),
             title: "Release workflow".to_string(),
             cwd: "/workspace/project".to_string(),

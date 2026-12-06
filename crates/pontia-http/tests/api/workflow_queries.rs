@@ -62,7 +62,7 @@ async fn external_workflow_context_returns_active_node_details() {
         .clone()
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_observe".to_string(),
                 title: "Context workflow".to_string(),
                 cwd: app.workspace().path().display().to_string(),
@@ -129,7 +129,7 @@ async fn external_workflow_context_resolves_builtin_profile_details() {
         .clone()
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_observe".into(),
                 title: "Built-in profile".into(),
                 cwd: app.workspace().path().display().to_string(),
@@ -159,7 +159,7 @@ async fn failed_workflow_context_identifies_the_failed_and_cancelled_nodes() {
         .clone()
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_observe".into(),
                 title: "Failed workflow".into(),
                 cwd: app.workspace().path().display().to_string(),
@@ -215,7 +215,7 @@ async fn invalid_legacy_phase_returns_a_context_conflict() {
         .clone()
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_observe".to_string(),
                 title: "Legacy workflow".to_string(),
                 cwd: app.workspace().path().display().to_string(),
@@ -280,7 +280,7 @@ async fn session_workflow_relationship_distinguishes_initiators_and_agent_nodes(
     app.workflows
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_observe".into(),
                 title: "Related workflow".into(),
                 cwd: app.workspace().path().display().to_string(),

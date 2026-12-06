@@ -21,7 +21,7 @@ pub(super) async fn seed_linear_workflow(
 ) {
     repository
         .create_workflow(CreateWorkflowRecord {
-            initiator_session_id: "origin".into(),
+            initiator_session_id: Some("origin".into()),
             workflow_id: workflow_id.to_string(),
             title: "Convergence workflow".to_string(),
             cwd: "/workspace/project".to_string(),

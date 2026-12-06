@@ -112,7 +112,7 @@ async fn partial_root_start_failure_releases_unfinished_activation_claims() {
     repository
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_partial_start".into(),
                 title: "Partial start".into(),
                 cwd: "/workspace".into(),

@@ -323,7 +323,7 @@ async fn workflow_resume_continues_an_interrupted_node_after_its_sibling_complet
     repository
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_generic_resume".to_string(),
                 title: "Resume workflow".to_string(),
                 cwd: "/workspace/project".to_string(),

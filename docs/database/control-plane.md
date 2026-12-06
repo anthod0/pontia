@@ -367,14 +367,22 @@ CREATE TABLE workflows (
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     started_at TEXT,
     completed_at TEXT
-, initiator_session_id TEXT NOT NULL, target_kind TEXT NOT NULL DEFAULT 'session'
+, target_kind TEXT NOT NULL DEFAULT 'session'
     CHECK (target_kind IN ('session', 'application')), target_application_id TEXT
     CHECK ((target_kind = 'application') = (target_application_id IS NOT NULL)), target_id TEXT NOT NULL DEFAULT '',
     definition_revision INTEGER NOT NULL DEFAULT 1 CHECK (definition_revision >= 1),
     cancelled_at TEXT,
     report_revision INTEGER NOT NULL DEFAULT 0 CHECK (report_revision >= 0),
     delivered_report_revision INTEGER NOT NULL DEFAULT 0
-      CHECK (delivered_report_revision >= 0 AND delivered_report_revision <= report_revision));
+      CHECK (delivered_report_revision >= 0 AND delivered_report_revision <= report_revision),
+    initiator_session_id TEXT,
+    origin_application_id TEXT,
+    origin_ref TEXT CHECK ((origin_application_id IS NULL) = (origin_ref IS NULL)),
+    session_mode TEXT CHECK (session_mode IS NULL OR session_mode IN ('default', 'yolo', 'restricted'))
+);
+
+CREATE UNIQUE INDEX workflows_origin ON workflows(origin_application_id, origin_ref)
+    WHERE origin_application_id IS NOT NULL;
 
 CREATE TABLE workflow_nodes (
   node_id TEXT PRIMARY KEY NOT NULL,
@@ -567,22 +575,33 @@ CREATE INDEX idx_bot_notifications_pending ON bot_notifications(delivered, bot_i
 CREATE TABLE schedules (
     schedule_id TEXT PRIMARY KEY NOT NULL,
     cron_expr TEXT NOT NULL CHECK (length(trim(cron_expr)) > 0),
-    profile_id TEXT NOT NULL CHECK (length(trim(profile_id)) > 0),
+    profile_id TEXT CHECK (length(trim(profile_id)) > 0),
     workspace_id TEXT NOT NULL CHECK (length(trim(workspace_id)) > 0),
-    prompt TEXT NOT NULL CHECK (length(trim(prompt)) > 0),
+    prompt TEXT CHECK (length(trim(prompt)) > 0),
     delivery_target_kind TEXT NOT NULL CHECK (delivery_target_kind IN ('bot', 'session')),
     delivery_target_id TEXT NOT NULL CHECK (length(trim(delivery_target_id)) > 0),
     enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'session' CHECK (kind IN ('session', 'workflow')),
+    overlap_policy TEXT NOT NULL DEFAULT 'allow' CHECK (overlap_policy IN ('allow', 'skip', 'cancel_previous')),
+    workflow_spec TEXT CHECK (workflow_spec IS NULL OR (
+        json_valid(workflow_spec) AND json_type(workflow_spec, '$.title') IS 'text'
+        AND json_type(workflow_spec, '$.nodes') IS 'array'
+    )),
+    CHECK ((kind = 'session' AND profile_id IS NOT NULL AND prompt IS NOT NULL AND workflow_spec IS NULL)
+        OR (kind = 'workflow' AND profile_id IS NULL AND prompt IS NULL AND workflow_spec IS NOT NULL))
 );
 
 CREATE TABLE schedule_runs (
     run_id TEXT PRIMARY KEY NOT NULL,
     schedule_id TEXT NOT NULL REFERENCES schedules(schedule_id) ON DELETE CASCADE,
-    session_id TEXT NOT NULL,
+    session_id TEXT,
     scheduled_for TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    workflow_id TEXT,
+    skip_reason TEXT,
+    CHECK ((session_id IS NOT NULL) + (workflow_id IS NOT NULL) + (skip_reason IS NOT NULL) = 1)
 );
 CREATE UNIQUE INDEX schedule_runs_slot ON schedule_runs(schedule_id, scheduled_for);
 

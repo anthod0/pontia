@@ -25,7 +25,7 @@ fn target_columns(target: &DeliveryTarget) -> (&str, Option<&str>, &str) {
 
 #[derive(Debug, Clone)]
 pub struct CreateWorkflowRecord {
-    pub initiator_session_id: String,
+    pub initiator_session_id: Option<String>,
     pub workflow_id: String,
     pub title: String,
     pub cwd: String,

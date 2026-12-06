@@ -3,16 +3,20 @@ use std::{
     path::{Component, Path},
 };
 
-use crate::{Error, Result, RunWorkflowRequest, WorkflowNodeDefinition};
+use crate::{Error, Result, WorkflowNodeDefinition};
 
-pub(crate) fn validate_run_request(request: &RunWorkflowRequest) -> Result<()> {
-    validate_workflow_id(&request.workflow_id)?;
-    if request.title.trim().is_empty() {
+pub(crate) fn validate_run_request(
+    workflow_id: &str,
+    title: &str,
+    nodes: &[WorkflowNodeDefinition],
+) -> Result<()> {
+    validate_workflow_id(workflow_id)?;
+    if title.trim().is_empty() {
         return Err(Error::InvalidDefinition(
             "title must not be empty".to_string(),
         ));
     }
-    validate_node_definitions(&request.nodes)
+    validate_node_definitions(nodes)
 }
 
 pub(crate) fn validate_node_definitions(nodes: &[WorkflowNodeDefinition]) -> Result<()> {
@@ -169,16 +173,8 @@ mod tests {
     use super::*;
     use crate::WorkflowNodeDefinition;
 
-    fn request(nodes: Vec<WorkflowNodeDefinition>) -> RunWorkflowRequest {
-        RunWorkflowRequest {
-            target: None,
-            session_id: "origin".into(),
-            runtime_id: None,
-            workflow_id: "wf_validation".into(),
-            title: "Validation".into(),
-            cwd: "/workspace".into(),
-            nodes,
-        }
+    fn validate(nodes: Vec<WorkflowNodeDefinition>) -> Result<()> {
+        validate_run_request("wf_validation", "Validation", &nodes)
     }
 
     fn node(id: &str, depends_on: &[&str]) -> WorkflowNodeDefinition {
@@ -194,13 +190,12 @@ mod tests {
 
     #[test]
     fn accepts_forward_references_in_an_acyclic_graph() {
-        validate_run_request(&request(vec![node("end", &["start"]), node("start", &[])])).unwrap();
+        validate(vec![node("end", &["start"]), node("start", &[])]).unwrap();
     }
 
     #[test]
     fn rejects_duplicate_ids() {
-        let error =
-            validate_run_request(&request(vec![node("same", &[]), node("same", &[])])).unwrap_err();
+        let error = validate(vec![node("same", &[]), node("same", &[])]).unwrap_err();
         assert!(
             matches!(error, Error::InvalidDefinition(message) if message.contains("duplicated"))
         );
@@ -213,7 +208,7 @@ mod tests {
             (vec![node("a", &[]), node("b", &["a", "a"])], "repeats"),
             (vec![node("a", &["a"])], "itself"),
         ] {
-            let error = validate_run_request(&request(nodes)).unwrap_err();
+            let error = validate(nodes).unwrap_err();
             assert!(
                 matches!(error, Error::InvalidDefinition(message) if message.contains(expected))
             );
@@ -222,8 +217,7 @@ mod tests {
 
     #[test]
     fn rejects_cycles_and_names_the_involved_nodes() {
-        let error =
-            validate_run_request(&request(vec![node("a", &["b"]), node("b", &["a"])])).unwrap_err();
+        let error = validate(vec![node("a", &["b"]), node("b", &["a"])]).unwrap_err();
         assert!(
             matches!(error, Error::InvalidDefinition(message) if message.contains("a") && message.contains("b"))
         );
@@ -231,11 +225,11 @@ mod tests {
 
     #[test]
     fn cycle_error_excludes_acyclic_descendants() {
-        let error = validate_run_request(&request(vec![
+        let error = validate(vec![
             node("alpha", &["bravo"]),
             node("bravo", &["alpha"]),
             node("child", &["alpha"]),
-        ]))
+        ])
         .unwrap_err();
         assert!(
             matches!(error, Error::InvalidDefinition(message) if message.contains("alpha") && message.contains("bravo") && !message.contains("child"))

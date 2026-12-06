@@ -54,7 +54,7 @@ export interface WorkflowListItemView {
   workflow_id: string;
   title: string;
   state: WorkflowState;
-  initiator_session_id: string;
+  initiator_session_id: string | null;
   failure_message: string | null;
   agent_completed_count: number;
   agent_active_count: number;

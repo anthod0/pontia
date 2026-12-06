@@ -29,7 +29,7 @@ async fn seed(repository: &WorkflowState, id: &str, state: &str) {
     repository
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: id.into(),
                 title: id.into(),
                 cwd: "/work".into(),
