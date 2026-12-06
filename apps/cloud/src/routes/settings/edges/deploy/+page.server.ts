@@ -3,7 +3,8 @@ import { currentLogin, environment } from "$lib/server/auth/http";
 import { database } from "@pontia/cloud-db";
 import { m } from "$lib/paraglide/messages";
 import { localizeHref } from "$lib/paraglide/runtime";
-import { issueEdgeDeployment } from "$lib/server/edge-deployment";
+import { isValidEdgeHostname } from "@pontia/remote-access-core/edgeEndpoint";
+import { deploymentTlsOptions, issueEdgeDeployment } from "$lib/server/edge-deployment";
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async (event) => {
@@ -21,35 +22,56 @@ export const actions: Actions = {
     const port = typeof portValue === "string" ? portValue : "";
     const portNumber =
       portValue === null || portValue === "" ? 443 : /^[0-9]+$/.test(port) ? Number(port) : NaN;
+    const domain = hostname.trim().toLowerCase();
+    const certPath = data.get("tls_cert_path");
+    const keyPath = data.get("tls_key_path");
+    const customTls = certPath !== null || keyPath !== null;
+    const fields = {
+      hostname,
+      port,
+      customTls,
+      certPath: typeof certPath === "string" ? certPath : "",
+      keyPath: typeof keyPath === "string" ? keyPath : "",
+    };
+    if (
+      customTls &&
+      (!isValidEdgeHostname(domain) ||
+        !fields.certPath.trim() ||
+        !fields.keyPath.trim() ||
+        fields.certPath.includes("\0") ||
+        fields.keyPath.includes("\0"))
+    ) {
+      return fail(400, { ...fields, field: "tls", error: m.deploy_error_tls() });
+    }
     try {
       const result = await issueEdgeDeployment(
         database(environment(event).DB),
         user.user_id,
-        hostname.trim().toLowerCase(),
+        domain,
         portNumber,
       );
       if (result.status === "invalid_port") {
-        return fail(400, { hostname, port, field: "port", error: m.deploy_error_port_invalid() });
+        return fail(400, { ...fields, field: "port", error: m.deploy_error_port_invalid() });
       }
       if (result.status === "invalid") {
         return fail(400, {
-          hostname,
-          port,
+          ...fields,
           field: "hostname",
           error: m.deploy_error_hostname_invalid(),
         });
       }
       if (result.status === "conflict") {
         return fail(409, {
-          hostname,
-          port,
+          ...fields,
           field: "hostname",
           error: m.deploy_error_hostname_taken(),
         });
       }
+      if (customTls)
+        result.deployment.command += deploymentTlsOptions(fields.certPath, fields.keyPath);
       return { deployment: result.deployment };
     } catch {
-      return fail(503, { hostname, port, error: m.deploy_error_unavailable() });
+      return fail(503, { ...fields, error: m.deploy_error_unavailable() });
     }
   },
 };

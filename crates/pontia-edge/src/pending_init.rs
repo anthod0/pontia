@@ -1,4 +1,7 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -19,6 +22,8 @@ pub struct PendingInit {
     pub ticket: String,
     pub acme_staging: bool,
     pub port: Option<u16>,
+    pub tls_cert_path: Option<PathBuf>,
+    pub tls_key_path: Option<PathBuf>,
     pub preview_ports: Option<String>,
 }
 
@@ -81,6 +86,8 @@ mod tests {
             edge_id: Uuid::parse_str("0199791c-6600-7000-8000-000000000001").unwrap(),
             ticket: "pet_v1_secret".to_owned(),
             acme_staging: true,
+            tls_cert_path: Some("/etc/cert.pem".into()),
+            tls_key_path: Some("/etc/key.pem".into()),
             port: Some(8443),
             preview_ports: Some("20000-20099".to_owned()),
         }

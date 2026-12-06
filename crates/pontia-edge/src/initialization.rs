@@ -103,12 +103,7 @@ async fn init_with_output<W: Write + ?Sized>(
     );
     let hostname = hostname_from_tunnel_url(&identity.tunnel_url)?;
     let config_path = Path::new(CONFIG_PATH);
-    let custom_tls = if config_path.try_exists()? {
-        let config = ServiceConfig::read(config_path)?;
-        config.tls_cert_path.zip(config.tls_key_path)
-    } else {
-        None
-    };
+    let custom_tls = control_tls_paths(&args, &hostname, config_path)?;
     if let Some((cert, key)) = &custom_tls {
         LocalCertificate::new(cert.clone(), key.clone())
             .load_control(&hostname)
@@ -231,6 +226,28 @@ async fn init_with_output<W: Write + ?Sized>(
         "Manage this Edge at https://pontia.dev/settings/edges",
     )?;
     Ok(())
+}
+
+pub(super) fn control_tls_paths(
+    args: &PendingInit,
+    hostname: &str,
+    config_path: &Path,
+) -> Result<Option<(std::path::PathBuf, std::path::PathBuf)>> {
+    Ok(match (&args.tls_cert_path, &args.tls_key_path) {
+        (Some(cert), Some(key)) => {
+            anyhow::ensure!(
+                hostname.parse::<std::net::IpAddr>().is_err(),
+                "TLS path flags require a domain hostname"
+            );
+            Some((cert.clone(), key.clone()))
+        }
+        (None, None) if config_path.try_exists()? => {
+            let config = ServiceConfig::read(config_path)?;
+            config.tls_cert_path.zip(config.tls_key_path)
+        }
+        (None, None) => None,
+        _ => anyhow::bail!("both TLS paths are required"),
+    })
 }
 
 fn status(output: &mut (impl Write + ?Sized), message: &str) -> Result<()> {

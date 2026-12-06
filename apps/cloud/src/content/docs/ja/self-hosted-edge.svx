@@ -87,6 +87,19 @@ sudo pontia-edge auto-update disable
 
 Edge のアドレスに独自の証明書を使用するには、`/etc/pontia/edge/config.json` に `tls_cert_path`（PEM 証明書チェーン）と `tls_key_path`（PEM 秘密鍵）の両方を指定します。サービスが読み取れる絶対パスを使用してください。初回デプロイから使用する場合は、デプロイコマンドの実行前に、登録する `hostname` と両方のパスを含む設定ファイルを作成してください。稼働中の Edge でパスを変更した場合は `pontia-edge.service` を再起動します。証明書はご自身で更新してください。サービスは毎分ファイルを確認し、差し替えが完了するまでは元の証明書を使用します。
 
+ドメインへのデプロイ時に既存の証明書を使用するには、Cloud で **既存の証明書を使用する** を開き、サーバー上のパスを両方入力します。生成されたコマンドに次の両方のオプションを追加することもできます。
+
+```sh
+--tls-cert-path /etc/tls/fullchain.pem --tls-key-path /etc/tls/privkey.pem
+```
+
+## ドメインでのプレビュー
+
+プレビューを有効にする場合は、次のいずれか一方を選びます。
+
+- ポートを使う場合は、初期化コマンドに `--preview-ports 20000-20099` を追加し、サーバーとプロバイダーのファイアウォールで選択した TCP ポートを開放します。
+- ワイルドカードを使う場合は、`*.preview.example.com` が Edge を指すようにします。`/etc/pontia/edge/config.json` で `preview_base_hostname` を `preview.example.com` に設定し、`preview_tls_cert_path` と `preview_tls_key_path` にワイルドカード証明書チェーンと秘密鍵のパスを指定します。`port_preview` を無効にした状態で `pontia-edge.service` を再起動します。
+
 ## 保存されるファイル
 
 管理対象のインストールでは次のファイルを使います。

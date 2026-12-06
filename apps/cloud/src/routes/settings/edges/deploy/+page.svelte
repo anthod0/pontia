@@ -1,4 +1,6 @@
 <script lang="ts">
+  import * as Collapsible from "$lib/components/ui/collapsible";
+  import { isValidEdgeHostname } from "@pontia/remote-access-core/edgeEndpoint";
   import { Alert } from "$lib/components/ui/alert";
   import { Button } from "$lib/components/ui/button";
   import { Input } from "$lib/components/ui/input";
@@ -11,6 +13,10 @@
 
   let { form }: { form: ActionData } = $props();
   const invalidField = $derived(form && "field" in form ? form.field : undefined);
+  let hostname = $derived(form && "hostname" in form && typeof form.hostname === "string" ? form.hostname : "");
+  let existingCertificate = $derived(Boolean(form && "customTls" in form && form.customTls));
+  const domain = $derived(isValidEdgeHostname(hostname.trim().toLowerCase()));
+  const customTls = $derived(domain && existingCertificate);
 </script>
 
 <svelte:head>
@@ -42,7 +48,10 @@
   <p class="intro">{m.edges_deploy_text()}</p>
   <ul class="requirements">
     <li>{m.deploy_dns_requirement()}</li>
-    <li>{m.deploy_port_requirement()}</li>
+    {#if !customTls}
+      <li>{m.deploy_port_requirement()}</li>
+    {/if}
+    <li>{m.deploy_https_requirement()}</li>
   </ul>
 
   <form class="deployment-form" method="POST">
@@ -58,7 +67,7 @@
         spellcheck={false}
         placeholder="edge.example.com or 1.2.3.4"
         maxlength={253}
-        value={form && "hostname" in form ? form.hostname : ""}
+        bind:value={hostname}
         aria-invalid={invalidField === "hostname" ? true : undefined}
         aria-describedby={invalidField === "hostname" ? "deployment-error" : undefined}
         required
@@ -77,15 +86,30 @@
         aria-describedby={invalidField === "port" ? "deployment-error" : undefined}
       />
     </div>
+    {#if domain}
+      <Collapsible.Root bind:open={existingCertificate} class="deployment-field">
+        <Collapsible.Trigger type="button" class="content-link">{m.deploy_existing_certificate()}</Collapsible.Trigger>
+        <Collapsible.Content>
+          {#if existingCertificate}
+            <label for="tls-cert-path">{m.deploy_tls_cert_path()}</label>
+            <Input id="tls-cert-path" name="tls_cert_path" placeholder="/etc/tls/fullchain.pem" value={form && "certPath" in form ? form.certPath : ""} required />
+            <label for="tls-key-path">{m.deploy_tls_key_path()}</label>
+            <Input id="tls-key-path" name="tls_key_path" placeholder="/etc/tls/privkey.pem" value={form && "keyPath" in form ? form.keyPath : ""} required />
+          {/if}
+        </Collapsible.Content>
+      </Collapsible.Root>
+    {/if}
     {#if form?.error}
       <Alert id="deployment-error" variant="destructive" class="my-4">{form.error}</Alert>
     {/if}
     <Button type="submit" size="lg">{m.edges_deploy_generate()}</Button>
-    <p class="agreement">
-      <ParaglideMessage message={m.edges_deploy_agreement}>
-        {#snippet agreement({ children })}<a class="content-link" href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">{@render children?.()}</a>{/snippet}
-      </ParaglideMessage>
-    </p>
+    {#if !customTls}
+      <p class="agreement">
+        <ParaglideMessage message={m.edges_deploy_agreement}>
+          {#snippet agreement({ children })}<a class="content-link" href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">{@render children?.()}</a>{/snippet}
+        </ParaglideMessage>
+      </p>
+    {/if}
   </form>
 {/if}
 

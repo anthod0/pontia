@@ -33,7 +33,7 @@ fn accepts_auto_update_management_and_the_scheduled_update_invocation() {
 }
 
 #[test]
-fn init_accepts_edge_and_preview_ports_and_always_uses_http_validation() {
+fn init_accepts_edge_and_preview_ports() {
     let base = [
         "pontia-edge",
         "init",
@@ -113,4 +113,44 @@ fn command_line_initializes_without_subscriber_agreement_flag() {
         .is_err()
     );
     assert!(Cli::try_parse_from(["pontia-edge"]).is_ok());
+}
+
+#[test]
+fn init_tls_flags_require_a_pair_and_a_domain_on_retry() {
+    let base = [
+        "pontia-edge",
+        "init",
+        "--edge-id",
+        "0199791c-6600-7000-8000-000000000001",
+        "--ticket",
+        "ticket",
+    ];
+    for flag in ["--tls-cert-path", "--tls-key-path"] {
+        assert!(Cli::try_parse_from(base.into_iter().chain([flag, "/cert"])).is_err());
+    }
+    let cli = Cli::try_parse_from(base.into_iter().chain([
+        "--tls-cert-path",
+        "cert.pem",
+        "--tls-key-path",
+        "/key",
+    ]))
+    .unwrap();
+    let Some(Command::Init(args)) = cli.command else {
+        panic!("expected init")
+    };
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("pending-init.json");
+    PendingInit::from(args).save(&path).unwrap();
+    let pending = PendingInit::read(&path).unwrap();
+    let config = root.path().join("config.json");
+    assert_eq!(
+        initialization::control_tls_paths(&pending, "edge.example.com", &config).unwrap(),
+        Some((
+            std::env::current_dir().unwrap().join("cert.pem"),
+            "/key".into()
+        ))
+    );
+    for host in ["8.8.8.8", "2606:4700:4700::1111"] {
+        assert!(initialization::control_tls_paths(&pending, host, &config).is_err());
+    }
 }

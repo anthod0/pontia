@@ -3,7 +3,7 @@ import { base64url, generateKeyPair } from "jose";
 import type { RequestEvent } from "@sveltejs/kit";
 import { eq } from "drizzle-orm";
 import { issueLogin } from "../src/lib/server/auth/jwt";
-import { authSessions, edges, users } from "@pontia/cloud-db/schema";
+import { authSessions, edges, edgeTickets, users } from "@pontia/cloud-db/schema";
 import { actions as edgeActions, load } from "../src/routes/settings/edges/+page.server";
 import { GET as getEdgeHealth } from "../src/routes/settings/edges/health/+server";
 import {
@@ -417,4 +417,41 @@ test("invalid and already registered hostnames are rejected with the entered val
     status: 409,
     data: { hostname: "edge.example.com" },
   });
+});
+
+test("domain certificate paths are shell-quoted and stay out of the deployment ticket", async () => {
+  const event = await authenticatedEvent(ownerId);
+  const hostname = "edge.example.com";
+  event.request = new Request(event.url, {
+    method: "POST",
+    body: new URLSearchParams({
+      hostname,
+      port: "8443",
+      tls_cert_path: "/etc/edge's cert.pem",
+      tls_key_path: "/etc/key $(id).pem",
+    }),
+  });
+  const result = (await issueDeployment(event)) as { deployment: { command: string } };
+  expect(result.deployment.command).toContain(`--tls-cert-path '/etc/edge'"'"'s cert.pem'`);
+  expect(result.deployment.command).toContain("--tls-key-path '/etc/key $(id).pem'");
+  expect(
+    await database.db.select({ payload: edgeTickets.payload }).from(edgeTickets).all(),
+  ).toEqual([{ payload: JSON.stringify({ hostname }) }]);
+});
+
+test("incomplete or IP certificate options cannot issue a deployment", async () => {
+  const event = await authenticatedEvent(ownerId);
+  for (const [hostname, paths] of [
+    ["edge.example.com", { tls_cert_path: "/cert" }],
+    ["edge.example.com", { tls_key_path: "/key" }],
+    ["8.8.8.8", { tls_cert_path: "/cert", tls_key_path: "/key" }],
+    ["2606:4700:4700::1111", { tls_cert_path: "/cert", tls_key_path: "/key" }],
+  ] as const) {
+    event.request = new Request(event.url, {
+      method: "POST",
+      body: new URLSearchParams({ hostname, ...paths }),
+    });
+    expect(await issueDeployment(event)).toMatchObject({ status: 400, data: { field: "tls" } });
+  }
+  expect(await database.db.select().from(edgeTickets).all()).toEqual([]);
 });

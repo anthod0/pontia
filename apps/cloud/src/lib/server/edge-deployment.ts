@@ -39,6 +39,10 @@ function shellQuote(value: string) {
   return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
 
+export function deploymentTlsOptions(certPath: string, keyPath: string) {
+  return ` \\\n  --tls-cert-path ${shellQuote(certPath)} \\\n  --tls-key-path ${shellQuote(keyPath)}`;
+}
+
 export function deploymentCommand(edgeId: string, ticket: string, port = 443) {
   const portOption = port === 443 ? "" : ` \\\n  --port ${port}`;
   return `curl -fsSL ${shellQuote("https://get.pontia.dev/install-edge.sh")} | sudo sh &&\nsudo pontia-edge init \\\n  --edge-id ${shellQuote(edgeId)} \\\n  --ticket ${shellQuote(ticket)}${portOption}`;

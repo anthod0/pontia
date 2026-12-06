@@ -87,6 +87,19 @@ For automatic certificates, the Edge checks the certificate every hour and renew
 
 To supply a certificate for the Edge address, set both `tls_cert_path` (PEM certificate chain) and `tls_key_path` (PEM private key) in `/etc/pontia/edge/config.json`. Use absolute paths readable by the service. To use the files during initial deployment, create the config with the registered `hostname` and both paths before running the deployment command. On an existing Edge, restart `pontia-edge.service` after changing the paths. Renew the certificate yourself. The service checks the files every minute and keeps serving the previous certificate during an incomplete replacement.
 
+To use an existing certificate for a domain during deployment, open **Use an existing certificate** in Cloud and enter the two server paths. You can also append both flags to the generated command:
+
+```sh
+--tls-cert-path /etc/tls/fullchain.pem --tls-key-path /etc/tls/privkey.pem
+```
+
+## Optional previews for a domain
+
+Choose one preview mode, or leave previews disabled:
+
+- For port previews, append `--preview-ports 20000-20099` to the init command and open the selected TCP ports on the server and provider firewalls.
+- For wildcard previews, point `*.preview.example.com` to the Edge. In `/etc/pontia/edge/config.json`, set `preview_base_hostname` to `preview.example.com` and set `preview_tls_cert_path` and `preview_tls_key_path` to the wildcard certificate chain and private key. Keep `port_preview` disabled and restart `pontia-edge.service`.
+
 ## Stored files
 
 The managed installation uses:

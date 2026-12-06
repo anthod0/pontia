@@ -87,6 +87,19 @@ sudo pontia-edge auto-update disable
 
 如需为 Edge 地址使用自己的证书，请在 `/etc/pontia/edge/config.json` 中同时设置 `tls_cert_path`（PEM 证书链）和 `tls_key_path`（PEM 私钥），并使用服务可读取的绝对路径。首次部署时，可在运行部署命令前创建包含注册域名或 IP 地址（`hostname`）和这两个路径的配置文件。修改已部署 Edge 的路径后，请重启 `pontia-edge.service`。证书需自行续期。服务每分钟检查一次文件，更换尚未完成时会继续使用原证书。
 
+部署域名 Edge 时，可在 Cloud 中展开**使用现有证书**并填写服务器上的两个路径，也可将以下两个参数追加到生成的命令：
+
+```sh
+--tls-cert-path /etc/tls/fullchain.pem --tls-key-path /etc/tls/privkey.pem
+```
+
+## 域名 Edge 的可选预览模式
+
+如需启用预览，请从以下两种模式中选择一种：
+
+- 端口预览：在初始化命令中追加 `--preview-ports 20000-20099`，并在服务器和云服务商的防火墙中开放所选 TCP 端口。
+- 通配符域名预览：将 `*.preview.example.com` 解析到 Edge。在 `/etc/pontia/edge/config.json` 中将 `preview_base_hostname` 设为 `preview.example.com`，并用 `preview_tls_cert_path` 和 `preview_tls_key_path` 指定通配符证书链和私钥路径。保持 `port_preview` 禁用，然后重启 `pontia-edge.service`。
+
 ## 存储的文件
 
 托管安装使用以下文件：

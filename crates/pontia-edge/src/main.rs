@@ -1,4 +1,7 @@
+use std::path::{PathBuf, absolute};
+
 use anyhow::Result;
+use clap::builder::TypedValueParser;
 use clap::{Args, Parser, Subcommand};
 use pontia_edge::{pending_init::PendingInit, port::parse_edge_port};
 use uuid::Uuid;
@@ -54,6 +57,12 @@ struct InitArgs {
     /// Public HTTPS/WSS port (default 443). Automatic certificates also require public port 80.
     #[arg(long, value_parser = parse_edge_port)]
     port: Option<u16>,
+    /// PEM certificate chain for a domain endpoint.
+    #[arg(long, requires = "tls_key_path", value_parser = certificate_path_parser())]
+    tls_cert_path: Option<PathBuf>,
+    /// PEM private key for the domain certificate.
+    #[arg(long, requires = "tls_cert_path", value_parser = certificate_path_parser())]
+    tls_key_path: Option<PathBuf>,
     /// Preview listener ranges, for example 20000-20099 or 3000-9999,20000-20099; use off to disable.
     #[arg(long)]
     preview_ports: Option<String>,
@@ -72,6 +81,10 @@ async fn main() -> Result<()> {
     }
 }
 
+fn certificate_path_parser() -> impl TypedValueParser<Value = PathBuf> {
+    clap::builder::PathBufValueParser::new().try_map(absolute)
+}
+
 fn parse_edge_id(value: &str) -> std::result::Result<Uuid, String> {
     let id = Uuid::parse_str(value).map_err(|_| "edge ID must be a UUID v7".to_owned())?;
     if id.get_version_num() != 7 || id.to_string() != value {
@@ -88,6 +101,8 @@ impl From<InitArgs> for PendingInit {
             acme_staging: args.acme_staging,
             port: args.port,
             preview_ports: args.preview_ports,
+            tls_cert_path: args.tls_cert_path,
+            tls_key_path: args.tls_key_path,
         }
     }
 }

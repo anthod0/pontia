@@ -87,6 +87,19 @@ Com certificados automáticos, o Edge verifica o certificado a cada hora e o ren
 
 Para usar seu próprio certificado para o endereço do Edge, defina `tls_cert_path` (cadeia de certificados PEM) e `tls_key_path` (chave privada PEM) em `/etc/pontia/edge/config.json`. Use caminhos absolutos que o serviço possa ler. Para usar os arquivos desde a implantação inicial, crie a configuração com o `hostname` registrado e os dois caminhos antes de executar o comando de implantação. Se alterar os caminhos em um Edge já instalado, reinicie `pontia-edge.service`. Renove o certificado por conta própria. O serviço verifica os arquivos a cada minuto e continua usando o certificado anterior enquanto a substituição estiver incompleta.
 
+Para usar um certificado existente na implantação com domínio, abra **Usar um certificado existente** no Cloud e informe os dois caminhos no servidor. Você também pode acrescentar as duas opções ao comando gerado:
+
+```sh
+--tls-cert-path /etc/tls/fullchain.pem --tls-key-path /etc/tls/privkey.pem
+```
+
+## Opções de prévia para um domínio
+
+Escolha um dos modos de prévia ou deixe as prévias desativadas:
+
+- Para prévias por porta, acrescente `--preview-ports 20000-20099` ao comando de inicialização e abra as portas TCP selecionadas nos firewalls do servidor e do provedor.
+- Para prévias com curinga, aponte `*.preview.example.com` para o Edge. Em `/etc/pontia/edge/config.json`, defina `preview_base_hostname` como `preview.example.com` e indique a cadeia do certificado curinga e a chave privada em `preview_tls_cert_path` e `preview_tls_key_path`. Mantenha `port_preview` desativado e reinicie `pontia-edge.service`.
+
 ## Arquivos armazenados
 
 A instalação gerenciada usa:
