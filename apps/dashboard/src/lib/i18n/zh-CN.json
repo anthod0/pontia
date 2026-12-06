@@ -1347,7 +1347,7 @@
   "schedule.workflowUnavailable": "工作流不可用",
   "schedule.policy.allow": "允许重叠运行",
   "schedule.policy.skip": "跳过重叠运行",
-  "schedule.policy.cancel_previous": "取消上一个工作流",
+  "schedule.policy.cancel_previous": "取消上一次运行",
   "schedule.running": "执行中",
   "schedule.completed": "已完成",
   "schedule.failed": "失败",

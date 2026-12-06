@@ -154,7 +154,7 @@
           → {task.target_name ?? task.delivery_target_id} · {target}
         </p>{/if}
       <p class="text-xs leading-5 text-muted-foreground">
-        <code>{task.cron_expr}</code> · {#if task.workflow}{task.workflow.nodes.length} {$t('workflows.nodes')} · {$t(`schedule.policy.${task.overlap_policy}`)}{:else}Profile {task.profile_name ?? '—'}{/if} · Workspace {task.workspace_name ??
+        <code>{task.cron_expr}</code> · {#if task.workflow}{task.workflow.nodes.length} {$t('workflows.nodes')}{:else}Profile {task.profile_name ?? '—'}{/if} · {$t(`schedule.policy.${task.overlap_policy}`)} · Workspace {task.workspace_name ??
           '—'} · {$t('schedule.mode')} · {$t('schedule.zone')}
         {task.device_timezone}
       </p>

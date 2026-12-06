@@ -17,7 +17,7 @@ describe("workflow dashboard event invalidation", () => {
       workflow_id: "wf_release",
     });
 
-    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [testDevice.id, "schedules"] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["workflows", testDevice.id] });
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ["workflow", testDevice.id, "wf_release"],
@@ -36,7 +36,7 @@ describe("workflow dashboard event invalidation", () => {
       kind: "workflows_resync",
     });
 
-    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [testDevice.id, "schedules"] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["workflows", testDevice.id] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["workflow", testDevice.id] });
     expect(invalidate).toHaveBeenCalledWith({

@@ -1347,7 +1347,7 @@
   "schedule.workflowUnavailable": "ワークフローを利用できません",
   "schedule.policy.allow": "重複実行を許可",
   "schedule.policy.skip": "重複実行をスキップ",
-  "schedule.policy.cancel_previous": "前のワークフローをキャンセル",
+  "schedule.policy.cancel_previous": "前の実行をキャンセル",
   "schedule.running": "実行中",
   "schedule.completed": "完了",
   "schedule.failed": "失敗",

@@ -28,7 +28,7 @@
     />
   </div>
   <p class="text-muted-foreground" title={task.cron_expr}>
-    {#if task.workflow}{task.workflow.nodes.length} {$t('workflows.nodes')} · {$t(`schedule.policy.${task.overlap_policy}`)} · {/if}{cadence(task.cron_expr, $currentLocale, $t)} · {task.enabled
+    {#if task.workflow}{task.workflow.nodes.length} {$t('workflows.nodes')} · {/if}{$t(`schedule.policy.${task.overlap_policy}`)} · {cadence(task.cron_expr, $currentLocale, $t)} · {task.enabled
       ? $t('schedule.next') + ' ' + slot(task.next_run_at, task.device_timezone, $currentLocale)
       : $t('schedule.disabled')}
   </p>

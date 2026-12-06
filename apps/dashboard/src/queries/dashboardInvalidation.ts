@@ -22,6 +22,7 @@ export function createInvalidation(device: DeviceRuntime) {
   ): Promise<void> {
     if (streamEvent.kind === "workflow_changed") {
       await Promise.all([
+        device.queryClient.invalidateQueries({ queryKey: [device.id, "schedules"] }),
         device.queryClient.invalidateQueries({ queryKey: ["workflows", device.id] }),
         device.queryClient.invalidateQueries({
           queryKey: ["workflow", device.id, streamEvent.workflow_id],
@@ -32,6 +33,7 @@ export function createInvalidation(device: DeviceRuntime) {
     }
     if (streamEvent.kind === "workflows_resync") {
       await Promise.all([
+        device.queryClient.invalidateQueries({ queryKey: [device.id, "schedules"] }),
         device.queryClient.invalidateQueries({ queryKey: ["workflows", device.id] }),
         device.queryClient.invalidateQueries({ queryKey: ["workflow", device.id] }),
         device.queryClient.invalidateQueries({ queryKey: ["session-workflow", device.id] }),
@@ -55,6 +57,7 @@ export function createInvalidation(device: DeviceRuntime) {
 
   function isMutableDashboardQuery(queryKey: readonly unknown[]): boolean {
     if (mutableResources.has(queryKey[0])) return true;
+    if (queryKey[1] === "schedules") return true;
     if (queryKey[1] === "session-creation-options" || queryKey[1] === "memory") return true;
     if (queryKey[1] === device.sessionQueries.sessionKeys.all[1]) {
       if (queryKey[2] === "optimistic-chat") return false;

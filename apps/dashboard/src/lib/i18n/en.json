@@ -1347,7 +1347,7 @@
   "schedule.workflowUnavailable": "Workflow unavailable",
   "schedule.policy.allow": "Allow overlap",
   "schedule.policy.skip": "Skip overlapping runs",
-  "schedule.policy.cancel_previous": "Cancel previous workflow",
+  "schedule.policy.cancel_previous": "Cancel previous run",
   "schedule.running": "Running",
   "schedule.completed": "Completed",
   "schedule.failed": "Failed",
