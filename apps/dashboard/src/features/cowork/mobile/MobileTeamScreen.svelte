@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DevTeamEntry from "../DevTeamEntry.svelte"
   import { humanAvatar } from '../MembersPanel.svelte'
   import ChannelSettings from '../ChannelSettings.svelte'
   import TeamSettings from '../TeamSettings.svelte'
@@ -248,6 +249,7 @@
   <p class="my-4">Chat with your team in channels and send tasks to your bots.</p>
   <button class="mobile-row" onclick={() => show('Create team')}>Create team</button>
   <button class="mobile-row" onclick={() => show('Join team')}>Join team…</button>
+  <DevTeamEntry mobile />
 {/if}
 <Sheet.Root bind:open={sheetOpen}>
   <BottomSheet

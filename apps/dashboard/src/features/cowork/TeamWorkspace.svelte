@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DevTeamEntry from "./DevTeamEntry.svelte"
   import { teamSummary, teamAvatar, countBadge, errorAlert, loadingState } from './CoworkPresentation.svelte'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import TeamSettings from './TeamSettings.svelte'
@@ -343,6 +344,7 @@
               Join team…
             </Button>
           </Empty.Content>
+          <DevTeamEntry />
         </Empty.Root>{/if}
     </main>
   {/if}

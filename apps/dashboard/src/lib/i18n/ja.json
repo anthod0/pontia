@@ -1,4 +1,8 @@
 {
+  "cowork.publicTeam": "公開チーム",
+  "cowork.public": "公開",
+  "cowork.devTeamDescription": "Pontia の開発者や他のユーザーとチャットできます。",
+  "cowork.joinIn": "参加する",
   "cowork.browseTopics": "トピック一覧",
   "cowork.topicClosed": "終了",
   "cowork.topicActions": "トピックの操作",
