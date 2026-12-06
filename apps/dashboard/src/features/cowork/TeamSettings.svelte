@@ -20,7 +20,7 @@
   import { Badge } from '$lib/components/ui/badge'
   import * as Item from '$lib/components/ui/item'
   import { provideEnglish } from '$lib/i18n/context'
-  import { onDestroy, type Snippet } from 'svelte'
+  import { getAbortSignal, onDestroy, type Snippet } from 'svelte'
   import { page } from '$app/state'
   import { goto } from '$app/navigation'
   import * as Tabs from '$lib/components/ui/tabs'
@@ -77,33 +77,25 @@
   }>()
   const myBots = $derived(data.bots.filter((bot) => bot.owner_user_id === access.userId))
   const links = $derived(invites.filter((invite) => !invite.revoked_at))
-  const activeInviteCount = $derived(
-    links.filter(
-      (link) =>
-        (!link.expires_at || Date.parse(link.expires_at) > Date.now()) &&
-        (link.max_uses == null || link.use_count < link.max_uses),
-    ).length,
-  )
   const teamOwner = $derived(data.members.find((member) => member.role === 'owner'))
   const controller = new AbortController()
 
-  async function loadInvites(base: string) {
-    invites = (
-      await api.invites(base, controller.signal)
-    ).invites
+  async function loadInvites(signal = controller.signal) {
+    invites = (await api.invites(team.id, signal)).invites
   }
-  async function load() {
+  async function showInvites(signal = controller.signal) {
     error = ''
     try {
-      if (owner) {
-        await loadInvites(team.id)
-      } else banner = undefined
+      await loadInvites(signal)
     } catch (cause) {
-      if (!controller.signal.aborted) error = String(cause)
+      if (!signal.aborted) error = String(cause)
     }
   }
+  function mountInviteList() {
+    void showInvites(getAbortSignal())
+  }
   $effect(() => {
-    void load()
+    if (!owner) banner = undefined
   })
   onDestroy(() => controller.abort())
 
@@ -159,7 +151,7 @@
   async function resetInvite(invite: TeamInvite) {
     const result = await api.resetInvite(team.id, invite.id)
     banner = { id: result.id, url: location.origin + '/teams/join/' + result.code, reset: true }
-    await loadInvites(team.id)
+    await loadInvites()
   }
   function revoke(invite: TeamInvite) {
     confirmation = {
@@ -169,7 +161,7 @@
       async commit() {
         await api.revokeInvite(team.id, invite.id)
         if (banner?.id === invite.id) banner = undefined
-        await loadInvites(team.id)
+        await loadInvites()
       },
     }
   }
@@ -326,7 +318,7 @@
 {/snippet}
 
 {#snippet inviteLinks()}
-  {#if owner}
+  {#if owner && (mobile || tab === 'Invites')}
     {#snippet newInvite()}<Button variant="outline" size="sm" onclick={() => (inviteOpen = true)}>
         <PlusIcon />New invite link
       </Button>{/snippet}
@@ -357,67 +349,70 @@
             </Button>
           </div>
         </div>{/if}
-      <ul class={mobile ? 'divide-y' : ''}>
-        {#each links as invite (invite.id)}
-          <li>
-            <Item.Root size="sm" class="px-0">
-              {#if !mobile}<span class="grid size-8 place-items-center rounded-full bg-muted">
-                  <LinkIcon class="size-4" />
-                </span>{/if}<Item.Content>
-                <Item.Title>
-                  {invite.label || 'Invite link'}
-                  <span class="text-muted-foreground">…{invite.code_hint}</span>
-                </Item.Title>
-                <Item.Description>
-                  {invite.expires_at
-                    ? new Date(invite.expires_at).toLocaleDateString($currentLocale)
-                    : 'Never expires'} · {invite.use_count} / {invite.max_uses ?? 'Unlimited'}
-                </Item.Description>
-              </Item.Content><Item.Actions>
-                {#if mobile}
-                  <DropdownMenu.Root>
-                    <DropdownMenu.Trigger
-                      aria-label={'Manage ' + (invite.label || 'invite link')}
-                      class="mobile-icon"
-                    >
-                      <DotsThreeIcon />
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Content align="end">
-                      <DropdownMenu.Item disabled={busy} onSelect={() => run(() => resetInvite(invite))}>
-                        Reset
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item
-                        variant="destructive"
-                        disabled={busy}
-                        onSelect={() => revoke(invite)}
+      <ul class={mobile ? 'divide-y' : ''} {@attach mountInviteList}>
+        {#if error}<li>{@render errorAlert(error, () => showInvites())}</li>
+        {:else}
+          {#each links as invite (invite.id)}
+            <li>
+              <Item.Root size="sm" class="px-0">
+                {#if !mobile}<span class="grid size-8 place-items-center rounded-full bg-muted">
+                    <LinkIcon class="size-4" />
+                  </span>{/if}<Item.Content>
+                  <Item.Title>
+                    {invite.label || 'Invite link'}
+                    <span class="text-muted-foreground">…{invite.code_hint}</span>
+                  </Item.Title>
+                  <Item.Description>
+                    {invite.expires_at
+                      ? new Date(invite.expires_at).toLocaleDateString($currentLocale)
+                      : 'Never expires'} · {invite.use_count} / {invite.max_uses ?? 'Unlimited'}
+                  </Item.Description>
+                </Item.Content><Item.Actions>
+                  {#if mobile}
+                    <DropdownMenu.Root>
+                      <DropdownMenu.Trigger
+                        aria-label={'Manage ' + (invite.label || 'invite link')}
+                        class="mobile-icon"
                       >
-                        Revoke
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Root>
-                {:else}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onclick={() => run(() => resetInvite(invite))}
-                  >
-                    Reset
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    class="text-destructive"
-                    size="sm"
-                    disabled={busy}
-                    onclick={() => revoke(invite)}
-                  >
-                    Revoke
-                  </Button>
-                {/if}
-              </Item.Actions>
-            </Item.Root>
-          </li>
-        {:else}<li class="text-sm text-muted-foreground">No invite links yet</li>{/each}
+                        <DotsThreeIcon />
+                      </DropdownMenu.Trigger>
+                      <DropdownMenu.Content align="end">
+                        <DropdownMenu.Item disabled={busy} onSelect={() => run(() => resetInvite(invite))}>
+                          Reset
+                        </DropdownMenu.Item>
+                        <DropdownMenu.Item
+                          variant="destructive"
+                          disabled={busy}
+                          onSelect={() => revoke(invite)}
+                        >
+                          Revoke
+                        </DropdownMenu.Item>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Root>
+                  {:else}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onclick={() => run(() => resetInvite(invite))}
+                    >
+                      Reset
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      class="text-destructive"
+                      size="sm"
+                      disabled={busy}
+                      onclick={() => revoke(invite)}
+                    >
+                      Revoke
+                    </Button>
+                  {/if}
+                </Item.Actions>
+              </Item.Root>
+            </li>
+          {:else}<li class="text-sm text-muted-foreground">No invite links yet</li>{/each}
+        {/if}
       </ul>
 
       {#if mobile}<button class="mobile-row text-primary" onclick={() => (inviteOpen = true)}>
@@ -502,100 +497,82 @@
 {/snippet}
 
 <main class={mobile ? '' : 'flex min-w-0 flex-1 flex-col bg-surface'}>
-  {#if error}{@render errorAlert(error, load)}
+  {#if mobile}
+    <div class="grid gap-5 pt-2">
+      {@render overview()}
+      {#if owner}
+        <TeamSettingsSection {mobile} title="Manage">
+          <button class="mobile-row" onclick={() => openDetail('Members', members)}>
+            <UsersIcon />Members<span class="ml-auto flex -space-x-2">
+              {#each data.members.slice(0, 3) as member (member.user_id)}{@render humanAvatar(member, 'size-5')}{/each}
+            </span><CaretRightIcon />
+          </button>
+          <button class="mobile-row" onclick={() => openDetail('Invite links', inviteLinks)}>
+            <LinkIcon />Invite links<CaretRightIcon class="ml-auto" />
+          </button>
+          <button class="mobile-row" onclick={() => openDetail('My Bots', bots)}>
+            <RobotIcon />My Bots<span
+              class="ml-auto flex min-w-0 gap-1 overflow-hidden text-muted-foreground"
+            >
+              {@render botNames(myBots, 'None')}
+            </span><CaretRightIcon />
+          </button>
+        </TeamSettingsSection>
+      {:else}
+        <TeamSettingsSection {mobile} title="Members" count={data.members.length}>
+          {@render memberList(data.members.slice(0, 4))}
+          <button class="mobile-row" onclick={() => openDetail('Members', members)}>
+            <UsersIcon />All members<CaretRightIcon class="ml-auto" />
+          </button>
+        </TeamSettingsSection>
+        {@render bots()}
+      {/if}
+      {@render lifecycleSection()}
+    </div>
   {:else}
-    {#if mobile}
-      <div class="grid gap-5 pt-2">
-        {@render overview()}
+    <header class="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-5 text-sm">
+      {@render teamAvatar(team.name, team.avatar_url, 'size-6')}
+      <span class="truncate text-muted-foreground">{team.name}</span><CaretRightIcon class="size-3" />
+      <h1 class="shrink-0 text-base font-semibold">{owner ? 'Team settings' : 'Team info'}</h1>
+      {#if owner}<Badge variant="warning">Owner</Badge>{/if}
+    </header>
+    <div class="min-h-0 overflow-y-auto px-6 lg:px-10">
+      <div class="mx-auto max-w-[720px] pb-10">
         {#if owner}
-          <TeamSettingsSection {mobile} title="Manage">
-            <button class="mobile-row" onclick={() => openDetail('Members', members)}>
-              <UsersIcon />Members<span class="ml-auto flex items-center gap-2 text-muted-foreground">
-                <span class="flex -space-x-2">
-                  {#each data.members.slice(0, 3) as member (member.user_id)}{@render humanAvatar(
-                      member,
-                      'size-5',
-                    )}{/each}
-                </span>{data.members.length}
-              </span><CaretRightIcon />
-            </button>
-            <button class="mobile-row" onclick={() => openDetail('Invite links', inviteLinks)}>
-              <LinkIcon />Invite links<span class="ml-auto text-muted-foreground">
-                {activeInviteCount} active
-              </span><CaretRightIcon />
-            </button>
-            <button class="mobile-row" onclick={() => openDetail('My Bots', bots)}>
-              <RobotIcon />My Bots<span
-                class="ml-auto flex min-w-0 gap-1 overflow-hidden text-muted-foreground"
-              >
-                {@render botNames(myBots, 'None')}
-              </span><CaretRightIcon />
-            </button>
-          </TeamSettingsSection>
+          <Tabs.Root value={tab} onValueChange={selectTab} class="gap-0 pt-5">
+            <Tabs.List
+              variant="line"
+              class="w-full justify-start gap-6 border-b px-0 group-data-horizontal/tabs:h-10"
+            >
+              {#each tabs as { name: label } (label)}
+                <Tabs.Trigger value={label} class="flex-none px-0">{label}</Tabs.Trigger>
+              {/each}
+            </Tabs.List>
+            <Tabs.Content value="General" class="pt-8">
+              {@render profile()}
+              <div class="mt-8 border-t pt-8">{@render lifecycleSection()}</div>
+            </Tabs.Content>
+            <Tabs.Content value="Members" class="pt-8">{@render members()}</Tabs.Content>
+            <Tabs.Content value="Invites" class="pt-8">{@render inviteLinks()}</Tabs.Content>
+            <Tabs.Content value="My Bots" class="pt-8">{@render bots()}</Tabs.Content>
+          </Tabs.Root>
         {:else}
-          <TeamSettingsSection {mobile} title="Members" count={data.members.length}>
-            {@render memberList(data.members.slice(0, 4))}
-            <button class="mobile-row" onclick={() => openDetail('Members', members)}>
-              <UsersIcon />All members<span class="ml-auto text-muted-foreground">
-                {data.members.length}
-              </span><CaretRightIcon />
-            </button>
-          </TeamSettingsSection>
-          {@render bots()}
+          <div class="space-y-8 pt-9 [&>section+section]:border-t [&>section+section]:pt-8">
+            {@render overview()}{@render members()}{@render bots()}{@render lifecycleSection()}
+          </div>
         {/if}
-        {@render lifecycleSection()}
       </div>
-    {:else}
-      <header class="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-5 text-sm">
-        {@render teamAvatar(team.name, team.avatar_url, 'size-6')}
-        <span class="truncate text-muted-foreground">{team.name}</span><CaretRightIcon class="size-3" />
-        <h1 class="shrink-0 text-base font-semibold">{owner ? 'Team settings' : 'Team info'}</h1>
-        {#if owner}<Badge variant="warning">Owner</Badge>{/if}
-      </header>
-      <div class="min-h-0 overflow-y-auto px-6 lg:px-10">
-        <div class="mx-auto max-w-[720px] pb-10">
-          {#if owner}
-            <Tabs.Root value={tab} onValueChange={selectTab} class="gap-0 pt-5">
-              <Tabs.List
-                variant="line"
-                class="w-full justify-start gap-6 border-b px-0 group-data-horizontal/tabs:h-10"
-              >
-                {#each tabs as { name: label } (label)}
-                  <Tabs.Trigger value={label} class="flex-none px-0">
-                    {label}{#if label === 'Members' || label === 'Invites'}<span
-                        class="font-normal text-muted-foreground"
-                      >
-                        {label === 'Members' ? data.members.length : links.length}
-                      </span>{/if}
-                  </Tabs.Trigger>
-                {/each}
-              </Tabs.List>
-              <Tabs.Content value="General" class="pt-8">
-                {@render profile()}
-                <div class="mt-8 border-t pt-8">{@render lifecycleSection()}</div>
-              </Tabs.Content>
-              <Tabs.Content value="Members" class="pt-8">{@render members()}</Tabs.Content>
-              <Tabs.Content value="Invites" class="pt-8">{@render inviteLinks()}</Tabs.Content>
-              <Tabs.Content value="My Bots" class="pt-8">{@render bots()}</Tabs.Content>
-            </Tabs.Root>
-          {:else}
-            <div class="space-y-8 pt-9 [&>section+section]:border-t [&>section+section]:pt-8">
-              {@render overview()}{@render members()}{@render bots()}{@render lifecycleSection()}
-            </div>
-          {/if}
-        </div>
-      </div>
-    {/if}
-    <MyBotsDialog bind:open={botsOpen} {team} onSaved={refresh} />
-    {#if owner}<InviteDialog
-        {team}
-        bind:open={inviteOpen}
-        onCreated={async (id, url) => {
-          banner = { id, url, reset: false }
-          await loadInvites(team.id)
-        }}
-      />{/if}
+    </div>
   {/if}
+  <MyBotsDialog bind:open={botsOpen} {team} onSaved={refresh} />
+  {#if owner}<InviteDialog
+      {team}
+      bind:open={inviteOpen}
+      onCreated={async (id, url) => {
+        banner = { id, url, reset: false }
+        await loadInvites()
+      }}
+    />{/if}
 </main>
 <AlertDialog.Root
   open={!!confirmation}

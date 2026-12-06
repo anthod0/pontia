@@ -161,14 +161,18 @@ test("owners save inline profile edits and recover from a failed save", async ()
 });
 
 test("owners manage invitations and other humans and must transfer before leaving", async () => {
-  settings("owner");
-  await userEvent.click(await screen.findByRole("tab", { name: /Invites/ }));
-  await screen.findByRole("button", { name: "New invite link" });
-  await userEvent.click(screen.getByRole("tab", { name: /Members/ }));
+  const request = settings("owner");
+  await userEvent.click(await screen.findByRole("tab", { name: "Members" }));
+  expect(request.mock.calls.some(([path]) => path.endsWith("/invites"))).toBe(false);
   expect(screen.queryByRole("button", { name: "Leave team" })).toBeNull();
   expect(screen.getByRole("button", { name: "Manage Carol" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Manage Alice" })).toBeNull();
   expect(screen.getAllByRole("list")[0]).not.toHaveTextContent("Helper");
+  await userEvent.click(screen.getByRole("tab", { name: "Invites" }));
+  await screen.findByRole("button", { name: "New invite link" });
+  expect(request).toHaveBeenCalledWith("/teams/t1/invites", undefined, {
+    signal: expect.any(AbortSignal),
+  });
 });
 
 test("members configure their bots and may leave without governance controls", async () => {

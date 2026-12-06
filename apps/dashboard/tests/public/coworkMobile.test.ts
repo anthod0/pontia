@@ -276,8 +276,8 @@ test("tapping another member opens their DM and Back restores the original chann
   expect(screen.getByRole("textbox", { name: "Message # general" })).toBeInTheDocument();
 });
 
-test("team settings opens from the team switcher and Back restores the team", async () => {
-  await publicMode();
+test("team settings loads invites on opening the list and Back restores the team", async () => {
+  const { cowork } = await publicMode();
   devicePage();
   await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
   await fireEvent.click(await screen.findByRole("button", { name: /Studio$/ }));
@@ -285,6 +285,16 @@ test("team settings opens from the team switcher and Back restores the team", as
   await fireEvent.click(switcher.getByRole("button", { name: "Team settings" }));
   const edit = await screen.findByRole("button", { name: "Edit" });
   const settings = edit.closest<HTMLElement>(".mobile-screen")!;
+  expect(cowork.mock.calls.some(([path]) => path.endsWith("/invites"))).toBe(false);
+  await fireEvent.click(within(settings).getByRole("button", { name: "Invite links" }));
+  const create = await screen.findByRole("button", { name: "New invite link" });
+  expect(cowork).toHaveBeenCalledWith("/teams/team/invites", undefined, {
+    signal: expect.any(AbortSignal),
+  });
+  await fireEvent.click(
+    within(create.closest<HTMLElement>(".mobile-screen")!).getByRole("button", { name: "Back" }),
+  );
+  await waitFor(() => expect(create).not.toBeInTheDocument());
   await fireEvent.click(within(settings).getByRole("button", { name: "Back" }));
   await waitFor(() => expect(edit).not.toBeInTheDocument());
   expect(screen.getByRole("button", { name: "# general" })).toBeVisible();
