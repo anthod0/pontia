@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChangelogLink from './ChangelogLink.svelte'
   import type { Snippet } from 'svelte'
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
   import ChatCircleDotsIcon from 'phosphor-svelte/lib/ChatCircleDotsIcon'
@@ -23,6 +24,8 @@
 
 <div class={list ? 'divide-y rounded-panel border bg-card px-3' : 'flex flex-wrap items-center gap-x-4'}>
   {@render firstRow?.()}
+  <ChangelogLink class={list ? linkClass + ' justify-between' : linkClass} />
+  {#if !list}<span aria-hidden="true" class="h-3 w-px bg-border"></span>{/if}
   <a href={repositoryUrl} target="_blank" rel="noopener" class={linkClass} onclick={() => void githubStar.finish('clicked')}>
     <StarIcon class={list ? 'text-warning' : 'size-4 text-warning group-hover:hidden'} />
     {#if !list}<StarIcon weight="fill" class="hidden size-4 text-warning group-hover:block" />{/if}

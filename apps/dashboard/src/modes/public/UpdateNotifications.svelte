@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChangelogLink from '../../components/settings/ChangelogLink.svelte'
   import { suppressStarPrompt } from '$lib/githubStar.svelte'
   import { untrack } from 'svelte'
   import { toast } from 'svelte-sonner'
@@ -26,11 +27,11 @@
         if (!online) return
         const message = phase === 'preparing' ? 'version.preparing'
           : phase === 'maintaining_clients' ? 'version.maintainingClients' : 'version.progress'
-        return toast.loading(translate(message, {target: progress}), {duration: Infinity})
+        return toast.loading(translate(message, {target: progress}), {duration: Infinity, description: ChangelogLink})
       }
       if (result) {
         const clear = () => { if (mounted && update.result === result) update.result = null }
-        const options = {onDismiss: clear, onAutoClose: clear, closeButton: true, description: result.error ?? undefined}
+        const options = {onDismiss: clear, onAutoClose: clear, closeButton: true, description: ChangelogLink, componentProps: {detail: result.error}}
         const message = translate(`version.${result.status}`, {target: result.target})
         return result.status === 'succeeded' ? toast(message, options) : toast.error(message, options)
       }
@@ -41,7 +42,7 @@
         update.ignored.current = kind
       }
       return toast.warning(translate(refresh ? 'version.refresh' : available ? 'version.available' : 'version.update', {target: dashboardVersion}), {
-        duration: Infinity, onDismiss: ignore,
+        duration: Infinity, onDismiss: ignore, description: ChangelogLink,
         action: {
           label: translate(refresh ? 'version.reload' : available ? 'version.now' : 'version.copy'),
           onClick(event) {
@@ -63,7 +64,7 @@
   <AlertDialog.Content size="sm">
     <AlertDialog.Header>
       <AlertDialog.Title>{$t('version.confirm', {target: dashboardVersion})}</AlertDialog.Title>
-      <AlertDialog.Description>{$t('version.reconnect')}</AlertDialog.Description>
+      <AlertDialog.Description>{$t('version.reconnect')} <ChangelogLink /></AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>{$t('common.cancel')}</AlertDialog.Cancel>

@@ -472,7 +472,11 @@ body {
   font-size: var(--text-13);
   line-height: 18px;
 }
-:root:has(.mobile-shell) [data-sonner-toast] [data-description]::before {
+:root:has(.mobile-shell) [data-sonner-toast] [data-content]:has([data-description] a),
+:root:has(.mobile-shell) [data-sonner-toast] [data-description]:has(a) {
+  display: block;
+}
+:root:has(.mobile-shell) [data-sonner-toast] [data-description]:not(:has(a))::before {
   content: "：";
 }
 :root:has(.mobile-shell) [data-sonner-toast] [data-button] {
@@ -674,7 +678,7 @@ body {
   pointer-events: auto;
 }
 
-body:has([data-mobile-bot-sheet]) [data-sonner-toast] button {
+body:has([data-mobile-bot-sheet]) [data-sonner-toast] :is(button, a) {
   pointer-events: auto;
 }
 

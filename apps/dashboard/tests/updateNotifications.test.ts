@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/svelte";
+import { render, screen, within } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import UpdateNotifications from "../src/modes/public/UpdateNotifications.svelte";
 import { DeviceUpdate } from "../src/modes/public/deviceUpdate.svelte";
+import { languagePreference } from "../src/lib/i18n";
 
 const { toast } = vi.hoisted(() => ({
   toast: Object.assign(vi.fn(), {
@@ -18,7 +19,14 @@ vi.mock("../src/lib/githubStar.svelte", () => ({ suppressStarPrompt: vi.fn() }))
 
 beforeEach(() => vi.clearAllMocks());
 
-test("opens an update confirmation with an impact description from the available update toast", async () => {
+afterEach(() => languagePreference.set("system"));
+
+test.each([
+  ["en", "Changelog", "/changelog"],
+  ["ja", "変更履歴", "/ja/changelog"],
+  ["zh-CN", "更新日志", "/zh-Hans/changelog"],
+] as const)("opens the update confirmation with the %s changelog", async (locale, label, path) => {
+  languagePreference.set(locale);
   const update = new DeviceUpdate("available-update");
   update.version = "0.0.0";
   update.canUpdate = true;
@@ -32,6 +40,10 @@ test("opens an update confirmation with an impact description from the available
   options.action.onClick(new MouseEvent("click"));
 
   const dialog = await screen.findByRole("alertdialog");
+  const link = within(dialog).getByRole("link", { name: label });
+  expect(link).toHaveAttribute("href", `https://pontia.dev${path}`);
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(link).toHaveAttribute("rel", "noopener noreferrer");
   const descriptionId = dialog.getAttribute("aria-describedby");
   expect(descriptionId).toBeTruthy();
   expect(document.getElementById(descriptionId!)).not.toBeEmptyDOMElement();
