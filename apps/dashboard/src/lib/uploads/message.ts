@@ -18,7 +18,7 @@ const uploadsOpen = '<user_uploads note="Temporary files; copy any you need into
 const uploadsClose = "</user_uploads>";
 
 const secretsOpen =
-  '<user_secrets note="Secret files; read directly by tools/scripts without printing, logging, or copying their plaintext into responses or the workspace.">';
+  '<user_secrets note="Temporary secret files; do not read or output their contents directly; move any you need into the target workspace.">';
 const secretsClose = "</user_secrets>";
 
 export function uploadMessage(
