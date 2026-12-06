@@ -1,5 +1,5 @@
 use crate::process::{ProcessFingerprint, ProcessObservation};
-use pontia_core::private_fs;
+use pontia_core::{private_fs, time::utc_now};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, OpenOptions, TryLockError},
@@ -11,7 +11,10 @@ use std::{
     time::{Duration, Instant},
 };
 use tempfile::NamedTempFile;
+use time::OffsetDateTime;
 use uuid::Uuid;
+
+const LATEST_TTL_SECONDS: i64 = 60 * 60;
 
 mod recipes;
 pub use recipes::{PackageManager, ScriptSource};
@@ -45,6 +48,8 @@ pub struct InstallState {
     pub status: Status,
     pub cancel_requested: bool,
     pub error: Option<String>,
+    finished_at: Option<i64>,
+    updated_at: Option<i64>,
     worker: ProcessFingerprint,
 }
 
@@ -66,7 +71,12 @@ fn state_lock(dir: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-fn save(dir: &Path, state: &InstallState) -> io::Result<()> {
+fn save(dir: &Path, state: &mut InstallState) -> io::Result<()> {
+    let now = utc_now().unix_timestamp();
+    state.updated_at = Some(now);
+    if state.status != Status::Running {
+        state.finished_at = Some(now);
+    }
     let mut file = NamedTempFile::new_in(dir)?;
     serde_json::to_writer(&mut file, state)?;
     file.as_file().sync_all()?;
@@ -90,7 +100,7 @@ fn read_state(dir: &Path, path: &Path) -> io::Result<InstallState> {
     if abandoned || state.worker.observe() == ProcessObservation::Exited {
         state.status = Status::Failed;
         state.error = Some("Install worker exited before reporting a result".into());
-        save(dir, &state)?;
+        save(dir, &mut state)?;
     }
     Ok(state)
 }
@@ -101,10 +111,24 @@ pub fn latest(home: &Path) -> io::Result<Option<InstallState>> {
         return Ok(None);
     }
     let _guard = state_lock(&dir)?;
-    match read_state(&dir, &dir.join("latest.json")) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        other => other.map(Some),
+    let path = dir.join("latest.json");
+    let state = match read_state(&dir, &path) {
+        Ok(state) => state,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    if state.status != Status::Running {
+        let finished_at = match state.finished_at.or(state.updated_at) {
+            Some(timestamp) => timestamp,
+            // Older operation records only have the state file's modification time.
+            None => OffsetDateTime::from(fs::metadata(&path)?.modified()?).unix_timestamp(),
+        };
+        if finished_at < utc_now().unix_timestamp() - LATEST_TTL_SECONDS {
+            fs::remove_file(path)?;
+            return Ok(None);
+        }
     }
+    Ok(Some(state))
 }
 
 pub fn state(home: &Path, id: Uuid) -> io::Result<InstallState> {
@@ -121,7 +145,7 @@ pub fn cancel(home: &Path, id: Uuid) -> io::Result<()> {
         return Err(io::Error::other("Install has finished"));
     }
     state.cancel_requested = true;
-    save(&dir, &state)
+    save(&dir, &mut state)
 }
 
 pub fn read_log(home: &Path, id: Uuid, offset: u64) -> io::Result<Vec<u8>> {
@@ -254,7 +278,7 @@ impl InstallOperation {
             return Err(io::Error::other("Invalid install phase transition"));
         }
         self.state.phase = next;
-        save(&self.dir, &self.state)
+        save(&self.dir, &mut self.state)
     }
 }
 
@@ -272,7 +296,7 @@ pub fn run(
     exclusive.try_lock()?;
     let worker = ProcessFingerprint::capture(std::process::id())
         .ok_or_else(|| io::Error::other("Cannot identify install worker"))?;
-    let state = InstallState {
+    let mut state = InstallState {
         id: Uuid::now_v7(),
         client_type: client_type.into(),
         client_key: client_key.into(),
@@ -281,12 +305,14 @@ pub fn run(
         status: Status::Running,
         cancel_requested: false,
         error: None,
+        finished_at: None,
+        updated_at: None,
         worker,
     };
     let log = private_fs::append_log(&dir.join(format!("{}.log", state.id)))?;
     {
         let _guard = state_lock(&dir)?;
-        save(&dir, &state)?;
+        save(&dir, &mut state)?;
         let staging = tempfile::tempdir_in(&dir)?;
         let link = staging.path().join("latest");
         symlink(format!("{}.json", state.id), &link)?;
@@ -314,7 +340,7 @@ pub fn run(
         operation.state.status = Status::Succeeded;
         operation.state.phase = Phase::Done;
     }
-    save(&operation.dir, &operation.state)?;
+    save(&operation.dir, &mut operation.state)?;
     Ok(operation.state)
 }
 

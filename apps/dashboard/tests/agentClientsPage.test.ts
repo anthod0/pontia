@@ -662,6 +662,15 @@ test("cancelling an installation requires confirmation and keeps the dialog open
   expect(within(dialog).getByRole("button", { name: "Cancelling…" })).toBeDisabled();
 });
 
+test("a detected client shows its current status and hides the previous failed install", async () => {
+  api.listAgentClients.mockResolvedValue([{ ...kiroClient(), auth_supported: false }]);
+  api.getLatestAgentClientOperation.mockResolvedValue(installOperation("failed"));
+  render(AgentClientsPage);
+  expect(await screen.findByRole("button", { name: "Kiro Enabled" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "View output" })).toBeNull();
+});
+
 test("another running operation disables installation retry", async () => {
   const client = { ...peer("kiro"), name: "Kiro" };
   api.listAgentClients.mockResolvedValue([client, setupClient()]);

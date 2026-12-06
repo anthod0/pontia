@@ -118,6 +118,8 @@ export function createAgentClients() {
   }
 
   function installOperationFor(client: AgentClientView): AgentClientOperation | null {
+    if (client.detection.status === "detected" && installOperation?.status === "failed")
+      return null;
     return installOperation?.client_type === client.client_type &&
       installOperation.client_key === client.client_key
       ? installOperation

@@ -51,6 +51,82 @@ fn state_and_log_survive_worker_completion() {
     }
 }
 
+fn set_operation_times(path: &std::path::Path, finished_at: Option<i64>, updated_at: Option<i64>) {
+    let mut data: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    data["finished_at"] = finished_at.into();
+    data["updated_at"] = updated_at.into();
+    fs::write(path, serde_json::to_vec(&data).unwrap()).unwrap();
+}
+
+#[test]
+fn latest_terminal_operation_expires_without_losing_history() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let latest = home.join("state/client-operations/latest.json");
+    let now = pontia_core::time::utc_now().unix_timestamp();
+    for status in [Status::Succeeded, Status::Failed, Status::Cancelled] {
+        let done = operations::run(home, "client", "key", "test", |op| {
+            op.log("install output")?;
+            match status {
+                Status::Succeeded => {
+                    op.advance(Phase::Installing)?;
+                    op.advance(Phase::Verifying)
+                }
+                Status::Failed => Err(io::Error::other("install failed")),
+                Status::Cancelled => operations::cancel(home, op.id()),
+                Status::Running => unreachable!(),
+            }
+        })
+        .unwrap();
+        set_operation_times(&latest, Some(now - 3500), Some(now - 3700));
+        assert_eq!(operations::latest(home).unwrap().unwrap().id, done.id);
+
+        set_operation_times(&latest, Some(now - 3700), Some(now));
+        assert!(operations::latest(home).unwrap().is_none());
+        assert!(!latest.is_symlink());
+        assert_eq!(operations::state(home, done.id).unwrap().status, status);
+        assert_eq!(
+            operations::read_log(home, done.id, 0).unwrap(),
+            b"install output\n"
+        );
+    }
+}
+
+#[test]
+fn latest_uses_last_update_when_completion_time_is_missing() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let latest = home.join("state/client-operations/latest.json");
+    let now = pontia_core::time::utc_now().unix_timestamp();
+    for updated_at in [Some(now - 3700), None] {
+        operations::run(home, "client", "key", "test", |_| Ok(())).unwrap();
+        set_operation_times(&latest, None, updated_at);
+        if updated_at.is_none() {
+            fs::File::open(&latest)
+                .unwrap()
+                .set_modified(std::time::UNIX_EPOCH)
+                .unwrap();
+        }
+        assert!(operations::latest(home).unwrap().is_none());
+        assert!(!latest.is_symlink());
+    }
+}
+
+#[test]
+fn latest_running_operation_does_not_expire() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    operations::run(home, "client", "key", "test", |op| {
+        let latest = home.join("state/client-operations/latest.json");
+        set_operation_times(&latest, None, Some(0));
+        let current = operations::latest(home)?.unwrap();
+        assert_eq!(current.id, op.id());
+        assert_eq!(current.status, Status::Running);
+        Ok(())
+    })
+    .unwrap();
+}
+
 #[test]
 fn stale_worker_identity_is_reconciled_without_signalling_the_pid() {
     let root = tempfile::tempdir().unwrap();
