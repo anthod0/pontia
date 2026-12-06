@@ -15,6 +15,7 @@ import type {
   Team,
   TopicDetail,
   TopicSummary,
+  TopicStatus,
   TeamInvite,
   TeamSnapshot,
 } from "./types";
@@ -51,7 +52,7 @@ const channel = (id: string, cid: string) => team(id) + "/channels/" + encodeURI
 const invite = (code: string) => "/invites/" + encodeURIComponent(code);
 export const filePath = (id: string, fid: string) => team(id) + "/files/" + encodeURIComponent(fid);
 const channelFilesPath = (id: string, cid: string) => channel(id, cid) + "/files";
-function query(values?: MessageQuery | SummaryFilters) {
+function query(values?: MessageQuery | SummaryFilters | { cursor?: string; status: TopicStatus }) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(values ?? {}))
     if (value !== undefined) params.set(key, String(value));
@@ -84,9 +85,15 @@ export class CoworkApi {
   createChannel(id: string, name: string, kind: "channel" | "forum" = "channel") {
     return this.request<ChannelSummary>(team(id) + "/channels", { name, kind });
   }
-  topics(id: string, cid: string, signal: AbortSignal, cursor?: string) {
+  topics(
+    id: string,
+    cid: string,
+    signal: AbortSignal,
+    cursor?: string,
+    status: TopicStatus = "open",
+  ) {
     return this.request<{ topics: TopicSummary[]; next_cursor: string | null }>(
-      channel(id, cid) + "/topics" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
+      channel(id, cid) + "/topics" + query({ cursor, status }),
       undefined,
       { signal },
     );
@@ -111,6 +118,13 @@ export class CoworkApi {
   }
   archiveChannel(id: string, cid: string) {
     return this.request<ChannelSummary>(channel(id, cid), undefined, { method: "DELETE" });
+  }
+  reopenTopic(id: string, tid: string) {
+    return this.request<ChannelSummary>(
+      team(id) + "/topics/" + encodeURIComponent(tid) + "/reopen",
+      {},
+      { method: "POST" },
+    );
   }
   openDm(id: string, peer_user_id: string, signal: AbortSignal) {
     return this.request<ChannelSummary>(team(id) + "/dms", { peer_user_id }, { signal });

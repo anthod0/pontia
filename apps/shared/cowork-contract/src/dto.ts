@@ -149,7 +149,9 @@ export type TopicPreviewMessage = Pick<
   ChannelMessage,
   "id" | "body" | "sender_user_id" | "sender_team_bot_id" | "created_at"
 >;
+export type TopicStatus = "open" | "closed";
 export interface TopicSummary {
+  archived_at: string | null;
   id: string;
   parent_channel_id: string;
   parent_message_id: string | null;
@@ -163,7 +165,7 @@ export interface TopicSummary {
 export interface TopicDetail {
   topic: TopicSummary;
   opening_message: ChannelMessage<string | null>;
-  parent_channel: ChannelSummary;
+  parent_channel: ChannelSummary & { archived_at: string | null };
 }
 
 export interface AttentionItem {

@@ -87,17 +87,36 @@ export function createChannel(
   });
 }
 
+function assertChannelManager(
+  sql: SqlStorage,
+  userId: string,
+  channel: ReturnType<typeof assertChannelAccess>,
+) {
+  if (channel.kind !== "topic" || channel.created_by !== userId) assertOwner(sql, userId);
+}
+
+function topicParentArchived(sql: SqlStorage, topicId: string) {
+  return (
+    sql
+      .exec<{ archived_at: string | null }>(
+        "SELECT p.archived_at FROM channels t JOIN channels p ON p.id=t.parent_channel_id WHERE t.id=?",
+        topicId,
+      )
+      .one().archived_at !== null
+  );
+}
+
 export function updateChannel(
   out: Outbox,
   userId: string,
   cid: string,
   input: { name?: string; topic?: string },
 ) {
-  const channel = assertChannelAccess(out.sql, userId, cid);
-  if (channel.kind === "topic") {
-    if (!input.name || input.topic !== undefined) fail("invalid_input");
-    if (channel.created_by !== userId) assertOwner(out.sql, userId);
-  } else assertOwner(out.sql, userId);
+  const channel = assertChannelAccess(out.sql, userId, cid, { allowArchived: true });
+  if (channel.archived_at && (channel.kind !== "topic" || topicParentArchived(out.sql, cid)))
+    fail("channel_archived");
+  if (channel.kind === "topic" && (!input.name || input.topic !== undefined)) fail("invalid_input");
+  assertChannelManager(out.sql, userId, channel);
   if (channel.kind === "dm") fail("invalid_input");
   out.sql.exec(
     "UPDATE channels SET name=coalesce(?,name),topic=coalesce(?,topic) WHERE id=?",
@@ -113,9 +132,10 @@ export function updateChannel(
 
 export function archiveChannel(out: Outbox, userId: string, cid: string) {
   return out.transaction(() => {
-    assertOwner(out.sql, userId);
-    const channel = assertChannelAccess(out.sql, userId, cid);
-    if (channel.kind === "dm" || channel.kind === "topic") fail("invalid_input");
+    const channel = assertChannelAccess(out.sql, userId, cid, { allowArchived: true });
+    assertChannelManager(out.sql, userId, channel);
+    if (channel.archived_at) fail("channel_archived");
+    if (channel.kind === "dm") fail("invalid_input");
     const current = getChannel(out.sql, userId, cid);
     if (current.is_default) fail("invalid_state");
     const archived = out.sql
@@ -145,6 +165,18 @@ export function archiveChannel(out: Outbox, userId: string, cid: string) {
       events: archived.map(({ id }) => ({ type: "channel.archived", channel_id: id }) as const),
     };
   });
+}
+
+export function reopenTopic(out: Outbox, userId: string, cid: string) {
+  const channel = assertChannelAccess(out.sql, userId, cid, { allowArchived: true });
+  if (channel.kind !== "topic") fail("invalid_input");
+  assertChannelManager(out.sql, userId, channel);
+  if (topicParentArchived(out.sql, cid)) fail("invalid_state");
+  out.sql.exec("UPDATE channels SET archived_at=NULL,archived_by=NULL WHERE id=?", cid);
+  return {
+    channel: getChannel(out.sql, userId, cid),
+    event: { type: "channel.updated", channel_id: cid } as const,
+  };
 }
 
 export function createOrGetDm(out: Outbox, userId: string, peerUserId: string) {

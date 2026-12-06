@@ -304,7 +304,7 @@
               <NewTopicView team={current} channel={selected} {snapshot} />
             {:else if current && snapshot && selected && topicId}
               <TopicView team={current} channel={selected} {snapshot} {topicId} subscribe={session.subscribe}/>
-            {:else if current && selected?.kind === 'forum'}
+            {:else if current && selected && (selected.kind === 'forum' || (selected.kind === 'channel' && page.url.searchParams.get('topics') === 'all'))}
               <ForumView team={current} channel={selected} subscribe={session.subscribe} />
               {#if current.role === 'owner' && page.url.searchParams.get('members') === 'settings'}
                 <ChannelSettings team={current} channel={selected} onUpdated={session.updateChannel} onArchived={() => calibrate(true)} onClose={() => goto(page.url.pathname)} />

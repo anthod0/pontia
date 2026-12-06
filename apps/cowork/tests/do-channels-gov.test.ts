@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, expect, test } from "bun:test";
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { Outbox } from "../src/do/outbox";
+import { createTopic, listTopics, topicDetail } from "../src/do/topics";
 import { migrate } from "../src/do/schema";
 import { sendMessage } from "../src/do/messages";
 import {
@@ -9,6 +10,7 @@ import {
   createOrGetDm,
   updateChannel,
   archiveChannel,
+  reopenTopic,
   markChannelRead,
 } from "../src/do/channels";
 import {
@@ -149,6 +151,48 @@ test("channel edits keep the slug and archiving closes only that channel's reque
   expect(listChannels(out.sql, "alice").map((c) => c.id)).not.toContain(channel.id);
   expect(reason(first.request_id)).toBe("channel_archived");
   expect(reason(second.request_id)).toBeNull();
+});
+
+function newTopic(parent: string) {
+  const result = out.transaction(() =>
+    createTopic(out, "bob", parent, { name: "Topic", body: "Opening", mentions: [] }, []),
+  );
+  if ("error" in result) throw new Error("Expected a topic");
+  return result.topic.id;
+}
+
+test.each([
+  ["alice", "bob"],
+  ["bob", "alice"],
+])("%s may close a topic and %s may reopen it", (closer, opener) => {
+  const id = newTopic("g");
+  expect(() => archiveChannel(out, "cara", id)).toThrow("forbidden");
+  const closed = archiveChannel(out, closer, id);
+  expect(closed.channel.archived_by).toBe(closer);
+  expect(closed.events).toEqual([{ type: "channel.archived", channel_id: id }]);
+  expect(() => send("cara", [], id)).toThrow("channel_archived");
+  expect(topicDetail(out.sql, "cara", id).opening_message.body).toBe("Opening");
+  expect(listTopics(out.sql, "cara", "g", 5).topics).toEqual([]);
+  expect(listTopics(out.sql, "cara", "g", 5, undefined, "closed").topics).toMatchObject([
+    { id, archived_at: expect.any(String) },
+  ]);
+  expect(() => reopenTopic(out, "cara", id)).toThrow("forbidden");
+  const reopened = reopenTopic(out, opener, id);
+  expect(reopened.channel.archived_by).toBeNull();
+  expect(listTopics(out.sql, "cara", "g", 5).topics).toMatchObject([{ id, archived_at: null }]);
+  expect(send("cara", [], id).seq).toBe(2);
+});
+
+test("archiving a forum prevents both creator and owner from reopening its topics", () => {
+  const parent = createChannel(out, "bob", { name: "Forum", kind: "forum" }).channel.id;
+  const id = newTopic(parent);
+  expect(() => archiveChannel(out, "bob", parent)).toThrow("forbidden");
+  archiveChannel(out, "alice", parent);
+  expect(() => archiveChannel(out, "bob", parent)).toThrow("forbidden");
+  expect(() => updateChannel(out, "bob", id, { name: "Renamed" })).toThrow("channel_archived");
+  for (const user of ["alice", "bob"])
+    expect(() => reopenTopic(out, user, id)).toThrow("invalid_state");
+  expect(() => send("bob", [], id)).toThrow("channel_archived");
 });
 
 test("changing defaults closes proxies and removing public bots closes direct mentions independently", () => {

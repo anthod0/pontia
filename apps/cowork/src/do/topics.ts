@@ -1,3 +1,4 @@
+import type { TopicStatus } from "@pontia/cowork-contract/dto";
 import { v7 } from "uuid";
 import type { WsServerEvent } from "@pontia/cowork-contract/ws";
 import type { TopicInput } from "../validation";
@@ -14,10 +15,11 @@ export function listTopics(
   cid: string,
   limit: number,
   cursor?: string,
+  status?: TopicStatus,
 ) {
   const parent = assertChannelAccess(sql, user, cid);
   if (parent.kind !== "forum" && parent.kind !== "channel") fail("invalid_input");
-  return topicPage(sql, cid, limit, cursor);
+  return topicPage(sql, cid, limit, cursor, status);
 }
 
 export function topicDetail(sql: SqlStorage, user: string, id: string) {

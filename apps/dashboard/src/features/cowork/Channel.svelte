@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n'
   import type { TeamPresence } from './presence.svelte'
   import type { Team, TeamSnapshot, ChannelSummary } from './types'
   import MessageRow from './MessageRow.svelte'
@@ -128,6 +129,7 @@
             {#each (snapshot.recent_topics ?? []).filter(t => t.parent_channel_id === channel.id) as topic (topic.id)}
               <a class="truncate hover:underline" href={path + topic.id}>{topic.name}</a>
             {/each}
+            <Button variant="ghost" href={'/teams/' + team.slug + '/c/' + channel.id + '?topics=all'}>{$t('cowork.browseTopics')}</Button>
             <Button variant="outline" href={path + 'new'}>New topic</Button>
           </Popover.Content>
         </Popover.Root>

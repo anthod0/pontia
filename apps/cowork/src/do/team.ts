@@ -1,3 +1,4 @@
+import type { TopicStatus } from "@pontia/cowork-contract/dto";
 import type { WsServerEvent } from "@pontia/cowork-contract/ws";
 import { assertOwnershipCapacity } from "../directory";
 import * as files from "./files";
@@ -289,8 +290,12 @@ export class TeamDurableObject extends DurableObject<Env> {
       "attachment_ids" in input && !!input.attachment_ids?.length,
     );
   }
-  listTopics(actor: Actor, cid: string, page: { limit: number; cursor?: string }) {
-    return topics.listTopics(this.sql, this.user(actor), cid, page.limit, page.cursor);
+  listTopics(
+    actor: Actor,
+    cid: string,
+    page: { limit: number; cursor?: string; status?: TopicStatus },
+  ) {
+    return topics.listTopics(this.sql, this.user(actor), cid, page.limit, page.cursor, page.status);
   }
   topicDetail(actor: Actor, id: string) {
     return topics.topicDetail(this.sql, this.user(actor), id);
@@ -474,6 +479,13 @@ export class TeamDurableObject extends DurableObject<Env> {
     return this.write((events) => {
       const { channel, event } = channels.updateChannel(this.out, this.user(actor), cid, input);
       if (event) events.push(event);
+      return channel;
+    });
+  }
+  reopenTopic(actor: Actor, cid: string) {
+    return this.write((events) => {
+      const { channel, event } = channels.reopenTopic(this.out, this.user(actor), cid);
+      events.push(event);
       return channel;
     });
   }

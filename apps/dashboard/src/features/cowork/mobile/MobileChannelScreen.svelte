@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MobileForumScreen from './MobileForumScreen.svelte'
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { errorAlert, emptyState, loadingState } from '../CoworkPresentation.svelte'
   import { Badge } from '$lib/components/ui/badge'
@@ -249,10 +250,9 @@
   <Sheet.Root bind:open={topicsOpen}>
     <BottomSheet dismiss={() => (topicsOpen = false)} aria-describedby={undefined} class="max-h-[80dvh] overflow-auto">
       <Sheet.Title class="py-3 font-semibold">Topics</Sheet.Title>
-      {#each (snapshot?.recent_topics ?? []).filter(t => t.parent_channel_id === channelId) as topic (topic.id)}
-        <button class="mobile-row text-left" onclick={() => stack.back(() => openTopic(topic, jump))}>{topic.name}</button>
-      {:else}<p class="py-2 text-sm text-muted-foreground">No recent topics</p>{/each}
-      <Button class="my-2 min-h-11" onclick={() => stack.back(() => openNew(channel!, undefined, jump))}>New topic</Button>
+      <MobileForumScreen {team} {channel} {session}
+        openTopic={topic => stack.back(() => openTopic(topic, jump))}
+        openNew={() => stack.back(() => openNew(channel!, undefined, jump))} />
     </BottomSheet>
   </Sheet.Root>
 {/if}

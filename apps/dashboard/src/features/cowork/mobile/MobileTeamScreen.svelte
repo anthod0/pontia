@@ -123,7 +123,7 @@
 {#each screens as screen (screen)}
   {@const view = screen.view}
   {@const overlayTeam = access.summary.teams.find(t => t.id === screen.teamId)}
-  <MobileLayer title={screen.title} dismiss={() => (screens = screens.filter(s => s !== screen))}>
+  <MobileLayer title={view.kind === 'topic' ? '' : screen.title} dismiss={() => (screens = screens.filter(s => s !== screen))}>
     {#if !overlayTeam}<p role="status">You have left this team.</p>
     {:else if error}{@render errorAlert(error, refreshSnapshot)}
     {:else if snapshot?.team.id === overlayTeam.id}

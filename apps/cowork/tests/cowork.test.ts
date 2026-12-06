@@ -2154,6 +2154,24 @@ test("chat topics link the source message, broadcast parent IDs and show live re
   ]);
 });
 
+test("topic lifecycle broadcasts to connected members and moves topics between filtered lists", async () => {
+  const { base, t } = await setupTeam();
+  const path = base + "/channels/" + t.channel_id + "/topics";
+  const { topic } = await api(path, guest, "POST", { name: "Design", body: "Question" }, 201);
+  const socket = await connect(base, owner);
+  await api(base + "/channels/" + topic.id, guest, "DELETE");
+  expect(await socket.waitFor("channel.archived", { channel_id: topic.id })).toMatchObject({
+    parent_channel_id: t.channel_id,
+  });
+  expect((await api(path, owner)).topics).toEqual([]);
+  expect((await api(path + "?status=closed", owner)).topics).toMatchObject([{ id: topic.id }]);
+  await api(base + "/topics/" + topic.id + "/reopen", owner, "POST");
+  expect(await socket.waitFor("channel.updated", { channel_id: topic.id })).toMatchObject({
+    parent_channel_id: t.channel_id,
+  });
+  expect((await api(path, owner)).topics).toMatchObject([{ id: topic.id, archived_at: null }]);
+});
+
 test("direct chat and forum topics have distinct openings and paginate by activity", async () => {
   const { base, t, msg } = await setupTeam();
   const chat = base + "/channels/" + t.channel_id;

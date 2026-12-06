@@ -81,6 +81,7 @@ export const topicCreateInput = z.union([
 ]);
 export type TopicInput = z.infer<typeof topicCreateInput>;
 export const topicPaging = z.object({
+  status: z.enum(["open", "closed"]).optional(),
   cursor: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\|[a-f0-9-]{36}$/)

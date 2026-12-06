@@ -65,6 +65,9 @@ export function channelsRoutes(app: ReturnType<typeof coworkApp>) {
       ),
     ),
   );
+  app.post("/teams/:tid/topics/:topicId/reopen", async (c) =>
+    c.json(await c.var.team.reopenTopic(c.var.actor, parse(id, c.req.param("topicId")))),
+  );
   app.delete("/teams/:tid/channels/:cid", async (c) =>
     c.json(await c.var.team.archiveChannel(c.var.actor, parse(id, c.req.param("cid")))),
   );

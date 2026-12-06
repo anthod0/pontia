@@ -1,7 +1,7 @@
-import type { TopicSummary } from "@pontia/cowork-contract/dto";
+import type { TopicStatus, TopicSummary } from "@pontia/cowork-contract/dto";
 
 const activity = "coalesce(t.last_message_at,t.created_at)";
-const projection = `SELECT t.id,t.name,t.created_by,t.created_at,t.parent_channel_id,t.parent_message_id,t.opening_message_id,
+const projection = `SELECT t.id,t.archived_at,t.name,t.created_by,t.created_at,t.parent_channel_id,t.parent_message_id,t.opening_message_id,
   ${activity} AS last_message_at,
   (SELECT json_object('id',m.id,'body',m.body,'sender_user_id',m.sender_user_id,
     'sender_team_bot_id',CASE WHEN r.mention_kind='team_bot' THEN r.original_team_bot_id END,'created_at',m.created_at)
@@ -38,11 +38,17 @@ export function recentTopics(sql: SqlStorage) {
   )) WHERE p.kind='channel' AND p.archived_at IS NULL) ORDER BY t.parent_channel_id,${activity} DESC,t.id DESC`,
   );
 }
-export function topicPage(sql: SqlStorage, cid: string, limit: number, cursor?: string) {
+export function topicPage(
+  sql: SqlStorage,
+  cid: string,
+  limit: number,
+  cursor?: string,
+  status: TopicStatus = "open",
+) {
   const keys = cursor?.split("|") ?? [];
   const rows = summaries(
     sql,
-    `t.parent_channel_id=? AND t.archived_at IS NULL
+    `t.parent_channel_id=? AND t.archived_at IS ${status === "closed" ? "NOT NULL" : "NULL"}
     ${cursor ? "AND (" + activity + ",t.id)<(?,?)" : ""}
     ORDER BY ${activity} DESC,t.id DESC LIMIT ?`,
     cid,

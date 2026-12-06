@@ -4,6 +4,7 @@
   import * as Tooltip from '$lib/components/ui/tooltip'
   import FileDropZone from '../../../components/chat/FileDropZone.svelte'
   import { errorAlert, loadingState } from '../CoworkPresentation.svelte'
+  import TopicLayout from '../TopicLayout.svelte'
   import Composer from '../Composer.svelte'
   import MessageRow from '../MessageRow.svelte'
   import { createChannelFeed } from '../channelFeed.svelte'
@@ -23,8 +24,8 @@
   const lifetime = new AbortController()
   const channelFeed = untrack(() => createChannelFeed(access, team.id, topicId, lifetime.signal))
   let feed: HTMLElement
-  const viewport = channelViewport(channelFeed, () => feed, () => 0, lifetime.signal, () => !feed?.closest('[inert]'), 'top')
   let detail = $state.raw<TopicDetail>()
+  const viewport = channelViewport(channelFeed, () => feed, () => detail && !detail.topic.archived_at ? 0 : undefined, lifetime.signal, () => !feed?.closest('[inert]'), 'top')
   let error = $state('')
   let version = 0
   async function load() {
@@ -63,28 +64,33 @@
 <svelte:document onvisibilitychange={viewport.markVisible} />
 <Tooltip.Provider>
   <div class="flex h-full min-h-0 flex-col">
-    {#if error || channelFeed.error}{@render errorAlert(error || channelFeed.error, refresh)}{/if}
-    <div class="min-h-0 flex-1 space-y-3 overflow-auto py-2" bind:this={feed} onscroll={viewport.markVisible}>
-      {#if detail}
-        {@const source = detail.topic.parent_message_id}
-        {@const opening = channelFeed.messages.find(m => m.id === detail?.topic.opening_message_id) ?? detail.opening_message}
-        <section class="rounded-panel border bg-card p-3">
-          <MessageRow message={opening} {team} {snapshot} {channelFeed} {refresh} externalOpening={source === opening.id}
-            channelId={source === opening.id ? detail.topic.parent_channel_id : topicId} />
-          {#if source}<Button variant="ghost" class="min-h-11" onclick={() => jump(detail!.parent_channel, source)}>Jump to message</Button>{/if}
-        </section>
-        {#if channelFeed.hasOlder}<Button variant="ghost" disabled={channelFeed.loadingOlder} onclick={viewport.older}>Load earlier replies</Button>{/if}
-        {#each channelFeed.messages.filter(m => m.id !== opening.id) as message (message.id)}
-          <MessageRow {message} {team} channelId={topicId} {snapshot} {channelFeed} {refresh} />
-        {/each}
-      {:else if !error}{@render loadingState('Loading topic…')}{/if}
-    </div>
-    {#if detail}
-      <div class="-mx-1 -mb-4 pb-[max(.5rem,env(safe-area-inset-bottom))]">
-        <FileDropZone>
-          <Composer mobile channelId={topicId} teamId={team.id} members={snapshot} onlineUserIds={snapshot.online_user_ids} label={detail.topic.name} refresh={viewport.refresh} />
-        </FileDropZone>
+    <TopicLayout mobile {team} {detail} reload={load}>
+      {#snippet heading()}<h2 class="flex-1 truncate font-semibold">{detail?.topic.name ?? ''}</h2>{/snippet}
+      {#if error || channelFeed.error}{@render errorAlert(error || channelFeed.error, refresh)}{/if}
+      <div class="min-h-0 flex-1 space-y-3 overflow-auto py-2" bind:this={feed} onscroll={viewport.markVisible}>
+        {#if detail}
+          {@const source = detail.topic.parent_message_id}
+          {@const opening = channelFeed.messages.find(m => m.id === detail?.topic.opening_message_id) ?? detail.opening_message}
+          <section class="rounded-panel border bg-card p-3">
+            <MessageRow message={opening} {team} {snapshot} {channelFeed} {refresh} externalOpening={source === opening.id}
+              channelId={source === opening.id ? detail.topic.parent_channel_id : topicId} />
+            {#if source}<Button variant="ghost" class="min-h-11" onclick={() => jump(detail!.parent_channel, source)}>Jump to message</Button>{/if}
+          </section>
+          {#if channelFeed.hasOlder}<Button variant="ghost" disabled={channelFeed.loadingOlder} onclick={viewport.older}>Load earlier replies</Button>{/if}
+          {#each channelFeed.messages.filter(m => m.id !== opening.id) as message (message.id)}
+            <MessageRow {message} {team} channelId={topicId} {snapshot} {channelFeed} {refresh} />
+          {/each}
+        {:else if !error}{@render loadingState('Loading topic…')}{/if}
       </div>
-    {/if}
+      {#snippet composer()}
+        {#if detail}
+          <div class="-mx-1 -mb-4 pb-[max(.5rem,env(safe-area-inset-bottom))]">
+            <FileDropZone>
+              <Composer mobile channelId={topicId} teamId={team.id} members={snapshot} onlineUserIds={snapshot.online_user_ids} label={detail.topic.name} refresh={viewport.refresh} />
+            </FileDropZone>
+          </div>
+        {/if}
+      {/snippet}
+    </TopicLayout>
   </div>
 </Tooltip.Provider>

@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { t } from '$lib/i18n'
+  import TopicFilter from '../TopicFilter.svelte'
   import { Button } from '$lib/components/ui/button'
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { errorAlert, emptyState, loadingState } from '../CoworkPresentation.svelte'
   import { useCowork } from '../context'
   import type { createTeamSession } from '../teamSession.svelte'
-  import type { ChannelSummary, Team, TopicSummary } from '../types'
+  import type { ChannelSummary, Team, TopicStatus, TopicSummary } from '../types'
 
   let { team, channel, session, openTopic, openNew }: {
     team: Team
@@ -16,6 +18,7 @@
   } = $props()
   const { api } = useCowork()
   let topics = $state.raw<TopicSummary[]>([])
+  let status = $state<TopicStatus>('open')
   let cursor = $state<string | null>(null)
   let loading = $state(true)
   let error = $state('')
@@ -30,7 +33,7 @@
       const rows = more ? [...topics] : []
       let next = more ? cursor : null
       do {
-        const page = await api.topics(team.id, channel.id, signal, next ?? undefined)
+        const page = await api.topics(team.id, channel.id, signal, next ?? undefined, status)
         rows.push(...page.topics)
         next = page.next_cursor
       } while (next && rows.length < topics.length && !signal.aborted)
@@ -51,6 +54,7 @@
   })
 </script>
 
+<TopicFilter {status} select={next => { status = next; topics = []; cursor = null; void load() }} />
 <Button class="my-2 min-h-11" onclick={openNew}>New topic</Button>
 {#if error}{@render errorAlert(error, () => load())}{/if}
 {#each topics as topic (topic.id)}
@@ -60,5 +64,5 @@
     {#if topic.latest_reply}<small class="col-span-2 truncate">{topic.latest_reply.body || 'Attachment'}</small>{/if}
   </button>
 {:else}{#if loading}{@render loadingState('Loading topics…')}
-{:else if !error}{@render emptyState('No topics yet')}{/if}{/each}
+{:else if !error}{@render emptyState($t(status === 'open' ? 'cowork.noOpenTopics' : 'cowork.noClosedTopics'))}{/if}{/each}
 {#if cursor}<Button variant="ghost" disabled={loading} onclick={() => load(true)}>Load more topics</Button>{/if}
