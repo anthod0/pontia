@@ -222,8 +222,7 @@ export class TeamDurableObject extends DurableObject<Env> {
   }
   createInvite(
     actor: Actor,
-    hash: string,
-    hint: string,
+    code: string,
     max: number | null,
     expires: string | null,
     label: string | null,
@@ -233,8 +232,7 @@ export class TeamDurableObject extends DurableObject<Env> {
       invites.createInvite(
         this.out,
         this.user(actor),
-        hash,
-        hint,
+        code,
         max,
         expires,
         label,
@@ -242,14 +240,14 @@ export class TeamDurableObject extends DurableObject<Env> {
       ),
     );
   }
-  preview(hash: string, maxMembers: number, actor?: Actor) {
+  preview(code: string, maxMembers: number, actor?: Actor) {
     if (!this.hasSchema || this.deletingTeamId) fail("not_found");
-    return invites.preview(this.sql, hash, maxMembers, actor && this.user(actor));
+    return invites.preview(this.sql, code, maxMembers, actor && this.user(actor));
   }
-  join(actor: Actor, hash: string, maxMembers: number) {
+  join(actor: Actor, code: string, maxMembers: number) {
     return this.write((events) => {
       this.user(actor);
-      return invites.join(this.out, actor, hash, maxMembers, events);
+      return invites.join(this.out, actor, code, maxMembers, events);
     });
   }
   members(actor: Actor) {
@@ -464,17 +462,6 @@ export class TeamDurableObject extends DurableObject<Env> {
   }
   revokeInvite(actor: Actor, iid: string) {
     return this.write(() => governance.revokeInvite(this.out, this.user(actor), iid));
-  }
-  resetInvite(
-    actor: Actor,
-    iid: string,
-    hash: string,
-    hint: string,
-    allowPermanentInvites: boolean,
-  ) {
-    return this.write(() =>
-      governance.resetInvite(this.out, this.user(actor), iid, hash, hint, allowPermanentInvites),
-    );
   }
   createChannel(actor: Actor, input: Parameters<typeof channels.createChannel>[2]) {
     return this.write((events) => {

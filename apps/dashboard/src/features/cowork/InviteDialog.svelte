@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { inviteUrl, copyInviteLink } from './inviteLink'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
@@ -37,7 +38,7 @@
         expires_at: expiry === null ? null : new Date(Date.now() + expiry * 86400000).toISOString(),
         max_uses: limit === 'none' ? null : count,
       })
-      url = location.origin + '/teams/join/' + result.code
+      url = inviteUrl(result.code)
       if (onCreated) {
         const link = url
         close()
@@ -47,14 +48,6 @@
       toast.error(String(error))
     } finally {
       busy = false
-    }
-  }
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url)
-      toast.success('Copied')
-    } catch (error) {
-      toast.error(String(error))
     }
   }
 </script>
@@ -77,7 +70,7 @@
     </Dialog.Header>
     {#if url}<div class="grid gap-3">
         <p class="break-all">{url}</p>
-        <Button onclick={copy}>Copy</Button>
+        <Button onclick={() => copyInviteLink(url)}>Copy</Button>
       </div>{:else}
       <form
         onsubmit={(event) => {

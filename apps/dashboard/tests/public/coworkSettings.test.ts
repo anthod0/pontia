@@ -80,16 +80,13 @@ function settings(role: Team["role"], allowPermanentInvites = false) {
               id: "link",
               label: String(body.label),
               max_uses: Number(body.max_uses),
-              code_hint: "abc",
+              code: "first-abc1",
               use_count: 0,
               expires_at: body.expires_at as string | null,
             },
           ];
-          return { id: "link", code: "first-abc" };
-        case "/teams/t1/invites/link/reset":
-          invites = [{ ...invites[0], id: "replacement", code_hint: "xyz" }];
-          return { id: "replacement", code: "next-xyz" };
-        case "/teams/t1/invites/replacement":
+          return { id: "link", code: "first-abc1" };
+        case "/teams/t1/invites/link":
           expect(options?.method).toBe("DELETE");
           invites = [];
           return {};
@@ -205,7 +202,7 @@ test("ownership changes only after confirmation and unlocks leaving", async () =
   expect(screen.queryByRole("button", { name: "New invite link" })).toBeNull();
 });
 
-test("creating, resetting and revoking an invite replaces then clears its shareable URL", async () => {
+test("owners can copy the created invite from the banner and the list until revocation", async () => {
   languagePreference.set("zh-CN");
   onTestFinished(() => languagePreference.set("system"));
   const request = settings("owner");
@@ -235,19 +232,21 @@ test("creating, resetting and revoking an invite replaces then clears its sharea
   );
   expect(expires).toBeGreaterThanOrEqual(before + 7 * 86400000);
   expect(expires).toBeLessThanOrEqual(Date.now() + 7 * 86400000);
-  await screen.findByText(location.origin + "/teams/join/first-abc");
-  await user.click(screen.getByRole("button", { name: "Reset" }));
-  await screen.findByText(location.origin + "/teams/join/next-xyz");
-  expect(screen.queryByText(location.origin + "/teams/join/first-abc")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Copy" }));
-  expect(await navigator.clipboard.readText()).toBe(location.origin + "/teams/join/next-xyz");
+  const url = location.origin + "/teams/join/first-abc1";
+  await screen.findByText(url);
+  const buttons = screen.getAllByRole("button", { name: "Copy" });
+  expect(buttons).toHaveLength(2);
+  for (const button of buttons) {
+    await navigator.clipboard.writeText("");
+    await user.click(button);
+    expect(await navigator.clipboard.readText()).toBe(url);
+  }
   await user.click(screen.getByRole("button", { name: "Revoke" }));
   await user.click(
     within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Revoke" }),
   );
   await waitFor(() => expect(screen.queryByRole("button", { name: "Copy" })).toBeNull());
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
 });
 
 test("enabled teams can select a permanent invite", async () => {

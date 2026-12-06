@@ -1,6 +1,5 @@
-import { sha256Base64url } from "@pontia/cloud-auth";
+import { newInviteCode } from "../invite-code";
 import { botView } from "../bot-view";
-import { base64url } from "jose";
 import { type coworkApp, json, socketRequest } from "../http";
 import { createTeam, deviceOwnedByUser, invitation, listTeams, team } from "../directory";
 import {
@@ -37,11 +36,10 @@ export function teamsRoutes(app: ReturnType<typeof coworkApp>) {
   );
   app.post("/teams/:tid/invites", async (c) => {
     const input = await json(c, inviteInput);
-    const code = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
+    const code = newInviteCode();
     const result = await c.var.team.createInvite(
       c.var.actor,
-      await sha256Base64url(code),
-      code.slice(-4),
+      code,
       input.max_uses ?? null,
       input.expires_at ?? null,
       input.label ?? null,
@@ -50,12 +48,12 @@ export function teamsRoutes(app: ReturnType<typeof coworkApp>) {
     return c.json({ ...result, code }, 201);
   });
   app.get("/invites/:code", async (c) => {
-    const { hash, client, maxMembers } = await invitation(c.env, c.req.param("code"));
-    return c.json(await client.preview(hash, maxMembers, c.var.actor));
+    const { code, client, maxMembers } = await invitation(c.env, c.req.param("code"));
+    return c.json(await client.preview(code, maxMembers, c.var.actor));
   });
   app.post("/invites/:code/join", async (c) => {
-    const { hash, client, maxMembers } = await invitation(c.env, c.req.param("code"));
-    return c.json(await client.join(c.var.actor, hash, maxMembers));
+    const { code, client, maxMembers } = await invitation(c.env, c.req.param("code"));
+    return c.json(await client.join(c.var.actor, code, maxMembers));
   });
   app.get("/teams/:tid/members", async (c) => {
     const { members, bots } = await c.var.team.members(c.var.actor);
@@ -125,17 +123,6 @@ export function teamsRoutes(app: ReturnType<typeof coworkApp>) {
     const result = await c.var.team.getMyDefaultBot(c.var.actor);
     const view = await botView(c.env.DB, c.var.actor.userId, [result.bot]);
     return c.json({ ...result, bot: result.bot && view(result.bot) });
-  });
-  app.post("/teams/:tid/invites/:iid/reset", async (c) => {
-    const code = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
-    const invite = await c.var.team.resetInvite(
-      c.var.actor,
-      parse(id, c.req.param("iid")),
-      await sha256Base64url(code),
-      code.slice(-4),
-      c.var.allowPermanentInvites,
-    );
-    return c.json({ ...invite, code });
   });
   app.put("/teams/:tid/me/default-bot", async (c) => {
     const input = await json(c, defaultBotInput);

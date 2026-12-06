@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { inviteUrl, copyInviteLink } from './inviteLink'
   import InviteDialog from './InviteDialog.svelte'
   import { currentLocale } from '$lib/i18n'
   import { humanAvatar } from './MembersPanel.svelte'
@@ -61,7 +62,7 @@
     stack?.open({ singleLineTitle: () => title, content, backLabel: 'Back' })
   }
   let invites = $state<TeamInvite[]>([])
-  let banner = $state<{ id: string; url: string; reset: boolean }>()
+  let banner = $state<{ id: string; url: string }>()
   const team = $derived(data.team)
   const owner = $derived(data.team.role === 'owner')
   let busy = $state(false),
@@ -147,11 +148,6 @@
         await summary.refresh()
       },
     }
-  }
-  async function resetInvite(invite: TeamInvite) {
-    const result = await api.resetInvite(team.id, invite.id)
-    banner = { id: result.id, url: location.origin + '/teams/join/' + result.code, reset: true }
-    await loadInvites()
   }
   function revoke(invite: TeamInvite) {
     confirmation = {
@@ -332,19 +328,10 @@
       {#if banner}<div
           class="grid gap-2 rounded-field border border-primary/30 bg-primary/10 p-3 text-sm text-primary"
         >
-          {#if banner.reset}<p>The previous link is no longer valid.</p>{:else}<p>
-              Link created. Copy it and share it with the people you want to invite.
-            </p>{/if}
+          <p>Link created. Copy it and share it with the people you want to invite.</p>
           <div class="flex items-center gap-2">
             <span class="min-w-0 flex-1 break-all">{banner.url}</span>
-            <Button
-              variant="outline"
-              onclick={() =>
-                run(async () => {
-                  await navigator.clipboard.writeText(banner!.url)
-                  toast.success('Copied')
-                })}
-            >
+            <Button variant="outline" onclick={() => copyInviteLink(banner!.url)}>
               Copy
             </Button>
           </div>
@@ -360,7 +347,7 @@
                   </span>{/if}<Item.Content>
                   <Item.Title>
                     {invite.label || 'Invite link'}
-                    <span class="text-muted-foreground">…{invite.code_hint}</span>
+                    <span class="text-muted-foreground">{invite.code}</span>
                   </Item.Title>
                   <Item.Description>
                     {invite.expires_at
@@ -368,6 +355,7 @@
                       : 'Never expires'} · {invite.use_count} / {invite.max_uses ?? 'Unlimited'}
                   </Item.Description>
                 </Item.Content><Item.Actions>
+                  <Button variant="outline" size="sm" onclick={() => copyInviteLink(inviteUrl(invite.code))}>Copy</Button>
                   {#if mobile}
                     <DropdownMenu.Root>
                       <DropdownMenu.Trigger
@@ -377,9 +365,6 @@
                         <DotsThreeIcon />
                       </DropdownMenu.Trigger>
                       <DropdownMenu.Content align="end">
-                        <DropdownMenu.Item disabled={busy} onSelect={() => run(() => resetInvite(invite))}>
-                          Reset
-                        </DropdownMenu.Item>
                         <DropdownMenu.Item
                           variant="destructive"
                           disabled={busy}
@@ -390,14 +375,6 @@
                       </DropdownMenu.Content>
                     </DropdownMenu.Root>
                   {:else}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onclick={() => run(() => resetInvite(invite))}
-                    >
-                      Reset
-                    </Button>
                     <Button
                       variant="ghost"
                       class="text-destructive"
@@ -420,7 +397,7 @@
         </button>{/if}
     </TeamSettingsSection>
     {#if mobile}<p class="mx-1 mt-2 text-13 text-muted-foreground">
-        Anyone with an active link can join as a member. Reset or revoke a link from its ⋯ menu.
+        Anyone with an active link can join as a member.
       </p>{/if}
   {/if}
 {/snippet}
@@ -569,7 +546,7 @@
       {team}
       bind:open={inviteOpen}
       onCreated={async (id, url) => {
-        banner = { id, url, reset: false }
+        banner = { id, url }
         await loadInvites()
       }}
     />{/if}

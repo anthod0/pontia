@@ -170,7 +170,7 @@ CREATE TABLE `team_bot_bindings` (
 );
 
 CREATE TABLE `team_invite_routes` (
-	`code_hash` text PRIMARY KEY NOT NULL,
+	`code` text PRIMARY KEY NOT NULL,
 	`team_id` text NOT NULL,
 	`invite_id` text NOT NULL,
 	`expires_at` text,

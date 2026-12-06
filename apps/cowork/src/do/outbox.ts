@@ -4,7 +4,7 @@ const keys = {
   teams: ["id"],
   cowork_attention_index: ["id"],
   team_memberships: ["team_id", "user_id"],
-  team_invite_routes: ["code_hash"],
+  team_invite_routes: ["team_id", "invite_id"],
   team_bot_bindings: ["team_id", "team_bot_id"],
   cowork_inbox_index: ["request_id"],
 } as const;
@@ -85,14 +85,14 @@ export class Outbox {
       .one();
     this.enqueue("team_memberships", user, row);
   }
-  invite(hash: string) {
+  invite(code: string) {
     this.enqueue(
       "team_invite_routes",
-      hash,
+      code,
       this.sql
         .exec<Row>(
-          "SELECT code_hash,team_id,i.id AS invite_id,expires_at,revoked_at FROM team_invites i,team_meta WHERE code_hash=?",
-          hash,
+          "SELECT code,team_id,i.id AS invite_id,expires_at,revoked_at FROM team_invites i,team_meta WHERE code=?",
+          code,
         )
         .one(),
     );

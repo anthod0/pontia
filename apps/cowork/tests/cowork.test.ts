@@ -418,7 +418,7 @@ test("only the owner can edit or archive a channel", async () => {
   expect(await api(channel, owner, "PATCH", edits)).toMatchObject(edits);
 });
 
-test("invite creation and rotation respect the current D1 team policy", async () => {
+test("invite creation respects the current D1 team policy", async () => {
   const team = await api("/teams", owner, "POST", { name: "Expiry" }, 201);
   const base = "/teams/" + team.slug;
   const invites = base + "/invites";
@@ -440,9 +440,10 @@ test("invite creation and rotation respect the current D1 team policy", async ()
   });
   const expires_at = expiresInDays(7);
   const timed = await api(invites, owner, "POST", { expires_at }, 201);
-  expect(await api(invites + "/" + timed.id + "/reset", owner, "POST")).toMatchObject({
-    expires_at,
-  });
+  expect(timed.code).toMatch(/^[A-Za-z0-9_-]{10}$/);
+  expect((await api(invites, owner)).invites).toContainEqual(
+    expect.objectContaining({ id: timed.id, code: timed.code, expires_at }),
+  );
 
   const policy = db.prepare("UPDATE teams SET allow_permanent_invites=? WHERE id=?");
   await policy.bind(1, team.id).run();
@@ -451,11 +452,7 @@ test("invite creation and rotation respect the current D1 team policy", async ()
   expect((await api(invites, owner)).invites).toContainEqual(
     expect.objectContaining({ id: permanent.id, expires_at: null }),
   );
-  const reset = await api(invites + "/" + permanent.id + "/reset", owner, "POST");
-  expect(reset.expires_at).toBeNull();
-  await policy.bind(0, team.id).run();
-  await api(invites + "/" + reset.id + "/reset", owner, "POST", {}, 400);
-  expect(await api("/invites/" + reset.code)).toMatchObject({ status: "active" });
+  expect(await api("/invites/" + permanent.code)).toMatchObject({ status: "active" });
 });
 
 test("the default team limit admits only one join for the last place", async () => {
@@ -1446,7 +1443,7 @@ test("members who leave can rejoin with a valid invite", async () => {
   expect(await api(link, guest)).toMatchObject({ status: "already_member" });
 });
 
-test("owners rotate and revoke invitations and transfer ownership before leaving", async () => {
+test("owners revoke invitations and transfer ownership before leaving", async () => {
   const { base, link, msg, mention } = await setupTeam();
   const {
     requests: [{ request_id }],
@@ -1460,13 +1457,10 @@ test("owners rotate and revoke invitations and transfer ownership before leaving
   const {
     invites: [old],
   } = await api(invites, owner);
-  const reset = await api(invites + "/" + old.id + "/reset", owner, "POST");
-  expect(reset).toMatchObject({ max_uses: 1, use_count: 0 });
+  expect("/invites/" + old.code).toBe(link);
+  await api(invites + "/" + old.id, owner, "DELETE");
+  expect(await api(link)).toMatchObject({ status: "revoked" });
   await api(link + "/join", outsider, "POST", undefined, 410);
-  expect(await api("/invites/" + reset.code)).toMatchObject({ status: "active" });
-  await api(invites + "/" + reset.id, owner, "DELETE");
-  expect(await api("/invites/" + reset.code)).toMatchObject({ status: "revoked" });
-  await api("/invites/" + reset.code + "/join", outsider, "POST", undefined, 410);
   await api(base + "/members/me", owner, "DELETE", undefined, 409);
   await api(base + "/transfer-owner", owner, "POST", { member_user_id: guest });
   await api(base, owner, "PATCH", { name: "Renamed" }, 403);

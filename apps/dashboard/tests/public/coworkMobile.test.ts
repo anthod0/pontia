@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { CoworkApi } from "../../src/features/cowork/api";
 import { languagePreference } from "$lib/i18n";
 import "../shallowRouting";
@@ -92,7 +93,8 @@ async function publicMode(enabled = true) {
       snapshot.channels.push(dm);
       return dm;
     }
-    if (path.endsWith("/invites")) return { invites: [] };
+    if (path.endsWith("/invites"))
+      return { invites: [{ id: "link", code: "Ab_cd12345", label: "Workshop", use_count: 0 }] };
     if (path.includes("/snapshot")) return snapshot;
     if (path.startsWith("/inbox?")) return { items: [item] };
     if (path.includes("/messages?")) return { messages: [], request_updates: [], sync_seq: 1 };
@@ -291,6 +293,9 @@ test("team settings loads invites on opening the list and Back restores the team
   expect(cowork).toHaveBeenCalledWith("/teams/team/invites", undefined, {
     signal: expect.any(AbortSignal),
   });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Copy" }));
+  expect(await navigator.clipboard.readText()).toBe(location.origin + "/teams/join/Ab_cd12345");
   await fireEvent.click(
     within(create.closest<HTMLElement>(".mobile-screen")!).getByRole("button", { name: "Back" }),
   );

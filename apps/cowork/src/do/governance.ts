@@ -1,4 +1,3 @@
-import { v7 } from "uuid";
 import { fail } from "../types";
 import { getMyDefaultBot, listTeamBots, unbindDeviceBots } from "./bots";
 import { recentTopics } from "./topic-queries";
@@ -128,7 +127,7 @@ export function archiveTeam(out: Outbox, ownerId: string) {
 
 type Invite = {
   id: string;
-  code_hint: string;
+  code: string;
   label: string | null;
   max_uses: number | null;
   use_count: number;
@@ -140,7 +139,7 @@ type Invite = {
 };
 
 const inviteFields =
-  "id,code_hint,label,max_uses,use_count,expires_at,revoked_at,created_at,created_by,revoked_by";
+  "id,code,label,max_uses,use_count,expires_at,revoked_at,created_at,created_by,revoked_by";
 
 export function listInvites(sql: SqlStorage, ownerId: string) {
   assertOwner(sql, ownerId);
@@ -149,28 +148,21 @@ export function listInvites(sql: SqlStorage, ownerId: string) {
     .toArray();
 }
 
-function revoke(out: Outbox, ownerId: string, inviteId: string) {
+export function revokeInvite(out: Outbox, ownerId: string, inviteId: string) {
   assertOwner(out.sql, ownerId);
   const invite = out.sql
-    .exec<{ code_hash: string }>(
-      `UPDATE team_invites SET revoked_at=?,revoked_by=? WHERE id=? AND revoked_at IS NULL RETURNING code_hash`,
+    .exec<{ code: string }>(
+      `UPDATE team_invites SET revoked_at=?,revoked_by=? WHERE id=? AND revoked_at IS NULL RETURNING code`,
       new Date().toISOString(),
       ownerId,
       inviteId,
     )
     .toArray()
     .at(0);
-  if (invite) out.invite(invite.code_hash);
+  if (invite) out.invite(invite.code);
   else if (!out.sql.exec("SELECT id FROM team_invites WHERE id=?", inviteId).toArray().length)
     fail("not_found");
-  return Boolean(invite);
-}
-
-export function revokeInvite(out: Outbox, ownerId: string, inviteId: string) {
-  return out.transaction(() => {
-    revoke(out, ownerId, inviteId);
-    return { id: inviteId };
-  });
+  return { id: inviteId };
 }
 
 export function checkInviteExpiry(expiresAt: string | null, allowPermanentInvites: boolean) {
@@ -178,34 +170,6 @@ export function checkInviteExpiry(expiresAt: string | null, allowPermanentInvite
   if (expiresAt === null) fail("invite_expiry_required");
   if (Date.parse(expiresAt) > Date.now() + 7 * 24 * 60 * 60 * 1000)
     fail("invite_expiry_exceeds_seven_days");
-}
-
-export function resetInvite(
-  out: Outbox,
-  ownerId: string,
-  inviteId: string,
-  newHash: string,
-  newHint: string,
-  allowPermanentInvites: boolean,
-) {
-  return out.transaction(() => {
-    if (!revoke(out, ownerId, inviteId)) fail("invalid_invite");
-    const id = v7();
-    const invite = out.sql
-      .exec<Invite>(
-        `INSERT INTO team_invites(id,created_by,code_hash,code_hint,label,max_uses,expires_at)
-      SELECT ?,?,?,?,label,max_uses,expires_at FROM team_invites WHERE id=? RETURNING ${inviteFields}`,
-        id,
-        ownerId,
-        newHash,
-        newHint,
-        inviteId,
-      )
-      .one();
-    checkInviteExpiry(invite.expires_at, allowPermanentInvites);
-    out.invite(newHash);
-    return invite;
-  });
 }
 
 export function buildSnapshot(

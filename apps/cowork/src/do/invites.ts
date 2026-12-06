@@ -26,8 +26,7 @@ export function joinGeneral(out: Outbox, user: string) {
 export function createInvite(
   out: Outbox,
   user: string,
-  hash: string,
-  hint: string,
+  code: string,
   max: number | null,
   expires: string | null,
   label: string | null,
@@ -38,19 +37,18 @@ export function createInvite(
   governance.checkInviteExpiry(expires, allowPermanentInvites);
   const id = v7();
   sql.exec(
-    "INSERT INTO team_invites(id,created_by,code_hash,code_hint,max_uses,expires_at,label) VALUES(?,?,?,?,?,?,?)",
+    "INSERT INTO team_invites(id,created_by,code,max_uses,expires_at,label) VALUES(?,?,?,?,?,?)",
     id,
     user,
-    hash,
-    hint,
+    code,
     max,
     expires,
     label,
   );
-  out.invite(hash);
+  out.invite(code);
   return { id, expires_at: expires, max_uses: max };
 }
-function invite(sql: SqlStorage, hash: string) {
+function invite(sql: SqlStorage, code: string) {
   return (
     sql
       .exec<{
@@ -60,8 +58,8 @@ function invite(sql: SqlStorage, hash: string) {
         use_count: number;
         max_uses: number | null;
       }>(
-        "SELECT created_by,revoked_at,expires_at,use_count,max_uses FROM team_invites WHERE code_hash=?",
-        hash,
+        "SELECT created_by,revoked_at,expires_at,use_count,max_uses FROM team_invites WHERE code=?",
+        code,
       )
       .toArray()[0] ?? fail("not_found")
   );
@@ -80,8 +78,8 @@ function memberStatus(sql: SqlStorage, user: string) {
     )
     .toArray()[0]?.status;
 }
-export function preview(sql: SqlStorage, hash: string, maxMembers: number, user?: string) {
-  const invitation = invite(sql, hash);
+export function preview(sql: SqlStorage, code: string, maxMembers: number, user?: string) {
+  const invitation = invite(sql, code);
   const details = sql
     .exec<{
       team_id: string;
@@ -106,12 +104,12 @@ export function preview(sql: SqlStorage, hash: string, maxMembers: number, user?
 export function join(
   out: Outbox,
   actor: Actor,
-  hash: string,
+  code: string,
   maxMembers: number,
   events: WsServerEvent[],
 ) {
   const sql = out.sql;
-  const i = invite(sql, hash),
+  const i = invite(sql, code),
     status = inviteStatus(i);
   if (status === "expired" || status === "revoked") fail("invalid_invite");
   const { team_id } =
@@ -133,6 +131,6 @@ export function join(
   if (count >= maxMembers) fail("team_full");
   events.push({ type: "member.joined", user_id: actor.userId });
   addMember(sql, actor, "member", i.created_by);
-  sql.exec("UPDATE team_invites SET use_count=use_count+1 WHERE code_hash=?", hash);
+  sql.exec("UPDATE team_invites SET use_count=use_count+1 WHERE code=?", code);
   return { team_id, channel_id: joinGeneral(out, actor.userId) };
 }

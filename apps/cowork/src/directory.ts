@@ -4,7 +4,6 @@ import {
   DEFAULT_MAX_TEAM_MEMBERS,
   DEFAULT_STORAGE_QUOTA,
 } from "@pontia/cowork-contract/constants";
-import { sha256Base64url } from "@pontia/cloud-auth";
 import { v7 } from "uuid";
 import { fail, type Actor, type Env } from "./types";
 import type { DeviceBot, DeviceBotChange, UserDevice } from "@pontia/cowork-contract/rpc";
@@ -40,18 +39,17 @@ export async function team(
   };
 }
 
-export async function invitation(env: Env, raw: string) {
-  const hash = await sha256Base64url(raw);
+export async function invitation(env: Env, code: string) {
   const row = await env.DB.prepare(
-    "SELECT do_object_id,max_members FROM team_invite_routes JOIN teams ON teams.id=team_id WHERE code_hash=? AND status='active'",
+    "SELECT do_object_id,max_members FROM team_invite_routes JOIN teams ON teams.id=team_id WHERE code=? AND status='active'",
   )
-    .bind(hash)
+    .bind(code)
     .first<{ do_object_id: string; max_members: number | null }>();
   if (!row) fail("not_found");
   const limit = row.max_members;
   const maxMembers =
     limit !== null && Number.isInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_TEAM_MEMBERS;
-  return { hash, client: stub(env, row.do_object_id), maxMembers };
+  return { code, client: stub(env, row.do_object_id), maxMembers };
 }
 const ownedTeamCount = "SELECT count(*) FROM teams WHERE owner_user_id=? AND status='active'";
 

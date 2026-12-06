@@ -61,7 +61,7 @@ export interface DefaultBot {
 }
 export interface TeamInvite {
   id: string;
-  code_hint: string;
+  code: string;
   label: string | null;
   max_uses: number | null;
   use_count: number;

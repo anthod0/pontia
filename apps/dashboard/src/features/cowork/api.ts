@@ -224,9 +224,6 @@ export class CoworkApi {
   createInvite(id: string, body: Pick<TeamInvite, "label" | "expires_at" | "max_uses">) {
     return this.request<Invite>(team(id) + "/invites", body);
   }
-  resetInvite(id: string, iid: string) {
-    return this.request<Invite>(team(id) + "/invites/" + iid + "/reset", {});
-  }
   revokeInvite(id: string, iid: string) {
     return this.request<{ id: string }>(team(id) + "/invites/" + iid, undefined, {
       method: "DELETE",

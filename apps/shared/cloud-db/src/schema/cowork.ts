@@ -89,7 +89,7 @@ export const teamMemberships = sqliteTable(
 export const teamInviteRoutes = sqliteTable(
   "team_invite_routes",
   {
-    codeHash: text("code_hash").notNull(),
+    code: text("code").notNull(),
     teamId: text("team_id")
       .notNull()
       .references(() => teams.id, { onDelete: "cascade" }),
@@ -100,7 +100,7 @@ export const teamInviteRoutes = sqliteTable(
     updatedAt: text("updated_at").notNull().default(timestamp),
   },
   (t) => [
-    primaryKey({ columns: [t.codeHash] }),
+    primaryKey({ columns: [t.code] }),
     uniqueIndex("idx_team_invite_routes_team_invite").on(t.teamId, t.inviteId),
     index("idx_team_invite_routes_expires_at")
       .on(t.expiresAt)

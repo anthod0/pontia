@@ -1,3 +1,5 @@
+import { newInviteCode } from "../invite-code";
+
 const timestamp = "TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))";
 const requestIdentity = `
   id TEXT PRIMARY KEY,
@@ -333,7 +335,7 @@ export function migrateThroughV8(storage: DurableObjectStorage) {
   });
 }
 
-export async function migrate(storage: DurableObjectStorage) {
+async function migrateThroughV9(storage: DurableObjectStorage) {
   migrateThroughV8(storage);
   const sql = storage.sql;
   if (sql.exec("SELECT 1 FROM schema_migrations WHERE version=9").toArray().length) return;
@@ -378,4 +380,23 @@ export async function migrate(storage: DurableObjectStorage) {
     await storage.sync();
     sql.exec("PRAGMA foreign_keys = ON");
   }
+}
+
+export async function migrate(storage: DurableObjectStorage) {
+  await migrateThroughV9(storage);
+  const sql = storage.sql;
+  if (sql.exec("SELECT 1 FROM schema_migrations WHERE version=10").toArray().length) return;
+  storage.transactionSync(() => {
+    sql.exec("ALTER TABLE team_invites RENAME COLUMN code_hash TO code");
+    sql.exec("ALTER TABLE team_invites DROP COLUMN code_hint");
+    sql.exec("DELETE FROM d1_sync_outbox WHERE event_type='team_invite_routes'");
+    for (const { id } of sql.exec<{ id: string }>("SELECT id FROM team_invites").toArray()) {
+      sql.exec("UPDATE team_invites SET code=? WHERE id=?", newInviteCode(), id);
+    }
+    sql.exec(`INSERT INTO d1_sync_outbox(sync_epoch,event_type,entity_key,payload_json)
+      SELECT sync_epoch,'team_invite_routes',code,json_object('code',code,'team_id',team_id,
+        'invite_id',i.id,'expires_at',expires_at,'revoked_at',revoked_at)
+      FROM team_invites i,team_meta`);
+    sql.exec("INSERT INTO schema_migrations VALUES(10)");
+  });
 }

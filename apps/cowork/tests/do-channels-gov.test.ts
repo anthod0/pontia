@@ -25,7 +25,6 @@ import {
   leaveTeam,
   listInvites,
   removeMember,
-  resetInvite,
   revokeInvite,
   transferOwner,
   updateTeamMeta,
@@ -282,33 +281,18 @@ test("archiving a team closes pending requests", () => {
   expect(reason(req.request_id)).toBe("team_archived");
 });
 
-test("reset rotates invite routes atomically and revoke retains the invitation history", () => {
+test("only owners can list invite codes and revoke links", () => {
   db.exec(
-    "INSERT INTO team_invites(id,created_by,code_hash,code_hint,label,max_uses,use_count,expires_at) VALUES('old','alice','hash','hint','Pilot',4,2,'2027-01-01')",
+    "INSERT INTO team_invites(id,created_by,code,label,max_uses,use_count,expires_at) VALUES('old','alice','Ab_cd12345','Pilot',4,2,'2027-01-01')",
   );
   expect(() => listInvites(out.sql, "bob")).toThrow("forbidden");
   expect(() => revokeInvite(out, "bob", "old")).toThrow("forbidden");
-  expect(() => resetInvite(out, "alice", "old", "hash", "new", true)).toThrow();
-  expect(listInvites(out.sql, "alice")[0].revoked_at).toBeNull();
-  expect(events("team_invite_routes")).toEqual([]);
-  const replacement = resetInvite(out, "alice", "old", "new-hash", "new-hint", true);
-  expect(replacement).toMatchObject({
-    label: "Pilot",
-    max_uses: 4,
-    use_count: 0,
-    expires_at: "2027-01-01",
-    revoked_at: null,
-  });
+  expect(listInvites(out.sql, "alice")[0]).toMatchObject({ code: "Ab_cd12345", revoked_at: null });
+  revokeInvite(out, "alice", "old");
   expect(events("team_invite_routes")).toMatchObject([
-    { code_hash: "hash", revoked_at: expect.any(String) },
-    { code_hash: "new-hash", revoked_at: null },
+    { code: "Ab_cd12345", revoked_at: expect.any(String) },
   ]);
-  expect(() => resetInvite(out, "alice", "old", "another", "hint", true)).toThrow("invalid_invite");
-  revokeInvite(out, "alice", replacement.id);
-  for (const invite of listInvites(out.sql, "alice")) {
-    expect(invite.revoked_at).toBeString();
-    expect(invite).not.toHaveProperty("code_hash");
-  }
+  expect(listInvites(out.sql, "alice")[0].revoked_at).toBeString();
 });
 
 test("failed default swap rolls back the previous identity, requests and binding updates", () => {

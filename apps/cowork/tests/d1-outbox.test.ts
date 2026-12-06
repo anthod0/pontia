@@ -140,6 +140,8 @@ test("upgrading a team corrects both projected and queued default-bot mentions",
     DROP INDEX idx_live_message_seq;
     DROP INDEX idx_outbox_pending;
     ALTER TABLE d1_sync_outbox DROP COLUMN dead_letter_at;
+    ALTER TABLE team_invites RENAME COLUMN code TO code_hash;
+    ALTER TABLE team_invites ADD COLUMN code_hint TEXT NOT NULL;
     DELETE FROM schema_migrations WHERE version>=4`);
   await migrate(memoryStorage(local));
   await out.flush();

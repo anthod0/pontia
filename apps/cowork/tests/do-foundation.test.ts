@@ -51,6 +51,8 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
       VALUES('req','general','msg','bob','member','b','b','alice','d','agent','Hello',0,'2027-01-01','returned');
     INSERT INTO messages(id,channel_id,seq,created_epoch,kind,sender_user_id,sender_team_bot_id,source_request_id,body)
       VALUES('reply','general',2,2,'bot_return','alice','b','req','Done');
+    INSERT INTO team_invites(id,created_by,code_hash,code_hint,max_uses,use_count)
+      VALUES('link','alice','old-hash','hint',3,2);
     UPDATE channels SET last_message_seq=2,last_message_id='reply';
   `);
   const tables = [
@@ -71,6 +73,17 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
   for (const [i, table] of tables.entries()) {
     expect(db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()).toMatchObject(before[i]);
   }
+  const invite = db.query("SELECT code,max_uses,use_count FROM team_invites WHERE id='link'").get();
+  expect(invite).toMatchObject({
+    code: expect.stringMatching(/^[A-Za-z0-9_-]{10}$/),
+    max_uses: 3,
+    use_count: 2,
+  });
+  expect(
+    db
+      .query("SELECT entity_key AS code FROM d1_sync_outbox WHERE event_type='team_invite_routes'")
+      .all(),
+  ).toEqual([{ code: (invite as { code: string }).code }]);
   expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.query("SELECT version FROM schema_migrations ORDER BY version").values()).toEqual([
     [1],
@@ -82,6 +95,7 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
     [7],
     [8],
     [9],
+    [10],
   ]);
   expect(db.query("SELECT DISTINCT presence_preference FROM team_members").values()).toEqual([
     ["online"],
