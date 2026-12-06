@@ -2803,6 +2803,7 @@ dependencies = [
  "pontia-runtime",
  "pontia-storage-sqlite",
  "pontia-version",
+ "reqwest",
  "semver",
  "serde",
  "serde_json",

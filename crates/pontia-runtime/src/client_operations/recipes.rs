@@ -109,7 +109,7 @@ impl InstallOperation {
             Some("#!/bin/bash" | "#!/usr/bin/bash" | "#!/usr/bin/env bash") => "/bin/bash",
             _ => return Err(io::Error::other("Expected a shell install script")),
         };
-        self.command(Command::new(shell).arg(file.path()).current_dir(&self.home))
+        self.run_package_command(Command::new(shell).arg(file.path()).current_dir(&self.home))
     }
 
     pub fn install_package(
@@ -193,7 +193,7 @@ impl InstallOperation {
         if ignore_scripts {
             command.arg("--ignore-scripts");
         }
-        self.command(command.arg("--").arg(package))?;
+        self.run_package_command(command.arg("--").arg(package))?;
         let installed = prefix.join(&entry);
         if !installed
             .canonicalize()?
@@ -301,7 +301,7 @@ impl InstallOperation {
 
     fn install_global_npm_package_with(&self, program: &Path, package: &str) -> io::Result<()> {
         self.installing()?;
-        self.command(
+        self.run_package_command(
             Command::new(program)
                 .args(["install", "--global", "--no-audit", "--no-fund", "--"])
                 .arg(package),
@@ -314,11 +314,16 @@ impl InstallOperation {
 
     fn install_homebrew_formula_with(&self, program: &Path, formula: &str) -> io::Result<()> {
         self.installing()?;
-        self.command(Command::new(program).args(["install", "--formula", formula]))
+        self.run_package_command(Command::new(program).args(["install", "--formula", formula]))
     }
 
-    fn command(&self, command: &mut Command) -> io::Result<()> {
-        self.checkpoint()?;
+    pub fn run_package_command(&self, command: &mut Command) -> io::Result<()> {
+        self.installing()?;
+        let overrides: Vec<_> = command
+            .get_envs()
+            .filter_map(|(key, value)| value.map(|value| (key.to_owned(), value.to_owned())))
+            .collect();
+
         command.env_clear();
         for key in [
             "HOME",
@@ -344,7 +349,7 @@ impl InstallOperation {
                 command.env(key, value);
             }
         }
-        self.run_logged(command.env("CI", "1").env("NO_COLOR", "1"))
+        self.run_logged(command.envs(overrides).env("CI", "1").env("NO_COLOR", "1"))
     }
 
     pub fn run_setup(&self, command: &mut Command) -> io::Result<()> {
@@ -354,7 +359,7 @@ impl InstallOperation {
         self.run_logged(command)
     }
 
-    fn run_logged(&self, command: &mut Command) -> io::Result<()> {
+    pub fn run_logged(&self, command: &mut Command) -> io::Result<()> {
         self.checkpoint()?;
         let mut child = command
             .stdin(Stdio::null())

@@ -203,3 +203,98 @@ impl SqliteAgentClientRepository {
         Ok(())
     }
 }
+
+#[derive(Default, sqlx::FromRow)]
+pub struct LatestVersion {
+    pub latest_version: Option<String>,
+    pub latest_checked_at: Option<String>,
+    pub release_url: Option<String>,
+    pub etag: Option<String>,
+    pub check_error: Option<String>,
+    pub retry_delay: Option<i64>,
+    pub expired: bool,
+}
+
+impl SqliteAgentClientRepository {
+    pub async fn latest_version(&self, client: &str, key: &str) -> Result<LatestVersion> {
+        Ok(sqlx::query_as(
+            "SELECT latest_version,latest_checked_at,release_url,etag,check_error,
+            unixepoch(next_retry_at)-unixepoch(latest_checked_at) AS retry_delay,
+            COALESCE(unixepoch(latest_checked_at) <= unixepoch('now','-6 hours'),1) AS expired
+            FROM agent_client_version_cache WHERE client_type=? AND client_key=?",
+        )
+        .bind(client)
+        .bind(key)
+        .fetch_optional(&self.pool)
+        .await?
+        .unwrap_or_default())
+    }
+
+    pub async fn claim_latest_check(
+        &self,
+        client: &str,
+        key: &str,
+        url: &str,
+        manual: bool,
+    ) -> Result<bool> {
+        // The lease exceeds the HTTP timeout and also expires if the worker goes away.
+        let result = sqlx::query(
+            "INSERT INTO agent_client_version_cache (client_type, client_key, release_url, next_retry_at)
+             VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+60 seconds'))
+             ON CONFLICT(client_type, client_key) DO UPDATE SET
+                 next_retry_at = excluded.next_retry_at,
+                 release_url = excluded.release_url,
+                 latest_version = CASE WHEN release_url = excluded.release_url THEN latest_version END,
+                 etag = CASE WHEN release_url = excluded.release_url THEN etag END
+             WHERE (next_retry_at IS NULL OR unixepoch(next_retry_at) <= unixepoch())
+               AND (release_url IS NOT excluded.release_url OR latest_checked_at IS NULL
+                    OR unixepoch(latest_checked_at) <= unixepoch() - CASE WHEN ? OR check_error IS NOT NULL THEN 60 ELSE 21600 END)",
+        )
+        .bind(client)
+        .bind(key)
+        .bind(url)
+        .bind(manual)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    pub async fn finish_latest_check(
+        &self,
+        client: &str,
+        key: &str,
+        url: &str,
+        latest: &LatestVersion,
+        status: &str,
+    ) -> Result<()> {
+        sqlx::query(
+            "UPDATE agent_client_version_cache SET
+                 latest_checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+                 latest_version = ?, etag = ?, check_error = ?, check_status = ?,
+                 next_retry_at = CASE WHEN ? IS NOT NULL THEN
+                     strftime('%Y-%m-%dT%H:%M:%fZ', 'now', printf('+%d seconds', ?)) END
+             WHERE client_type = ? AND client_key = ? AND release_url = ?",
+        )
+        .bind(&latest.latest_version)
+        .bind(&latest.etag)
+        .bind(&latest.check_error)
+        .bind(status)
+        .bind(latest.retry_delay)
+        .bind(latest.retry_delay)
+        .bind(client)
+        .bind(key)
+        .bind(url)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn active_sessions(&self, client: &str) -> Result<i64> {
+        Ok(sqlx::query_scalar(
+            "SELECT count(*) FROM sessions WHERE client_type=? AND state NOT IN ('exited','error')",
+        )
+        .bind(client)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+}

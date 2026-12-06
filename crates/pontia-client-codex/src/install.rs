@@ -12,6 +12,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod updates;
+
 const PACKAGE: &str = "@openai/codex";
 const BINARY: &str = "codex";
 
@@ -95,6 +97,35 @@ fn provenance(context: &DetectionContext<'_>) -> InstallProvenance {
     })
 }
 
+fn managed_methods(context: &DetectionContext) -> Vec<InstallMethod> {
+    let node = prerequisite(context, "node");
+
+    let preferred = pontia_runtime::client_operations::managed_method(context.pontia_home, BINARY);
+    [("npm_managed", "npm"), ("bun_managed", "bun")]
+        .into_iter()
+        .map(|(id, manager)| InstallMethod {
+            id: id.into(),
+            label: format!("Managed {manager} install"),
+            recommended: preferred
+                .as_deref()
+                .map_or(manager == "npm", |method| method == id),
+            supported_on_platform: cfg!(any(target_os = "macos", target_os = "linux"))
+                && cfg!(any(target_arch = "x86_64", target_arch = "aarch64")),
+            source_summary: format!("npm: {PACKAGE}"),
+            target_summary: context
+                .pontia_home
+                .join("tools/codex")
+                .display()
+                .to_string(),
+            prerequisites: vec![
+                managed_writability(context, BINARY),
+                node.clone(),
+                prerequisite(context, manager),
+            ],
+        })
+        .collect()
+}
+
 impl ClientInstaller for CodexInstaller {
     fn client_type(&self) -> &'static str {
         BINARY
@@ -103,33 +134,6 @@ impl ClientInstaller for CodexInstaller {
         "default"
     }
     fn inspect(&self, context: &DetectionContext<'_>) -> InstallSpec {
-        let node = prerequisite(context, "node");
-
-        let preferred =
-            pontia_runtime::client_operations::managed_method(context.pontia_home, BINARY);
-        let methods = [("npm_managed", "npm"), ("bun_managed", "bun")]
-            .into_iter()
-            .map(|(id, manager)| InstallMethod {
-                id: id.into(),
-                label: format!("Managed {manager} install"),
-                recommended: preferred
-                    .as_deref()
-                    .map_or(manager == "npm", |method| method == id),
-                supported_on_platform: cfg!(any(target_os = "macos", target_os = "linux"))
-                    && cfg!(any(target_arch = "x86_64", target_arch = "aarch64")),
-                source_summary: format!("npm: {PACKAGE}"),
-                target_summary: context
-                    .pontia_home
-                    .join("tools/codex")
-                    .display()
-                    .to_string(),
-                prerequisites: vec![
-                    managed_writability(context, BINARY),
-                    node.clone(),
-                    prerequisite(context, manager),
-                ],
-            })
-            .collect();
         let keys = ["OPENAI_API_KEY"];
         let directory = context
             .vars
@@ -150,6 +154,14 @@ impl ClientInstaller for CodexInstaller {
                 .and_then(|d| d.join("auth.json").metadata().ok())
                 .is_some_and(|m| m.is_file() && m.len() > 0);
         let provenance = provenance(context);
+        let methods = match provenance {
+            InstallProvenance::PontiaManaged | InstallProvenance::NotInstalled => {
+                managed_methods(context)
+            }
+            _ => updates::external_method(provenance, context)
+                .into_iter()
+                .collect(),
+        };
         let login_binary = match provenance {
             InstallProvenance::NotInstalled | InstallProvenance::PontiaManaged => {
                 let path = context.pontia_home.join("tools/bin/codex");
@@ -174,7 +186,53 @@ impl ClientInstaller for CodexInstaller {
         }
     }
 
+    fn latest_url(&self, context: &DetectionContext<'_>) -> Option<String> {
+        Some(
+            if matches!(
+                provenance(context),
+                InstallProvenance::HomebrewFormula | InstallProvenance::HomebrewCask
+            ) {
+                "https://formulae.brew.sh/api/cask/codex.json".into()
+            } else {
+                let registry = context
+                    .vars
+                    .get("NPM_CONFIG_REGISTRY")
+                    .map_or("https://registry.npmjs.org", String::as_str);
+                format!("{}/@openai/codex/latest", registry.trim_end_matches('/'))
+            },
+        )
+    }
+
+    fn latest<'a>(
+        &self,
+        url: &'a str,
+        etag: Option<&'a str>,
+    ) -> pontia_agent_control::client_contract::ClientOperation<'a, Option<(String, Option<String>)>>
+    {
+        Box::pin(updates::latest(url, etag))
+    }
+
+    fn upgrade_method<'a>(&self, spec: &'a InstallSpec) -> Result<&'a InstallMethod, String> {
+        match spec.provenance {
+            InstallProvenance::NotInstalled => Err("Codex is not installed".into()),
+            InstallProvenance::ExternalUnmanaged => {
+                Err("Upgrade Codex using the tool that installed this executable".into())
+            }
+            _ => spec
+                .select_method(None)
+                .filter(|m| m.ready())
+                .ok_or_else(|| {
+                    "The package manager or a writable installation directory is required".into()
+                }),
+        }
+    }
+
     fn install(&self, method_id: &str, operation: &mut InstallOperation) -> io::Result<()> {
+        if operation.action() == pontia_runtime::client_operations::Action::Upgrade
+            && !matches!(method_id, "bun_managed" | "npm_managed")
+        {
+            return updates::upgrade_external(self, method_id, operation);
+        }
         self.install_with(
             method_id,
             operation,

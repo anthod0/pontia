@@ -200,14 +200,6 @@ pub struct InstallSpec {
 }
 
 impl InstallSpec {
-    pub fn can_upgrade(&self) -> bool {
-        self.provenance == InstallProvenance::PontiaManaged
-            && self
-                .methods
-                .iter()
-                .any(|m| m.id == "npm_managed" || m.id == "bun_managed")
-    }
-
     pub fn select_method(&self, id: Option<&str>) -> Option<&InstallMethod> {
         self.methods
             .iter()
@@ -220,6 +212,26 @@ pub trait ClientInstaller: Send + Sync {
     fn client_key(&self) -> &'static str;
     /// Inspect the device locally without modifying it or accessing the network.
     fn inspect(&self, context: &DetectionContext<'_>) -> InstallSpec;
+    fn upgrade_method<'a>(&self, _spec: &'a InstallSpec) -> Result<&'a InstallMethod, String> {
+        Err(self.unavailable_reason().into())
+    }
+    fn unavailable_reason(&self) -> &'static str {
+        "Update management is unavailable for this client"
+    }
+    fn latest_url(&self, _context: &DetectionContext<'_>) -> Option<String> {
+        None
+    }
+    fn latest<'a>(
+        &self,
+        _url: &'a str,
+        _etag: Option<&'a str>,
+    ) -> super::ClientOperation<'a, Option<(String, Option<String>)>> {
+        Box::pin(async {
+            Err(pontia_core::Error::Unsupported(
+                "Update check unavailable".into(),
+            ))
+        })
+    }
     fn install(&self, method_id: &str, operation: &mut InstallOperation) -> io::Result<()>;
 }
 

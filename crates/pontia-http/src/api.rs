@@ -9,10 +9,11 @@ pub use bot_memory::{
 mod agent_clients;
 pub mod bots;
 pub use agent_clients::{
-    agent_client_setup_status, cancel_agent_client_operation, delete_agent_client,
+    agent_client_setup_status, cancel_agent_client_operation, check_updates, delete_agent_client,
     get_agent_client, get_agent_client_operation, get_agent_client_quota, install_agent_client,
     latest_agent_client_operation, list_agent_client_models, list_agent_clients,
-    patch_agent_client, setup_agent_client, stream_agent_client_operation,
+    patch_agent_client, refresh_agent_client, setup_agent_client, stream_agent_client_operation,
+    upgrade_agent_client,
 };
 mod agent_profiles;
 mod client_auth;

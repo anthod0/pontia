@@ -5,7 +5,9 @@ use pontia_agent_control::client_contract::{
     install::{ClientInstaller, InstallMethod, InstallProvenance, InstallSpec},
 };
 use pontia_config::AppConfig;
-use pontia_runtime::client_operations::{self as operations, Action, Phase, Status};
+use pontia_runtime::client_operations::{
+    self as operations, Action, Phase, RestartService, Status,
+};
 use serde_json::{Value, json};
 use std::{
     io::{self, Write},
@@ -32,25 +34,49 @@ pub(super) struct Options {
 
 #[derive(Debug, Args)]
 pub(super) struct UpgradeOptions {
-    client: String,
+    #[arg(required_unless_present = "check", conflicts_with = "check")]
+    client: Option<String>,
+    #[arg(long,conflicts_with_all=["yes","method","no_setup","restart_service"])]
+    check: bool,
+    #[arg(long)]
+    no_setup: bool,
+    #[arg(long,value_parser=parse_restart_service,default_value="if-idle")]
+    restart_service: RestartService,
     #[arg(long)]
     method: Option<String>,
     #[arg(long)]
     yes: bool,
 }
 
+fn parse_restart_service(value: &str) -> Result<RestartService, String> {
+    [
+        RestartService::IfIdle,
+        RestartService::Always,
+        RestartService::Never,
+    ]
+    .into_iter()
+    .find(|r| r.cli_value() == value)
+    .ok_or_else(|| "Expected if-idle, always, or never".into())
+}
+
 pub(super) async fn upgrade(options: UpgradeOptions, config: AppConfig) -> Result<Value, String> {
+    if options.check {
+        return ClientApi::new(&config)?
+            .request(reqwest::Method::POST, &["check-updates"], None)
+            .await;
+    }
     run(
         Options {
-            client: Some(options.client),
+            client: options.client,
             method: options.method,
             list: false,
             yes: options.yes,
-            no_setup: true,
+            no_setup: options.no_setup,
             no_enable: true,
         },
         config,
         Action::Upgrade,
+        options.restart_service,
     )
     .await
 }
@@ -65,11 +91,6 @@ fn method<'a>(spec: &'a InstallSpec, id: Option<&str>) -> Result<&'a InstallMeth
 }
 
 fn allowed(action: Action, spec: &InstallSpec, method: &InstallMethod) -> io::Result<()> {
-    if action == Action::Upgrade && !spec.can_upgrade() {
-        return Err(io::Error::other(
-            "A managed installation is required to upgrade this client",
-        ));
-    }
     if action == Action::Install && spec.provenance != InstallProvenance::NotInstalled {
         return Err(io::Error::other("Client is already installed"));
     }
@@ -104,6 +125,7 @@ pub(super) async fn run(
     options: Options,
     config: AppConfig,
     action: Action,
+    restart: RestartService,
 ) -> Result<Value, String> {
     let registry = pontia_clients::registration();
     let vars = std::env::vars().collect();
@@ -142,6 +164,9 @@ pub(super) async fn run(
         )
     })?;
     let spec = installer.inspect(&context);
+    if action == Action::Upgrade {
+        installer.upgrade_method(&spec)?;
+    }
     let chosen = method(&spec, options.method.as_deref())?;
     let client = installer.client_type();
     let key = installer.client_key();
@@ -174,6 +199,37 @@ pub(super) async fn run(
         operations::run_action(&config.pontia_home, client, key, &method_id, action, |op| {
             let _ = started.send(op.id());
             install(installer.as_ref(), &context, &method_id, op)?;
+            let setup = if action == Action::Upgrade {
+                op.restart_pending(true);
+                let api = ClientApi::new(&config).map_err(io::Error::other)?;
+                let launch_guard = if restart == RestartService::IfIdle {
+                    match pontia_runtime::launch_lock::shutdown(context.pontia_home) {
+                        Ok(guard) => Some(guard),
+                        Err(pontia_core::Error::StateConflict(_)) => None,
+                        Err(error) => return Err(io::Error::other(error)),
+                    }
+                } else {
+                    None
+                };
+                let restart_now = match restart {
+                    RestartService::Always => true,
+                    RestartService::Never => false,
+                    RestartService::IfIdle => {
+                        launch_guard.is_some()
+                            && handle.block_on(active_session_count(&config, &api, client, key))?
+                                == Some(0)
+                    }
+                };
+                if restart_now {
+                    pontia_clients::restart_codex_daemon(&context, op)?;
+                    op.restart_pending(false);
+                } else {
+                    op.log("Daemon restart pending")?;
+                }
+                setup && restart_now
+            } else {
+                setup
+            };
             if setup {
                 op.advance(Phase::SettingUp)?;
                 let mut worker = std::process::Command::new(std::env::current_exe()?);
@@ -207,6 +263,28 @@ pub(super) async fn run(
         spec.auth.login_command.as_ref()
     };
     Ok(json!({"operation":state,"auth":spec.auth,"login_command":login}))
+}
+
+async fn active_session_count(
+    config: &AppConfig,
+    api: &ClientApi,
+    client: &str,
+    key: &str,
+) -> io::Result<Option<i64>> {
+    let addr = crate::lifecycle::local_health_addr(config.bind_addr);
+    match tokio::net::TcpStream::connect(addr).await {
+        Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => return Ok(None),
+        Err(e) => return Err(e),
+        Ok(_) => {}
+    }
+    let response = api
+        .request(reqwest::Method::GET, &[client, key], None)
+        .await
+        .map_err(io::Error::other)?;
+    response["agent_client"]["upgrade"]["active_session_count"]
+        .as_i64()
+        .map(Some)
+        .ok_or_else(|| io::Error::other("Active session count unavailable"))
 }
 
 async fn refresh(
@@ -286,6 +364,9 @@ fn install(
     op: &mut operations::InstallOperation,
 ) -> io::Result<()> {
     let fresh = installer.inspect(context);
+    if op.action() == Action::Upgrade {
+        installer.upgrade_method(&fresh).map_err(io::Error::other)?;
+    }
     let chosen = method(&fresh, Some(method_id)).map_err(io::Error::other)?;
     allowed(op.action(), &fresh, chosen)?;
     op.log(&format!(

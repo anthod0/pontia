@@ -53,6 +53,11 @@ fn entry(has_record: bool, enabled: bool) -> AgentClientDetails {
         version: None,
         version_checked_at: None,
         has_record,
+        upgrade: Default::default(),
+        update_check: serde_json::from_value(
+            serde_json::json!({"status":"unsupported","stale":false}),
+        )
+        .unwrap(),
         auth_supported: false,
         enabled,
         detection: ClientDetection::detected("pi"),

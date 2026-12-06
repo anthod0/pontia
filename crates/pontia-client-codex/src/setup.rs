@@ -433,3 +433,22 @@ fn utf8_path<'a>(path: &'a Path, description: &str) -> Result<&'a str, String> {
     path.to_str()
         .ok_or_else(|| format!("{description} is not valid UTF-8: {}", path.display()))
 }
+
+pub fn restart_daemon(
+    context: &DetectionContext,
+    op: &pontia_runtime::client_operations::InstallOperation,
+) -> std::io::Result<()> {
+    use std::io;
+    let binary = resolve_executable(context.search_path()).map_err(io::Error::other)?;
+    let user_home = context
+        .vars
+        .get("HOME")
+        .ok_or_else(|| io::Error::other("User home unavailable"))?;
+    let home = resolve_codex_home(context.vars, Path::new(user_home)).map_err(io::Error::other)?;
+    op.run_logged(
+        std::process::Command::new(binary)
+            .args(["app-server", "daemon", "restart"])
+            .env("CODEX_HOME", &home),
+    )?;
+    DaemonProbe.probe(&home).map_err(io::Error::other)
+}

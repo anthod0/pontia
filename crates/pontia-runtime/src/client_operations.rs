@@ -69,6 +69,8 @@ pub struct InstallState {
     pub to_version: Option<String>,
     #[serde(default)]
     pub restart_required: bool,
+    #[serde(default)]
+    pub restart_pending: bool,
     pub phase: Phase,
     pub status: Status,
     pub cancel_requested: bool,
@@ -196,7 +198,26 @@ pub fn log_size(home: &Path, id: Uuid) -> io::Result<u64> {
     Ok(fs::metadata(directory(home).join(format!("{id}.log")))?.len())
 }
 
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RestartService {
+    #[default]
+    IfIdle,
+    Always,
+    Never,
+}
+impl RestartService {
+    pub fn cli_value(self) -> &'static str {
+        match self {
+            Self::IfIdle => "if-idle",
+            Self::Always => "always",
+            Self::Never => "never",
+        }
+    }
+}
+
 pub struct LaunchOptions {
+    pub restart_service: RestartService,
     pub action: Action,
     pub auto_setup: bool,
     pub auto_enable: bool,
@@ -236,7 +257,10 @@ pub fn start(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(errors.try_clone()?);
-    if options.action == Action::Install && !options.auto_setup {
+    if options.action == Action::Upgrade {
+        command.args(["--restart-service", options.restart_service.cli_value()]);
+    }
+    if !options.auto_setup {
         command.arg("--no-setup");
     }
     if options.action == Action::Install && !options.auto_enable {
@@ -314,6 +338,11 @@ impl InstallOperation {
         self.state.restart_required = self.state.action == Action::Upgrade
             && self.state.from_version.as_ref() != Some(&version);
         self.state.to_version = Some(version);
+    }
+
+    pub fn restart_pending(&mut self, pending: bool) {
+        self.state.restart_required = pending;
+        self.state.restart_pending = pending;
     }
 
     pub fn phase(&self) -> Phase {
@@ -405,6 +434,7 @@ pub fn run_action(
         from_version: None,
         to_version: None,
         restart_required: false,
+        restart_pending: false,
         phase: Phase::Preflight,
         status: Status::Running,
         cancel_requested: false,

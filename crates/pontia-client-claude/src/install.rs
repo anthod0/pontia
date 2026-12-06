@@ -43,6 +43,9 @@ impl ClaudeInstaller {
 }
 
 impl ClientInstaller for ClaudeInstaller {
+    fn unavailable_reason(&self) -> &'static str {
+        "The Claude Agent runtime is managed via pontia update"
+    }
     fn client_type(&self) -> &'static str {
         "claude-agent"
     }

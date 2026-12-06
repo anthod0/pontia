@@ -8,7 +8,7 @@ use std::{
 };
 
 fn entry(client: &str, key: &str, id: &str, short: &str) -> Value {
-    json!({"id":id,"client_type":client,"client_key":key,"name":"Editable display name","short_id":short,"enabled":true,"detection":{"status":"detected","detail":null},"setup_command":null,"has_record":false,"auth_supported":false,"version":null,"version_checked_at":null,"created_at":null,"updated_at":null})
+    json!({"id":id,"client_type":client,"client_key":key,"name":"Editable display name","short_id":short,"enabled":true,"detection":{"status":"detected","detail":null},"setup_command":null,"has_record":false,"upgrade":{"supported":false,"active_session_count":null,"unavailable_reason":"fixture"},"update_check":{"status":"unsupported","checked_at":null,"latest_version":null,"stale":false,"unavailable_reason":"fixture","error":null},"auth_supported":false,"version":null,"version_checked_at":null,"created_at":null,"updated_at":null})
 }
 
 fn run(
@@ -129,9 +129,9 @@ fn list_prints_a_table_by_default_and_full_entries_with_json() {
     assert!(output.status.success());
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "CLIENT  NAME                   TYPE  STATUS\n\
-         pi      Editable display name  pi    enabled\n\
-         grok    Grok Build             acp   disabled\n"
+        "CLIENT  NAME                   TYPE  STATUS    VERSION\n\
+         pi      Editable display name  pi    enabled   -\n\
+         grok    Grok Build             acp   disabled  -\n"
     );
 
     let output = run(&["list", "--json"], entries.clone(), None);
@@ -282,6 +282,7 @@ exec "$PONTIA_HOME/pontia" "$@""#,
         "codex",
         "npm_managed",
         LaunchOptions {
+            restart_service: Default::default(),
             action: Action::Upgrade,
             auto_setup: false,
             auto_enable: false,
@@ -299,6 +300,7 @@ exec "$PONTIA_HOME/pontia" "$@""#,
     assert_eq!(state.from_version.as_deref(), Some("1.0.0"));
     assert_eq!(state.to_version.as_deref(), Some("2.0.0"));
     assert!(state.restart_required);
+    assert!(state.restart_pending);
     assert!(legacy.exists());
     assert_eq!(
         fs::read_link(home.join("tools/codex/current")).unwrap(),
@@ -320,4 +322,87 @@ exec "$PONTIA_HOME/pontia" "$@""#,
             .join(state.id.to_string())
             .exists()
     );
+}
+
+#[test]
+fn global_upgrades_use_the_detected_manager_and_leave_the_daemon_pending() {
+    use std::{
+        fs,
+        os::unix::fs::{PermissionsExt, symlink},
+    };
+    for (program, location, args) in [
+        (
+            "npm",
+            "lib/node_modules/@openai/codex/bin/codex",
+            "install --global @openai/codex@latest",
+        ),
+        (
+            "bun",
+            "bun/install/global/node_modules/@openai/codex/bin/codex",
+            "add --global @openai/codex@latest",
+        ),
+        (
+            "pnpm",
+            "pnpm/global/codex",
+            "add --global @openai/codex@latest",
+        ),
+        (
+            "brew",
+            "brew/Caskroom/codex/1/codex",
+            "upgrade --cask codex",
+        ),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let bin = root.path().join("bin");
+        let binary = root.path().join(location);
+        fs::create_dir_all(binary.parent().unwrap()).unwrap();
+        fs::create_dir(&bin).unwrap();
+        fs::write(
+            root.path().join("config.toml"),
+            "bind_addr = \"127.0.0.1:0\"\n",
+        )
+        .unwrap();
+        fs::write(&binary,format!("#!/bin/sh\n[ \"$*\" = --version ] || exit 2\nif [ -e '{}' ]; then echo 'codex-cli 2.0.0'; else echo 'codex-cli 1.0.0'; fi\n",root.path().join("upgraded").display())).unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+        symlink(&binary, bin.join("codex")).unwrap();
+        let manager = bin.join(program);
+        fs::write(
+            &manager,
+            format!(
+                "#!/bin/sh\ntest -z \"$OPENAI_API_KEY\" || exit 7\nprintf '%s' \"$*\" > '{}'\n",
+                root.path().join("upgraded").display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&manager, fs::Permissions::from_mode(0o700)).unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_pontia"))
+            .args([
+                "client",
+                "upgrade",
+                "codex",
+                "--yes",
+                "--restart-service=never",
+            ])
+            .env("PONTIA_HOME", root.path())
+            .env("PATH", &bin)
+            .env("OPENAI_API_KEY", "fixture-secret")
+            .env("BUN_INSTALL", root.path().join("bun"))
+            .env("PNPM_HOME", root.path().join("pnpm"))
+            .env("HOMEBREW_PREFIX", root.path().join("brew"))
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{program}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert_eq!(
+            fs::read_to_string(root.path().join("upgraded")).unwrap(),
+            args
+        );
+        let result: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(result["operation"]["from_version"], "1.0.0");
+        assert_eq!(result["operation"]["to_version"], "2.0.0");
+        assert_eq!(result["operation"]["restart_pending"], true);
+    }
 }

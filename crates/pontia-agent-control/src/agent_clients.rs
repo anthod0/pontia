@@ -1,3 +1,4 @@
+mod updates;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use pontia_core::{Error, Result};
 use pontia_runtime::client_operations::{Action, LaunchOptions};
@@ -6,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
 use std::{collections::BTreeSet, io, path::Path};
+pub use updates::{UpdateCheck, Upgrade};
 use uuid::Uuid;
 
 use crate::{
@@ -30,6 +32,8 @@ pub struct AgentClientDetails {
     pub setup_command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub install: Option<AgentClientInstallDetails>,
+    pub update_check: UpdateCheck,
+    pub upgrade: Upgrade,
     pub has_record: bool,
     /// Pontia manages this entry's authentication. Performs no I/O.
     pub auth_supported: bool,
@@ -59,8 +63,6 @@ impl From<InstallSpec> for AgentClientInstallDetails {
     fn from(spec: InstallSpec) -> Self {
         let available_actions = if spec.provenance == InstallProvenance::NotInstalled {
             vec!["install".into()]
-        } else if spec.can_upgrade() {
-            vec!["upgrade".into()]
         } else {
             Vec::new()
         };
@@ -129,10 +131,23 @@ pub struct CachedModelCatalog {
     pub fetched_at: i64,
 }
 
+#[derive(Clone)]
+struct LocalInspection {
+    install: Option<InstallSpec>,
+    setup: ClientSetup,
+    inspected_at: std::time::Instant,
+}
+
+type Inspections = std::sync::Arc<
+    tokio::sync::RwLock<std::collections::HashMap<(String, String), LocalInspection>>,
+>;
+
 /// Management settings are not evidence of client installation, connection, or execution.
 #[derive(Clone)]
 pub struct AgentClientService {
     repository: SqliteAgentClientRepository,
+    inspections: Inspections,
+    probing: std::sync::Arc<tokio::sync::Mutex<()>>,
     clients: ClientRegistry,
     changes: Option<crate::ControlChanges>,
 }
@@ -141,6 +156,8 @@ impl AgentClientService {
     pub fn new(pool: SqlitePool, clients: ClientRegistry) -> Self {
         Self {
             repository: SqliteAgentClientRepository::new(pool),
+            inspections: Default::default(),
+            probing: Default::default(),
             clients,
             changes: None,
         }
@@ -152,9 +169,8 @@ impl AgentClientService {
         changes: crate::ControlChanges,
     ) -> Self {
         Self {
-            repository: SqliteAgentClientRepository::new(pool),
-            clients,
             changes: Some(changes),
+            ..Self::new(pool, clients)
         }
     }
 
@@ -204,12 +220,12 @@ impl AgentClientService {
         let identities = self.identities().await?;
         let mut result = Vec::new();
         for (client, key) in identities {
-            result.push(self.get(&client, &key, context).await?);
+            result.push(self.details(&client, &key, context, true).await?);
         }
         Ok(result)
     }
 
-    pub(crate) async fn identities(&self) -> Result<BTreeSet<(String, String)>> {
+    pub async fn identities(&self) -> Result<BTreeSet<(String, String)>> {
         let mut identities = BTreeSet::new();
         for entry in self.clients.registrations() {
             if let Some(configuration) = &entry.configuration {
@@ -221,11 +237,61 @@ impl AgentClientService {
         Ok(identities)
     }
 
+    pub async fn warm_inspections(&self, context: &DetectionContext<'_>) -> Result<()> {
+        for (client, key) in self.identities().await? {
+            self.inspection(&client, &key, context, true).await;
+        }
+        Ok(())
+    }
+
     pub async fn get(
         &self,
         client: &str,
         key: &str,
         context: &DetectionContext<'_>,
+    ) -> Result<AgentClientDetails> {
+        self.details(client, key, context, false).await
+    }
+
+    async fn inspection(
+        &self,
+        client: &str,
+        key: &str,
+        context: &DetectionContext<'_>,
+        cached: bool,
+    ) -> LocalInspection {
+        let identity = (client.to_owned(), key.to_owned());
+        if cached && let Some(snapshot) = self.inspections.read().await.get(&identity) {
+            return snapshot.clone();
+        }
+        let setup = match self.clients.integration(client, key) {
+            Some(integration) => integration
+                .detect_setup(context)
+                .await
+                .unwrap_or_else(|e| ClientSetup::Unknown(e.to_string())),
+            None => ClientSetup::NotRequired,
+        };
+        let inspection = LocalInspection {
+            install: self
+                .clients
+                .installer(client, key)
+                .map(|i| i.inspect(context)),
+            setup,
+            inspected_at: std::time::Instant::now(),
+        };
+        self.inspections
+            .write()
+            .await
+            .insert(identity, inspection.clone());
+        inspection
+    }
+
+    async fn details(
+        &self,
+        client: &str,
+        key: &str,
+        context: &DetectionContext<'_>,
+        cached: bool,
     ) -> Result<AgentClientDetails> {
         let configuration = self
             .configuration(client)
@@ -237,17 +303,37 @@ impl AgentClientService {
         let effective = configuration.resolve(key)?;
         let (name, short_id) = configuration.presentation(key, &effective);
         let integration = self.clients.integration(client, key);
-        let install = self
-            .clients
-            .installer(client, key)
-            .map(|installer| installer.inspect(context).into());
-        let setup = match integration {
-            Some(integration) => integration
-                .detect_setup(context)
-                .await
-                .unwrap_or_else(|error| ClientSetup::Unknown(error.to_string())),
-            None => ClientSetup::NotRequired,
+        let installer = self.clients.installer(client, key);
+        let LocalInspection {
+            install: spec,
+            setup,
+            ..
+        } = self.inspection(client, key, context, cached).await;
+        let reason = installer
+            .as_ref()
+            .map_or("Update management is unavailable for this client", |i| {
+                i.unavailable_reason()
+            });
+        let mut upgrade = Upgrade {
+            unavailable_reason: Some(reason.into()),
+            ..Default::default()
         };
+        let mut url = None;
+        if let (Some(installer), Some(spec)) = (&installer, &spec) {
+            url = installer.latest_url(context);
+            upgrade.unavailable_reason = installer.upgrade_method(spec).err();
+            upgrade.supported = upgrade.unavailable_reason.is_none();
+            if url.is_some() {
+                upgrade.active_session_count = Some(self.repository.active_sessions(client).await?);
+            }
+        }
+        let install = spec.map(|spec| {
+            let mut install = AgentClientInstallDetails::from(spec);
+            if upgrade.supported {
+                install.available_actions.push("upgrade".into());
+            }
+            install
+        });
         let (version, version_checked_at) = self.repository.local_version(client, key).await?;
         Ok(AgentClientDetails {
             id: URL_SAFE_NO_PAD.encode(serde_json::to_vec(&(client, key))?),
@@ -267,6 +353,10 @@ impl AgentClientService {
                 .and_then(|registration| registration.auth.as_ref())
                 .is_some_and(|auth| auth.supports_auth(key)),
             detection: configuration.detect(&effective, context),
+            update_check: self
+                .update_metadata(client, key, url.as_deref(), reason, version.as_deref())
+                .await?,
+            upgrade,
             version,
             version_checked_at,
             created_at: record.as_ref().map(|row| row.created_at.clone()),
@@ -300,6 +390,9 @@ impl AgentClientService {
     }
 
     pub async fn probe_detected(self, home: std::path::PathBuf, at_startup: bool) {
+        let Ok(_guard) = self.probing.try_lock() else {
+            return;
+        };
         let entries = match self.identities().await {
             Ok(entries) => entries,
             Err(error) => {
@@ -313,12 +406,27 @@ impl AgentClientService {
             pontia_home: &home,
         };
         for (client, key) in &entries {
+            let refresh = self
+                .inspections
+                .read()
+                .await
+                .get(&(client.clone(), key.clone()))
+                .is_none_or(|local| {
+                    local.inspected_at.elapsed() >= std::time::Duration::from_secs(900)
+                });
+            if refresh {
+                self.inspection(client, key, &context, false).await;
+            }
+
             let Ok(config) = self.configuration(client) else {
                 continue;
             };
             let Ok(effective) = config.resolve(key) else {
                 continue;
             };
+            if let Err(error) = self.check_update(client, key, &context, false).await {
+                tracing::warn!(%error, %client, %key, "Cannot check latest version");
+            }
             if config.detect(&effective, &context).status != DetectionStatus::Detected {
                 continue;
             }
@@ -493,10 +601,10 @@ impl AgentClientService {
             )
         })?;
         let spec = installer.inspect(&context);
-        if options.action == Action::Upgrade && !spec.can_upgrade() {
-            return Err(ClientInstallStartError::ActionUnavailable(
-                "A managed installation is required to upgrade this client".into(),
-            ));
+        if options.action == Action::Upgrade {
+            installer
+                .upgrade_method(&spec)
+                .map_err(ClientInstallStartError::ActionUnavailable)?;
         }
         if options.action == Action::Install && spec.provenance != InstallProvenance::NotInstalled {
             return Err(ClientInstallStartError::AlreadyInstalled(
