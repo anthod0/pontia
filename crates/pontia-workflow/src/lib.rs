@@ -28,6 +28,8 @@ pub use query::{
 };
 pub use scheduler::WorkflowScheduler;
 pub use types::{
-    EditWorkflowOutcome, EditWorkflowRequest, RunWorkflowOutcome, RunWorkflowRequest,
-    StartWorkflowOutcome, StartedWorkflowNode, WorkflowNodeDefinition, WorkflowNodeUpdate,
+    EditWorkflowOutcome, EditWorkflowRequest, OriginWorkflowRequest, RunWorkflowOutcome,
+    RunWorkflowRequest, StartWorkflowOutcome, StartedWorkflowNode, WorkflowNodeDefinition,
+    WorkflowNodeUpdate, WorkflowOrigin,
 };
+pub use validation::validate_node_definitions;

@@ -19,7 +19,7 @@
 
 <section class="space-y-1 py-2 text-13">
   <div class="flex items-center gap-3">
-    <strong class="min-w-0 flex-1 truncate text-sm">{scheduleTitle(task.prompt)}</strong>
+    <strong class="min-w-0 flex-1 truncate text-sm">{scheduleTitle(task)}</strong>
     <Switch
       size="sm"
       bind:checked={() => task.enabled, (v) => action.mutate(v ? 'enable' : 'disable')}
@@ -28,14 +28,14 @@
     />
   </div>
   <p class="text-muted-foreground" title={task.cron_expr}>
-    {cadence(task.cron_expr, $currentLocale, $t)} · {task.enabled
+    {#if task.workflow}{task.workflow.nodes.length} {$t('workflows.nodes')} · {/if}{$t(`schedule.policy.${task.overlap_policy}`)} · {cadence(task.cron_expr, $currentLocale, $t)} · {task.enabled
       ? $t('schedule.next') + ' ' + slot(task.next_run_at, task.device_timezone, $currentLocale)
       : $t('schedule.disabled')}
   </p>
   <p class="text-muted-foreground">
     {$t('schedule.last')}
     {last
-      ? slot(last.scheduled_for, last.device_timezone, $currentLocale) + ' · ' + runStatus(last.status, $t)
+      ? slot(last.scheduled_for, last.device_timezone, $currentLocale) + ' · ' + runStatus(last, $t)
       : '—'}
   </p>
   <div class="flex justify-between text-primary">

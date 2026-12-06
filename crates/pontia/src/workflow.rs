@@ -307,7 +307,7 @@ struct WorkflowContextSummary {
     workflow_id: String,
     title: String,
     state: String,
-    initiator_session_id: String,
+    initiator_session_id: Option<String>,
     blocked_reason: Option<String>,
     failure_message: Option<String>,
     cancelled_at: Option<String>,
@@ -575,15 +575,17 @@ async fn get_workflow_context(api: &WorkflowApi, id: &str) -> Result<WorkflowCon
 fn render_workflow_context(context: &WorkflowContext) -> String {
     let workflow = &context.workflow;
     let mut document = format!(
-        "# {}\nWorkflow: `{}` | State: {} | Revision: {} | Progress: {}/{} | Initiating Session: {}",
+        "# {}\nWorkflow: `{}` | State: {} | Revision: {} | Progress: {}/{}",
         workflow.title,
         workflow.workflow_id,
         workflow.state,
         workflow.definition_revision,
         workflow.agent_completed_count,
         workflow.agent_total_count,
-        workflow.initiator_session_id,
     );
+    if let Some(session) = &workflow.initiator_session_id {
+        document.push_str(&format!(" | Initiating Session: {session}"));
+    }
     if let Some(reason) = &workflow.blocked_reason {
         document.push_str(&format!("\nBlocked: {reason}"));
     }

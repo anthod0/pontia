@@ -62,7 +62,7 @@ async fn external_workflow_context_returns_active_node_details() {
         .clone()
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_observe".to_string(),
                 title: "Context workflow".to_string(),
                 cwd: app.workspace().path().display().to_string(),
@@ -129,7 +129,7 @@ async fn external_workflow_context_resolves_builtin_profile_details() {
         .clone()
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_observe".into(),
                 title: "Built-in profile".into(),
                 cwd: app.workspace().path().display().to_string(),
@@ -159,7 +159,7 @@ async fn failed_workflow_context_identifies_the_failed_and_cancelled_nodes() {
         .clone()
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_observe".into(),
                 title: "Failed workflow".into(),
                 cwd: app.workspace().path().display().to_string(),
@@ -215,7 +215,7 @@ async fn invalid_legacy_phase_returns_a_context_conflict() {
         .clone()
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_observe".to_string(),
                 title: "Legacy workflow".to_string(),
                 cwd: app.workspace().path().display().to_string(),
@@ -280,7 +280,7 @@ async fn session_workflow_relationship_distinguishes_initiators_and_agent_nodes(
     app.workflows
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_observe".into(),
                 title: "Related workflow".into(),
                 cwd: app.workspace().path().display().to_string(),
@@ -352,6 +352,7 @@ async fn workflow_list_returns_node_statuses() {
             .unwrap_or_else(|| panic!("missing {id}"))
     };
     let running = workflow("wf_running");
+    assert_eq!(running.get("origin"), Some(&Value::Null));
     assert_eq!(running["agent_completed_count"], 1);
     assert_eq!(running["agent_active_count"], 1);
     assert_eq!(running["agent_total_count"], 3);
@@ -372,4 +373,29 @@ async fn workflow_list_returns_node_statuses() {
         workflow("wf_failed")["node_statuses"][0]["status"],
         "failed"
     );
+}
+
+#[tokio::test]
+async fn scheduled_workflow_exposes_origin_in_list_and_context() {
+    let app = TestApp::new().await;
+    sqlx::raw_sql(
+        "INSERT INTO workflows(workflow_id,title,cwd,state,origin_application_id,origin_ref)
+         VALUES ('wf_nightly','Nightly','/work','pending','schedule','nightly-slot');
+         INSERT INTO workflow_nodes(node_id,workflow_id,node_key,step_index,phase,title,instructions)
+         VALUES ('node_a','wf_nightly','build',0,'Build','Build','Build it');"
+    ).execute(&app.db).await.unwrap();
+    let (status, list) = get(&app, "/api/v1/workflows").await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let (status, context) = get(&app, "/api/v1/workflows/wf_nightly/context").await;
+    assert_eq!(status, StatusCode::OK, "{context}");
+    for workflow in [
+        &list["data"]["workflows"][0],
+        &context["data"]["context"]["workflow"],
+    ] {
+        assert_eq!(workflow.get("initiator_session_id"), Some(&Value::Null));
+        assert_eq!(
+            workflow["origin"],
+            serde_json::json!({"application_id":"schedule", "reference":"nightly-slot"})
+        );
+    }
 }

@@ -14,6 +14,8 @@ pub(crate) struct PendingReport {
     cancelled_at: Option<String>,
     report_revision: i64,
     title: String,
+    origin_application_id: Option<String>,
+    origin_ref: Option<String>,
     target_kind: String,
     target_application_id: Option<String>,
     target_id: String,
@@ -40,6 +42,16 @@ impl PendingReport {
         let id = &self.workflow_id;
         let nodes = state.list_nodes(id).await?;
         let mut input = format!("Workflow {} ({id}): workflow.{}", self.title, self.state);
+        if let (Some(application), Some(reference)) =
+            (&self.origin_application_id, &self.origin_ref)
+        {
+            let reference = if application == "schedule" {
+                reference.split(':').next().unwrap_or(reference)
+            } else {
+                reference
+            };
+            input.push_str(&format!("\nOrigin: {application} {reference}"));
+        }
         match self.state.as_str() {
             "blocked" => {
                 for node in nodes.iter().filter(|node| node.blocked_reason.is_some()) {

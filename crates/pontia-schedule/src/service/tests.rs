@@ -60,14 +60,20 @@ impl Fixture {
         let (workspace, _) = upsert_canonical_workspace(&pool, root.path().to_str().unwrap(), None)
             .await
             .unwrap();
+        let workflows = pontia_workflow::WorkflowState::new(pool.clone(), &control)
+            .await
+            .unwrap();
         Self {
-            service: ScheduleService::new(control),
+            service: ScheduleService::new(control).with_workflows(workflows),
             request: CreateSchedule {
+                kind: Default::default(),
+                workflow_spec: None,
+                overlap_policy: None,
                 disabled: false,
                 cron_expr: "* * * * *".into(),
-                profile_id: "kiro".into(),
+                profile_id: Some("kiro".into()),
                 workspace_id: workspace.workspace_id,
-                prompt: "report".into(),
+                prompt: Some("report".into()),
                 delivery_target_kind: DeliveryTargetKind::Bot,
                 delivery_target_id: "bot_ops".into(),
             },
@@ -114,7 +120,7 @@ async fn manages_definitions_and_displays_latest_slot() {
     service.enable(&id).await.unwrap();
     service.enable(&id).await.unwrap();
     let view = service.show(&id).await.unwrap();
-    assert_eq!(view.schedule.prompt, "updated");
+    assert_eq!(view.schedule.prompt.as_deref(), Some("updated"));
     assert_eq!(view.schedule.delivery_target_kind, DeliveryTargetKind::Bot);
     assert_eq!(view.schedule.delivery_target_id, "bot_ops");
     assert!(view.next_run_at.unwrap().ends_with(":00.000Z"));
@@ -147,7 +153,7 @@ async fn rejects_clients_without_yolo_on_create_and_update() {
     assert!(matches!(
         service
             .create(CreateSchedule {
-                profile_id: "plain".into(),
+                profile_id: Some("plain".into()),
                 ..request
             })
             .await,
@@ -167,7 +173,7 @@ async fn rejects_clients_without_yolo_on_create_and_update() {
     ));
     let rows = service.list().await.unwrap();
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].profile_id, "kiro");
+    assert_eq!(rows[0].profile_id.as_deref(), Some("kiro"));
 }
 
 #[tokio::test]
@@ -206,7 +212,10 @@ async fn revalidates_workspace_and_rejects_empty_updates() {
             .await,
         Err(Error::StateConflict(_))
     ));
-    assert_eq!(service.show(&id).await.unwrap().schedule.prompt, "report");
+    assert_eq!(
+        service.show(&id).await.unwrap().schedule.prompt.as_deref(),
+        Some("report")
+    );
 }
 
 #[tokio::test]
@@ -223,7 +232,8 @@ async fn cron_and_manual_share_one_session_per_slot_and_delete_serializes_with_c
                 updated_at: revision.clone()
             }
         ),
-        f.service.trigger_slot(&id, slot, TriggerOrigin::Manual),
+        f.service
+            .trigger_slot(&id, slot, TriggerOrigin::Manual { force: false }),
     );
     assert_eq!(cron.unwrap().unwrap(), manual.unwrap().unwrap());
     let sessions = f
@@ -240,7 +250,7 @@ async fn cron_and_manual_share_one_session_per_slot_and_delete_serializes_with_c
         f.service.trigger_slot(&id, next, TriggerOrigin::Cron { updated_at: revision.clone() }),
         f.service.delete(&id),
     );
-    assert_ne!(new_run.unwrap().unwrap().session_id, sessions[0]);
+    assert_ne!(new_run.unwrap().unwrap().session_id.unwrap(), sessions[0]);
     deleted.unwrap();
     assert!(f.service.repository.runs(&id, 10).await.unwrap().is_empty());
     assert!(
@@ -257,7 +267,7 @@ async fn cron_and_manual_share_one_session_per_slot_and_delete_serializes_with_c
             .is_none()
     );
     assert!(matches!(
-        f.service.trigger_now(&id).await,
+        f.service.trigger_now(&id, false).await,
         Err(Error::NotFound(_))
     ));
 }
@@ -315,3 +325,5 @@ async fn scheduler_wakes_on_enable_skips_missed_minutes_and_joins_dispatched_wor
     stop.send(true).unwrap();
     worker.await.unwrap().unwrap();
 }
+
+mod workflows;

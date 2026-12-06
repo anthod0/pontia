@@ -631,7 +631,7 @@ async fn workflow_lifecycle_refreshes_only_the_target_bot_and_updates_work_statu
     workflows
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "operator-a".into(),
+                initiator_session_id: Some("operator-a".into()),
                 workflow_id: "workflow-a".into(),
                 title: "Workflow A".into(),
                 cwd: "/work".into(),
@@ -737,7 +737,7 @@ async fn workflow_lifecycle_refreshes_only_the_target_bot_and_updates_work_statu
 
     workflows
         .create_workflow(CreateWorkflowRecord {
-            initiator_session_id: "operator-b".into(),
+            initiator_session_id: Some("operator-b".into()),
             workflow_id: "workflow-b".into(),
             title: "Workflow B".into(),
             cwd: "/work".into(),

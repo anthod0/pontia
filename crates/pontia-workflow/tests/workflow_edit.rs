@@ -21,7 +21,7 @@ async fn fixture(
     repository
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_edit".into(),
                 title: "Edit workflow".into(),
                 cwd: "/work".into(),

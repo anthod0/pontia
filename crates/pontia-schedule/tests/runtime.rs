@@ -14,7 +14,10 @@ use support::Fixture;
 async fn concurrent_manual_triggers_share_one_foreground_yolo_session_and_input() {
     let f = Fixture::new().await;
     let id = f.service.create(f.request.clone()).await.unwrap();
-    let (a, b) = tokio::join!(f.service.trigger_now(&id), f.service.trigger_now(&id));
+    let (a, b) = tokio::join!(
+        f.service.trigger_now(&id, false),
+        f.service.trigger_now(&id, false)
+    );
     let run = a.unwrap();
     assert_eq!(run, b.unwrap());
     {
@@ -27,7 +30,7 @@ async fn concurrent_manual_triggers_share_one_foreground_yolo_session_and_input(
     let owner = f
         .control
         .queries()
-        .session_ownership(&run.session_id)
+        .session_ownership(run.session_id.as_deref().unwrap())
         .await
         .unwrap()
         .unwrap();
@@ -35,11 +38,11 @@ async fn concurrent_manual_triggers_share_one_foreground_yolo_session_and_input(
     assert_eq!(owner.reference, format!("{id}:{}", run.scheduled_for));
     let inputs: Vec<String> =
         sqlx::query_scalar("SELECT input_summary FROM inbox_messages WHERE session_id=?")
-            .bind(&run.session_id)
+            .bind(run.session_id.as_deref().unwrap())
             .fetch_all(&f.control.db())
             .await
             .unwrap();
-    assert_eq!(inputs, [f.request.prompt]);
+    assert_eq!(inputs, [f.request.prompt.unwrap()]);
     let runs = f.service.list_runs(&id, 10).await.unwrap();
     assert_eq!(runs.len(), 1);
     assert_eq!(
@@ -47,7 +50,7 @@ async fn concurrent_manual_triggers_share_one_foreground_yolo_session_and_input(
         Some(
             f.control
                 .queries()
-                .get_session(&run.session_id)
+                .get_session(run.session_id.as_deref().unwrap())
                 .await
                 .unwrap()
                 .unwrap()
@@ -61,7 +64,7 @@ async fn concurrent_manual_triggers_share_one_foreground_yolo_session_and_input(
 async fn recovery_repairs_links_rearms_exit_and_terminates_an_orphan_without_resending() {
     let f = Fixture::new().await;
     let id = f.service.create(f.request.clone()).await.unwrap();
-    let run = f.service.trigger_now(&id).await.unwrap();
+    let run = f.service.trigger_now(&id, false).await.unwrap();
     let db = f.control.db();
     sqlx::query("DELETE FROM schedule_runs")
         .execute(&db)
@@ -78,7 +81,7 @@ async fn recovery_repairs_links_rearms_exit_and_terminates_an_orphan_without_res
     let rows = service.list_runs(&id, 10).await.unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].session_id, run.session_id);
-    assert_eq!(rows[1].session_id, "orphan");
+    assert_eq!(rows[1].session_id.as_deref(), Some("orphan"));
     assert_eq!(*f.client.exits.lock().unwrap(), ["orphan"]);
     let armed: bool = sqlx::query_scalar("SELECT exit_when_done FROM sessions WHERE session_id=?")
         .bind(run.session_id)
@@ -129,7 +132,13 @@ async fn completed_session(f: &Fixture, target: &str, history: bool) -> String {
         })
         .await
         .unwrap();
-    let session = f.service.trigger_now(&id).await.unwrap().session_id;
+    let session = f
+        .service
+        .trigger_now(&id, false)
+        .await
+        .unwrap()
+        .session_id
+        .unwrap();
     let db = f.control.db();
     if history {
         sqlx::query("INSERT INTO agent_bindings(id,session_id,client_type,launch_cwd,client_session_key,metadata) VALUES (?,?, 'acp',?,?,'{}')").bind(&session).bind(&session).bind(f.root.path().to_str().unwrap()).bind(&session).execute(&db).await.unwrap();
@@ -223,7 +232,7 @@ async fn startup_error_event_repairs_a_missing_link_without_delivery() {
     let dispatcher = Dispatcher::default();
     let sub = f.service.register_events(dispatcher.clone()).await.unwrap();
     let id = f.service.create(f.request.clone()).await.unwrap();
-    let run = f.service.trigger_now(&id).await.unwrap();
+    let run = f.service.trigger_now(&id, false).await.unwrap();
     sqlx::query("DELETE FROM schedule_runs WHERE run_id=?")
         .bind(run.run_id)
         .execute(&f.control.db())
@@ -232,7 +241,7 @@ async fn startup_error_event_repairs_a_missing_link_without_delivery() {
     f.control
         .event_ingest_service()
         .ingest_pontia_event(pontia_agent_control::PontiaEvent::new(
-            &run.session_id,
+            run.session_id.as_deref().unwrap(),
             None,
             pontia_agent_control::PontiaEventSource::RuntimeManager,
             "acp",

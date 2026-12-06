@@ -16,10 +16,12 @@ impl WorkflowState {
         workflow: CreateWorkflowRecord,
         nodes: Vec<CreateWorkflowNodeRecord>,
     ) -> Result<()> {
-        let ownership = self
-            .queries
-            .session_ownership(&workflow.initiator_session_id)
-            .await?;
+        let initiator = workflow.initiator_session_id.as_deref().ok_or_else(|| {
+            Error::InvalidDefinition(
+                "Workflow without an initiating Session requires a delivery target".into(),
+            )
+        })?;
+        let ownership = self.queries.session_ownership(initiator).await?;
         let target = if let Some(owner) = &ownership
             && let Some(id) = (self.application_target)(owner)
         {
@@ -29,10 +31,10 @@ impl WorkflowState {
             }
         } else {
             DeliveryTarget::Session {
-                session_id: workflow.initiator_session_id.clone(),
+                session_id: initiator.to_owned(),
             }
         };
-        self.create_definition_for_target(workflow, nodes, target)
+        self.create_definition_for_target(workflow, nodes, target, None, None)
             .await
     }
 
@@ -41,13 +43,15 @@ impl WorkflowState {
         workflow: CreateWorkflowRecord,
         nodes: Vec<CreateWorkflowNodeRecord>,
         target: DeliveryTarget,
+        origin: Option<&crate::WorkflowOrigin>,
+        mode: Option<pontia_core::SessionMode>,
     ) -> Result<()> {
         let (kind, application, id) = super::target_columns(&target);
         let workflow_id = workflow.workflow_id.clone();
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query(
-            r#"INSERT INTO workflows (workflow_id, title, cwd, state, initiator_session_id, target_kind, target_application_id, target_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)"#,
+            r#"INSERT INTO workflows (workflow_id, title, cwd, state, initiator_session_id, target_kind, target_application_id, target_id, origin_application_id, origin_ref, session_mode)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
         )
         .bind(workflow.workflow_id)
         .bind(workflow.title)
@@ -57,6 +61,9 @@ impl WorkflowState {
         .bind(kind)
         .bind(application)
         .bind(id)
+        .bind(origin.map(|o| &o.application_id))
+        .bind(origin.map(|o| &o.reference))
+        .bind(mode)
         .execute(&mut *tx)
         .await?;
         for node in nodes {

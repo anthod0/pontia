@@ -8,6 +8,7 @@ const listItem: WorkflowListItemView = {
   workflow_id: "wf_release",
   title: "Ship release",
   state: "running",
+  origin: null,
   initiator_session_id: "origin",
   failure_message: null,
   agent_completed_count: 1,

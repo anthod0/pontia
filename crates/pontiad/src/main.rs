@@ -97,7 +97,8 @@ async fn serve(
         control: app_state.control().clone(),
         bots: bots.clone(),
     };
-    let schedules = pontia_schedule::ScheduleService::new(app_state.control().clone());
+    let schedules = pontia_schedule::ScheduleService::new(app_state.control().clone())
+        .with_workflows(workflows.clone());
     schedules.recover().await?;
     let schedule_events = schedules.register_events(dispatcher.clone()).await?;
     let schedule_shutdown = shutdown.subscribe();
@@ -145,7 +146,7 @@ async fn serve(
             cowork_reports::Reporter {
                 bots: bots.clone(),
                 events: app_state.control().agent_events(),
-                workflows: workflow_queries,
+                workflows: workflow_queries.clone(),
                 home: config.pontia_home.clone(),
                 origin: config.auth_origin.clone(),
                 device,
@@ -162,6 +163,12 @@ async fn serve(
             workflows.clone(),
         ))
         .merge(http::bot_router(bot))
+        .merge(http::schedule_dashboard_router(
+            app_state.clone(),
+            schedules.clone(),
+            workflow_queries,
+            bots.clone(),
+        ))
         .merge(http::workflow_dashboard_router(
             app_state.clone(),
             workflows,

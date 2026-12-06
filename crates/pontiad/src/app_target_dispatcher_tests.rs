@@ -27,7 +27,7 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
         workflows
             .create_workflow(CreateWorkflowRecord {
                 workflow_id: origin.into(),
-                initiator_session_id: origin.into(),
+                initiator_session_id: Some(origin.into()),
                 title: origin.into(),
                 cwd: "/work".into(),
                 state: "running".into(),

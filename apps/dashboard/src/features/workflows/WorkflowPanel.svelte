@@ -24,6 +24,7 @@
   import type { DeviceRuntime } from '../../device/runtime'
   import { dashboardClient } from '../../clients'
   import ClientIcon from '../../components/chat/ClientIcon.svelte'
+  import { dashboardPath } from '$lib/navigation'
   import { t } from '$lib/i18n'
   import { sessionStateDotClass } from '$lib/sessionState'
   import { MessageResponse } from '$lib/components/ai-elements/message/index.js'
@@ -288,6 +289,12 @@
   </div>
 {:else}
   <div class="flex min-h-0 flex-1 flex-col">
+    {#if workflow.origin?.application_id === 'schedule'}
+      {@const scheduleId = workflow.origin.reference.split(':', 1)[0]!}
+      <a class="flex items-center gap-2 border-b px-3 py-2 text-sm text-primary" href={dashboardPath('/schedules') + '?id=' + encodeURIComponent(scheduleId)}>
+        <ClockIcon class="size-4" />{$t('schedule.source')} · {scheduleId}
+      </a>
+    {/if}
     <div class="flex h-11 shrink-0 items-center gap-1 px-2 max-lg:h-14">
       <Button variant="ghost" size="sm" class="h-7 pl-2 pr-3 text-13 text-heading touch-target:h-11" onclick={showWorkflowList}><ArrowLeftIcon class="size-4 touch-target:size-5" />{$t('workflows.back')}</Button>
       <span class="flex-1"></span>

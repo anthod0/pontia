@@ -145,6 +145,10 @@ impl WorkflowControlService {
         })
     }
 
+    pub async fn fail_pending(&self, workflow_id: &str, reason: &str) -> Result<()> {
+        Ok(self.workflows.fail_pending(workflow_id, reason).await?)
+    }
+
     pub async fn cancel(&self, workflow_id: &str) -> Result<CancelWorkflowOutcome> {
         let mut conflict_deadline = None;
         let cancelled = loop {
@@ -307,7 +311,7 @@ mod tests {
         repository
             .create_definition(
                 CreateWorkflowRecord {
-                    initiator_session_id: "origin".into(),
+                    initiator_session_id: Some("origin".into()),
                     workflow_id: "wf_stuck_activation".into(),
                     title: "Stuck activation".into(),
                     cwd: "/work".into(),

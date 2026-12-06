@@ -89,12 +89,11 @@ impl WorkflowState {
     pub(crate) async fn session_has_related_workflows(&self, session_id: &str) -> Result<bool> {
         Ok(sqlx::query_scalar(
             r#"SELECT EXISTS(
-                   SELECT 1 FROM workflows WHERE initiator_session_id = ?
+                   SELECT 1 FROM workflows WHERE initiator_session_id = ?1 OR (target_kind = 'session' AND target_id = ?1)
                    UNION ALL
-                   SELECT 1 FROM workflow_nodes WHERE session_id = ?
+                   SELECT 1 FROM workflow_nodes WHERE session_id = ?1
                )"#,
         )
-        .bind(session_id)
         .bind(session_id)
         .fetch_one(&self.pool)
         .await?)
@@ -146,6 +145,42 @@ impl WorkflowState {
             .transpose()
     }
 
+    pub(crate) async fn find_by_origin(
+        &self,
+        application_id: &str,
+        reference: &str,
+    ) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT workflow_id FROM workflows WHERE origin_application_id=? AND origin_ref=?",
+        )
+        .bind(application_id)
+        .bind(reference)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    pub(crate) async fn list_by_origin(&self, application_id: &str) -> Result<Vec<WorkflowRow>> {
+        Ok(sqlx::query_as("SELECT * FROM workflows WHERE origin_application_id=? ORDER BY created_at, workflow_id")
+            .bind(application_id).fetch_all(&self.pool).await?)
+    }
+
+    pub(crate) async fn list_unfinished_by_origin_prefix(
+        &self,
+        application_id: &str,
+        prefix: &str,
+    ) -> Result<Vec<WorkflowRow>> {
+        Ok(sqlx::query_as(
+            "SELECT * FROM workflows WHERE origin_application_id=?1
+            AND substr(origin_ref, 1, length(?2)) = ?2
+            AND state IN ('pending', 'running', 'paused', 'blocked')
+            ORDER BY created_at, workflow_id",
+        )
+        .bind(application_id)
+        .bind(prefix)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     pub(crate) async fn list_workflows(
         &self,
         limit: u32,
@@ -154,11 +189,10 @@ impl WorkflowState {
     ) -> Result<Vec<WorkflowRow>> {
         let columns = target.map(super::target_columns);
         Ok(sqlx::query_as::<_, WorkflowRow>(
-            r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
-                      updated_at, started_at, completed_at, cancelled_at, definition_revision
+            r#"SELECT *
                FROM workflows
                WHERE (?1 IS NULL OR (target_kind=?1 AND target_application_id IS ?2 AND target_id=?3))
-                 AND (?4 IS NULL OR initiator_session_id=?4)
+                 AND (?4 IS NULL OR initiator_session_id=?4 OR (target_kind='session' AND target_id=?4))
                ORDER BY created_at DESC, workflow_id DESC
                LIMIT ?5"#,
         )
@@ -177,8 +211,7 @@ impl WorkflowState {
     ) -> Result<Vec<WorkflowRow>> {
         let (kind, application, id) = super::target_columns(target);
         Ok(sqlx::query_as::<_, WorkflowRow>(
-            r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
-                      updated_at, started_at, completed_at, cancelled_at, definition_revision
+            r#"SELECT *
                FROM workflows
                WHERE target_kind=?1 AND target_application_id IS ?2 AND target_id=?3
                  AND state='running'
@@ -199,8 +232,7 @@ impl WorkflowState {
     ) -> Result<Vec<WorkflowRow>> {
         let (kind, application, id) = super::target_columns(target);
         Ok(sqlx::query_as::<_, WorkflowRow>(
-            r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
-                      updated_at, started_at, completed_at, cancelled_at, definition_revision
+            r#"SELECT *
                FROM workflows
                WHERE ((target_kind=?1 AND target_application_id IS ?2 AND target_id=?3)
                       OR initiator_session_id IN (SELECT value FROM json_each(?4)))
@@ -219,8 +251,7 @@ impl WorkflowState {
 
     pub async fn list_workflows_requiring_convergence(&self) -> Result<Vec<WorkflowRow>> {
         Ok(sqlx::query_as::<_, WorkflowRow>(
-            r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
-                      updated_at, started_at, completed_at, cancelled_at, definition_revision
+            r#"SELECT *
                FROM workflows
                WHERE state = 'running'
                ORDER BY created_at, workflow_id"#,
@@ -231,8 +262,7 @@ impl WorkflowState {
 
     pub async fn get_workflow(&self, workflow_id: &str) -> Result<Option<WorkflowRow>> {
         Ok(sqlx::query_as::<_, WorkflowRow>(
-            r#"SELECT workflow_id, title, cwd, state, initiator_session_id, failure_message, created_at,
-                      updated_at, started_at, completed_at, cancelled_at, definition_revision
+            r#"SELECT *
                FROM workflows WHERE workflow_id = ?"#,
         )
         .bind(workflow_id)

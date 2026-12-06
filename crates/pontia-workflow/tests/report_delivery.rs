@@ -51,7 +51,7 @@ async fn only_retryable_reports_back_off_and_other_workflows_settle_independentl
     for id in ["slow", "unknown", "gone", "fast"] {
         state
             .create_workflow(CreateWorkflowRecord {
-                initiator_session_id: id.into(),
+                initiator_session_id: Some(id.into()),
                 workflow_id: id.into(),
                 title: id.into(),
                 cwd: "/work".into(),
@@ -148,7 +148,7 @@ async fn completed_report_includes_every_leaf_output_in_definition_order() {
     state
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "completed_target".into(),
+                initiator_session_id: Some("completed_target".into()),
                 workflow_id: "wf_completed_report".into(),
                 title: "Completed report".into(),
                 cwd: "/work".into(),
@@ -214,7 +214,7 @@ async fn terminal_reports_include_all_nodes_with_owned_reasons() {
         state
             .create_definition(
                 CreateWorkflowRecord {
-                    initiator_session_id: target.into(),
+                    initiator_session_id: Some(target.into()),
                     workflow_id: workflow_id.into(),
                     title: format!("{terminal_state} report"),
                     cwd: "/work".into(),
@@ -264,7 +264,7 @@ async fn cancelled_report_identifies_the_terminal_state_and_progress() {
     state
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "cancelled_target".into(),
+                initiator_session_id: Some("cancelled_target".into()),
                 workflow_id: "wf_cancelled_report".into(),
                 title: "Cancelled report".into(),
                 cwd: "/work".into(),

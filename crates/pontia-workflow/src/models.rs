@@ -4,7 +4,10 @@ pub struct WorkflowRow {
     pub title: String,
     pub cwd: String,
     pub state: String,
-    pub initiator_session_id: String,
+    pub initiator_session_id: Option<String>,
+    pub origin_application_id: Option<String>,
+    pub origin_ref: Option<String>,
+    pub session_mode: Option<pontia_core::SessionMode>,
     pub failure_message: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -12,6 +15,15 @@ pub struct WorkflowRow {
     pub completed_at: Option<String>,
     pub cancelled_at: Option<String>,
     pub definition_revision: i64,
+}
+
+impl WorkflowRow {
+    pub(crate) fn origin(&self) -> Option<crate::WorkflowOrigin> {
+        Some(crate::WorkflowOrigin {
+            application_id: self.origin_application_id.clone()?,
+            reference: self.origin_ref.clone()?,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]

@@ -1,6 +1,4 @@
-use crate::{
-    APPLICATION_ID, DeliveryTargetKind, RESULTS_SUBSCRIBER_ID, RunReference, ScheduleService,
-};
+use crate::{APPLICATION_ID, RESULTS_SUBSCRIBER_ID, RunReference, ScheduleService};
 use pontia_agent_control::{
     DurableSubscription, EventScope, MessageCategory, PositionedEvent, SessionMessagesQuery,
     SubscriptionConfig, TurnTimelineDirection, TurnTimelineItem, TurnTimelineService,
@@ -8,7 +6,7 @@ use pontia_agent_control::{
 };
 use pontia_core::{
     Error, Result,
-    delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher},
+    delivery::{DeliveryOutcome, TargetDispatcher},
     domain::EventType,
 };
 use std::sync::{Arc, Mutex};
@@ -114,15 +112,7 @@ impl<D: TargetDispatcher> ResultHandler<D> {
             tracing::info!(run_id=%run.run_id, session=%event.session_id, turn=%last.turn_id, "Schedule result is empty");
             return Ok(());
         };
-        let target = match schedule.delivery_target_kind {
-            DeliveryTargetKind::Bot => DeliveryTarget::Application {
-                application_id: "bot".into(),
-                target_id: schedule.delivery_target_id,
-            },
-            DeliveryTargetKind::Session => DeliveryTarget::Session {
-                session_id: schedule.delivery_target_id,
-            },
-        };
+        let target = schedule.delivery_target();
         match self.dispatcher.dispatch(&target, reply).await {
             DeliveryOutcome::Delivered => Ok(()),
             DeliveryOutcome::RetryableFailure => self.retry(

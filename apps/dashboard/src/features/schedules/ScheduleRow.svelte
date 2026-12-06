@@ -16,7 +16,7 @@
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import type { Schedule, ScheduleRun } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
-  import { cadence, runStatus, scheduleTitle, slot } from './format'
+  import { cadence, runPath, runStatus, scheduleTitle, slot } from './format'
   import { scheduleActions } from './queries'
   let { task, expanded, onexpand }: { task: Schedule; expanded: boolean; onexpand: () => void } = $props()
   const device = useDeviceRuntime()
@@ -44,7 +44,7 @@
       ? [returned, ...(runs.data ?? [])]
       : (runs.data ?? []),
   )
-  const title = $derived(scheduleTitle(task.prompt))
+  const title = $derived(scheduleTitle(task))
   const target = $derived(
     task.target_state === null
       ? $t('schedule.deletedTarget')
@@ -102,7 +102,7 @@
             </small>{/if}
         </span>
         <span class="mt-1 block break-words text-13 text-muted-foreground">
-          <span title={task.cron_expr}>{cadence(task.cron_expr, $currentLocale, $t)}</span> · → {task.target_name ??
+          {#if task.workflow}{task.workflow.nodes.length} {$t('workflows.nodes')} · {/if}<span title={task.cron_expr}>{cadence(task.cron_expr, $currentLocale, $t)}</span> · → {task.target_name ??
             task.delivery_target_id} <span class:text-warning={abnormal}>({target})</span> · {task.enabled
             ? $t('schedule.next') + ' ' + slot(task.next_run_at, task.device_timezone, $currentLocale)
             : $t('schedule.noAuto')}
@@ -139,12 +139,22 @@
   {#if expanded}
     <div class="mt-4 space-y-4 text-sm">
       {#if abnormal}<p class="text-warning">{target} · {$t('schedule.warning')}</p>{/if}
-      <p class="whitespace-pre-wrap break-words border-l-2 pl-3">{task.prompt}</p>
+      {#if task.workflow}
+        <ol class="space-y-2 border-l-2 pl-3">
+          {#each task.workflow.nodes as node (node.id)}
+            <li>
+              <strong>{node.title}</strong> · {node.phase} · {node.execution_profile_name ?? node.execution_profile_id}
+              <p class="text-xs text-muted-foreground"><code>{node.id}</code>{#if node.depends_on.length} ← {node.depends_on.join(', ')}{/if}</p>
+              <p class="whitespace-pre-wrap break-words">{node.instructions}</p>
+            </li>
+          {/each}
+        </ol>
+      {:else}<p class="whitespace-pre-wrap break-words border-l-2 pl-3">{task.prompt}</p>{/if}
       {#if isMobileShell()}<p class="text-13 text-muted-foreground">
           → {task.target_name ?? task.delivery_target_id} · {target}
         </p>{/if}
       <p class="text-xs leading-5 text-muted-foreground">
-        <code>{task.cron_expr}</code> · Profile {task.profile_name ?? '—'} · Workspace {task.workspace_name ??
+        <code>{task.cron_expr}</code> · {#if task.workflow}{task.workflow.nodes.length} {$t('workflows.nodes')}{:else}Profile {task.profile_name ?? '—'}{/if} · {$t(`schedule.policy.${task.overlap_policy}`)} · Workspace {task.workspace_name ??
           '—'} · {$t('schedule.mode')} · {$t('schedule.zone')}
         {task.device_timezone}
       </p>
@@ -152,6 +162,8 @@
         <h2 class="mb-2 font-medium">{$t('schedule.history')}</h2>
         {#if runs.error}<p role="alert" class="text-destructive">{runs.error.message}</p>{/if}
         {#each history as run (run.run_id)}
+          {@const path = runPath(task, run)}
+          {@const openLabel = run.workflow_id ? $t('workflows.openReference', { title }) : $t('schedule.open')}
           {@const duration =
             run.duration_ms === null
               ? '—'
@@ -163,20 +175,20 @@
           {#if isMobileShell()}
             <button
               class="flex min-h-[54px] w-full items-center justify-between text-left"
-              disabled={!run.session_state}
-              aria-label={$t('schedule.open') +
+              disabled={!path}
+              aria-label={openLabel +
                 ' ' +
                 slot(run.scheduled_for, run.device_timezone, $currentLocale)}
-              onclick={() => navigate('/chat/' + encodeURIComponent(run.session_id))}
+              onclick={() => path && navigate(path)}
             >
               <span>
                 <time class="block tabular-nums" datetime={run.scheduled_for}>
                   {slot(run.scheduled_for, run.device_timezone, $currentLocale)}
                 </time><small class="text-muted-foreground" class:text-destructive={run.status === 'failed'}>
-                  ● {runStatus(run.status, $t)} · {duration}
+                  ● {runStatus(run, $t)} · {duration}
                 </small>
               </span>
-              {#if run.session_state}<Caret class="size-4" />{/if}
+              {#if path}<Caret class="size-4" />{/if}
             </button>
           {:else}<div
               class="grid min-h-9 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_auto] items-center gap-2 text-xs tabular-nums"
@@ -184,13 +196,13 @@
               <time datetime={run.scheduled_for}>
                 {slot(run.scheduled_for, run.device_timezone, $currentLocale)}
               </time>
-              <span class:text-destructive={run.status === 'failed'}>● {runStatus(run.status, $t)}</span>
+              <span class:text-destructive={run.status === 'failed'}>● {runStatus(run, $t)}</span>
               <span class="text-muted-foreground">{duration}</span>
-              {#if run.session_state}<button
+              {#if path}<button
                   class="text-primary"
-                  onclick={() => navigate('/chat/' + encodeURIComponent(run.session_id))}
+                  onclick={() => path && navigate(path)}
                 >
-                  {$t('schedule.open')}
+                  {openLabel}
                 </button>{/if}
             </div>{/if}
         {:else}{#if !runs.error}<p class="py-2 text-muted-foreground">

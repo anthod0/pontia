@@ -64,8 +64,18 @@ pub(crate) async fn delete(
     Ok(ok(json!(null)))
 }
 
-pub(crate) async fn run(State(service): State<ScheduleService>, Path(id): Path<String>) -> Reply {
-    Ok(ok(json!(service.trigger_now(&id).await?)))
+#[derive(Default, Deserialize)]
+pub(crate) struct TriggerQuery {
+    #[serde(default)]
+    force: bool,
+}
+
+pub(crate) async fn run(
+    State(service): State<ScheduleService>,
+    Path(id): Path<String>,
+    Query(query): Query<TriggerQuery>,
+) -> Reply {
+    Ok(ok(json!(service.trigger_now(&id, query.force).await?)))
 }
 
 #[derive(Deserialize)]

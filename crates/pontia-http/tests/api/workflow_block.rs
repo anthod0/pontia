@@ -26,7 +26,7 @@ pub(super) async fn seed_running_workflow(
     let workflows = app.workflows.clone();
     workflows
         .create_workflow(CreateWorkflowRecord {
-            initiator_session_id: "origin".into(),
+            initiator_session_id: Some("origin".into()),
             workflow_id: "wf_http_node".to_string(),
             title: "HTTP block".to_string(),
             cwd: app.workspace().path().display().to_string(),

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openLinkedWorkflow } from '../../../features/workflows/deepLink.svelte'
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
   import { tryUseCowork } from '../../../features/cowork/context'
   import TeamMessagesShortcut from '../../../features/cowork/TeamMessagesShortcut.svelte'
@@ -237,6 +238,7 @@
     if (next !== null) current.text = next
     else submitReply(current)
   }
+  openLinkedWorkflow(viewWorkflow)
 </script>
 
 {#if showTeam}<TeamMessagesShortcut open={() => void panel.show('team')} />{/if}

@@ -166,7 +166,7 @@ async fn ready_node_receives_dependency_outputs_in_declared_order() {
     state
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_diamond".into(),
                 title: "Diamond".into(),
                 cwd: "/workspace".into(),

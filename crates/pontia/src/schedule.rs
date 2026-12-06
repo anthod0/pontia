@@ -4,8 +4,8 @@ use clap::{Args, Subcommand};
 use pontia::lifecycle::local_health_addr;
 use pontia_config::AppConfig;
 use pontia_schedule::{
-    CreateSchedule, DeliveryTargetKind, ScheduleRow, ScheduleRunRow, ScheduleRunView, ScheduleView,
-    UpdateSchedule,
+    CreateSchedule, DeliveryTargetKind, OverlapPolicy, ScheduleKind, ScheduleRow, ScheduleRunRow,
+    ScheduleRunView, ScheduleView, UpdateSchedule, WorkflowSpec,
 };
 use reqwest::{Client, Method, RequestBuilder, Url};
 use serde::{Deserialize, de::DeserializeOwned};
@@ -22,12 +22,18 @@ enum Action {
     Create {
         #[arg(long)]
         cron: String,
-        #[arg(long)]
-        profile: String,
+        #[arg(long, required_unless_present = "steps")]
+        profile: Option<String>,
         #[arg(long)]
         workspace: String,
-        #[arg(long)]
-        prompt: String,
+        #[arg(long, required_unless_present = "steps")]
+        prompt: Option<String>,
+        /// Workflow definition with title and nodes. Use - to read JSON from stdin
+        #[arg(long, value_name = "JSON|-", conflicts_with_all = ["profile", "prompt"])]
+        steps: Option<String>,
+        /// Overlap policy (skip, allow, cancel-previous)
+        #[arg(long, value_parser = parse_overlap)]
+        overlap: Option<OverlapPolicy>,
         #[arg(long)]
         disabled: bool,
     },
@@ -46,7 +52,12 @@ enum Action {
     /// Disable automatic runs
     Disable { id: String },
     /// Trigger a run immediately
-    Run { id: String },
+    Run {
+        id: String,
+        /// Bypass the overlap policy for this run
+        #[arg(long)]
+        force: bool,
+    },
     /// List recent runs
     Runs {
         id: String,
@@ -68,6 +79,40 @@ struct UpdateFields {
     workspace: Option<String>,
     #[arg(long)]
     prompt: Option<String>,
+    /// Replace the workflow definition (title and nodes). Use - to read JSON from stdin
+    #[arg(long, value_name = "JSON|-", conflicts_with_all = ["profile", "prompt"])]
+    steps: Option<String>,
+    /// Overlap policy (skip, allow, cancel-previous)
+    #[arg(long, value_parser = parse_overlap)]
+    overlap: Option<OverlapPolicy>,
+}
+
+fn policy_name(policy: OverlapPolicy) -> &'static str {
+    match policy {
+        OverlapPolicy::Allow => "allow",
+        OverlapPolicy::Skip => "skip",
+        OverlapPolicy::CancelPrevious => "cancel-previous",
+    }
+}
+
+fn parse_overlap(value: &str) -> Result<OverlapPolicy, String> {
+    [
+        OverlapPolicy::Skip,
+        OverlapPolicy::Allow,
+        OverlapPolicy::CancelPrevious,
+    ]
+    .into_iter()
+    .find(|policy| policy_name(*policy) == value)
+    .ok_or_else(|| "expected skip, allow or cancel-previous".into())
+}
+
+fn read_steps(steps: String) -> Result<WorkflowSpec, String> {
+    if steps == "-" {
+        serde_json::from_reader(std::io::stdin().lock())
+    } else {
+        serde_json::from_str(&steps)
+    }
+    .map_err(|e| format!("Invalid workflow steps: {e}"))
 }
 
 fn delivery_target(
@@ -126,6 +171,46 @@ fn target(row: &ScheduleRow) -> String {
     format!("{kind}:{}", row.delivery_target_id)
 }
 
+fn summary(row: &ScheduleRow) -> String {
+    let kind = match row.kind {
+        ScheduleKind::Session => "session",
+        ScheduleKind::Workflow => "workflow",
+    };
+    let mut summary = format!(
+        "kind={kind}  overlap_policy={}",
+        policy_name(row.overlap_policy)
+    );
+    if let Some(spec) = &row.workflow_spec {
+        let nodes = spec
+            .nodes
+            .iter()
+            .map(|node| {
+                if node.depends_on.is_empty() {
+                    node.id.clone()
+                } else {
+                    format!("{} <- {}", node.id, node.depends_on.join(", "))
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        summary.push_str(&format!("  {}  [{nodes}]", spec.title));
+    }
+    summary
+}
+
+fn run_target(
+    session: Option<String>,
+    workflow: Option<String>,
+    skipped: Option<String>,
+) -> Result<String, String> {
+    match (session, workflow, skipped) {
+        (Some(id), None, None) => Ok(format!("session_id={id}")),
+        (None, Some(id), None) => Ok(format!("workflow_id={id}")),
+        (None, None, Some(reason)) => Ok(format!("skipped ({reason})")),
+        _ => Err("Schedule run must have exactly one outcome".into()),
+    }
+}
+
 fn request(method: Method, segments: &[&str]) -> Result<RequestBuilder, String> {
     let config = AppConfig::from_env().map_err(|e| e.to_string())?;
     let token = config
@@ -149,10 +234,19 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
             workspace,
             prompt,
             disabled,
+            steps,
+            overlap,
         } => {
             let (delivery_target_kind, delivery_target_id) =
                 delivery_target(|key| env::var(key).ok())?;
             let body = CreateSchedule {
+                kind: if steps.is_some() {
+                    ScheduleKind::Workflow
+                } else {
+                    ScheduleKind::Session
+                },
+                workflow_spec: steps.map(read_steps).transpose()?,
+                overlap_policy: overlap,
                 disabled,
                 cron_expr: cron,
                 profile_id: profile,
@@ -168,31 +262,39 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
             let rows: Vec<ScheduleRow> = send(request(Method::GET, &[])?).await?;
             for row in rows {
                 println!(
-                    "{}  {}  {}  {}",
+                    "{}  {}  {}  {}  {}",
                     row.schedule_id,
                     enabled(row.enabled),
                     row.cron_expr,
-                    target(&row)
+                    target(&row),
+                    summary(&row)
                 );
             }
         }
         Action::Show { id } => {
             let view: ScheduleView = send(request(Method::GET, &[&id])?).await?;
             let row = view.schedule;
-            let last = view
-                .last_run
-                .map(|run| format!("{}  {}  {}", run.scheduled_for, run.run_id, run.session_id));
+            let last = match view.last_run {
+                Some(run) => format!(
+                    "{}  {}  {}",
+                    run.scheduled_for,
+                    run.run_id,
+                    run_target(run.session_id, run.workflow_id, run.skip_reason)?
+                ),
+                None => "-".to_owned(),
+            };
             println!(
-                "Schedule   {} ({})\nCron       {}\nProfile    {}\nWorkspace  {}\nPrompt     {}\nTarget     {}\nNext       {}\nLast       {}",
+                "Schedule   {} ({})\n           {}\nCron       {}\nProfile    {}\nWorkspace  {}\nPrompt     {}\nTarget     {}\nNext       {}\nLast       {}",
                 row.schedule_id,
                 enabled(row.enabled),
+                summary(&row),
                 row.cron_expr,
-                row.profile_id,
+                row.profile_id.as_deref().unwrap_or("-"),
                 row.workspace_id,
-                row.prompt,
+                row.prompt.as_deref().unwrap_or("-"),
                 target(&row),
                 view.next_run_at.as_deref().unwrap_or("-"),
-                last.as_deref().unwrap_or("-")
+                last
             );
         }
         Action::Update { id, fields } => {
@@ -201,6 +303,9 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
                 profile_id: fields.profile,
                 workspace_id: fields.workspace,
                 prompt: fields.prompt,
+                workflow_spec: fields.steps.map(read_steps).transpose()?,
+                overlap_policy: fields.overlap,
+                kind: None,
             };
             let id: String = send(request(Method::PATCH, &[&id])?.json(&body)).await?;
             println!("{id}");
@@ -213,9 +318,14 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
             let id: String = send(request(Method::POST, &[&id, "disable"])?).await?;
             println!("{id} disabled");
         }
-        Action::Run { id } => {
-            let run: ScheduleRunRow = send(request(Method::POST, &[&id, "run"])?).await?;
-            println!("{}  {}", run.run_id, run.session_id);
+        Action::Run { id, force } => {
+            let run: ScheduleRunRow =
+                send(request(Method::POST, &[&id, "run"])?.query(&[("force", force)])).await?;
+            println!(
+                "run_id={}  {}",
+                run.run_id,
+                run_target(run.session_id, run.workflow_id, run.skip_reason)?
+            );
         }
         Action::Runs { id, limit } => {
             let runs: Vec<ScheduleRunView> =
@@ -225,8 +335,11 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
                     "{}  {}  {}  {}",
                     run.run_id,
                     run.scheduled_for,
-                    run.session_id,
-                    run.session_state.as_deref().unwrap_or("")
+                    run_target(run.session_id, run.workflow_id, run.skip_reason)?,
+                    run.workflow_progress
+                        .map(|p| format!("{} ({}/{})", p.state, p.completed, p.total))
+                        .or(run.session_state)
+                        .unwrap_or_default()
                 );
             }
         }
@@ -262,6 +375,28 @@ mod tests {
             "task",
         ];
         assert!(parse(&create).is_ok());
+        let workflow = [
+            "create",
+            "--cron",
+            "* * * * *",
+            "--workspace",
+            "w",
+            "--steps",
+            "-",
+        ];
+        assert!(parse(&workflow).is_ok());
+        for flag in ["--profile", "--prompt"] {
+            assert!(parse(&[&workflow[..], &[flag, "x"]].concat()).is_err());
+            assert!(parse(&["update", "sch", "--steps", "{}", flag, "x"]).is_err());
+        }
+        assert!(parse(&workflow[..5]).is_err());
+        assert!(parse(&[&workflow[..5], &["--prompt", "task"]].concat()).is_err());
+        for policy in ["skip", "allow", "cancel-previous"] {
+            assert!(parse(&[&workflow[..], &["--overlap", policy]].concat()).is_ok());
+            assert!(parse(&["update", "sch", "--steps", "{}", "--overlap", policy]).is_ok());
+        }
+        assert!(parse(&["update", "sch", "--overlap", "unknown"]).is_err());
+        assert!(parse(&["run", "sch", "--force"]).is_ok());
         assert!(parse(&["update", "sch", "--prompt", "task", "--profile", "p"]).is_ok());
         assert!(parse(&["update", "sch"]).is_err());
         for flag in ["--once", "--target", "--bot-id", "--session-id"] {

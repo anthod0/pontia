@@ -32,9 +32,17 @@ pub(crate) fn entrypoints_with_workflows(
     let bot = BotState::new(app.clone(), bots.clone());
     let mut local_api = bot_local_router(bot.clone());
     let mut external_api = core_router(app.clone()).merge(bot_router(bot.clone()));
+    let mut schedules = pontia_schedule::ScheduleService::new(app.control().clone());
     if let Some(workflows) = workflows {
+        schedules = schedules.with_workflows(workflows.clone());
         local_api = local_api.merge(pontia_http::workflow_local_router(bot, workflows.clone()));
         external_api = external_api
+            .merge(pontia_http::schedule_dashboard_router(
+                app.clone(),
+                schedules.clone(),
+                pontia_workflow::WorkflowQueryService::new(workflows.clone()),
+                bots.clone(),
+            ))
             .merge(pontia_http::dashboard_events_router(
                 app.clone(),
                 workflows.clone(),
@@ -45,7 +53,6 @@ pub(crate) fn entrypoints_with_workflows(
                 bots.clone(),
             ));
     }
-    let schedules = pontia_schedule::ScheduleService::new(app.control().clone());
     HttpEntrypoints::new(state, external_api, local_api, schedules, bots)
 }
 

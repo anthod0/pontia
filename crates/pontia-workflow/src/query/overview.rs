@@ -5,14 +5,15 @@ use serde::Serialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use super::WorkflowQueryService;
-use crate::{Error, Result};
+use crate::{Error, Result, WorkflowOrigin};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct WorkflowListItemView {
     pub workflow_id: String,
     pub title: String,
     pub state: String,
-    pub initiator_session_id: String,
+    pub initiator_session_id: Option<String>,
+    pub origin: Option<WorkflowOrigin>,
     pub failure_message: Option<String>,
     pub agent_completed_count: usize,
     pub agent_active_count: usize,
@@ -41,7 +42,8 @@ pub struct WorkflowDetailView {
     pub workflow_id: String,
     pub title: String,
     pub state: String,
-    pub initiator_session_id: String,
+    pub initiator_session_id: Option<String>,
+    pub origin: Option<WorkflowOrigin>,
     pub failure_message: Option<String>,
     pub cwd: String,
     pub blocked_reason: Option<String>,
@@ -224,6 +226,7 @@ impl WorkflowQueryService {
             title: workflow.title.clone(),
             state: workflow.state.clone(),
             initiator_session_id: workflow.initiator_session_id.clone(),
+            origin: workflow.origin(),
             failure_message: workflow.failure_message.clone(),
             cwd: workflow.cwd.clone(),
             blocked_reason: nodes.iter().find_map(|node| node.blocked_reason.clone()),
@@ -287,6 +290,7 @@ fn list_item(
         title: workflow.title.clone(),
         state: workflow.state.clone(),
         initiator_session_id: workflow.initiator_session_id.clone(),
+        origin: workflow.origin(),
         failure_message: workflow.failure_message.clone(),
         agent_completed_count: nodes
             .iter()

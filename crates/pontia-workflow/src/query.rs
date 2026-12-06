@@ -35,6 +35,35 @@ impl WorkflowQueryService {
         self.workflows.subscribe_changes()
     }
 
+    pub async fn find_by_origin(
+        &self,
+        application_id: &str,
+        reference: &str,
+    ) -> crate::Result<Option<String>> {
+        Ok(self
+            .workflows
+            .find_by_origin(application_id, reference)
+            .await?)
+    }
+
+    pub async fn list_by_origin(
+        &self,
+        application_id: &str,
+    ) -> crate::Result<Vec<crate::models::WorkflowRow>> {
+        Ok(self.workflows.list_by_origin(application_id).await?)
+    }
+
+    pub async fn list_unfinished_by_origin_prefix(
+        &self,
+        application_id: &str,
+        prefix: &str,
+    ) -> crate::Result<Vec<crate::models::WorkflowRow>> {
+        Ok(self
+            .workflows
+            .list_unfinished_by_origin_prefix(application_id, prefix)
+            .await?)
+    }
+
     pub async fn delivery_target(
         &self,
         workflow_id: &str,

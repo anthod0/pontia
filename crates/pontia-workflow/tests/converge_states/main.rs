@@ -4,6 +4,7 @@ mod catch_up;
 mod control;
 mod failure_cleanup;
 mod fixture;
+mod origin;
 mod reply;
 mod restart_recovery;
 #[path = "../support/session_dispatcher.rs"]

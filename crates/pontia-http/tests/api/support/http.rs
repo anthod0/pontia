@@ -38,7 +38,11 @@ pub(crate) async fn post_json_with_idempotency(
 }
 
 pub(crate) async fn get_json(state: AppState, uri: &str) -> (StatusCode, Value) {
-    let response = http::router(state)
+    get_router_json(http::router(state), uri).await
+}
+
+pub(crate) async fn get_router_json(router: axum::Router, uri: &str) -> (StatusCode, Value) {
+    let response = router
         .oneshot(
             Request::builder()
                 .method("GET")

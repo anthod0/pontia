@@ -53,17 +53,23 @@ impl Fixture {
         let (workspace, _) = upsert_canonical_workspace(&pool, root.path().to_str().unwrap(), None)
             .await
             .unwrap();
+        let workflows = pontia_workflow::WorkflowState::new(pool.clone(), &control)
+            .await
+            .unwrap();
         Self {
-            service: ScheduleService::new(control.clone()),
+            service: ScheduleService::new(control.clone()).with_workflows(workflows),
             control,
             client,
             root,
             request: CreateSchedule {
+                kind: Default::default(),
+                workflow_spec: None,
+                overlap_policy: None,
                 disabled: true,
                 cron_expr: "* * * * *".into(),
-                profile_id: "worker".into(),
+                profile_id: Some("worker".into()),
                 workspace_id: workspace.workspace_id,
-                prompt: "daily report".into(),
+                prompt: Some("daily report".into()),
                 delivery_target_kind: DeliveryTargetKind::Bot,
                 delivery_target_id: "ops".into(),
             },

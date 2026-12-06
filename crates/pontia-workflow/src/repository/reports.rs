@@ -35,7 +35,7 @@ impl WorkflowState {
 
     pub(crate) async fn pending_reports(&self) -> Result<Vec<crate::delivery::PendingReport>> {
         Ok(sqlx::query_as(
-            "SELECT workflow_id, title, state, failure_message, cancelled_at, report_revision, target_kind, target_application_id, target_id
+            "SELECT workflow_id, title, state, failure_message, cancelled_at, report_revision, origin_application_id, origin_ref, target_kind, target_application_id, target_id
              FROM workflows WHERE delivered_report_revision < report_revision AND state IN ('blocked','completed','failed','cancelled')",
         )
         .fetch_all(&self.pool)

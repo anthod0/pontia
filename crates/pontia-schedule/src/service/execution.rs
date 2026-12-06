@@ -10,15 +10,19 @@ use pontia_core::{Error, LaunchMode, Result, SessionMode};
 use std::collections::BTreeMap;
 
 pub(crate) enum TriggerOrigin {
-    Manual,
+    Manual { force: bool },
     Cron { updated_at: String },
 }
 
 impl ScheduleService {
-    pub async fn trigger_now(&self, id: &str) -> Result<ScheduleRunRow> {
-        self.trigger_slot(id, minute(Timestamp::now()), TriggerOrigin::Manual)
-            .await?
-            .ok_or_else(|| Error::NotFound(format!("schedule {id}")))
+    pub async fn trigger_now(&self, id: &str, force: bool) -> Result<ScheduleRunRow> {
+        self.trigger_slot(
+            id,
+            minute(Timestamp::now()),
+            TriggerOrigin::Manual { force },
+        )
+        .await?
+        .ok_or_else(|| Error::NotFound(format!("schedule {id}")))
     }
 
     pub(crate) async fn trigger_slot(
@@ -34,14 +38,30 @@ impl ScheduleService {
             }
             row => row?,
         };
+        let force = matches!(origin, TriggerOrigin::Manual { force: true });
         if let TriggerOrigin::Cron { updated_at } = origin
             && (!schedule.enabled || schedule.updated_at != updated_at)
         {
             return Ok(None);
         }
         let reference = RunReference::new(id, slot)?;
-        if let Some(run) = self.repository.run(&reference).await? {
+        if let Some(run) = self.repository.run(&reference).await?
+            && !(force && run.skip_reason.is_some())
+        {
             return Ok(Some(run));
+        }
+        if schedule.kind == crate::ScheduleKind::Workflow {
+            return self
+                .trigger_workflow(schedule, &reference, force)
+                .await
+                .map(Some);
+        }
+        if !force && self.session_overlap(&schedule).await? {
+            return self
+                .repository
+                .record_outcome(&reference, crate::repository::RunOutcome::Overlap)
+                .await
+                .map(Some);
         }
         let request = self.execution_request(schedule, &reference).await?;
         let commands = self.control.session_commands();
@@ -61,20 +81,44 @@ impl ScheduleService {
         Ok(Some(run))
     }
 
+    async fn session_overlap(&self, schedule: &ScheduleRow) -> Result<bool> {
+        use crate::OverlapPolicy;
+        if schedule.overlap_policy == OverlapPolicy::Allow {
+            return Ok(false);
+        }
+        let queries = self.control.queries();
+        for id in self.repository.session_runs(&schedule.schedule_id).await? {
+            if queries
+                .session_state(&id)
+                .await?
+                .is_some_and(|state| !state.is_terminal())
+            {
+                if schedule.overlap_policy == OverlapPolicy::Skip {
+                    return Ok(true);
+                }
+                self.control
+                    .session_commands()
+                    .terminate_session(&id)
+                    .await?;
+            }
+        }
+        Ok(false)
+    }
+
     async fn execution_request(
         &self,
         schedule: ScheduleRow,
         reference: &RunReference,
     ) -> Result<CreateSessionRequest> {
+        let profile_id = schedule.profile_id.expect("session schedule has a profile");
         let profile = self
             .control
             .agent_profiles()
-            .resolve_launch(&schedule.profile_id)
+            .resolve_launch(&profile_id)
             .await?;
         let (Some(client_type), Some(key)) = (profile.client_type, profile.client_key) else {
             return Err(Error::Domain(format!(
-                "Agent Profile {} must specify a Client",
-                schedule.profile_id
+                "Agent Profile {profile_id} must specify a Client"
             )));
         };
         let metadata = self
@@ -98,7 +142,7 @@ impl ScheduleService {
             include_standalone_session_instructions: false,
             metadata,
             initial_task: Some(InitialTaskRequest {
-                input: schedule.prompt,
+                input: schedule.prompt.expect("session schedule has a prompt"),
                 metadata: serde_json::json!({}),
             }),
             runtime_environment: BTreeMap::new(),
@@ -117,17 +161,27 @@ impl ScheduleService {
     pub async fn list_runs(&self, id: &str, limit: u32) -> Result<Vec<ScheduleRunView>> {
         let mut runs = Vec::new();
         for run in self.run_history(id, limit).await? {
-            let state = self
-                .control
-                .queries()
-                .get_session(&run.session_id)
-                .await?
-                .map(|s| s.state);
+            let state = match &run.session_id {
+                Some(id) => self
+                    .control
+                    .queries()
+                    .get_session(id)
+                    .await?
+                    .map(|s| s.state),
+                None => None,
+            };
+            let workflow_progress = match &run.workflow_id {
+                Some(id) => self.workflow_progress(id).await?,
+                None => None,
+            };
             runs.push(ScheduleRunView {
                 run_id: run.run_id,
                 scheduled_for: run.scheduled_for,
                 session_id: run.session_id,
                 session_state: state,
+                workflow_id: run.workflow_id,
+                skip_reason: run.skip_reason,
+                workflow_progress,
             });
         }
         Ok(runs)
@@ -163,6 +217,6 @@ impl ScheduleService {
                 }
             }
         }
-        Ok(())
+        self.recover_workflows().await
     }
 }

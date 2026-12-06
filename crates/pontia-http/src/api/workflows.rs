@@ -404,7 +404,7 @@ pub async fn get_session_workflow(
     Ok(ok(json!({ "workflow": workflow })))
 }
 
-fn map_workflow_error(error: WorkflowError) -> ApiError {
+pub(super) fn map_workflow_error(error: WorkflowError) -> ApiError {
     match error {
         WorkflowError::Pontia(error) => error.into(),
         WorkflowError::InvalidObservation(workflow_id) => ApiError::custom(

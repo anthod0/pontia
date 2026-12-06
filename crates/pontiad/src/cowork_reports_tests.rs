@@ -157,7 +157,7 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
     state
         .create_workflow(pontia_workflow::repository::CreateWorkflowRecord {
             workflow_id: "work".into(),
-            initiator_session_id: "operator".into(),
+            initiator_session_id: Some("operator".into()),
             title: "Review".into(),
             cwd: home.path().display().to_string(),
             state: "running".into(),

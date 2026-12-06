@@ -1,5 +1,22 @@
 use pontia_core::delivery::DeliveryTarget;
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct WorkflowOrigin {
+    pub application_id: String,
+    pub reference: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OriginWorkflowRequest {
+    pub origin: WorkflowOrigin,
+    pub target: DeliveryTarget,
+    pub session_mode: Option<pontia_core::SessionMode>,
+    pub workflow_id: String,
+    pub title: String,
+    pub cwd: String,
+    pub nodes: Vec<WorkflowNodeDefinition>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunWorkflowRequest {
     pub target: Option<DeliveryTarget>,

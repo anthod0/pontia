@@ -39,7 +39,7 @@ async fn dashboard_stream_notifies_workflow_and_node_changes() {
     app.workflows
         .create_definition(
             CreateWorkflowRecord {
-                initiator_session_id: "origin".into(),
+                initiator_session_id: Some("origin".into()),
                 workflow_id: "wf_stream".into(),
                 title: "Stream workflow".into(),
                 cwd: app.workspace().path().display().to_string(),
