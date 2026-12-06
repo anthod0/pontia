@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.7] - 2026-12-06
+
+### Added
+
+- Cowork supports forum channels and topics linked to chat messages on desktop and mobile.
+- The Dashboard shows subscription usage for the selected Agent Client when usage data is available.
+- The Dashboard memory graph lets you choose how far back to look, from 24 hours to the full history.
+
+### Changed
+
+- Cowork team invites use short, copyable codes. Create a new invite to replace a link issued before this release.
+- The memory graph shows the label for the active topic only.
+
 ## [0.11.6] - 2026-12-06
 
 ### Added
@@ -1662,6 +1675,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.7]: https://github.com/anthod0/pontia/compare/v0.11.6...v0.11.7
 [0.11.6]: https://github.com/anthod0/pontia/compare/v0.11.5...v0.11.6
 [0.11.5]: https://github.com/anthod0/pontia/compare/v0.11.4...v0.11.5
 [0.11.4]: https://github.com/anthod0/pontia/compare/v0.11.3...v0.11.4

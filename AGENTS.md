@@ -8,6 +8,7 @@ Read `../pontia-docs/AGENTS.local.md` if it exists and treat it as part of this 
 - When a new basic UI primitive is needed, first check the shadcn-svelte component catalog and add the component through the shadcn-svelte CLI instead of hand-rolling it.
 - Do not modify any README file unless the user explicitly requests it.
 - Do not restrict agent client release versions.
+- For version bumps, update `VERSION` and `CHANGELOG.md` directly on `main`, commit the changes, and push `main` to `origin` without creating or pushing a Git tag.
 - When performing a pure file split of Rust code without changing behavior, refer to [Rust Module Refactoring](docs/agents/rust-module-refactoring.md) and [Rust Test Refactoring](docs/agents/rust-test-refactoring.md).
 
 ## Documentation
