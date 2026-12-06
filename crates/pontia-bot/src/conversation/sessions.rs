@@ -1,0 +1,249 @@
+use std::collections::BTreeMap;
+
+use pontia_agent_control::{CreateSessionRequest, LaunchableAgentProfile, SessionOwnership};
+use pontia_core::{Error, Result};
+
+use super::{APPLICATION_ID, Activity, ConversationService, ConversationUpdate, tool_bot_id};
+use crate::{identity::TOOL_TOKEN_ENV, records::Bot};
+
+impl ConversationService {
+    pub fn supports_bot_client(&self, client_type: &str, client_key: &str) -> bool {
+        self.control
+            .clients()
+            .get(client_type)
+            .is_some_and(|entry| {
+                entry.spec.capabilities.steer
+                    && entry.instructions.is_some()
+                    && entry.configuration.as_ref().is_some_and(|config| {
+                        config.supports_startup_model()
+                            && config
+                                .supports_mode(client_key, pontia_core::SessionMode::Restricted)
+                    })
+            })
+    }
+
+    fn require_task_client(&self, client_type: &str) -> Result<()> {
+        if !self
+            .control
+            .clients()
+            .get(client_type)
+            .is_some_and(|entry| {
+                entry.spec.capabilities.accept_task && entry.instructions.is_some()
+            })
+        {
+            return Err(Error::Unsupported(
+                "Client cannot run tasks with injected instructions".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Profiles that can currently start a helper; unavailable ones are left out of the list.
+    async fn helper_profiles(&self) -> Result<Vec<LaunchableAgentProfile>> {
+        let mut launchable = Vec::new();
+        for profile in self.control.agent_profiles().list_launchable().await? {
+            if self.require_helper_client(&profile.client_type).is_err() {
+                continue;
+            }
+            if profile.builtin
+                && self
+                    .control
+                    .agent_profiles()
+                    .launch_client_unavailable_reason(
+                        &profile.client_type,
+                        &profile.client_key,
+                        true,
+                    )
+                    .await?
+                    .is_some()
+            {
+                continue;
+            }
+            launchable.push(profile);
+        }
+        Ok(launchable)
+    }
+
+    /// Checks the client capabilities a helper Session needs, without launching anything.
+    pub(crate) fn require_helper_client(&self, client_type: &str) -> Result<()> {
+        self.require_task_client(client_type)?;
+        if !self
+            .control
+            .clients()
+            .spec(client_type)
+            .is_some_and(|spec| spec.capabilities.steer)
+        {
+            return Err(Error::Unsupported(
+                "Client cannot run a helper Session".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn task_session_request(
+        &self,
+        client_type: &str,
+        client_key: &str,
+        model: Option<&str>,
+        ownership: SessionOwnership,
+        instructions: &str,
+        mode: pontia_core::SessionMode,
+    ) -> Result<CreateSessionRequest> {
+        self.require_task_client(client_type)?;
+        if mode == pontia_core::SessionMode::Restricted
+            && !self
+                .control
+                .clients()
+                .get(client_type)
+                .and_then(|entry| entry.configuration.as_ref())
+                .is_some_and(|config| config.supports_mode(client_key, mode))
+        {
+            return Err(Error::Unsupported(
+                "Client cannot start restricted Sessions".into(),
+            ));
+        }
+        let metadata = self.session_metadata(client_type, client_key).await?;
+        let bot_id = tool_bot_id(&ownership.reference)
+            .ok_or_else(|| Error::Domain("Missing Bot in Session ownership".into()))?;
+        Ok(CreateSessionRequest {
+            reasoning_effort: None,
+            launch_mode: Default::default(),
+            mode,
+            model: model.map(Into::into),
+            client_type: client_type.into(),
+            title: None,
+            description: None,
+            workspace: None,
+            workspace_id: None,
+            handle: None,
+            role: None,
+            system_instructions: Some(instructions.into()),
+            include_standalone_session_instructions: false,
+            metadata,
+            initial_task: None,
+            runtime_environment: self.tool_environment(bot_id).await?,
+            ownership: Some(ownership),
+        })
+    }
+
+    async fn session_metadata(
+        &self,
+        client_type: &str,
+        client_key: &str,
+    ) -> Result<serde_json::Value> {
+        self.control
+            .clients()
+            .creation_metadata(&self.control.db(), client_type, client_key)
+            .await
+    }
+
+    async fn tool_environment(&self, bot_id: &str) -> Result<BTreeMap<String, String>> {
+        Ok([
+            (
+                crate::identity::TOOL_ADDR_ENV.into(),
+                self.tool_addr.to_string(),
+            ),
+            (
+                TOOL_TOKEN_ENV.into(),
+                self.records.tool_token(bot_id).await?,
+            ),
+        ]
+        .into())
+    }
+
+    pub(super) async fn current_session(&self, bot: Bot, activity: &Activity) -> Result<String> {
+        if let Some(session_id) = &bot.current_session_id {
+            let snapshot = self
+                .control
+                .queries()
+                .session_snapshot(session_id)
+                .await?
+                .ok_or_else(|| Error::NotFound(format!("Session {session_id} not found")))?;
+            if !matches!(snapshot.state.as_str(), "exited" | "error") {
+                return Ok(session_id.clone());
+            }
+            if snapshot.has_agent_binding && snapshot.state == "error" {
+                return Err(Error::StateConflict(
+                    "The current Bot Session is in error".into(),
+                ));
+            }
+        }
+        let session = self.start_session(&bot, activity).await?;
+        self.records
+            .set_current_session(&bot.bot_id, Some(&session))
+            .await?;
+        activity.generation_notice.lock().unwrap().take();
+        activity.notify(ConversationUpdate::Reset);
+        Ok(session)
+    }
+
+    pub(super) async fn start_session(&self, bot: &Bot, activity: &Activity) -> Result<String> {
+        let ownership_prefix = format!("{}:", bot.bot_id);
+        if !self.supports_bot_client(&bot.client_type, &bot.client_key) {
+            return Err(Error::Unsupported("Client cannot run a Bot Session".into()));
+        }
+        self.records.initialize(&bot.bot_id).await?;
+        let directory = self.records.directory(&bot.bot_id).await?;
+        let default_workspace =
+            crate::workspaces::initialize_default(&self.control.db(), self.default_workspace()?)
+                .await?;
+        let (handoff, included) = {
+            let _recording = activity.recording.lock().await;
+            let pending: Vec<_> = activity
+                .pending_inputs
+                .lock()
+                .unwrap()
+                .iter()
+                .cloned()
+                .collect();
+            self.handoff
+                .generate_for_input(
+                    &bot.bot_id,
+                    &crate::helpers::contexts(&self.control, &bot.bot_id).await?,
+                    &self.helper_profiles().await?,
+                    &pending,
+                    &default_workspace.workspace_id,
+                )
+                .await
+                .map_err(|error| Error::Domain(format!("Cannot prepare Bot handoff: {error}")))?
+        };
+        let launch = uuid::Uuid::now_v7();
+        let mut environment = self.tool_environment(&bot.bot_id).await?;
+        environment.insert(crate::identity::BOT_ID_ENV.into(), bot.bot_id.clone());
+        let outcome = self
+            .control
+            .session_commands()
+            .create_session(CreateSessionRequest {
+                reasoning_effort: bot.reasoning_effort.clone(),
+                launch_mode: pontia_core::LaunchMode::Background,
+                mode: pontia_core::SessionMode::Restricted,
+                model: Some(bot.model.clone()),
+                client_type: bot.client_type.clone(),
+                title: Some(bot.name.clone()),
+                description: bot.description.clone(),
+                workspace: Some(directory.to_string_lossy().into_owned()),
+                workspace_id: None,
+                handle: None,
+                role: None,
+                system_instructions: Some(handoff),
+                include_standalone_session_instructions: false,
+                metadata: self
+                    .session_metadata(&bot.client_type, &bot.client_key)
+                    .await?,
+                initial_task: None,
+                runtime_environment: environment,
+                ownership: Some(SessionOwnership {
+                    application_id: APPLICATION_ID.into(),
+                    reference: format!("{ownership_prefix}{launch}"),
+                }),
+            })
+            .await?;
+        let session_id = outcome.session.session_id.as_str();
+        self.control
+            .session_commands()
+            .await_ready(session_id)
+            .await?;
+        *activity.handoff_messages.lock().unwrap() = Some((session_id.into(), included));
+        Ok(session_id.into())
+    }
+}
