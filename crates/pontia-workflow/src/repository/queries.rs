@@ -145,6 +145,20 @@ impl WorkflowState {
             .transpose()
     }
 
+    pub(crate) async fn find_by_origin(
+        &self,
+        application_id: &str,
+        reference: &str,
+    ) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT workflow_id FROM workflows WHERE origin_application_id=? AND origin_ref=?",
+        )
+        .bind(application_id)
+        .bind(reference)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
     pub(crate) async fn list_by_origin(&self, application_id: &str) -> Result<Vec<WorkflowRow>> {
         Ok(sqlx::query_as("SELECT * FROM workflows WHERE origin_application_id=? ORDER BY created_at, workflow_id")
             .bind(application_id).fetch_all(&self.pool).await?)

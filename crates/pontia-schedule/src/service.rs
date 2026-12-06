@@ -7,12 +7,16 @@ use pontia_agent_control::{AgentControl, workspaces::require_active_workspace_id
 use pontia_core::{Error, Result};
 
 mod execution;
+mod workflow;
 use crate::scheduler::ScheduleRuntime;
+use crate::{ScheduleKind, WorkflowSpec};
 pub(crate) use execution::TriggerOrigin;
+use pontia_workflow::WorkflowState;
 use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct ScheduleService {
+    workflows: Option<WorkflowState>,
     pub(crate) runtime: Arc<ScheduleRuntime>,
     pub(crate) control: AgentControl,
     pub(crate) repository: ScheduleRepository,
@@ -21,10 +25,22 @@ pub struct ScheduleService {
 impl ScheduleService {
     pub fn new(control: AgentControl) -> Self {
         Self {
+            workflows: None,
             runtime: Arc::default(),
             repository: ScheduleRepository::new(control.db()),
             control,
         }
+    }
+
+    pub fn with_workflows(mut self, workflows: WorkflowState) -> Self {
+        self.workflows = Some(workflows);
+        self
+    }
+
+    fn workflow_state(&self) -> Result<&WorkflowState> {
+        self.workflows
+            .as_ref()
+            .ok_or_else(|| Error::Unavailable("Workflow service unavailable".into()))
     }
 
     pub async fn create(&self, request: CreateSchedule) -> Result<String> {
@@ -33,9 +49,11 @@ impl ScheduleService {
         }
         self.validate(
             &request.cron_expr,
-            &request.profile_id,
+            request.kind,
+            request.profile_id.as_deref(),
             &request.workspace_id,
-            &request.prompt,
+            request.prompt.as_deref(),
+            request.workflow_spec.as_ref(),
         )
         .await?;
         let id = self.repository.create(&request).await?;
@@ -46,14 +64,34 @@ impl ScheduleService {
     async fn validate(
         &self,
         expr: &str,
-        profile_id: &str,
+        kind: ScheduleKind,
+        profile_id: Option<&str>,
         workspace_id: &str,
-        prompt: &str,
+        prompt: Option<&str>,
+        spec: Option<&WorkflowSpec>,
     ) -> Result<()> {
         Cron::parse(expr)?;
-        if prompt.trim().is_empty() {
-            return Err(Error::Domain("schedule prompt is required".into()));
+        require_active_workspace_id(&self.control.db(), workspace_id).await?;
+        match (kind, profile_id, prompt, spec) {
+            (ScheduleKind::Session, Some(profile), Some(prompt), None) if !prompt.trim().is_empty() => {
+                self.validate_profile(profile).await
+            }
+            (ScheduleKind::Workflow, None, None, Some(spec)) => {
+                self.workflow_state()?;
+                if spec.title.trim().is_empty() {
+                    return Err(Error::Domain("Workflow title is required".into()));
+                }
+                pontia_workflow::validate_node_definitions(&spec.nodes).map_err(workflow::workflow_error)?;
+                for node in &spec.nodes {
+                    self.validate_profile(&node.execution_profile_id).await?;
+                }
+                Ok(())
+            }
+            _ => Err(Error::Domain("Session schedules require profile_id and prompt. Workflow schedules require workflow_spec.".into())),
         }
+    }
+
+    async fn validate_profile(&self, profile_id: &str) -> Result<()> {
         let profiles = self.control.agent_profiles();
         let profile = profiles.resolve_launch(profile_id).await?;
         let (Some(client), Some(key)) = (profile.client_type, profile.client_key) else {
@@ -67,7 +105,6 @@ impl ScheduleService {
         {
             return Err(Error::Unsupported(reason));
         }
-        require_active_workspace_id(&self.control.db(), workspace_id).await?;
         Ok(())
     }
 
@@ -101,12 +138,18 @@ impl ScheduleService {
                 "schedule update requires at least one field".into(),
             ));
         }
+        let _lock = self.runtime.lock(id).await;
         let row = self.repository.get(id).await?;
+        if patch.kind.is_some_and(|kind| kind != row.kind) {
+            return Err(Error::Domain("Cannot change schedule kind".into()));
+        }
         self.validate(
             patch.cron_expr.as_deref().unwrap_or(&row.cron_expr),
-            patch.profile_id.as_deref().unwrap_or(&row.profile_id),
+            row.kind,
+            patch.profile_id.as_deref().or(row.profile_id.as_deref()),
             patch.workspace_id.as_deref().unwrap_or(&row.workspace_id),
-            patch.prompt.as_deref().unwrap_or(&row.prompt),
+            patch.prompt.as_deref().or(row.prompt.as_deref()),
+            patch.workflow_spec.as_ref().or(row.workflow_spec.as_ref()),
         )
         .await?;
         self.repository.update(id, &patch).await?;

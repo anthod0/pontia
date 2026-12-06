@@ -35,6 +35,17 @@ impl WorkflowQueryService {
         self.workflows.subscribe_changes()
     }
 
+    pub async fn find_by_origin(
+        &self,
+        application_id: &str,
+        reference: &str,
+    ) -> crate::Result<Option<String>> {
+        Ok(self
+            .workflows
+            .find_by_origin(application_id, reference)
+            .await?)
+    }
+
     pub async fn list_by_origin(
         &self,
         application_id: &str,

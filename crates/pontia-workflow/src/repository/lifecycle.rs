@@ -3,6 +3,22 @@ use pontia_core::{Error, Result};
 use super::{CancelWorkflowRecordOutcome, WorkflowState};
 
 impl WorkflowState {
+    pub(crate) async fn fail_pending(&self, workflow_id: &str, reason: &str) -> Result<()> {
+        let result = sqlx::query(
+            "UPDATE workflows SET state='failed', failure_message=?, report_revision=report_revision+1,
+             updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE workflow_id=? AND state='pending'",
+        )
+        .bind(reason)
+        .bind(workflow_id)
+        .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 1 {
+            self.reports_changed.notify_one();
+            self.notify_changed(workflow_id);
+        }
+        Ok(())
+    }
+
     pub async fn start_workflow(&self, workflow_id: &str) -> Result<()> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let result = sqlx::query(

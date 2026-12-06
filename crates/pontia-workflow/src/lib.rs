@@ -32,3 +32,4 @@ pub use types::{
     RunWorkflowRequest, StartWorkflowOutcome, StartedWorkflowNode, WorkflowNodeDefinition,
     WorkflowNodeUpdate, WorkflowOrigin,
 };
+pub use validation::validate_node_definitions;

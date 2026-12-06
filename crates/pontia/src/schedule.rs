@@ -153,11 +153,14 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
             let (delivery_target_kind, delivery_target_id) =
                 delivery_target(|key| env::var(key).ok())?;
             let body = CreateSchedule {
+                kind: Default::default(),
+                workflow_spec: None,
+                overlap_policy: None,
                 disabled,
                 cron_expr: cron,
-                profile_id: profile,
+                profile_id: Some(profile),
                 workspace_id: workspace,
-                prompt,
+                prompt: Some(prompt),
                 delivery_target_kind,
                 delivery_target_id,
             };
@@ -179,17 +182,25 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
         Action::Show { id } => {
             let view: ScheduleView = send(request(Method::GET, &[&id])?).await?;
             let row = view.schedule;
-            let last = view
-                .last_run
-                .map(|run| format!("{}  {}  {}", run.scheduled_for, run.run_id, run.session_id));
+            let last = view.last_run.map(|run| {
+                format!(
+                    "{}  {}  {}",
+                    run.scheduled_for,
+                    run.run_id,
+                    run.session_id
+                        .or(run.workflow_id)
+                        .or(run.skip_reason)
+                        .unwrap_or_default()
+                )
+            });
             println!(
                 "Schedule   {} ({})\nCron       {}\nProfile    {}\nWorkspace  {}\nPrompt     {}\nTarget     {}\nNext       {}\nLast       {}",
                 row.schedule_id,
                 enabled(row.enabled),
                 row.cron_expr,
-                row.profile_id,
+                row.profile_id.as_deref().unwrap_or("-"),
                 row.workspace_id,
-                row.prompt,
+                row.prompt.as_deref().unwrap_or("-"),
                 target(&row),
                 view.next_run_at.as_deref().unwrap_or("-"),
                 last.as_deref().unwrap_or("-")
@@ -201,6 +212,7 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
                 profile_id: fields.profile,
                 workspace_id: fields.workspace,
                 prompt: fields.prompt,
+                ..Default::default()
             };
             let id: String = send(request(Method::PATCH, &[&id])?.json(&body)).await?;
             println!("{id}");
@@ -215,7 +227,14 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
         }
         Action::Run { id } => {
             let run: ScheduleRunRow = send(request(Method::POST, &[&id, "run"])?).await?;
-            println!("{}  {}", run.run_id, run.session_id);
+            println!(
+                "{}  {}",
+                run.run_id,
+                run.session_id
+                    .or(run.workflow_id)
+                    .or(run.skip_reason)
+                    .unwrap_or_default()
+            );
         }
         Action::Runs { id, limit } => {
             let runs: Vec<ScheduleRunView> =
@@ -225,7 +244,10 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
                     "{}  {}  {}  {}",
                     run.run_id,
                     run.scheduled_for,
-                    run.session_id,
+                    run.session_id
+                        .or(run.workflow_id)
+                        .or(run.skip_reason)
+                        .unwrap_or_default(),
                     run.session_state.as_deref().unwrap_or("")
                 );
             }

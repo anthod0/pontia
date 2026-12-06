@@ -1,4 +1,4 @@
-use super::{Reply, RunQuery, ok};
+use super::{Reply, RunQuery, TriggerQuery, ok};
 use crate::api::response::ApiError;
 use axum::{
     Extension,
@@ -42,6 +42,7 @@ struct DashboardRun {
     run: ScheduleRunRow,
     device_timezone: String,
     session_state: Option<String>,
+    workflow_progress: Option<pontia_schedule::WorkflowProgress>,
     status: String,
     duration_ms: Option<i64>,
 }
@@ -52,19 +53,33 @@ fn timestamp(value: &str) -> Result<Timestamp> {
         .map_err(|err| Error::Domain(err.to_string()))
 }
 
-async fn run_view(app: &AppState, run: ScheduleRunRow) -> Result<DashboardRun> {
+async fn run_view(
+    app: &AppState,
+    service: &ScheduleService,
+    run: ScheduleRunRow,
+) -> Result<DashboardRun> {
     let queries = app.control().queries();
-    let session_state = queries
-        .session_state(&run.session_id)
-        .await?
-        .map(|s| s.to_string());
-    let mut status = session_state
-        .as_deref()
-        .unwrap_or("session_unavailable")
-        .to_owned();
+    let session_state = match &run.session_id {
+        Some(id) => queries.session_state(id).await?.map(|s| s.to_string()),
+        None => None,
+    };
+    let workflow_progress = match &run.workflow_id {
+        Some(id) => service.workflow_progress(id).await?,
+        None => None,
+    };
+    let mut status = if run.skip_reason.is_some() {
+        "skipped"
+    } else if let Some(progress) = &workflow_progress {
+        &progress.state
+    } else {
+        session_state.as_deref().unwrap_or("session_unavailable")
+    }
+    .to_owned();
     let mut duration_ms = None;
-    if session_state.is_some() {
-        let turns = queries.list_turns(&run.session_id).await?;
+    if let Some(id) = &run.session_id
+        && session_state.is_some()
+    {
+        let turns = queries.list_turns(id).await?;
         let turn = turns.iter().max_by_key(|turn| {
             (
                 matches!(turn.state.as_str(), "queued" | "running"),
@@ -87,6 +102,7 @@ async fn run_view(app: &AppState, run: ScheduleRunRow) -> Result<DashboardRun> {
         device_timezone: device_timezone(timestamp(&run.scheduled_for)?),
         run,
         session_state,
+        workflow_progress,
         status,
         duration_ms,
     })
@@ -95,6 +111,7 @@ async fn run_view(app: &AppState, run: ScheduleRunRow) -> Result<DashboardRun> {
 async fn schedule_view(
     app: &AppState,
     bots: &ConversationService,
+    service: &ScheduleService,
     view: ScheduleView,
 ) -> Result<DashboardSchedule> {
     let ScheduleView {
@@ -117,12 +134,15 @@ async fn schedule_view(
             None => (None, TargetState::Deleted),
         },
     };
-    let profile_name = app
-        .control()
-        .agent_profiles()
-        .resolve(&schedule.profile_id)
-        .await?
-        .map(|p| p.name);
+    let profile_name = match &schedule.profile_id {
+        Some(id) => app
+            .control()
+            .agent_profiles()
+            .resolve(id)
+            .await?
+            .map(|p| p.name),
+        None => None,
+    };
     let workspace_name = app
         .control()
         .queries()
@@ -130,7 +150,7 @@ async fn schedule_view(
         .await?
         .map(|w| w.name.unwrap_or(w.display_path));
     let last_run = match last_run {
-        Some(run) => Some(run_view(app, run).await?),
+        Some(run) => Some(run_view(app, service, run).await?),
         None => None,
     };
     let device_timezone = device_timezone(
@@ -159,7 +179,8 @@ pub(crate) async fn list(
 ) -> Reply {
     let mut schedules = Vec::new();
     for schedule in service.list().await? {
-        schedules.push(schedule_view(&app, &bots, service.describe(schedule).await?).await?);
+        schedules
+            .push(schedule_view(&app, &bots, &service, service.describe(schedule).await?).await?);
     }
     Ok(ok(json!(schedules)))
 }
@@ -171,7 +192,7 @@ pub(crate) async fn show(
     Path(id): Path<String>,
 ) -> Reply {
     Ok(ok(json!(
-        schedule_view(&app, &bots, service.show(&id).await?).await?
+        schedule_view(&app, &bots, &service, service.show(&id).await?).await?
     )))
 }
 
@@ -184,7 +205,7 @@ pub(crate) async fn runs(
     let Query(query) = query.map_err(|err| ApiError::invalid_request(err.body_text()))?;
     let mut runs = Vec::new();
     for row in service.run_history(&id, query.limit()).await? {
-        runs.push(run_view(&app, row).await?);
+        runs.push(run_view(&app, &service, row).await?);
     }
     Ok(ok(json!(runs)))
 }
@@ -193,8 +214,9 @@ pub(crate) async fn run(
     State(service): State<ScheduleService>,
     Extension(app): Extension<AppState>,
     Path(id): Path<String>,
+    Query(query): Query<TriggerQuery>,
 ) -> Reply {
     Ok(ok(json!(
-        run_view(&app, service.trigger_now(&id).await?).await?
+        run_view(&app, &service, service.trigger_now(&id, query.force).await?).await?
     )))
 }

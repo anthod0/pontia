@@ -6,6 +6,12 @@ use pontia_core::{Error, Result};
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
+pub(crate) enum RunOutcome<'a> {
+    Session(&'a str),
+    Workflow(&'a str),
+    Overlap,
+}
+
 #[derive(Clone)]
 pub struct ScheduleRepository {
     pool: SqlitePool,
@@ -21,14 +27,17 @@ impl ScheduleRepository {
         sqlx::query(
             "INSERT INTO schedules
                 (schedule_id, cron_expr, profile_id, workspace_id, prompt,
-                 delivery_target_kind, delivery_target_id, enabled, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?9, ?9)",
+                 kind, overlap_policy, workflow_spec, delivery_target_kind, delivery_target_id, enabled, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?12, ?12)",
         )
         .bind(&id)
         .bind(&request.cron_expr)
         .bind(&request.profile_id)
         .bind(&request.workspace_id)
         .bind(&request.prompt)
+        .bind(request.kind)
+        .bind(request.overlap_policy.unwrap_or_else(|| request.kind.default_policy()))
+        .bind(request.workflow_spec.as_ref().map(sqlx::types::Json))
         .bind(request.delivery_target_kind)
         .bind(&request.delivery_target_id)
         .bind(!request.disabled)
@@ -65,13 +74,15 @@ impl ScheduleRepository {
             "UPDATE schedules
              SET cron_expr = coalesce(?, cron_expr), profile_id = coalesce(?, profile_id),
                  workspace_id = coalesce(?, workspace_id), prompt = coalesce(?, prompt),
-                 updated_at = ?
+                 overlap_policy = coalesce(?, overlap_policy), workflow_spec = coalesce(?, workflow_spec), updated_at = ?
              WHERE schedule_id = ?",
         )
         .bind(&patch.cron_expr)
         .bind(&patch.profile_id)
         .bind(&patch.workspace_id)
         .bind(&patch.prompt)
+        .bind(patch.overlap_policy)
+        .bind(patch.workflow_spec.as_ref().map(sqlx::types::Json))
         .bind(utc_millis(Timestamp::now()))
         .bind(id)
         .execute(&self.pool)
@@ -113,16 +124,34 @@ impl ScheduleRepository {
         reference: &RunReference,
         session_id: &str,
     ) -> Result<ScheduleRunRow> {
+        self.record_outcome(reference, RunOutcome::Session(session_id))
+            .await
+    }
+
+    pub(crate) async fn record_outcome(
+        &self,
+        reference: &RunReference,
+        outcome: RunOutcome<'_>,
+    ) -> Result<ScheduleRunRow> {
+        let (session_id, workflow_id, skip_reason) = match outcome {
+            RunOutcome::Session(id) => (Some(id), None, None),
+            RunOutcome::Workflow(id) => (None, Some(id), None),
+            RunOutcome::Overlap => (None, None, Some("overlap_active")),
+        };
         let slot = utc_millis(reference.scheduled_for());
         let mut tx = self.pool.begin().await?;
         sqlx::query(
-            "INSERT INTO schedule_runs (run_id, schedule_id, session_id, scheduled_for, created_at)
-             VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT(schedule_id, scheduled_for) DO NOTHING",
+            "INSERT INTO schedule_runs (run_id, schedule_id, session_id, workflow_id, skip_reason, scheduled_for, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(schedule_id, scheduled_for) DO UPDATE SET
+                 session_id=excluded.session_id, workflow_id=excluded.workflow_id, skip_reason=NULL
+             WHERE schedule_runs.skip_reason IS NOT NULL AND excluded.skip_reason IS NULL",
         )
         .bind(format!("run_{}", Uuid::now_v7()))
         .bind(reference.schedule_id())
         .bind(session_id)
+        .bind(workflow_id)
+        .bind(skip_reason)
         .bind(&slot)
         .bind(utc_millis(Timestamp::now()))
         .execute(&mut *tx)
@@ -136,6 +165,15 @@ impl ScheduleRepository {
         .await?;
         tx.commit().await?;
         Ok(winner)
+    }
+
+    pub(crate) async fn session_runs(&self, id: &str) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT session_id FROM schedule_runs WHERE schedule_id=? AND session_id IS NOT NULL",
+        )
+        .bind(id)
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     pub async fn runs(&self, id: &str, limit: u32) -> Result<Vec<ScheduleRunRow>> {

@@ -17,8 +17,11 @@ pub const RESULTS_SUBSCRIBER_ID: &str = "schedule.results";
 pub struct ScheduleRunView {
     pub run_id: String,
     pub scheduled_for: String,
-    pub session_id: String,
+    pub session_id: Option<String>,
+    pub workflow_id: Option<String>,
+    pub skip_reason: Option<String>,
     pub session_state: Option<String>,
+    pub workflow_progress: Option<WorkflowProgress>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
@@ -29,15 +32,60 @@ pub enum DeliveryTargetKind {
     Session,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+pub struct WorkflowProgress {
+    pub state: String,
+    pub completed: usize,
+    pub total: usize,
+}
+
+#[derive(Debug, Clone, Default, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum ScheduleKind {
+    #[default]
+    Session,
+    Workflow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum OverlapPolicy {
+    Allow,
+    Skip,
+    CancelPrevious,
+}
+
+impl ScheduleKind {
+    fn default_policy(self) -> OverlapPolicy {
+        match self {
+            Self::Session => OverlapPolicy::Allow,
+            Self::Workflow => OverlapPolicy::Skip,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowSpec {
+    pub title: String,
+    pub nodes: Vec<pontia_workflow::WorkflowNodeDefinition>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateSchedule {
     #[serde(default)]
+    pub kind: ScheduleKind,
+    pub overlap_policy: Option<OverlapPolicy>,
+    pub workflow_spec: Option<WorkflowSpec>,
+    #[serde(default)]
     pub disabled: bool,
     pub cron_expr: String,
-    pub profile_id: String,
+    pub profile_id: Option<String>,
     pub workspace_id: String,
-    pub prompt: String,
+    pub prompt: Option<String>,
     pub delivery_target_kind: DeliveryTargetKind,
     pub delivery_target_id: String,
 }
@@ -45,6 +93,9 @@ pub struct CreateSchedule {
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateSchedule {
+    pub kind: Option<ScheduleKind>,
+    pub overlap_policy: Option<OverlapPolicy>,
+    pub workflow_spec: Option<WorkflowSpec>,
     pub cron_expr: Option<String>,
     pub profile_id: Option<String>,
     pub workspace_id: Option<String>,
@@ -53,11 +104,15 @@ pub struct UpdateSchedule {
 
 #[derive(Debug, sqlx::FromRow, Serialize, Deserialize)]
 pub struct ScheduleRow {
+    pub kind: ScheduleKind,
+    pub overlap_policy: OverlapPolicy,
+    #[sqlx(json(nullable))]
+    pub workflow_spec: Option<WorkflowSpec>,
     pub schedule_id: String,
     pub cron_expr: String,
-    pub profile_id: String,
+    pub profile_id: Option<String>,
     pub workspace_id: String,
-    pub prompt: String,
+    pub prompt: Option<String>,
     pub delivery_target_kind: DeliveryTargetKind,
     pub delivery_target_id: String,
     pub enabled: bool,
@@ -65,11 +120,28 @@ pub struct ScheduleRow {
     pub updated_at: String,
 }
 
+impl ScheduleRow {
+    fn delivery_target(&self) -> pontia_core::delivery::DeliveryTarget {
+        use pontia_core::delivery::DeliveryTarget;
+        match self.delivery_target_kind {
+            DeliveryTargetKind::Bot => DeliveryTarget::Application {
+                application_id: "bot".into(),
+                target_id: self.delivery_target_id.clone(),
+            },
+            DeliveryTargetKind::Session => DeliveryTarget::Session {
+                session_id: self.delivery_target_id.clone(),
+            },
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, sqlx::FromRow, Serialize, Deserialize)]
 pub struct ScheduleRunRow {
     pub run_id: String,
     pub schedule_id: String,
-    pub session_id: String,
+    pub session_id: Option<String>,
+    pub workflow_id: Option<String>,
+    pub skip_reason: Option<String>,
     pub scheduled_for: String,
     pub created_at: String,
 }

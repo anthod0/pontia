@@ -19,7 +19,7 @@ pub(crate) fn validate_run_request(
     validate_node_definitions(nodes)
 }
 
-pub(crate) fn validate_node_definitions(nodes: &[WorkflowNodeDefinition]) -> Result<()> {
+pub fn validate_node_definitions(nodes: &[WorkflowNodeDefinition]) -> Result<()> {
     if nodes.is_empty() {
         return Err(Error::InvalidDefinition(
             "at least one Agent Node is required".to_string(),
