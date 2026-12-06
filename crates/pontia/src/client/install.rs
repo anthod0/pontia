@@ -199,7 +199,9 @@ pub(super) async fn run(
         operations::run_action(&config.pontia_home, client, key, &method_id, action, |op| {
             let _ = started.send(op.id());
             install(installer.as_ref(), &context, &method_id, op)?;
-            let setup = if action == Action::Upgrade {
+            let setup = if action == Action::Upgrade
+                && let Some(restart_service) = installer.service_restart()
+            {
                 op.restart_pending(true);
                 let api = ClientApi::new(&config).map_err(io::Error::other)?;
                 let launch_guard = if restart == RestartService::IfIdle {
@@ -221,13 +223,14 @@ pub(super) async fn run(
                     }
                 };
                 if restart_now {
-                    pontia_clients::restart_codex_daemon(&context, op)?;
+                    restart_service(&context, op)?;
                     op.restart_pending(false);
                 } else {
                     op.log("Daemon restart pending")?;
                 }
                 setup && restart_now
             } else {
+                op.restart_pending(false);
                 setup
             };
             if setup {

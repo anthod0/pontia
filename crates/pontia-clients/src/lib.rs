@@ -1,6 +1,5 @@
 use pontia_agent_control::{client_contract::ClientIntegration, clients::ClientRegistry};
 pub use pontia_client_acp::relay::run_from_stdin as run_stdio_relay;
-pub use pontia_client_codex::setup::restart_daemon as restart_codex_daemon;
 use std::sync::Arc;
 
 pub fn integrations() -> Vec<Arc<dyn ClientIntegration>> {

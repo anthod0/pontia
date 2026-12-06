@@ -1,5 +1,7 @@
 //! Agent Client installation capabilities registered by client integrations.
 
+pub mod updates;
+
 use super::DetectionContext;
 use pontia_runtime::client_operations::{InstallOperation, ManagedInstall, writable_directory};
 use serde::{Deserialize, Serialize};
@@ -36,6 +38,9 @@ impl InstallProvenance {
             Err(_) => return Self::ExternalUnmanaged,
         };
         if !pontia_runtime::executable::is_executable(&real).unwrap_or(false) {
+            return Self::ExternalUnmanaged;
+        }
+        if real.starts_with("/nix/store") {
             return Self::ExternalUnmanaged;
         }
         let root = context.pontia_home.join("tools").join(binary);
@@ -207,6 +212,8 @@ impl InstallSpec {
     }
 }
 
+pub type ServiceRestart = fn(&DetectionContext<'_>, &InstallOperation) -> io::Result<()>;
+
 pub trait ClientInstaller: Send + Sync {
     fn client_type(&self) -> &'static str;
     fn client_key(&self) -> &'static str;
@@ -214,6 +221,9 @@ pub trait ClientInstaller: Send + Sync {
     fn inspect(&self, context: &DetectionContext<'_>) -> InstallSpec;
     fn upgrade_method<'a>(&self, _spec: &'a InstallSpec) -> Result<&'a InstallMethod, String> {
         Err(self.unavailable_reason().into())
+    }
+    fn service_restart(&self) -> Option<ServiceRestart> {
+        None
     }
     fn unavailable_reason(&self) -> &'static str {
         "Update management is unavailable for this client"
@@ -223,14 +233,10 @@ pub trait ClientInstaller: Send + Sync {
     }
     fn latest<'a>(
         &self,
-        _url: &'a str,
-        _etag: Option<&'a str>,
+        url: &'a str,
+        etag: Option<&'a str>,
     ) -> super::ClientOperation<'a, Option<(String, Option<String>)>> {
-        Box::pin(async {
-            Err(pontia_core::Error::Unsupported(
-                "Update check unavailable".into(),
-            ))
-        })
+        Box::pin(updates::latest(url, etag))
     }
     fn install(&self, method_id: &str, operation: &mut InstallOperation) -> io::Result<()>;
 }

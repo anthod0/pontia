@@ -1,58 +1,5 @@
 use super::*;
-use pontia_core::Error;
-use reqwest::header::{ETAG, IF_NONE_MATCH};
-use std::{process::Command, time::Duration};
-
-pub(super) async fn latest(
-    url: &str,
-    etag: Option<&str>,
-) -> pontia_core::Result<Option<(String, Option<String>)>> {
-    const LIMIT: usize = 256 * 1024;
-    let http = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(10))
-        .build()
-        .map_err(io::Error::other)?;
-    let mut request = http.get(url);
-    if let Some(etag) = etag {
-        request = request.header(IF_NONE_MATCH, etag);
-    }
-    let mut response = request
-        .send()
-        .await
-        .map_err(|e| io::Error::other(e.without_url()))?;
-    if response.status() == reqwest::StatusCode::NOT_MODIFIED && etag.is_some() {
-        return Ok(None);
-    }
-    response
-        .error_for_status_ref()
-        .map_err(|e| io::Error::other(e.without_url()))?;
-    let mut body = Vec::new();
-    while let Some(bytes) = response
-        .chunk()
-        .await
-        .map_err(|e| io::Error::other(e.without_url()))?
-    {
-        if bytes.len() > LIMIT - body.len() {
-            return Err(Error::Domain(
-                "Codex version response exceeds 256 KiB".into(),
-            ));
-        }
-        body.extend_from_slice(&bytes);
-    }
-    #[derive(serde::Deserialize)]
-    struct Release {
-        version: String,
-    }
-    let Release { version } = serde_json::from_slice(&body)?;
-    semver::Version::parse(&version).map_err(io::Error::other)?;
-    let tag = response
-        .headers()
-        .get(ETAG)
-        .and_then(|v| v.to_str().ok())
-        .map(String::from);
-    Ok(Some((version, tag)))
-}
+use pontia_agent_control::client_contract::install::updates::UpgradeCommand;
 
 pub(super) fn external_method(
     source: InstallProvenance,
@@ -125,49 +72,22 @@ pub(super) fn upgrade_external(
     let path = vars.get("PATH").map(String::as_str).unwrap_or_default();
     op.set_from_version(cli_version(&binary, path, "codex-cli "));
     op.advance(Phase::Upgrading)?;
-    let mut command = match spec.provenance {
-        InstallProvenance::NpmGlobal => {
-            let real = binary.canonicalize()?;
-            let prefix = real
-                .ancestors()
-                .find(|p| p.ends_with("lib/node_modules"))
-                .and_then(Path::parent)
-                .and_then(Path::parent)
-                .ok_or_else(|| io::Error::other("Cannot locate Codex npm prefix"))?;
-            let mut cmd = Command::new("npm");
-            cmd.env("npm_config_prefix", prefix).args([
-                "install",
-                "--global",
-                "@openai/codex@latest",
-            ]);
-            cmd
-        }
-        InstallProvenance::BunGlobal | InstallProvenance::PnpmGlobal => {
-            let mut cmd = Command::new(if spec.provenance == InstallProvenance::BunGlobal {
-                "bun"
-            } else {
-                "pnpm"
-            });
-            cmd.args(["add", "--global", "@openai/codex@latest"]);
-            cmd
-        }
-        InstallProvenance::HomebrewCask | InstallProvenance::HomebrewFormula => {
-            let mut cmd = Command::new("brew");
-            let kind = if spec.provenance == InstallProvenance::HomebrewCask {
-                "--cask"
-            } else {
-                "--formula"
-            };
-            cmd.args(["upgrade", kind, "codex"]);
-            cmd
-        }
-        InstallProvenance::VendorNative => {
-            let mut cmd = Command::new(&binary);
-            cmd.arg("update").env("CODEX_NON_INTERACTIVE", "1");
-            cmd
-        }
+    let recipe = match spec.provenance {
+        InstallProvenance::NpmGlobal => UpgradeCommand::Npm {
+            package: PACKAGE,
+            ignore_scripts: false,
+        },
+        InstallProvenance::BunGlobal => UpgradeCommand::Bun(PACKAGE),
+        InstallProvenance::PnpmGlobal => UpgradeCommand::Pnpm(PACKAGE),
+        InstallProvenance::HomebrewCask => UpgradeCommand::Cask(BINARY),
+        InstallProvenance::HomebrewFormula => UpgradeCommand::Formula(BINARY),
+        InstallProvenance::VendorNative => UpgradeCommand::Native(&["update"]),
         _ => return Err(io::Error::other("Codex installation source changed")),
     };
+    let mut command = recipe.command(&binary)?;
+    if spec.provenance == InstallProvenance::VendorNative {
+        command.env("CODEX_NON_INTERACTIVE", "1");
+    }
     for key in ["PNPM_HOME", "BUN_INSTALL", "HOMEBREW_PREFIX", "CODEX_HOME"] {
         if let Some(value) = vars.get(key) {
             command.env(key, value);

@@ -75,7 +75,6 @@ fn installer_reports_supported_distribution_methods_and_native_provenance() {
     let home = root.path().join("home");
     let bin = home.join(".local/bin");
     fs::create_dir_all(&bin).unwrap();
-    executable(&bin.join("opencode"), "exit 0");
     let vars = HashMap::from([
         ("HOME".into(), home.display().to_string()),
         (
@@ -92,10 +91,6 @@ fn installer_reports_supported_distribution_methods_and_native_provenance() {
     let spec = OpenCodeInstaller.inspect(&context);
 
     assert_eq!(
-        spec.provenance,
-        pontia_agent_control::client_contract::install::InstallProvenance::VendorNative
-    );
-    assert_eq!(
         spec.methods
             .iter()
             .map(|method| method.id.as_str())
@@ -103,4 +98,20 @@ fn installer_reports_supported_distribution_methods_and_native_provenance() {
         ["vendor_native", "npm_global", "homebrew"]
     );
     assert!(spec.methods[0].recommended);
+
+    executable(&bin.join("opencode"), "exit 0");
+    let spec = OpenCodeInstaller.inspect(&context);
+    assert_eq!(
+        spec.provenance,
+        pontia_agent_control::client_contract::install::InstallProvenance::VendorNative
+    );
+    assert_eq!(
+        OpenCodeInstaller.upgrade_method(&spec).unwrap().id,
+        "vendor_native"
+    );
+    assert_eq!(spec.methods.len(), 1);
+    assert_eq!(
+        OpenCodeInstaller.latest_url(&context).as_deref(),
+        Some("https://opencode.ai/update/api/latest/cli/npm")
+    );
 }

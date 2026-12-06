@@ -368,6 +368,21 @@ pub(crate) async fn supports_v2(executable: &Path, vars: &HashMap<String, String
     true
 }
 
+pub(crate) fn restart_service(
+    context: &DetectionContext<'_>,
+    operation: &pontia_runtime::client_operations::InstallOperation,
+) -> std::io::Result<()> {
+    use std::io;
+    let binary = find_executable(context)
+        .map_err(io::Error::other)?
+        .ok_or_else(|| io::Error::other("OpenCode executable unavailable"))?;
+    operation.run_logged(
+        std::process::Command::new(binary)
+            .args(["service", "restart"])
+            .envs(context.vars),
+    )
+}
+
 pub(crate) fn find_executable(context: &DetectionContext<'_>) -> Result<Option<PathBuf>, String> {
     locate_executable(
         context.search_path(),

@@ -1,4 +1,5 @@
 use crate::config::PiConfiguration;
+use pontia_agent_control::client_contract::install::updates::{self, UpgradeCommand};
 use pontia_agent_control::client_contract::{
     DetectionContext,
     install::{
@@ -85,8 +86,26 @@ fn provenance(context: &DetectionContext<'_>) -> InstallProvenance {
         Err(_) => return InstallProvenance::ExternalUnmanaged,
     };
     InstallProvenance::detect(context, &path, BINARY, Some(PACKAGE), |real, home| {
-        real == home.join(".local/bin/pi")
+        let agent_dir = context
+            .vars
+            .get("PI_CODING_AGENT_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".pi/agent"));
+        real == home.join(".local/bin/pi") || real == agent_dir.join("bin/pi")
     })
+}
+
+fn external_upgrade(source: InstallProvenance) -> Option<UpgradeCommand> {
+    match source {
+        InstallProvenance::VendorNative => Some(UpgradeCommand::Native(&["update", "--self"])),
+        InstallProvenance::NpmGlobal => Some(UpgradeCommand::Npm {
+            package: PACKAGE,
+            ignore_scripts: true,
+        }),
+        InstallProvenance::BunGlobal => Some(UpgradeCommand::Bun(PACKAGE)),
+        InstallProvenance::PnpmGlobal => Some(UpgradeCommand::Pnpm(PACKAGE)),
+        _ => None,
+    }
 }
 
 impl ClientInstaller for PiConfiguration {
@@ -97,29 +116,40 @@ impl ClientInstaller for PiConfiguration {
         "default"
     }
     fn inspect(&self, context: &DetectionContext<'_>) -> InstallSpec {
-        let node = prerequisite(context, "node");
-        let tmux = prerequisite(context, "tmux");
-        let preferred =
-            pontia_runtime::client_operations::managed_method(context.pontia_home, BINARY);
-        let methods = [("npm_managed", "npm"), ("bun_managed", "bun")]
-            .into_iter()
-            .map(|(id, manager)| InstallMethod {
-                id: id.into(),
-                label: format!("Managed {manager} install"),
-                recommended: preferred
-                    .as_deref()
-                    .map_or(manager == "npm", |method| method == id),
-                supported_on_platform: cfg!(any(target_os = "macos", target_os = "linux")),
-                source_summary: format!("npm: {PACKAGE}"),
-                target_summary: context.pontia_home.join("tools/pi").display().to_string(),
-                prerequisites: vec![
-                    managed_writability(context, BINARY),
-                    node.clone(),
-                    prerequisite(context, manager),
-                    tmux.clone(),
-                ],
-            })
-            .collect();
+        let provenance = provenance(context);
+        let methods = if matches!(
+            provenance,
+            InstallProvenance::PontiaManaged | InstallProvenance::NotInstalled
+        ) {
+            let node = prerequisite(context, "node");
+            let tmux = prerequisite(context, "tmux");
+            let preferred =
+                pontia_runtime::client_operations::managed_method(context.pontia_home, BINARY);
+            [("npm_managed", "npm"), ("bun_managed", "bun")]
+                .into_iter()
+                .map(|(id, manager)| InstallMethod {
+                    id: id.into(),
+                    label: format!("Managed {manager} install"),
+                    recommended: preferred
+                        .as_deref()
+                        .map_or(manager == "npm", |method| method == id),
+                    supported_on_platform: cfg!(any(target_os = "macos", target_os = "linux")),
+                    source_summary: format!("npm: {PACKAGE}"),
+                    target_summary: context.pontia_home.join("tools/pi").display().to_string(),
+                    prerequisites: vec![
+                        managed_writability(context, BINARY),
+                        node.clone(),
+                        prerequisite(context, manager),
+                        tmux.clone(),
+                    ],
+                })
+                .collect()
+        } else {
+            external_upgrade(provenance)
+                .and_then(|cmd| cmd.inspect(context, &context.executable(BINARY).ok()??))
+                .into_iter()
+                .collect()
+        };
         let keys = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
         let directory = context
             .vars
@@ -139,7 +169,6 @@ impl ClientInstaller for PiConfiguration {
                 .filter(|d| d.is_absolute())
                 .and_then(|d| d.join("auth.json").metadata().ok())
                 .is_some_and(|m| m.is_file() && m.len() > 0);
-        let provenance = provenance(context);
         let login_binary = match provenance {
             InstallProvenance::NotInstalled | InstallProvenance::PontiaManaged => {
                 let path = context.pontia_home.join("tools/bin/pi");
@@ -164,13 +193,36 @@ impl ClientInstaller for PiConfiguration {
         }
     }
 
+    fn upgrade_method<'a>(&self, spec: &'a InstallSpec) -> Result<&'a InstallMethod, String> {
+        updates::method(spec)
+    }
+
+    fn latest_url(&self, context: &DetectionContext<'_>) -> Option<String> {
+        Some(if provenance(context) == InstallProvenance::VendorNative {
+            "https://pi.dev/api/latest-version".into()
+        } else {
+            updates::npm_latest(context, PACKAGE)
+        })
+    }
+
     fn install(&self, method_id: &str, operation: &mut InstallOperation) -> io::Result<()> {
-        self.install_with(
-            method_id,
-            operation,
-            &std::env::vars().collect(),
-            |manager, op| op.install_package(manager, BINARY, PACKAGE, BINARY, true, verify_staged),
-        )
+        let vars = std::env::vars().collect();
+        let context = DetectionContext {
+            vars: &vars,
+            pontia_home: operation.pontia_home(),
+        };
+        if operation.action() == pontia_runtime::client_operations::Action::Upgrade
+            && let Some(command) = external_upgrade(provenance(&context))
+        {
+            let binary = context
+                .executable(BINARY)
+                .map_err(io::Error::other)?
+                .ok_or_else(|| io::Error::other("Pi executable unavailable"))?;
+            return command.run(method_id, operation, binary, "", &vars);
+        }
+        self.install_with(method_id, operation, &vars, |manager, op| {
+            op.install_package(manager, BINARY, PACKAGE, BINARY, true, verify_staged)
+        })
     }
 }
 

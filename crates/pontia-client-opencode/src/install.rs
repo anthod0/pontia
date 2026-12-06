@@ -1,8 +1,9 @@
+use pontia_agent_control::client_contract::install::updates::{self, UpgradeCommand};
 use pontia_agent_control::client_contract::{
     DetectionContext,
     install::{
         AuthGuidance, AuthStatus, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
-        PrerequisiteStatus,
+        PrerequisiteStatus, ServiceRestart,
     },
 };
 use pontia_runtime::client_operations::{InstallOperation, Phase, ScriptSource};
@@ -54,6 +55,29 @@ fn provenance(context: &DetectionContext<'_>) -> InstallProvenance {
     })
 }
 
+fn external_upgrade(source: InstallProvenance, binary: &std::path::Path) -> Option<UpgradeCommand> {
+    match source {
+        InstallProvenance::VendorNative => Some(UpgradeCommand::Native(&["upgrade"])),
+        InstallProvenance::HomebrewFormula => {
+            let real = binary.canonicalize().ok()?;
+            if real.ancestors().any(|p| p.ends_with("Cellar/opencode-v2")) {
+                Some(UpgradeCommand::Formula(FORMULA))
+            } else if real.ancestors().any(|p| p.ends_with("Cellar/opencode")) {
+                Some(UpgradeCommand::Formula("opencode"))
+            } else {
+                None
+            }
+        }
+        InstallProvenance::NpmGlobal => Some(UpgradeCommand::Npm {
+            package: PACKAGE,
+            ignore_scripts: false,
+        }),
+        InstallProvenance::BunGlobal => Some(UpgradeCommand::Bun(PACKAGE)),
+        InstallProvenance::PnpmGlobal => Some(UpgradeCommand::Pnpm(PACKAGE)),
+        _ => None,
+    }
+}
+
 impl ClientInstaller for OpenCodeInstaller {
     fn client_type(&self) -> &'static str {
         "opencode"
@@ -65,9 +89,9 @@ impl ClientInstaller for OpenCodeInstaller {
 
     fn inspect(&self, context: &DetectionContext<'_>) -> InstallSpec {
         let platform = cfg!(any(target_os = "linux", target_os = "macos"));
-        InstallSpec {
-            provenance: provenance(context),
-            methods: vec![
+        let provenance = provenance(context);
+        let methods = if provenance == InstallProvenance::NotInstalled {
+            vec![
                 InstallMethod {
                     id: "vendor_native".into(),
                     label: "Official OpenCode v2 installer".into(),
@@ -98,7 +122,18 @@ impl ClientInstaller for OpenCodeInstaller {
                     target_summary: "Homebrew prefix".into(),
                     prerequisites: vec![prerequisite(context, "brew", "Homebrew", &["brew"])],
                 },
-            ],
+            ]
+        } else {
+            crate::setup::find_executable(context)
+                .ok()
+                .flatten()
+                .and_then(|binary| external_upgrade(provenance, &binary)?.inspect(context, &binary))
+                .into_iter()
+                .collect()
+        };
+        InstallSpec {
+            provenance,
+            methods,
             auth: AuthGuidance {
                 status: AuthStatus::Unknown,
                 login_command: Some("opencode auth login".into()),
@@ -109,8 +144,59 @@ impl ClientInstaller for OpenCodeInstaller {
         }
     }
 
+    fn upgrade_method<'a>(&self, spec: &'a InstallSpec) -> Result<&'a InstallMethod, String> {
+        updates::method(spec)
+    }
+
+    fn service_restart(&self) -> Option<ServiceRestart> {
+        Some(crate::setup::restart_service)
+    }
+
+    fn latest_url(&self, context: &DetectionContext<'_>) -> Option<String> {
+        match provenance(context) {
+            InstallProvenance::VendorNative => {
+                Some("https://opencode.ai/update/api/latest/cli/npm".into())
+            }
+            InstallProvenance::HomebrewFormula => {
+                let binary = crate::setup::find_executable(context).ok()??;
+                match external_upgrade(InstallProvenance::HomebrewFormula, &binary)? {
+                    UpgradeCommand::Formula("opencode") => {
+                        Some("https://formulae.brew.sh/api/formula/opencode.json".into())
+                    }
+                    _ => Some("https://opencode.ai/update/api/latest/cli/homebrew".into()),
+                }
+            }
+            InstallProvenance::NotInstalled
+            | InstallProvenance::NpmGlobal
+            | InstallProvenance::BunGlobal
+            | InstallProvenance::PnpmGlobal => Some(updates::npm_latest(context, PACKAGE)),
+            _ => None,
+        }
+    }
+
     fn install(&self, method_id: &str, operation: &mut InstallOperation) -> io::Result<()> {
         let vars = std::env::vars().collect();
+        if operation.action() == pontia_runtime::client_operations::Action::Upgrade {
+            let context = DetectionContext {
+                vars: &vars,
+                pontia_home: operation.pontia_home(),
+            };
+            let binary = crate::setup::find_executable(&context)
+                .map_err(io::Error::other)?
+                .ok_or_else(|| io::Error::other("OpenCode executable unavailable"))?;
+            let command = external_upgrade(provenance(&context), &binary)
+                .ok_or_else(|| io::Error::other("Upgrade with the original installer"))?;
+            command.run(method_id, operation, binary.clone(), "", &vars)?;
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            if !runtime.block_on(crate::setup::supports_v2(&binary, &vars)) {
+                return Err(io::Error::other(
+                    "Upgraded OpenCode does not provide the v2 service API",
+                ));
+            }
+            return Ok(());
+        }
         self.install_with(
             method_id,
             operation,

@@ -411,3 +411,133 @@ fn global_upgrades_use_the_detected_manager_and_leave_the_daemon_pending() {
         assert_eq!(result["operation"]["restart_pending"], true);
     }
 }
+
+#[tokio::test]
+async fn upgrades_the_selected_client_and_restarts_only_its_shared_service() {
+    use std::{
+        fs,
+        os::unix::fs::{PermissionsExt, symlink},
+        path::Path,
+    };
+    fn executable(path: &Path, script: &str) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, format!("#!/bin/sh\nset -eu\n{script}\n")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    for (client, name, location, manager, arguments, prefix, sessions) in [
+        ("pi", "pi", "agent/bin/pi", "", "update --self", "", None),
+        (
+            "pi",
+            "pi",
+            "lib/node_modules/@earendil-works/pi-coding-agent/bin/pi",
+            "npm",
+            "install --global --ignore-scripts @earendil-works/pi-coding-agent@latest",
+            "",
+            None,
+        ),
+        (
+            "grok",
+            "grok",
+            "lib/node_modules/@xai-official/grok/bin/grok",
+            "npm",
+            "install --global @xai-official/grok@latest",
+            "grok ",
+            None,
+        ),
+        (
+            "kiro",
+            "kiro-cli",
+            "brew/Caskroom/kiro-cli/1/bin/kiro-cli",
+            "brew",
+            "upgrade --cask kiro-cli",
+            "kiro-cli ",
+            None,
+        ),
+        (
+            "opencode",
+            "opencode",
+            "brew/Cellar/opencode-v2/1/bin/opencode",
+            "brew",
+            "upgrade --formula anomalyco/tap/opencode-v2",
+            "",
+            Some(2),
+        ),
+        (
+            "opencode",
+            "opencode",
+            "bun/install/global/node_modules/@opencode/cli/bin/opencode",
+            "bun",
+            "add --global @opencode/cli@latest",
+            "",
+            Some(0),
+        ),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let bin = root.path().join("bin");
+        fs::create_dir(&bin).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        fs::write(
+            root.path().join("config.toml"),
+            format!("bind_addr = \"{addr}\"\n"),
+        )
+        .unwrap();
+        let app = axum::Router::new()
+            .route("/api/v1/agent-clients/opencode/default", axum::routing::get(move || async move {
+                axum::Json(json!({"data":{"agent_client":{"upgrade":{"active_session_count":sessions}}}}))
+            }))
+            .route("/api/v1/agent-clients/{client}/{key}/refresh", axum::routing::post(|| async { axum::Json(json!({"data":{}})) }));
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        let binary = root.path().join(location);
+        let mark_upgrade = format!(
+            "test \"$*\" = '{arguments}' && echo done > '{}'",
+            root.path().join("updated").display()
+        );
+        let native = if manager.is_empty() {
+            &mark_upgrade
+        } else {
+            "exit 2"
+        };
+        executable(
+            &binary,
+            &format!(
+                r#"case "$*" in
+--version) if [ -e '{0}/updated' ]; then echo '{prefix}2.0.0'; else echo '{prefix}1.0.0'; fi ;;
+'service start --help'|'service status --help') exit 0 ;;
+'service restart') echo done > '{0}/restarted' ;;
+*) {native} ;;
+esac"#,
+                root.path().display()
+            ),
+        );
+        symlink(binary, bin.join(name)).unwrap();
+        if !manager.is_empty() {
+            executable(&bin.join(manager), &mark_upgrade);
+        }
+        let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"))
+            .args(["client", "upgrade", client, "--yes", "--no-setup"])
+            .env("PONTIA_HOME", root.path())
+            .env("PATH", &bin)
+            .env("PI_CODING_AGENT_DIR", root.path().join("agent"))
+            .env("HOMEBREW_PREFIX", root.path().join("brew"))
+            .env("BUN_INSTALL", root.path().join("bun"))
+            .output()
+            .await
+            .unwrap();
+        server.abort();
+        assert!(
+            output.status.success(),
+            "{client}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let op = &result["operation"];
+        assert_eq!(op["from_version"], "1.0.0");
+        assert_eq!(op["to_version"], "2.0.0");
+        assert_eq!(op["restart_pending"], sessions.is_some_and(|n| n > 0));
+        assert_eq!(op["restart_required"], sessions.is_some_and(|n| n > 0));
+        assert_eq!(root.path().join("restarted").exists(), sessions == Some(0));
+    }
+}

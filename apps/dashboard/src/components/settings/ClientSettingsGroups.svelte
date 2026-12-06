@@ -377,8 +377,8 @@
         <dt>{$t('clients.install.source')}</dt><dd class="break-all">{upgradeMethod.source_summary}</dd>
       </dl>
     {/if}
-    {#if client.client_type === 'codex'}
-      <p class="text-sm">{$t('clients.upgrade.sessions', { count: client.upgrade.active_session_count ?? '—' })}</p>
+    {#if client.upgrade.active_session_count != null}
+      <p class="text-sm">{$t('clients.upgrade.sessions', { count: client.upgrade.active_session_count })}</p>
       <p class="text-sm text-muted-foreground">{$t('clients.upgrade.restartNotice')}</p>
     {/if}
     {#if upgradeError}<p role="alert" class="text-sm text-destructive">{upgradeError}</p>{/if}

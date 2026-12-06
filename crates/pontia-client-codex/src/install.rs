@@ -2,7 +2,7 @@ use pontia_agent_control::client_contract::{
     DetectionContext,
     install::{
         AuthGuidance, AuthStatus, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
-        PrerequisiteStatus, managed_writability,
+        PrerequisiteStatus, ServiceRestart, managed_writability,
     },
     version,
 };
@@ -186,6 +186,10 @@ impl ClientInstaller for CodexInstaller {
         }
     }
 
+    fn service_restart(&self) -> Option<ServiceRestart> {
+        Some(crate::setup::restart_daemon)
+    }
+
     fn latest_url(&self, context: &DetectionContext<'_>) -> Option<String> {
         let source = provenance(context);
         // A formula may come from a third-party tap with its own release history.
@@ -195,21 +199,8 @@ impl ClientInstaller for CodexInstaller {
         Some(if source == InstallProvenance::HomebrewCask {
             "https://formulae.brew.sh/api/cask/codex.json".into()
         } else {
-            let registry = context
-                .vars
-                .get("NPM_CONFIG_REGISTRY")
-                .map_or("https://registry.npmjs.org", String::as_str);
-            format!("{}/@openai/codex/latest", registry.trim_end_matches('/'))
+            pontia_agent_control::client_contract::install::updates::npm_latest(context, PACKAGE)
         })
-    }
-
-    fn latest<'a>(
-        &self,
-        url: &'a str,
-        etag: Option<&'a str>,
-    ) -> pontia_agent_control::client_contract::ClientOperation<'a, Option<(String, Option<String>)>>
-    {
-        Box::pin(updates::latest(url, etag))
     }
 
     fn upgrade_method<'a>(&self, spec: &'a InstallSpec) -> Result<&'a InstallMethod, String> {

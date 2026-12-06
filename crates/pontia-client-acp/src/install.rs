@@ -1,3 +1,4 @@
+use pontia_agent_control::client_contract::install::updates::{self, UpgradeCommand};
 use pontia_agent_control::client_contract::{DetectionContext, install::*, version};
 use pontia_runtime::client_operations::{InstallOperation, Phase, ScriptSource};
 use std::{
@@ -69,21 +70,55 @@ fn builtin() -> [Installer; 3] {
 }
 
 impl Installer {
+    fn binary_path(&self, context: &DetectionContext<'_>) -> Option<PathBuf> {
+        context.executable(self.binary).ok()?.or_else(|| {
+            context
+                .vars
+                .get("HOME")
+                .map(|home| Path::new(home).join(self.target))
+        })
+    }
+
+    fn upgrade_command(&self, source: InstallProvenance) -> Option<UpgradeCommand> {
+        match (self.key, source) {
+            (_, InstallProvenance::VendorNative) => Some(UpgradeCommand::Native(&["update"])),
+            ("kiro", InstallProvenance::HomebrewCask) => Some(UpgradeCommand::Cask("kiro-cli")),
+            ("grok", InstallProvenance::NpmGlobal) => Some(UpgradeCommand::Npm {
+                package: "@xai-official/grok",
+                ignore_scripts: false,
+            }),
+            _ => None,
+        }
+    }
+
     fn provenance(&self, context: &DetectionContext<'_>) -> InstallProvenance {
-        let Some(home) = context
+        if !context
             .vars
             .get("HOME")
             .map(Path::new)
-            .filter(|home| home.is_absolute())
-        else {
+            .is_some_and(Path::is_absolute)
+        {
+            return InstallProvenance::ExternalUnmanaged;
+        }
+        let Some(path) = self.binary_path(context) else {
             return InstallProvenance::ExternalUnmanaged;
         };
-        let target = home.join(self.target);
-        let path = match context.executable(self.binary) {
-            Ok(Some(path)) => path,
-            Ok(None) => target,
-            Err(_) => return InstallProvenance::ExternalUnmanaged,
-        };
+        // Older Kiro casks moved the app out of Caskroom into /Applications.
+        if self.key == "kiro"
+            && path
+                .canonicalize()
+                .is_ok_and(|real| real.starts_with("/Applications/Kiro CLI.app"))
+            && [
+                context.vars.get("HOMEBREW_PREFIX").map(Path::new),
+                Some(Path::new("/opt/homebrew")),
+                Some(Path::new("/usr/local")),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|prefix| prefix.join("Caskroom/kiro-cli/.metadata").is_dir())
+        {
+            return InstallProvenance::HomebrewCask;
+        }
         InstallProvenance::detect(
             context,
             &path,
@@ -139,9 +174,9 @@ impl ClientInstaller for Installer {
                             .metadata()
                             .is_ok_and(|m| m.is_file() && m.len() > 0)
                     }));
-        InstallSpec {
-            provenance: self.provenance(context),
-            methods: vec![InstallMethod {
+        let provenance = self.provenance(context);
+        let methods = if provenance == InstallProvenance::NotInstalled {
+            vec![InstallMethod {
                 id: "official_script".into(),
                 label: "Official installer script".into(),
                 recommended: true,
@@ -152,7 +187,16 @@ impl ClientInstaller for Installer {
                 source_summary: self.source.url.into(),
                 target_summary: format!("~/{}", self.target),
                 prerequisites,
-            }],
+            }]
+        } else {
+            self.upgrade_command(provenance)
+                .and_then(|cmd| cmd.inspect(context, &self.binary_path(context)?))
+                .into_iter()
+                .collect()
+        };
+        InstallSpec {
+            provenance,
+            methods,
             auth: AuthGuidance {
                 status: if configured {
                     AuthStatus::Configured
@@ -167,11 +211,20 @@ impl ClientInstaller for Installer {
         }
     }
 
+    fn upgrade_method<'a>(&self, spec: &'a InstallSpec) -> Result<&'a InstallMethod, String> {
+        updates::method(spec)
+    }
+
+    fn latest_url(&self, context: &DetectionContext<'_>) -> Option<String> {
+        (self.key == "grok").then(|| updates::npm_latest(context, "@xai-official/grok"))
+    }
+
+    fn unavailable_reason(&self) -> &'static str {
+        "No public latest-version lookup is available"
+    }
+
     fn install(&self, method_id: &str, operation: &mut InstallOperation) -> io::Result<()> {
-        let vars = ["HOME", "PATH"]
-            .into_iter()
-            .filter_map(|k| std::env::var(k).ok().map(|v| (k.to_owned(), v)))
-            .collect();
+        let vars = std::env::vars().collect();
         self.install_with(
             method_id,
             operation,
@@ -193,6 +246,15 @@ impl Installer {
             vars,
             pontia_home: operation.pontia_home(),
         };
+        if operation.action() == pontia_runtime::client_operations::Action::Upgrade {
+            let command = self
+                .upgrade_command(self.provenance(&context))
+                .ok_or_else(|| io::Error::other("Upgrade with the original installer"))?;
+            let binary = self
+                .binary_path(&context)
+                .ok_or_else(|| io::Error::other("Client executable unavailable"))?;
+            return command.run(method_id, operation, binary, self.version_prefix, vars);
+        }
         let spec = self.inspect(&context);
         let method = spec
             .methods
@@ -251,7 +313,10 @@ impl Installer {
         }
         let path = discovered.unwrap_or_else(|| home.join(self.target));
         let mut command = tokio::process::Command::new(path);
-        command.env_clear().envs(vars);
+        command.env_clear().env("HOME", home);
+        if let Some(path) = vars.get("PATH") {
+            command.env("PATH", path);
+        }
         let version = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?
@@ -294,6 +359,62 @@ mod tests {
     use super::*;
     use pontia_runtime::client_operations::{Status, run};
     use std::{fs, os::unix::fs::symlink};
+
+    #[test]
+    fn native_upgrades_compare_versions_even_without_a_release_feed() {
+        use pontia_runtime::client_operations::{Action, run_action};
+        for installer in builtin() {
+            let root = tempfile::tempdir().unwrap();
+            let binary = root.path().join(installer.target);
+            fs::create_dir_all(binary.parent().unwrap()).unwrap();
+            crate::test_executable::write_script(
+                &binary,
+                &format!(
+                    r#"case "$*" in
+--version) if [ -e '{0}/updated' ]; then echo '{1}2.0.0'; else echo '{1}1.0.0'; fi ;;
+update) echo done > '{0}/updated' ;;
+*) exit 2 ;;
+esac"#,
+                    root.path().display(),
+                    installer.version_prefix
+                ),
+            )
+            .unwrap();
+            let vars = HashMap::from([
+                ("HOME".into(), root.path().display().to_string()),
+                (
+                    "PATH".into(),
+                    binary.parent().unwrap().display().to_string(),
+                ),
+            ]);
+            let context = DetectionContext {
+                vars: &vars,
+                pontia_home: root.path(),
+            };
+            assert_eq!(
+                installer.latest_url(&context).as_deref(),
+                (installer.key == "grok")
+                    .then_some("https://registry.npmjs.org/@xai-official/grok/latest")
+            );
+            let spec = installer.inspect(&context);
+            let method = installer.upgrade_method(&spec).unwrap();
+            let state = run_action(
+                root.path(),
+                "acp",
+                installer.key,
+                &method.id,
+                Action::Upgrade,
+                |op| {
+                    installer
+                        .install_with(&method.id, op, &vars, |_, _| panic!("unexpected reinstall"))
+                },
+            )
+            .unwrap();
+            assert_eq!(state.status, Status::Succeeded, "{:?}", state.error);
+            assert_eq!(state.from_version.as_deref(), Some("1.0.0"));
+            assert_eq!(state.to_version.as_deref(), Some("2.0.0"));
+        }
+    }
 
     #[test]
     fn installs_and_verifies_each_vendor_binary_including_grok_outside_path() {

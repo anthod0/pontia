@@ -323,7 +323,7 @@ impl AgentClientService {
             url = installer.latest_url(context);
             upgrade.unavailable_reason = installer.upgrade_method(spec).err();
             upgrade.supported = upgrade.unavailable_reason.is_none();
-            if url.is_some() || upgrade.supported {
+            if installer.service_restart().is_some() && (url.is_some() || upgrade.supported) {
                 upgrade.active_session_count = Some(self.repository.active_sessions(client).await?);
             }
         }
