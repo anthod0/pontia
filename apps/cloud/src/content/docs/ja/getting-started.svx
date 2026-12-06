@@ -1,17 +1,19 @@
+<script>
+	import InstallTabs from "$lib/components/InstallTabs.svelte";
+</script>
+
 <svelte:head>
 	<title>はじめに — Pontia</title>
-	<meta name="description" content="Linux または macOS でコマンドを実行して Pontia を設定し、ブラウザーでサインインします。最初の Bot を作成したら、依頼したい作業を伝えましょう。" />
+	<meta name="description" content="Linux または macOS で Pontia を設定し、ブラウザーでサインインします。最初の Bot を作成したら、依頼したい作業を伝えましょう。" />
 </svelte:head>
 
 # はじめに
 
-要件：Linux または macOS、Node.js、および少なくとも 1 つの[コーディングエージェント](/docs/agent-clients)（Pi、Codex、Claude Code など）。
+要件：Linux または macOS、および少なくとも 1 つの[コーディングエージェント](/docs/agent-clients)（Pi、Codex、Claude Code など）。npx と pnpm を使う場合は Node.js が必要です。
 
-**1.** 次のコマンドを実行します。
+**1.** インストール方法を選び、表示されたコマンドを実行します。
 
-```sh
-npx @pontia/cli init
-```
+<InstallTabs label="インストール方法" />
 
 **2.** 案内に従って、ブラウザーで Pontia アカウントにサインインします。
 

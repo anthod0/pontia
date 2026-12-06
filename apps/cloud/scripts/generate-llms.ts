@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { installCommands } from "../src/lib/install-commands.ts";
 import { siteOrigin as origin } from "../src/lib/site";
 
 const cloudRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -168,6 +169,11 @@ export async function generateLlms(root = cloudRoot): Promise<void> {
     if (page.route === "/docs") continue;
     const markdown = page.text
       .replace(/<(svelte:head|script|style)\b[^>]*>[\s\S]*?<\/\1>/g, "")
+      .replace(/<InstallTabs label="[^"]+" \/>/g, () =>
+        Object.entries(installCommands)
+          .map(([method, command]) => [method, "", "```sh", command, "```"].join("\n"))
+          .join("\n\n"),
+      )
       // The diagram's accessible description conveys its meaning without its layout.
       .replace(/<figure\b([^>]*)>[\s\S]*?<\/figure>/g, (figure, attributes: string) => {
         const label = attributes.match(/\baria-label="([^"]*)"/)?.[1];

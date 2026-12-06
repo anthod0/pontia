@@ -1,17 +1,19 @@
+<script>
+	import InstallTabs from "$lib/components/InstallTabs.svelte";
+</script>
+
 <svelte:head>
 	<title>Primeiros passos — Pontia</title>
-	<meta name="description" content="Configure o Pontia no Linux ou macOS com um comando e entre na sua conta pelo navegador. Em app.pontia.dev, crie seu primeiro Bot e delegue uma tarefa a ele." />
+	<meta name="description" content="Configure o Pontia no Linux ou macOS e entre na sua conta pelo navegador. Em app.pontia.dev, crie seu primeiro Bot e delegue uma tarefa a ele." />
 </svelte:head>
 
 # Primeiros passos
 
-Requisitos: Linux ou macOS, Node.js e pelo menos um [agente de programação](/docs/agent-clients) (Pi, Codex, Claude Code etc.).
+Requisitos: Linux ou macOS e pelo menos um [agente de programação](/docs/agent-clients) (Pi, Codex, Claude Code etc.). Os comandos com npx e pnpm exigem Node.js.
 
-**1.** Execute:
+**1.** Escolha um método de instalação e execute os comandos exibidos.
 
-```sh
-npx @pontia/cli init
-```
+<InstallTabs label="Método de instalação" />
 
 **2.** Siga as instruções para entrar na sua conta Pontia pelo navegador.
 
