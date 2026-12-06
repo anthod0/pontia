@@ -1,14 +1,15 @@
 import type { PresencePreference } from "./enums";
-type EventType =
+type ChannelMessageEventType =
   | "message.created"
   | "message.updated"
   | "message.deleted"
+  | "channel.created"
+  | "channel.updated"
+  | "channel.archived";
+type EventType =
   | "request.updated"
   | "inbox.updated"
   | "attention.updated"
-  | "channel.created"
-  | "channel.updated"
-  | "channel.archived"
   | "member.joined"
   | "member.updated"
   | "member.left"
@@ -20,6 +21,14 @@ type EventType =
   | "bot.status_changed"
   | "team.updated";
 export type WsServerEvent =
+  | {
+      [T in ChannelMessageEventType]: {
+        type: T;
+        parent_channel_id?: string | null;
+        parent_message_id?: string | null;
+        [field: string]: unknown;
+      };
+    }[ChannelMessageEventType]
   | { [T in EventType]: { type: T; [field: string]: unknown } }[EventType]
   | { type: "presence.updated"; online_user_ids: string[] }
   | { type: "self.presence_updated"; preference: PresencePreference };

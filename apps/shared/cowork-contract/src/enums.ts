@@ -10,7 +10,7 @@ export const ATTENTION_KINDS = ["mention", "dm"] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 export const PRESENCE_PREFERENCES = ["online", "invisible"] as const;
 export type PresencePreference = (typeof PRESENCE_PREFERENCES)[number];
-export const CHANNEL_KINDS = ["channel", "dm"] as const;
+export const CHANNEL_KINDS = ["channel", "dm", "forum", "topic"] as const;
 export type ChannelKind = (typeof CHANNEL_KINDS)[number];
 export const BOT_AVATAR_COLORS = [
   "blue",

@@ -138,9 +138,32 @@ export interface ChannelMessage<Target extends string | null = string> {
   edited_at?: string | null;
   deleted_at?: string | null;
   reply_to?: string | null;
+  topic?: TopicSummary | null;
+  system_event?: { type: "topic_created"; topic_id: string } | null;
   mentions: { target_kind: MentionKind; target_id: string }[];
   attachments?: MessageAttachment[];
   requests: RequestCard<Target>[];
+}
+
+export type TopicPreviewMessage = Pick<
+  ChannelMessage,
+  "id" | "body" | "sender_user_id" | "sender_team_bot_id" | "created_at"
+>;
+export interface TopicSummary {
+  id: string;
+  parent_channel_id: string;
+  parent_message_id: string | null;
+  opening_message_id: string;
+  name: string;
+  created_by: string;
+  created_at: string;
+  last_message_at: string;
+  latest_reply?: TopicPreviewMessage | null;
+}
+export interface TopicDetail {
+  topic: TopicSummary;
+  opening_message: ChannelMessage<string | null>;
+  parent_channel: ChannelSummary;
 }
 
 export interface AttentionItem {
@@ -172,6 +195,7 @@ export interface InboxSummary {
 export interface TeamSnapshot extends Members {
   team: Team;
   channels: ChannelSummary[];
+  recent_topics: TopicSummary[];
   online_user_ids: string[];
   my_presence_preference: PresencePreference;
   my_default_bot: DefaultBot;
