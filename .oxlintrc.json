@@ -63,6 +63,41 @@
       }
     },
     {
+      "files": ["apps/dashboard/src/features/cowork/**", "apps/dashboard/src/routes/teams/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              { "name": "bits-ui", "message": "Use $lib/components/ui primitives." },
+              {
+                "name": "$lib/i18n/context",
+                "allowImportNames": ["provideEnglish"],
+                "message": "Team/Cowork pages are English-only. Use provideEnglish only to scope shared components."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "(^|/)modes/(local|public)(/|$|[?#])",
+                "message": "Shared code must reference mode dependencies through $dashboard-mode."
+              },
+              {
+                "group": [
+                  "svelte-i18n",
+                  "svelte-i18n/**",
+                  "**/i18n",
+                  "**/i18n/**",
+                  "!$lib/i18n/context",
+                  "!$lib/i18n/English.svelte"
+                ],
+                "message": "Team/Cowork pages are English-only and must not use i18n."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["apps/dashboard/src/lib/components/ui/**"],
       "rules": {
         "no-restricted-imports": [
