@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.6] - 2026-12-06
+
+### Added
+
+- Send follow-up instructions to an active Workflow node with `pontia workflow send`.
+- Bots can read the channel context for a delivered Cowork request. The request appears in Bot chat.
+
+### Changed
+
+- Dashboard chat renders Markdown in user messages, and the memory graph shows labels when you focus on a node.
+- Expanded Dashboard commands show execution status and let you copy the command and its output separately.
+- Bot prompts and handoffs shorten long whole-message quotes. Bots can retrieve the full message from chat history.
+
+### Fixed
+
+- Workflow nodes resume after an asynchronous turn interruption.
+- The first Session prompt stays visible while native history loads.
+
 ## [0.11.5] - 2026-12-05
 
 ### Added
@@ -1644,6 +1662,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.6]: https://github.com/anthod0/pontia/compare/v0.11.5...v0.11.6
 [0.11.5]: https://github.com/anthod0/pontia/compare/v0.11.4...v0.11.5
 [0.11.4]: https://github.com/anthod0/pontia/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/anthod0/pontia/compare/v0.11.2...v0.11.3
