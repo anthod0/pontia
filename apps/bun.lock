@@ -40,6 +40,7 @@
         "@typescript/native": "npm:typescript@^7.0.2",
         "bits-ui": "^2.20.0",
         "cn": "^0.3.0",
+        "marked": "^18.0.9",
         "mdsvex": "^0.12.8",
         "miniflare": "5.20260926.0-alpha",
         "rehype-slug": "^6.0.0",

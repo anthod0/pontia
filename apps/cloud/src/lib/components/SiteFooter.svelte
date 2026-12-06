@@ -13,6 +13,7 @@
   </a>
   <p>{m.footer_tagline()}</p>
   <nav aria-label={m.footer_navigation()}>
+    <a href={localizeHref("/changelog")}>{m.changelog_heading()}</a>
     <a href={repository} target="_blank" rel="noopener">GitHub<ArrowUpRightIcon size={12} /></a>
     <a href="https://x.com/anthod0" target="_blank" rel="noopener">X<ArrowUpRightIcon size={12} /></a>
     <a href="/llms.txt" target="_blank">llms.txt<ArrowUpRightIcon size={12} /></a>

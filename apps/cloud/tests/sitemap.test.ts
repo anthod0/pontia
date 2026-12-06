@@ -15,8 +15,8 @@ test("publishes every language version with reciprocal alternates and an English
     ],
   );
   const entries = [...sitemap.matchAll(/<url>(.*?)<\/url>/g)].map((match) => match[1]);
-  expect(entries).toHaveLength(20);
-  for (const path of ["", "/docs", "/docs/setup", "/blog", "/blog/news"]) {
+  expect(entries).toHaveLength(24);
+  for (const path of ["", "/docs", "/docs/setup", "/blog", "/blog/news", "/changelog"]) {
     const alternatives = [
       ["en", `https://pontia.dev${path || "/"}`],
       ["zh-Hans", `https://pontia.dev/zh${path}`],

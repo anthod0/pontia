@@ -23,6 +23,7 @@ export function renderSitemap(docSlugs: string[], posts: BlogPost[]): string {
   const urls = [
     entry("/"),
     ...docSlugs.toSorted().map((slug) => entry(slug ? `/docs/${slug}` : "/docs")),
+    entry("/changelog"),
     entry("/blog"),
     ...posts.map((post) => entry(`/blog/${post.slug}`)),
   ];

@@ -102,6 +102,7 @@ RUN bun run build && mkdir -p /out && cp -a dist /out/local \
 
 FROM apps-workspace AS cloud
 WORKDIR /src/apps/cloud
+COPY CHANGELOG.md /src/CHANGELOG.md
 RUN bun run build
 COPY docker/e2e/cloud-entrypoint /usr/local/bin/cloud-entrypoint
 # The banner's npm update check can keep a socket alive after local D1 commands finish.

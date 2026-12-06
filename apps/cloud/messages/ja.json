@@ -10,6 +10,8 @@
   "nav_account": "アカウント",
   "nav_menu": "メニュー",
   "nav_preferences": "言語とテーマ",
+  "changelog_heading": "変更履歴",
+  "changelog_description": "Pontia の各バージョンで追加された機能、改善点、修正内容を紹介します。",
   "footer_navigation": "フッターナビゲーション",
   "footer_privacy": "プライバシー",
   "footer_terms": "利用規約",

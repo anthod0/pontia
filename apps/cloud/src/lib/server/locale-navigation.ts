@@ -9,7 +9,7 @@ import {
 } from "../paraglide/runtime";
 
 const pagePaths =
-  /^\/(?:$|docs(?:\/|$)|blog(?:\/|$)|login\/?$|device\/?$|settings(?:\/|$)|auth\/account-conflict\/?$)/;
+  /^\/(?:$|docs(?:\/|$)|changelog\/?$|blog(?:\/|$)|login\/?$|device\/?$|settings(?:\/|$)|auth\/account-conflict\/?$)/;
 const privatePagePaths = /^\/(?:login\/?$|device\/?$|settings(?:\/|$)|auth\/account-conflict\/?$)/;
 const negotiatedVary = "Cookie, Accept-Language, Accept";
 

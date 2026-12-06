@@ -70,7 +70,7 @@ test("a saved language takes precedence over the browser and preserves the desti
   );
 });
 
-test.each(["/", "/docs", "/blog/release"])(
+test.each(["/", "/docs", "/blog/release", "/changelog"])(
   "preserves public caching on unprefixed English page %s",
   async (path) => {
     const response = await navigate(path, {
