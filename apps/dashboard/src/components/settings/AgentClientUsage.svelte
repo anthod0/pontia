@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte'
+  import type { AgentClientDetailCache } from '../../features/settings/agentClientDetailCache'
+  import { untrack, onMount, type Snippet } from 'svelte'
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
   import { Button } from '$lib/components/ui/button'
   import { Skeleton } from '$lib/components/ui/skeleton'
@@ -10,10 +11,10 @@
   import { useDeviceRuntime } from '../../device/context'
   import type { AgentClientQuota, AgentClientQuotaBalance, AgentClientView } from '../../api/types'
 
-  let { client, mobile, showSkeleton }: { client: AgentClientView; mobile: boolean; showSkeleton: boolean } =
+  let { cache, client, mobile, showSkeleton }: { cache: AgentClientDetailCache; client: AgentClientView; mobile: boolean; showSkeleton: boolean } =
     $props()
   const device = useDeviceRuntime()
-  let quota = $state<AgentClientQuota>()
+  let quota = $state<AgentClientQuota | undefined>(untrack(() => cache.quota))
   let pending = $state(true)
   let failed = $state(false)
   let manual = $state(false)
@@ -25,6 +26,7 @@
   let controller: AbortController
   let now = $state(Date.now())
   const available = $derived(quota?.state === 'available')
+  const initialLoading = $derived(pending && (!quota || quota.state === 'unavailable' || quota.state === 'rate_limited'))
   const skeleton = $derived(
     client.client_type === 'codex'
       ? ['window', 'balance']
@@ -47,13 +49,14 @@
     try {
       const result = await device.api.getAgentClientQuota(client, { signal })
       if (signal.aborted) return
-      quota = result
-      failed = result.state === 'rate_limited' || result.state === 'unavailable'
+      const unavailable = result.state === 'rate_limited' || result.state === 'unavailable'
+      if (!unavailable) cache.saveQuota(result)
+      if (!unavailable || !available) quota = result
+      failed = unavailable && !available
       now = Date.now()
     } catch {
       if (!signal.aborted) {
-        quota = undefined
-        failed = true
+        failed = !available
       }
     } finally {
       if (!signal.aborted) pending = false
@@ -144,11 +147,11 @@
 
 {#snippet separator()}<Item.Separator class="my-0 bg-foreground/6 dark:bg-foreground/7" />{/snippet}
 
-{#if pending ? showSkeleton || manual : available || failed}
+{#if initialLoading ? showSkeleton || manual : available || failed}
   <section class="mt-7" aria-label={$t('clients.usage.title')} aria-busy={pending}>
     <div class="flex min-h-7 items-center justify-between gap-3" class:min-h-9={mobile}>
       <h3 class="text-xs font-medium text-muted-foreground" class:text-13={mobile}>{$t('clients.usage.title')}</h3>
-      {#if !pending && available && quota}
+      {#if available && quota}
         {@const at = quota.fetched_at ?? quota.checked_at}
         <div class="flex items-center gap-1 text-xs text-muted-foreground">
           <span title={formatDateTime(at, $currentLocale)}>
@@ -168,7 +171,7 @@
         </div>
       {/if}
     </div>
-    {#if pending}
+    {#if initialLoading}
       <div role="status" aria-label={$t('clients.usage.loading')}>
         {#each skeleton as kind, i (i)}
           {#if i && skeleton[i - 1] !== 'group'}{@render separator()}{/if}

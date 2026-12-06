@@ -1,4 +1,5 @@
 import "./shallowRouting";
+import { testDevice } from "./deviceFixture";
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -867,9 +868,54 @@ test("mobile queries quota only inside the detail and fetches again when reopene
   );
   await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
   expect(entry).not.toHaveTextContent(/62|35,533/);
+  const auth = Promise.withResolvers<typeof quotaAccount>();
+  const quota = Promise.withResolvers<typeof weeklyQuota>();
+  api.getAgentClientAuth.mockReturnValueOnce(auth.promise);
+  api.getAgentClientQuota.mockReturnValueOnce(quota.promise);
   await user.click(entry);
-  await screen.findByRole("progressbar");
+  expect(await screen.findByRole("progressbar")).toHaveAttribute("aria-valuenow", "62");
+  expect(screen.queryByRole("status", { name: "Getting plan usage…" })).toBeNull();
+  expect(api.getAgentClientAuth).toHaveBeenCalledTimes(2);
   expect(api.getAgentClientQuota).toHaveBeenCalledTimes(2);
+  expect(screen.getByText(/Signed in.*Plus/i)).toBeVisible();
+  auth.resolve(clientAuth("authenticated", { account: { plan: "Pro" } }));
+  quota.resolve({
+    ...weeklyQuota,
+    windows: [{ ...weeklyQuota.windows[0], remaining_percent: 28 }],
+  });
+  expect(await screen.findByText(/Signed in.*Pro/i)).toBeVisible();
+  await waitFor(() =>
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "28"),
+  );
+});
+
+test("failed background checks preserve the account and quota until retried", async () => {
+  api.listAgentClients.mockResolvedValue([quotaClient]);
+  api.getAgentClientAuth.mockResolvedValueOnce(quotaAccount);
+  api.getAgentClientQuota.mockResolvedValueOnce(weeklyQuota);
+  const first = render(AgentClientsPage);
+  await screen.findByRole("progressbar");
+  first.unmount();
+  api.getAgentClientAuth.mockRejectedValueOnce(new Error("offline"));
+  api.getAgentClientQuota.mockResolvedValueOnce({ state: "rate_limited" });
+  const user = userEvent.setup();
+  render(AgentClientsPage);
+  await screen.findByRole("button", { name: "Retry" });
+  expect(screen.getByText(/Signed in.*Plus/i)).toBeVisible();
+  expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "62");
+  api.getAgentClientAuth.mockResolvedValueOnce(
+    clientAuth("authenticated", { account: { plan: "Pro" } }),
+  );
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText(/Signed in.*Pro/i)).toBeVisible();
+  api.getAgentClientQuota.mockResolvedValueOnce({
+    ...weeklyQuota,
+    windows: [{ ...weeklyQuota.windows[0], remaining_percent: 28 }],
+  });
+  await user.click(within(screen.getByRole("region", { name: "Plan usage" })).getByRole("button"));
+  await waitFor(() =>
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "28"),
+  );
 });
 
 test("switching clients cancels the pending quota and ignores its late response", async () => {
@@ -923,3 +969,36 @@ test.each(["unsupported", "not_applicable", "unauthenticated"])(
     expect(screen.queryByRole("region", { name: "Plan usage" })).toBeNull();
   },
 );
+
+test("account checks are isolated by connection and discard responses after leaving the detail", async () => {
+  api.listAgentClients.mockResolvedValue([quotaClient]);
+  api.getAgentClientAuth.mockResolvedValueOnce(quotaAccount);
+  api.getAgentClientQuota.mockResolvedValue(weeklyQuota);
+  const scope = vi.spyOn(testDevice.access, "uploadStorageScope").mockResolvedValue("first");
+  try {
+    const first = render(AgentClientsPage);
+    await screen.findByRole("progressbar");
+    first.unmount();
+
+    scope.mockResolvedValue("second");
+    const late = Promise.withResolvers<typeof quotaAccount>();
+    api.getAgentClientAuth.mockReturnValueOnce(late.promise);
+    const second = render(AgentClientsPage);
+    await waitFor(() => expect(api.getAgentClientAuth).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByText("Checking sign-in status…")).toBeVisible();
+    const { signal } = api.getAgentClientAuth.mock.calls[1][1];
+    second.unmount();
+    expect(signal.aborted).toBe(true);
+    late.resolve(quotaAccount);
+    await late.promise;
+
+    api.getAgentClientAuth.mockReturnValueOnce(new Promise(() => {}));
+    render(AgentClientsPage);
+    await waitFor(() => expect(api.getAgentClientAuth).toHaveBeenCalledTimes(3));
+    expect(api.getAgentClientQuota).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  } finally {
+    scope.mockRestore();
+  }
+});

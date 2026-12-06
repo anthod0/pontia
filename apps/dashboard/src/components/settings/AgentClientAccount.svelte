@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AgentClientDetailCache } from '../../features/settings/agentClientDetailCache'
   import { onMount } from 'svelte'
   import { t } from '$lib/i18n'
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
@@ -13,10 +14,11 @@
   import type { AgentClientAuthStatus, AgentClientView } from '../../api/types'
   import AgentClientLoginDialog from './AgentClientLoginDialog.svelte'
 
-  let { client, mobile = false, auth = $bindable() }: { client: AgentClientView; mobile?: boolean; auth?: AgentClientAuthStatus | null } = $props()
+  let { cache, client, mobile = false, auth = $bindable() }: { cache: AgentClientDetailCache; client: AgentClientView; mobile?: boolean; auth?: AgentClientAuthStatus | null } = $props()
   const device = useDeviceRuntime()
   let loading = $state(false)
   let error = $state('')
+  let logoutError = $state('')
   let signingOut = $state(false)
   let loginOpen = $state(false)
   const copyFeedback = createCopyFeedback()
@@ -26,21 +28,53 @@
   const title = $derived(cn('text-heading', mobile && 'text-15'))
   const description = $derived(cn('line-clamp-none break-words text-xs [overflow-wrap:anywhere]', mobile && 'text-13 leading-[18px]'))
 
+  const lifetime = new AbortController()
+  let check: AbortController
   onMount(() => {
-    if (!client.auth_supported) return
-    loading = true
-    const controller = new AbortController()
-    device.api
-      .getAgentClientAuth(client, { signal: controller.signal })
-      .then((value) => (auth = value))
-      .catch((cause) => {
-        if (controller.signal.aborted) return
-        auth = null
-        error = cause instanceof Error ? cause.message : String(cause)
-      })
-      .finally(() => (loading = false))
-    return () => controller.abort()
+    if (client.auth_supported) void refresh()
+    return () => {
+      lifetime.abort()
+      check?.abort()
+    }
   })
+
+  function updateAuth(value: AgentClientAuthStatus) {
+    if (lifetime.signal.aborted) return
+    error = ''
+    if (value.state === 'unauthenticated' || value.state === 'expired' || value.method_id === 'api_key') cache.saveQuota(null)
+    cache.saveAuth(value)
+    auth = value
+  }
+
+  function accountChanged(value: AgentClientAuthStatus) {
+    check?.abort()
+    loading = false
+    updateAuth(value)
+  }
+
+  async function refresh() {
+    check?.abort()
+    check = new AbortController()
+    const { signal } = check
+    loading = !auth
+    error = ''
+    try {
+      const value = await device.api.getAgentClientAuth(client, { signal })
+      if (signal.aborted) return
+      if (value.state === 'unknown') {
+        auth ??= value
+        error = value.detail ?? $t('clients.account.unknown')
+      } else {
+        updateAuth(value)
+      }
+    } catch (cause) {
+      if (signal.aborted) return
+      auth ??= null
+      error = cause instanceof Error ? cause.message : String(cause)
+    } finally {
+      if (!signal.aborted) loading = false
+    }
+  }
 
   async function copyCommand() {
     await copyFeedback.copy(command)
@@ -49,11 +83,11 @@
   async function signOut() {
     if (signingOut) return
     signingOut = true
-    error = ''
+    logoutError = ''
     try {
-      auth = await device.api.logoutAgentClient(client)
+      accountChanged(await device.api.logoutAgentClient(client))
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      logoutError = cause instanceof Error ? cause.message : String(cause)
     } finally {
       signingOut = false
     }
@@ -64,9 +98,10 @@
   <Item.Content class="min-w-0 gap-1">
     <Item.Title class={title}>{$t('clients.account.title')}</Item.Title>
     <Item.Description class={description}>
-      {#if loading}
+      {#if logoutError}<span class="text-warning">{logoutError}</span>
+      {:else if loading}
         <span class="inline-flex items-center gap-1.5"><CircleNotchIcon class="size-3 animate-spin" />{$t('clients.account.checking')}</span>
-      {:else if error}
+      {:else if error && !auth}
         <span class="text-warning">{error}</span>
       {:else if auth?.state === 'authenticated'}
         {$t('clients.account.authenticated', { account: auth.account?.label ?? auth.account?.plan ?? client.name })}
@@ -82,6 +117,9 @@
         {$t('clients.account.unknown')}
       {/if}
     </Item.Description>
+    {#if error && client.auth_supported}
+      <Button variant="ghost" size="sm" onclick={refresh}>{$t('common.retry')}</Button>
+    {/if}
     {#if (!client.auth_supported || auth?.methods.length === 0) && guidance?.status !== 'configured' && command}
       <div class="mt-1 flex min-w-0 items-center gap-1 rounded-item bg-muted px-2 py-1">
         <code class="min-w-0 flex-1 truncate font-mono text-xs text-foreground" title={command}>{command}</code>
@@ -105,5 +143,5 @@
 </Item.Root>
 
 {#if auth && auth.methods.length}
-  <AgentClientLoginDialog bind:open={loginOpen} {client} {auth} onSignedIn={(status) => (auth = status)} />
+  <AgentClientLoginDialog bind:open={loginOpen} {client} {auth} onSignedIn={accountChanged} />
 {/if}

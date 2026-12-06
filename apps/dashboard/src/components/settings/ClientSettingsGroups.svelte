@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  import { useDeviceRuntime } from '../../device/context'
+  import { agentClientDetailCache, type AgentClientDetailCache } from '../../features/settings/agentClientDetailCache'
   import { t, currentLocale } from '$lib/i18n'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import CircleNotchIcon from 'phosphor-svelte/lib/CircleNotchIcon'
@@ -28,6 +31,17 @@
     mobile = false,
   }: { settings: ReturnType<typeof createAgentClients>; client: AgentClientView; mobile?: boolean } = $props()
   let auth = $state<AgentClientAuthStatus | null>()
+  const device = useDeviceRuntime()
+  let cache = $state.raw<AgentClientDetailCache>()
+  onMount(() => {
+    const lifetime = new AbortController()
+    void device.access.uploadStorageScope().then((scope) => {
+      if (lifetime.signal.aborted) return
+      cache = agentClientDetailCache(scope, client)
+      if (client.auth_supported) auth = cache.auth
+    })
+    return () => lifetime.abort()
+  })
   const quotaSupported = $derived(
     (['codex', 'claude-agent'].includes(client.client_type) && client.client_key === 'default') ||
     (client.client_type === 'acp' && client.client_key === 'antigravity')
@@ -245,13 +259,13 @@
       {/if}
       {#if detected}
         <Item.Separator class={separator} />
-        <AgentClientAccount {client} {mobile} bind:auth />
+        {#if cache}<AgentClientAccount {cache} {client} {mobile} bind:auth />{/if}
       {/if}
     </Item.Group>
   </section>
 
-  {#if detected && quotaSupported && accountReady && !signedOut && auth?.method_id !== 'api_key'}
-    <AgentClientUsage {client} {mobile} showSkeleton={subscriptionAccount} />
+  {#if cache && detected && quotaSupported && accountReady && !signedOut && auth?.method_id !== 'api_key'}
+    <AgentClientUsage {cache} {client} {mobile} showSkeleton={subscriptionAccount} />
   {/if}
 
   {#if client.has_record}

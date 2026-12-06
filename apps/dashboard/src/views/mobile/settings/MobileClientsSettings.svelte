@@ -98,8 +98,8 @@
   >{/snippet}
 {#snippet detail()}{#if settings.error}<p role="alert" class="mb-3 text-13 text-destructive">
       {settings.error}
-    </p>{/if}{#if settings.selected}<ClientSettingsGroups
+    </p>{/if}{#if settings.selected}{#key settings.selected.id}<ClientSettingsGroups
       {settings}
       client={settings.selected}
       mobile
-    />{/if}{/snippet}
+    />{/key}{/if}{/snippet}
