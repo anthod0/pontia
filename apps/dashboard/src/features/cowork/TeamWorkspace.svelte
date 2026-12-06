@@ -5,6 +5,7 @@
   import GearIcon from 'phosphor-svelte/lib/GearIcon'
   import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
+  import * as RadioGroup from '$lib/components/ui/radio-group'
   import { Label } from '$lib/components/ui/label'
   import * as Empty from '$lib/components/ui/empty'
   import * as Tooltip from '$lib/components/ui/tooltip'
@@ -26,6 +27,12 @@
   import { humanAvatar } from './MembersPanel.svelte'
   import type { ChannelSummary, TeamSnapshot } from './types'
   import FileDropZone from '../../components/chat/FileDropZone.svelte'
+  import TopicView from './TopicView.svelte'
+  import NewTopicView from './NewTopicView.svelte'
+  import ForumView from './ForumView.svelte'
+  import ChannelSettings from './ChannelSettings.svelte'
+  import ChatsIcon from 'phosphor-svelte/lib/ChatsIcon'
+  import { CoworkError } from './context'
   import Channel from './Channel.svelte'
 
   const access = useCowork()
@@ -35,12 +42,15 @@
   let {
     slug,
     channelId,
+    topicId,
+    newTopic = false,
     settings = false,
-  }: { slug?: string; channelId?: string; settings?: boolean } = $props()
+  }: { slug?: string; channelId?: string; topicId?: string; newTopic?: boolean; settings?: boolean } = $props()
   const host = useDashboardHost()
   const teams = $derived(summary.teams)
   let dialog = $state<'' | 'team' | 'join' | 'channel'>('')
   let busy = $state(false)
+  let channelKind = $state<'channel' | 'forum'>('channel')
   let name = $state('')
   const session = createTeamSession(access, (): string | undefined => channelId ?? selected?.id, () => {
     toast.info('You no longer have access to this team.')
@@ -70,10 +80,21 @@
     if (id) return untrack(() => session.connect(id))
   })
   $effect(() => {
-    if (channelId && snapshot && !channels.some(c => c.id === channelId))
-      void goto('/teams/' + slug, { replaceState: true })
+    if (!channelId || !snapshot || !teamId || selected) return
+    const controller = new AbortController()
+    const base = '/teams/' + slug
+    const hash = page.url.hash
+    void api.topic(teamId, channelId, controller.signal).then(({topic}) => {
+      if (!controller.signal.aborted) return goto(base + '/c/' + topic.parent_channel_id + '/t/' + topic.id + hash, { replaceState: true })
+    }).catch(cause => {
+      if (controller.signal.aborted) return
+      if (cause instanceof CoworkError && [403,404,410].includes(cause.status)) void goto(base, {replaceState: true})
+      else toast.error(String(cause))
+    })
+    return () => controller.abort()
   })
   function openDialog(mode: typeof dialog) {
+    channelKind = 'channel'
     name = ''
     dialog = mode
   }
@@ -90,7 +111,7 @@
         await summary.refresh()
         await goto('/teams/' + team.slug)
       } else if (current) {
-        const channel = await api.createChannel(current.id, value)
+        const channel = await api.createChannel(current.id, value, channelKind)
         await calibrate()
         await goto('/teams/' + current.slug + '/c/' + channel.id)
       }
@@ -191,8 +212,9 @@
               {/if}
             </div>
             <Sidebar.Menu>
-              {#each channels.filter((c) => c.kind === kind) as c (c.id)}
-                {@const editable = current.role === 'owner' && c.kind === 'channel'}
+              {#each channels.filter((c) => c.kind === kind || (kind === 'channel' && c.kind === 'forum')) as c (c.id)}
+                {@const recent = (snapshot.recent_topics ?? []).filter(t => t.parent_channel_id === c.id).slice(0,5)}
+                {@const editable = current.role === 'owner' && c.kind !== 'dm'}
                 {@const active = c.id === selected?.id}
                 {@const panelOpen = active && page.url.searchParams.get('members') === 'settings'}
                 {@const peer = snapshot?.members.find((m) => m.user_id === c.peer_user_id)}
@@ -207,9 +229,9 @@
                             'size-5',
                             snapshot?.online_user_ids.includes(c.peer_user_id ?? ''),
                           )}
-                        {/if}
+                        {:else if c.kind === 'forum'}<ChatsIcon />{/if}
                         <span class:font-semibold={c.unread_count > 0}>
-                          {kind === 'dm' ? (peer?.display_name ?? c.peer_user_id ?? 'Member') : '# ' + c.name}
+                          {kind === 'dm' ? (peer?.display_name ?? c.peer_user_id ?? 'Member') : c.kind === 'forum' ? c.name : '# ' + c.name}
                         </span>
                       </a>
                     {/snippet}
@@ -222,7 +244,7 @@
                             {...props}
                             showOnHover={!active}
                             class="bg-transparent text-muted-foreground hover:bg-transparent hover:text-heading aria-pressed:text-primary"
-                            aria-label={'Channel settings for #' + c.name}
+                            aria-label={'Channel settings for ' + (c.kind === 'forum' ? '' : '#') + c.name}
                             aria-pressed={panelOpen}
                             onclick={() =>
                               goto(
@@ -250,6 +272,13 @@
                     >
                       {count > 99 ? '99+' : count}
                     </Sidebar.MenuBadge>{/if}
+                  {#if c.kind === 'channel' && recent.length}
+                    <Sidebar.MenuSub>
+                      {#each recent as topic (topic.id)}
+                        <Sidebar.MenuSubItem><Sidebar.MenuSubButton href={'/teams/' + current.slug + '/c/' + c.id + '/t/' + topic.id} isActive={topicId === topic.id}><span>{topic.name}</span></Sidebar.MenuSubButton></Sidebar.MenuSubItem>
+                      {/each}
+                    </Sidebar.MenuSub>
+                  {/if}
                 </Sidebar.MenuItem>
               {/each}
             </Sidebar.Menu>
@@ -269,19 +298,30 @@
     <div class="flex min-w-0 flex-1 flex-col">
       {#if session.error}{@render errorAlert(session.error, () => calibrate(true))}{/if}
       <div class="flex min-h-0 flex-1">
-        {#key current?.id + '/' + feedId}
+        {#key current?.id + '/' + feedId + '/' + (topicId ?? newTopic)}
           <FileDropZone>
-            <Channel
-              team={current}
-              channel={selected}
-              channelId={feedId}
-              {snapshot}
-              presence={session.presence}
-              subscribe={session.subscribe}
-              {calibrate}
-              onUpdated={session.updateChannel}
-              loadingError={!!session.error}
-            />
+            {#if current && snapshot && selected && newTopic && (selected.kind === 'forum' || selected.kind === 'channel')}
+              <NewTopicView team={current} channel={selected} {snapshot} />
+            {:else if current && snapshot && selected && topicId}
+              <TopicView team={current} channel={selected} {snapshot} {topicId} subscribe={session.subscribe}/>
+            {:else if current && selected?.kind === 'forum'}
+              <ForumView team={current} channel={selected} subscribe={session.subscribe} />
+              {#if current.role === 'owner' && page.url.searchParams.get('members') === 'settings'}
+                <ChannelSettings team={current} channel={selected} onUpdated={session.updateChannel} onArchived={() => calibrate(true)} onClose={() => goto(page.url.pathname)} />
+              {/if}
+            {:else if !topicId && !newTopic && (selected || !channelId)}
+              <Channel
+                team={current}
+                channel={selected}
+                channelId={feedId}
+                {snapshot}
+                presence={session.presence}
+                subscribe={session.subscribe}
+                {calibrate}
+                onUpdated={session.updateChannel}
+                loadingError={!!session.error}
+              />
+            {:else}{@render loadingState('Loading channel…')}{/if}
           </FileDropZone>
         {/key}
       </div>
@@ -332,6 +372,19 @@
           bind:value={name}
         />
       </div>
+      {#if dialog === 'channel'}
+        <fieldset class="grid gap-2">
+          <legend class="mb-2 text-sm font-medium">Channel type</legend>
+          <RadioGroup.Root aria-label="Channel type" bind:value={channelKind} class="flex gap-4">
+            {#each ['channel', 'forum'] as value (value)}
+              <div class="flex items-center gap-2">
+                <RadioGroup.Item id={'kind-' + value} {value} />
+                <Label for={'kind-' + value}>{value === 'channel' ? 'Chat' : 'Forum'}</Label>
+              </div>
+            {/each}
+          </RadioGroup.Root>
+        </fieldset>
+      {/if}
       <Dialog.Footer>
         <Button variant="outline" disabled={busy} onclick={() => (dialog = '')}>Cancel</Button><Button
           type="submit"

@@ -24,7 +24,7 @@
   import FileDropZone from '../../../components/chat/FileDropZone.svelte'
   import MessageBody from '../MessageBody.svelte'
   import MyBotsDialog from '../MyBotsDialog.svelte'
-  import { closeReason, requestIdentity } from '../Channel.svelte'
+  import { closeReason, requestIdentity } from '../MessageRow.svelte'
 
   provideEnglish()
 

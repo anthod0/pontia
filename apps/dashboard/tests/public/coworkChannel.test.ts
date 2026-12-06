@@ -1,7 +1,7 @@
 import { CoworkApi } from "../../src/features/cowork/api";
 import { expect, test, vi } from "vitest";
 import { mentionCandidates, sendChannelMessage } from "../../src/features/cowork/Composer.svelte";
-import { closeReason, requestIdentity } from "../../src/features/cowork/Channel.svelte";
+import { closeReason, requestIdentity } from "../../src/features/cowork/MessageRow.svelte";
 import type { Members, SelfTriggerRequest } from "../../src/features/cowork/types";
 import type { DashboardHost } from "../../src/device/hostContext";
 import type { useCowork } from "../../src/features/cowork/context";

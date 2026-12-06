@@ -1,6 +1,6 @@
 import { CoworkError, type useCowork } from "./context";
 import { teamPresence } from "./presence.svelte";
-import type { ChannelSummary, TeamSnapshot, WsServerEvent } from "./types";
+import type { TeamSnapshot, WsServerEvent } from "./types";
 
 export type FeedChange = { full: boolean; changedMessages: string[] };
 
@@ -24,7 +24,9 @@ export function createTeamSession(
   let active: { id: string; controller: AbortController } | undefined;
   let generation = 0;
   let channelVersion = 0;
-  let latestChannels: { version: number; channels: ChannelSummary[] } | undefined;
+  let latestChannels:
+    | { version: number; data: Pick<TeamSnapshot, "channels" | "recent_topics"> }
+    | undefined;
   const listeners = new Map<(change: FeedChange) => void, string>();
   let presence = $state.raw<ReturnType<typeof teamPresence>>();
   async function calibrate(unscoped = false): Promise<void> {
@@ -41,8 +43,11 @@ export function createTeamSession(
       const data = await access.api.snapshot(id, cid, signal);
       if (signal.aborted || request !== generation) return;
       if (!latestChannels || version >= latestChannels.version)
-        latestChannels = { version, channels: data.channels };
-      snapshot = presence.finishLoad({ ...data, channels: latestChannels.channels });
+        latestChannels = {
+          version,
+          data: { channels: data.channels, recent_topics: data.recent_topics },
+        };
+      snapshot = presence.finishLoad({ ...data, ...latestChannels.data });
       error = "";
     } catch (cause) {
       if (signal.aborted || request !== generation) return;
@@ -65,8 +70,8 @@ export function createTeamSession(
     try {
       const result = await access.api.channels(id, signal);
       if (version !== channelVersion || signal.aborted) return;
-      latestChannels = { version, channels: result.channels };
-      if (snapshot) snapshot = { ...snapshot, channels: result.channels };
+      latestChannels = { version, data: result };
+      if (snapshot) snapshot = { ...snapshot, ...result };
     } catch (cause) {
       if (!signal.aborted && version === channelVersion) error = String(cause);
     }
@@ -102,15 +107,25 @@ export function createTeamSession(
             (!("channel_id" in e) || !e.channel_id || e.channel_id === cid) &&
             /^(message|inbox|request)\./.test(e.type),
         );
-        if (full || feed.length)
+        const parentEvents = batch.filter(
+          (e) => "parent_channel_id" in e && e.parent_channel_id === cid,
+        );
+        if (full || feed.length || parentEvents.length)
           notify({
             full,
-            changedMessages: feed.flatMap((e) =>
-              (e.type === "message.updated" || e.type === "message.deleted") &&
-              typeof e.message_id === "string"
-                ? [e.message_id]
-                : [],
-            ),
+            changedMessages: [
+              ...parentEvents.flatMap((e) =>
+                "parent_message_id" in e && typeof e.parent_message_id === "string"
+                  ? [e.parent_message_id]
+                  : [],
+              ),
+              ...feed.flatMap((e) =>
+                (e.type === "message.updated" || e.type === "message.deleted") &&
+                typeof e.message_id === "string"
+                  ? [e.message_id]
+                  : [],
+              ),
+            ],
           });
       }
       if (batch.some((e) => /^(attention|inbox|request|member|team|owner)\./.test(e.type)))
@@ -157,7 +172,7 @@ export function createTeamSession(
     get error() {
       return error;
     },
-    updateChannel(updated: ChannelSummary) {
+    updateChannel(updated: TeamSnapshot["channels"][number]) {
       if (snapshot)
         snapshot = {
           ...snapshot,

@@ -9,7 +9,9 @@ export function channelViewport(
   lastRead: () => number | undefined,
   signal: AbortSignal,
   visible: () => boolean,
+  initialPosition?: "top" | "bottom",
 ) {
+  let positioned = false;
   async function markVisible() {
     const feed = element();
     const watermark = lastRead();
@@ -51,7 +53,9 @@ export function channelViewport(
     const target = anchor && document.getElementById("message-" + anchor);
     const current = element();
     if (target) target.scrollIntoView({ block: "center" });
-    else if (current && follow) current.scrollTop = current.scrollHeight;
+    else if (current && follow)
+      current.scrollTop = !positioned && initialPosition === "top" ? 0 : current.scrollHeight;
+    if (current) positioned = true;
     await markVisible();
   }
   async function older() {

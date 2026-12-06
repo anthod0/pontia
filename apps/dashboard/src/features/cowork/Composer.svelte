@@ -78,6 +78,9 @@
     onlineUserIds,
     mobile = false,
     refresh,
+    submitLabel = "Send",
+    allowEmpty = false,
+    onSubmit,
   }: {
     channelId: string
     dmPeerId?: string | null
@@ -86,7 +89,10 @@
     mobile?: boolean
     onlineUserIds: string[]
     members: Members
-    refresh: () => Promise<void>
+    refresh?: () => Promise<void>
+    submitLabel?: string
+    allowEmpty?: boolean
+    onSubmit?: (input: import("./api").MessageInput) => Promise<void>
   } = $props()
   const access = useCowork()
   const key = new PluginKey('coworkMention')
@@ -202,7 +208,7 @@
     suggestion ? mentionCandidates(members, onlineUserIds, access.userId, suggestion.query, dmPeerId) : [],
   )
   const cannotSend = $derived(
-    busy || body.length > MAX_MESSAGE_LENGTH || (!body.trim() && !attachments.length)
+    busy || body.length > MAX_MESSAGE_LENGTH || (!allowEmpty && !body.trim() && !attachments.length)
     || attachments.some(item => item.progress < 100 || item.error),
   )
   $effect(() => {
@@ -311,17 +317,21 @@
     busy = true
     editor.setEditable(false)
     try {
-      const results = await sendChannelMessage(
-        access, host, teamId, channelId, body, mentions, attachments.map(item => item.fileId!),
-      )
-      if (results.some((r) => !r.delivered && r.reason === 'offline'))
-        toast.info('The device is offline. Send to the bot when it is back online.')
-      if (results.some((r) => !r.delivered && r.reason === 'error'))
-        toast.error('Delivery failed. Try again from the original message.')
+      const attachment_ids = attachments.map(item => item.fileId!)
+      if (onSubmit) await onSubmit({ body, mentions, attachment_ids })
+      else {
+        const results = await sendChannelMessage(
+          access, host, teamId, channelId, body, mentions, attachment_ids,
+        )
+        if (results.some((r) => !r.delivered && r.reason === 'offline'))
+          toast.info('The device is offline. Send to the bot when it is back online.')
+        if (results.some((r) => !r.delivered && r.reason === 'error'))
+          toast.error('Delivery failed. Try again from the original message.')
+      }
       clearSentFiles()
       if (editor.isDestroyed) return
       editor.commands.clearContent()
-      await refresh()
+      await refresh?.()
     } catch (e) {
       if (editor.isDestroyed) attachments.forEach(removeFile)
       toast.error(String(e))
@@ -453,7 +463,7 @@
     <button
       type="submit"
       class="mobile-icon mb-0.5 bg-primary text-primary-foreground disabled:opacity-40"
-      aria-label="Send"
+      aria-label={submitLabel}
       aria-busy={busy}
       disabled={cannotSend}
       onmousedown={(event) => event.preventDefault()}
@@ -467,8 +477,8 @@
         pill
         {busy}
         disabled={cannotSend}
-        label="Send"
-        tooltip="Send"
+        label={submitLabel}
+        tooltip={submitLabel}
         shortcut={formatShortcutKeys(['Mod', 'Enter'])}
       />
     </div>

@@ -2,6 +2,7 @@
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import CrownIcon from 'phosphor-svelte/lib/CrownIcon'
+  import ChatsIcon from "phosphor-svelte/lib/ChatsIcon"
   import HashIcon from 'phosphor-svelte/lib/HashIcon'
   import InfoIcon from 'phosphor-svelte/lib/InfoIcon'
   import XIcon from 'phosphor-svelte/lib/XIcon'
@@ -36,6 +37,7 @@
   let draftTopic = $state<string>()
   const name = $derived(draftName ?? channel.name)
   const topic = $derived(draftTopic ?? channel.topic ?? '')
+  const displayName = $derived((channel.kind === 'forum' ? '' : '#') + channel.name)
   const dirty = $derived(name.trim() !== channel.name || topic !== (channel.topic ?? ''))
   let busy = $state(false)
   let confirming = $state(false)
@@ -84,7 +86,7 @@
       <Label for="channel-name">Name</Label>
       <div class="relative">
         <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-          #
+          {#if channel.kind === "forum"}<ChatsIcon />{:else}#{/if}
         </span>
         <Input
           id="channel-name"
@@ -106,7 +108,7 @@
     </div>
     <div class="grid gap-2">
       <Label for="channel-topic">
-        Topic <span class={['text-xs font-normal text-muted-foreground', mobile && 'ml-auto']}>Optional</span>
+        Description <span class={['text-xs font-normal text-muted-foreground', mobile && 'ml-auto']}>Optional</span>
       </Label>
       <Textarea
         id="channel-topic"
@@ -150,7 +152,7 @@
 {#snippet archiveSection()}
   {#if channel.is_default}
     <p class="flex items-start gap-2 text-sm text-muted-foreground">
-      <InfoIcon class="mt-0.5 shrink-0" />#{channel.name} is the team’s default channel. Every member joins it,
+      <InfoIcon class="mt-0.5 shrink-0" />{displayName} is the team’s default channel. Every member joins it,
       so it can’t be archived.
     </p>
   {:else if mobile}
@@ -166,7 +168,7 @@
     </p>
     <Sheet.Root bind:open={confirming}>
       <BottomSheet dismiss={() => (confirming = false)} showCloseButton={false} aria-describedby={undefined}>
-        <Sheet.Title>Archive #{channel.name}?</Sheet.Title>
+        <Sheet.Title>Archive {displayName}?</Sheet.Title>
         {@render consequences()}
         {#if error}<p role="alert">{error}</p>{/if}
         <Button
@@ -184,7 +186,7 @@
     </Sheet.Root>
   {:else if confirming}
     <div class="rounded-item bg-muted p-3.5">
-      <h3 class="text-sm font-semibold">Archive #{channel.name}?</h3>
+      <h3 class="text-sm font-semibold">Archive {displayName}?</h3>
       {@render consequences()}
       <div class="flex justify-end gap-2">
         <Button size="sm" variant="outline" disabled={busy} onclick={() => (confirming = false)}>
@@ -216,9 +218,9 @@
 
 {#if mobile}
   <div class="mb-6 mt-3 flex items-center gap-3">
-    <span class="grid size-11 shrink-0 place-items-center rounded-item border bg-muted"><HashIcon /></span>
+    <span class="grid size-11 shrink-0 place-items-center rounded-item border bg-muted">{#if channel.kind === 'forum'}<ChatsIcon />{:else}<HashIcon />{/if}</span>
     <div class="min-w-0">
-      <strong class="block truncate">#{channel.name}</strong><small class="text-muted-foreground">
+      <strong class="block truncate">{displayName}</strong><small class="text-muted-foreground">
         {team.member_count}
         {team.member_count === 1 ? 'member' : 'members'} · {team.name}
       </small>

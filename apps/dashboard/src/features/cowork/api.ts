@@ -13,10 +13,17 @@ import type {
   RequestCard,
   SelfTriggerRequest,
   Team,
+  TopicDetail,
+  TopicSummary,
   TeamInvite,
   TeamSnapshot,
 } from "./types";
 
+export type MessageInput = {
+  body: string;
+  mentions: ChannelMessage["mentions"];
+  attachment_ids?: string[];
+};
 export type BotChoice = Pick<Bot, "name" | "avatar_shape" | "avatar_color"> & {
   device_id: string;
   local_bot_id: string;
@@ -66,14 +73,40 @@ export class CoworkApi {
     );
   }
   channels(id: string, signal: AbortSignal) {
-    return this.request<{ channels: ChannelSummary[] }>(team(id) + "/channels", undefined, {
+    return this.request<Pick<TeamSnapshot, "channels" | "recent_topics">>(
+      team(id) + "/channels",
+      undefined,
+      {
+        signal,
+      },
+    );
+  }
+  createChannel(id: string, name: string, kind: "channel" | "forum" = "channel") {
+    return this.request<ChannelSummary>(team(id) + "/channels", { name, kind });
+  }
+  topics(id: string, cid: string, signal: AbortSignal, cursor?: string) {
+    return this.request<{ topics: TopicSummary[]; next_cursor: string | null }>(
+      channel(id, cid) + "/topics" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
+      undefined,
+      { signal },
+    );
+  }
+  topic(id: string, tid: string, signal: AbortSignal) {
+    return this.request<TopicDetail>(team(id) + "/topics/" + encodeURIComponent(tid), undefined, {
       signal,
     });
   }
-  createChannel(id: string, name: string) {
-    return this.request<ChannelSummary>(team(id) + "/channels", { name });
+  createTopic(
+    id: string,
+    cid: string,
+    input: { name: string } & (MessageInput | { parent_message_id: string }),
+  ) {
+    return this.request<TopicDetail & { self_trigger_requests?: SelfTriggerRequest[] }>(
+      channel(id, cid) + "/topics",
+      input,
+    );
   }
-  editChannel(id: string, cid: string, body: Pick<ChannelSummary, "name" | "topic">) {
+  editChannel(id: string, cid: string, body: { name: string; topic?: string | null }) {
     return this.request<ChannelSummary>(channel(id, cid), body, { method: "PATCH" });
   }
   archiveChannel(id: string, cid: string) {
@@ -87,11 +120,7 @@ export class CoworkApi {
       signal,
     });
   }
-  sendMessage(
-    id: string,
-    cid: string,
-    body: { body: string; mentions: ChannelMessage["mentions"]; attachment_ids?: string[] },
-  ) {
+  sendMessage(id: string, cid: string, body: MessageInput) {
     return this.request<{
       id: string;
       seq: number;

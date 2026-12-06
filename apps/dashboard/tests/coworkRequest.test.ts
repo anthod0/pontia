@@ -12,6 +12,12 @@ test("decodes external text once and keeps DM metadata separate", () => {
     ownerNote: null,
   });
 });
+test("preserves the topic location on a bot request", () => {
+  expect(
+    parseCoworkRequest(dm.replace('channel_kind="dm"', 'channel_kind="topic" channel="Design"'))
+      ?.channel,
+  ).toBe("Design");
+});
 test.each([
   "Team #general\n\nLee\n\nOld prompt",
   dm.replace("</external_message>", ""),

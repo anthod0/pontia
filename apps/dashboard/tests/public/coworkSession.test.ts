@@ -113,6 +113,18 @@ test("routes coalesced events to their channel and recalibrates after structure 
     [{ full: true, changedMessages: [] }],
     [{ full: true, changedMessages: [] }],
   ]);
+  const topic = vi.fn();
+  session.subscribe("topic", topic);
+  socket.onEvent({
+    type: "message.updated",
+    channel_id: "topic",
+    message_id: "reply",
+    parent_channel_id: "general",
+    parent_message_id: "opening",
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  expect(topic).toHaveBeenLastCalledWith({ full: false, changedMessages: ["reply"] });
+  expect(update).toHaveBeenLastCalledWith({ full: false, changedMessages: ["opening"] });
   socket.onEvent({ type: "channel.updated" });
   stop();
   await vi.advanceTimersByTimeAsync(50);

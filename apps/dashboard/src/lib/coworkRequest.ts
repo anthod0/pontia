@@ -23,7 +23,10 @@ export function parseCoworkRequest(text: string): CoworkRequest | null {
     !root.getAttribute("request_id") ||
     !team ||
     !sender ||
-    !((kind === "channel" && channel) || (kind === "dm" && channel === null)) ||
+    !(
+      ((kind === "channel" || kind === "topic") && channel) ||
+      (kind === "dm" && channel === null)
+    ) ||
     root.attributes.length !== (channel === null ? 4 : 5) ||
     Array.from(root.childNodes).some(
       (n) =>
