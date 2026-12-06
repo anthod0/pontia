@@ -366,13 +366,24 @@ test("custom port endpoints use the entered IPv4 or bracketed IPv6 address", asy
   }
 });
 
+test("port 80 is accepted for self-hosted edge deployment", async () => {
+  const event = await authenticatedEvent(ownerId);
+  expect(await issueDeployment(deploymentRequest(event, "edge.example.com", "80"))).toMatchObject({
+    deployment: {
+      port: 80,
+      endpoint: "edge.example.com:80",
+      command: expect.stringContaining("--port 80"),
+    },
+  });
+});
+
 test("blank port uses 443 and invalid ports preserve both inputs", async () => {
   const event = await authenticatedEvent(ownerId);
   const hostname = "Edge.Example.COM";
   expect(await issueDeployment(deploymentRequest(event, hostname, ""))).toMatchObject({
     deployment: { port: 443, endpoint: "edge.example.com" },
   });
-  for (const port of ["0", "25", "80", "6000", "65536", "44.3", "abc", "0x20", "1e3", " 443"]) {
+  for (const port of ["0", "25", "6000", "65536", "44.3", "abc", "0x20", "1e3", " 443"]) {
     expect(await issueDeployment(deploymentRequest(event, hostname, port))).toMatchObject({
       status: 400,
       data: { hostname, port, field: "port" },

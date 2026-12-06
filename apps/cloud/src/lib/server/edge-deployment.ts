@@ -83,7 +83,7 @@ export async function issueEdgeDeployment(
   dependencies: DeploymentDependencies = defaultDependencies,
 ): Promise<DeploymentIssue> {
   if (!isValidEdgeHost(hostname)) return { status: "invalid" };
-  if (!isEdgePort(port) || port === 80) return { status: "invalid_port" };
+  if (!isEdgePort(port)) return { status: "invalid_port" };
   if (await db.select({ id: edges.id }).from(edges).where(registeredHostname(hostname)).get()) {
     return { status: "conflict" };
   }

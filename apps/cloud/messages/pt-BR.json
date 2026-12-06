@@ -378,7 +378,7 @@
   "deploy_expires": "Este comando expira às {time}.",
   "deploy_hostname_label": "Nome de domínio ou endereço IP público",
   "deploy_port_label": "Porta HTTPS",
-  "deploy_error_port_invalid": "Informe uma porta HTTPS permitida entre 1 e 65535. A porta 80 é reservada para HTTP-01.",
+  "deploy_error_port_invalid": "Informe uma porta HTTPS permitida entre 1 e 65535.",
   "deploy_dns_requirement": "Informe um endereço IP público ou aponte um registro A ou AAAA diretamente para ele, com o proxy de DNS desativado.",
   "deploy_port_requirement": "Libere a porta TCP 80 de entrada para que o Let's Encrypt emita e renove certificados via HTTP-01. Libere também a porta do serviço HTTPS (443 por padrão ou uma porta personalizada, como 8443).",
   "deploy_another": "Implantar outro Edge",

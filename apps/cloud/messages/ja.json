@@ -378,7 +378,7 @@
   "deploy_expires": "このコマンドは {time} に期限切れになります。",
   "deploy_hostname_label": "ドメイン名またはパブリック IP アドレス",
   "deploy_port_label": "HTTPS ポート",
-  "deploy_error_port_invalid": "1～65535 の範囲で使用可能な HTTPS ポートを入力してください。ポート 80 は HTTP-01 用です。",
+  "deploy_error_port_invalid": "1～65535 の範囲で使用可能な HTTPS ポートを入力してください。",
   "deploy_dns_requirement": "パブリック IP アドレスを直接入力するか、DNS プロキシを無効にして A または AAAA レコードをそのアドレスに向けてください。",
   "deploy_port_requirement": "Let's Encrypt が HTTP-01 で証明書を発行・更新できるように、TCP ポート 80 の受信を許可してください。HTTPS サービス用にも、既定の 443 または 8443 などのカスタムポートを開放してください。",
   "deploy_another": "別の Edge をデプロイ",
