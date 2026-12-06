@@ -1,5 +1,10 @@
-use super::*;
+use std::path::Path;
+
+use super::registration;
+use pontia_agent_control::client_contract::ClientServicePhase;
 use pontia_agent_control::{AgentControl, clients::ClientRegistry};
+use pontia_core::Error;
+use pontia_runtime::ProcessFingerprint;
 
 async fn offline_session(root: &Path, fingerprint: Option<&ProcessFingerprint>) -> AgentControl {
     let db = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")
