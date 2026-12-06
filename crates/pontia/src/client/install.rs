@@ -5,7 +5,7 @@ use pontia_agent_control::client_contract::{
     install::{ClientInstaller, InstallMethod, InstallProvenance, InstallSpec},
 };
 use pontia_config::AppConfig;
-use pontia_runtime::client_operations::{self as operations, Phase, Status};
+use pontia_runtime::client_operations::{self as operations, Action, Phase, Status};
 use serde_json::{Value, json};
 use std::{
     io::{self, Write},
@@ -30,20 +30,47 @@ pub(super) struct Options {
     yes: bool,
 }
 
-fn method<'a>(spec: &'a InstallSpec, id: Option<&str>) -> Result<&'a InstallMethod, String> {
-    spec.methods
-        .iter()
-        .find(|m| id.map_or(m.recommended, |id| m.id == id))
-        .ok_or_else(|| {
-            format!(
-                "No matching installation method: {}",
-                id.unwrap_or("recommended")
-            )
-        })
+#[derive(Debug, Args)]
+pub(super) struct UpgradeOptions {
+    client: String,
+    #[arg(long)]
+    method: Option<String>,
+    #[arg(long)]
+    yes: bool,
 }
 
-fn allowed(spec: &InstallSpec, method: &InstallMethod) -> io::Result<()> {
-    if spec.provenance != InstallProvenance::NotInstalled {
+pub(super) async fn upgrade(options: UpgradeOptions, config: AppConfig) -> Result<Value, String> {
+    run(
+        Options {
+            client: Some(options.client),
+            method: options.method,
+            list: false,
+            yes: options.yes,
+            no_setup: true,
+            no_enable: true,
+        },
+        config,
+        Action::Upgrade,
+    )
+    .await
+}
+
+fn method<'a>(spec: &'a InstallSpec, id: Option<&str>) -> Result<&'a InstallMethod, String> {
+    spec.select_method(id).ok_or_else(|| {
+        format!(
+            "No matching installation method: {}",
+            id.unwrap_or("recommended")
+        )
+    })
+}
+
+fn allowed(action: Action, spec: &InstallSpec, method: &InstallMethod) -> io::Result<()> {
+    if action == Action::Upgrade && !spec.can_upgrade() {
+        return Err(io::Error::other(
+            "A managed installation is required to upgrade this client",
+        ));
+    }
+    if action == Action::Install && spec.provenance != InstallProvenance::NotInstalled {
         return Err(io::Error::other("Client is already installed"));
     }
     if !method.ready() {
@@ -73,7 +100,11 @@ fn display_log(home: &Path, id: uuid::Uuid, offset: &mut u64) -> io::Result<()> 
     }
 }
 
-pub(super) async fn run(options: Options, config: AppConfig) -> Result<Value, String> {
+pub(super) async fn run(
+    options: Options,
+    config: AppConfig,
+    action: Action,
+) -> Result<Value, String> {
     let registry = pontia_clients::registration();
     let vars = std::env::vars().collect();
     let context = DetectionContext {
@@ -122,13 +153,13 @@ pub(super) async fn run(options: Options, config: AppConfig) -> Result<Value, St
             .unwrap()
     );
     if !options.yes {
-        eprint!("Install this client? [y/N] ");
+        eprint!("{action:?} this client? [y/N] ");
         let mut answer = String::new();
         io::stdin()
             .read_line(&mut answer)
             .map_err(|e| e.to_string())?;
         if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
-            return Err("Installation declined".into());
+            return Err(format!("{action:?} declined"));
         }
     }
     let method_id = chosen.id.clone();
@@ -140,7 +171,7 @@ pub(super) async fn run(options: Options, config: AppConfig) -> Result<Value, St
             vars: &vars,
             pontia_home: &config.pontia_home,
         };
-        operations::run(&config.pontia_home, client, key, &method_id, |op| {
+        operations::run_action(&config.pontia_home, client, key, &method_id, action, |op| {
             let _ = started.send(op.id());
             install(installer.as_ref(), &context, &method_id, op)?;
             if setup {
@@ -199,7 +230,9 @@ async fn refresh(
             .await
             .map_err(io::Error::other)?;
     } else {
-        api.list().await.map_err(io::Error::other)?;
+        api.refresh_version(client, key)
+            .await
+            .map_err(io::Error::other)?;
     }
     Ok(())
 }
@@ -241,7 +274,7 @@ async fn monitor(
     if state.status != Status::Succeeded {
         return Err(state
             .error
-            .unwrap_or_else(|| "Installation cancelled".into()));
+            .unwrap_or_else(|| "Client operation cancelled".into()));
     }
     Ok(state)
 }
@@ -254,9 +287,10 @@ fn install(
 ) -> io::Result<()> {
     let fresh = installer.inspect(context);
     let chosen = method(&fresh, Some(method_id)).map_err(io::Error::other)?;
-    allowed(&fresh, chosen)?;
+    allowed(op.action(), &fresh, chosen)?;
     op.log(&format!(
-        "Installing {}/{} using {method_id}",
+        "{:?} {}/{} using {method_id}",
+        op.action(),
         installer.client_type(),
         installer.client_key()
     ))?;

@@ -362,7 +362,7 @@ async fn unconfigured_clients_cannot_create_sessions() {
 #[tokio::test]
 async fn patch_updates_the_enabled_setting_and_delete_restores_defaults() {
     let (app, _root) = app().await;
-    let (_, original) = request(&app, "GET", "/pi/default", None, true).await;
+    let (_, mut original) = request(&app, "GET", "/pi/default", None, true).await;
     let (status, saved) = request(
         &app,
         "PATCH",
@@ -396,6 +396,9 @@ async fn patch_updates_the_enabled_setting_and_delete_restores_defaults() {
         );
     }
     let (_, reset) = request(&app, "GET", "/pi/default", None, true).await;
+    for field in ["version", "version_checked_at"] {
+        original["data"]["agent_client"][field] = enabled["data"]["agent_client"][field].clone();
+    }
     assert_eq!(reset, original);
     assert_eq!(reset["data"]["agent_client"]["enabled"], false);
 }
@@ -673,10 +676,6 @@ async fn listing_returns_saved_details_while_the_version_check_runs() {
 
     let db = connect_sqlite("sqlite::memory:").await.unwrap();
     run_migrations(&db).await.unwrap();
-    let repo = pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(
-        db.clone(),
-    );
-    repo.save("acp", "grok", true).await.unwrap();
     let mut registry = ClientRegistry::default();
     let mut agent = pontia_client_acp::AcpAgents::builtin()
         .get("grok")
@@ -707,6 +706,7 @@ async fn listing_returns_saved_details_while_the_version_check_runs() {
         loop {
             let (_, data) = request(&app, "GET", "/acp/grok", None, true).await;
             if data["data"]["agent_client"]["version"] == "2.3.4" {
+                assert_eq!(data["data"]["agent_client"]["has_record"], false);
                 break;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -764,12 +764,19 @@ async fn operation_snapshots_and_sse_resume_logs_by_byte_offset() {
     use pontia_runtime::client_operations::{self as operations, Phase};
 
     let (app, root) = app().await;
-    let operation = operations::run(root.path(), "acp", "grok", "test", |operation| {
-        operation.log("first")?;
-        operation.advance(Phase::Installing)?;
-        operation.log("second")?;
-        operation.advance(Phase::Verifying)
-    })
+    let operation = operations::run_action(
+        root.path(),
+        "acp",
+        "grok",
+        "test",
+        operations::Action::Upgrade,
+        |operation| {
+            operation.log("first")?;
+            operation.advance(Phase::Upgrading)?;
+            operation.log("second")?;
+            operation.advance(Phase::Verifying)
+        },
+    )
     .unwrap();
 
     let latest = external_request(
@@ -828,6 +835,7 @@ async fn operation_snapshots_and_sse_resume_logs_by_byte_offset() {
             .to_vec(),
     )
     .unwrap();
+    assert!(body.contains(r#""action":"upgrade""#));
     assert!(body.contains("event: state"));
     assert!(body.contains("event: log"));
     assert!(body.contains("event: done"));

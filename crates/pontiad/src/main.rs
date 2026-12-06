@@ -247,7 +247,7 @@ async fn serve(
     background.spawn(async move {
         tokio::select! {
             _ = probe_shutdown.wait_for(|stop| *stop) => {}
-            _ = agent_clients.probe_enabled(config.pontia_home, true) => {}
+            _ = agent_clients.probe_detected(config.pontia_home, true) => {}
         }
     });
     http::serve_with_shutdown_timeout(

@@ -2,7 +2,7 @@ use pontia_agent_control::client_contract::{
     DetectionContext,
     install::{
         AuthGuidance, AuthStatus, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
-        PrerequisiteStatus,
+        PrerequisiteStatus, managed_writability,
     },
     version,
 };
@@ -39,6 +39,15 @@ fn cli_version(binary: &Path, path: &str, prefix: &str) -> Option<String> {
             .join()
             .expect("version probe panicked")
     })
+}
+
+fn verify_staged(binary: &Path) -> io::Result<String> {
+    cli_version(
+        binary,
+        &std::env::var("PATH").unwrap_or_default(),
+        "codex-cli ",
+    )
+    .ok_or_else(|| io::Error::other("Staged executable did not report a version"))
 }
 
 fn prerequisite(context: &DetectionContext<'_>, program: &str) -> PrerequisiteStatus {
@@ -80,34 +89,10 @@ fn provenance(context: &DetectionContext<'_>) -> InstallProvenance {
         Ok(None) => return InstallProvenance::NotInstalled,
         Err(_) => return InstallProvenance::ExternalUnmanaged,
     };
-    let Ok(real) = path.canonicalize() else {
-        return InstallProvenance::ExternalUnmanaged;
-    };
-    if context
-        .pontia_home
-        .join("tools/codex")
-        .canonicalize()
-        .is_ok_and(|root| real.starts_with(root))
-    {
-        InstallProvenance::PontiaManaged
-    } else if real.starts_with("/opt/homebrew")
-        || real.starts_with("/usr/local/Cellar")
-        || real.starts_with("/usr/local/Caskroom")
-    {
-        InstallProvenance::Homebrew
-    } else if real
-        .ancestors()
-        .any(|p| p.ends_with("lib/node_modules/@openai/codex"))
-    {
-        InstallProvenance::NpmGlobal
-    } else if context.vars.get("HOME").is_some_and(|home| {
-        real.starts_with(Path::new(home).join(".local/bin"))
-            || real.starts_with(Path::new(home).join(".codex/packages/standalone/releases"))
-    }) {
-        InstallProvenance::VendorNative
-    } else {
-        InstallProvenance::ExternalUnmanaged
-    }
+    InstallProvenance::detect(context, &path, BINARY, Some(PACKAGE), |real, home| {
+        real == home.join(".local/bin/codex")
+            || real.starts_with(home.join(".codex/packages/standalone/releases"))
+    })
 }
 
 impl ClientInstaller for CodexInstaller {
@@ -120,12 +105,16 @@ impl ClientInstaller for CodexInstaller {
     fn inspect(&self, context: &DetectionContext<'_>) -> InstallSpec {
         let node = prerequisite(context, "node");
 
+        let preferred =
+            pontia_runtime::client_operations::managed_method(context.pontia_home, BINARY);
         let methods = [("npm_managed", "npm"), ("bun_managed", "bun")]
             .into_iter()
             .map(|(id, manager)| InstallMethod {
                 id: id.into(),
                 label: format!("Managed {manager} install"),
-                recommended: manager == "npm",
+                recommended: preferred
+                    .as_deref()
+                    .map_or(manager == "npm", |method| method == id),
                 supported_on_platform: cfg!(any(target_os = "macos", target_os = "linux"))
                     && cfg!(any(target_arch = "x86_64", target_arch = "aarch64")),
                 source_summary: format!("npm: {PACKAGE}"),
@@ -134,7 +123,11 @@ impl ClientInstaller for CodexInstaller {
                     .join("tools/codex")
                     .display()
                     .to_string(),
-                prerequisites: vec![node.clone(), prerequisite(context, manager)],
+                prerequisites: vec![
+                    managed_writability(context, BINARY),
+                    node.clone(),
+                    prerequisite(context, manager),
+                ],
             })
             .collect();
         let keys = ["OPENAI_API_KEY"];
@@ -186,7 +179,9 @@ impl ClientInstaller for CodexInstaller {
             method_id,
             operation,
             &std::env::vars().collect(),
-            |manager, op| op.install_package(manager, BINARY, PACKAGE, BINARY, false),
+            |manager, op| {
+                op.install_package(manager, BINARY, PACKAGE, BINARY, false, verify_staged)
+            },
         )
     }
 }
@@ -197,7 +192,7 @@ impl CodexInstaller {
         method_id: &str,
         operation: &mut InstallOperation,
         vars: &std::collections::HashMap<String, String>,
-        install_package: impl FnOnce(PackageManager, &InstallOperation) -> io::Result<()>,
+        install_package: impl FnOnce(PackageManager, &mut InstallOperation) -> io::Result<()>,
     ) -> io::Result<()> {
         let manager = match method_id {
             "npm_managed" => PackageManager::Npm,
@@ -213,7 +208,11 @@ impl CodexInstaller {
             vars,
             pontia_home: operation.pontia_home(),
         });
-        if spec.provenance != InstallProvenance::NotInstalled {
+        let expected = match operation.action() {
+            pontia_runtime::client_operations::Action::Install => InstallProvenance::NotInstalled,
+            pontia_runtime::client_operations::Action::Upgrade => InstallProvenance::PontiaManaged,
+        };
+        if spec.provenance != expected {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
                 "Codex is already installed or externally configured",
@@ -238,7 +237,14 @@ impl CodexInstaller {
                 operation.log(hint)?;
             }
         }
-        operation.advance(Phase::Installing)?;
+        if operation.action() == pontia_runtime::client_operations::Action::Upgrade {
+            operation.set_from_version(cli_version(
+                &operation.pontia_home().join("tools/bin").join(BINARY),
+                vars.get("PATH").map(String::as_str).unwrap_or_default(),
+                "codex-cli ",
+            ));
+        }
+        operation.advance(operation.action().phase())?;
         install_package(manager, operation)?;
         operation.advance(Phase::Verifying)?;
         let binary = operation.pontia_home().join("tools/bin/codex");
@@ -248,6 +254,7 @@ impl CodexInstaller {
             "codex-cli ",
         )
         .ok_or_else(|| io::Error::other("Installed Codex did not report a version"))?;
+        operation.verified_version(version.clone());
         operation.log(&format!("Installed Codex {version}"))
     }
 }

@@ -29,38 +29,16 @@ impl ClaudeInstaller {
             Ok(None) => target,
             Err(_) => return InstallProvenance::ExternalUnmanaged,
         };
-        if path
-            .symlink_metadata()
-            .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
-        {
-            return InstallProvenance::NotInstalled;
-        }
-        let Ok(real) = path.canonicalize() else {
-            return InstallProvenance::ExternalUnmanaged;
-        };
-        if !pontia_runtime::executable::is_executable(&real).unwrap_or(false) {
-            return InstallProvenance::ExternalUnmanaged;
-        }
-        let home = home.canonicalize().unwrap_or_else(|_| home.into());
-        if real.starts_with("/opt/homebrew")
-            || real.starts_with("/usr/local/Cellar")
-            || real.starts_with("/usr/local/Caskroom")
-        {
-            InstallProvenance::Homebrew
-        } else if real == home.join(".local/bin/claude")
-            || real.starts_with(home.join(".local/share/claude/versions"))
-        {
-            InstallProvenance::VendorNative
-        } else if real.starts_with(context.pontia_home.join("tools")) {
-            InstallProvenance::PontiaManaged
-        } else if real
-            .ancestors()
-            .any(|dir| dir.ends_with("lib/node_modules/@anthropic-ai/claude-code"))
-        {
-            InstallProvenance::NpmGlobal
-        } else {
-            InstallProvenance::ExternalUnmanaged
-        }
+        InstallProvenance::detect(
+            context,
+            &path,
+            "claude",
+            Some("@anthropic-ai/claude-code"),
+            |real, home| {
+                real == home.join(".local/bin/claude")
+                    || real.starts_with(home.join(".local/share/claude/versions"))
+            },
+        )
     }
 }
 
@@ -214,6 +192,7 @@ impl ClaudeInstaller {
             .build()?
             .block_on(version::probe(&mut command, ""))
             .ok_or_else(|| io::Error::other("Could not verify claude --version"))?;
+        operation.verified_version(version.clone());
         operation.log(&format!("Installed Claude Code CLI {version}"))
     }
 }

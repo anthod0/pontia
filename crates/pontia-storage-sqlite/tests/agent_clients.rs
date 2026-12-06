@@ -243,3 +243,35 @@ async fn clearing_a_model_catalog_only_affects_the_selected_entry() {
         .unwrap();
     pool.close().await;
 }
+
+#[tokio::test]
+async fn detected_version_survives_disabling_and_syncs_when_enabled() {
+    let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+    run_migrations(&pool).await.unwrap();
+    let repo = SqliteAgentClientRepository::new(pool);
+    for (version, date) in [("1.0.0", "2025-01-01"), ("2.0.0", "2025-02-02")] {
+        assert!(
+            repo.begin_version_check("pi", "default", date, true)
+                .await
+                .unwrap()
+        );
+        repo.record_version("pi", "default", date, version)
+            .await
+            .unwrap();
+        assert_eq!(
+            repo.local_version("pi", "default").await.unwrap(),
+            (Some(version.into()), Some(date.into()))
+        );
+        let row = repo.get("pi", "default").await.unwrap();
+        if version == "1.0.0" {
+            assert!(row.is_none());
+            repo.save("pi", "default", false).await.unwrap();
+        } else {
+            assert!(row.unwrap().version.is_none());
+        }
+    }
+    repo.save("pi", "default", true).await.unwrap();
+    let row = repo.get("pi", "default").await.unwrap().unwrap();
+    assert_eq!(row.version.as_deref(), Some("2.0.0"));
+    assert_eq!(row.version_checked_at.as_deref(), Some("2025-02-02"));
+}

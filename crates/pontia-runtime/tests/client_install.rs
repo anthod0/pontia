@@ -153,7 +153,9 @@ fn installs_managed_packages_and_preserves_existing_targets() {
         for (manager, name) in [(PackageManager::Npm, "npm"), (PackageManager::Bun, "bun")] {
             let result = operations::run(home, "client", name, name, |op| {
                 op.advance(Phase::Installing)?;
-                op.install_package(manager, name, "@example/tool", name, true)?;
+                op.install_package(manager, name, "@example/tool", name, true, |_| {
+                    Ok("1.0".into())
+                })?;
                 op.advance(Phase::Verifying)
             })
             .unwrap();
@@ -163,16 +165,60 @@ fn installs_managed_packages_and_preserves_existing_targets() {
                 link.canonicalize().unwrap(),
                 home.join("tools")
                     .join(name)
+                    .join("releases")
+                    .join(result.id.to_string())
                     .join("node_modules/.bin")
                     .join(name)
             );
             let retry = operations::run(home, "client", name, name, |op| {
                 op.advance(Phase::Installing)?;
-                op.install_package(manager, name, "@example/tool", name, true)
+                op.install_package(manager, name, "@example/tool", name, true, |_| {
+                    Ok("1.0".into())
+                })
             })
             .unwrap();
             assert_eq!(retry.status, Status::Failed);
             assert!(link.exists());
+            let releases = home.join("tools").join(name).join("releases");
+            let original = link.canonicalize().unwrap();
+            let upgrade = |valid| {
+                operations::run_action(
+                    home,
+                    "client",
+                    name,
+                    name,
+                    operations::Action::Upgrade,
+                    |op| {
+                        op.set_from_version(Some("1.0".into()));
+                        op.advance(Phase::Upgrading)?;
+                        op.install_package(manager, name, "@example/tool", name, true, |_| {
+                            if valid {
+                                Ok("2.0".into())
+                            } else {
+                                Err(io::Error::other("invalid staged release"))
+                            }
+                        })?;
+                        op.advance(Phase::Verifying)?;
+                        op.verified_version("2.0".into());
+                        Ok(())
+                    },
+                )
+                .unwrap()
+            };
+            assert_eq!(upgrade(false).status, Status::Failed);
+            assert_eq!(link.canonicalize().unwrap(), original);
+            let second = upgrade(true);
+            assert_eq!(second.status, Status::Succeeded, "{:?}", second.error);
+            assert!(second.restart_required);
+            assert!(original.exists());
+            let previous = link.canonicalize().unwrap();
+            assert_ne!(previous, original);
+            let third = upgrade(true);
+            assert_eq!(third.status, Status::Succeeded);
+            assert_ne!(link.canonicalize().unwrap(), previous);
+            assert!(previous.exists());
+            assert!(!original.exists());
+            assert_eq!(releases.read_dir().unwrap().count(), 2);
         }
         return;
     }

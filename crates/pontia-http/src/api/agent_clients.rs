@@ -101,13 +101,20 @@ pub async fn list_agent_clients(
         pontia_home: state.pontia_home(),
     };
     let entries = service.list(&context).await?;
-    tokio::spawn(service.probe_enabled(state.pontia_home().to_path_buf(), false));
+    tokio::spawn(service.probe_detected(state.pontia_home().to_path_buf(), false));
     Ok(ok(json!({"agent_clients": entries})))
+}
+
+#[derive(Default, serde::Deserialize)]
+pub struct ClientQuery {
+    #[serde(default)]
+    refresh_version: bool,
 }
 
 pub async fn get_agent_client(
     State(state): State<AppState>,
     Path((client, key)): Path<(String, String)>,
+    Query(query): Query<ClientQuery>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let service = AgentClientService::new(state.db(), state.control().clients());
     let vars = std::env::vars().collect();
@@ -115,6 +122,9 @@ pub async fn get_agent_client(
         vars: &vars,
         pontia_home: state.pontia_home(),
     };
+    if query.refresh_version {
+        service.probe_version(&client, &key, &context, true).await?;
+    }
     Ok(ok(
         json!({"agent_client": service.get(&client, &key, &context).await?}),
     ))
@@ -197,22 +207,29 @@ pub async fn install_agent_client(
         .map_err(|error| ApiError::invalid_request(error.body_text()))?
         .map(|Json(request)| request)
         .unwrap_or_default();
-    if !matches!(request.action, InstallAction::Install) {
+    if matches!(request.action, InstallAction::Reinstall) {
         return Err(ApiError::custom(
             StatusCode::UNPROCESSABLE_ENTITY,
             "action_unavailable",
-            "This client installer does not support upgrade or reinstall",
+            "This client installer does not support reinstall",
         ));
     }
     let service = AgentClientService::new(state.db(), state.control().clients());
     let operation = service
-        .start_install(
+        .start_operation(
             state.pontia_home().to_path_buf(),
             &client,
             &key,
             request.method_id.as_deref(),
-            request.auto_setup,
-            request.auto_enable,
+            pontia_runtime::client_operations::LaunchOptions {
+                action: if matches!(request.action, InstallAction::Upgrade) {
+                    pontia_runtime::client_operations::Action::Upgrade
+                } else {
+                    pontia_runtime::client_operations::Action::Install
+                },
+                auto_setup: request.auto_setup,
+                auto_enable: request.auto_enable,
+            },
         )
         .await
         .map_err(install_error)?;
@@ -221,6 +238,11 @@ pub async fn install_agent_client(
 
 fn install_error(error: ClientInstallStartError) -> ApiError {
     match error {
+        ClientInstallStartError::ActionUnavailable(message) => ApiError::custom(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "action_unavailable",
+            message,
+        ),
         ClientInstallStartError::Control(error) => error.into(),
         ClientInstallStartError::AlreadyInstalled(message) => {
             pontia_core::Error::StateConflict(message).into()

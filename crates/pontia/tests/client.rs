@@ -236,3 +236,88 @@ fn install_discovery_and_unknown_selectors_work_offline() {
     assert!(!install(&["--list", "no-such-client"]).status.success());
     assert!(!root.path().join("state/client-operations").exists());
 }
+
+#[test]
+fn detached_upgrade_adopts_a_legacy_codex_install_and_reports_both_versions() {
+    use pontia_runtime::client_operations::{self, Action, LaunchOptions, Status};
+    use std::{
+        fs,
+        os::unix::fs::{PermissionsExt, symlink},
+        path::Path,
+    };
+    fn script(path: &Path, body: &str) {
+        fs::write(path, format!("#!/bin/sh\nset -eu\n{body}\n")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    fs::write(home.join("config.toml"), "bind_addr = \"127.0.0.1:0\"\n").unwrap();
+    let legacy = home.join("tools/codex/node_modules/.bin/codex");
+    fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    fs::create_dir_all(home.join("tools/bin")).unwrap();
+    script(&legacy, "echo 'codex-cli 1.0.0'");
+    symlink(
+        "../codex/node_modules/.bin/codex",
+        home.join("tools/bin/codex"),
+    )
+    .unwrap();
+    script(&home.join("node"), "echo v22.19.0");
+    script(
+        &home.join("npm"),
+        r#"mkdir -p node_modules/.bin
+printf '%s\n' '#!/bin/sh' 'echo codex-cli 2.0.0' > node_modules/.bin/codex
+chmod +x node_modules/.bin/codex"#,
+    );
+    let worker = home.join("worker");
+    symlink(env!("CARGO_BIN_EXE_pontia"), home.join("pontia")).unwrap();
+    script(
+        &worker,
+        r#"export PATH="$PONTIA_HOME:$PONTIA_HOME/tools/bin:/usr/bin:/bin"
+exec "$PONTIA_HOME/pontia" "$@""#,
+    );
+    let mut state = client_operations::start(
+        home,
+        &worker,
+        "codex",
+        "npm_managed",
+        LaunchOptions {
+            action: Action::Upgrade,
+            auto_setup: false,
+            auto_enable: false,
+        },
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while state.status == Status::Running {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(20));
+        state = client_operations::state(home, state.id).unwrap();
+    }
+    assert_eq!(state.status, Status::Succeeded, "{:?}", state.error);
+    assert_eq!(state.action, Action::Upgrade);
+    assert_eq!(state.from_version.as_deref(), Some("1.0.0"));
+    assert_eq!(state.to_version.as_deref(), Some("2.0.0"));
+    assert!(state.restart_required);
+    assert!(legacy.exists());
+    assert_eq!(
+        fs::read_link(home.join("tools/codex/current")).unwrap(),
+        Path::new("releases").join(state.id.to_string())
+    );
+    let second = Command::new(&worker)
+        .args(["client", "upgrade", "codex", "--yes"])
+        .env("PONTIA_HOME", home)
+        .output()
+        .unwrap();
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    assert!(!legacy.exists());
+    assert!(
+        home.join("tools/codex/releases")
+            .join(state.id.to_string())
+            .exists()
+    );
+}

@@ -28,6 +28,8 @@ enum ClientCommandKind {
     },
     /// Install a registered Agent Client locally
     Install(install::Options),
+    /// Upgrade a managed Agent Client locally
+    Upgrade(install::UpgradeOptions),
     /// Show one entry
     Show(Target),
     /// Allow new Sessions to use an entry
@@ -146,6 +148,12 @@ impl ClientApi {
         serde_json::from_value(data["agent_clients"].clone()).map_err(|error| error.to_string())
     }
 
+    async fn refresh_version(mut self, client: &str, key: &str) -> Result<(), String> {
+        self.base.set_query(Some("refresh_version=true"));
+        self.request(Method::GET, Some((client, key)), None).await?;
+        Ok(())
+    }
+
     pub async fn patch(&self, client: &str, key: &str, settings: Value) -> Result<Value, String> {
         self.request(Method::PATCH, Some((client, key)), Some(settings))
             .await
@@ -157,7 +165,15 @@ pub async fn run(command: ClientCommand, config: &AppConfig) -> Result<String, S
     let result = match command.command {
         ClientCommandKind::List { json: false } => return Ok(table(&api.list().await?)),
         ClientCommandKind::List { json: true } => json!({"agent_clients": api.list().await?}),
-        ClientCommandKind::Install(options) => install::run(options, config.clone()).await?,
+        ClientCommandKind::Install(options) => {
+            install::run(
+                options,
+                config.clone(),
+                pontia_runtime::client_operations::Action::Install,
+            )
+            .await?
+        }
+        ClientCommandKind::Upgrade(options) => install::upgrade(options, config.clone()).await?,
         command => manage(&api, command).await?,
     };
     serde_json::to_string_pretty(&result).map_err(|error| error.to_string())
@@ -196,7 +212,9 @@ fn table(entries: &[AgentClientDetails]) -> String {
 
 async fn manage(api: &ClientApi, command: ClientCommandKind) -> Result<Value, String> {
     let target = match &command {
-        ClientCommandKind::List { .. } | ClientCommandKind::Install(_) => unreachable!(),
+        ClientCommandKind::List { .. }
+        | ClientCommandKind::Install(_)
+        | ClientCommandKind::Upgrade(_) => unreachable!(),
         ClientCommandKind::Show(target)
         | ClientCommandKind::Enable(target)
         | ClientCommandKind::Disable(target)
@@ -227,6 +245,8 @@ async fn manage(api: &ClientApi, command: ClientCommandKind) -> Result<Value, St
             )
             .await
         }
-        ClientCommandKind::List { .. } | ClientCommandKind::Install(_) => unreachable!(),
+        ClientCommandKind::List { .. }
+        | ClientCommandKind::Install(_)
+        | ClientCommandKind::Upgrade(_) => unreachable!(),
     }
 }

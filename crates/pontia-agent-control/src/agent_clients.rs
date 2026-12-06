@@ -1,5 +1,6 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use pontia_core::{Error, Result};
+use pontia_runtime::client_operations::{Action, LaunchOptions};
 use pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -58,6 +59,8 @@ impl From<InstallSpec> for AgentClientInstallDetails {
     fn from(spec: InstallSpec) -> Self {
         let available_actions = if spec.provenance == InstallProvenance::NotInstalled {
             vec!["install".into()]
+        } else if spec.can_upgrade() {
+            vec!["upgrade".into()]
         } else {
             Vec::new()
         };
@@ -100,6 +103,8 @@ pub enum ClientInstallStartError {
     Control(#[from] Error),
     #[error("{0}")]
     Unsupported(String),
+    #[error("{0}")]
+    ActionUnavailable(String),
     #[error("{0}")]
     AlreadyInstalled(String),
     #[error("{0}")]
@@ -243,6 +248,7 @@ impl AgentClientService {
                 .unwrap_or_else(|error| ClientSetup::Unknown(error.to_string())),
             None => ClientSetup::NotRequired,
         };
+        let (version, version_checked_at) = self.repository.local_version(client, key).await?;
         Ok(AgentClientDetails {
             id: URL_SAFE_NO_PAD.encode(serde_json::to_vec(&(client, key))?),
             client_type: client.into(),
@@ -261,10 +267,8 @@ impl AgentClientService {
                 .and_then(|registration| registration.auth.as_ref())
                 .is_some_and(|auth| auth.supports_auth(key)),
             detection: configuration.detect(&effective, context),
-            version: record.as_ref().and_then(|row| row.version.clone()),
-            version_checked_at: record
-                .as_ref()
-                .and_then(|row| row.version_checked_at.clone()),
+            version,
+            version_checked_at,
             created_at: record.as_ref().map(|row| row.created_at.clone()),
             updated_at: record.map(|row| row.updated_at),
         })
@@ -278,6 +282,7 @@ impl AgentClientService {
         force: bool,
     ) -> Result<()> {
         let configuration = self.configuration(client)?;
+        configuration.resolve(key)?;
         let started = time::OffsetDateTime::now_utc()
             .format(&time::format_description::well_known::Rfc3339)
             .expect("current UTC timestamp");
@@ -294,8 +299,8 @@ impl AgentClientService {
         Ok(())
     }
 
-    pub async fn probe_enabled(self, home: std::path::PathBuf, at_startup: bool) {
-        let entries = match self.repository.list().await {
+    pub async fn probe_detected(self, home: std::path::PathBuf, at_startup: bool) {
+        let entries = match self.identities().await {
             Ok(entries) => entries,
             Err(error) => {
                 tracing::warn!(%error, "Cannot list clients for probing");
@@ -307,17 +312,26 @@ impl AgentClientService {
             vars: &vars,
             pontia_home: &home,
         };
-        for entry in entries.into_iter().filter(|entry| entry.enabled) {
-            let client = &entry.client_type;
-            let key = &entry.client_key;
+        for (client, key) in &entries {
+            let Ok(config) = self.configuration(client) else {
+                continue;
+            };
+            let Ok(effective) = config.resolve(key) else {
+                continue;
+            };
+            if config.detect(&effective, &context).status != DetectionStatus::Detected {
+                continue;
+            }
             if let Err(error) = self.probe_version(client, key, &context, at_startup).await {
                 tracing::warn!(%error, %client, %key, "Cannot check client version");
             }
             if at_startup
-                && let Ok(config) = self.configuration(client)
                 && config.supports_startup_model()
-                && let Ok(effective) = config.resolve(key)
-                && config.detect(&effective, &context).status == DetectionStatus::Detected
+                && self
+                    .repository
+                    .get(client, key)
+                    .await
+                    .is_ok_and(|row| row.is_some_and(|r| r.enabled))
                 && let Err(error) = self.model_catalog(client, key, &home, true).await
             {
                 tracing::warn!(%error, %client, %key, "Cannot preload client models");
@@ -459,14 +473,13 @@ impl AgentClientService {
         Ok(())
     }
 
-    pub async fn start_install(
+    pub async fn start_operation(
         &self,
         home: std::path::PathBuf,
         client: &str,
         key: &str,
         method_id: Option<&str>,
-        auto_setup: bool,
-        auto_enable: bool,
+        options: LaunchOptions,
     ) -> std::result::Result<AgentClientOperationView, ClientInstallStartError> {
         let vars = std::env::vars().collect();
         let context = DetectionContext {
@@ -480,21 +493,22 @@ impl AgentClientService {
             )
         })?;
         let spec = installer.inspect(&context);
-        if spec.provenance != InstallProvenance::NotInstalled {
+        if options.action == Action::Upgrade && !spec.can_upgrade() {
+            return Err(ClientInstallStartError::ActionUnavailable(
+                "A managed installation is required to upgrade this client".into(),
+            ));
+        }
+        if options.action == Action::Install && spec.provenance != InstallProvenance::NotInstalled {
             return Err(ClientInstallStartError::AlreadyInstalled(
                 "Client is already installed".into(),
             ));
         }
-        let method = spec
-            .methods
-            .iter()
-            .find(|method| method_id.map_or(method.recommended, |id| method.id == id))
-            .ok_or_else(|| {
-                ClientInstallStartError::Unsupported(format!(
-                    "No matching installation method: {}",
-                    method_id.unwrap_or("recommended")
-                ))
-            })?;
+        let method = spec.select_method(method_id).ok_or_else(|| {
+            ClientInstallStartError::Unsupported(format!(
+                "No matching installation method: {}",
+                method_id.unwrap_or("recommended")
+            ))
+        })?;
         if !method.ready() {
             let missing = method
                 .prerequisites
@@ -525,8 +539,7 @@ impl AgentClientService {
                 &cli,
                 &selector,
                 &method_id,
-                auto_setup,
-                auto_enable,
+                options,
             )
         })
         .await
