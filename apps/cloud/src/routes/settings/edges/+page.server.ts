@@ -32,7 +32,11 @@ export const load: PageServerLoad = async (event) => {
   };
   const [ownedEdges, publicEdges] = await Promise.all([
     authenticated.db
-      .select(edgeFields)
+      .select({
+        ...edgeFields,
+        previewEnabled: edges.previewEnabled,
+        previewBaseHostname: edges.previewBaseHostname,
+      })
       .from(edges)
       .where(eq(edges.userId, authenticated.user.user_id))
       .orderBy(asc(edges.name), asc(edges.id)),

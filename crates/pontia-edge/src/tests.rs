@@ -143,14 +143,93 @@ fn init_tls_flags_require_a_pair_and_a_domain_on_retry() {
     PendingInit::from(args).save(&path).unwrap();
     let pending = PendingInit::read(&path).unwrap();
     let config = root.path().join("config.json");
+    let loaded =
+        initialization::deployment_config(&pending, "edge.example.com", None, &config).unwrap();
     assert_eq!(
-        initialization::control_tls_paths(&pending, "edge.example.com", &config).unwrap(),
+        loaded.tls_cert_path.zip(loaded.tls_key_path),
         Some((
             std::env::current_dir().unwrap().join("cert.pem"),
             "/key".into()
         ))
     );
     for host in ["8.8.8.8", "2606:4700:4700::1111"] {
-        assert!(initialization::control_tls_paths(&pending, host, &config).is_err());
+        assert!(initialization::deployment_config(&pending, host, None, &config).is_err());
     }
+}
+
+#[test]
+fn wildcard_preview_survives_retry_and_bare_init() {
+    let init = [
+        "pontia-edge",
+        "init",
+        "--edge-id",
+        "0199791c-6600-7000-8000-000000000001",
+        "--ticket",
+        "ticket",
+    ];
+    let flags = [
+        "--preview-base-hostname",
+        " Edge.Example.COM ",
+        "--preview-tls-cert-path",
+        "cert.pem",
+        "--preview-tls-key-path",
+        "key.pem",
+    ];
+    for omitted in 0..3 {
+        let partial = flags
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != omitted)
+            .flat_map(|(_, pair)| pair.iter().copied());
+        assert!(Cli::try_parse_from(init.into_iter().chain(partial)).is_err());
+    }
+    assert!(
+        Cli::try_parse_from(
+            init.into_iter()
+                .chain(flags)
+                .chain(["--preview-ports", "off"])
+        )
+        .is_err()
+    );
+    let Some(Command::Init(args)) = Cli::try_parse_from(init.into_iter().chain(flags))
+        .unwrap()
+        .command
+    else {
+        panic!("expected init")
+    };
+    let root = tempfile::tempdir().unwrap();
+    let pending_path = root.path().join("pending-init.json");
+    PendingInit::from(args).save(&pending_path).unwrap();
+    let pending = PendingInit::read(&pending_path).unwrap();
+    let config_path = root.path().join("config.json");
+    let configure = |args: &PendingInit, host: &str| {
+        initialization::deployment_config(args, host, args.preview_setting()?, &config_path)
+    };
+    let config = configure(&pending, "edge.example.com").unwrap();
+    assert_eq!(
+        config.preview_base_hostname.as_deref(),
+        Some("edge.example.com")
+    );
+    assert_eq!(
+        config.port_preview,
+        pontia_edge::config::PortPreviewSetting::Disabled
+    );
+    for host in ["control.edge.example.com", "8.8.8.8"] {
+        assert!(configure(&pending, host).is_err());
+    }
+    config.save(&config_path).unwrap();
+    let Some(Command::Init(args)) = Cli::try_parse_from(init).unwrap().command else {
+        panic!("expected init")
+    };
+    let mut bare = PendingInit::from(args);
+    assert_eq!(configure(&bare, "edge.example.com").unwrap(), config);
+    bare.preview_ports = Some("20000".into());
+    assert!(
+        configure(&bare, "edge.example.com")
+            .unwrap()
+            .preview_base_hostname
+            .is_none()
+    );
 }

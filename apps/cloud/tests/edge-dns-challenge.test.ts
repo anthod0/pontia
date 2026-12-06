@@ -334,6 +334,7 @@ test.each([
   "app.pontia.dev",
   "pontia.run",
   "other.pontia.run",
+  ["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(23)].join("."),
 ])("rejects custom preview base %s", async (base) => {
   await registered();
   expect(
@@ -426,4 +427,28 @@ test("a custom preview hostname owned by another edge returns conflict", async (
     (await manageEdgePreview(event({ preview_base_hostname: "preview.example.com" }), "confirm"))
       .status,
   ).toBe(409);
+});
+
+test("clearing releases only a custom preview on a domain edge", async () => {
+  await registered();
+  const clear = () => manageEdgePreview(event({ preview_base_hostname: null }), "confirm");
+  await database.db.update(edges).set({ previewEnabled: 1 });
+  expect((await clear()).status).toBe(200);
+  expect(await database.db.select().from(edges).get()).toMatchObject({
+    previewEnabled: 1,
+    previewLabel: "brave-atlas",
+  });
+  await database.db.update(edges).set({ previewBaseHostname: "preview.example.com" });
+  expect((await clear()).status).toBe(200);
+  expect(await database.db.select().from(edges).get()).toMatchObject({
+    previewEnabled: 0,
+    previewBaseHostname: null,
+  });
+  await database.db.update(edges).set({ tunnelUrl: "wss://8.8.8.8/tunnel", previewEnabled: 1 });
+  for (const base of [null, "preview.example.com"]) {
+    expect(
+      (await manageEdgePreview(event({ preview_base_hostname: base }), "confirm")).status,
+    ).toBe(409);
+  }
+  expect(await database.db.select().from(edges).get()).toMatchObject({ previewEnabled: 1 });
 });

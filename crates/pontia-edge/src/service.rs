@@ -89,6 +89,21 @@ pub(super) async fn serve() -> Result<()> {
             };
             (server_tls, Some(preview))
         }
+        None if config.hostname.parse::<std::net::IpAddr>().is_err() => {
+            let credential = service_credential.clone();
+            let clear = tokio::spawn(async move {
+                let result = async {
+                    cloud_client(CLOUD_ORIGIN)?
+                        .clear_custom_preview(&credential)
+                        .await
+                }
+                .await;
+                if let Err(error) = result {
+                    tracing::warn!(target: crate::LOG_TARGET, %error, "could not clear custom preview hostname");
+                }
+            });
+            (tls.clone(), Some(clear))
+        }
         None => (tls.clone(), None),
     };
     let origins = BrowserOrigins {

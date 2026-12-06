@@ -95,10 +95,15 @@ sudo pontia-edge auto-update disable
 
 ## 域名 Edge 的可选预览模式
 
-如需启用预览，请从以下两种模式中选择一种：
+在 Cloud 中展开 **启用通配符预览**，填写基础主机名、通配符证书和私钥路径，也可在初始化命令末尾追加以下参数。将 `*.preview.example.com` 等通配符 A 或 AAAA 记录指向服务器。预览与 Edge 共用 HTTPS 端口，通过 TLS SNI 选择通配符证书。服务的 `ProtectHome=true` 设置会隐藏 `/root` 和 `/home`，请将证书链和私钥放在 `/etc` 下。
 
-- 端口预览：在初始化命令中追加 `--preview-ports 20000-20099`，并在服务器和云服务商的防火墙中开放所选 TCP 端口。
-- 通配符域名预览：将 `*.preview.example.com` 解析到 Edge。在 `/etc/pontia/edge/config.json` 中将 `preview_base_hostname` 设为 `preview.example.com`，并用 `preview_tls_cert_path` 和 `preview_tls_key_path` 指定通配符证书链和私钥路径。保持 `port_preview` 禁用，然后重启 `pontia-edge.service`。
+```sh
+--preview-base-hostname preview.example.com \
+  --preview-tls-cert-path /etc/tls/wildcard.pem \
+  --preview-tls-key-path /etc/tls/wildcard-key.pem
+```
+
+对于已安装的 Edge，可在 `/etc/pontia/edge/config.json` 中设置 `preview_base_hostname`、`preview_tls_cert_path` 和 `preview_tls_key_path`，并保持 `port_preview` 禁用。要释放通配符域名，请删除这三项设置。修改后重启 `pontia-edge.service`。
 
 ## 存储的文件
 

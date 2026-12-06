@@ -95,10 +95,15 @@ Para usar um certificado existente na implantação com domínio, abra **Usar um
 
 ## Opções de prévia para um domínio
 
-Escolha um dos modos de prévia ou deixe as prévias desativadas:
+No Cloud, abra **Ativar prévias com curinga** e informe o nome de host base e os caminhos do certificado curinga e da chave. Também é possível acrescentar as opções abaixo ao comando de inicialização. Aponte um registro A ou AAAA curinga, como `*.preview.example.com`, para o servidor. As prévias usam a porta HTTPS do Edge, e o TLS SNI seleciona o certificado curinga. Guarde a cadeia de certificados e a chave em `/etc`, pois a configuração `ProtectHome=true` do serviço oculta `/root` e `/home`.
 
-- Para prévias por porta, acrescente `--preview-ports 20000-20099` ao comando de inicialização e abra as portas TCP selecionadas nos firewalls do servidor e do provedor.
-- Para prévias com curinga, aponte `*.preview.example.com` para o Edge. Em `/etc/pontia/edge/config.json`, defina `preview_base_hostname` como `preview.example.com` e indique a cadeia do certificado curinga e a chave privada em `preview_tls_cert_path` e `preview_tls_key_path`. Mantenha `port_preview` desativado e reinicie `pontia-edge.service`.
+```sh
+--preview-base-hostname preview.example.com \
+  --preview-tls-cert-path /etc/tls/wildcard.pem \
+  --preview-tls-key-path /etc/tls/wildcard-key.pem
+```
+
+Em um Edge já instalado, defina `preview_base_hostname`, `preview_tls_cert_path` e `preview_tls_key_path` em `/etc/pontia/edge/config.json` e mantenha `port_preview` desativado. Para liberar o domínio curinga, remova as três opções. Reinicie `pontia-edge.service` após qualquer uma dessas alterações.
 
 ## Arquivos armazenados
 

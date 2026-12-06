@@ -24,6 +24,9 @@ pub struct PendingInit {
     pub port: Option<u16>,
     pub tls_cert_path: Option<PathBuf>,
     pub tls_key_path: Option<PathBuf>,
+    pub preview_base_hostname: Option<String>,
+    pub preview_tls_cert_path: Option<PathBuf>,
+    pub preview_tls_key_path: Option<PathBuf>,
     pub preview_ports: Option<String>,
 }
 
@@ -89,6 +92,9 @@ mod tests {
             tls_cert_path: Some("/etc/cert.pem".into()),
             tls_key_path: Some("/etc/key.pem".into()),
             port: Some(8443),
+            preview_base_hostname: None,
+            preview_tls_cert_path: None,
+            preview_tls_key_path: None,
             preview_ports: Some("20000-20099".to_owned()),
         }
     }

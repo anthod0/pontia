@@ -95,10 +95,15 @@ To use an existing certificate for a domain during deployment, open **Use an exi
 
 ## Optional previews for a domain
 
-Choose one preview mode, or leave previews disabled:
+In Cloud, open **Enable wildcard previews** and enter the base hostname and both wildcard TLS file paths, or append the flags below to the init command. Point a wildcard A or AAAA record such as `*.preview.example.com` to the server. Previews share the Edge HTTPS port. TLS SNI selects the wildcard certificate for preview connections. Store the certificate chain and key under `/etc`, since the service’s `ProtectHome=true` setting hides `/root` and `/home`.
 
-- For port previews, append `--preview-ports 20000-20099` to the init command and open the selected TCP ports on the server and provider firewalls.
-- For wildcard previews, point `*.preview.example.com` to the Edge. In `/etc/pontia/edge/config.json`, set `preview_base_hostname` to `preview.example.com` and set `preview_tls_cert_path` and `preview_tls_key_path` to the wildcard certificate chain and private key. Keep `port_preview` disabled and restart `pontia-edge.service`.
+```sh
+--preview-base-hostname preview.example.com \
+  --preview-tls-cert-path /etc/tls/wildcard.pem \
+  --preview-tls-key-path /etc/tls/wildcard-key.pem
+```
+
+On an installed Edge, set `preview_base_hostname`, `preview_tls_cert_path`, and `preview_tls_key_path` in `/etc/pontia/edge/config.json` and keep `port_preview` disabled. To release the wildcard domain, remove all three settings. Restart `pontia-edge.service` after either change.
 
 ## Stored files
 

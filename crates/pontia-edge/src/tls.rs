@@ -91,24 +91,26 @@ impl LocalCertificate {
         .await
     }
 
-    pub async fn reload_preview(&mut self, resolver: &EdgeCertResolver) -> anyhow::Result<()> {
+    pub async fn load_preview(&mut self, base: &str) -> anyhow::Result<Option<RustlsConfig>> {
         use x509_parser::prelude::{FromDer, GeneralName, X509Certificate};
 
-        let config = self
-            .load_changed(|leaf| {
-                let (_, parsed) = X509Certificate::from_der(leaf)?;
-                let wildcard = format!("*{}", resolver.suffix);
-                let covers_base = parsed.subject_alternative_name()?.is_some_and(|san| {
-                    san.value.general_names.iter().any(|name| match name {
-                        GeneralName::DNSName(dns) => dns.eq_ignore_ascii_case(&wildcard),
-                        _ => false,
-                    })
-                });
-                anyhow::ensure!(covers_base, "preview certificate must cover {wildcard}");
-                Ok(())
-            })
-            .await?;
-        if let Some(config) = config {
+        self.load_changed(|leaf| {
+            let (_, parsed) = X509Certificate::from_der(leaf)?;
+            let wildcard = format!("*.{base}");
+            let covers_base = parsed.subject_alternative_name()?.is_some_and(|san| {
+                san.value.general_names.iter().any(|name| match name {
+                    GeneralName::DNSName(dns) => dns.eq_ignore_ascii_case(&wildcard),
+                    _ => false,
+                })
+            });
+            anyhow::ensure!(covers_base, "preview certificate must cover {wildcard}");
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn reload_preview(&mut self, resolver: &EdgeCertResolver) -> anyhow::Result<()> {
+        if let Some(config) = self.load_preview(&resolver.suffix[1..]).await? {
             *resolver.preview.write().unwrap() = Some(config);
         }
         Ok(())

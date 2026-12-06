@@ -95,10 +95,15 @@ Edge のアドレスに独自の証明書を使用するには、`/etc/pontia/ed
 
 ## ドメインでのプレビュー
 
-プレビューを有効にする場合は、次のいずれか一方を選びます。
+Cloud で **ワイルドカードプレビューを有効にする** を開き、ベースホスト名と証明書・秘密鍵のパスを入力します。初期化コマンドに以下のフラグを追加することもできます。`*.preview.example.com` などのワイルドカード A または AAAA レコードをサーバーに向けてください。プレビューは Edge の HTTPS ポートを共有し、TLS SNI でワイルドカード証明書を選択します。`ProtectHome=true` によりサービスから `/root` と `/home` は見えないため、証明書チェーンと秘密鍵は `/etc` 配下に配置してください。
 
-- ポートを使う場合は、初期化コマンドに `--preview-ports 20000-20099` を追加し、サーバーとプロバイダーのファイアウォールで選択した TCP ポートを開放します。
-- ワイルドカードを使う場合は、`*.preview.example.com` が Edge を指すようにします。`/etc/pontia/edge/config.json` で `preview_base_hostname` を `preview.example.com` に設定し、`preview_tls_cert_path` と `preview_tls_key_path` にワイルドカード証明書チェーンと秘密鍵のパスを指定します。`port_preview` を無効にした状態で `pontia-edge.service` を再起動します。
+```sh
+--preview-base-hostname preview.example.com \
+  --preview-tls-cert-path /etc/tls/wildcard.pem \
+  --preview-tls-key-path /etc/tls/wildcard-key.pem
+```
+
+インストール済みの Edge では、`/etc/pontia/edge/config.json` に `preview_base_hostname`、`preview_tls_cert_path`、`preview_tls_key_path` を設定し、`port_preview` は無効にします。ワイルドカードドメインを解放するには、この 3 項目を削除します。どちらの場合も変更後に `pontia-edge.service` を再起動してください。
 
 ## 保存されるファイル
 

@@ -63,6 +63,15 @@ struct InitArgs {
     /// PEM private key for the domain certificate.
     #[arg(long, requires = "tls_cert_path", value_parser = certificate_path_parser())]
     tls_key_path: Option<PathBuf>,
+    /// Base domain for wildcard previews.
+    #[arg(long, value_name = "HOSTNAME", requires_all = ["preview_tls_cert_path", "preview_tls_key_path"], conflicts_with = "preview_ports")]
+    preview_base_hostname: Option<String>,
+    /// PEM certificate chain covering the preview wildcard.
+    #[arg(long, value_name = "PATH", requires_all = ["preview_base_hostname", "preview_tls_key_path"], conflicts_with = "preview_ports", value_parser = certificate_path_parser())]
+    preview_tls_cert_path: Option<PathBuf>,
+    /// PEM private key for the preview certificate.
+    #[arg(long, value_name = "PATH", requires_all = ["preview_base_hostname", "preview_tls_cert_path"], conflicts_with = "preview_ports", value_parser = certificate_path_parser())]
+    preview_tls_key_path: Option<PathBuf>,
     /// Preview listener ranges, for example 20000-20099 or 3000-9999,20000-20099; use off to disable.
     #[arg(long)]
     preview_ports: Option<String>,
@@ -100,6 +109,11 @@ impl From<InitArgs> for PendingInit {
             ticket: args.ticket,
             acme_staging: args.acme_staging,
             port: args.port,
+            preview_base_hostname: args
+                .preview_base_hostname
+                .map(|base| base.trim().to_ascii_lowercase()),
+            preview_tls_cert_path: args.preview_tls_cert_path,
+            preview_tls_key_path: args.preview_tls_key_path,
             preview_ports: args.preview_ports,
             tls_cert_path: args.tls_cert_path,
             tls_key_path: args.tls_key_path,

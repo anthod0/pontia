@@ -100,6 +100,9 @@
             </Table.Cell>
             <Table.Cell class="max-w-0">
               <div class="truncate" title={edge.tunnelUrl}>{edge.tunnelUrl}</div>
+              {#if edge.previewEnabled === 1 && edge.previewBaseHostname}
+                <div class="break-all">*.{edge.previewBaseHostname}</div>
+              {/if}
             </Table.Cell>
             <Table.Cell class="metadata">{new Date(edge.createdAt).toLocaleDateString(getLocale())}</Table.Cell>
             <Table.Cell>{@render healthBadge(edge.id)}</Table.Cell>

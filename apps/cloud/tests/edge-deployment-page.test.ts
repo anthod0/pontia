@@ -117,24 +117,32 @@ test("the page includes owned public edges in both lists in stable order without
       id: "edge-owned-public",
       name: "Shared",
       tunnelUrl: "wss://edge-owned-public.example/tunnel",
+      previewBaseHostname: null,
+      previewEnabled: 0,
       createdAt,
     },
     {
       id: "edge-a",
       name: "Singapore",
       tunnelUrl: "wss://edge-a.example/tunnel",
+      previewBaseHostname: null,
+      previewEnabled: 0,
       createdAt,
     },
     {
       id: "edge-b",
       name: "Singapore",
       tunnelUrl: "wss://edge-b.example/tunnel",
+      previewBaseHostname: null,
+      previewEnabled: 0,
       createdAt,
     },
     {
       id: "edge-z",
       name: "Tokyo",
       tunnelUrl: "wss://edge-z.example/tunnel",
+      previewBaseHostname: null,
+      previewEnabled: 0,
       createdAt,
     },
   ]);
@@ -454,4 +462,44 @@ test("incomplete or IP certificate options cannot issue a deployment", async () 
     expect(await issueDeployment(event)).toMatchObject({ status: 400, data: { field: "tls" } });
   }
   expect(await database.db.select().from(edgeTickets).all()).toEqual([]);
+});
+
+test("wildcard deployment quotes server paths, and validates before issuing the hostname-only ticket", async () => {
+  const event = await authenticatedEvent(ownerId);
+  const hostname = "edge.example.com";
+  const fields = {
+    hostname,
+    preview_base_hostname: hostname.toUpperCase(),
+    preview_tls_cert_path: "/etc/edge's cert.pem",
+    preview_tls_key_path: "/etc/key $(id).pem",
+  };
+  const submit = (input: Record<string, string>) => {
+    event.request = new Request(event.url, { method: "POST", body: new URLSearchParams(input) });
+    return issueDeployment(event);
+  };
+  const result = (await submit(fields)) as { deployment: { command: string } };
+  expect(result.deployment.command).toContain("--preview-base-hostname 'edge.example.com'");
+  expect(result.deployment.command).toContain(`--preview-tls-cert-path '/etc/edge'"'"'s cert.pem'`);
+  expect(result.deployment.command).toContain("--preview-tls-key-path '/etc/key $(id).pem'");
+  for (const overrides of [
+    { hostname: "8.8.8.8" },
+    { hostname: "sub.edge.example.com" },
+    { preview_base_hostname: "pontia.dev" },
+    { preview_tls_cert_path: "" },
+    { preview_tls_key_path: "/etc/key\0.pem" },
+  ]) {
+    expect(await submit({ ...fields, ...overrides })).toMatchObject({ status: 400 });
+  }
+  await database.db.insert(edges).values({
+    id: "other-edge",
+    userId: ownerId,
+    name: "other",
+    tunnelUrl: "wss://other.example.com/tunnel",
+    previewBaseHostname: hostname,
+    serviceCredentialHash: "other-hash",
+  });
+  expect(await submit(fields)).toMatchObject({ status: 409 });
+  expect(
+    await database.db.select({ payload: edgeTickets.payload }).from(edgeTickets).all(),
+  ).toEqual([{ payload: JSON.stringify({ hostname }) }]);
 });

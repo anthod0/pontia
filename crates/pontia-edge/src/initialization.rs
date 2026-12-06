@@ -8,8 +8,10 @@ use pontia_edge::{
         hostname_from_tunnel_url,
     },
     credential::{CREDENTIAL_PATH, ensure_managed_directory, ensure_root, read_edge_credential},
-    enrollment::{EdgeConfirmationClient, InitializationResult, initialize_and_enroll},
-    network::{bind_listener, public_addresses},
+    enrollment::{
+        EdgeConfirmationClient, HttpCloudClient, InitializationResult, initialize_and_enroll,
+    },
+    network::{bind_listener, is_global_unicast, public_addresses},
     pending_init::{self, PENDING_INIT_PATH, PendingInit},
     port::tunnel_url,
     systemd::{Systemd, UNIT_DIRECTORY, UNIT_PATH},
@@ -102,32 +104,39 @@ async fn init_with_output<W: Write + ?Sized>(
         "Cloud returned a different edge identity"
     );
     let hostname = hostname_from_tunnel_url(&identity.tunnel_url)?;
-    let config_path = Path::new(CONFIG_PATH);
-    let custom_tls = control_tls_paths(&args, &hostname, config_path)?;
-    if let Some((cert, key)) = &custom_tls {
+    let expected_config = deployment_config(&args, &hostname, preview, Path::new(CONFIG_PATH))?;
+    if let (Some(cert), Some(key)) = (
+        &expected_config.tls_cert_path,
+        &expected_config.tls_key_path,
+    ) {
         LocalCertificate::new(cert.clone(), key.clone())
             .load_control(&hostname)
             .await?;
         status(output, "Using the configured control TLS certificate.")?;
     }
-    let (tls_cert_path, tls_key_path) = custom_tls.unzip();
-    let expected_config = ServiceConfig {
-        tls_cert_path,
-        tls_key_path,
-        hostname: hostname.clone(),
-        port: args.https_port(),
-        browser_dashboard_origin: "https://app.pontia.dev".to_owned(),
-        preview_base_hostname: None,
-        preview_tls_cert_path: None,
-        preview_tls_key_path: None,
-        port_preview: match preview {
-            Some(setting) => setting,
-            None if hostname.parse::<std::net::IpAddr>().is_ok() => {
-                PortPreviewSetting::Enabled(PortPreviewConfig::default_pool())
-            }
-            None => PortPreviewSetting::Disabled,
-        },
-    };
+    if let (Some(base), Some(cert), Some(key)) = (
+        &expected_config.preview_base_hostname,
+        &expected_config.preview_tls_cert_path,
+        &expected_config.preview_tls_key_path,
+    ) {
+        LocalCertificate::new(cert.clone(), key.clone())
+            .load_preview(base)
+            .await?;
+        for label in ["probe".to_owned(), uuid::Uuid::new_v4().to_string()] {
+            let name = format!("{label}.{base}");
+            let guidance = || {
+                format!(
+                    "point wildcard A or AAAA records for *.{base} to this server's public IP address, then run `sudo pontia-edge retry`"
+                )
+            };
+            let addresses = public_addresses(&name).await.with_context(guidance)?;
+            anyhow::ensure!(
+                addresses.into_iter().all(is_global_unicast),
+                "{name} has a non-public DNS address; {}",
+                guidance()
+            );
+        }
+    }
     let credential = read_edge_credential(CREDENTIAL_PATH.as_ref())?;
     let systemd = Systemd::default();
     let endpoint = tunnel_url(&hostname, expected_config.port);
@@ -213,6 +222,11 @@ async fn init_with_output<W: Write + ?Sized>(
         RETRY_DELAY,
     )
     .await?;
+    if expected_config.preview_tls_cert_path.is_some()
+        && let Some(base) = expected_config.preview_base_hostname.as_deref()
+    {
+        wait_for_preview_confirmation(&client, &credential.value, base, output).await?;
+    }
     status(output, "Enabling automatic stable-release updates...")?;
     systemd
         .enable_auto_update(Path::new(UNIT_DIRECTORY))
@@ -228,26 +242,68 @@ async fn init_with_output<W: Write + ?Sized>(
     Ok(())
 }
 
-pub(super) fn control_tls_paths(
+pub(super) fn deployment_config(
     args: &PendingInit,
     hostname: &str,
+    preview: Option<PortPreviewSetting>,
     config_path: &Path,
-) -> Result<Option<(std::path::PathBuf, std::path::PathBuf)>> {
-    Ok(match (&args.tls_cert_path, &args.tls_key_path) {
+) -> Result<ServiceConfig> {
+    let custom_preview = args.preview_base_hostname.is_some()
+        || args.preview_tls_cert_path.is_some()
+        || args.preview_tls_key_path.is_some();
+    anyhow::ensure!(
+        !custom_preview
+            || (args.preview_base_hostname.is_some()
+                && args.preview_tls_cert_path.is_some()
+                && args.preview_tls_key_path.is_some()
+                && args.preview_ports.is_none()),
+        "wildcard preview requires all three flags and conflicts with --preview-ports"
+    );
+    let preserve_preview =
+        !custom_preview && !matches!(preview, Some(PortPreviewSetting::Enabled(_)));
+    let saved = if (args.tls_cert_path.is_none() || preserve_preview) && config_path.try_exists()? {
+        Some(ServiceConfig::read(config_path)?)
+    } else {
+        None
+    };
+    let (tls_cert_path, tls_key_path) = match (&args.tls_cert_path, &args.tls_key_path) {
         (Some(cert), Some(key)) => {
             anyhow::ensure!(
                 hostname.parse::<std::net::IpAddr>().is_err(),
                 "TLS path flags require a domain hostname"
             );
-            Some((cert.clone(), key.clone()))
+            (Some(cert.clone()), Some(key.clone()))
         }
-        (None, None) if config_path.try_exists()? => {
-            let config = ServiceConfig::read(config_path)?;
-            config.tls_cert_path.zip(config.tls_key_path)
-        }
-        (None, None) => None,
+        (None, None) => (
+            saved.as_ref().and_then(|c| c.tls_cert_path.clone()),
+            saved.as_ref().and_then(|c| c.tls_key_path.clone()),
+        ),
         _ => anyhow::bail!("both TLS paths are required"),
-    })
+    };
+    let mut config = ServiceConfig {
+        hostname: hostname.to_owned(),
+        port: args.https_port(),
+        tls_cert_path,
+        tls_key_path,
+        browser_dashboard_origin: "https://app.pontia.dev".to_owned(),
+        preview_base_hostname: args.preview_base_hostname.clone(),
+        preview_tls_cert_path: args.preview_tls_cert_path.clone(),
+        preview_tls_key_path: args.preview_tls_key_path.clone(),
+        port_preview: preview.unwrap_or_else(|| {
+            if hostname.parse::<std::net::IpAddr>().is_ok() {
+                PortPreviewSetting::Enabled(PortPreviewConfig::default_pool())
+            } else {
+                PortPreviewSetting::Disabled
+            }
+        }),
+    };
+    if preserve_preview && let Some(saved) = saved {
+        config.preview_base_hostname = saved.preview_base_hostname;
+        config.preview_tls_cert_path = saved.preview_tls_cert_path;
+        config.preview_tls_key_path = saved.preview_tls_key_path;
+    }
+    config.validate_preview()?;
+    Ok(config)
 }
 
 fn status(output: &mut (impl Write + ?Sized), message: &str) -> Result<()> {
@@ -299,6 +355,32 @@ async fn wait_for_confirmation<C: EdgeConfirmationClient>(
         }
     }
     anyhow::bail!("Cloud could not verify this edge over HTTPS; last check: {last_observation}")
+}
+
+async fn wait_for_preview_confirmation(
+    client: &HttpCloudClient,
+    credential: &str,
+    base: &str,
+    output: &mut (impl Write + ?Sized),
+) -> Result<()> {
+    status(
+        output,
+        &format!("Waiting for Pontia Cloud to verify *.{base}..."),
+    )?;
+    for attempt in 1..CONFIRMATION_ATTEMPTS {
+        match client.confirm_preview(credential, Some(base)).await {
+            Ok(()) => return Ok(()),
+            Err(error) if attempt % 6 == 0 => {
+                status(output, &format!("Still waiting for *.{base}: {error:#}"))?
+            }
+            Err(_) => {}
+        }
+        tokio::time::sleep(RETRY_DELAY).await;
+    }
+    client
+        .confirm_preview(credential, Some(base))
+        .await
+        .with_context(|| format!("Cloud could not verify *.{base}; run `sudo pontia-edge retry`"))
 }
 
 fn format_duration(duration: Duration) -> String {

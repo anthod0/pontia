@@ -15,6 +15,7 @@
   const invalidField = $derived(form && "field" in form ? form.field : undefined);
   let hostname = $derived(form && "hostname" in form && typeof form.hostname === "string" ? form.hostname : "");
   let existingCertificate = $derived(Boolean(form && "customTls" in form && form.customTls));
+  let wildcardPreview = $derived(Boolean(form && "customPreview" in form && form.customPreview));
   const domain = $derived(isValidEdgeHostname(hostname.trim().toLowerCase()));
   const customTls = $derived(domain && existingCertificate);
 </script>
@@ -95,6 +96,19 @@
             <Input id="tls-cert-path" name="tls_cert_path" placeholder="/etc/tls/fullchain.pem" value={form && "certPath" in form ? form.certPath : ""} required />
             <label for="tls-key-path">{m.deploy_tls_key_path()}</label>
             <Input id="tls-key-path" name="tls_key_path" placeholder="/etc/tls/privkey.pem" value={form && "keyPath" in form ? form.keyPath : ""} required />
+          {/if}
+        </Collapsible.Content>
+      </Collapsible.Root>
+      <Collapsible.Root bind:open={wildcardPreview} class="deployment-field">
+        <Collapsible.Trigger type="button" class="content-link">{m.deploy_wildcard_previews()}</Collapsible.Trigger>
+        <Collapsible.Content>
+          {#if wildcardPreview}
+            <label for="preview-base">{m.deploy_preview_base()}</label>
+            <Input id="preview-base" name="preview_base_hostname" placeholder="preview.example.com" value={form && "previewBase" in form ? form.previewBase : ""} required />
+            <label for="preview-cert">{m.deploy_tls_cert_path()}</label>
+            <Input id="preview-cert" name="preview_tls_cert_path" placeholder="/etc/tls/wildcard.pem" value={form && "previewCertPath" in form ? form.previewCertPath : ""} required />
+            <label for="preview-key">{m.deploy_tls_key_path()}</label>
+            <Input id="preview-key" name="preview_tls_key_path" placeholder="/etc/tls/wildcard-key.pem" value={form && "previewKeyPath" in form ? form.previewKeyPath : ""} required />
           {/if}
         </Collapsible.Content>
       </Collapsible.Root>

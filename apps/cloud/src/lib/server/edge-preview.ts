@@ -1,10 +1,11 @@
 import { isValidEdgeHostname } from "@pontia/remote-access-core/edgeEndpoint";
 import { json, type RequestEvent } from "@sveltejs/kit";
-import { and, eq, ne, notExists } from "drizzle-orm";
+import { and, eq, isNotNull, ne, notExists } from "drizzle-orm";
 import { environment } from "./auth/http";
 import type { Database } from "@pontia/cloud-db";
 import { edges } from "@pontia/cloud-db/schema";
 import {
+  edgeHost,
   resolvesToPublicAddresses,
   verifyEdgeOwnership,
   previewIpv4,
@@ -71,6 +72,18 @@ export async function manageEdgePreview(event: RequestEvent, operation: "provisi
   }
 }
 
+export function isValidCustomPreviewBase(base: string, controlHost: string, previewZone?: string) {
+  return (
+    isValidEdgeHostname(controlHost) &&
+    isValidEdgeHostname(base) &&
+    isValidEdgeHostname(`65535-${"0".repeat(32)}.${base}`) &&
+    !["pontia.dev", "pontia.run", previewZone].some(
+      (zone) => zone && (base === zone || base.endsWith(`.${zone}`)),
+    ) &&
+    controlHost.slice(controlHost.indexOf(".") + 1) !== base
+  );
+}
+
 async function confirmCustomPreview(
   db: Database,
   env: App.Platform["env"],
@@ -79,14 +92,17 @@ async function confirmCustomPreview(
   tunnelUrl: string,
   base: unknown,
 ) {
-  if (
-    typeof base !== "string" ||
-    !isValidEdgeHostname(base) ||
-    !isValidEdgeHostname(`65535-${"0".repeat(32)}.${base}`) ||
-    ["pontia.dev", "pontia.run", env.PREVIEW_ZONE].some(
-      (zone) => zone && (base === zone || base.endsWith(`.${zone}`)),
-    )
-  )
+  const controlHost = edgeHost(tunnelUrl);
+  if (!controlHost || !isValidEdgeHostname(controlHost))
+    return json({ error: "invalid_edge" }, { status: 409 });
+  if (base === null) {
+    await db
+      .update(edges)
+      .set({ previewEnabled: 0, previewBaseHostname: null })
+      .where(and(eq(edges.id, edgeId), isNotNull(edges.previewBaseHostname)));
+    return json({ preview_base_hostname: null, manage_certificate: false });
+  }
+  if (typeof base !== "string" || !isValidCustomPreviewBase(base, controlHost, env.PREVIEW_ZONE))
     return json({ error: "invalid_preview_hostname" }, { status: 400 });
   if (!(await env.EDGE_DNS_RATE_LIMIT.limit({ key: edgeId })).success)
     return json({ error: "rate_limited" }, { status: 429 });

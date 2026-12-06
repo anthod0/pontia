@@ -197,6 +197,44 @@ impl ServiceConfig {
         atomic_write(path, &serialized, 0o600)
     }
 
+    pub fn validate_preview(&self) -> Result<()> {
+        anyhow::ensure!(
+            self.preview_tls_cert_path.is_some() == self.preview_tls_key_path.is_some()
+                && (self.preview_tls_cert_path.is_none() || self.preview_base_hostname.is_some()),
+            "preview TLS paths require both files and preview_base_hostname"
+        );
+        if let Some(base) = &self.preview_base_hostname {
+            anyhow::ensure!(
+                is_public_hostname(&self.hostname),
+                "wildcard previews require a domain edge"
+            );
+            anyhow::ensure!(
+                !self
+                    .hostname
+                    .strip_suffix(&format!(".{base}"))
+                    .is_some_and(|label| !label.contains('.')),
+                "preview wildcard overlaps the control hostname"
+            );
+            anyhow::ensure!(
+                self.preview_tls_cert_path.is_none()
+                    || !["pontia.dev", "pontia.run"]
+                        .iter()
+                        .any(|zone| base == zone || base.ends_with(&format!(".{zone}"))),
+                "preview hostname is in a reserved zone"
+            );
+            anyhow::ensure!(
+                is_public_hostname(base)
+                    && is_public_hostname(&format!("65535-{}.{base}", "0".repeat(32))),
+                "configured preview hostname is not a public DNS name"
+            );
+        }
+        anyhow::ensure!(
+            self.preview_base_hostname.is_none() || self.port_preview.enabled().is_none(),
+            "preview_base_hostname and port_preview cannot both be enabled"
+        );
+        Ok(())
+    }
+
     pub fn read(path: &Path) -> Result<Self> {
         let mut config: Self = serde_json::from_slice(
             &fs::read(path).with_context(|| format!("failed to read {}", path.display()))?,
@@ -211,18 +249,6 @@ impl ServiceConfig {
             config.tls_cert_path.is_some() == config.tls_key_path.is_some(),
             "tls_cert_path and tls_key_path must be configured together"
         );
-        anyhow::ensure!(
-            config.preview_tls_cert_path.is_some() == config.preview_tls_key_path.is_some()
-                && (config.preview_tls_cert_path.is_none()
-                    || config.preview_base_hostname.is_some()),
-            "preview TLS paths require both files and preview_base_hostname"
-        );
-        if let Some(base) = &config.preview_base_hostname {
-            anyhow::ensure!(
-                is_public_hostname(base),
-                "configured preview hostname is not a public DNS name"
-            );
-        }
         if matches!(config.port_preview, PortPreviewSetting::Auto) {
             config.port_preview = if config.hostname.parse::<std::net::IpAddr>().is_ok()
                 && config.preview_base_hostname.is_none()
@@ -232,10 +258,7 @@ impl ServiceConfig {
                 PortPreviewSetting::Disabled
             };
         }
-        anyhow::ensure!(
-            config.preview_base_hostname.is_none() || config.port_preview.enabled().is_none(),
-            "preview_base_hostname and port_preview cannot both be enabled"
-        );
+        config.validate_preview()?;
         if let Some(preview) = config.port_preview.enabled() {
             preview
                 .allowed_ports(config.port)
