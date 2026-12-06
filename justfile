@@ -111,6 +111,8 @@ check-shared:
     ./apps/node_modules/.bin/oxfmt --check apps/package.json apps/shared
     ./apps/node_modules/.bin/oxlint --deny-warnings apps/shared
 
+check-clients: check-shared-client check-claude-client check-pi-client
+
 fmt-pi-client:
     bun run --cwd clients/pi fmt
 
@@ -121,20 +123,20 @@ check-pi-client:
     just pi-client-test
 
 fmt-claude-client:
-    ./apps/node_modules/.bin/oxfmt clients/claude/src clients/claude/test
+    ./clients/node_modules/.bin/oxfmt clients/claude/src clients/claude/test
 
 check-claude-client:
-    ./apps/node_modules/.bin/oxfmt --check clients/claude/src clients/claude/test
+    ./clients/node_modules/.bin/oxfmt --check clients/claude/src clients/claude/test
     bun run --cwd clients/claude lint
     bun run --cwd clients/claude check
     just claude-client-test
 
 fmt-shared-client:
-    ./apps/node_modules/.bin/oxfmt clients/shared
+    ./clients/node_modules/.bin/oxfmt clients/package.json clients/shared
 
 check-shared-client:
-    ./apps/node_modules/.bin/oxfmt --check clients/shared
-    ./apps/node_modules/.bin/oxlint --deny-warnings clients/shared
+    ./clients/node_modules/.bin/oxfmt --check clients/package.json clients/shared
+    ./clients/node_modules/.bin/oxlint --deny-warnings clients/shared
 
 fmt-npm-cli:
     ./apps/node_modules/.bin/oxfmt npm/cli/bin npm/cli/test

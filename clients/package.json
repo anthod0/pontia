@@ -1,0 +1,19 @@
+{
+  "name": "@pontia/clients",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "workspaces": [
+    "claude",
+    "pi",
+    "shared"
+  ],
+  "devDependencies": {
+    "oxfmt": "^0.70.0",
+    "oxlint": "^1.93.0"
+  },
+  "trustedDependencies": [
+    "esbuild",
+    "koffi"
+  ]
+}

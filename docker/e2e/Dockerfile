@@ -10,6 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 FROM base AS claude-build
 WORKDIR /src
+COPY clients/package.json clients/bun.lock ./clients/
+COPY clients/pi/package.json ./clients/pi/
 COPY clients/claude ./clients/claude
 COPY clients/shared ./clients/shared
 COPY scripts/pack-claude-client.sh scripts/release-version.py ./scripts/
@@ -129,9 +131,8 @@ COPY --from=claude-proxy /usr/local/bin/CLIProxyAPI /usr/local/bin/CLIProxyAPI
 COPY --from=dashboard-build /out/local /opt/pontia/dashboard
 COPY clients/pi /opt/pontia/clients/pi
 COPY clients/shared /opt/pontia/clients/shared
-COPY clients/shared /opt/pontia/shared
-COPY --from=claude-build /src/clients/claude /opt/pontia/claude-validation
 COPY --from=claude-build /opt/pontia/claude-client /opt/pontia/claude-client
+COPY --from=claude-build /src/clients/claude/dist/test/sdk.test.js /opt/pontia/claude-client/node_modules/@pontia/claude-client/dist/test/sdk.test.js
 COPY docker/e2e/device-entrypoint /usr/local/bin/device-entrypoint
 COPY docker/e2e/configure-grok.py /usr/local/lib/configure-grok.py
 COPY docker/e2e/configure-pi-auth.py /usr/local/lib/configure-pi-auth.py

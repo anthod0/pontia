@@ -6,7 +6,7 @@ destination=${1:?Usage: pack-claude-client.sh NEW_PACKAGE_PATH}
 [[ ! -e "$destination" ]] || { echo "Destination already exists: $destination" >&2; exit 1; }
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-bun install --cwd "$root/clients/claude" --frozen-lockfile
+bun install --cwd "$root/clients" --filter @pontia/claude-client --frozen-lockfile
 bun run --cwd "$root/clients/claude" build
 cp "$root/clients/claude/package.json" "$root/clients/claude/README.md" "$root/LICENSE" "$stage/"
 mkdir "$stage/dist"
