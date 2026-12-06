@@ -7,9 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.8] - 2026-12-07
+
+### Added
+
+- Check for Agent Client updates in Dashboard settings or with `pontia client upgrade --check`. Upgrade Codex, OpenCode, Pi, Antigravity, Kiro, and Grok from the Dashboard or with `pontia client upgrade <client>` using the detected installation method.
+- Schedule a Workflow with `pontia schedule create`. The Dashboard shows its overlap policy and lets you open individual Workflows from the schedule history.
+- Self-hosted Edge deployments can use an existing TLS certificate for the control domain and configure wildcard previews during setup. The deployment page lists the DNS record and certificate required for the preview domain.
+- Cowork topic creators and team owners can close and reopen forum topics. Empty Team workspaces now show an invitation to the Pontia Dev Team.
+- Read release notes at `/changelog` or follow the changelog link in the Dashboard update notice.
+
 ### Changed
 
 - Edge control hosts use HTTP-01 for ACME issuance and renewal. Allow inbound TCP port 80 for validation. Managed preview wildcard certificates continue to use DNS-01.
+- The Getting Started guide groups installation commands into tabs by installation method.
+- Team and Cowork screens use plainer English. Dashboard messages clarify how agents should handle temporary secret files.
+
+### Removed
+
+- The `pontia bot profile` alias was removed. Use `pontia profile` to manage Agent Profiles.
+
+### Fixed
+
+- The Dashboard reconnects when the installed web app resumes with a stalled connection.
+- The Dashboard refreshes Agent Client account and quota details when you open settings. Old installation results expire, and a detected client no longer shows an earlier install failure.
+- Mobile settings show a single About Pontia entry, and the desktop update notice fits its localized text.
 
 ## [0.11.7] - 2026-12-06
 
@@ -1679,6 +1701,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.8]: https://github.com/anthod0/pontia/compare/v0.11.7...v0.11.8
 [0.11.7]: https://github.com/anthod0/pontia/compare/v0.11.6...v0.11.7
 [0.11.6]: https://github.com/anthod0/pontia/compare/v0.11.5...v0.11.6
 [0.11.5]: https://github.com/anthod0/pontia/compare/v0.11.4...v0.11.5
