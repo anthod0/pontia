@@ -4,7 +4,6 @@
   import LocaleLinks from "$lib/components/LocaleLinks.svelte";
   import SiteHeader from "$lib/components/SiteHeader.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
-  import { Badge } from "$lib/components/ui/badge";
   import { m } from "$lib/paraglide/messages";
   import { localizeHref } from "$lib/paraglide/runtime";
   import { siteOrigin } from "$lib/site";
@@ -40,9 +39,9 @@
     <section id={'v' + release.version}>
       <div class="stamp">
         <h2>
-          <Badge href={'#v' + release.version} variant="outline" class="h-auto gap-2 bg-background px-3 py-1 font-mono text-base">
-            v{release.version}<LinkSimpleIcon aria-hidden="true" />
-          </Badge>
+          <a href={'#v' + release.version} class="inline-flex items-center gap-2 font-mono text-base font-medium text-foreground underline-offset-4 hover:underline">
+            v{release.version}<LinkSimpleIcon size={12} aria-hidden="true" />
+          </a>
         </h2>
         <time datetime={release.date}>{formatDate(release.date)}</time>
       </div>
