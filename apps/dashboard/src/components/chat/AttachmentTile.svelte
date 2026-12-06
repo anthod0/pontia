@@ -12,10 +12,12 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { t } from '$lib/i18n'
+  import { useTranslator } from '$lib/i18n/context'
   import SecretChip from './SecretChip.svelte'
   import { fileKind, fileKindOf } from './fileKind'
   import XIcon from 'phosphor-svelte/lib/XIcon'
+
+  const t = useTranslator()
 
   let { name, size, thumbnail, secret, failed = false, disabled = false, title, children, onremove }: {
     name: string

@@ -8,8 +8,10 @@
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { IsMobile } from '$lib/hooks/is-mobile.svelte'
   import { cn } from '$lib/utils'
-  import { t } from '$lib/i18n'
+  import { useTranslator } from '$lib/i18n/context'
   import BottomSheet from './BottomSheet.svelte'
+
+  const t = useTranslator()
 
   let { value = $bindable(), onValueChange, options, keyOf, labelOf, disabledOption, groupOf, label, id, title,
     disabled = false, triggerClass, contentClass, itemClass, side, align, trigger, option }: {

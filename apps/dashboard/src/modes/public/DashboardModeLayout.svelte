@@ -11,6 +11,7 @@
   import UpdateNotifications from "./UpdateNotifications.svelte";
   import DashboardContent from "./DashboardContent.svelte";
   import { Button } from '$lib/components/ui/button'
+  import English from '$lib/i18n/English.svelte'
   import ErrorPage from "../../pages/ErrorPage.svelte";
   import AppShell from '../../shell/AppShell.svelte';
   import { createDeviceConnections, type ConnectedDevice } from './deviceConnections';
@@ -217,18 +218,18 @@
 
 {#if teamsRoute}
   {#if cloudCoworkAllowed === false || moduleError}
-    <ErrorPage status={404} />
+    <English><ErrorPage status={404} /></English>
   {:else if teamEnabled || (cloudCoworkAllowed && inviteRoute && signInUrl)}
     {@render children()}
   {:else}
     <main class="grid min-h-svh place-content-center justify-items-center gap-4 p-6 text-center">
       {#if cloudCoworkAllowed && active && !devicesAllowCowork}
-        <h1 class="text-xl font-semibold text-heading">{$t('teamSettings.disabled')}</h1>
-        <Button variant="outline" href={'/' + active.handle + '/settings/common'}>{$t('teamSettings.openSettings')}</Button>
+        <h1 class="text-xl font-semibold text-heading">Team is turned off on this device.</h1>
+        <Button variant="outline" href={'/' + active.handle + '/settings/common'}>Open Common settings</Button>
       {:else if active?.runtime?.systemSettings.failed || loadError}
-        <Button variant="outline" onclick={() => active?.runtime ? active.runtime.systemSettings.refresh() : retry()}>{$t('common.retry')}</Button>
+        <Button variant="outline" onclick={() => active?.runtime ? active.runtime.systemSettings.refresh() : retry()}>Retry</Button>
       {:else}
-        <p role="status" class="text-sm text-muted-foreground">{$t('common.loading')}</p>
+        <p role="status" class="text-sm text-muted-foreground">Loading…</p>
       {/if}
     </main>
   {/if}

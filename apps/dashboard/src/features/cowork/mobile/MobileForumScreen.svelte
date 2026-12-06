@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { t } from '$lib/i18n'
   import TopicFilter from '../TopicFilter.svelte'
   import { Button } from '$lib/components/ui/button'
   import MessageTime from '$lib/components/MessageTime.svelte'
@@ -64,5 +63,5 @@
     {#if topic.latest_reply}<small class="col-span-2 truncate">{topic.latest_reply.body || 'Attachment'}</small>{/if}
   </button>
 {:else}{#if loading}{@render loadingState('Loading topics…')}
-{:else if !error}{@render emptyState($t(status === 'open' ? 'cowork.noOpenTopics' : 'cowork.noClosedTopics'))}{/if}{/each}
+{:else if !error}{@render emptyState(status === 'open' ? 'No open topics' : 'No closed topics')}{/if}{/each}
 {#if cursor}<Button variant="ghost" disabled={loading} onclick={() => load(true)}>Load more topics</Button>{/if}

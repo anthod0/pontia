@@ -1,6 +1,6 @@
 <script lang="ts">
   import Panzoom, { type PanzoomObject } from '@panzoom/panzoom'
-  import { t } from '$lib/i18n'
+  import { useTranslator } from '$lib/i18n/context'
   import { Button } from '$lib/components/ui/button'
   import MagnifyingGlassPlusIcon from 'phosphor-svelte/lib/MagnifyingGlassPlusIcon'
   import MagnifyingGlassMinusIcon from 'phosphor-svelte/lib/MagnifyingGlassMinusIcon'
@@ -8,6 +8,8 @@
   import DownloadSimpleIcon from 'phosphor-svelte/lib/DownloadSimpleIcon'
   import ArrowsOutIcon from 'phosphor-svelte/lib/ArrowsOutIcon'
   import ArrowsInIcon from 'phosphor-svelte/lib/ArrowsInIcon'
+
+  const t = useTranslator()
 
   let { svg }: { svg: string } = $props()
   let preview: HTMLDivElement

@@ -1,5 +1,4 @@
 import { toast } from "svelte-sonner";
-import { translate } from "$lib/i18n";
 import type { CoworkApi } from "./api";
 import type { PresencePreference, TeamSnapshot, WsServerEvent } from "./types";
 
@@ -51,7 +50,7 @@ export function teamPresence(
         const result = await api.presence(teamId, preference, signal);
         if (pending && !signal.aborted) apply({ my_presence_preference: result.preference });
       } catch {
-        if (!signal.aborted) toast.error(translate("presence.saveError"));
+        if (!signal.aborted) toast.error("Couldn’t update your status.");
       } finally {
         pending = undefined;
         saving = false;

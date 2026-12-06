@@ -1,7 +1,7 @@
-import { getContext, setContext } from "svelte";
-import { derived } from "svelte/store";
+import { getContext, hasContext, setContext } from "svelte";
+import { derived, readable } from "svelte/store";
 import { format } from "svelte-i18n";
-import { t, type Translator } from "./index";
+import { currentLocale, t, type Locale, type Translator } from "./index";
 
 const key = Symbol("component translator");
 
@@ -18,4 +18,8 @@ export function provideEnglish() {
 
 export function useTranslator(): typeof t {
   return getContext<typeof t | undefined>(key) ?? t;
+}
+
+export function useLocale() {
+  return hasContext(key) ? readable<Locale>("en") : currentLocale;
 }

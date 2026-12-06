@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '$lib/i18n'
+  import { useTranslator } from '$lib/i18n/context'
   import { getAbortSignal, onDestroy } from 'svelte'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
@@ -11,6 +11,8 @@
   import MermaidPreview from './MermaidPreview.svelte'
   import { getMarkdownRenderContext } from './markdownRenderContext'
   import { highlightMarkdownCodeAsync } from './markdownHighlighterAsync'
+
+  const t = useTranslator()
 
   interface Props {
     lang: string

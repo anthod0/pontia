@@ -1,7 +1,6 @@
 <script lang="ts">
   import { inviteUrl, copyInviteLink } from './inviteLink'
   import InviteDialog from './InviteDialog.svelte'
-  import { currentLocale } from '$lib/i18n'
   import { humanAvatar } from './MembersPanel.svelte'
   import { teamAvatar, errorAlert } from './CoworkPresentation.svelte'
   import TeamProfile from './TeamProfile.svelte'
@@ -351,7 +350,7 @@
                   </Item.Title>
                   <Item.Description>
                     {invite.expires_at
-                      ? new Date(invite.expires_at).toLocaleDateString($currentLocale)
+                      ? new Date(invite.expires_at).toLocaleDateString('en')
                       : 'Never expires'} · {invite.use_count} / {invite.max_uses ?? 'Unlimited'}
                   </Item.Description>
                 </Item.Content><Item.Actions>

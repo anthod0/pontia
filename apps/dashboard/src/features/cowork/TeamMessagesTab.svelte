@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provideEnglish } from '$lib/i18n/context'
   import ArrowUpRightIcon from 'phosphor-svelte/lib/ArrowUpRightIcon'
   import * as Item from '$lib/components/ui/item'
   import { Badge } from '$lib/components/ui/badge'
@@ -18,6 +19,7 @@
   import type { InboxItem } from './types'
 
   let { currentDeviceId, currentBotId }: { currentDeviceId?: string; currentBotId?: string } = $props()
+  provideEnglish()
   const host = useDashboardHost()
   const { summary, deliver, api } = useCowork()
   const busy = new SvelteSet<string>()

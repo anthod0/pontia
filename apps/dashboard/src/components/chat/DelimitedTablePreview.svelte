@@ -1,10 +1,13 @@
 <script lang="ts">
   import * as Table from '$lib/components/ui/table'
-  import { currentLocale, t } from '$lib/i18n'
+  import { useLocale, useTranslator } from '$lib/i18n/context'
   import { MAX_COLUMNS, parseDelimitedTable } from '../../features/chat/delimitedTable'
   import ArrowsDownUpIcon from 'phosphor-svelte/lib/ArrowsDownUpIcon'
   import ArrowDownIcon from 'phosphor-svelte/lib/ArrowDownIcon'
   import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon'
+
+  const t = useTranslator()
+  const currentLocale = useLocale()
 
   let { text, delimiter }: { text: string; delimiter: ',' | '\t' } = $props()
   const table = $derived(parseDelimitedTable(text, delimiter))

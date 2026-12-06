@@ -1,6 +1,7 @@
 import "../shallowRouting";
+import { languagePreference } from "$lib/i18n";
 import { fireEvent, render, screen } from "@testing-library/svelte";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import * as host from "../../src/device/hostContext";
 import * as cowork from "../../src/features/cowork/context";
 import DevTeamEntry from "../../src/features/cowork/DevTeamEntry.svelte";
@@ -16,6 +17,8 @@ afterEach(() => vi.restoreAllMocks());
 test.each([false, true])(
   "shows the public invite and opens its preview (mobile=%s)",
   async (mobile) => {
+    languagePreference.set("ja");
+    onTestFinished(() => languagePreference.set("system"));
     entry("public", true, mobile);
     expect(screen.getByText("Pontia Dev Team")).toBeTruthy();
     expect(screen.getByText(mobile ? "Public team" : "Public")).toBeTruthy();

@@ -2,7 +2,6 @@
   import ScheduleEntry from '../../features/schedules/ScheduleEntry.svelte'
   import { githubStar } from '$lib/githubStar.svelte'
   import StarPrompt from './StarPrompt.svelte'
-  import { t as dashboardTranslator } from '$lib/i18n'
   import { useTranslator } from '$lib/i18n/context';
   import type { Snippet } from 'svelte'
   import { base } from '$app/paths'
@@ -70,9 +69,9 @@
         <Sidebar.GroupContent>
           <Sidebar.Menu>
             <Sidebar.MenuItem>
-              <Sidebar.MenuButton class="h-9 text-13 text-sidebar-foreground/70" tooltipContent={$dashboardTranslator('nav.backToChat')} onclick={backToChat}>
+              <Sidebar.MenuButton class="h-9 text-13 text-sidebar-foreground/70" tooltipContent={$t('nav.backToChat')} onclick={backToChat}>
                 <ArrowLeftIcon />
-                <span>{$dashboardTranslator('nav.backToChat')}</span>
+                <span>{$t('nav.backToChat')}</span>
               </Sidebar.MenuButton>
             </Sidebar.MenuItem>
           </Sidebar.Menu>

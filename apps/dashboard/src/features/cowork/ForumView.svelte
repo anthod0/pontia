@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { page } from '$app/state'
-  import { t } from '$lib/i18n'
   import TopicFilter from './TopicFilter.svelte'
   import { Button } from '$lib/components/ui/button'
   import MessageTime from '$lib/components/MessageTime.svelte'
@@ -71,7 +70,7 @@
       </a>
     {/each}
     {#if loading && !rows.length}{@render loadingState('Loading topics…')}
-    {:else if !rows.length && !error}{@render emptyState($t(status === 'open' ? 'cowork.noOpenTopics' : 'cowork.noClosedTopics'))}{/if}
+    {:else if !rows.length && !error}{@render emptyState(status === 'open' ? 'No open topics' : 'No closed topics')}{/if}
     {#if cursor}<Button variant="ghost" disabled={loading} onclick={() => load(true)}>Load more topics</Button>{/if}
   </div></div>
 </main>

@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
-  import { t } from '$lib/i18n'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
@@ -17,7 +16,7 @@
     children: Snippet
   } = $props()
   let open = $state(false)
-  const title = $derived($t('presence.title', { team: team.name }))
+  const title = $derived(`Status in ${team.name}`)
   const options = ['online', 'invisible'] as const
   function select(value: PresencePreference) {
     open = false
@@ -28,8 +27,8 @@
 {#snippet option(value: PresencePreference)}
   <span class={['size-2.5 shrink-0 rounded-full', value === 'online' ? 'bg-idle' : 'border-2 border-inactive']}></span>
   <span class="grid text-left">
-    <span class={['font-medium', mobile && 'text-base']}>{$t(value === 'online' ? 'presence.online' : 'presence.invisible')}</span>
-    <span class="text-xs text-muted-foreground">{$t(value === 'online' ? 'presence.onlineHint' : 'presence.invisibleHint')}</span>
+    <span class={['font-medium', mobile && 'text-base']}>{value === 'online' ? 'Online' : 'Appear offline'}</span>
+    <span class="text-xs text-muted-foreground">{value === 'online' ? 'Teammates see when you’re here' : 'Teammates see you as offline'}</span>
   </span>
 {/snippet}
 

@@ -41,7 +41,6 @@
   import { MAX_FILE_BYTES, MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH } from "@pontia/cowork-contract/constants"
   import { observePromptWrap, promptLineClass } from '$lib/components/file-picker/promptLine'
   import { PREVIEW_TYPES } from '$lib/downloads/preview'
-  import { translate } from '$lib/i18n'
   import { useFileDrop, type FileDropTarget } from '../../components/chat/fileDrop.svelte'
   import AttachmentTile from '../../components/chat/AttachmentTile.svelte'
   import UploadOverlay from '../../components/chat/UploadOverlay.svelte'
@@ -194,7 +193,7 @@
   const fileDrop = useFileDrop()
   const dropTarget: FileDropTarget = {
     get element() { return anchor },
-    get unavailableReason() { return busy ? translate('files.dropSending') : null },
+    get unavailableReason() { return busy ? 'A message is being sent. Add files after it finishes.' : null },
     add: addFiles,
   }
   $effect(() => fileDrop?.register(dropTarget))

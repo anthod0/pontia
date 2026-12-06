@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { t } from '$lib/i18n';
+  import { useTranslator } from '$lib/i18n/context';
   import { Button } from '$lib/components/ui/button/index.js'
   import * as Empty from '$lib/components/ui/empty/index.js'
   import { dashboardPath, navigate } from '$lib/navigation'
   import { returnToLastPage } from '$lib/lastPage'
+
+  const t = useTranslator()
 
   let { status, message }: { status: number; message?: string } = $props()
 

@@ -34,7 +34,6 @@
   import PresencePicker from './PresencePicker.svelte'
   import type { TeamPresence } from './presence.svelte'
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
-  import { t } from '$lib/i18n'
   import { onDestroy } from 'svelte'
   import { toast } from 'svelte-sonner'
   import { useCowork } from './context'
@@ -130,7 +129,7 @@
           </Item.Title>
           {#if self}
             <small class="flex items-center gap-1 text-xs text-muted-foreground">
-              {$t(selected === 'online' ? 'presence.selfOnline' : 'presence.selfInvisible')}<CaretDownIcon class="size-2.5" />
+              {selected === 'online' ? 'You · Online' : 'You · Appearing offline'}<CaretDownIcon class="size-2.5" />
             </small>
           {/if}
         </Item.Content>
