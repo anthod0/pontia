@@ -51,7 +51,7 @@ struct InitArgs {
     ticket: String,
     #[arg(long, hide = true)]
     acme_staging: bool,
-    /// Public HTTPS/WSS port (default 443). Certificate validation also uses public port 80.
+    /// Public HTTPS/WSS port (default 443). Automatic certificates also require public port 80.
     #[arg(long, value_parser = parse_edge_port)]
     port: Option<u16>,
     /// Preview listener ranges, for example 20000-20099 or 3000-9999,20000-20099; use off to disable.

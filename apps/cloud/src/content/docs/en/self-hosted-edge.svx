@@ -14,7 +14,7 @@ Use a public Linux server with:
 - x86_64 or ARM64 architecture;
 - systemd as the system service manager;
 - a public IPv4 or IPv6 address, with an optional domain name you control, such as `edge.example.com`;
-- inbound TCP access on port 80 and your chosen HTTPS port (443 by default);
+- inbound TCP access on your chosen HTTPS port (443 by default), plus port 80 for automatic certificates;
 - outbound HTTPS and DNS access;
 - `curl`, `grep`, `install`, `mktemp`, `mv`, `openssl`, `rm`, `sed`, `sha256sum`, and `tar`;
 - OpenSSL with Ed25519 verification support.
@@ -23,7 +23,7 @@ Use a public Linux server with:
 
 You can deploy the Edge directly on its public IPv4 or IPv6 address. To use a domain or subdomain such as `edge.example.com`, create an A record, an AAAA record, or both that point it to the server's public IP address.
 
-The Edge serves HTTPS and WSS on the port you choose. Allow that port and TCP port 80 through both the host and provider firewalls. Let's Encrypt uses port 80 for HTTP-01 validation when issuing and renewing certificates. IP address deployments use short-lived certificates.
+The Edge serves HTTPS and WSS on the port you choose. Allow that port and, for automatic certificates, TCP port 80 through both the host and provider firewalls. Let's Encrypt uses port 80 for HTTP-01 validation when issuing and renewing certificates. IP address deployments use short-lived certificates.
 
 ## Deploy from Cloud
 
@@ -37,7 +37,7 @@ The command contains a short-lived deployment ticket bound to the address. Keep 
 
 - downloads and verifies the signed `pontia-edge` release;
 - checks the public IP address or your domain's public DNS records;
-- obtains a Let's Encrypt certificate for the address;
+- uses your configured certificate or obtains one from Let's Encrypt;
 - installs and starts `pontia-edge.service`;
 - waits for Cloud to confirm over HTTPS that this server holds the Edge credential for the address;
 - enables automatic stable-release checks.
@@ -83,7 +83,9 @@ With automatic updates enabled, an online Edge also checks for updates when Clou
 
 Automatic updates check every 10 minutes. An update already in progress continues when future checks are disabled.
 
-The Edge checks its certificate every hour and renews it automatically once a third of its validity remains.
+For automatic certificates, the Edge checks the certificate every hour and renews it automatically once a third of its validity remains.
+
+To supply a certificate for the Edge address, set both `tls_cert_path` (PEM certificate chain) and `tls_key_path` (PEM private key) in `/etc/pontia/edge/config.json`. Use absolute paths readable by the service. To use the files during initial deployment, create the config with the registered `hostname` and both paths before running the deployment command. On an existing Edge, restart `pontia-edge.service` after changing the paths. Renew the certificate yourself. The service checks the files every minute and keeps serving the previous certificate during an incomplete replacement.
 
 ## Stored files
 

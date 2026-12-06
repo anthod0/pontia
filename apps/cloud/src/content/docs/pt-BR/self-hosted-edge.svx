@@ -14,7 +14,7 @@ Use um servidor Linux público com:
 - arquitetura x86_64 ou ARM64;
 - systemd como gerenciador de serviços do sistema;
 - um endereço IPv4 ou IPv6 público e, opcionalmente, um nome de domínio que você controla, como `edge.example.com`;
-- acesso TCP de entrada na porta 80 e na porta HTTPS escolhida (443 por padrão);
+- acesso TCP de entrada na porta HTTPS escolhida (443 por padrão) e, para certificados automáticos, na porta 80;
 - acesso de saída a HTTPS e DNS;
 - `curl`, `grep`, `install`, `mktemp`, `mv`, `openssl`, `rm`, `sed`, `sha256sum` e `tar`;
 - OpenSSL com suporte à verificação Ed25519.
@@ -23,7 +23,7 @@ Use um servidor Linux público com:
 
 Você pode implantar o Edge diretamente no endereço IPv4 ou IPv6 público do servidor. Para usar um domínio ou subdomínio, como `edge.example.com`, crie no seu provedor de DNS um registro A, um registro AAAA ou ambos apontando para o endereço IP público do servidor.
 
-O Edge oferece HTTPS e WSS na porta escolhida. Libere o tráfego TCP de entrada nessa porta e na porta 80 nos firewalls do servidor e do provedor. O Let's Encrypt usa a porta 80 para a validação HTTP-01 durante a emissão e a renovação dos certificados. Implantações por endereço IP usam certificados de curta duração.
+O Edge oferece HTTPS e WSS na porta escolhida. Libere o tráfego TCP de entrada nessa porta e, para certificados automáticos, na porta 80 nos firewalls do servidor e do provedor. O Let's Encrypt usa a porta 80 para a validação HTTP-01 durante a emissão e a renovação dos certificados. Implantações por endereço IP usam certificados de curta duração.
 
 ## Implantar pelo Cloud
 
@@ -37,7 +37,7 @@ O comando contém um ticket de implantação de curta duração vinculado ao end
 
 - baixa e verifica a release assinada do `pontia-edge`;
 - confirma o endereço IP público ou os registros DNS públicos do domínio;
-- obtém um certificado do Let's Encrypt para o endereço;
+- usa o certificado configurado ou obtém um do Let's Encrypt para o endereço;
 - instala e inicia o `pontia-edge.service`;
 - espera o Cloud confirmar via HTTPS que este servidor tem a credencial do Edge para o endereço;
 - ativa as verificações automáticas de releases estáveis.
@@ -83,7 +83,9 @@ Com as atualizações automáticas ativadas, um Edge online também procura atua
 
 As atualizações automáticas são verificadas a cada dez minutos. Uma atualização já em andamento continua mesmo quando as verificações futuras são desativadas.
 
-O Edge verifica o certificado a cada hora e o renova automaticamente quando resta um terço da validade.
+Com certificados automáticos, o Edge verifica o certificado a cada hora e o renova automaticamente quando resta um terço da validade.
+
+Para usar seu próprio certificado para o endereço do Edge, defina `tls_cert_path` (cadeia de certificados PEM) e `tls_key_path` (chave privada PEM) em `/etc/pontia/edge/config.json`. Use caminhos absolutos que o serviço possa ler. Para usar os arquivos desde a implantação inicial, crie a configuração com o `hostname` registrado e os dois caminhos antes de executar o comando de implantação. Se alterar os caminhos em um Edge já instalado, reinicie `pontia-edge.service`. Renove o certificado por conta própria. O serviço verifica os arquivos a cada minuto e continua usando o certificado anterior enquanto a substituição estiver incompleta.
 
 ## Arquivos armazenados
 

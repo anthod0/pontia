@@ -14,7 +14,7 @@
 - x86_64 或 ARM64 架构；
 - 以 systemd 作为系统服务管理器；
 - 一个公网 IPv4 或 IPv6 地址，可选使用由你掌控的域名，例如 `edge.example.com`；
-- 可从公网访问的 TCP 80 端口和所选 HTTPS 端口（默认 443）；
+- 可从公网访问的 HTTPS 端口（默认 443），使用自动证书时还需开放 TCP 80 端口；
 - 出站 HTTPS 和 DNS 访问；
 - `curl`、`grep`、`install`、`mktemp`、`mv`、`openssl`、`rm`、`sed`、`sha256sum` 和 `tar`；
 - 支持 Ed25519 验证的 OpenSSL。
@@ -23,7 +23,7 @@
 
 你可以直接使用服务器的公网 IPv4 或 IPv6 地址部署 Edge。如需使用 `edge.example.com` 这样的域名或子域名，请在 DNS 服务商处创建 A 记录、AAAA 记录或两者，将其指向服务器的公网 IP 地址。
 
-Edge 在所选端口上提供 HTTPS 和 WSS。请在主机和服务商的防火墙中放行该端口和 TCP 80 端口的入站流量。Let's Encrypt 在签发和续期证书时通过 80 端口进行 HTTP-01 验证。使用 IP 地址部署时会获得短期证书。
+Edge 在所选端口上提供 HTTPS 和 WSS。请在主机和服务商的防火墙中放行该端口的入站流量，使用自动证书时还需放行 TCP 80 端口。Let's Encrypt 在签发和续期证书时通过 80 端口进行 HTTP-01 验证。使用 IP 地址部署时会获得短期证书。
 
 ## 从 Cloud 部署
 
@@ -37,7 +37,7 @@ Edge 在所选端口上提供 HTTPS 和 WSS。请在主机和服务商的防火�
 
 - 下载并验证已签名的 `pontia-edge` 版本；
 - 检查公网 IP 地址或域名的公网 DNS 记录；
-- 为该地址获取 Let's Encrypt 证书；
+- 使用配置的证书，或为该地址获取 Let's Encrypt 证书；
 - 安装并启动 `pontia-edge.service`；
 - 等待 Cloud 通过 HTTPS 确认这台服务器持有该地址对应的 Edge 凭据；
 - 启用稳定版本的自动检查。
@@ -83,7 +83,9 @@ sudo pontia-edge auto-update disable
 
 自动更新每十分钟检查一次。禁用后续检查时，已在进行中的更新会继续完成。
 
-Edge 每小时检查一次证书，并在剩余有效期不足三分之一时自动续期。
+使用自动证书时，Edge 每小时检查一次证书，并在剩余有效期不足三分之一时自动续期。
+
+如需为 Edge 地址使用自己的证书，请在 `/etc/pontia/edge/config.json` 中同时设置 `tls_cert_path`（PEM 证书链）和 `tls_key_path`（PEM 私钥），并使用服务可读取的绝对路径。首次部署时，可在运行部署命令前创建包含注册域名或 IP 地址（`hostname`）和这两个路径的配置文件。修改已部署 Edge 的路径后，请重启 `pontia-edge.service`。证书需自行续期。服务每分钟检查一次文件，更换尚未完成时会继续使用原证书。
 
 ## 存储的文件
 

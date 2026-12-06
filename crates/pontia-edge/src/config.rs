@@ -177,6 +177,10 @@ pub struct ServiceConfig {
     #[serde(default = "default_dashboard_origin")]
     pub browser_dashboard_origin: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls_cert_path: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls_key_path: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_base_hostname: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_tls_cert_path: Option<PathBuf>,
@@ -202,6 +206,10 @@ impl ServiceConfig {
         anyhow::ensure!(
             is_public_host(&config.hostname),
             "configured edge host is not a public DNS name or unicast IP address"
+        );
+        anyhow::ensure!(
+            config.tls_cert_path.is_some() == config.tls_key_path.is_some(),
+            "tls_cert_path and tls_key_path must be configured together"
         );
         anyhow::ensure!(
             config.preview_tls_cert_path.is_some() == config.preview_tls_key_path.is_some()
@@ -297,6 +305,8 @@ mod tests {
                 hostname: hostname.to_owned(),
                 port,
                 browser_dashboard_origin: default_dashboard_origin(),
+                tls_cert_path: None,
+                tls_key_path: None,
                 preview_base_hostname: preview.map(str::to_owned),
                 preview_tls_cert_path: None,
                 preview_tls_key_path: None,
@@ -352,6 +362,24 @@ mod tests {
                 .enabled()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn control_tls_paths_require_a_pair() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("config.json");
+        let config = serde_json::json!({"hostname":"edge.example.com",
+            "tls_cert_path":"cert.pem", "tls_key_path":"key.pem"});
+        fs::write(&path, config.to_string()).unwrap();
+        let loaded = ServiceConfig::read(&path).unwrap();
+        assert_eq!(loaded.tls_cert_path.as_deref(), Some(Path::new("cert.pem")));
+        assert_eq!(loaded.tls_key_path.as_deref(), Some(Path::new("key.pem")));
+        for missing in ["tls_cert_path", "tls_key_path"] {
+            let mut invalid = config.clone();
+            invalid.as_object_mut().unwrap().remove(missing);
+            fs::write(&path, invalid.to_string()).unwrap();
+            assert!(ServiceConfig::read(&path).is_err());
+        }
     }
 
     #[test]

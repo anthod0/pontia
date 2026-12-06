@@ -13,6 +13,7 @@ use pontia_edge::{
     pending_init::{self, PENDING_INIT_PATH, PendingInit},
     port::tunnel_url,
     systemd::{Systemd, UNIT_DIRECTORY, UNIT_PATH},
+    tls::LocalCertificate,
 };
 
 use crate::{
@@ -101,7 +102,23 @@ async fn init_with_output<W: Write + ?Sized>(
         "Cloud returned a different edge identity"
     );
     let hostname = hostname_from_tunnel_url(&identity.tunnel_url)?;
+    let config_path = Path::new(CONFIG_PATH);
+    let custom_tls = if config_path.try_exists()? {
+        let config = ServiceConfig::read(config_path)?;
+        config.tls_cert_path.zip(config.tls_key_path)
+    } else {
+        None
+    };
+    if let Some((cert, key)) = &custom_tls {
+        LocalCertificate::new(cert.clone(), key.clone())
+            .load_control(&hostname)
+            .await?;
+        status(output, "Using the configured control TLS certificate.")?;
+    }
+    let (tls_cert_path, tls_key_path) = custom_tls.unzip();
     let expected_config = ServiceConfig {
+        tls_cert_path,
+        tls_key_path,
         hostname: hostname.clone(),
         port: args.https_port(),
         browser_dashboard_origin: "https://app.pontia.dev".to_owned(),
@@ -130,12 +147,13 @@ async fn init_with_output<W: Write + ?Sized>(
             &format!("Edge {hostname} is already registered; completing local setup."),
         )?;
         anyhow::ensure!(
-            saved_certificate_is_usable(Path::new(TLS_PATH), &hostname).await,
+            expected_config.tls_cert_path.is_some()
+                || saved_certificate_is_usable(Path::new(TLS_PATH), &hostname).await,
             "registered edge TLS certificate is missing or invalid"
         );
     } else {
         status(output, &format!("Deployment authorized for {hostname}."))?;
-        if expected_config.port != 80 {
+        if expected_config.tls_cert_path.is_none() && expected_config.port != 80 {
             status(
                 output,
                 "Let's Encrypt HTTP-01 validation requires public TCP port 80 to reach this server.",
@@ -165,20 +183,22 @@ async fn init_with_output<W: Write + ?Sized>(
             addresses
         };
         debug_assert!(!addresses.is_empty());
-        if reusable_certificate(Path::new(TLS_PATH), &hostname).await {
-            status(output, "Reusing the saved TLS certificate.")?;
-        } else {
-            status(
-                output,
-                &format!("Requesting a TLS certificate for {hostname} from Let's Encrypt..."),
-            )?;
-            let issuer = if args.acme_staging {
-                InstantAcmeIssuer::staging(ACCOUNT_PATH)
+        if expected_config.tls_cert_path.is_none() {
+            if reusable_certificate(Path::new(TLS_PATH), &hostname).await {
+                status(output, "Reusing the saved TLS certificate.")?;
             } else {
-                InstantAcmeIssuer::production(ACCOUNT_PATH)
-            };
-            issue_http_and_save(&issuer, &hostname, Path::new(TLS_PATH), None, output).await?;
-            status(output, "TLS certificate issued and saved.")?;
+                status(
+                    output,
+                    &format!("Requesting a TLS certificate for {hostname} from Let's Encrypt..."),
+                )?;
+                let issuer = if args.acme_staging {
+                    InstantAcmeIssuer::staging(ACCOUNT_PATH)
+                } else {
+                    InstantAcmeIssuer::production(ACCOUNT_PATH)
+                };
+                issue_http_and_save(&issuer, &hostname, Path::new(TLS_PATH), None, output).await?;
+                status(output, "TLS certificate issued and saved.")?;
+            }
         }
     }
 

@@ -13,10 +13,11 @@ use pontia_edge::{
         issue_preview_and_save,
     },
     certificate,
+    challenge::ChallengeResponses,
     config::{CLOUD_ORIGIN, CONFIG_PATH, ServiceConfig},
     credential::{CREDENTIAL_PATH, read_edge_credential},
     network::bind_listener,
-    tls::{AcmeAcceptor, EdgeCertResolver, LocalPreviewCertificate},
+    tls::{AcmeAcceptor, EdgeCertResolver, LocalCertificate},
 };
 
 use crate::{
@@ -25,6 +26,7 @@ use crate::{
     shutdown::shutdown_signal,
 };
 
+const LOCAL_RELOAD_INTERVAL: Duration = Duration::from_secs(60);
 const FIRST_RENEWAL_CHECK: Duration = Duration::from_secs(60);
 const RENEWAL_CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
@@ -39,13 +41,8 @@ pub(super) async fn serve() -> Result<()> {
     let credential = read_edge_credential(CREDENTIAL_PATH.as_ref())?;
     let access_tokens = AccessTokenVerifier::embedded(credential.edge_id)?;
     let service_credential = credential.value;
-    let tls_path = Path::new(TLS_PATH);
-    let tls = startup_tls(
-        tls_path,
-        &config.hostname,
-        issue_service_certificate(&config, None),
-    )
-    .await?;
+    let (tls, shared_acme, maintenance) =
+        start_control_tls(&config, issue_service_certificate(&config, None)).await?;
     let (server_tls, preview) = match config.preview_base_hostname.clone() {
         Some(base) => {
             let resolver = EdgeCertResolver::new(&base, tls.clone());
@@ -55,8 +52,8 @@ pub(super) async fn serve() -> Result<()> {
                 .clone()
                 .zip(config.preview_tls_key_path.clone())
             {
-                let mut local = LocalPreviewCertificate::new(cert, key);
-                local.reload(&resolver).await?;
+                let mut local = LocalCertificate::new(cert, key);
+                local.reload_preview(&resolver).await?;
                 let client = cloud_client(CLOUD_ORIGIN)?;
                 let credential = service_credential.clone();
                 tokio::spawn(async move {
@@ -70,8 +67,8 @@ pub(super) async fn serve() -> Result<()> {
                                 }
                             }
                         }
-                        tokio::time::sleep(Duration::from_secs(60)).await;
-                        if let Err(error) = local.reload(&resolver).await {
+                        tokio::time::sleep(LOCAL_RELOAD_INTERVAL).await;
+                        if let Err(error) = local.reload_preview(&resolver).await {
                             tracing::warn!(target: crate::LOG_TARGET, %error, "could not reload local preview certificate");
                         }
                     }
@@ -113,7 +110,6 @@ pub(super) async fn serve() -> Result<()> {
     });
     let listener = bind_listener(config.port)?;
     let address = listener.local_addr()?;
-    let shared_acme = (config.port == 80).then(pontia_edge::challenge::ChallengeResponses::default);
     let router = if let (Some(base), Some(_)) =
         (&config.preview_base_hostname, &config.preview_tls_cert_path)
     {
@@ -127,7 +123,6 @@ pub(super) async fn serve() -> Result<()> {
             tls.clone(),
         )
     };
-    let renewal = tokio::spawn(renew_certificates(config, tls.clone(), shared_acme.clone()));
     tracing::info!(target: crate::LOG_TARGET, %address, "starting edge");
     let result = if let Some(responses) = shared_acme {
         axum_server::from_tcp(listener)?
@@ -143,12 +138,57 @@ pub(super) async fn serve() -> Result<()> {
     };
     edge.shutdown();
     signal.abort();
-    renewal.abort();
+    maintenance.abort();
     if let Some(preview) = preview {
         preview.abort();
     }
     result?;
     Ok(())
+}
+
+async fn start_control_tls(
+    config: &ServiceConfig,
+    issue: impl std::future::Future<Output = Result<()>>,
+) -> Result<(
+    RustlsConfig,
+    Option<ChallengeResponses>,
+    tokio::task::JoinHandle<()>,
+)> {
+    if let Some((cert, key)) = config
+        .tls_cert_path
+        .clone()
+        .zip(config.tls_key_path.clone())
+    {
+        let mut local = LocalCertificate::new(cert, key);
+        let hostname = config.hostname.clone();
+        let tls = local
+            .load_control(&hostname)
+            .await?
+            .expect("initial certificate load");
+        let live = tls.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(LOCAL_RELOAD_INTERVAL).await;
+                match local.load_control(&hostname).await {
+                    Ok(Some(updated)) => live.reload_from_config(updated.get_inner()),
+                    Ok(None) => (),
+                    Err(error) => {
+                        tracing::warn!(target: crate::LOG_TARGET, %error, "could not reload local control certificate")
+                    }
+                }
+            }
+        });
+        Ok((tls, None, task))
+    } else {
+        let tls = startup_tls(Path::new(TLS_PATH), &config.hostname, issue).await?;
+        let shared = (config.port == 80).then(ChallengeResponses::default);
+        let task = tokio::spawn(renew_certificates(
+            config.clone(),
+            tls.clone(),
+            shared.clone(),
+        ));
+        Ok((tls, shared, task))
+    }
 }
 
 async fn maintain_preview(
@@ -236,4 +276,69 @@ async fn issue_service_certificate(
         &mut std::io::stdout(),
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn custom_control_tls_serves_and_rotates_without_http01() {
+        let root = tempfile::tempdir().unwrap();
+        let cert = root.path().join("cert.pem");
+        let key = root.path().join("key.pem");
+        let hostname = "edge.example.com";
+        let config: ServiceConfig = serde_json::from_value(serde_json::json!({
+            "hostname": hostname, "port": 80, "tls_cert_path": cert, "tls_key_path": key
+        }))
+        .unwrap();
+        let issue = || async { panic!("unexpected ACME order") };
+        assert!(start_control_tls(&config, issue()).await.is_err());
+
+        let pair = || rcgen::generate_simple_self_signed(vec![hostname.to_owned()]).unwrap();
+        let first = pair();
+        std::fs::write(&cert, first.cert.pem()).unwrap();
+        std::fs::write(&key, first.signing_key.serialize_pem()).unwrap();
+        let (tls, challenges, task) = start_control_tls(&config, issue()).await.unwrap();
+        assert!(challenges.is_none());
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(
+            axum_server::from_tcp_rustls(listener, tls).unwrap().serve(
+                axum::Router::new()
+                    .route("/", axum::routing::get(|| async { "ok" }))
+                    .into_make_service(),
+            ),
+        );
+        let request = |cert: &rcgen::Certificate| {
+            reqwest::Client::builder()
+                .no_proxy()
+                .add_root_certificate(reqwest::Certificate::from_der(cert.der()).unwrap())
+                .resolve(hostname, addr)
+                .build()
+                .unwrap()
+                .get(format!("https://{hostname}:{}/", addr.port()))
+                .send()
+        };
+        assert!(request(&first.cert).await.unwrap().status().is_success());
+        let second = pair();
+        std::fs::write(&cert, second.cert.pem()).unwrap();
+        std::fs::write(&key, second.signing_key.serialize_pem()).unwrap();
+        tokio::time::pause();
+        tokio::time::advance(LOCAL_RELOAD_INTERVAL).await;
+        tokio::time::resume();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if request(&second.cert).await.is_ok() {
+                    break;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        task.abort();
+        server.abort();
+    }
 }
