@@ -110,8 +110,8 @@
         <article data-seq={message.seq} class="grid gap-1 text-sm">
           <header>
             <strong>{bot?.name ?? member?.display_name ?? message.sender_user_id}</strong>
-            {#if message.kind === 'bot_return' && message.sender_team_bot_id === null}
-              <Badge variant="secondary">Bot reply</Badge>
+            {#if message.kind === 'bot_return' && message.mention_kind === 'user'}
+              <span class="text-xs text-muted-foreground">· Bot reply</span>
             {/if}
             <MessageTime value={message.created_at} class="ml-2 text-muted-foreground" />
           </header>

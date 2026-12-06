@@ -269,8 +269,8 @@
             {#if message.sender_team_bot_id}<Badge variant="secondary">
                 {message.sender_user_id === myId ? 'Your bot' : userName(message.sender_user_id) + '’s bot'}
               </Badge>
-            {:else if message.kind === 'bot_return' && message.sender_team_bot_id === null}
-              <Badge variant="secondary">Bot reply</Badge>
+            {:else if message.kind === 'bot_return' && message.mention_kind === 'user'}
+              <span class="text-xs text-muted-foreground">· Bot reply</span>
             {/if}
             <MessageTime value={message.created_at} class="ml-2 text-muted-foreground" />
             {#if !message.deleted_at && (message.sender_user_id === myId || team.role === 'owner') && message.kind !== 'system'}
