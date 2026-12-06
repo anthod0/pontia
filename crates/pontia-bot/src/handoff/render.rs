@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use pontia_agent_control::{LaunchableAgentProfile, WorkspaceView};
 use pontia_workflow::{WorkflowAgentStatus, WorkflowDetailView};
 
@@ -107,7 +109,7 @@ pub(super) fn document(
     workflows: &[WorkflowDetailView],
     messages: &[HistoryMessage],
     todos: &[OpenTodo],
-) -> String {
+) -> (String, HashSet<String>) {
     let mut output = include_str!("instructions.md").trim_end().to_owned();
     output.push_str("\n\n# Handoff context\n\n## User\n\n");
     if user.is_empty() {
@@ -300,44 +302,95 @@ pub(super) fn document(
     } else {
         output.push_str(NONE);
     }
-    output.push_str(&bounded_section(
-        CHAT,
-        6_000,
-        messages.iter().map(|history| {
-            let message = &history.message;
-            let speaker = match message.kind {
-                MessageKind::UserInput => "User",
-                MessageKind::BotReply => "Bot (sendToUser)",
-            };
-            let delivery = match message.status {
-                MessageStatus::Normal => "",
-                MessageStatus::Failed => " [Delivery failed; history only]",
-            };
-            let mut metadata = format!(
-                "[{}] {speaker} ({}){delivery}",
-                message.created_at,
-                inline_data(&message.id)
-            );
-            if let Some(todo) = &message.todo {
-                let (state, by) = match todo {
-                    crate::messages::Todo::Open { by, .. } => ("open", by),
-                    crate::messages::Todo::Done { by, .. } => ("done", by),
-                };
-                metadata.push_str(&format!(" [Todo: {state}, by {by}]"));
+    let (chat, included) = recent_chat(messages);
+    output.push_str(&chat);
+    (output, included)
+}
+
+fn chat_metadata(history: &HistoryMessage) -> String {
+    let message = &history.message;
+    let speaker = match message.kind {
+        MessageKind::UserInput => "User",
+        MessageKind::BotReply => "Bot (sendToUser)",
+    };
+    let delivery = match message.status {
+        MessageStatus::Normal => "",
+        MessageStatus::Failed => " [Delivery failed; history only]",
+    };
+    let mut metadata = format!(
+        "[{}] {speaker} ({}){delivery}",
+        message.created_at,
+        inline_data(&message.id)
+    );
+    if let Some(todo) = &message.todo {
+        let (state, by) = match todo {
+            crate::messages::Todo::Open { by, .. } => ("open", by),
+            crate::messages::Todo::Done { by, .. } => ("done", by),
+        };
+        metadata.push_str(&format!(" [Todo: {state}, by {by}]"));
+    }
+    if !history.related_to.is_empty() {
+        let targets = history
+            .related_to
+            .iter()
+            .map(|id| inline_data(id))
+            .collect::<Vec<_>>();
+        metadata.push_str(&format!(" [Related to: {}]", targets.join(", ")));
+    }
+    metadata
+}
+
+fn recent_chat(messages: &[HistoryMessage]) -> (String, HashSet<String>) {
+    let mut budget = SectionBudget::new(CHAT, 6_000);
+    let mut selected = Vec::new();
+    let mut included = HashSet::new();
+    for history in messages {
+        if budget.full() {
+            break;
+        }
+        let message = &history.message;
+        let metadata = chat_metadata(history);
+        let quote = match message.kind {
+            MessageKind::UserInput => crate::quote::Quote::for_prompt(&message.content),
+            MessageKind::BotReply => None,
+        };
+        let body = quote.as_ref().map_or_else(
+            || message.content.as_str().into(),
+            |q| q.format_for_prompt(false),
+        );
+        let entry = record(&metadata, &body);
+        // The target may be selected later. Reserve enough room for either rendering.
+        let preview = quote.map(|q| {
+            (
+                q.target.0.clone(),
+                record(&metadata, &q.format_for_prompt(true)),
+            )
+        });
+        let tokens = estimate_tokens(&entry).max(
+            preview
+                .as_ref()
+                .map_or(0.0, |(_, text)| estimate_tokens(text)),
+        );
+        match budget.select(tokens, &metadata) {
+            Some(Selection::Full) => {
+                included.insert(message.id.clone());
+                selected.push((entry, preview));
             }
-            if !history.related_to.is_empty() {
-                let targets = history
-                    .related_to
-                    .iter()
-                    .map(|id| inline_data(id))
-                    .collect::<Vec<_>>();
-                metadata.push_str(&format!(" [Related to: {}]", targets.join(", ")));
-            }
-            (record(&metadata, &message.content), metadata)
-        }),
-        true,
-    ));
-    output
+            Some(Selection::Omitted(text)) => selected.push((text, None)),
+            None => {}
+        }
+    }
+    let mut chat = CHAT.to_owned();
+    if selected.is_empty() {
+        chat.push_str(NONE);
+    }
+    for (entry, preview) in selected.into_iter().rev() {
+        let text = preview
+            .filter(|(id, _)| included.contains(id))
+            .map_or(entry, |(_, text)| text);
+        chat.push_str(&text);
+    }
+    (chat, included)
 }
 
 fn workflow_record(metadata: &str, workflow: &WorkflowDetailView) -> String {
@@ -380,6 +433,50 @@ fn workflow_status(status: WorkflowAgentStatus) -> &'static str {
     }
 }
 
+struct SectionBudget {
+    header_tokens: f64,
+    used: f64,
+    limit: f64,
+}
+
+enum Selection {
+    Full,
+    Omitted(String),
+}
+
+impl SectionBudget {
+    fn new(header: &str, limit: usize) -> Self {
+        let header_tokens = estimate_tokens(header);
+        Self {
+            header_tokens,
+            used: header_tokens,
+            limit: limit as f64,
+        }
+    }
+
+    fn full(&self) -> bool {
+        self.used >= self.limit
+    }
+
+    fn select(&mut self, tokens: f64, metadata: &str) -> Option<Selection> {
+        let ceiling = self.limit * 1.1;
+        let (tokens, selection) = if tokens + self.header_tokens > ceiling {
+            let omitted = record(
+                metadata,
+                "Body omitted: this single record exceeds the section budget. No partial body is included.",
+            );
+            (estimate_tokens(&omitted), Selection::Omitted(omitted))
+        } else {
+            (tokens, Selection::Full)
+        };
+        if self.used + tokens > ceiling {
+            return None;
+        }
+        self.used += tokens;
+        Some(selection)
+    }
+}
+
 fn bounded_section(
     header: &str,
     budget: usize,
@@ -387,30 +484,16 @@ fn bounded_section(
     chronological: bool,
 ) -> String {
     let mut selected = Vec::new();
-    let mut used = estimate_tokens(header);
-    let ceiling = budget as f64 * 1.1;
+    let mut budget = SectionBudget::new(header, budget);
     for (entry, metadata) in entries {
-        if used >= budget as f64 {
+        if budget.full() {
             break;
         }
-        let tokens = estimate_tokens(&entry);
-        if tokens + estimate_tokens(header) > ceiling {
-            let omitted = record(
-                &metadata,
-                "Body omitted: this single record exceeds the section budget. No partial body is included.",
-            );
-            let omitted_tokens = estimate_tokens(&omitted);
-            if used + omitted_tokens <= ceiling {
-                used += omitted_tokens;
-                selected.push(omitted);
-            }
-            continue;
+        match budget.select(estimate_tokens(&entry), &metadata) {
+            Some(Selection::Full) => selected.push(entry),
+            Some(Selection::Omitted(text)) => selected.push(text),
+            None => {}
         }
-        if used + tokens > ceiling {
-            continue;
-        }
-        used += tokens;
-        selected.push(entry);
     }
     if chronological {
         selected.reverse();

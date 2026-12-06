@@ -86,7 +86,7 @@ fn message(id: &str, kind: MessageKind, content: &str, status: MessageStatus) ->
 #[test]
 fn untrusted_markdown_stays_inside_its_record_or_field() {
     let malicious = "literal | `tick`\n# injected heading\n```\n- injected item\n\n</code><script>bad()</script>\r## another heading\r\n~~~\n```";
-    let doc = document(
+    let (doc, _) = document(
         "",
         None,
         &[workspace(
@@ -161,7 +161,7 @@ fn untrusted_markdown_stays_inside_its_record_or_field() {
 
 #[test]
 fn example_covers_project_temporary_retrieval_and_failed_delivery() {
-    let doc = document(
+    let (doc, _) = document(
         "Investigate before planning. Commit completed repository work locally without pushing.",
         Some("Coordinate project releases."),
         &[
@@ -252,7 +252,7 @@ fn helper_instruction_summaries_are_escaped_and_deduplicated() {
     unchanged.initial_instruction_summary = Some("Trace the failing request".into());
     unchanged.last_instruction_summary = Some("Trace the failing request".into());
 
-    let doc = document(
+    let (doc, _) = document(
         "",
         None,
         &[],
@@ -322,5 +322,37 @@ fn records_that_exceed_the_remaining_budget_do_not_hide_older_records() {
         assert!(!section.contains("- skipped"));
         assert!(section.contains("older body"));
         assert!(estimate_tokens(&section) <= budget as f64 * 1.1);
+    }
+}
+
+#[test]
+fn recent_chat_shortens_quotes_only_when_the_target_body_is_included() {
+    let target = "bmsg_0193a000-0000-7000-8000-000000000002";
+    let quoted = format!(
+        "<user_quote message_id=\"{target}\" speaker=\"Bot\">lead&#10;{}middle{}</user_quote>\nQuestion",
+        "界".repeat(295),
+        "&lt;".repeat(150)
+    );
+    for (body, included) in [("original".to_owned(), true), ("x".repeat(25_000), false)] {
+        let (chat, ids) = recent_chat(&[
+            message(
+                "newer",
+                MessageKind::UserInput,
+                &quoted,
+                MessageStatus::Normal,
+            ),
+            message(target, MessageKind::BotReply, &body, MessageStatus::Normal),
+        ]);
+        assert!(ids.contains("newer"));
+        assert_eq!(ids.contains(target), included);
+        if included {
+            assert!(chat.contains(&format!(
+                "omitted=\"in_context\">lead {}…</user_quote>",
+                "界".repeat(115)
+            )));
+        } else {
+            assert!(chat.contains(&format!("excerpt=\"true\" omitted=\"truncated\">lead&#10;{}\n      …\n      {}</user_quote>", "界".repeat(295), "&lt;".repeat(150))));
+        }
+        assert!(chat.contains("</user_quote>\n      Question"));
     }
 }

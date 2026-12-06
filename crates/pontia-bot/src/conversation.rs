@@ -75,6 +75,7 @@ struct Activity {
     delivery: AsyncMutex<()>,
     reply: AsyncMutex<()>,
     pending_inputs: Mutex<HashSet<String>>,
+    handoff_messages: Mutex<Option<(String, HashSet<String>)>>,
     updates: broadcast::Sender<ConversationUpdate>,
     switch_failure: Mutex<(u64, Option<generation::SwitchFailure>)>,
     generation_notice: Mutex<Option<Notice>>,
@@ -87,6 +88,7 @@ impl Default for Activity {
             delivery: AsyncMutex::default(),
             reply: AsyncMutex::default(),
             pending_inputs: Mutex::default(),
+            handoff_messages: Mutex::default(),
             updates: broadcast::channel(64).0,
             switch_failure: Mutex::default(),
             generation_notice: Mutex::default(),
@@ -660,15 +662,11 @@ impl ConversationService {
             message: message.clone(),
         });
         drop(recording);
-        let input = format!(
-            "Source: User\nMessage: {}\n\n{}",
-            message.id, message.content
-        );
         let _delivery = activity.delivery.lock().await;
         let result = self
             .deliver(
                 bot_id,
-                &input,
+                &message.content,
                 &activity,
                 None,
                 DeliveryMode::StartIfNeeded,
@@ -778,7 +776,7 @@ impl ConversationService {
             return Ok(None);
         };
         let result = self
-            .submit_to_session(bot_id, &session_id, input, user_message)
+            .submit_to_session(bot_id, &session_id, activity, input, user_message)
             .await;
         let Err(Error::Unavailable(reason)) = &result else {
             return result.map(Some);
@@ -804,7 +802,7 @@ impl ConversationService {
         let Some(session_id) = self.delivery_session(bot, activity, mode).await? else {
             return Ok(None);
         };
-        self.submit_to_session(bot_id, &session_id, input, user_message)
+        self.submit_to_session(bot_id, &session_id, activity, input, user_message)
             .await
             .map(Some)
     }
@@ -825,10 +823,55 @@ impl ConversationService {
             .inspect_err(|error| self.generation_error(&bot_id, activity, error))
     }
 
+    async fn quote_in_context(
+        &self,
+        bot_id: &str,
+        session_id: &str,
+        activity: &Activity,
+        target_id: &str,
+    ) -> Result<bool> {
+        let created_at: Option<String> = sqlx::query_scalar(
+            "SELECT created_at FROM bot_messages WHERE bot_id = ? AND id = ? AND status = 'normal'",
+        )
+        .bind(bot_id)
+        .bind(target_id)
+        .fetch_optional(&self.control.db())
+        .await?;
+        let Some(created_at) = created_at else {
+            return Ok(false);
+        };
+        if activity
+            .handoff_messages
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|(id, messages)| id == session_id && messages.contains(target_id))
+        {
+            return Ok(true);
+        }
+        let queries = self.control.queries();
+        let sessions = queries
+            .session_creation_summaries(&[session_id.to_owned()])
+            .await?;
+        if !sessions.first().is_some_and(|s| created_at >= s.created_at) {
+            return Ok(false);
+        }
+        Ok(queries
+            .session_event_page(
+                session_id,
+                &[pontia_core::domain::EventType::SessionCompactionCompleted],
+                pontia_agent_control::queries::TimePage::Latest,
+                1,
+            )
+            .await?
+            .is_empty())
+    }
+
     async fn submit_to_session(
         &self,
         bot_id: &str,
         session_id: &str,
+        activity: &Activity,
         input: &str,
         user_message: Option<&str>,
     ) -> Result<BotInputDelivery> {
@@ -839,10 +882,22 @@ impl ConversationService {
             .await?
             .ok_or_else(|| Error::NotFound(format!("Session {session_id} not found")))?;
         let position = snapshot.event_position;
-        if let Some(id) = user_message {
+        let payload = if let Some(id) = user_message {
+            let content = if let Some(quote) = crate::quote::Quote::for_prompt(input) {
+                quote.format_for_prompt(
+                    self.quote_in_context(bot_id, session_id, activity, &quote.target.0)
+                        .await?,
+                )
+            } else {
+                input.into()
+            };
             self.track_user_delivery(bot_id, session_id, id, position)
                 .await?;
-        }
+            InputPayload::from(format!("Source: User\nMessage: {id}\n\n{content}"))
+                .with_metadata(serde_json::json!({"correlation_id": id}))
+        } else {
+            InputPayload::from(input)
+        };
         sqlx::query(
             "UPDATE bots SET awaiting_reply = 1, awaiting_reply_after = ? WHERE bot_id = ?",
         )
@@ -850,10 +905,6 @@ impl ConversationService {
         .bind(bot_id)
         .execute(&self.control.db())
         .await?;
-        let mut payload = InputPayload::from(input);
-        if let Some(id) = user_message {
-            payload = payload.with_metadata(serde_json::json!({"correlation_id": id}));
-        }
         let result = send_input(&self.control, session_id, payload, SendMode::Immediate).await;
         if result.is_err()
             && let Some(id) = user_message
@@ -905,7 +956,7 @@ impl ConversationService {
         let default_workspace =
             crate::workspaces::initialize_default(&self.control.db(), self.default_workspace()?)
                 .await?;
-        let handoff = {
+        let (handoff, included) = {
             let _recording = activity.recording.lock().await;
             let pending: Vec<_> = activity
                 .pending_inputs
@@ -961,6 +1012,7 @@ impl ConversationService {
             .session_commands()
             .await_ready(session_id)
             .await?;
+        *activity.handoff_messages.lock().unwrap() = Some((session_id.into(), included));
         Ok(session_id.into())
     }
 

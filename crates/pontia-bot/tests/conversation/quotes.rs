@@ -16,8 +16,8 @@ fn file_quote(name: &str) -> String {
 }
 
 #[tokio::test]
-async fn new_quotes_are_capped_before_storage_and_bot_delivery() {
-    let (_root, _pool, client, _control, service) = fixture().await;
+async fn new_quotes_keep_the_existing_storage_cap() {
+    let (_root, _pool, _client, _control, service) = fixture().await;
     let bot = service
         .records()
         .create(bot_configuration("Bot", MODEL), Default::default())
@@ -65,10 +65,6 @@ async fn new_quotes_are_capped_before_storage_and_bot_delivery() {
                     .content,
                 expected
             );
-            assert_eq!(
-                client.inputs.lock().unwrap().last().unwrap().input,
-                format!("Source: User\nMessage: {}\n\n{expected}", message.id)
-            );
         }
     }
     let capped = quoted(&format!("{}…", "😀".repeat(2000)), true);
@@ -85,7 +81,7 @@ async fn new_quotes_are_capped_before_storage_and_bot_delivery() {
 
 #[tokio::test]
 async fn file_quotes_and_plain_text_are_unchanged() {
-    let (_root, _pool, _client, _control, service) = fixture().await;
+    let (_root, _pool, client, _control, service) = fixture().await;
     let bot = service
         .records()
         .create(bot_configuration("Bot", MODEL), Default::default())
@@ -93,25 +89,23 @@ async fn file_quotes_and_plain_text_are_unchanged() {
         .unwrap();
     for content in [
         "x".repeat(2100),
+        quoted(&"selected".repeat(200), true),
         file_quote(&format!("{}.png", "a".repeat(2100))),
         file_quote("chart.png").replace("speaker=\"Bot\"", "speaker=\"User\""),
         format!("Example:\n{}", quoted(&"a".repeat(2100), false)),
         quoted(&"a".repeat(2100), false).replace("speaker=\"Bot\"", "speaker=\"Other\""),
     ] {
+        let message = service.send(&bot.bot_id, &content).await.unwrap().message;
+        assert_eq!(message.content, content);
         assert_eq!(
-            service
-                .send(&bot.bot_id, &content)
-                .await
-                .unwrap()
-                .message
-                .content,
-            content
+            client.inputs.lock().unwrap().last().unwrap().input,
+            format!("Source: User\nMessage: {}\n\n{content}", message.id)
         );
     }
 }
 
 #[tokio::test]
-async fn historical_quotes_are_unchanged_when_read_or_retried() {
+async fn retry_compacts_only_the_delivered_copy_of_a_historical_quote() {
     let (_root, pool, client, _control, service) = fixture().await;
     let bot = service
         .records()
@@ -134,10 +128,99 @@ async fn historical_quotes_are_unchanged_when_read_or_retried() {
             .content,
         content
     );
+    let truncated = quoted(
+        &format!("{}\n…\n{}", "a".repeat(300), "a".repeat(150)),
+        true,
+    )
+    .replace("excerpt=\"true\"", "excerpt=\"true\" omitted=\"truncated\"");
     assert_eq!(
         client.inputs.lock().unwrap().last().unwrap().input,
-        format!("Source: User\nMessage: old\n\n{content}")
+        format!("Source: User\nMessage: old\n\n{truncated}")
     );
+}
+
+#[tokio::test]
+async fn live_quotes_follow_the_target_in_the_resolved_session() {
+    let (_root, pool, client, _control, service) = fixture().await;
+    let bot = service
+        .records()
+        .create(bot_configuration("Bot", MODEL), Default::default())
+        .await
+        .unwrap()
+        .bot_id;
+
+    // A historical target appears in the initial handoff. The oversized one only gets a placeholder.
+    let old = MESSAGE_ID;
+    let oversized = "bmsg_0193a000-0000-7000-8000-000000000003";
+    let text = format!("{}&{}", "界".repeat(299), "😀".repeat(1701));
+    for (id, body) in [
+        (old, text.clone()),
+        (oversized, format!("{text}{}", "s".repeat(30_000))),
+    ] {
+        sqlx::query("INSERT INTO bot_messages (id, bot_id, kind, content, created_at) VALUES (?, ?, 'bot_reply', ?, '2020-01-01T00:00:00.000Z')")
+            .bind(id).bind(&bot).bind(body).execute(&pool).await.unwrap();
+    }
+    let auto = format!("{}{}{}…", "界".repeat(299), "&amp;", "😀".repeat(1700));
+    service.send(&bot, "Start").await.unwrap();
+    let current = service.send(&bot, &text).await.unwrap().message;
+    for (id, in_context) in [(current.id.as_str(), true), (old, true), (oversized, false)] {
+        let content = quoted(&auto, true).replace(MESSAGE_ID, id);
+        let sent = service.send(&bot, &content).await.unwrap().message;
+        assert_eq!(sent.content, content);
+        let (body, omitted) = if in_context {
+            (format!("{}…", "界".repeat(120)), "in_context")
+        } else {
+            (
+                format!("{}&amp;\n…\n{}…", "界".repeat(299), "😀".repeat(149)),
+                "truncated",
+            )
+        };
+        let expected = quoted(&body, true).replace(MESSAGE_ID, id).replace(
+            "excerpt=\"true\"",
+            &format!("excerpt=\"true\" omitted=\"{omitted}\""),
+        );
+        assert_eq!(
+            client.inputs.lock().unwrap().last().unwrap().input,
+            format!("Source: User\nMessage: {}\n\n{expected}", sent.id)
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_compacted_live_session_needs_the_longer_preview() {
+    let (_root, _pool, client, control, service) = fixture().await;
+    let (bot, session) = bot(&service).await;
+    let text = "界".repeat(451);
+    let target = service.send(&bot, &text).await.unwrap().message;
+    let runtime = control
+        .queries()
+        .session_snapshot(&session)
+        .await
+        .unwrap()
+        .unwrap()
+        .runtimes[0]
+        .runtime_id
+        .clone();
+    control
+        .event_ingest_service()
+        .report_client_fact(
+            &session,
+            Some(&runtime),
+            EventType::SessionCompactionCompleted,
+            json!({"operation_id":"compact","trigger":"threshold"}),
+        )
+        .await
+        .unwrap();
+    let content = quoted(&text, false).replace(MESSAGE_ID, &target.id);
+    service.send(&bot, &content).await.unwrap();
+    let inputs = client.inputs.lock().unwrap();
+    let delivered = inputs.last().unwrap();
+    assert_eq!(delivered.session_id, session);
+    assert!(delivered.input.contains(&format!(
+        "excerpt=\"true\" omitted=\"truncated\">{}\n…\n{}</user_quote>",
+        "界".repeat(300),
+        "界".repeat(150)
+    )));
 }
 
 #[tokio::test]

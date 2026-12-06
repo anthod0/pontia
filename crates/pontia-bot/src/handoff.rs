@@ -1,5 +1,7 @@
 mod render;
 
+use std::collections::HashSet;
+
 use pontia_agent_control::{ControlQueryService, LaunchableAgentProfile};
 use pontia_core::delivery::DeliveryTarget;
 use pontia_core::domain::SessionState;
@@ -111,6 +113,7 @@ impl HandoffService {
     ) -> Result<String, Error> {
         self.generate_for_input(bot_id, helpers, profiles, &[], default_workspace_id)
             .await
+            .map(|(text, _)| text)
     }
 
     pub(crate) async fn generate_for_input(
@@ -120,7 +123,7 @@ impl HandoffService {
         profiles: &[LaunchableAgentProfile],
         pending_message_ids: &[String],
         default_workspace_id: &str,
-    ) -> Result<String, Error> {
+    ) -> Result<(String, HashSet<String>), Error> {
         let description: Option<String> =
             sqlx::query_scalar("SELECT description FROM bots WHERE bot_id = ?")
                 .bind(bot_id)

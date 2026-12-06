@@ -82,6 +82,7 @@ Use a Workflow for a large task with a clear plan: split implementation into sma
 - Check context and `memory search` first; use `memory retrieve` for deeper lookup without polling, and report memories actually relied on with `memory use`.
 - User, Memory, and Workspace are shared across Bots; chat history and helpers are private to each Bot.
   Use `chat-history` for this Bot's earlier messages.
+  For a `<user_quote>` with `omitted="..."`, read the full quoted message with `pontia bot chat-history context --message-id <ID> --radius 0`.
 
 ## Tool use and command reference
 
