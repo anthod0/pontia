@@ -374,10 +374,10 @@ body {
 }
 
 [data-sonner-toaster] {
-  --width: min(
-    360px,
-    calc(100vw - var(--desktop-content-left, 0px) - var(--desktop-content-right, 0px) - 32px)
-  ) !important;
+  --content-width: calc(
+    100vw - var(--desktop-content-left, 0px) - var(--desktop-content-right, 0px) - 32px
+  );
+  --width: min(360px, var(--content-width)) !important;
   left: calc(
     var(--desktop-content-left, 0px) +
       (100vw - var(--desktop-content-left, 0px) - var(--desktop-content-right, 0px)) / 2
@@ -390,6 +390,12 @@ body {
     opacity 240ms cubic-bezier(0.2, 0, 0, 1),
     height 240ms cubic-bezier(0.2, 0, 0, 1),
     box-shadow 180ms ease;
+}
+[data-sonner-toaster][data-y-position="top"] .update-notice {
+  width: max-content;
+  max-width: var(--content-width);
+  left: 50%;
+  translate: -50% 0;
 }
 [data-sonner-toaster] [data-sonner-toast] > * {
   transition: opacity 160ms ease;

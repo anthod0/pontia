@@ -42,7 +42,7 @@
         update.ignored.current = kind
       }
       return toast.warning(translate(refresh ? 'version.refresh' : available ? 'version.available' : 'version.update', {target: dashboardVersion}), {
-        duration: Infinity, onDismiss: ignore, description: ChangelogLink,
+        class: 'update-notice', duration: Infinity, onDismiss: ignore, description: ChangelogLink,
         action: {
           label: translate(refresh ? 'version.reload' : available ? 'version.now' : 'version.copy'),
           onClick(event) {
