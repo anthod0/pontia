@@ -1,7 +1,13 @@
 import type { Translator } from "$lib/i18n";
 import { statusLabel } from "$lib/i18n/status";
 
-export function scheduleTitle(prompt: string) {
+import type { Schedule, ScheduleRun } from "../../api/types";
+
+export function scheduleTitle(
+  task: { workflow: { title: string } } | { workflow: null; prompt: string },
+) {
+  if (task.workflow !== null) return task.workflow.title;
+  const prompt = task.prompt;
   const first = [
     ...prompt
       .trim()
@@ -44,8 +50,24 @@ export function slot(value: string | null, timeZone: string, locale: string) {
     : "—";
 }
 
-export function runStatus(state: string, t: Translator) {
-  switch (state) {
+export function runPath(task: Schedule, run: ScheduleRun) {
+  if (run.workflow_id && run.workflow_progress && task.target_state !== null) {
+    const page = task.delivery_target_kind === "bot" ? "bots" : "chat";
+    return `/${page}/${encodeURIComponent(task.delivery_target_id)}?workflow=${encodeURIComponent(run.workflow_id)}`;
+  }
+  return run.session_id && run.session_state ? "/chat/" + encodeURIComponent(run.session_id) : null;
+}
+
+export function runStatus(run: ScheduleRun, t: Translator) {
+  if (run.workflow_progress) {
+    const { state, completed, total } = run.workflow_progress;
+    return `${t(`workflows.state.${state}`)} · ${completed}/${total}`;
+  }
+  switch (run.status) {
+    case "skipped":
+      return t("schedule.skipped");
+    case "workflow_unavailable":
+      return t("schedule.workflowUnavailable");
     case "running":
       return t("schedule.running");
     case "completed":
@@ -55,6 +77,6 @@ export function runStatus(state: string, t: Translator) {
     case "session_unavailable":
       return t("schedule.unavailable");
     default:
-      return statusLabel(state, t);
+      return statusLabel(run.status, t);
   }
 }

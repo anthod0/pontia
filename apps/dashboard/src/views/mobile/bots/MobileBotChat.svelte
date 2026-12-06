@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openLinkedWorkflow } from '../../../features/workflows/deepLink.svelte'
   import { useMobileHeader } from '../../../shell/mobile/header'
   import { page } from '$app/state'
   import { onMount, untrack } from 'svelte'
@@ -112,6 +113,7 @@
       untrack(() => void chat.jumpTo(id))
     }
   })
+  openLinkedWorkflow(openWorkflow)
 </script>
 {#snippet chip()}
   {#if chat.quote}<BotQuoteChip quote={chat.quote} speaker={chat.quoteSpeaker(chat.quote)} image={chat.quoteImage(chat.quote)} onremove={() => chat.setQuote(null)} />{/if}

@@ -23,6 +23,7 @@ pub use state::HttpState;
 mod local;
 pub use local::local_router;
 mod schedule;
+pub use schedule::dashboard_router as schedule_dashboard_router;
 mod workflow;
 pub use workflow::{workflow_dashboard_router, workflow_local_router};
 
@@ -88,13 +89,8 @@ impl HttpEntrypoints {
         schedules: pontia_schedule::ScheduleService,
         bots: pontia_bot::conversation::ConversationService,
     ) -> Self {
-        let external_api = external_api
-            .merge(schedule::dashboard_router(
-                state.app().clone(),
-                schedules.clone(),
-                bots.clone(),
-            ))
-            .layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
+        let external_api =
+            external_api.layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
         let local_api = local_api
             .merge(
                 Router::new()

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openLinkedWorkflow } from '../../../features/workflows/deepLink.svelte'
   import MobileDeviceMenuItems from '../../../shell/mobile/MobileDeviceMenuItems.svelte'
   import { onDestroy, onMount, tick } from 'svelte'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
@@ -125,6 +126,7 @@
     const id = stack.open({ title: target.path, content: preview, dismiss: () => panel.closeFile() })
     if (!stack.layers.some((l) => l.id === activeLayer)) activeLayer = id
   }
+  openLinkedWorkflow(id => { if (!fromList) openWorkflow(id) })
 </script>
 
 {#snippet preview()}{#if file}<MobileFilePreviewScreen target={file} {remember} />{/if}{/snippet}

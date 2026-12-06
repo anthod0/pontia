@@ -18,6 +18,8 @@ test("accepts the Dashboard delete response with a null payload", async () => {
 test("formats complex schedule details", () => {
   const expression = "15 9,14 * * 1-5";
   expect(cadence(expression, "en", translate)).toBe(expression);
-  expect(scheduleTitle("Inspect pontia.dev. Report any outages.")).toBe("Inspect pontia.dev");
+  expect(scheduleTitle({ workflow: null, prompt: "Inspect pontia.dev. Report any outages." })).toBe(
+    "Inspect pontia.dev",
+  );
   expect(slot("2026-01-01T16:35:00Z", "Asia/Shanghai", "en")).toMatch(/Jan 2.*00:35/);
 });

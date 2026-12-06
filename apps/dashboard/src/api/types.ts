@@ -55,6 +55,7 @@ export interface WorkflowListItemView {
   title: string;
   state: WorkflowState;
   initiator_session_id: string | null;
+  origin: { application_id: string; reference: string } | null;
   failure_message: string | null;
   agent_completed_count: number;
   agent_active_count: number;
@@ -532,7 +533,10 @@ export interface SessionOwnership {
 export interface ScheduleRun {
   run_id: string;
   schedule_id: string;
-  session_id: string;
+  session_id: string | null;
+  workflow_id: string | null;
+  skip_reason: string | null;
+  workflow_progress: { state: WorkflowState; completed: number; total: number } | null;
   scheduled_for: string;
   created_at: string;
   device_timezone: string;
@@ -540,16 +544,25 @@ export interface ScheduleRun {
   status: string;
   duration_ms: number | null;
 }
-export interface Schedule {
+interface ScheduleWorkflow {
+  title: string;
+  nodes: Array<
+    Pick<
+      WorkflowNodeView,
+      "id" | "phase" | "title" | "instructions" | "depends_on" | "execution_profile_name"
+    > & { execution_profile_id: string }
+  >;
+}
+
+export type Schedule = {
   schedule_id: string;
-  prompt: string;
+  overlap_policy: "allow" | "skip" | "cancel_previous";
   cron_expr: string;
   enabled: boolean;
   delivery_target_kind: "bot" | "session";
   delivery_target_id: string;
   target_name: string | null;
   target_state: BotWorkStatus | SessionState | null;
-  profile_id: string;
   profile_name: string | null;
   workspace_id: string;
   workspace_name: string | null;
@@ -558,7 +571,10 @@ export interface Schedule {
   last_run: ScheduleRun | null;
   created_at: string;
   updated_at: string;
-}
+} & (
+  | { kind: "session"; prompt: string; profile_id: string; workflow: null }
+  | { kind: "workflow"; prompt: null; profile_id: null; workflow: ScheduleWorkflow }
+);
 
 export interface SessionView {
   ownership?: SessionOwnership | null;

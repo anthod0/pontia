@@ -4,6 +4,7 @@ export const workflowListItem: WorkflowListItemView = {
   workflow_id: "wf_mobile",
   title: "Mobile release",
   state: "running",
+  origin: null,
   initiator_session_id: "session-origin",
   failure_message: null,
   agent_completed_count: 0,

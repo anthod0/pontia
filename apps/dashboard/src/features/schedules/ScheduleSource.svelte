@@ -33,7 +33,7 @@
     {slot(scheduledFor, zone, $currentLocale)}
   </span>
   <code class="break-all text-xs">{id}</code>
-  {#if query.data}<span class="min-w-0 truncate text-foreground">{scheduleTitle(query.data.prompt)}</span>
+  {#if query.data}<span class="min-w-0 truncate text-foreground">{scheduleTitle(query.data)}</span>
     <button class="text-primary md:ml-auto" onclick={() => navigate('/schedules', { id })}>
       {$t('schedule.manage')}
     </button>

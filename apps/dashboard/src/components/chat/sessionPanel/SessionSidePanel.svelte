@@ -3,6 +3,7 @@
   import { tryUseCowork } from '../../../features/cowork/context'
   import TeamMessagesShortcut from '../../../features/cowork/TeamMessagesShortcut.svelte'
   import TeamMessagesTab from '../../../features/cowork/TeamMessagesTab.svelte'
+  import { page } from '$app/state'
   import { tick, type Snippet } from 'svelte'
   import SidePanelHeader from '$lib/components/ui/overlay/SidePanelHeader.svelte'
   import SidePanelTab from '$lib/components/ui/overlay/SidePanelTab.svelte'
@@ -64,7 +65,7 @@
 
   $effect(() => {
     const agentNode = sessionWorkflow.data?.agent_node
-    if (agentNode) panel.workflowId = agentNode.workflow_id
+    if (agentNode && !page.url.searchParams.has('workflow')) panel.workflowId = agentNode.workflow_id
   })
 
   function openWorkflowSession(sessionId: string, workflowId: string): void {

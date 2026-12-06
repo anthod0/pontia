@@ -24,14 +24,17 @@ export function scheduleActions(id: () => string, onRun?: (run: ScheduleRun) => 
         if (action === "run") {
           const run = await device.api.runSchedule(task);
           onRun?.(run);
+          return run;
         } else if (action === "delete") await device.api.deleteSchedule(task);
         else await device.api.setScheduleEnabled(task, action === "enable");
       },
-      onSuccess: async (_, action) => {
+      onSuccess: async (run, action) => {
         toast.success(
           translate(
             action === "run"
-              ? "schedule.started"
+              ? run?.skip_reason
+                ? "schedule.skipped"
+                : "schedule.started"
               : action === "delete"
                 ? "schedule.deleted"
                 : action === "enable"

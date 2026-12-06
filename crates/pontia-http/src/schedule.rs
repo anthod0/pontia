@@ -18,9 +18,10 @@ pub(crate) fn schedule_local_router(app: AppState, schedules: ScheduleService) -
         .with_state(schedules)
 }
 
-pub(crate) fn dashboard_router(
+pub fn dashboard_router(
     app: AppState,
     schedules: ScheduleService,
+    workflows: pontia_workflow::WorkflowQueryService,
     bots: pontia_bot::conversation::ConversationService,
 ) -> Router {
     Router::new()
@@ -36,5 +37,6 @@ pub(crate) fn dashboard_router(
         .route_layer(middleware::from_fn_with_state(app.clone(), authenticate))
         .layer(axum::Extension(app))
         .layer(axum::Extension(bots))
+        .layer(axum::Extension(workflows))
         .with_state(schedules)
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openLinkedWorkflow } from '../../../features/workflows/deepLink.svelte'
   import { onMount } from 'svelte'
   import { t } from '$lib/i18n'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
@@ -22,6 +23,7 @@
     action?.set(sidebarButton)
     return () => action?.set(null)
   })
+  openLinkedWorkflow(id => panel?.openWorkflow(id))
 </script>
 
 {#snippet sidebarButton()}

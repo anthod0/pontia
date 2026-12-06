@@ -37,6 +37,12 @@ pub(crate) fn entrypoints_with_workflows(
         schedules = schedules.with_workflows(workflows.clone());
         local_api = local_api.merge(pontia_http::workflow_local_router(bot, workflows.clone()));
         external_api = external_api
+            .merge(pontia_http::schedule_dashboard_router(
+                app.clone(),
+                schedules.clone(),
+                pontia_workflow::WorkflowQueryService::new(workflows.clone()),
+                bots.clone(),
+            ))
             .merge(pontia_http::dashboard_events_router(
                 app.clone(),
                 workflows.clone(),

@@ -257,7 +257,7 @@ async fn dashboard_schedule_routes_require_authentication() {
 
 #[tokio::test]
 async fn dashboard_schedule_resolves_builtin_profile_name() {
-    use crate::support::http::get_json;
+    use crate::support::http::get_router_json;
 
     let app = TestApp::new().await;
     sqlx::query(
@@ -269,7 +269,7 @@ async fn dashboard_schedule_resolves_builtin_profile_name() {
     .await
     .expect("create schedule");
 
-    let (status, body) = get_json(app.state, &format!("{DASHBOARD}/builtin")).await;
+    let (status, body) = get_router_json(app.router(), &format!("{DASHBOARD}/builtin")).await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["data"]["profile_name"], "Pi");
@@ -277,7 +277,7 @@ async fn dashboard_schedule_resolves_builtin_profile_name() {
 
 #[tokio::test]
 async fn dashboard_bot_target_and_run_history_use_persisted_outcomes() {
-    use crate::support::http::get_json;
+    use crate::support::http::get_router_json;
     let app = TestApp::new().await;
     sqlx::raw_sql("
         INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('b','Night watch','generic','default','test');
@@ -305,7 +305,7 @@ async fn dashboard_bot_target_and_run_history_use_persisted_outcomes() {
             .unwrap();
     }
     let read = async |suffix: &str| {
-        let (status, body) = get_json(app.state.clone(), &format!("{DASHBOARD}/s{suffix}")).await;
+        let (status, body) = get_router_json(app.router(), &format!("{DASHBOARD}/s{suffix}")).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         body["data"].clone()
     };
@@ -337,4 +337,46 @@ async fn dashboard_bot_target_and_run_history_use_persisted_outcomes() {
     assert_eq!(deleted["delivery_target_id"], "b");
     assert_eq!(deleted.get("target_state"), Some(&Value::Null));
     assert_eq!(deleted.get("target_name"), Some(&Value::Null));
+}
+
+#[tokio::test]
+async fn dashboard_workflow_schedule_resolves_nodes_and_distinguishes_skipped_slots() {
+    use crate::support::http::get_router_json;
+    let app = TestApp::new().await;
+    sqlx::raw_sql(r#"
+        INSERT INTO schedules(schedule_id,kind,overlap_policy,cron_expr,workspace_id,workflow_spec,delivery_target_kind,delivery_target_id,enabled,created_at,updated_at)
+        VALUES ('s','workflow','skip','* * * * *','w','{"title":"Nightly","nodes":[{"id":"build","title":"Build","phase":"CI","instructions":"Run build","execution_profile_id":"pi"}]}','session','parent',0,'a','a');
+        INSERT INTO workflows(workflow_id,title,cwd,state,started_at,completed_at)
+        VALUES ('wf_build','Nightly','/work','completed','2026-01-01T00:00:00Z','2026-01-01T00:00:02Z');
+        INSERT INTO workflow_nodes(node_id,workflow_id,node_key,step_index,title,instructions,phase,completed_at)
+        VALUES ('n','wf_build','build',0,'Build','Run build','CI','2026-01-01T00:00:02Z');
+        INSERT INTO schedule_runs(run_id,schedule_id,workflow_id,skip_reason,scheduled_for,created_at) VALUES
+            ('build','s','wf_build',NULL,'2026-01-01T00:00:00Z','a'),
+            ('skip','s',NULL,'overlap_active','2026-01-01T00:01:00Z','b');
+    "#).execute(&app.db).await.unwrap();
+    let (status, detail) = get_router_json(app.router(), &format!("{DASHBOARD}/s")).await;
+    assert_eq!(status, StatusCode::OK);
+    let schedule = &detail["data"];
+    assert_eq!(schedule["kind"], "workflow");
+    assert_eq!(schedule["overlap_policy"], "skip");
+    assert_eq!(schedule["workflow"]["title"], "Nightly");
+    assert_eq!(
+        schedule["workflow"]["nodes"][0]["execution_profile_name"],
+        "Pi"
+    );
+    assert_eq!(schedule.get("prompt"), Some(&Value::Null));
+    let (status, history) = get_router_json(app.router(), &format!("{DASHBOARD}/s/runs")).await;
+    assert_eq!(status, StatusCode::OK);
+    let skipped = &history["data"][0];
+    assert_eq!(schedule["last_run"], *skipped);
+    assert_eq!(skipped["status"], "skipped");
+    assert_eq!(skipped["skip_reason"], "overlap_active");
+    let run = &history["data"][1];
+    assert_eq!(run["workflow_id"], "wf_build");
+    assert_eq!(run["status"], "completed");
+    assert_eq!(
+        run["workflow_progress"],
+        json!({"state":"completed","completed":1,"total":1})
+    );
+    assert_eq!(run["duration_ms"], 2000);
 }
