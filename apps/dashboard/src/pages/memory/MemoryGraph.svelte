@@ -5,7 +5,9 @@
   import { Button } from '$lib/components/ui/button'
   import { Badge } from '$lib/components/ui/badge'
   import GraphTimeline from './GraphTimeline.svelte'
-  import { memoryTime, day, depthDays } from './graph'
+  import { memoryTime } from './graph'
+  import { day, ranges, timeWindow, type GraphRange } from './graphTime'
+  import * as ToggleGroup from '$lib/components/ui/toggle-group'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import CrosshairIcon from 'phosphor-svelte/lib/CrosshairIcon'
@@ -42,22 +44,29 @@
   const all = $derived(graph.data?.memories ?? [])
   let timeline = $state<GraphTimeline>()
   const today = Date.now()
-  const end = $derived(all.reduce((last, m) => Math.max(last, memoryTime(m)), today))
-  const start = $derived(all.reduce((first, m) => Math.min(first, memoryTime(m)), end) - 2 * day)
+  const times = $derived(all.map(memoryTime))
+  const end = $derived(times.reduce((a, b) => Math.max(a, b), today))
+  const earliest = $derived(times.reduce((a, b) => Math.min(a, b), today))
+  let range = $state<GraphRange>('all')
+  const bounds = $derived(timeWindow(range, earliest, end))
   let focus = $state(today)
   function seek(value: number) {
-    focus = Math.max(start, Math.min(end, value))
+    focus = Math.max(bounds.start, Math.min(end, value))
   }
   function travel(value: number) {
     timeline?.pause()
     seek(value)
   }
-  const count = $derived(
-    all.filter((m) => {
-      const age = (focus - memoryTime(m)) / day
-      return age >= 0 && age < depthDays
-    }).length,
-  )
+  function jump(value: number) {
+    if (value < bounds.start) range = 'all'
+    travel(value)
+  }
+  function changeRange(value: string) {
+    if (!value) return
+    range = value as GraphRange
+    travel(focus < bounds.start ? end : focus)
+  }
+  const count = $derived(times.filter((time) => time >= bounds.start && time <= focus).length)
   const selected = $derived(all.find((m) => m.id === path.at(-1)))
   const previous = $derived(all.find((m) => m.id === path.at(-2)))
   const related = $derived.by(() => {
@@ -117,7 +126,7 @@
               size="sm"
               class="max-w-full"
               onclick={() => {
-                travel(memoryTime(previous!))
+                jump(memoryTime(previous!))
                 path = path.slice(0, -1)
                 peek = null
               }}
@@ -135,12 +144,12 @@
             {busy}
             onpeek={(id) => (peek = id)}
             jump={(id) => {
-              travel(memoryTime(all.find((m) => m.id === id)!))
+              jump(memoryTime(all.find((m) => m.id === id)!))
               path = [...path, id]
               peek = null
             }}
           />
-          <Button class="w-full" size="sm" onclick={() => travel(memoryTime(selected!))}>
+          <Button class="w-full" size="sm" onclick={() => jump(memoryTime(selected!))}>
             {$t('graph.jumpTime')}
           </Button>
         {/snippet}
@@ -160,6 +169,8 @@
       bind:this={canvas}
       data={graph.data}
       time={focus}
+      start={bounds.start}
+      span={bounds.span}
       seek={travel}
       {mobile}
       selected={selected?.id ?? null}
@@ -178,10 +189,16 @@
       </h3>
       <p class="text-xs text-muted-foreground">
         {new Date(focus).toLocaleDateString($currentLocale, { weekday: 'short' })} · {$t(
-          'graph.inView',
-          { count, days: depthDays },
+          bounds.span <= day ? 'graph.inViewHours' : 'graph.inView',
+          { count, days: Math.ceil(bounds.span / day), hours: 24 },
         )}
       </p>
+      <ToggleGroup.Root type="single" size="sm" value={range} onValueChange={changeRange}
+        aria-label={$t('graph.timeRange')} class="graph-glass pointer-events-auto mt-2 w-fit">
+        {#each ranges as option}
+          <ToggleGroup.Item value={option} class="px-2 text-xs">{$t(`graph.range.${option}`)}</ToggleGroup.Item>
+        {/each}
+      </ToggleGroup.Root>
     </div>
     <div class="absolute top-3 right-3 flex flex-col items-end gap-2">
       <Button
@@ -201,7 +218,7 @@
             aria-label={$t('graph.latestMatch')}
             disabled={!matches.size}
             onclick={() =>
-              travel(Math.max(...all.filter((m) => matches.has(m.id)).map(memoryTime)))}
+              jump(Math.max(...all.filter((m) => matches.has(m.id)).map(memoryTime)))}
           >
             <CrosshairIcon />
           </Button>
@@ -246,7 +263,7 @@
         {$t('graph.hints')}
       </div>
     {/if}
-    <GraphTimeline bind:this={timeline} {all} time={focus} {start} {end} {today} {seek} />
+    <GraphTimeline bind:this={timeline} {times} time={focus} start={bounds.start} {end} {today} {seek} />
     {#if selected}
       {#if mobile}
         <div class="graph-glass absolute inset-x-2 bottom-20 space-y-2 rounded-sheet p-3">

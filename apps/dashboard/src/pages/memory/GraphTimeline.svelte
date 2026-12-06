@@ -3,17 +3,16 @@
   import { Button } from '$lib/components/ui/button'
   import PlayIcon from 'phosphor-svelte/lib/PlayIcon'
   import PauseIcon from 'phosphor-svelte/lib/PauseIcon'
-  import { day, depthDays, memoryTime } from './graph'
-  import type { MemoryView } from '../../api/types'
+  import { day, histogram, timeTicks } from './graphTime'
   let {
-    all,
+    times,
     time,
     start,
     end,
     today,
     seek,
   }: {
-    all: MemoryView[]
+    times: number[]
     time: number
     start: number
     today: number
@@ -21,40 +20,16 @@
     seek: (value: number) => void
   } = $props()
   let playing = $state(false)
-  const bins = $derived.by(() => {
-    const result = Array<number>(
-      Math.min(90, Math.max(1, Math.ceil((end - start) / day / 3))),
-    ).fill(0)
-    for (const memory of all) {
-      const i = Math.floor(((memoryTime(memory) - start) / (end - start)) * result.length)
-      result[Math.min(result.length - 1, i)]++
-    }
-    return result
-  })
+  const span = $derived(end - start)
+  const bins = $derived(histogram(times, start, end))
   const max = $derived(Math.max(1, ...bins))
-  const pos = (v: number) => Math.max(0, Math.min(100, (100 * (v - start)) / (end - start)))
-  const format = (v: number) =>
-    new Date(v).toLocaleDateString($currentLocale, { month: 'short', day: 'numeric' })
-  const months = $derived.by(() => {
-    const date = new Date(start)
-    date.setDate(1)
-    date.setHours(0, 0, 0, 0)
-    const ticks = []
-    const stride = Math.max(1, Math.ceil((end - start) / (day * 30 * 6)))
-    for (
-      date.setMonth(date.getMonth() + 1);
-      date.getTime() < end;
-      date.setMonth(date.getMonth() + stride)
-    ) {
-      ticks.push({
-        pos: pos(date.getTime()),
-        label: date.toLocaleDateString($currentLocale, { month: 'short' }),
-      })
-    }
-    return ticks
-  })
+  const pos = (v: number) => Math.max(0, Math.min(100, (100 * (v - start)) / span))
+  const format = (v: number) => new Intl.DateTimeFormat($currentLocale,
+    span <= day ? { hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric' }
+  ).format(v)
+  const ticks = $derived(timeTicks(start, end, $currentLocale))
   function toggle() {
-    if (!playing && time >= end - day) seek(start)
+    if (!playing && time >= end) seek(start)
     playing = !playing
   }
   export function pause() {
@@ -63,7 +38,7 @@
   $effect(() => {
     if (!playing) return
     const timer = setInterval(() => {
-      const next = Math.min(end, time + day / 2)
+      const next = Math.min(end, time + span / 200)
       seek(next)
       if (next === end) pause()
     }, 50)
@@ -101,8 +76,7 @@
     <div class="relative h-9">
       <div
         class="absolute inset-y-0 bg-primary/10"
-        style:left={pos(time - depthDays * day) + '%'}
-        style:width={pos(time) - pos(time - depthDays * day) + '%'}
+        style:width={pos(time) + '%'}
       ></div>
       <div class="absolute inset-0 flex items-end gap-px">
         {#each bins as count, i}
@@ -110,7 +84,7 @@
           <i
             class="min-w-0 flex-1"
             style:height={Math.max(2, (count / max) * 32) + 'px'}
-            style:background={date <= time && date >= time - depthDays * day
+            style:background={date <= time
               ? 'var(--primary)'
               : 'var(--edge)'}
           ></i>
@@ -125,7 +99,7 @@
         type="range"
         min={start}
         max={end}
-        step={day / 10}
+        step={span / 1000}
         value={time}
         aria-label={$t('graph.timeFocus')}
         aria-valuetext={format(time)}
@@ -138,10 +112,11 @@
     </div>
     <div class="relative h-4 font-mono text-[10px] text-muted-foreground">
       <span>{format(start)}</span>
-      {#each months as tick}
-        {#if tick.pos > 15 && tick.pos < 85}<span
+      {#each ticks as tick}
+        {@const position = pos(tick.time)}
+        {#if position > 15 && position < 85}<span
             class="absolute border-l pl-1"
-            style:left={tick.pos + '%'}
+            style:left={position + '%'}
           >
             {tick.label}
           </span>{/if}

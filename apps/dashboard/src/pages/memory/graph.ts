@@ -61,8 +61,6 @@ function topicTitle(nodes: GraphNode[]) {
     .join(" · ");
 }
 
-export const day = 86_400_000;
-export const depthDays = 95;
 export function memoryTime(memory: MemoryView) {
   return Date.parse(memory.occurred_at ?? memory.created_at);
 }

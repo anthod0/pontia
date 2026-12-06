@@ -7,16 +7,17 @@
     graphLayout,
     placeLabels,
     memoryTime,
-    day,
-    depthDays,
     type Point,
     type GraphNode,
   } from './graph'
+  import { farDepth as far, graphDepth, timeTicks } from './graphTime'
   import type { MemoryGraph } from '../../api/types'
   let {
     data,
     mobile,
     time,
+    start,
+    span,
     selected,
     peek,
     matches,
@@ -27,6 +28,8 @@
     data: MemoryGraph
     mobile: boolean
     time: number
+    start: number
+    span: number
     selected: string | null
     peek: string | null
     matches: Set<string>
@@ -65,35 +68,35 @@
     })
   })
   const sceneTime = $derived(width ? depthTime.current : time)
+  const windowNodes = $derived([...layout.nodes.values()].filter(n => memoryTime(n.memory) >= start))
   const world = $derived(
     new Map(
-      [...layout.nodes.values()].map((n) => {
+      windowNodes.map((n) => {
         const offset = offsets[n.memory.id]
         return [
           n,
           {
             x: n.x + (offset?.x ?? 0),
             y: n.y + (offset?.y ?? 0),
-            z: ((sceneTime - memoryTime(n.memory)) / day) * 20,
+            z: graphDepth(sceneTime - memoryTime(n.memory), span),
           },
         ]
       }),
     ),
   )
-  const far = depthDays * 20
   const near = -300
   const visible = $derived.by(() => {
     const points = []
     for (const [n, position] of world) {
       const { x, y, z } = position
-      if (z <= near || z >= far) continue
+      if (z <= near || z > far) continue
       const p = project(x, y, z)
       points.push({
         ...p,
         n,
         z,
         r: Math.max(2, n.radius * 1.8 * p.k),
-        opacity: Math.min(1, 1 - z / near, (far - z) / 300) * (1 - (0.55 * Math.max(0, z)) / far),
+        opacity: Math.min(1, 1 - z / near, 0.3 + (far - z) / 300) * (1 - (0.55 * Math.max(0, z)) / far),
       })
     }
     return points.sort((a, b) => b.z - a.z)
@@ -107,31 +110,18 @@
   const segments = $derived.by(() => {
     const lines = []
     for (const edge of layout.edges) {
-      const a = world.get(edge.a)!,
-        b = world.get(edge.b)!
+      const a = world.get(edge.a), b = world.get(edge.b)
+      if (!a || !b) continue
       if (Math.min(a.z, b.z) > far || Math.max(a.z, b.z) < near) continue
       lines.push({ edge, a: clipped(a, b), b: clipped(b, a) })
     }
     return lines
   })
-  const frames = $derived.by(() => {
-    const result = []
-    const date = new Date(depthTime.current - (depthDays + 1) * day)
-    date.setHours(0, 0, 0, 0)
-    for (; date.getTime() < depthTime.current + 12 * day; date.setDate(date.getDate() + 1)) {
-      const month = date.getDate() === 1
-      if (!month && date.getDay() !== 0) continue
-      const z = ((depthTime.current - date.getTime()) / day) * 20
-      const p = project(-610, -352, z)
-      result.push({
-        ...p,
-        month,
-        label: month ? date.toLocaleDateString($currentLocale, { month: 'short' }) : '',
-        opacity: month ? 0.35 : 0.18,
-      })
-    }
-    return result
-  })
+  const ticks = $derived(timeTicks(start, start + span, $currentLocale))
+  const frames = $derived(ticks.filter(tick => tick.time <= sceneTime).map(tick => ({
+    ...project(-610, -352, graphDepth(sceneTime - tick.time, span)),
+    label: tick.label,
+  })))
   const focusedCloud = $derived.by(() => {
     if (!focused) return
     const cloud = layout.clouds.find((g) => g.key === focused.group)!
@@ -215,7 +205,7 @@
         x: drag.offset.x + dx / drag.k,
         y: drag.offset.y + dy / (drag.k * verticalStretch),
       }
-    else seek(drag.time - dy * 0.18 * day)
+    else seek(drag.time - dy * span / 530)
   }
   function up(e: PointerEvent) {
     if (drag?.pointer !== e.pointerId) return
@@ -225,7 +215,7 @@
   function wheel(node: SVGSVGElement) {
     const scroll = (e: WheelEvent) => {
       e.preventDefault()
-      seek(time - e.deltaY * (e.deltaMode === 1 ? 16 : 1) * 0.045 * day)
+      seek(time - e.deltaY * (e.deltaMode === 1 ? 16 : 1) * span / 2100)
     }
     node.addEventListener('wheel', scroll, { passive: false })
     return { destroy: () => node.removeEventListener('wheel', scroll) }
@@ -250,7 +240,7 @@
     onpointerleave={() => (hover = null)}
   >
     {#each [[-610, -352], [0, -352], [610, -352], [-610, 0], [610, 0], [-610, 352], [0, 352], [610, 352]] as [x, y]}
-      {@const a = project(x, y, -210)}{@const b = project(x, y, 1900)}
+      {@const a = project(x, y, -210)}{@const b = project(x, y, far)}
       <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--terr)" opacity=".12" />
     {/each}
     {#each frames as f}
@@ -262,17 +252,16 @@
         rx={30 * f.k}
         fill="none"
         stroke="var(--terr)"
-        opacity={f.opacity}
-        stroke-dasharray={f.month ? undefined : '3 5'}
+        opacity=".35"
       />
-      {#if f.month}<text
-          x={f.x + 12}
-          y={f.y + 704 * f.k * verticalStretch - 8}
-          fill="var(--label)"
-          font-size="11"
-        >
-          {f.label}
-        </text>{/if}
+      <text
+        x={f.x + 12}
+        y={f.y + 704 * f.k * verticalStretch - 8}
+        fill="var(--label)"
+        font-size="11"
+      >
+        {f.label}
+      </text>
     {/each}
     {#if focusedCloud}
       {@const { cloud: g, position: p } = focusedCloud}

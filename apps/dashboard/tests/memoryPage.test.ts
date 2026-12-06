@@ -248,6 +248,7 @@ test("travels to an older connection and returns to recent memories", async () =
   render(MemoryPage);
   await user.click(await screen.findByRole("radio", { name: "Graph" }));
   const graph = await screen.findByRole("group", { name: "Graph" });
+  await user.click(screen.getByRole("radio", { name: "7 days" }));
   expect(within(graph).queryByRole("button", { name: older.content })).toBeNull();
   (await within(graph).findByRole("button", { name: recent.content })).focus();
   await user.keyboard("{Enter}");
@@ -262,4 +263,23 @@ test("travels to an older connection and returns to recent memories", async () =
   expect(within(graph).queryByRole("button", { name: recent.content })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Today", exact: true }));
   expect(within(graph).getByRole("button", { name: recent.content })).toBeInTheDocument();
+});
+
+test("switches the graph and time focus to the selected window", async () => {
+  const [recent, older] = device.data.memory.memories;
+  const now = Date.now();
+  recent.occurred_at = new Date(now - 12 * 3_600_000).toISOString();
+  older.occurred_at = new Date(now - 5 * 86_400_000).toISOString();
+  const user = userEvent.setup();
+  render(MemoryPage);
+  await user.click(await screen.findByRole("radio", { name: "Graph" }));
+  const graph = within(await screen.findByRole("group", { name: "Graph" }));
+  await user.click(screen.getByRole("radio", { name: "24 hours" }));
+  const slider = screen.getByRole<HTMLInputElement>("slider", { name: "Time focus" });
+  expect(Number(slider.max) - Number(slider.min)).toBe(86_400_000);
+  expect(graph.getByRole("button", { name: recent.content })).toBeInTheDocument();
+  expect(graph.queryByRole("button", { name: older.content })).toBeNull();
+  await user.click(screen.getByRole("radio", { name: "7 days" }));
+  expect(Number(slider.max) - Number(slider.min)).toBe(7 * 86_400_000);
+  expect(graph.getByRole("button", { name: older.content })).toBeInTheDocument();
 });
