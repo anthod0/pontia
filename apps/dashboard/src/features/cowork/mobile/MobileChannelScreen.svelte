@@ -15,10 +15,10 @@
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { useDashboardHost } from '../../../device/hostContext'
   import { useCowork, hasReceipt } from '../context'
-  import type { Team, InboxItem, RequestCard } from '../types'
+  import type { Team, InboxItem, RequestCard, TopicSummary, ChannelSummary } from '../types'
   import { requireTap } from './MobileTeamMessagesScreen.svelte'
   import Composer from '../Composer.svelte'
-  import MobileChannelScreen from './MobileChannelScreen.svelte'
+  import InlineTopicCard from '../InlineTopicCard.svelte'
   import InviteDialog from '../InviteDialog.svelte'
   import MembersPanel from '../MembersPanel.svelte'
   import FileDropZone from '../../../components/chat/FileDropZone.svelte'
@@ -28,9 +28,14 @@
 
   provideEnglish()
 
-  let { team, channelId, session }: {
+  let { team, channelId, session, anchor, active, openChannel, openTopic, openNew }: {
     team: Team
     channelId: string
+    anchor?: string
+    active: boolean
+    openChannel: (id: string, title: string) => void
+    openTopic: (topic: TopicSummary, jump: (message: string) => void) => void
+    openNew: (channel: ChannelSummary, source: string | undefined, jump: (message: string) => void) => void
     session: ReturnType<typeof createTeamSession>
   } = $props()
   const access = useCowork()
@@ -46,7 +51,8 @@
           channel.name)
       : '# ' + (channel?.name ?? ''),
   )
-  let dmId = $state('')
+  let topicsOpen = $state(false)
+  let highlighted = $state<string>()
   let membersOpen = $state(false)
   let inviteOpen = $state(false)
   let botsOpen = $state(false)
@@ -54,7 +60,7 @@
   let feed: HTMLElement
   const channelFeed = untrack(() => createChannelFeed(access, team.id, channelId, lifetime.signal))
   const error = $derived(session.error || channelFeed.error)
-  const uncovered = $derived(!membersOpen && !inviteOpen && !botsOpen && !dmId)
+  const uncovered = $derived(!membersOpen && !inviteOpen && !botsOpen && active && !topicsOpen)
   const { refresh, older, markVisible } = channelViewport(
     channelFeed, () => feed, () => channel?.last_read_seq, lifetime.signal, () => uncovered,
   )
@@ -63,12 +69,34 @@
   })
   onMount(() => {
     const stop = session.subscribe(channelId, refresh)
-    void refresh()
+    highlighted = anchor
+    void refresh(undefined, anchor)
     return () => {
       stop()
       lifetime.abort()
     }
   })
+  async function jump(id: string) {
+    highlighted = id
+    if (!channelFeed.messages.some(m => m.id === id)) await channelFeed.refresh()
+    while (!lifetime.signal.aborted && channelFeed.hasOlder && !channelFeed.messages.some(m => m.id === id)) {
+      await channelFeed.older()
+      if (channelFeed.error) return
+    }
+    await tick()
+    feed?.querySelector<HTMLElement>('#message-' + CSS.escape(id))?.scrollIntoView({block: 'center'})
+    void markVisible()
+  }
+  function topicLink(node: HTMLElement, topic: TopicSummary) {
+    function follow(event: MouseEvent) {
+      if (!(event.target instanceof Element) || !event.target.closest('a')) return
+      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      openTopic(topic, jump)
+    }
+    node.addEventListener('click', follow)
+    return { destroy: () => node.removeEventListener('click', follow) }
+  }
   async function act(item: InboxItem, card: RequestCard<string | null>, send: boolean) {
     if (busy) return
     busy = true
@@ -84,10 +112,6 @@
   }
 </script>
 
-{#snippet directMessage()}
-  <MobileChannelScreen {team} {session} channelId={dmId} />
-{/snippet}
-
 <svelte:document onvisibilitychange={markVisible} />
 <button
   class="mobile-icon absolute right-4 top-[calc(env(safe-area-inset-top)+0.5rem)]"
@@ -99,6 +123,9 @@
 </button>
 <div class="flex h-full min-h-0 flex-col">
   {#if error}{@render errorAlert(error, () => Promise.all([session.calibrate(), refresh()]))}{/if}
+  {#if channel?.kind === 'channel'}
+    <Button variant="ghost" class="min-h-11 self-end" onclick={() => (topicsOpen = true)}>Topics</Button>
+  {/if}
   <div class="min-h-0 flex-1 space-y-4 overflow-auto py-2" bind:this={feed} onscroll={markVisible}>
     {#if snapshot && channelFeed.hasOlder}<Button variant="ghost" class="h-11 w-full" disabled={channelFeed.loadingOlder} onclick={older}>
         Load earlier messages
@@ -107,7 +134,7 @@
       {#each channelFeed.messages as message (message.id)}
         {@const member = snapshot.members.find((m) => m.user_id === message.sender_user_id)}
         {@const bot = snapshot.bots.find((b) => b.id === message.sender_team_bot_id)}
-        <article data-seq={message.seq} class="grid gap-1 text-sm">
+        <article id={'message-' + message.id} data-seq={message.seq} class={['grid gap-1 text-sm', highlighted === message.id && 'bg-primary/10']}>
           <header>
             <strong>{bot?.name ?? member?.display_name ?? message.sender_user_id}</strong>
             {#if message.kind === 'bot_return' && message.mention_kind === 'user'}
@@ -155,6 +182,15 @@
               </div>
             {/if}
           {/each}
+          {#if channel?.kind === 'channel'}
+            {#if message.topic}
+              <div use:topicLink={message.topic}>
+                <InlineTopicCard topic={message.topic} members={snapshot} href={'/teams/' + team.slug + '/c/' + channelId + '/t/' + message.topic.id} />
+              </div>
+            {:else if !message.deleted_at && (message.kind === 'user' || message.kind === 'bot_return')}
+              <Button variant="ghost" class="min-h-11 justify-self-start" onclick={() => openNew(channel, message.id, jump)}>Start topic</Button>
+            {/if}
+          {/if}
         </article>
       {:else}{#if !error}{@render emptyState('No messages yet')}{/if}{/each}
     {:else if !error}{@render loadingState('Loading messages…')}{/if}
@@ -198,8 +234,7 @@
           await session.calibrate()
           stack.back(() => {
             if (id === channelId) return
-            dmId = id
-            stack.open({ backLabel: 'Back', title, content: directMessage, dismiss: () => (dmId = '') })
+            openChannel(id, title)
           })
         }}
         openInvite={() => stack.back(() => (inviteOpen = true))}
@@ -209,4 +244,15 @@
   </Sheet.Root>
   <InviteDialog {team} bind:open={inviteOpen} />
   <MyBotsDialog {team} bind:open={botsOpen} onSaved={session.calibrate} />
+{/if}
+{#if channel?.kind === 'channel'}
+  <Sheet.Root bind:open={topicsOpen}>
+    <BottomSheet dismiss={() => (topicsOpen = false)} aria-describedby={undefined} class="max-h-[80dvh] overflow-auto">
+      <Sheet.Title class="py-3 font-semibold">Topics</Sheet.Title>
+      {#each (snapshot?.recent_topics ?? []).filter(t => t.parent_channel_id === channelId) as topic (topic.id)}
+        <button class="mobile-row text-left" onclick={() => stack.back(() => openTopic(topic, jump))}>{topic.name}</button>
+      {:else}<p class="py-2 text-sm text-muted-foreground">No recent topics</p>{/each}
+      <Button class="my-2 min-h-11" onclick={() => stack.back(() => openNew(channel!, undefined, jump))}>New topic</Button>
+    </BottomSheet>
+  </Sheet.Root>
 {/if}

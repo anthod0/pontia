@@ -28,6 +28,11 @@
   import { createTeamSession, inviteCode } from '../teamSession.svelte'
   import MobileTeamMessagesScreen from './MobileTeamMessagesScreen.svelte'
   import MobileChannelScreen from './MobileChannelScreen.svelte'
+  import MobileLayer from './MobileLayer.svelte'
+  import MobileForumScreen from './MobileForumScreen.svelte'
+  import MobileTopicScreen from './MobileTopicScreen.svelte'
+  import MobileNewTopicScreen from './MobileNewTopicScreen.svelte'
+  import type { ChannelSummary, TopicSummary } from '../types'
   import MyBotsDialog from '../MyBotsDialog.svelte'
 
   const access = useCowork()
@@ -39,7 +44,10 @@
   const teamId = $derived(team?.id)
   const session = createTeamSession(
     access,
-    () => overlayTeamId === teamId ? channelId || undefined : undefined,
+    () => {
+      const top = screens.at(-1)
+      return top?.teamId === teamId && top?.view.kind === 'channel' ? top.view.id : undefined
+    },
     () => stack.back(),
   )
   const snapshot = $derived(session.snapshot)
@@ -51,10 +59,23 @@
   let busy = $state(false)
   let inviteOpen = $state(false)
   let bots = $state(false)
-  let channelId = $state('')
-  let overlayTeamId = $state('')
-  const overlayTeam = $derived(access.summary.teams.find((t) => t.id === overlayTeamId))
-  const covered = $derived(stack.layers.filter((layer) => layer.content).length > 1)
+  type View =
+    | { kind: 'messages' | 'settings' }
+    | { kind: 'channelSettings'; id: string }
+    | { kind: 'channel'; id: string; anchor?: string }
+    | { kind: 'topic'; id: string; jump?: (message: string) => void }
+    | { kind: 'new'; channel: ChannelSummary; source?: string; jump?: (message: string) => void }
+  type Screen = { teamId: string; title: string; view: View }
+  let screens = $state.raw<Screen[]>([])
+  function push(title: string, view: View) {
+    screens = [...screens, { teamId: team.id, title, view }]
+  }
+  function openTopic(topic: TopicSummary, jump?: (message: string) => void) {
+    push(topic.name, {kind: 'topic', id: topic.id, jump})
+  }
+  function openNew(channel: ChannelSummary, source?: string, jump?: (message: string) => void) {
+    push('New topic', {kind: 'new', channel, source, jump})
+  }
   $effect(() => {
     if (team && selected !== team.id) selected = team.id
   })
@@ -71,9 +92,7 @@
     sheetOpen = true
   }
   function openChannel(id: string, title: string) {
-    if (!covered) overlayTeamId = team.id
-    channelId = id
-    stack.open({ backLabel: 'Back', title, content: channelScreen })
+    push(title, {kind: 'channel', id})
   }
   async function submit(event: SubmitEvent) {
     event.preventDefault()
@@ -101,37 +120,48 @@
   }
 </script>
 
-{#snippet settingsScreen()}
-  {#if !overlayTeam}<p role="status">You have left this team.</p>
-  {:else if error}{@render errorAlert(error, refreshSnapshot)}
-  {:else if session.snapshot?.team.id === overlayTeam.id}
-    <TeamSettings bind:data={session.snapshot} mobile refresh={refreshSnapshot} onExit={() => stack.back()} />
-  {:else}<p role="status">Loading team settings…</p>{/if}
-{/snippet}
-{#snippet channelSettingsScreen()}
-  {@const channel = snapshot?.channels.find((c) => c.id === channelId)}
-  {#if overlayTeam && snapshot?.team.id === overlayTeam.id && snapshot.team.role === 'owner' && channel?.kind === 'channel'}
-    <ChannelSettings
-      team={snapshot.team}
-      {channel}
-      mobile
-      onUpdated={session.updateChannel}
-      onArchived={() => stack.back()}
-    />
-  {/if}
-{/snippet}
-{#snippet channelScreen()}
-  {#if !overlayTeam}<p role="status">You have left this team.</p>
-  {:else if error}{@render errorAlert(error, refreshSnapshot)}
-  {:else if snapshot?.team.id === overlayTeam.id}
-    {#key channelId}<MobileChannelScreen team={overlayTeam} {channelId} {session} />{/key}
-  {:else}<p role="status">Loading channel…</p>{/if}
-{/snippet}
-{#snippet messagesScreen()}
-  {#if overlayTeam}<MobileTeamMessagesScreen team={overlayTeam} {openChannel} />{:else}<p role="status">
-      You have left this team.
-    </p>{/if}
-{/snippet}
+{#each screens as screen (screen)}
+  {@const view = screen.view}
+  {@const overlayTeam = access.summary.teams.find(t => t.id === screen.teamId)}
+  <MobileLayer title={screen.title} dismiss={() => (screens = screens.filter(s => s !== screen))}>
+    {#if !overlayTeam}<p role="status">You have left this team.</p>
+    {:else if error}{@render errorAlert(error, refreshSnapshot)}
+    {:else if snapshot?.team.id === overlayTeam.id}
+      {#if view.kind === 'messages'}
+        <MobileTeamMessagesScreen team={overlayTeam} openChannel={(id, name) => {
+          if (snapshot.channels.some(c => c.id === id)) openChannel(id, name)
+          else push(name, {kind: 'topic', id})
+        }} />
+      {:else if view.kind === 'settings' && session.snapshot}
+        <TeamSettings bind:data={session.snapshot} mobile refresh={refreshSnapshot} onExit={() => stack.back()} />
+      {:else if view.kind === 'channelSettings'}
+        {@const channel = snapshot.channels.find(c => c.id === view.id)}
+        {#if channel && snapshot.team.role === 'owner'}
+          <ChannelSettings team={snapshot.team} {channel} mobile onUpdated={session.updateChannel} onArchived={() => stack.back()} />
+        {/if}
+      {:else if view.kind === 'channel'}
+        {@const channel = snapshot.channels.find(c => c.id === view.id)}
+        {#if channel?.kind === 'forum'}
+          <MobileForumScreen team={overlayTeam} {channel} {session} {openTopic} openNew={() => openNew(channel)} />
+        {:else}
+          <MobileChannelScreen team={overlayTeam} channelId={view.id} {session} anchor={view.anchor}
+            active={screens.at(-1) === screen} {openTopic} {openNew} {openChannel} />
+        {/if}
+      {:else if view.kind === 'topic'}
+        <MobileTopicScreen team={overlayTeam} topicId={view.id} {session} {snapshot}
+          jump={(parent, message) => stack.back(() => {
+            if (view.jump) view.jump(message)
+            else push('# ' + parent.name, {kind: 'channel', id: parent.id, anchor: message})
+          })} />
+      {:else if view.kind === 'new'}
+        <MobileNewTopicScreen team={overlayTeam} channel={view.channel} {snapshot} source={view.source}
+          created={topic => {
+            if (screens.at(-1) === screen) stack.back(() => openTopic(topic, view.jump))
+          }} />
+      {/if}
+    {:else}<p role="status">Loading team…</p>{/if}
+  </MobileLayer>
+{/each}
 
 <div class="absolute left-16 right-16 top-[calc(env(safe-area-inset-top)+0.5rem)] flex h-11 justify-center">
   <button class="flex min-h-11 min-w-0 items-center gap-2 font-semibold" disabled={!access.summary.ready} onclick={() => show('Teams')}>
@@ -151,26 +181,23 @@
   <nav class="divide-y rounded-panel border bg-card px-3">
     <button
       class="mobile-row"
-      onclick={() => {
-        overlayTeamId = team.id
-        stack.open({ backLabel: 'Back', title: 'Team Messages', content: messagesScreen })
-      }}
+      onclick={() => push('Team Messages', {kind: 'messages'})}
     >
       <ChatsCircleIcon />View all team messages<CaretRightIcon class="ml-auto" />
     </button>
   </nav>
   {#if error}{@render errorAlert(error, refreshSnapshot)}{/if}
   {#each ['channel', 'dm'] as kind (kind)}
-    {@const rows = snapshot?.channels.filter((c) => c.kind === kind) ?? []}
+    {@const rows = snapshot?.channels.filter((c) => c.kind === kind || (kind === 'channel' && c.kind === 'forum')) ?? []}
     <h2 class="mt-5 font-semibold">{kind === 'channel' ? 'Channels' : 'Direct messages'}</h2>
     {#if rows.length}<nav class="divide-y rounded-panel border bg-card px-3">
         {#each rows as channel (channel.id)}
           {@const peer = snapshot?.members.find((m) => m.user_id === channel.peer_user_id)}
           {@const name =
             kind === 'channel'
-              ? '# ' + channel.name
+              ? (channel.kind === 'forum' ? channel.name : '# ' + channel.name)
               : (peer?.display_name ?? channel.peer_user_id ?? channel.name)}
-          {@const editable = snapshot?.team.role === 'owner' && channel.kind === 'channel'}
+          {@const editable = snapshot?.team.role === 'owner' && channel.kind !== 'dm'}
           <div class="flex items-center">
             <button
               class="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 text-left"
@@ -181,7 +208,7 @@
                   peer,
                   'size-8',
                   snapshot?.online_user_ids.includes(channel.peer_user_id ?? ''),
-                )}{:else}<ChatCircleIcon />{/if}
+                )}{:else if channel.kind === 'forum'}<ChatsCircleIcon aria-label="Forum" />{:else}<ChatCircleIcon />{/if}
               <span class="min-w-0 flex-1 truncate text-left">
                 {name}
               </span>{#if channel.unread_count}{@render countBadge(
@@ -191,21 +218,18 @@
             {#if editable}
               <button
                 class="grid size-11 shrink-0 place-items-center bg-transparent text-muted-foreground hover:text-heading active:text-primary"
-                aria-label={'Channel settings for #' + channel.name}
-                onclick={() => {
-                  overlayTeamId = team.id
-                  channelId = channel.id
-                  stack.open({
-                    singleLineTitle: () => 'Channel settings',
-                    backLabel: 'Back',
-                    content: channelSettingsScreen,
-                  })
-                }}
+                aria-label={'Channel settings for ' + (channel.kind === 'forum' ? '' : '#') + channel.name}
+                onclick={() => push('Channel settings', {kind: 'channelSettings', id: channel.id})}
               >
                 <GearIcon size={20} />
               </button>
             {/if}
           </div>
+          {#if channel.kind === 'channel'}
+            {#each (snapshot?.recent_topics ?? []).filter(t => t.parent_channel_id === channel.id) as topic (topic.id)}
+              <button class="block min-h-11 w-full truncate pl-9 text-left text-sm" onclick={() => openTopic(topic)}>{topic.name}</button>
+            {/each}
+          {/if}
         {/each}
       </nav>{/if}
   {/each}
@@ -238,15 +262,7 @@
           {@render teamSummary(team)}
           <button
             class="mobile-row"
-            onclick={() =>
-              stack.back(() => {
-                overlayTeamId = team.id
-                stack.open({
-                  singleLineTitle: () => overlayTeam?.name ?? '',
-                  backLabel: 'Back',
-                  content: settingsScreen,
-                })
-              })}
+            onclick={() => stack.back(() => push(team.name, {kind: 'settings'}))}
           >
             <GearIcon />{team.role === 'owner' ? 'Team settings' : 'Team info'}<CaretRightIcon class="ml-auto" />
           </button>
