@@ -132,6 +132,11 @@
     }
     return result
   })
+  const focusedCloud = $derived.by(() => {
+    if (!focused) return
+    const cloud = layout.clouds.find((g) => g.key === focused.group)!
+    return { cloud, position: project(cloud.x * 1.2, cloud.y * 1.24 + 6, 60) }
+  })
   const labels = $derived.by(() => {
     if (!focused) return []
     const candidates = visible
@@ -139,9 +144,9 @@
       .sort((a, b) => Number(b.n === focused) - Number(a.n === focused) || b.r - a.r)
       .slice(0, 14)
     const occupied = visible.map((p) => ({ x: p.x - p.r, y: p.y - p.r, w: 2 * p.r, h: 2 * p.r }))
-    for (const g of layout.clouds) {
-      const p = project(g.x * 1.2, g.y * 1.24 + 6, 60)
-      const w = Math.max(48, g.title.length * 9)
+    if (focusedCloud) {
+      const { cloud, position: p } = focusedCloud
+      const w = Math.max(48, cloud.title.length * 9)
       occupied.push({ x: p.x - w / 2, y: p.y - 13, w, h: 29 })
     }
     if (selected && !mobile)
@@ -269,15 +274,15 @@
           {f.label}
         </text>{/if}
     {/each}
-    {#each layout.clouds as g}
-      {@const p = project(g.x * 1.2, g.y * 1.24 + 6, 60)}
+    {#if focusedCloud}
+      {@const { cloud: g, position: p } = focusedCloud}
       <text
         x={p.x}
         y={p.y}
         text-anchor="middle"
         fill="var(--label)"
         font-size="12"
-        opacity={focused?.group === g.key || !focused ? 0.85 : 0.5}
+        opacity=".85"
       >
         {g.title || $t(g.key === 'isolated' ? 'graph.isolated' : 'graph.topic')}
         <tspan x={p.x} dy="14" font-size="10">
@@ -287,7 +292,7 @@
           }).length}
         </tspan>
       </text>
-    {/each}
+    {/if}
     {#each segments as { edge, a, b }, i}
       {@const lit = focused === edge.a || focused === edge.b}
       {#if lit}<defs>

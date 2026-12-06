@@ -120,27 +120,35 @@ test("blocks saves over the character limit", async () => {
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
 
-test("shows node labels on hover and keeps them visible while selected", async () => {
+test("shows labels for the active node and its topic on hover and selection", async () => {
   using _width = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1320);
   using _height = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(880);
-  const [memory] = device.data.memory.memories;
+  const [memory, neighbor, isolated] = device.data.memory.memories;
+  device.data.memory.memories = [memory, neighbor, isolated];
+  device.data.memory.edges = [{ memory_a_id: memory.id, memory_b_id: neighbor.id }];
+  memory.keywords = neighbor.keywords = ["Shared topic"];
+  isolated.keywords = ["Other topic"];
   memory.content = "Focus memory";
   const user = userEvent.setup();
   render(MemoryPage);
   await user.click(await screen.findByRole("radio", { name: "Graph" }));
   const graph = within(await screen.findByRole("group", { name: "Graph" }));
   const node = graph.getByRole("button", { name: memory.content });
-  const label = () => graph.queryByText(memory.content);
-  expect(label()).toBeNull();
+  function expectLabels(active: boolean) {
+    expect(!!graph.queryByText(memory.content)).toBe(active);
+    expect(!!graph.queryByText("Shared topic")).toBe(active);
+    expect(graph.queryByText("Other topic")).toBeNull();
+  }
+  expectLabels(false);
   await user.hover(node);
-  expect(label()).toBeInTheDocument();
+  expectLabels(true);
   await user.unhover(node);
-  expect(label()).toBeNull();
+  expectLabels(false);
   node.focus();
   await user.keyboard("{Enter}");
-  expect(label()).toBeInTheDocument();
+  expectLabels(true);
   await user.click(screen.getByRole("button", { name: "Close" }));
-  expect(label()).toBeNull();
+  expectLabels(false);
 });
 
 test("navigates connected memories, returns, and saves an edit visible in the list", async () => {
