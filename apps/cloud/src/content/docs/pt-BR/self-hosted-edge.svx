@@ -95,7 +95,7 @@ Para usar um certificado existente na implantação com domínio, abra **Usar um
 
 ## Opções de prévia para um domínio
 
-No Cloud, abra **Ativar prévias com curinga** e informe o nome de host base e os caminhos do certificado curinga e da chave. Também é possível acrescentar as opções abaixo ao comando de inicialização. Aponte um registro A ou AAAA curinga, como `*.preview.example.com`, para o servidor. As prévias usam a porta HTTPS do Edge, e o TLS SNI seleciona o certificado curinga. Guarde a cadeia de certificados e a chave em `/etc`, pois a configuração `ProtectHome=true` do serviço oculta `/root` e `/home`.
+No Cloud, abra **Ativar prévias** e informe o domínio das prévias e os caminhos do certificado curinga e da chave. Também é possível acrescentar as opções abaixo ao comando de inicialização. Aponte um registro A ou AAAA curinga, como `*.preview.example.com`, para o servidor. As prévias usam a porta HTTPS do Edge, e o TLS SNI seleciona o certificado curinga. Guarde a cadeia de certificados e a chave em `/etc`, pois a configuração `ProtectHome=true` do serviço oculta `/root` e `/home`.
 
 ```sh
 --preview-base-hostname preview.example.com \

@@ -104,7 +104,8 @@
         <Collapsible.Content>
           {#if wildcardPreview}
             <label for="preview-base">{m.deploy_preview_base()}</label>
-            <Input id="preview-base" name="preview_base_hostname" placeholder="preview.example.com" value={form && "previewBase" in form ? form.previewBase : ""} required />
+            <Input id="preview-base" aria-describedby="preview-domain-help" name="preview_base_hostname" placeholder="preview.example.com" value={form && "previewBase" in form ? form.previewBase : ""} required />
+            <p id="preview-domain-help" class="preview-help">{m.deploy_preview_domain_help()}</p>
             <label for="preview-cert">{m.deploy_tls_cert_path()}</label>
             <Input id="preview-cert" name="preview_tls_cert_path" placeholder="/etc/tls/wildcard.pem" value={form && "previewCertPath" in form ? form.previewCertPath : ""} required />
             <label for="preview-key">{m.deploy_tls_key_path()}</label>
@@ -146,6 +147,11 @@
     margin-top: 20px;
   }
 
+  .preview-help {
+    margin-block: 4px 12px;
+  }
+
+  .preview-help,
   .intro,
   .requirements,
   .agreement,

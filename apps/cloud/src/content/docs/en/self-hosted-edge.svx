@@ -95,7 +95,7 @@ To use an existing certificate for a domain during deployment, open **Use an exi
 
 ## Optional previews for a domain
 
-In Cloud, open **Enable wildcard previews** and enter the base hostname and both wildcard TLS file paths, or append the flags below to the init command. Point a wildcard A or AAAA record such as `*.preview.example.com` to the server. Previews share the Edge HTTPS port. TLS SNI selects the wildcard certificate for preview connections. Store the certificate chain and key under `/etc`, since the service’s `ProtectHome=true` setting hides `/root` and `/home`.
+In Cloud, open **Enable preview** and enter the preview domain and both wildcard TLS file paths, or append the flags below to the init command. Point a wildcard A or AAAA record such as `*.preview.example.com` to the server. Previews share the Edge HTTPS port. TLS SNI selects the wildcard certificate for preview connections. Store the certificate chain and key under `/etc`, since the service’s `ProtectHome=true` setting hides `/root` and `/home`.
 
 ```sh
 --preview-base-hostname preview.example.com \

@@ -95,7 +95,7 @@ sudo pontia-edge auto-update disable
 
 ## 域名 Edge 的可选预览模式
 
-在 Cloud 中展开 **启用通配符预览**，填写基础主机名、通配符证书和私钥路径，也可在初始化命令末尾追加以下参数。将 `*.preview.example.com` 等通配符 A 或 AAAA 记录指向服务器。预览与 Edge 共用 HTTPS 端口，通过 TLS SNI 选择通配符证书。服务的 `ProtectHome=true` 设置会隐藏 `/root` 和 `/home`，请将证书链和私钥放在 `/etc` 下。
+在 Cloud 中展开 **启用预览**，填写预览域名、通配符证书和私钥路径，也可在初始化命令末尾追加以下参数。将 `*.preview.example.com` 等通配符 A 或 AAAA 记录指向服务器。预览与 Edge 共用 HTTPS 端口，通过 TLS SNI 选择通配符证书。服务的 `ProtectHome=true` 设置会隐藏 `/root` 和 `/home`，请将证书链和私钥放在 `/etc` 下。
 
 ```sh
 --preview-base-hostname preview.example.com \
