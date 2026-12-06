@@ -84,40 +84,17 @@ impl Installer {
             Ok(None) => target,
             Err(_) => return InstallProvenance::ExternalUnmanaged,
         };
-        if path
-            .symlink_metadata()
-            .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
-        {
-            return InstallProvenance::NotInstalled;
-        }
-        let Ok(real) = path.canonicalize() else {
-            return InstallProvenance::ExternalUnmanaged;
-        };
-        if !pontia_runtime::executable::is_executable(&real).unwrap_or(false) {
-            return InstallProvenance::ExternalUnmanaged;
-        }
-        let home = home.canonicalize().unwrap_or_else(|_| home.into());
-        if real.starts_with("/opt/homebrew")
-            || real.starts_with("/usr/local/Cellar")
-            || real.starts_with("/usr/local/Caskroom")
-        {
-            InstallProvenance::Homebrew
-        } else if real == home.join(self.target)
-            || (self.key == "grok" && real.starts_with(home.join(".grok/downloads")))
-            || (self.key == "kiro" && real.starts_with("/Applications/Kiro CLI.app"))
-        {
-            InstallProvenance::VendorNative
-        } else if real.starts_with(context.pontia_home.join("tools")) {
-            InstallProvenance::PontiaManaged
-        } else if self.key == "grok"
-            && real
-                .ancestors()
-                .any(|dir| dir.ends_with("lib/node_modules/@xai-official/grok"))
-        {
-            InstallProvenance::NpmGlobal
-        } else {
-            InstallProvenance::ExternalUnmanaged
-        }
+        InstallProvenance::detect(
+            context,
+            &path,
+            self.binary,
+            (self.key == "grok").then_some("@xai-official/grok"),
+            |real, home| {
+                real == home.join(self.target)
+                    || (self.key == "grok" && real.starts_with(home.join(".grok/downloads")))
+                    || (self.key == "kiro" && real.starts_with("/Applications/Kiro CLI.app"))
+            },
+        )
     }
 }
 
@@ -287,6 +264,7 @@ impl Installer {
             std::fs::create_dir_all(&bin)?;
             std::os::unix::fs::symlink(home.join(self.target), bin.join(self.binary))?;
         }
+        operation.verified_version(version.clone());
         operation.log(&format!("Installed {} {version}", self.binary))
     }
 }

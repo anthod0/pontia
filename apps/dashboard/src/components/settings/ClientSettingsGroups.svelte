@@ -21,6 +21,8 @@
   import { cn } from '$lib/utils'
   import type { AgentClientAuthStatus, AgentClientView } from '../../api/types'
   import type { createAgentClients } from '../../features/settings/agentClients.svelte'
+  import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
+  import { preferredInstallMethod } from '../../features/settings/agentClientInstall'
   import AgentClientInstall from './AgentClientInstall.svelte'
   import AgentClientUsage from './AgentClientUsage.svelte'
   import AgentClientAccount from './AgentClientAccount.svelte'
@@ -52,6 +54,20 @@
     auth?.state === 'authenticated' &&
     (!!auth.account?.plan || auth.method_id === 'chatgpt_device_code' || client.client_key === 'antigravity')
   )
+  let upgradeOpen = $state(false)
+  let upgradeError = $state('')
+  const upgradeMethod = $derived(preferredInstallMethod(client))
+
+  async function upgrade() {
+    upgradeError = ''
+    try {
+      await settings.upgrade(client)
+      upgradeOpen = false
+    } catch (cause) {
+      upgradeError = cause instanceof Error ? cause.message : String(cause)
+    }
+  }
+
   let resetOpen = $state(false)
   let outputOpen = $state(false)
   const copyFeedback = createCopyFeedback()
@@ -182,14 +198,25 @@
         <Item.Root class={row}>
           <Item.Content class="min-w-0 gap-0.5">
             <Item.Title class={title}>{$t('clients.versionLabel')}</Item.Title>
-            <Item.Description class={description}
-              >{client.version_checked_at
-                ? $t('clients.versionChecked', { time: formatRelativeTime(client.version_checked_at, $currentLocale) })
-                : $t('clients.versionUnchecked')}</Item.Description
-            >
+            <Item.Description class={cn(description, wrap)}>
+              <span class="font-mono text-foreground">{client.version ?? '—'}</span>
+              {#if client.install} · {$t(`clients.provenance.${client.install.provenance}`)}{/if}
+              {#if client.version_checked_at} · {$t('clients.versionChecked', { time: formatRelativeTime(client.version_checked_at, $currentLocale) })}{/if}
+            </Item.Description>
+            <Item.Description class={cn(description, wrap)}>
+              {#if client.update_check.latest_version}{$t('clients.update.latestVersion', { version: client.update_check.latest_version })} · {/if}
+              {$t(`clients.update.${client.update_check.status}`)}
+              {#if client.update_check.stale} · {$t('clients.update.stale')}{/if}
+              {#if client.update_check.error} · {client.update_check.error}{/if}
+            </Item.Description>
+            {#if !client.upgrade.supported}
+              <Item.Description class={cn(description, wrap)}>{client.upgrade.unavailable_reason ?? $t('clients.update.unsupported')}</Item.Description>
+            {/if}
           </Item.Content>
           <Item.Actions>
-            <span class={cn('font-mono text-13 text-foreground', mobile && 'text-sm')}>{client.version ?? '—'}</span>
+            {#if client.upgrade.supported}
+              <Button size="sm" class={button} disabled={settings.operationBusy || settings.installLoading || settings.setupLoading} onclick={() => { upgradeError = ''; upgradeOpen = true }}>{$t('clients.upgrade.title')}</Button>
+            {/if}
           </Item.Actions>
         </Item.Root>
       {/if}
@@ -337,3 +364,27 @@
     </AlertDialog.Content>
   </AlertDialog.Root>
 {/if}
+
+<Dialog.Root bind:open={upgradeOpen}>
+  <ResponsiveDialog mode="sheet" dismiss={() => (upgradeOpen = false)} class="sm:max-w-md">
+    <Dialog.Header>
+      <Dialog.Title>{$t('clients.upgrade.confirm', { name: client.name })}</Dialog.Title>
+      <Dialog.Description>{client.version ?? '—'} → {client.update_check.latest_version ?? $t('clients.update.latest')}</Dialog.Description>
+    </Dialog.Header>
+    {#if upgradeMethod}
+      <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+        <dt>{$t('clients.install.method')}</dt><dd>{upgradeMethod.label}</dd>
+        <dt>{$t('clients.install.source')}</dt><dd class="break-all">{upgradeMethod.source_summary}</dd>
+      </dl>
+    {/if}
+    {#if client.client_type === 'codex'}
+      <p class="text-sm">{$t('clients.upgrade.sessions', { count: client.upgrade.active_session_count ?? '—' })}</p>
+      <p class="text-sm text-muted-foreground">{$t('clients.upgrade.restartNotice')}</p>
+    {/if}
+    {#if upgradeError}<p role="alert" class="text-sm text-destructive">{upgradeError}</p>{/if}
+    <Dialog.Footer>
+      <Button variant="outline" onclick={() => (upgradeOpen = false)}>{$t('common.cancel')}</Button>
+      <Button disabled={settings.operationBusy || !client.upgrade.supported} onclick={upgrade}>{$t('clients.upgrade.title')}</Button>
+    </Dialog.Footer>
+  </ResponsiveDialog>
+</Dialog.Root>

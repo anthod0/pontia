@@ -1,5 +1,5 @@
 use super::AppStateBuilder;
-use pontia_agent_control::AgentControl;
+use pontia_agent_control::{AgentControl, agent_clients::AgentClientService};
 use pontia_config::{FilePickerConfig, WorkspaceBrowserConfig};
 use std::sync::Arc;
 #[derive(Clone)]
@@ -10,6 +10,7 @@ pub struct AppState {
 struct AppStateInner {
     settings: super::SystemSettings,
     control: AgentControl,
+    agent_clients: AgentClientService,
     workspace_browser: WorkspaceBrowserConfig,
     file_picker: FilePickerConfig,
     git_refresh: crate::GitRefreshCoordinator,
@@ -27,6 +28,11 @@ impl AppState {
                     builder.control.pontia_home().to_owned(),
                     builder.cowork.enabled,
                 ),
+                agent_clients: AgentClientService::with_control_changes(
+                    builder.control.db(),
+                    builder.control.clients(),
+                    builder.control.control_changes(),
+                ),
                 control: builder.control,
                 workspace_browser: builder.workspace_browser,
                 file_picker: builder.file_picker,
@@ -37,6 +43,9 @@ impl AppState {
     }
     pub fn settings(&self) -> &super::SystemSettings {
         &self.inner.settings
+    }
+    pub fn agent_clients(&self) -> AgentClientService {
+        self.inner.agent_clients.clone()
     }
     pub fn control(&self) -> &AgentControl {
         &self.inner.control

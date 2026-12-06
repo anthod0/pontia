@@ -291,6 +291,30 @@ export function createApi(device: DeviceRuntime) {
     ).operation;
   }
 
+  async function checkAgentClientUpdates(
+    target?: Pick<AgentClientView, "client_type" | "client_key">,
+  ): Promise<AgentClientView[]> {
+    return (
+      await request<{ agent_clients: AgentClientView[] }>("/agent-clients/check-updates", {
+        method: "POST",
+        body: target && { client_type: target.client_type, client_key: target.client_key },
+        mutating: true,
+      })
+    ).agent_clients;
+  }
+
+  async function upgradeAgentClient(target: AgentClientView): Promise<AgentClientOperation> {
+    return (
+      await request<{ operation: AgentClientOperation }>(`${agentClientPath(target)}/upgrade`, {
+        method: "POST",
+        body: {},
+        mutating: true,
+        idempotency: false,
+        retryNetworkErrors: false,
+      })
+    ).operation;
+  }
+
   async function installAgentClient(
     target: AgentClientView,
     methodId: string,
@@ -1288,6 +1312,8 @@ export function createApi(device: DeviceRuntime) {
     setupAgentClient,
     getAgentClientSetup,
     installAgentClient,
+    upgradeAgentClient,
+    checkAgentClientUpdates,
     getLatestAgentClientOperation,
     getAgentClientOperation,
     cancelAgentClientOperation,

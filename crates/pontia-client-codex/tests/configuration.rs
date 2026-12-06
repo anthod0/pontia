@@ -157,3 +157,55 @@ async fn trusts_only_the_selected_directory_through_the_background_server() {
         Some("trusted")
     );
 }
+
+#[tokio::test]
+async fn refresh_reprobes_the_binary_invalidates_models_and_publishes_the_change() {
+    use pontia_agent_control::{ControlChange, ControlChanges, client_contract::DetectionContext};
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let root = tempfile::tempdir().unwrap();
+    let db = connect_sqlite("sqlite::memory:").await.unwrap();
+    run_migrations(&db).await.unwrap();
+    let mut registry = ClientRegistry::default();
+    registry.register(pontia_client_codex::registration());
+    let changes = ControlChanges::default();
+    let service = AgentClientService::with_control_changes(db.clone(), registry, changes.clone());
+    let repo =
+        pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(db);
+    repo.save("codex", "default", true).await.unwrap();
+    repo.save_model_catalog("codex", "default", None, r#"{"fetched_at":1}"#, 1)
+        .await
+        .unwrap();
+    let vars =
+        std::collections::HashMap::from([("PATH".into(), root.path().display().to_string())]);
+    let context = DetectionContext {
+        vars: &vars,
+        pontia_home: root.path(),
+    };
+    let mut events = changes.subscribe();
+    for version in ["1.2.3", "2.3.4"] {
+        let binary = root.path().join("codex");
+        fs::write(&binary, format!("#!/bin/sh\necho 'codex-cli {version}'")).unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        service.refresh("codex", "default", &context).await.unwrap();
+        assert_eq!(
+            repo.local_version("codex", "default")
+                .await
+                .unwrap()
+                .0
+                .as_deref(),
+            Some(version)
+        );
+        assert_eq!(
+            events.try_recv().unwrap(),
+            ControlChange::AgentClientConfigurationChanged {
+                client_type: "codex".into()
+            }
+        );
+    }
+    assert!(
+        repo.model_catalog("codex", "default")
+            .await
+            .unwrap()
+            .is_none()
+    );
+}

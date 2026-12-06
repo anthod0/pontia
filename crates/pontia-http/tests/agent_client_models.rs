@@ -158,24 +158,24 @@ async fn startup_probe_warms_the_catalog_used_by_cached_http_queries() {
     let service = AgentClientService::new(db, clients_with_pi());
     service
         .clone()
-        .probe_enabled(root.path().into(), false)
+        .probe_detected(root.path().into(), false)
         .await;
     assert!(!root.path().join("pid").exists());
 
     service.save("pi", "default", false).await.unwrap();
     service
         .clone()
-        .probe_enabled(root.path().into(), true)
+        .probe_detected(root.path().into(), true)
         .await;
     assert!(!root.path().join("pid").exists());
 
     service.save("pi", "default", true).await.unwrap();
     service
         .clone()
-        .probe_enabled(root.path().into(), true)
+        .probe_detected(root.path().into(), true)
         .await;
     std::fs::remove_file(root.path().join("pid")).unwrap();
-    service.probe_enabled(root.path().into(), true).await;
+    service.probe_detected(root.path().into(), true).await;
     assert!(!root.path().join("pid").exists());
     std::fs::remove_file(script).unwrap();
     let (status, cached) = models_request(&app, "pi/default", true, "?prefer_cache=true").await;

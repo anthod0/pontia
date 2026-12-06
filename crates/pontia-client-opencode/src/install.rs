@@ -6,7 +6,7 @@ use pontia_agent_control::client_contract::{
     },
 };
 use pontia_runtime::client_operations::{InstallOperation, Phase, ScriptSource};
-use std::{io, path::Path};
+use std::io;
 
 const PACKAGE: &str = "@opencode/cli";
 const FORMULA: &str = "anomalyco/tap/opencode-v2";
@@ -49,30 +49,9 @@ fn provenance(context: &DetectionContext<'_>) -> InstallProvenance {
         Ok(None) => return InstallProvenance::NotInstalled,
         Err(_) => return InstallProvenance::ExternalUnmanaged,
     };
-    let Ok(real) = path.canonicalize() else {
-        return InstallProvenance::ExternalUnmanaged;
-    };
-    if real.starts_with("/opt/homebrew")
-        || real.starts_with("/usr/local/Cellar")
-        || real.starts_with("/usr/local/Caskroom")
-        || real
-            .ancestors()
-            .any(|path| path.ends_with("Homebrew/Cellar"))
-    {
-        InstallProvenance::Homebrew
-    } else if real
-        .ancestors()
-        .any(|path| path.ends_with("lib/node_modules/@opencode/cli"))
-    {
-        InstallProvenance::NpmGlobal
-    } else if context.vars.get("HOME").is_some_and(|home| {
-        real.starts_with(Path::new(home).join(".local/bin"))
-            || real.starts_with(Path::new(home).join(".opencode/bin"))
-    }) {
-        InstallProvenance::VendorNative
-    } else {
-        InstallProvenance::ExternalUnmanaged
-    }
+    InstallProvenance::detect(context, &path, "opencode", Some(PACKAGE), |real, home| {
+        real == home.join(".local/bin/opencode") || real.starts_with(home.join(".opencode/bin"))
+    })
 }
 
 impl ClientInstaller for OpenCodeInstaller {
@@ -205,6 +184,7 @@ impl OpenCodeInstaller {
             .ok_or_else(|| {
                 io::Error::other("Installed OpenCode does not provide the v2 service API")
             })?;
+        operation.verified_version(version.clone());
         operation.log(&format!("Installed OpenCode {version}"))
     }
 }
@@ -213,6 +193,7 @@ impl OpenCodeInstaller {
 mod tests {
     use super::*;
     use pontia_runtime::client_operations::{Status, run};
+    use std::path::Path;
     use std::{collections::HashMap, fs, os::unix::fs::PermissionsExt};
 
     fn script(path: &Path, body: &str) {

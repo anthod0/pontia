@@ -14,16 +14,35 @@ use tempfile::NamedTempFile;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+const WORKER_OPERATION_ID: &str = "PONTIA_CLIENT_OPERATION_ID";
 const LATEST_TTL_SECONDS: i64 = 60 * 60;
 
 mod recipes;
-pub use recipes::{PackageManager, ScriptSource};
+pub use recipes::{ManagedInstall, PackageManager, ScriptSource, writable_directory};
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    #[default]
+    Install,
+    Upgrade,
+}
+
+impl Action {
+    pub fn phase(self) -> Phase {
+        match self {
+            Self::Install => Phase::Installing,
+            Self::Upgrade => Phase::Upgrading,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
     Preflight,
     Installing,
+    Upgrading,
     Verifying,
     SettingUp,
     Done,
@@ -44,6 +63,14 @@ pub struct InstallState {
     pub client_type: String,
     pub client_key: String,
     pub method_id: String,
+    #[serde(default)]
+    pub action: Action,
+    pub from_version: Option<String>,
+    pub to_version: Option<String>,
+    #[serde(default)]
+    pub restart_required: bool,
+    #[serde(default)]
+    pub restart_pending: bool,
     pub phase: Phase,
     pub status: Status,
     pub cancel_requested: bool,
@@ -51,6 +78,14 @@ pub struct InstallState {
     finished_at: Option<i64>,
     updated_at: Option<i64>,
     worker: ProcessFingerprint,
+}
+
+pub fn managed_method(home: &Path, client: &str) -> Option<String> {
+    let file = File::open(home.join("tools").join(client).join("install.json")).ok()?;
+    serde_json::from_reader::<_, ManagedInstall>(file)
+        .ok()
+        .filter(|m| m.client == client)
+        .map(|m| m.method_id)
 }
 
 fn directory(home: &Path) -> PathBuf {
@@ -99,7 +134,7 @@ fn read_state(dir: &Path, path: &Path) -> io::Result<InstallState> {
     };
     if abandoned || state.worker.observe() == ProcessObservation::Exited {
         state.status = Status::Failed;
-        state.error = Some("Install worker exited before reporting a result".into());
+        state.error = Some("Client operation worker exited before reporting a result".into());
         save(dir, &mut state)?;
     }
     Ok(state)
@@ -144,6 +179,9 @@ pub fn cancel(home: &Path, id: Uuid) -> io::Result<()> {
     if state.status != Status::Running {
         return Err(io::Error::other("Install has finished"));
     }
+    if state.action == Action::Upgrade && state.to_version.is_some() {
+        return Err(io::Error::other("Upgrade is already active"));
+    }
     state.cancel_requested = true;
     save(&dir, &mut state)
 }
@@ -160,14 +198,38 @@ pub fn log_size(home: &Path, id: Uuid) -> io::Result<u64> {
     Ok(fs::metadata(directory(home).join(format!("{id}.log")))?.len())
 }
 
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RestartService {
+    #[default]
+    IfIdle,
+    Always,
+    Never,
+}
+impl RestartService {
+    pub fn cli_value(self) -> &'static str {
+        match self {
+            Self::IfIdle => "if-idle",
+            Self::Always => "always",
+            Self::Never => "never",
+        }
+    }
+}
+
+pub struct LaunchOptions {
+    pub restart_service: RestartService,
+    pub action: Action,
+    pub auto_setup: bool,
+    pub auto_enable: bool,
+}
+
 /// Starts the existing foreground CLI orchestration as a process that can outlive pontiad.
 pub fn start(
     home: &Path,
     cli: &Path,
     selector: &str,
     method_id: &str,
-    auto_setup: bool,
-    auto_enable: bool,
+    options: LaunchOptions,
 ) -> io::Result<InstallState> {
     let dir = directory(home);
     private_fs::directory(&dir)?;
@@ -179,38 +241,49 @@ pub fn start(
             "Another client operation is running",
         ));
     }
-    let previous = latest(home)?.map(|operation| operation.id);
-    let mut command = crate::detached::detached_command(cli, "Pontia Agent Client install")?;
+    let id = Uuid::now_v7();
+    let mut errors = tempfile::tempfile()?;
+    let mut command = crate::detached::detached_command(cli, "Pontia Agent Client operation")?;
+    let verb = match options.action {
+        Action::Install => "install",
+        Action::Upgrade => "upgrade",
+    };
     command
-        .args([
-            "client", "install", selector, "--method", method_id, "--yes",
-        ])
+        .args(["client", verb, selector, "--method", method_id, "--yes"])
         .env("PONTIA_HOME", home)
+        .env(WORKER_OPERATION_ID, id.to_string())
         .env("NO_COLOR", "1")
         .current_dir(home)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if !auto_setup {
+        .stdout(Stdio::null())
+        .stderr(errors.try_clone()?);
+    if options.action == Action::Upgrade {
+        command.args(["--restart-service", options.restart_service.cli_value()]);
+    }
+    if !options.auto_setup {
         command.arg("--no-setup");
     }
-    if !auto_enable {
+    if options.action == Action::Install && !options.auto_enable {
         command.arg("--no-enable");
     }
     let mut child = command.spawn()?;
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        if let Some(operation) = latest(home)?
-            && Some(operation.id) != previous
-        {
-            crate::detached::reap_detached_child(child);
-            return Ok(operation);
+        match state(home, id) {
+            Ok(operation) => {
+                crate::detached::reap_detached_child(child);
+                return Ok(operation);
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e),
         }
         if let Some(status) = child.try_wait()? {
-            let output = child.wait_with_output()?;
-            let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            errors.rewind()?;
+            let mut message = String::new();
+            errors.take(65536).read_to_string(&mut message)?;
+            let message = message.trim().to_string();
             return Err(io::Error::other(if message.is_empty() {
-                format!("Install worker exited with {status}")
+                format!("Client operation worker exited with {status}")
             } else {
                 message
             }));
@@ -219,7 +292,7 @@ pub fn start(
             crate::detached::reap_detached_child(child);
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                "Install worker did not report its operation",
+                "Client operation worker did not report its operation",
             ));
         }
         thread::sleep(Duration::from_millis(10));
@@ -231,6 +304,7 @@ pub struct InstallOperation {
     dir: PathBuf,
     state: InstallState,
     log: File,
+    deadline: Instant,
 }
 
 impl InstallOperation {
@@ -252,15 +326,40 @@ impl InstallOperation {
         Ok(state.cancel_requested)
     }
 
+    pub fn action(&self) -> Action {
+        self.state.action
+    }
+
+    pub fn set_from_version(&mut self, version: Option<String>) {
+        self.state.from_version = version;
+    }
+
+    pub fn verified_version(&mut self, version: String) {
+        self.state.restart_required = self.state.action == Action::Upgrade
+            && self.state.from_version.as_ref() != Some(&version);
+        self.state.to_version = Some(version);
+    }
+
+    pub fn restart_pending(&mut self, pending: bool) {
+        self.state.restart_required = pending;
+        self.state.restart_pending = pending;
+    }
+
     pub fn phase(&self) -> Phase {
         self.state.phase
     }
 
     pub fn checkpoint(&self) -> io::Result<()> {
+        if Instant::now() >= self.deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "Client operation timed out",
+            ));
+        }
         if self.requested()? {
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
-                "Install cancelled",
+                "Client operation cancelled",
             ));
         }
         Ok(())
@@ -269,12 +368,14 @@ impl InstallOperation {
     pub fn advance(&mut self, next: Phase) -> io::Result<()> {
         let _guard = state_lock(&self.dir)?;
         self.checkpoint()?;
-        if !matches!(
-            (self.state.phase, next),
-            (Phase::Preflight, Phase::Installing)
-                | (Phase::Installing, Phase::Verifying)
-                | (Phase::Verifying, Phase::SettingUp)
-        ) {
+        let starting = self.state.phase == Phase::Preflight && next == self.action().phase();
+        if !starting
+            && !matches!(
+                (self.state.phase, next),
+                (Phase::Installing | Phase::Upgrading, Phase::Verifying)
+                    | (Phase::Verifying, Phase::SettingUp)
+            )
+        {
             return Err(io::Error::other("Invalid install phase transition"));
         }
         self.state.phase = next;
@@ -290,17 +391,50 @@ pub fn run(
     method_id: &str,
     install: impl FnOnce(&mut InstallOperation) -> io::Result<()>,
 ) -> io::Result<InstallState> {
+    run_action(
+        home,
+        client_type,
+        client_key,
+        method_id,
+        Action::Install,
+        install,
+    )
+}
+
+pub fn run_action(
+    home: &Path,
+    client_type: &str,
+    client_key: &str,
+    method_id: &str,
+    action: Action,
+    install: impl FnOnce(&mut InstallOperation) -> io::Result<()>,
+) -> io::Result<InstallState> {
     let dir = directory(home);
     private_fs::directory(&dir)?;
     let exclusive = lock(&dir, "lock")?;
     exclusive.try_lock()?;
     let worker = ProcessFingerprint::capture(std::process::id())
         .ok_or_else(|| io::Error::other("Cannot identify install worker"))?;
+    let id = match std::env::var(WORKER_OPERATION_ID) {
+        Ok(value) => Uuid::parse_str(&value).map_err(io::Error::other)?,
+        Err(_) => Uuid::now_v7(),
+    };
+    if dir.join(format!("{id}.json")).try_exists()? {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "Operation ID already used",
+        ));
+    }
     let mut state = InstallState {
-        id: Uuid::now_v7(),
+        id,
         client_type: client_type.into(),
         client_key: client_key.into(),
         method_id: method_id.into(),
+        action,
+        from_version: None,
+        to_version: None,
+        restart_required: false,
+        restart_pending: false,
         phase: Phase::Preflight,
         status: Status::Running,
         cancel_requested: false,
@@ -324,6 +458,7 @@ pub fn run(
         dir,
         state,
         log,
+        deadline: Instant::now() + Duration::from_secs(600),
     };
     let result = install(&mut operation);
     let _guard = state_lock(&operation.dir)?;

@@ -1,4 +1,4 @@
-use super::{InstallOperation, Phase};
+use super::{Action, InstallOperation, Phase};
 use crate::executable::is_executable;
 use reqwest::{Url, blocking::Client, redirect::Policy};
 use std::{
@@ -8,10 +8,30 @@ use std::{
     path::Path,
     process::{Command, Stdio},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 const SCRIPT_LIMIT: usize = 2 * 1024 * 1024;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct ManagedInstall {
+    pub client: String,
+    pub binary: String,
+    pub method_id: String,
+    #[serde(default)]
+    replaces_legacy: bool,
+}
+
+pub fn writable_directory(path: &Path) -> bool {
+    path.ancestors().find(|p| p.exists()).is_some_and(|dir| {
+        dir.is_dir()
+            && rustix::fs::access(
+                dir,
+                rustix::fs::Access::WRITE_OK | rustix::fs::Access::EXEC_OK,
+            )
+            .is_ok()
+    })
+}
 
 #[derive(Clone, Copy)]
 pub struct ScriptSource {
@@ -61,7 +81,7 @@ pub enum PackageManager {
 
 impl InstallOperation {
     fn installing(&self) -> io::Result<()> {
-        if self.state.phase != Phase::Installing {
+        if self.state.phase != self.action().phase() {
             return Err(io::Error::other(
                 "Install recipe requires the installing phase",
             ));
@@ -89,16 +109,17 @@ impl InstallOperation {
             Some("#!/bin/bash" | "#!/usr/bin/bash" | "#!/usr/bin/env bash") => "/bin/bash",
             _ => return Err(io::Error::other("Expected a shell install script")),
         };
-        self.command(Command::new(shell).arg(file.path()).current_dir(&self.home))
+        self.run_package_command(Command::new(shell).arg(file.path()).current_dir(&self.home))
     }
 
     pub fn install_package(
-        &self,
+        &mut self,
         manager: PackageManager,
         client: &str,
         package: &str,
         binary: &str,
         ignore_scripts: bool,
+        verify: impl FnOnce(&Path) -> io::Result<String>,
     ) -> io::Result<()> {
         self.installing()?;
         for name in [client, binary] {
@@ -113,16 +134,36 @@ impl InstallOperation {
         fs::create_dir_all(&bin)?;
         let destination = tools.join(client);
         let link = bin.join(binary);
-        for path in [&destination, &link] {
-            match path.symlink_metadata() {
-                Ok(_) => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::AlreadyExists,
-                        path.display().to_string(),
+        let entry = Path::new("node_modules/.bin").join(binary);
+        let current = destination.join("current");
+        let bin_target = Path::new("..").join(client).join("current").join(&entry);
+        let old_release = fs::read_link(&current).ok();
+        match self.action() {
+            Action::Install => {
+                for path in [&destination, &link] {
+                    match path.symlink_metadata() {
+                        Ok(_) => {
+                            return Err(io::Error::new(
+                                io::ErrorKind::AlreadyExists,
+                                path.display().to_string(),
+                            ));
+                        }
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+                        Err(e) => return Err(e),
+                    }
+                }
+            }
+            Action::Upgrade => {
+                if destination.symlink_metadata()?.file_type().is_symlink() {
+                    return Err(io::Error::other("Managed install root must be a directory"));
+                }
+                let target = fs::read_link(&link)?;
+                let legacy = destination.join(&entry);
+                if target != bin_target && legacy.canonicalize()? != link.canonicalize()? {
+                    return Err(io::Error::other(
+                        "Executable does not belong to this managed install",
                     ));
                 }
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error),
             }
         }
         let stage = tempfile::tempdir_in(&tools)?;
@@ -152,8 +193,7 @@ impl InstallOperation {
         if ignore_scripts {
             command.arg("--ignore-scripts");
         }
-        self.command(command.arg("--").arg(package))?;
-        let entry = Path::new("node_modules/.bin").join(binary);
+        self.run_package_command(command.arg("--").arg(package))?;
         let installed = prefix.join(&entry);
         if !installed
             .canonicalize()?
@@ -162,11 +202,95 @@ impl InstallOperation {
         {
             return Err(io::Error::other("Package did not install its executable"));
         }
+        let version = verify(&installed)?;
+        let release = Path::new("releases").join(self.id().to_string());
+        fs::write(
+            prefix.join("install.json"),
+            serde_json::to_vec(&ManagedInstall {
+                client: client.into(),
+                binary: binary.into(),
+                method_id: self.state.method_id.clone(),
+                replaces_legacy: self.action() == Action::Upgrade
+                    && old_release.as_deref().is_none_or(|p| p == Path::new(".")),
+            })?,
+        )?;
+        let staged_root = stage.path().join("client");
+        let root = if self.action() == Action::Install {
+            &staged_root
+        } else {
+            &destination
+        };
+        let releases = root.join("releases");
+        if releases.is_symlink() {
+            return Err(io::Error::other("Invalid managed releases directory"));
+        }
+        fs::create_dir_all(&releases)?;
+        let manifest = root.join("install.json");
+        if !manifest.is_symlink() {
+            symlink("current/install.json", &manifest)?;
+        } else if fs::read_link(&manifest)? != Path::new("current/install.json") {
+            return Err(io::Error::other("Invalid managed install manifest link"));
+        }
+
+        // Cancellation and activation have one commit point.
+        let guard = super::state_lock(&self.dir)?;
         self.checkpoint()?;
-        fs::rename(&prefix, &destination)?;
-        if let Err(error) = symlink(Path::new("..").join(client).join(entry), link) {
-            fs::rename(destination, prefix)?;
-            return Err(error);
+        fs::rename(&prefix, root.join(&release))?;
+        let staged_current = stage.path().join("current");
+        symlink(&release, &staged_current)?;
+        if self.action() == Action::Install {
+            fs::rename(staged_current, root.join("current"))?;
+            fs::rename(root, &destination)?;
+            if let Err(e) = symlink(&bin_target, &link) {
+                fs::rename(&destination, root)?;
+                return Err(e);
+            }
+        } else {
+            if fs::read_link(&link)? != bin_target {
+                // The legacy package stays in place for processes using its files.
+                if old_release.is_none() {
+                    symlink(".", &current)?;
+                }
+                let replacement = stage.path().join("bin");
+                symlink(&bin_target, &replacement)?;
+                fs::rename(replacement, &link)?;
+            }
+            fs::rename(staged_current, &current)?;
+        }
+        self.verified_version(version);
+        super::save(&self.dir, &mut self.state)?;
+        drop(guard);
+        // A pre-manifest install kept its package directly under the client root.
+        // Retain it through the first switch, just like a versioned previous release.
+        let legacy_modules = destination.join("node_modules");
+        if old_release
+            .as_ref()
+            .filter(|p| p.starts_with("releases"))
+            .and_then(|p| fs::File::open(destination.join(p).join("install.json")).ok())
+            .and_then(|file| serde_json::from_reader::<_, ManagedInstall>(file).ok())
+            .is_some_and(|previous| {
+                previous.replaces_legacy && previous.client == client && previous.binary == binary
+            })
+            && !legacy_modules.is_symlink()
+            && destination.join(&entry).canonicalize().is_ok_and(|exe| {
+                legacy_modules
+                    .canonicalize()
+                    .is_ok_and(|modules| exe.starts_with(modules))
+            })
+        {
+            fs::remove_dir_all(legacy_modules)?;
+        }
+        let releases = destination.join("releases");
+        for item in releases.read_dir()? {
+            let item = item?;
+            let relative = Path::new("releases").join(item.file_name());
+            if relative != release
+                && Some(&relative) != old_release.as_ref()
+                && item.file_type()?.is_dir()
+                && uuid::Uuid::parse_str(&item.file_name().to_string_lossy()).is_ok()
+            {
+                fs::remove_dir_all(item.path())?;
+            }
         }
         Ok(())
     }
@@ -177,7 +301,7 @@ impl InstallOperation {
 
     fn install_global_npm_package_with(&self, program: &Path, package: &str) -> io::Result<()> {
         self.installing()?;
-        self.command(
+        self.run_package_command(
             Command::new(program)
                 .args(["install", "--global", "--no-audit", "--no-fund", "--"])
                 .arg(package),
@@ -190,11 +314,16 @@ impl InstallOperation {
 
     fn install_homebrew_formula_with(&self, program: &Path, formula: &str) -> io::Result<()> {
         self.installing()?;
-        self.command(Command::new(program).args(["install", "--formula", formula]))
+        self.run_package_command(Command::new(program).args(["install", "--formula", formula]))
     }
 
-    fn command(&self, command: &mut Command) -> io::Result<()> {
-        self.checkpoint()?;
+    pub fn run_package_command(&self, command: &mut Command) -> io::Result<()> {
+        self.installing()?;
+        let overrides: Vec<_> = command
+            .get_envs()
+            .filter_map(|(key, value)| value.map(|value| (key.to_owned(), value.to_owned())))
+            .collect();
+
         command.env_clear();
         for key in [
             "HOME",
@@ -220,7 +349,7 @@ impl InstallOperation {
                 command.env(key, value);
             }
         }
-        self.run_logged(command.env("CI", "1").env("NO_COLOR", "1"))
+        self.run_logged(command.envs(overrides).env("CI", "1").env("NO_COLOR", "1"))
     }
 
     pub fn run_setup(&self, command: &mut Command) -> io::Result<()> {
@@ -230,7 +359,7 @@ impl InstallOperation {
         self.run_logged(command)
     }
 
-    fn run_logged(&self, command: &mut Command) -> io::Result<()> {
+    pub fn run_logged(&self, command: &mut Command) -> io::Result<()> {
         self.checkpoint()?;
         let mut child = command
             .stdin(Stdio::null())
@@ -238,16 +367,9 @@ impl InstallOperation {
             .stderr(self.log.try_clone()?)
             .process_group(0)
             .spawn()?;
-        let deadline = Instant::now() + Duration::from_secs(600);
         let result = loop {
             if let Err(error) = self.checkpoint() {
                 break Err(error);
-            }
-            if Instant::now() >= deadline {
-                break Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "Installer timed out",
-                ));
             }
             match child.try_wait() {
                 Ok(Some(status)) if status.success() => return Ok(()),
@@ -273,6 +395,7 @@ mod tests {
     use super::*;
     use crate::client_operations::{Status, cancel, run};
     use std::os::unix::fs::PermissionsExt;
+    use std::time::Instant;
 
     fn recorder(root: &Path, name: &str, exit: i32) -> std::path::PathBuf {
         let path = root.join(name);

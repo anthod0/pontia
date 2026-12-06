@@ -59,7 +59,7 @@ pub async fn get_agent_client_quota(
     State(state): State<AppState>,
     Path((client, key)): Path<(String, String)>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let service = AgentClientService::new(state.db(), state.control().clients());
+    let service = state.agent_clients();
     let context = DetectionContext {
         vars: &std::env::vars().collect(),
         pontia_home: state.pontia_home(),
@@ -84,7 +84,7 @@ pub async fn list_agent_client_models(
             .into(),
         None => state.pontia_home().to_path_buf(),
     };
-    let service = AgentClientService::new(state.db(), state.control().clients());
+    let service = state.agent_clients();
     let models = service
         .model_catalog(&client, &key, &directory, query.prefer_cache)
         .await?;
@@ -94,27 +94,37 @@ pub async fn list_agent_client_models(
 pub async fn list_agent_clients(
     State(state): State<AppState>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let service = AgentClientService::new(state.db(), state.control().clients());
+    let service = state.agent_clients();
     let vars = std::env::vars().collect();
     let context = DetectionContext {
         vars: &vars,
         pontia_home: state.pontia_home(),
     };
     let entries = service.list(&context).await?;
-    tokio::spawn(service.probe_enabled(state.pontia_home().to_path_buf(), false));
+    tokio::spawn(service.probe_detected(state.pontia_home().to_path_buf(), false));
     Ok(ok(json!({"agent_clients": entries})))
+}
+
+#[derive(Default, serde::Deserialize)]
+pub struct ClientQuery {
+    #[serde(default)]
+    refresh_version: bool,
 }
 
 pub async fn get_agent_client(
     State(state): State<AppState>,
     Path((client, key)): Path<(String, String)>,
+    Query(query): Query<ClientQuery>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let service = AgentClientService::new(state.db(), state.control().clients());
+    let service = state.agent_clients();
     let vars = std::env::vars().collect();
     let context = DetectionContext {
         vars: &vars,
         pontia_home: state.pontia_home(),
     };
+    if query.refresh_version {
+        service.probe_version(&client, &key, &context, true).await?;
+    }
     Ok(ok(
         json!({"agent_client": service.get(&client, &key, &context).await?}),
     ))
@@ -145,11 +155,7 @@ pub async fn patch_agent_client(
     {
         return Err(ApiError::invalid_request("Unknown client integration"));
     }
-    let service = AgentClientService::with_control_changes(
-        state.db(),
-        state.control().clients(),
-        state.control().control_changes(),
-    );
+    let service = state.agent_clients();
     service.save(&client, &key, enabled).await?;
     let vars = std::env::vars().collect();
     let context = DetectionContext {
@@ -168,11 +174,7 @@ pub async fn delete_agent_client(
     State(state): State<AppState>,
     Path((client, key)): Path<(String, String)>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let service = AgentClientService::with_control_changes(
-        state.db(),
-        state.control().clients(),
-        state.control().control_changes(),
-    );
+    let service = state.agent_clients();
     service.delete(&client, &key).await?;
     Ok(ok(json!({"deleted": true})))
 }
@@ -181,7 +183,7 @@ pub async fn setup_agent_client(
     State(state): State<AppState>,
     Path((client, key)): Path<(String, String)>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let service = AgentClientService::new(state.db(), state.control().clients());
+    let service = state.agent_clients();
     let operation = service
         .setup(state.pontia_home().to_path_buf(), &client, &key)
         .await?;
@@ -201,18 +203,22 @@ pub async fn install_agent_client(
         return Err(ApiError::custom(
             StatusCode::UNPROCESSABLE_ENTITY,
             "action_unavailable",
-            "This client installer does not support upgrade or reinstall",
+            "This endpoint only starts installations",
         ));
     }
-    let service = AgentClientService::new(state.db(), state.control().clients());
+    let service = state.agent_clients();
     let operation = service
-        .start_install(
+        .start_operation(
             state.pontia_home().to_path_buf(),
             &client,
             &key,
             request.method_id.as_deref(),
-            request.auto_setup,
-            request.auto_enable,
+            pontia_runtime::client_operations::LaunchOptions {
+                action: pontia_runtime::client_operations::Action::Install,
+                restart_service: Default::default(),
+                auto_setup: request.auto_setup,
+                auto_enable: request.auto_enable,
+            },
         )
         .await
         .map_err(install_error)?;
@@ -221,6 +227,11 @@ pub async fn install_agent_client(
 
 fn install_error(error: ClientInstallStartError) -> ApiError {
     match error {
+        ClientInstallStartError::ActionUnavailable(message) => ApiError::custom(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "action_unavailable",
+            message,
+        ),
         ClientInstallStartError::Control(error) => error.into(),
         ClientInstallStartError::AlreadyInstalled(message) => {
             pontia_core::Error::StateConflict(message).into()
@@ -356,4 +367,95 @@ pub async fn agent_client_setup_status(
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let operation = AgentClientService::setup_status(state.pontia_home().to_path_buf()).await?;
     Ok(ok(json!({"operation": operation})))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateFilter {
+    client_type: Option<String>,
+    client_key: Option<String>,
+}
+
+pub async fn check_updates(
+    State(state): State<AppState>,
+    body: Result<Option<Json<UpdateFilter>>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let filter = body.map_err(|e| ApiError::invalid_request(e.body_text()))?;
+    let service = state.agent_clients();
+    let context = DetectionContext {
+        vars: &std::env::vars().collect(),
+        pontia_home: state.pontia_home(),
+    };
+    let identities = match filter.map(|Json(filter)| (filter.client_type, filter.client_key)) {
+        Some((Some(client), Some(key))) => vec![(client, key)],
+        None | Some((None, None)) => service.identities().await?.into_iter().collect(),
+        _ => {
+            return Err(ApiError::invalid_request(
+                "Specify both client_type and client_key",
+            ));
+        }
+    };
+    let mut entries = Vec::new();
+    for (client, key) in identities {
+        service.check_update(&client, &key, &context, true).await?;
+        entries.push(service.get(&client, &key, &context).await?);
+    }
+    Ok(ok(json!({"agent_clients": entries})))
+}
+
+pub async fn refresh_agent_client(
+    State(state): State<AppState>,
+    Path((client, key)): Path<(String, String)>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let service = state.agent_clients();
+    let context = DetectionContext {
+        vars: &std::env::vars().collect(),
+        pontia_home: state.pontia_home(),
+    };
+    service.refresh(&client, &key, &context).await?;
+    Ok(ok(
+        json!({"agent_client": service.get(&client, &key, &context).await?}),
+    ))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct UpgradeRequest {
+    restart_service: pontia_runtime::client_operations::RestartService,
+    auto_setup: bool,
+}
+impl Default for UpgradeRequest {
+    fn default() -> Self {
+        Self {
+            restart_service: Default::default(),
+            auto_setup: true,
+        }
+    }
+}
+pub async fn upgrade_agent_client(
+    State(state): State<AppState>,
+    Path((client, key)): Path<(String, String)>,
+    body: Result<Option<Json<UpgradeRequest>>, JsonRejection>,
+) -> Result<(StatusCode, Json<ApiResponse<Value>>), ApiError> {
+    let req = body
+        .map_err(|e| ApiError::invalid_request(e.body_text()))?
+        .map(|Json(r)| r)
+        .unwrap_or_default();
+    let service = state.agent_clients();
+    let operation = service
+        .start_operation(
+            state.pontia_home().into(),
+            &client,
+            &key,
+            None,
+            pontia_runtime::client_operations::LaunchOptions {
+                action: pontia_runtime::client_operations::Action::Upgrade,
+                restart_service: req.restart_service,
+                auto_setup: req.auto_setup,
+                auto_enable: false,
+            },
+        )
+        .await
+        .map_err(install_error)?;
+    Ok((StatusCode::ACCEPTED, ok(json!({"operation":operation}))))
 }

@@ -210,6 +210,18 @@ pub fn core_router(state: AppState) -> Router {
             "/api/v1/agent-clients/{client_type}/{client_key}/quota",
             get(api::get_agent_client_quota).layer(middleware::map_response(api::no_store)),
         )
+        .route(
+            "/api/v1/agent-clients/check-updates",
+            post(api::check_updates),
+        )
+        .route(
+            "/api/v1/agent-clients/{client_type}/{client_key}/refresh",
+            post(api::refresh_agent_client),
+        )
+        .route(
+            "/api/v1/agent-clients/{client_type}/{client_key}/upgrade",
+            post(api::upgrade_agent_client),
+        )
         .route("/api/v1/agent-clients", get(api::list_agent_clients))
         .route(
             "/api/v1/agent-clients/{client_type}/{client_key}/models",

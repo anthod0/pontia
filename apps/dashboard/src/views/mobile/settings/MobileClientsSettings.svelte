@@ -76,6 +76,10 @@
                     <Item.Title class="text-15 text-heading">{client.name}</Item.Title>
                     <ClientStatus class="text-13" status={clientStatus(client, settings.operationFor(client), settings.installOperationFor(client))} />
                   </Item.Content>
+
+                  {#if client.update_check.update_available === true}
+                    <span class="size-1.5 shrink-0 rounded-full bg-primary/60" title={$t('clients.update.update_available')}><span class="sr-only">{$t('clients.update.update_available')}</span></span>
+                  {/if}
                   <CaretRightIcon class="size-4 shrink-0 text-muted-foreground" />
                 </button>
               {/snippet}

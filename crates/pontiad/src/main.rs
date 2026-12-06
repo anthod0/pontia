@@ -76,10 +76,13 @@ async fn serve(
     background.spawn_service(runtime.run(app_state.control().shutdown().subscribe()));
     let dashboard =
         http::dashboard::resolve_dashboard(&config.dashboard, &config.pontia_home).await;
-    let agent_clients = pontia_agent_control::agent_clients::AgentClientService::new(
-        app_state.db(),
-        app_state.control().clients(),
-    );
+    let agent_clients = app_state.agent_clients();
+    agent_clients
+        .warm_inspections(&pontia_agent_control::client_contract::DetectionContext {
+            vars: &std::env::vars().collect(),
+            pontia_home: &config.pontia_home,
+        })
+        .await?;
     let workflow_queries = pontia_workflow::WorkflowQueryService::new(workflows.clone());
     let bots = pontia_bot::conversation::ConversationService::new(
         app_state.control().clone(),
@@ -247,7 +250,7 @@ async fn serve(
     background.spawn(async move {
         tokio::select! {
             _ = probe_shutdown.wait_for(|stop| *stop) => {}
-            _ = agent_clients.probe_enabled(config.pontia_home, true) => {}
+            _ = agent_clients.probe_detected(config.pontia_home, true) => {}
         }
     });
     http::serve_with_shutdown_timeout(

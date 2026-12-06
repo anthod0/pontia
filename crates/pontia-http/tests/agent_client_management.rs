@@ -362,7 +362,7 @@ async fn unconfigured_clients_cannot_create_sessions() {
 #[tokio::test]
 async fn patch_updates_the_enabled_setting_and_delete_restores_defaults() {
     let (app, _root) = app().await;
-    let (_, original) = request(&app, "GET", "/pi/default", None, true).await;
+    let (_, mut original) = request(&app, "GET", "/pi/default", None, true).await;
     let (status, saved) = request(
         &app,
         "PATCH",
@@ -396,13 +396,16 @@ async fn patch_updates_the_enabled_setting_and_delete_restores_defaults() {
         );
     }
     let (_, reset) = request(&app, "GET", "/pi/default", None, true).await;
+    for field in ["version", "version_checked_at"] {
+        original["data"]["agent_client"][field] = enabled["data"]["agent_client"][field].clone();
+    }
     assert_eq!(reset, original);
     assert_eq!(reset["data"]["agent_client"]["enabled"], false);
 }
 
 #[tokio::test]
 async fn invalid_patches_are_atomic_and_unknown_queries_are_not_found() {
-    let (app, root) = app().await;
+    let (app, root, db) = app_with_database().await;
     request(
         &app,
         "PATCH",
@@ -424,7 +427,14 @@ async fn invalid_patches_are_atomic_and_unknown_queries_are_not_found() {
             original
         );
     }
-    let (_, before) = request(&app, "GET", "", None, true).await;
+    let settings = || {
+        sqlx::query_as::<_, (String, String, bool, String, String)>(
+            "SELECT client_type, client_key, enabled, created_at, updated_at
+         FROM agent_clients ORDER BY client_type, client_key",
+        )
+        .fetch_all(&db)
+    };
+    let before = settings().await.unwrap();
     for id in [".", "..", "%2E", "%2e%2E"] {
         assert_eq!(
             request(
@@ -439,7 +449,7 @@ async fn invalid_patches_are_atomic_and_unknown_queries_are_not_found() {
             StatusCode::BAD_REQUEST
         );
     }
-    assert_eq!(request(&app, "GET", "", None, true).await.1, before);
+    assert_eq!(settings().await.unwrap(), before);
     for id in [".", ".."] {
         let response = app.clone().oneshot(Request::builder().method("POST").uri("/api/v1/sessions")
             .header("Authorization", "Bearer test-token").header("Content-Type", "application/json")
@@ -673,10 +683,6 @@ async fn listing_returns_saved_details_while_the_version_check_runs() {
 
     let db = connect_sqlite("sqlite::memory:").await.unwrap();
     run_migrations(&db).await.unwrap();
-    let repo = pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(
-        db.clone(),
-    );
-    repo.save("acp", "grok", true).await.unwrap();
     let mut registry = ClientRegistry::default();
     let mut agent = pontia_client_acp::AcpAgents::builtin()
         .get("grok")
@@ -707,6 +713,7 @@ async fn listing_returns_saved_details_while_the_version_check_runs() {
         loop {
             let (_, data) = request(&app, "GET", "/acp/grok", None, true).await;
             if data["data"]["agent_client"]["version"] == "2.3.4" {
+                assert_eq!(data["data"]["agent_client"]["has_record"], false);
                 break;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -748,8 +755,8 @@ async fn install_inspection_and_preflight_errors_are_exposed_by_the_external_api
     let response = external_request(
         &app,
         "POST",
-        "/api/v1/agent-clients/acp/grok/install",
-        Some(json!({"action":"upgrade"})),
+        "/api/v1/agent-clients/acp/grok/upgrade",
+        Some(json!({})),
         true,
     )
     .await;
@@ -764,12 +771,19 @@ async fn operation_snapshots_and_sse_resume_logs_by_byte_offset() {
     use pontia_runtime::client_operations::{self as operations, Phase};
 
     let (app, root) = app().await;
-    let operation = operations::run(root.path(), "acp", "grok", "test", |operation| {
-        operation.log("first")?;
-        operation.advance(Phase::Installing)?;
-        operation.log("second")?;
-        operation.advance(Phase::Verifying)
-    })
+    let operation = operations::run_action(
+        root.path(),
+        "acp",
+        "grok",
+        "test",
+        operations::Action::Upgrade,
+        |operation| {
+            operation.log("first")?;
+            operation.advance(Phase::Upgrading)?;
+            operation.log("second")?;
+            operation.advance(Phase::Verifying)
+        },
+    )
     .unwrap();
 
     let latest = external_request(
@@ -828,6 +842,7 @@ async fn operation_snapshots_and_sse_resume_logs_by_byte_offset() {
             .to_vec(),
     )
     .unwrap();
+    assert!(body.contains(r#""action":"upgrade""#));
     assert!(body.contains("event: state"));
     assert!(body.contains("event: log"));
     assert!(body.contains("event: done"));
@@ -916,8 +931,43 @@ async fn operation_routes_require_authentication() {
             "/api/v1/agent-client-operations/00000000-0000-0000-0000-000000000000/cancel",
         ),
         ("POST", "/api/v1/agent-clients/acp/grok/install"),
+        ("POST", "/api/v1/agent-clients/acp/grok/upgrade"),
+        ("POST", "/api/v1/agent-clients/acp/grok/refresh"),
+        ("POST", "/api/v1/agent-clients/check-updates"),
     ] {
         let response = external_request(&app, method, path, Some(json!({})), false).await;
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
+}
+
+#[tokio::test]
+async fn checking_an_unsupported_client_returns_its_reason_and_install_rejects_upgrade() {
+    let (app, _root) = app().await;
+    let (status, result) = request(
+        &app,
+        "POST",
+        "/check-updates",
+        Some(json!({"client_type":"acp","client_key":"grok"})),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let entries = result["data"]["agent_clients"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["update_check"]["status"], "unsupported");
+    assert_eq!(entries[0]["upgrade"]["supported"], false);
+    assert!(
+        entries[0]["upgrade"]["unavailable_reason"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty())
+    );
+    let (status, _) = request(
+        &app,
+        "POST",
+        "/acp/grok/install",
+        Some(json!({"action":"upgrade"})),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }

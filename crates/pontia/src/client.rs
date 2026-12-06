@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 mod install;
 
 const CLIENT_HELP: &str = "\
-Management commands other than install require a running service. Output is JSON, except for 'list' without --json.
+Local install and upgrade can run offline. Other management commands require a running service. Output is JSON, except for 'list' without --json.
 
 For Client setup, see https://pontia.dev/docs/agent-clients.md\n";
 
@@ -28,6 +28,8 @@ enum ClientCommandKind {
     },
     /// Install a registered Agent Client locally
     Install(install::Options),
+    /// Upgrade Codex locally or check client versions
+    Upgrade(install::UpgradeOptions),
     /// Show one entry
     Show(Target),
     /// Allow new Sessions to use an entry
@@ -104,15 +106,14 @@ impl ClientApi {
     async fn request(
         &self,
         method: Method,
-        target: Option<(&str, &str)>,
+        segments: &[&str],
         body: Option<Value>,
     ) -> Result<Value, String> {
         let mut url = self.base.clone();
-        if let Some((client, key)) = target {
+        if !segments.is_empty() {
             url.path_segments_mut()
                 .map_err(|_| "Invalid API URL")?
-                .push(client)
-                .push(key);
+                .extend(segments);
         }
         let mut request = self.authorized(method, url);
         if let Some(body) = body {
@@ -142,12 +143,18 @@ impl ClientApi {
     }
 
     pub async fn list(&self) -> Result<Vec<AgentClientDetails>, String> {
-        let data = self.request(Method::GET, None, None).await?;
+        let data = self.request(Method::GET, &[], None).await?;
         serde_json::from_value(data["agent_clients"].clone()).map_err(|error| error.to_string())
     }
 
+    async fn refresh_version(&self, client: &str, key: &str) -> Result<(), String> {
+        self.request(Method::POST, &[client, key, "refresh"], None)
+            .await?;
+        Ok(())
+    }
+
     pub async fn patch(&self, client: &str, key: &str, settings: Value) -> Result<Value, String> {
-        self.request(Method::PATCH, Some((client, key)), Some(settings))
+        self.request(Method::PATCH, &[client, key], Some(settings))
             .await
     }
 }
@@ -157,23 +164,33 @@ pub async fn run(command: ClientCommand, config: &AppConfig) -> Result<String, S
     let result = match command.command {
         ClientCommandKind::List { json: false } => return Ok(table(&api.list().await?)),
         ClientCommandKind::List { json: true } => json!({"agent_clients": api.list().await?}),
-        ClientCommandKind::Install(options) => install::run(options, config.clone()).await?,
+        ClientCommandKind::Install(options) => {
+            install::run(
+                options,
+                config.clone(),
+                pontia_runtime::client_operations::Action::Install,
+                Default::default(),
+            )
+            .await?
+        }
+        ClientCommandKind::Upgrade(options) => install::upgrade(options, config.clone()).await?,
         command => manage(&api, command).await?,
     };
     serde_json::to_string_pretty(&result).map_err(|error| error.to_string())
 }
 
 fn table(entries: &[AgentClientDetails]) -> String {
-    let mut rows = vec![["CLIENT", "NAME", "TYPE", "STATUS"].map(String::from)];
+    let mut rows = vec![["CLIENT", "NAME", "TYPE", "STATUS", "VERSION"].map(String::from)];
     rows.extend(entries.iter().map(|entry| {
         [
             entry.short_id.clone(),
             entry.name.clone(),
             entry.client_type.clone(),
             if entry.enabled { "enabled" } else { "disabled" }.into(),
+            entry.version.clone().unwrap_or_else(|| "-".into()),
         ]
     }));
-    let widths: Vec<usize> = (0..4)
+    let widths: Vec<usize> = (0..5)
         .map(|column| {
             rows.iter()
                 .map(|row| row[column].chars().count())
@@ -196,7 +213,9 @@ fn table(entries: &[AgentClientDetails]) -> String {
 
 async fn manage(api: &ClientApi, command: ClientCommandKind) -> Result<Value, String> {
     let target = match &command {
-        ClientCommandKind::List { .. } | ClientCommandKind::Install(_) => unreachable!(),
+        ClientCommandKind::List { .. }
+        | ClientCommandKind::Install(_)
+        | ClientCommandKind::Upgrade(_) => unreachable!(),
         ClientCommandKind::Show(target)
         | ClientCommandKind::Enable(target)
         | ClientCommandKind::Disable(target)
@@ -207,7 +226,7 @@ async fn manage(api: &ClientApi, command: ClientCommandKind) -> Result<Value, St
         .iter()
         .find(|entry| target.client == entry.short_id)
         .ok_or_else(|| "Client not found; use pontia client list".to_string())?;
-    let identity = Some((entry.client_type.as_str(), entry.client_key.as_str()));
+    let identity = &[entry.client_type.as_str(), entry.client_key.as_str()];
     match command {
         ClientCommandKind::Show(_) => api.request(Method::GET, identity, None).await,
         ClientCommandKind::Reset(_) => api.request(Method::DELETE, identity, None).await,
@@ -227,6 +246,8 @@ async fn manage(api: &ClientApi, command: ClientCommandKind) -> Result<Value, St
             )
             .await
         }
-        ClientCommandKind::List { .. } | ClientCommandKind::Install(_) => unreachable!(),
+        ClientCommandKind::List { .. }
+        | ClientCommandKind::Install(_)
+        | ClientCommandKind::Upgrade(_) => unreachable!(),
     }
 }

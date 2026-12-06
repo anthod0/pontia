@@ -178,6 +178,22 @@ CREATE INDEX idx_bot_memories_session
 
 CREATE VIRTUAL TABLE bot_memory_keywords USING fts5(keywords, tokenize = 'ascii');
 
+CREATE TABLE agent_client_version_cache (
+    client_type TEXT NOT NULL,
+    client_key TEXT NOT NULL,
+    local_version TEXT,
+    local_checked_at TEXT,
+    latest_version TEXT,
+    latest_checked_at TEXT,
+    etag TEXT,
+    release_url TEXT,
+    check_status TEXT NOT NULL DEFAULT 'unknown'
+        CHECK (check_status IN ('up_to_date', 'update_available', 'unknown', 'unsupported')),
+    check_error TEXT,
+    next_retry_at TEXT,
+    PRIMARY KEY (client_type, client_key)
+);
+
 CREATE TABLE agent_clients (
     client_type TEXT NOT NULL,
     client_key TEXT NOT NULL,
