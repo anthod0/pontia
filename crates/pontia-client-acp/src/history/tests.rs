@@ -1,0 +1,293 @@
+use serde_json::{Value, json};
+
+use super::{Anchor, Message, append, collect, render::render};
+
+#[test]
+fn replay_renders_agent_thought_chunks_as_thinking() {
+    let mut messages = Vec::new();
+    collect(
+        &mut messages,
+        &json!({"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"go"}}),
+        None,
+    )
+    .unwrap();
+    collect(
+        &mut messages,
+        &json!({"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"inspect"}}),
+        None,
+    )
+    .unwrap();
+
+    let timeline = render(&messages, 0, 2, Some("turn"), None).unwrap();
+    assert_eq!(timeline[1].item.kind, "thinking");
+    assert_eq!(timeline[1].item.role, "assistant");
+    assert_eq!(timeline[1].item.content_preview, "inspect");
+}
+
+#[test]
+fn replay_merges_consecutive_thought_and_text_chunks_separately() {
+    let mut messages = Vec::new();
+    for update in [
+        json!({"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"go"}}),
+        json!({"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"inspect "}}),
+        json!({"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"files"}}),
+        json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"done "}}),
+        json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"now"}}),
+    ] {
+        collect(&mut messages, &update, None).unwrap();
+    }
+
+    let timeline = render(&messages, 0, 2, Some("turn"), None).unwrap();
+    assert!(
+        timeline
+            .windows(2)
+            .all(|pair| pair[0].item.item_id < pair[1].item.item_id)
+    );
+    let entries: Vec<_> = timeline
+        .iter()
+        .map(|entry| {
+            (
+                entry.item.kind.as_str(),
+                entry.item.role.as_str(),
+                entry.item.content_preview.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            ("user", "user", "go"),
+            ("thinking", "assistant", "inspect files"),
+            ("assistant", "assistant", "done now"),
+        ]
+    );
+}
+
+#[test]
+fn replay_skips_non_text_content_blocks() {
+    let mut messages = Vec::new();
+    for update in [
+        json!({"sessionUpdate":"user_message_chunk","content":{"type":"image","data":"abc","mimeType":"image/png"}}),
+        json!({"sessionUpdate":"agent_message_chunk","content":{"type":"audio","data":"abc","mimeType":"audio/wav"}}),
+        json!({"sessionUpdate":"agent_thought_chunk","content":{"type":"resource","resource":{"uri":"file:///tmp/a"}}}),
+        json!({"sessionUpdate":"agent_message_chunk","content":{"type":"resource_link","uri":"file:///tmp/a","name":"a"}}),
+        json!({"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"go"}}),
+        json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"done"}}),
+    ] {
+        collect(&mut messages, &update, None).unwrap();
+    }
+
+    let timeline = render(&messages, 0, 2, Some("turn"), None).unwrap();
+    assert_eq!(
+        timeline
+            .iter()
+            .map(|entry| (
+                entry.item.kind.as_str(),
+                entry.item.content_preview.as_str()
+            ))
+            .collect::<Vec<_>>(),
+        [("user", "go"), ("assistant", "done")]
+    );
+}
+
+#[test]
+fn standard_tool_updates_render_call_state_and_separate_results() {
+    let mut messages = Vec::new();
+    append(&mut messages, "user", "go");
+    for update in [
+        json!({"sessionUpdate":"tool_call","toolCallId":"a","title":"Inspect","status":"pending"}),
+        json!({"sessionUpdate":"tool_call","toolCallId":"b","title":"Run"}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"a","status":"in_progress","content":[{"type":"content","content":{"type":"text","text":"partial"}}]}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"b","rawOutput":{"code":7}}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"b","status":"failed","content":[{"type":"content","content":{"type":"text","text":"fallback"}}]}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"a","title":"Read","status":"completed","content":[{"type":"content","content":{"type":"text","text":"one"}},{"type":"content","content":{"type":"text","text":"two"}}]}),
+    ] {
+        collect(&mut messages, &update, None).unwrap();
+    }
+    let timeline = render(&messages, 0, 2, Some("turn"), None).unwrap();
+    let tools: Vec<_> = timeline
+        .iter()
+        .skip(1)
+        .map(|entry| {
+            let item = &entry.item;
+            (
+                item.kind.as_str(),
+                item.call_id.as_deref(),
+                item.status.as_deref(),
+                item.content_preview.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        tools,
+        [
+            ("tool_call", Some("a"), Some("completed"), "Read"),
+            ("tool_call", Some("b"), Some("failed"), "Run"),
+            ("tool_result", Some("b"), Some("failed"), r#"{"code":7}"#),
+            ("tool_result", Some("a"), Some("completed"), "one\ntwo"),
+        ]
+    );
+}
+
+#[test]
+fn replay_preserves_diff_calls_and_the_latest_plan() {
+    let mut messages = Vec::new();
+    append(&mut messages, "user", "go");
+    for update in [
+        json!({"sessionUpdate":"tool_call","toolCallId":"edit","name":"edit_file","title":"Edit file","content":[
+            {"type":"diff","path":"/workspace/main.rs","oldText":"old\n","newText":"new\n"}
+        ]}),
+        json!({"sessionUpdate":"plan","entries":[
+            {"content":"Inspect","priority":"high","status":"pending"}
+        ]}),
+        json!({"sessionUpdate":"plan","entries":[
+            {"content":"Inspect","priority":"high","status":"completed"},
+            {"content":"Test","priority":"medium","status":"in_progress"}
+        ]}),
+    ] {
+        collect(&mut messages, &update, None).unwrap();
+    }
+
+    let timeline = render(&messages, 0, 2, Some("turn"), None).unwrap();
+    assert_eq!(timeline.len(), 3);
+    assert_eq!(
+        serde_json::to_value(&timeline[1].item.managed_tool_use).unwrap(),
+        json!({"tool_name":"edit_file","input":{"type":"file_changes","changes":[{
+            "path":"/workspace/main.rs",
+            "operation":"update",
+            "diff":"--- /workspace/main.rs\n+++ /workspace/main.rs\n@@ -1,1 +1,1 @@\n-old\n+new\n"
+        }]}})
+    );
+    assert_eq!(
+        serde_json::to_value(&timeline[2].item.managed_tool_use).unwrap(),
+        json!({"tool_name":"plan","input":{"type":"plan","entries":[
+            {"content":"Inspect","priority":"high","status":"completed"},
+            {"content":"Test","priority":"medium","status":"in_progress"}
+        ]}})
+    );
+}
+
+#[test]
+fn replay_scopes_plans_to_turns_and_avoids_native_call_ids() {
+    let mut messages = Vec::new();
+    append(&mut messages, "user", "one");
+    collect(
+        &mut messages,
+        &json!({"sessionUpdate":"plan","entries":[
+            {"content":"First turn","priority":"high","status":"completed"}
+        ]}),
+        None,
+    )
+    .unwrap();
+    append(&mut messages, "user", "two");
+    for update in [
+        json!({"sessionUpdate":"plan","entries":[
+            {"content":"Second turn","priority":"medium","status":"in_progress"}
+        ]}),
+        json!({"sessionUpdate":"tool_call","toolCallId":"acp-plan","title":"Native call"}),
+    ] {
+        collect(&mut messages, &update, None).unwrap();
+    }
+
+    let first = render(&messages, 0, 3, Some("first"), None).unwrap();
+    let second = render(&messages, 3, 6, Some("second"), None).unwrap();
+    assert_eq!(first.len(), 2);
+    assert_eq!(second.len(), 3);
+    assert_eq!(first[1].item.content_preview, "plan");
+    assert_eq!(second[1].item.content_preview, "plan");
+    assert_ne!(second[1].item.call_id, second[2].item.call_id);
+    assert_eq!(second[2].item.content_preview, "Native call");
+}
+
+#[test]
+fn kiro_replay_keeps_checkpoints_between_chunks_and_between_turns() {
+    let mut messages = Vec::new();
+    append(&mut messages, "user", "one");
+    append(&mut messages, "assistant", "before");
+    messages.push(Message::kiro_checkpoint());
+    append(&mut messages, "assistant", "after");
+    messages.push(Message::kiro_checkpoint());
+    append(&mut messages, "user", "two");
+    let first = render(&messages, 0, 3, Some("a"), Some(false)).unwrap();
+    let second = render(&messages, 3, 6, Some("b"), Some(true)).unwrap();
+    let entries: Vec<_> = first
+        .iter()
+        .chain(&second)
+        .map(|entry| {
+            (
+                entry.turn_id.as_deref(),
+                entry.item.kind.as_str(),
+                entry.item.content_preview.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            (Some("a"), "user", "one"),
+            (Some("a"), "assistant", "before"),
+            (None, "context_compaction", ""),
+            (Some("a"), "assistant", "after"),
+            (None, "context_compaction", ""),
+            (Some("b"), "user", "two"),
+        ]
+    );
+    assert!(
+        first
+            .iter()
+            .chain(&second)
+            .map(|entry| &entry.item.item_id)
+            .is_sorted()
+    );
+}
+
+#[test]
+fn captured_interjections_render_in_native_order_and_in_the_consuming_prompt() {
+    let agents = crate::AcpAgents::builtin();
+    let recipe = agents.get("grok").unwrap().interjection;
+    for line in include_str!("../../tests/fixtures/interjection-history.jsonl").lines() {
+        let case: Value = serde_json::from_str(line).unwrap();
+        let mut messages = Vec::new();
+        for update in case["updates"].as_array().unwrap() {
+            collect(&mut messages, update, recipe).unwrap();
+        }
+        let promoted = matches!(case["case"].as_str(), Some("E8" | "E9" | "E10" | "E12"));
+        let mut expected_user_texts = vec![case["updates"][0]["content"]["text"].as_str().unwrap()];
+        let sent = case["sent"].as_array().unwrap();
+        if !promoted {
+            expected_user_texts.extend(sent.iter().map(|v| v.as_str().unwrap()));
+        }
+        let end = Anchor::Prompt { prompt: 1 }.offset(&messages).unwrap();
+        let first = render(&messages, 0, end, Some("original"), None).unwrap();
+        assert_eq!(
+            first
+                .iter()
+                .filter(|i| i.item.role == "user")
+                .map(|i| i.item.content_preview.as_str())
+                .collect::<Vec<_>>(),
+            expected_user_texts
+        );
+        assert!(
+            first
+                .windows(2)
+                .all(|pair| pair[0].item.item_id < pair[1].item.item_id)
+        );
+        if case["case"] == "E5" {
+            let i = first
+                .iter()
+                .position(|i| i.item.content_preview == sent[0])
+                .unwrap();
+            assert_eq!(first[i - 1].item.kind, "tool_call");
+            assert_eq!(first[i + 1].item.role, "assistant");
+        }
+        if promoted {
+            for (i, text) in sent.iter().enumerate() {
+                let start = Anchor::Prompt { prompt: i + 1 }.offset(&messages).unwrap();
+                let end = Anchor::Prompt { prompt: i + 2 }.offset(&messages).unwrap();
+                let followup = render(&messages, start, end, Some("promotion"), None).unwrap();
+                assert_eq!(followup[0].item.content_preview, text.as_str().unwrap());
+                assert_eq!(followup[1].item.role, "assistant");
+            }
+        }
+    }
+}
