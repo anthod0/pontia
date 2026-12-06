@@ -16,9 +16,10 @@
   import { formatRelativeTime } from '$lib/format'
   import { dashboardPath, navigate } from '$lib/navigation'
   import { cn } from '$lib/utils'
-  import type { AgentClientView } from '../../api/types'
+  import type { AgentClientAuthStatus, AgentClientView } from '../../api/types'
   import type { createAgentClients } from '../../features/settings/agentClients.svelte'
   import AgentClientInstall from './AgentClientInstall.svelte'
+  import AgentClientUsage from './AgentClientUsage.svelte'
   import AgentClientAccount from './AgentClientAccount.svelte'
 
   let {
@@ -26,6 +27,17 @@
     client,
     mobile = false,
   }: { settings: ReturnType<typeof createAgentClients>; client: AgentClientView; mobile?: boolean } = $props()
+  let auth = $state<AgentClientAuthStatus | null>()
+  const quotaSupported = $derived(
+    (['codex', 'claude-agent'].includes(client.client_type) && client.client_key === 'default') ||
+    (client.client_type === 'acp' && client.client_key === 'antigravity')
+  )
+  const accountReady = $derived(!client.auth_supported || auth !== undefined)
+  const signedOut = $derived(auth?.state === 'unauthenticated' || auth?.state === 'expired')
+  const subscriptionAccount = $derived(
+    auth?.state === 'authenticated' &&
+    (!!auth.account?.plan || auth.method_id === 'chatgpt_device_code' || client.client_key === 'antigravity')
+  )
   let resetOpen = $state(false)
   let outputOpen = $state(false)
   const copyFeedback = createCopyFeedback()
@@ -233,10 +245,14 @@
       {/if}
       {#if detected}
         <Item.Separator class={separator} />
-        <AgentClientAccount {client} {mobile} />
+        <AgentClientAccount {client} {mobile} bind:auth />
       {/if}
     </Item.Group>
   </section>
+
+  {#if detected && quotaSupported && accountReady && !signedOut && auth?.method_id !== 'api_key'}
+    <AgentClientUsage {client} {mobile} showSkeleton={subscriptionAccount} />
+  {/if}
 
   {#if client.has_record}
     <section class="mt-8">

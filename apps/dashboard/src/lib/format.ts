@@ -5,8 +5,8 @@ export function formatDateTime(value: string | null | undefined, locale?: string
   return date.toLocaleString(locale);
 }
 
-export function formatRelativeTime(value: string, locale: string): string {
-  const seconds = (new Date(value).getTime() - Date.now()) / 1000;
+export function formatRelativeTime(value: string, locale: string, now = Date.now()): string {
+  const seconds = (new Date(value).getTime() - now) / 1000;
   const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   const steps: [Intl.RelativeTimeFormatUnit, number][] = [
     ["second", 60],

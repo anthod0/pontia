@@ -13,9 +13,8 @@
   import type { AgentClientAuthStatus, AgentClientView } from '../../api/types'
   import AgentClientLoginDialog from './AgentClientLoginDialog.svelte'
 
-  let { client, mobile = false }: { client: AgentClientView; mobile?: boolean } = $props()
+  let { client, mobile = false, auth = $bindable() }: { client: AgentClientView; mobile?: boolean; auth?: AgentClientAuthStatus | null } = $props()
   const device = useDeviceRuntime()
-  let auth = $state<AgentClientAuthStatus | null>(null)
   let loading = $state(false)
   let error = $state('')
   let signingOut = $state(false)
@@ -35,7 +34,9 @@
       .getAgentClientAuth(client, { signal: controller.signal })
       .then((value) => (auth = value))
       .catch((cause) => {
-        if (!controller.signal.aborted) error = cause instanceof Error ? cause.message : String(cause)
+        if (controller.signal.aborted) return
+        auth = null
+        error = cause instanceof Error ? cause.message : String(cause)
       })
       .finally(() => (loading = false))
     return () => controller.abort()

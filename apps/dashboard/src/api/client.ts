@@ -10,6 +10,7 @@ import type {
   InteractionResponse,
   ForkSessionOutcome,
   AgentClientModels,
+  AgentClientQuota,
   AgentClientView,
   AgentClientSetupOperation,
   AgentClientOperation,
@@ -370,6 +371,15 @@ export function createApi(device: DeviceRuntime) {
       );
     }
     return response;
+  }
+
+  async function getAgentClientQuota(target: AgentClientView, options: ReadRequestOptions) {
+    return (
+      await request<{ quota: AgentClientQuota }>(`${agentClientPath(target)}/quota`, {
+        ...options,
+        retryNetworkErrors: false,
+      })
+    ).quota;
   }
 
   async function getAgentClientAuth(
@@ -1283,6 +1293,7 @@ export function createApi(device: DeviceRuntime) {
     cancelAgentClientOperation,
     streamAgentClientOperation,
     getAgentClientAuth,
+    getAgentClientQuota,
     logoutAgentClient,
     probeAgentClientAuth,
     startAgentClientLogin,

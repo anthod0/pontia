@@ -194,6 +194,56 @@ export interface BotMessagePage {
   next_before: string | null;
 }
 
+export interface AgentClientQuotaWindow {
+  id: string;
+  label: string;
+  group?: string;
+  scope?: string;
+  window_seconds?: number;
+  remaining_percent?: number;
+  used_percent?: number;
+  resets_at?: string;
+  severity: "normal" | "warning" | "critical" | "exhausted";
+  is_primary: boolean;
+}
+
+export interface AgentClientQuotaBalance {
+  id: string;
+  label: string;
+  kind: "prepaid" | "allowance" | "overage_cap";
+  unit: "credits" | "currency";
+  currency?: string;
+  remaining?: number;
+  used?: number;
+  limit?: number;
+  remaining_percent?: number;
+  unlimited: boolean;
+  enabled: boolean;
+  resets_at?: string;
+}
+
+export interface AgentClientQuota {
+  client_type: string;
+  client_key: string;
+  state:
+    | "available"
+    | "unauthenticated"
+    | "not_applicable"
+    | "rate_limited"
+    | "unavailable"
+    | "unsupported";
+  windows: AgentClientQuotaWindow[];
+  balances: AgentClientQuotaBalance[];
+  checked_at: string;
+  stale: boolean;
+  plan?: { plan?: string; account_label?: string };
+  usage_allowed?: boolean;
+  source?: "active_poll" | "passive_event" | "merged";
+  fetched_at?: string;
+  next_refresh_at?: string;
+  detail?: string;
+}
+
 export interface AgentClientView {
   id: string;
   client_type: string;
@@ -280,6 +330,7 @@ export interface AgentClientOperation extends AgentClientOperationState {
 }
 
 export interface AgentClientAuthStatus {
+  method_id?: string;
   state: "authenticated" | "unauthenticated" | "expired" | "unknown" | "unsupported";
   account?: { label?: string; plan?: string; provider?: string; workspace?: string };
   detail?: string;

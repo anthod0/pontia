@@ -20,6 +20,7 @@ const api = vi.hoisted(() => ({
   cancelAgentClientOperation: vi.fn(),
   streamAgentClientOperation: vi.fn(),
   getAgentClientAuth: vi.fn(),
+  getAgentClientQuota: vi.fn(),
   logoutAgentClient: vi.fn(),
   startAgentClientLogin: vi.fn(),
   getAgentClientLoginSession: vi.fn(),
@@ -59,6 +60,7 @@ const nav = () => screen.getByRole("navigation", { name: "Agent clients" });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  api.getAgentClientQuota.mockResolvedValue({ state: "unsupported" });
   api.getAgentClientSetup.mockResolvedValue(null);
   api.getLatestAgentClientOperation.mockResolvedValue(null);
   api.listAgentProfiles.mockResolvedValue([]);
@@ -815,3 +817,100 @@ test("phones refresh from the top bar and return from a client with its back but
   await waitFor(() => expect(screen.queryByRole("switch")).toBeNull());
   expect(screen.getByRole("button", { name: /^grok/ })).toBeEnabled();
 });
+
+const quotaClient = {
+  ...pi,
+  id: "codex",
+  name: "Codex",
+  client_type: "codex",
+  auth_supported: true,
+};
+const quotaAccount = clientAuth("authenticated", { account: { plan: "Plus" } });
+const weeklyQuota = {
+  state: "available",
+  windows: [{ id: "weekly", label: "Weekly", remaining_percent: 62 }],
+  balances: [
+    {
+      id: "credits",
+      label: "Credits",
+      kind: "prepaid",
+      unit: "credits",
+      remaining: 35533,
+      enabled: true,
+    },
+  ],
+  checked_at: "2026-12-06T12:00:00Z",
+};
+
+test("mobile queries quota only inside the detail and fetches again when reopened", async () => {
+  api.listAgentClients.mockResolvedValue([quotaClient]);
+  api.getAgentClientAuth.mockResolvedValue(quotaAccount);
+  api.getAgentClientQuota.mockResolvedValue(weeklyQuota);
+  const user = userEvent.setup();
+  render(MobileSettingsHost, { props: { page: MobileClientsSettings } });
+  const entry = await screen.findByRole("button", { name: /^Codex/ });
+  expect(api.getAgentClientQuota).not.toHaveBeenCalled();
+  await user.click(entry);
+  expect(await screen.findByRole("progressbar")).toHaveAttribute("aria-valuenow", "62");
+  expect(screen.getByText("35,533")).toBeVisible();
+  await user.click(
+    within(screen.getAllByRole("banner").at(-1)!).getByRole("button", { name: "Back" }),
+  );
+  await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
+  expect(entry).not.toHaveTextContent(/62|35,533/);
+  await user.click(entry);
+  await screen.findByRole("progressbar");
+  expect(api.getAgentClientQuota).toHaveBeenCalledTimes(2);
+});
+
+test("switching clients cancels the pending quota and ignores its late response", async () => {
+  api.listAgentClients.mockResolvedValue([quotaClient, pi]);
+  api.getAgentClientAuth.mockResolvedValue(quotaAccount);
+  const pending = Promise.withResolvers<typeof weeklyQuota>();
+  api.getAgentClientQuota.mockReturnValue(pending.promise);
+  const user = userEvent.setup();
+  render(AgentClientsPage);
+  await user.click(await screen.findByRole("button", { name: /^Codex/ }));
+  await screen.findByRole("status", { name: "Getting plan usage…" });
+  const [client, { signal }] = api.getAgentClientQuota.mock.calls[0];
+  expect(client.id).toBe("codex");
+  await user.click(within(nav()).getByRole("button", { name: /^pi/ }));
+  expect(signal.aborted).toBe(true);
+  pending.resolve(weeklyQuota);
+  await pending.promise;
+  expect(screen.queryByRole("region", { name: "Plan usage" })).toBeNull();
+  expect(api.getAgentClientQuota).toHaveBeenCalledTimes(1);
+});
+
+test.each(["rate_limited", "unavailable", "network"])(
+  "a %s quota failure can be retried from the detail",
+  async (state) => {
+    api.listAgentClients.mockResolvedValue([quotaClient]);
+    api.getAgentClientAuth.mockResolvedValue(quotaAccount);
+    if (state === "network") api.getAgentClientQuota.mockRejectedValueOnce(new Error("offline"));
+    else api.getAgentClientQuota.mockResolvedValueOnce({ state });
+    api.getAgentClientQuota.mockResolvedValueOnce(weeklyQuota);
+    const user = userEvent.setup();
+    render(AgentClientsPage);
+    await user.click(
+      within(await screen.findByRole("alert")).getByRole("button", { name: "Retry" }),
+    );
+    expect(await screen.findByRole("progressbar")).toHaveAttribute("aria-valuenow", "62");
+  },
+);
+
+test.each(["unsupported", "not_applicable", "unauthenticated"])(
+  "an account with unknown eligibility stays hidden for %s quota",
+  async (state) => {
+    api.listAgentClients.mockResolvedValue([quotaClient]);
+    api.getAgentClientAuth.mockResolvedValue(clientAuth("authenticated"));
+    const pending = Promise.withResolvers<{ state: string }>();
+    api.getAgentClientQuota.mockReturnValue(pending.promise);
+    render(AgentClientsPage);
+    await waitFor(() => expect(api.getAgentClientQuota).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("region", { name: "Plan usage" })).toBeNull();
+    pending.resolve({ state });
+    await pending.promise;
+    expect(screen.queryByRole("region", { name: "Plan usage" })).toBeNull();
+  },
+);
