@@ -2,19 +2,24 @@ import { beforeEach, afterEach, expect, test } from "bun:test";
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { deleteMessage, editMessage, listMessages, sendMessage } from "../src/do/messages";
 import { dismiss, publish, requestContext, receipt, verify, withdraw } from "../src/do/requests";
+import { createTopic } from "../src/do/topics";
 import { Outbox } from "../src/do/outbox";
 import { migrate } from "../src/do/schema";
 import type { MessageInput } from "../src/validation";
 
 let db: Database;
 let out: Outbox;
-beforeEach(() => {
+beforeEach(async () => {
   db = new Database(":memory:");
   const storage = {
+    sync: async () => {},
     transactionSync: <T>(fn: () => T) => db.transaction(fn)(),
     sql: {
       exec(query: string, ...params: SQLQueryBindings[]) {
-        if (/^\s*(SELECT|PRAGMA table_info)/i.test(query) || /\bRETURNING\b/i.test(query)) {
+        if (
+          /^\s*(SELECT|PRAGMA (?:table_info|foreign_keys$|foreign_key_check))/i.test(query) ||
+          /\bRETURNING\b/i.test(query)
+        ) {
           const rows = db.query(query).all(...params);
           return { one: () => rows[0], toArray: () => rows };
         }
@@ -22,7 +27,7 @@ beforeEach(() => {
       },
     },
   } as unknown as DurableObjectStorage;
-  migrate(storage);
+  await migrate(storage);
   db.exec(`INSERT INTO team_meta(id,team_id,slug,name,owner_user_id,sync_epoch) VALUES(1,'team','team','Team','alice',1);
     INSERT INTO team_members(user_id,role) VALUES('alice','owner'),('bob','member'),('carol','member');
     INSERT INTO channels(id,slug,name,created_by,is_default) VALUES('general','general','General','alice',1);
@@ -394,4 +399,29 @@ test("DM delivery escapes metadata, removes illegal XML characters and omits the
   expect(content).toContain('team="&lt;T&amp;&#34;&#39;&gt;😀" channel_kind="dm" sender="bob"');
   expect(content).toContain("A&lt;B&amp;&#34;&#39;😀</external_message>");
   expect(content).not.toContain("<owner_instruction>");
+});
+
+test("a bot return can open a topic and appears only on the oldest bot context page while live", () => {
+  const original = send(atUser("alice")).requests[0].request_id;
+  deliver(original);
+  const opening = reply(original);
+  const detail = out.transaction(() =>
+    createTopic(out, "bob", "general", { name: "Follow-up", parent_message_id: opening.id }, []),
+  );
+  if ("error" in detail) throw new Error("Expected topic");
+  const id = detail.topic.id;
+  const first = out.transaction(() =>
+    sendMessage(out, "alice", id, { body: "First", mentions: [] }),
+  );
+  const last = out.transaction(() =>
+    sendMessage(out, "bob", id, { body: "Last", mentions: [atUser("alice")] }),
+  );
+  const requestId = last.requests[0].request_id;
+  deliver(requestId);
+  const context = (before?: string) =>
+    requestContext(out.sql, { userId: "alice", requestId, limit: 1, before });
+  expect(context().messages.map((m) => m.id)).toEqual([last.id]);
+  expect(context(last.id).messages.map((m) => m.id)).toEqual([opening.id, first.id]);
+  deleteMessage(out, "alice", "general", opening.id);
+  expect(context(last.id).messages.map((m) => m.id)).toEqual([first.id]);
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { migrate, migrationTable, schemaV1 } from "../src/do/schema";
+import { migrate, migrateThroughV8, migrationTable, schemaV1 } from "../src/do/schema";
 import {
   assertActiveMember,
   assertChannelAccess,
@@ -12,7 +12,7 @@ import { RealtimeHub } from "../src/do/realtime-hub";
 function memoryStorage(db: Database) {
   const sql = {
     exec(query: string, ...bindings: string[]) {
-      if (/^(SELECT|PRAGMA table_info)/i.test(query)) {
+      if (/^(SELECT|PRAGMA (?:table_info|foreign_keys$|foreign_key_check))/i.test(query)) {
         const rows = db.prepare(query).all(...bindings);
         return { toArray: () => rows, one: () => rows[0], [Symbol.iterator]: () => rows.values() };
       }
@@ -21,6 +21,7 @@ function memoryStorage(db: Database) {
   };
   return {
     sql,
+    sync: async () => {},
     transactionSync: (change: () => void) => db.transaction(change)(),
   } as unknown as DurableObjectStorage;
 }
@@ -33,7 +34,7 @@ const team = `
 `;
 const dm = `INSERT INTO channels(id,kind,dm_pair_key,created_by,is_default) VALUES(?,'dm','alice:bob','alice',0)`;
 
-test("v2 preserves all v1 thread rows and their foreign keys on repeated migration", () => {
+test("v2 preserves all v1 thread rows and their foreign keys on repeated migration", async () => {
   using db = new Database(":memory:");
   const storage = memoryStorage(db);
   db.exec("PRAGMA foreign_keys=ON");
@@ -65,8 +66,8 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
   const before = tables.map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
   for (const row of before[tables.indexOf("inbox_requests")])
     delete (row as Record<string, unknown>).local_reply_count;
-  migrate(storage);
-  migrate(storage);
+  await migrate(storage);
+  await migrate(storage);
   for (const [i, table] of tables.entries()) {
     expect(db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()).toMatchObject(before[i]);
   }
@@ -80,6 +81,7 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
     [6],
     [7],
     [8],
+    [9],
   ]);
   expect(db.query("SELECT DISTINCT presence_preference FROM team_members").values()).toEqual([
     ["online"],
@@ -93,9 +95,9 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
   db.exec("INSERT INTO message_mentions VALUES('msg','general',1,'user','bob')");
 });
 
-test("v2 enforces unique DM pairs and one default bot per owner", () => {
+test("v2 enforces unique DM pairs and one default bot per owner", async () => {
   using db = new Database(":memory:");
-  migrate(memoryStorage(db));
+  await migrate(memoryStorage(db));
   db.exec(team);
   db.run(dm, ["dm1"]);
   expect(() => db.run(dm, ["dm2"])).toThrow(/UNIQUE/);
@@ -106,10 +108,10 @@ test("v2 enforces unique DM pairs and one default bot per owner", () => {
   );
 });
 
-test("active membership, ownership and DM access are checked independently", () => {
+test("active membership, ownership and DM access are checked independently", async () => {
   using db = new Database(":memory:");
   const storage = memoryStorage(db);
-  migrate(storage);
+  await migrate(storage);
   db.exec(team);
   db.run(dm, ["dm"]);
   db.exec("INSERT INTO channel_members(channel_id,user_id) VALUES('dm','alice'),('dm','bob')");
@@ -156,10 +158,10 @@ class MemberSocket {
   }
 }
 
-test("hibernated sockets route channel, DM and private events to eligible users across tabs", () => {
+test("hibernated sockets route channel, DM and private events to eligible users across tabs", async () => {
   using db = new Database(":memory:");
   const storage = memoryStorage(db);
-  migrate(storage);
+  await migrate(storage);
   db.exec(team);
   db.run(dm, ["dm"]);
   db.exec("INSERT INTO channel_members(channel_id,user_id) VALUES('dm','alice'),('dm','bob')");
@@ -212,4 +214,30 @@ test("socket expiry survives hibernation and closes only expired connections", (
     undefined,
   ]);
   expect(hub.nextExpiry()).toBe(next);
+});
+
+test("v9 rebuild preserves v8 channels, DM membership, messages and bound files", async () => {
+  using db = new Database(":memory:");
+  const storage = memoryStorage(db);
+  migrateThroughV8(storage);
+  db.exec(team);
+  db.run(dm, ["dm"]);
+  db.exec(`UPDATE channels SET topic='Existing description' WHERE id='general';
+    INSERT INTO channel_members(channel_id,user_id,last_read_seq) VALUES('dm','bob',1);
+    INSERT INTO messages(id,channel_id,seq,created_epoch,kind,sender_user_id,body) VALUES('m','dm',1,1,'user','bob','hello');
+    INSERT INTO team_files(id,channel_id,message_id,uploader_user_id,r2_key,filename,content_type,size_bytes,status)
+      VALUES('f','dm','m','bob','key','test.txt','text/plain',1,'bound');`);
+  const rows = (table: string) => db.query(`SELECT * FROM ${table} ORDER BY id`).all();
+  const channels = rows("channels"),
+    messages = rows("messages"),
+    files = rows("team_files");
+  await migrate(storage);
+  expect(rows("channels")).toMatchObject(channels);
+  expect(rows("messages")).toEqual(messages);
+  expect(rows("team_files")).toEqual(files);
+  expect(
+    db.query("SELECT last_read_seq FROM channel_members WHERE channel_id='dm'").values(),
+  ).toEqual([[1]]);
+  expect(db.query("PRAGMA foreign_keys").values()).toEqual([[1]]);
+  expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
 });

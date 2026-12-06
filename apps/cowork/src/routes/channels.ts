@@ -1,6 +1,8 @@
 import { type coworkApp, json } from "../http";
 import {
   id,
+  topicCreateInput,
+  topicPaging,
   messageInput,
   paging,
   parse,
@@ -30,11 +32,29 @@ export function channelsRoutes(app: ReturnType<typeof coworkApp>) {
       201,
     ),
   );
-  app.get("/teams/:tid/channels", async (c) =>
-    c.json({ channels: await c.var.team.listChannels(c.var.actor) }),
-  );
+  app.get("/teams/:tid/channels", async (c) => c.json(await c.var.team.listChannels(c.var.actor)));
   app.post("/teams/:tid/channels", async (c) =>
     c.json(await c.var.team.createChannel(c.var.actor, await json(c, channelCreateInput)), 201),
+  );
+  app.post("/teams/:tid/channels/:cid/topics", async (c) => {
+    const result = await c.var.team.createTopic(
+      c.var.actor,
+      parse(id, c.req.param("cid")),
+      await json(c, topicCreateInput),
+    );
+    return "error" in result ? c.json(result, 409) : c.json(result, 201);
+  });
+  app.get("/teams/:tid/channels/:cid/topics", async (c) =>
+    c.json(
+      await c.var.team.listTopics(
+        c.var.actor,
+        parse(id, c.req.param("cid")),
+        parse(topicPaging, c.req.query()),
+      ),
+    ),
+  );
+  app.get("/teams/:tid/topics/:topicId", async (c) =>
+    c.json(await c.var.team.topicDetail(c.var.actor, parse(id, c.req.param("topicId")))),
   );
   app.patch("/teams/:tid/channels/:cid", async (c) =>
     c.json(

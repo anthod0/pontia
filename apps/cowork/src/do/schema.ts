@@ -287,7 +287,7 @@ CREATE INDEX idx_team_files_staging_expiry ON team_files(status, created_at) WHE
 CREATE INDEX idx_team_files_uploader_staging ON team_files(uploader_user_id, size_bytes) WHERE status IN ('init', 'uploaded');
 INSERT INTO schema_migrations VALUES(3);`;
 
-export function migrate(storage: DurableObjectStorage) {
+export function migrateThroughV8(storage: DurableObjectStorage) {
   const sql = storage.sql;
   sql.exec("PRAGMA foreign_keys = ON");
   storage.transactionSync(() => {
@@ -331,4 +331,51 @@ export function migrate(storage: DurableObjectStorage) {
       sql.exec("INSERT INTO schema_migrations VALUES(8)");
     }
   });
+}
+
+export async function migrate(storage: DurableObjectStorage) {
+  migrateThroughV8(storage);
+  const sql = storage.sql;
+  if (sql.exec("SELECT 1 FROM schema_migrations WHERE version=9").toArray().length) return;
+  // workerd keeps an implicit write transaction open beyond transactionSync.
+  await storage.sync();
+  sql.exec("PRAGMA foreign_keys = OFF");
+  try {
+    if (sql.exec<{ foreign_keys: number }>("PRAGMA foreign_keys").one().foreign_keys !== 0)
+      throw new Error("Could not disable foreign keys for the channels rebuild");
+    storage.transactionSync(() => {
+      sql.exec(`CREATE TABLE channels_v9 (
+        id TEXT PRIMARY KEY, slug TEXT UNIQUE, name TEXT,
+        created_by TEXT NOT NULL REFERENCES team_members, is_default INTEGER NOT NULL,
+        last_message_seq INTEGER NOT NULL DEFAULT 0, last_message_id TEXT, last_message_at TEXT,
+        archived_at TEXT, created_at ${timestamp},
+        kind TEXT NOT NULL DEFAULT 'channel' CHECK(kind IN ('channel','forum','dm','topic')),
+        topic TEXT, dm_pair_key TEXT UNIQUE, archived_by TEXT REFERENCES team_members,
+        parent_channel_id TEXT REFERENCES channels(id), parent_message_id TEXT REFERENCES messages(id),
+        opening_message_id TEXT REFERENCES messages(id) DEFERRABLE INITIALLY DEFERRED,
+        CHECK((kind='topic' AND parent_channel_id IS NOT NULL AND opening_message_id IS NOT NULL
+                 AND name IS NOT NULL AND slug IS NULL AND is_default=0 AND dm_pair_key IS NULL)
+           OR (parent_channel_id IS NULL AND parent_message_id IS NULL AND opening_message_id IS NULL AND
+              ((kind IN ('channel','forum') AND slug IS NOT NULL AND name IS NOT NULL AND dm_pair_key IS NULL)
+              OR (kind='dm' AND dm_pair_key IS NOT NULL AND is_default=0))))
+      );
+      INSERT INTO channels_v9(id,slug,name,created_by,is_default,last_message_seq,last_message_id,last_message_at,
+        archived_at,created_at,kind,topic,dm_pair_key,archived_by)
+        SELECT id,slug,name,created_by,is_default,last_message_seq,last_message_id,last_message_at,
+        archived_at,created_at,kind,topic,dm_pair_key,archived_by FROM channels;
+      DROP TABLE channels;
+      ALTER TABLE channels_v9 RENAME TO channels;
+      CREATE INDEX idx_active_channels ON channels(kind,is_default DESC,created_at) WHERE archived_at IS NULL;
+      CREATE UNIQUE INDEX idx_topic_parent_message ON channels(parent_message_id) WHERE parent_message_id IS NOT NULL;
+      CREATE INDEX idx_topic_activity ON channels(parent_channel_id,coalesce(last_message_at,created_at) DESC,id DESC)
+        WHERE kind='topic' AND archived_at IS NULL;
+      CREATE INDEX idx_live_message_seq ON messages(channel_id,seq DESC) WHERE deleted_at IS NULL;
+      INSERT INTO schema_migrations VALUES(9)`);
+      if (sql.exec("PRAGMA foreign_key_check").toArray().length)
+        throw new Error("Foreign key violation during channels rebuild");
+    });
+  } finally {
+    await storage.sync();
+    sql.exec("PRAGMA foreign_keys = ON");
+  }
 }

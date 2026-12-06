@@ -1,4 +1,5 @@
 import type { AttentionKind } from "@pontia/cowork-contract/enums";
+import { messageTopics } from "./topic-queries";
 import { refreshUnreadCount } from "./channels";
 import * as files from "./files";
 import { v7 } from "uuid";
@@ -25,12 +26,16 @@ export function append(
   cid: string,
   body: string,
   mentions: MessageInput["mentions"],
-  bot: string | null = null,
-  request: string | null = null,
-  replyTo: string | null = null,
+  options: {
+    id?: string;
+    replyTo?: string;
+    bot?: string;
+    request?: string;
+    systemEvent?: { type: "topic_created"; topic_id: string };
+  } = {},
 ) {
-  const id = v7(),
-    now = new Date().toISOString();
+  const { id = v7(), replyTo = null, bot = null, request = null, systemEvent } = options;
+  const now = new Date().toISOString();
   const { seq } = sql
     .exec<{ seq: number }>(
       "UPDATE channels SET last_message_seq=last_message_seq+1,last_message_id=?,last_message_at=? WHERE id=? RETURNING last_message_seq AS seq",
@@ -40,17 +45,18 @@ export function append(
     )
     .one();
   sql.exec(
-    "INSERT INTO messages(id,channel_id,seq,created_epoch,kind,sender_user_id,body,mentions_json,sender_team_bot_id,source_request_id,reply_to) VALUES(?,?,?,(SELECT sync_epoch FROM team_meta),?,?,?,?,?,?,?)",
+    "INSERT INTO messages(id,channel_id,seq,created_epoch,kind,sender_user_id,body,mentions_json,sender_team_bot_id,source_request_id,reply_to,system_event_json) VALUES(?,?,?,(SELECT sync_epoch FROM team_meta),?,?,?,?,?,?,?,?)",
     id,
     cid,
     seq,
-    bot ? "bot_return" : "user",
+    systemEvent ? "system" : bot ? "bot_return" : "user",
     user,
     body,
     JSON.stringify(mentions),
     bot,
     request,
     replyTo,
+    systemEvent ? JSON.stringify(systemEvent) : null,
   );
   return { id, seq };
 }
@@ -119,9 +125,16 @@ function storedPreview(sql: SqlStorage, mid: string, body: string) {
   return messagePreview(body, attachments);
 }
 
-export function sendMessage(out: Outbox, user: string, cid: string, input: MessageInput) {
+export function sendMessage(
+  out: Outbox,
+  user: string,
+  cid: string,
+  input: MessageInput,
+  messageId?: string,
+) {
   const sql = out.sql;
   const c = assertChannelAccess(sql, user, cid);
+  if (c.kind === "forum") fail("invalid_input");
   const sender = assertActiveMember(sql, user);
   if (
     input.reply_to &&
@@ -132,7 +145,10 @@ export function sendMessage(out: Outbox, user: string, cid: string, input: Messa
   const mentions = [
     ...new Map(input.mentions.map((m) => [m.target_kind + ":" + m.target_id, m])).values(),
   ];
-  const msg = append(sql, user, cid, input.body, mentions, null, null, input.reply_to);
+  const msg = append(sql, user, cid, input.body, mentions, {
+    replyTo: input.reply_to,
+    id: messageId,
+  });
   const attachments = files.bind(sql, user, cid, msg.id, input.attachment_ids ?? []);
   const preview = messagePreview(input.body, attachments);
   const targets = new Map<string, { bot: Bot; kind: Mention["target_kind"] }>();
@@ -256,7 +272,7 @@ function mutableMessage(sql: SqlStorage, user: string, cid: string, mid: string)
 export function editMessage(out: Outbox, user: string, cid: string, mid: string, body: string) {
   const m = mutableMessage(out.sql, user, cid, mid);
   if (m.sender_user_id !== user) fail("forbidden");
-  if (m.deleted_at || m.kind === "bot_return") fail("invalid_state");
+  if (m.deleted_at || m.kind !== "user") fail("invalid_state");
   const preview = storedPreview(out.sql, mid, body);
   out.editAttentionPreview(mid, preview.slice(0, 140));
   const edited_at = new Date().toISOString();
@@ -365,12 +381,13 @@ type Card = {
 };
 
 export function listMessages(sql: SqlStorage, user: string, cid: string, p: Paging) {
-  assertChannelAccess(sql, user, cid, { allowArchived: true });
+  const channel = assertChannelAccess(sql, user, cid, { allowArchived: true });
   const after = p.after_seq !== undefined;
   const rows = sql
     .exec<{
       id: string;
       seq: number;
+      system_event_json: string | null;
       mentions_json: string;
       body: string;
       kind: string;
@@ -384,7 +401,7 @@ export function listMessages(sql: SqlStorage, user: string, cid: string, p: Pagi
       created_at: string;
       edit_version: number;
     }>(
-      `SELECT m.id,m.seq,m.mentions_json,CASE WHEN m.deleted_at IS NULL THEN m.body ELSE '' END AS body,m.kind,m.sender_user_id,
+      `SELECT m.id,m.seq,m.system_event_json,m.mentions_json,CASE WHEN m.deleted_at IS NULL THEN m.body ELSE '' END AS body,m.kind,m.sender_user_id,
         CASE WHEN r.mention_kind='team_bot' THEN r.original_team_bot_id END AS sender_team_bot_id,r.mention_kind,
         m.source_request_id,m.created_at,m.edit_version,m.reply_to,m.edited_at,m.deleted_at FROM messages m LEFT JOIN inbox_requests r ON r.id=m.source_request_id WHERE m.channel_id=? AND seq ${after ? ">" : "<"} ? ORDER BY seq ${after ? "ASC" : "DESC"} LIMIT ?`,
       cid,
@@ -393,6 +410,15 @@ export function listMessages(sql: SqlStorage, user: string, cid: string, p: Pagi
     )
     .toArray();
   if (!after) rows.reverse();
+  const topics = new Map(
+    (channel.kind === "channel" && rows.length
+      ? messageTopics(
+          sql,
+          rows.map((row) => row.id),
+        )
+      : []
+    ).map((topic) => [topic.parent_message_id, topic]),
+  );
   const cards = sql
     .exec<Card>(
       `SELECT ${cardColumns} FROM inbox_requests r WHERE source_message_id IN (SELECT value FROM json_each(?))`,
@@ -425,8 +451,10 @@ export function listMessages(sql: SqlStorage, user: string, cid: string, p: Pagi
   return {
     sync_seq,
     request_updates: updates,
-    messages: rows.map(({ mentions_json, ...m }) => ({
+    messages: rows.map(({ mentions_json, system_event_json, ...m }) => ({
       ...m,
+      topic: topics.get(m.id) ?? null,
+      system_event: system_event_json ? JSON.parse(system_event_json) : null,
       mentions: JSON.parse(mentions_json) as MessageInput["mentions"],
       attachments: attachments.filter((f) => f.message_id === m.id).map(files.metadata),
       requests: cards.filter((card) => card.source_message_id === m.id),

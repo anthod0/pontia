@@ -25,7 +25,10 @@ export const teamUpdateInput = z.object({
   description: z.string().max(2000).optional(),
 });
 export const transferOwnerInput = z.object({ member_user_id: id });
-export const channelCreateInput = teamInput.extend({ topic: z.string().max(1000).optional() });
+export const channelCreateInput = teamInput.extend({
+  kind: z.enum(["channel", "forum"]).optional(),
+  topic: z.string().max(1000).optional(),
+});
 export const channelUpdateInput = z.object({
   name: name.optional(),
   topic: z.string().max(1000).optional(),
@@ -68,6 +71,22 @@ export const messageInput = z
       .default([]),
   })
   .refine((v) => !!v.body.trim() || !!v.attachment_ids?.length);
+export const topicCreateInput = z.union([
+  z.strictObject({ name, parent_message_id: id }),
+  messageInput.safeExtend({
+    name,
+    reply_to: z.never().optional(),
+    parent_message_id: z.never().optional(),
+  }),
+]);
+export type TopicInput = z.infer<typeof topicCreateInput>;
+export const topicPaging = z.object({
+  cursor: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\|[a-f0-9-]{36}$/)
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
 export const messageEditInput = z.object({ body: z.string().max(MAX_MESSAGE_LENGTH) });
 export const inboxSummaryQuery = z.object({
   team_id: id.optional(),

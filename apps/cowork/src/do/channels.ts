@@ -29,9 +29,9 @@ const channelQuery = `SELECT c.id,c.kind,c.slug,c.name,c.topic,c.is_default,c.cr
   CASE WHEN c.kind='dm' THEN (SELECT user_id FROM channel_members
     WHERE channel_id=c.id AND user_id<>m.user_id) END AS peer_user_id
   FROM channels c LEFT JOIN channel_members m ON m.channel_id=c.id AND m.user_id=?
-  WHERE (c.kind='channel' OR m.user_id IS NOT NULL)`;
+  WHERE (c.kind<>'dm' OR m.user_id IS NOT NULL)`;
 
-function getChannel(sql: SqlStorage, userId: string, id: string) {
+export function getChannel(sql: SqlStorage, userId: string, id: string) {
   return sql.exec<Channel>(channelQuery + " AND c.id=?", userId, id).one();
 }
 
@@ -39,7 +39,8 @@ export function listChannels(sql: SqlStorage, userId: string) {
   assertActiveMember(sql, userId);
   return sql
     .exec<Channel>(
-      channelQuery + " AND c.archived_at IS NULL ORDER BY c.is_default DESC,c.created_at,c.id",
+      channelQuery +
+        " AND c.kind<>'topic' AND c.archived_at IS NULL ORDER BY c.is_default DESC,c.created_at,c.id",
       userId,
     )
     .toArray();
@@ -48,7 +49,7 @@ export function listChannels(sql: SqlStorage, userId: string) {
 export function createChannel(
   out: Outbox,
   userId: string,
-  input: { name: string; slug?: string; topic?: string },
+  input: { kind?: "channel" | "forum"; name: string; slug?: string; topic?: string },
 ) {
   return out.transaction(() => {
     assertActiveMember(out.sql, userId);
@@ -70,8 +71,9 @@ export function createChannel(
       slug = base.slice(0, 48 - suffix.length) + suffix;
     }
     out.sql.exec(
-      "INSERT INTO channels(id,kind,name,slug,topic,is_default,created_by) VALUES(?,'channel',?,?,?,0,?)",
+      "INSERT INTO channels(id,kind,name,slug,topic,is_default,created_by) VALUES(?,?,?,?,?,0,?)",
       id,
+      input.kind ?? "channel",
       input.name,
       slug,
       input.topic ?? null,
@@ -91,8 +93,11 @@ export function updateChannel(
   cid: string,
   input: { name?: string; topic?: string },
 ) {
-  assertOwner(out.sql, userId);
   const channel = assertChannelAccess(out.sql, userId, cid);
+  if (channel.kind === "topic") {
+    if (!input.name || input.topic !== undefined) fail("invalid_input");
+    if (channel.created_by !== userId) assertOwner(out.sql, userId);
+  } else assertOwner(out.sql, userId);
   if (channel.kind === "dm") fail("invalid_input");
   out.sql.exec(
     "UPDATE channels SET name=coalesce(?,name),topic=coalesce(?,topic) WHERE id=?",
@@ -110,29 +115,34 @@ export function archiveChannel(out: Outbox, userId: string, cid: string) {
   return out.transaction(() => {
     assertOwner(out.sql, userId);
     const channel = assertChannelAccess(out.sql, userId, cid);
-    if (channel.kind === "dm") fail("invalid_input");
+    if (channel.kind === "dm" || channel.kind === "topic") fail("invalid_input");
     const current = getChannel(out.sql, userId, cid);
     if (current.is_default) fail("invalid_state");
-    out.sql.exec(
-      "UPDATE channels SET archived_at=?,archived_by=? WHERE id=?",
-      new Date().toISOString(),
-      userId,
-      cid,
-    );
-    const members = out.sql
-      .exec<{ user_id: string }>(
-        "UPDATE channel_members SET unread_mention_count=0 WHERE channel_id=? RETURNING user_id",
+    const archived = out.sql
+      .exec<{ id: string; last_message_seq: number }>(
+        "UPDATE channels SET archived_at=?,archived_by=? WHERE (id=? OR parent_channel_id=?) AND archived_at IS NULL RETURNING id,last_message_seq",
+        new Date().toISOString(),
+        userId,
+        cid,
         cid,
       )
       .toArray();
-    for (const { user_id } of members) {
-      out.attentionClearByChannel(user_id, cid, current.last_message_seq);
-      out.membership(user_id);
+    for (const item of archived) {
+      const members = out.sql
+        .exec<{ user_id: string }>(
+          "UPDATE channel_members SET unread_mention_count=0 WHERE channel_id=? RETURNING user_id",
+          item.id,
+        )
+        .toArray();
+      for (const { user_id } of members) {
+        out.attentionClearByChannel(user_id, item.id, item.last_message_seq);
+        out.membership(user_id);
+      }
+      closePendingWhere(out, "channel_id=?", [item.id], "channel_archived");
     }
-    closePendingWhere(out, "channel_id=?", [cid], "channel_archived");
     return {
       channel: getChannel(out.sql, userId, cid),
-      event: { type: "channel.archived", channel_id: cid } as const,
+      events: archived.map(({ id }) => ({ type: "channel.archived", channel_id: id }) as const),
     };
   });
 }
@@ -185,7 +195,7 @@ export function markChannelRead(out: Outbox, userId: string, cid: string, seq: n
       .one();
     const result = refreshUnreadCount(out, userId, cid, channel.kind, last_read_seq);
     out.attentionClearByChannel(userId, cid, last_read_seq);
-    out.membership(userId, cid);
+    out.membership(userId, channel.kind === "topic" ? undefined : cid);
     return result;
   });
 }

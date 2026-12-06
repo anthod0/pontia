@@ -68,12 +68,18 @@ export class RealtimeHub {
     const users = sql.exec<{ user_id: string }>(
       `SELECT m.user_id FROM team_members m, channels c, team_meta t
        WHERE c.id=? AND t.status='active' AND m.status='active' AND
-         (c.kind='channel' OR EXISTS (SELECT 1 FROM channel_members WHERE channel_id=c.id AND user_id=m.user_id))`,
+         (c.kind<>'dm' OR EXISTS (SELECT 1 FROM channel_members WHERE channel_id=c.id AND user_id=m.user_id))`,
       channelId,
     );
+    const parent = sql
+      .exec<{ parent_channel_id: string; parent_message_id: string | null }>(
+        "SELECT parent_channel_id,parent_message_id FROM channels WHERE id=? AND kind='topic'",
+        channelId,
+      )
+      .toArray()[0];
     this.sendToUsers(
       Array.from(users, (row) => row.user_id),
-      event,
+      parent ? { ...event, ...parent } : event,
     );
   }
 

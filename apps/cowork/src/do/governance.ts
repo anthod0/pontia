@@ -1,6 +1,7 @@
 import { v7 } from "uuid";
 import { fail } from "../types";
 import { getMyDefaultBot, listTeamBots, unbindDeviceBots } from "./bots";
+import { recentTopics } from "./topic-queries";
 import { listChannels } from "./channels";
 import type { Outbox } from "./outbox";
 import { assertActiveMember, assertChannelAccess, assertOwner } from "./permissions";
@@ -245,6 +246,7 @@ export function buildSnapshot(
   return {
     team: { ...meta, role, member_count: members.length },
     channels,
+    recent_topics: recentTopics(sql),
     members,
     bots: listTeamBots(sql),
     my_presence_preference: presence_preference,

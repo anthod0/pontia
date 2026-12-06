@@ -22,6 +22,9 @@ import { AlarmScheduler } from "./alarm-scheduler";
 import { Outbox } from "./outbox";
 import { migrate } from "./schema";
 import * as bots from "./bots";
+import * as topics from "./topics";
+import { recentTopics } from "./topic-queries";
+import type { TopicInput } from "../validation";
 import * as channels from "./channels";
 import * as governance from "./governance";
 import { lazyRefreshProfile, assertActiveMember, assertOwner } from "./permissions";
@@ -60,17 +63,20 @@ export class TeamDurableObject extends DurableObject<Env> {
     this.out = new Outbox(ctx.storage, env.DB);
     this.alarms = new AlarmScheduler(ctx.storage, () => this.hub.nextExpiry());
     if (this.hasSchema) {
-      migrate(ctx.storage);
-      this.hub.restorePresence();
-      this.deletingTeamId = this.sql
-        .exec<{ team_id: string }>("SELECT team_id FROM team_meta WHERE status='deleted'")
-        .toArray()[0]?.team_id;
-      if (
-        !this.deletingTeamId &&
-        this.sql.exec("SELECT 1 FROM d1_sync_outbox WHERE dead_letter_at IS NULL LIMIT 1").toArray()
-          .length
-      )
-        ctx.waitUntil(this.alarms.schedule(true));
+      ctx.blockConcurrencyWhile(async () => {
+        await migrate(ctx.storage);
+        this.hub.restorePresence();
+        this.deletingTeamId = this.sql
+          .exec<{ team_id: string }>("SELECT team_id FROM team_meta WHERE status='deleted'")
+          .toArray()[0]?.team_id;
+        if (
+          !this.deletingTeamId &&
+          this.sql
+            .exec("SELECT 1 FROM d1_sync_outbox WHERE dead_letter_at IS NULL LIMIT 1")
+            .toArray().length
+        )
+          ctx.waitUntil(this.alarms.schedule(true));
+      });
     }
   }
   private user(actor: Actor) {
@@ -180,10 +186,12 @@ export class TeamDurableObject extends DurableObject<Env> {
     for (const event of events) this.emit(event);
     return result;
   }
-  initialize(actor: Actor, id: string, name: string, slug: string) {
+  async initialize(actor: Actor, id: string, name: string, slug: string) {
     if (!this.hasSchema) {
-      migrate(this.ctx.storage);
-      this.hasSchema = true;
+      await this.ctx.blockConcurrencyWhile(async () => {
+        await migrate(this.ctx.storage);
+        this.hasSchema = true;
+      });
     }
     return this.write(() => {
       this.sql.exec(
@@ -271,7 +279,23 @@ export class TeamDurableObject extends DurableObject<Env> {
     return governance.listInvites(this.sql, this.user(actor));
   }
   listChannels(actor: Actor) {
-    return channels.listChannels(this.sql, this.user(actor));
+    return {
+      channels: channels.listChannels(this.sql, this.user(actor)),
+      recent_topics: recentTopics(this.sql),
+    };
+  }
+  createTopic(actor: Actor, cid: string, input: TopicInput) {
+    return this.write(
+      (events) => topics.createTopic(this.out, this.user(actor), cid, input, events),
+      undefined,
+      "attachment_ids" in input && !!input.attachment_ids?.length,
+    );
+  }
+  listTopics(actor: Actor, cid: string, page: { limit: number; cursor?: string }) {
+    return topics.listTopics(this.sql, this.user(actor), cid, page.limit, page.cursor);
+  }
+  topicDetail(actor: Actor, id: string) {
+    return topics.topicDetail(this.sql, this.user(actor), id);
   }
   getMyDefaultBot(actor: Actor) {
     return bots.getMyDefaultBot(this.sql, this.user(actor));
@@ -468,9 +492,9 @@ export class TeamDurableObject extends DurableObject<Env> {
   }
   archiveChannel(actor: Actor, cid: string) {
     return this.write((events) => {
-      const { channel, event } = channels.archiveChannel(this.out, this.user(actor), cid);
-      if (event) events.push(event);
-      return channel;
+      const result = channels.archiveChannel(this.out, this.user(actor), cid);
+      events.push(...result.events);
+      return result.channel;
     });
   }
   createOrGetDm(actor: Actor, peer: string) {

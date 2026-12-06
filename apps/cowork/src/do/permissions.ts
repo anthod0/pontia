@@ -28,7 +28,7 @@ export function assertOwner(sql: SqlStorage, userId: string) {
 
 // Queries using this predicate alias the channel as c and bind the active user ID.
 export const readableChannel =
-  "(c.kind='channel' OR EXISTS (SELECT 1 FROM channel_members WHERE channel_id=c.id AND user_id=?))";
+  "(c.kind<>'dm' OR EXISTS (SELECT 1 FROM channel_members WHERE channel_id=c.id AND user_id=?))";
 
 export function assertChannelAccess(
   sql: SqlStorage,
@@ -38,8 +38,8 @@ export function assertChannelAccess(
 ) {
   assertActiveMember(sql, userId);
   const channel = sql
-    .exec<{ id: string; kind: ChannelKind; archived_at: string | null }>(
-      `SELECT id,kind,archived_at FROM channels c WHERE id=? AND ${readableChannel}`,
+    .exec<{ id: string; kind: ChannelKind; created_by: string; archived_at: string | null }>(
+      `SELECT id,kind,created_by,archived_at FROM channels c WHERE id=? AND ${readableChannel}`,
       channelId,
       userId,
     )

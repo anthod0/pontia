@@ -39,7 +39,7 @@ export function reserve(
   quota: number,
   requestId: string | null = null,
 ) {
-  assertChannelAccess(sql, user, cid);
+  if (assertChannelAccess(sql, user, cid).kind === "forum") fail("invalid_input");
   if (input.size_bytes > MAX_FILE_BYTES) fail("file_too_large");
   const { team_id } = sql.exec<{ team_id: string }>("SELECT team_id FROM team_meta").one();
   const key = teamFilesPrefix(team_id) + input.sha256;

@@ -2113,3 +2113,172 @@ test("team descriptions, channel topics and bot metadata are bounded", async () 
     );
   }
 });
+
+test("chat topics link the source message, broadcast parent IDs and show live reply previews", async () => {
+  const { base, msg, t, mention, bot } = await setupTeam();
+  const parent = base + "/channels/" + t.channel_id;
+  const root = await api(msg, guest, "POST", { body: "Design question" }, 201);
+  const socket = await connect(base, owner);
+  const input = { name: "Design", parent_message_id: root.id };
+  const { topic, opening_message } = await api(parent + "/topics", guest, "POST", input, 201);
+  expect(opening_message).toMatchObject({ id: root.id, body: "Design question" });
+  expect(await api(parent + "/topics", owner, "POST", input, 409)).toEqual({
+    error: "conflict",
+    topic_id: topic.id,
+  });
+  const child = base + "/channels/" + topic.id;
+  expect(await socket.waitFor("channel.created", { channel_id: topic.id })).toMatchObject({
+    parent_channel_id: t.channel_id,
+    parent_message_id: root.id,
+  });
+  const reply = await api(
+    child + "/messages",
+    guest,
+    "POST",
+    { body: "Review this", mentions: [mention] },
+    201,
+  );
+  expect(await socket.waitFor("message.created", { message_id: reply.id })).toMatchObject({
+    parent_channel_id: t.channel_id,
+    parent_message_id: root.id,
+  });
+  const request = base + "/requests/" + reply.requests[0].request_id;
+  const { content } = await api(request + "/verify-delivery", owner, "POST", {
+    target_team_bot_id: bot.id,
+    expected_message_version: 1,
+  });
+  expect(content).toContain('channel_kind="topic" channel="general / Design"');
+  expect((await api(msg, owner)).messages[0].topic.latest_reply).toMatchObject({
+    id: reply.id,
+    body: "Review this",
+  });
+  await api(child + "/messages/" + reply.id, guest, "DELETE");
+  expect((await api(base + "/topics/" + topic.id, owner)).topic.latest_reply).toBeNull();
+  await api(child, guest, "PATCH", { name: "Revised" });
+  expect((await api(base + "/channels", owner)).recent_topics).toMatchObject([
+    { id: topic.id, name: "Revised" },
+  ]);
+});
+
+test("direct chat and forum topics have distinct openings and paginate by activity", async () => {
+  const { base, t, msg } = await setupTeam();
+  const chat = base + "/channels/" + t.channel_id;
+  const created = [];
+  for (let i = 0; i < 6; i++) {
+    const { topic, opening_message } = await api(
+      chat + "/topics",
+      guest,
+      "POST",
+      { name: "Topic " + i, body: "Opening " + i },
+      201,
+    );
+    expect(opening_message.body).toBe("Opening " + i);
+    created.unshift(topic.id);
+  }
+  const announcements = (await api(msg, owner)).messages;
+  expect(announcements.at(-1)).toMatchObject({
+    kind: "system",
+    system_event: { type: "topic_created", topic_id: created[0] },
+    topic: { id: created[0] },
+  });
+  expect(
+    (await api(base + "/channels", owner)).recent_topics.map((t: { id: string }) => t.id),
+  ).toEqual(created.slice(0, 5));
+  const page = await api(chat + "/topics?limit=3", owner);
+  const rest = await api(
+    chat + "/topics?limit=3&cursor=" + encodeURIComponent(page.next_cursor),
+    owner,
+  );
+  expect([...page.topics, ...rest.topics].map((t) => t.id)).toEqual(created);
+  expect(rest.next_cursor).toBeNull();
+  const forum = await api(
+    base + "/channels",
+    guest,
+    "POST",
+    { kind: "forum", name: "Discussion" },
+    201,
+  );
+  const path = base + "/channels/" + forum.id;
+  await api(path + "/messages", guest, "POST", { body: "No top-level messages" }, 400);
+  const { topic } = await api(
+    path + "/topics",
+    guest,
+    "POST",
+    { name: "Question", body: "First post" },
+    201,
+  );
+  expect(topic.parent_message_id).toBeNull();
+  expect((await api(path + "/topics", owner)).topics).toMatchObject([
+    { id: topic.id, latest_reply: null },
+  ]);
+  await api(path, owner, "DELETE");
+  await api(base + "/channels/" + topic.id + "/messages", guest, "POST", { body: "Closed" }, 410);
+});
+
+test("topic creation binds the creator's staged chat files atomically", async () => {
+  const { base, t } = await setupTeam();
+  const chat = base + "/channels/" + t.channel_id;
+  const bytes = new TextEncoder().encode("Notes");
+  const file = {
+    filename: "notes.txt",
+    content_type: "text/plain",
+    size_bytes: bytes.length,
+    sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
+  };
+  const grant = await api(chat + "/files", guest, "POST", file, 201);
+  await api(grant.upload_url.replace("/api/cowork", ""), undefined, "PUT", bytes);
+  const input = { name: "Notes", attachment_ids: [grant.file_id] };
+  await api(chat + "/topics", owner, "POST", input, 409);
+  expect((await api(chat + "/messages", owner)).messages).toEqual([]);
+  const detail = await api(chat + "/topics", guest, "POST", input, 201);
+  expect(detail.opening_message.attachments).toMatchObject([
+    { id: grant.file_id, sha256: file.sha256 },
+  ]);
+  const forum = await api(base + "/channels", guest, "POST", { kind: "forum", name: "Forum" }, 201);
+  const forumPath = base + "/channels/" + forum.id;
+  await api(forumPath + "/files", guest, "POST", file, 400);
+  const staged = await api(chat + "/files", guest, "POST", file, 201);
+  const post = await api(
+    forumPath + "/topics",
+    guest,
+    "POST",
+    { name: "Forum notes", attachment_ids: [staged.file_id] },
+    201,
+  );
+  expect(post.opening_message.attachments).toMatchObject([
+    { id: staged.file_id, sha256: file.sha256 },
+  ]);
+});
+
+test("reading a topic preserves the parent visit and archiving its parent clears child requests and attention", async () => {
+  const { base, t, mention } = await setupTeam();
+  const { id } = await api(base + "/channels", guest, "POST", { name: "Work" }, 201);
+  const parent = base + "/channels/" + id;
+  const { topic } = await api(
+    parent + "/topics",
+    guest,
+    "POST",
+    { name: "Decision", body: "Start" },
+    201,
+  );
+  const child = base + "/channels/" + topic.id;
+  await api(parent + "/read", guest, "POST", { seq: 1 });
+  await api(child + "/read", guest, "POST", { seq: 1 });
+  expect((await api("/teams", guest)).teams).toMatchObject([{ id: t.id, last_channel_id: id }]);
+  const sent = await api(
+    child + "/messages",
+    owner,
+    "POST",
+    { body: "Review", mentions: [mention, { target_kind: "user", target_id: guest }] },
+    201,
+  );
+  const summary = "/inbox/summary?team_id=" + t.id;
+  expect((await api(summary, guest)).attention_items).toMatchObject([{ message_id: sent.id }]);
+  expect((await api(base + "/snapshot", guest)).recent_topics).toMatchObject([{ id: topic.id }]);
+  await api(parent, owner, "DELETE");
+  expect((await api(base + "/snapshot", guest)).recent_topics).toEqual([]);
+  expect((await api(summary, guest)).attention_items).toEqual([]);
+  expect((await api(summary, owner)).total_pending_count).toBe(0);
+  const item = await api("/inbox/" + sent.requests[0].request_id, owner);
+  expect(item).toMatchObject({ status: "dismissed", close_reason: "channel_archived" });
+});

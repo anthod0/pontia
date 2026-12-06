@@ -69,13 +69,17 @@ function memoryStorage(local: Database) {
   return {
     sql: {
       exec(query: string, ...params: SQLQueryBindings[]) {
-        if (/^\s*(SELECT|PRAGMA table_info)/i.test(query) || /\bRETURNING\b/i.test(query)) {
+        if (
+          /^\s*(SELECT|PRAGMA (?:table_info|foreign_keys$|foreign_key_check))/i.test(query) ||
+          /\bRETURNING\b/i.test(query)
+        ) {
           const rows = local.query(query).all(...params);
           return { toArray: () => rows, one: () => rows[0] };
         }
         local.exec(query, params);
       },
     },
+    sync: async () => {},
     transactionSync: <T>(change: () => T) => local.transaction(change)(),
     setAlarm: async () => {},
     deleteAlarm: async () => {},
@@ -83,7 +87,7 @@ function memoryStorage(local: Database) {
 }
 async function fixture(local: Database, teamId = "team") {
   const storage = memoryStorage(local);
-  migrate(storage);
+  await migrate(storage);
   local.run(
     "INSERT INTO team_meta(id,team_id,slug,name,owner_user_id,sync_epoch) VALUES(1,?,?,'Team','alice',1)",
     [teamId, teamId],
@@ -133,10 +137,11 @@ test("upgrading a team corrects both projected and queued default-bot mentions",
       WHERE event_type='cowork_inbox_index';
     ALTER TABLE team_members DROP COLUMN presence_preference;
     ALTER TABLE inbox_requests DROP COLUMN delivery_lease_until;
+    DROP INDEX idx_live_message_seq;
     DROP INDEX idx_outbox_pending;
     ALTER TABLE d1_sync_outbox DROP COLUMN dead_letter_at;
     DELETE FROM schema_migrations WHERE version>=4`);
-  migrate(memoryStorage(local));
+  await migrate(memoryStorage(local));
   await out.flush();
   for (const rid of ["projected", "queued"])
     expect(await getInboxItemDetail(d1, "alice", rid)).toMatchObject({ mention_kind: "user" });

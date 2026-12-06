@@ -35,13 +35,17 @@ import type { MessageInput } from "../src/validation";
 
 let db: Database;
 let out: Outbox;
-beforeEach(() => {
+beforeEach(async () => {
   db = new Database(":memory:");
   const storage = {
+    sync: async () => {},
     transactionSync: <T>(fn: () => T) => db.transaction(fn)(),
     sql: {
       exec(query: string, ...params: SQLQueryBindings[]) {
-        if (/^\s*(SELECT|PRAGMA table_info)/i.test(query) || /\bRETURNING\b/i.test(query)) {
+        if (
+          /^\s*(SELECT|PRAGMA (?:table_info|foreign_keys$|foreign_key_check))/i.test(query) ||
+          /\bRETURNING\b/i.test(query)
+        ) {
           const rows = db.query(query).all(...params);
           return {
             one: () => {
@@ -55,7 +59,7 @@ beforeEach(() => {
       },
     },
   } as unknown as DurableObjectStorage;
-  migrate(storage);
+  await migrate(storage);
   db.exec(`INSERT INTO team_meta(id,team_id,slug,name,owner_user_id,sync_epoch) VALUES(1,'team','team','Team','alice',8);
     INSERT INTO team_members(user_id,role) VALUES('alice','owner'),('bob','member'),('cara','member');
     INSERT INTO channels(id,slug,name,created_by,is_default) VALUES('g','general','General','alice',1);`);
