@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use std::process::Command;
 
 #[tokio::test]
-async fn profile_commands_and_the_bot_alias_use_the_local_bearer_token() {
+async fn profile_commands_use_the_local_bearer_token() {
     let root = tempfile::tempdir().unwrap();
     let (tx, mut requests) = tokio::sync::mpsc::unbounded_channel();
     let app = Router::new().route(
@@ -107,12 +107,8 @@ async fn profile_commands_and_the_bot_alias_use_the_local_bearer_token() {
             json!({"session_id":null,"command":expected})
         );
     }
-    for (prefix, session) in [
-        (&["bot", "--json", "profile"][..], false),
-        (&["bot", "profile", "--json"], true),
-        (&["profile", "--json"], true),
-    ] {
-        let output = cli(&[prefix, &["list"]].concat(), session).await;
+    for session in [false, true] {
+        let output = cli(&["profile", "--json", "list"], session).await;
         assert!(
             output.status.success(),
             "{}",
@@ -151,15 +147,10 @@ fn profile_templates_work_offline_without_a_session() {
         String::from_utf8(output.stdout).unwrap()
     };
     assert!(cli(&["profile", "templates"]).starts_with("# Agent Profile Templates\n"));
-    for args in [
-        &["profile", "templates", "--json"][..],
-        &["bot", "--json", "profile", "templates"],
-    ] {
-        assert_eq!(
-            cli(args),
-            include_str!("../../../assets/agent-profile-templates.json")
-        );
-    }
+    assert_eq!(
+        cli(&["profile", "templates", "--json"]),
+        include_str!("../../../assets/agent-profile-templates.json")
+    );
     for args in [vec!["profile", "-h"], vec!["profile", "create", "-h"]] {
         assert!(cli(&args).contains("pontia profile templates"));
     }

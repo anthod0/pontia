@@ -43,9 +43,6 @@ pub(super) enum BotTool {
     Todo(TodoCommand),
     /// Send one complete reply to the user
     SendToUser(SendToUser),
-    /// Manage shared Agent Profiles
-    #[command(subcommand, after_help = crate::profile::CREATE_HELP)]
-    Profile(crate::profile::ProfileCommand),
     /// Register an existing directory or change a Workspace description
     #[command(subcommand)]
     Workspace(WorkspaceCommand),

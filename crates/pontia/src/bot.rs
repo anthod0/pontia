@@ -14,10 +14,8 @@ use args::{BotTool, MemoryCommand};
 pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
     let session_id = env::var("PONTIA_SESSION_ID")
         .ok()
-        .filter(|id| !id.trim().is_empty());
-    if session_id.is_none() && !matches!(command.command, BotTool::Profile(_)) {
-        return Err("Missing PONTIA_SESSION_ID; run bot tools inside a Pontia Session".into());
-    }
+        .filter(|id| !id.trim().is_empty())
+        .ok_or("Missing PONTIA_SESSION_ID; run bot tools inside a Pontia Session")?;
     let mut reason = None;
     let (endpoint, input, grouped) = match command.command {
         BotTool::Dreaming(input) => ("dreaming", json!(input), true),
@@ -30,7 +28,6 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
             reason = input.reason;
             (endpoint, json!(input.command), true)
         }
-        BotTool::Profile(input) => return crate::profile::run(input, command.json).await,
         BotTool::Workspace(input) => ("workspace", json!(input), true),
         BotTool::ChatHistory(input) => ("chat-history", json!(input.into_query()), false),
         BotTool::SessionMessages(input) => ("session-messages", json!(input), false),

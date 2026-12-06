@@ -413,7 +413,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Mark an existing Bot chat message as a todo or resolve it from the conversation. The Todo view separates pending items from recent activity grouped by day.
-- Use `pontia bot profile templates` to browse the recommended Agent Profiles, including offline. Bots can guide you through creating your first Profile. All six built-in templates enable YOLO mode by default.
+- Use `pontia profile templates` to browse the recommended Agent Profiles, including offline. Bots can guide you through creating your first Profile. All six built-in templates enable YOLO mode by default.
 - Bots can search their own chat history when recalling earlier conversations.
 
 ### Changed
@@ -563,7 +563,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Bots can list, inspect, create, edit, and delete shared Agent Profiles with `pontia bot profile`, and look up available clients and models.
+- Bots can list, inspect, create, edit, and delete shared Agent Profiles with `pontia profile`, and look up available clients and models.
 - In a Dashboard Bot chat, open the Search tab to find a message and jump to it in the conversation. Messages also show their send times.
 - The Git panel in a Dashboard Session shows the Workspace's branch, staged and unstaged changes, untracked files, and conflicts. Select a file to read its diff.
 - In Dashboard Settings, open Memory to search the memories shared by Bots on the device. The About you tab shows their shared `USER.md`.
