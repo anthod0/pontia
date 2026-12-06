@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Edge control hosts use HTTP-01 for ACME issuance and renewal. Allow inbound TCP port 80 for validation. Managed preview wildcard certificates continue to use DNS-01.
+
 ## [0.11.7] - 2026-12-06
 
 ### Added

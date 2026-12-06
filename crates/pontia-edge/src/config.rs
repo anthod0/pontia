@@ -8,7 +8,7 @@ use pontia_tunnel::endpoint::{is_public_host, is_public_hostname};
 use reqwest::Url;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
-use crate::{acme::AcmeChallenge, files::atomic_write, port::validate_edge_port};
+use crate::{files::atomic_write, port::validate_edge_port};
 
 pub(crate) fn default_port() -> u16 {
     443
@@ -174,8 +174,6 @@ pub struct ServiceConfig {
     pub hostname: String,
     #[serde(default = "default_port")]
     pub port: u16,
-    #[serde(default)]
-    pub acme_challenge: AcmeChallenge,
     #[serde(default = "default_dashboard_origin")]
     pub browser_dashboard_origin: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -288,22 +286,16 @@ mod tests {
     fn endpoint_configuration_survives_restart() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("config.json");
-        for (hostname, port, acme_challenge, preview) in [
-            ("edge.example.com", 443, AcmeChallenge::Http01, None),
-            ("8.8.8.8", 443, AcmeChallenge::Http01, None),
-            ("2606:4700:4700::1111", 8443, AcmeChallenge::Http01, None),
-            ("edge.example.com", 8443, AcmeChallenge::Http01, None),
-            (
-                "sg.edge.pontia.dev",
-                8443,
-                AcmeChallenge::Dns01,
-                Some("sg.pontia.run"),
-            ),
+        for (hostname, port, preview) in [
+            ("edge.example.com", 443, None),
+            ("8.8.8.8", 443, None),
+            ("2606:4700:4700::1111", 8443, None),
+            ("edge.example.com", 8443, None),
+            ("sg.edge.pontia.dev", 8443, Some("sg.pontia.run")),
         ] {
             let config = ServiceConfig {
                 hostname: hostname.to_owned(),
                 port,
-                acme_challenge,
                 browser_dashboard_origin: default_dashboard_origin(),
                 preview_base_hostname: preview.map(str::to_owned),
                 preview_tls_cert_path: None,
@@ -317,7 +309,6 @@ mod tests {
         let config = ServiceConfig::read(&path).unwrap();
         assert_eq!(config.preview_base_hostname, None);
         assert_eq!(config.port, 443);
-        assert_eq!(config.acme_challenge, AcmeChallenge::Http01);
         config.save(&path).unwrap();
         assert!(
             !std::fs::read_to_string(&path)
@@ -337,23 +328,6 @@ mod tests {
                 .unwrap()
                 .contains("cloud_origin")
         );
-    }
-
-    #[test]
-    fn existing_managed_edges_keep_dns_renewal_and_their_explicit_preview_hostname() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("config.json");
-        let stored = br#"{"hostname":"cn.edge.pontia.dev","port":8443,"acme_challenge":"dns-01","browser_dashboard_origin":"https://app.pontia.dev","preview_base_hostname":"cn.pontia.run"}"#;
-        std::fs::write(&path, stored).unwrap();
-
-        let config = ServiceConfig::read(&path).unwrap();
-
-        assert_eq!(config.acme_challenge, AcmeChallenge::Dns01);
-        assert_eq!(
-            config.preview_base_hostname.as_deref(),
-            Some("cn.pontia.run")
-        );
-        assert_eq!(std::fs::read(&path).unwrap(), stored);
     }
 
     #[test]

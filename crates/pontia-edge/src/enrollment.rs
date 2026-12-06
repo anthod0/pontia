@@ -122,13 +122,10 @@ impl HttpCloudClient {
         &self,
         credential: &str,
         operation: DnsOperation,
-        preview: bool,
         value: &str,
     ) -> Result<()> {
-        let mut body = serde_json::json!({ "operation": operation, "value": value });
-        if preview {
-            body["scope"] = "preview".into();
-        }
+        let body =
+            serde_json::json!({ "scope": "preview", "operation": operation, "value": value });
         let response = self
             .client
             .post(self.endpoint("api/edge/dns-challenge")?)

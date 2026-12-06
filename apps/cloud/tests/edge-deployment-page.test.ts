@@ -335,7 +335,6 @@ test("an authenticated user issues a deployment for a normalized hostname they e
   expect(result.deployment.hostname).toBe("edge.example.com");
   expect(result.deployment.command).toContain("sudo pontia-edge init");
   expect(result.deployment.command).not.toContain("--port");
-  expect(result.deployment.command).not.toContain("--acme-challenge");
   expect(result.deployment.command).not.toContain("--agree-to-lets-encrypt-subscriber-agreement");
 });
 

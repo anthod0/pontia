@@ -57,9 +57,6 @@ fn init_accepts_edge_and_preview_ports_and_always_uses_http_validation() {
         };
         assert_eq!(args.preview_ports.as_deref(), Some(value));
     }
-    for method in ["dns-01", "http-01"] {
-        assert!(Cli::try_parse_from(base.into_iter().chain(["--acme-challenge", method])).is_err());
-    }
     for port in ["0", "25", "6000", "65536"] {
         assert!(Cli::try_parse_from(base.into_iter().chain(["--port", port])).is_err());
     }

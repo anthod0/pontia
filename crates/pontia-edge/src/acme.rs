@@ -21,13 +21,12 @@ use crate::{
 pub struct CloudDnsChallenges<'a> {
     pub client: &'a HttpCloudClient,
     pub credential: &'a str,
-    pub preview: bool,
 }
 
 impl CloudDnsChallenges<'_> {
     async fn change(&self, operation: DnsOperation, value: &str) -> Result<()> {
         self.client
-            .dns_challenge(self.credential, operation, self.preview, value)
+            .dns_challenge(self.credential, operation, value)
             .await
     }
 }
@@ -53,18 +52,18 @@ async fn complete_dns_and_save(
     result
 }
 
-pub async fn issue_dns_and_save(
+pub async fn issue_preview_and_save(
     issuer: &InstantAcmeIssuer,
-    hostname: &str,
+    preview_base: &str,
     tls_path: &Path,
     dns: &CloudDnsChallenges<'_>,
     output: &mut (impl Write + ?Sized),
 ) -> Result<()> {
-    let order = issuer.prepare_dns(hostname).await?;
+    let order = issuer.prepare_dns(preview_base).await?;
     if let Some(value) = &order.value {
         dns.change(DnsOperation::Publish, value).await?;
     }
-    complete_dns_and_save(order, hostname, tls_path, dns, output).await
+    complete_dns_and_save(order, preview_base, tls_path, dns, output).await
 }
 
 pub async fn issue_http_and_save(
@@ -91,16 +90,6 @@ pub async fn issue_http_and_save(
     result
 }
 
-/// New edges use HTTP-01; DNS-01 keeps renewing edges registered under the managed zone.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
-pub enum AcmeChallenge {
-    #[default]
-    #[serde(rename = "http-01")]
-    Http01,
-    #[serde(rename = "dns-01")]
-    Dns01,
-}
-
 struct PreparedDnsOrder {
     order: Order,
     value: Option<String>,
@@ -113,12 +102,7 @@ impl PreparedDnsOrder {
         output: &mut (impl Write + ?Sized),
     ) -> Result<IssuedCertificate> {
         if let Some(value) = &self.value {
-            wait_for_txt(
-                hostname.strip_prefix("*.").unwrap_or(hostname),
-                value,
-                output,
-            )
-            .await?;
+            wait_for_txt(hostname, value, output).await?;
         }
         report_issuance_progress(async {
             tokio::time::timeout(Duration::from_secs(180), self.validate_and_issue())
@@ -237,9 +221,9 @@ impl InstantAcmeIssuer {
         }
     }
 
-    async fn prepare_dns(&self, hostname: &str) -> Result<PreparedDnsOrder> {
+    async fn prepare_dns(&self, preview_base: &str) -> Result<PreparedDnsOrder> {
         tokio::time::timeout(Duration::from_secs(60), async {
-            prepare_dns_order(self.account().await?, hostname).await
+            prepare_dns_order(self.account().await?, preview_base).await
         })
         .await
         .context("Let's Encrypt DNS-01 order preparation timed out after 60 seconds")?
@@ -255,9 +239,11 @@ impl InstantAcmeIssuer {
     }
 }
 
-async fn prepare_dns_order(account: Account, hostname: &str) -> Result<PreparedDnsOrder> {
+async fn prepare_dns_order(account: Account, preview_base: &str) -> Result<PreparedDnsOrder> {
     let mut order = account
-        .new_order(&NewOrder::new(&[Identifier::Dns(hostname.to_owned())]))
+        .new_order(&NewOrder::new(&[Identifier::Dns(format!(
+            "*.{preview_base}"
+        ))]))
         .await?;
     let mut value = None;
     let mut authorizations = order.authorizations();

@@ -3,9 +3,7 @@ import { eq } from "drizzle-orm";
 import { environment } from "$lib/server/auth/http";
 import { edges } from "@pontia/cloud-db/schema";
 import {
-  CloudflareDnsProvider,
   isLegacyEdgeDnsOwner,
-  managedEdgeDns,
   previewBase,
   previewDns,
   validDnsChallenge,
@@ -27,7 +25,7 @@ export const POST: RequestHandler = async (event) => {
     if (
       Object.keys(body).some((key) => !["operation", "value", "scope"].includes(key)) ||
       (body.operation !== "publish" && body.operation !== "cleanup") ||
-      (body.scope !== undefined && body.scope !== "control" && body.scope !== "preview") ||
+      body.scope !== "preview" ||
       !validDnsChallenge(body.value)
     ) {
       return json({ error: "invalid_dns_challenge" }, { status: 400 });
@@ -42,7 +40,6 @@ export const POST: RequestHandler = async (event) => {
     const edge = await db
       .select({
         userId: edges.userId,
-        tunnelUrl: edges.tunnelUrl,
         previewLabel: edges.previewLabel,
       })
       .from(edges)
@@ -53,20 +50,14 @@ export const POST: RequestHandler = async (event) => {
     if (!isLegacyEdgeDnsOwner(env, edge.userId)) {
       return json({ error: "forbidden" }, { status: 403 });
     }
-    if (body.scope === "preview" && !env.PREVIEW_ZONE) {
+    if (!env.PREVIEW_ZONE) {
       return json({ error: "edge_preview_unavailable" }, { status: 409 });
     }
-    hostname =
-      body.scope === "preview"
-        ? previewBase(edge.previewLabel, env.PREVIEW_ZONE)
-        : (managedEdgeDns(edge.tunnelUrl)?.hostname ?? null);
+    hostname = previewBase(edge.previewLabel, env.PREVIEW_ZONE);
     if (!hostname) return json({ error: "invalid_edge" }, { status: 409 });
     if (!(await env.EDGE_DNS_RATE_LIMIT.limit({ key: edgeId })).success)
       return json({ error: "rate_limited" }, { status: 429 });
-    const dns =
-      body.scope === "preview"
-        ? previewDns(env)
-        : new CloudflareDnsProvider(env.CLOUDFLARE_DNS_TOKEN, env.CLOUDFLARE_DNS_ZONE_ID);
+    const dns = previewDns(env);
     if (operation === "publish") await dns.publishTxt(hostname, body.value);
     else await dns.cleanupTxt(hostname, body.value);
     console.info({

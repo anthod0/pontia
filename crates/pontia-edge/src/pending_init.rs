@@ -115,12 +115,12 @@ mod tests {
     }
 
     #[test]
-    fn rejects_the_removed_acme_challenge_field() {
+    fn rejects_unknown_fields() {
         let test_root = tempfile::tempdir().unwrap();
         let path = test_root.path().join("pending-init.json");
         fs::write(
             &path,
-            br#"{"edge_id":"0199791c-6600-7000-8000-000000000001","ticket":"pet_v1_secret","acme_staging":false,"port":null,"preview_ports":null,"acme_challenge":"dns-01"}"#,
+            br#"{"edge_id":"0199791c-6600-7000-8000-000000000001","ticket":"pet_v1_secret","acme_staging":false,"port":null,"preview_ports":null,"unknown":true}"#,
         )
         .unwrap();
 

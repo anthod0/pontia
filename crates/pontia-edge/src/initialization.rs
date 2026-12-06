@@ -2,7 +2,7 @@ use std::{io::Write, path::Path, time::Duration};
 
 use anyhow::{Context, Result};
 use pontia_edge::{
-    acme::{ACCOUNT_PATH, AcmeChallenge, InstantAcmeIssuer, TLS_PATH, issue_http_and_save},
+    acme::{ACCOUNT_PATH, InstantAcmeIssuer, TLS_PATH, issue_http_and_save},
     config::{
         CLOUD_ORIGIN, CONFIG_PATH, PortPreviewConfig, PortPreviewSetting, ServiceConfig,
         hostname_from_tunnel_url,
@@ -104,7 +104,6 @@ async fn init_with_output<W: Write + ?Sized>(
     let expected_config = ServiceConfig {
         hostname: hostname.clone(),
         port: args.https_port(),
-        acme_challenge: AcmeChallenge::Http01,
         browser_dashboard_origin: "https://app.pontia.dev".to_owned(),
         preview_base_hostname: None,
         preview_tls_cert_path: None,

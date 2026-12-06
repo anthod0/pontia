@@ -16,6 +16,7 @@ const edgeId = "0199791c-6600-7000-8000-000000000001";
 const secret = base64url.encode(new Uint8Array(32).fill(31));
 const credential = `pec_v1_${edgeId}_${secret}`;
 const hostname = "brave-atlas.edge.pontia.dev";
+const previewHostname = "brave-atlas.pontia.run";
 const value = "x".repeat(43);
 afterEach(() => mock.restore());
 
@@ -79,7 +80,12 @@ function unexpectedProvider() {
 
 test("TXT publication retries reuse value and old cleanup cannot delete newer values", async () => {
   const records = [
-    { id: "newer", type: "TXT", name: `_acme-challenge.${hostname}`, content: "y".repeat(43) },
+    {
+      id: "newer",
+      type: "TXT",
+      name: `_acme-challenge.${previewHostname}`,
+      content: "y".repeat(43),
+    },
   ];
   const writes: string[] = [];
   mockProvider(async (input, init) => {
@@ -95,11 +101,11 @@ test("TXT publication retries reuse value and old cleanup cannot delete newer va
     }
     return Response.json({ success: true, result: records });
   });
-  const dns = new CloudflareDnsProvider("secret", "zone");
-  await dns.publishTxt(hostname, value);
-  await dns.publishTxt(hostname, value);
-  await dns.cleanupTxt(hostname, value);
-  await dns.cleanupTxt(hostname, value);
+  const dns = new CloudflareDnsProvider("secret", "preview-zone", "pontia.run");
+  await dns.publishTxt(previewHostname, value);
+  await dns.publishTxt(previewHostname, value);
+  await dns.cleanupTxt(previewHostname, value);
+  await dns.cleanupTxt(previewHostname, value);
   expect(writes).toEqual(["create", "delete:current"]);
   expect(records.map((record) => record.id)).toEqual(["newer"]);
   await expect(dns.publishTxt("attacker.example", value)).rejects.toThrow();
@@ -108,7 +114,7 @@ test("TXT publication retries reuse value and old cleanup cannot delete newer va
 test("renewal authenticates before edge-ID rate limiting and derives its own TXT hostname", async () => {
   await registered();
   const keys: string[] = [];
-  const body = { operation: "publish", value };
+  const body = { scope: "preview", operation: "publish", value };
   expect((await call(event(body, "invalid", true, keys))).status).toBe(401);
   expect(keys).toEqual([]);
   expect((await call(event(body, credential, false, keys))).status).toBe(429);
@@ -122,19 +128,21 @@ test("renewal authenticates before edge-ID rate limiting and derives its own TXT
   const log = spyOn(console, "info").mockImplementation(() => undefined);
   expect((await call(event(body))).status).toBe(200);
   expect(JSON.parse(requests[1])).toMatchObject({
-    name: `_acme-challenge.${hostname}`,
+    name: `_acme-challenge.${previewHostname}`,
     content: JSON.stringify(value),
   });
   expect(JSON.stringify(log.mock.calls)).not.toContain(credential);
   expect(JSON.stringify(log.mock.calls)).not.toContain("provider-secret");
-  expect((await call(event({ operation: "cleanup", value }))).status).toBe(200);
+  expect((await call(event({ scope: "preview", operation: "cleanup", value }))).status).toBe(200);
 });
 
 test("DNS challenges no longer accept deployment tickets", async () => {
   await registered();
   unexpectedProvider();
   for (const operation of ["publish", "cleanup"]) {
-    const response = await call(event({ operation, value, ticket: "pet_v1_ticket" }));
+    const response = await call(
+      event({ scope: "preview", operation, value, ticket: "pet_v1_ticket" }),
+    );
     expect(response.status).toBe(400);
     expect((await response.json()) as unknown).toEqual({ error: "invalid_dns_challenge" });
   }
@@ -143,7 +151,7 @@ test("DNS challenges no longer accept deployment tickets", async () => {
     (
       await call(
         event(
-          { operation: "cleanup", value },
+          { scope: "preview", operation: "cleanup", value },
           credential.replace(edgeId, "0199791c-6600-7000-8000-000000000002"),
         ),
       )
@@ -162,13 +170,11 @@ test.each([
     await registered();
     unexpectedProvider();
     const keys: string[] = [];
-    for (const scope of [undefined, "preview"]) {
-      const response = await call(
-        event({ operation: "publish", value, scope }, credential, true, keys, owners),
-      );
-      expect(response.status).toBe(403);
-      expect((await response.json()) as unknown).toEqual({ error: "forbidden" });
-    }
+    const response = await call(
+      event({ operation: "publish", value, scope: "preview" }, credential, true, keys, owners),
+    );
+    expect(response.status).toBe(403);
+    expect((await response.json()) as unknown).toEqual({ error: "forbidden" });
     for (const operation of ["provision", "confirm"] as const) {
       const response = await manageEdgePreview(
         event({}, credential, true, keys, owners),
@@ -184,49 +190,22 @@ test.each([
 test("self-hosted edges on their own domains have no Cloud DNS or preview", async () => {
   await registered("private", { tunnelUrl: "wss://edge.example.com/tunnel" });
   unexpectedProvider();
-  for (const scope of [undefined, "preview"]) {
-    const response = await call(event({ operation: "publish", value, scope }));
-    expect(response.status).toBe(409);
-    expect((await response.json()) as unknown).toEqual({ error: "invalid_edge" });
-  }
+  const response = await call(event({ operation: "publish", value, scope: "preview" }));
+  expect(response.status).toBe(409);
+  expect((await response.json()) as unknown).toEqual({ error: "invalid_edge" });
   for (const operation of ["provision", "confirm"] as const) {
     expect((await manageEdgePreview(event({}), operation)).status).toBe(409);
   }
 });
 
-test.each(["public", "private"] as const)(
-  "a legacy owner's %s edge renews its control certificate through Cloud DNS",
-  async (scope) => {
-    await registered(scope);
-    const names: string[] = [];
-    mockProvider(async (input, init) => {
-      if (init?.method === "POST") names.push(JSON.parse(String(init.body)).name);
-      return Response.json({ success: true, result: [] });
-    });
-    expect((await call(event({ operation: "publish", value }))).status).toBe(200);
-    expect(names).toEqual([`_acme-challenge.${hostname}`]);
-  },
-);
-
-test("a managed control host and a differently named preview renew only their own TXT records", async () => {
-  await registered("private", {
-    tunnelUrl: `wss://${hostname}/tunnel`,
-    previewLabel: "heady-cross",
-  });
-  const writes: string[][] = [];
-  mockProvider(async (input, init) => {
-    if (init?.method === "POST") {
-      writes.push([new URL(String(input)).pathname, JSON.parse(String(init.body)).name]);
+test("control and unscoped challenges are rejected before DNS access", async () => {
+  await registered();
+  unexpectedProvider();
+  for (const scope of ["control", undefined]) {
+    for (const operation of ["publish", "cleanup"]) {
+      expect((await call(event({ scope, operation, value }))).status).toBe(400);
     }
-    return Response.json({ success: true, result: [] });
-  });
-  for (const scope of ["control", "preview"]) {
-    expect((await call(event({ scope, operation: "publish", value }))).status).toBe(200);
   }
-  expect(writes).toEqual([
-    ["/client/v4/zones/zone/dns_records", `_acme-challenge.${hostname}`],
-    ["/client/v4/zones/preview-zone/dns_records", "_acme-challenge.heady-cross.pontia.run"],
-  ]);
 });
 
 test.each([[], ["10.0.0.1"], ["8.8.8.8", "1.1.1.1"]])(
@@ -249,7 +228,7 @@ test.each([[], ["10.0.0.1"], ["8.8.8.8", "1.1.1.1"]])(
 test("a tunnel outside the single-label managed zone is rejected", async () => {
   await registered("private", { tunnelUrl: "wss://a.brave-atlas.edge.pontia.dev/tunnel" });
   unexpectedProvider();
-  expect((await call(event({ operation: "publish", value }))).status).toBe(409);
+  expect((await call(event({ scope: "preview", operation: "publish", value }))).status).toBe(409);
   expect((await manageEdgePreview(event({}), "provision")).status).toBe(409);
 });
 
@@ -266,13 +245,6 @@ test.each([
       previewLabel: label,
     });
     const base = `${label}.pontia.run`;
-    if (custom) {
-      for (const control of [undefined, "control"]) {
-        expect((await call(event({ scope: control, operation: "publish", value }))).status).toBe(
-          409,
-        );
-      }
-    }
     const records = new Map<
       string,
       { id: string; type: string; name: string; content: string; proxied?: boolean }

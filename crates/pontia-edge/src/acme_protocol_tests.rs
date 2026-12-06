@@ -6,6 +6,7 @@ use axum::{
     http::{HeaderMap, Uri},
     response::IntoResponse,
 };
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::json;
 
 use super::*;
@@ -50,6 +51,7 @@ struct CaState {
     origin: String,
     accounts: usize,
     orders: usize,
+    hostname: String,
     ready: bool,
     finalized: bool,
     txt: Option<String>,
@@ -57,7 +59,11 @@ struct CaState {
     stall_http: bool,
 }
 
-async fn ca(State(state): State<Arc<Mutex<CaState>>>, uri: Uri) -> impl IntoResponse {
+async fn ca(
+    State(state): State<Arc<Mutex<CaState>>>,
+    uri: Uri,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
     let stall_http = state.lock().unwrap().stall_http;
     if uri.path() == "/http" && stall_http {
         std::future::pending::<()>().await;
@@ -77,7 +83,8 @@ async fn ca(State(state): State<Arc<Mutex<CaState>>>, uri: Uri) -> impl IntoResp
             json!({ "status": "valid" })
         }
         "/auth" => json!({
-            "identifier": { "type": "dns", "value": "brave-atlas.edge.pontia.dev" }, "status": "pending",
+            "identifier": { "type": "dns", "value": state.hostname.trim_start_matches("*.") }, "status": "pending",
+            "wildcard": state.hostname.starts_with("*."),
             "challenges": [
                 { "type": "dns-01", "url": format!("{base}/dns"), "token": format!("token-{}", state.orders), "status": "pending" },
                 { "type": "http-01", "url": format!("{base}/http"), "token": format!("token-{}", state.orders), "status": "pending" },
@@ -97,6 +104,15 @@ async fn ca(State(state): State<Arc<Mutex<CaState>>>, uri: Uri) -> impl IntoResp
         "/certificate" => return (headers, "issued-certificate".to_owned()).into_response(),
         "/new-order" | "/order" | "/finalize" => {
             if uri.path() == "/new-order" {
+                let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                let payload = URL_SAFE_NO_PAD
+                    .decode(request["payload"].as_str().unwrap())
+                    .unwrap();
+                let order: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+                state.hostname = order["identifiers"][0]["value"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
                 state.orders += 1;
                 state.ready = false;
                 state.finalized = false;
@@ -186,9 +202,10 @@ async fn dns_initial_issuance_and_renewal_reuse_local_account_and_keep_private_k
             ))))
             .await
             .unwrap();
-        let order = prepare_dns_order(account, "brave-atlas.edge.pontia.dev")
+        let order = prepare_dns_order(account, "brave-atlas.pontia.run")
             .await
             .unwrap();
+        assert_eq!(state.lock().unwrap().hostname, "*.brave-atlas.pontia.run");
         let value = order.value.clone().unwrap();
         assert_eq!(value.len(), 43);
         assert!(!state.lock().unwrap().ready);
@@ -202,7 +219,6 @@ async fn dns_initial_issuance_and_renewal_reuse_local_account_and_keep_private_k
     assert_ne!(values[0], values[1]);
     assert_eq!(state.lock().unwrap().accounts, 1);
     assert_eq!(state.lock().unwrap().challenges, ["/dns", "/dns"]);
-    // HTTP-01 remains a separate choice even when the same account supports DNS-01.
     let account = issuer
         .load_account(Account::builder_with_http(Box::new(LocalHttp(
             reqwest::Client::new(),

@@ -407,7 +407,6 @@ def prepare_edge(state):
     write_private(state / "edge/config.json", json.dumps({
         "hostname": EDGE_HOST,
         "port": 443,
-        "acme_challenge": "http-01",
         "browser_dashboard_origin": "https://app.pontia.dev",
         "preview_base_hostname": f"{EDGE_NAME}.pontia.run",
     }) + "\n")

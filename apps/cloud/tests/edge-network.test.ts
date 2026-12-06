@@ -447,7 +447,7 @@ test("Cloudflare DNS adapter identifies lookup transport and provider failures",
   });
 });
 
-test("Cloudflare DNS adapter removes the managed A and ACME challenge records", async () => {
+test("Cloudflare DNS adapter removes the managed control A record", async () => {
   const requests: Array<[string, RequestInit]> = [];
   mockGlobalFetch(async (input, init) => {
     const url = String(input);
@@ -465,19 +465,6 @@ test("Cloudflare DNS adapter removes the managed A and ACME challenge records", 
         ],
       });
     }
-    if (url.includes("?type=TXT")) {
-      return Response.json({
-        success: true,
-        result: [
-          {
-            id: "challenge-record",
-            name: "_acme-challenge.brave-atlas.edge.pontia.dev",
-            type: "TXT",
-            content: '"challenge"',
-          },
-        ],
-      });
-    }
     return Response.json({ success: true, result: {} });
   });
 
@@ -485,11 +472,9 @@ test("Cloudflare DNS adapter removes the managed A and ACME challenge records", 
 
   expect(requests.map(([url]) => url)).toEqual([
     "https://api.cloudflare.com/client/v4/zones/zone/dns_records?type=A&name=brave-atlas.edge.pontia.dev&per_page=20&page=1",
-    "https://api.cloudflare.com/client/v4/zones/zone/dns_records?type=TXT&name=_acme-challenge.brave-atlas.edge.pontia.dev&per_page=20&page=1",
     "https://api.cloudflare.com/client/v4/zones/zone/dns_records/address-record",
-    "https://api.cloudflare.com/client/v4/zones/zone/dns_records/challenge-record",
   ]);
-  expect(requests.slice(2).every(([, init]) => init.method === "DELETE")).toBe(true);
+  expect(requests[1][1].method).toBe("DELETE");
 });
 
 test("Cloudflare DNS adapter updates only the exact A record", async () => {

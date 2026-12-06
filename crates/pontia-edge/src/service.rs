@@ -9,8 +9,8 @@ use axum_server::tls_rustls::RustlsConfig;
 use pontia_edge::{
     AccessTokenVerifier, BrowserOrigins, ConnectionLimits, Edge,
     acme::{
-        ACCOUNT_PATH, AcmeChallenge, CloudDnsChallenges, InstantAcmeIssuer, TLS_PATH,
-        issue_dns_and_save, issue_http_and_save,
+        ACCOUNT_PATH, CloudDnsChallenges, InstantAcmeIssuer, TLS_PATH, issue_http_and_save,
+        issue_preview_and_save,
     },
     certificate,
     config::{CLOUD_ORIGIN, CONFIG_PATH, ServiceConfig},
@@ -43,7 +43,7 @@ pub(super) async fn serve() -> Result<()> {
     let tls = startup_tls(
         tls_path,
         &config.hostname,
-        issue_service_certificate(&config, &service_credential, None),
+        issue_service_certificate(&config, None),
     )
     .await?;
     let (server_tls, preview) = match config.preview_base_hostname.clone() {
@@ -98,7 +98,7 @@ pub(super) async fn serve() -> Result<()> {
         dashboard: config.browser_dashboard_origin.clone(),
     };
     let edge = Edge::new(
-        ticket_redeemer(CLOUD_ORIGIN, service_credential.clone())?,
+        ticket_redeemer(CLOUD_ORIGIN, service_credential)?,
         access_tokens,
         origins,
         ConnectionLimits::default(),
@@ -113,8 +113,7 @@ pub(super) async fn serve() -> Result<()> {
     });
     let listener = bind_listener(config.port)?;
     let address = listener.local_addr()?;
-    let shared_acme = (config.port == 80 && config.acme_challenge == AcmeChallenge::Http01)
-        .then(pontia_edge::challenge::ChallengeResponses::default);
+    let shared_acme = (config.port == 80).then(pontia_edge::challenge::ChallengeResponses::default);
     let router = if let (Some(base), Some(_)) =
         (&config.preview_base_hostname, &config.preview_tls_cert_path)
     {
@@ -128,12 +127,7 @@ pub(super) async fn serve() -> Result<()> {
             tls.clone(),
         )
     };
-    let renewal = tokio::spawn(renew_certificates(
-        config,
-        service_credential,
-        tls.clone(),
-        shared_acme.clone(),
-    ));
+    let renewal = tokio::spawn(renew_certificates(config, tls.clone(), shared_acme.clone()));
     tracing::info!(target: crate::LOG_TARGET, %address, "starting edge");
     let result = if let Some(responses) = shared_acme {
         axum_server::from_tcp(listener)?
@@ -174,11 +168,10 @@ async fn maintain_preview(
                 let dns = CloudDnsChallenges {
                     client: &client,
                     credential: &credential,
-                    preview: true,
                 };
-                issue_dns_and_save(
+                issue_preview_and_save(
                     &InstantAcmeIssuer::production(ACCOUNT_PATH),
-                    &format!("*.{base}"),
+                    &base,
                     path,
                     &dns,
                     &mut std::io::stdout(),
@@ -204,14 +197,13 @@ async fn maintain_preview(
 
 async fn renew_certificates(
     config: ServiceConfig,
-    credential: String,
     tls: RustlsConfig,
     shared_acme: Option<pontia_edge::challenge::ChallengeResponses>,
 ) {
     tokio::time::sleep(FIRST_RENEWAL_CHECK).await;
     loop {
         if certificate::needs_renewal(Path::new(TLS_PATH), SystemTime::now()) {
-            let result = renew_certificate(&config, &credential, &tls, shared_acme.clone()).await;
+            let result = renew_certificate(&config, &tls, shared_acme.clone()).await;
             if let Err(error) = result {
                 tracing::error!(target: crate::LOG_TARGET, %error, "certificate renewal failed");
             } else {
@@ -224,47 +216,24 @@ async fn renew_certificates(
 
 async fn renew_certificate(
     config: &ServiceConfig,
-    credential: &str,
     tls: &RustlsConfig,
     shared_acme: Option<pontia_edge::challenge::ChallengeResponses>,
 ) -> Result<()> {
-    issue_service_certificate(config, credential, shared_acme).await?;
+    issue_service_certificate(config, shared_acme).await?;
     tls.reload_from_pem_file(TLS_PATH, TLS_PATH).await?;
     Ok(())
 }
 
 async fn issue_service_certificate(
     config: &ServiceConfig,
-    credential: &str,
     shared_acme: Option<pontia_edge::challenge::ChallengeResponses>,
 ) -> Result<()> {
-    let issuer = InstantAcmeIssuer::production(ACCOUNT_PATH);
-    match config.acme_challenge {
-        AcmeChallenge::Http01 => {
-            issue_http_and_save(
-                &issuer,
-                &config.hostname,
-                Path::new(TLS_PATH),
-                shared_acme,
-                &mut std::io::stdout(),
-            )
-            .await
-        }
-        AcmeChallenge::Dns01 => {
-            let client = cloud_client(CLOUD_ORIGIN)?;
-            let dns = CloudDnsChallenges {
-                client: &client,
-                credential,
-                preview: false,
-            };
-            issue_dns_and_save(
-                &issuer,
-                &config.hostname,
-                Path::new(TLS_PATH),
-                &dns,
-                &mut std::io::stdout(),
-            )
-            .await
-        }
-    }
+    issue_http_and_save(
+        &InstantAcmeIssuer::production(ACCOUNT_PATH),
+        &config.hostname,
+        Path::new(TLS_PATH),
+        shared_acme,
+        &mut std::io::stdout(),
+    )
+    .await
 }

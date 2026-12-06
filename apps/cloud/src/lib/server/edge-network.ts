@@ -428,10 +428,13 @@ export class CloudflareDnsProvider {
     if (!this.managedHostname(hostname)) {
       throw new DnsProviderError("lookup", "local_validation_error");
     }
-    const records = [
-      ...(await this.records(this.domain === EDGE_ZONE ? hostname : `*.${hostname}`, "A")),
-      ...(await this.records(`_acme-challenge.${hostname}`, "TXT")),
-    ];
+    const records =
+      this.domain === EDGE_ZONE
+        ? await this.records(hostname, "A")
+        : [
+            ...(await this.records(`*.${hostname}`, "A")),
+            ...(await this.records(`_acme-challenge.${hostname}`, "TXT")),
+          ];
     for (const record of records) {
       await this.txtRequest("delete", `/${encodeURIComponent(record.id)}`, { method: "DELETE" });
     }
