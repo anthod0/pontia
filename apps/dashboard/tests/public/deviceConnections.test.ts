@@ -161,6 +161,78 @@ test.each(["visibilitychange", "pageshow", "online", "focus"])(
   },
 );
 
+test.each(["list", "handshake"])(
+  "retries a stalled %s without a second resume event",
+  async (stage) => {
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("Timed out", "TimeoutError")), ms);
+      return controller.signal;
+    });
+    function stalled(signal: AbortSignal): Promise<never> {
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    }
+    if (stage === "list")
+      vi.mocked(fixture.remote.listPublicDevices).mockImplementationOnce((signal) =>
+        stalled(signal!),
+      );
+    else fixture.connect.mockImplementationOnce((_handle, signal) => stalled(signal));
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(45_000);
+    if (stage === "list") expect(get(manager.error)).not.toBeNull();
+    else expect(device().state).toBe("offline");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(device().state).toBe("online");
+    expect(get(manager.error)).toBeNull();
+  },
+);
+
+test("replaces a transport whose event stream keeps failing after resume", async () => {
+  await manager.refreshDevices();
+  await settle();
+  const runtime = device().runtime!;
+  const oldTransport = fixture.signals.get("office-mac")![0];
+  const request = fixture.request.getMockImplementation()!;
+  fixture.request.mockImplementation((handle, path, init) =>
+    handle === "office-mac" && path.includes("/events/stream") && !oldTransport.aborted
+      ? Promise.reject(new TypeError("connection lost"))
+      : request(handle, path, init),
+  );
+
+  window.dispatchEvent(new Event("pageshow"));
+  await settle();
+  expect(oldTransport.aborted).toBe(true);
+  expect(device().runtime).toBe(runtime);
+  expect(get(runtime.connection.sseStatus)).toBe("open");
+});
+
+test("recovers when the foreground event stream never receives response headers", async () => {
+  await manager.refreshDevices();
+  await settle();
+  const runtime = device().runtime!;
+  const oldTransport = fixture.signals.get("office-mac")![0];
+  const request = fixture.request.getMockImplementation()!;
+  let stall = true;
+  fixture.request.mockImplementation((handle, path, init) => {
+    if (handle === "office-mac" && path.includes("/events/stream") && stall) {
+      stall = false;
+      return new Promise((_resolve, reject) => {
+        init.signal!.addEventListener("abort", () => reject(init.signal!.reason), { once: true });
+      });
+    }
+    return request(handle, path, init);
+  });
+  window.dispatchEvent(new Event("pageshow"));
+  await settle();
+  expect(get(runtime.connection.sseStatus)).toBe("reconnecting");
+  await vi.advanceTimersByTimeAsync(45_000);
+  expect(oldTransport.aborted).toBe(true);
+  expect(device().runtime).toBe(runtime);
+  expect(get(runtime.connection.sseStatus)).toBe("open");
+});
+
 test("a failure arriving after the foreground list refresh gets one immediate recovery", async () => {
   await manager.refreshDevices();
   await settle();

@@ -62,7 +62,11 @@ export function createRemoteAccessFixture() {
         onConnectionFailure?.(new cloud.CloudRequestError("unauthorized", 401)),
       );
       return {
-        connect: () => connect(handle, controller.signal),
+        connect: (signal) =>
+          connect(
+            handle,
+            signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
+          ),
         storageScope: handle,
         signal: controller.signal,
         e2eFetch: (path, init = {}) => {

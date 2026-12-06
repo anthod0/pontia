@@ -8,6 +8,7 @@ import { createApiAccess } from "./apiAccess";
 import type { RemoteAccess } from "./remoteAccessLoader.svelte";
 type PublicDevice = Awaited<ReturnType<RemoteAccess["listPublicDevices"]>>["devices"][number];
 
+const CONNECT_TIMEOUT_MS = 45_000;
 const RESUME_GRACE_MS = 1000;
 
 export type DeviceConnectionState = "connecting" | "online" | "offline" | "sign-in-required";
@@ -194,6 +195,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
     entry.unsubscribe = runtime.connection.sseStatus.subscribe((status) => {
       if (status !== "open") {
         entry.update.confirming = false;
+        if (status === "error" && entry.retryOnFailure) void connect(entry, "recovery");
         return;
       }
       if (!entry.update.pendingTarget) entry.update.connected(fetchDevice);
@@ -201,13 +203,14 @@ export function createDeviceConnections(remote: RemoteAccess) {
       entry.retryTimer = undefined;
       entry.recoveringSince = undefined;
       entry.state = "online";
+      entry.retryOnFailure = false;
       entry.retryState = undefined;
       entry.retryDelay = 5000;
       publish();
     });
     publish();
     try {
-      const target = await connection.connect();
+      const target = await connection.connect(AbortSignal.timeout(CONNECT_TIMEOUT_MS));
       if (connection.signal.aborted) return;
       entry.edgeApiOrigin = target.edgeApiOrigin;
       if (entry.update.pendingTarget) entry.update.connected(fetchDevice);
@@ -266,7 +269,9 @@ export function createDeviceConnections(remote: RemoteAccess) {
     loading.set(userId === null);
     refresh = (async () => {
       try {
-        const listing = await remote.listPublicDevices(lifetime.signal);
+        const listing = await remote.listPublicDevices(
+          AbortSignal.any([lifetime.signal, AbortSignal.timeout(CONNECT_TIMEOUT_MS)]),
+        );
         if (lifetime.signal.aborted) return;
         remote.retainSavedConnections(listing.userId, listing.devices);
         remote.deviceListCache.save({ userId: listing.userId, devices: listing.devices });

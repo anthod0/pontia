@@ -6,6 +6,9 @@ import { createDashboardRefreshScheduler } from "./dashboardRefreshScheduler";
 import { isAuthenticationFailure } from "../api/client";
 import type { DeviceRuntime } from "../device/runtime";
 
+// The Dashboard sends an SSE keepalive every 15 seconds while idle.
+const STREAM_IDLE_TIMEOUT_MS = 45_000;
+
 type DashboardEventListener = (event: DashboardStreamEvent) => void;
 export function createEvents(device: DeviceRuntime) {
   const API_BASE = "/api/v1";
@@ -130,6 +133,19 @@ export function createEvents(device: DeviceRuntime) {
     );
     device.connection.lastConnectionError.set(null);
 
+    let idleTimer: ReturnType<typeof setTimeout>;
+    function armIdleTimeout(): void {
+      if (localController.signal.aborted) return;
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        // A stalled public stream request can be waiting on a shared transport handshake.
+        if (onDisconnected && get(device.connection.sseStatus) !== "open") onDisconnected();
+        else forceReconnect();
+      }, STREAM_IDLE_TIMEOUT_MS);
+    }
+    const clearIdleTimeout = () => clearTimeout(idleTimer);
+    localController.signal.addEventListener("abort", clearIdleTimeout, { once: true });
+    armIdleTimeout();
     void device.systemSettings.refresh(localController.signal);
     try {
       const after = get(device.connection.dashboardStreamCursor);
@@ -159,9 +175,10 @@ export function createEvents(device: DeviceRuntime) {
         throw new Error(`Dashboard event stream failed: ${response.status} ${response.statusText}`);
       }
 
+      armIdleTimeout();
       device.connection.sseStatus.set("open");
       void device.snapshotRefresh.refreshDashboardSnapshot({ reason: "sse_open" });
-      await readSse(response.body, (event, cursor) => {
+      await readSse(response.body, armIdleTimeout, (event, cursor) => {
         if (streamGeneration === generation) handleDashboardEvent(event, cursor);
       });
 
@@ -173,6 +190,9 @@ export function createEvents(device: DeviceRuntime) {
       );
       device.connection.sseStatus.set("error");
       scheduleReconnect(streamGeneration);
+    } finally {
+      clearIdleTimeout();
+      localController.signal.removeEventListener("abort", clearIdleTimeout);
     }
   }
 
@@ -187,6 +207,7 @@ export function createEvents(device: DeviceRuntime) {
 
   async function readSse(
     body: ReadableStream<Uint8Array>,
+    onActivity: () => void,
     onEvent: (event: DashboardStreamEvent, id: string | null) => void,
   ): Promise<void> {
     const reader = body.getReader();
@@ -196,6 +217,7 @@ export function createEvents(device: DeviceRuntime) {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      onActivity();
       buffer += decoder.decode(value, { stream: true });
       let boundary = buffer.search(/\r?\n\r?\n/);
       while (boundary !== -1) {

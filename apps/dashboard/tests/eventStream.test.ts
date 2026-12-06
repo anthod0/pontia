@@ -143,6 +143,40 @@ test("visible recovery aborts the old stream and reconnects with the saved curso
   expect(get(dashboardStreamCursor)).toBe("session:4");
 });
 
+test("SSE keepalives keep a quiet stream open, and silence reconnects from its cursor", async () => {
+  vi.useFakeTimers();
+  const signals: AbortSignal[] = [];
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  const fetchMock = createAbortableStreamFetch(signals);
+  fetchMock.mockImplementationOnce(async (_input, init) => {
+    signals.push(init!.signal!);
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          stream = controller;
+        },
+      }),
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  dashboardStreamCursor.set("session:4");
+  token.set("secret-token");
+  startEventStream();
+  await vi.advanceTimersByTimeAsync(0);
+
+  for (let i = 0; i < 4; i++) {
+    await vi.advanceTimersByTimeAsync(15_000);
+    stream.enqueue(new TextEncoder().encode(": keepalive\n\n"));
+  }
+  await vi.advanceTimersByTimeAsync(44_999);
+  expect(signals[0].aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(signals[0].aborted).toBe(true);
+  expect(fetchMock.mock.calls[1][0]).toBe("/api/v1/dashboard/events/stream?after=session%3A4");
+  expect(get(testDevice.connection.sseStatus)).toBe("open");
+  stream.close();
+});
+
 test("an aborted stale stream cannot schedule another reconnect", async () => {
   vi.useFakeTimers();
   const fetchMock = createAbortableStreamFetch();
