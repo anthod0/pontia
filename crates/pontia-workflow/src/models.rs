@@ -17,6 +17,15 @@ pub struct WorkflowRow {
     pub definition_revision: i64,
 }
 
+impl WorkflowRow {
+    pub(crate) fn origin(&self) -> Option<crate::WorkflowOrigin> {
+        Some(crate::WorkflowOrigin {
+            application_id: self.origin_application_id.clone()?,
+            reference: self.origin_ref.clone()?,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct WorkflowNodeRow {
     pub node_id: String,
