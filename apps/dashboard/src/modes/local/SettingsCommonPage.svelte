@@ -15,6 +15,7 @@
   import type { Snippet } from 'svelte'
   import TeamSettingsSection from '../../components/settings/TeamSettingsSection.svelte'
   import AppearanceSettings from '../../components/settings/AppearanceSettings.svelte'
+  export let showAbout = true
   export let appearance: Snippet | undefined = undefined
   const device = useDeviceRuntime();
   const { startEventStream, stopEventStream } = device.events;
@@ -122,9 +123,11 @@
       <p>{$t('settings.serveWith')} <code class="rounded-tooltip bg-muted px-1 py-0.5">[dashboard].source = "apps/dashboard/dist"</code> {$t('common.or')} <code class="rounded-tooltip bg-muted px-1 py-0.5">PONTIA_DASHBOARD_SOURCE=apps/dashboard/dist</code>.</p>
     </Card.Content>
   </Card.Root>{/if}
-  <section class="space-y-4" aria-labelledby="settings-about-title">
-    <h2 id="settings-about-title" class="text-sm font-semibold text-heading">{$t('about.title')}</h2>
-    <p class="text-sm text-muted-foreground">{$t('about.description')}</p>
-    <AboutLinks />
-  </section>
+  {#if showAbout}
+    <section class="space-y-4" aria-labelledby="settings-about-title">
+      <h2 id="settings-about-title" class="text-sm font-semibold text-heading">{$t('about.title')}</h2>
+      <p class="text-sm text-muted-foreground">{$t('about.description')}</p>
+      <AboutLinks />
+    </section>
+  {/if}
 </section>

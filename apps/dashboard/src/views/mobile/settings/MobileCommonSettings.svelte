@@ -7,7 +7,7 @@
 </script>
 
 <div class="mobile-common">
-  <CommonSettings>
+  <CommonSettings showAbout={false}>
     {#snippet appearance()}
       <section class="grid gap-3" aria-label={$t('settings.appearance')}>
         <h2 class="font-semibold">{$t('settings.appearance')}</h2>

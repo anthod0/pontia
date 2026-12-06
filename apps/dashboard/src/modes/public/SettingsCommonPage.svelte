@@ -16,7 +16,7 @@
   import { useDashboardHost } from '../../device/hostContext';
   import { loadRemoteAccess, type RemoteAccess } from './remoteAccessLoader.svelte';
 
-  let {appearance}: {appearance?: Snippet} = $props()
+  let {appearance, showAbout = true}: {appearance?: Snippet; showAbout?: boolean} = $props()
   import { tryUseCowork } from '../../features/cowork/context'
   const access = tryUseCowork()
   const host = useDashboardHost();
@@ -118,9 +118,11 @@
       {/each}
     </ul>
   </section>
-  <section class="space-y-4" aria-labelledby="settings-about-title">
-    <h2 id="settings-about-title" class="text-sm font-semibold text-heading">{$t('about.title')}</h2>
-    <p class="text-sm text-muted-foreground">{$t('about.description')}</p>
-    <AboutVersionsAndLinks />
-  </section>
+  {#if showAbout}
+    <section class="space-y-4" aria-labelledby="settings-about-title">
+      <h2 id="settings-about-title" class="text-sm font-semibold text-heading">{$t('about.title')}</h2>
+      <p class="text-sm text-muted-foreground">{$t('about.description')}</p>
+      <AboutVersionsAndLinks />
+    </section>
+  {/if}
 </div>
