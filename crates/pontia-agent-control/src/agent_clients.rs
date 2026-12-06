@@ -325,6 +325,30 @@ impl AgentClientService {
         }
     }
 
+    pub async fn quota(
+        &self,
+        client: &str,
+        key: &str,
+        context: &DetectionContext<'_>,
+    ) -> Result<crate::client_contract::quota::ClientQuotaSnapshot> {
+        let registration = self
+            .clients
+            .get(client)
+            .ok_or_else(|| Error::NotFound(format!("Client not found: {client}")))?;
+        if !registration
+            .configuration
+            .as_ref()
+            .is_some_and(|config| config.keys().iter().any(|known| known == key))
+        {
+            return Err(Error::NotFound("Client entry not found".into()));
+        }
+        let outcome = match &registration.quota {
+            Some(quota) => quota.fetch(key, context).await?,
+            None => crate::client_contract::quota::QuotaFetchOutcome::unsupported(client, key),
+        };
+        Ok(outcome.into_snapshot(client, key))
+    }
+
     pub async fn resolve(&self, client: &str, key: &str) -> Result<Value> {
         self.configuration(client)?.resolve(key)
     }

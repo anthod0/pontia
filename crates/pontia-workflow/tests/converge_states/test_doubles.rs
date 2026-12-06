@@ -150,6 +150,7 @@ pub(super) fn clients() -> pontia_agent_control::clients::ClientRegistry {
     });
     let mut clients = pontia_agent_control::clients::ClientRegistry::default();
     clients.register(pontia_agent_control::clients::ClientRegistration {
+        quota: None,
         auth: None,
         configuration: None,
         interactions: None,

@@ -55,6 +55,19 @@ pub struct OperationQuery {
     tail_bytes: Option<u64>,
 }
 
+pub async fn get_agent_client_quota(
+    State(state): State<AppState>,
+    Path((client, key)): Path<(String, String)>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let service = AgentClientService::new(state.db(), state.control().clients());
+    let context = DetectionContext {
+        vars: &std::env::vars().collect(),
+        pontia_home: state.pontia_home(),
+    };
+    let quota = service.quota(&client, &key, &context).await?;
+    Ok(ok(json!({ "quota": quota })))
+}
+
 pub async fn list_agent_client_models(
     State(state): State<AppState>,
     Path((client, key)): Path<(String, String)>,

@@ -10,6 +10,7 @@ use std::{collections::HashMap, sync::Arc};
 #[derive(Clone)]
 pub struct ClientRegistration {
     pub configuration: Option<Arc<dyn crate::client_contract::ClientConfiguration>>,
+    pub quota: Option<Arc<dyn crate::client_contract::ClientQuota>>,
     pub auth: Option<Arc<dyn crate::client_contract::ClientAuth>>,
     pub interactions: Option<Arc<dyn crate::client_contract::ClientInteractions>>,
     pub events: Option<Arc<dyn crate::client_contract::ClientEventInterpreter>>,

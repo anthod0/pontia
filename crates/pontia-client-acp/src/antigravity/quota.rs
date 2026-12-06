@@ -39,8 +39,6 @@ struct Bucket {
     reset_time: OffsetDateTime,
 }
 
-// Called by the ACP quota integration once registered in the control plane.
-#[allow(dead_code)]
 pub(crate) async fn query(mut agy: Command, timeout: Duration) -> QuotaFetchOutcome {
     let output = agy
         .args(["usage", "--json"])

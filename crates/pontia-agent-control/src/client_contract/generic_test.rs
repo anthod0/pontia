@@ -245,6 +245,7 @@ impl crate::client_contract::ClientSession for GenericTestClient {
 pub fn registration() -> crate::clients::ClientRegistration {
     crate::clients::ClientRegistration {
         configuration: None,
+        quota: None,
         auth: None,
         interactions: None,
         service: None,

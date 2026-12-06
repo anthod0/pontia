@@ -177,11 +177,73 @@ async fn external_request(
 }
 
 #[tokio::test]
+async fn quota_distinguishes_unsupported_clients_from_unknown_entries() {
+    let (app, _root) = app().await;
+    for (client, key) in [("pi", "default"), ("acp", "kiro"), ("acp", "grok")] {
+        let path = format!("/{client}/{key}/quota");
+        let (status, data) = request(&app, "GET", &path, None, true).await;
+        assert_eq!(status, StatusCode::OK);
+        let quota = &data["data"]["quota"];
+        assert_eq!(quota["client_type"], client);
+        assert_eq!(quota["client_key"], key);
+        assert_eq!(quota["state"], "unsupported");
+        assert_eq!(quota["windows"], json!([]));
+        assert_eq!(quota["balances"], json!([]));
+    }
+    for path in ["/unknown/default/quota", "/acp/unknown/quota"] {
+        let (status, data) = request(&app, "GET", path, None, true).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(data["error"]["code"], "not_found");
+    }
+}
+
+#[tokio::test]
+async fn quota_queries_the_configured_antigravity_on_each_request() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let (app, root) = app_with_acp(|root| {
+        let mut agent = pontia_client_acp::AcpAgents::builtin()
+            .get("antigravity")
+            .unwrap()
+            .clone();
+        agent.launch.command = root.join("agy").display().to_string();
+        pontia_client_acp::registration_with_relay(
+            pontia_client_acp::AcpAgents::new([("antigravity".into(), agent)]),
+            root.join("relay"),
+        )
+    })
+    .await;
+    let path = "/acp/antigravity/quota";
+    let (status, response) = request(&app, "GET", path, None, true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["quota"]["state"], "unavailable");
+
+    let program = root.path().join("agy");
+    fs::write(&program, r#"#!/bin/sh
+[ "$*" = "usage --json" ] || exit 1
+echo '{"command":{"data":{"groups":[{"name":"Models","buckets":[{"id":"w","name":"Weekly","window":"weekly","remaining_fraction":0.42,"reset_time":"1970-01-01T00:00:00Z"}]}]}}}'
+"#).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    let (status, response) = request(&app, "GET", path, None, true).await;
+    assert_eq!(status, StatusCode::OK);
+    let quota = &response["data"]["quota"];
+    assert_eq!(quota["state"], "available");
+    assert_eq!(quota["windows"][0]["remaining_percent"], 42.0);
+    assert_eq!(quota["fetched_at"], quota["checked_at"]);
+
+    fs::write(&program, "#!/bin/sh\nexit 1\n").unwrap();
+    let (status, response) = request(&app, "GET", path, None, true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["quota"]["state"], "unavailable");
+    assert_eq!(response["data"]["quota"]["windows"], json!([]));
+}
+
+#[tokio::test]
 async fn all_management_operations_require_authentication() {
     let (app, _root) = app().await;
     for (method, path, body) in [
         ("GET", "", None),
         ("GET", "/pi/default", None),
+        ("GET", "/pi/default/quota", None),
         ("POST", "/pi/default/setup", None),
         ("PATCH", "/pi/default", Some(json!({"enabled":false}))),
         ("DELETE", "/pi/default", None),

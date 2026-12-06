@@ -128,10 +128,33 @@ impl Bucket {
     }
 }
 
-// The quota service will call this when Codex is registered as a quota provider.
-#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) struct CodexQuota;
+
+const FETCH_TIMEOUT: Duration = Duration::from_secs(8);
+
+impl ClientQuota for CodexQuota {
+    fn supports_quota(&self, key: &str) -> bool {
+        key == "default"
+    }
+
+    fn cache_policy(&self, _: &str) -> QuotaCachePolicy {
+        QuotaCachePolicy {
+            fetch_timeout: FETCH_TIMEOUT,
+            ..Default::default()
+        }
+    }
+
+    fn fetch<'a>(
+        &'a self,
+        key: &'a str,
+        context: &'a QuotaContext<'_>,
+    ) -> pontia_agent_control::client_contract::ClientOperation<'a, QuotaFetchOutcome> {
+        Box::pin(async move { Ok(fetch(key, context).await) })
+    }
+}
+
 pub(crate) async fn fetch(key: &str, context: &QuotaContext<'_>) -> QuotaFetchOutcome {
-    match tokio::time::timeout(Duration::from_secs(8), query(key, context)).await {
+    match tokio::time::timeout(FETCH_TIMEOUT, query(key, context)).await {
         Ok(Ok(snapshot)) => QuotaFetchOutcome::Resolved(Box::new(snapshot)),
         Ok(Err(detail)) => QuotaFetchOutcome::TransientError {
             detail: detail.into(),

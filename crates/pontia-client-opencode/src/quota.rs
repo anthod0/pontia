@@ -1,8 +1,26 @@
-use pontia_agent_control::client_contract::quota::QuotaFetchOutcome;
+use pontia_agent_control::client_contract::{ClientOperation, quota::*};
 
-// Used by the quota adapter once registered.
-#[allow(dead_code)]
-pub(crate) fn query() -> QuotaFetchOutcome {
+pub(crate) struct OpenCodeQuota;
+
+impl ClientQuota for OpenCodeQuota {
+    fn supports_quota(&self, _: &str) -> bool {
+        false
+    }
+
+    fn cache_policy(&self, _: &str) -> QuotaCachePolicy {
+        QuotaCachePolicy::default()
+    }
+
+    fn fetch<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a QuotaContext<'_>,
+    ) -> ClientOperation<'a, QuotaFetchOutcome> {
+        Box::pin(async { Ok(query()) })
+    }
+}
+
+fn query() -> QuotaFetchOutcome {
     QuotaFetchOutcome::unsupported(crate::SPEC.client_type, "default")
 }
 

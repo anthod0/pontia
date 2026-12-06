@@ -29,6 +29,7 @@ use std::{path::Path, sync::Arc};
 
 pub fn registration() -> ClientRegistration {
     ClientRegistration {
+        quota: Some(Arc::new(crate::quota::CodexQuota)),
         auth: Some(Arc::new(crate::auth::CodexAuth)),
         configuration: Some(Arc::new(crate::configuration::CodexConfiguration)),
         interactions: Some(Arc::new(CodexClient)),

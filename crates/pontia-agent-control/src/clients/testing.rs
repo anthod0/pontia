@@ -38,6 +38,7 @@ pub(crate) fn clients_with_channel(channel: Arc<Channel>) -> super::ClientRegist
     registry.register(crate::client_contract::test_registration());
     registry.register(super::ClientRegistration {
         configuration: None,
+        quota: None,
         auth: None,
         interactions: None,
         service: None,

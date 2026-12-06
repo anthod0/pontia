@@ -49,6 +49,7 @@ pub fn registration_with_host(host: Option<PathBuf>) -> ClientRegistration {
         context: Arc::new(OnceLock::new()),
     });
     ClientRegistration {
+        quota: Some(adapter.clone()),
         auth: Some(Arc::new(auth::ClaudeAuth::default())),
         configuration: Some(Arc::new(Configuration {
             host: adapter.host.clone(),

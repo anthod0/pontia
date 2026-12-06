@@ -16,6 +16,7 @@ use std::sync::Arc;
 pub fn registration() -> ClientRegistration {
     let connections = crate::connections::PiConnections::default();
     ClientRegistration {
+        quota: Some(Arc::new(crate::quota::PiQuota)),
         auth: Some(Arc::new(crate::auth::PiAuth)),
         configuration: Some(Arc::new(crate::config::PiConfiguration)),
         interactions: None,

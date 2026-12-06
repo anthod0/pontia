@@ -133,7 +133,7 @@ pub struct ClientQuotaSnapshot {
     pub detail: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct QuotaCachePolicy {
     pub ttl: Duration,
     pub manual_cooldown: Duration,
@@ -154,21 +154,55 @@ pub enum QuotaFetchOutcome {
 
 impl QuotaFetchOutcome {
     pub fn unsupported(client_type: &str, client_key: &str) -> Self {
-        Self::Resolved(Box::new(ClientQuotaSnapshot {
+        Self::Resolved(Box::new(ClientQuotaSnapshot::empty(
+            client_type,
+            client_key,
+            ClientQuotaState::Unsupported,
+            pontia_core::time::utc_now(),
+        )))
+    }
+
+    pub(crate) fn into_snapshot(self, client_type: &str, client_key: &str) -> ClientQuotaSnapshot {
+        let (state, detail, retry_after) = match self {
+            Self::Resolved(snapshot) => return *snapshot,
+            Self::RateLimited {
+                retry_after,
+                detail,
+            } => (ClientQuotaState::RateLimited, detail, retry_after),
+            Self::TransientError { detail } => (ClientQuotaState::Unavailable, Some(detail), None),
+        };
+        let now = pontia_core::time::utc_now();
+        let mut snapshot = ClientQuotaSnapshot::empty(client_type, client_key, state, now);
+        snapshot.detail = detail;
+        snapshot.next_refresh_at = retry_after
+            .and_then(|delay| now.checked_add(delay.try_into().ok()?))
+            .map(rfc3339);
+        snapshot
+    }
+}
+
+impl ClientQuotaSnapshot {
+    fn empty(
+        client_type: &str,
+        client_key: &str,
+        state: ClientQuotaState,
+        checked_at: OffsetDateTime,
+    ) -> Self {
+        Self {
             client_type: client_type.into(),
             client_key: client_key.into(),
-            state: ClientQuotaState::Unsupported,
+            state,
             plan: None,
             usage_allowed: None,
             windows: vec![],
             balances: vec![],
             source: None,
             fetched_at: None,
-            checked_at: rfc3339(pontia_core::time::utc_now()),
+            checked_at: rfc3339(checked_at),
             stale: false,
             next_refresh_at: None,
             detail: None,
-        }))
+        }
     }
 }
 
@@ -194,6 +228,26 @@ pub fn quota_reset_at(time: OffsetDateTime) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn rate_limit_preserves_the_retry_hint_without_fetched_data() {
+        let snapshot = QuotaFetchOutcome::RateLimited {
+            retry_after: Some(Duration::from_secs(30)),
+            detail: Some("Wait before retrying".into()),
+        }
+        .into_snapshot("claude", "default");
+        assert_eq!(snapshot.state, ClientQuotaState::RateLimited);
+        assert_eq!(snapshot.detail.as_deref(), Some("Wait before retrying"));
+        assert!(snapshot.fetched_at.is_none());
+        let parse_time = |s: &str| {
+            OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).unwrap()
+        };
+        assert_eq!(
+            (parse_time(&snapshot.next_refresh_at.unwrap()) - parse_time(&snapshot.checked_at))
+                .whole_seconds(),
+            30
+        );
+    }
 
     #[test]
     fn sparse_snapshot_keeps_unknown_values_absent_and_defaults_collections() {
