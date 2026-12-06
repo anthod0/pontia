@@ -686,6 +686,11 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
       return { operation: device.data.clientSetup };
     },
   ],
+  [
+    "POST",
+    "/agent-clients/check-updates",
+    ({ device }) => ({ agent_clients: device.data.agentClients }),
+  ],
   ["GET", "/agent-clients", ({ device }) => ({ agent_clients: device.data.agentClients })],
   [
     "PATCH",

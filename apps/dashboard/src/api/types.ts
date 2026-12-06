@@ -261,6 +261,20 @@ export interface AgentClientView {
     detail?: string;
   };
   setup_command: string | null;
+  update_check: {
+    status: "update_available" | "up_to_date" | "unknown" | "unsupported";
+    update_available: boolean;
+    latest_version: string | null;
+    checked_at: string | null;
+    stale: boolean;
+    error: string | null;
+    unavailable_reason: string | null;
+  };
+  upgrade: {
+    supported: boolean;
+    unavailable_reason: string | null;
+    active_session_count: number | null;
+  };
   install?: AgentClientInstallDetails;
   auth_supported: boolean;
   version: string | null;
@@ -305,6 +319,9 @@ export interface AgentClientInstallDetails {
     | "pontia_managed"
     | "vendor_native"
     | "npm_global"
+    | "bun_global"
+    | "pnpm_global"
+    | "homebrew_cask"
     | "homebrew"
     | "external_unmanaged";
   available_actions: string[];
@@ -317,7 +334,12 @@ export interface AgentClientOperationState {
   client_type: string;
   client_key: string;
   method_id: string;
-  phase: "preflight" | "installing" | "verifying" | "setting_up" | "done";
+  action: "install" | "upgrade";
+  from_version: string | null;
+  to_version: string | null;
+  restart_required: boolean;
+  restart_pending: boolean;
+  phase: "preflight" | "upgrading" | "installing" | "verifying" | "setting_up" | "done";
   status: "running" | "succeeded" | "failed" | "cancelled";
   cancel_requested: boolean;
   error: string | null;

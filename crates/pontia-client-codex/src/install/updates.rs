@@ -153,7 +153,12 @@ pub(super) fn upgrade_external(
         }
         InstallProvenance::HomebrewCask | InstallProvenance::HomebrewFormula => {
             let mut cmd = Command::new("brew");
-            cmd.args(["upgrade", "--cask", "codex"]);
+            let kind = if spec.provenance == InstallProvenance::HomebrewCask {
+                "--cask"
+            } else {
+                "--formula"
+            };
+            cmd.args(["upgrade", kind, "codex"]);
             cmd
         }
         InstallProvenance::VendorNative => {

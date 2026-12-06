@@ -60,12 +60,14 @@ async fn registry_checks_coalesce_revalidate_and_preserve_stale_versions_on_back
     check(true).await.unwrap();
     let entry = service.list(&context).await.unwrap().pop().unwrap();
     assert_eq!(entry.update_check.status, "update_available");
+    assert!(entry.update_check.update_available);
     assert_eq!(entry.update_check.latest_version.as_deref(), Some("1.10.0"));
     for (i, delay) in [None, Some(60_i64), Some(120)].into_iter().enumerate() {
         sqlx::query("UPDATE agent_client_version_cache SET latest_checked_at=datetime('now','-7 hours'),next_retry_at=CASE WHEN next_retry_at IS NOT NULL THEN datetime('now','-7 hours','+60 seconds') END,local_version='2.0.0'").execute(&db).await.unwrap();
         check(false).await.unwrap();
         let entry = service.list(&context).await.unwrap().pop().unwrap();
         assert_eq!(entry.update_check.status, "up_to_date");
+        assert!(!entry.update_check.update_available);
         assert_eq!(entry.update_check.latest_version.as_deref(), Some("1.10.0"));
         assert_eq!(entry.update_check.stale, i > 0);
         let actual:Option<i64>=sqlx::query_scalar("SELECT unixepoch(next_retry_at)-unixepoch(latest_checked_at) FROM agent_client_version_cache").fetch_one(&db).await.unwrap();

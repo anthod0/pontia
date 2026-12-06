@@ -4,6 +4,7 @@ use pontia_storage_sqlite::repositories::agent_clients::LatestVersion;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateCheck {
     pub status: String,
+    pub update_available: bool,
     pub latest_version: Option<String>,
     pub checked_at: Option<String>,
     pub stale: bool,
@@ -56,13 +57,14 @@ impl AgentClientService {
         } else {
             LatestVersion::default()
         };
+        let status = if url.is_none() {
+            "unsupported"
+        } else {
+            status(local, row.latest_version.as_deref())
+        };
         Ok(UpdateCheck {
-            status: if url.is_none() {
-                "unsupported"
-            } else {
-                status(local, row.latest_version.as_deref())
-            }
-            .into(),
+            status: status.into(),
+            update_available: status == "update_available",
             stale: row.latest_version.is_some() && (row.expired || row.check_error.is_some()),
             latest_version: row.latest_version,
             checked_at: row.latest_checked_at,

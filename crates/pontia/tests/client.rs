@@ -8,7 +8,7 @@ use std::{
 };
 
 fn entry(client: &str, key: &str, id: &str, short: &str) -> Value {
-    json!({"id":id,"client_type":client,"client_key":key,"name":"Editable display name","short_id":short,"enabled":true,"detection":{"status":"detected","detail":null},"setup_command":null,"has_record":false,"upgrade":{"supported":false,"active_session_count":null,"unavailable_reason":"fixture"},"update_check":{"status":"unsupported","checked_at":null,"latest_version":null,"stale":false,"unavailable_reason":"fixture","error":null},"auth_supported":false,"version":null,"version_checked_at":null,"created_at":null,"updated_at":null})
+    json!({"id":id,"client_type":client,"client_key":key,"name":"Editable display name","short_id":short,"enabled":true,"detection":{"status":"detected","detail":null},"setup_command":null,"has_record":false,"upgrade":{"supported":false,"active_session_count":null,"unavailable_reason":"fixture"},"update_check":{"status":"unsupported","update_available":false,"checked_at":null,"latest_version":null,"stale":false,"unavailable_reason":"fixture","error":null},"auth_supported":false,"version":null,"version_checked_at":null,"created_at":null,"updated_at":null})
 }
 
 fn run(
@@ -350,6 +350,11 @@ fn global_upgrades_use_the_detected_manager_and_leave_the_daemon_pending() {
             "brew",
             "brew/Caskroom/codex/1/codex",
             "upgrade --cask codex",
+        ),
+        (
+            "brew",
+            "brew/Cellar/codex/1/bin/codex",
+            "upgrade --formula codex",
         ),
     ] {
         let root = tempfile::tempdir().unwrap();

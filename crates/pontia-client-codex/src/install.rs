@@ -187,20 +187,20 @@ impl ClientInstaller for CodexInstaller {
     }
 
     fn latest_url(&self, context: &DetectionContext<'_>) -> Option<String> {
-        Some(
-            if matches!(
-                provenance(context),
-                InstallProvenance::HomebrewFormula | InstallProvenance::HomebrewCask
-            ) {
-                "https://formulae.brew.sh/api/cask/codex.json".into()
-            } else {
-                let registry = context
-                    .vars
-                    .get("NPM_CONFIG_REGISTRY")
-                    .map_or("https://registry.npmjs.org", String::as_str);
-                format!("{}/@openai/codex/latest", registry.trim_end_matches('/'))
-            },
-        )
+        let source = provenance(context);
+        // A formula may come from a third-party tap with its own release history.
+        if source == InstallProvenance::HomebrewFormula {
+            return None;
+        }
+        Some(if source == InstallProvenance::HomebrewCask {
+            "https://formulae.brew.sh/api/cask/codex.json".into()
+        } else {
+            let registry = context
+                .vars
+                .get("NPM_CONFIG_REGISTRY")
+                .map_or("https://registry.npmjs.org", String::as_str);
+            format!("{}/@openai/codex/latest", registry.trim_end_matches('/'))
+        })
     }
 
     fn latest<'a>(

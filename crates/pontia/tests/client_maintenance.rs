@@ -55,7 +55,7 @@ fn entry(has_record: bool, enabled: bool) -> AgentClientDetails {
         has_record,
         upgrade: Default::default(),
         update_check: serde_json::from_value(
-            serde_json::json!({"status":"unsupported","stale":false}),
+            serde_json::json!({"status":"unsupported","update_available":false,"stale":false}),
         )
         .unwrap(),
         auth_supported: false,

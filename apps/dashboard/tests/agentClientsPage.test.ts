@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   setupAgentClient: vi.fn(),
   getAgentClientSetup: vi.fn(),
   installAgentClient: vi.fn(),
+  upgradeAgentClient: vi.fn(),
+  checkAgentClientUpdates: vi.fn(),
   getLatestAgentClientOperation: vi.fn(),
   getAgentClientOperation: vi.fn(),
   cancelAgentClientOperation: vi.fn(),
@@ -50,6 +52,20 @@ const peer = (key: string): AgentClientView => ({
   setup_command: null,
   auth_supported: false,
   version: null,
+  upgrade: {
+    supported: false,
+    unavailable_reason: "Upgrade unavailable for this client",
+    active_session_count: null,
+  },
+  update_check: {
+    status: "unsupported",
+    update_available: false,
+    checked_at: null,
+    latest_version: null,
+    stale: false,
+    error: null,
+    unavailable_reason: "Update check unavailable",
+  },
   version_checked_at: null,
   has_record: true,
   created_at: null,
@@ -65,6 +81,7 @@ beforeEach(() => {
   api.getAgentClientSetup.mockResolvedValue(null);
   api.getLatestAgentClientOperation.mockResolvedValue(null);
   api.listAgentProfiles.mockResolvedValue([]);
+  api.checkAgentClientUpdates.mockResolvedValue([peer("grok"), pi]);
   api.listAgentClients.mockResolvedValue([peer("grok"), pi]);
 });
 
@@ -633,6 +650,7 @@ const installOperation = (
   status: "running" | "succeeded" | "failed" | "cancelled" = "running",
 ) => ({
   id: "install-1",
+  action: "install",
   client_type: "acp",
   client_key: "kiro",
   method_id: "official_script",
@@ -818,7 +836,7 @@ test("phones refresh from the top bar and return from a client with its back but
   const user = userEvent.setup();
   render(MobileSettingsHost, { props: { page: MobileClientsSettings } });
   await user.click(await screen.findByRole("button", { name: "Refresh" }));
-  await waitFor(() => expect(api.listAgentClients).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(api.checkAgentClientUpdates).toHaveBeenCalledTimes(1));
   await user.click(await screen.findByRole("button", { name: /^grok/ }));
   expect(screen.getByRole("switch", { name: "Enable grok" })).toBeChecked();
   await user.click(
@@ -1001,4 +1019,106 @@ test("account checks are isolated by connection and discard responses after leav
   } finally {
     scope.mockRestore();
   }
+});
+
+test("refresh marks the Codex list item and upgrade uses its detected source", async () => {
+  const client = {
+    ...peer("default"),
+    client_type: "codex",
+    name: "Codex",
+    version: "1.0.0",
+    detection: { status: "detected", detail: "/usr/bin/codex" },
+    install: {
+      provenance: "npm_global",
+      methods: [{ recommended: true, label: "npm", source_summary: "@openai/codex" }],
+    },
+    upgrade: { supported: true, active_session_count: 2 },
+    update_check: { ...pi.update_check, status: "unknown" },
+  };
+  const updated = {
+    ...client,
+    update_check: { status: "update_available", update_available: true, latest_version: "1.1.0" },
+  };
+  api.listAgentClients.mockResolvedValueOnce([client]).mockResolvedValue([updated]);
+  api.checkAgentClientUpdates.mockResolvedValue([updated]);
+  api.upgradeAgentClient.mockResolvedValue({
+    ...installOperation("failed"),
+    client_type: "codex",
+    client_key: "default",
+    action: "upgrade",
+    phase: "upgrading",
+    from_version: "1.0.0",
+    to_version: "1.1.0",
+  });
+  const user = userEvent.setup();
+  render(AgentClientsPage);
+  await screen.findByRole("button", { name: /^Codex/ });
+  expect(api.checkAgentClientUpdates).not.toHaveBeenCalled();
+  expect(within(nav()).queryByText("Update available")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await within(nav()).findByText("Update available")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Upgrade", exact: true }));
+  const dialog = screen.getByRole("dialog");
+  for (const detail of ["1.0.0 → 1.1.0", "npm", "@openai/codex", /2/])
+    expect(within(dialog).getByText(detail)).toBeVisible();
+  await user.click(within(dialog).getByRole("button", { name: "Upgrade" }));
+  expect(api.upgradeAgentClient).toHaveBeenCalledWith(updated);
+  await user.click(screen.getByRole("button", { name: "View output" }));
+  expect(within(screen.getByRole("dialog")).getByText("first")).toBeVisible();
+});
+
+test("an externally managed client explains how to upgrade", async () => {
+  api.listAgentClients.mockResolvedValue([
+    {
+      ...kiroClient(),
+      auth_supported: false,
+      install: { provenance: "external_unmanaged", methods: [] },
+      upgrade: { supported: false, unavailable_reason: "Use the original installer" },
+    },
+  ]);
+  render(AgentClientsPage);
+  expect(await screen.findByText("Use the original installer")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Upgrade" })).toBeNull();
+});
+
+test("an upgrade stream closes the cancel prompt when the new binary is active", async () => {
+  const user = userEvent.setup();
+  const client = { ...kiroClient(), auth_supported: false };
+  const running = {
+    ...installOperation(),
+    action: "upgrade",
+    phase: "upgrading",
+    from_version: "1.0.0",
+    to_version: null,
+  };
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  api.listAgentClients.mockResolvedValue([client]);
+  api.getLatestAgentClientOperation.mockResolvedValue(running);
+  api.streamAgentClientOperation.mockResolvedValue(
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          stream = controller;
+        },
+      }),
+    ),
+  );
+  render(AgentClientsPage);
+  await user.click(await screen.findByRole("button", { name: "Cancel", exact: true }));
+  expect(screen.getByRole("alertdialog")).toBeVisible();
+  const operation = { ...running, phase: "setting_up", to_version: "2.0.0" };
+  stream.enqueue(
+    new TextEncoder().encode(
+      `event: state\ndata: ${JSON.stringify({ operation, log_size: 6 })}\n\n`,
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(screen.queryByRole("button", { name: "Cancel", exact: true })).toBeNull();
+  stream.enqueue(
+    new TextEncoder().encode(
+      `event: done\ndata: ${JSON.stringify({ operation: { ...operation, status: "succeeded", phase: "done" }, log_size: 6 })}\n\n`,
+    ),
+  );
+  stream.close();
+  await waitFor(() => expect(api.listAgentClients).toHaveBeenCalledTimes(2));
 });

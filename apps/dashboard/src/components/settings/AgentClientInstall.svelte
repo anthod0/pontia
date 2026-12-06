@@ -45,8 +45,10 @@
   const copyFeedback = createCopyFeedback()
 
   const operation = $derived(settings.installOperationFor(client))
+  const upgrading = $derived(operation?.action === 'upgrade')
+  const cancellable = $derived(operation?.status === 'running' && !(upgrading && operation.to_version != null))
   const cancelPending = $derived(settings.cancellingInstall || operation?.cancel_requested)
-  const cancelLabel = $derived($t(cancelPending ? 'clients.install.cancelling' : 'clients.install.cancelAction'))
+  const cancelLabel = $derived($t(cancelPending ? 'clients.install.cancelling' : upgrading ? 'clients.upgrade.cancelAction' : 'clients.install.cancelAction'))
   const methods = $derived(client.install?.methods ?? [])
   const preferred = $derived(preferredInstallMethod(client))
   const selectedMethod = $derived(methods.find((method) => method.id === selectedMethodId) ?? preferred)
@@ -67,7 +69,7 @@
   const latestLine = $derived(operation ? lastOutputLine(operation.output) : '')
   const steps = $derived([
     { phase: 'preflight', label: $t('clients.install.step.preflight') },
-    { phase: 'installing', label: $t('clients.install.step.installing') },
+    upgrading ? { phase: 'upgrading', label: $t('clients.upgrade.title') } : { phase: 'installing', label: $t('clients.install.step.installing') },
     { phase: 'verifying', label: $t('clients.install.step.verifying') },
     ...(client.setup_command
       ? [{ phase: 'setting_up', label: $t('clients.install.step.setting_up') }]
@@ -127,18 +129,18 @@
   })
 
   $effect(() => {
-    if (cancelOpen && operation && operation.status !== 'running') cancelOpen = false
+    if (cancelOpen && !cancellable) cancelOpen = false
   })
 </script>
 
 {#if show}
   <Item.Root class={cn(row, 'items-start')}>
     <Item.Content class="min-w-0 gap-1.5">
-      <Item.Title class={title}>{$t('clients.install.title')}</Item.Title>
+      <Item.Title class={title}>{$t(upgrading ? 'clients.upgrade.title' : 'clients.install.title')}</Item.Title>
       <Item.Description class={description}>
         <span role="status">
           {#if activeOther}
-            <span class="text-warning">{$t('clients.install.busyOther', { name: activeOther.name })}</span>
+            <span class="text-warning">{$t(settings.activeInstall?.action === 'upgrade' ? 'clients.upgrade.busyOther' : 'clients.install.busyOther', { name: activeOther.name })}</span>
           {:else if operation?.status === 'running'}
             <span class="inline-flex items-center gap-1.5">
               <CircleNotchIcon class="size-3 shrink-0 animate-spin" />
@@ -147,11 +149,11 @@
                 : $t(`clients.install.phase.${operation.phase}`)}
             </span>
           {:else if operation?.status === 'failed'}
-            <span class="text-destructive">{$t('clients.install.failed', { error: operation.error ?? $t('clients.install.unknownError') })}</span>
+            <span class="text-destructive">{$t(upgrading ? 'clients.upgrade.failed' : 'clients.install.failed', { error: operation.error ?? $t('clients.install.unknownError') })}</span>
           {:else if operation?.status === 'cancelled'}
-            {$t('clients.install.cancelled')}
+            {$t(upgrading ? 'clients.upgrade.cancelled' : 'clients.install.cancelled')}
           {:else if operation?.status === 'succeeded'}
-            <span class="inline-flex items-center gap-1.5 text-success"><CheckIcon class="size-3.5" />{$t(client.setup_command ? 'clients.install.succeededSetup' : 'clients.install.succeeded')}</span>
+            <span class="inline-flex items-center gap-1.5 text-success"><CheckIcon class="size-3.5" />{$t(upgrading ? 'clients.upgrade.succeeded' : client.setup_command ? 'clients.install.succeededSetup' : 'clients.install.succeeded')}</span>
           {:else if allBlocked}
             <span class="text-warning">{$t('clients.install.blocked')}</span>
           {:else if preferred}
@@ -162,7 +164,11 @@
       </Item.Description>
 
       {#if operation}
-        <ol class="flex flex-wrap items-center gap-1.5 pt-1 text-xs text-muted-foreground" aria-label={$t('clients.install.progress')}>
+        {#if upgrading}
+          <p class="font-mono text-xs">{operation.from_version ?? '—'} → {operation.to_version ?? $t('clients.update.latest')}</p>
+          {#if operation.restart_required}<p class="text-warning">{$t('clients.upgrade.restartPending')}</p>{/if}
+        {/if}
+        <ol class="flex flex-wrap items-center gap-1.5 pt-1 text-xs text-muted-foreground" aria-label={$t(upgrading ? 'clients.upgrade.progress' : 'clients.install.progress')}>
           {#each steps as step, index (step.phase)}
             {#if index > 0}<span aria-hidden="true">—</span>{/if}
             <li
@@ -215,9 +221,9 @@
         <div class="grid grid-cols-2 gap-2 pt-2">
           {#if operation}
             <Button variant="outline" class="h-11" onclick={() => (outputOpen = true)}>{$t('clients.viewOutput')}</Button>
-            {#if operation.status === 'running'}
+            {#if cancellable}
               <Button variant="outline" class="h-11 text-destructive" disabled={operation.cancel_requested} onclick={() => (cancelOpen = true)}>{$t('clients.install.cancel')}</Button>
-            {:else if operation.status !== 'succeeded'}
+            {:else if operation.status !== 'succeeded' && !upgrading}
               <Button class="h-11" disabled={settings.operationBusy} onclick={() => openConfirmation(methods.find((method) => method.id === operation.method_id) ?? preferred)}>{$t(operation.status === 'cancelled' ? 'clients.install.reinstall' : 'common.retry')}</Button>
             {/if}
           {:else}
@@ -231,9 +237,9 @@
       <Item.Actions class="gap-1">
         {#if operation}
           <Button variant="ghost" size="sm" class={button} onclick={() => (outputOpen = true)}>{$t('clients.viewOutput')}</Button>
-          {#if operation.status === 'running'}
+          {#if cancellable}
             <Button variant="ghost" size="sm" class={cn(button, 'text-destructive')} disabled={operation.cancel_requested} onclick={() => (cancelOpen = true)}>{$t('clients.install.cancel')}</Button>
-          {:else if operation.status !== 'succeeded'}
+          {:else if operation.status !== 'succeeded' && !upgrading}
             <Button size="sm" class={button} disabled={settings.operationBusy} onclick={() => openConfirmation(methods.find((method) => method.id === operation.method_id) ?? preferred)}>{$t(operation.status === 'cancelled' ? 'clients.install.reinstall' : 'common.retry')}</Button>
           {/if}
         {:else if allBlocked}
@@ -296,7 +302,7 @@
   <ResponsiveDialog mode="sheet" dismiss={() => (outputOpen = false)} class="sm:max-w-2xl" aria-describedby={undefined}>
     <Dialog.Header>
       <div class="flex items-start justify-between gap-4 pr-7">
-        <div><Dialog.Title>{$t('clients.install.output')} · {client.name}</Dialog.Title><Dialog.Description>{#if operation?.status === 'running'}<span class="inline-flex items-center gap-1.5"><span class="size-2 animate-pulse rounded-full bg-success"></span>{$t('clients.install.live')} · {$t(`clients.install.phase.${operation.phase}`)}</span>{:else if operation}{$t(`clients.install.outputStatus.${operation.status}`)}{/if}</Dialog.Description></div>
+        <div><Dialog.Title>{$t(upgrading ? 'clients.upgrade.output' : 'clients.install.output')} · {client.name}</Dialog.Title><Dialog.Description>{#if operation?.status === 'running'}<span class="inline-flex items-center gap-1.5"><span class="size-2 animate-pulse rounded-full bg-success"></span>{$t('clients.install.live')} · {$t(`clients.install.phase.${operation.phase}`)}</span>{:else if operation}{$t(`clients.install.outputStatus.${operation.status}`)}{/if}</Dialog.Description></div>
         <Button variant="ghost" size="icon-sm" aria-label={$t(copyFeedback.confirmed ? 'common.copied' : 'clients.install.copyOutput')} title={$t(copyFeedback.confirmed ? 'common.copied' : 'clients.install.copyOutput')} onclick={copyOutput}>{#if copyFeedback.confirmed}<CheckIcon />{:else}<CopyIcon />{/if}</Button>
       </div>
     </Dialog.Header>
@@ -310,10 +316,10 @@
 {#if mobile}
   <Sheet.Root bind:open={cancelOpen}>
     <BottomSheet dismiss={() => (cancelOpen = false)}>
-      <Sheet.Title>{$t('clients.install.cancelConfirm', { name: client.name })}</Sheet.Title>
-      <Sheet.Description>{$t('clients.install.cancelBody')}</Sheet.Description>
+      <Sheet.Title>{$t(upgrading ? 'clients.upgrade.cancelConfirm' : 'clients.install.cancelConfirm', { name: client.name })}</Sheet.Title>
+      <Sheet.Description>{$t(upgrading ? 'clients.upgrade.cancelBody' : 'clients.install.cancelBody')}</Sheet.Description>
       <div class="flex justify-end gap-2 py-4">
-        <Button variant="outline" onclick={() => (cancelOpen = false)}>{$t('clients.install.keepGoing')}</Button>
+        <Button variant="outline" onclick={() => (cancelOpen = false)}>{$t(upgrading ? 'clients.upgrade.keepGoing' : 'clients.install.keepGoing')}</Button>
         <Button variant="destructive" disabled={cancelPending} onclick={() => void settings.cancelInstall()}>{cancelLabel}</Button>
       </div>
     </BottomSheet>
@@ -322,11 +328,11 @@
   <AlertDialog.Root bind:open={cancelOpen}>
     <AlertDialog.Content>
       <AlertDialog.Header>
-        <AlertDialog.Title>{$t('clients.install.cancelConfirm', { name: client.name })}</AlertDialog.Title>
-        <AlertDialog.Description>{$t('clients.install.cancelBody')}</AlertDialog.Description>
+        <AlertDialog.Title>{$t(upgrading ? 'clients.upgrade.cancelConfirm' : 'clients.install.cancelConfirm', { name: client.name })}</AlertDialog.Title>
+        <AlertDialog.Description>{$t(upgrading ? 'clients.upgrade.cancelBody' : 'clients.install.cancelBody')}</AlertDialog.Description>
       </AlertDialog.Header>
       <AlertDialog.Footer>
-        <AlertDialog.Cancel>{$t('clients.install.keepGoing')}</AlertDialog.Cancel>
+        <AlertDialog.Cancel>{$t(upgrading ? 'clients.upgrade.keepGoing' : 'clients.install.keepGoing')}</AlertDialog.Cancel>
         <AlertDialog.Action variant="destructive" disabled={cancelPending} onclick={(event) => { event.preventDefault(); void settings.cancelInstall() }}>{cancelLabel}</AlertDialog.Action>
       </AlertDialog.Footer>
     </AlertDialog.Content>

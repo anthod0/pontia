@@ -969,5 +969,5 @@ async fn checking_an_unsupported_client_returns_its_reason_and_install_rejects_u
         true,
     )
     .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }

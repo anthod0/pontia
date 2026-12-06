@@ -29,14 +29,15 @@ pub struct ModelsQuery {
 enum InstallAction {
     #[default]
     Install,
+    Upgrade,
+    Reinstall,
 }
 
 #[derive(Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InstallRequest {
     #[serde(default)]
-    #[serde(rename = "action")]
-    _action: InstallAction,
+    action: InstallAction,
     method_id: Option<String>,
     #[serde(default = "default_true")]
     auto_setup: bool,
@@ -198,6 +199,13 @@ pub async fn install_agent_client(
         .map_err(|error| ApiError::invalid_request(error.body_text()))?
         .map(|Json(request)| request)
         .unwrap_or_default();
+    if !matches!(request.action, InstallAction::Install) {
+        return Err(ApiError::custom(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "action_unavailable",
+            "This endpoint only starts installations",
+        ));
+    }
     let service = state.agent_clients();
     let operation = service
         .start_operation(
