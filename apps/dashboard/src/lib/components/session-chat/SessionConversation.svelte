@@ -359,7 +359,7 @@
                 content={part.text}
                 {sessionId}
                 linkBase={workspace ? `${workspace.replace(/\/+$/, '')}/` : null}
-                markdown
+                markdown={part.markdown ?? true}
                 streaming={chatMessage.status === 'pending'}
                 streamId={`${chatMessage.id}:${index}`}
               />

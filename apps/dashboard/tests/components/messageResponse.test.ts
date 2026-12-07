@@ -125,3 +125,12 @@ test("Markdown images suppress the referrer", () => {
     "no-referrer",
   );
 });
+
+test("renders a four-space indented code block as literal text", () => {
+  const { container } = render(MessageResponse, {
+    props: { markdown: true, content: "Before\n\n    <sample>\n      second line" },
+  });
+
+  expect(container.querySelector("pre code")?.textContent).toBe("<sample>\n  second line");
+  expect(container.querySelector("sample")).toBeNull();
+});

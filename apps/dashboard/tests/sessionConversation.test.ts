@@ -6,6 +6,42 @@ import type { SessionChatMessage } from "../src/lib/session-chat/sessionChat";
 import { timelineItemsToChatMessages } from "../src/lib/session-chat/sessionChat";
 import type { TurnTimelineItem } from "../src/api/types";
 
+import * as highlighter from "../src/lib/components/ai-elements/message/markdownHighlighter";
+import { Lexer } from "marked";
+
+test.each(["code renderer", "attachment lexer"])(
+  "preserves the raw message and neighboring Markdown when the %s throws",
+  async (failure) => {
+    const target =
+      failure === "code renderer"
+        ? vi.spyOn(highlighter, "highlightMarkdownCode")
+        : vi.spyOn(Lexer, "lex");
+    target.mockImplementationOnce(() => {
+      throw new Error("Markdown failure");
+    });
+    const content = "**original**\n\n```js\n  <sample>\n```";
+    try {
+      const { container } = render(SessionConversation, {
+        messages: ["**before**", content, "**after**"].map((text, index) => ({
+          id: String(index),
+          role: "assistant",
+          status: "sent",
+          content: text,
+        })),
+      });
+      const middle = container.querySelector('[data-chat-message-id="1"]')!;
+      await waitFor(() => expect(middle.textContent).toContain(content));
+      expect(middle.querySelector("strong, pre, sample")).toBeNull();
+      expect([...container.querySelectorAll("strong")].map((node) => node.textContent)).toEqual([
+        "before",
+        "after",
+      ]);
+    } finally {
+      target.mockRestore();
+    }
+  },
+);
+
 test("only shows an empty conversation once history and the session have settled", async () => {
   const { rerender } = render(SessionConversation, { messages: [], sessionState: "idle" });
   expect(screen.queryByText("No messages yet")).not.toBeInTheDocument();

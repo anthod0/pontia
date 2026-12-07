@@ -15,12 +15,12 @@
   const t = useTranslator()
 
   interface Props {
-    lang: string
+    lang?: string
     raw: string
     text: string
   }
 
-  let { lang, text, raw }: Props = $props()
+  let { lang = '', text, raw }: Props = $props()
   let copied = $state(false)
   let copiedResetTimer: ReturnType<typeof setTimeout> | null = null
   let deferredHighlight = $state<string | null>(null)

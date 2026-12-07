@@ -92,7 +92,7 @@ const highlighter = createHighlighterCoreSync({
 
 const loadedLanguages = new Set(highlighter.getLoadedLanguages());
 
-export function highlightMarkdownCode(code: string, language: string): string {
+export function highlightMarkdownCode(code: string, language = ""): string {
   const normalizedLanguage = language.trim().toLowerCase();
   if (!normalizedLanguage || !loadedLanguages.has(normalizedLanguage)) return fallbackCode(code);
 

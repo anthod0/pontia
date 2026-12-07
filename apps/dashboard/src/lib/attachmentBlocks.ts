@@ -4,7 +4,9 @@ import type { AttachedFile } from "../api/types";
 const LANGUAGE = "attachments";
 
 /** A run of message text, or the files of one attachments block, in message order. */
-export type MessagePart = { kind: "text"; text: string } | { kind: "files"; paths: string[] };
+export type MessagePart =
+  | { kind: "text"; text: string; markdown?: false }
+  | { kind: "files"; paths: string[] };
 
 /**
  * Splits an Agent or Bot reply at its attachments blocks. An attachments block is a
@@ -17,7 +19,12 @@ export type MessagePart = { kind: "text"; text: string } | { kind: "files"; path
 export function splitAttachments(content: string, streaming = false): MessagePart[] {
   const whole = (): MessagePart[] => (content.trim() ? [{ kind: "text", text: content }] : []);
   if (!content.includes("```")) return whole();
-  const tokens = Lexer.lex(content.replace(/\r\n?/g, "\n"));
+  let tokens: ReturnType<typeof Lexer.lex>;
+  try {
+    tokens = Lexer.lex(content.replace(/\r\n?/g, "\n"));
+  } catch {
+    return [{ kind: "text", text: content, markdown: false }];
+  }
   const parts: MessagePart[] = [];
   let text = "";
   let changed = false;

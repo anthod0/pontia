@@ -91,7 +91,7 @@
                   {#if part.kind === 'text'}
                     <MessageResponse
                       content={part.text}
-                      markdown
+                      markdown={part.markdown ?? true}
                       sessionId={timeline.fileLinkSession?.session_id}
                       linkBase={timeline.fileLinkSession?.workspace ? `${timeline.fileLinkSession.workspace.replace(/\/+$/, '')}/` : null}
                       class="size-auto {botBubbleClass} {highlightableClass} break-words [&_code]:bg-background [&_th]:bg-background [&_[data-code-block]]:bg-background"

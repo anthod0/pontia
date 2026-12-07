@@ -115,39 +115,44 @@
   {...restProps}
 >
   {#if markdown}
-    <SvelteMarkdown
-      source={deferHeavyRendering ? deferredSource : content}
-      streaming={streaming || deferHeavyRendering}
-      {streamId}
-      extensions={[anchorExtension]}
-      {renderers}
-    >
-      {#snippet link({ href, title, children })}
-        {@const local = sessionId ? resolveLocalFileLink(href, linkBase) : null}
-        {@const preview = openPreview && parseLocalhostPreviewTarget(href)}
-        {#if sessionId && local && href}
-          {#key `${sessionId}:${local.path}#${local.anchor}`}
-            <LocalFileLink {sessionId} {href} path={local.path} anchor={local.anchor} {title} {children} />
-          {/key}
-        {:else if preview && openPreview}
-          <LocalhostPreviewLink target={preview} open={openPreview} {title} {children} />
-        {:else}
-          <a {href} {title} target="_blank" rel="noopener noreferrer" class="pr-[18px]">
-            {@render children?.()}<span class="relative select-none" aria-hidden="true">{'\u2060'}<ArrowSquareOutIcon data-testid="markdown-external-link-icon" class="absolute bottom-0.5 left-1 size-3.5" /></span>
-          </a>
-        {/if}
+    <svelte:boundary>
+      <SvelteMarkdown
+        source={deferHeavyRendering ? deferredSource : content}
+        streaming={streaming || deferHeavyRendering}
+        {streamId}
+        extensions={[anchorExtension]}
+        {renderers}
+      >
+        {#snippet link({ href, title, children })}
+          {@const local = sessionId ? resolveLocalFileLink(href, linkBase) : null}
+          {@const preview = openPreview && parseLocalhostPreviewTarget(href)}
+          {#if sessionId && local && href}
+            {#key `${sessionId}:${local.path}#${local.anchor}`}
+              <LocalFileLink {sessionId} {href} path={local.path} anchor={local.anchor} {title} {children} />
+            {/key}
+          {:else if preview && openPreview}
+            <LocalhostPreviewLink target={preview} open={openPreview} {title} {children} />
+          {:else}
+            <a {href} {title} target="_blank" rel="noopener noreferrer" class="pr-[18px]">
+              {@render children?.()}<span class="relative select-none" aria-hidden="true">{'\u2060'}<ArrowSquareOutIcon data-testid="markdown-external-link-icon" class="absolute bottom-0.5 left-1 size-3.5" /></span>
+            </a>
+          {/if}
+        {/snippet}
+        {#snippet image({ href, title, text })}
+          {@const local = sessionId ? resolveLocalFileLink(href, linkBase) : null}
+          {#if sessionId && local && href}
+            {#key `${sessionId}:${local.path}`}
+              <LocalFileLink {sessionId} {href} path={local.path} {title}>{text || local.path.slice(local.path.lastIndexOf('/') + 1)}</LocalFileLink>
+            {/key}
+          {:else}
+            <defaultRenderers.image {href} {title} {text} />
+          {/if}
+        {/snippet}
+      </SvelteMarkdown>
+      {#snippet failed()}
+        <div class="whitespace-pre-wrap [overflow-wrap:anywhere]">{content}</div>
       {/snippet}
-      {#snippet image({ href, title, text })}
-        {@const local = sessionId ? resolveLocalFileLink(href, linkBase) : null}
-        {#if sessionId && local && href}
-          {#key `${sessionId}:${local.path}`}
-            <LocalFileLink {sessionId} {href} path={local.path} {title}>{text || local.path.slice(local.path.lastIndexOf('/') + 1)}</LocalFileLink>
-          {/key}
-        {:else}
-          <defaultRenderers.image {href} {title} {text} />
-        {/if}
-      {/snippet}
-    </SvelteMarkdown>
+    </svelte:boundary>
   {:else}
     {content}
   {/if}

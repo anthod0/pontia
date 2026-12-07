@@ -320,7 +320,7 @@
                   {:else if !user}
                     {#each splitAttachments(message.content) as part}
                       {#if part.kind === 'text'}
-                        <MessageResponse content={part.text} markdown variant="context" sessionId={fileLinkSession?.session_id} {linkBase} />
+                        <MessageResponse content={part.text} markdown={part.markdown ?? true} variant="context" sessionId={fileLinkSession?.session_id} {linkBase} />
                       {:else if fileLinkSession}
                         <SharedFiles paths={part.paths} sessionId={fileLinkSession.session_id} />
                       {/if}
