@@ -446,7 +446,7 @@ async fn helper_replies_include_active_or_recent_helpers_only() {
             "INSERT INTO bot_helpers(reference, bot_id, session_id, last_reply_summary, last_reply_at)
              VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))",
         )
-        .bind(format!("ref-{session}"))
+        .bind(BotRole::Helper.new_session_reference(bot))
         .bind(bot)
         .bind(session)
         .bind(summary)
@@ -489,7 +489,7 @@ async fn helper_reply_budget_keeps_recent_whole_records_in_chronological_order()
             "INSERT INTO bot_helpers(reference, bot_id, session_id, last_reply_summary, last_reply_at)
              VALUES (?, 'a', ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))",
         )
-        .bind(format!("ref-{index:02}"))
+        .bind(BotRole::Helper.new_session_reference("a"))
         .bind(format!("helper-{index:02}"))
         .bind(format!("reply-{index:02}-{}", "中".repeat(350)))
         .bind(format!("-{} minutes", 30 - index))
@@ -516,7 +516,7 @@ async fn unfinished_workflows_include_progress_and_node_status_for_this_bot() {
         "INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
              ('run-session','generic','busy',NULL,NULL),
              ('pause-session','generic','interrupted',NULL,NULL),
-             ('legacy-bot-session','generic','exited','bot','a:legacy-generation');
+             ('legacy-bot-session','generic','exited','bot','main:a:00000000-0000-0000-0000-000000000001');
          INSERT INTO workflows
              (workflow_id,title,cwd,state,initiator_session_id,target_kind,target_application_id,target_id,created_at,updated_at)
          VALUES

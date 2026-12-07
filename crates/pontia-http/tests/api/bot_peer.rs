@@ -14,7 +14,7 @@ async fn peer_routes_require_main_session_credentials() {
     sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES
         ('a','Atlas','pi','default','test','s1'), ('b','Other','pi','default','test',NULL);
         INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
-        ('s1','pi','idle','bot','a:launch'), ('helper','pi','idle','bot','helper:a:task'); UPDATE sessions SET session_token='pst_v1_' || session_id").execute(&app.db).await.unwrap();
+        ('s1','pi','idle','bot','main:a:00000000-0000-0000-0000-000000000001'), ('helper','pi','idle','bot','helper:a:00000000-0000-0000-0000-000000000001'); UPDATE sessions SET session_token='pst_v1_' || session_id").execute(&app.db).await.unwrap();
     for (path, input) in [
         ("list", json!({})),
         ("send", json!({"to_bot_id":"b","message":"hello"})),

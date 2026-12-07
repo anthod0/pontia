@@ -7,6 +7,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use pontia_bot::identity::BotRole;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -132,10 +133,10 @@ async fn only_the_current_bot_can_fill_its_empty_description() {
     assert_eq!(bot["description"], long);
     let id = bot["bot_id"].as_str().unwrap();
     for (session, owner) in [
-        ("current", format!("{id}:current")),
-        ("old", format!("{id}:old")),
-        ("helper", format!("helper:{id}:1")),
-        ("dream", format!("dreaming:{id}:round")),
+        ("current", BotRole::Bot.new_session_reference(id)),
+        ("old", BotRole::Bot.new_session_reference(id)),
+        ("helper", BotRole::Helper.new_session_reference(id)),
+        ("dream", BotRole::Dreaming.new_session_reference(id)),
     ] {
         sqlx::query("INSERT INTO sessions(session_id, client_type, state, application_id, application_ref, session_token) VALUES (?, 'pi', 'idle', 'bot', ?, ?)")
             .bind(session).bind(owner).bind(format!("pst_v1_{session}"))

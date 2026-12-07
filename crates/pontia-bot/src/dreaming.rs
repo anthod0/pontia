@@ -76,7 +76,6 @@ impl DreamingService {
                 "Client cannot run a Dreaming Session".into(),
             ));
         }
-        let round = uuid::Uuid::now_v7().to_string();
         let mut request = self
             .conversation
             .task_session_request(
@@ -85,7 +84,7 @@ impl DreamingService {
                 Some(bot.model.as_str()),
                 SessionOwnership {
                     application_id: "bot".into(),
-                    reference: format!("dreaming:{}:{round}", bot.bot_id),
+                    reference: BotRole::Dreaming.new_session_reference(&bot.bot_id),
                 },
                 include_str!("dreaming/instructions.md"),
                 pontia_core::SessionMode::Restricted,
@@ -151,7 +150,7 @@ impl DreamingService {
         let Some(previous) = self
             .control
             .queries()
-            .latest_owned_session("bot", "dreaming:")
+            .latest_owned_session("bot", BotRole::Dreaming.reference_prefix())
             .await?
         else {
             return Ok(true);

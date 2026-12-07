@@ -1,5 +1,6 @@
 use super::{common::test_app::TestApp, support::http::get_json};
 use axum::http::StatusCode;
+use pontia_bot::identity::BotRole;
 use serde_json::{Value, json};
 
 async fn fixture() -> TestApp {
@@ -236,11 +237,11 @@ async fn chat_tool(
 async fn retrieval_fixture() -> TestApp {
     let app = fixture().await;
     sqlx::query(r#"INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
-        VALUES ('reader','generic','idle','bot','retrieval:a:r'),
-               ('other-reader','generic','idle','bot','retrieval:b:r'),
-               ('helper','generic','idle','bot','helper:a:h');
+        VALUES ('reader','generic','idle','bot','retrieval:a:00000000-0000-0000-0000-000000000001'),
+               ('other-reader','generic','idle','bot','retrieval:b:00000000-0000-0000-0000-000000000001'),
+               ('helper','generic','idle','bot','helper:a:00000000-0000-0000-0000-000000000001');
         INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES
-            ('retrieval:a:r','a','reader'), ('retrieval:b:r','b','other-reader'), ('helper:a:h','a','helper');"#)
+            ('retrieval:a:00000000-0000-0000-0000-000000000001','a','reader'), ('retrieval:b:00000000-0000-0000-0000-000000000001','b','other-reader'), ('helper:a:00000000-0000-0000-0000-000000000001','a','helper');"#)
         .execute(&app.db).await.unwrap();
     for (session, bot) in [("main-a", "a"), ("main-b", "b")] {
         sqlx::query(
@@ -248,7 +249,7 @@ async fn retrieval_fixture() -> TestApp {
              VALUES (?,'generic','idle','bot',?)",
         )
         .bind(session)
-        .bind(format!("{bot}:current"))
+        .bind(BotRole::Bot.new_session_reference(bot))
         .execute(&app.db)
         .await
         .unwrap();

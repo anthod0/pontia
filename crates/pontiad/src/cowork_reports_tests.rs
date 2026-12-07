@@ -86,7 +86,7 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
         .build();
     sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('a','Initial','pi','default','test')")
         .execute(&db).await.unwrap();
-    sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('operator','pi','exited','bot','a:old')")
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('operator','pi','exited','bot','main:a:00000000-0000-0000-0000-000000000002')")
         .execute(&db).await.unwrap();
     let state = pontia_workflow::WorkflowState::new(db.clone(), &control)
         .await

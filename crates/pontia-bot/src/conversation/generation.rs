@@ -1,4 +1,5 @@
 use super::{Activity, ConversationService, ConversationUpdate, Notice};
+use crate::identity::BotRole;
 use pontia_core::{
     Error, Result,
     domain::{DomainEvent, EventType},
@@ -625,7 +626,7 @@ impl ConversationService {
 
     async fn retire_obsolete(&self, bot_id: &str, activity: &Activity) -> Result<()> {
         let current = self.records.get(bot_id).await?.current_session_id;
-        let prefix = format!("{bot_id}:");
+        let prefix = BotRole::Bot.bot_reference_prefix(bot_id);
         for session in self
             .control
             .queries()

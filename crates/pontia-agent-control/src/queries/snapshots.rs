@@ -322,19 +322,20 @@ mod tests {
         run_migrations(&pool).await.unwrap();
         sqlx::raw_sql(
             "INSERT INTO sessions(session_id, client_type, state, application_id, application_ref) VALUES
-             ('current', 'pi', 'idle', 'bot', 'bot-1:current'),
-             ('idle', 'pi', 'idle', 'bot', 'bot-1:idle'),
-             ('error', 'pi', 'error', 'bot', 'bot-1:error'),
-             ('exited', 'pi', 'exited', 'bot', 'bot-1:exited'),
-             ('adjacent', 'pi', 'idle', 'bot', 'bot-10:idle'),
-             ('other-app', 'pi', 'idle', 'workflow', 'bot-1:idle');",
+             ('current', 'pi', 'idle', 'bot', 'main:bot-1:00000000-0000-0000-0000-000000000004'),
+             ('idle', 'pi', 'idle', 'bot', 'main:bot-1:00000000-0000-0000-0000-000000000002'),
+             ('error', 'pi', 'error', 'bot', 'main:bot-1:00000000-0000-0000-0000-000000000001'),
+             ('exited', 'pi', 'exited', 'bot', 'main:bot-1:00000000-0000-0000-0000-000000000003'),
+             ('helper', 'pi', 'idle', 'bot', 'helper:bot-1:00000000-0000-0000-0000-000000000002'),
+             ('adjacent', 'pi', 'idle', 'bot', 'main:bot-10:00000000-0000-0000-0000-000000000002'),
+             ('other-app', 'pi', 'idle', 'workflow', 'main:bot-1:00000000-0000-0000-0000-000000000002');",
         )
         .execute(&pool)
         .await
         .unwrap();
 
         let candidates = ControlQueryService::new(pool)
-            .owned_session_candidates("bot", "bot-1:", Some("current"))
+            .owned_session_candidates("bot", "main:bot-1:", Some("current"))
             .await
             .unwrap();
 

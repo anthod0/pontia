@@ -121,8 +121,8 @@ async fn bot_post(
 async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
     let app = TestApp::new().await;
     let _origin = super::workflow_block::seed_running_workflow(&app).await;
-    sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('alpha-main','generic','busy','bot','alpha:launch');
-        INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('other','generic','busy','bot','beta:launch'), ('retired','pi','exited','bot','alpha:old');
+    sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('alpha-main','generic','busy','bot','main:alpha:00000000-0000-0000-0000-000000000001');
+        INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('other','generic','busy','bot','main:beta:00000000-0000-0000-0000-000000000001'), ('retired','pi','exited','bot','main:alpha:00000000-0000-0000-0000-000000000002');
         INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES
         ('alpha','Alpha','pi','default','model','alpha-main'),
         ('beta','Beta','generic','default','model','other'); UPDATE sessions SET session_token='pst_v1_alpha-token' WHERE session_id='alpha-main'; UPDATE sessions SET session_token='pst_v1_beta-token' WHERE session_id='other';").execute(&app.db).await.unwrap();
@@ -263,7 +263,7 @@ async fn bot_message_is_attributed_and_idempotent_on_the_owned_node() {
     let app = TestApp::new().await;
     let _peer = super::workflow_block::seed_running_workflow(&app).await;
     sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
-        VALUES ('operator','generic','busy','bot','owner:launch'), ('worker','pi','busy','workflow','worker');
+        VALUES ('operator','generic','busy','bot','main:owner:00000000-0000-0000-0000-000000000001'), ('worker','pi','busy','workflow','worker');
         INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES
         ('owner','Owner','generic','default','model','operator'); UPDATE sessions SET session_token='pst_v1_owner-token' WHERE session_id='operator';
         UPDATE workflows SET target_kind='application',target_application_id='bot',target_id='owner' WHERE workflow_id='wf_http_node';

@@ -251,6 +251,7 @@ CREATE TABLE events (
 ) VIRTUAL
 );
 
+-- Bot application_ref values use <kind>:<bot_id>:<uuid> for main, helper, retrieval and dreaming.
 CREATE TABLE sessions (
     session_id TEXT PRIMARY KEY NOT NULL,
     client_type TEXT NOT NULL,

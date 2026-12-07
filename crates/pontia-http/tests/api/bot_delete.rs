@@ -30,7 +30,7 @@ async fn an_open_helper_rejects_deletion_with_a_reason_until_it_exits() {
     sqlx::query(
         "INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('a','A','missing','test','model');
          INSERT INTO sessions(session_id,client_type,state,title) VALUES ('h','generic','idle','Fix the build');
-         INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:a:1','a','h');
+         INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:a:00000000-0000-0000-0000-000000000001','a','h');
          INSERT INTO bot_messages(id,bot_id,kind,content) VALUES ('m','a','user_input','hi');",
     )
     .execute(&app.db)

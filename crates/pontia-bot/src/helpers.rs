@@ -308,8 +308,12 @@ impl HelperService {
         let initial_instruction_summary = summary(&input.message);
         let bot_id = &bot.bot_id;
         let retrieval = matches!(&input.launch, HelperLaunch::Retrieval);
-        let kind = if retrieval { "retrieval" } else { "helper" };
-        let reference = format!("{kind}:{bot_id}:{}", uuid::Uuid::now_v7());
+        let role = if retrieval {
+            BotRole::Retrieval
+        } else {
+            BotRole::Helper
+        };
+        let reference = role.new_session_reference(bot_id);
         let ownership = SessionOwnership {
             application_id: "bot".into(),
             reference: reference.clone(),
@@ -603,7 +607,7 @@ pub(crate) async fn contexts(control: &AgentControl, bot_id: &str) -> Result<Vec
         helpers.push(HelperContext {
             bot_id: bot_id.into(),
             session_id: row.session_id,
-            role: helper_role(&row.reference),
+            role: helper_role(&row.reference)?,
             workspace_id: session.workspace_id,
             description: session.description,
             initial_instruction_summary: row.initial_instruction_summary,
@@ -618,11 +622,10 @@ pub(crate) async fn contexts(control: &AgentControl, bot_id: &str) -> Result<Vec
     Ok(helpers)
 }
 
-pub(crate) fn helper_role(reference: &str) -> BotRole {
-    if reference.starts_with("retrieval:") {
-        BotRole::Retrieval
-    } else {
-        BotRole::Helper
+pub(crate) fn helper_role(reference: &str) -> Result<BotRole> {
+    match crate::session_reference::BotSessionRef::parse(reference).map(|r| r.role) {
+        Some(role @ (BotRole::Helper | BotRole::Retrieval)) => Ok(role),
+        _ => Err(Error::Domain("Invalid helper Session reference".into())),
     }
 }
 

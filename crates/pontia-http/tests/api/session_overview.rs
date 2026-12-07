@@ -72,18 +72,21 @@ fn ids(group: &Value) -> Vec<&str> {
 #[tokio::test]
 async fn session_detail_and_overview_identify_the_owning_bot() {
     let app = TestApp::builder().in_memory_db().build().await;
+    use pontia_bot::identity::BotRole;
+
     let cases = [
-        ("main", "bot-a:1", "bot-a"),
-        ("helper", "helper:bot-b:task", "bot-b"),
-        ("dreaming", "dreaming:bot-c:1", "bot-c"),
+        ("main", BotRole::Bot, "bot-a"),
+        ("helper", BotRole::Helper, "bot-b"),
+        ("dreaming", BotRole::Dreaming, "bot-c"),
+        ("retrieval", BotRole::Retrieval, "bot-d"),
     ];
-    for (session_id, reference, _) in cases {
+    for (session_id, role, bot_id) in cases {
         sqlx::query(
             "INSERT INTO sessions(session_id, client_type, state, application_id, application_ref)
              VALUES (?, 'generic', 'exited', 'bot', ?)",
         )
         .bind(session_id)
-        .bind(reference)
+        .bind(role.new_session_reference(bot_id))
         .execute(&app.db)
         .await
         .unwrap();

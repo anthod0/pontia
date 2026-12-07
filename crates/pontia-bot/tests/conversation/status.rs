@@ -1,4 +1,5 @@
 use super::*;
+use pontia_bot::identity::BotRole;
 
 fn run_generation_worker(
     conversation: &ConversationService,
@@ -410,13 +411,12 @@ async fn active_workflow_nodes_share_working_priority_with_helpers() {
     .execute(&pool)
     .await
     .unwrap();
-    sqlx::query(
-        "INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:test',?,'helper')",
-    )
-    .bind(&id)
-    .execute(&pool)
-    .await
-    .unwrap();
+    sqlx::query("INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES (?,?,'helper')")
+        .bind(BotRole::Helper.new_session_reference(&id))
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .unwrap();
     assert_eq!(
         conversation.chat(&id).await.unwrap().status,
         WorkStatus::Working {

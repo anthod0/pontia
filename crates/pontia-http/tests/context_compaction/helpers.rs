@@ -12,10 +12,10 @@ async fn seed_bot(fixture: &Fixture) {
     fixture.seed().await;
     sqlx::query(
         r#"INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
-        VALUES ('bot-session','compaction-test','idle','bot','bot:1');
+        VALUES ('bot-session','compaction-test','idle','bot','main:bot:00000000-0000-0000-0000-000000000001');
         INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id)
         VALUES ('bot','Bot','compaction-test','default','test','bot-session'); UPDATE sessions SET session_token='pst_v1_bot-token' WHERE session_id='bot-session';
-        INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:bot:1','bot','session');"#,
+        INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:bot:00000000-0000-0000-0000-000000000001','bot','session');"#,
     )
     .execute(&fixture.state.db())
     .await

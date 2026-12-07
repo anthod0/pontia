@@ -58,7 +58,7 @@ impl Fixture {
             sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('fixture','Bot','generic','test' ,'test')").execute(&db).await.unwrap();
             for session in ["bot", "helper", "dreaming"] {
                 sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,session_token) VALUES (?,'generic','idle','bot',?, 'pst_v1_' || ?1)")
-                    .bind(session).bind(format!("fixture:{session}")).execute(&db).await.unwrap();
+                    .bind(session).bind(BotRole::Bot.new_session_reference("fixture")).execute(&db).await.unwrap();
             }
         }
         let control =

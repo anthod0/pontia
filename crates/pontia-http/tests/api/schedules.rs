@@ -383,7 +383,7 @@ async fn dashboard_workflow_schedule_resolves_nodes_and_distinguishes_skipped_sl
 async fn session_bearers_scope_schedules_and_profile_writes() {
     let app = TestApp::new().await;
     sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
-        ('main','pi','busy','bot','owner:launch'),('helper','pi','busy','bot','helper:owner:task');
+        ('main','pi','busy','bot','main:owner:00000000-0000-0000-0000-000000000001'),('helper','pi','busy','bot','helper:owner:00000000-0000-0000-0000-000000000001');
         INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES ('owner','Owner','pi','default','test','main');
         INSERT INTO schedules(schedule_id,cron_expr,profile_id,workspace_id,prompt,delivery_target_kind,delivery_target_id,enabled,created_at,updated_at) VALUES
         ('owned','* * * * *','pi','w','prompt','bot','owner',0,'a','a'),

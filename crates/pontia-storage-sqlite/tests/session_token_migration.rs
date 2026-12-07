@@ -61,7 +61,7 @@ async fn upgrading_existing_bot_sessions_replaces_shared_credentials() {
         assert!("AEIMQUYcgkosw048".contains(encoded.chars().last().unwrap()));
     }
     for (session, expected_ref) in [
-        ("main", "bot_b:launch"),
+        ("main", "main:bot_b:launch"),
         ("reader", "helper:bot_b:launch"),
         ("dream", "dreaming:bot_a:round"),
         ("foreign", "bot_a:launch"),

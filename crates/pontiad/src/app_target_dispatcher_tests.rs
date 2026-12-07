@@ -15,8 +15,8 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
         control: control.clone(),
     };
     sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
-        ('old','pi','busy','bot','bot_a:old'), ('new','pi','busy','bot','bot_a:new'),
-        ('helper','pi','busy','bot','helper:bot_a:one'), ('ordinary','pi','busy',NULL,NULL);
+        ('old','pi','busy','bot','main:bot_a:00000000-0000-0000-0000-000000000002'), ('new','pi','busy','bot','main:bot_a:00000000-0000-0000-0000-000000000003'),
+        ('helper','pi','busy','bot','helper:bot_a:00000000-0000-0000-0000-000000000001'), ('ordinary','pi','busy',NULL,NULL);
         INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES ('bot_a','A','pi','pi','test','old');")
         .execute(&pool).await.unwrap();
     let workflows = WorkflowState::new(pool.clone(), &control)

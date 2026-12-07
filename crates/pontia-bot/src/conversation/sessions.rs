@@ -4,7 +4,7 @@ use pontia_agent_control::{CreateSessionRequest, LaunchableAgentProfile, Session
 use pontia_core::{Error, Result};
 
 use super::{APPLICATION_ID, Activity, ConversationService, ConversationUpdate};
-use crate::records::Bot;
+use crate::{identity::BotRole, records::Bot};
 
 impl ConversationService {
     pub fn supports_bot_client(&self, client_type: &str, client_key: &str) -> bool {
@@ -169,7 +169,6 @@ impl ConversationService {
     }
 
     pub(super) async fn start_session(&self, bot: &Bot, activity: &Activity) -> Result<String> {
-        let ownership_prefix = format!("{}:", bot.bot_id);
         if !self.supports_bot_client(&bot.client_type, &bot.client_key) {
             return Err(Error::Unsupported("Client cannot run a Bot Session".into()));
         }
@@ -198,7 +197,6 @@ impl ConversationService {
                 .await
                 .map_err(|error| Error::Domain(format!("Cannot prepare Bot handoff: {error}")))?
         };
-        let launch = uuid::Uuid::now_v7();
         let mut environment = self.tool_environment();
         environment.insert(crate::identity::BOT_ID_ENV.into(), bot.bot_id.clone());
         let outcome = self
@@ -224,7 +222,7 @@ impl ConversationService {
                 runtime_environment: environment,
                 ownership: Some(SessionOwnership {
                     application_id: APPLICATION_ID.into(),
-                    reference: format!("{ownership_prefix}{launch}"),
+                    reference: BotRole::Bot.new_session_reference(&bot.bot_id),
                 }),
             })
             .await?;

@@ -8,6 +8,7 @@ use axum::{
     http::{Request, StatusCode},
 };
 use http_body_util::BodyExt;
+use pontia_bot::identity::BotRole;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -305,9 +306,9 @@ async fn workflow_entries_merge_with_messages_across_pages_and_around_anchors() 
 async fn replies_keep_the_bots_file_context_after_its_session_exits() {
     let app = fixture().await;
     for (session, owner) in [
-        ("s", "a:launch"),
-        ("helper", "helper:a:launch"),
-        ("t", "b:launch"),
+        ("s", "main:a:00000000-0000-0000-0000-000000000001"),
+        ("helper", "helper:a:00000000-0000-0000-0000-000000000001"),
+        ("t", "main:b:00000000-0000-0000-0000-000000000001"),
     ] {
         sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,workspace_ref) VALUES (?,'generic','exited','bot',?,?)")
             .bind(session).bind(owner).bind(format!("/work/{session}")).execute(&app.db).await.unwrap();
@@ -327,7 +328,7 @@ async fn replies_keep_the_bots_file_context_after_its_session_exits() {
 #[tokio::test]
 async fn work_status_is_independent_of_message_pagination() {
     let app = fixture().await;
-    sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('s','generic','busy','bot','a:test')")
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('s','generic','busy','bot','main:a:00000000-0000-0000-0000-000000000001')")
         .execute(&app.db)
         .await
         .unwrap();
@@ -559,7 +560,7 @@ async fn helper_busy_idle_and_exit_events_refresh_only_the_owning_bot() {
         ))
         .await
         .unwrap();
-    sqlx::query("INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:a:test','a','worker')")
+    sqlx::query("INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:a:00000000-0000-0000-0000-000000000001','a','worker')")
         .execute(&app.db).await.unwrap();
     let router = crate::common::http::router(app.state.clone());
     let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
@@ -598,9 +599,9 @@ async fn workflow_lifecycle_refreshes_only_the_target_bot_and_updates_work_statu
 
     let app = fixture().await;
     for (session_id, reference) in [
-        ("operator-a", "a:workflow"),
+        ("operator-a", "main:a:00000000-0000-0000-0000-000000000001"),
         ("node-a", "workflow:node-a"),
-        ("operator-b", "b:workflow"),
+        ("operator-b", "main:b:00000000-0000-0000-0000-000000000001"),
     ] {
         sqlx::query(
             "INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
@@ -875,7 +876,7 @@ async fn linking_a_message_requires_the_current_bot_session_and_its_credential()
             VALUES (?, 'generic', 'idle', 'bot', ?)",
         )
         .bind(session)
-        .bind(format!("a:{session}"))
+        .bind(BotRole::Bot.new_session_reference("a"))
         .execute(&app.db)
         .await
         .unwrap();

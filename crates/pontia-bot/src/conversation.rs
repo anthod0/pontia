@@ -15,6 +15,7 @@ use crate::{
     identity::{BotAccess, BotIdentity, BotRole, IdentityError},
     messages::{BotMessage, MessageService},
     records::{Bot, BotService},
+    session_reference::BotSessionRef,
     user::UserService,
 };
 
@@ -38,13 +39,8 @@ pub use timeline::{NOTICE_EVENTS, TimelinePage};
 const APPLICATION_ID: &str = "bot";
 
 pub fn main_session_bot_id(ownership: &SessionOwnership) -> Option<&str> {
-    if ownership.application_id != APPLICATION_ID {
-        return None;
-    }
-    match ownership.reference.split_once(':')? {
-        ("helper" | "retrieval" | "dreaming", _) => None,
-        (bot_id, _) => Some(bot_id),
-    }
+    let reference = BotSessionRef::from_ownership(ownership)?;
+    (reference.role == BotRole::Bot).then_some(reference.bot_id)
 }
 
 #[derive(Debug, Serialize)]
@@ -171,20 +167,7 @@ pub struct ConversationService {
 }
 
 pub fn session_bot_id(ownership: &SessionOwnership) -> Option<&str> {
-    if ownership.application_id != APPLICATION_ID {
-        return None;
-    }
-    tool_bot_id(&ownership.reference)
-}
-
-fn tool_bot_id(reference: &str) -> Option<&str> {
-    reference
-        .strip_prefix("helper:")
-        .or_else(|| reference.strip_prefix("retrieval:"))
-        .or_else(|| reference.strip_prefix("dreaming:"))
-        .unwrap_or(reference)
-        .split_once(':')
-        .map(|(bot_id, _)| bot_id)
+    Some(BotSessionRef::from_ownership(ownership)?.bot_id)
 }
 
 impl ConversationService {
@@ -318,7 +301,7 @@ impl ConversationService {
                 message: "An active helper Session is required".into(),
             });
         }
-        Ok(Some((bot_id, crate::helpers::helper_role(&reference))))
+        Ok(Some((bot_id, crate::helpers::helper_role(&reference)?)))
     }
 
     pub async fn search_messages(
@@ -434,8 +417,8 @@ impl BotIdentity for ConversationService {
                 .session_ownership(session_id)
                 .await
                 .map_err(|_| IdentityError)?
-                && ownership.application_id == APPLICATION_ID
-                && ownership.reference.starts_with("dreaming:")
+                && BotSessionRef::from_ownership(&ownership)
+                    .is_some_and(|r| r.role == BotRole::Dreaming)
             {
                 let session = self
                     .control
@@ -471,21 +454,5 @@ impl BotIdentity for ConversationService {
                 workspace_id: None,
             })
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::tool_bot_id;
-
-    #[test]
-    fn tool_owner_requires_a_bot_id_in_each_creation_reference() {
-        assert_eq!(tool_bot_id("bot_a:launch"), Some("bot_a"));
-        assert_eq!(tool_bot_id("helper:bot_b:launch"), Some("bot_b"));
-        assert_eq!(tool_bot_id("retrieval:bot_d:launch"), Some("bot_d"));
-        assert_eq!(tool_bot_id("dreaming:bot_c:round"), Some("bot_c"));
-        for reference in ["unbound", "helper:launch", "dreaming:round"] {
-            assert_eq!(tool_bot_id(reference), None);
-        }
     }
 }

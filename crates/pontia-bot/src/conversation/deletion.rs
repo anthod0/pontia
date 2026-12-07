@@ -91,7 +91,6 @@ impl ConversationService {
 
     /// Main Sessions from every generation of this Bot, including retired ones.
     async fn generation_sessions(&self, bot_id: &str) -> Result<Vec<String>> {
-        let prefix = format!("{bot_id}:");
         let mut sessions = Vec::new();
         for session in self
             .control
@@ -104,7 +103,7 @@ impl ConversationService {
                 .queries()
                 .session_ownership(&session)
                 .await?
-                .is_some_and(|ownership| ownership.reference.starts_with(&prefix))
+                .is_some_and(|ownership| super::main_session_bot_id(&ownership) == Some(bot_id))
             {
                 sessions.push(session);
             }

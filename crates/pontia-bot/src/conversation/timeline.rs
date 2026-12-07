@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{APPLICATION_ID, ConversationService, Notice};
 use crate::{
+    identity::BotRole,
     messages::{BotMessage, TimedMessage},
     records::Bot,
 };
@@ -192,7 +193,7 @@ impl ConversationService {
             file_link_session: self
                 .control
                 .queries()
-                .latest_owned_session(APPLICATION_ID, &format!("{bot_id}:"))
+                .latest_owned_session(APPLICATION_ID, &BotRole::Bot.bot_reference_prefix(bot_id))
                 .await?,
             bot,
             status,
