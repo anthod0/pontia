@@ -24,7 +24,7 @@ afterEach(() => languagePreference.set("system"));
 test.each([
   ["en", "Changelog", "/changelog"],
   ["ja", "変更履歴", "/ja/changelog"],
-  ["zh-CN", "更新日志", "/zh-Hans/changelog"],
+  ["zh-CN", "更新日志", "/zh/changelog"],
 ] as const)("opens the update confirmation with the %s changelog", async (locale, label, path) => {
   languagePreference.set(locale);
   const update = new DeviceUpdate("available-update");

@@ -6,7 +6,7 @@
     detail,
     class: linkClass = 'inline-flex items-center gap-1 underline underline-offset-3',
   }: { detail?: string | null; class?: string } = $props()
-  const prefixes = { en: '', ja: '/ja', 'zh-CN': '/zh-Hans' } satisfies Record<Locale, string>
+  const prefixes = { en: '', ja: '/ja', 'zh-CN': '/zh' } satisfies Record<Locale, string>
 </script>
 
 {#if detail}<p>{detail}</p>{/if}
