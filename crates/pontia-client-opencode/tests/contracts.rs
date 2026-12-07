@@ -2505,7 +2505,7 @@ async fn tui_user_text_and_reasoning_stream_into_pontia() {
 }
 
 #[tokio::test]
-async fn tui_tool_lifecycle_maps_managed_calls_results_and_diffs() {
+async fn tui_tool_lifecycle_maps_managed_calls_and_results() {
     let harness = Harness::new().await;
     let (binding, turn) = harness
         .start_tui_turn("ses_live_tools", "msg_user", "use tools")
@@ -2639,15 +2639,13 @@ async fn tui_tool_lifecycle_maps_managed_calls_results_and_diffs() {
         "src/lib.rs"
     );
     assert_eq!(tool("tool_edit")["status"]["outcome"], "succeeded");
-    assert_eq!(
-        tool("tool_edit")["result"]["content"][1]["diff"],
-        "raw diff"
-    );
+    assert_eq!(tool("tool_edit")["result"]["content"], "Edited");
     assert_eq!(
         tool("tool_shell")["managed_tool_use"]["input"],
         json!({"type":"bash","command":"false","timeout":1000})
     );
     assert_eq!(tool("tool_shell")["status"]["outcome"], "failed");
+    assert_eq!(tool("tool_shell")["result"]["content"], "partial");
     assert_eq!(tool("tool_shell")["result"]["error"]["message"], "exit 1");
     harness.fake.finish("ses_live_tools", "done").await;
     harness.wait_state(&binding.session_id, "idle").await;

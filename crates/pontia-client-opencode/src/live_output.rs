@@ -5,7 +5,7 @@ use pontia_agent_control::{
     LiveReasoningBound, LiveToolOutcome, LiveToolPhase, LiveToolResult, LiveToolStatus,
 };
 use pontia_core::{Error, Result};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::sync::Arc;
 
 pub(crate) async fn publish_event(
@@ -378,30 +378,15 @@ fn snapshot(
 }
 
 fn tool_content(data: &Value, required: bool) -> Result<Option<Value>> {
-    let mut content = match data.get("content") {
-        Some(Value::Array(content)) if !content.is_empty() => content.clone(),
-        None if !required => Vec::new(),
-        _ => {
-            return Err(Error::Domain(
-                "OpenCode tool result has invalid content".into(),
-            ));
+    match data.get("content") {
+        Some(Value::Array(parts)) if !parts.is_empty() => {
+            Ok(Some(Value::String(crate::history::content_text(parts))))
         }
-    };
-    if let Some(files) = data.pointer("/metadata/files") {
-        let files = files
-            .as_array()
-            .ok_or_else(|| Error::Domain("OpenCode tool result has invalid file diffs".into()))?;
-        for file in files {
-            let path = file["file"]
-                .as_str()
-                .ok_or_else(|| Error::Domain("OpenCode tool diff has no file".into()))?;
-            let diff = file["patch"]
-                .as_str()
-                .ok_or_else(|| Error::Domain("OpenCode tool diff has no patch".into()))?;
-            content.push(json!({"type":"diff","path":path,"diff":diff}));
-        }
+        None if !required => Ok(None),
+        _ => Err(Error::Domain(
+            "OpenCode tool result has invalid content".into(),
+        )),
     }
-    Ok((!content.is_empty()).then_some(Value::Array(content)))
 }
 
 fn text_id(prefix: &str, data: &Value) -> Result<String> {
@@ -425,4 +410,26 @@ fn accept(outcome: LiveOutputPublishOutcome) -> Result<()> {
 
 fn invalidated() -> Error {
     Error::Unavailable("OpenCode live output is unavailable".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn extracts_mixed_tool_content_in_order() {
+        let result = json!({"content": ["first", {"text": "second"}, {"type": "file"}]});
+        assert_eq!(
+            tool_content(&result, true).unwrap(),
+            Some(json!("first\nsecond\n{\"type\":\"file\"}"))
+        );
+    }
+
+    #[test]
+    fn missing_content_is_optional_only_for_failed_tools() {
+        let result = json!({"error": {"message": "exit 1"}});
+        assert_eq!(tool_content(&result, false).unwrap(), None);
+        assert!(tool_content(&result, true).is_err());
+    }
 }

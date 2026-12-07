@@ -524,13 +524,7 @@ fn render(
                         if matches!(state["status"].as_str(), Some("completed" | "error")) {
                             let content = state["content"]
                                 .as_array()
-                                .map(|parts| {
-                                    parts
-                                        .iter()
-                                        .map(content_text)
-                                        .collect::<Vec<_>>()
-                                        .join("\n")
-                                })
+                                .map(|parts| content_text(parts))
                                 .unwrap_or_else(|| state["error"].to_string());
                             push(
                                 index * 2 + 1,
@@ -605,12 +599,17 @@ fn render(
     Ok(())
 }
 
-fn content_text(value: &Value) -> String {
-    value
-        .as_str()
-        .or_else(|| value["text"].as_str())
-        .map(str::to_owned)
-        .unwrap_or_else(|| value.to_string())
+pub(crate) fn content_text(parts: &[Value]) -> String {
+    parts
+        .iter()
+        .map(|part| {
+            part.as_str()
+                .or_else(|| part["text"].as_str())
+                .map(str::to_owned)
+                .unwrap_or_else(|| part.to_string())
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn timestamp(value: Option<&Value>) -> Option<String> {
