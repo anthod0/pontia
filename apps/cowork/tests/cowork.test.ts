@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { SignJWT } from "jose";
 import { v7 } from "uuid";
 import { Miniflare } from "miniflare";
+import { coworkApp } from "../src/http";
 
 const root = mkdtempDisposableSync(join(tmpdir(), "pontia-cowork-"));
 const secret = "cowork-local-test-signing-key-at-least-32";
@@ -343,6 +344,32 @@ test("team and default Bot reads apply device heartbeats and preserve binding pr
   ]);
 });
 
+test("avatar uploads and team edits reject bodies over their respective size limits", async () => {
+  const app = coworkApp();
+  const env = await mf.getBindings("cowork");
+  const base = "/api/cowork/teams/" + v7();
+  for (const [path, method, body] of [
+    [base + "/avatar", "PUT", new Uint8Array(2 * 1024 * 1024 + 1)],
+    [base, "PATCH", JSON.stringify({ description: "x".repeat(128 * 1024) })],
+  ] as const) {
+    const response = await app.request(
+      path,
+      {
+        method,
+        headers: {
+          origin,
+          cookie: "__Host-_at=" + cookies.get(owner),
+          "content-length": String(body.length),
+        },
+        body,
+      },
+      env,
+    );
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "body_too_large" });
+  }
+});
+
 test("team avatar upload, projection, replacement and scoped cleanup", async () => {
   const { base, link, t } = await setupTeam();
   const path = base + "/avatar";
@@ -353,8 +380,6 @@ test("team avatar upload, projection, replacement and scoped cleanup", async () 
   png.set([137, 80, 78, 71, 13, 10, 26, 10]);
   await api(path, guest, "PUT", png, 403);
   await api(path, guest, "DELETE", undefined, 403);
-  await api(path, owner, "PUT", new Uint8Array(png.length + 1), 413);
-  await api(base, owner, "PATCH", { description: "x".repeat(128 * 1024) }, 413);
   for (const invalid of ["<svg/>", "<html>", "RIFF0000WAVE"]) {
     await api(path, owner, "PUT", new TextEncoder().encode(invalid), 415);
   }
