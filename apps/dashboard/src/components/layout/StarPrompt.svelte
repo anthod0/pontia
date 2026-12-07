@@ -3,7 +3,6 @@
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import { tryUseCowork } from '../../features/cowork/context'
   import { devTeamInvitePath } from '../../features/cowork/devTeam'
-  import { teamAvatar } from '../../features/cowork/CoworkPresentation.svelte'
   import { onMount } from 'svelte'
   import { githubStar, today } from '$lib/githubStar.svelte'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
@@ -71,8 +70,8 @@
     {#if showTeam}
       <a href={local ? `https://app.pontia.dev${devTeamInvitePath}` : devTeamInvitePath}
         target={local ? '_blank' : undefined} rel={local ? 'noopener' : undefined}
-        class={`flex items-center gap-2.5 rounded-item border bg-card text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 ${githubStar.thanks ? '' : 'mt-3'} ${mobile ? 'min-h-14 px-3 py-2' : 'px-2 py-1.5'}`}>
-        {@render teamAvatar('Pontia Dev Team', `${base}/logo.svg`, mobile ? 'size-9' : 'size-7')}
+        class={`flex items-center gap-2.5 rounded-item border bg-card text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 ${mobile ? 'min-h-14 px-3 py-2' : 'px-2 py-1.5'}`}>
+        <img src={`${base}/logo.svg`} alt="" class={`shrink-0 ${mobile ? 'size-9' : 'size-7'}`} />
         <span class="grid min-w-0 flex-1 leading-tight">
           <span class={`truncate font-medium text-heading ${mobile ? 'text-13' : 'text-xs'}`}>Pontia Dev Team</span>
           <span class={`truncate text-muted-foreground ${mobile ? 'text-xs' : 'text-11'}`}>{$t('star.teamSubtitle')}</span>
