@@ -1,5 +1,5 @@
 ---
-title: "Pontia 对比 T3 Code：两款开源本地编程 Agent 控制面的五个架构分歧"
+title: "Pontia vs T3 Code：两款开源本地编程 Agent 工具的架构差异"
 description: "基于 t3code v0.1.13 实测与文档核对，从任务编排、远程信任边界、Agent 生态、移动端预览与跨天连续性五个维度，拆解 Pontia 与 T3 Code 的架构差异与选型建议。"
 published: "2026-11-27"
 ---

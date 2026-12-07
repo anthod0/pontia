@@ -1,6 +1,6 @@
 ---
-title: "Claude Code Agent Teams 还是单人并发：从重复开票发版核验看多人协作边界"
-description: "修复提交已经合入，今晚发版到底带没带上？本文拆解 Claude Code Agent Teams 的机制与单人边界，并说明桥（Pontia）如何通过 Helper、Workflow 与 Cowork 接力完成跨权限发版核验。"
+title: "Claude Code Agent Teams 对比多人工作区：团队协作的边界在哪？"
+description: "拆解 Claude Code Agent Teams 的机制与单人边界，结合发版核验场景，说明 Pontia 如何通过 Helper、Workflow 与 Cowork 接力完成跨权限协作。"
 published: "2026-12-04"
 ---
 

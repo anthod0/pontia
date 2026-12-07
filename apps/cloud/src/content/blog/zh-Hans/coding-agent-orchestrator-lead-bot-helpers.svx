@@ -1,6 +1,6 @@
 ---
-title: "从 Agent Harness 到编程 Agent 编排器：四种多 Agent 并发模式的工程权衡"
-description: "同仓并发跑多个编程 Agent 为什么总撞上文件互踩、长会话变钝和审批阻塞？本文厘清 Agent Harness 与 Coding Agent Orchestrator 的分层，对比四种主流编排模式，并拆解决定落地的四个核心工程问题。"
+title: "多 Agent 并发写代码怎么编排？四种主流架构对比"
+description: "同仓并发运行多个编程 Agent，如何避免文件冲突、长会话退化与审批阻塞？厘清 Agent Harness 与编排器分层，对比四种主流编排模式及落地要点。"
 published: "2026-11-27"
 ---
 

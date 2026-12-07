@@ -1,6 +1,6 @@
 ---
-title: "如何用手机远程控制 Pi 编程 Agent：三种方案与 tmux 实用配置"
-description: "在电脑上启动一个耗时的 Pi 编程任务后，离开工位怎么在手机上查看进度、纠偏或继续对话？本文对比 Pontia、DIY（Tailscale + tmux + Mosh + ntfy）以及 Termux 三条路径，并整理 tmux 按键配置与无人值守安全边界。"
+title: "手机远程操作 Pi：Pontia、SSH + tmux 与 Termux 三种方案指南"
+description: "离开工位也能用手机跟进 Pi 编程任务。对比 Pontia、Tailscale + tmux + Mosh + ntfy 自建与 Termux 三种方案，附 tmux 按键配置与无人值守安全边界。"
 published: "2026-11-11"
 ---
 

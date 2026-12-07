@@ -1,6 +1,6 @@
 ---
-title: "在 Linux VPS 上 7×24 运行编程 Agent：部署清单与排障手册"
-description: "一份面向云服务器和家庭 Linux 主机的 Codex CLI、Pi 长期运行指南，涵盖专用非 root 账户、无头登录、systemd lingering 保活、Pontia 一键托管与纯手工 DIY 方案，以及常见故障排障。"
+title: "在 Linux VPS 上全天候运行 Codex 和 Pi：部署与保活指南"
+description: "在 Linux VPS 和家庭主机上长期运行 Codex CLI、Pi 的实战指南：涵盖非 root 账户隔离、无浏览器登录、systemd lingering 保活、Pontia 托管与手工方案及排障。"
 published: "2026-11-11"
 ---
 

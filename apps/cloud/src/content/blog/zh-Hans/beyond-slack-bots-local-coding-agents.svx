@@ -1,6 +1,6 @@
 ---
-title: "走出云端代码机器人：让同事在频道里 @ 你的本地编程 Agent"
-description: "前后端联调最常卡在代码还没 push 之前。本文对比云端仓库机器人与本地机器协作方案，并拆解桥（Pontia）的 Cowork 如何通过 My Bots、主人审阅与可验证回信，让团队在不上传源码和凭据的前提下完成跨机联调。"
+title: "告别云端 Bot：在群聊里直接 @ 同事的本地 Claude Code 和 Codex"
+description: "对比云端仓库 Bot 与本地协作方案，拆解 Pontia Cowork 如何借助 My Bots、主人审阅与可验证回信，让源码和凭据留在本地完成跨机联调。"
 published: "2026-12-04"
 ---
 

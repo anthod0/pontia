@@ -1,5 +1,5 @@
 ---
-title: "Tailscale vs Cloudflare Tunnel：不开公网端口用手机连编程 Agent（附代理与 VPN 冲突排查）"
+title: "手机连本机编程 Agent 选 Tailscale 还是 Cloudflare Tunnel？附 VPN 排障"
 description: "对比 Tailscale、Cloudflare Tunnel 与浏览器 SSH 终端三种免公网端口连接方案，给出服务端配置、UFW 防火墙加固、手机 VPN 槽位冲突及 Clash/mihomo TUN 模式排障清单。"
 published: "2026-11-12"
 ---

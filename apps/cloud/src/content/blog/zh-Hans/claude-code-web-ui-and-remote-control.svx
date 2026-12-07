@@ -1,6 +1,6 @@
 ---
-title: "Claude Code 网页版与远程控制实战对比：Cloud Session、Remote Control、SSH 与 Pontia"
-description: "想在手机或浏览器里操作 Claude Code，得先分清 claude.ai/code 背后的两套机制。本文对照官方文档与本机实战，横向对比 Cloud Session、Remote Control、SSH + tmux 与桥（Pontia）四种方案。"
+title: "手机和浏览器怎么用 Claude Code？网页版、Remote Control、SSH 与 Pontia 对比"
+description: "理清 claude.ai/code 背后的两套机制，结合官方文档与本机实测，横向对比 Cloud Session、Remote Control、SSH + tmux 与 Pontia 四种远程方案。"
 published: "2026-11-27"
 ---
 

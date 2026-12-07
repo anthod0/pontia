@@ -1,5 +1,5 @@
 ---
-title: "如何用手机远程控制本地 Codex CLI：四种实用方案与审批配置"
+title: "手机控制本地 Codex CLI：四种方案对比与审批策略配置"
 description: "拆解用手机操控 Codex CLI 的四种方案：Pontia、ChatGPT 官方远程控制、Codex Cloud 以及 Tailscale + tmux + Mosh + ntfy 自建组合，并给出降低手机打扰频率的审批策略。"
 published: "2026-11-11"
 ---

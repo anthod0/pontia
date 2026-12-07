@@ -1,6 +1,6 @@
 ---
 title: "多 Agent 协同写代码：什么时候用任务 DAG，什么时候用 Agent Loop"
-description: "结合 Anthropic 工程实践、CooperBench 实证数据与 Pontia Workflow 案例，说明本地多 Agent 开发的控制流分层：外层用任务 DAG 管理跨模块依赖，内层用 Agent Loop 消化编译与测试迭代，并用文件归属权和 Git worktree 守住并行边界。"
+description: "结合 Anthropic 实践、CooperBench 实测与 Pontia Workflow 案例，说明外层任务 DAG 与内层 Agent Loop 如何分工，并借助 Git worktree 隔离并行开发。"
 published: "2026-12-01"
 ---
 

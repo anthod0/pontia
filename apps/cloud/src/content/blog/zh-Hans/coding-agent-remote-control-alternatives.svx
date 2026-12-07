@@ -1,5 +1,5 @@
 ---
-title: "手机远程控制 Coding Agent：七款主流方案横向对比与网络实战"
+title: "用手机控制 Codex、Claude Code 和 Pi：7 款远程方案实测对比"
 description: "对比 Claude Code Remote Control、ChatGPT 手机端、Happy、T3 Code、Conductor、Pontia 和 SSH/tmux 七种方案，并结合 Clash、sing-box 与公司 VPN 环境给出选型建议。"
 published: "2026-11-12"
 ---
