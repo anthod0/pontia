@@ -70,17 +70,17 @@
     <BotConversation {chat} oncontext={id=>panel?.viewContext(id)} onworkflowopen={id=>panel?.viewWorkflow(id)} ontodos={()=>panel?.viewTodos()} />
     <div class="bot-chat-dock relative shrink-0 px-1 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
       {#if chat.detail.topic?.status==='archived'}<BotArchivedTopicBar {chat} topic={chat.detail.topic}/>{:else if !chat.view.topic || chat.detail.topic}
-      {#if timeline.status.kind === 'processing' || timeline.status.kind === 'busy'}
+      {#if chat.workStatus.kind === 'processing' || chat.workStatus.kind === 'busy'}
         {#if !chat.typing}
           <p class="mb-2 flex items-start gap-2 px-2 text-sm leading-5 text-muted-foreground" role="status">
             <BotAvatar shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} working class="size-5 shrink-0" />
-            <span class="shimmer min-w-0">{botWorkStatusLabel(timeline.status, $t)}</span>
+            <span class="shimmer min-w-0">{botWorkStatusLabel(chat.workStatus, $t)}</span>
           </p>
         {/if}
-      {:else if timeline.status.kind === 'working'}
+      {:else if chat.workStatus.kind === 'working'}
         <p class="mb-2 flex items-start gap-2 px-2 text-sm leading-5 text-muted-foreground" role="status">
           <BotAvatar shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} working class="size-5 shrink-0" />
-          <span class="shimmer line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={timeline.status.title}>{timeline.status.title}</span>
+          <span class="shimmer line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={chat.workStatus.title}>{chat.workStatus.title}</span>
         </p>
       {/if}
       <ProfileHint {chat} name={timeline.bot.name} />
@@ -89,7 +89,7 @@
         prefix={chat.view.topic || chat.quote ? chip : undefined}
         onRemovePrefix={() => chat.setQuote(null)}
         submitDisabled={chat.quote !== null && !chat.draft.trim()}
-        busy={chat.reloading} commands={[{ name: '/reload', description: $t('bots.reload'), run: chat.reload }]}
+        busy={chat.reloading} commands={chat.view.topic ? [] : [{ name: '/reload', description: $t('bots.reload'), run: chat.reload }]}
         onSubmit={chat.send} />{/key}{/if}
     </div>
     {/if}

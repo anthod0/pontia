@@ -7,6 +7,7 @@
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
+  import BotTopicNoReply from './BotTopicNoReply.svelte'
   import BotTopicActions from './BotTopicActions.svelte'
   import BotInlineTopicCard from './BotInlineTopicCard.svelte'
   let { chat }: { chat: BotChatController } = $props()
@@ -82,6 +83,7 @@
           <div class="absolute right-2 top-1 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
             <BotTopicActions {chat} {topic} mobile={isMobileShell()} />
           </div>
+          <BotTopicNoReply {chat} {topic} />
           {#if archived}<Button
               class="absolute bottom-2 right-3"
               size="xs"

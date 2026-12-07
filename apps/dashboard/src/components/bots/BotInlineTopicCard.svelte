@@ -2,6 +2,7 @@
   import type { BotTopicSummary } from '../../api/types'
   import { avatarColors } from './avatar'
   import { currentLocale, t } from '$lib/i18n'
+  import { botWorkStatusLabel } from '$lib/i18n/status'
   import { formatRelativeTime } from '$lib/format'
   import { openBotView } from '../../features/bots/topicRoute'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
@@ -50,6 +51,9 @@
     {#if topic.open_todo_count}<span class="rounded-chip bg-primary/10 px-2 py-0.5 text-primary">
         {$t('botTopics.todos', { n: topic.open_todo_count })}
       </span>{/if}
+    {#if !inline && topic.status === 'open' && topic.work_status.kind !== 'idle'}
+      <span role="status" class="shimmer text-primary">{botWorkStatusLabel(topic.work_status, $t)}</span>
+    {/if}
     <CaretRightIcon class="ml-auto" />
   </span>
 </button>

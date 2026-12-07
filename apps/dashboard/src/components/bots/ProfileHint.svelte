@@ -29,7 +29,7 @@
   const isHidden = () => !!readStored(botKey)
   let hidden = $state(isHidden())
   let selected = $state<ProfileTemplate>()
-  const eligible = $derived(chat.timeline.status.kind === 'idle' && !chat.quote && !hidden)
+  const eligible = $derived(chat.workStatus.kind === 'idle' && !chat.quote && !hidden)
   const settings = createProfileQueries(() => eligible || !!selected)
   const available = $derived($profileTemplates.filter(template => templateClient(template, settings.enabledClients)))
   const scope = dashboardScope()

@@ -164,6 +164,7 @@
   "bots.messages": "聊天记录",
   "bots.message": "输入消息",
   "bots.reload": "重新加载",
+  "botTopics.noReply": "话题 Bot 未回复这条消息",
   "bots.noReply": "Bot 本轮没有回复",
   "bots.peerExchange": "与{peer}互发了 {count} 条消息",
   "bots.showExchange": "展开",

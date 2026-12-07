@@ -39,6 +39,10 @@ export function createBotChat(botId: string) {
   ) {
     try {
       const { topic: updated } = await device.api.updateBotTopic(botId, topic.id, patch);
+      if (updated.status === "archived") {
+        detail.updateActivity(topic.id, { work_status: updated.work_status });
+        delete queuedMessages[topic.id];
+      }
       timeline.refresh(true);
       await invalidateTopicViews();
       if (patch.status === "archived")
@@ -95,7 +99,7 @@ export function createBotChat(botId: string) {
   let missingQuotes = $state<string[]>([]);
   let actionError = $state<{ scope: string; message: string; retry: () => void } | null>(null);
   let retryErrors = $state<Record<string, string>>({});
-  let queuedMessageId = $state<string | null>(null);
+  let queuedMessages = $state<Record<string, string>>({});
   let highlightTimer: ReturnType<typeof setTimeout> | undefined;
   const actionToastId = "bot-action-error";
   onDestroy(() => {
@@ -197,9 +201,29 @@ export function createBotChat(botId: string) {
       device,
       botId,
       (update) => {
-        typing = update.type === "typing";
-        if (update.type === "message" && update.message.id === queuedMessageId)
-          queuedMessageId = null;
+        if (update.type === "topic_activity") {
+          detail.updateActivity(update.topic_id, { work_status: update.work_status });
+          if (update.work_status.kind === "idle") delete queuedMessages[update.topic_id];
+          return;
+        }
+        if (update.type === "topic_no_reply") {
+          detail.updateActivity(update.topic_id, { no_reply_message_id: update.message_id });
+          return;
+        }
+        if (
+          update.type !== "topic_changed" &&
+          !(update.type === "message" && update.message.topics?.length)
+        )
+          typing = update.type === "typing";
+        if (update.type === "reset") {
+          queuedMessages = {};
+          void device.queryClient.cancelQueries({ queryKey: ["bot-topics", botId] });
+        }
+        if (update.type === "message") {
+          for (const [target, id] of Object.entries(queuedMessages)) {
+            if (update.message.id === id) delete queuedMessages[target];
+          }
+        }
         if (update.type === "topic_changed" || update.type === "reset") {
           void invalidateTopicViews();
         } else if (update.type !== "typing") {
@@ -249,7 +273,7 @@ export function createBotChat(botId: string) {
     else if (message.delivery === "accepted") timeline.optimisticMessage(message);
     else timeline.message(message);
     if (message.delivery === "queued") {
-      if (isMobileShell()) queuedMessageId = message.id;
+      if (isMobileShell()) queuedMessages[topicId ?? botId] = message.id;
       else toast.info(translate("bots.queuedAfterTurn"));
     }
   }
@@ -272,7 +296,7 @@ export function createBotChat(botId: string) {
     toast.dismiss(actionToastId);
     actionError = null;
     const topic = detail.topic?.status === "archived" ? null : view.topic;
-    await exclusiveOperation?.catch(() => undefined);
+    if (!topic) await exclusiveOperation?.catch(() => undefined);
     await deliver(content, sentQuote, topic ?? undefined);
   }
 
@@ -406,12 +430,16 @@ export function createBotChat(botId: string) {
     );
   }
 
-  async function retry(id: string) {
+  async function retry(id: string, topicId?: string) {
+    if (retrying.includes(id)) return;
+    if (!topicId && detail.entries.some((entry) => entry.id === id && entry.membership === "reply"))
+      topicId = view.topic ?? undefined;
     retrying = [...retrying, id];
     retryErrors = Object.fromEntries(Object.entries(retryErrors).filter(([key]) => key !== id));
     toast.dismiss(actionToastId);
     try {
-      showDelivery(await device.api.retryBotMessage(botId, id));
+      showDelivery(await device.api.retryBotMessage(botId, id), topicId);
+      if (topicId) await device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
     } catch (failure) {
       if (isMobileShell())
         retryErrors = {
@@ -420,7 +448,7 @@ export function createBotChat(botId: string) {
         };
       else
         showActionError(failure, () => {
-          if (!retrying.includes(id)) void retry(id);
+          if (!retrying.includes(id)) void retry(id, topicId);
         });
       timeline.refresh();
     } finally {
@@ -447,8 +475,13 @@ export function createBotChat(botId: string) {
     get draft() {
       return drafts[scope] ?? "";
     },
+    get workStatus() {
+      return view.topic
+        ? (detail.topic?.work_status ?? { kind: "idle" as const })
+        : timeline.status;
+    },
     get typing() {
-      return typing;
+      return !view.topic && typing;
     },
     get retrying() {
       return retrying;
@@ -478,7 +511,7 @@ export function createBotChat(botId: string) {
       return noReplyRetry.retried || retriedNoticeId === activeNoReplyId;
     },
     get reloading() {
-      return reloading;
+      return !view.topic && reloading;
     },
     get canRetryNoReply() {
       return noReplyRetry.message !== undefined && !noReplyRetry.retried;
@@ -490,7 +523,7 @@ export function createBotChat(botId: string) {
       return retryErrors;
     },
     get queued() {
-      return queuedMessageId !== null;
+      return !!queuedMessages[view.topic ?? botId];
     },
     dismissActionError() {
       actionError = null;

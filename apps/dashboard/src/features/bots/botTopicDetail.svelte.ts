@@ -1,4 +1,10 @@
-import type { BotMessage, BotTopicFilter, BotTopicMessagesPage } from "../../api/types";
+import type {
+  BotMessage,
+  BotTopicFilter,
+  BotTopicListPage,
+  BotTopicSummary,
+  BotTopicMessagesPage,
+} from "../../api/types";
 import { createInfiniteQuery, type InfiniteData } from "@tanstack/svelte-query";
 import type { DeviceRuntime } from "../../device/runtime";
 
@@ -44,7 +50,45 @@ export function createBotTopicDetail(
       .flatMap((page) => page.entries)
       .filter((entry) => entry.membership !== "root"),
   );
+  function updateActivity(
+    topicId: string,
+    patch: Partial<Pick<BotTopicSummary, "work_status" | "no_reply_message_id">>,
+  ) {
+    const client = device.queryClient;
+    const detailKey = ["bot-topics", botId, "detail", topicId];
+    const listKey = ["bot-topics", botId, "list"];
+    // A snapshot requested before this event can still be in flight.
+    for (const queryKey of [detailKey, listKey]) {
+      for (const query of client.getQueryCache().findAll({ queryKey, fetchStatus: "fetching" })) {
+        const filter = { queryKey: query.queryKey, exact: true };
+        void client.cancelQueries(filter);
+        void client.invalidateQueries(filter);
+      }
+    }
+    client.setQueryData<InfiniteData<BotTopicMessagesPage>>(
+      detailKey,
+      (data) =>
+        data && {
+          ...data,
+          pages: data.pages.map((page) => ({ ...page, topic: { ...page.topic, ...patch } })),
+        },
+    );
+    client.setQueriesData<InfiniteData<BotTopicListPage>>(
+      { queryKey: listKey },
+      (data) =>
+        data && {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            topics: page.topics.map((topic) =>
+              topic.id === topicId ? { ...topic, ...patch } : topic,
+            ),
+          })),
+        },
+    );
+  }
   return {
+    updateActivity,
     query,
     received(topicId: string, message: BotMessage) {
       device.queryClient.setQueryData<InfiniteData<BotTopicMessagesPage>>(

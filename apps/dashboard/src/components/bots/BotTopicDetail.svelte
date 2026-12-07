@@ -6,6 +6,7 @@
   import { Button } from '$lib/components/ui/button'
   import MessageTime from '$lib/components/MessageTime.svelte'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
+  import BotTopicNoReply from './BotTopicNoReply.svelte'
   import BotTopicActions from './BotTopicActions.svelte'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
@@ -165,6 +166,7 @@
       {/if}
       {@render message(entry)}
     {/each}
+    <BotTopicNoReply {chat} {topic} />
   {:else if !detail.query.error}<p role="status">{$t('common.loading')}</p>{/if}
 </div>
 {#snippet imported(entries: BotMessage[])}

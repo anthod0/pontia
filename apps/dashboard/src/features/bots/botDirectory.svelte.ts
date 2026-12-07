@@ -38,7 +38,12 @@ export function createBotDirectory(device: DeviceRuntime) {
           device,
           id,
           (update) => {
-            if (update.type === "typing") return;
+            if (
+              update.type === "typing" ||
+              update.type === "topic_activity" ||
+              update.type === "topic_no_reply"
+            )
+              return;
             void device.queryClient.invalidateQueries({ queryKey: ["bot-todos", id] });
             const query = { queryKey: ["bot-summary", id] };
             // Invalidation alone can reuse an initial request that predates this update.

@@ -164,6 +164,7 @@
   "bots.messages": "Messages",
   "bots.message": "Message",
   "bots.reload": "Reload Bot session",
+  "botTopics.noReply": "The topic Bot didn’t reply to this message",
   "bots.noReply": "Bot didn't reply this turn",
   "bots.peerExchange": "Exchanged {count, plural, one {# message} other {# messages}} with {peer}",
   "bots.showExchange": "Show",

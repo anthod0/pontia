@@ -1,10 +1,12 @@
 import type { DeviceRuntime } from "../device/runtime";
-import type { BotMessage } from "../api/types";
+import type { BotMessage, BotTopicSummary } from "../api/types";
 import { readSse } from "./readSse";
 
 export type BotUpdate =
   | { type: "typing" | "changed" | "reset" }
   | { type: "topic_changed"; topic_id: string }
+  | { type: "topic_activity"; topic_id: string; work_status: BotTopicSummary["work_status"] }
+  | { type: "topic_no_reply"; topic_id: string; message_id: string }
   | { type: "message"; message: BotMessage };
 
 export function openBotChatStream(

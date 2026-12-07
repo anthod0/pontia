@@ -218,10 +218,10 @@
           <ClockIcon class="size-4 shrink-0" aria-hidden="true" />
           <span class="truncate">{$t('bots.queuedAfterTurn')}</span>
         </p>
-      {:else if timeline.status.kind !== 'idle'}
+      {:else if chat.workStatus.kind !== 'idle'}
         <p class="flex min-w-0 items-center gap-2 px-3 py-1 text-sm leading-5 text-muted-foreground" role="status">
           <BotAvatar class="size-5 shrink-0" shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} working />
-          <span class="shimmer truncate" style:--_highlight="var(--foreground)">{botWorkStatusLabel(timeline.status, $t)}</span>
+          <span class="shimmer truncate" style:--_highlight="var(--foreground)">{botWorkStatusLabel(chat.workStatus, $t)}</span>
         </p>
       {/if}
       {#if chat.detail.topic}<p class="px-3 text-xs text-muted-foreground">{$t('botTopics.replyTo',{title:chat.detail.topic.title})}</p>{/if}
@@ -240,7 +240,7 @@
         draftId={chat.draftId} topicReply={!!chat.view.topic}
         onWorkflowOpen={openWorkflow}
         busy={chat.reloading}
-        commands={online ? [{ name: '/reload', description: $t('bots.reload'), run: chat.reload }] : []}
+        commands={online && !chat.view.topic ? [{ name: '/reload', description: $t('bots.reload'), run: chat.reload }] : []}
         prefix={chat.quote ? chip : undefined}
         onRemovePrefix={() => chat.setQuote(null)}
         submitDisabled={!online || (!!chat.quote && !chat.draft.trim())}

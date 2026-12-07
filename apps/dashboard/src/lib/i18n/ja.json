@@ -164,6 +164,7 @@
   "bots.messages": "メッセージ",
   "bots.message": "メッセージ",
   "bots.reload": "Bot のセッションを再読み込み",
+  "botTopics.noReply": "このメッセージにトピック Bot からの返信がありません",
   "bots.noReply": "Bot の返信がありませんでした",
   "bots.peerExchange": "{peer} と {count} 件のメッセージを交換",
   "bots.showExchange": "表示",
