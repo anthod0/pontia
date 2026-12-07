@@ -60,7 +60,6 @@ pub(super) fn start_session(
             "log_path": log_path,
             "launch_cwd": request.workspace,
             "handle": request.handle,
-            "role": request.role,
             "started_at": started_at,
             "restart_count": restart_count,
             "runtime_id": runtime_id,

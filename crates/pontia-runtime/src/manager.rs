@@ -111,7 +111,6 @@ impl GenericRuntimeManager {
             "runtime_log": log_path,
             "log_path": log_path,
             "handle": request.handle,
-            "role": request.role,
             "started_at": started_at,
             "restart_count": restart_count,
             "launch_id": launch_id,

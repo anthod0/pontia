@@ -19,7 +19,6 @@ pub struct RuntimeStartRequest {
     pub workspace: Option<String>,
     pub workspace_name: Option<String>,
     pub handle: Option<String>,
-    pub role: Option<String>,
     pub start_command: Option<String>,
     #[serde(default)]
     pub environment: BTreeMap<String, String>,

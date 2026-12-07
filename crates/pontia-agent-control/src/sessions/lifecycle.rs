@@ -367,7 +367,6 @@ impl SessionCommandService {
                     workspace: session.workspace.clone(),
                     workspace_name: runtime_workspace_name,
                     handle: session.handle.clone(),
-                    role: session.role.clone(),
                     start_command: persisted_start_command,
                     environment: self.queries.runtime_environment(session_id).await?,
                 },
@@ -522,7 +521,6 @@ impl SessionCommandService {
                     workspace: session.workspace.clone(),
                     workspace_name: runtime_workspace_name,
                     handle: session.handle.clone(),
-                    role: session.role.clone(),
                     start_command: self
                         .start_command(session_id, target.control_runtime_role)
                         .await?,

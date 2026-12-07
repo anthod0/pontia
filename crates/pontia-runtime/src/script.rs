@@ -135,7 +135,6 @@ mod tests {
             workspace: Some(tempdir.path().display().to_string()),
             workspace_name: None,
             handle: None,
-            role: None,
             start_command: Some("test-agent --approve --session-id sess_resume_1".into()),
             environment: [("CUSTOM_VAR".to_string(), "custom value".to_string())]
                 .into_iter()
@@ -191,7 +190,6 @@ mod tests {
             workspace: Some(tempdir.path().display().to_string()),
             workspace_name: None,
             handle: None,
-            role: None,
             start_command: Some("pi --resume-user-command".to_string()),
             environment: Default::default(),
         };

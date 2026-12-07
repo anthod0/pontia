@@ -119,20 +119,12 @@ pub(crate) fn tmux_session_name(request: &RuntimeStartRequest) -> String {
         .map(|value| value.trim_start_matches('@'))
         .filter(|value| !value.is_empty())
         .map(sanitize_tmux_identifier);
-    let role = request
-        .role
-        .as_deref()
-        .filter(|value| !value.is_empty())
-        .map(sanitize_tmux_identifier);
     let mut parts = vec!["pontia".to_string()];
     if let Some(workspace) = workspace {
         parts.push(workspace);
     }
     if let Some(handle) = handle {
         parts.push(handle);
-    }
-    if let Some(role) = role {
-        parts.push(role);
     }
     parts.push(short_id);
     parts.join("_")

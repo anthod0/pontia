@@ -130,7 +130,6 @@ pub(super) fn resume<'a>(
                     workspace: None,
                     workspace_name: None,
                     handle: None,
-                    role: None,
                     start_command: None,
                     environment: queries.runtime_environment(&target.session_id).await?,
                 },

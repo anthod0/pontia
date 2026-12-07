@@ -12,7 +12,6 @@ pub(crate) struct SessionControlState {
     pub workspace_id: Option<String>,
     pub workspace: Option<String>,
     pub handle: Option<String>,
-    pub role: Option<String>,
 }
 
 impl SessionControlState {
@@ -62,7 +61,6 @@ impl ControlQueryService {
             workspace_id: row.workspace_id,
             workspace: row.workspace_ref,
             handle: row.handle,
-            role: row.role,
         }))
     }
 }

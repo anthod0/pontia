@@ -138,7 +138,6 @@ fn start_session_launches_pi_with_selected_model() {
             workspace: Some(tempdir.path().display().to_string()),
             workspace_name: None,
             handle: None,
-            role: None,
             start_command: None,
             environment: Default::default(),
         },
@@ -442,7 +441,6 @@ fn launch_request(root: &Path, start_command: Option<String>) -> RuntimeStartReq
         workspace: Some(root.display().to_string()),
         workspace_name: None,
         handle: None,
-        role: None,
         start_command,
         environment: Default::default(),
     }

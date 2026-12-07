@@ -98,7 +98,6 @@ mod tests {
                     workspace: None,
                     workspace_name: None,
                     handle: None,
-                    role: None,
                     start_command: None,
                     environment: Default::default(),
                 },
@@ -110,6 +109,7 @@ mod tests {
         assert_eq!(runtime.runtime_kind, "in_process");
         assert_eq!(Some(runtime.runtime_handle.as_str()), runtime.runtime_id());
         assert_eq!(runtime.metadata["backend"], "in_process");
+        assert!(runtime.metadata.get("role").is_none());
         assert_eq!(runtime.metadata["in_process_runtime"], true);
         assert!(
             !runtime
@@ -139,7 +139,6 @@ mod tests {
                     workspace: None,
                     workspace_name: None,
                     handle: Some("@reviewer".to_string()),
-                    role: Some("execution reviewer".to_string()),
                     start_command: None,
                     environment: Default::default(),
                 },
@@ -165,7 +164,6 @@ mod tests {
             workspace: None,
             workspace_name: None,
             handle: None,
-            role: None,
             start_command: None,
             environment: Default::default(),
         };
@@ -238,7 +236,6 @@ mod tests {
                     workspace: Some(dir.path().display().to_string()),
                     workspace_name: None,
                     handle: None,
-                    role: None,
                     start_command: Some(format!("printf reused > {}", output.display())),
                     environment: Default::default(),
                 },
@@ -249,6 +246,7 @@ mod tests {
             .expect("start by reusing pane");
 
         assert_eq!(runtime.tmux_pane_id(), Some(binding.pane_id.as_str()));
+        assert!(runtime.metadata.get("role").is_none());
         for _ in 0..50 {
             if output.exists() {
                 break;
