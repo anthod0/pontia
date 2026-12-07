@@ -26,6 +26,7 @@ pub use restrictions::{AgentProfile, RestrictedExecution};
 mod spec;
 mod stdio;
 mod steering;
+mod tool_use;
 mod transport;
 
 pub use adapter::{registration, registration_with_relay};

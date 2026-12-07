@@ -39,6 +39,8 @@ pub(crate) struct Prompt {
     pub sequence: u64,
     // Only IDs of accepted calls; bounded by the shared stream item limit.
     pub raw_results: std::collections::HashSet<String>,
+    #[serde(skip)]
+    pub shell_calls: std::collections::HashSet<String>,
     // Live item extended by consecutive thought chunks; any other agent output ends it.
     pub thought: Option<String>,
     pub cancelled: bool,

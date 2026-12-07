@@ -134,6 +134,7 @@ pub(super) fn start_turn<'a>(
                 started: false,
                 sequence: 0,
                 raw_results: Default::default(),
+                shell_calls: Default::default(),
                 thought: None,
                 cancelled: false,
                 prompt_index,

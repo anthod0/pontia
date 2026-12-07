@@ -193,7 +193,10 @@ async fn interleaved_tools_and_text_survive_partial_call_snapshots_and_reconnect
     let first = snapshot(&h, &session, &turn);
     assert_eq!(first["items"].as_array().unwrap().len(), 1);
     assert!(tool(&first, "a").get("status").is_none());
-    assert!(tool(&first, "a").get("managed_tool_use").is_none());
+    assert_eq!(
+        tool(&first, "a")["managed_tool_use"]["input"],
+        json!({"type":"bash","command":"first"})
+    );
     step(&h, 1).await;
     let running = snapshot(&h, &session, &turn);
     assert_eq!(tool(&running, "a")["status"], json!({"phase":"running"}));
@@ -207,6 +210,10 @@ async fn interleaved_tools_and_text_survive_partial_call_snapshots_and_reconnect
         json!({"command":"updated"})
     );
     assert_eq!(tool(&partial, "a")["output"]["text"], "ab");
+    assert_eq!(
+        tool(&partial, "a")["managed_tool_use"],
+        json!({"tool_name":"Execute updated","input":{"type":"bash","command":"updated"}})
+    );
     assert_eq!(
         tool(&partial, "b")["arguments"],
         json!({"command":"second"})
@@ -256,6 +263,35 @@ async fn interleaved_tools_and_text_survive_partial_call_snapshots_and_reconnect
     h.release("release-1");
     h.wait_turn(&session, &turn, "completed").await;
     assert!(h.app.live_output().snapshot(&session, &turn).is_none());
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn shell_cards_require_both_a_shell_invocation_and_a_command() {
+    let (h, session, turn) = start(vec![vec![
+        notification(json!({"sessionUpdate":"tool_call","toolCallId":"grok","title":"Execute `echo hello`"})),
+        notification(json!({"sessionUpdate":"tool_call_update","toolCallId":"grok","content":text("hello"),"status":"completed"})),
+        notification(json!({"sessionUpdate":"tool_call","toolCallId":"delayed","title":"Terminal","kind":"execute"})),
+        notification(json!({"sessionUpdate":"tool_call_update","toolCallId":"delayed","rawInput":{"cmd":"pwd"}})),
+        notification(json!({"sessionUpdate":"tool_call","toolCallId":"other","title":"Lookup","rawInput":{"cmd":"lookup"}})),
+        notification(json!({"sessionUpdate":"tool_call","toolCallId":"missing","title":"Terminal","kind":"execute","rawInput":{"argv":["ls"]}})),
+    ]]).await;
+    step(&h, 0).await;
+    let items = snapshot(&h, &session, &turn);
+    assert_eq!(
+        tool(&items, "grok")["managed_tool_use"]["input"],
+        json!({"type":"bash","command":"echo hello"})
+    );
+    assert_eq!(tool(&items, "grok")["result"]["content"], "hello");
+    assert_eq!(
+        tool(&items, "delayed")["managed_tool_use"]["input"],
+        json!({"type":"bash","command":"pwd"})
+    );
+    for id in ["other", "missing"] {
+        assert!(tool(&items, id).get("managed_tool_use").is_none());
+    }
+    h.release("release-1");
+    h.wait_turn(&session, &turn, "completed").await;
     h.stop().await;
 }
 

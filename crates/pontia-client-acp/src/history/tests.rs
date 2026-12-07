@@ -130,11 +130,54 @@ fn standard_tool_updates_render_call_state_and_separate_results() {
 }
 
 #[test]
+fn replay_maps_shell_invocations_and_keeps_unrecognized_calls_generic() {
+    let mut messages = Vec::new();
+    append(&mut messages, "user", "go");
+    for update in [
+        json!({"sessionUpdate":"tool_call","toolCallId":"kiro","name":"execute_bash","title":"Run tests"}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"kiro","status":"failed","rawOutput":{"exitCode":1,"stderr":"failed"}}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"kiro","rawInput":{"command":"cargo test","timeout":1000}}),
+        json!({"sessionUpdate":"tool_call","toolCallId":"grok","title":"Execute `echo hello`"}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"grok","status":"completed","content":[{"type":"content","content":{"type":"text","text":"hello"}}]}),
+        json!({"sessionUpdate":"tool_call","toolCallId":"agy","title":"run_command","rawInput":{"CommandLine":"pwd"}}),
+        json!({"sessionUpdate":"tool_call","toolCallId":"generic","title":"Local terminal","kind":"execute"}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"generic","rawInput":{"cmd":"date"}}),
+        json!({"sessionUpdate":"tool_call","toolCallId":"other","title":"Inspect","rawInput":{"command":"something"}}),
+        json!({"sessionUpdate":"tool_call","toolCallId":"missing","title":"Shell","rawInput":{"command":"  "}}),
+    ] {
+        collect(&mut messages, &update, None).unwrap();
+    }
+    let timeline = render(&messages, 0, 2, Some("turn"), None).unwrap();
+    let calls = timeline
+        .iter()
+        .filter(|entry| entry.item.kind == "tool_call")
+        .map(|entry| serde_json::to_value(&entry.item.managed_tool_use).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        calls,
+        [
+            json!({"tool_name":"execute_bash","input":{"type":"bash","command":"cargo test","timeout":1000}}),
+            json!({"tool_name":"Execute `echo hello`","input":{"type":"bash","command":"echo hello"}}),
+            json!({"tool_name":"run_command","input":{"type":"bash","command":"pwd"}}),
+            json!({"tool_name":"Local terminal","input":{"type":"bash","command":"date"}}),
+            Value::Null,
+            Value::Null,
+        ]
+    );
+    assert_eq!(timeline[2].item.status.as_deref(), Some("error"));
+    assert_eq!(
+        serde_json::from_str::<Value>(&timeline[2].item.content_preview).unwrap(),
+        json!({"exitCode":1,"stderr":"failed"})
+    );
+    assert_eq!(timeline[4].item.content_preview, "hello");
+}
+
+#[test]
 fn replay_preserves_diff_calls_and_the_latest_plan() {
     let mut messages = Vec::new();
     append(&mut messages, "user", "go");
     for update in [
-        json!({"sessionUpdate":"tool_call","toolCallId":"edit","name":"edit_file","title":"Edit file","content":[
+        json!({"sessionUpdate":"tool_call","toolCallId":"edit","name":"edit_file","title":"Edit file","kind":"execute","rawInput":{"cmd":"patch main.rs"},"content":[
             {"type":"diff","path":"/workspace/main.rs","oldText":"old\n","newText":"new\n"}
         ]}),
         json!({"sessionUpdate":"plan","entries":[

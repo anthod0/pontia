@@ -1,14 +1,11 @@
 //! ACP presentation conversion. The shared store is the only retained content cache;
-//! prompts retain only bounded result-provenance IDs, never raw tool payloads.
+//! prompts retain only bounded call metadata IDs, never raw tool payloads.
 use pontia_agent_control::{
     LiveOutputBatch, LiveOutputIdentity, LiveOutputItem, LiveOutputProducer,
     LiveOutputPublishOutcome, LiveOutputService, LiveOutputSnapshotReplacement, LiveOutputSource,
     LiveOutputUpdate, LiveReasoningBound, LiveToolOutcome, LiveToolPhase, LiveToolResult,
     LiveToolStatus,
-    client_contract::raw_transcripts::{
-        ManagedFileChange, ManagedFileOperation, ManagedPlanEntry, ManagedToolUse,
-        ManagedToolUseInput,
-    },
+    client_contract::raw_transcripts::{ManagedPlanEntry, ManagedToolUse, ManagedToolUseInput},
     live_output::{MAX_ITEMS_PER_STREAM, apply_update},
 };
 use pontia_core::{Error, Result};
@@ -185,13 +182,12 @@ impl Publisher<'_> {
             return Ok(());
         };
         self.move_plan_from_call_id(call_id).await?;
-        // `kind` is a category, not a concrete tool protocol. In particular it
-        // must never opt a call into managed bash/read/edit/write rendering.
         let name = update["name"].as_str().or_else(|| update["title"].as_str());
         let existing = self.items.iter().position(|item| {
             matches!(item,
             LiveOutputItem::ToolCall { call_id: id, .. } if id == call_id)
         });
+        let shell = crate::tool_use::is_shell(update) || self.prompt.shell_calls.contains(call_id);
         if let Some(index) = existing {
             let mut items = self.items.clone();
             let LiveOutputItem::ToolCall {
@@ -205,16 +201,18 @@ impl Publisher<'_> {
             };
             if let Some(name) = name {
                 *tool_name = name.into();
-                if let Some(managed) = managed_tool_use {
-                    managed.tool_name = name.into();
-                }
             }
             if let Some(input) = update.get("rawInput") {
                 *arguments = input.clone();
             }
-            if update.get("content").is_some() {
-                *managed_tool_use = managed_tool_use_from_update(tool_name, update).map(Box::new);
-            }
+            *managed_tool_use = crate::tool_use::from_update(
+                tool_name,
+                update,
+                shell,
+                crate::tool_use::command_input(arguments),
+                managed_tool_use.as_deref(),
+            )
+            .map(Box::new);
             if items != self.items {
                 // There is deliberately no public call-update event. Preserve
                 // all other entries and confirmed execution facts in the snapshot.
@@ -223,7 +221,13 @@ impl Publisher<'_> {
         } else {
             let Some(name) = name else { return Ok(()) };
             let arguments = update.get("rawInput").cloned().unwrap_or(Value::Null);
-            let managed_tool_use = managed_tool_use_from_update(name, update);
+            let managed_tool_use = crate::tool_use::from_update(
+                name,
+                update,
+                shell,
+                crate::tool_use::command_input(&arguments),
+                None,
+            );
             // Local item IDs cannot collide with arbitrary native call IDs or text.
             let item_id = format!("tool-{}", self.prompt.sequence);
             self.send(LiveOutputUpdate::ToolCall {
@@ -237,6 +241,10 @@ impl Publisher<'_> {
             if !self.items.iter().any(|item| matches!(item, LiveOutputItem::ToolCall { call_id: id, .. } if id == call_id)) {
                 return Ok(());
             }
+        }
+
+        if shell {
+            self.prompt.shell_calls.insert(call_id.into());
         }
 
         let status = match update["status"].as_str() {
@@ -392,6 +400,7 @@ impl Publisher<'_> {
             self.snapshot(items).await?;
             if let Some(LiveOutputItem::ToolCall { call_id, .. }) = evicted {
                 self.prompt.raw_results.remove(&call_id);
+                self.prompt.shell_calls.remove(&call_id);
             }
             return Ok(());
         }
@@ -421,57 +430,6 @@ impl Publisher<'_> {
             }
             LiveOutputPublishOutcome::SnapshotRequired { .. } => Err(invalidated()),
         }
-    }
-}
-
-pub(crate) fn managed_tool_use_from_update(name: &str, update: &Value) -> Option<ManagedToolUse> {
-    let changes = update["content"]
-        .as_array()?
-        .iter()
-        .filter(|item| item["type"] == "diff")
-        .map(|item| {
-            let path = item["path"].as_str()?;
-            let old_text = item.get("oldText").and_then(Value::as_str);
-            let new_text = item["newText"].as_str()?;
-            Some(ManagedFileChange {
-                path: path.into(),
-                operation: if old_text.is_some() {
-                    ManagedFileOperation::Update
-                } else {
-                    ManagedFileOperation::Add
-                },
-                move_path: None,
-                diff: whole_file_diff(path, old_text, new_text),
-            })
-        })
-        .collect::<Option<Vec<_>>>()?;
-    (!changes.is_empty()).then(|| ManagedToolUse {
-        tool_name: name.into(),
-        input: ManagedToolUseInput::FileChanges { changes },
-    })
-}
-
-fn whole_file_diff(path: &str, old_text: Option<&str>, new_text: &str) -> String {
-    let old_lines = old_text.map_or(0, |text| text.lines().count());
-    let new_lines = new_text.lines().count();
-    let mut diff = format!("--- {path}\n+++ {path}\n@@ -1,{old_lines} +1,{new_lines} @@\n");
-    if let Some(old_text) = old_text {
-        append_diff_text(&mut diff, '-', old_text);
-    }
-    append_diff_text(&mut diff, '+', new_text);
-    diff
-}
-
-fn append_diff_text(diff: &mut String, prefix: char, text: &str) {
-    for line in text.split_inclusive('\n') {
-        diff.push(prefix);
-        diff.push_str(line);
-        if !line.ends_with('\n') {
-            diff.push('\n');
-        }
-    }
-    if !text.is_empty() && !text.ends_with('\n') {
-        diff.push_str("\\ No newline at end of file\n");
     }
 }
 

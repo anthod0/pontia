@@ -79,6 +79,7 @@ impl Peer {
                     started: true,
                     sequence: 0,
                     raw_results: Default::default(),
+                    shell_calls: Default::default(),
                     thought: None,
                     cancelled: false,
                     history_index: 0,
