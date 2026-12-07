@@ -1,3 +1,5 @@
+mod topics;
+
 use super::{
     common::test_app::TestApp,
     support::http::{TOKEN, get_json, json_response, post_json},
