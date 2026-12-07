@@ -499,16 +499,26 @@ impl MessageService {
 
     pub(crate) async fn retry(&self, bot_id: &str, id: &str) -> Result<BotMessage> {
         let mut tx = self.pool.begin().await?;
-        let mut message = sqlx::query_as(
-            "UPDATE bot_messages SET status = 'normal'
-             WHERE bot_id = ? AND id = ? AND status = 'failed' RETURNING *",
+        let notice = sqlx::query(
+            "DELETE FROM bot_no_reply_notices WHERE bot_id=? AND topic_id IS NOT NULL AND message_id=?",
         )
         .bind(bot_id)
         .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        let mut message = sqlx::query_as(
+            "UPDATE bot_messages SET status = 'normal'
+             WHERE bot_id = ? AND id = ? AND (status = 'failed' OR ?) RETURNING *",
+        )
+        .bind(bot_id)
+        .bind(id)
+        .bind(notice.rows_affected() > 0)
         .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(|| {
-            Error::StateConflict("Only failed messages in this Bot chat can be retried".into())
+            Error::StateConflict(
+                "Only failed or unanswered messages in this Bot chat can be retried".into(),
+            )
         })?;
         hydrate_messages_topics(&mut tx, vec![&mut message]).await?;
         tx.commit().await?;

@@ -60,7 +60,8 @@ impl ConversationService {
         let activity = self.target_activity(bot, Some(id));
         let _delivery = activity.delivery.lock().await;
         let _recording = activity.recording.lock().await;
-        if input.status == Some(crate::messages::topics::TopicStatus::Archived) {
+        let archiving = input.status == Some(crate::messages::topics::TopicStatus::Archived);
+        if archiving {
             input
                 .title
                 .as_deref()
@@ -72,7 +73,21 @@ impl ConversationService {
         activity.notify(ConversationUpdate::TopicChanged {
             topic_id: topic.id.clone(),
         });
+        if archiving {
+            activity.notify(ConversationUpdate::TopicActivity {
+                topic_id: topic.id.clone(),
+                work_status: topic.work_status,
+            });
+        }
         Ok(topic)
+    }
+
+    pub async fn topic_work_status(
+        &self,
+        bot: &str,
+        topic: &str,
+    ) -> Result<crate::messages::topics::TopicWorkStatus> {
+        self.topics().work_status(bot, topic).await
     }
 
     pub async fn list_topics(

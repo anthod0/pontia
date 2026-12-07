@@ -56,11 +56,26 @@ pub struct SentBotMessage {
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ConversationUpdate {
-    TopicChanged { topic_id: String },
+    TopicChanged {
+        topic_id: String,
+    },
+    TopicActivityChanged {
+        topic_id: String,
+    },
+    TopicActivity {
+        topic_id: String,
+        work_status: crate::messages::topics::TopicWorkStatus,
+    },
+    TopicNoReply {
+        topic_id: String,
+        message_id: String,
+    },
     Typing,
     Changed,
     Reset,
-    Message { message: BotMessage },
+    Message {
+        message: BotMessage,
+    },
 }
 
 struct Activity {
@@ -97,6 +112,20 @@ impl Default for Activity {
 
 impl Activity {
     fn notify(&self, update: ConversationUpdate) {
+        let update = match (&self.topic_id, update) {
+            (Some(topic_id), ConversationUpdate::Changed) => {
+                ConversationUpdate::TopicActivityChanged {
+                    topic_id: topic_id.clone(),
+                }
+            }
+            (Some(topic_id), message @ ConversationUpdate::Message { .. }) => {
+                let _ = self.updates.send(message);
+                ConversationUpdate::TopicActivityChanged {
+                    topic_id: topic_id.clone(),
+                }
+            }
+            (_, update) => update,
+        };
         let _ = self.updates.send(update);
     }
 

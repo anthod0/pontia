@@ -74,6 +74,15 @@ pub struct UpdateTopicInput {
     pub pinned: Option<bool>,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, sqlx::Type, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+pub enum TopicWorkStatus {
+    Idle,
+    Processing,
+    Busy,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct BotTopicSummary {
     pub id: String,
@@ -84,6 +93,8 @@ pub struct BotTopicSummary {
     pub created_at: String,
     pub last_activity_at: String,
     pub status: TopicStatus,
+    pub work_status: TopicWorkStatus,
+    pub no_reply_message_id: Option<String>,
     pub archived_at: Option<String>,
     pub pinned: bool,
     pub pinned_at: Option<String>,
@@ -95,7 +106,10 @@ pub struct BotTopicSummary {
     pub root_summary: String,
 }
 
-const SUMMARY: &str = include_str!("topics/summary.sql");
+const SUMMARY: &str = concat!(
+    include_str!("topics/activity.sql"),
+    include_str!("topics/summary.sql")
+);
 
 #[derive(FromRow)]
 struct SummaryRow {
@@ -108,6 +122,8 @@ struct SummaryRow {
     created_at: String,
     last_activity_at: String,
     status: TopicStatus,
+    work_status: TopicWorkStatus,
+    no_reply_message_id: Option<String>,
     archived_at: Option<String>,
     pinned: bool,
     pinned_at: Option<String>,
@@ -145,6 +161,8 @@ impl From<SummaryRow> for BotTopicSummary {
             created_at: row.created_at,
             last_activity_at: row.last_activity_at,
             status: row.status,
+            work_status: row.work_status,
+            no_reply_message_id: row.no_reply_message_id,
             archived_at: row.archived_at,
             pinned: row.pinned,
             pinned_at: row.pinned_at,
@@ -325,6 +343,17 @@ impl TopicService {
         Ok(topic)
     }
 
+    pub(crate) async fn work_status(&self, bot: &str, topic: &str) -> Result<TopicWorkStatus> {
+        Ok(sqlx::query_scalar(concat!(
+            include_str!("topics/activity.sql"),
+            "SELECT work_status FROM topic_state WHERE bot_id=? AND id=?"
+        ))
+        .bind(bot)
+        .bind(topic)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     pub(crate) async fn user_reply_topic(
         &self,
         bot: &str,
@@ -433,6 +462,30 @@ mod tests {
         assert_eq!(validated_title(&format!(" {title}\n")).unwrap(), title);
         assert!(validated_title(&(title + "目")).is_err());
         assert!(validated_title(" \t\n").is_err());
+    }
+
+    #[tokio::test]
+    async fn answered_topic_stays_busy_until_its_own_session_stops_working() {
+        let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+        run_migrations(&pool).await.unwrap();
+        sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES('b','bot','generic','a','m');
+            INSERT INTO bot_messages(id,bot_id,kind,content) VALUES('root','b','user_input','question');
+            INSERT INTO bot_topics(id,bot_id,title,root_message_id,session_ref) VALUES('topic','b','Review','root','ref');
+            INSERT INTO sessions(session_id,application_id,application_ref,client_type,state) VALUES('s','bot','ref','generic','busy');")
+            .execute(&pool).await.unwrap();
+        let topics = TopicService::new(pool.clone());
+        assert_eq!(
+            topics.work_status("b", "topic").await.unwrap(),
+            TopicWorkStatus::Busy
+        );
+        sqlx::query("UPDATE sessions SET state='idle' WHERE session_id='s'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            topics.work_status("b", "topic").await.unwrap(),
+            TopicWorkStatus::Idle
+        );
     }
 
     #[tokio::test]

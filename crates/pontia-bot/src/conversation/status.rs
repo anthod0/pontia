@@ -196,6 +196,17 @@ impl ConversationService {
                 ConversationUpdate::Changed
             }));
         }
+        let topic: Option<String> = sqlx::query_scalar(
+            "SELECT t.id FROM sessions s JOIN bot_topics t ON t.session_ref=s.application_ref
+            WHERE s.session_id=? AND s.application_id='bot' AND t.bot_id=? AND t.status='open'",
+        )
+        .bind(&event.session_id)
+        .bind(bot_id)
+        .fetch_optional(&self.control.db())
+        .await?;
+        if let Some(topic_id) = topic {
+            return Ok(Some(ConversationUpdate::TopicActivityChanged { topic_id }));
+        }
         if crate::helpers::helper_bot(&self.control.db(), &event.session_id)
             .await?
             .as_deref()

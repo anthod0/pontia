@@ -560,23 +560,23 @@ pub async fn stream(
     let stream = async_stream::stream! {
         yield Ok(update_event(ConversationUpdate::Reset, options.timeline));
         loop {
-            tokio::select! {
+            let update = tokio::select! {
                 update = updates.recv() => match update {
-                    Ok(update) => yield Ok(update_event(update, options.timeline)),
+                    Ok(update) => update,
                     Err(RecvError::Lagged(_)) => {
                         updates = updates.resubscribe();
                         events = events.resubscribe();
                         if let Some(changes) = &mut workflow_changes {
                             *changes = changes.resubscribe();
                         }
-                        yield Ok(update_event(ConversationUpdate::Reset, options.timeline));
+                        ConversationUpdate::Reset
                     }
                     Err(RecvError::Closed) => break,
                 },
                 event = events.recv() => match event {
                     Ok(event) => match state.bots().event_update(&bot_id, &event).await {
-                        Ok(Some(update)) => yield Ok(update_event(update, options.timeline)),
-                        Ok(None) => (),
+                        Ok(Some(update)) => update,
+                        Ok(None) => continue,
                         Err(error) => {
                             tracing::warn!(%bot_id, %error, "Bot event stream lookup failed");
                             break;
@@ -588,7 +588,7 @@ pub async fn stream(
                         if let Some(changes) = &mut workflow_changes {
                             *changes = changes.resubscribe();
                         }
-                        yield Ok(update_event(ConversationUpdate::Reset, options.timeline));
+                        ConversationUpdate::Reset
                     }
                     Err(RecvError::Closed) => break,
                 },
@@ -600,9 +600,9 @@ pub async fn stream(
                                 application_id,
                                 target_id,
                             })) if application_id == "bot" && target_id == bot_id => {
-                                yield Ok(update_event(ConversationUpdate::Changed, options.timeline));
+                                ConversationUpdate::Changed
                             }
-                            Ok(_) => (),
+                            Ok(_) => continue,
                             Err(error) => {
                                 tracing::warn!(%bot_id, workflow_id = %change.workflow_id, %error, "Bot Workflow event stream lookup failed");
                                 break;
@@ -615,11 +615,21 @@ pub async fn stream(
                         if let Some(changes) = &mut workflow_changes {
                             *changes = changes.resubscribe();
                         }
-                        yield Ok(update_event(ConversationUpdate::Reset, options.timeline));
+                        ConversationUpdate::Reset
                     }
                     Err(RecvError::Closed) => break,
                 },
-            }
+            };
+            let update = if options.timeline && let ConversationUpdate::TopicActivityChanged { topic_id } = update {
+                match state.bots().topic_work_status(&bot_id, &topic_id).await {
+                    Ok(work_status) => ConversationUpdate::TopicActivity { topic_id, work_status },
+                    Err(error) => {
+                        tracing::warn!(%bot_id, %topic_id, %error, "Bot stream Topic status lookup failed");
+                        break;
+                    }
+                }
+            } else { update };
+            yield Ok(update_event(update, options.timeline));
         }
     };
     Ok(Sse::new(stream).keep_alive(KeepAlive::default()))

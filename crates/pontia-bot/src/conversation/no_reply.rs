@@ -121,18 +121,24 @@ impl ConversationService {
                     }
                 }
                 "turn.completed" if check.turn_id.is_some() && check.turn_id == event.turn_id => {
-                    let inserted = sqlx::query("INSERT INTO bot_no_reply_notices(id,bot_id,topic_id,turn_id,created_at,timeline_ms)
-                        SELECT ?, ?, ?, ?, ?, CAST(round(unixepoch(?, 'subsec') * 1000) AS INTEGER)
+                    let inserted = sqlx::query("INSERT INTO bot_no_reply_notices(id,bot_id,topic_id,message_id,turn_id,created_at,timeline_ms)
+                        SELECT ?, ?, ?, ?, ?, ?, CAST(round(unixepoch(?, 'subsec') * 1000) AS INTEGER)
                         WHERE NOT EXISTS (SELECT 1 FROM bot_reply_check_replies r
                           JOIN bot_messages m ON m.id=r.reply_id JOIN bot_reply_checks c ON c.message_id=r.check_id
                           WHERE r.check_id=? AND m.rowid > c.reply_watermark
                             AND r.event_position >= ? AND r.event_position < ?)
                         ON CONFLICT(turn_id) DO NOTHING")
-                        .bind(&event.event_id).bind(bot).bind(activity.topic_id.as_deref()).bind(&check.turn_id).bind(&event.created_at).bind(&event.created_at)
+                        .bind(&event.event_id).bind(bot).bind(activity.topic_id.as_deref()).bind(activity.topic_id.as_ref().map(|_| &check.message_id)).bind(&check.turn_id).bind(&event.created_at).bind(&event.created_at)
                         .bind(&check.message_id).bind(check.dispatch_after).bind(event.position)
                         .execute(&self.control.db()).await?;
                     if inserted.rows_affected() != 0 {
-                        activity.notify(ConversationUpdate::Changed);
+                        activity.notify(match &activity.topic_id {
+                            Some(topic_id) => ConversationUpdate::TopicNoReply {
+                                topic_id: topic_id.clone(),
+                                message_id: check.message_id.clone(),
+                            },
+                            None => ConversationUpdate::Changed,
+                        });
                     }
                     return self.drop_reply_check(&check.message_id).await;
                 }

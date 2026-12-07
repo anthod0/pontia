@@ -615,6 +615,7 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
             .iter()
             .any(|m| m.id == sent.message.id)
     );
+    let mut updates = service.subscribe(&bot);
     service
         .update_topic(&bot, &topics[1].id, patch(TopicStatus::Archived))
         .await
@@ -631,6 +632,12 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
         .await
         .unwrap();
     assert!(reopened.delivery.is_some());
+    assert!(
+        matches!(updates.try_recv(), Ok(ConversationUpdate::TopicChanged { topic_id }) if topic_id == topics[1].id)
+    );
+    assert!(
+        matches!(updates.try_recv(), Ok(ConversationUpdate::TopicActivity { topic_id, work_status: pontia_bot::messages::topics::TopicWorkStatus::Idle }) if topic_id == topics[1].id)
+    );
     assert_ne!(
         client.inputs.lock().unwrap().last().unwrap().session_id,
         targets[1].0

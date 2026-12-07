@@ -744,3 +744,67 @@ async fn steering_user_input_into_background_turn_requires_a_reply_after_steerin
     assert_eq!(notices[0].kind, "bot.no_reply");
     stop_generation_worker(shutdown, runner).await;
 }
+
+#[tokio::test]
+async fn unanswered_topic_turn_can_retry_its_original_input_once() {
+    use pontia_bot::messages::topics::CreateTopicInput;
+    let (_root, pool, _, control, service) = fixture().await;
+    let (bot, _main) = bot(&service).await;
+    let root = service.chat(&bot).await.unwrap().messages.remove(0);
+    let topic = service
+        .create_topic(
+            &bot,
+            CreateTopicInput {
+                root_message_id: root.id,
+                title: "Review".into(),
+                include_context: false,
+            },
+        )
+        .await
+        .unwrap()
+        .topic
+        .id;
+    let message = service
+        .send_in_topic(&bot, "Review this", Some(&topic))
+        .await
+        .unwrap()
+        .message
+        .id;
+    let session: String =
+        sqlx::query_scalar("SELECT session_id FROM bot_reply_checks WHERE message_id=?")
+            .bind(&message)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    finish(&control, &session, EventType::TurnCompleted).await;
+    let recovered = test_conversation(control).await;
+    let mut updates = recovered.subscribe(&bot);
+    let (shutdown, runner) = run_generation_worker(&recovered);
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if let ConversationUpdate::TopicNoReply {
+                topic_id,
+                message_id,
+            } = updates.recv().await.unwrap()
+            {
+                assert_eq!((topic_id, message_id), (topic.clone(), message.clone()));
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    stop_generation_worker(shutdown, runner).await;
+    let details = || recovered.topic_messages_page(&bot, &topic, None, None, 10);
+    assert_eq!(
+        details().await.unwrap().topic.no_reply_message_id.as_ref(),
+        Some(&message)
+    );
+    let retried = recovered.retry(&bot, &message).await.unwrap();
+    assert!(retried.delivery.is_some());
+    assert_eq!(retried.message.id, message);
+    assert_eq!(retried.message.topics[0].id, topic);
+    assert!(details().await.unwrap().topic.no_reply_message_id.is_none());
+    assert!(recovered.retry(&bot, &message).await.is_err());
+    assert!(recovered.chat(&bot).await.unwrap().notices.is_empty());
+}

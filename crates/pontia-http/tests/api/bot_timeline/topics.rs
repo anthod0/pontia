@@ -249,6 +249,12 @@ async fn topic_updates_return_the_summary_and_notify_the_live_stream() {
             next_update(&mut live).await,
             json!({"type":"topic_changed","topic_id":id})
         );
+        if status == "archived" {
+            assert_eq!(
+                next_update(&mut live).await,
+                json!({"type":"topic_activity","topic_id":id,"work_status":{"kind":"idle"}})
+            );
+        }
     }
 }
 
@@ -463,4 +469,155 @@ async fn session_identity_scopes_replies_even_with_cross_topic_links() {
         ["context", "root"]
     );
     assert!(!ids(&page(&app, &[]).await).contains(&scoped));
+}
+
+#[tokio::test]
+async fn topic_activity_snapshots_and_stream_follow_only_the_bound_session() {
+    use pontia_core::domain::{EventSource, EventType, ReportedEvent};
+    let (app, router, first, second) = topics_with_context().await;
+    let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
+    next_update(&mut live).await;
+    let reference = BotRole::new_topic_session_reference("a", &first);
+    sqlx::query(
+        "INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
+        VALUES ('worker','generic','idle','bot',?)",
+    )
+    .bind(&reference)
+    .execute(&app.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE bot_topics SET session_ref=?,awaiting_reply=1,awaiting_reply_after=0 WHERE id=?",
+    )
+    .bind(reference)
+    .bind(&first)
+    .execute(&app.db)
+    .await
+    .unwrap();
+    let events = app.state.control().event_ingest_service();
+    for (kind, event, turn) in [
+        ("processing", EventType::TurnStarted, Some("task".into())),
+        ("idle", EventType::TurnCompleted, Some("task".into())),
+        ("idle", EventType::SessionExited, None),
+    ] {
+        events
+            .ingest_reported_event(ReportedEvent::new(
+                event.to_string(),
+                "worker".into(),
+                turn,
+                EventSource::AgentAdapter,
+                "generic".into(),
+                event,
+                json!({}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            next_update(&mut live).await,
+            json!({"type":"topic_activity","topic_id":first,"work_status":{"kind":kind}})
+        );
+        let list = query(&router, TOPICS, &[]).await;
+        let topics = list["topics"].as_array().unwrap();
+        for (id, expected) in [(&first, kind), (&second, "idle")] {
+            let topic = topics.iter().find(|t| t["id"] == id.as_str()).unwrap();
+            assert_eq!(topic["work_status"]["kind"], expected);
+        }
+        let detail = query(&router, &format!("{TOPICS}/{first}/messages"), &[]).await;
+        assert_eq!(detail["topic"]["work_status"]["kind"], kind);
+        assert_eq!(page(&app, &[]).await["status"]["kind"], "idle");
+    }
+    let (status, _) = write_json(
+        &router,
+        "PATCH",
+        &format!("{TOPICS}/{first}"),
+        json!({"status":"archived"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        next_update(&mut live).await,
+        json!({"type":"topic_changed","topic_id":first})
+    );
+    assert_eq!(
+        next_update(&mut live).await,
+        json!({"type":"topic_activity","topic_id":first,"work_status":{"kind":"idle"}})
+    );
+}
+
+#[tokio::test]
+async fn recovered_topic_no_reply_reaches_the_stream_and_can_be_retried_by_message_id() {
+    use pontia_core::domain::{EventSource, EventType, ReportedEvent};
+    let app = fixture().await;
+    let conversations = crate::common::http::conversations(&app.state);
+    let router = pontia_http::bot_router(pontia_http::BotState::new(
+        app.state.clone(),
+        conversations.clone(),
+    ));
+    message(&app, "a", "root", "2026-01-01T00:00:00Z", "normal").await;
+    let topic = create(&router, "root").await;
+    let sent = MessageService::new(app.db.clone())
+        .append_in_topic("a", MessageKind::UserInput, "question", Some(&topic))
+        .await
+        .unwrap();
+    let reference = BotRole::new_topic_session_reference("a", &topic);
+    sqlx::query(
+        "INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
+        VALUES ('worker','generic','idle','bot',?)",
+    )
+    .bind(&reference)
+    .execute(&app.db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE bot_topics SET session_ref=? WHERE id=?")
+        .bind(reference)
+        .bind(&topic)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO bot_reply_checks(message_id,bot_id,topic_id,session_id,turn_id,event_position,reply_watermark)
+        VALUES (?,'a',?,'worker','task',0,0)").bind(&sent.id).bind(&topic).execute(&app.db).await.unwrap();
+    for kind in [EventType::TurnStarted, EventType::TurnCompleted] {
+        app.state
+            .control()
+            .event_ingest_service()
+            .ingest_reported_event(ReportedEvent::new(
+                kind.to_string(),
+                "worker".into(),
+                Some("task".into()),
+                EventSource::AgentAdapter,
+                "generic".into(),
+                kind,
+                json!({}),
+            ))
+            .await
+            .unwrap();
+    }
+    let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
+    next_update(&mut live).await;
+    let (shutdown, stopped) = tokio::sync::watch::channel(false);
+    let runner = tokio::spawn(conversations.run_generations(stopped));
+    assert_eq!(
+        next_update(&mut live).await,
+        json!({"type":"topic_no_reply","topic_id":topic,"message_id":sent.id})
+    );
+    shutdown.send(true).unwrap();
+    runner.await.unwrap();
+    let detail_path = format!("{TOPICS}/{topic}/messages");
+    assert_eq!(
+        query(&router, &detail_path, &[]).await["topic"]["no_reply_message_id"],
+        sent.id
+    );
+    assert_eq!(
+        query(&router, TOPICS, &[]).await["topics"][0]["no_reply_message_id"],
+        sent.id
+    );
+    let (status, body) = post(
+        &router,
+        &format!("/api/v1/bots/a/messages/{}/retry", sent.id),
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["message"]["id"], sent.id);
+    assert!(query(&router, &detail_path, &[]).await["topic"]["no_reply_message_id"].is_null());
 }

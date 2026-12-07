@@ -112,7 +112,8 @@ CREATE TABLE bot_no_reply_notices (
     created_at TEXT NOT NULL,
     timeline_ms INTEGER NOT NULL,
     reloaded INTEGER NOT NULL DEFAULT 0,
-    topic_id TEXT REFERENCES bot_topics(id) ON DELETE CASCADE
+    topic_id TEXT REFERENCES bot_topics(id) ON DELETE CASCADE,
+    message_id TEXT REFERENCES bot_messages(id) ON DELETE CASCADE
 );
 
 CREATE INDEX idx_bot_no_reply_timeline ON bot_no_reply_notices(bot_id, timeline_ms, id);
