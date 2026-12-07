@@ -139,13 +139,13 @@
           {:else}
             <div class="relative flex min-w-0 gap-3 py-1.5">
               <span
-                class="relative z-10 flex size-6 shrink-0 items-center justify-center bg-background text-muted-foreground"
+                class="flex size-6 shrink-0 items-center justify-center text-muted-foreground"
                 aria-label={$t('chat.thinking')}
               >
                 <LightbulbIcon class="size-4" aria-hidden="true" />
               </span>
               {#if hasConnectorAfter(index)}
-                <span class="absolute bottom-[-0.625rem] left-[0.71875rem] top-6 w-px bg-border" aria-hidden="true"></span>
+                <span class="absolute -bottom-2.5 left-[0.71875rem] top-7.5 w-px bg-border" aria-hidden="true"></span>
               {/if}
               <div class="min-w-0 flex-1 pt-0.5 text-sm leading-5">
                 <span class="break-words font-medium text-foreground/75">{step.content}</span>

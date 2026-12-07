@@ -22,7 +22,7 @@
     class="group/command flex w-full min-w-0 gap-3 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     aria-label={open ? $t('chat.hideDetails', { title: title }) : $t('chat.showDetails', { title: title })}
   >
-    <span class="relative z-10 flex size-6 shrink-0 items-center justify-center bg-background text-muted-foreground">
+    <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
       <TerminalWindowIcon class="size-4 group-hover/command:hidden" aria-hidden="true" />
       <CaretRightIcon class={cn('hidden size-4 transition-transform group-hover/command:block', open && 'rotate-90')} aria-hidden="true" />
     </span>
@@ -30,7 +30,7 @@
   </Collapsible.Trigger>
 
   {#if connected}
-    <span class="absolute bottom-[-0.625rem] left-[0.71875rem] top-6 w-px bg-border" aria-hidden="true"></span>
+    <span class="absolute -bottom-2.5 left-[0.71875rem] top-7.5 w-px bg-border" aria-hidden="true"></span>
   {/if}
 
   <Collapsible.Content>
