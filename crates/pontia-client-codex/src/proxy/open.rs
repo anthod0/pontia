@@ -205,9 +205,14 @@ pub(super) async fn prepare(
     if binding.is_some() {
         environment.extend(state.queries().runtime_environment(&session).await?);
     }
-    for (key, value) in environment_config(&session, &effective, environment)?
-        .as_object()
-        .unwrap()
+    for (key, value) in environment_config(
+        &session,
+        &effective,
+        environment,
+        pontia_runtime::SHELL_ENVIRONMENT.get(),
+    )?
+    .as_object()
+    .unwrap()
     {
         set_override(&mut requested, key, value.clone());
     }

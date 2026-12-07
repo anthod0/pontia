@@ -4,6 +4,7 @@ mod cowork_reports;
 mod e2e_identity;
 mod heartbeat;
 mod initialization;
+mod shell_env;
 mod shutdown;
 mod uploads;
 use background::BackgroundTasks;
@@ -18,9 +19,33 @@ use std::{
 use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
+fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    let command = args.next();
+    match command.as_deref() {
+        Some("--exec-account-shell") => return Ok(shell_env::exec_account_shell()?),
+        Some("--print-env") => {
+            let marker = args
+                .next()
+                .ok_or_else(|| std::io::Error::other("missing probe marker"))?;
+            return Ok(shell_env::print(&marker)?);
+        }
+        Some("--stdio-relay" | "shutdown") => {}
+        _ => {
+            let delta = shell_env::probe();
+            for (key, value) in &delta {
+                // SAFETY: startup is single-threaded until run creates the Tokio runtime.
+                unsafe { std::env::set_var(key, value) };
+            }
+            let _ = pontia_runtime::SHELL_ENVIRONMENT.set(delta);
+        }
+    }
+    run(command.as_deref())
+}
+
 #[tokio::main]
-async fn main() -> Result<()> {
-    match std::env::args().nth(1).as_deref() {
+async fn run(command: Option<&str>) -> Result<()> {
+    match command {
         Some("--stdio-relay") => return pontia_clients::run_stdio_relay().await,
         Some("shutdown") => {
             if let Err(error) = shutdown::run().await {

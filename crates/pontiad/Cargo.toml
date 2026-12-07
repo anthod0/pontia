@@ -9,6 +9,7 @@ repository.workspace = true
 docker-e2e = ["pontia-tunnel/docker-e2e", "pontia-cloud-client/docker-e2e"]
 
 [dependencies]
+libc = "0.2.189"
 pontia-cloud-client.workspace = true
 pontia-schedule.workspace = true
 bytes = "1"

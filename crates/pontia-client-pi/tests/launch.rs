@@ -176,6 +176,48 @@ fn start_session_launches_pi_with_selected_model() {
 }
 
 #[test]
+fn tmux_launch_script_applies_shell_defaults_before_session_values() {
+    let _guard = path_env_lock().lock().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let log = root.path().join("tmux.log");
+    write_fake_tmux(&root.path().join("tmux"));
+    let original_path = install_fake_tmux(root.path(), &log);
+    pontia_runtime::SHELL_ENVIRONMENT
+        .set(
+            [
+                ("PROBE_PI_DEFAULT".into(), "shell's value".into()),
+                ("PROBE_PI_OVERRIDE".into(), "shell".into()),
+            ]
+            .into(),
+        )
+        .unwrap();
+    let mut request = launch_request(
+        root.path(),
+        Some(r#"printf '%s\n' "$PROBE_PI_DEFAULT" "$PROBE_PI_OVERRIDE" > values #"#.into()),
+    );
+    request
+        .environment
+        .insert("PROBE_PI_OVERRIDE".into(), "session".into());
+    let result = start_session(root.path(), request);
+    restore_fake_tmux(original_path);
+    result.unwrap();
+    let script = launch_script_path_from_tmux_log(&std::fs::read_to_string(log).unwrap());
+    assert!(
+        std::process::Command::new("sh")
+            .arg(script)
+            .current_dir(root.path())
+            .env("PROBE_PI_DEFAULT", "stale")
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("values")).unwrap(),
+        "shell's value\nsession\n"
+    );
+}
+
+#[test]
 fn kill_tmux_pane_targets_bound_socket_and_pane() {
     let _guard = path_env_lock().lock().expect("path env lock");
     let tempdir = tempfile::tempdir().expect("tempdir");

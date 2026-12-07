@@ -27,6 +27,10 @@ use std::path::PathBuf;
 pub use tmux::{is_alive, kill_owned_pane, pane_binding, pane_processes, spawn_tmux_session};
 pub use types::{AgentInput, RuntimeStartRequest, RuntimeStartResult, TmuxLaunchOptions};
 
+/// Login-shell defaults captured once at daemon startup.
+pub static SHELL_ENVIRONMENT: std::sync::OnceLock<std::collections::BTreeMap<String, String>> =
+    std::sync::OnceLock::new();
+
 pub const SESSION_ENVIRONMENT_VARIABLES: [&str; 6] = [
     "PONTIA_SESSION_ID",
     "PONTIA_CLIENT_TYPE",

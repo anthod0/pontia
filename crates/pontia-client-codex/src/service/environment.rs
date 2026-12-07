@@ -14,6 +14,7 @@ struct Configuration {
 
 #[derive(Default, Deserialize)]
 struct ShellEnvironmentPolicy {
+    set: Option<BTreeMap<String, String>>,
     include_only: Option<Vec<String>>,
     filters: Option<BTreeMap<String, Filter>>,
 }
@@ -48,7 +49,12 @@ impl CodexService {
             result => result?,
         };
         let environment = self.store.queries().runtime_environment(session).await?;
-        let mut config = environment_config(session, &response["config"], environment)?;
+        let mut config = environment_config(
+            session,
+            &response["config"],
+            environment,
+            pontia_runtime::SHELL_ENVIRONMENT.get(),
+        )?;
         if mode == SessionMode::Restricted {
             disable_mcp_servers(&mut config, &response)?;
             config["skills.config"] = disabled_skills(connection, cwd, &response["config"]).await?;
@@ -160,9 +166,17 @@ pub(crate) fn environment_config(
     session: &str,
     configuration: &Value,
     mut environment: BTreeMap<String, String>,
+    defaults: Option<&BTreeMap<String, String>>,
 ) -> Result<Value> {
     let configuration: Configuration = serde_json::from_value(configuration.clone())?;
     let policy = configuration.shell_environment_policy.unwrap_or_default();
+    for (key, value) in defaults.into_iter().flatten() {
+        if !policy.set.as_ref().is_some_and(|set| set.contains_key(key)) {
+            environment
+                .entry(key.clone())
+                .or_insert_with(|| value.clone());
+        }
+    }
     environment.insert(SESSION_ID.into(), session.into());
     // Codex merges this table with native settings, retaining their other environment entries.
     let mut config = json!({"shell_environment_policy.set":environment});
@@ -184,4 +198,27 @@ pub(crate) fn environment_config(
         config["shell_environment_policy.include_only"] = json!(include);
     }
     Ok(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shell_defaults_yield_to_config_and_session_environment() {
+        let defaults = ["PATH", "NATIVE", "SESSION"]
+            .map(|k| (k.to_owned(), "shell".to_owned()))
+            .into();
+        let config = environment_config(
+            "id",
+            &json!({"shell_environment_policy":{"set":{"NATIVE":"user"}}}),
+            [("SESSION".to_owned(), "session".to_owned())].into(),
+            Some(&defaults),
+        )
+        .unwrap();
+        assert_eq!(
+            config["shell_environment_policy.set"],
+            json!({"PATH":"shell","SESSION":"session","PONTIA_SESSION_ID":"id"})
+        );
+    }
 }

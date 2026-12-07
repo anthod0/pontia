@@ -53,6 +53,6 @@ elif [[ -f "$HOME/.codex/auth.json" ]]; then
 fi
 codex app-server daemon start
 opencode service start
-pontiad &
+PONTIA_SHELL_ENV=${PONTIA_SHELL_ENV:-off} pontiad &
 pids+=("$!")
 wait -n "${pids[@]}"

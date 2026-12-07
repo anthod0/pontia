@@ -50,6 +50,7 @@ class SelfUpdateTest(unittest.TestCase):
 
     def start(self, managed):
         env = dict(os.environ, PONTIA_HOME=str(self.home), FIXTURE_RELEASE=str(self.real_bin))
+        env["PONTIA_SHELL_ENV"] = "off"
         if managed:
             env["INVOCATION_ID"] = "phase2-fixture"
         else:

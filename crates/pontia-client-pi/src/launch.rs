@@ -80,6 +80,16 @@ impl PiSession {
         let mut result = if background {
             manager.start_detached_process(request.root, runtime, options.capabilities)?
         } else {
+            for (key, value) in pontia_runtime::SHELL_ENVIRONMENT
+                .get()
+                .into_iter()
+                .flatten()
+            {
+                runtime
+                    .environment
+                    .entry(key.clone())
+                    .or_insert_with(|| value.clone());
+            }
             manager.start_tmux(
                 request.root,
                 runtime,

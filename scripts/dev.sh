@@ -57,7 +57,7 @@ if [[ -n "${PONTIA_HOME:-}" ]]; then
 else
   echo "Using the default Pontia home"
 fi
-cargo run -p pontiad &
+PONTIA_SHELL_ENV=${PONTIA_SHELL_ENV:-off} cargo run -p pontiad &
 backend_pid=$!
 
 echo "Starting dashboard Vite dev server..."
