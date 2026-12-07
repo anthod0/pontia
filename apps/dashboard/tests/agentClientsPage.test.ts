@@ -870,6 +870,33 @@ const weeklyQuota = {
   checked_at: "2026-12-06T12:00:00Z",
 };
 
+test("Grok device login loads subscription usage without a cached plan", async () => {
+  api.listAgentClients.mockResolvedValue([{ ...peer("grok"), auth_supported: true }]);
+  api.getAgentClientAuth.mockResolvedValue(
+    clientAuth("authenticated", { method_id: "grok_device_auth" }),
+  );
+  const pending = Promise.withResolvers<typeof weeklyQuota>();
+  api.getAgentClientQuota.mockReturnValue(pending.promise);
+  render(AgentClientsPage);
+  expect(await screen.findByRole("status", { name: "Getting plan usage…" })).toBeVisible();
+  pending.resolve(weeklyQuota);
+  expect(await screen.findByRole("progressbar")).toHaveAttribute("aria-valuenow", "62");
+});
+
+test("Grok environment API key skips subscription usage", async () => {
+  api.listAgentClients.mockResolvedValue([{ ...peer("grok"), auth_supported: true }]);
+  api.getAgentClientAuth.mockResolvedValue(
+    clientAuth("authenticated", {
+      method_id: "env_api_key",
+      account: { label: "XAI_API_KEY" },
+    }),
+  );
+  render(AgentClientsPage);
+  await screen.findByText(/XAI_API_KEY/);
+  expect(api.getAgentClientQuota).not.toHaveBeenCalled();
+  expect(screen.queryByRole("region", { name: "Plan usage" })).toBeNull();
+});
+
 test("authenticated Kiro loads its credit allowance", async () => {
   api.listAgentClients.mockResolvedValue([kiroClient()]);
   api.getAgentClientAuth.mockResolvedValue(
