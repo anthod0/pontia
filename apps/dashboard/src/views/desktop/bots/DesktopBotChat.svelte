@@ -12,7 +12,6 @@
   import BotQuoteChip from '../../../components/bots/BotQuoteChip.svelte'
   import DesktopBotPanel from './DesktopBotPanel.svelte'
   import type { BotChatController } from '../../../features/bots/botChat.svelte'
-  import BotTopicStatus from '../../../components/bots/BotTopicStatus.svelte'
   import BotTopicList from '../../../components/bots/BotTopicList.svelte'
   import BotArchivedTopicBar from '../../../components/bots/BotArchivedTopicBar.svelte'
   import BotConversation from '../../../components/bots/BotConversation.svelte'
@@ -52,7 +51,6 @@
 
 </script>
 {#snippet chip()}
-  {#if chat.detail.topic}<span class="rounded-chip bg-muted px-2 text-xs"># {chat.detail.topic.title}</span>{/if}
   {#if chat.quote}<BotQuoteChip quote={chat.quote} speaker={chat.quoteSpeaker(chat.quote)} image={chat.quoteImage(chat.quote)} onremove={() => chat.setQuote(null)} />{/if}
 {/snippet}
 {#snippet refreshFailure()}
@@ -65,22 +63,20 @@
 {#if timeline.bot}
   <DesktopBotPanel bind:this={panel} bot={timeline.bot} count={timeline.openTodoCount} fileLinkSession={timeline.fileLinkSession} onjump={chat.jumpTo} onquote={chat.addQuote} onworkflowquote={chat.addWorkflowReference} onreply={chat.replyTodo} ontodochange={chat.changeTodo} />
   <!-- The feed scrolls beneath the transparent top bar, like the Session chat page. -->
-  <section class={['mx-auto -mt-12 h-dvh', chat.view.topic ? 'grid max-w-6xl grid-cols-[minmax(0,1fr)_clamp(11rem,18%,15rem)] grid-rows-[3rem_auto_minmax(0,1fr)_auto]' : 'flex max-w-3xl flex-col']} aria-label={timeline.bot.name}>
+  <section class={['mx-auto -mt-12 h-dvh', chat.view.topic ? 'grid max-w-6xl grid-cols-[minmax(0,1fr)_clamp(11rem,23%,260px)] grid-rows-[3rem_auto_minmax(0,1fr)_auto]' : 'flex max-w-3xl flex-col']} aria-label={timeline.bot.name}>
     {#if chat.view.mode !== "stream"}<div class="h-12 shrink-0"></div>{/if}
     {#if chat.view.mode === "list"}<BotTopicList {chat}/>{:else}
     <BotConversation {chat} oncontext={id=>panel?.viewContext(id)} onworkflowopen={id=>panel?.viewWorkflow(id)} ontodos={()=>panel?.viewTodos()} />
-    <div class="bot-chat-dock col-start-1 row-start-4 min-w-0 relative shrink-0 px-1 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div class:px-1={!chat.view.topic} class:px-8={!!chat.view.topic} class:max-w-[760px]={!!chat.view.topic} class="bot-chat-dock col-start-1 row-start-4 min-w-0 relative shrink-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
       {#if chat.detail.topic?.status==='archived'}<BotArchivedTopicBar {chat} topic={chat.detail.topic}/>{:else if !chat.view.topic || chat.detail.topic}
-      {#if chat.detail.topic && chat.workStatus.kind !== 'idle'}
-        <p class="mb-2 px-2 text-sm text-muted-foreground" role="status"><BotTopicStatus topic={chat.detail.topic} /></p>
-      {:else if chat.workStatus.kind === 'processing' || chat.workStatus.kind === 'busy'}
+      {#if !chat.view.topic && (chat.workStatus.kind === 'processing' || chat.workStatus.kind === 'busy')}
         {#if !chat.typing}
           <p class="mb-2 flex items-start gap-2 px-2 text-sm leading-5 text-muted-foreground" role="status">
             <BotAvatar shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} working class="size-5 shrink-0" />
             <span class="shimmer min-w-0">{botWorkStatusLabel(chat.workStatus, $t)}</span>
           </p>
         {/if}
-      {:else if chat.workStatus.kind === 'working'}
+      {:else if !chat.view.topic && chat.workStatus.kind === 'working'}
         <p class="mb-2 flex items-start gap-2 px-2 text-sm leading-5 text-muted-foreground" role="status">
           <BotAvatar shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} working class="size-5 shrink-0" />
           <span class="shimmer line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={chat.workStatus.title}>{chat.workStatus.title}</span>
@@ -89,7 +85,7 @@
       <ProfileHint {chat} name={timeline.bot.name} />
       {#key chat.draftId}<MessageComposer bind:this={chat.composer} draftId={chat.draftId} bind:value={chat.draft} placeholder={$t(chat.view.topic?'botTopics.reply':'bots.message')} fullscreen
         onWorkflowOpen={(workflowId) => panel?.viewWorkflow(workflowId)}
-        prefix={chat.view.topic || chat.quote ? chip : undefined}
+        prefix={chat.quote ? chip : undefined}
         onRemovePrefix={() => chat.setQuote(null)}
         submitDisabled={chat.quote !== null && !chat.draft.trim()}
         busy={chat.reloading} commands={chat.view.topic ? [] : [{ name: '/reload', description: $t('bots.reload'), run: chat.reload }]}

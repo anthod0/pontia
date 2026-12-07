@@ -1,5 +1,4 @@
 <script lang="ts">
-  import BotTopicStatus from '../../../components/bots/BotTopicStatus.svelte'
   import BotTopicList from '../../../components/bots/BotTopicList.svelte'
   import BotViewToggle from '../../../components/bots/BotViewToggle.svelte'
   import MobilePanelEntry from '../../../shell/mobile/MobilePanelEntry.svelte'
@@ -219,15 +218,12 @@
           <ClockIcon class="size-4 shrink-0" aria-hidden="true" />
           <span class="truncate">{$t('bots.queuedAfterTurn')}</span>
         </p>
-      {:else if chat.detail.topic && chat.workStatus.kind !== 'idle'}
-        <p class="px-3 py-1 text-sm text-muted-foreground" role="status"><BotTopicStatus topic={chat.detail.topic} /></p>
-      {:else if chat.workStatus.kind !== 'idle'}
+      {:else if !chat.view.topic && chat.workStatus.kind !== 'idle'}
         <p class="flex min-w-0 items-center gap-2 px-3 py-1 text-sm leading-5 text-muted-foreground" role="status">
           <BotAvatar class="size-5 shrink-0" shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} working />
           <span class="shimmer truncate" style:--_highlight="var(--foreground)">{botWorkStatusLabel(chat.workStatus, $t)}</span>
         </p>
       {/if}
-      {#if chat.detail.topic}<p class="px-3 text-xs text-muted-foreground">{$t('botTopics.replyTo',{title:chat.detail.topic.title})}</p>{/if}
       <ProfileHint {chat} name={timeline.bot.name} />
       {#if chat.actionError}
         <div role="alert" class="mx-4 mb-1 flex items-center gap-2 rounded-item border border-destructive/30 bg-destructive/10 px-3 py-2 text-13 text-destructive">

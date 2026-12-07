@@ -5,7 +5,11 @@
   import { t, currentLocale } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
   import MessageTime from '$lib/components/MessageTime.svelte'
-  import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
+  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
+  import { entryText, withoutLinks } from '$lib/botQuote'
+  import BotAvatar from './BotAvatar.svelte'
+  import CircleHalfIcon from 'phosphor-svelte/lib/CircleHalfIcon'
+  import { botWorkStatusLabel } from '$lib/i18n/status'
   import BotTopicNoReply from './BotTopicNoReply.svelte'
   import BotTopicActions from './BotTopicActions.svelte'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
@@ -82,11 +86,12 @@
 </script>
 
 {#if !mobile}
-  <header class="col-start-1 row-start-2 min-w-0 border-b px-5 py-3">
-    <Button variant="ghost" size="xs" onclick={() => openBotView(chat.botId, { view: 'topics' })}>
-      <CaretLeftIcon />{$t('botTopics.topics')}
-    </Button>
-    {#if topic}<h2 class="mt-2 break-words text-xl font-semibold text-heading">
+  <header class="col-start-1 row-start-2 min-w-0 px-8 pt-3">
+    <nav class="flex items-center gap-1.5 text-xs text-muted-foreground" aria-label={$t('botTopics.topics')}>
+      <button class="shrink-0 hover:underline" onclick={() => openBotView(chat.botId, { view: 'topics' })}>{$t('botTopics.topics')}</button>
+      {#if topic}<CaretRightIcon class="size-3 shrink-0" /><span aria-current="page" class="truncate font-medium text-heading">{topic.title}</span>{/if}
+    </nav>
+    {#if topic}<h2 class="mt-3 break-words text-2xl font-semibold tracking-tight text-heading">
       <span class="text-muted-foreground">#</span> {topic.title}
     </h2>{/if}
   </header>
@@ -99,16 +104,17 @@
       · <MessageTime value={topic.archived_at ?? topic.last_activity_at} />
     </div>
   {:else}
-    <aside class="col-start-2 row-start-2 row-end-5 min-h-0 overflow-auto border-l px-4 py-5 text-sm" aria-label={$t('botTopics.properties')}>
+    <aside class="col-start-2 row-start-2 row-end-5 min-h-0 overflow-auto border-l bg-card px-[18px] py-[18px] text-sm" aria-label={$t('botTopics.properties')}>
       <h3 class="mb-4 text-xs font-semibold text-muted-foreground">{$t('botTopics.properties')}</h3>
-      <dl class="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-3 text-xs">
+      <dl class="grid auto-rows-8 grid-cols-[70px_1fr] items-center text-xs">
         <dt class="text-muted-foreground">{$t('common.status')}</dt><dd><BotTopicStatus {topic} /></dd>
         <dt class="text-muted-foreground">{$t('botTopics.todoShort')}</dt><dd><button class="hover:underline" onclick={ontodos}>{$t('botTopics.todos', { n: topic.open_todo_count })}</button></dd>
         <dt class="text-muted-foreground">{$t('botTopics.messageCount')}</dt><dd>{$t('botTopics.messages', { n: topic.message_count })}</dd>
         <dt class="text-muted-foreground">{$t(topic.archived_at ? 'botTopics.archivedAt' : 'common.updated')}</dt><dd><MessageTime value={topic.archived_at ?? topic.last_activity_at} /></dd>
         <dt class="text-muted-foreground">{$t('botTopics.createdAt')}</dt><dd><MessageTime value={topic.created_at} /></dd>
       </dl>
-      <div class="mt-5 border-t pt-4">
+      <div class="mt-3.5 border-t pt-3.5">
+        <h3 class="mb-2 text-xs font-semibold text-muted-foreground">{$t('botTopics.actions')}</h3>
         <BotTopicActions {chat} {topic} detail />
       </div>
     </aside>
@@ -119,7 +125,7 @@
   onscroll={() => {
     if (root) pinned = root.scrollHeight - root.clientHeight - root.scrollTop < 64
   }}
-  class="col-start-1 row-start-3 min-h-0 min-w-0 flex-1 space-y-4 overflow-auto px-3 py-4 md:px-5"
+  class="col-start-1 row-start-3 min-h-0 min-w-0 flex-1 space-y-3.5 overflow-auto px-3 py-4 md:max-w-[760px] md:px-8"
   style:padding-bottom={mobile ? `${bottomInset + 16}px` : undefined}
 >
   {#if detail.query.error}<p role="alert">
@@ -135,23 +141,28 @@
       >
         {$t('common.loadMore')}
       </Button>{/if}
-    {@render imported(earlierContext)}
-    <section class="space-y-2 border-l-2 pl-3">
-      <h3 class="text-xs font-medium text-muted-foreground">{$t('botTopics.root')}</h3>
-      {@render message(detail.root)}
-    </section>
-    {@render imported(laterContext)}
-    <h3 class="flex items-center gap-2 text-xs text-muted-foreground after:h-px after:flex-1 after:bg-border">
+    {#each earlierContext as entry (entry.id)}{@render reference(entry, $t('botTopics.imported'))}{/each}
+    {@render reference(detail.root, $t('botTopics.root'))}
+    {#each laterContext as entry (entry.id)}{@render reference(entry, $t('botTopics.imported'))}{/each}
+    <h3 class="flex items-center gap-2 text-xs text-muted-foreground">
       {$t('botTopics.replies', { n: topic.reply_count })}
+      <span class="h-px flex-1 bg-border"></span>
+      {#if replies[0]}{new Date(replies[0].created_at).toLocaleDateString($currentLocale, { month: 'long', day: 'numeric' })}{/if}
     </h3>
     {#each replies as entry, i (entry.id)}
-      {#if !i || new Date(entry.created_at).toDateString() !== new Date(replies[i - 1].created_at).toDateString()}
+      {#if i > 0 && new Date(entry.created_at).toDateString() !== new Date(replies[i - 1].created_at).toDateString()}
         <p class="text-center text-xs text-muted-foreground">
           {new Date(entry.created_at).toLocaleDateString($currentLocale, { month: 'long', day: 'numeric' })}
         </p>
       {/if}
       {@render message(entry)}
     {/each}
+    {#if !detail.focused && topic.status === 'open' && topic.work_status.kind !== 'idle'}
+      <p class="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+        <CircleHalfIcon weight="fill" class="size-3.5 shrink-0" />
+        <span class="shimmer">{chat.timeline.bot?.name} {botWorkStatusLabel(topic.work_status, $t)}</span>
+      </p>
+    {/if}
     {#if detail.focused}
       <Button variant="ghost" size="sm" onclick={() => { pinned = true; detail.showLatest() }}>
         {$t('chat.scrollBottom')}
@@ -160,12 +171,21 @@
     <BotTopicNoReply {chat} {topic} />
   {:else if !detail.query.error}<p role="status">{$t('common.loading')}</p>{/if}
 </div>
-{#snippet imported(entries: BotMessage[])}
-  {#if entries.length}<h3 class="text-xs text-muted-foreground">{$t('botTopics.imported')}</h3>{/if}
-  {#each entries as entry (entry.id)}{@render message(entry)}{/each}
+{#snippet reference(entry: BotMessage, label: string)}
+  <details class="group/entry rounded-item border border-border/60 bg-muted/50" data-bot-entry-id={entry.id} data-highlighted={marked === entry.id ? '' : undefined}>
+    <summary class="flex cursor-pointer list-none items-baseline gap-x-3 rounded-item px-3.5 py-2.5 text-sm hover:bg-muted group-data-highlighted/entry:ring-2 group-data-highlighted/entry:ring-primary/50">
+      <span class="shrink-0 text-xs text-muted-foreground">{label}</span>
+      <span class="line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]">{withoutLinks(entry, entryText(entry))}</span>
+      <span class="text-right text-xs text-muted-foreground">{entry.kind === 'user_input' ? $t('bots.you') : chat.timeline.bot?.name} · <MessageTime value={entry.created_at} class="px-0" /></span>
+    </summary>
+    <div class="p-3">{@render row(entry)}</div>
+  </details>
 {/snippet}
 {#snippet message(entry: BotMessage)}
-  <div class="group/entry" data-bot-entry-id={entry.id} data-highlighted={marked === entry.id ? '' : undefined}>
-    {@render row(entry)}
+  <div class="group/entry flex gap-2" data-bot-entry-id={entry.id} data-highlighted={marked === entry.id ? '' : undefined}>
+    {#if entry.kind === 'bot_reply' && chat.timeline.bot}
+      <BotAvatar shape={chat.timeline.bot.avatar_shape} color={chat.timeline.bot.avatar_color} class="mt-1 size-6 shrink-0" />
+    {/if}
+    <div class="min-w-0 flex-1">{@render row(entry)}</div>
   </div>
 {/snippet}
