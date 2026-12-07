@@ -241,7 +241,6 @@
               {#if multi}
                 <label class={[row, 'cursor-pointer', busy && 'opacity-50']}>
                   <Checkbox
-                    class="size-3.5"
                     checked={selected.includes(option.key)}
                     disabled={busy}
                     onCheckedChange={() => choose(option.key)}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceCard from '$lib/components/ChoiceCard.svelte'
   import { onDestroy } from 'svelte'
   import { t } from '$lib/i18n'
   import { copyText } from '$lib/copyText'
@@ -217,9 +218,9 @@
         <p class="text-sm text-warning" role="status">{session.step.type === 'failed' ? session.step.message : $t('onboarding.clients.login.expired')}</p>
       {:else}
         {#if auth.methods.length > 1}
-          <RadioGroup.Root value={selectedMethodId} class="gap-2" onValueChange={selectMethod}>
+          <RadioGroup.Root aria-label={$t('clients.install.method')} value={selectedMethodId} class="gap-2" onValueChange={selectMethod}>
             {#each auth.methods as option (option.id)}
-              <label class="flex cursor-pointer items-start gap-2 rounded-item border p-2"><RadioGroup.Item value={option.id} class="mt-0.5" /><span><span class="block text-sm font-medium">{option.label}</span>{#if option.description}<span class="block text-xs text-muted-foreground">{option.description}</span>{/if}</span></label>
+              <ChoiceCard value={option.id} label={option.label} description={option.description} />
             {/each}
           </RadioGroup.Root>
         {/if}

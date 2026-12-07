@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceCard from '$lib/components/ChoiceCard.svelte'
   import { t } from '$lib/i18n'
   import { copyText } from '$lib/copyText'
   import { cn } from '$lib/utils'
@@ -369,8 +370,8 @@
     {:else}
       <p class="text-muted-foreground">{selectedAuth.state === 'expired' ? $t('onboarding.clients.login.expiredStatus', { name: selected?.name ?? '' }) : $t('onboarding.clients.login.signedOutStatus', { name: selected?.name ?? '' })}</p>
       {#if selectedAuth.methods.length > 1}
-        <RadioGroup.Root value={selectedMethodId} class="mt-3 gap-2" onValueChange={selectLoginMethod}>
-          {#each selectedAuth.methods as method (method.id)}<label class="flex cursor-pointer items-start gap-2 rounded-item border p-2"><RadioGroup.Item value={method.id} class="mt-0.5" /><span><span class="block text-sm font-medium">{method.label}</span>{#if method.description}<span class="block text-xs text-muted-foreground">{method.description}</span>{/if}</span></label>{/each}
+        <RadioGroup.Root aria-label={$t('clients.install.method')} value={selectedMethodId} class="mt-3 gap-2" onValueChange={selectLoginMethod}>
+          {#each selectedAuth.methods as method (method.id)}<ChoiceCard value={method.id} label={method.label} description={method.description} />{/each}
         </RadioGroup.Root>
       {/if}
       {#if managedMethod?.start_fields.length}<div class="mt-3 space-y-3">{#each managedMethod.start_fields as field (field.name)}<label class="grid gap-1 text-sm"><span>{field.label}</span>{#if field.kind.type === 'select'}<ResponsiveSelect value={loginFields[field.name] ?? field.default_value ?? ''} onValueChange={value => loginFields[field.name] = value} label={field.label} options={fieldOptions(field)} keyOf={option => option.value} labelOf={option => option.label}>{#snippet trigger()}<span>{fieldOptionLabel(field, loginFields[field.name] ?? field.default_value ?? '')}</span>{/snippet}{#snippet option(option)}{option.label}{/snippet}</ResponsiveSelect>{:else}<Input type={field.kind.type === 'secret' ? 'password' : field.kind.type === 'url' ? 'url' : 'text'} value={loginFields[field.name] ?? field.default_value ?? ''} oninput={event => loginFields[field.name] = event.currentTarget.value} placeholder={field.placeholder} required={field.required} />{/if}{#if field.description}<span class="text-xs text-muted-foreground">{field.description}</span>{/if}</label>{/each}</div>{/if}

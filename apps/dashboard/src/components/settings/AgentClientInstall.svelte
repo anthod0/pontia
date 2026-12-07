@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceCard from '$lib/components/ChoiceCard.svelte'
   import { tick } from 'svelte'
   import { t } from '$lib/i18n'
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
@@ -259,15 +260,12 @@
       <Dialog.Description>{$t('clients.install.confirmLead')}</Dialog.Description>
     </Dialog.Header>
     {#if methods.length > 1}
-      <RadioGroup.Root bind:value={selectedMethodId} class="gap-2">
+      <RadioGroup.Root aria-label={$t('clients.install.method')} bind:value={selectedMethodId} class="gap-2">
         {#each methods as method (method.id)}
-          <label class={cn('flex cursor-pointer items-start gap-3 rounded-item border p-3', selectedMethodId === method.id && 'border-primary bg-primary/5', !method.ready && 'cursor-not-allowed opacity-55')}>
-            <RadioGroup.Item value={method.id} disabled={!method.ready} class="mt-0.5" />
-            <span class="min-w-0 flex-1">
-              <span class="flex items-center gap-2 text-sm font-medium text-heading">{method.label}{#if method.recommended}<Badge variant="secondary">{$t('clients.install.recommended')}</Badge>{/if}</span>
-              <span class={cn('mt-0.5 block text-xs text-muted-foreground', !method.ready && 'text-destructive')}>{method.ready ? method.source_summary : $t('clients.install.missing', { list: missingRequired(method).map((item) => item.label).join('、') })}</span>
-            </span>
-          </label>
+          <ChoiceCard value={method.id} label={method.label} disabled={!method.ready}
+            description={method.ready ? method.source_summary : $t('clients.install.missing', { list: missingRequired(method).map((item) => item.label).join('、') })}>
+            {#snippet badge()}{#if method.recommended}<Badge variant="secondary">{$t('clients.install.recommended')}</Badge>{/if}{/snippet}
+          </ChoiceCard>
         {/each}
       </RadioGroup.Root>
     {/if}
