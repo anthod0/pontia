@@ -309,21 +309,6 @@ pub async fn set_description(
     Ok(ok(json!({"description": bot.description})))
 }
 
-async fn authorize_peer(
-    state: &BotState,
-    headers: &HeaderMap,
-    session: &str,
-) -> Result<(), ApiError> {
-    let token = headers
-        .get(pontia_bot::identity::TOOL_TOKEN_HEADER)
-        .and_then(|value| value.to_str().ok());
-    state
-        .bots()
-        .authenticate_peer(session, token)
-        .await
-        .map_err(bot_tool_error)
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PeerList {}
@@ -334,7 +319,7 @@ pub async fn peer_list(
     request: Result<Json<BotToolRequest<PeerList>>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
-    authorize_peer(&state, &headers, &request.session_id).await?;
+    super::bot_context::authorize_tool(&state, &headers, &request.session_id).await?;
     Ok(ok(
         json!({"bots":state.bots().peer_list(&request.session_id).await.map_err(bot_tool_error)?}),
     ))
@@ -346,7 +331,7 @@ pub async fn peer_send(
     request: Result<Json<BotToolRequest<pontia_bot::conversation::peer::PeerSend>>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
-    authorize_peer(&state, &headers, &request.session_id).await?;
+    super::bot_context::authorize_tool(&state, &headers, &request.session_id).await?;
     Ok(ok(json!(
         state
             .bots()

@@ -58,12 +58,7 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
     if endpoint == "memory" {
         request["reason"] = json!(reason);
     }
-    let token_env = if endpoint.starts_with("peer/") {
-        pontia_bot::conversation::peer::PEER_TOKEN_ENV
-    } else {
-        TOOL_TOKEN_ENV
-    };
-    let token = env::var(token_env).map_err(|_| format!("Missing {token_env}"))?;
+    let token = env::var(TOOL_TOKEN_ENV).map_err(|_| format!("Missing {TOOL_TOKEN_ENV}"))?;
     let addr: SocketAddr = env::var(pontia_bot::identity::TOOL_ADDR_ENV)
         .map_err(|_| "Missing PONTIA_BOT_API_ADDR")?
         .parse()

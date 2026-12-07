@@ -56,7 +56,6 @@ impl Fixture {
             .args(args)
             .env("PONTIA_BOT_API_ADDR", self.addr.to_string())
             .env("PONTIA_HOME", self.root.path())
-            .env("PONTIA_BOT_PEER_TOKEN", "fixture-token")
             .env("PONTIA_BOT_TOOL_TOKEN", "fixture-token")
             .env("PONTIA_SESSION_ID", "caller-session");
         command

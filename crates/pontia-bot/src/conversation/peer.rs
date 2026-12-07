@@ -2,13 +2,11 @@ use pontia_agent_control::{SendMode, queries::TimePage};
 use pontia_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, SqlitePool};
-use subtle::ConstantTimeEq;
 
 use super::{ConversationService, ConversationUpdate, WorkStatus};
 use crate::{delivery::BotInputDelivery, records::Bot};
 
 const MAX_HOPS: i64 = 6;
-pub const PEER_TOKEN_ENV: &str = "PONTIA_BOT_PEER_TOKEN";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,20 +46,6 @@ impl ConversationService {
         sqlx::query("UPDATE bot_peer_messages SET delivery_status='unknown' WHERE delivery_status='pending'")
             .execute(&self.control.db()).await?;
         Ok(())
-    }
-
-    pub async fn authenticate_peer(&self, session: &str, token: Option<&str>) -> Result<()> {
-        let denied = || Error::Conflict {
-            code: "bot_session_required",
-            message: "Peer tools require the current Bot main Session".into(),
-        };
-        let token = token.ok_or_else(denied)?;
-        self.require_bot(session).await?;
-        let env = self.control.queries().runtime_environment(session).await?;
-        let expected = env.get(PEER_TOKEN_ENV).ok_or_else(denied)?;
-        bool::from(expected.as_bytes().ct_eq(token.as_bytes()))
-            .then_some(())
-            .ok_or_else(denied)
     }
 
     pub async fn peer_list(&self, session: &str) -> Result<Vec<PeerBot>> {

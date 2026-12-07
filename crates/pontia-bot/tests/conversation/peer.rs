@@ -1,5 +1,5 @@
 use super::*;
-use pontia_bot::conversation::peer::{PEER_TOKEN_ENV, PeerSend};
+use pontia_bot::conversation::peer::PeerSend;
 
 fn send(to: Option<&str>, reply: Option<&str>) -> PeerSend {
     PeerSend {
@@ -11,7 +11,7 @@ fn send(to: Option<&str>, reply: Option<&str>) -> PeerSend {
 
 #[tokio::test]
 async fn peer_tools_require_the_current_main_session() {
-    let (_root, _pool, client, control, service) = fixture().await;
+    let (_root, _pool, _client, control, service) = fixture().await;
     let (a, session) = bot(&service).await;
     let b = service
         .records()
@@ -24,18 +24,6 @@ async fn peer_tools_require_the_current_main_session() {
     assert_eq!(peers[0].bot_id, b);
     assert_eq!(peers[0].status, WorkStatus::Idle);
     let helper = helper(&HelperService::new(control, service.clone()), &session).await;
-    let token = client.environments.lock().unwrap()[&session][PEER_TOKEN_ENV].clone();
-    service
-        .authenticate_peer(&session, Some(&token))
-        .await
-        .unwrap();
-    let helper_token = client.environments.lock().unwrap()[&helper][TOOL_TOKEN_ENV].clone();
-    assert!(
-        service
-            .authenticate_peer(&session, Some(&helper_token))
-            .await
-            .is_err()
-    );
     for caller in [&helper, "unowned"] {
         assert!(service.peer_list(caller).await.is_err());
         assert!(
