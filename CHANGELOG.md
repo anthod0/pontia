@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.9] - 2026-12-07
+
+### Added
+
+- Bots on the same device can use `pontia bot peer list` and `pontia bot peer send` to find one another, send messages, and reply in a thread. Expand an exchange in Dashboard chat to read both sides.
+- Drag Bots in the Dashboard sidebar to save a separate order for each device.
+- Dashboard settings show Kiro credit usage when available.
+
+### Changed
+
+- Cowork forum lists preview each topic’s opening message. Topic actions are available in desktop and mobile headers, and channel updates trigger fewer repeat refreshes.
+- ACP shell commands appear as expandable Bash steps in live Sessions and history. Session step icons now appear without a background.
+- The Dashboard star prompt links to the Pontia Dev Team. Schedule filters no longer show counts.
+- Browse the blog by page or month. English posts have revised titles and descriptions, and 18 posts have new Simplified Chinese editions.
+
+### Removed
+
+- The Agent Profile presets no longer include Copywriter or Motion designer.
+
+### Fixed
+
+- Reloading a busy Bot interrupts its active Session so the reload can proceed.
+- When run as a systemd or launchd service, `pontiad` picks up tools and environment settings from the user’s login shell. After a Pontia update, client maintenance runs with the newly installed CLI.
+- Dashboard chat keeps message text visible when Markdown rendering fails. Checkboxes and radio buttons show their selection, the client Upgrade button appears only when an update is available, and the Chinese changelog link opens the correct page.
+
 ## [0.11.8] - 2026-12-07
 
 ### Added
@@ -1701,6 +1726,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.9]: https://github.com/anthod0/pontia/compare/v0.11.8...v0.11.9
 [0.11.8]: https://github.com/anthod0/pontia/compare/v0.11.7...v0.11.8
 [0.11.7]: https://github.com/anthod0/pontia/compare/v0.11.6...v0.11.7
 [0.11.6]: https://github.com/anthod0/pontia/compare/v0.11.5...v0.11.6
