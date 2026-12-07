@@ -1,6 +1,4 @@
-use pontia::client_maintenance::maintain_enabled;
-use pontia_agent_control::agent_clients::AgentClientDetails;
-use pontia_agent_control::client_contract::{ClientDetection, ClientSetup};
+use pontia::client_maintenance::{MaintenanceClient, maintain_enabled};
 use pontia_runtime::local_service::{CommandOutput, CommandRunner, DefinitionStore};
 use std::{cell::RefCell, collections::HashMap, path::Path};
 
@@ -43,30 +41,28 @@ impl DefinitionStore for Platform {
         panic!("unexpected service modification")
     }
 }
-fn entry(has_record: bool, enabled: bool) -> AgentClientDetails {
-    AgentClientDetails {
-        id: "opaque".into(),
+fn entry(has_record: bool, enabled: bool) -> MaintenanceClient {
+    MaintenanceClient {
         client_type: "pi".into(),
         client_key: "default".into(),
         name: "Pi".into(),
-        short_id: "pi".into(),
-        version: None,
-        version_checked_at: None,
         has_record,
-        upgrade: Default::default(),
-        update_check: serde_json::from_value(
-            serde_json::json!({"status":"unsupported","update_available":false,"stale":false}),
-        )
-        .unwrap(),
-        auth_supported: false,
         enabled,
-        detection: ClientDetection::detected("pi"),
-        setup: Some(ClientSetup::Initialized),
-        setup_command: None,
-        install: None,
-        created_at: None,
-        updated_at: None,
     }
+}
+
+#[test]
+fn maintenance_client_list_accepts_unknown_install_provenance() {
+    let entries: Vec<MaintenanceClient> = serde_json::from_value(serde_json::json!([{
+        "client_type": "pi",
+        "client_key": "default",
+        "name": "Pi",
+        "has_record": true,
+        "enabled": true,
+        "install": { "provenance": "future_pkg_manager" }
+    }]))
+    .unwrap();
+    assert_eq!(entries[0].client_type, "pi");
 }
 
 #[test]

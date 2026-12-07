@@ -143,6 +143,10 @@ impl ClientApi {
     }
 
     pub async fn list(&self) -> Result<Vec<AgentClientDetails>, String> {
+        self.list_as().await
+    }
+
+    pub async fn list_as<T: serde::de::DeserializeOwned>(&self) -> Result<Vec<T>, String> {
         let data = self.request(Method::GET, &[], None).await?;
         serde_json::from_value(data["agent_clients"].clone()).map_err(|error| error.to_string())
     }

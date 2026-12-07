@@ -93,54 +93,63 @@ pub(super) fn run_auto_update(command: AutoUpdate) -> Result<bool, String> {
 pub(super) async fn run_update(
     mut progress: impl FnMut(pontia_runtime::self_update::Phase, &str) -> Result<(), String>,
 ) -> Result<bool, String> {
-    let runner = ProcessCommandRunner;
-    #[cfg(target_os = "linux")]
-    let (manager, config) = {
-        let manager = SystemdManager::with_environment_paths(
-            &runner,
-            pontia_clients::service_path_variables(),
-            &[],
-        );
-        // Resolve the installed service's configuration, not the invoking shell's PONTIA_HOME.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        use pontia_runtime::self_update::Phase;
+        let runner = ProcessCommandRunner;
+        let manager = update_manager(&runner)?;
+        #[cfg(target_os = "linux")]
         let config = if Path::new("/run/systemd/system").is_dir() {
             update_service_config(&manager, &user_home()?, false)?
         } else {
             None
         };
-        (manager, config)
-    };
-    #[cfg(target_os = "macos")]
-    let (manager, config) = {
-        let manager = launchd_manager(&runner, &[])?;
-        // A loaded KeepAlive job can restart while its process is temporarily absent,
-        // so keep treating stopped or failed loaded jobs as managed during replacement.
+        // A loaded KeepAlive job may restart while its process is temporarily absent.
+        #[cfg(target_os = "macos")]
         let config = update_service_config(&manager, &user_home()?, true)?;
-        (manager, config)
-    };
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    {
-        use pontia_runtime::self_update::Phase;
-        let Some(update) = prepare().await? else {
-            progress(Phase::MaintainingClients, pontia_version::version())?;
-            maintain_updated_clients(config.as_ref(), &manager, pontia_version::version()).await?;
+        let (version, installed_cli) = if let Some(update) = prepare().await? {
+            progress(Phase::Installing, update.product_version())?;
+            if config.is_some() && manager.running_executable()? != update.daemon_path() {
+                return Err("the running service belongs to another Pontia installation; run its sibling pontia update instead".into());
+            }
+            if config.is_none() {
+                update.ensure_no_unmanaged_daemon()?;
+            }
+            let cli = update.0.directory().join("pontia");
+            let version = update.install(|| {
+                if let Some(config) = &config {
+                    eprintln!("Restarting Pontia and waiting for it to become healthy...");
+                    Lifecycle::new(&manager, &FileDefinitionStore, &HttpHealthProbe)
+                        .restart(config)?;
+                }
+                Ok(())
+            })?;
+            (version, Some(cli))
+        } else {
+            (pontia_version::version().to_owned(), None)
+        };
+        progress(Phase::MaintainingClients, &version)?;
+        let Some(config) = config else {
+            eprintln!("Client integration maintenance skipped: no managed service was restored.");
             return Ok(true);
         };
-        progress(Phase::Installing, update.product_version())?;
-        if config.is_some() && manager.running_executable()? != update.daemon_path() {
-            return Err("the running service belongs to another Pontia installation; run its sibling pontia update instead".into());
-        }
-        if config.is_none() {
-            update.ensure_no_unmanaged_daemon()?;
-        }
-        let version = update.install(|| {
-            if let Some(config) = &config {
-                eprintln!("Restarting Pontia and waiting for it to become healthy...");
-                Lifecycle::new(&manager, &FileDefinitionStore, &HttpHealthProbe).restart(config)?;
+        if let Some(cli) = installed_cli {
+            let output = tokio::process::Command::new(&cli)
+                .arg("maintain-updated-clients")
+                .arg(config.pontia_home)
+                .output()
+                .await
+                .map_err(|error| format!("Could not run {}: {error}", cli.display()))?;
+            if !output.status.success() {
+                return Err(format!(
+                    "Post-update client maintenance failed ({}): {}",
+                    output.status,
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ));
             }
-            Ok(())
-        })?;
-        progress(Phase::MaintainingClients, &version)?;
-        maintain_updated_clients(config.as_ref(), &manager, &version).await?;
+        } else {
+            maintain_updated_clients(&config, &manager).await?;
+        }
         Ok(true)
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -149,17 +158,38 @@ pub(super) async fn run_update(
     }
 }
 
+#[cfg(target_os = "linux")]
+fn update_manager(
+    runner: &ProcessCommandRunner,
+) -> Result<SystemdManager<'_, ProcessCommandRunner>, String> {
+    Ok(SystemdManager::with_environment_paths(
+        runner,
+        pontia_clients::service_path_variables(),
+        &[],
+    ))
+}
+
+#[cfg(target_os = "macos")]
+fn update_manager(
+    runner: &ProcessCommandRunner,
+) -> Result<LaunchdManager<'_, ProcessCommandRunner>, String> {
+    launchd_manager(runner, &[])
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(super) async fn run_client_maintenance(pontia_home: &Path) -> Result<bool, String> {
+    let runner = ProcessCommandRunner;
+    let manager = update_manager(&runner)?;
+    maintain_updated_clients(&config_from_home(pontia_home)?, &manager).await?;
+    Ok(true)
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 async fn maintain_updated_clients(
-    config: Option<&AppConfig>,
+    config: &AppConfig,
     manager: &impl ServiceManager,
-    version: &str,
 ) -> Result<(), String> {
-    let Some(config) = config else {
-        eprintln!("Client integration maintenance skipped: no managed service was restored.");
-        return Ok(());
-    };
-    let entries = pontia::client::ClientApi::new(config)?.list().await?;
+    let entries = pontia::client::ClientApi::new(config)?.list_as().await?;
     let home = user_home()?;
     let definition = FileDefinitionStore
         .read(&manager.definition_path(&home))?
@@ -177,7 +207,7 @@ async fn maintain_updated_clients(
     );
     pontia::client_maintenance::maintain_enabled(
         &entries,
-        &pontia_clients::integrations_for_version(version),
+        &pontia_clients::integrations(),
         &vars,
         &home,
         &ProcessCommandRunner,
@@ -205,10 +235,14 @@ fn update_service_config<M: ServiceManager>(
         RunState::Stopped | RunState::Failed => return Ok(None),
     }
     let pontia_home = manager.persisted_home(&definition)?;
-    pontia_config::AppConfig::from_vars(&HashMap::from([(
+    config_from_home(&pontia_home).map(Some)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn config_from_home(pontia_home: &Path) -> Result<AppConfig, String> {
+    AppConfig::from_vars(&HashMap::from([(
         "PONTIA_HOME".to_string(),
         pontia_home.display().to_string(),
     )]))
-    .map(Some)
     .map_err(|error| error.to_string())
 }

@@ -1,11 +1,20 @@
-use pontia_agent_control::{agent_clients::AgentClientDetails, client_contract::ClientIntegration};
+use pontia_agent_control::client_contract::ClientIntegration;
 use pontia_runtime::local_service::{CommandRunner, DefinitionStore};
 use std::{collections::HashMap, path::Path, sync::Arc};
+
+#[derive(serde::Deserialize)]
+pub struct MaintenanceClient {
+    pub client_type: String,
+    pub client_key: String,
+    pub name: String,
+    pub has_record: bool,
+    pub enabled: bool,
+}
 
 /// Run after binary installation and service recovery have committed. Failures here
 /// cannot roll back external plugin installations or the already-updated binaries.
 pub fn maintain_enabled(
-    entries: &[AgentClientDetails],
+    entries: &[MaintenanceClient],
     integrations: &[Arc<dyn ClientIntegration>],
     vars: &HashMap<String, String>,
     home: &Path,

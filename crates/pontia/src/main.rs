@@ -121,6 +121,9 @@ enum Command {
     Update,
     #[command(hide = true)]
     UpdateWorker { operation_id: uuid::Uuid },
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[command(hide = true)]
+    MaintainUpdatedClients { pontia_home: PathBuf },
     /// Manage six-hour automatic update checks (disabled by default)
     #[command(subcommand)]
     AutoUpdate(AutoUpdate),
@@ -362,6 +365,10 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
         }
         Command::AutoUpdate(command) => run_auto_update(command),
         Command::Update => run_update(|_, _| Ok(())).await,
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        Command::MaintainUpdatedClients { pontia_home } => {
+            update::run_client_maintenance(&pontia_home).await
+        }
         Command::UpdateWorker { operation_id } => {
             let home = env::var_os("PONTIA_HOME")
                 .map(PathBuf::from)
