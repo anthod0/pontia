@@ -6,7 +6,7 @@ published: "2026-11-27"
 
 Running one coding agent in a terminal is simple. Running three or four in parallel on the same repository breaks fast: shared checkouts collide, long-lived sessions rot with stale traces, and one blocked question stalls unrelated work.
 
-Pontia is the tool we build. Below, we separate the agent harness from the orchestrator, compare the four orchestration patterns teams use in practice, and look at the four failure modes that decide whether parallel agents save time.
+Those constraints shaped how we built [Pontia](https://github.com/anthod0/pontia), our local coding agent orchestrator. Below, we separate the agent harness from the orchestrator, compare the four orchestration patterns teams use in practice, and look at the four failure modes that decide whether parallel agents save time.
 
 ## Agent harness vs. coding agent orchestrator
 
@@ -18,7 +18,7 @@ An agent harness wraps a single model loop. It owns tool execution, permissions,
 - Anthropic's [Managed Agents architecture](https://www.anthropic.com/research/managed-agents) decouples the session (append-only event log), the harness (model and tool loop), and the sandbox (execution environment), making it explicit that a durable session is not a single context window.
 - Anthropic's [Effective Context Engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) explains why attention degrades as tokens accumulate, so reliable loops rely on compaction, external notes, and isolated subtask contexts.
 
-A coding agent orchestrator sits above the harness. Unlike LLM workflow SDKs such as LangGraph or CrewAI, it coordinates live, repository-scoped CLIs (Claude Code, Codex, Grok Build, Pi, Kiro, or Antigravity) against real shells, compilers, tests, and Git branches. It solves three operational problems: execution isolation, context hygiene, and asynchronous human decisions.
+A coding agent orchestrator sits above the harness. Unlike LLM workflow SDKs such as LangGraph or CrewAI, it coordinates live, repository-scoped CLIs (Claude Code, Codex, OpenCode, Grok Build, Pi, Kiro, or Antigravity) against real shells, compilers, tests, and Git branches. It solves three operational problems: execution isolation, context hygiene, and asynchronous human decisions.
 
 ## Four orchestration patterns compared
 
@@ -52,7 +52,7 @@ In Pontia, a long-lived Lead Bot coordinates fresh, disposable Helpers:
 - **One fresh Helper per task, closed when done.** A [Bot](/docs/bots) spawns a new [Helper](/docs/bots/helpers) per independent task and closes it on completion or cancellation. The transcript stays readable while the runtime is released instead of recycling a worker loaded with stale traces.
 - **End-to-end module ownership.** Instead of splitting one change across separate coder and reviewer agents, the Bot divides work horizontally by module. Each Helper reads code, edits, runs tests, checks its own diff, and commits locally, fixing test failures inside the same context that wrote the code.
 - **Per-Helper Git worktrees.** Helpers start from the project's [Workspace](/docs/workspaces) and create dedicated Git worktrees and branches whenever concurrent edits touch the same repository.
-- **Native CLIs, Profiles, and async Todos.** Helpers run native CLI sessions (Claude Code, Codex, Grok Build, [Pi](/docs/agent-clients/pi), Kiro, or Antigravity) that you can open and steer directly. [Agent Profiles](/docs/agent-profiles) match roles to clients, models, and approval modes; [Bot chat](/docs/bots/chat) turns pending questions into Todos; and [shared memory](/docs/memory) carries standing rules across Bots.
+- **Native CLIs, Profiles, and async Todos.** Helpers run native CLI sessions (Claude Code, Codex, OpenCode, Grok Build, [Pi](/docs/agent-clients/pi), Kiro, or Antigravity) that you can open and steer directly. [Agent Profiles](/docs/agent-profiles) match roles to clients, models, and approval modes; [Bot chat](/docs/bots/chat) turns pending questions into Todos; and [shared memory](/docs/memory) carries standing rules across Bots.
 
 The constraint is straightforward: horizontal delegation assumes you can split work into modules with verifiable checks. If two Helpers must co-edit the same tight files, separate worktrees only postpone merge conflicts.
 

@@ -15,7 +15,7 @@ Pontia is the tool we build. All T3 Code details below were verified against sta
 | License | MIT source ([`TRADEMARK.md`](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md) covers brand use) | Apache-2.0 |
 | Host & clients | macOS, Windows, Linux; Electron desktop, `app.t3.codes` web, native iOS and Android apps | `pontiad` on Linux (systemd user, x86_64/ARM64) and macOS 13.5+ (LaunchAgents); `app.pontia.dev` browser Dashboard |
 | Orchestration | Direct multi-thread workbench with per-thread Git worktrees, mid-thread model switch, beta Workflows | Long-lived [Bots](/docs/bots) dispatching parallel, inspectable [Helpers](/docs/bots/helpers), with shared memory |
-| Agents | 10 built-in providers plus ACP Registry and local ACP commands | 6 integrated [Agent Clients](/docs/agent-clients) plus reusable [Agent Profiles](/docs/agent-profiles) |
+| Agents | 10 built-in providers plus ACP Registry and local ACP commands | 7 integrated [Agent Clients](/docs/agent-clients) plus reusable [Agent Profiles](/docs/agent-profiles) |
 | Remote access | T3 Connect (Clerk, `cloudflared`, DPoP; free for 3 hosts), LAN pairing, Tailscale HTTPS, SSH | Application-layer E2E encryption over an official or [self-hosted Edge](/docs/self-hosted-edge) relay via outbound HTTPS |
 | Everyday focus | Multi-forge PRs, stacked branches, per-turn diffs, multi-repo projects, host tab streaming | Async Todo queue, side-panel file/Git/localhost [Previews](/docs/previews), cross-Bot memory |
 
@@ -41,9 +41,9 @@ Be clear on Pontia's own boundary: a [self-hosted Edge](/docs/self-hosted-edge) 
 
 ## Platform support and agent coverage
 
-T3 Code runs on macOS, Windows, and Linux and optimizes for provider breadth: 10 built-in providers (Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, and fx) plus any ACP Registry or local ACP agent. If you run Windows hosts or rely on Cursor, OpenCode, or custom ACP harnesses, T3 Code supports them directly.
+T3 Code runs on macOS, Windows, and Linux and optimizes for provider breadth: 10 built-in providers (Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, and fx) plus any ACP Registry or local ACP agent. If you run Windows hosts or rely on Cursor or custom ACP harnesses, T3 Code supports them directly.
 
-Pontia runs on Linux and macOS 13.5+ only (no Windows host support) and integrates six [Agent Clients](/docs/agent-clients): Claude Code, Codex, Pi, Grok Build, Kiro, and Google Antigravity. Each installs with `pontia client install` and keeps its native session state and credentials. Reusable [Agent Profiles](/docs/agent-profiles) bind a Client, model, reasoning effort, permissions mode, and system prompt to a specialty so Bots pick the right tool when spawning Helpers.
+Pontia runs on Linux and macOS 13.5+ only (no Windows host support) and integrates seven [Agent Clients](/docs/agent-clients): Claude Code, Codex, OpenCode, Pi, Grok Build, Kiro, and Google Antigravity. Each installs with `pontia client install` and keeps its native session state and credentials. Reusable [Agent Profiles](/docs/agent-profiles) bind a Client, model, reasoning effort, permissions mode, and system prompt to a specialty so Bots pick the right tool when spawning Helpers.
 
 ## Mobile clients, previews, and Git workflows
 
@@ -55,7 +55,7 @@ For async work across sessions, [Bot chat](/docs/bots/chat) collects pending Bot
 
 ## When to pick which
 
-Pick T3 Code if you run Windows, want native desktop and mobile apps with push notifications, need Cursor, OpenCode, or arbitrary ACP agents, or spend your day managing multi-forge PR stacks and direct LAN/Tailscale/SSH links.
+Pick T3 Code if you run Windows, want native desktop and mobile apps with push notifications, need Cursor or arbitrary ACP agents, or spend your day managing multi-forge PR stacks and direct LAN/Tailscale/SSH links.
 
 Pick Pontia if you run Linux or macOS, want `npx @pontia/cli init` and a browser-only Dashboard, prefer delegating parallel worktrees to a Lead Bot with role profiles and shared memory, or want an application-layer E2E relay over outbound HTTPS.
 

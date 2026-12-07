@@ -85,10 +85,15 @@ You do not need to lock a repository to one CLI. If you hold quotas across provi
 
 Under Settings > Agent Profiles, define a Profile per specialty with a Profile ID (for example `architect`, `coder`, or `grok-reviewer`), a short description, the Client, model, optional reasoning effort, YOLO mode where appropriate, and a role prompt. For instance, you can assign planning and implementation to Claude Code or Codex, and run `grok-reviewer` on Grok Build for diff review and edge-case checks.
 
-Then create a long-lived [Bot](/docs/bots) backed by any enabled Client, including Grok Build (Bot sessions, memory retrieval, and Dreaming run under Pontia's `restricted` profile with approval-free reads and shell checks). When you assign a multi-part job, the Bot spawns specialized Helpers:
+Then create a long-lived [Bot](/docs/bots) backed by any enabled Client, including Grok Build (Bot sessions, memory retrieval, and Dreaming run under Pontia's `restricted` profile with approval-free reads and shell checks). When you assign a multi-part job in Bot chat, the Lead Bot invokes `pontia bot helper create` internally inside its own session environment (it is not meant to be pasted into a regular shell):
 
 ```sh
-pontia bot helper create --profile-id grok-reviewer
+pontia bot helper create \
+  --workspace-id <workspace-id> \
+  --profile-id grok-reviewer \
+  --title "Review webhook diff" \
+  --description "Check edge cases and error paths on the current branch" \
+  --message "Inspect the diff against main and report any regressions."
 ```
 
 When parallel Helpers edit the same repo, each creates its own Git worktree and branch from the active Workspace while staying an inspectable native Session. Through the External API, ordinary Sessions can also set `mode` to `default`, `yolo`, or `restricted` ([Agent Clients](/docs/agent-clients#client-credentials-and-permissions)).

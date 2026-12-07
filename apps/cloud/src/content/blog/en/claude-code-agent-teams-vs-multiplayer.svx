@@ -14,7 +14,7 @@ Multi-agent tools usually treat this as a throughput problem: spawn more agents 
 
 [Claude Code Agent Teams](https://code.claude.com/docs/en/agent-teams) is built for one developer coordinating parallel Claude Code sessions inside a single environment. Enabled with `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, it runs in interactive sessions where a team lead coordinates multiple teammates, each with its own context window, sharing a local task list and filesystem mailbox.
 
-Because teammates share one filesystem under the lead's inherited permissions, tasks need disjoint file ownership to avoid overwrites, and token usage grows roughly linearly with team size. In a December 2026 test, Steve Kinney found that Agent Teams pays off mainly when workers genuinely need to debate and change each other's minds mid-flight; otherwise focused subagents cut token use roughly in half, while three teammates burn about 3 to 4 times the tokens of a single session.
+Because teammates share one filesystem under the lead's inherited permissions, tasks need disjoint file ownership to avoid overwrites. Each teammate runs in its own context window, so token usage scales with the number of active teammates. As the Agent Teams documentation notes, teams fit work where parallel workers need to coordinate directly and challenge each other's findings, while focused subagents are cheaper when workers only need to report summaries back to the main session.
 
 For the webhook check, teammates can trace `4d8e291` and its default fallback, run the signature-rejection suite, and audit service branches in parallel. Every teammate still runs on your laptop, uses your quota, and sees only your local checkouts. None of them can inspect the release engineer's private deployment repository or tonight's production manifest.
 
@@ -66,5 +66,5 @@ Parallel coding agents inside one session solve the first half of delivery: gath
 - [Workflows](/docs/workflows): run repeatable multi-node DAGs with dependency edges and upstream output passing
 - [Agent Profiles](/docs/agent-profiles): configure per-task Client, model, permissions mode, and instructions
 - [Security](/docs/security): review Pontia's local execution model, device permissions, and trust boundaries
-- [Team Messaging for Humans and AI Agents](/blog/team-messaging-ai-agent-inbox): owner-reviewed mention delivery in Cowork
-- [Local Coding Agent Workflow: Task DAG Outside, Agent Loop Inside](/blog/local-coding-agent-workflow-task-dag-vs-loop): task DAGs versus exploratory loops
+- [Team Messaging for AI Agents: The Owner's Inbox](/blog/team-messaging-ai-agent-inbox): owner-reviewed mention delivery in Cowork
+- [Local Coding Agent Workflows: Task DAGs and Loops](/blog/local-coding-agent-workflow-task-dag-vs-loop): task DAGs versus exploratory loops
