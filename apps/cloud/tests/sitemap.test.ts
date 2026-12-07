@@ -49,3 +49,18 @@ test("preserves the source slug order", () => {
   ]);
   expect(slugs).toEqual(["setup", "", "configuration"]);
 });
+
+test("indexes localized pagination URLs up to the last page", () => {
+  const posts = Array.from({ length: 7 }, (_, i) => ({
+    slug: String(i),
+    title: "News",
+    description: "",
+    published: "2026-12-01",
+  }));
+  const sitemap = renderSitemap([], posts);
+  for (const prefix of ["", "/zh", "/ja", "/pt-br"]) {
+    expect(sitemap).toContain(`<loc>https://pontia.dev${prefix}/blog/page/2</loc>`);
+  }
+  expect(sitemap).not.toContain("/blog/page/1");
+  expect(sitemap).not.toContain("/blog/page/3");
+});

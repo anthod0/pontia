@@ -432,6 +432,11 @@
   "docs_troubleshooting": "トラブルシューティング",
   "docs_faq": "FAQ",
 
+  "blog_newer": "新しい記事",
+  "blog_older": "過去の記事",
+  "blog_range": "全 {total} 件中 {start}–{end} 件",
+  "blog_post_count": "{count} 件",
+  "blog_pagination": "ページ送り",
   "blog_title": "ブログ — Pontia",
   "blog_heading": "ブログ",
   "blog_description": "Codex や Pi などのコーディングエージェントを自分のマシンで実行し、ブラウザーから操作するためのガイドです。",

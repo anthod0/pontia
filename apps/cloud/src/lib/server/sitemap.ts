@@ -1,3 +1,4 @@
+import { blogPageCount, blogPagePath } from "$lib/blog-listing";
 import { locales, localizeHref } from "$lib/paraglide/runtime";
 import type { BlogPost } from "$lib/blog";
 import { siteOrigin as origin } from "$lib/site";
@@ -24,7 +25,9 @@ export function renderSitemap(docSlugs: string[], posts: BlogPost[]): string {
     entry("/"),
     ...docSlugs.toSorted().map((slug) => entry(slug ? `/docs/${slug}` : "/docs")),
     entry("/changelog"),
-    entry("/blog"),
+    ...Array.from({ length: blogPageCount(posts.length) }, (_, index) =>
+      entry(blogPagePath(index + 1)),
+    ),
     ...posts.map((post) => entry(`/blog/${post.slug}`)),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>

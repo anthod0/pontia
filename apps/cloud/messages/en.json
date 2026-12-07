@@ -432,6 +432,11 @@
   "docs_troubleshooting": "Troubleshooting",
   "docs_faq": "FAQ",
 
+  "blog_newer": "Newer",
+  "blog_older": "Older",
+  "blog_range": "{start}–{end} of {total} posts",
+  "blog_post_count": "{count} posts",
+  "blog_pagination": "Pagination",
   "blog_title": "Blog — Pontia",
   "blog_heading": "Blog",
   "blog_description": "Guides for running coding agents such as Codex and Pi on your own machines and controlling them from a browser.",

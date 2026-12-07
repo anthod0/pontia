@@ -432,6 +432,11 @@
   "docs_troubleshooting": "故障排除",
   "docs_faq": "FAQ",
 
+  "blog_newer": "较新",
+  "blog_older": "较早",
+  "blog_range": "第 {start}–{end} 篇 · 共 {total} 篇",
+  "blog_post_count": "{count} 篇",
+  "blog_pagination": "分页",
   "blog_title": "博客 — Pontia",
   "blog_heading": "博客",
   "blog_description": "介绍如何在自己的机器上运行 Codex、Pi 等编程 Agent，并通过浏览器控制它们的指南。",
