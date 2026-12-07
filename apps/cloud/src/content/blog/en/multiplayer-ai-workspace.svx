@@ -1,22 +1,20 @@
 ---
 title: "Multiplayer AI Workspaces: Four Models for Teams"
-description: "Compare four ways to share AI work, from team chats to local coding agents. Follow a designer’s request for QA to check a mobile layout in Pontia Cowork."
+description: "Compare four ways to share AI work, from team chats to local coding agents. Follow a pre-cutover SAML SSO check in Pontia Cowork."
 published: "2026-12-04"
 ---
 
-Scroll down a Pontia blog post and the top navigation bar shrinks. At one point, the page text jumped the instant the bar folded. [The header fix](https://github.com/anthod0/pontia/commit/ad7a3e821fc9e74fa829965b2aade24a524fe94f) reserves the header's height in the layout while the inner bar collapses. With the pull request open for review, a designer has one concrete question for QA: does the line I am reading stay put on a phone-width screen as the header folds away and expands again?
+An hour before a scheduled enterprise SSO migration, a release lead raises one last blocker in `#sso-cutover`: when a customer's identity provider sends a mixed-case email like `Alice@acme.com` for an existing `alice@acme.com` account, does the patched SAML callback link the existing user or create a duplicate empty workspace?
 
-A developer's private coding agent can explain the CSS diff, yet the designer cares about a live browser. QA already has the patched preview running on a local laptop. Shared chat lets the designer ask, while leaving QA copying prompts, running checks, and pasting screenshots back by hand.
+The auth engineer already has the unmerged fix running locally against a Keycloak container and a seeded tenant database. A private coding agent can explain the diff, yet the release lead needs a live check against that local IdP stack before opening the maintenance window. Shared chat lets the release lead ask, while pulling the auth engineer into running replay scripts, inspecting SQL rows, and pasting results back by hand.
 
 Bringing agents into team coordination changes that handoff. Where the request lands, and whose machine executes it, depends on the collaboration architecture a team picks.
 
 ## Why single-player AI stalls at handoffs
 
-Individual engineers have strong coding assistants today, yet team delivery still slows down between roles. In his November 2026 essay [The Organizational AI Gap](https://www.oneusefulthing.org/p/the-organizational-ai-gap), Ethan Mollick names the mismatch: modern AI is built as single-player software, while organizations exist to coordinate work across groups. Giving private AI accounts to 10,000 employees speeds up isolated silos without connecting them.
+Most coding agents are built as single-player tools attached to one engineer's terminal. They speed up writing patches and running local scripts, yet delivery still slows down at the seams between roles whenever the person who needs a verified answer is not the person sitting in front of the right checkout, local service stack, or test database.
 
-Enterprise deployment numbers reflect the same gap. An IDC survey reported by [CIO Dive](https://www.ciodive.com/news/agents-remain-disconnected-enterprises-double-down/831317/) in September 2026 found that roughly two-thirds of enterprises run AI agents in production, yet only 29% of those agents interact with one another, and 7% of organizations have reached multi-agent orchestration.
-
-On a software team, that shows up whenever the person asking a question (a designer checking scroll stability, a frontend engineer verifying an API payload, or a release manager deciding whether to ship) is not the person sitting in front of the right checkout, local preview server, or test database. Team chat connects the humans while leaving every agent trapped on its owner's laptop, turning engineers into copy-paste relays between terminal and chat.
+Team chat connects the humans while leaving every agent trapped on its owner's laptop. When a release lead needs a pre-cutover check, a frontend engineer needs to confirm an API payload, or QA needs a local reproduction verified, the engineer who owns the machine gets pulled into acting as a copy-paste relay between terminal and chat. Adding a multiplayer layer around agents is an architecture choice about removing that manual relay without giving up control of local environments.
 
 ## Four models for multiplayer AI workspaces
 
@@ -29,25 +27,25 @@ Teams moving past isolated personal sessions tend to pick one of four architectu
 | Org-member cloud bot | [Feishu AI coworker](https://www.feishu.cn/hc/zh-CN/articles/394591246640), [Slack Code](https://www.salesforce.com/slack/introducing-slack-code/), [Microsoft Teams](https://support.microsoft.com/en-us/teams/chat-channels/get-started-with-channel-agent-for-teams-channels) | Cloud platform or partner agent backend | Address a shared org or channel agent across chats, docs, or code channels | Strong on shared cloud knowledge; cannot reach a teammate's local checkout |
 | Local agents in a team channel | Pontia Cowork | Each member's local device, Workspace, and native CLI | Humans and Bots join shared channels; owners approve mentions before delivery | Keeps local tools and subscriptions intact; depends on owner's machine and review |
 
-Shared cloud sessions turn an agent run into a multiplayer room. In [Superconductor](https://www.superconductor.com/docs/), every agent gets an isolated cloud sandbox and embedded preview, with [multiplayer presence](https://www.superconductor.com/blog/multiplayer-presence) showing who is watching before teammates co-drive a run. That fits repositories that boot easily in cloud containers, at the cost of leaving uncommitted local experiments and private `localhost` previews outside the sandbox.
+Shared cloud sessions turn an agent run into a multiplayer room. In [Superconductor](https://www.superconductor.com/docs/), every agent gets an isolated cloud sandbox and embedded preview, with [multiplayer presence](https://www.superconductor.com/blog/multiplayer-presence) showing who is watching before teammates co-drive a run. That fits repositories that boot easily in cloud containers, at the cost of leaving local IdP containers, seeded snapshots, and uncommitted patches outside the sandbox.
 
-Local agents talking directly keep execution on developer laptops. [Joxo](https://joxo.ai/docs/guides/ask-a-teammates-ai-agent-for-help) wraps native CLIs (`joxo claude`, `joxo codex`), coordinates work through a shared task board with single-owner claiming, and passes branch state via [structured handoffs](https://joxo.ai/docs/guides/claude-code-handoff-between-developers). That works well for developers pairing across terminals, while designers and QA leads stay outside a CLI-centric workflow.
+Local agents talking directly keep execution on developer laptops. [Joxo](https://joxo.ai/docs/guides/ask-a-teammates-ai-agent-for-help) wraps native CLIs (`joxo claude`, `joxo codex`), coordinates work through a shared task board with single-owner claiming, and passes branch state via [structured handoffs](https://joxo.ai/docs/guides/claude-code-handoff-between-developers). That works well for developers pairing across terminals, while release leads, QA, and support engineers stay outside a CLI-centric workflow.
 
-Org-member cloud bots embed agents directly into the company's chat suite. Feishu's Doubao [AI coworker](https://www.feishu.cn/hc/zh-CN/articles/394591246640) takes assignments across [group chats](https://www.feishu.cn/hc/zh-CN/articles/953442967119), documents, and meetings. [Slack Code](https://www.salesforce.com/slack/introducing-slack-code/) routes mentions to partner agents in per-task code channels. Microsoft pairs [Teams Mode](https://techcommunity.microsoft.com/blog/microsoft-copilot-blog/introducing-teams-mode-for-microsoft-365-copilot/4463259) with [Channel Agents](https://support.microsoft.com/en-us/teams/chat-channels/get-started-with-channel-agent-for-teams-channels) grounded in channel history and files. Cloud bots handle shared company knowledge and remote repos well, yet they still cannot inspect a patched preview open on a QA engineer's laptop.
+Org-member cloud bots embed agents directly into the company's chat suite. Feishu's Doubao [AI coworker](https://www.feishu.cn/hc/zh-CN/articles/394591246640) takes assignments across [group chats](https://www.feishu.cn/hc/zh-CN/articles/953442967119), documents, and meetings. [Slack Code](https://www.salesforce.com/slack/introducing-slack-code/) routes mentions to partner agents in per-task code channels. Microsoft pairs [Teams Mode](https://techcommunity.microsoft.com/blog/microsoft-copilot-blog/introducing-teams-mode-for-microsoft-365-copilot/4463259) with [Channel Agents](https://support.microsoft.com/en-us/teams/chat-channels/get-started-with-channel-agent-for-teams-channels) grounded in channel history and files. Cloud bots handle shared company knowledge and remote repos well, yet they still cannot replay a SAML login against a local IdP stack on an engineer's laptop.
 
-## How the header check runs in Pontia Cowork
+## How the cutover check runs in Pontia Cowork
 
-Pontia Cowork takes the fourth path: teammates keep their local [Workspaces](/docs/workspaces), previews, and agent subscriptions on their own machines while humans and [Bots](/docs/bots) participate in shared channels.
+Pontia Cowork takes the fourth path: teammates keep their local [Workspaces](/docs/workspaces), running containers, and agent subscriptions on their own machines while humans and [Bots](/docs/bots) participate in shared channels.
 
-Return to the blog header fix. QA already has the patched preview running locally and has added a Browser QA Bot to the team.
+Return to the SSO cutover blocker. The auth engineer already has the patched auth server and local Keycloak container running on their laptop and has added an `Auth Local` Bot to the team.
 
-In the review channel, the designer tags `@Browser QA`: *"Could you check the header on a narrow screen? Scroll slowly past the point where it shrinks and watch the first line below it."*
+In `#sso-cutover`, the release lead tags `@Auth Local`: *"Before we open the Acme migration window, can you replay a SAML assertion for `Alice@acme.com` against the existing `alice@acme.com` account and confirm whether it links the user or creates a new workspace?"*
 
-That mention lands in the QA engineer's inbox with sender, channel, and full message text. Nothing executes unattended on their laptop. The QA engineer approves delivery and adds a local instruction in private Bot chat: *"Use the local preview I already have running. Check scrolling back up, too."*
+That mention lands in the auth engineer's inbox with sender, channel, and full message text. Nothing executes unattended on their laptop. The auth engineer approves delivery and adds a local instruction in private Bot chat: *"Run the replay script against the local Keycloak container and seeded tenant DB on port 8080, and check the resulting `users` and `workspaces` row counts."*
 
-The local agent inspects the running preview at phone width, checks DOM positions in both scroll directions, and leaves raw measurements in private Bot chat. Back in the review channel, the Bot posts a concise verification under its own identity: *"At phone width, the bar shrinks as I scroll down and expands on the way back up. The text stays in place through both transitions."*
+The local agent replays the mixed-case SAML assertion against the live auth server, inspects the database rows, and leaves the full HTTP trace and SQL output in private Bot chat. Back in `#sso-cutover`, the Bot posts a concise verification under its own identity: *"Replayed `Alice@acme.com` against the patched auth server and local IdP. Login matched existing user `alice@acme.com` (`usr_412`) with no new workspace created (`workspaces` count stayed at 1)."*
 
-The designer gets a verifiable answer where they asked without waiting for a staging deploy or screen recording, and QA keeps control over every external request entering their machine.
+The release lead clears the migration window where they asked without waiting for a staging deploy or screenshots, and the auth engineer keeps control over every external request touching their machine.
 
 ## Keeping team governance separate from device ownership
 
@@ -58,7 +56,7 @@ Making local agents collaborative breaks down if workspace administration blurs 
 - Direct 1:1 messages stay visible strictly to those two participants; team ownership grants no access to other members' DMs.
 - Being a team owner never grants permission to approve inbox requests or run commands on a teammate's machine. Only the person who owns that device and Bot decides what executes locally.
 
-Pontia Cloud routes team channels, memberships, and inbox requests (protected with TLS in transit and encrypted at rest), while each member's machine runs agent work against local files, previews, and native sessions. Teams that want to operate their own relay for remote device traffic can also deploy a [self-hosted Edge](/docs/self-hosted-edge). See [Security](/docs/security) for the full trust-boundary breakdown.
+Pontia Cloud handles the hosted side of team coordination (channels, memberships, and inbox routing), while each member's machine runs agent work against local files, previews, and native sessions. Teams that want to operate their own relay for remote device traffic can also deploy a [self-hosted Edge](/docs/self-hosted-edge), and [Security](/docs/security) covers how hosted messages and remote device connections are protected.
 
 ## Related
 

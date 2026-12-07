@@ -48,7 +48,7 @@ We kept the inbox gate binary: send to the Bot, or dismiss. Approving passes the
 
 > Run the single-order pagination test inside my `orders-pagination` worktree with my uncommitted serializer changes, and include the exact JSON payload in your reply.
 
-Separating approval from private steering keeps external asks from blending into owner instructions. Throughout the run, source code, uncommitted files, local `.env` values, and private agent conversations stay on the owner's device. Cowork stores only the channel messages, inbox requests, and replies shared with the team, protected with TLS in transit and encrypted at rest. See [Security](/docs/security) for the full trust-boundary model.
+Separating approval from private steering keeps external asks from blending into owner instructions. Throughout the run, source code, uncommitted files, local `.env` values, and private agent conversations stay on the owner's device; only the messages posted to the channel and the inbox request cross to Cowork. See [Security](/docs/security) for the full trust-boundary model.
 
 ## Turning a channel reply into a frontend fixture
 

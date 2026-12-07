@@ -55,7 +55,7 @@ Teams sharing agent work across chat generally pick among five permission models
 
 Each model fits a different environment. Ando works well for standing delegation to a dedicated workstation behind a one-time per-device authorization (though leaving unsandboxed full access open to a channel carries real risk). Offloop fits a single developer steering their own Mac from chat. Slack Code avoids laptop-state hazards by working over remote repos and PRs. Joxo centers on board-driven developer handoffs.
 
-Pontia Cowork is built for everyday developer laptops where branches and working trees change constantly: teammates can ask a local Bot directly in a channel, and the machine's owner inspects the exact wording before anything touches their checkout, credentials, or quota. Local code and private Bot conversations stay on the device; Cowork stores only the channel messages, inbox requests, and replies shared with the team, protected with TLS in transit and encrypted at rest.
+Pontia Cowork is built for everyday developer laptops where branches and working trees change constantly: teammates can ask a local Bot directly in a channel, and the machine's owner inspects the exact wording before anything touches their checkout, credentials, or quota. Local code, secrets, and private Bot chats stay on disk, while hosted channel traffic and stored team replies use TLS and encryption at rest (see [Security](/docs/security) for the trust-boundary details).
 
 ## Related
 

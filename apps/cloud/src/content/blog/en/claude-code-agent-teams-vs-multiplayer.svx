@@ -1,12 +1,12 @@
 ---
 title: "Claude Code Agent Teams vs. Multiplayer Workspaces"
-description: "Follow a duplicate-invoice fix from a developer’s laptop to release verification. See where Claude Code teammates, Pontia Helpers, and Cowork each fit."
+description: "Follow a webhook signature check from a developer's laptop to production manifests. See where Claude Code teammates, Pontia Helpers, and Cowork each fit."
 published: "2026-12-04"
 ---
 
-A customer asks Support whether tonight's deployment includes the fix for duplicate invoices. Answering accurately requires two separate facts that rarely sit on the same laptop.
+A security engineer asks in `#release` whether production is already rejecting unsigned partner webhooks, or still logging warnings and letting them through. Answering accurately requires two separate facts that rarely sit on the same laptop.
 
-First, which commit fixed the bug? The service developer owns that half: confirming commit `b73f214`, rerunning the regression test, and checking which service release branches include the patch. Second, which service revision did tonight's production release tag actually deploy? That belongs to the release engineer, whose team maintains a private deployment repository pinning the live revision. Support then needs a clear yes or no to answer the customer without guessing.
+First, what does the service code actually enforce? The API developer owns that half: confirming commit `4d8e291` wires `WEBHOOK_ENFORCE_SIGNATURE` into the ingress middleware (defaulting to log-only when unset), rerunning `webhook_signature_enforce_test`, and checking which service release branches include the change. Second, what is turned on in production right now? That belongs to the release engineer, whose team maintains a private deployment repository pinning both the live image revision and the production environment flags. Security then needs a clear yes or no before signing off on the partner cutover.
 
 Multi-agent tools usually treat this as a throughput problem: spawn more agents and finish faster. In real delivery, the wall is an ownership boundary. Parallel agents on one machine gather your half of the evidence quickly, then stop the moment the next fact sits inside a colleague's repository, credentials, and judgment.
 
@@ -16,37 +16,37 @@ Multi-agent tools usually treat this as a throughput problem: spawn more agents 
 
 Because teammates share one filesystem under the lead's inherited permissions, tasks need disjoint file ownership to avoid overwrites, and token usage grows roughly linearly with team size. In a December 2026 test, Steve Kinney found that Agent Teams pays off mainly when workers genuinely need to debate and change each other's minds mid-flight; otherwise focused subagents cut token use roughly in half, while three teammates burn about 3 to 4 times the tokens of a single session.
 
-For the invoice question, teammates can trace `b73f214`, run the regression suite, and audit service branches in parallel. Every teammate still runs on your laptop, uses your quota, and sees only your local checkouts. None of them can inspect the release engineer's private deployment repository or tonight's production tag.
+For the webhook check, teammates can trace `4d8e291` and its default fallback, run the signature-rejection suite, and audit service branches in parallel. Every teammate still runs on your laptop, uses your quota, and sees only your local checkouts. None of them can inspect the release engineer's private deployment repository or tonight's production manifest.
 
 ## Local parallel work in Pontia: Helpers vs. Workflows
 
 On your own machine, Pontia splits parallel work by whether you are still exploring or repeating a known checklist.
 
-At the start of an incident, you rarely know which commit fixed the bug or which test exercises the retry window. A long-lived [Bot](/docs/bots) can delegate open-ended checks to fresh [Helpers](/docs/bots/helpers), each with its own context window and, when code or checkouts are involved, its own Git worktree:
+At the start of a pre-cutover check, you rarely remember which commit added the strict flag or how the middleware behaves when the variable is missing. A long-lived [Bot](/docs/bots) can delegate open-ended checks to fresh [Helpers](/docs/bots/helpers), each with its own context window and, when code or checkouts are involved, its own Git worktree:
 
-1. One Helper checks Git history and billing code to confirm `b73f214` is the duplicate-invoice fix.
-2. A second Helper runs the billing regression suite against `b73f214` in an isolated worktree without disturbing your working tree or build cache.
-3. A third Helper checks which service release branches contain `b73f214`.
+1. One Helper checks Git history and webhook middleware code to confirm `4d8e291` enforces `WEBHOOK_ENFORCE_SIGNATURE` and falls back to log-only mode when unset.
+2. A second Helper runs `webhook_signature_enforce_test` against `4d8e291` in an isolated worktree without disturbing your working tree or build cache.
+3. A third Helper checks which service release branches contain `4d8e291`.
 
 You can open any Helper Session to inspect tool output or send follow-ups, and pair each task with an [Agent Profile](/docs/agent-profiles) so read-only checks stay conservative while verification runs with test permissions.
 
-Once a team fields "did fix X ship in release Y?" every deployment night, ad-hoc prompting turns into repetition. A Pontia [Workflow](/docs/workflows) replaces it with a small task DAG: `locate-fix` runs first, `regression` and `branches` fan out in parallel once it completes, and `handoff-note` combines their direct upstream outputs into a release-check summary. Everything runs inside your local Workspace, and detailed logs stay on your disk.
+Once a team fields "is flag X live in production?" before every cutover, ad-hoc prompting turns into repetition. A Pontia [Workflow](/docs/workflows) replaces it with a small task DAG: `locate-change` runs first, `verify-tests` and `branches` fan out in parallel once it completes, and `handoff-note` combines their direct upstream outputs into a release-check summary. Everything runs inside your local Workspace, and detailed logs stay on your disk.
 
 ## Crossing the ownership boundary in Cowork
 
-When `handoff-note` finishes, you have proof on your side: commit `b73f214`, a passing regression run, and the list of patched branches. What you still cannot check is tonight's production tag in the release team's private deployment repository.
+When `handoff-note` finishes, you have proof on your side: commit `4d8e291` enforces `WEBHOOK_ENFORCE_SIGNATURE`, falls back to log-only when omitted, passes `webhook_signature_enforce_test`, and sits on the active release branch. What you still cannot check is whether tonight's production manifest in the release team's private deployment repository pins a revision containing `4d8e291` and sets the flag to `true`.
 
 In Pontia, crossing from one person's machine and permissions to another's is intentionally never an automatic Workflow edge. It is an explicit handoff in Cowork built around a channel mention and owner confirmation.
 
-The developer posts the portable evidence in the release channel mentioning the release engineer's Bot: *"Commit `b73f214` fixes duplicate invoices and passes `invoice_dedup_regression`. Does tonight's production tag pin a service revision that includes it?"*
+The developer posts the portable evidence in `#release` mentioning the release engineer's Bot: *"Commit `4d8e291` wires `WEBHOOK_ENFORCE_SIGNATURE` (defaulting to log-only when unset) and passes `webhook_signature_enforce_test`. Does tonight's production manifest pin a revision containing `4d8e291` with `WEBHOOK_ENFORCE_SIGNATURE=true`?"*
 
-That mention lands in the release engineer's inbox showing who asked, which channel it came from, and the exact question. Knowing which deployment repository is authoritative and whether a rollout is currently paused, the release engineer approves delivery and tells their Bot privately which local repository and production tag to inspect. Running on the release engineer's device under their own permissions, the Bot reads the manifest at tonight's tag and posts a correlated verdict back to the release channel.
+That mention lands in the release engineer's inbox showing who asked, which channel it came from, and the exact question. Knowing which deployment repository is authoritative and whether a rollout is currently paused, the release engineer approves delivery and tells their Bot privately which local repository and production overlay to inspect. Running on the release engineer's device under their own permissions, the Bot reads the manifest at tonight's production tag and posts a correlated verdict back to `#release`.
 
 Neither engineer shares repository credentials, local checkouts remain on each owner's machine, and cross-person work runs only after the receiving Bot's owner approves it. See [Security](/docs/security) for how local execution and hosted channel routing stay separated.
 
 ## Returning the verdict and choosing the right layer
 
-Suppose tonight's tag, `prod-2026-12-04.2`, pins service revision `9a4c10e`, which predates `b73f214`. That single reply in the release channel unblocks all three roles at once. Support can tell the customer immediately that tonight's rollout does not include the fix yet and that verified patch `b73f214` is ready for the next cut. The release engineer sees the exact commit gap without re-deriving which SHA fixes the bug. And the service developer keeps raw test logs and worktree diffs in their private Bot session out of team chat.
+Suppose tonight's tag, `prod-2026-12-04.2`, pins a service revision containing `4d8e291`, yet the production overlay still leaves `WEBHOOK_ENFORCE_SIGNATURE` unset, keeping the ingress middleware in log-only mode. That single reply in `#release` unblocks all three roles at once. Security knows immediately to hold partner sign-off until the env var lands. The release engineer sees the exact missing flag without re-deriving how the service handles defaults. And the API developer keeps raw test logs and worktree diffs in their private Bot session out of team chat.
 
 Choosing the right layer comes down to who owns the evidence and whether the next step crosses a human boundary:
 

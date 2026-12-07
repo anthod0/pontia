@@ -60,7 +60,7 @@ Bridging a local debugging session into shared chat introduces two hazards: leak
 - Home-directory prefix rewriting turns `/home/<user>`, `/Users/<user>`, and `C:\Users\<user>` into relative paths so workstation usernames do not leak into shared channels, while leaving URLs untouched.
 - Idempotent retries handle dropped connections: if Wi-Fi drops right after Cloud commits the reply, retrying with the same request ID returns the already-published message instead of posting a duplicate notice.
 
-If a channel was archived, a request expired, or membership changed, publishing fails safely while local notes, fixtures, and transcripts remain untouched on disk. Cowork stores only the channel messages, inbox requests, and replies shared with the team, protected with TLS in transit and encrypted at rest; see [Security](/docs/security) for the full trust-boundary breakdown.
+If a channel was archived, a request expired, or membership changed, publishing fails safely while local notes, fixtures, and transcripts remain untouched on disk. Only the scrubbed reply leaves your machine for the team channel; see [Security](/docs/security) for how Pontia separates local execution from hosted collaboration.
 
 ## When a human should answer instead
 
