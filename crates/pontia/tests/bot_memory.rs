@@ -48,14 +48,14 @@ impl Fixture {
         .unwrap();
         pontia_storage_sqlite::run_migrations(&db).await.unwrap();
         if bound {
-            sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,tool_token) VALUES ('fixture','Bot','generic','test','test','fixture-token')").execute(&db).await.unwrap();
+            sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('fixture','Bot','generic','test' ,'test')").execute(&db).await.unwrap();
             for session in [
                 "bot-session",
                 "helper-session",
                 "dreaming-session",
                 "reader-session",
             ] {
-                sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES (?,'generic','idle','bot',?)")
+                sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,session_token) VALUES (?,'generic','idle','bot',?, 'pst_v1_' || ?1)")
                     .bind(session).bind(format!("fixture:{session}")).execute(&db).await.unwrap();
             }
         }
@@ -105,7 +105,7 @@ impl Fixture {
                     command.args(["--reason", "Test evidence"]);
                 }
                 command
-                    .env("PONTIA_BOT_TOOL_TOKEN", "fixture-token")
+                    .env("PONTIA_SESSION_TOKEN", format!("pst_v1_{session}"))
                     .env("PONTIA_SESSION_ID", session);
             }
             command.output().unwrap()
@@ -301,7 +301,13 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
     ] {
         let output = f.cli(Some(session), &args).await;
         assert!(!output.status.success());
-        assert!(String::from_utf8_lossy(&output.stderr).contains("forbidden"));
+        assert!(String::from_utf8_lossy(&output.stderr).contains(
+            if session == "unknown-session" {
+                "authentication_failed"
+            } else {
+                "forbidden"
+            }
+        ));
     }
     let invalid = f
         .cli(
@@ -327,7 +333,7 @@ async fn production_entrypoint_denies_unbound_and_caller_supplied_roles() {
             .await
             .unwrap()
             .status(),
-        403
+        401
     );
     let denied = client
         .post(&url)
@@ -361,7 +367,7 @@ async fn production_entrypoint_denies_unbound_and_caller_supplied_roles() {
         .cli(Some("bot-session"), &["search", "--keyword", "secret"])
         .await;
     assert!(!unbound.status.success());
-    assert!(String::from_utf8_lossy(&unbound.stderr).contains("forbidden"));
+    assert!(String::from_utf8_lossy(&unbound.stderr).contains("authentication_failed"));
 }
 
 #[tokio::test]

@@ -6,7 +6,11 @@ use axum::{
 use pontia_application::AppState;
 use pontia_schedule::ScheduleService;
 
-pub(crate) fn schedule_local_router(app: AppState, schedules: ScheduleService) -> Router {
+pub(crate) fn schedule_local_router(
+    app: AppState,
+    schedules: ScheduleService,
+    bots: pontia_bot::conversation::ConversationService,
+) -> Router {
     Router::new()
         .route("/schedules", get(list).post(create))
         .route("/schedules/{id}", get(show).patch(update).delete(delete))
@@ -14,7 +18,10 @@ pub(crate) fn schedule_local_router(app: AppState, schedules: ScheduleService) -
         .route("/schedules/{id}/disable", post(disable))
         .route("/schedules/{id}/run", post(run))
         .route("/schedules/{id}/runs", get(runs))
-        .route_layer(middleware::from_fn_with_state(app, authenticate))
+        .route_layer(middleware::from_fn_with_state(
+            (app, bots, schedules.clone()),
+            authenticate_schedule,
+        ))
         .with_state(schedules)
 }
 

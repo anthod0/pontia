@@ -1,68 +1,93 @@
 use axum::{
     extract::{Request, State},
-    http::header,
+    http::{HeaderMap, StatusCode, header},
     middleware::Next,
     response::Response,
 };
-
 use pontia_application::AppState;
+use subtle::ConstantTimeEq;
 
 use super::response::ApiError;
 
-#[derive(Clone, Copy)]
-enum ExternalApiPrincipal {
-    LocalToken,
-    E2e,
+#[derive(Clone)]
+pub enum Principal {
+    LocalAdmin,
+    Session(String),
 }
 
-pub(crate) async fn authenticate(
+pub(crate) fn forbidden() -> ApiError {
+    ApiError::custom(
+        StatusCode::FORBIDDEN,
+        "forbidden",
+        "Session is not authorized for this operation",
+    )
+}
+
+pub(super) async fn principal(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Principal, ApiError> {
+    let invalid = || ApiError::authentication_failed("missing or invalid bearer token");
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .filter(|v| !v.is_empty())
+        .ok_or_else(invalid)?;
+    if token.starts_with("pst_v1_") {
+        let row: Option<(String, String)> =
+            sqlx::query_as("SELECT session_id, session_token FROM sessions WHERE session_token=?")
+                .bind(token)
+                .fetch_optional(&state.db())
+                .await
+                .map_err(pontia_core::Error::from)?;
+        if let Some((session, expected)) = row
+            && bool::from(expected.as_bytes().ct_eq(token.as_bytes()))
+        {
+            return Ok(Principal::Session(session));
+        }
+    }
+    if state
+        .external_api_token()
+        .is_some_and(|expected| bool::from(expected.as_bytes().ct_eq(token.as_bytes())))
+    {
+        return Ok(Principal::LocalAdmin);
+    }
+    Err(invalid())
+}
+
+pub(crate) async fn authenticate_local(
     State(state): State<AppState>,
     mut request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
-    if request
-        .headers()
-        .contains_key(pontia_bot::identity::TOOL_TOKEN_HEADER)
-    {
-        return Err(ApiError::authentication_failed(
-            "Bot tool credentials cannot access this route",
-        ));
+    let caller = principal(&state, request.headers()).await?;
+    request.extensions_mut().insert(caller);
+    Ok(next.run(request).await)
+}
+
+pub(crate) async fn authenticate_admin(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    match principal(&state, request.headers()).await? {
+        Principal::LocalAdmin => Ok(next.run(request).await),
+        Principal::Session(_) => Err(forbidden()),
     }
-    let principal = if request
+}
+
+pub(crate) async fn authenticate(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    if request
         .extensions()
         .get::<crate::e2e::AuthenticatedE2eRequest>()
         .is_some()
     {
-        ExternalApiPrincipal::E2e
-    } else {
-        authenticate_local_token(state.external_api_token(), request.headers())?
-    };
-
-    request.extensions_mut().insert(principal);
-    Ok(next.run(request).await)
-}
-
-fn authenticate_local_token(
-    expected: Option<&str>,
-    headers: &axum::http::HeaderMap,
-) -> Result<ExternalApiPrincipal, ApiError> {
-    let Some(expected) = expected else {
-        return Err(ApiError::authentication_failed(
-            "external API token is not configured",
-        ));
-    };
-
-    let authorized = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .is_some_and(|token| token == expected);
-
-    if authorized {
-        Ok(ExternalApiPrincipal::LocalToken)
-    } else {
-        Err(ApiError::authentication_failed(
-            "missing or invalid bearer token",
-        ))
+        return Ok(next.run(request).await);
     }
+    authenticate_admin(State(state), request, next).await
 }

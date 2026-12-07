@@ -21,7 +21,7 @@ use pontia_agent_control::{
 };
 use pontia_bot::{
     conversation::{ConversationService, ConversationUpdate, Reply, ReplyRequest, WorkStatus},
-    identity::{BotIdentity, TOOL_TOKEN_ENV},
+    identity::BotIdentity,
     messages::MessageStatus,
     records::BotConfiguration,
 };
@@ -537,20 +537,13 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
         },
     };
     assert!(service.resolve(&a_session).await.is_ok());
-    let token = client.environments.lock().unwrap()[&a_session][TOOL_TOKEN_ENV].clone();
-    assert!(
-        service
-            .authenticate_tool(&a_session, Some(&token))
-            .await
-            .is_ok()
-    );
-    assert!(service.authenticate_tool(&a_session, None).await.is_err());
-    assert!(
-        service
-            .authenticate_tool(&b_session, Some(&token))
-            .await
-            .is_err()
-    );
+    {
+        let environments = client.environments.lock().unwrap();
+        assert_ne!(
+            environments[&a_session]["PONTIA_SESSION_TOKEN"],
+            environments[&b_session]["PONTIA_SESSION_TOKEN"]
+        );
+    }
     assert!(
         service
             .send_to_user(reply("foreign", "must not show"))

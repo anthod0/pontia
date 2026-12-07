@@ -70,17 +70,10 @@ pub fn workflow_local_router(
             "/workflows/{workflow_id}/definition",
             patch(api::edit_workflow_definition),
         )
+        .route("/workflows/block", post(api::block_workflow_node))
         .route_layer(middleware::from_fn_with_state(
             (bot, workflows.clone()),
             api::workflows::authenticate_workflow,
         ))
-        .merge(
-            Router::new()
-                .route("/workflows/block", post(api::block_workflow_node))
-                .route_layer(middleware::from_fn_with_state(
-                    state.clone(),
-                    api::authenticate,
-                )),
-        )
         .with_state((state, workflows))
 }

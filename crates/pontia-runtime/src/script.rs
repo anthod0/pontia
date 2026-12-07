@@ -152,9 +152,22 @@ mod tests {
         assert!(script.contains("sess_resume_1"), "script was:\n{script}");
         assert!(script.contains("export PONTIA_HOME="));
         assert!(script.contains("export CUSTOM_VAR='custom value'"));
-        assert!(script.lines().any(|line| line ==
-            "unset PONTIA_SESSION_ID PONTIA_CLIENT_TYPE PONTIA_RUNTIME_INSTANCE_ID PONTIA_WORKSPACE PONTIA_RUNTIME_LOG PONTIA_BOT_ID"
-        ));
+        let unset: Vec<_> = script
+            .lines()
+            .find_map(|line| line.strip_prefix("unset "))
+            .unwrap()
+            .split_whitespace()
+            .collect();
+        for name in [
+            "PONTIA_SESSION_ID",
+            "PONTIA_SESSION_TOKEN",
+            "PONTIA_BOT_ID",
+            "PONTIA_BOT_API_ADDR",
+            "PONTIA_WORKFLOW_ID",
+            "PONTIA_EXTERNAL_API_TOKEN",
+        ] {
+            assert!(unset.contains(&name));
+        }
         for name in [
             "PONTIA_SESSION_ID",
             "PONTIA_CLIENT_TYPE",

@@ -17,7 +17,7 @@ impl CodexService {
         result: &Value,
         params: &Value,
         session_instructions: Option<Value>,
-        reservation: Option<crate::proxy::open::Reservation>,
+        mut reservation: Option<crate::proxy::open::Reservation>,
     ) -> Result<(String, tokio::sync::OwnedMutexGuard<()>)> {
         let connection = runtime.connection().await?;
         let thread = &result["thread"];
@@ -77,6 +77,9 @@ impl CodexService {
                 },
                 pontia_agent_control::sessions::NativeSubscription {
                     metadata: json!({"codex_control_root":runtime.root,"codex_launch_cwd":cwd}),
+                    reserved_session_token: reservation
+                        .as_mut()
+                        .and_then(|reservation| reservation.reserved_session_token.take()),
                     session_instructions,
                     launch_mode: runtime.target.launch_mode(),
                     ..Default::default()

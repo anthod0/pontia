@@ -12,18 +12,79 @@ use serde_json::{Value, json};
 
 pub(crate) mod dashboard;
 
+#[derive(Clone)]
+pub(crate) struct ScheduleOwner(pontia_schedule::DeliveryTargetKind, String);
+
+impl ScheduleOwner {
+    fn owns(&self, kind: pontia_schedule::DeliveryTargetKind, id: &str) -> bool {
+        kind == self.0 && id == self.1
+    }
+}
+
+pub(crate) async fn authenticate_schedule(
+    State((app, bots, schedules)): State<(
+        pontia_application::AppState,
+        pontia_bot::conversation::ConversationService,
+        ScheduleService,
+    )>,
+    Path(params): Path<std::collections::HashMap<String, String>>,
+    mut request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Result<axum::response::Response, ApiError> {
+    if let super::authentication::Principal::Session(id) =
+        super::authentication::principal(&app, request.headers()).await?
+    {
+        let owner = if app
+            .control()
+            .queries()
+            .session_ownership(&id)
+            .await?
+            .is_none()
+        {
+            ScheduleOwner(pontia_schedule::DeliveryTargetKind::Session, id)
+        } else {
+            let bot = bots
+                .require_bot(&id)
+                .await
+                .map_err(super::bots::bot_tool_error)?;
+            ScheduleOwner(pontia_schedule::DeliveryTargetKind::Bot, bot.bot_id)
+        };
+        if let Some(id) = params.get("id") {
+            let row = schedules.show(id).await?.schedule;
+            if !owner.owns(row.delivery_target_kind, &row.delivery_target_id) {
+                return Err(ApiError::not_found(format!("schedule {id} not found")));
+            }
+        }
+        request.extensions_mut().insert(owner);
+    }
+    Ok(next.run(request).await)
+}
+
 type Reply = Result<Json<ApiResponse<Value>>, ApiError>;
 
 pub(crate) async fn create(
+    owner: Option<axum::Extension<ScheduleOwner>>,
     State(service): State<ScheduleService>,
     body: Result<Json<CreateSchedule>, JsonRejection>,
 ) -> Reply {
     let Json(request) = body.map_err(|err| ApiError::invalid_request(err.body_text()))?;
+    if owner
+        .is_some_and(|owner| !owner.owns(request.delivery_target_kind, &request.delivery_target_id))
+    {
+        return Err(super::authentication::forbidden());
+    }
     Ok(ok(json!(service.create(request).await?)))
 }
 
-pub(crate) async fn list(State(service): State<ScheduleService>) -> Reply {
-    Ok(ok(json!(service.list().await?)))
+pub(crate) async fn list(
+    State(service): State<ScheduleService>,
+    owner: Option<axum::Extension<ScheduleOwner>>,
+) -> Reply {
+    let mut rows = service.list().await?;
+    if let Some(owner) = owner {
+        rows.retain(|row| owner.owns(row.delivery_target_kind, &row.delivery_target_id));
+    }
+    Ok(ok(json!(rows)))
 }
 
 pub(crate) async fn show(State(service): State<ScheduleService>, Path(id): Path<String>) -> Reply {

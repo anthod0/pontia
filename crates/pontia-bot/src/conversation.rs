@@ -7,7 +7,6 @@ use std::{
 use pontia_agent_control::{AgentControl, SessionOwnership};
 use pontia_core::{Error, Result};
 use serde::{Deserialize, Serialize};
-use subtle::ConstantTimeEq;
 use tokio::sync::{Mutex as AsyncMutex, broadcast};
 
 use crate::{
@@ -218,31 +217,6 @@ impl ConversationService {
 
     pub fn workflows(&self) -> Option<&pontia_workflow::WorkflowQueryService> {
         self.workflows.as_ref()
-    }
-
-    pub async fn authenticate_tool(
-        &self,
-        session: &str,
-        token: Option<&str>,
-    ) -> std::result::Result<(), IdentityError> {
-        let token = token.ok_or(IdentityError)?;
-        let ownership = self
-            .control
-            .queries()
-            .session_ownership(session)
-            .await
-            .map_err(|_| IdentityError)?
-            .filter(|owner| owner.application_id == APPLICATION_ID)
-            .ok_or(IdentityError)?;
-        let bot_id = tool_bot_id(&ownership.reference).ok_or(IdentityError)?;
-        let expected = self
-            .records
-            .tool_token(bot_id)
-            .await
-            .map_err(|_| IdentityError)?;
-        bool::from(expected.as_bytes().ct_eq(token.as_bytes()))
-            .then_some(())
-            .ok_or(IdentityError)
     }
 
     pub fn with_tool_address(mut self, addr: std::net::SocketAddr) -> Self {

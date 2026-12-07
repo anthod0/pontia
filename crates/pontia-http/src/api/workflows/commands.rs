@@ -31,7 +31,7 @@ pub struct WorkflowBlockRequest {
 
 pub(crate) async fn run_workflow(
     State((state, workflows)): State<(AppState, WorkflowState)>,
-    caller: Option<axum::Extension<super::BotCaller>>,
+    caller: Option<axum::Extension<super::WorkflowCaller>>,
     request: Result<Json<WorkflowRunRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|err| ApiError::invalid_request(err.body_text()))?;
@@ -40,7 +40,7 @@ pub(crate) async fn run_workflow(
             return Err(ApiError::custom(
                 axum::http::StatusCode::FORBIDDEN,
                 "forbidden",
-                "Workflow initiator must match the authenticated Bot Session",
+                "Workflow initiator must match the authenticated Session",
             ));
         }
         Some(caller.target)
@@ -68,10 +68,16 @@ pub(crate) async fn run_workflow(
 }
 
 pub async fn block_workflow_node(
+    caller: Option<axum::Extension<super::Principal>>,
     State((state, workflows)): State<(AppState, WorkflowState)>,
     request: Result<Json<WorkflowBlockRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|err| ApiError::invalid_request(err.body_text()))?;
+    if let Some(axum::Extension(super::Principal::Session(session))) = caller
+        && session != request.session_id
+    {
+        return Err(super::forbidden());
+    }
     WorkflowScheduler::new(workflows, state.control().clone())
         .block(
             &request.session_id,

@@ -21,6 +21,7 @@ test("child commands inherit the current binding independently in two Pi process
           env: {
             ...process.env,
             PONTIA_HOME: root,
+            PONTIA_SESSION_TOKEN: "inherited-wrong-token",
             PONTIA_SESSION_ID: "inherited-wrong-session",
             PONTIA_RUNTIME_INSTANCE_ID: "inherited-wrong-runtime",
             TMUX: "",
@@ -31,7 +32,15 @@ test("child commands inherit the current binding independently in two Pi process
       return { suffix, ...JSON.parse(stdout) };
     }),
   );
-  for (const { suffix, observations, runtimes } of results) {
+  for (const { suffix, observations, runtimes, tokens } of results) {
+    expect(tokens).toEqual(
+      Object.fromEntries(
+        Object.entries(observations).map(([step, session]) => [
+          step,
+          session === "unset" ? "unset" : `pst_v1_${session}`,
+        ]),
+      ),
+    );
     expect(runtimes).toEqual(
       Object.fromEntries(
         Object.entries(observations).map(([step, session]) => [

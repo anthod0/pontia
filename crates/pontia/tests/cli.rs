@@ -9,7 +9,7 @@ use std::{
 
 fn pontia() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_pontia"));
-    command.env_remove("PONTIA_BOT_TOOL_TOKEN");
+    command.env_remove("PONTIA_SESSION_TOKEN");
     command
 }
 
@@ -465,7 +465,7 @@ fn workflow_list_uses_bot_credentials_in_a_restricted_session() {
 
     let output = pontia()
         .args(["workflow", "list"])
-        .env("PONTIA_BOT_TOOL_TOKEN", "bot-tool")
+        .env("PONTIA_SESSION_TOKEN", "bot-tool")
         .env("PONTIA_BOT_API_ADDR", addr.to_string())
         .env("PONTIA_SESSION_ID", "bot-session")
         .output()
@@ -474,9 +474,7 @@ fn workflow_list_uses_bot_credentials_in_a_restricted_session() {
     assert!(output.status.success());
     let request = request.join().unwrap();
     assert!(request.starts_with("GET /local/workflows HTTP/1.1"));
-    assert!(request.contains("x-pontia-bot-tool-token: bot-tool"));
-    assert!(request.contains("x-pontia-bot-session: bot-session"));
-    assert!(!request.contains("authorization:"));
+    assert!(request.contains("authorization: Bearer bot-tool"));
 }
 
 #[test]
@@ -827,7 +825,7 @@ fn workflow_pause_uses_only_bot_credentials_in_a_restricted_session() {
     let request = capture_one_request(listener);
     let output = pontia()
         .args(["workflow", "pause", "wf_owned"])
-        .env("PONTIA_BOT_TOOL_TOKEN", "bot-tool")
+        .env("PONTIA_SESSION_TOKEN", "bot-tool")
         .env("PONTIA_BOT_API_ADDR", addr.to_string())
         .env("PONTIA_SESSION_ID", "bot-session")
         .env_remove("PONTIA_RUNTIME_INSTANCE_ID")
@@ -841,7 +839,5 @@ fn workflow_pause_uses_only_bot_credentials_in_a_restricted_session() {
     );
     let request = request.join().unwrap();
     assert!(request.starts_with("POST /local/workflows/wf_owned/pause HTTP/1.1"));
-    assert!(request.contains("x-pontia-bot-tool-token: bot-tool"));
-    assert!(!request.contains("authorization:"));
-    assert!(request.contains("x-pontia-bot-session: bot-session"));
+    assert!(request.contains("authorization: Bearer bot-tool"));
 }

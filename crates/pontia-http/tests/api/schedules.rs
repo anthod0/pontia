@@ -40,15 +40,13 @@ async fn old_local_schedule_paths_are_removed() {
 }
 
 #[tokio::test]
-async fn schedules_require_local_credentials_and_reject_bot_credentials() {
+async fn schedules_require_a_valid_bearer_token() {
     let (state, _home) = TestApp::builder().build_state().await;
     let router = crate::common::http::router(state);
     for builder in [
         Request::get(BASE),
         Request::get(BASE).header(header::AUTHORIZATION, "Bearer wrong"),
-        Request::get(BASE)
-            .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
-            .header("x-pontia-bot-tool-token", "bot-secret"),
+        Request::get(BASE).header(header::AUTHORIZATION, "Bearer pst_v1_unknown"),
     ] {
         let response = router
             .clone()
@@ -379,4 +377,71 @@ async fn dashboard_workflow_schedule_resolves_nodes_and_distinguishes_skipped_sl
         json!({"state":"completed","completed":1,"total":1})
     );
     assert_eq!(run["duration_ms"], 2000);
+}
+
+#[tokio::test]
+async fn session_bearers_scope_schedules_and_profile_writes() {
+    let app = TestApp::new().await;
+    sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
+        ('main','pi','busy','bot','owner:launch'),('helper','pi','busy','bot','helper:owner:task');
+        INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES ('owner','Owner','pi','default','test','main');
+        INSERT INTO schedules(schedule_id,cron_expr,profile_id,workspace_id,prompt,delivery_target_kind,delivery_target_id,enabled,created_at,updated_at) VALUES
+        ('owned','* * * * *','pi','w','prompt','bot','owner',0,'a','a'),
+        ('foreign','* * * * *','pi','w','prompt','bot','other',0,'a','a');").execute(&app.db).await.unwrap();
+    let router = app.router();
+    let call = async |session: &str, method: &str, path: &str, body: Value| {
+        let token: String =
+            sqlx::query_scalar("SELECT session_token FROM sessions WHERE session_id=?")
+                .bind(session)
+                .fetch_one(&app.db)
+                .await
+                .unwrap();
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        json_response(router.clone().oneshot(request).await.unwrap()).await
+    };
+    let (status, list) = call("main", "GET", BASE, Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list["data"].as_array().unwrap().len(), 1);
+    assert_eq!(list["data"][0]["schedule_id"], "owned");
+    assert_eq!(
+        call("main", "DELETE", "/local/schedules/foreign", Value::Null)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call("helper", "DELETE", "/local/schedules/owned", Value::Null)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(call("main","POST",BASE,json!({"cron_expr":"* * * * *","profile_id":"pi","workspace_id":"w","prompt":"prompt","delivery_target_kind":"bot","delivery_target_id":"other"})).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(
+        call(
+            "helper",
+            "POST",
+            "/local/profiles",
+            json!({"session_id":"main","command":{"action":"delete","input":{"profile_id":"x"}}})
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(
+            "main",
+            "POST",
+            "/local/profiles",
+            json!({"command":{"action":"list"}})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
 }

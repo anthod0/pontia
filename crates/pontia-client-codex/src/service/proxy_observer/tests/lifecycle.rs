@@ -450,11 +450,12 @@ async fn dashboard_exit_terminates_attached_tuis_and_revokes_their_inherited_con
             result: Box::new(loaded["result"].clone()),
             params: json!({"threadId":native}),
             session_instructions: None,
-            reservation: Some(crate::proxy::open::Reservation {
+            reservation: Some(Box::new(crate::proxy::open::Reservation {
+                reserved_session_token: None,
                 session: session.clone(),
                 close: old_connection,
                 bound,
-            }),
+            })),
         },
     };
     let service = CodexService::new(f.app.event_ingest_service());

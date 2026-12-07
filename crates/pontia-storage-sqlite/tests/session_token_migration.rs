@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use std::borrow::Cow;
 
 #[tokio::test]
-async fn existing_sessions_relaunch_with_their_bots_token() {
+async fn upgrading_existing_bot_sessions_replaces_shared_credentials() {
     let pool = connect_sqlite("sqlite::memory:").await.unwrap();
     sqlx::migrate::Migrator {
         migrations: Cow::Owned(
@@ -36,7 +36,7 @@ async fn existing_sessions_relaunch_with_their_bots_token() {
     .await
     .unwrap();
     assert_eq!(obsolete_columns, 0);
-    let tokens: Vec<String> = sqlx::query_scalar("SELECT tool_token FROM bots ORDER BY bot_id")
+    let tokens: Vec<String> = sqlx::query_scalar("SELECT DISTINCT session_token FROM sessions")
         .fetch_all(&pool)
         .await
         .unwrap();
@@ -49,20 +49,22 @@ async fn existing_sessions_relaunch_with_their_bots_token() {
         serde_json::from_str::<Value>(&metadata).unwrap(),
         json!({"model":"test"})
     );
-    assert_ne!(tokens[0], tokens[1]);
+    assert_eq!(tokens.len(), 4);
     for token in &tokens {
-        assert_eq!(token.len(), 64);
+        let encoded = token.strip_prefix("pst_v1_").unwrap();
+        assert_eq!(encoded.len(), 43);
         assert!(
-            token
+            encoded
                 .bytes()
-                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
         );
+        assert!("AEIMQUYcgkosw048".contains(encoded.chars().last().unwrap()));
     }
-    for (session, expected_ref, token) in [
-        ("main", "bot_b:launch", Some(&tokens[1])),
-        ("reader", "helper:bot_b:launch", Some(&tokens[1])),
-        ("dream", "dreaming:bot_a:round", Some(&tokens[0])),
-        ("foreign", "bot_a:launch", None),
+    for (session, expected_ref) in [
+        ("main", "bot_b:launch"),
+        ("reader", "helper:bot_b:launch"),
+        ("dream", "dreaming:bot_a:round"),
+        ("foreign", "bot_a:launch"),
     ] {
         let (reference, environment): (String, String) = sqlx::query_as(
             "SELECT application_ref, runtime_environment FROM sessions WHERE session_id=?",
@@ -75,9 +77,6 @@ async fn existing_sessions_relaunch_with_their_bots_token() {
         let mut expected = json!({"KEEP":"value"});
         if session == "main" {
             expected["PONTIA_BOT_ID"] = json!("bot_b");
-        }
-        if let Some(token) = token {
-            expected["PONTIA_BOT_TOOL_TOKEN"] = json!(token);
         }
         assert_eq!(
             serde_json::from_str::<Value>(&environment).unwrap(),

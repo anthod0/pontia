@@ -169,8 +169,8 @@ impl BotService {
         self.validate(&configuration).await?;
         let mut tx = self.pool.begin().await.map_err(Error::from)?;
         let bot: Bot = sqlx::query_as(
-            "INSERT INTO bots (bot_id, name, description, avatar_shape, avatar_color, client_type, client_key, model, reasoning_effort, tool_token)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, lower(hex(randomblob(32)))) RETURNING *",
+            "INSERT INTO bots (bot_id, name, description, avatar_shape, avatar_color, client_type, client_key, model, reasoning_effort)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *",
         )
         .bind(format!("bot_{}", uuid::Uuid::now_v7()))
         .bind(configuration.name.trim())
@@ -201,15 +201,6 @@ impl BotService {
                 source,
             })?;
         Ok(bot)
-    }
-
-    pub(crate) async fn tool_token(&self, bot_id: &str) -> Result<String> {
-        Ok(
-            sqlx::query_scalar("SELECT tool_token FROM bots WHERE bot_id = ? AND tool_token <> ''")
-                .bind(bot_id)
-                .fetch_one(&self.pool)
-                .await?,
-        )
     }
 
     pub async fn get(&self, bot_id: &str) -> Result<Bot> {

@@ -63,7 +63,6 @@ async fn creating_a_bot_opens_an_idle_chat_in_the_requested_language() {
         let (status, body) = post_json(app.state.clone(), "/api/v1/bots", config).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let bot = &body["data"]["bot"];
-        assert!(bot.get("tool_token").is_none());
         assert_eq!(bot["name"], "Atlas");
         assert!(bot["description"].is_null());
         assert!(bot["current_session_id"].is_null());
@@ -107,7 +106,7 @@ async fn set_description(
     let mut request =
         Request::post("/local/bot/description").header("Content-Type", "application/json");
     if let Some(token) = token {
-        request = request.header(pontia_bot::identity::TOOL_TOKEN_HEADER, token);
+        request = request.header("authorization", format!("Bearer pst_v1_{token}"));
     }
     let input = json!({"session_id":session, "input":{"description":description}});
     json_response(
@@ -138,17 +137,15 @@ async fn only_the_current_bot_can_fill_its_empty_description() {
         ("helper", format!("helper:{id}:1")),
         ("dream", format!("dreaming:{id}:round")),
     ] {
-        sqlx::query("INSERT INTO sessions(session_id, client_type, state, application_id, application_ref) VALUES (?, 'pi', 'idle', 'bot', ?)")
-            .bind(session).bind(owner)
+        sqlx::query("INSERT INTO sessions(session_id, client_type, state, application_id, application_ref, session_token) VALUES (?, 'pi', 'idle', 'bot', ?, ?)")
+            .bind(session).bind(owner).bind(format!("pst_v1_{session}"))
             .execute(&app.db).await.unwrap();
     }
-    sqlx::query(
-        "UPDATE bots SET current_session_id = 'current', tool_token = 'current' WHERE bot_id = ?",
-    )
-    .bind(id)
-    .execute(&app.db)
-    .await
-    .unwrap();
+    sqlx::query("UPDATE bots SET current_session_id = 'current' WHERE bot_id = ?")
+        .bind(id)
+        .execute(&app.db)
+        .await
+        .unwrap();
     for (session, token) in [
         ("current", None),
         ("current", Some("old")),
@@ -158,7 +155,11 @@ async fn only_the_current_bot_can_fill_its_empty_description() {
     ] {
         assert_eq!(
             set_description(&router, session, token, "test").await.0,
-            StatusCode::FORBIDDEN
+            if token.is_some() {
+                StatusCode::FORBIDDEN
+            } else {
+                StatusCode::UNAUTHORIZED
+            }
         );
     }
     let admin_only = Request::post("/local/bot/description")
@@ -172,22 +173,9 @@ async fn only_the_current_bot_can_fill_its_empty_description() {
         router.clone().oneshot(admin_only).await.unwrap().status(),
         StatusCode::FORBIDDEN
     );
-    for bearer in [None, Some("current"), Some(TOKEN)] {
-        let mut request =
-            Request::get("/api/v1/bots").header(pontia_bot::identity::TOOL_TOKEN_HEADER, "current");
-        if let Some(token) = bearer {
-            request = request.header("Authorization", format!("Bearer {token}"));
-        }
-        let response = router
-            .clone()
-            .oneshot(request.body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-    }
     let set = |text| set_description(&router, "current", Some("current"), text);
     let (status, body) = set("test").await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["code"], "bot_description_already_set");
 
     for description in [&long[..], " \t　"] {

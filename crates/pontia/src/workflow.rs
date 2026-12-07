@@ -1,6 +1,5 @@
 use std::{
     env,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     path::{Path, PathBuf},
 };
 
@@ -343,48 +342,17 @@ struct WorkflowNodeContext {
     instructions: String,
 }
 
-enum WorkflowApi {
-    Local {
-        addr: SocketAddr,
-        token: Option<String>,
-    },
-    Bot {
-        addr: SocketAddr,
-        token: String,
-        session_id: String,
-    },
+struct WorkflowApi {
+    config: AppConfig,
 }
 
 impl WorkflowApi {
-    fn from_env() -> Result<Self, String> {
-        use pontia_bot::identity::{TOOL_ADDR_ENV, TOOL_TOKEN_ENV};
-        if env::var_os(TOOL_TOKEN_ENV).is_some() {
-            let token = env::var(TOOL_TOKEN_ENV).map_err(|_| "Invalid PONTIA_BOT_TOOL_TOKEN")?;
-            let addr = env::var(TOOL_ADDR_ENV)
-                .map_err(|_| "Missing PONTIA_BOT_API_ADDR")?
-                .parse()
-                .map_err(|_| "Invalid PONTIA_BOT_API_ADDR")?;
-            return Ok(Self::Bot {
-                addr,
-                token,
-                session_id: current_session_id()?,
-            });
-        }
-        let config = AppConfig::from_env().map_err(|error| error.to_string())?;
-        Ok(Self::Local {
-            addr: local_api_addr(config.bind_addr),
-            token: config.external_api_token,
-        })
-    }
-
     fn request(
         &self,
         method: reqwest::Method,
         segments: &[&str],
     ) -> Result<reqwest::RequestBuilder, String> {
-        let addr = match self {
-            Self::Bot { addr, .. } | Self::Local { addr, .. } => addr,
-        };
+        let (addr, token) = crate::command_output::local_credentials(&self.config)?;
         let mut url =
             reqwest::Url::parse(&format!("http://{addr}/local/")).expect("socket address URL");
         url.path_segments_mut()
@@ -392,18 +360,7 @@ impl WorkflowApi {
             .pop_if_empty()
             .extend(segments);
         let request = reqwest::Client::new().request(method, url);
-        Ok(match self {
-            Self::Bot {
-                token, session_id, ..
-            } => request
-                .header(pontia_bot::identity::TOOL_TOKEN_HEADER, token)
-                .header(pontia_bot::identity::TOOL_SESSION_HEADER, session_id),
-            Self::Local { token, .. } => request.bearer_auth(
-                token
-                    .as_deref()
-                    .ok_or("Pontia local API token is not configured")?,
-            ),
-        })
+        Ok(request.bearer_auth(token))
     }
 
     fn operate(&self, workflow_id: &str, action: &str) -> Result<reqwest::RequestBuilder, String> {
@@ -420,7 +377,9 @@ impl WorkflowApi {
 }
 
 pub(crate) async fn run(workflow: WorkflowCommand) -> Result<(), String> {
-    let api = WorkflowApi::from_env()?;
+    let api = WorkflowApi {
+        config: AppConfig::from_env().map_err(|error| error.to_string())?,
+    };
     match workflow.command {
         WorkflowCommandKind::Run(args) => run_workflow(&api, args).await,
         WorkflowCommandKind::List(args) => list_workflows(&api, args).await,
@@ -725,9 +684,6 @@ async fn edit(api: &WorkflowApi, args: EditArgs) -> Result<(), String> {
 
 async fn block(api: &WorkflowApi, reason: &str) -> Result<(), String> {
     let session_id = current_session_id()?;
-    if matches!(api, WorkflowApi::Bot { .. }) {
-        return Err("Run this command inside the Workflow Agent Node Session".into());
-    }
     send_command(
         api.request(reqwest::Method::POST, &["workflows", "block"])?
             .json(
@@ -747,18 +703,6 @@ async fn send_command(request: reqwest::RequestBuilder) -> Result<(), String> {
         ));
     }
     Ok(())
-}
-
-fn local_api_addr(bind_addr: SocketAddr) -> SocketAddr {
-    let ip = if bind_addr.ip().is_unspecified() {
-        match bind_addr.ip() {
-            IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::LOCALHOST),
-            IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::LOCALHOST),
-        }
-    } else {
-        bind_addr.ip()
-    };
-    SocketAddr::new(ip, bind_addr.port())
 }
 
 fn current_session_id() -> Result<String, String> {

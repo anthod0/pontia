@@ -18,12 +18,16 @@ const { createPontiaPiExtension } = await import("../src/index.ts");
 const [workspace, suffix] = process.argv.slice(2);
 const observations = {};
 const runtimes = {};
+const tokens = {};
 const sessions = new Map();
 let activeWorkspace = true;
 let rejectRegistration = false;
 let existingState = "exited";
 
 function observe(step) {
+  tokens[step] = execFileSync("sh", ["-c", 'printf "%s" "${PONTIA_SESSION_TOKEN-unset}"'], {
+    encoding: "utf8",
+  });
   runtimes[step] = execFileSync("sh", ["-c", 'printf "%s" "${PONTIA_RUNTIME_INSTANCE_ID-unset}"'], {
     encoding: "utf8",
   });
@@ -74,6 +78,7 @@ function install() {
             const sessionId = sessions.get(key) ?? `sess_${suffix}_${sessions.size + 1}`;
             sessions.set(key, sessionId);
             return {
+              session_token: `pst_v1_${sessionId}`,
               session: { session_id: sessionId },
               runtime: { runtime_id: `rt_${sessionId}` },
             };
@@ -168,4 +173,4 @@ for (const scenario of ["inactive", "duplicate", "missing_reload", "non_tui"]) {
   );
   observe(scenario);
 }
-process.stdout.write(JSON.stringify({ observations, runtimes }));
+process.stdout.write(JSON.stringify({ observations, runtimes, tokens }));

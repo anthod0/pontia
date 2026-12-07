@@ -11,22 +11,23 @@ use tower::ServiceExt;
 async fn peer_routes_require_main_session_credentials() {
     let app = TestApp::new().await;
     let router = app.router();
-    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token) VALUES
-        ('a','Atlas','pi','default','test','s1','tool-token'), ('b','Other','pi','default','test',NULL,'other-token');
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES
+        ('a','Atlas','pi','default','test','s1'), ('b','Other','pi','default','test',NULL);
         INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
-        ('s1','pi','idle','bot','a:launch'), ('helper','pi','idle','bot','helper:a:task')").execute(&app.db).await.unwrap();
+        ('s1','pi','idle','bot','a:launch'), ('helper','pi','idle','bot','helper:a:task'); UPDATE sessions SET session_token='pst_v1_' || session_id").execute(&app.db).await.unwrap();
     for (path, input) in [
         ("list", json!({})),
         ("send", json!({"to_bot_id":"b","message":"hello"})),
     ] {
         for (session, token, expected) in [
-            ("s1", "wrong-token", StatusCode::FORBIDDEN),
-            ("helper", "tool-token", StatusCode::FORBIDDEN),
-            ("s1", "tool-token", StatusCode::OK),
+            ("s1", "wrong-token", StatusCode::UNAUTHORIZED),
+            ("helper", "s1", StatusCode::FORBIDDEN),
+            ("s1", "helper", StatusCode::FORBIDDEN),
+            ("s1", "s1", StatusCode::OK),
         ] {
             let request = Request::post(format!("/local/bot/peer/{path}"))
                 .header("Content-Type", "application/json")
-                .header(pontia_bot::identity::TOOL_TOKEN_HEADER, token)
+                .header("authorization", format!("Bearer pst_v1_{token}"))
                 .body(Body::from(
                     json!({"session_id":session,"input":input}).to_string(),
                 ))

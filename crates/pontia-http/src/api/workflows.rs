@@ -19,20 +19,24 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    bot_context::authorize_tool,
+    authentication::{Principal, forbidden, principal},
     bots::bot_tool_error,
     idempotency::idempotent_api,
     response::{ApiError, ApiResponse, ok},
 };
 
-use pontia_bot::identity::{TOOL_SESSION_HEADER, TOOL_TOKEN_HEADER};
 use pontia_core::delivery::DeliveryTarget;
 
 #[derive(Clone)]
-pub struct BotCaller {
-    bot_id: String,
+pub struct WorkflowCaller {
     session_id: String,
     target: DeliveryTarget,
+}
+
+impl WorkflowCaller {
+    fn is_bot(&self) -> bool {
+        matches!(self.target, DeliveryTarget::Application { .. })
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -49,32 +53,51 @@ pub(crate) async fn authenticate_workflow(
     next: Next,
 ) -> Result<Response, ApiError> {
     request.extensions_mut().insert(bot.bots().clone());
-    let headers = request.headers();
-    if !headers.contains_key(TOOL_TOKEN_HEADER) {
-        return super::authenticate(State(bot.app().clone()), request, next).await;
+    let Principal::Session(session) = principal(bot.app(), request.headers()).await? else {
+        return Ok(next.run(request).await);
+    };
+    let path = request.uri().path();
+    if let Some(node) = workflows.get_node_by_session(&session).await? {
+        let own_context = request.method() == axum::http::Method::GET
+            && params.get("workflow_id") == Some(&node.workflow_id);
+        if !path.ends_with("/block") && !own_context {
+            return Err(forbidden());
+        }
+        request.extensions_mut().insert(Principal::Session(session));
+        return Ok(next.run(request).await);
     }
-    let session = headers
-        .get(TOOL_SESSION_HEADER)
-        .and_then(|s| s.to_str().ok())
-        .unwrap_or_default();
-    authorize_tool(&bot, headers, session).await?;
-    let owner = bot
-        .bots()
-        .require_bot(session)
-        .await
-        .map_err(bot_tool_error)?;
-    let target = DeliveryTarget::Application {
-        application_id: "bot".into(),
-        target_id: owner.bot_id.clone(),
+    if path.ends_with("/block") {
+        return Err(forbidden());
+    }
+    let target = if bot
+        .app()
+        .control()
+        .queries()
+        .session_ownership(&session)
+        .await?
+        .is_none()
+    {
+        DeliveryTarget::Session {
+            session_id: session.clone(),
+        }
+    } else {
+        let owner = bot
+            .bots()
+            .require_bot(&session)
+            .await
+            .map_err(bot_tool_error)?;
+        DeliveryTarget::Application {
+            application_id: "bot".into(),
+            target_id: owner.bot_id,
+        }
     };
     if let Some(id) = params.get("workflow_id")
         && !workflows.has_delivery_target(id, &target).await?
     {
         return Err(ApiError::not_found(format!("workflow {id} not found")));
     }
-    let caller = BotCaller {
-        bot_id: owner.bot_id,
-        session_id: session.into(),
+    let caller = WorkflowCaller {
+        session_id: session,
         target,
     };
     request.extensions_mut().insert(caller);
@@ -83,7 +106,7 @@ pub(crate) async fn authenticate_workflow(
 
 pub async fn list_workflows(
     State((_, workflows)): State<(AppState, WorkflowState)>,
-    caller: Option<Extension<BotCaller>>,
+    caller: Option<Extension<WorkflowCaller>>,
     Query(query): Query<WorkflowListQuery>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let target = match caller.as_deref() {
@@ -91,7 +114,7 @@ pub async fn list_workflows(
             if query
                 .bot_id
                 .as_deref()
-                .is_some_and(|id| id != caller.bot_id) =>
+                .is_some_and(|id| !matches!(&caller.target, DeliveryTarget::Application {target_id, ..} if id == target_id)) =>
         {
             return Ok(ok(json!({ "workflows": [] })));
         }
@@ -110,7 +133,7 @@ pub async fn list_workflows(
 
 pub async fn pause_workflow(
     State((state, workflows)): State<(AppState, WorkflowState)>,
-    caller: Option<Extension<BotCaller>>,
+    caller: Option<Extension<WorkflowCaller>>,
     Extension(bots): Extension<pontia_bot::conversation::ConversationService>,
     headers: HeaderMap,
     Path(workflow_id): Path<String>,
@@ -119,7 +142,7 @@ pub async fn pause_workflow(
         state,
         workflows,
         bots,
-        caller.is_some(),
+        caller.as_deref().is_some_and(WorkflowCaller::is_bot),
         headers,
         workflow_id,
         true,
@@ -129,7 +152,7 @@ pub async fn pause_workflow(
 
 pub async fn resume_workflow(
     State((state, workflows)): State<(AppState, WorkflowState)>,
-    caller: Option<Extension<BotCaller>>,
+    caller: Option<Extension<WorkflowCaller>>,
     Extension(bots): Extension<pontia_bot::conversation::ConversationService>,
     headers: HeaderMap,
     Path(workflow_id): Path<String>,
@@ -138,7 +161,7 @@ pub async fn resume_workflow(
         state,
         workflows,
         bots,
-        caller.is_some(),
+        caller.as_deref().is_some_and(WorkflowCaller::is_bot),
         headers,
         workflow_id,
         false,
@@ -148,12 +171,17 @@ pub async fn resume_workflow(
 
 pub async fn cancel_workflow(
     State((state, workflows)): State<(AppState, WorkflowState)>,
-    caller: Option<Extension<BotCaller>>,
+    caller: Option<Extension<WorkflowCaller>>,
     Extension(bots): Extension<pontia_bot::conversation::ConversationService>,
     headers: HeaderMap,
     Path(workflow_id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let notice = workflow_user_notice(&workflows, caller.is_some(), &workflow_id).await?;
+    let notice = workflow_user_notice(
+        &workflows,
+        caller.as_deref().is_some_and(WorkflowCaller::is_bot),
+        &workflow_id,
+    )
+    .await?;
     let operation = format!("cancel_workflow:{workflow_id}");
     let action_state = state.clone();
     let action_workflow_id = workflow_id.clone();
@@ -193,7 +221,7 @@ pub(crate) struct WorkflowNodeMessage {
 
 pub(crate) async fn send_workflow_message(
     State((state, workflows)): State<(AppState, WorkflowState)>,
-    caller: Option<Extension<BotCaller>>,
+    caller: Option<Extension<WorkflowCaller>>,
     headers: HeaderMap,
     Path((workflow_id, node_key)): Path<(String, String)>,
     request: Result<Json<WorkflowNodeMessage>, axum::extract::rejection::JsonRejection>,
@@ -205,7 +233,7 @@ pub(crate) async fn send_workflow_message(
         if request.message.trim().is_empty() {
             return Err(commands::map_command_error(WorkflowError::InvalidMessage));
         }
-        let message = if caller.is_some() {
+        let message = if caller.as_deref().is_some_and(WorkflowCaller::is_bot) {
             format!("Source: Bot\n\n{}", request.message)
         } else {
             request.message

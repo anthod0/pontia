@@ -113,8 +113,8 @@ async fn get_session_keeps_runtime_environment_private() {
     let metadata = serde_json::json!({
         "model":"test-model"
     });
-    sqlx::query("INSERT INTO sessions(session_id,client_type,state,runtime_environment,metadata) VALUES ('bot-session','codex','exited',?,?)")
-        .bind(serde_json::json!({"PONTIA_BOT_TOOL_TOKEN":"fixture-secret"}))
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state,session_token,runtime_environment,metadata) VALUES ('bot-session','codex','exited','pst_v1_private',?,?)")
+        .bind(serde_json::json!({"PRIVATE_SETTING":"fixture-secret"}))
         .bind(metadata.to_string())
         .execute(&app.db)
         .await
@@ -126,6 +126,7 @@ async fn get_session_keeps_runtime_environment_private() {
         serde_json::json!({"model":"test-model"})
     );
     assert!(!body.to_string().contains("fixture-secret"));
+    assert!(!body.to_string().contains("pst_v1_private"));
 }
 
 #[tokio::test]

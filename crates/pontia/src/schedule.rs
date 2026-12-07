@@ -1,7 +1,6 @@
 use std::{env, num::NonZeroU32};
 
 use clap::{Args, Subcommand};
-use pontia::lifecycle::local_health_addr;
 use pontia_config::AppConfig;
 use pontia_schedule::{
     CreateSchedule, DeliveryTargetKind, OverlapPolicy, ScheduleKind, ScheduleRow, ScheduleRunRow,
@@ -213,15 +212,9 @@ fn run_target(
 
 fn request(method: Method, segments: &[&str]) -> Result<RequestBuilder, String> {
     let config = AppConfig::from_env().map_err(|e| e.to_string())?;
-    let token = config
-        .external_api_token
-        .filter(|t| !t.trim().is_empty())
-        .ok_or("Local API token is not configured")?;
-    let mut url = Url::parse(&format!(
-        "http://{}/local/schedules",
-        local_health_addr(config.bind_addr)
-    ))
-    .map_err(|e| e.to_string())?;
+    let (addr, token) = crate::command_output::local_credentials(&config)?;
+    let mut url =
+        Url::parse(&format!("http://{}/local/schedules", addr)).map_err(|e| e.to_string())?;
     url.path_segments_mut().expect("HTTP URL").extend(segments);
     Ok(Client::new().request(method, url).bearer_auth(token))
 }

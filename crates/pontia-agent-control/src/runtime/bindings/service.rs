@@ -2,6 +2,7 @@ use pontia_core::error::{Error, Result};
 use pontia_storage_sqlite::repositories::sessions::SqliteSessionRepository;
 use serde_json::Value;
 use sqlx::SqlitePool;
+use subtle::ConstantTimeEq;
 use tokio::sync::Mutex;
 
 use super::{
@@ -42,6 +43,7 @@ impl RuntimeBindingUpsertService {
         &self,
         request: RuntimeBindingUpsertRequest,
         process: pontia_runtime::ProcessFingerprint,
+        session_token: Option<&str>,
     ) -> Result<Value> {
         let _upsert_guard = RUNTIME_BINDING_UPSERT_LOCK.lock().await;
         validate_required("client_type", &request.client_type)?;
@@ -95,6 +97,17 @@ impl RuntimeBindingUpsertService {
         let created_session = existing_session_id.is_none();
         let session_id = match existing_session_id {
             Some(session_id) => {
+                let managed_token: Option<String> = sqlx::query_scalar("SELECT session_token FROM sessions WHERE session_id=? AND application_id IS NOT NULL")
+                    .bind(&session_id).fetch_optional(&self.pool).await?;
+                if let Some(expected) = managed_token
+                    && !session_token.is_some_and(|token| {
+                        bool::from(expected.as_bytes().ct_eq(token.as_bytes()))
+                    })
+                {
+                    return Err(Error::StateConflict(
+                        "Registration requires the managed Session credential".into(),
+                    ));
+                }
                 self.ensure_existing_binding_agrees(&session_id, &request)
                     .await?;
                 self.ensure_active_runtime_is_not_replaced(&session_id, &request, &process)

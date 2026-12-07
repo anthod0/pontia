@@ -15,10 +15,18 @@ use super::{
 };
 
 pub async fn profile_command(
+    axum::Extension(principal): axum::Extension<super::authentication::Principal>,
     State(bots): State<pontia_bot::conversation::ConversationService>,
     request: Result<Json<pontia_bot::conversation::profiles::ProfileRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    let Json(mut request) =
+        request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    if let super::authentication::Principal::Session(id) = principal {
+        bots.require_bot(&id)
+            .await
+            .map_err(super::bots::bot_tool_error)?;
+        request.session_id = Some(id);
+    }
     Ok(ok(bots.profile_command(request).await?))
 }
 

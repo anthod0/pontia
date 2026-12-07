@@ -14,8 +14,8 @@ use tower::ServiceExt;
 async fn fixture() -> TestApp {
     let app = TestApp::new().await;
     sqlx::query(
-        "INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token)
-        VALUES ('a','A','missing','test','model','s','s'), ('b','B','missing','test','model','t','t')",
+        "INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id)
+        VALUES ('a','A','missing','test','model','s'), ('b','B','missing','test','model','t')",
     )
     .execute(&app.db)
     .await
@@ -881,6 +881,10 @@ async fn linking_a_message_requires_the_current_bot_session_and_its_credential()
         .unwrap();
     }
     let router = crate::common::http::router(app.state.clone());
+    sqlx::query("UPDATE sessions SET session_token='pst_v1_' || session_id")
+        .execute(&app.db)
+        .await
+        .unwrap();
     let before = page(&app, &[]).await;
     let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
     assert_eq!(next_update(&mut live).await, json!({"type":"reset"}));
@@ -896,9 +900,8 @@ async fn linking_a_message_requires_the_current_bot_session_and_its_credential()
         let request = Request::builder()
             .method("POST")
             .uri("/local/bot/link-message")
-            .header("Authorization", format!("Bearer {TOKEN}"))
             .header("Content-Type", "application/json")
-            .header(pontia_bot::identity::TOOL_TOKEN_HEADER, credential)
+            .header("authorization", format!("Bearer pst_v1_{credential}"))
             .body(Body::from(body.to_string()))
             .unwrap();
         let (status, body) = json_response(router.clone().oneshot(request).await.unwrap()).await;

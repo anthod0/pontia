@@ -13,8 +13,8 @@ async fn seed_bot(fixture: &Fixture) {
     sqlx::query(
         r#"INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
         VALUES ('bot-session','compaction-test','idle','bot','bot:1');
-        INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token)
-        VALUES ('bot','Bot','compaction-test','default','test','bot-session','bot-token');
+        INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id)
+        VALUES ('bot','Bot','compaction-test','default','test','bot-session'); UPDATE sessions SET session_token='pst_v1_bot-token' WHERE session_id='bot-session';
         INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:bot:1','bot','session');"#,
     )
     .execute(&fixture.state.db())
@@ -28,9 +28,8 @@ async fn compact(fixture: &Fixture, token: &str) -> (StatusCode, Value) {
             Request::builder()
                 .method("POST")
                 .uri("/local/bot/helper")
-                .header("Authorization", "Bearer test-token")
                 .header("Content-Type", "application/json")
-                .header("x-pontia-bot-tool-token", token)
+                .header("authorization", format!("Bearer pst_v1_{token}"))
                 .body(Body::from(
                     json!({
                         "session_id":"bot-session",
@@ -53,7 +52,7 @@ async fn helper_compaction_authenticates_then_returns_the_native_operation_recei
     seed_bot(&fixture).await;
     assert_eq!(
         compact(&fixture, "wrong-token").await.0,
-        StatusCode::FORBIDDEN
+        StatusCode::UNAUTHORIZED
     );
     assert!(fixture.channel.operations.lock().unwrap().is_empty());
     for state in ["idle", "interrupted"] {

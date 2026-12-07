@@ -1170,7 +1170,7 @@ async fn precreated_session_binds_only_in_its_dedicated_directory_without_a_work
     for (kind, payload) in [
         (
             PontiaEventType::SessionCreated,
-            json!({"workspace":directory}),
+            json!({"workspace":directory,"ownership":{"application_id":"bot","reference":"owner:launch"}}),
         ),
         (
             PontiaEventType::SessionStarting,
@@ -1191,8 +1191,14 @@ async fn precreated_session_binds_only_in_its_dedicated_directory_without_a_work
             .unwrap();
     }
     let (pi, _requests) = client(&state);
+    let token: String = sqlx::query_scalar(
+        "SELECT session_token FROM sessions WHERE session_id='dedicated-session'",
+    )
+    .fetch_one(&state.db())
+    .await
+    .unwrap();
     let request = |cwd: &std::path::Path| {
-        json!({"version":PROTOCOL_VERSION,"binding":{
+        json!({"version":PROTOCOL_VERSION,"session_token":token,"binding":{
             "client_type":"pi", "client_session_key":"dedicated-session", "client_cwd":cwd,
             "runtime_id":"dedicated-runtime"
         }})
@@ -1207,11 +1213,15 @@ async fn precreated_session_binds_only_in_its_dedicated_directory_without_a_work
         .await
         .is_err()
     );
+    let mut forged = request(&directory);
+    forged["session_token"] = json!("wrong");
+    assert!(pi.call("runtime.register", forged).await.is_err());
     let result = pi
         .call("runtime.register", request(&directory))
         .await
         .unwrap();
     assert_eq!(result["session"]["session_id"], "dedicated-session");
+    assert_eq!(result["session_token"], token);
     assert_eq!(result["runtime"]["runtime_id"], "dedicated-runtime");
     let session = state
         .queries()

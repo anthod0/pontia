@@ -119,6 +119,7 @@ function install(
       };
     if (managedRuntime && method === "runtime.register" && !record.binding.start_kind) {
       return {
+        session_token: `pst_v1_${managedRuntime.sessionId}`,
         session: { session_id: managedRuntime.sessionId },
         runtime: { runtime_id: managedRuntime.runtimeId },
       };
@@ -757,6 +758,7 @@ describe("pontia pi extension lifecycle", () => {
         expect(body).not.toHaveProperty("session_id");
         expect(body).not.toHaveProperty("runtime_id");
         return {
+          session_token: "pst_v1_sess_fresh",
           session: { session_id: "sess_fresh" },
           runtime: {
             runtime_id: "rtinst_fresh",
@@ -847,6 +849,7 @@ describe("pontia pi extension lifecycle", () => {
       }
       if (method === "runtime.register") {
         return {
+          session_token: "pst_v1_sess_starting",
           session: { session_id: "sess_starting" },
           runtime: {
             runtime_id: "rtinst_bound",
@@ -900,6 +903,7 @@ describe("pontia pi extension lifecycle", () => {
           client_session_file: "/tmp/pi/resumed.jsonl",
         });
         return {
+          session_token: "pst_v1_sess_existing",
           session: { session_id: "sess_existing" },
           runtime: {
             runtime_id: "rtinst_reattached",
@@ -952,6 +956,7 @@ describe("pontia pi extension lifecycle", () => {
         }
         if (method === "runtime.register") {
           return {
+            session_token: "pst_v1_sess_manual",
             session: { session_id: "sess_manual" },
             runtime: { runtime_id: "rtinst_manual" },
           };
@@ -1109,6 +1114,7 @@ describe("pontia pi extension lifecycle", () => {
       }
       if (method === "runtime.register") {
         return {
+          session_token: "pst_v1_sess_discovered",
           session: { session_id: "sess_discovered" },
           runtime: { runtime_id: "rtinst_discovered" },
         };
@@ -1145,6 +1151,7 @@ describe("pontia pi extension lifecycle", () => {
       }
       if (method === "runtime.register") {
         return {
+          session_token: "pst_v1_sess_late_env",
           session: { session_id: "sess_late_env" },
           runtime: { runtime_id: "rtinst_late_env" },
         };
@@ -1198,6 +1205,7 @@ describe("pontia pi extension lifecycle", () => {
         return { workspaces: [{ canonical_path: workspace, state: "active" }] };
       }
       return {
+        session_token: "pst_v1_sess_bound",
         session: { session_id: "sess_bound" },
         runtime: {
           runtime_id: "rtinst_bound",
@@ -1243,6 +1251,7 @@ describe("pontia pi extension lifecycle", () => {
       });
       expect(body).not.toHaveProperty("runtime_id");
       return {
+        session_token: "pst_v1_sess_child",
         session: { session_id: "sess_child" },
         runtime: {
           runtime_id: "rtinst_child",
@@ -1312,6 +1321,7 @@ describe("pontia pi extension lifecycle", () => {
           runtime_id: "rtinst_resume",
         });
         return {
+          session_token: "pst_v1_sess_resume",
           session: { session_id: "sess_resume" },
           runtime: {
             runtime_id: "rtinst_resume",
@@ -1376,6 +1386,7 @@ describe("pontia pi extension lifecycle", () => {
         runtime_id: "rtinst_reload",
       });
       return {
+        session_token: "pst_v1_sess_reload",
         session: { session_id: "sess_reload" },
         runtime: { runtime_id: "rtinst_reload" },
       };
@@ -1450,6 +1461,7 @@ describe("pontia pi extension lifecycle", () => {
       }
       if (method === "runtime.register") {
         return {
+          session_token: "pst_v1_sess_reload",
           session: { session_id: "sess_reload" },
           runtime: { runtime_id: "rtinst_different" },
         };

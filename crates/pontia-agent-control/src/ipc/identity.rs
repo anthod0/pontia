@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Registration {
+    session_token: Option<String>,
     version: u32,
     binding: RuntimeBindingUpsertRequest,
 }
@@ -46,6 +47,7 @@ pub async fn native_registration(
                                 "Runtime peer process identity is unavailable".into(),
                             )
                         })?,
+                    registration.session_token.as_deref(),
                 )
                 .await?;
             let session_id = result["session"]["session_id"]

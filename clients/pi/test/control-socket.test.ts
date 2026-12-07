@@ -708,6 +708,7 @@ test("extension reload retains the socket and FIFO while a ready receipt is outs
       });
     if (method === "runtime.register")
       return reply(socket, id, {
+        session_token: "pst_v1_sess_reload",
         session: { session_id: "sess_reload" },
         runtime: { runtime_id: "rt_reload" },
       });

@@ -33,7 +33,7 @@ impl FromStr for ProfileClient {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileRequest {
-    session_id: Option<String>,
+    pub session_id: Option<String>,
     command: ProfileCommand,
 }
 

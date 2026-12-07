@@ -20,12 +20,18 @@ async fn concurrent_manual_triggers_share_one_foreground_yolo_session_and_input(
     );
     let run = a.unwrap();
     assert_eq!(run, b.unwrap());
+    let token: String = sqlx::query_scalar("SELECT session_token FROM sessions WHERE session_id=?")
+        .bind(run.session_id.as_deref().unwrap())
+        .fetch_one(&f.control.db())
+        .await
+        .unwrap();
     {
         let requests = f.client.launches.lock().unwrap();
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].mode, SessionMode::Yolo);
         assert_eq!(requests[0].launch_mode, LaunchMode::Foreground);
-        assert!(requests[0].environment.is_empty());
+        assert_eq!(requests[0].environment.len(), 1);
+        assert!(requests[0].environment.get("PONTIA_SESSION_TOKEN") == Some(&token));
     }
     let owner = f
         .control

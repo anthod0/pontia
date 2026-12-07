@@ -19,8 +19,7 @@ CREATE TABLE bots (
     avatar_color TEXT NOT NULL DEFAULT 'blue',
     idle_since TEXT,
     idle_turn_id TEXT,
-    reasoning_effort TEXT,
-    tool_token TEXT NOT NULL DEFAULT ''
+    reasoning_effort TEXT
 );
 
 CREATE TABLE bot_messages (
@@ -262,7 +261,7 @@ CREATE TABLE sessions (
     metadata TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-, workspace_id TEXT REFERENCES workspaces(workspace_id), handle TEXT, role TEXT, description TEXT, title TEXT, pinned_at TEXT, archived_at TEXT, application_id TEXT, application_ref TEXT, runtime_environment TEXT NOT NULL DEFAULT '{}', exit_when_done INTEGER NOT NULL DEFAULT 0 CHECK (exit_when_done IN (0, 1)));
+, workspace_id TEXT REFERENCES workspaces(workspace_id), handle TEXT, role TEXT, description TEXT, title TEXT, pinned_at TEXT, archived_at TEXT, application_id TEXT, application_ref TEXT, runtime_environment TEXT NOT NULL DEFAULT '{}', exit_when_done INTEGER NOT NULL DEFAULT 0 CHECK (exit_when_done IN (0, 1)), session_token TEXT NOT NULL DEFAULT '');
 
 CREATE TABLE turns (
   turn_id TEXT PRIMARY KEY NOT NULL,
@@ -583,6 +582,26 @@ CREATE TABLE domain_event_positions (
 
 CREATE TRIGGER events_assign_position AFTER INSERT ON events BEGIN
     INSERT INTO domain_event_positions(event_id) VALUES (NEW.event_id);
+END;
+
+CREATE VIEW fresh_session_token AS
+WITH RECURSIVE digits(token, n) AS (
+    VALUES ('pst_v1_', 0)
+    UNION ALL
+    SELECT token || substr('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',
+                           1 + (random() & 63), 1), n + 1
+    FROM digits WHERE n < 42
+)
+SELECT token || substr('AEIMQUYcgkosw048', 1 + (random() & 15), 1) AS token
+FROM digits WHERE n = 42;
+
+CREATE UNIQUE INDEX idx_sessions_session_token ON sessions(session_token);
+
+CREATE TRIGGER generate_session_token AFTER INSERT ON sessions
+WHEN NEW.session_token = ''
+BEGIN
+    UPDATE sessions SET session_token = (SELECT token FROM fresh_session_token)
+    WHERE session_id = NEW.session_id;
 END;
 
 CREATE UNIQUE INDEX idx_sessions_application ON sessions(application_id, application_ref);

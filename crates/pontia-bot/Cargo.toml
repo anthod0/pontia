@@ -15,7 +15,6 @@ tracing = "0.1"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 sqlx.workspace = true
-subtle = "2.6"
 thiserror.workspace = true
 time = { workspace = true, features = ["formatting", "parsing"] }
 uuid = { workspace = true, features = ["v4", "v7"] }

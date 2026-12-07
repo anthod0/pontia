@@ -20,7 +20,7 @@ use std::collections::HashMap;
 
 pub(super) enum CommitCondition {
     SessionState(SessionState),
-    NativeSessionUnbound,
+    NativeSessionUnbound(Option<String>),
 }
 
 pub(super) enum CommitOutcome {
@@ -133,7 +133,7 @@ impl EventCommitter {
         };
 
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        if let (Some(CommitCondition::NativeSessionUnbound), Some(binding)) =
+        if let (Some(CommitCondition::NativeSessionUnbound(_)), Some(binding)) =
             (&condition, &initial_agent_binding)
         {
             let bound: bool = sqlx::query_scalar(
@@ -404,11 +404,15 @@ impl EventCommitter {
 
         persist_projections_in_tx(&mut tx, &projection, changed_turns, state_version).await?;
         if event.event_type == EventType::SessionCreated {
+            let token = match &condition {
+                Some(CommitCondition::NativeSessionUnbound(token)) => token.as_deref(),
+                _ => None,
+            };
             let environment = runtime_environment.unwrap_or_else(|| serde_json::json!({}));
-            sqlx::query("UPDATE sessions SET application_id=?, application_ref=?, runtime_environment=? WHERE session_id=?")
+            sqlx::query("UPDATE sessions SET application_id=?, application_ref=?, runtime_environment=json_remove(?, '$.PONTIA_SESSION_TOKEN'), session_token=coalesce(?,session_token) WHERE session_id=?")
                 .bind(event.payload.pointer("/ownership/application_id").and_then(serde_json::Value::as_str))
                 .bind(event.payload.pointer("/ownership/reference").and_then(serde_json::Value::as_str))
-                .bind(environment.to_string())
+                .bind(environment.to_string()).bind(token)
                 .bind(&event.session_id).execute(&mut *tx).await?;
             if let Some(directory) = event.payload["workspace"].as_str() {
                 sqlx::query(

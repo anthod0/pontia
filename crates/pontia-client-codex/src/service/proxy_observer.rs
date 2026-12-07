@@ -71,7 +71,7 @@ async fn observe(
                     &result,
                     &params,
                     session_instructions,
-                    reservation,
+                    reservation.map(|reservation| *reservation),
                 )
                 .await?;
             service

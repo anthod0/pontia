@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 pub(super) struct Prepared {
     pub runtime: std::sync::Arc<CodexRuntime>,
     pub session: String,
+    pub reserved_session_token: Option<String>,
     pub bound: bool,
     pub session_instructions: Option<Value>,
     _identity: Option<tokio::sync::OwnedMutexGuard<()>>,
@@ -138,6 +139,7 @@ pub(super) async fn prepare(
             runtime,
             session,
             bound: true,
+            reserved_session_token: None,
             session_instructions: None,
             _identity: identity,
         }));
@@ -202,9 +204,14 @@ pub(super) async fn prepare(
         .map(|value| serde_json::from_value(json!(value)))
         .transpose()?
         .unwrap_or_default();
-    if binding.is_some() {
+    let reserved_session_token = if binding.is_some() {
         environment.extend(state.queries().runtime_environment(&session).await?);
-    }
+        None
+    } else {
+        let token = state.queries().fresh_session_token().await?;
+        environment.insert(pontia_runtime::SESSION_TOKEN_ENV.into(), token.clone());
+        Some(token)
+    };
     for (key, value) in environment_config(
         &session,
         &effective,
@@ -226,6 +233,7 @@ pub(super) async fn prepare(
     Ok(Some(Prepared {
         runtime,
         bound: binding.is_some(),
+        reserved_session_token,
         session,
         session_instructions,
         _identity: identity,
@@ -235,6 +243,7 @@ pub(super) async fn prepare(
 pub(crate) struct Reservation {
     pub close: tokio::sync::watch::Sender<bool>,
     pub session: String,
+    pub reserved_session_token: Option<String>,
     pub bound: tokio::sync::oneshot::Sender<()>,
 }
 

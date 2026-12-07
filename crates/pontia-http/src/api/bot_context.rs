@@ -6,7 +6,6 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use pontia_bot::{
-    identity::TOOL_TOKEN_HEADER,
     user::{self, UserRequest},
     workspaces::{self, WorkspaceRequest},
 };
@@ -91,14 +90,10 @@ pub(super) async fn authorize_tool(
     headers: &HeaderMap,
     session_id: &str,
 ) -> Result<(), ApiError> {
-    let token = headers
-        .get(TOOL_TOKEN_HEADER)
-        .and_then(|value| value.to_str().ok());
-    state
-        .bots()
-        .authenticate_tool(session_id, token)
-        .await
-        .map_err(|error| ApiError::custom(StatusCode::FORBIDDEN, "forbidden", error.to_string()))
+    match super::authentication::principal(state.app(), headers).await? {
+        super::authentication::Principal::Session(session) if session == session_id => Ok(()),
+        _ => Err(super::authentication::forbidden()),
+    }
 }
 
 pub async fn helper_command(

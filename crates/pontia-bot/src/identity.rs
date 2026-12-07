@@ -2,10 +2,6 @@ use std::{future::Future, pin::Pin};
 
 pub const BOT_ID_ENV: &str = "PONTIA_BOT_ID";
 pub const TOOL_ADDR_ENV: &str = "PONTIA_BOT_API_ADDR";
-pub const TOOL_SESSION_HEADER: &str = "x-pontia-bot-session";
-pub const TOOL_TOKEN_HEADER: &str = "x-pontia-bot-tool-token";
-pub const TOOL_TOKEN_ENV: &str = "PONTIA_BOT_TOOL_TOKEN";
-
 /// Roles and scope come from trusted Session bindings, never from command input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BotRole {

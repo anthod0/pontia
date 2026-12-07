@@ -38,7 +38,7 @@ async fn profiles_require_the_local_bearer_token() {
     for credential in [
         None,
         Some(("authorization", "Bearer wrong")),
-        Some((pontia_bot::identity::TOOL_TOKEN_HEADER, "bot-token")),
+        Some(("authorization", "Bearer pst_v1_unknown")),
     ] {
         for command in [
             json!({"action":"list"}),

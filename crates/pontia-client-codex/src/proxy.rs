@@ -33,7 +33,7 @@ pub(crate) enum ObservedEvent {
         result: Box<Value>,
         params: Value,
         session_instructions: Option<Value>,
-        reservation: Option<open::Reservation>,
+        reservation: Option<Box<open::Reservation>>,
     },
     ThreadUnsubscribed {
         thread: String,
@@ -248,7 +248,7 @@ async fn relay(
                         {
                             match (request, value.get("result").filter(|_| value.get("error").is_none())) {
                                 (PendingRequest::Open(operation, params, prepared), Some(result)) => {
-                                    let Some(prepared) = prepared else {
+                                    let Some(mut prepared) = prepared else {
                                         downstream.send(frame).await.map_err(protocol::protocol_error)?;
                                         continue;
                                     };
@@ -259,7 +259,7 @@ async fn relay(
                                         });
                                         attachments.insert(thread.to_owned(), attachment);
                                         let (bound, ready) = tokio::sync::oneshot::channel();
-                                        let reservation = Some(open::Reservation { session: prepared.session.clone(), close: close.clone(), bound });
+                                        let reservation = Some(Box::new(open::Reservation { reserved_session_token: prepared.reserved_session_token.take(), session: prepared.session.clone(), close: close.clone(), bound }));
                                         let event = ObservedEvent::ThreadOpened { peer: peer.clone(), runtime_id, operation, result: Box::new(result.clone()), params,
                                             session_instructions: prepared.session_instructions.clone(), reservation };
                                         // Keep the reserved tool environment identity, but create the Session only on input.

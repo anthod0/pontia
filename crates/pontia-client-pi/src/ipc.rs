@@ -284,7 +284,7 @@ async fn dispatch(
             "Connection is already registered".into(),
         ));
     }
-    let (identity, result) = pontia_agent_control::ipc::identity::native_registration(
+    let (identity, mut result) = pontia_agent_control::ipc::identity::native_registration(
         state,
         "pi",
         channel.process_id,
@@ -317,6 +317,14 @@ async fn dispatch(
     state
         .inbox_commands()
         .notify_available(&identity.session_id);
+    if request.method == "runtime.register" {
+        result["session_token"] = json!(
+            state
+                .queries()
+                .runtime_environment(&identity.session_id)
+                .await?[pontia_runtime::SESSION_TOKEN_ENV]
+        );
+    }
     *registered = Some(identity);
     Ok(result)
 }

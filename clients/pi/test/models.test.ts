@@ -68,6 +68,7 @@ async function fixture(failInitialModelReport = false, thinkingLevel?: string) {
                 },
               };
             return {
+              session_token: "pst_v1_sess_models",
               session: { session_id: "sess_models" },
               runtime: { runtime_id: "rt_models" },
             };

@@ -105,10 +105,7 @@ pub(crate) async fn run(command: ProfileCommand, json: bool) -> Result<(), Strin
         return Ok(());
     }
     let config = pontia_config::AppConfig::from_env().map_err(|e| e.to_string())?;
-    let addr = pontia::lifecycle::local_health_addr(config.bind_addr);
-    let token = config
-        .external_api_token
-        .ok_or("Local API token is not configured")?;
+    let (addr, token) = crate::command_output::local_credentials(&config)?;
     let session_id = env::var("PONTIA_SESSION_ID")
         .ok()
         .filter(|s| !s.trim().is_empty());

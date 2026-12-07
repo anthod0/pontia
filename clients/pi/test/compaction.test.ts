@@ -70,7 +70,11 @@ async function fixture() {
                 };
               if (method === "runtime.register") {
                 existing = true;
-                return { session: { session_id: "sess" }, runtime: { runtime_id: "runtime" } };
+                return {
+                  session_token: "pst_v1_sess",
+                  session: { session_id: "sess" },
+                  runtime: { runtime_id: "runtime" },
+                };
               }
               if (method === "event.report") {
                 const event = (params as any).event;

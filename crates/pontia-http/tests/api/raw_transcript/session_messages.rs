@@ -84,10 +84,7 @@ async fn post(state: AppState, path: &str, input: Value) -> (StatusCode, Value) 
 
 async fn post_router(router: axum::Router, path: &str, input: Value) -> (StatusCode, Value) {
     let auth = if path.starts_with("/local/bot/") {
-        (
-            pontia_bot::identity::TOOL_TOKEN_HEADER,
-            "fixture-token".to_string(),
-        )
+        ("authorization", "Bearer pst_v1_fixture-token".to_string())
     } else {
         ("authorization", format!("Bearer {TOKEN}"))
     };
@@ -260,7 +257,7 @@ async fn bot_readers_share_defaults_and_require_authorized_identity() {
     let f = fixture().await;
     let input = json!({"session_id":"caller", "input":{"session_id":"sess_messages", "limit":1}});
     seed_session(&f.state, "caller").await;
-    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model,tool_token) VALUES ('fixture','Bot','pi','default','test','fixture-token'); UPDATE sessions SET application_id='bot', application_ref='fixture:launch' WHERE session_id='caller'").execute(&f.state.db()).await.unwrap();
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('fixture','Bot','pi','default','test'); UPDATE sessions SET session_token='pst_v1_fixture-token', application_id='bot', application_ref='fixture:launch' WHERE session_id='caller'").execute(&f.state.db()).await.unwrap();
     let expected = read(&f.state, input["input"].clone()).await;
     for role in [
         BotRole::Bot,
@@ -332,8 +329,8 @@ async fn helper_check_reads_paginated_native_history_without_changing_execution(
     let f = fixture().await;
     seed_session(&f.state, "caller").await;
     let pool = f.state.db();
-    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token) VALUES ('bot-check','Bot','pi','default','test','caller','caller-credential')").execute(&pool).await.unwrap();
-    sqlx::query("UPDATE sessions SET application_id='bot', application_ref='bot-check:launch' WHERE session_id='caller'")
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES ('bot-check','Bot','pi','default','test','caller')").execute(&pool).await.unwrap();
+    sqlx::query("UPDATE sessions SET session_token='pst_v1_caller-credential', application_id='bot', application_ref='bot-check:launch' WHERE session_id='caller'")
         .execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:check','bot-check','sess_messages')").execute(&pool).await.unwrap();
     let state = f.state.clone();
@@ -349,7 +346,7 @@ async fn helper_check_reads_paginated_native_history_without_changing_execution(
         |input: Value| json!({"session_id":"caller", "command":{"action":"check", "input":input}});
     let input = request(json!({"session_id":"sess_messages", "limit":1}));
     let (status, _) = post(state.clone(), "/local/bot/helper", input.clone()).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     let send = |input: Value| {
         let state = state.clone();
         async move {
@@ -358,9 +355,8 @@ async fn helper_check_reads_paginated_native_history_without_changing_execution(
                     Request::builder()
                         .method("POST")
                         .uri("/local/bot/helper")
-                        .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
                         .header(header::CONTENT_TYPE, "application/json")
-                        .header("x-pontia-bot-tool-token", "caller-credential")
+                        .header("authorization", "Bearer pst_v1_caller-credential")
                         .body(Body::from(input.to_string()))
                         .unwrap(),
                 )
@@ -406,8 +402,8 @@ async fn startup_failure_can_be_checked_without_history_and_closed_without_a_con
     seed_session(&state, "caller").await;
     seed_session(&state, "failed-helper").await;
     let pool = state.db();
-    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token) VALUES ('bot-check','Bot','pi','default','test','caller','fixture-token')").execute(&pool).await.unwrap();
-    sqlx::query("UPDATE sessions SET application_id='bot', application_ref='bot-check:launch' WHERE session_id='caller'").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES ('bot-check','Bot','pi','default','test','caller')").execute(&pool).await.unwrap();
+    sqlx::query("UPDATE sessions SET session_token='pst_v1_fixture-token', application_id='bot', application_ref='bot-check:launch' WHERE session_id='caller'").execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:check','bot-check','failed-helper')").execute(&pool).await.unwrap();
     state.control().event_ingest_service().ingest_pontia_event(PontiaEvent::new(
         "failed-helper", None, PontiaEventSource::RuntimeManager, "pi", PontiaEventType::SessionError,
@@ -449,9 +445,9 @@ async fn retrieval_helper_reads_arbitrary_sessions_without_memory_associations()
     let f = fixture().await;
     seed_session(&f.state, "retrieval-caller").await;
     let pool = f.state.db();
-    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,tool_token) VALUES ('reader-bot','Bot','pi','default','test','reader-credential')").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('reader-bot','Bot','pi','default','test')").execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES ('helper:reader','reader-bot','retrieval-caller')").execute(&pool).await.unwrap();
-    sqlx::query("UPDATE sessions SET role='retrieval', application_id='bot', application_ref='helper:reader-bot:r' WHERE session_id='retrieval-caller'")
+    sqlx::query("UPDATE sessions SET session_token='pst_v1_reader-credential', role='retrieval', application_id='bot', application_ref='helper:reader-bot:r' WHERE session_id='retrieval-caller'")
         .execute(&pool).await.unwrap();
     let request =
         json!({"session_id":"retrieval-caller", "input":{"session_id":"sess_messages", "limit":1}});
@@ -461,9 +457,8 @@ async fn retrieval_helper_reads_arbitrary_sessions_without_memory_associations()
             Request::builder()
                 .method("POST")
                 .uri("/local/bot/session-messages")
-                .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
                 .header(header::CONTENT_TYPE, "application/json")
-                .header("x-pontia-bot-tool-token", "reader-credential")
+                .header("authorization", "Bearer pst_v1_reader-credential")
                 .body(Body::from(request.to_string()))
                 .unwrap(),
         )

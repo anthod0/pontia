@@ -26,22 +26,28 @@ async fn first_input_resume_and_fork_have_the_bound_session_environment() {
         .unwrap()
         .unwrap()
         .session_id;
+    let initial_token: String =
+        sqlx::query_scalar("SELECT session_token FROM sessions WHERE session_id=?")
+            .bind(&session)
+            .fetch_one(&f.app.db())
+            .await
+            .unwrap();
     let config = f.threads.lock().await[native].config.clone();
     assert_eq!(
         config["shell_environment_policy"]["set"],
-        json!({"NATIVE":"native","KEEP":"request","PONTIA_SESSION_ID":session})
+        json!({"NATIVE":"native","KEEP":"request","PONTIA_SESSION_ID":session,"PONTIA_SESSION_TOKEN":initial_token})
     );
     assert_eq!(
         config["shell_environment_policy"]["filters"],
-        json!({"PATH":"include","DROP":"exclude","PONTIA_SESSION_ID":"include"})
+        json!({"PATH":"include","DROP":"exclude","PONTIA_SESSION_ID":"include","PONTIA_SESSION_TOKEN":"include"})
     );
     assert_eq!(config["model_reasoning_effort"], "high");
     f.session(native, "busy").await;
     f.complete(native).await;
     f.session(native, "idle").await;
     sqlx::query("UPDATE sessions SET runtime_environment=?,metadata=json_set(metadata,'$.codex_environment',json(?)) WHERE session_id=?")
-        .bind(json!({"PONTIA_BOT_TOOL_TOKEN":"persisted-token"}))
-        .bind(json!({"PONTIA_BOT_TOOL_TOKEN":"stale-token"}).to_string())
+        .bind(json!({"PONTIA_SESSION_TOKEN":"persisted-token"}))
+        .bind(json!({"PONTIA_SESSION_TOKEN":"stale-token"}).to_string())
         .bind(&session)
         .execute(&f.app.db())
         .await
@@ -52,10 +58,10 @@ async fn first_input_resume_and_fork_have_the_bound_session_environment() {
         session
     );
     let config = f.threads.lock().await[native].config.clone();
-    let token = config["shell_environment_policy"]["set"]["PONTIA_BOT_TOOL_TOKEN"]
+    let token = config["shell_environment_policy"]["set"]["PONTIA_SESSION_TOKEN"]
         .as_str()
         .unwrap();
-    assert_eq!(token, "persisted-token");
+    assert_eq!(token, initial_token);
     let fork = rpc(&mut cli, "thread/fork", json!({"threadId":native})).await;
     let child = fork["result"]["thread"]["id"].as_str().unwrap();
     let child_session = AgentBindingService::new(f.app.db())
@@ -64,6 +70,17 @@ async fn first_input_resume_and_fork_have_the_bound_session_environment() {
         .unwrap()
         .unwrap()
         .session_id;
+    let child_token: String =
+        sqlx::query_scalar("SELECT session_token FROM sessions WHERE session_id=?")
+            .bind(&child_session)
+            .fetch_one(&f.app.db())
+            .await
+            .unwrap();
+    assert_ne!(initial_token, child_token);
+    assert_eq!(
+        f.threads.lock().await[child].config["shell_environment_policy"]["set"]["PONTIA_SESSION_TOKEN"],
+        child_token
+    );
     assert_ne!(session, child_session);
     assert_eq!(
         f.threads.lock().await[child].config["shell_environment_policy"]["set"]["PONTIA_SESSION_ID"],

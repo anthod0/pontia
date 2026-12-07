@@ -94,17 +94,27 @@ impl HttpEntrypoints {
         let local_api = local_api
             .merge(
                 Router::new()
-                    .route("/profiles", post(api::profile_command).with_state(bots))
-                    .route("/shutdown", post(api::shutdown_agents))
+                    .route(
+                        "/profiles",
+                        post(api::profile_command).with_state(bots.clone()),
+                    )
                     .route_layer(middleware::from_fn_with_state(
                         state.app().clone(),
-                        api::authenticate,
+                        api::authentication::authenticate_local,
                     ))
+                    .route(
+                        "/shutdown",
+                        post(api::shutdown_agents).route_layer(middleware::from_fn_with_state(
+                            state.app().clone(),
+                            api::authentication::authenticate_admin,
+                        )),
+                    )
                     .with_state(state.clone()),
             )
             .merge(schedule::schedule_local_router(
                 state.app().clone(),
                 schedules,
+                bots,
             ));
         let local_http = Router::new()
             .route("/dashboard", get(dashboard::dashboard))

@@ -165,7 +165,7 @@ async fn setup_launcher(
 async fn check_launch_context(private: bool) {
     let root = tempfile::tempdir().unwrap();
     let (pool, clients, launcher) = setup_launcher(root.path(), private).await;
-    let environment = BTreeMap::from([
+    let mut environment = BTreeMap::from([
         ("CALLER_CONTEXT".to_string(), "context-1".to_string()),
         ("CALLER_EXTENSION".to_string(), "extension-2".to_string()),
         (
@@ -256,6 +256,13 @@ async fn check_launch_context(private: bool) {
         .resume_session(session, root.path())
         .await
         .unwrap();
+    let token: String = sqlx::query_scalar("SELECT session_token FROM sessions WHERE session_id=?")
+        .bind(session)
+        .fetch_one(&recovered.db())
+        .await
+        .unwrap();
+    assert!(token.starts_with("pst_v1_"));
+    environment.insert("PONTIA_SESSION_TOKEN".into(), token.clone());
     {
         let launches = launcher.launches.lock().unwrap();
         assert_eq!(launches.len(), 3);
@@ -278,6 +285,7 @@ async fn check_launch_context(private: bool) {
             .any(|event| event.event_id == created.event_id)
     );
     for event in events {
+        assert!(!event.payload.to_string().contains(&token));
         assert!(event.payload.get("runtime_environment").is_none());
         assert!(
             !event

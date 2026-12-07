@@ -60,6 +60,7 @@ test.each(["tui", "rpc"])(
               const id = (params as any).binding.client_session_key;
               if (id === "failed") throw new Error("Registration rejected");
               return {
+                session_token: `pst_v1_sess_${id}`,
                 session: { session_id: `sess_${id}` },
                 runtime: { runtime_id: `rt_${id}` },
               };
@@ -143,6 +144,7 @@ test("a disconnected deferred registration can initialize on the next manual tur
             return;
           }
           result = {
+            session_token: "pst_v1_sess_recovered",
             session: { session_id: "sess_recovered" },
             runtime: { runtime_id: "rt_recovered" },
           };
@@ -236,6 +238,7 @@ test("the default extension streams over its registered connection and closes th
         };
       if (method === "runtime.register")
         return {
+          session_token: "pst_v1_sess_live",
           session: { session_id: "sess_live" },
           runtime: { runtime_id: "rt_live" },
         };

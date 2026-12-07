@@ -211,7 +211,7 @@ async fn chat_tool(
     credential: &str,
     input: Value,
 ) -> (StatusCode, Value) {
-    use super::support::http::{TOKEN, json_response};
+    use super::support::http::json_response;
     use axum::{
         body::Body,
         http::{Request, header},
@@ -221,9 +221,8 @@ async fn chat_tool(
     let response = crate::common::http::router(app.state.clone())
         .oneshot(
             Request::post(format!("/local/bot/{tool}"))
-                .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
                 .header(header::CONTENT_TYPE, "application/json")
-                .header(pontia_bot::identity::TOOL_TOKEN_HEADER, credential)
+                .header("authorization", format!("Bearer pst_v1_{credential}"))
                 .body(Body::from(
                     json!({"session_id":session,"input":input}).to_string(),
                 ))
@@ -243,7 +242,7 @@ async fn retrieval_fixture() -> TestApp {
         INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES
             ('helper:a:r','a','reader'), ('helper:b:r','b','other-reader'), ('helper:a:h','a','helper');"#)
         .execute(&app.db).await.unwrap();
-    for (session, bot, credential) in [("main-a", "a", "cred-a"), ("main-b", "b", "cred-b")] {
+    for (session, bot) in [("main-a", "a"), ("main-b", "b")] {
         sqlx::query(
             "INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
              VALUES (?,'generic','idle','bot',?)",
@@ -253,14 +252,17 @@ async fn retrieval_fixture() -> TestApp {
         .execute(&app.db)
         .await
         .unwrap();
-        sqlx::query("UPDATE bots SET current_session_id = ?, tool_token = ? WHERE bot_id = ?")
+        sqlx::query("UPDATE bots SET current_session_id = ? WHERE bot_id = ?")
             .bind(session)
-            .bind(credential)
             .bind(bot)
             .execute(&app.db)
             .await
             .unwrap();
     }
+    sqlx::query("UPDATE sessions SET session_token='pst_v1_' || session_id")
+        .execute(&app.db)
+        .await
+        .unwrap();
     app
 }
 
@@ -270,25 +272,25 @@ async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_c
     for (session, credential, input, expected) in [
         (
             "reader",
-            "cred-a",
+            "reader",
             json!({"action":"search","query":"部署","limit":10}),
             vec!["m2", "m1"],
         ),
         (
             "other-reader",
-            "cred-b",
+            "other-reader",
             json!({"action":"search","query":"部署","limit":10}),
             vec!["other"],
         ),
         (
             "reader",
-            "cred-a",
+            "reader",
             json!({"action":"context","message_id":"t1","radius":2}),
             vec!["m6", "m7", "t1", "t2", "t3"],
         ),
         (
             "reader",
-            "cred-a",
+            "reader",
             json!({"action":"context","message_id":"t1","radius":0}),
             vec!["t1"],
         ),
@@ -322,7 +324,7 @@ async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_c
         ),
     ] {
         assert_eq!(
-            chat_tool(&app, "chat-history", "reader", "cred-a", input)
+            chat_tool(&app, "chat-history", "reader", "reader", input)
                 .await
                 .0,
             status
@@ -334,7 +336,7 @@ async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_c
 async fn chat_reads_require_a_live_retrieval_credential_and_grant_no_write_permission() {
     let app = retrieval_fixture().await;
     let search = json!({"action":"search","query":"部署","limit":1});
-    for (session, credential) in [("other-reader", "cred-a"), ("helper", "cred-a")] {
+    for (session, credential) in [("other-reader", "reader"), ("helper", "reader")] {
         assert_eq!(
             chat_tool(&app, "chat-history", session, credential, search.clone())
                 .await
@@ -347,7 +349,7 @@ async fn chat_reads_require_a_live_retrieval_credential_and_grant_no_write_permi
             &app,
             "send-to-user",
             "reader",
-            "cred-a",
+            "reader",
             json!({"message":"unauthorized"})
         )
         .await
@@ -360,7 +362,7 @@ async fn chat_reads_require_a_live_retrieval_credential_and_grant_no_write_permi
         .await
         .unwrap();
     assert_eq!(
-        chat_tool(&app, "chat-history", "reader", "cred-a", search)
+        chat_tool(&app, "chat-history", "reader", "reader", search)
             .await
             .0,
         StatusCode::FORBIDDEN
@@ -371,7 +373,7 @@ async fn chat_reads_require_a_live_retrieval_credential_and_grant_no_write_permi
 async fn current_bot_search_returns_message_identity_sender_time_and_content() {
     let app = retrieval_fixture().await;
     let search = json!({"action":"search","query":"部署","limit":10});
-    let (status, body) = chat_tool(&app, "chat-history", "main-a", "cred-a", search).await;
+    let (status, body) = chat_tool(&app, "chat-history", "main-a", "main-a", search).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["data"]["messages"][0]["id"], "m2");
     assert_eq!(body["data"]["messages"][0]["sender"], "bot");
@@ -398,17 +400,17 @@ async fn current_bot_search_pages_and_filters_attachments() {
     .await;
 
     let first = json!({"action":"search","query":"部署","limit":1});
-    let (_, body) = chat_tool(&app, "chat-history", "main-a", "cred-a", first).await;
+    let (_, body) = chat_tool(&app, "chat-history", "main-a", "main-a", first).await;
     assert_eq!(body["data"]["messages"][0]["id"], "m2");
     assert_eq!(body["data"]["next_before"], "m2");
 
     let second = json!({"action":"search","query":"部署","before":"m2","limit":1});
-    let (_, body) = chat_tool(&app, "chat-history", "main-a", "cred-a", second).await;
+    let (_, body) = chat_tool(&app, "chat-history", "main-a", "main-a", second).await;
     assert_eq!(body["data"]["messages"][0]["id"], "m1");
     assert!(body["data"]["next_before"].is_null());
 
     let files = json!({"action":"search","query":"release","type":"file","limit":10});
-    let (_, body) = chat_tool(&app, "chat-history", "main-a", "cred-a", files).await;
+    let (_, body) = chat_tool(&app, "chat-history", "main-a", "main-a", files).await;
     assert_eq!(body["data"]["messages"].as_array().unwrap().len(), 1);
     assert_eq!(body["data"]["messages"][0]["id"], "file-a");
     assert_eq!(
@@ -425,7 +427,7 @@ async fn chat_history_rejects_foreign_credentials_and_never_crosses_bot_chats() 
         &app,
         "chat-history",
         "main-b",
-        "cred-b",
+        "main-b",
         json!({"action":"search","query":"部署","limit":10}),
     )
     .await;
@@ -442,7 +444,7 @@ async fn chat_history_rejects_foreign_credentials_and_never_crosses_bot_chats() 
             &app,
             "chat-history",
             "main-a",
-            "cred-b",
+            "main-b",
             json!({"action":"search","query":"部署","limit":10}),
         )
         .await

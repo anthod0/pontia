@@ -75,18 +75,8 @@ async fn one_device_round_survives_failure_and_restart_without_becoming_a_helper
         conversation.resolve(&first).await.unwrap().role,
         BotRole::Dreaming
     );
-    let credential = client.environments.lock().unwrap()[&first][TOOL_TOKEN_ENV].clone();
     assert!(
-        conversation
-            .authenticate_tool(&first, Some(&credential))
-            .await
-            .is_ok()
-    );
-    assert!(
-        conversation
-            .authenticate_tool(&first, Some("wrong"))
-            .await
-            .is_err()
+        client.environments.lock().unwrap()[&first]["PONTIA_SESSION_TOKEN"].starts_with("pst_v1_")
     );
     assert!(service.start().await.unwrap().is_none());
     let helpers = pontia_bot::helpers::HelperService::new(control.clone(), conversation.clone());
@@ -683,10 +673,10 @@ async fn failed_launch_is_cleaned_up_before_the_next_round() {
 }
 
 #[tokio::test]
-async fn bot_tool_sessions_share_a_persistent_token_after_reopening_the_database() {
+async fn bot_sessions_have_distinct_persistent_tokens_after_reopening_the_database() {
     let (root, pool, client, control, conversation) = fixture().await;
     let (id, main) = bot(&conversation).await;
-    let (_, foreign) = bot(&conversation).await;
+    let (foreign_id, foreign) = bot(&conversation).await;
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let helper = helper(&helpers, &main).await;
     let reader = super::retrieval::retrieve(&helpers, &main, None).await;
@@ -704,34 +694,21 @@ async fn bot_tool_sessions_share_a_persistent_token_after_reopening_the_database
     .await
     .unwrap();
     let control = AgentControl::builder(db.clone(), root.path().to_owned()).build();
-    let restarted = test_conversation(control.clone()).await;
-    let token: String = sqlx::query_scalar("SELECT tool_token FROM bots WHERE bot_id=?")
-        .bind(&id)
-        .fetch_one(&db)
-        .await
-        .unwrap();
-    assert_eq!(token.len(), 64);
-    for session in [&main, &helper, &reader, &dream] {
+    let mut tokens = std::collections::HashSet::new();
+    for (session, bot_id) in [
+        (&main, Some(&id)),
+        (&helper, None),
+        (&reader, None),
+        (&dream, None),
+        (&foreign, Some(&foreign_id)),
+    ] {
         let stored = control
             .queries()
             .runtime_environment(session)
             .await
             .unwrap();
-        assert_eq!(stored[TOOL_TOKEN_ENV], token);
-        assert_eq!(
-            stored.get("PONTIA_BOT_ID"),
-            (session == &main).then_some(&id)
-        );
+        assert!(tokens.insert(stored["PONTIA_SESSION_TOKEN"].clone()));
+        assert_eq!(stored.get("PONTIA_BOT_ID"), bot_id);
         assert_eq!(client.environments.lock().unwrap()[session], stored);
-        restarted
-            .authenticate_tool(session, Some(&token))
-            .await
-            .unwrap();
     }
-    assert!(
-        restarted
-            .authenticate_tool(&foreign, Some(&token))
-            .await
-            .is_err()
-    );
 }

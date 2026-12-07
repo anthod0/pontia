@@ -11,8 +11,14 @@ async fn profile_commands_use_the_local_bearer_token() {
         post(move |headers: HeaderMap, Json(body): Json<Value>| {
             let tx = tx.clone();
             async move {
-                assert_eq!(headers["authorization"], "Bearer local-token");
-                assert!(!headers.contains_key("x-pontia-bot-tool-token"));
+                assert_eq!(
+                    headers["authorization"],
+                    if body["session_id"].is_null() {
+                        "Bearer local-token"
+                    } else {
+                        "Bearer bot-token"
+                    }
+                );
                 tx.send(body).unwrap();
                 Json(json!({"data":{"ok":true}}))
             }
@@ -32,13 +38,13 @@ async fn profile_commands_use_the_local_bearer_token() {
             .args(args)
             .env("PONTIA_HOME", root.path())
             .env_remove("PONTIA_EXTERNAL_API_TOKEN")
-            .env_remove("PONTIA_BOT_TOOL_TOKEN")
+            .env_remove("PONTIA_SESSION_TOKEN")
             .env_remove("PONTIA_BOT_API_ADDR")
             .env_remove("PONTIA_SESSION_ID");
         if session {
             command
-                .env("PONTIA_BOT_TOOL_TOKEN", "bot-token")
-                .env("PONTIA_BOT_API_ADDR", "127.0.0.1:1")
+                .env("PONTIA_SESSION_TOKEN", "bot-token")
+                .env("PONTIA_BOT_API_ADDR", addr.to_string())
                 .env("PONTIA_SESSION_ID", "bot-session");
         }
         async move { command.output().await.unwrap() }

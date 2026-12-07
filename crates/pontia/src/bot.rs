@@ -4,7 +4,7 @@ mod output;
 use std::{env, time::Duration};
 
 use crate::command_output::{print_data, send};
-use pontia_bot::identity::{TOOL_TOKEN_ENV, TOOL_TOKEN_HEADER};
+use pontia_runtime::SESSION_TOKEN_ENV;
 use serde_json::json;
 use std::net::SocketAddr;
 
@@ -58,7 +58,7 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
     if endpoint == "memory" {
         request["reason"] = json!(reason);
     }
-    let token = env::var(TOOL_TOKEN_ENV).map_err(|_| format!("Missing {TOOL_TOKEN_ENV}"))?;
+    let token = env::var(SESSION_TOKEN_ENV).map_err(|_| format!("Missing {SESSION_TOKEN_ENV}"))?;
     let addr: SocketAddr = env::var(pontia_bot::identity::TOOL_ADDR_ENV)
         .map_err(|_| "Missing PONTIA_BOT_API_ADDR")?
         .parse()
@@ -68,7 +68,7 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
         .build()
         .map_err(|err| err.to_string())?
         .post(format!("http://{addr}/local/bot/{endpoint}"))
-        .header(TOOL_TOKEN_HEADER, token)
+        .bearer_auth(token)
         .json(&request);
     let data = send(request).await?;
     print_data(&data, command.json)?;

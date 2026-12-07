@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use pontia_agent_control::{CreateSessionRequest, LaunchableAgentProfile, SessionOwnership};
 use pontia_core::{Error, Result};
 
-use super::{APPLICATION_ID, Activity, ConversationService, ConversationUpdate, tool_bot_id};
-use crate::{identity::TOOL_TOKEN_ENV, records::Bot};
+use super::{APPLICATION_ID, Activity, ConversationService, ConversationUpdate};
+use crate::records::Bot;
 
 impl ConversationService {
     pub fn supports_bot_client(&self, client_type: &str, client_key: &str) -> bool {
@@ -103,8 +103,6 @@ impl ConversationService {
             ));
         }
         let metadata = self.session_metadata(client_type, client_key).await?;
-        let bot_id = tool_bot_id(&ownership.reference)
-            .ok_or_else(|| Error::Domain("Missing Bot in Session ownership".into()))?;
         Ok(CreateSessionRequest {
             reasoning_effort: None,
             launch_mode: Default::default(),
@@ -121,7 +119,7 @@ impl ConversationService {
             include_standalone_session_instructions: false,
             metadata,
             initial_task: None,
-            runtime_environment: self.tool_environment(bot_id).await?,
+            runtime_environment: self.tool_environment(),
             ownership: Some(ownership),
         })
     }
@@ -137,18 +135,12 @@ impl ConversationService {
             .await
     }
 
-    async fn tool_environment(&self, bot_id: &str) -> Result<BTreeMap<String, String>> {
-        Ok([
-            (
-                crate::identity::TOOL_ADDR_ENV.into(),
-                self.tool_addr.to_string(),
-            ),
-            (
-                TOOL_TOKEN_ENV.into(),
-                self.records.tool_token(bot_id).await?,
-            ),
-        ]
-        .into())
+    fn tool_environment(&self) -> BTreeMap<String, String> {
+        [(
+            crate::identity::TOOL_ADDR_ENV.into(),
+            self.tool_addr.to_string(),
+        )]
+        .into()
     }
 
     pub(super) async fn current_session(&self, bot: Bot, activity: &Activity) -> Result<String> {
@@ -208,7 +200,7 @@ impl ConversationService {
                 .map_err(|error| Error::Domain(format!("Cannot prepare Bot handoff: {error}")))?
         };
         let launch = uuid::Uuid::now_v7();
-        let mut environment = self.tool_environment(&bot.bot_id).await?;
+        let mut environment = self.tool_environment();
         environment.insert(crate::identity::BOT_ID_ENV.into(), bot.bot_id.clone());
         let outcome = self
             .control

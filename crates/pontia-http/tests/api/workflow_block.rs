@@ -103,11 +103,16 @@ pub(super) async fn seed_running_workflow(
 }
 
 async fn post_node_command(app: &TestApp, path: &str, body: Value) -> (StatusCode, Value) {
+    let token: String =
+        sqlx::query_scalar("SELECT session_token FROM sessions WHERE session_id='sess_http_node'")
+            .fetch_one(&app.db)
+            .await
+            .unwrap();
     let request = Request::builder()
         .method("POST")
         .uri(format!("/local/workflows/{path}"))
         .header(header::CONTENT_TYPE, "application/json")
-        .header(header::AUTHORIZATION, "Bearer test-token");
+        .header(header::AUTHORIZATION, format!("Bearer {token}"));
     let response = app
         .router()
         .oneshot(request.body(Body::from(body.to_string())).expect("request"))
@@ -151,6 +156,29 @@ async fn block_reports_once_to_the_origin_after_turn_completion() {
         })
         .await
         .unwrap();
+    let token: String =
+        sqlx::query_scalar("SELECT session_token FROM sessions WHERE session_id='sess_http_node'")
+            .fetch_one(&app.db)
+            .await
+            .unwrap();
+    for (id, expected) in [
+        ("wf_http_node", StatusCode::OK),
+        ("other", StatusCode::FORBIDDEN),
+    ] {
+        let request = Request::get(format!("/local/workflows/{id}/context"))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            app.router().oneshot(request).await.unwrap().status(),
+            expected
+        );
+    }
+    let forged = json!({"session_id":"origin","reason":"missing input"});
+    assert_eq!(
+        post_node_command(&app, "block", forged).await.0,
+        StatusCode::FORBIDDEN
+    );
     let mut request = json!({"session_id":"sess_http_node","runtime_id":"wrong","reason":"The required source file is missing."});
     assert!(
         post_node_command(&app, "block", request.clone())

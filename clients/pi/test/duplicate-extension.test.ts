@@ -93,7 +93,11 @@ beforeEach(async () => {
           expect(params.binding.parent_session_id).toBe("sess_one");
         }
         sessions.add(id);
-        return { session: { session_id: `sess_${id}` }, runtime: { runtime_id: `rt_${id}` } };
+        return {
+          session_token: `pst_v1_sess_${id}`,
+          session: { session_id: `sess_${id}` },
+          runtime: { runtime_id: `rt_${id}` },
+        };
       }
       if (method === "event.report") return { accepted: true };
       throw new Error(`Unexpected RPC: ${method}`);

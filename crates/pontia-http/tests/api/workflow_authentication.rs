@@ -92,11 +92,6 @@ async fn bot_post(
     } else {
         format!("/local/workflows/{path}")
     };
-    let session_id = input
-        .get("_session_id")
-        .or_else(|| input.get("session_id"))
-        .and_then(Value::as_str)
-        .unwrap();
     let mut payload = input.clone();
     payload.as_object_mut().unwrap().remove("_session_id");
     let method = if path.ends_with("/context") || path.starts_with("list") {
@@ -109,10 +104,9 @@ async fn bot_post(
     let mut request = Request::builder()
         .method(method)
         .uri(uri)
-        .header(pontia_bot::identity::TOOL_SESSION_HEADER, session_id)
         .header(header::CONTENT_TYPE, "application/json");
     if let Some(token) = token {
-        request = request.header(pontia_bot::identity::TOOL_TOKEN_HEADER, token);
+        request = request.header("authorization", format!("Bearer pst_v1_{token}"));
     }
     json_response(
         app.router()
@@ -127,35 +121,33 @@ async fn bot_post(
 async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
     let app = TestApp::new().await;
     let _origin = super::workflow_block::seed_running_workflow(&app).await;
-    sqlx::raw_sql("UPDATE sessions SET application_id='bot', application_ref='alpha:launch' WHERE session_id='sess_http_node';
+    sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('alpha-main','generic','busy','bot','alpha:launch');
         INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('other','generic','busy','bot','beta:launch'), ('retired','pi','exited','bot','alpha:old');
-        INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token) VALUES
-        ('alpha','Alpha','pi','default','model','sess_http_node','alpha-token'),
-        ('beta','Beta','generic','default','model','other','beta-token');").execute(&app.db).await.unwrap();
+        INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES
+        ('alpha','Alpha','pi','default','model','alpha-main'),
+        ('beta','Beta','generic','default','model','other'); UPDATE sessions SET session_token='pst_v1_alpha-token' WHERE session_id='alpha-main'; UPDATE sessions SET session_token='pst_v1_beta-token' WHERE session_id='other';").execute(&app.db).await.unwrap();
     for (method, path) in [
         ("GET", "/api/v1/workflows"),
-        ("GET", "/api/v1/sessions/sess_http_node/workflow"),
+        ("GET", "/api/v1/sessions/alpha-main/workflow"),
         ("GET", "/api/v1/workflows/wf_http_node/context"),
         ("POST", "/api/v1/workflows/wf_http_node/pause"),
         ("POST", "/api/v1/workflows/wf_http_node/resume"),
         ("POST", "/api/v1/workflows/wf_http_node/cancel"),
-        ("POST", "/local/workflows/block"),
+        ("POST", "/local/shutdown"),
     ] {
         let request = Request::builder()
             .method(method)
             .uri(path)
-            .header(header::AUTHORIZATION, "Bearer test-token")
-            .header(pontia_bot::identity::TOOL_TOKEN_HEADER, "alpha-token")
-            .header(pontia_bot::identity::TOOL_SESSION_HEADER, "sess_http_node")
+            .header("authorization", "Bearer pst_v1_alpha-token")
             .body(Body::empty())
             .unwrap();
         let response = app.router().oneshot(request).await.unwrap();
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
     }
     app.state.control().agent_profiles().create(serde_json::from_value(json!({
         "profile_id":"writer", "name":"Writer", "client_type":"codex","client_key":"default","model":"writer-model"
     })).unwrap(), None).await.unwrap();
-    let run = json!({"session_id":"sess_http_node","workflow_id":"wf_alpha","title":"Bot task","cwd":app.workspace().path(),
+    let run = json!({"session_id":"alpha-main","workflow_id":"wf_alpha","title":"Bot task","cwd":app.workspace().path(),
     "nodes":[
         {"id":"build","phase":"Build","title":"Build","instructions":"Work","execution_profile_id":"writer"},
         {"id":"review","phase":"Review","title":"Review","instructions":"Review","execution_profile_id":"writer","depends_on":["build"]}
@@ -173,8 +165,7 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
         .oneshot(
             Request::post("/local/workflows")
                 .header(header::CONTENT_TYPE, "application/json")
-                .header(pontia_bot::identity::TOOL_TOKEN_HEADER, "alpha-token")
-                .header(pontia_bot::identity::TOOL_SESSION_HEADER, "sess_http_node")
+                .header("authorization", "Bearer pst_v1_alpha-token")
                 .body(Body::from(impersonated.to_string()))
                 .unwrap(),
         )
@@ -198,7 +189,7 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
     let owner: (String, String, String) = sqlx::query_as("SELECT target_kind,target_application_id,target_id FROM workflows WHERE workflow_id='wf_alpha'").fetch_one(&app.db).await.unwrap();
     assert_eq!(owner, ("application".into(), "bot".into(), "alpha".into()));
 
-    let caller = json!({"session_id":"sess_http_node"});
+    let caller = json!({"session_id":"alpha-main"});
     let other = json!({"session_id":"other"});
     let (status, data) = bot_post(&app, "list", Some("alpha-token"), &caller).await;
     assert_eq!(status, StatusCode::OK, "{data}");
@@ -254,7 +245,7 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
     }
 
     let edit = json!({
-        "_session_id": "sess_http_node",
+        "_session_id": "alpha-main",
         "expected_revision": 1,
         "update_nodes": [{"id": "review", "title": "Revised review"}]
     });
@@ -273,8 +264,8 @@ async fn bot_message_is_attributed_and_idempotent_on_the_owned_node() {
     let _peer = super::workflow_block::seed_running_workflow(&app).await;
     sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
         VALUES ('operator','generic','busy','bot','owner:launch'), ('worker','pi','busy','workflow','worker');
-        INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id,tool_token) VALUES
-        ('owner','Owner','generic','default','model','operator','owner-token');
+        INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES
+        ('owner','Owner','generic','default','model','operator'); UPDATE sessions SET session_token='pst_v1_owner-token' WHERE session_id='operator';
         UPDATE workflows SET target_kind='application',target_application_id='bot',target_id='owner' WHERE workflow_id='wf_http_node';
         UPDATE workflow_nodes SET session_id='worker' WHERE node_id='node_http_node';
         INSERT INTO turns(turn_id,session_id,state) VALUES ('active','worker','running')").execute(&app.db).await.unwrap();
@@ -288,8 +279,7 @@ async fn bot_message_is_attributed_and_idempotent_on_the_owned_node() {
     ] {
         let request = Request::post(path)
             .header(header::CONTENT_TYPE, "application/json")
-            .header(pontia_bot::identity::TOOL_TOKEN_HEADER, "owner-token")
-            .header(pontia_bot::identity::TOOL_SESSION_HEADER, "operator")
+            .header("authorization", "Bearer pst_v1_owner-token")
             .body(Body::from(message.to_string()))
             .unwrap();
         assert_eq!(
@@ -300,8 +290,7 @@ async fn bot_message_is_attributed_and_idempotent_on_the_owned_node() {
     for _ in 0..2 {
         let request = Request::post(path)
             .header(header::CONTENT_TYPE, "application/json")
-            .header(pontia_bot::identity::TOOL_TOKEN_HEADER, "owner-token")
-            .header(pontia_bot::identity::TOOL_SESSION_HEADER, "operator")
+            .header("authorization", "Bearer pst_v1_owner-token")
             .header("Idempotency-Key", "message-one")
             .body(Body::from(json!({"message":"revise"}).to_string()))
             .unwrap();

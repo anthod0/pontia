@@ -171,7 +171,9 @@ pub(crate) fn environment_config(
     let configuration: Configuration = serde_json::from_value(configuration.clone())?;
     let policy = configuration.shell_environment_policy.unwrap_or_default();
     for (key, value) in defaults.into_iter().flatten() {
-        if !policy.set.as_ref().is_some_and(|set| set.contains_key(key)) {
+        if !pontia_runtime::SESSION_ENVIRONMENT_VARIABLES.contains(&key.as_str())
+            && !policy.set.as_ref().is_some_and(|set| set.contains_key(key))
+        {
             environment
                 .entry(key.clone())
                 .or_insert_with(|| value.clone());
@@ -182,18 +184,19 @@ pub(crate) fn environment_config(
     let mut config = json!({"shell_environment_policy.set":environment});
     if let Some(mut filters) = policy.filters {
         if filters.values().any(|filter| *filter == Filter::Include) {
-            filters.retain(|key, _| !key.eq_ignore_ascii_case(SESSION_ID));
-            filters.insert(SESSION_ID.into(), Filter::Include);
+            for name in [SESSION_ID, pontia_runtime::SESSION_TOKEN_ENV] {
+                filters.retain(|key, _| !key.eq_ignore_ascii_case(name));
+                filters.insert(name.into(), Filter::Include);
+            }
             config["shell_environment_policy.filters"] = json!(filters);
         }
     } else if let Some(mut include) = policy.include_only
         && !include.is_empty()
     {
-        if !include
-            .iter()
-            .any(|key| key.eq_ignore_ascii_case(SESSION_ID))
-        {
-            include.push(SESSION_ID.into());
+        for name in [SESSION_ID, pontia_runtime::SESSION_TOKEN_ENV] {
+            if !include.iter().any(|key| key.eq_ignore_ascii_case(name)) {
+                include.push(name.into());
+            }
         }
         config["shell_environment_policy.include_only"] = json!(include);
     }

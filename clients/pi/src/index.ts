@@ -60,6 +60,7 @@ const registry = globalThis as typeof globalThis & {
     forkParentSessionId?: string;
     reload?: {
       home: string;
+      sessionToken: string;
       context: SessionContext;
       control: PiControlBinding;
       reporter?: EventReporter;
@@ -164,8 +165,13 @@ export function createPontiaPiExtension(
   dependencies: PontiaPiExtensionDependencies = {},
 ): void {
   const sourceEnv = dependencies.env ?? process.env;
-  delete sourceEnv.PONTIA_SESSION_ID;
-  delete sourceEnv.PONTIA_RUNTIME_INSTANCE_ID;
+  let launchToken = sourceEnv.PONTIA_SESSION_TOKEN;
+  const clearSessionEnvironment = () => {
+    delete sourceEnv.PONTIA_SESSION_TOKEN;
+    delete sourceEnv.PONTIA_SESSION_ID;
+    delete sourceEnv.PONTIA_RUNTIME_INSTANCE_ID;
+  };
+  clearSessionEnvironment();
   if (!pontiaHomeFromEnv(sourceEnv)) return;
   // Environment extensions may load PONTIA_HOME after extension registration.
   const currentPontiaHome = () => pontiaHomeFromEnv(sourceEnv)!;
@@ -617,8 +623,10 @@ export function createPontiaPiExtension(
           });
           return;
         }
-        boundSessionContext = await bindSession(await registrationConnection(), sessionDetails);
-        if (boundSessionContext) {
+        const binding = await bindSession(await registrationConnection(), sessionDetails);
+        boundSessionContext = binding?.context;
+        if (binding && boundSessionContext) {
+          sourceEnv.PONTIA_SESSION_TOKEN = binding.token;
           sourceEnv.PONTIA_SESSION_ID = boundSessionContext.sessionId;
           sourceEnv.PONTIA_RUNTIME_INSTANCE_ID = boundSessionContext.runtimeId;
         }
@@ -681,8 +689,9 @@ export function createPontiaPiExtension(
       reason !== "fork"
     )
       return;
-    delete sourceEnv.PONTIA_SESSION_ID;
-    delete sourceEnv.PONTIA_RUNTIME_INSTANCE_ID;
+    const proof = launchToken ?? sourceEnv.PONTIA_SESSION_TOKEN;
+    launchToken = undefined;
+    clearSessionEnvironment();
     await closeControlSocket();
     const parentSessionId = boundSessionContext?.sessionId ?? extensionState.forkParentSessionId;
     delete extensionState.forkParentSessionId;
@@ -697,7 +706,7 @@ export function createPontiaPiExtension(
       const sessionDetails = piSessionDetailsFromHookContext(ctx);
       deferredManualSessionDetails = sessionDetails;
       const logFile = currentHookLogFile();
-      let context: SessionContext | undefined;
+      let registration: Awaited<ReturnType<typeof bindSession>>;
 
       const reload = extensionState.reload;
       delete extensionState.reload;
@@ -712,6 +721,7 @@ export function createPontiaPiExtension(
         const socket = await registrationConnection();
         if (reload.reporter) reporters.set(socket, reload.reporter);
         piContext = ctx;
+        sourceEnv.PONTIA_SESSION_TOKEN = reload.sessionToken;
         sourceEnv.PONTIA_SESSION_ID = reload.context.sessionId;
         sourceEnv.PONTIA_RUNTIME_INSTANCE_ID = reload.context.runtimeId;
         readyReported = true;
@@ -762,7 +772,7 @@ export function createPontiaPiExtension(
           });
           return;
         }
-        context = await bindSession(await registrationConnection(), sessionDetails, {
+        registration = await bindSession(await registrationConnection(), sessionDetails, {
           startKind: "fork",
           parentSessionId,
         });
@@ -809,7 +819,8 @@ export function createPontiaPiExtension(
           return;
         }
 
-        context = await bindSession(await registrationConnection(), sessionDetails, {
+        registration = await bindSession(await registrationConnection(), sessionDetails, {
+          sessionToken: proof,
           runtimeId:
             reason === "reload" || existingSession?.sessionState === "starting"
               ? existingSession?.runtimeId
@@ -817,8 +828,8 @@ export function createPontiaPiExtension(
         });
         if (
           reason === "reload" &&
-          (context?.sessionId !== existingSession!.sessionId ||
-            context.runtimeId !== existingSession!.runtimeId)
+          (registration?.context.sessionId !== existingSession!.sessionId ||
+            registration.context.runtimeId !== existingSession!.runtimeId)
         ) {
           reportingDisabled = true;
           deferredManualSessionDetails = undefined;
@@ -826,7 +837,7 @@ export function createPontiaPiExtension(
         }
         if (reason === "reload" || reason === "resume" || reason === "new") readyReported = false;
       }
-      if (!context) {
+      if (!registration) {
         if (reason === "reload") {
           reportingDisabled = true;
           deferredManualSessionDetails = undefined;
@@ -835,7 +846,9 @@ export function createPontiaPiExtension(
         return;
       }
 
+      const { context, token } = registration;
       boundSessionContext = context;
+      sourceEnv.PONTIA_SESSION_TOKEN = token;
       sourceEnv.PONTIA_SESSION_ID = context.sessionId;
       sourceEnv.PONTIA_RUNTIME_INSTANCE_ID = context.runtimeId;
       piContext = ctx;
@@ -859,14 +872,15 @@ export function createPontiaPiExtension(
     } else {
       delete extensionState.forkParentSessionId;
     }
-    delete sourceEnv.PONTIA_SESSION_ID;
-    delete sourceEnv.PONTIA_RUNTIME_INSTANCE_ID;
+    const sessionToken = sourceEnv.PONTIA_SESSION_TOKEN;
+    clearSessionEnvironment();
     piContext = undefined;
     readyReported = false;
-    if (event.reason === "reload" && boundSessionContext && controlSocket) {
+    if (event.reason === "reload" && boundSessionContext && controlSocket && sessionToken) {
       extensionState.reload = {
         home: currentPontiaHome(),
         context: boundSessionContext,
+        sessionToken,
         control: binding,
         reporter: reporters.get(controlSocket),
       };

@@ -55,9 +55,9 @@ impl Fixture {
         .unwrap();
         pontia_storage_sqlite::run_migrations(&db).await.unwrap();
         if bound {
-            sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,tool_token) VALUES ('fixture','Bot','generic','test','test','fixture-token')").execute(&db).await.unwrap();
+            sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('fixture','Bot','generic','test' ,'test')").execute(&db).await.unwrap();
             for session in ["bot", "helper", "dreaming"] {
-                sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES (?,'generic','idle','bot',?)")
+                sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,session_token) VALUES (?,'generic','idle','bot',?, 'pst_v1_' || ?1)")
                     .bind(session).bind(format!("fixture:{session}")).execute(&db).await.unwrap();
             }
         }
@@ -112,7 +112,7 @@ impl Fixture {
                 .args(args)
                 .env("PONTIA_BOT_API_ADDR", addr)
                 .env("PONTIA_HOME", root)
-                .env("PONTIA_BOT_TOOL_TOKEN", "fixture-token")
+                .env("PONTIA_SESSION_TOKEN", format!("pst_v1_{session}"))
                 .env("PONTIA_SESSION_ID", session)
                 .output()
                 .unwrap()
@@ -505,7 +505,7 @@ async fn production_tools_reject_unbound_sessions_forged_roles_and_missing_authe
             .send()
             .await
             .unwrap();
-        assert_eq!(response.status(), 403);
+        assert_eq!(response.status(), 401);
         let mut forged = request;
         forged["role"] = json!("bot");
         assert_eq!(

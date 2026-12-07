@@ -30,8 +30,7 @@ impl Fixture {
                     let sender = sender.clone();
                     let data = data.clone();
                     async move {
-                        assert!(!headers.contains_key("authorization"));
-                        assert_eq!(headers["x-pontia-bot-tool-token"], "fixture-token");
+                        assert_eq!(headers["authorization"], "Bearer fixture-token");
                         sender.send(request).unwrap();
                         Json(json!({"data": data, "error": null, "meta": {}}))
                     }
@@ -56,7 +55,7 @@ impl Fixture {
             .args(args)
             .env("PONTIA_BOT_API_ADDR", self.addr.to_string())
             .env("PONTIA_HOME", self.root.path())
-            .env("PONTIA_BOT_TOOL_TOKEN", "fixture-token")
+            .env("PONTIA_SESSION_TOKEN", "fixture-token")
             .env("PONTIA_SESSION_ID", "caller-session");
         command
     }
@@ -158,7 +157,7 @@ impl Fixture {
                 )
                 .env("PONTIA_BOT_API_ADDR", addr)
                 .env("PONTIA_HOME", &root)
-                .env("PONTIA_BOT_TOOL_TOKEN", "fixture-token")
+                .env("PONTIA_SESSION_TOKEN", "fixture-token")
                 .env("PONTIA_SESSION_ID", "caller-session")
                 .output()
                 .unwrap()

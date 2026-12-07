@@ -2,6 +2,30 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::fmt::Write;
 
+pub(crate) fn local_credentials(
+    config: &pontia_config::AppConfig,
+) -> Result<(std::net::SocketAddr, String), String> {
+    let addr = pontia::lifecycle::local_health_addr(config.bind_addr);
+    match std::env::var(pontia_runtime::SESSION_TOKEN_ENV) {
+        Ok(token) => {
+            let addr = match std::env::var(pontia_bot::identity::TOOL_ADDR_ENV) {
+                Ok(addr) => addr.parse().map_err(|_| "Invalid PONTIA_BOT_API_ADDR")?,
+                Err(std::env::VarError::NotPresent) => addr,
+                Err(_) => return Err("Invalid PONTIA_BOT_API_ADDR".into()),
+            };
+            Ok((addr, token))
+        }
+        Err(std::env::VarError::NotPresent) => Ok((
+            addr,
+            config
+                .external_api_token
+                .clone()
+                .ok_or("Local API token is not configured")?,
+        )),
+        Err(_) => Err("Invalid PONTIA_SESSION_TOKEN".into()),
+    }
+}
+
 #[derive(Deserialize)]
 struct ApiResponse {
     data: Option<Value>,

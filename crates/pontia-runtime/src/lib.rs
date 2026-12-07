@@ -31,13 +31,20 @@ pub use types::{AgentInput, RuntimeStartRequest, RuntimeStartResult, TmuxLaunchO
 pub static SHELL_ENVIRONMENT: std::sync::OnceLock<std::collections::BTreeMap<String, String>> =
     std::sync::OnceLock::new();
 
-pub const SESSION_ENVIRONMENT_VARIABLES: [&str; 6] = [
+pub const SESSION_TOKEN_ENV: &str = "PONTIA_SESSION_TOKEN";
+
+pub const SESSION_ENVIRONMENT_VARIABLES: [&str; 11] = [
     "PONTIA_SESSION_ID",
     "PONTIA_CLIENT_TYPE",
     "PONTIA_RUNTIME_INSTANCE_ID",
     "PONTIA_WORKSPACE",
     "PONTIA_RUNTIME_LOG",
     "PONTIA_BOT_ID",
+    SESSION_TOKEN_ENV,
+    "PONTIA_BOT_API_ADDR",
+    "PONTIA_WORKFLOW_ID",
+    "PONTIA_WORKFLOW_PATCH_ID",
+    "PONTIA_EXTERNAL_API_TOKEN",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

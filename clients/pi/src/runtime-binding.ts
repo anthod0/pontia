@@ -32,11 +32,17 @@ export function piSessionDetailsFromHookContext(ctx: unknown): PiSessionDetails 
 export async function bindSession(
   connection: RuntimeConnection,
   sessionDetails: PiSessionDetails,
-  options: { startKind?: "fork"; parentSessionId?: string; runtimeId?: string } = {},
-): Promise<SessionContext | undefined> {
+  options: {
+    startKind?: "fork";
+    parentSessionId?: string;
+    runtimeId?: string;
+    sessionToken?: string;
+  } = {},
+): Promise<{ context: SessionContext; token: string } | undefined> {
   if (!sessionDetails.clientSessionKey) return undefined;
   const body = await connection.request("runtime.register", {
     version: CONTROL_VERSION,
+    session_token: options.sessionToken,
     binding: {
       client_type: "pi",
       client_session_key: sessionDetails.clientSessionKey,
@@ -58,11 +64,11 @@ export async function bindSession(
   if (!sessionId) throw new Error("runtime binding upsert response missing session.session_id");
   if (!resolvedRuntimeId)
     throw new Error("runtime binding upsert response missing runtime.runtime_id");
+  const token = optionalString(record?.session_token);
+  if (!token) throw new Error("runtime registration returned no Session token");
   return {
-    sessionId,
-    clientType: "pi",
-    runtimeId: resolvedRuntimeId,
-    ...sessionDetails,
+    token,
+    context: { sessionId, clientType: "pi", runtimeId: resolvedRuntimeId, ...sessionDetails },
   };
 }
 

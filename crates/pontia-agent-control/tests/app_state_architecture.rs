@@ -47,6 +47,7 @@ async fn runtime_registration_and_resume_publish_to_the_application_broker() {
         .upsert(
             serde_json::from_value(request.clone()).unwrap(),
             pontia_runtime::ProcessFingerprint::capture(std::process::id()).unwrap(),
+            None,
         )
         .await
         .unwrap();
@@ -94,6 +95,7 @@ async fn runtime_registration_and_resume_publish_to_the_application_broker() {
         .upsert(
             serde_json::from_value(request).unwrap(),
             pontia_runtime::ProcessFingerprint::capture(std::process::id()).unwrap(),
+            None,
         )
         .await
         .unwrap();

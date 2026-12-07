@@ -29,7 +29,7 @@ pub use system::{
 };
 
 mod auth;
-mod authentication;
+pub(crate) mod authentication;
 mod branch_replay;
 mod dashboard_events;
 mod events;
