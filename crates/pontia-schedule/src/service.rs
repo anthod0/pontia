@@ -22,6 +22,33 @@ pub struct ScheduleService {
     pub(crate) repository: ScheduleRepository,
 }
 
+impl WorkflowSpec {
+    fn validate(&self) -> Result<()> {
+        if self.title.trim().is_empty() {
+            return Err(Error::Domain("Workflow title is required".into()));
+        }
+        pontia_workflow::validate_node_definitions(&self.nodes).map_err(workflow::workflow_error)
+    }
+}
+
+impl CreateSchedule {
+    pub fn with_steps(mut self, spec: WorkflowSpec) -> Result<Self> {
+        if let [node] = spec.nodes.as_slice() {
+            spec.validate()?;
+            self.kind = ScheduleKind::Session;
+            self.profile_id = Some(node.execution_profile_id.clone());
+            self.prompt = Some(node.instructions.clone());
+            self.workflow_spec = None;
+        } else {
+            self.kind = ScheduleKind::Workflow;
+            self.profile_id = None;
+            self.prompt = None;
+            self.workflow_spec = Some(spec);
+        }
+        Ok(self)
+    }
+}
+
 impl ScheduleService {
     pub fn new(control: AgentControl) -> Self {
         Self {
@@ -78,10 +105,7 @@ impl ScheduleService {
             }
             (ScheduleKind::Workflow, None, None, Some(spec)) => {
                 self.workflow_state()?;
-                if spec.title.trim().is_empty() {
-                    return Err(Error::Domain("Workflow title is required".into()));
-                }
-                pontia_workflow::validate_node_definitions(&spec.nodes).map_err(workflow::workflow_error)?;
+                spec.validate()?;
                 for node in &spec.nodes {
                     self.validate_profile(&node.execution_profile_id).await?;
                 }

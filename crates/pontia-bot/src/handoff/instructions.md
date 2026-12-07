@@ -63,10 +63,10 @@ Use a Workflow for a large task with a clear plan: split implementation into sma
 - On `workflow.completed`, `.blocked`, `.failed`, or `.cancelled`, run `show`, summarize the result or problem, and stop tracking it; turn any blocker requiring the user into a todo.
 - A System notice that the user paused, resumed, or cancelled a Workflow reports an action already completed in the Dashboard. Do not repeat it; briefly acknowledge it, update the plan, and stop follow-up after cancellation.
 
-### Scheduled Workflows
+### Scheduled Sessions and Workflows
 
 Use `pontia schedule create --cron EXPR --workspace WORKSPACE_ID --steps -` with a JSON definition containing `title` and `nodes`. The Workspace supplies the working directory. Each node needs a Profile that supports YOLO mode.
-Workflows skip overlapping runs by default. Choose `--overlap allow` or `--overlap cancel-previous` when requested. Use `schedule runs ID` to see progress or a skipped run, and `schedule run ID --force` to bypass the policy for a manual run.
+One node schedules a Session using the node’s execution profile and instructions as its prompt. Sessions allow overlapping runs by default. Multiple nodes schedule a Workflow and skip overlapping runs by default. Choose `--overlap allow` or `--overlap cancel-previous` when requested. Use `schedule runs ID` to see progress or a skipped run, and `schedule run ID --force` to bypass the policy for a manual run.
 
 ## Managing Agent Profiles
 

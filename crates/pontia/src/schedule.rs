@@ -27,7 +27,7 @@ enum Action {
         workspace: String,
         #[arg(long, required_unless_present = "steps")]
         prompt: Option<String>,
-        /// Workflow definition with title and nodes. Use - to read JSON from stdin
+        /// JSON with title and nodes. One node schedules a Session, multiple nodes a Workflow. Use - for stdin
         #[arg(long, value_name = "JSON|-", conflicts_with_all = ["profile", "prompt"])]
         steps: Option<String>,
         /// Overlap policy (skip, allow, cancel-previous)
@@ -232,13 +232,9 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
         } => {
             let (delivery_target_kind, delivery_target_id) =
                 delivery_target(|key| env::var(key).ok())?;
-            let body = CreateSchedule {
-                kind: if steps.is_some() {
-                    ScheduleKind::Workflow
-                } else {
-                    ScheduleKind::Session
-                },
-                workflow_spec: steps.map(read_steps).transpose()?,
+            let mut body = CreateSchedule {
+                kind: ScheduleKind::Session,
+                workflow_spec: None,
                 overlap_policy: overlap,
                 disabled,
                 cron_expr: cron,
@@ -248,6 +244,11 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
                 delivery_target_kind,
                 delivery_target_id,
             };
+            if let Some(steps) = steps {
+                body = body
+                    .with_steps(read_steps(steps)?)
+                    .map_err(|e| e.to_string())?;
+            }
             let id: String = send(request(Method::POST, &[])?.json(&body)).await?;
             println!("{id}");
         }

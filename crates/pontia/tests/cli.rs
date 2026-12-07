@@ -781,6 +781,55 @@ fn remote_disable_requires_login_without_removing_the_device_id() {
 }
 
 #[test]
+fn only_schedule_create_converts_single_node_steps_to_a_session() {
+    use serde_json::{Value, json};
+
+    let dir = temp_dir("schedule-steps");
+    let node = json!({"id":"draft", "phase":"Write", "title":"Draft", "depends_on":[],
+        "execution_profile_id":"writer", "instructions":"  Write a report.\n"});
+    let single = json!({"title":"Daily", "nodes":[node]});
+    let mut review = node.clone();
+    review["id"] = json!("review");
+    review["depends_on"] = json!(["draft"]);
+    let multi = json!({"title":"Daily", "nodes":[node, review]});
+    let create = &["create", "--cron", "* * * * *", "--workspace", "ws"][..];
+    let update = &["update", "sch"][..];
+    for (args, definition, kind, workflow) in [
+        (create, &single, Some("session"), None),
+        (create, &multi, Some("workflow"), Some(&multi)),
+        (update, &single, None, Some(&single)),
+        (update, &multi, None, Some(&multi)),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        write_pontia_config(dir.path(), listener.local_addr().unwrap().port());
+        let server = capture_one_request_with_response(listener, r#"{"data":"sch"}"#);
+        let mut child = pontia()
+            .arg("schedule")
+            .args(args)
+            .args(["--steps", "-"])
+            .env("PONTIA_BOT_ID", "bot")
+            .env("PONTIA_HOME", dir.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        serde_json::to_writer(child.stdin.take().unwrap(), definition).unwrap();
+        assert!(child.wait().unwrap().success());
+        let request = server.join().unwrap();
+        let (_, body) = request.split_once("\r\n\r\n").unwrap();
+        let body: Value = serde_json::from_str(body).unwrap();
+        assert_eq!(body["kind"], json!(kind));
+        assert_eq!(body["workflow_spec"], json!(workflow));
+        if workflow.is_none() {
+            assert_eq!(body["profile_id"], "writer");
+            assert_eq!(body["prompt"], "  Write a report.\n");
+        } else {
+            assert!(body["prompt"].is_null() && body["profile_id"].is_null());
+        }
+    }
+}
+
+#[test]
 fn workflow_session_commands_reject_missing_identity() {
     let dir = temp_dir("unmanaged-session");
     for args in [

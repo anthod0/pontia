@@ -26,6 +26,60 @@ impl Fixture {
 }
 
 #[tokio::test]
+async fn single_node_steps_create_a_session_with_its_normal_defaults() {
+    let f = Fixture::new().await;
+    let mut spec = f.workflow().workflow_spec.unwrap();
+    spec.nodes.truncate(1);
+    let request = f.request.clone().with_steps(spec.clone()).unwrap();
+    let id = f.service.create(request).await.unwrap();
+    let row = f.service.show(&id).await.unwrap().schedule;
+    assert_eq!(row.kind, ScheduleKind::Session);
+    assert_eq!(row.prompt.as_deref(), Some("Write"));
+    assert_eq!(row.profile_id.as_deref(), Some("kiro"));
+    assert_eq!(row.workflow_spec, None);
+    assert_eq!(row.overlap_policy, OverlapPolicy::Allow);
+
+    spec.nodes[0].instructions = " \n".into();
+    let request = f.request.clone().with_steps(spec).unwrap();
+    assert!(matches!(
+        f.service.create(request).await,
+        Err(Error::Domain(_))
+    ));
+}
+
+#[tokio::test]
+async fn single_node_steps_validate_workflow_metadata_before_conversion() {
+    let f = Fixture::new().await;
+    let mut spec = f.workflow().workflow_spec.unwrap();
+    spec.nodes.truncate(1);
+    let valid = serde_json::to_value(spec).unwrap();
+    for (pointer, value) in [
+        ("/title", serde_json::json!(" ")),
+        ("/nodes/0/id", serde_json::json!("bad id")),
+        ("/nodes/0/phase", serde_json::json!(" ")),
+        ("/nodes/0/title", serde_json::json!(" ")),
+        ("/nodes/0/execution_profile_id", serde_json::json!(" ")),
+        ("/nodes/0/depends_on", serde_json::json!(["start"])),
+        ("/nodes/0/depends_on", serde_json::json!(["missing"])),
+    ] {
+        let mut invalid = valid.clone();
+        *invalid.pointer_mut(pointer).unwrap() = value;
+        let spec = serde_json::from_value(invalid).unwrap();
+        assert!(
+            matches!(f.request.clone().with_steps(spec), Err(Error::Domain(_))),
+            "{pointer}"
+        );
+    }
+    let mut empty: WorkflowSpec = serde_json::from_value(valid).unwrap();
+    empty.nodes.clear();
+    let request = f.request.clone().with_steps(empty).unwrap();
+    assert!(matches!(
+        f.service.create(request).await,
+        Err(Error::Domain(_))
+    ));
+}
+
+#[tokio::test]
 async fn validates_the_entire_workflow_before_saving() {
     let f = Fixture::new().await;
     let mut cyclic = f.workflow();
