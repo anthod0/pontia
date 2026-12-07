@@ -39,6 +39,11 @@ export class SidePanelRoute<Tab extends string> {
         previous = url.search;
         if (message) untrack(() => jump(message));
         if (this.open) untrack(() => restore(tab, url.searchParams));
+        // Subscribe to subsequent selection changes without rewriting the URL we just restored.
+        if (!message && page.state.deviceSwitch) {
+          if (this.open) this.#items();
+          return;
+        }
       }
       void this.#go(this.open ? tab : null, page.state, true, !!message);
     });
@@ -103,7 +108,8 @@ export class SidePanelRoute<Tab extends string> {
     // Some code edits the address directly, which page.url does not see.
     const url = new URL(location.href);
     if (clearMessage) url.searchParams.delete("message");
-    writePanel(url, tab, tab ? this.#items() : undefined);
+    if (!(clearMessage && state.deviceSwitch))
+      writePanel(url, tab, tab ? this.#items() : undefined);
     if (url.href === location.href) return Promise.resolve();
     return goto(`${url.pathname}${url.search}${url.hash}`, {
       replaceState,

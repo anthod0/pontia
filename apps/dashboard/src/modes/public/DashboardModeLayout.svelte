@@ -148,21 +148,22 @@
   // Settings keep their section; elsewhere the target device reopens its last chat.
   function selectDevice(target: string, options?: { keepMobileTab?: boolean }): void {
     const path = dashboardRelativePath();
+    const navigation = { scope: `/${target}`, deviceSwitch: true };
     if (options?.keepMobileTab && tabs.some(tab => tab.path === path)) {
-      void navigate(path, undefined, { scope: `/${target}` }).then(() => {
+      void navigate(path, undefined, navigation).then(() => {
         if (!isMobileShell()) toast.success($t('mobile.switched', {name: hostDevices.find(device => device.handle === target)?.name ?? target}))
       })
       return
     }
     if (handle && path.startsWith('/settings/')) {
-      void navigate(path, undefined, { scope: `/${target}` });
+      void navigate(path, undefined, navigation);
       return;
     }
     if (active?.runtime && (path.startsWith('/chat/') || path.startsWith('/bots/'))) {
       rememberLastPageSearch(active.runtime.id, window.location.search)
     }
-    returnToLastPage("device-switch");
-    void navigate('/', undefined, { scope: `/${target}` });
+    returnToLastPage();
+    void navigate('/', undefined, navigation);
   }
 
   function openNewChat(): void {

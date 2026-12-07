@@ -269,61 +269,33 @@ test("switching between Bot chats loads the destination conversation before enab
   expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
 });
 
-test("switching devices restores each device's own chat query", async () => {
-  fixture.listed[0].deviceId = "office-device-id";
-  fixture.listed[1].deviceId = "travel-device-id";
+test("switching devices carries the current query and fragment to the restored chat", async () => {
   localStorage.setItem(
     "pontia.lastPage:travel-laptop",
-    JSON.stringify({ kind: "chat", id: "last-travel", search: "?panel=files&file=notes.md" }),
+    JSON.stringify({ kind: "chat", id: "last-travel", search: "?panel=git" }),
   );
-  window.history.replaceState({}, "", "/office-mac/chat/same?panel=git");
-  render(MultiDeviceDashboardHarness);
-  await sidebar().findByRole("button", { name: "office-mac chat" });
-
-  await chooseSidebarDevice("Travel Laptop");
-
-  await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat/last-travel"));
-  expect(location.search).toBe("?panel=files");
-
-  await chooseSidebarDevice("Office Mac");
-
-  await waitFor(() => expect(location.pathname).toBe("/office-mac/chat/same"));
-  expect(location.search).toBe("?panel=git");
-});
-
-test("switching devices drops a panel tab unsupported by the restored chat", async () => {
-  localStorage.setItem(
-    "pontia.lastPage:travel-laptop",
-    JSON.stringify({ kind: "chat", id: "last-travel" }),
-  );
-  window.history.replaceState({}, "", "/office-mac/bots/pontia?panel=context");
-  render(MultiDeviceDashboardHarness);
-  await screen.findByRole("button", { name: "Sidebar device" });
-
-  await chooseSidebarDevice("Travel Laptop");
-
-  await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat/last-travel"));
-  expect(location.search).toBe("");
-});
-
-test("switching to a device with an empty chat query does not carry the old panel", async () => {
-  fixture.listed[0].deviceId = "office-device-id";
-  fixture.listed[1].deviceId = "travel-device-id";
-  localStorage.setItem(
-    "pontia.lastPage:travel-laptop",
-    JSON.stringify({ kind: "chat", id: "last-travel", search: "" }),
-  );
-  window.history.replaceState({}, "", "/office-mac/chat/same?panel=git");
+  const search = "?file=dir%2fnotes.md&workspace=a%20b&context&custom=1&custom=2";
+  window.history.replaceState({}, "", `/office-mac/chat/same${search}#line-7`);
   render(MultiDeviceDashboardHarness);
   await sidebar().findByRole("button", { name: "office-mac chat" });
 
   await chooseSidebarDevice("Travel Laptop");
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat/last-travel"));
-  expect(location.search).toBe("");
+  expect(location.search).toBe(search);
+  expect(location.hash).toBe("#line-7");
+});
 
-  await chooseSidebarDevice("Office Mac");
-  await waitFor(() => expect(location.pathname).toBe("/office-mac/chat/same"));
-  expect(location.search).toBe("?panel=git");
+test("switching without a query opens the destination Bot without its saved query", async () => {
+  localStorage.setItem(
+    "pontia.lastPage:travel-laptop",
+    JSON.stringify({ kind: "bot", id: "pontia", search: "?panel=git" }),
+  );
+  window.history.replaceState({}, "", "/office-mac/chat/same");
+  render(MultiDeviceDashboardHarness);
+  await sidebar().findByRole("button", { name: "office-mac chat" });
+  await chooseSidebarDevice("Travel Laptop");
+  await waitFor(() => expect(location.pathname).toBe("/travel-laptop/bots/pontia"));
+  expect(location.search).toBe("");
 });
 
 test("sidebar follows the routed device after navigation", async () => {
@@ -599,14 +571,15 @@ test("Back to chat returns to the last chat of the device chosen in settings", a
 });
 
 test("sidebar device selection keeps the settings section and permits an offline target", async () => {
-  window.history.replaceState({}, "", "/office-mac/settings/clients?panel=git");
+  window.history.replaceState({}, "", "/office-mac/settings/clients?custom=one&custom=two#clients");
   render(MultiDeviceDashboardHarness);
   await screen.findByText("Device page");
   expect(screen.queryByLabelText("Settings device")).not.toBeInTheDocument();
   fixture.connectionFailures.get("travel-laptop")!(new Error("offline"));
   await chooseSidebarDevice("Travel Laptop");
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop/settings/clients"));
-  expect(location.search).toBe("");
+  expect(location.search).toBe("?custom=one&custom=two");
+  expect(location.hash).toBe("#clients");
   await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   await screen.findByText("Device page");
   expect(fixture.signals.get("office-mac")).toHaveLength(1);

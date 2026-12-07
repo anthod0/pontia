@@ -419,13 +419,16 @@ test("a session URL without the panel shows it closed", async () => {
   expect(location.search).toBe("?panel=git");
 });
 
-test("an unknown tab in the URL opens the panel on Files", () => {
-  history.replaceState({}, "", "?panel=unknown");
+test("switching to a Session with an unknown panel opens Files and keeps the incoming URL", () => {
+  const search = "?custom=x%20y&panel=unknown&workspace=one&context";
+  history.replaceState({ deviceSwitch: true }, "", search);
+  dispatchEvent(new PopStateEvent("popstate"));
   render(SessionPanelHarness);
   expect(within(sidePanel()).getByRole("tab", { name: "Files" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
+  expect(location.search).toBe(search);
 });
 
 test("phone history traverses the panel without leaving the session", async () => {

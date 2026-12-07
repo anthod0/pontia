@@ -1,6 +1,3 @@
-import { panelTab } from "./sidePanelQuery";
-import { botPanelTabs } from "./botPanelTab";
-import { sessionPanelTabs } from "./sessionPanelTab";
 import { ApiError } from "../api/errors";
 import type { DeviceRuntime } from "../device/runtime";
 import { readStored, readStoredWith, scopedKey, writeStored } from "./storage";
@@ -15,7 +12,6 @@ let entryPath: string | null = null;
 // A "Back to chat" request waits for the next navigation and then belongs to the New Chat path it reached.
 // It ends once a mounted New Chat page has resolved it, or when the user moves to another path.
 let returnPending = false;
-let deviceSwitch = false;
 let returnPath: string | null = null;
 
 function key(deviceId: string): string {
@@ -73,15 +69,13 @@ export function forgetLastPage(deviceId: string, page: LastPage): void {
 }
 
 /** Makes the New Chat page that the next navigation opens reopen its device's last page. */
-export function returnToLastPage(reason?: "device-switch"): void {
-  deviceSwitch = reason === "device-switch";
+export function returnToLastPage(): void {
   returnPending = true;
   returnPath = null;
 }
 
 /** Ends the "Back to chat" request once a New Chat page has opened its target or stayed on New Chat. */
 export function endReturnToLastPage(): void {
-  deviceSwitch = false;
   returnPath = null;
 }
 
@@ -92,17 +86,8 @@ export function takeLastPage(deviceId: string): LastPage | null {
   const entry = returnPath === path || (entryPath === path && !location.search && !location.hash);
   entryPath = null;
   const page = entry ? read(deviceId) : null;
-  if (!page) {
-    endReturnToLastPage();
-    return null;
-  }
-  const params = new URLSearchParams(page.search);
-  if (deviceSwitch && returnPath === path) {
-    const tab = panelTab(params);
-    const tabs = page.kind === "chat" ? sessionPanelTabs : botPanelTabs;
-    return { ...page, search: tabs.some((value) => value === tab) ? `?panel=${tab}` : "" };
-  }
-  return withoutTransientQuery(page);
+  if (!page) endReturnToLastPage();
+  return page && withoutTransientQuery(page);
 }
 
 /** The route to reopen, or null after forgetting a Bot that was deleted or a Session that is gone or archived. */

@@ -522,6 +522,19 @@ test("the sidebar button shows the open todo count and reopens the tab last used
   expect(screen.getByRole("tab", { name: /Todo/ })).toHaveAttribute("aria-selected", "true");
 });
 
+test("a switched Bot chat consumes the message jump and preserves other query parameters", async () => {
+  emptyBotChat();
+  history.replaceState(
+    { deviceSwitch: true },
+    "",
+    "/bots/a?panel=search&workspace=one&message=once&custom=two#chat",
+  );
+  dispatchEvent(new PopStateEvent("popstate"));
+  render(BotChatPage, { botId: bot.bot_id });
+  await waitFor(() => expect(location.search).toBe("?panel=search&workspace=one&custom=two"));
+  expect(location.hash).toBe("#chat");
+});
+
 test("Bot shortcuts move between Bots in directory order and wrap", async () => {
   const bots = [bot, { ...bot, bot_id: "b", name: "Second" }];
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue(bots);
