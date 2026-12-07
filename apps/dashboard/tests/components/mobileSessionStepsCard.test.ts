@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/svelte";
+import { render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { session } from "../pages/chat/fixtures";
@@ -72,4 +72,43 @@ test("opens the mobile command detail and copies the command", async () => {
   expect(screen.getByText("On branch main")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Copy command" }));
   expect(await navigator.clipboard.readText()).toBe("git status");
+});
+
+test("opens a mobile plan with the current status of each entry", async () => {
+  render(MobileSessionStepsCardHarness, {
+    props: {
+      session: session({ session_id: "session-1" }),
+      onOpen: vi.fn(),
+      steps: [
+        {
+          id: "plan",
+          kind: "tool_call",
+          title: "Plan",
+          status: null,
+          content: "Inspect files\nAdd coverage\nRun checks",
+          occurredAt: null,
+          managedToolUse: {
+            tool_name: "plan",
+            input: {
+              type: "plan",
+              entries: [
+                { content: "Inspect files", priority: "high", status: "completed" },
+                { content: "Add coverage", priority: "medium", status: "in_progress" },
+                { content: "Run checks", priority: "low", status: "pending" },
+              ],
+            },
+          },
+        },
+      ],
+    },
+  });
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
+  await user.click(screen.getByRole("button", { name: "Plan" }));
+
+  const sheet = within(screen.getByRole("dialog", { name: "Plan" }));
+  expect(sheet.getByRole("listitem", { name: "Inspect files: completed" })).toBeVisible();
+  expect(sheet.getByRole("listitem", { name: "Add coverage: in_progress" })).toBeVisible();
+  expect(sheet.getByRole("listitem", { name: "Run checks: pending" })).toBeVisible();
 });

@@ -6,6 +6,7 @@
   import { useDeviceRuntime } from '../../../device/context'
   import type { SessionView } from '../../../api/types'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
+  import CircleIcon from 'phosphor-svelte/lib/CircleIcon'
   import FileMagnifyingGlassIcon from 'phosphor-svelte/lib/FileMagnifyingGlassIcon'
   import FilePlusIcon from 'phosphor-svelte/lib/FilePlusIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
@@ -104,6 +105,8 @@
             <span class="relative z-10 flex size-6 shrink-0 items-center justify-center bg-background text-muted-foreground">
               {#if step.kind === 'thinking'}
                 <LightbulbIcon class="size-4" aria-hidden="true" />
+              {:else if input?.type === 'plan'}
+                <CircleIcon class="size-4" aria-hidden="true" />
               {:else if input?.type === 'bash'}
                 <TerminalWindowIcon class="size-4" aria-hidden="true" />
               {:else if input?.type === 'read'}

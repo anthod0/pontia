@@ -5,6 +5,7 @@
   import { managedToolUseTitle, type SessionChatThoughtStep } from '$lib/session-chat/sessionChat'
   import ThoughtExecution from '$lib/components/session-chat/ThoughtExecution.svelte'
   import ThoughtCommandDetail from '$lib/components/session-chat/ThoughtCommandDetail.svelte'
+  import ThoughtPlanEntries from '$lib/components/session-chat/ThoughtPlanEntries.svelte'
   let { step, close }: { step: SessionChatThoughtStep; close: () => void } = $props()
 </script>
 
@@ -20,6 +21,10 @@
     >
     {#if step.managedToolUse?.input.type === 'bash'}
       <ThoughtCommandDetail {step} open />
+    {:else if step.managedToolUse?.input.type === 'plan'}
+      <div class="min-w-0 text-sm leading-5">
+        <ThoughtPlanEntries entries={step.managedToolUse.input.entries} />
+      </div>
     {:else}
       <div class="overflow-auto rounded-item bg-muted p-3 text-xs">
         <pre class="whitespace-pre-wrap break-words">{step.content}</pre>
