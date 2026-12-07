@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { base } from '$app/paths'
+  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
+  import { tryUseCowork } from '../../features/cowork/context'
+  import { devTeamInvitePath } from '../../features/cowork/devTeam'
+  import { teamAvatar } from '../../features/cowork/CoworkPresentation.svelte'
   import { onMount } from 'svelte'
   import { githubStar, today } from '$lib/githubStar.svelte'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
@@ -10,6 +15,9 @@
   import { useDashboardHost } from '../../device/hostContext'
 
   const host = useDashboardHost()
+  const cowork = tryUseCowork()
+  const local = $derived(host.mode === 'local')
+  const showTeam = $derived(local || cowork?.enabled)
   const mobile = $derived(isMobileShell())
   let ready = $state(false)
   let modal = $state(false)
@@ -57,6 +65,20 @@
         <Tooltip.Content>{$t('star.dismiss')}</Tooltip.Content></Tooltip.Root></Tooltip.Provider>
       <p class={`text-muted-foreground ${mobile ? 'text-13' : 'text-xs'}`}>{$t('star.body')}</p>
       <StarButton class={mobile ? 'h-11 w-full' : 'h-7 w-full'} onstar={() => { githubStar.thanks = true }} />
+    {:else if showTeam}
+      <p class={`text-muted-foreground ${mobile ? 'text-13' : 'text-xs'}`}>{$t('star.teamBody')}</p>
+    {/if}
+    {#if showTeam}
+      <a href={local ? `https://app.pontia.dev${devTeamInvitePath}` : devTeamInvitePath}
+        target={local ? '_blank' : undefined} rel={local ? 'noopener' : undefined}
+        class={`flex items-center gap-2.5 rounded-item border bg-card text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 ${githubStar.thanks ? '' : 'mt-3'} ${mobile ? 'min-h-14 px-3 py-2' : 'px-2 py-1.5'}`}>
+        {@render teamAvatar('Pontia Dev Team', `${base}/logo.svg`, mobile ? 'size-9' : 'size-7')}
+        <span class="grid min-w-0 flex-1 leading-tight">
+          <span class={`truncate font-medium text-heading ${mobile ? 'text-13' : 'text-xs'}`}>Pontia Dev Team</span>
+          <span class={`truncate text-muted-foreground ${mobile ? 'text-xs' : 'text-11'}`}>{$t('star.teamSubtitle')}</span>
+        </span>
+        <CaretRightIcon class="size-3.5 shrink-0 text-muted-foreground" />
+      </a>
     {/if}
   </section>
 {/if}

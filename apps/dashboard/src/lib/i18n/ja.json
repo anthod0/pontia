@@ -4,6 +4,8 @@
   "star.body": "GitHub のスターで、ほかの開発者にも届きやすくなります。",
   "star.dismiss": "今後表示しない",
   "star.thanks": "応援ありがとうございます！",
+  "star.teamSubtitle": "開発者とチャット",
+  "star.teamBody": "質問やアイデアがあれば、開発チームに直接お寄せください。",
   "about.changelog": "変更履歴",
   "about.title": "Pontia について",
   "about.description": "Pontia は Apache-2.0 ライセンスのオープンソースです。",

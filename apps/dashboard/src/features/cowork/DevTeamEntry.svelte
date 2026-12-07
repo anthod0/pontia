@@ -5,6 +5,7 @@
   import * as Item from '$lib/components/ui/item'
   import { useDashboardHost } from '../../device/hostContext'
   import { teamAvatar } from './CoworkPresentation.svelte'
+  import { devTeamInvitePath } from './devTeam'
   import { useCowork } from './context'
 
   let { mobile = false }: { mobile?: boolean } = $props()
@@ -29,6 +30,6 @@
       <Item.Description>Chat with the Pontia developers and other users.</Item.Description>
     </Item.Content>
     <Button variant="outline" size="sm" class={mobile ? 'h-11 w-full' : undefined}
-      onclick={() => goto('/teams/join/YDMyARkK5B')}>Join in</Button>
+      onclick={() => goto(devTeamInvitePath)}>Join in</Button>
   </Item.Root>
 {/if}
