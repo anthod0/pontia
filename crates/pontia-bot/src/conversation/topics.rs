@@ -30,8 +30,19 @@ impl ConversationService {
         id: &str,
         input: UpdateTopicInput,
     ) -> Result<BotTopicSummary> {
-        let activity = self.activity(bot);
+        let main = self.activity(bot);
+        let _lifecycle = main.topic_lifecycle.read().await;
+        let activity = self.target_activity(bot, Some(id));
+        let _delivery = activity.delivery.lock().await;
         let _recording = activity.recording.lock().await;
+        if input.status == Some(crate::messages::topics::TopicStatus::Archived) {
+            input
+                .title
+                .as_deref()
+                .map(crate::messages::topics::validated_title)
+                .transpose()?;
+            self.close_topic_session(bot, id).await?;
+        }
         let topic = self.topics().update_topic(bot, id, input).await?;
         activity.notify(ConversationUpdate::TopicChanged {
             topic_id: topic.id.clone(),

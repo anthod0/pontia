@@ -32,7 +32,7 @@ fn is_cjk(c: char) -> bool {
 }
 
 // A data body cannot close its fence, even when it contains Markdown headings or fences.
-fn data(text: &str) -> String {
+pub(super) fn data(text: &str) -> String {
     let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(3.max(longest + 1));
     format!("{fence}text\n{text}\n{fence}\n\n")

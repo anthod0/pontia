@@ -240,6 +240,7 @@ impl MessageService {
     pub(crate) async fn reply(
         &self,
         bot_id: &str,
+        topic_id: Option<&str>,
         session_id: &str,
         reply: &Reply,
     ) -> Result<SentReply> {
@@ -249,13 +250,17 @@ impl MessageService {
             ));
         }
         let mut tx = self.pool.begin().await?;
-        let current = sqlx::query(
-            "UPDATE bots SET awaiting_reply = 0 WHERE bot_id = ? AND current_session_id = ?",
-        )
-        .bind(bot_id)
-        .bind(session_id)
-        .execute(&mut *tx)
-        .await?;
+        let current = if let Some(topic) = topic_id {
+            sqlx::query("UPDATE bot_topics SET awaiting_reply=0 WHERE bot_id=? AND id=? AND status='open'
+                AND session_ref=(SELECT application_ref FROM sessions WHERE session_id=? AND application_id='bot' AND state NOT IN ('exited','error'))")
+                .bind(bot_id).bind(topic).bind(session_id).execute(&mut *tx).await?
+        } else {
+            sqlx::query("UPDATE bots SET awaiting_reply=0 WHERE bot_id=? AND current_session_id=?")
+                .bind(bot_id)
+                .bind(session_id)
+                .execute(&mut *tx)
+                .await?
+        };
         if current.rows_affected() == 0 {
             return Err(Error::Conflict {
                 code: "bot_session_required",
@@ -282,23 +287,31 @@ impl MessageService {
                 )));
             }
         }
-        if !reply.related_to.is_empty() || !reply.resolve_todos.is_empty() {
-            let topics: Vec<TopicRef> = sqlx::query_as(
-                "SELECT DISTINCT t.id,t.title,t.color FROM bot_message_links l
-                JOIN bot_topic_messages tm ON tm.message_id=l.target_id JOIN bot_topics t ON t.id=tm.topic_id
-                WHERE l.message_id=? AND t.status='open' ORDER BY t.id DESC",
-            )
-            .bind(&message.id)
-            .fetch_all(&mut *tx)
-            .await?;
-            for topic in &topics {
-                topics::attach_reply(&mut tx, &message, topic).await?;
-            }
-            message.topics = topics;
+        if let Some(id) = topic_id {
+            let topic: TopicRef =
+                sqlx::query_as("SELECT id,title,color FROM bot_topics WHERE bot_id=? AND id=?")
+                    .bind(bot_id)
+                    .bind(id)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            topics::attach_reply(&mut tx, &message, &topic).await?;
+            message.topics.push(topic);
         }
         let mut resolved = Vec::new();
         let mut already_resolved = Vec::new();
         for target in reply.resolve_todos.iter().collect::<BTreeSet<_>>() {
+            if let Some(topic) = topic_id {
+                let belongs: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM bot_topic_messages WHERE topic_id=? AND message_id=?)",
+                )
+                .bind(topic).bind(target).fetch_one(&mut *tx).await?;
+                if !belongs {
+                    return Err(Error::Conflict {
+                        code: "bot_session_required",
+                        message: "A Topic Session can only resolve todos in its own topic".into(),
+                    });
+                }
+            }
             let updated = sqlx::query(
                 "UPDATE bot_todos SET state = 'done', resolved_by = 'bot',
                     resolved_message_id = ?, resolved_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
@@ -333,11 +346,11 @@ impl MessageService {
         let position = pontia_agent_control::EventDeliveryService::head_in(&mut tx).await?;
         sqlx::query(
             "INSERT INTO bot_reply_check_replies(check_id,reply_id,event_position)
-            SELECT message_id, ?, ? FROM bot_reply_checks WHERE bot_id=?",
+            SELECT message_id, ?, ? FROM bot_reply_checks WHERE bot_id=? AND topic_id IS ? AND session_id=?",
         )
         .bind(&message.id)
         .bind(position)
-        .bind(bot_id)
+        .bind(bot_id).bind(topic_id).bind(session_id)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -387,7 +400,7 @@ impl MessageService {
     pub async fn list(&self, bot_id: &str) -> Result<Vec<BotMessage>> {
         let mut tx = self.pool.begin().await?;
         let mut rows: Vec<BotMessage> = sqlx::query_as(&format!(
-            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = ? ORDER BY created_at, id"
+            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = ? AND {VISIBLE_WITHOUT_TOPIC_REPLIES} ORDER BY created_at, id"
         ))
         .bind(bot_id)
         .fetch_all(&mut *tx)

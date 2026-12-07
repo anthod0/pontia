@@ -116,6 +116,22 @@ async fn topic_delivery_retry_preserves_prompt_and_leaves_dag_independent() {
             .await,
         Err(Error::StateConflict(_))
     ));
+    let patch = |status| UpdateTopicInput {
+        status: Some(status),
+        ..Default::default()
+    };
+    service
+        .update_topic(&bot, &topic.id, patch(TopicStatus::Archived))
+        .await
+        .unwrap();
+    assert!(matches!(
+        service.retry(&bot, &failed.id).await,
+        Err(Error::StateConflict(_))
+    ));
+    service
+        .update_topic(&bot, &topic.id, patch(TopicStatus::Open))
+        .await
+        .unwrap();
     *client.reject_tasks.lock().unwrap() = false;
     let retry = service.retry(&bot, &failed.id).await.unwrap().message;
     assert_eq!(retry.status, MessageStatus::Normal);
@@ -150,7 +166,7 @@ async fn topic_delivery_retry_preserves_prompt_and_leaves_dag_independent() {
 }
 
 #[tokio::test]
-async fn related_and_resolved_messages_share_one_reply_across_distinct_topics() {
+async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membership() {
     let (_root, _, _, _, service) = fixture().await;
     let (bot, session) = bot(&service).await;
     let root = service.chat(&bot).await.unwrap().messages.remove(0);
@@ -173,8 +189,7 @@ async fn related_and_resolved_messages_share_one_reply_across_distinct_topics() 
         .await
         .unwrap()
         .message;
-    assert_eq!(single.topics.len(), 1);
-    assert_eq!(single.topics[0].id, a.id);
+    assert!(single.topics.is_empty());
     let independent = service
         .send_to_user(reply(vec![], vec![], true))
         .await
@@ -206,27 +221,16 @@ async fn related_and_resolved_messages_share_one_reply_across_distinct_topics() 
         .await
         .unwrap()
         .message;
-    assert_eq!(shared.topics.len(), 2);
-    let first = service
-        .list_topics(&bot, TopicListFilter::Todo, None, 1)
-        .await
-        .unwrap();
-    assert_eq!((first.total_count, first.todo_topic_count), (2, 2));
-    let next = service
-        .list_topics(&bot, TopicListFilter::Todo, first.next_before.as_deref(), 1)
-        .await
-        .unwrap();
-    assert!(next.next_before.is_none());
-    assert_ne!(first.topics[0].id, next.topics[0].id);
-    assert!(
-        service
-            .list_topics(&bot, TopicListFilter::Open, first.next_before.as_deref(), 1)
-            .await
-            .is_err()
-    );
+    assert!(shared.topics.is_empty());
     for id in [&a.id, &b.id] {
-        let todos = service.todos_in_topic(&bot, Some(id)).await.unwrap();
-        assert_eq!(todos.open, std::slice::from_ref(&shared));
+        assert!(
+            service
+                .todos_in_topic(&bot, Some(id))
+                .await
+                .unwrap()
+                .open
+                .is_empty()
+        );
     }
     assert_eq!(service.todos(&bot).await.unwrap().open.len(), 1);
     service
@@ -498,4 +502,137 @@ async fn topic_list_cursors_follow_pin_activity_and_archive_order() {
         }
         assert!(cursor.is_none());
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_topic_launch_does_not_block_main_or_another_topic() {
+    let (_root, pool, client, control, service) = fixture().await;
+    let (bot, main) = bot(&service).await;
+    finish(&control, &main, EventType::TurnCompleted).await;
+    let messages = MessageService::new(pool.clone());
+    let mut topics = Vec::new();
+    for name in ["First", "Second"] {
+        let root = messages
+            .append(&bot, MessageKind::UserInput, name)
+            .await
+            .unwrap();
+        topics.push(
+            service
+                .create_topic(&bot, create(&root.id, name, false))
+                .await
+                .unwrap()
+                .topic,
+        );
+    }
+    let refs = || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM bot_topics WHERE session_ref IS NOT NULL",
+        )
+        .fetch_one(&pool)
+    };
+    assert_eq!(refs().await.unwrap(), 0);
+    let (entered, waiting) = tokio::sync::oneshot::channel();
+    let (release, released) = std::sync::mpsc::channel();
+    *client.launch_gate.lock().unwrap() = Some((entered, released));
+    let first = tokio::spawn({
+        let (service, bot, topic) = (service.clone(), bot.clone(), topics[0].id.clone());
+        async move {
+            service
+                .send_in_topic(&bot, "first", Some(&topic))
+                .await
+                .unwrap()
+        }
+    });
+    waiting.await.unwrap();
+    assert!(service.deletion_blockers(&bot).await.unwrap().running);
+    assert!(service.delete(&bot).await.is_err());
+    let quote = format!(
+        "<user_quote message_id=\"{}\" speaker=\"User\">First</user_quote>\ncontinue here",
+        topics[0].root_message_id
+    );
+    let concurrent = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        let (main, second) = tokio::join!(
+            service.send(&bot, &quote),
+            service.send_in_topic(&bot, "second", Some(&topics[1].id))
+        );
+        (main.unwrap(), second.unwrap())
+    })
+    .await;
+    release.send(()).unwrap();
+    assert!(first.await.unwrap().delivery.is_some());
+    let (quoted, second) =
+        concurrent.expect("other targets must finish while first launch is blocked");
+    assert!(
+        quoted.delivery.is_some() && quoted.message.topics.is_empty() && second.delivery.is_some()
+    );
+    let targets: Vec<(String, Option<String>)> = sqlx::query_as("SELECT session_id,topic_id FROM bot_reply_checks WHERE message_id IN (?,?) ORDER BY topic_id")
+        .bind(quoted.message.id).bind(second.message.id).fetch_all(&pool).await.unwrap();
+    assert_eq!(targets.len(), 2);
+    assert_eq!(targets[0], (main.clone(), None));
+    assert_eq!(targets[1].1.as_deref(), Some(topics[1].id.as_str()));
+    assert_ne!(targets[1].0, main);
+    assert_eq!(refs().await.unwrap(), 2);
+    let reply = ReplyRequest {
+        session_id: targets[1].0.clone(),
+        input: Reply {
+            message: "done".into(),
+            related_to: vec![],
+            resolve_todos: vec![],
+            todo: false,
+        },
+    };
+    let sent = service.send_to_user(reply).await.unwrap();
+    assert_eq!(sent.message.topics[0].id, topics[1].id);
+    let checks: Vec<Option<String>> = sqlx::query_scalar("SELECT topic_id FROM bot_reply_check_replies r JOIN bot_reply_checks c ON c.message_id=r.check_id WHERE r.reply_id=?")
+        .bind(&sent.message.id).fetch_all(&pool).await.unwrap();
+    assert_eq!(checks, [Some(topics[1].id.clone())]);
+    let states: (bool,bool,bool) = sqlx::query_as("SELECT (SELECT awaiting_reply FROM bots WHERE bot_id=?),
+        (SELECT awaiting_reply FROM bot_topics WHERE id=?),(SELECT awaiting_reply FROM bot_topics WHERE id=?)")
+        .bind(&bot).bind(&topics[0].id).bind(&topics[1].id).fetch_one(&pool).await.unwrap();
+    assert_eq!(states, (true, true, false));
+
+    let patch = |status| UpdateTopicInput {
+        status: Some(status),
+        ..Default::default()
+    };
+    let invalid_archive = UpdateTopicInput {
+        title: Some(" ".into()),
+        ..patch(TopicStatus::Archived)
+    };
+    assert!(
+        service
+            .update_topic(&bot, &topics[1].id, invalid_archive)
+            .await
+            .is_err()
+    );
+    assert!(service.resolve(&targets[1].0).await.is_ok());
+    assert!(
+        !service
+            .chat(&bot)
+            .await
+            .unwrap()
+            .messages
+            .iter()
+            .any(|m| m.id == sent.message.id)
+    );
+    service
+        .update_topic(&bot, &topics[1].id, patch(TopicStatus::Archived))
+        .await
+        .unwrap();
+    assert!(service.resolve(&targets[1].0).await.is_err());
+    assert_eq!(refs().await.unwrap(), 1);
+    service
+        .update_topic(&bot, &topics[1].id, patch(TopicStatus::Open))
+        .await
+        .unwrap();
+    assert_eq!(refs().await.unwrap(), 1);
+    let reopened = service
+        .send_in_topic(&bot, "again", Some(&topics[1].id))
+        .await
+        .unwrap();
+    assert!(reopened.delivery.is_some());
+    assert_ne!(
+        client.inputs.lock().unwrap().last().unwrap().session_id,
+        targets[1].0
+    );
 }

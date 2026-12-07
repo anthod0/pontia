@@ -4,7 +4,7 @@ use sqlx::FromRow;
 
 use super::ControlQueryService;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SessionOwnership {
     pub application_id: String,
     pub reference: String,

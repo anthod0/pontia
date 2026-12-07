@@ -28,17 +28,23 @@ impl SessionCommandService {
         if request.client_type.trim().is_empty() {
             return Err(Error::Domain("client_type must be non-empty".into()));
         }
-        let _creation_guard = if request.ownership.is_some() {
-            Some(self.creation_gate.lock().await)
-        } else {
-            None
-        };
-        if let Some(ownership) = &request.ownership {
+        let _creation_guard = if let Some(ownership) = &request.ownership {
             if ownership.application_id.is_empty() || ownership.reference.is_empty() {
                 return Err(Error::Domain(
                     "Session ownership requires an application and reference".into(),
                 ));
             }
+            let lock = {
+                let mut gates = self.creation_gates.lock().unwrap();
+                gates.retain(|_, gate| gate.strong_count() > 0);
+                let slot = gates.entry(ownership.clone()).or_default();
+                slot.upgrade().unwrap_or_else(|| {
+                    let gate = std::sync::Arc::new(tokio::sync::Mutex::new(()));
+                    *slot = std::sync::Arc::downgrade(&gate);
+                    gate
+                })
+            };
+            let guard = lock.lock_owned().await;
             if let Some(session_id) = self.queries.find_session_by_ownership(ownership).await? {
                 return Ok(CreatedSession {
                     session: self.command_session(&session_id).await?,
@@ -46,7 +52,10 @@ impl SessionCommandService {
                     status: SessionCreationStatus::Existing,
                 });
             }
-        }
+            Some(guard)
+        } else {
+            None
+        };
         self.clients.for_client(&request.client_type)?;
         let client_config = self
             .clients

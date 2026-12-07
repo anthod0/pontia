@@ -197,6 +197,29 @@ impl ConversationService {
                 .await
                 .map_err(|error| Error::Domain(format!("Cannot prepare Bot handoff: {error}")))?
         };
+        let session_id = self
+            .create_chat_session(
+                bot,
+                &directory,
+                handoff,
+                BotRole::Bot.new_session_reference(&bot.bot_id),
+            )
+            .await?;
+        self.control
+            .session_commands()
+            .await_ready(&session_id)
+            .await?;
+        *activity.handoff_messages.lock().unwrap() = Some((session_id.clone(), included));
+        Ok(session_id)
+    }
+
+    pub(super) async fn create_chat_session(
+        &self,
+        bot: &Bot,
+        directory: &std::path::Path,
+        instructions: String,
+        reference: String,
+    ) -> Result<String> {
         let mut environment = self.tool_environment();
         environment.insert(crate::identity::BOT_ID_ENV.into(), bot.bot_id.clone());
         let outcome = self
@@ -213,7 +236,7 @@ impl ConversationService {
                 workspace: Some(directory.to_string_lossy().into_owned()),
                 workspace_id: None,
                 handle: None,
-                system_instructions: Some(handoff),
+                system_instructions: Some(instructions),
                 include_standalone_session_instructions: false,
                 metadata: self
                     .session_metadata(&bot.client_type, &bot.client_key)
@@ -222,16 +245,10 @@ impl ConversationService {
                 runtime_environment: environment,
                 ownership: Some(SessionOwnership {
                     application_id: APPLICATION_ID.into(),
-                    reference: BotRole::Bot.new_session_reference(&bot.bot_id),
+                    reference,
                 }),
             })
             .await?;
-        let session_id = outcome.session.session_id.as_str();
-        self.control
-            .session_commands()
-            .await_ready(session_id)
-            .await?;
-        *activity.handoff_messages.lock().unwrap() = Some((session_id.into(), included));
-        Ok(session_id.into())
+        Ok(outcome.session.session_id.as_str().to_owned())
     }
 }

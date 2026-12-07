@@ -1,0 +1,97 @@
+use pontia_agent_control::SessionOwnership;
+use pontia_core::{Error, Result};
+
+use super::{APPLICATION_ID, ConversationService};
+use crate::{identity::BotRole, records::Bot, session_reference::BotSessionRef};
+
+impl ConversationService {
+    pub(super) async fn topic_owner(&self, session: &str) -> Result<Option<(String, String)>> {
+        let Some(owner) = self.control.queries().session_ownership(session).await? else {
+            return Ok(None);
+        };
+        let Some(binding) = BotSessionRef::from_ownership(&owner) else {
+            return Ok(None);
+        };
+        let Some(topic) = binding.topic_id else {
+            return Ok(None);
+        };
+        let active: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM bot_topics t JOIN sessions s ON s.application_ref=t.session_ref
+             WHERE t.bot_id=? AND t.id=? AND t.status='open' AND t.session_ref=? AND s.session_id=? AND s.state NOT IN ('error','exited'))")
+            .bind(binding.bot_id).bind(topic).bind(&owner.reference).bind(session).fetch_one(&self.control.db()).await?;
+        Ok(active.then(|| (binding.bot_id.to_owned(), topic.to_owned())))
+    }
+
+    pub(super) async fn topic_session_id(&self, reference: &str) -> Result<Option<String>> {
+        self.control
+            .queries()
+            .find_session_by_ownership(&SessionOwnership {
+                application_id: APPLICATION_ID.into(),
+                reference: reference.into(),
+            })
+            .await
+    }
+
+    pub(super) async fn topic_session(
+        &self,
+        bot: &Bot,
+        topic: &str,
+        message: &str,
+    ) -> Result<String> {
+        let (title, reference): (String, Option<String>) = sqlx::query_as(
+            "SELECT title,session_ref FROM bot_topics WHERE bot_id=? AND id=? AND status='open'",
+        )
+        .bind(&bot.bot_id)
+        .bind(topic)
+        .fetch_one(&self.control.db())
+        .await?;
+        if let Some(reference) = reference
+            && let Some(id) = self.topic_session_id(&reference).await?
+            && let Some(snapshot) = self.control.queries().session_snapshot(&id).await?
+            && !matches!(snapshot.state.as_str(), "error" | "exited")
+        {
+            self.control.session_commands().await_ready(&id).await?;
+            return Ok(id);
+        }
+        if !self.supports_bot_client(&bot.client_type, &bot.client_key) {
+            return Err(Error::Unsupported("Client cannot run a Bot Session".into()));
+        }
+        self.records.initialize(&bot.bot_id).await?;
+        let directory = self.records.directory(&bot.bot_id).await?;
+        let instructions = self
+            .handoff
+            .topic_instructions(topic, &title, message)
+            .await
+            .map_err(|error| Error::Domain(format!("Cannot prepare Topic handoff: {error}")))?;
+        let reference = BotRole::new_topic_session_reference(&bot.bot_id, topic);
+        sqlx::query("UPDATE bot_topics SET session_ref=?, awaiting_reply_after=NULL WHERE id=? AND status='open'")
+            .bind(&reference).bind(topic).execute(&self.control.db()).await?;
+        let id = self
+            .create_chat_session(bot, &directory, instructions, reference)
+            .await?;
+        self.control.session_commands().await_ready(&id).await?;
+        Ok(id)
+    }
+
+    pub(super) async fn close_topic_session(&self, bot: &str, topic: &str) -> Result<()> {
+        let reference: Option<String> =
+            sqlx::query_scalar("SELECT session_ref FROM bot_topics WHERE bot_id=? AND id=?")
+                .bind(bot)
+                .bind(topic)
+                .fetch_optional(&self.control.db())
+                .await?
+                .flatten();
+        if let Some(reference) = reference
+            && let Some(id) = self.topic_session_id(&reference).await?
+            && let Some(snapshot) = self.control.queries().session_snapshot(&id).await?
+            && snapshot.state != "exited"
+        {
+            self.control
+                .session_commands()
+                .terminate_session(&id)
+                .await?;
+        }
+        sqlx::query("UPDATE bot_topics SET session_ref=NULL, awaiting_reply=0, awaiting_reply_after=NULL WHERE bot_id=? AND id=?")
+            .bind(bot).bind(topic).execute(&self.control.db()).await?;
+        Ok(())
+    }
+}

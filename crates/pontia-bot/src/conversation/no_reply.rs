@@ -24,14 +24,15 @@ impl ConversationService {
     pub(super) async fn track_user_delivery(
         &self,
         bot: &str,
+        topic: Option<&str>,
         session: &str,
         message: &str,
         position: i64,
     ) -> Result<()> {
         // Capture before calling the client: a fast reply may commit before delivery returns.
-        sqlx::query("INSERT INTO bot_reply_checks(message_id,bot_id,session_id,event_position,reply_watermark)
-            SELECT ?, ?, ?, ?, coalesce(max(rowid),0) FROM bot_messages WHERE bot_id=? AND kind='bot_reply'")
-            .bind(message).bind(bot).bind(session).bind(position).bind(bot).execute(&self.control.db()).await?;
+        sqlx::query("INSERT INTO bot_reply_checks(message_id,bot_id,topic_id,session_id,event_position,reply_watermark)
+            SELECT ?, ?, ?, ?, ?, coalesce(max(rowid),0) FROM bot_messages WHERE bot_id=? AND kind='bot_reply'")
+            .bind(message).bind(bot).bind(topic).bind(session).bind(position).bind(bot).execute(&self.control.db()).await?;
         Ok(())
     }
 
@@ -46,12 +47,27 @@ impl ConversationService {
     // Replay committed events under the delivery gate, including events missed during restart.
     pub(super) async fn settle_reply_checks(&self, bot: &str, activity: &Activity) -> Result<()> {
         let checks: Vec<ReplyCheck> =
-            sqlx::query_as("SELECT * FROM bot_reply_checks WHERE bot_id=?")
+            sqlx::query_as("SELECT * FROM bot_reply_checks WHERE bot_id=? AND topic_id IS ?")
                 .bind(bot)
+                .bind(activity.topic_id.as_deref())
                 .fetch_all(&self.control.db())
                 .await?;
+        if checks.is_empty() {
+            return Ok(());
+        }
         for check in checks {
             self.settle_reply_check(bot, activity, check).await?;
+        }
+        if let Some(topic) = &activity.topic_id {
+            sqlx::query(
+                "UPDATE bot_topics SET awaiting_reply=0 WHERE id=? AND NOT EXISTS
+                (SELECT 1 FROM bot_reply_checks WHERE bot_id=? AND topic_id=?)",
+            )
+            .bind(topic)
+            .bind(bot)
+            .bind(topic)
+            .execute(&self.control.db())
+            .await?;
         }
         Ok(())
     }
@@ -105,14 +121,14 @@ impl ConversationService {
                     }
                 }
                 "turn.completed" if check.turn_id.is_some() && check.turn_id == event.turn_id => {
-                    let inserted = sqlx::query("INSERT INTO bot_no_reply_notices(id,bot_id,turn_id,created_at,timeline_ms)
-                        SELECT ?, ?, ?, ?, CAST(round(unixepoch(?, 'subsec') * 1000) AS INTEGER)
+                    let inserted = sqlx::query("INSERT INTO bot_no_reply_notices(id,bot_id,topic_id,turn_id,created_at,timeline_ms)
+                        SELECT ?, ?, ?, ?, ?, CAST(round(unixepoch(?, 'subsec') * 1000) AS INTEGER)
                         WHERE NOT EXISTS (SELECT 1 FROM bot_reply_check_replies r
                           JOIN bot_messages m ON m.id=r.reply_id JOIN bot_reply_checks c ON c.message_id=r.check_id
                           WHERE r.check_id=? AND m.rowid > c.reply_watermark
                             AND r.event_position >= ? AND r.event_position < ?)
                         ON CONFLICT(turn_id) DO NOTHING")
-                        .bind(&event.event_id).bind(bot).bind(&check.turn_id).bind(&event.created_at).bind(&event.created_at)
+                        .bind(&event.event_id).bind(bot).bind(activity.topic_id.as_deref()).bind(&check.turn_id).bind(&event.created_at).bind(&event.created_at)
                         .bind(&check.message_id).bind(check.dispatch_after).bind(event.position)
                         .execute(&self.control.db()).await?;
                     if inserted.rows_affected() != 0 {
@@ -147,7 +163,7 @@ impl ConversationService {
         id: Option<&str>,
     ) -> Result<Vec<TimedNotice>> {
         let mut q = sqlx::QueryBuilder::new(
-            "SELECT timeline_ms, id, 'bot.no_reply' AS kind, created_at, reloaded FROM bot_no_reply_notices WHERE bot_id=",
+            "SELECT timeline_ms, id, 'bot.no_reply' AS kind, created_at, reloaded FROM bot_no_reply_notices WHERE topic_id IS NULL AND bot_id=",
         );
         q.push_bind(bot);
         if let Some(id) = id {

@@ -358,7 +358,7 @@ async fn main_timeline_hides_reply_only_messages_and_keeps_shared_context_and_ro
 }
 
 #[tokio::test]
-async fn related_reply_inherits_only_open_topics() {
+async fn session_identity_scopes_replies_even_with_cross_topic_links() {
     let (app, router, open, archived) = topics_with_context().await;
     let archived_path = format!("{TOPICS}/{archived}");
     let (status, body) = write_json(
@@ -394,6 +394,73 @@ async fn related_reply_inherits_only_open_topics() {
     );
     assert_eq!(
         ids(&query(&router, &format!("{TOPICS}/{open}/messages"), &[]).await),
-        ["second", reply]
+        ["second"]
     );
+    assert!(ids(&page(&app, &[]).await).contains(&reply));
+    let reference = BotRole::new_topic_session_reference("a", &open);
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,session_token)
+        VALUES ('topic','generic','idle','bot',?,'pst_v1_topic')").bind(&reference).execute(&app.db).await.unwrap();
+    sqlx::query("UPDATE bot_topics SET session_ref=? WHERE id=?")
+        .bind(reference)
+        .bind(&open)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    let call = |path: &str, token: &str, input: Value| {
+        let request = Request::post(path)
+            .header("Authorization", format!("Bearer {token}"))
+            .header("Content-Type", "application/json")
+            .body(Body::from(
+                json!({"session_id":"topic","input":input}).to_string(),
+            ))
+            .unwrap();
+        router.clone().oneshot(request)
+    };
+    let input = json!({"message":"Topic reply","related_to":["root"]});
+    assert_eq!(
+        call("/local/bot/send-to-user", "pst_v1_s", input.clone())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(
+            "/local/bot/description",
+            "pst_v1_topic",
+            json!({"description":"changed"})
+        )
+        .await
+        .unwrap()
+        .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(
+            "/local/bot/send-to-user",
+            "pst_v1_topic",
+            json!({"message":"resolve elsewhere","resolve_todos":["context"]})
+        )
+        .await
+        .unwrap()
+        .status(),
+        StatusCode::FORBIDDEN
+    );
+    let (status, body) = json_response(
+        call("/local/bot/send-to-user", "pst_v1_topic", input)
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let scoped = body["data"]["message_id"].as_str().unwrap();
+    assert_eq!(
+        ids(&query(&router, &format!("{TOPICS}/{open}/messages"), &[]).await),
+        ["second", scoped]
+    );
+    assert_eq!(
+        ids(&query(&router, &format!("{archived_path}/messages"), &[]).await),
+        ["context", "root"]
+    );
+    assert!(!ids(&page(&app, &[]).await).contains(&scoped));
 }

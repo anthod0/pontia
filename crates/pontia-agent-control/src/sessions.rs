@@ -9,7 +9,12 @@ pub(crate) use agent_bindings::{
 pub use observations::{
     NativeSessionIdentity, NativeSessionObservation, NativeSessionService, NativeSubscription,
 };
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+    sync::{Arc, Mutex, Weak},
+};
+use tokio::sync::Mutex as AsyncMutex;
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -95,6 +100,8 @@ pub enum SessionCreationStatus {
     Started,
 }
 
+type CreationGates = HashMap<crate::SessionOwnership, Weak<AsyncMutex<()>>>;
+
 #[derive(Clone)]
 pub struct SessionCommandService {
     pool: SqlitePool,
@@ -104,7 +111,7 @@ pub struct SessionCommandService {
     turns: crate::TurnCommandService,
     inbox: std::sync::Arc<crate::InboxCommandService>,
     pontia_home: PathBuf,
-    creation_gate: std::sync::Arc<tokio::sync::Mutex<()>>,
+    creation_gates: Arc<Mutex<CreationGates>>,
     fork_gate: std::sync::Arc<tokio::sync::Mutex<()>>,
 }
 
@@ -123,7 +130,7 @@ impl SessionCommandService {
         pontia_home: PathBuf,
     ) -> Self {
         Self {
-            creation_gate: std::sync::Arc::default(),
+            creation_gates: Arc::default(),
             fork_gate: std::sync::Arc::default(),
             pool,
             event_ingest,

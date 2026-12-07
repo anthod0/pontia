@@ -216,7 +216,7 @@ pub struct TopicService {
     pool: SqlitePool,
 }
 
-fn validated_title(title: &str) -> Result<&str> {
+pub(crate) fn validated_title(title: &str) -> Result<&str> {
     let title = title.trim();
     if !(1..=60).contains(&title.chars().count()) {
         return Err(Error::Domain(

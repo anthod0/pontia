@@ -96,6 +96,36 @@ impl HandoffService {
         }
     }
 
+    pub(crate) async fn topic_instructions(
+        &self,
+        topic: &str,
+        title: &str,
+        current: &str,
+    ) -> Result<String, Error> {
+        let history: Vec<(String, String)> = sqlx::query_as(
+            "SELECT kind,content FROM (SELECT m.kind,m.content,m.timeline_ms,m.id
+             FROM bot_topic_messages tm JOIN bot_messages m ON m.id=tm.message_id
+             WHERE tm.topic_id=? AND m.id!=? AND m.status='normal'
+             ORDER BY tm.membership='root' DESC,m.timeline_ms DESC,m.id DESC LIMIT 25)
+             ORDER BY timeline_ms,id",
+        )
+        .bind(topic)
+        .bind(current)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut instructions = format!(
+            "You are the Topic Bot for {topic}. Reply to the user with `pontia bot send-to-user`.\n\nTopic title\n{}User preferences\n{}Historical conversation\n",
+            render::data(title),
+            render::data(&self.user.read_for_handoff().await?)
+        );
+        for (kind, content) in history {
+            instructions.push_str(&kind);
+            instructions.push('\n');
+            instructions.push_str(&render::data(&content));
+        }
+        Ok(instructions)
+    }
+
     pub fn with_workflows(mut self, workflows: WorkflowQueryService) -> Self {
         self.workflows = Some(workflows);
         self
@@ -146,18 +176,18 @@ impl HandoffService {
         let messages: Vec<HistoryMessage> = sqlx::query_as(
             &format!("SELECT {MESSAGE_COLUMNS}, (SELECT json_group_array(target_id ORDER BY target_id) FROM bot_message_links
                             WHERE message_id = m.id AND (m.kind = 'bot_reply' OR m.link_source = 'bot')) AS related_to
-             FROM bot_messages m WHERE bot_id = ?
+             FROM bot_messages m WHERE bot_id = ? AND {visible}
              AND id NOT IN (SELECT value FROM json_each(?))
-             ORDER BY created_at DESC, id DESC LIMIT 25"),
+             ORDER BY created_at DESC, id DESC LIMIT 25", visible=pontia_storage_sqlite::repositories::bot_messages::VISIBLE_WITHOUT_TOPIC_REPLIES),
         )
         .bind(bot_id)
         .bind(serde_json::json!(pending_message_ids).to_string())
         .fetch_all(&self.pool)
         .await?;
         let todos: Vec<OpenTodo> = sqlx::query_as(
-            "SELECT m.id, t.opened_at AS created_at, m.kind, t.opened_by, m.content, count(*) OVER () AS total
+            &format!("SELECT m.id, t.opened_at AS created_at, m.kind, t.opened_by, m.content, count(*) OVER () AS total
              FROM bot_messages m JOIN bot_todos t ON t.message_id = m.id
-             WHERE m.bot_id = ? AND t.state = 'open' ORDER BY t.opened_at DESC, m.id DESC LIMIT 20",
+             WHERE m.bot_id = ? AND t.state = 'open' AND {visible} ORDER BY t.opened_at DESC, m.id DESC LIMIT 20",visible=pontia_storage_sqlite::repositories::bot_messages::VISIBLE_WITHOUT_TOPIC_REPLIES),
         ).bind(bot_id).fetch_all(&self.pool).await?;
         let mut helpers: Vec<_> = helpers
             .iter()

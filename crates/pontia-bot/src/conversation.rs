@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
 };
 
 use pontia_agent_control::{AgentControl, SessionOwnership};
@@ -34,6 +34,7 @@ pub use generation::GenerationLimits;
 mod sessions;
 mod timeline;
 mod todos;
+mod topic_sessions;
 mod topics;
 pub use timeline::{NOTICE_EVENTS, TimelinePage};
 
@@ -63,6 +64,9 @@ pub enum ConversationUpdate {
 }
 
 struct Activity {
+    topic_id: Option<String>,
+    topic_lifecycle: tokio::sync::RwLock<()>,
+    topics: Mutex<HashMap<String, Weak<Activity>>>,
     recording: AsyncMutex<()>,
     delivery: AsyncMutex<()>,
     reply: AsyncMutex<()>,
@@ -76,6 +80,9 @@ struct Activity {
 impl Default for Activity {
     fn default() -> Self {
         Self {
+            topic_id: None,
+            topic_lifecycle: Default::default(),
+            topics: Default::default(),
             recording: AsyncMutex::default(),
             delivery: AsyncMutex::default(),
             reply: AsyncMutex::default(),
@@ -229,6 +236,23 @@ impl ConversationService {
             .clone()
     }
 
+    fn target_activity(&self, bot: &str, topic: Option<&str>) -> Arc<Activity> {
+        let main = self.activity(bot);
+        let Some(id) = topic else { return main };
+        let mut topics = main.topics.lock().unwrap();
+        topics.retain(|_, activity| activity.strong_count() > 0);
+        let slot = topics.entry(id.to_owned()).or_default();
+        slot.upgrade().unwrap_or_else(|| {
+            let activity = Arc::new(Activity {
+                topic_id: Some(id.to_owned()),
+                updates: main.updates.clone(),
+                ..Default::default()
+            });
+            *slot = Arc::downgrade(&activity);
+            activity
+        })
+    }
+
     pub fn subscribe(&self, bot_id: &str) -> broadcast::Receiver<ConversationUpdate> {
         self.activity(bot_id).updates.subscribe()
     }
@@ -380,23 +404,27 @@ impl ConversationService {
     }
 
     pub async fn send_to_user(&self, request: ReplyRequest) -> Result<SentReply> {
-        let bot = self
-            .bot_for_session(&request.session_id)
-            .await?
-            .ok_or_else(|| Error::Conflict {
-                code: "bot_session_required",
-                message: IdentityError.to_string(),
-            })?;
+        let (bot_id, topic) = match self.topic_owner(&request.session_id).await? {
+            Some((bot, topic)) => (bot, Some(topic)),
+            None => (self.require_bot(&request.session_id).await?.bot_id, None),
+        };
         if request.input.message.trim().is_empty() {
             return Err(Error::Domain("message cannot be empty".into()));
         }
-        let activity = self.activity(&bot.bot_id);
+        let activity = self.target_activity(&bot_id, topic.as_deref());
         let _guard = activity.reply.lock().await;
-        activity.notify(ConversationUpdate::Typing);
+        if topic.is_none() {
+            activity.notify(ConversationUpdate::Typing);
+        }
         let mut progress = ReplyInProgress(&activity, None);
         let sent = self
             .messages
-            .reply(&bot.bot_id, &request.session_id, &request.input)
+            .reply(
+                &bot_id,
+                topic.as_deref(),
+                &request.session_id,
+                &request.input,
+            )
             .await?;
         if !request.input.todo && request.input.resolve_todos.is_empty() {
             progress.1 = Some(sent.message.clone());
@@ -413,6 +441,17 @@ impl BotIdentity for ConversationService {
         Box<dyn Future<Output = std::result::Result<BotAccess, IdentityError>> + Send + 'a>,
     > {
         Box::pin(async move {
+            if self
+                .topic_owner(session_id)
+                .await
+                .map_err(|_| IdentityError)?
+                .is_some()
+            {
+                return Ok(BotAccess {
+                    role: BotRole::Topic,
+                    workspace_id: None,
+                });
+            }
             if let Some(ownership) = self
                 .control
                 .queries()

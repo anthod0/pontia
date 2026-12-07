@@ -22,13 +22,14 @@ impl DeletionBlockers {
 impl ConversationService {
     pub async fn deletion_blockers(&self, bot_id: &str) -> Result<DeletionBlockers> {
         self.records.get(bot_id).await?;
-        let pending = self.activity(bot_id).has_pending_input();
+        let activity = self.activity(bot_id);
+        let pending = activity.has_pending_input() || activity.topic_lifecycle.try_write().is_err();
         self.blockers(bot_id, pending).await
     }
 
     async fn blockers(&self, bot_id: &str, pending_input: bool) -> Result<DeletionBlockers> {
         let mut running = pending_input;
-        for session in self.generation_sessions(bot_id).await? {
+        for session in self.chat_sessions(bot_id).await? {
             running |= self.session_running(&session).await?;
         }
         let helpers = crate::helpers::open_sessions(&self.control, bot_id).await?;
@@ -45,6 +46,10 @@ impl ConversationService {
         }
         // Holding the delivery gate keeps input from starting a Bot Session during deletion,
         // and the recording gate keeps new chat messages out while they are deleted.
+        let _topic_lifecycle = activity
+            .topic_lifecycle
+            .try_write()
+            .map_err(|_| still_working())?;
         let _delivery = activity.delivery.lock().await;
         let _recording = activity.recording.lock().await;
         let blockers = self.blockers(bot_id, activity.has_pending_input()).await?;
@@ -52,7 +57,7 @@ impl ConversationService {
             return Err(blocked(&blockers));
         }
         // Each main Session is settled; end it so no runtime outlives its Bot. Its record remains.
-        for session in self.generation_sessions(bot_id).await? {
+        for session in self.chat_sessions(bot_id).await? {
             let state = self
                 .control
                 .queries()
@@ -89,8 +94,8 @@ impl ConversationService {
         Ok(())
     }
 
-    /// Main Sessions from every generation of this Bot, including retired ones.
-    async fn generation_sessions(&self, bot_id: &str) -> Result<Vec<String>> {
+    /// Main and Topic Sessions from every generation of this Bot, including retired ones.
+    async fn chat_sessions(&self, bot_id: &str) -> Result<Vec<String>> {
         let mut sessions = Vec::new();
         for session in self
             .control
@@ -103,7 +108,17 @@ impl ConversationService {
                 .queries()
                 .session_ownership(&session)
                 .await?
-                .is_some_and(|ownership| super::main_session_bot_id(&ownership) == Some(bot_id))
+                .is_some_and(|ownership| {
+                    crate::session_reference::BotSessionRef::from_ownership(&ownership).is_some_and(
+                        |reference| {
+                            reference.bot_id == bot_id
+                                && matches!(
+                                    reference.role,
+                                    super::BotRole::Bot | super::BotRole::Topic
+                                )
+                        },
+                    )
+                })
             {
                 sessions.push(session);
             }

@@ -26,9 +26,27 @@ pub enum WorkStatus {
 }
 
 impl ConversationService {
-    pub(super) async fn await_reply(&self, bot_id: &str) -> Result<()> {
-        sqlx::query("UPDATE bots SET awaiting_reply = 1 WHERE bot_id = ?")
-            .bind(bot_id)
+    pub(super) async fn set_awaiting_reply(
+        &self,
+        bot: &str,
+        topic: Option<&str>,
+        waiting: bool,
+        position: Option<i64>,
+    ) -> Result<()> {
+        let (statement, id) = match topic {
+            Some(id) => (
+                "UPDATE bot_topics SET awaiting_reply=?, awaiting_reply_after=coalesce(?,awaiting_reply_after) WHERE id=?",
+                id,
+            ),
+            None => (
+                "UPDATE bots SET awaiting_reply=?, awaiting_reply_after=coalesce(?,awaiting_reply_after) WHERE bot_id=?",
+                bot,
+            ),
+        };
+        sqlx::query(statement)
+            .bind(waiting)
+            .bind(position)
+            .bind(id)
             .execute(&self.control.db())
             .await?;
         Ok(())

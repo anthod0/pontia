@@ -105,7 +105,27 @@ impl ConversationService {
 
     async fn submit(&self, bot_id: &str, input: Input) -> Result<SentBotMessage> {
         self.records.get(bot_id).await?;
-        let activity = self.activity(bot_id);
+        let topic_id = match &input {
+            Input::New(_, topic) => topic.clone(),
+            Input::Retry(id) => self
+                .topics()
+                .user_reply_topic(bot_id, id)
+                .await?
+                .map(|topic| topic.id),
+        };
+        let main = self.activity(bot_id);
+        let _lifecycle = if topic_id.is_some() {
+            Some(main.topic_lifecycle.read().await)
+        } else {
+            None
+        };
+        let activity = self.target_activity(bot_id, topic_id.as_deref());
+        // Serialize topic archive with both recording and delivery.
+        let topic_gate = if topic_id.is_some() {
+            Some(activity.delivery.lock().await)
+        } else {
+            None
+        };
         let recording = activity.recording.lock().await;
         let message = match input {
             Input::New(content, topic) => {
@@ -113,15 +133,35 @@ impl ConversationService {
                     .append_in_topic(bot_id, MessageKind::UserInput, &content, topic.as_deref())
                     .await?
             }
-            Input::Retry(id) => self.messages.retry(bot_id, &id).await?,
+            Input::Retry(id) => {
+                if let Some(topic) = &topic_id {
+                    let open: bool = sqlx::query_scalar(
+                        "SELECT status='open' FROM bot_topics WHERE id=? AND bot_id=?",
+                    )
+                    .bind(topic)
+                    .bind(bot_id)
+                    .fetch_one(&self.control.db())
+                    .await?;
+                    if !open {
+                        return Err(Error::StateConflict(
+                            "Reopen the archived topic before retrying".into(),
+                        ));
+                    }
+                }
+                self.messages.retry(bot_id, &id).await?
+            }
         };
         let pending = activity.track_input(&message.id);
-        self.await_reply(bot_id).await?;
+        self.set_awaiting_reply(bot_id, activity.topic_id.as_deref(), true, None)
+            .await?;
         activity.notify(ConversationUpdate::Message {
             message: message.clone(),
         });
         drop(recording);
-        let _delivery = activity.delivery.lock().await;
+        let _delivery = match topic_gate {
+            Some(guard) => guard,
+            None => activity.delivery.lock().await,
+        };
         let result = self
             .deliver(
                 bot_id,
@@ -207,7 +247,8 @@ impl ConversationService {
         }
         let id = uuid::Uuid::now_v7().to_string();
         let pending = activity.track_input(&id);
-        self.await_reply(bot_id).await?;
+        self.set_awaiting_reply(bot_id, activity.topic_id.as_deref(), true, None)
+            .await?;
         activity.notify(ConversationUpdate::Changed);
         let result = self
             .deliver(bot_id, input, &activity, Some(revision), mode, None)
@@ -236,7 +277,33 @@ impl ConversationService {
                     .error());
             }
         }
-        self.await_reply(bot_id).await?;
+        self.set_awaiting_reply(bot_id, activity.topic_id.as_deref(), true, None)
+            .await?;
+        if let Some(topic) = &activity.topic_id {
+            let bot = self.records.get(bot_id).await?;
+            let session = self
+                .topic_session(&bot, topic, user_message.expect("topic user delivery"))
+                .await;
+            let id = match session {
+                Ok(id) => id,
+                Err(error) => {
+                    self.set_awaiting_reply(bot_id, Some(topic), false, None)
+                        .await?;
+                    return Err(error);
+                }
+            };
+            return self
+                .submit_to_session(
+                    bot_id,
+                    &id,
+                    activity,
+                    input,
+                    user_message,
+                    SendMode::Immediate,
+                )
+                .await
+                .map(Some);
+        }
         self.rotate(bot_id, activity, time::OffsetDateTime::now_utc())
             .await?;
         let bot = self.records.get(bot_id).await?;
@@ -318,10 +385,11 @@ impl ConversationService {
         target_id: &str,
     ) -> Result<bool> {
         let created_at: Option<String> = sqlx::query_scalar(
-            "SELECT created_at FROM bot_messages WHERE bot_id = ? AND id = ? AND status = 'normal'",
+            "SELECT created_at FROM bot_messages m WHERE bot_id=? AND id=? AND status='normal'
+             AND (SELECT topic_id FROM bot_topic_messages WHERE message_id=m.id AND membership='reply' LIMIT 1) IS ?",
         )
         .bind(bot_id)
-        .bind(target_id)
+        .bind(target_id).bind(activity.topic_id.as_deref())
         .fetch_optional(&self.control.db())
         .await?;
         let Some(created_at) = created_at else {
@@ -391,8 +459,14 @@ impl ConversationService {
                     )
                 })
                 .unwrap_or_default();
-            self.track_user_delivery(bot_id, session_id, id, position)
-                .await?;
+            self.track_user_delivery(
+                bot_id,
+                activity.topic_id.as_deref(),
+                session_id,
+                id,
+                position,
+            )
+            .await?;
             InputPayload::from(format!(
                 "Source: User\nMessage: {id}{topic_header}\n\n{content}"
             ))
@@ -400,13 +474,8 @@ impl ConversationService {
         } else {
             InputPayload::from(input)
         };
-        sqlx::query(
-            "UPDATE bots SET awaiting_reply = 1, awaiting_reply_after = ? WHERE bot_id = ?",
-        )
-        .bind(position)
-        .bind(bot_id)
-        .execute(&self.control.db())
-        .await?;
+        self.set_awaiting_reply(bot_id, activity.topic_id.as_deref(), true, Some(position))
+            .await?;
         let result = send_input(&self.control, session_id, payload, send_mode).await;
         if result.is_err()
             && let Some(id) = user_message
@@ -414,9 +483,7 @@ impl ConversationService {
             self.drop_reply_check(id).await?;
         }
         if result.is_err() && !matches!(&result, Err(DeliveryError::Uncertain(_))) {
-            sqlx::query("UPDATE bots SET awaiting_reply = 0 WHERE bot_id = ?")
-                .bind(bot_id)
-                .execute(&self.control.db())
+            self.set_awaiting_reply(bot_id, activity.topic_id.as_deref(), false, None)
                 .await?;
         }
         result.map(BotInputDelivery::from).map_err(Error::from)

@@ -108,9 +108,21 @@ fn should_settle_reply_checks(event: &DomainEvent) -> bool {
     )
 }
 
+fn needs_reply_check_retry(result: Result<bool>) -> bool {
+    match result {
+        Ok(settled) => !settled,
+        Err(error) => {
+            tracing::warn!(%error, "Could not settle Bot reply checks");
+            true
+        }
+    }
+}
+
 fn schedule_reply_check_retry(retry: Pin<&mut tokio::time::Sleep>, retry_pending: &mut bool) {
-    retry.reset(tokio::time::Instant::now() + REPLY_CHECK_RETRY_INTERVAL);
-    *retry_pending = true;
+    if !*retry_pending {
+        retry.reset(tokio::time::Instant::now() + REPLY_CHECK_RETRY_INTERVAL);
+        *retry_pending = true;
+    }
 }
 
 pub(super) enum SwitchFailure {
@@ -189,7 +201,7 @@ impl ConversationService {
             self.retire_obsolete(bot_id, &activity).await?;
         }
         self.settle_reply_checks(bot_id, &activity).await?;
-        let updated = sqlx::query("UPDATE bot_no_reply_notices SET reloaded = 1 WHERE reloaded = 0 AND id = (SELECT id FROM bot_no_reply_notices WHERE bot_id = ? ORDER BY timeline_ms DESC, id DESC LIMIT 1)")
+        let updated = sqlx::query("UPDATE bot_no_reply_notices SET reloaded = 1 WHERE reloaded = 0 AND id = (SELECT id FROM bot_no_reply_notices WHERE bot_id = ? AND topic_id IS NULL ORDER BY timeline_ms DESC, id DESC LIMIT 1)")
             .bind(bot_id).execute(&self.control.db()).await?;
         if updated.rows_affected() != 0 {
             activity.notify(ConversationUpdate::Changed);
@@ -206,8 +218,7 @@ impl ConversationService {
         let mut retry_pending = false;
         let mut recovery_attempts = 0;
         let mut idle_rotation_retry = None;
-        if let Err(error) = self.settle_all_reply_checks().await {
-            tracing::warn!(%error, "Bot reply check recovery failed");
+        if needs_reply_check_retry(self.settle_all_reply_checks().await) {
             schedule_reply_check_retry(reply_check_retry.as_mut(), &mut retry_pending);
         }
         if let Err(error) = self.recover_generations(OffsetDateTime::now_utc()).await {
@@ -279,9 +290,10 @@ impl ConversationService {
                 } => {
                     idle_rotation_retry = None;
                     if settle_reply_checks
-                        && let Err(error) = self.settle_session_reply_checks(&session_id).await
+                        && needs_reply_check_retry(
+                            self.settle_session_reply_checks(&session_id).await,
+                        )
                     {
-                        tracing::warn!(%session_id, %error, "Bot reply check settlement failed");
                         schedule_reply_check_retry(reply_check_retry.as_mut(), &mut retry_pending);
                     }
                     if reconcile
@@ -303,8 +315,7 @@ impl ConversationService {
                 GenerationWake::Lagged => {
                     idle_rotation_retry = None;
                     retry_pending = false;
-                    if let Err(error) = self.settle_all_reply_checks().await {
-                        tracing::warn!(%error, "Bot reply check recovery failed");
+                    if needs_reply_check_retry(self.settle_all_reply_checks().await) {
                         schedule_reply_check_retry(reply_check_retry.as_mut(), &mut retry_pending);
                     }
                     if let Err(error) = self.reconcile_generations(OffsetDateTime::now_utc()).await
@@ -328,8 +339,7 @@ impl ConversationService {
                 }
                 GenerationWake::RetryReplyChecks => {
                     retry_pending = false;
-                    if let Err(error) = self.settle_all_reply_checks().await {
-                        tracing::warn!(%error, "Bot reply check recovery failed");
+                    if needs_reply_check_retry(self.settle_all_reply_checks().await) {
                         schedule_reply_check_retry(reply_check_retry.as_mut(), &mut retry_pending);
                     }
                 }
@@ -337,12 +347,20 @@ impl ConversationService {
         }
     }
 
-    async fn settle_all_reply_checks(&self) -> Result<()> {
+    async fn settle_all_reply_checks(&self) -> Result<bool> {
+        let mut settled = true;
         let mut first_error = None;
-        for bot in self.records.list().await? {
-            let activity = self.activity(&bot.bot_id);
-            let _delivery = activity.delivery.lock().await;
-            if let Err(error) = self.settle_reply_checks(&bot.bot_id, &activity).await
+        let targets: Vec<(String, Option<String>)> =
+            sqlx::query_as("SELECT DISTINCT bot_id,topic_id FROM bot_reply_checks")
+                .fetch_all(&self.control.db())
+                .await?;
+        for (bot, topic) in targets {
+            let activity = self.target_activity(&bot, topic.as_deref());
+            let Ok(_delivery) = activity.delivery.try_lock() else {
+                settled = false;
+                continue;
+            };
+            if let Err(error) = self.settle_reply_checks(&bot, &activity).await
                 && first_error.is_none()
             {
                 first_error = Some(error);
@@ -350,17 +368,27 @@ impl ConversationService {
         }
         match first_error {
             Some(error) => Err(error),
-            None => Ok(()),
+            None => Ok(settled),
         }
     }
 
-    async fn settle_session_reply_checks(&self, session_id: &str) -> Result<()> {
-        let Some(bot_id) = self.owner_bot_id(session_id).await? else {
-            return Ok(());
+    async fn settle_session_reply_checks(&self, session_id: &str) -> Result<bool> {
+        let Some(owner) = self.control.queries().session_ownership(session_id).await? else {
+            return Ok(true);
         };
-        let activity = self.activity(&bot_id);
-        let _delivery = activity.delivery.lock().await;
-        self.settle_reply_checks(&bot_id, &activity).await
+        let Some(binding) = crate::session_reference::BotSessionRef::from_ownership(&owner) else {
+            return Ok(true);
+        };
+        if !matches!(binding.role, BotRole::Bot | BotRole::Topic) {
+            return Ok(true);
+        }
+        let bot_id = binding.bot_id;
+        let activity = self.target_activity(bot_id, binding.topic_id);
+        let Ok(_delivery) = activity.delivery.try_lock() else {
+            return Ok(false);
+        };
+        self.settle_reply_checks(bot_id, &activity).await?;
+        Ok(true)
     }
 
     pub async fn reconcile_generations(&self, now: OffsetDateTime) -> Result<()> {

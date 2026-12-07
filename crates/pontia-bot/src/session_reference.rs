@@ -6,6 +6,7 @@ use crate::identity::BotRole;
 impl BotRole {
     pub(crate) fn reference_prefix(self) -> &'static str {
         match self {
+            Self::Topic => "topic:",
             Self::Bot => "main:",
             Self::Helper => "helper:",
             Self::Retrieval => "retrieval:",
@@ -17,26 +18,47 @@ impl BotRole {
         format!("{}{bot_id}:", self.reference_prefix())
     }
 
+    /// Creates a reference for a bot-wide role. Topic launches use
+    /// [Self::new_topic_session_reference] to bind their topic as well.
     pub fn new_session_reference(self, bot_id: &str) -> String {
+        assert_ne!(self, Self::Topic, "Topic sessions require a topic ID");
         format!("{}{}", self.bot_reference_prefix(bot_id), Uuid::now_v7())
+    }
+
+    pub fn new_topic_session_reference(bot_id: &str, topic: &str) -> String {
+        format!("topic:{bot_id}:{topic}:{}", Uuid::now_v7())
     }
 }
 
 pub(crate) struct BotSessionRef<'a> {
     pub role: BotRole,
+    pub topic_id: Option<&'a str>,
     pub bot_id: &'a str,
 }
 
 impl<'a> BotSessionRef<'a> {
     pub fn parse(reference: &'a str) -> Option<Self> {
-        use BotRole::{Bot, Dreaming, Helper, Retrieval};
+        use BotRole::{Bot, Dreaming, Helper, Retrieval, Topic};
 
-        let (role, rest) = [Bot, Helper, Retrieval, Dreaming]
+        let (role, rest) = [Bot, Helper, Retrieval, Dreaming, Topic]
             .into_iter()
             .find_map(|role| Some((role, reference.strip_prefix(role.reference_prefix())?)))?;
         let (bot_id, launch) = rest.split_once(':')?;
+        let (topic_id, launch) = if role == Topic {
+            let (topic, launch) = launch.split_once(':')?;
+            if topic.is_empty() {
+                return None;
+            }
+            (Some(topic), launch)
+        } else {
+            (None, launch)
+        };
         Uuid::parse_str(launch).ok()?;
-        (!bot_id.is_empty()).then_some(Self { role, bot_id })
+        (!bot_id.is_empty()).then_some(Self {
+            role,
+            bot_id,
+            topic_id,
+        })
     }
 
     pub fn from_ownership(owner: &'a SessionOwnership) -> Option<Self> {
@@ -65,6 +87,24 @@ mod tests {
             assert_ne!(role.new_session_reference("bot_a"), reference);
             let parsed = BotSessionRef::parse(&reference).unwrap();
             assert_eq!((parsed.role, parsed.bot_id), (role, "bot_a"));
+        }
+    }
+
+    #[test]
+    fn topic_reference_requires_an_owner_topic_and_launch() {
+        let reference = BotRole::new_topic_session_reference("bot_a", "t1");
+        let parsed = BotSessionRef::parse(&reference).unwrap();
+        assert_eq!(
+            (parsed.role, parsed.bot_id, parsed.topic_id),
+            (BotRole::Topic, "bot_a", Some("t1"))
+        );
+        for invalid in [
+            format!("topic:a:{}", Uuid::nil()),
+            format!("topic:a::{}", Uuid::nil()),
+            format!("topic::t:{}", Uuid::nil()),
+            "topic:a:t:old".into(),
+        ] {
+            assert!(BotSessionRef::parse(&invalid).is_none());
         }
     }
 

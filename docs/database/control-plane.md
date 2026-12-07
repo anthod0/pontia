@@ -82,10 +82,11 @@ CREATE TABLE bot_reply_checks (
     reply_watermark INTEGER NOT NULL,
     dispatch_after INTEGER,
     native_turn_id TEXT,
-    turn_id TEXT
+    turn_id TEXT,
+    topic_id TEXT REFERENCES bot_topics(id) ON DELETE CASCADE
 );
 
-CREATE INDEX idx_bot_reply_checks_bot ON bot_reply_checks(bot_id);
+CREATE INDEX idx_bot_reply_checks_target ON bot_reply_checks(bot_id, topic_id);
 
 CREATE TABLE bot_reply_check_replies (
     check_id TEXT NOT NULL REFERENCES bot_reply_checks(message_id) ON DELETE CASCADE,
@@ -100,7 +101,8 @@ CREATE TABLE bot_no_reply_notices (
     turn_id TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL,
     timeline_ms INTEGER NOT NULL,
-    reloaded INTEGER NOT NULL DEFAULT 0
+    reloaded INTEGER NOT NULL DEFAULT 0,
+    topic_id TEXT REFERENCES bot_topics(id) ON DELETE CASCADE
 );
 
 CREATE INDEX idx_bot_no_reply_timeline ON bot_no_reply_notices(bot_id, timeline_ms, id);
@@ -623,7 +625,10 @@ CREATE TABLE bot_topics (
     archived_at TEXT,
     pinned_at TEXT,
     pinned INTEGER GENERATED ALWAYS AS (pinned_at IS NOT NULL) VIRTUAL,
-    updated_at TEXT
+    updated_at TEXT,
+    session_ref TEXT,
+    awaiting_reply INTEGER NOT NULL DEFAULT 0,
+    awaiting_reply_after INTEGER
 );
 
 CREATE INDEX idx_bot_topics_status_activity

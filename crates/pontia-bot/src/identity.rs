@@ -6,6 +6,7 @@ pub const TOOL_ADDR_ENV: &str = "PONTIA_BOT_API_ADDR";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BotRole {
     Bot,
+    Topic,
     Helper,
     Retrieval,
     Dreaming,
