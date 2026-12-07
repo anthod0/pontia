@@ -120,6 +120,7 @@
         source={deferHeavyRendering ? deferredSource : content}
         streaming={streaming || deferHeavyRendering}
         {streamId}
+        options={{ breaks: variant === 'user' }}
         extensions={[anchorExtension]}
         {renderers}
       >

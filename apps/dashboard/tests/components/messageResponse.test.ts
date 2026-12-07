@@ -134,3 +134,48 @@ test("renders a four-space indented code block as literal text", () => {
   expect(container.querySelector("pre code")?.textContent).toBe("<sample>\n  second line");
   expect(container.querySelector("sample")).toBeNull();
 });
+
+test.each(["user", "default", "context"] as const)(
+  "renders soft breaks according to the %s message variant",
+  (variant) => {
+    const { container } = render(MessageResponse, {
+      props: { variant, markdown: true, content: "**first**\nsecond\n\nthird" },
+    });
+
+    const paragraphs = container.querySelectorAll("p");
+    expect(paragraphs).toHaveLength(2);
+    expect(paragraphs[0].querySelectorAll("strong + br")).toHaveLength(variant === "user" ? 1 : 0);
+    expect(paragraphs[1]).toHaveTextContent("third");
+  },
+);
+
+test("preserves Markdown blocks around user-entered line breaks", () => {
+  const { container } = render(MessageResponse, {
+    props: {
+      variant: "user",
+      markdown: true,
+      content: [
+        "- first",
+        "- second",
+        "",
+        "> quoted",
+        "> continuation",
+        "",
+        "```",
+        "one",
+        "two",
+        "```",
+        "",
+        "| column |",
+        "| --- |",
+        "| value |",
+      ].join("\n"),
+    },
+  });
+
+  expect(container.querySelectorAll("ul > li")).toHaveLength(2);
+  expect(container.querySelector("blockquote p br")).toBeInTheDocument();
+  expect(container.querySelector("pre code")?.textContent).toBe("one\ntwo");
+  expect(container.querySelector("tbody td")).toHaveTextContent("value");
+  expect(container.querySelectorAll("br")).toHaveLength(1);
+});
