@@ -430,6 +430,7 @@ async fn claude_http_creation_inbox_live_output_interrupt_and_exit_share_applica
     let mut stream = response.into_body();
     tokio::time::timeout(Duration::from_secs(5), async {
         let mut text = false;
+        let expected_error = "User declined\nSkipped";
         let mut failed_tool = false;
         while !text || !failed_tool {
             let frame = stream.frame().await.unwrap().unwrap();
@@ -442,13 +443,15 @@ async fn claude_http_creation_inbox_live_output_interrupt_and_exit_share_applica
                     let event: Value = serde_json::from_str(data).unwrap();
                     if let Some(items) = event["items"].as_array() {
                         text |= items.iter().any(|item| item["text"] == "tool");
-                        failed_tool |= items.iter().any(|item| item["result"]["error"] == "denied");
+                        failed_tool |= items
+                            .iter()
+                            .any(|item| item["result"]["error"] == expected_error);
                     }
                     if let Some(updates) = event["updates"].as_array() {
                         text |= updates.iter().any(|update| update["delta"] == "tool");
                         failed_tool |= updates
                             .iter()
-                            .any(|update| update["result"]["error"] == "denied");
+                            .any(|update| update["result"]["error"] == expected_error);
                     }
                 }
             }
