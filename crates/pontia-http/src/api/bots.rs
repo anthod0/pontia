@@ -12,7 +12,10 @@ use axum::{
 use pontia_agent_control::{agent_clients::AgentClientService, client_contract::DetectionContext};
 use pontia_bot::{
     conversation::{ConversationUpdate, ReplyRequest},
-    messages::TodoAction,
+    messages::{
+        TodoAction,
+        topics::{CreateTopicInput, TopicListFilter},
+    },
     records::{BotConfiguration, CreateError, Locale},
 };
 use serde::Deserialize;
@@ -189,6 +192,7 @@ pub async fn search(
 #[serde(deny_unknown_fields)]
 pub struct SendInput {
     content: String,
+    topic_id: Option<String>,
 }
 
 pub async fn send(
@@ -198,15 +202,98 @@ pub async fn send(
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
     Ok(ok(
-        json!({"message": state.bots().send(&bot_id, &request.content).await?}),
+        json!({"message": state.bots().send_in_topic(&bot_id, &request.content, request.topic_id.as_deref()).await?}),
     ))
+}
+
+pub async fn create_topic(
+    State(state): State<BotState>,
+    Path(bot_id): Path<String>,
+    request: Result<Json<CreateTopicInput>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Json(input) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    let created = state
+        .bots()
+        .create_topic(&bot_id, input)
+        .await
+        .map_err(|error| match error {
+            pontia_core::Error::Conflict {
+                code: "topic_already_exists",
+                message: topic_id,
+            } => ApiError::custom_with_meta(
+                StatusCode::CONFLICT,
+                "topic_already_exists",
+                "A topic already exists for this message",
+                json!({"topic_id": topic_id}),
+            ),
+            other => other.into(),
+        })?;
+    Ok(ok(json!(created)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TopicListQuery {
+    #[serde(default)]
+    filter: TopicListFilter,
+    before: Option<String>,
+    limit: Option<u32>,
+}
+
+pub async fn list_topics(
+    State(state): State<BotState>,
+    Path(bot_id): Path<String>,
+    query: Result<Query<TopicListQuery>, QueryRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Query(query) = query.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    let page = state
+        .bots()
+        .list_topics(
+            &bot_id,
+            query.filter,
+            query.before.as_deref(),
+            query.limit.unwrap_or(30),
+        )
+        .await?;
+    Ok(ok(json!(page)))
+}
+
+pub async fn topic_messages(
+    State(state): State<BotState>,
+    Path((bot_id, topic_id)): Path<(String, String)>,
+    query: Result<Query<TimelineQuery>, QueryRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Query(query) = query.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    let page = state
+        .bots()
+        .topic_messages_page(
+            &bot_id,
+            &topic_id,
+            query.before.as_deref(),
+            query.around.as_deref(),
+            query.limit.unwrap_or(50),
+        )
+        .await?;
+    Ok(ok(json!(page)))
+}
+
+#[derive(Deserialize)]
+pub struct TodoQuery {
+    topic_id: Option<String>,
 }
 
 pub async fn todos(
     State(state): State<BotState>,
     Path(bot_id): Path<String>,
+    query: Result<Query<TodoQuery>, QueryRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    Ok(ok(json!(state.bots().todos(&bot_id).await?)))
+    let Query(query) = query.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    Ok(ok(json!(
+        state
+            .bots()
+            .todos_in_topic(&bot_id, query.topic_id.as_deref())
+            .await?
+    )))
 }
 
 pub async fn resolve_todo(

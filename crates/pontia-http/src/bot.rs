@@ -152,6 +152,14 @@ pub fn bot_router(state: BotState) -> Router {
             post(api::bots::retry),
         )
         .route("/api/v1/bots/{bot_id}/reload", post(api::bots::reload))
+        .route(
+            "/api/v1/bots/{bot_id}/topics",
+            get(api::bots::list_topics).post(api::bots::create_topic),
+        )
+        .route(
+            "/api/v1/bots/{bot_id}/topics/{topic_id}/messages",
+            get(api::bots::topic_messages),
+        )
         .route("/api/v1/bots/{bot_id}/todos", get(api::bots::todos))
         .route(
             "/api/v1/bots/{bot_id}/messages/{message_id}/todo",
