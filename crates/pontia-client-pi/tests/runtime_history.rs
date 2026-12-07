@@ -288,6 +288,12 @@ async fn tool_calls_and_results_expose_the_same_native_call_id() {
         })
         .await
         .unwrap();
+    let call = items
+        .iter()
+        .find(|entry| entry.item.kind == "tool_call")
+        .unwrap();
+    assert_eq!(call.item.title.as_deref(), Some("read"));
+    assert_eq!(call.item.content_preview, r#"{"path":"src/app.ts"}"#);
     let tool_items = items
         .iter()
         .filter(|item| matches!(item.item.kind.as_str(), "tool_call" | "tool_result"))

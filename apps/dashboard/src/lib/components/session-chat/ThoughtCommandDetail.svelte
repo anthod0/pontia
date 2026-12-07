@@ -10,10 +10,7 @@
 
   let { step, open }: { step: SessionChatThoughtStep; open: boolean } = $props()
 
-  const shell = /^(?:(?:\/usr)?\/bin\/)?(?:bash|zsh|sh) -l?c '((?:[^']|'\\'')*)'$/
   const errorLine = /^\s*(?:error(?:\[\w+\])?:|thread .* panicked|test result: FAILED|.* \.\.\. FAILED\s*$)/i
-  const wrapped = $derived(shell.exec(step.content))
-  const command = $derived(wrapped ? wrapped[1]!.replaceAll("'\\''", "'") : step.content)
   const status = $derived(step.executionStatus ?? (step.result?.status === 'error' ? 'failed' : step.result ? 'succeeded' : 'generated'))
   const sections = $derived.by(() => {
     const process = tidy(step.processOutput?.text)
@@ -37,7 +34,7 @@
   }
 
   async function copy(target: 'command' | 'output') {
-    if (!(await copyText(target === 'command' ? command : output))) return
+    if (!(await copyText(target === 'command' ? step.content : output))) return
     copied = target
     clearTimeout(reset)
     reset = setTimeout(() => copied = null, 1200)
@@ -78,7 +75,7 @@
 <div class="min-w-0 font-mono text-[11.5px] leading-relaxed sm:text-xs">
   <div class="group/detail flex items-start gap-2 pb-1.5">
     <span aria-hidden="true" class="select-none text-muted-foreground">$</span>
-    <code class="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground" title={step.content}>{command}</code>
+    <code class="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground" title={step.content}>{step.content}</code>
     <span role="status" class={[
       'flex max-w-[45%] items-center gap-1.5 font-sans text-xs leading-5',
       status === 'failed' ? 'text-destructive' : status === 'running' ? 'text-primary' : 'text-muted-foreground',

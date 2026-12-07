@@ -18,10 +18,9 @@
 
   let { title, content, detailsLabel = 'parameters', result, error = false, connected = false, children }: Props = $props()
   let open = $state(false)
-  const displayedContent = $derived(detailsLabel === 'result' ? content : formatParameters(title, content))
+  const displayedContent = $derived(detailsLabel === 'result' ? content : formatParameters(content))
 
-  function formatParameters(toolName: string, preview: string): string {
-    const value = preview.startsWith(`${toolName} `) ? preview.slice(toolName.length + 1) : preview
+  function formatParameters(value: string): string {
     try {
       return JSON.stringify(JSON.parse(value), null, 2)
     } catch {

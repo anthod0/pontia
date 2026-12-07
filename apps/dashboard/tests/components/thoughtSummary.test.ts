@@ -258,7 +258,7 @@ test("groups adjacent file operations by type and reveals their file lists", asy
   expect(screen.getByText("b.ts")).toBeInTheDocument();
 });
 
-test("expanded commands expose the original invocation and copy the displayed command and output", async () => {
+test("expanded commands show and copy the supplied command and output", async () => {
   const user = userEvent.setup();
   const command = "/usr/bin/bash -lc 'pnpm test'";
   const call = step({
@@ -275,13 +275,13 @@ test("expanded commands expose the original invocation and copy the displayed co
   await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
   expect(screen.getByTitle(command)).not.toBeVisible();
   await user.click(screen.getByRole("button", { name: "Show Run command details" }));
-  expect(screen.getByTitle(command)).toHaveTextContent("pnpm test");
+  expect(screen.getByTitle(command)).toHaveTextContent(command);
   expect(screen.getByRole("status")).toHaveTextContent(/^Failed$/);
   expect(screen.getByText("error: failed").closest("pre")?.textContent).toBe(
     "    compiling\n\nerror: failed",
   );
   await user.click(screen.getByRole("button", { name: "Copy command" }));
-  expect(await navigator.clipboard.readText()).toBe("pnpm test");
+  expect(await navigator.clipboard.readText()).toBe(command);
   await user.click(screen.getByRole("button", { name: "Copy output" }));
   expect(await navigator.clipboard.readText()).toBe("    compiling\n\nerror: failed");
   await rerender({ steps: [{ ...call, exitCode: 101 }] });

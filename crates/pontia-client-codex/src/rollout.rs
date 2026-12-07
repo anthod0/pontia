@@ -313,12 +313,7 @@ impl TurnTimelineReader for CodexRollout {
                     "function_call" | "custom_tool_call" => {
                         let name = payload["name"].as_str().unwrap_or("Tool");
                         title = Some(name.to_string());
-                        if let Some(arguments) = payload["arguments"]
-                            .as_str()
-                            .and_then(|text| serde_json::from_str::<Value>(text).ok())
-                        {
-                            managed_tool_use = crate::tool_use::from_call(name, &arguments);
-                        }
+                        managed_tool_use = crate::tool_use::from_response_call(name, payload);
                         if let Some(id) = payload["call_id"].as_str() {
                             call_id = Some(id.to_string());
                             calls.insert(id.into(), payload.clone());
@@ -332,6 +327,15 @@ impl TurnTimelineReader for CodexRollout {
                                 .map(str::to_string)
                                 .unwrap_or_else(|| payload.to_string()),
                         )
+                    }
+                    "local_shell_call" if payload["action"]["type"] == "exec" => {
+                        title = Some(raw_kind.into());
+                        call_id = payload["call_id"]
+                            .as_str()
+                            .or_else(|| payload["id"].as_str())
+                            .map(str::to_owned);
+                        managed_tool_use = crate::tool_use::from_call(raw_kind, &payload["action"]);
+                        ("tool_call", "assistant", payload["action"].to_string())
                     }
                     "function_call_output" | "custom_tool_call_output" => {
                         let result = payload["output"]

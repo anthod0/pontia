@@ -45,8 +45,8 @@ test("opens a read step in the mobile file preview", async () => {
   });
 });
 
-test("opens the mobile command detail and copies the unwrapped command", async () => {
-  const command = "/usr/bin/bash -lc 'git status'";
+test("opens the mobile command detail and copies the command", async () => {
+  const command = "git status";
   render(MobileSessionStepsCardHarness, {
     props: {
       session: session({ session_id: "session-1" }),

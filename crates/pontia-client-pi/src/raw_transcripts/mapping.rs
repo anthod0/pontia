@@ -193,7 +193,7 @@ fn assistant_block_item(entry: &Value, block_index: usize, block: &Value) -> Opt
                 .and_then(Value::as_str)
                 .map(ToString::to_string),
             Some("started".to_string()),
-            tool_call_preview(block),
+            block["arguments"].to_string(),
             managed_tool_use_from_tool_call(block),
         )),
         _ => None,
@@ -284,12 +284,6 @@ fn content_preview(value: Option<&Value>) -> String {
         Some(other) => other.to_string(),
         None => String::new(),
     }
-}
-
-fn tool_call_preview(block: &Value) -> String {
-    let name = block.get("name").and_then(Value::as_str).unwrap_or("tool");
-    let args = block.get("arguments").cloned().unwrap_or(Value::Null);
-    format!("{name} {args}")
 }
 
 fn model_change_title(entry: &Value) -> Option<String> {

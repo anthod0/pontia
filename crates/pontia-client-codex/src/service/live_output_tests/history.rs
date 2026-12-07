@@ -476,6 +476,7 @@ async fn native_history_keeps_commands_and_multi_file_changes_with_their_results
             {"path":"a.txt","kind":{"type":"add"},"diff":"hello"},
             {"path":"b.txt","kind":{"type":"delete"},"diff":"old"}
         ]},
+        {"type":"dynamicToolCall","id":"dynamic","tool":"shell","arguments":{"command":["sh","-c","pwd"]},"success":true,"contentItems":[{"text":"/workspace"}]},
         {"type":"mcpToolCall","id":"custom","server":"custom","tool":"unknown","arguments":{"key":1},"result":{"value":2}}
     ])), vec![]).await;
     let result = page(&f, None, None, 20).await;
@@ -495,6 +496,15 @@ async fn native_history_keeps_commands_and_multi_file_changes_with_their_results
     assert_eq!(output.content_preview, "command failed");
     assert_eq!(output.status.as_deref(), Some("error"));
     assert_ne!(output.item_id, command.item_id);
+    let dynamic: Vec<_> = items
+        .iter()
+        .filter(|item| item.call_id.as_deref() == Some("dynamic"))
+        .collect();
+    assert_eq!(
+        serde_json::to_value(&dynamic[0].managed_tool_use).unwrap(),
+        json!({"tool_name":"shell","input":{"type":"bash","command":"pwd"}})
+    );
+    assert!(dynamic[1].content_preview.contains("/workspace"));
     let files = items
         .iter()
         .find(|item| item.call_id.as_deref() == Some("files"))

@@ -602,7 +602,7 @@ fn rollout_normalizes_native_tools_and_retains_order_and_failure_output() {
         );
         assert_eq!(
             serde_json::to_value(&items[2].item.managed_tool_use).unwrap(),
-            json!({"tool_name":"CommandExecution","input":{"type":"bash","command":"/bin/bash -lc 'printf '\\''hello world'\\'''"}})
+            json!({"tool_name":"CommandExecution","input":{"type":"bash","command":"printf 'hello world'"}})
         );
         assert_eq!(items[3].item.content_preview, "failed once");
         assert_eq!(items[3].item.status.as_deref(), Some("error"));
@@ -617,4 +617,50 @@ fn rollout_normalizes_native_tools_and_retains_order_and_failure_output() {
         assert_eq!(items[5].item.content_preview, "permission denied");
         assert_eq!(items[5].item.status.as_deref(), Some("error"));
     }
+}
+
+#[test]
+fn shell_calls_normalize_custom_inputs_and_preserve_shell_argument_boundaries() {
+    let (_root, source) = fixture(&[
+        context("a"),
+        item(json!({"type":"custom_tool_call","name":"exec","input":{"cmd":"pwd"}})),
+        item(
+            json!({"type":"custom_tool_call","name":"shell_command","input":r"/usr/bin/zsh -c 'printf '\''hello'\'''"}),
+        ),
+        item(
+            json!({"type":"function_call","name":"shell","arguments":{"command":["bash","-c","echo $1","_","hello world"]}}),
+        ),
+        item(json!({"type":"custom_tool_call","name":"command","input":"sh -c 'pwd' && 'ls'"})),
+        item(
+            json!({"type":"local_shell_call","action":{"type":"exec","command":["sh","-c","ls"]}}),
+        ),
+        item(
+            json!({"type":"custom_tool_call","name":"exec","input":"text(await tools.apply_patch(patch))"}),
+        ),
+    ]);
+    let items = read(source, "a");
+    let commands = items
+        .iter()
+        .map(|entry| {
+            entry
+                .item
+                .managed_tool_use
+                .as_ref()
+                .map(|tool| match &tool.input {
+                    ManagedToolUseInput::Bash { command, .. } => command.as_str(),
+                    _ => panic!("expected a shell command"),
+                })
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        commands,
+        [
+            Some("pwd"),
+            Some("printf 'hello'"),
+            Some("bash -c 'echo $1' _ 'hello world'"),
+            Some("sh -c 'pwd' && 'ls'"),
+            Some("ls"),
+            None
+        ]
+    );
 }

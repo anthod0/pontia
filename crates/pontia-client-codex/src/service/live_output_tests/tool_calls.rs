@@ -460,12 +460,13 @@ async fn unsupported_outputs_and_incomplete_calls_do_not_block_text_or_later_dis
 #[tokio::test]
 async fn live_and_recovered_calls_include_client_independent_presentation() {
     let native = json!([
-        {"type":"commandExecution","id":"command","command":"printf hello","status":"completed","exitCode":0,"aggregatedOutput":"hello"},
+        {"type":"commandExecution","id":"command","command":"/bin/bash -lc 'printf hello'","status":"completed","exitCode":0,"aggregatedOutput":"hello"},
         {"type":"fileChange","id":"files","status":"completed","changes":[
             {"path":"new.txt","kind":{"type":"add"},"diff":"new content"},
             {"path":"old.txt","kind":{"type":"update","move_path":"renamed.txt"},"diff":"-before\n+after"},
             {"path":"removed.txt","kind":{"type":"delete"},"diff":"removed content"}
         ]},
+        {"type":"dynamicToolCall","id":"shell","tool":"shell","arguments":{"command":["sh","-c","pwd"]}},
         {"type":"mcpToolCall","id":"custom","server":"custom","tool":"commandExecution","arguments":{"command":"opaque"}}
     ]);
     let expected = json!([
@@ -475,6 +476,7 @@ async fn live_and_recovered_calls_include_client_independent_presentation() {
             {"path":"old.txt","operation":"update","move_path":"renamed.txt","diff":"-before\n+after"},
             {"path":"removed.txt","operation":"delete","diff":"removed content"}
         ]}},
+        {"tool_name":"shell","input":{"type":"bash","command":"pwd"}},
         null
     ]);
     for recover in [false, true] {
@@ -489,7 +491,7 @@ async fn live_and_recovered_calls_include_client_independent_presentation() {
                     .await;
             }
         }
-        let snapshot = f.wait_snapshot(|s| s.items.len() == 3).await;
+        let snapshot = f.wait_snapshot(|s| s.items.len() == 4).await;
         let items = serde_json::to_value(snapshot.items).unwrap();
         assert_eq!(
             Value::Array(
@@ -503,7 +505,7 @@ async fn live_and_recovered_calls_include_client_independent_presentation() {
             expected
         );
         assert_eq!(items[0]["tool_name"], "commandExecution");
-        assert_eq!(items[0]["arguments"], json!({"command":"printf hello"}));
+        assert_eq!(items[0]["arguments"]["command"], native[0]["command"]);
         assert_eq!(items[1]["arguments"]["changes"], native[1]["changes"]);
         f.shutdown().await;
     }
