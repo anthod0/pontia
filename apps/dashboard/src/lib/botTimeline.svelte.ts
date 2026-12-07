@@ -27,7 +27,8 @@ function equalEntry(a: BotEntry, b: BotEntry): boolean {
     a.created_at === b.created_at &&
     (a.kind !== "workflow" || (b.kind === "workflow" && a.title === b.title)) &&
     (a.kind !== "bot.no_reply" || (b.kind === "bot.no_reply" && a.reloaded === b.reloaded)) &&
-    (a.kind !== "peer_message" || (b.kind === "peer_message" && a.delivery_status === b.delivery_status)) &&
+    (a.kind !== "peer_message" ||
+      (b.kind === "peer_message" && a.delivery_status === b.delivery_status)) &&
     (!("status" in a) ||
       ("status" in b &&
         a.content === b.content &&

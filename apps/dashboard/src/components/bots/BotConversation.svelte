@@ -1,6 +1,7 @@
 <script lang="ts">
   import { compareBotEntries } from '$lib/botTimeline.svelte'
   import BotNoReplyNotice from './BotNoReplyNotice.svelte'
+  import BotPeerExchange from './BotPeerExchange.svelte'
   import BotMessageFeed from './BotMessageFeed.svelte'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -39,6 +40,7 @@
   }
   const quotableProps = { 'data-bot-quotable': '', tabindex: 0, role: 'article' } as const
   const device = useDeviceRuntime()
+  const bots = createQuery(() => ({ queryKey: ['bots'], queryFn: ({ signal }) => device.api.listBots(signal) }), () => device.queryClient)
   const workflows = createQuery(() => botWorkflowsQuery(device, chat.botId), () => device.queryClient)
 
 </script>
@@ -66,14 +68,10 @@
 {/snippet}
 
     <BotMessageActions onraw={id => rawId = id} root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} entry={id => timeline.entries.find(row => row.id === id)} bind:this={actions} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={quote => void chat.addQuote(quote)} />
-    <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} {bottomInset} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
+    <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} botId={chat.botId} {bottomInset} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
       {#snippet row(entry)}
-        {#if entry.kind === 'peer_message'}
-          <div class="space-y-1">
-            <div class="text-xs text-muted-foreground">{entry.from_bot_id} → {entry.to_bot_id} · {entry.delivery_status}</div>
-            <p class="whitespace-pre-wrap break-words">{entry.content}</p>
-            <MessageTime value={entry.created_at} />
-          </div>
+        {#if entry.kind === 'peer_exchange'}
+          <BotPeerExchange exchange={entry} bot={timeline.bot} peer={bots.data?.find(bot => bot.bot_id === entry.peerId)} {mobile} />
         {:else if 'content' in entry}
           {@const parts = entry.kind === 'user_input' ? parseUserInput(entry.content) : { text: entry.content, quote: null, files: [], secrets: [], request: null }}
           {@const request = parts.request}

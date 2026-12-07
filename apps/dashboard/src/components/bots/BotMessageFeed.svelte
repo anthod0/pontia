@@ -6,21 +6,22 @@
   import ScrollToBottomButton from '../chat/ScrollToBottomButton.svelte'
   import { t } from '$lib/i18n'
   import { compareBotEntries, type BotTimeline } from '$lib/botTimeline.svelte'
-  import type { BotEntry } from '../../api/types'
+  import { groupPeerExchanges, type BotFeedRow } from './peerExchanges'
   import { mobileToastLayout } from '$lib/components/ui/sonner/mobileToastLayout.svelte'
 
-  let { timeline, typing, bottomInset=0, highlighted = null, root = $bindable(), row }: {
+  let { timeline, botId, typing, bottomInset=0, highlighted = null, root = $bindable(), row }: {
     timeline: BotTimeline
+    botId: string
     root?: HTMLElement
     bottomInset?:number
     typing: boolean
     highlighted?: string | null
-    row: Snippet<[BotEntry]>
+    row: Snippet<[BotFeedRow]>
   } = $props()
   let feed = $state<HTMLDivElement>()
   let bottom = $state<HTMLDivElement>()
   $effect(() => { root = feed })
-  const entries = $derived.by(() => {
+  const chronological = $derived.by(() => {
     const notice = timeline.generationNotice
     if (!notice) return timeline.entries
     const rows = timeline.entries.slice()
@@ -28,6 +29,9 @@
     rows.splice(i === -1 ? rows.length : i, 0, notice)
     return rows
   })
+  // Keep an already mounted exchange keyed to the same message when history is prepended.
+  let exchangeKeys = new Set<string>()
+  const entries = $derived(groupPeerExchanges(chronological, botId, exchangeKeys))
   let headerHeight = $state(0)
   let topInset = $state(0)
   const count = $derived(entries.length + Number(typing))
@@ -59,16 +63,20 @@
     const paddingEnd = 20 + bottomInset + (pinned && mobileToastLayout.visible ? mobileToastLayout.height + 8 : 0)
     const length = count
     if (!element) return
+    exchangeKeys = new Set(rows.filter(row => row.kind === 'peer_exchange').map(row => row.id))
     const previousFirst = firstId
-    firstId = rows[0]?.id
+    firstId = chronological[0]?.id
     // Dynamic rows above the old first page are measured after Svelte commits
     // the virtualizer's estimated prepend. Keep the reader's actual pixel offset.
-    if (previousFirst && firstId !== previousFirst && rows.some(row => row.id === previousFirst)) {
+    if (previousFirst && firstId !== previousFirst && chronological.some(row => row.id === previousFirst)) {
       const top = element.getBoundingClientRect().top
       const anchor = [...element.querySelectorAll<HTMLElement>('[data-bot-entry-id]')]
         .find(node => node.getBoundingClientRect().bottom > top)
       if (anchor && !pinned) {
-        void restoreAnchor(anchor.dataset.botEntryId!, anchor.getBoundingClientRect().top - top, ++intent)
+        const message = anchor.getBoundingClientRect().top < top
+          ? [...anchor.querySelectorAll<HTMLElement>('[data-peer-message]')].find(node => node.getBoundingClientRect().bottom > top)
+          : undefined
+        void restoreAnchor(anchor.dataset.botEntryId!, (message ?? anchor).getBoundingClientRect().top - top, ++intent, message?.dataset.peerMessage)
       }
     }
     untrack(() => get(virtualizer).setOptions({
@@ -92,7 +100,7 @@
     const ids = visible.map((entry, index) => ({ entry, distance: Math.abs(index - middle) }))
       .sort((a, b) => a.distance - b.distance)
       .filter(({ entry }) => entry.id !== timeline.generationNotice?.id)
-      .map(({ entry }) => entry.id)
+      .flatMap(({ entry }) => entry.kind === 'peer_exchange' ? entry.messages.map(message => message.id) : [entry.id])
     untrack(() => timeline.setVisible(ids))
   })
 
@@ -104,11 +112,12 @@
     }
   })
 
-  async function restoreAnchor(id: string, offset: number, version: number) {
+  async function restoreAnchor(id: string, offset: number, version: number, messageId?: string) {
     await tick()
     let settled = 0
     while (settled < 2 && feed?.isConnected && intent === version) {
-      const node = feed.querySelector<HTMLElement>(`[data-bot-entry-id="${CSS.escape(id)}"]`)
+      const row = feed.querySelector<HTMLElement>(`[data-bot-entry-id="${CSS.escape(id)}"]`)
+      const node = messageId ? row?.querySelector<HTMLElement>(`[data-peer-message="${CSS.escape(messageId)}"]`) : row
       if (node) {
         const delta = node.getBoundingClientRect().top - feed.getBoundingClientRect().top - offset
         if (Math.abs(delta) <= 1) settled++
