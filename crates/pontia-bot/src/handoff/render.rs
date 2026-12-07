@@ -307,6 +307,45 @@ pub(super) fn document(
     (output, included)
 }
 
+pub(super) fn peer_context(
+    output: &mut String,
+    peers: &[(String, String, Option<String>)],
+    recent: &[crate::conversation::peer::PeerMessage],
+) {
+    output.push_str("## Other Bots\n\n");
+    if peers.is_empty() {
+        output.push_str(NONE);
+    }
+    for (id, name, description) in peers {
+        output.push_str(&record(
+            &format!("{} {}", inline_data(id), inline_data(name)),
+            description.as_deref().unwrap_or(""),
+        ));
+    }
+    let entries = recent
+        .iter()
+        .filter(|message| message.delivery_status != "pending")
+        .map(|message| {
+            let metadata = format!(
+                "[{}] {} to {} ({}, thread {}, hop {}, {})",
+                message.created_at,
+                message.from_bot_id,
+                message.to_bot_id,
+                message.id,
+                message.thread_id,
+                message.hop,
+                message.delivery_status
+            );
+            (record(&metadata, &message.content), metadata)
+        });
+    output.push_str(&bounded_section(
+        "## Recent Bot Messages\n\nHistorical peer exchanges. Current input is delivered separately.\n\n",
+        2000,
+        entries,
+        true,
+    ));
+}
+
 fn chat_metadata(history: &HistoryMessage) -> String {
     let message = &history.message;
     let speaker = match message.kind {

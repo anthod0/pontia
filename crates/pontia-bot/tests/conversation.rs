@@ -1,3 +1,5 @@
+#[path = "conversation/peer.rs"]
+mod peer;
 use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},

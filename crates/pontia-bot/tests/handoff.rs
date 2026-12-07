@@ -152,7 +152,8 @@ async fn each_bot_receives_its_own_identity_body() {
         .await
         .unwrap();
     assert!(section(&other, "Your Bot identity").ends_with("None yet.\n"));
-    assert!(!other.contains("发布计划"));
+    assert!(!section(&other, "Your Bot identity").contains("发布计划"));
+    assert!(section(&other, "Other Bots").contains("发布计划"));
 }
 
 #[tokio::test]
@@ -724,4 +725,21 @@ async fn open_todos_include_the_latest_twenty_even_outside_recent_chat() {
     );
     assert!(todos.contains("20 of 22"));
     assert!(todos.contains("Release item 43"));
+}
+
+#[tokio::test]
+async fn handoff_scopes_peer_directory_and_history_to_this_bot() {
+    let fixture = Fixture::new().await;
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('c','third','generic','test','test');
+        INSERT INTO bot_peer_messages(id,thread_id,from_bot_id,to_bot_id,content,hop,delivery_status,last_user_message_id) VALUES
+        ('p','p','b','a','recorded answer',1,'accepted',''),
+        ('q','q','b','a','currently arriving',1,'pending',''),
+        ('r','r','c','b','another conversation',1,'accepted','');")
+        .execute(&fixture.pool).await.unwrap();
+    let doc = fixture.generate().await;
+    assert_eq!(ids(section(&doc, "Other Bots"), "- `"), ["b", "c"]);
+    let recent = section(&doc, "Recent Bot Messages");
+    assert!(recent.contains("recorded answer"));
+    assert!(!recent.contains("currently arriving"));
+    assert!(!recent.contains("another conversation"));
 }

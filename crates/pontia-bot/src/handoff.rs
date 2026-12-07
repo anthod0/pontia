@@ -211,7 +211,21 @@ impl HandoffService {
         let workflows: Vec<WorkflowDetailView> = workflows
             .list_unfinished_workflows(20, &target, &bot_sessions)
             .await?;
-        Ok(render::document(
+        let peers: Vec<(String, String, Option<String>)> = sqlx::query_as(
+            "SELECT bot_id, name, description FROM bots WHERE bot_id <> ? ORDER BY name, bot_id",
+        )
+        .bind(bot_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let recent = crate::conversation::peer::peer_page(
+            &self.pool,
+            bot_id,
+            pontia_agent_control::queries::TimePage::Latest,
+            20,
+            None,
+        )
+        .await?;
+        let (mut text, included) = render::document(
             &user,
             description.as_deref(),
             &workspaces,
@@ -224,6 +238,8 @@ impl HandoffService {
             &workflows,
             &messages,
             &todos,
-        ))
+        );
+        render::peer_context(&mut text, &peers, &recent);
+        Ok((text, included))
     }
 }

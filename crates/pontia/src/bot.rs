@@ -18,6 +18,10 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
         .ok_or("Missing PONTIA_SESSION_ID; run bot tools inside a Pontia Session")?;
     let mut reason = None;
     let (endpoint, input, grouped) = match command.command {
+        BotTool::Peer(peer) => {
+            let (endpoint, input) = peer.request()?;
+            (endpoint, input, false)
+        }
         BotTool::Dreaming(input) => ("dreaming", json!(input), true),
         BotTool::Helper(input) => ("helper", json!(input), true),
         BotTool::Memory(input) => {
@@ -54,7 +58,12 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
     if endpoint == "memory" {
         request["reason"] = json!(reason);
     }
-    let token = env::var(TOOL_TOKEN_ENV).map_err(|_| "Missing PONTIA_BOT_TOOL_TOKEN")?;
+    let token_env = if endpoint.starts_with("peer/") {
+        pontia_bot::conversation::peer::PEER_TOKEN_ENV
+    } else {
+        TOOL_TOKEN_ENV
+    };
+    let token = env::var(token_env).map_err(|_| format!("Missing {token_env}"))?;
     let addr: SocketAddr = env::var(pontia_bot::identity::TOOL_ADDR_ENV)
         .map_err(|_| "Missing PONTIA_BOT_API_ADDR")?
         .parse()

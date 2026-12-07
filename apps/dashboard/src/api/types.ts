@@ -182,7 +182,20 @@ export interface BotWorkflowEntry {
   created_at: string;
 }
 
-export type BotEntry = BotMessage | BotNotice | BotWorkflowEntry;
+export interface BotPeerMessage {
+  id: string;
+  kind: "peer_message";
+  thread_id: string;
+  reply_to_id: string | null;
+  from_bot_id: string;
+  to_bot_id: string;
+  content: string;
+  hop: number;
+  delivery_status: "pending" | "accepted" | "queued" | "failed" | "unknown";
+  created_at: string;
+}
+
+export type BotEntry = BotMessage | BotNotice | BotWorkflowEntry | BotPeerMessage;
 
 export interface BotMessagePage {
   open_todo_count: number;

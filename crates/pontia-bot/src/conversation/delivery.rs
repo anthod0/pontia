@@ -11,7 +11,7 @@ use crate::{
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DeliveryMode {
-    StartIfNeeded,
+    StartIfNeeded(SendMode),
     LiveOnly,
 }
 
@@ -116,7 +116,7 @@ impl ConversationService {
                 &message.content,
                 &activity,
                 None,
-                DeliveryMode::StartIfNeeded,
+                DeliveryMode::StartIfNeeded(SendMode::Immediate),
                 Some(&message.id),
             )
             .await;
@@ -153,7 +153,17 @@ impl ConversationService {
 
     /// Routes input by stable Bot identity, resolving the current Session at delivery time.
     pub async fn deliver_input(&self, bot_id: &str, input: &str) -> Result<BotInputDelivery> {
-        self.deliver_notification(bot_id, input, DeliveryMode::StartIfNeeded)
+        self.deliver_input_with_mode(bot_id, input, SendMode::Immediate)
+            .await
+    }
+
+    pub(super) async fn deliver_input_with_mode(
+        &self,
+        bot_id: &str,
+        input: &str,
+        mode: SendMode,
+    ) -> Result<BotInputDelivery> {
+        self.deliver_notification(bot_id, input, DeliveryMode::StartIfNeeded(mode))
             .await
             .map(|delivery| delivery.expect("StartIfNeeded resolves a Bot Session"))
     }
@@ -222,8 +232,19 @@ impl ConversationService {
         let Some(session_id) = self.delivery_session(bot, activity, mode).await? else {
             return Ok(None);
         };
+        let send_mode = match mode {
+            DeliveryMode::StartIfNeeded(mode) => mode,
+            DeliveryMode::LiveOnly => SendMode::Immediate,
+        };
         let result = self
-            .submit_to_session(bot_id, &session_id, activity, input, user_message)
+            .submit_to_session(
+                bot_id,
+                &session_id,
+                activity,
+                input,
+                user_message,
+                send_mode,
+            )
             .await;
         let Err(Error::Unavailable(reason)) = &result else {
             return result.map(Some);
@@ -249,9 +270,16 @@ impl ConversationService {
         let Some(session_id) = self.delivery_session(bot, activity, mode).await? else {
             return Ok(None);
         };
-        self.submit_to_session(bot_id, &session_id, activity, input, user_message)
-            .await
-            .map(Some)
+        self.submit_to_session(
+            bot_id,
+            &session_id,
+            activity,
+            input,
+            user_message,
+            send_mode,
+        )
+        .await
+        .map(Some)
     }
 
     async fn delivery_session(
@@ -321,6 +349,7 @@ impl ConversationService {
         activity: &Activity,
         input: &str,
         user_message: Option<&str>,
+        send_mode: SendMode,
     ) -> Result<BotInputDelivery> {
         let snapshot = self
             .control
@@ -352,7 +381,7 @@ impl ConversationService {
         .bind(bot_id)
         .execute(&self.control.db())
         .await?;
-        let result = send_input(&self.control, session_id, payload, SendMode::Immediate).await;
+        let result = send_input(&self.control, session_id, payload, send_mode).await;
         if result.is_err()
             && let Some(id) = user_message
         {

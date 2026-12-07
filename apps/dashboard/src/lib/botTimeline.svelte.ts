@@ -27,8 +27,9 @@ function equalEntry(a: BotEntry, b: BotEntry): boolean {
     a.created_at === b.created_at &&
     (a.kind !== "workflow" || (b.kind === "workflow" && a.title === b.title)) &&
     (a.kind !== "bot.no_reply" || (b.kind === "bot.no_reply" && a.reloaded === b.reloaded)) &&
-    (!("content" in a) ||
-      ("content" in b &&
+    (a.kind !== "peer_message" || (b.kind === "peer_message" && a.delivery_status === b.delivery_status)) &&
+    (!("status" in a) ||
+      ("status" in b &&
         a.content === b.content &&
         a.status === b.status &&
         a.todo?.state === b.todo?.state &&
@@ -331,7 +332,7 @@ export class BotTimeline {
     this.noticeSession = latest.notice_session_id;
     // A todo outside the latest page may have been resolved or reopened.
     for (const row of this.known.values()) {
-      if ("content" in row && (row.todo?.state === "open" || row.todo?.by === "user"))
+      if ("status" in row && (row.todo?.state === "open" || row.todo?.by === "user"))
         this.stale.add(row.id);
     }
     for (const id of this.visible) this.stale.add(id);

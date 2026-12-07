@@ -13,6 +13,9 @@ pub(crate) struct BotCommand {
 
 #[derive(Debug, Subcommand)]
 pub(super) enum BotTool {
+    /// Communicate with other Bots on this device
+    #[command(subcommand)]
+    Peer(PeerCommand),
     /// Ask a Bot to clarify ambiguous memories (dreaming)
     #[command(subcommand)]
     Dreaming(DreamingCommand),
@@ -71,6 +74,46 @@ pub(super) struct ChatHistory {
     limit: Option<u32>,
     #[command(subcommand)]
     command: Option<ChatHistoryCommand>,
+}
+
+#[derive(Debug, Subcommand)]
+pub(super) enum PeerCommand {
+    List,
+    Send {
+        #[arg(long, required_unless_present = "reply_to")]
+        bot_id: Option<String>,
+        #[arg(long)]
+        reply_to: Option<String>,
+        /// Read the message from stdin when omitted
+        #[arg(long, allow_hyphen_values = true)]
+        message: Option<String>,
+    },
+}
+
+impl PeerCommand {
+    pub(super) fn request(self) -> Result<(&'static str, serde_json::Value), String> {
+        match self {
+            Self::List => Ok(("peer/list", serde_json::json!({}))),
+            Self::Send {
+                bot_id,
+                reply_to,
+                message,
+            } => {
+                let message = match message {
+                    Some(text) => text,
+                    None if std::io::stdin().is_terminal() => {
+                        return Err("Provide --message or pipe a message through stdin".into());
+                    }
+                    None => std::io::read_to_string(std::io::stdin())
+                        .map_err(|error| error.to_string())?,
+                };
+                Ok((
+                    "peer/send",
+                    serde_json::json!({ "to_bot_id": bot_id, "reply_to_id": reply_to, "message": message }),
+                ))
+            }
+        }
+    }
 }
 
 #[derive(Debug, Subcommand)]

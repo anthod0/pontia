@@ -1,0 +1,32 @@
+use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+
+#[tokio::test]
+async fn peer_threads_are_separate_from_user_chat_and_follow_bot_deletion() {
+    let db = connect_sqlite("sqlite::memory:").await.unwrap();
+    run_migrations(&db).await.unwrap();
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES
+        ('a','Atlas','pi','default','test'),('b','Other','pi','default','test');
+        INSERT INTO bot_peer_messages(id,thread_id,reply_to_id,from_bot_id,to_bot_id,content,hop,last_user_message_id) VALUES
+        ('p','p',NULL,'a','b','question',1,''),('r','p','p','b','a','answer',2,'');")
+        .execute(&db).await.unwrap();
+    let messages: i64 = sqlx::query_scalar("SELECT count(*) FROM bot_messages")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(messages, 0);
+    assert!(
+        sqlx::query("UPDATE bot_peer_messages SET hop=0")
+            .execute(&db)
+            .await
+            .is_err()
+    );
+    sqlx::query("DELETE FROM bots WHERE bot_id='b'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let peers: i64 = sqlx::query_scalar("SELECT count(*) FROM bot_peer_messages")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(peers, 0);
+}

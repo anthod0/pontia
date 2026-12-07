@@ -96,6 +96,7 @@ async fn serve(
         config.bot.context_window_percent,
     )?);
     let shutdown = app_state.control().shutdown();
+    bots.recover_peer_deliveries().await?;
     let dispatcher = app_target_dispatcher::AppTargetDispatcher {
         control: app_state.control().clone(),
         bots: bots.clone(),

@@ -18,6 +18,7 @@ pub const NOTICE_EVENTS: &[EventType] = &[
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TimelineEntry {
+    PeerMessage(super::peer::PeerMessage),
     Workflow(WorkflowEntry),
     #[serde(untagged)]
     Message(BotMessage),
@@ -41,6 +42,7 @@ struct TimedEntry {
 impl TimedEntry {
     fn key(&self) -> (i64, &str) {
         let id = match &self.entry {
+            TimelineEntry::PeerMessage(m) => &m.id,
             TimelineEntry::Message(m) => &m.id,
             TimelineEntry::Notice(n) => &n.id,
             TimelineEntry::Workflow(w) => &w.workflow_id,
@@ -54,6 +56,15 @@ impl From<super::no_reply::TimedNotice> for TimedEntry {
         Self {
             ms: row.timeline_ms,
             entry: TimelineEntry::Notice(row.notice),
+        }
+    }
+}
+
+impl From<super::peer::PeerMessage> for TimedEntry {
+    fn from(message: super::peer::PeerMessage) -> Self {
+        Self {
+            ms: message.timeline_ms,
+            entry: TimelineEntry::PeerMessage(message),
         }
     }
 }
@@ -195,6 +206,17 @@ impl ConversationService {
     async fn around(&self, bot: &Bot, id: &str, limit: u32) -> Result<(Vec<TimedEntry>, bool)> {
         let anchor = if let Some(row) = self.messages.find(&bot.bot_id, id).await? {
             Some(TimedEntry::from(row))
+        } else if let Some(peer) = super::peer::peer_page(
+            &self.control.db(),
+            &bot.bot_id,
+            TimePage::Latest,
+            1,
+            Some(id),
+        )
+        .await?
+        .pop()
+        {
+            Some(TimedEntry::from(peer))
         } else if let Some(notice) = self
             .no_reply_notices(&bot.bot_id, TimePage::Latest, 1, Some(id))
             .await?
@@ -255,6 +277,12 @@ impl ConversationService {
             .into_iter()
             .map(TimedEntry::from)
             .collect();
+        rows.extend(
+            super::peer::peer_page(&self.control.db(), &bot.bot_id, page, limit, None)
+                .await?
+                .into_iter()
+                .map(TimedEntry::from),
+        );
         if let Some(session) = &bot.current_session_id {
             let notices = self
                 .control

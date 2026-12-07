@@ -211,7 +211,7 @@
   }
 
   function copyMessage(next: Target) {
-    return copy(next.excerpt ?? ('content' in next.entry ? messageText(next.entry) : ''))
+    return copy(next.excerpt ?? ('status' in next.entry ? messageText(next.entry) : ''))
   }
 
   async function copy(text: string) {
@@ -236,9 +236,9 @@
   }
 
   const row = $derived(target && entry(target.entry.id))
-  const todoMessage = $derived(row && 'content' in row && row.status === 'normal' ? row : null)
+  const todoMessage = $derived(row && 'status' in row && row.status === 'normal' ? row : null)
   const openTodo = $derived(todoMessage?.todo?.state === 'open')
-  const isMessage = $derived(target !== null && !target.file && 'content' in target.entry)
+  const isMessage = $derived(target !== null && !target.file && 'status' in target.entry)
   // A whole message is quoted as a reply; a file keeps its quote label.
   const quoteLabel = $derived(target?.file ? (isImagePath(target.file.path) ? $t('bots.quoteImage') : $t('bots.quoteFile')) : $t('bots.reply'))
   const QuoteIcon = $derived(target?.file ? QuotesIcon : ArrowBendUpLeftIcon)

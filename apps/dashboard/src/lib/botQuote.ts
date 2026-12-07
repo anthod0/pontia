@@ -146,7 +146,7 @@ export function entryQuote(
   excerpt: string | null = null,
   path: string | null = null,
 ): BotQuote | null {
-  if (!("content" in entry)) return null;
+  if (!("status" in entry)) return null;
   if (path !== null) {
     if (entry.kind !== "bot_reply" || !attachedPaths(entry.content).includes(path)) return null;
     return { kind: "file", messageId: entry.id, ...attachedFile(path) };

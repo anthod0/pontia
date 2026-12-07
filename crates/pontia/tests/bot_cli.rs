@@ -56,6 +56,7 @@ impl Fixture {
             .args(args)
             .env("PONTIA_BOT_API_ADDR", self.addr.to_string())
             .env("PONTIA_HOME", self.root.path())
+            .env("PONTIA_BOT_PEER_TOKEN", "fixture-token")
             .env("PONTIA_BOT_TOOL_TOKEN", "fixture-token")
             .env("PONTIA_SESSION_ID", "caller-session");
         command
@@ -752,5 +753,44 @@ async fn set_description_requires_and_forwards_the_description() {
         json!({
             "session_id":"caller-session", "input":{"description":"- Release planning"}
         })
+    );
+}
+
+#[tokio::test]
+async fn peer_list_and_send_accept_flags_or_multiline_stdin() {
+    let mut list = Fixture::new("peer/list", json!({"bots":[]})).await;
+    assert!(list.cli(&["peer", "list"]).await.status.success());
+    assert_eq!(
+        list.requests.try_recv().unwrap()["session_id"],
+        "caller-session"
+    );
+    let mut send = Fixture::new("peer/send", json!({"id":"bpmsg_1"})).await;
+    assert!(
+        !send
+            .cli(&["peer", "send", "--message", "missing target"])
+            .await
+            .status
+            .success()
+    );
+    assert!(
+        send.cli(&["peer", "send", "--bot-id", "b", "--message", "hello"])
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        send.requests.try_recv().unwrap()["input"],
+        json!({"to_bot_id":"b","reply_to_id":null,"message":"hello"})
+    );
+    let literal = "answer\n`code` and $HOME\n";
+    assert!(
+        send.cli_with_stdin(&["peer", "send", "--reply-to", "bpmsg_1"], literal)
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        send.requests.try_recv().unwrap()["input"],
+        json!({"to_bot_id":null,"reply_to_id":"bpmsg_1","message":literal})
     );
 }

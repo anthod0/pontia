@@ -68,7 +68,13 @@
     <BotMessageActions onraw={id => rawId = id} root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} entry={id => timeline.entries.find(row => row.id === id)} bind:this={actions} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={quote => void chat.addQuote(quote)} />
     <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} {bottomInset} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
       {#snippet row(entry)}
-        {#if 'content' in entry}
+        {#if entry.kind === 'peer_message'}
+          <div class="space-y-1">
+            <div class="text-xs text-muted-foreground">{entry.from_bot_id} → {entry.to_bot_id} · {entry.delivery_status}</div>
+            <p class="whitespace-pre-wrap break-words">{entry.content}</p>
+            <MessageTime value={entry.created_at} />
+          </div>
+        {:else if 'content' in entry}
           {@const parts = entry.kind === 'user_input' ? parseUserInput(entry.content) : { text: entry.content, quote: null, files: [], secrets: [], request: null }}
           {@const request = parts.request}
           {@const fileSession = timeline.fileLinkSession?.session_id}

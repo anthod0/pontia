@@ -209,6 +209,10 @@ impl ConversationService {
         };
         let launch = uuid::Uuid::now_v7();
         let mut environment = self.tool_environment(&bot.bot_id).await?;
+        environment.insert(
+            super::peer::PEER_TOKEN_ENV.into(),
+            uuid::Uuid::new_v4().to_string(),
+        );
         environment.insert(crate::identity::BOT_ID_ENV.into(), bot.bot_id.clone());
         let outcome = self
             .control
