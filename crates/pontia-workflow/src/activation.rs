@@ -194,7 +194,6 @@ fn session_request(
         workspace: Some(workflow.cwd.clone()),
         workspace_id: None,
         handle: None,
-        role: None,
         description: None,
         system_instructions: launch.system_instructions,
         include_standalone_session_instructions: false,

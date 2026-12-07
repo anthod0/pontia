@@ -4,7 +4,7 @@ use crate::models::sessions::{SessionProjectionRow, SessionRow};
 
 use pontia_core::Result;
 
-const LOAD_SESSION_PROJECTIONS_SQL: &str = "SELECT session_id, client_type, title, handle, role, description, state, current_turn_id, state_version, metadata FROM sessions WHERE session_id = ?";
+const LOAD_SESSION_PROJECTIONS_SQL: &str = "SELECT session_id, client_type, title, handle, description, state, current_turn_id, state_version, metadata FROM sessions WHERE session_id = ?";
 
 #[derive(Debug, Clone)]
 pub struct SessionProjectionUpsertRecord {
@@ -12,7 +12,6 @@ pub struct SessionProjectionUpsertRecord {
     pub client_type: String,
     pub title: Option<String>,
     pub handle: Option<String>,
-    pub role: Option<String>,
     pub description: Option<String>,
     pub state: String,
     pub current_turn_id: Option<String>,
@@ -116,13 +115,12 @@ impl SqliteSessionRepository {
     ) -> Result<()> {
         sqlx::query(
             r#"INSERT INTO sessions
-               (session_id, client_type, title, handle, role, description, state, current_turn_id, state_version, metadata)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               (session_id, client_type, title, handle, description, state, current_turn_id, state_version, metadata)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(session_id) DO UPDATE SET
                    client_type = excluded.client_type,
                    title = excluded.title,
                    handle = excluded.handle,
-                   role = excluded.role,
                    description = excluded.description,
                    state = excluded.state,
                    current_turn_id = excluded.current_turn_id,
@@ -134,7 +132,6 @@ impl SqliteSessionRepository {
         .bind(session.client_type)
         .bind(session.title)
         .bind(session.handle)
-        .bind(session.role)
         .bind(session.description)
         .bind(session.state)
         .bind(session.current_turn_id)
@@ -167,7 +164,7 @@ impl SqliteSessionRepository {
         let pinned = if options.include_pinned {
             Some(
                 sqlx::query_as::<_, SessionRow>(
-                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.role, s.description,
+                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.description,
                               s.state, s.current_turn_id, s.workspace_id,
                               COALESCE(w.canonical_path, s.workspace_ref) AS workspace_ref,
                               s.pinned_at, s.archived_at, s.metadata, s.created_at, s.updated_at
@@ -187,7 +184,7 @@ impl SqliteSessionRepository {
         let archived = if options.include_archived {
             Some(
                 sqlx::query_as::<_, SessionRow>(
-                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.role, s.description,
+                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.description,
                               s.state, s.current_turn_id, s.workspace_id,
                               COALESCE(w.canonical_path, s.workspace_ref) AS workspace_ref,
                               s.pinned_at, s.archived_at, s.metadata, s.created_at, s.updated_at
@@ -207,7 +204,7 @@ impl SqliteSessionRepository {
         let active = if options.include_active {
             Some(
                 sqlx::query_as::<_, SessionRow>(
-                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.role, s.description,
+                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.description,
                               s.state, s.current_turn_id, s.workspace_id,
                               COALESCE(w.canonical_path, s.workspace_ref) AS workspace_ref,
                               s.pinned_at, s.archived_at, s.metadata, s.created_at, s.updated_at
@@ -228,7 +225,7 @@ impl SqliteSessionRepository {
             let fetch_limit = i64::from(options.list_limit) + 1;
             let mut sessions = match (options.workspace_id.as_deref(), options.cursor.as_ref()) {
                 (None, None) => sqlx::query_as::<_, SessionRow>(
-                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.role, s.description,
+                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.description,
                                   s.state, s.current_turn_id, s.workspace_id,
                                   COALESCE(w.canonical_path, s.workspace_ref) AS workspace_ref,
                                   s.pinned_at, s.archived_at, s.metadata, s.created_at, s.updated_at
@@ -243,7 +240,7 @@ impl SqliteSessionRepository {
                 .fetch_all(&mut *tx)
                 .await?,
                 (None, Some(cursor)) => sqlx::query_as::<_, SessionRow>(
-                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.role, s.description,
+                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.description,
                                   s.state, s.current_turn_id, s.workspace_id,
                                   COALESCE(w.canonical_path, s.workspace_ref) AS workspace_ref,
                                   s.pinned_at, s.archived_at, s.metadata, s.created_at, s.updated_at
@@ -262,7 +259,7 @@ impl SqliteSessionRepository {
                 .fetch_all(&mut *tx)
                 .await?,
                 (Some(workspace_id), None) => sqlx::query_as::<_, SessionRow>(
-                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.role, s.description,
+                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.description,
                                   s.state, s.current_turn_id, s.workspace_id,
                                   COALESCE(w.canonical_path, s.workspace_ref) AS workspace_ref,
                                   s.pinned_at, s.archived_at, s.metadata, s.created_at, s.updated_at
@@ -277,7 +274,7 @@ impl SqliteSessionRepository {
                 .fetch_all(&mut *tx)
                 .await?,
                 (Some(workspace_id), Some(cursor)) => sqlx::query_as::<_, SessionRow>(
-                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.role, s.description,
+                    r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.description,
                                   s.state, s.current_turn_id, s.workspace_id,
                                   COALESCE(w.canonical_path, s.workspace_ref) AS workspace_ref,
                                   s.pinned_at, s.archived_at, s.metadata, s.created_at, s.updated_at
@@ -332,7 +329,7 @@ impl SqliteSessionRepository {
 
     pub async fn get_session(&self, session_id: &str) -> Result<Option<SessionRow>> {
         Ok(sqlx::query_as::<_, SessionRow>(
-            r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.role, s.description,
+            r#"SELECT s.session_id, s.client_type, s.title, s.handle, s.description,
                       s.state, s.current_turn_id, s.workspace_id,
                       COALESCE(w.canonical_path, s.workspace_ref) AS workspace_ref,
                       s.pinned_at, s.archived_at,

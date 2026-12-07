@@ -136,7 +136,6 @@ impl ScheduleService {
             workspace: None,
             workspace_id: Some(schedule.workspace_id),
             handle: None,
-            role: None,
             description: None,
             system_instructions: profile.system_prompt,
             include_standalone_session_instructions: false,

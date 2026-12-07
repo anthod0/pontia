@@ -17,7 +17,6 @@ function session(session_id: string, title = session_id): SessionView {
     client_type: "pi",
     title,
     handle: null,
-    role: null,
     description: null,
     state: "idle",
     current_turn_id: null,

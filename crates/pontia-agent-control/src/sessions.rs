@@ -46,7 +46,6 @@ pub struct CreateSessionRequest {
     pub workspace: Option<String>,
     pub workspace_id: Option<String>,
     pub handle: Option<String>,
-    pub role: Option<String>,
     pub description: Option<String>,
     pub system_instructions: Option<String>,
     #[serde(default)]

@@ -235,12 +235,12 @@ async fn chat_tool(
 
 async fn retrieval_fixture() -> TestApp {
     let app = fixture().await;
-    sqlx::query(r#"INSERT INTO sessions(session_id,client_type,state,role,application_id,application_ref)
-        VALUES ('reader','generic','idle','retrieval','bot','helper:a:r'),
-               ('other-reader','generic','idle','retrieval','bot','helper:b:r'),
-               ('helper','generic','idle',NULL,'bot','helper:a:h');
+    sqlx::query(r#"INSERT INTO sessions(session_id,client_type,state,application_id,application_ref)
+        VALUES ('reader','generic','idle','bot','retrieval:a:r'),
+               ('other-reader','generic','idle','bot','retrieval:b:r'),
+               ('helper','generic','idle','bot','helper:a:h');
         INSERT INTO bot_helpers(reference,bot_id,session_id) VALUES
-            ('helper:a:r','a','reader'), ('helper:b:r','b','other-reader'), ('helper:a:h','a','helper');"#)
+            ('retrieval:a:r','a','reader'), ('retrieval:b:r','b','other-reader'), ('helper:a:h','a','helper');"#)
         .execute(&app.db).await.unwrap();
     for (session, bot) in [("main-a", "a"), ("main-b", "b")] {
         sqlx::query(

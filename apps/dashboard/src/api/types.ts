@@ -618,7 +618,6 @@ export interface SessionView {
   client_type: string;
   title: string | null;
   handle: string | null;
-  role: string | null;
   description: string | null;
   state: SessionState | string;
   current_turn_id: string | null;
@@ -1007,7 +1006,6 @@ export interface CreateSessionInput {
   workspace_id?: string | null;
   title?: string | null;
   handle?: string | null;
-  role?: string | null;
   description?: string | null;
   system_instructions?: string | null;
   include_standalone_session_instructions?: boolean;

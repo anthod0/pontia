@@ -114,7 +114,6 @@ impl ConversationService {
             workspace: None,
             workspace_id: None,
             handle: None,
-            role: None,
             system_instructions: Some(instructions.into()),
             include_standalone_session_instructions: false,
             metadata,
@@ -216,7 +215,6 @@ impl ConversationService {
                 workspace: Some(directory.to_string_lossy().into_owned()),
                 workspace_id: None,
                 handle: None,
-                role: None,
                 system_instructions: Some(handoff),
                 include_standalone_session_instructions: false,
                 metadata: self

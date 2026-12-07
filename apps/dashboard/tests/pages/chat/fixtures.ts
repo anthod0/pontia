@@ -307,7 +307,6 @@ export const session = (overrides: Partial<SessionView> = {}): SessionView => ({
   client_type: "pi",
   title: null,
   handle: "main",
-  role: null,
   description: null,
   state: "idle",
   current_turn_id: null,

@@ -26,7 +26,6 @@ pub struct OwnedSessionCandidate {
 pub struct BusySessionSummary {
     pub session_id: String,
     pub title: Option<String>,
-    pub role: Option<String>,
     pub created_at: String,
 }
 
@@ -92,7 +91,7 @@ impl ControlQueryService {
             return Ok(Vec::new());
         }
         let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
-            "SELECT session_id, title, role, created_at FROM sessions
+            "SELECT session_id, title, created_at FROM sessions
              WHERE state = 'busy' AND session_id IN (",
         );
         let mut ids = query.separated(", ");

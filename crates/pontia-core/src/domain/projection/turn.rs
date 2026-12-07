@@ -172,7 +172,6 @@ impl ProjectionState {
                 client_type: event.client_type.clone(),
                 title: None,
                 handle: None,
-                role: None,
                 description: None,
                 state: SessionState::Created,
                 current_turn_id: None,

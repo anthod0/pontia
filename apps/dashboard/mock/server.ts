@@ -1029,7 +1029,6 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
           client_type: String(body.client_type),
           title: (body.title as string | null) ?? initialTask?.input.slice(0, 60) ?? null,
           handle: null,
-          role: null,
           description: null,
           state: "idle",
           current_turn_id: null,

@@ -5,7 +5,7 @@ use pontia_core::{
 use serde::Serialize;
 
 use super::{Activity, ConversationService, ConversationUpdate, NOTICE_EVENTS};
-use crate::{identity::BotRole, records::Bot};
+use crate::records::Bot;
 
 struct WorkingActivity {
     title: Option<String>,
@@ -43,7 +43,7 @@ impl ConversationService {
             return Ok(WorkStatus::Processing);
         }
         let ids: Vec<String> = sqlx::query_scalar(
-            "SELECT session_id FROM bot_helpers WHERE bot_id = ? AND session_id IS NOT NULL",
+            "SELECT session_id FROM bot_helpers WHERE bot_id = ? AND session_id IS NOT NULL AND reference NOT GLOB 'retrieval:*'",
         )
         .bind(&bot.bot_id)
         .fetch_all(&self.control.db())
@@ -54,9 +54,6 @@ impl ConversationService {
             .busy_session_summaries(&ids)
             .await?
             .into_iter()
-            .filter(|session| {
-                crate::helpers::helper_role(session.role.as_deref()) == BotRole::Helper
-            })
             .map(|session| WorkingActivity {
                 title: session.title,
                 activity_at: session.created_at,

@@ -17,7 +17,6 @@ pub(super) fn session_from_row(row: SessionProjectionRow) -> Result<SessionProje
         client_type: row.client_type,
         title: row.title,
         handle: row.handle,
-        role: row.role,
         description: row.description,
         state: SessionState::from_str(&row.state)?,
         current_turn_id: row.current_turn_id,

@@ -63,7 +63,6 @@ pub(super) async fn persist_projections_in_tx(
                 client_type: session.client_type.clone(),
                 title: session.title.clone(),
                 handle: session.handle.clone(),
-                role: session.role.clone(),
                 description: session.description.clone(),
                 state: session.state.to_string(),
                 current_turn_id: session.current_turn_id.clone(),

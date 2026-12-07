@@ -42,7 +42,7 @@ pub fn main_session_bot_id(ownership: &SessionOwnership) -> Option<&str> {
         return None;
     }
     match ownership.reference.split_once(':')? {
-        ("helper" | "dreaming", _) => None,
+        ("helper" | "retrieval" | "dreaming", _) => None,
         (bot_id, _) => Some(bot_id),
     }
 }
@@ -180,6 +180,7 @@ pub fn session_bot_id(ownership: &SessionOwnership) -> Option<&str> {
 fn tool_bot_id(reference: &str) -> Option<&str> {
     reference
         .strip_prefix("helper:")
+        .or_else(|| reference.strip_prefix("retrieval:"))
         .or_else(|| reference.strip_prefix("dreaming:"))
         .unwrap_or(reference)
         .split_once(':')
@@ -301,23 +302,23 @@ impl ConversationService {
     }
 
     async fn active_helper(&self, session_id: &str) -> Result<Option<(String, BotRole)>> {
-        let Some(bot_id) = crate::helpers::helper_bot(&self.control.db(), session_id).await? else {
+        let row: Option<(String, String, Option<String>)> = sqlx::query_as(
+            "SELECT h.bot_id, h.reference, s.state FROM bot_helpers h
+             LEFT JOIN sessions s ON s.session_id = h.session_id WHERE h.session_id = ?",
+        )
+        .bind(session_id)
+        .fetch_optional(&self.control.db())
+        .await?;
+        let Some((bot_id, reference, state)) = row else {
             return Ok(None);
         };
-        let session = self
-            .control
-            .queries()
-            .get_session(session_id)
-            .await?
-            .filter(|session| session.state != "exited")
-            .ok_or_else(|| Error::Conflict {
+        if state.as_deref().is_none_or(|state| state == "exited") {
+            return Err(Error::Conflict {
                 code: "bot_session_required",
                 message: "An active helper Session is required".into(),
-            })?;
-        Ok(Some((
-            bot_id,
-            crate::helpers::helper_role(session.role.as_deref()),
-        )))
+            });
+        }
+        Ok(Some((bot_id, crate::helpers::helper_role(&reference))))
     }
 
     pub async fn search_messages(
@@ -481,6 +482,7 @@ mod tests {
     fn tool_owner_requires_a_bot_id_in_each_creation_reference() {
         assert_eq!(tool_bot_id("bot_a:launch"), Some("bot_a"));
         assert_eq!(tool_bot_id("helper:bot_b:launch"), Some("bot_b"));
+        assert_eq!(tool_bot_id("retrieval:bot_d:launch"), Some("bot_d"));
         assert_eq!(tool_bot_id("dreaming:bot_c:round"), Some("bot_c"));
         for reference in ["unbound", "helper:launch", "dreaming:round"] {
             assert_eq!(tool_bot_id(reference), None);

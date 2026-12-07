@@ -21,7 +21,6 @@ impl ProjectionState {
                 client_type: event.client_type.clone(),
                 title: None,
                 handle: None,
-                role: None,
                 description: None,
                 state: SessionState::Created,
                 current_turn_id: None,
@@ -40,11 +39,6 @@ impl ProjectionState {
             session.handle = event
                 .payload
                 .get("handle")
-                .and_then(Value::as_str)
-                .map(ToString::to_string);
-            session.role = event
-                .payload
-                .get("role")
                 .and_then(Value::as_str)
                 .map(ToString::to_string);
             session.description = event

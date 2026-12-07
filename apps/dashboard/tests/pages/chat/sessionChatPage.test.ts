@@ -2125,7 +2125,6 @@ test("renders an existing session title in the top bar and metadata above the pr
     session_id: "session-2",
     client_type: "pi",
     handle: "second",
-    role: "reviewer",
     description: "Review dashboard changes",
     state: "busy",
     workspace_id: "workspace-1",

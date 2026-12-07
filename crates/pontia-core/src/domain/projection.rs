@@ -22,7 +22,6 @@ pub struct SessionProjection {
     pub client_type: String,
     pub title: Option<String>,
     pub handle: Option<String>,
-    pub role: Option<String>,
     pub description: Option<String>,
     pub state: SessionState,
     pub current_turn_id: Option<String>,

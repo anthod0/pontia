@@ -465,7 +465,7 @@ async fn patch_session_updates_title_through_session_events() {
 }
 
 #[tokio::test]
-async fn create_session_accepts_role_and_description_and_exposes_them_on_session_views() {
+async fn create_session_exposes_description_on_session_views() {
     let _scope = GenericClientTestScope::new().await;
     let (state, _workspace, _pontia_home) = test_state().await;
 
@@ -478,7 +478,6 @@ async fn create_session_accepts_role_and_description_and_exposes_them_on_session
             "client_type":"generic",
             "workspace":_workspace.path(),
             "handle":"@reviewer",
-            "role":"reviewer",
             "description":"Reviews Rust backend changes for event projection correctness."
         }),
     )
@@ -487,7 +486,6 @@ async fn create_session_accepts_role_and_description_and_exposes_them_on_session
     assert_eq!(status, StatusCode::CREATED);
     let session = &body["data"]["session"];
     let session_id = session["session_id"].as_str().expect("session id");
-    assert_eq!(session["role"], "reviewer");
     assert_eq!(
         session["description"],
         "Reviews Rust backend changes for event projection correctness."
@@ -495,7 +493,6 @@ async fn create_session_accepts_role_and_description_and_exposes_them_on_session
 
     let (get_status, get_body) = get(state, &format!("/api/v1/sessions/{session_id}")).await;
     assert_eq!(get_status, StatusCode::OK);
-    assert_eq!(get_body["data"]["session"]["role"], "reviewer");
     assert_eq!(
         get_body["data"]["session"]["description"],
         "Reviews Rust backend changes for event projection correctness."

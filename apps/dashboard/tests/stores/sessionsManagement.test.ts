@@ -6,7 +6,6 @@ const session: SessionView = {
   client_type: "pi",
   title: "Current session",
   handle: null,
-  role: null,
   description: null,
   workspace: null,
   workspace_id: null,

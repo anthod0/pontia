@@ -15,7 +15,6 @@ function detail(topology: boolean): SessionConsoleDetail {
       client_type: "pi",
       title: null,
       handle: null,
-      role: null,
       description: null,
       state: "idle",
       current_turn_id: null,

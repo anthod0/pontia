@@ -299,7 +299,6 @@ function buildSession(nextId: (prefix: string) => string, spec: SessionSpec): Mo
     client_type: spec.client,
     title: spec.title,
     handle: null,
-    role: null,
     description: null,
     state: spec.state,
     current_turn_id: currentTurn?.turn_id ?? null,

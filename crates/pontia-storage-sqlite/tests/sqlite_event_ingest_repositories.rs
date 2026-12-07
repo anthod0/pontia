@@ -76,7 +76,6 @@ async fn sqlite_session_and_turn_repositories_support_projection_rows() {
             client_type: "pi".to_string(),
             title: Some("Planning".to_string()),
             handle: Some("reviewer".to_string()),
-            role: Some("reviewer".to_string()),
             description: Some("Plans work".to_string()),
             state: "ready".to_string(),
             current_turn_id: Some("turn_projection".to_string()),

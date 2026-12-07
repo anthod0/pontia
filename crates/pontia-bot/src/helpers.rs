@@ -307,12 +307,13 @@ impl HelperService {
         nonempty(&input.title)?;
         let initial_instruction_summary = summary(&input.message);
         let bot_id = &bot.bot_id;
-        let reference = format!("helper:{bot_id}:{}", uuid::Uuid::now_v7());
+        let retrieval = matches!(&input.launch, HelperLaunch::Retrieval);
+        let kind = if retrieval { "retrieval" } else { "helper" };
+        let reference = format!("{kind}:{bot_id}:{}", uuid::Uuid::now_v7());
         let ownership = SessionOwnership {
             application_id: "bot".into(),
             reference: reference.clone(),
         };
-        let retrieval = matches!(&input.launch, HelperLaunch::Retrieval);
         let profile = match &input.launch {
             HelperLaunch::Profile(id) => {
                 Some((id, self.control.agent_profiles().resolve_launch(id).await?))
@@ -380,7 +381,6 @@ impl HelperService {
         request.reasoning_effort = reasoning_effort.clone();
         if retrieval {
             request.launch_mode = pontia_core::LaunchMode::Background;
-            request.role = Some(RETRIEVAL_ROLE.into());
         }
         let mut message = input.message;
         match input.location {
@@ -577,6 +577,7 @@ async fn associate(pool: &SqlitePool, reference: &str, session: &str) -> Result<
 
 #[derive(sqlx::FromRow)]
 struct HelperContextRow {
+    reference: String,
     session_id: String,
     initial_instruction_summary: Option<String>,
     last_instruction_summary: Option<String>,
@@ -585,7 +586,7 @@ struct HelperContextRow {
 
 pub(crate) async fn contexts(control: &AgentControl, bot_id: &str) -> Result<Vec<HelperContext>> {
     let rows: Vec<HelperContextRow> = sqlx::query_as(
-        "SELECT session_id, initial_instruction_summary, last_instruction_summary,
+        "SELECT reference, session_id, initial_instruction_summary, last_instruction_summary,
                 last_instruction_at FROM bot_helpers
          WHERE bot_id = ? AND session_id IS NOT NULL ORDER BY session_id",
     )
@@ -602,7 +603,7 @@ pub(crate) async fn contexts(control: &AgentControl, bot_id: &str) -> Result<Vec
         helpers.push(HelperContext {
             bot_id: bot_id.into(),
             session_id: row.session_id,
-            role: helper_role(session.role.as_deref()),
+            role: helper_role(&row.reference),
             workspace_id: session.workspace_id,
             description: session.description,
             initial_instruction_summary: row.initial_instruction_summary,
@@ -617,10 +618,8 @@ pub(crate) async fn contexts(control: &AgentControl, bot_id: &str) -> Result<Vec
     Ok(helpers)
 }
 
-const RETRIEVAL_ROLE: &str = "retrieval";
-
-pub(crate) fn helper_role(role: Option<&str>) -> BotRole {
-    if role == Some(RETRIEVAL_ROLE) {
+pub(crate) fn helper_role(reference: &str) -> BotRole {
+    if reference.starts_with("retrieval:") {
         BotRole::Retrieval
     } else {
         BotRole::Helper

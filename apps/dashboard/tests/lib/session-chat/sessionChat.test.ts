@@ -17,7 +17,6 @@ const session = (overrides) => ({
   workspace: null,
   title: null,
   handle: null,
-  role: null,
   description: null,
   current_turn_id: null,
   capabilities: {},

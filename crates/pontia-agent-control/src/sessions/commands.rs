@@ -166,7 +166,6 @@ impl SessionCommandService {
                     "workspace_id": workspace_record.as_ref().map(|record| &record.workspace_id),
                     "title": request.title,
                     "handle": request.handle,
-                    "role": request.role,
                     "description": request.description,
                     "session_instructions": instructions,
                     "metadata": request.metadata,

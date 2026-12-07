@@ -60,7 +60,7 @@ async fn request(
 async fn binding_fields(state: &AppState, session_id: &str) -> Value {
     let row = sqlx::query(
         r#"SELECT r.role AS runtime_role, r.runtime_id, r.created_at,
-                  s.handle, s.role
+                  s.handle
            FROM session_runtimes r
            JOIN sessions s ON s.session_id = r.session_id
            WHERE r.session_id = ?"#,
@@ -74,7 +74,6 @@ async fn binding_fields(state: &AppState, session_id: &str) -> Value {
         "runtime_id": row.get::<Option<String>, _>("runtime_id"),
         "created_at": row.get::<String, _>("created_at"),
         "handle": row.get::<Option<String>, _>("handle"),
-        "role": row.get::<Option<String>, _>("role"),
     })
 }
 
@@ -114,7 +113,6 @@ async fn generic_runtime_preserves_session_metadata_and_stable_identity() {
             "client_type": "generic",
             "workspace": workspace.path().display().to_string(),
             "handle": "@reviewer",
-            "role": "execution reviewer"
         }),
     )
     .await;
@@ -122,7 +120,6 @@ async fn generic_runtime_preserves_session_metadata_and_stable_identity() {
     let runtime_handle = scope.runtime_handle(&state, &session_id).await;
     assert_eq!(metadata["runtime_role"], "generic_control");
     assert_eq!(metadata["handle"], "@reviewer");
-    assert_eq!(metadata["role"], "execution reviewer");
     assert_eq!(runtime_handle, metadata["runtime_id"].as_str().unwrap());
     assert!(scope.is_runtime_alive(&runtime_handle));
 }
