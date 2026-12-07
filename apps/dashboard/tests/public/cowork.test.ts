@@ -410,6 +410,7 @@ test("summary reads absolute counts, preserves filters on refresh and discards s
   await vi.advanceTimersByTimeAsync(30000);
   expect(summary.totalPendingCount).toBe(8);
   const pending = summary.refresh();
+  await Promise.resolve();
   summary.stop();
   await pending;
   await vi.advanceTimersByTimeAsync(60000);

@@ -89,7 +89,7 @@
           ? 'The request has changed. Check the latest message.'
           : String(e),
       )
-      await refresh()
+      await Promise.all([refresh({ full: false, changedMessages }), access.summary.refresh()])
     } finally {
       busy = false
     }

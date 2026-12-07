@@ -161,6 +161,22 @@ function newTopic(parent: string) {
   return result.topic.id;
 }
 
+test("topic pages preview forum and parent-message openings and hide deleted text", () => {
+  const forum = createChannel(out, "bob", { name: "Forum", kind: "forum" }).channel.id;
+  const id = newTopic(forum);
+  expect(listTopics(out.sql, "cara", forum, 5).topics).toMatchObject([
+    { id, latest_reply: null, opening_preview: "Opening" },
+  ]);
+  const source = send("bob", []);
+  out.transaction(() =>
+    createTopic(out, "bob", "g", { name: "Discussion", parent_message_id: source.id }, []),
+  );
+  const page = () => listTopics(out.sql, "cara", "g", 5).topics[0];
+  expect(page().opening_preview).toBe("Hello");
+  out.sql.exec("UPDATE messages SET deleted_at=CURRENT_TIMESTAMP WHERE id=?", source.id);
+  expect(page().opening_preview).toBeNull();
+});
+
 test.each([
   ["alice", "bob"],
   ["bob", "alice"],

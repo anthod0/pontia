@@ -2,7 +2,11 @@ import { CoworkError, type useCowork } from "./context";
 import { teamPresence } from "./presence.svelte";
 import type { TeamSnapshot, WsServerEvent } from "./types";
 
-export type FeedChange = { full: boolean; changedMessages: string[] };
+export type FeedChange = {
+  full: boolean;
+  changedMessages: string[];
+  throughSeq?: number;
+};
 
 export function inviteCode(value: string) {
   const match = value
@@ -76,6 +80,29 @@ export function createTeamSession(
       if (!signal.aborted && version === channelVersion) error = String(cause);
     }
   }
+  function applyReadPosition(event: WsServerEvent) {
+    if (
+      event.type !== "attention.updated" ||
+      !snapshot ||
+      latestChannels?.version !== channelVersion
+    )
+      return false;
+    const { channel_id, last_read_seq, unread_mention_count } = event;
+    if (typeof last_read_seq !== "number" || typeof unread_mention_count !== "number") return false;
+    const channels = snapshot.channels.map((c) =>
+      c.id === channel_id && last_read_seq >= c.last_read_seq
+        ? {
+            ...c,
+            last_read_seq,
+            unread_mention_count,
+            unread_count: Math.max(0, c.last_message_seq - last_read_seq),
+          }
+        : c,
+    );
+    latestChannels.data = { ...latestChannels.data, channels };
+    snapshot = { ...snapshot, channels };
+    return true;
+  }
   function connect(id: string) {
     const controller = new AbortController();
     active = { id, controller };
@@ -92,27 +119,50 @@ export function createTeamSession(
     presence = roster;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let events: WsServerEvent[] = [];
+    let channelsBusy = false;
+    let channelsDirty = false;
+    async function updateChannels() {
+      channelsDirty = true;
+      if (channelsBusy) return;
+      channelsBusy = true;
+      while (channelsDirty && !controller.signal.aborted) {
+        channelsDirty = false;
+        await refreshChannels();
+      }
+      channelsBusy = false;
+    }
     function flush() {
       timer = undefined;
       const batch = events;
       events = [];
       const full = batch.some((e) => /^(team|channel|member|bot|owner)\./.test(e.type));
 
-      if (full) void calibrate();
-      else if (batch.some((e) => e.type.startsWith("message.") || e.type === "attention.updated"))
-        void refreshChannels();
+      if (full) {
+        channelsDirty = false;
+        void calibrate();
+      } else if (
+        batch.some((e) => e.type.startsWith("message.")) ||
+        batch.filter((e) => e.type === "attention.updated").some((e) => !applyReadPosition(e))
+      )
+        void updateChannels();
       for (const [notify, cid] of listeners) {
         const feed = batch.filter(
           (e) =>
             (!("channel_id" in e) || !e.channel_id || e.channel_id === cid) &&
-            /^(message|inbox|request)\./.test(e.type),
+            /^(message|request)\./.test(e.type),
         );
         const parentEvents = batch.filter(
           (e) => "parent_channel_id" in e && e.parent_channel_id === cid,
         );
+        const createdSeqs = feed.flatMap((e) =>
+          e.type === "message.created" && typeof e.seq === "number" ? [e.seq] : [],
+        );
         if (full || feed.length || parentEvents.length)
           notify({
             full,
+            ...(createdSeqs.length && !parentEvents.length && createdSeqs.length === feed.length
+              ? { throughSeq: Math.max(...createdSeqs) }
+              : {}),
             changedMessages: [
               ...parentEvents.flatMap((e) =>
                 "parent_message_id" in e && typeof e.parent_message_id === "string"
@@ -128,12 +178,26 @@ export function createTeamSession(
             ],
           });
       }
-      if (batch.some((e) => /^(attention|inbox|request|member|team|owner)\./.test(e.type)))
+      if (batch.some((e) => /^(attention|inbox|member|team|owner)\./.test(e.type)))
         void access.summary.refresh();
     }
-    void calibrate();
+    let started = false;
+    function start() {
+      if (started || controller.signal.aborted) return;
+      started = true;
+      void calibrate();
+    }
+    // Subscribe before taking the snapshot so changes during the handshake are included.
+    // A slow or unavailable socket must still allow the team to load over HTTP.
+    const initialLoad = setTimeout(start, 1000);
     const ws = access.connectTeamWs(id, {
+      onClose() {
+        clearTimeout(initialLoad);
+        start();
+      },
       onOpen() {
+        clearTimeout(initialLoad);
+        if (!started) return start();
         void calibrate();
         for (const notify of listeners.keys()) notify({ full: true, changedMessages: [] });
         void access.summary.refresh();
@@ -145,6 +209,7 @@ export function createTeamSession(
       },
       onMembershipRevoked() {
         controller.abort();
+        clearTimeout(initialLoad);
         clearTimeout(timer);
         snapshot = undefined;
         active = undefined;
@@ -153,6 +218,7 @@ export function createTeamSession(
       },
     });
     return () => {
+      clearTimeout(initialLoad);
       clearTimeout(timer);
       controller.abort();
       ws.close();

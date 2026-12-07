@@ -1165,6 +1165,12 @@ test("hibernating sockets keep DM events private and close on membership removal
     for (const client of [ownerClient, guestClient])
       await client.waitFor("message.created", { message_id: sent.id });
     await ownerClient.waitFor("attention.updated", { channel_id: dm.id });
+    await api(path + "/read", owner, "POST", { seq: sent.seq });
+    await ownerClient.waitFor("attention.updated", {
+      channel_id: dm.id,
+      last_read_seq: sent.seq,
+      unread_mention_count: 0,
+    });
     const room = await api(base + "/channels", guest, "POST", { name: "Workshop" }, 201);
     await api(base + "/channels/" + room.id, owner, "PATCH", { topic: "Release" });
     const post = await api(

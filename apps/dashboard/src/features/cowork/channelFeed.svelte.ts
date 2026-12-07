@@ -14,13 +14,11 @@ export function createChannelFeed(
   signal: AbortSignal,
 ) {
   let messages = $state.raw<Message[]>([]);
-  let inbox = $state.raw<InboxItem[]>([]);
   let syncSeq = $state(0);
   let hasOlder = $state(false);
   let loading = $state(true);
   let loadingOlder = $state(false);
   let error = $state("");
-  const changedMessages = new Set<string>();
   let initialized = false;
   let readSeq = -1;
   let pendingRead = -1;
@@ -63,7 +61,7 @@ export function createChannelFeed(
     }
     return { messages: rows, hasOlder: more, syncSeq: batch.sync_seq };
   }
-  async function delta() {
+  async function delta(changedMessages: Set<string>) {
     let after = messages.at(-1)?.seq ?? 0;
     let epoch = syncSeq;
     const rows = new Map(messages.map((m) => [m.id, m]));
@@ -92,22 +90,36 @@ export function createChannelFeed(
     if (signal.aborted) return;
     return { messages: [...rows.values()], hasOlder, syncSeq: epoch };
   }
+  let queued: Promise<void> | undefined;
+  let changes: (FeedChange | undefined)[] = [];
+  let target: string | undefined;
   function refresh(change?: FeedChange, anchor?: string) {
-    return enqueue(async () => {
-      for (const id of change?.changedMessages ?? []) changedMessages.add(id);
-      if (change?.full) initialized = false;
-      const [batch, owned] = await Promise.all([
-        !initialized ? fullPage(anchor) : delta(),
-        access.api.pending(team, signal),
-      ]);
-      if (signal.aborted || !batch) return;
-      messages = batch.messages;
-      syncSeq = batch.syncSeq;
-      hasOlder = batch.hasOlder;
-      inbox = owned.items;
-      initialized = true;
-      changedMessages.clear();
-    });
+    changes.push(change);
+    target ??= anchor;
+    return (queued ??= enqueue(async () => {
+      const loadFull = !initialized || changes.some((c) => c?.full);
+      const lastSeq = messages.at(-1)?.seq ?? 0;
+      const ids = new Set(changes.flatMap((c) => c?.changedMessages ?? []));
+      const loadMessages =
+        ids.size > 0 || changes.some((c) => (c?.throughSeq ?? Infinity) > lastSeq);
+      const opening = target;
+      changes = [];
+      target = undefined;
+      queued = undefined;
+      if (!loadFull && !loadMessages) return;
+      try {
+        const batch = loadFull ? await fullPage(opening) : await delta(ids);
+        if (!batch || signal.aborted) return;
+        messages = batch.messages;
+        syncSeq = batch.syncSeq;
+        hasOlder = batch.hasOlder;
+        initialized = true;
+      } catch (cause) {
+        changes.push({ full: loadFull, changedMessages: [...ids] });
+        target ??= opening;
+        throw cause;
+      }
+    }));
   }
   async function older() {
     if (loadingOlder || !hasOlder) return;
@@ -121,7 +133,14 @@ export function createChannelFeed(
     loadingOlder = false;
   }
   async function markRead(seq: number, lastRead: number) {
-    if (signal.aborted || (readSeq >= 0 && seq <= Math.max(lastRead, readSeq))) return;
+    if (signal.aborted || seq <= readSeq) return;
+    // The first read also records the last visited team and channel.
+    const lastVisited = access.summary.teams[0];
+    if (
+      seq <= lastRead &&
+      (readSeq >= 0 || (lastVisited?.id === team && lastVisited.last_channel_id === channel))
+    )
+      return;
     pendingRead = Math.max(seq, pendingRead);
     if (reading) return;
     reading = true;
@@ -134,7 +153,6 @@ export function createChannelFeed(
     } finally {
       reading = false;
     }
-    if (!signal.aborted) await access.summary.refresh();
   }
   return {
     get messages() {
@@ -148,9 +166,8 @@ export function createChannelFeed(
       );
     },
     item(card: RequestCard<string | null>) {
-      return (
-        inbox.find((i) => i.request_id === card.request_id) ??
-        access.summary.pendingItems.find((i) => i.request_id === card.request_id)
+      return access.summary.pendingItems.find(
+        (i) => i.team_id === team && i.request_id === card.request_id,
       );
     },
     get loading() {

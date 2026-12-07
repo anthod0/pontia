@@ -43,7 +43,6 @@ test("syncs a burst across pages and updates a request in previously paged histo
     ],
   ]);
   request.mockImplementation(async (url: string) => {
-    if (url.startsWith("/inbox?")) return { items: [] };
     if (!pages.has(url)) throw Error(url);
     const batch = pages.get(url);
     pages.delete(url);
@@ -57,6 +56,39 @@ test("syncs a burst across pages and updates a request in previously paged histo
   expect(feed.messages[0].requests).toEqual([updated]);
   expect(feed.hasOlder).toBe(false);
 });
+test("coalesces send echoes without fetching pending items", async () => {
+  const { request, feed } = setup();
+  const initial = Promise.withResolvers<unknown>();
+  request.mockImplementation(async (url) =>
+    url === path ? initial.promise : { messages: [row(2)], request_updates: [], sync_seq: 2 },
+  );
+  const first = feed.refresh();
+  await Promise.resolve();
+  const sent = { full: false, changedMessages: [], throughSeq: 2 };
+  const second = feed.refresh(sent);
+  const third = feed.refresh(sent);
+  initial.resolve({ messages: [row(1)], sync_seq: 1 });
+  await Promise.all([first, second, third]);
+  await feed.refresh(sent);
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    path,
+    path + "?after_seq=1&after_sync_seq=1",
+  ]);
+});
+
+test("summary invalidations during a load share a single follow-up", async () => {
+  const { request, summary } = setup();
+  const first = Promise.withResolvers<unknown>();
+  request.mockReturnValueOnce(first.promise).mockResolvedValue({});
+  const load = summary.refresh();
+  await Promise.resolve();
+  const updates = [summary.refresh(), summary.refresh()];
+  expect(request).toHaveBeenCalledOnce();
+  first.resolve({});
+  await Promise.all([load, ...updates]);
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
 test("preserves a higher visible watermark while a read is pending", async () => {
   const { request, feed } = setup();
   const write = Promise.withResolvers<void>();
@@ -93,8 +125,9 @@ test("routes coalesced events to their channel and recalibrates after structure 
   const update = vi.fn();
   session.subscribe("general", update);
   socket.onOpen?.();
+  expect(request.mock.calls.filter(([url]) => url.includes("/snapshot"))).toHaveLength(1);
+  expect(update).not.toHaveBeenCalled();
   request.mockClear();
-  update.mockClear();
   socket.onEvent({ type: "message.created", channel_id: "other" });
   await vi.advanceTimersByTimeAsync(50);
   expect(update).not.toHaveBeenCalled();
@@ -131,6 +164,98 @@ test("routes coalesced events to their channel and recalibrates after structure 
   expect(snapshots()).toHaveLength(2);
   expect(close).toHaveBeenCalledOnce();
 });
+test("loads over HTTP on a stalled socket and serializes later channel invalidations", async () => {
+  vi.useFakeTimers();
+  const { api, summary, request } = setup();
+  let socket!: TeamWsHandlers;
+  const session = createTeamSession(
+    {
+      api,
+      summary,
+      connectTeamWs(_id, handlers) {
+        socket = handlers;
+        return { close: vi.fn() };
+      },
+    },
+    () => "general",
+    vi.fn(),
+  );
+  request.mockResolvedValue({ channels: [] });
+  const stop = session.connect("studio");
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    "/teams/studio/snapshot?channel_id=general",
+  ]);
+  socket.onOpen?.();
+  await vi.advanceTimersByTimeAsync(0);
+  const inFlight = Promise.withResolvers<unknown>();
+  request.mockClear().mockReturnValueOnce(inFlight.promise);
+  for (const seq of [1, 2, 3]) {
+    socket.onEvent({ type: "message.created", channel_id: "general", seq });
+    await vi.advanceTimersByTimeAsync(50);
+  }
+  expect(request).toHaveBeenCalledTimes(1);
+  inFlight.resolve({ channels: [] });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    "/teams/studio/channels",
+    "/teams/studio/channels",
+  ]);
+  stop();
+});
+
+test("read acknowledgements update unread counts without reloading channels or the feed", async () => {
+  vi.useFakeTimers();
+  const { api, summary, request } = setup();
+  request.mockResolvedValue({
+    channels: [
+      {
+        id: "general",
+        last_message_seq: 6,
+        last_read_seq: 0,
+        unread_count: 6,
+        unread_mention_count: 2,
+      },
+    ],
+  });
+  let socket!: TeamWsHandlers;
+  const session = createTeamSession(
+    {
+      api,
+      summary,
+      connectTeamWs(_id, handlers) {
+        socket = handlers;
+        return { close: vi.fn() };
+      },
+    },
+    () => "general",
+    vi.fn(),
+  );
+  const stop = session.connect("studio");
+  socket.onOpen?.();
+  await vi.advanceTimersByTimeAsync(0);
+  const feed = vi.fn();
+  session.subscribe("general", feed);
+  request.mockClear();
+  socket.onEvent({ type: "inbox.updated", request_id: "task" });
+  for (const seq of [2, 4])
+    socket.onEvent({
+      type: "attention.updated",
+      channel_id: "general",
+      last_read_seq: seq,
+      unread_mention_count: 1,
+    });
+  await vi.advanceTimersByTimeAsync(50);
+  expect(session.snapshot?.channels[0]).toMatchObject({
+    last_read_seq: 4,
+    unread_count: 2,
+    unread_mention_count: 1,
+  });
+  expect(feed).not.toHaveBeenCalled();
+  expect(request.mock.calls.map(([url]) => url)).toEqual(["/inbox/summary"]);
+  stop();
+});
+
 test("accepts the same invite code from a bare code, relative path or full link", () => {
   for (const value of [
     "a-b_3",

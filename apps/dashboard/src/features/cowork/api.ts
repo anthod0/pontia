@@ -5,7 +5,6 @@ import type {
   ChannelSummary,
   CoworkRequest,
   DefaultBot,
-  InboxItem,
   InboxSummary,
   Members,
   MessageAttachment,
@@ -14,7 +13,7 @@ import type {
   SelfTriggerRequest,
   Team,
   TopicDetail,
-  TopicSummary,
+  TopicListItem,
   TopicStatus,
   TeamInvite,
   TeamSnapshot,
@@ -92,7 +91,7 @@ export class CoworkApi {
     cursor?: string,
     status: TopicStatus = "open",
   ) {
-    return this.request<{ topics: TopicSummary[]; next_cursor: string | null }>(
+    return this.request<{ topics: TopicListItem[]; next_cursor: string | null }>(
       channel(id, cid) + "/topics" + query({ cursor, status }),
       undefined,
       { signal },
@@ -163,13 +162,6 @@ export class CoworkApi {
     return this.request<Pick<ChannelSummary, "last_read_seq" | "unread_mention_count">>(
       channel(id, cid) + "/read",
       { seq },
-      { signal },
-    );
-  }
-  pending(id: string, signal: AbortSignal) {
-    return this.request<{ items: InboxItem[] }>(
-      "/inbox?status=pending&team_id=" + encodeURIComponent(id),
-      undefined,
       { signal },
     );
   }

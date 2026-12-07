@@ -85,7 +85,7 @@ test("sending delivers each self-trigger through the current host and preserves 
     latest_message_version: 1,
   };
   const second = { ...req, request_id: "b" };
-  const cowork = vi.fn().mockResolvedValue({ self_trigger_requests: [req, second] });
+  const cowork = vi.fn().mockResolvedValue({ seq: 42, self_trigger_requests: [req, second] });
   const deliverSelfTrigger = vi
     .fn()
     .mockResolvedValueOnce({ delivered: true, localMessageId: "sent" })
@@ -107,7 +107,8 @@ test("sending delivers each self-trigger through the current host and preserves 
     [host, "team", req],
     [host, "team", second],
   ]);
-  expect(result[1]).toEqual({ delivered: false, reason: "offline" });
+  expect(result.seq).toBe(42);
+  expect(result.deliveries[1]).toEqual({ delivered: false, reason: "offline" });
 });
 
 test.each([

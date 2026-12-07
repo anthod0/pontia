@@ -1,4 +1,4 @@
-import type { TopicStatus, TopicSummary } from "@pontia/cowork-contract/dto";
+import type { TopicListItem, TopicStatus, TopicSummary } from "@pontia/cowork-contract/dto";
 
 const activity = "coalesce(t.last_message_at,t.created_at)";
 const projection = `SELECT t.id,t.archived_at,t.name,t.created_by,t.created_at,t.parent_channel_id,t.parent_message_id,t.opening_message_id,
@@ -6,17 +6,20 @@ const projection = `SELECT t.id,t.archived_at,t.name,t.created_by,t.created_at,t
   (SELECT json_object('id',m.id,'body',m.body,'sender_user_id',m.sender_user_id,
     'sender_team_bot_id',CASE WHEN r.mention_kind='team_bot' THEN r.original_team_bot_id END,'created_at',m.created_at)
    FROM messages m LEFT JOIN inbox_requests r ON r.id=m.source_request_id WHERE m.channel_id=t.id AND m.deleted_at IS NULL AND m.id<>t.opening_message_id
-   ORDER BY m.seq DESC LIMIT 1) AS preview FROM channels t WHERE t.kind='topic'`;
+   ORDER BY m.seq DESC LIMIT 1) AS preview`;
 
 type TopicRow = Omit<TopicSummary, "latest_reply"> & { preview: string | null };
+function summary<T extends TopicRow>({ preview, ...topic }: T) {
+  return {
+    ...topic,
+    latest_reply: preview ? (JSON.parse(preview) as TopicSummary["latest_reply"]) : null,
+  };
+}
 function summaries(sql: SqlStorage, filter: string, ...args: (string | number)[]): TopicSummary[] {
   return sql
-    .exec<TopicRow>(projection + " AND " + filter, ...args)
+    .exec<TopicRow>(projection + " FROM channels t WHERE t.kind='topic' AND " + filter, ...args)
     .toArray()
-    .map(({ preview, ...topic }) => ({
-      ...topic,
-      latest_reply: preview ? JSON.parse(preview) : null,
-    }));
+    .map(summary);
 }
 export function topicSummary(sql: SqlStorage, id: string) {
   return summaries(sql, "t.id=?", id)[0];
@@ -46,15 +49,20 @@ export function topicPage(
   status: TopicStatus = "open",
 ) {
   const keys = cursor?.split("|") ?? [];
-  const rows = summaries(
-    sql,
-    `t.parent_channel_id=? AND t.archived_at IS ${status === "closed" ? "NOT NULL" : "NULL"}
+  const rows = sql
+    .exec<TopicRow & Pick<TopicListItem, "opening_preview">>(
+      projection +
+        `,CASE WHEN opening.deleted_at IS NULL THEN substr(opening.body,1,240) END AS opening_preview
+    FROM channels t JOIN messages opening ON opening.id=t.opening_message_id
+    WHERE t.kind='topic' AND t.parent_channel_id=? AND t.archived_at IS ${status === "closed" ? "NOT NULL" : "NULL"}
     ${cursor ? "AND (" + activity + ",t.id)<(?,?)" : ""}
     ORDER BY ${activity} DESC,t.id DESC LIMIT ?`,
-    cid,
-    ...keys,
-    limit + 1,
-  );
+      cid,
+      ...keys,
+      limit + 1,
+    )
+    .toArray()
+    .map(summary);
   const topics = rows.slice(0, limit);
   const last = topics.at(-1);
   return {

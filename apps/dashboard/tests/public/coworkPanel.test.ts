@@ -1,5 +1,6 @@
 import { CoworkApi } from "../../src/features/cowork/api";
 import userEvent from "@testing-library/user-event";
+import ForumView from "../../src/features/cowork/ForumView.svelte";
 import Channel from "../../src/features/cowork/Channel.svelte";
 import { teamPresence } from "../../src/features/cowork/presence.svelte";
 import { languagePreference } from "$lib/i18n";
@@ -102,6 +103,8 @@ test("channel delivery uses the reviewed snapshot and owners can delete others' 
   const { access, data, request: transport } = setup();
   vi.spyOn(context, "useCowork").mockReturnValue({ ...access, userId: "me" });
   const request = item(1);
+  data.pending_items = [request];
+  await access.summary.refresh();
   const original = { ...request, close_reason: null };
   const latest = { ...original, latest_message_version: 2 };
   const team = { ...data.teams[0], role: "owner" as const };
@@ -193,6 +196,43 @@ test("channel delivery uses the reviewed snapshot and owners can delete others' 
     expect(screen.queryByText("Edit", { exact: true })).toBeNull();
     await user.keyboard("{Escape}");
   }
+});
+
+test("renders opening and reply previews with one topics request", async () => {
+  const { data, request } = setup();
+  const created_at = new Date().toISOString();
+  const topics = ["Opening text", "", null, "Ignored opening"].map((opening_preview, i) => ({
+    id: String(i),
+    name: "Topic " + i,
+    created_at,
+    opening_preview,
+    latest_reply: i === 3 ? { body: "Latest reply", created_at } : null,
+  }));
+  request.mockResolvedValue({ topics, next_cursor: null });
+  await setupRender();
+  render(ForumView, {
+    team: data.teams[0],
+    channel: {
+      id: "forum",
+      name: "Forum",
+      kind: "forum",
+      slug: null,
+      topic: null,
+      is_default: 0,
+      created_at,
+      last_message_seq: 0,
+      last_read_seq: 0,
+      unread_count: 0,
+      unread_mention_count: 0,
+      peer_user_id: null,
+    },
+    subscribe: () => () => {},
+  });
+  for (const text of ["Opening text", "Attachment", "Message deleted", "Latest reply"])
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    "/teams/one/channels/forum/topics?status=open",
+  ]);
 });
 
 test("starts the requested channel feed while its team snapshot is pending", async () => {

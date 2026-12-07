@@ -6,14 +6,13 @@
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { errorAlert, emptyState, loadingState } from './CoworkPresentation.svelte'
   import { useCowork } from './context'
-  import type { Team, ChannelSummary, TopicStatus, TopicSummary } from './types'
+  import type { Team, ChannelSummary, TopicStatus, TopicListItem } from './types'
   import type { createTeamSession } from './teamSession.svelte'
 
   let {team, channel, subscribe}: {team: Team; channel: ChannelSummary; subscribe: ReturnType<typeof createTeamSession>['subscribe']} = $props()
   const {api} = useCowork()
   const path = $derived('/teams/' + team.slug + '/c/' + channel.id + '/t/')
-  let rows = $state.raw<TopicSummary[]>([])
-  let previews = $state.raw<Record<string,string>>({})
+  let rows = $state.raw<TopicListItem[]>([])
   let status = $state<TopicStatus>('open')
   let cursor = $state<string | null>(null)
   let loading = $state(true)
@@ -38,12 +37,6 @@
       rows = topics
       cursor = next
       if (anchor) { await tick(); document.getElementById('topic-' + anchor)?.scrollIntoView({block:'center'}) }
-      const missing = topics.filter(t => !t.latest_reply && (!more || !(t.id in previews)))
-      const entries = await Promise.all(missing.map(async t => {
-        const {opening_message} = await api.topic(team.id,t.id,signal)
-        return [t.id, opening_message.deleted_at ? 'Message deleted' : opening_message.body || 'Attachment']
-      }))
-      if (!signal.aborted) previews = {...previews, ...Object.fromEntries(entries)}
     } catch (cause) { if (!signal.aborted) error = String(cause) }
     finally { if (!signal.aborted) loading = false }
   }
@@ -64,9 +57,10 @@
   <div class="min-h-0 flex-1 overflow-auto p-5"><div class="mx-auto max-w-3xl">
     {#if error}{@render errorAlert(error, () => load())}{/if}
     {#each rows as topic (topic.id)}
+      {@const preview = topic.latest_reply?.body ?? topic.opening_preview}
       <a id={'topic-' + topic.id} class="grid grid-cols-[1fr_auto] gap-x-4 border-b px-3 py-2 hover:bg-muted target:bg-primary/10" href={path + topic.id}>
         <strong class="truncate text-sm">{topic.name}</strong><MessageTime value={topic.latest_reply?.created_at ?? topic.created_at} class="text-xs text-muted-foreground" />
-        <span class="col-span-2 truncate text-xs text-muted-foreground">{topic.latest_reply ? topic.latest_reply.body || 'Attachment' : previews[topic.id] ?? ''}</span>
+        <span class="col-span-2 truncate text-xs text-muted-foreground">{preview === null ? 'Message deleted' : preview || 'Attachment'}</span>
       </a>
     {/each}
     {#if loading && !rows.length}{@render loadingState('Loading topics…')}

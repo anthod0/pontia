@@ -30,10 +30,10 @@
       ...(attachmentIds.length && { attachment_ids: attachmentIds }),
     })
     // Writing attachments to the device requires confirmation in the inbox.
-    if (attachmentIds.length) return []
-    return Promise.all(
+    const deliveries = attachmentIds.length ? [] : await Promise.all(
       (res.self_trigger_requests ?? []).map((req) => access.deliverSelfTrigger(host, teamId, req)),
     )
+    return { seq: res.seq, deliveries }
   }
 </script>
 
@@ -88,7 +88,7 @@
     mobile?: boolean
     onlineUserIds: string[]
     members: Members
-    refresh?: () => Promise<void>
+    refresh?: (change?: import("./teamSession.svelte").FeedChange) => Promise<void>
     submitLabel?: string
     allowEmpty?: boolean
     onSubmit?: (input: import("./api").MessageInput) => Promise<void>
@@ -316,12 +316,14 @@
     busy = true
     editor.setEditable(false)
     try {
+      let sentSeq: number | undefined
       const attachment_ids = attachments.map(item => item.fileId!)
       if (onSubmit) await onSubmit({ body, mentions, attachment_ids })
       else {
-        const results = await sendChannelMessage(
+        const { seq, deliveries: results } = await sendChannelMessage(
           access, host, teamId, channelId, body, mentions, attachment_ids,
         )
+        sentSeq = seq
         if (results.some((r) => !r.delivered && r.reason === 'offline'))
           toast.info('The device is offline. Send to the bot when it is back online.')
         if (results.some((r) => !r.delivered && r.reason === 'error'))
@@ -330,7 +332,7 @@
       clearSentFiles()
       if (editor.isDestroyed) return
       editor.commands.clearContent()
-      await refresh?.()
+      await refresh?.({ full: false, changedMessages: [], throughSeq: sentSeq })
     } catch (e) {
       if (editor.isDestroyed) attachments.forEach(removeFile)
       toast.error(String(e))

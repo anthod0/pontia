@@ -162,6 +162,9 @@ export interface TopicSummary {
   last_message_at: string;
   latest_reply?: TopicPreviewMessage | null;
 }
+export interface TopicListItem extends TopicSummary {
+  opening_preview: string | null;
+}
 export interface TopicDetail {
   topic: TopicSummary;
   opening_message: ChannelMessage<string | null>;

@@ -506,7 +506,7 @@ export class TeamDurableObject extends DurableObject<Env> {
   markChannelRead(actor: Actor, cid: string, seq: number) {
     return this.write((events) => {
       const result = channels.markChannelRead(this.out, this.user(actor), cid, seq);
-      events.push({ type: "attention.updated", user_id: actor.userId, channel_id: cid });
+      events.push({ type: "attention.updated", user_id: actor.userId, channel_id: cid, ...result });
       return result;
     });
   }

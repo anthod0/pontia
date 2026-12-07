@@ -10,10 +10,28 @@ export function createSummaryStore(api: CoworkApi) {
   let controller: AbortController | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  async function refresh(opts: SummaryFilters = filters) {
-    refreshing = true;
+  let scheduled: Promise<void> | undefined;
+  let dirty = false;
+  function refresh(opts: SummaryFilters = filters) {
+    if (
+      opts.current_bot_id !== filters.current_bot_id ||
+      opts.current_device_id !== filters.current_device_id
+    )
+      controller?.abort();
     filters = opts;
-    controller?.abort();
+    dirty = true;
+    refreshing = true;
+    if (scheduled) return scheduled;
+    return (scheduled = Promise.resolve().then(async () => {
+      while (dirty) {
+        dirty = false;
+        await load(filters);
+      }
+      scheduled = undefined;
+      refreshing = false;
+    }));
+  }
+  async function load(opts: SummaryFilters) {
     const current = (controller = new AbortController());
     try {
       const result = await api.summary(opts, current.signal);
@@ -23,8 +41,6 @@ export function createSummaryStore(api: CoworkApi) {
       }
     } catch (cause) {
       if (!current.signal.aborted) error = cause;
-    } finally {
-      if (!current.signal.aborted) refreshing = false;
     }
   }
 
@@ -68,6 +84,7 @@ export function createSummaryStore(api: CoworkApi) {
     stop() {
       clearInterval(timer);
       timer = undefined;
+      dirty = false;
       controller?.abort();
       refreshing = false;
       filters = {};

@@ -96,7 +96,6 @@ async function publicMode(enabled = true) {
     if (path.endsWith("/invites"))
       return { invites: [{ id: "link", code: "Ab_cd12345", label: "Workshop", use_count: 0 }] };
     if (path.includes("/snapshot")) return snapshot;
-    if (path.startsWith("/inbox?")) return { items: [item] };
     if (path.includes("/messages?")) return { messages: [], request_updates: [], sync_seq: 1 };
     if (path.endsWith("/messages"))
       return {
@@ -126,7 +125,12 @@ async function publicMode(enabled = true) {
     api: new CoworkApi(cowork),
     deliver,
     userId: "me",
-    connectTeamWs: vi.fn(() => ({ close })),
+    connectTeamWs: vi.fn(
+      (_id: string, handlers: import("../../src/features/cowork/types").TeamWsHandlers) => {
+        handlers.onOpen?.();
+        return { close };
+      },
+    ),
   } as unknown as ReturnType<typeof context.useCowork>;
   vi.spyOn(context, "tryUseCowork").mockReturnValue(access);
   vi.spyOn(context, "useCowork").mockReturnValue(access);

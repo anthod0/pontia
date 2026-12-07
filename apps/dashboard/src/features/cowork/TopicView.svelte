@@ -55,7 +55,8 @@
     })
     const stopParent = subscribe(channel.id, (change) => {
       const opening = detail?.topic.opening_message_id
-      if (opening && opening === source && (!change.changedMessages.length || change.changedMessages.includes(opening))) {
+      if (opening && opening === source && !change.full &&
+          (change.changedMessages.includes(opening) || (!change.changedMessages.length && change.throughSeq === undefined))) {
         void loadDetail()
       }
     })
