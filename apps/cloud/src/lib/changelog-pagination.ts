@@ -1,6 +1,6 @@
 import { error } from "@sveltejs/kit";
 
-export const releasesPerPage = 5;
+export const releasesPerPage = 30;
 
 export function changelogPath(page: number) {
   return page === 1 ? "/changelog" : `/changelog/${page}`;

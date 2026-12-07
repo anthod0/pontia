@@ -30,19 +30,20 @@ First release.
   expect(releases[1].html.trim()).toBe("<p>First release.</p>");
 });
 
+const releases = Array.from({ length: 31 }, (_, index) => 31 - index);
+
 test("changelog pages keep release order and include the partial final page", () => {
-  const releases = ["f", "e", "d", "c", "b", "a"];
-  expect(changelogListing(releases).releases).toEqual(["f", "e", "d", "c", "b"]);
+  expect(changelogListing(releases).releases).toEqual(releases.slice(0, 30));
   expect(changelogListing(releases, "2")).toEqual({
-    releases: ["a"],
+    releases: [1],
     page: 2,
     pageCount: 2,
-    start: 6,
-    end: 6,
-    total: 6,
+    start: 31,
+    end: 31,
+    total: 31,
   });
 });
 
 test.each(["0", "1", "02", "2.0", "3", "older"])("rejects invalid changelog page %s", (page) => {
-  expect(() => changelogListing(["f", "e", "d", "c", "b", "a"], page)).toThrow();
+  expect(() => changelogListing(releases, page)).toThrow();
 });
