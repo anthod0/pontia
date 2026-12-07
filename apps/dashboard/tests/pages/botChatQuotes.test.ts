@@ -1,4 +1,5 @@
 import "../shallowRouting";
+import { goto } from "$app/navigation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEventBase from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -962,4 +963,97 @@ test("preserves malformed cowork text including embedded workflow markup", async
   render(BotChatPage, { botId: bot.bot_id });
   const row = await screen.findByText(/<cowork_request bad>/);
   expect(row.textContent).toBe(content);
+});
+
+const renewalTopic = {
+  id: "btop_1",
+  bot_id: bot.bot_id,
+  root_message_id: reply.id,
+  title: "Certificate renewal",
+  created_at: reply.created_at,
+  last_activity_at: reply.created_at,
+  color: "blue" as const,
+  message_count: 2,
+  reply_count: 0,
+  open_todo_count: 0,
+  root_summary: reply.content,
+  latest_reply: null,
+};
+
+test("creates a topic with context, sends a scoped reply, and refreshes it over the original stream", async () => {
+  await goto("/dashboard/bots/quotes");
+  const topic = renewalTopic;
+  const context = message(2, "user_input", "Which certificate?");
+  serve([reply, context]);
+  vi.spyOn(testDevice.api, "getBotMessageContext").mockResolvedValue({
+    messages: [reply, context],
+    truncated: false,
+  });
+  const create = vi
+    .spyOn(testDevice.api, "createBotTopic")
+    .mockResolvedValue({ topic, imported_count: 1 });
+  const detail = vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+    topic,
+    root_message: reply,
+    entries: [{ ...context, membership: "context" }],
+    next_before: null,
+  });
+  const send = sent();
+  const stream = vi.mocked(openBotChatStream);
+  stream.mockClear();
+  render(BotChatPage, { botId: bot.bot_id });
+  await screen.findByText("certificate");
+  await fireEvent.contextMenu(rows()[0]);
+  await userEvent.click(await screen.findByRole("menuitem", { name: /Create topic/ }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await fireEvent.input(dialog.getByRole("textbox"), { target: { value: topic.title } });
+  await userEvent.click(await dialog.findByRole("switch"));
+  await userEvent.click(dialog.getByRole("button", { name: "Create and open" }));
+  await screen.findByRole("heading", { name: /Certificate renewal/ });
+  expect(create).toHaveBeenCalledExactlyOnceWith(bot.bot_id, {
+    root_message_id: reply.id,
+    title: topic.title,
+    include_context: true,
+  });
+  expect(new URL(location.href).searchParams.get("topic")).toBe(topic.id);
+  await typeReply("Please renew it");
+  await fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(send).toHaveBeenCalledWith(bot.bot_id, "Please renew it", topic.id));
+  const answer = message(3, "bot_reply", "Renewed for another year");
+  detail.mockResolvedValue({
+    topic,
+    root_message: reply,
+    entries: [{ ...answer, membership: "reply" }],
+    next_before: null,
+  });
+  expect(stream).toHaveBeenCalledTimes(1);
+  stream.mock.calls[0][2]({ type: "topic_changed", topic_id: topic.id });
+  await screen.findByText(answer.content);
+});
+
+test("a failed topic send preserves its own draft and cannot retry the stream draft", async () => {
+  await goto("/dashboard/bots/quotes?topic=btop_1");
+  serve([reply]);
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+    topic: renewalTopic,
+    root_message: reply,
+    entries: [],
+    next_before: null,
+  });
+  const send = sent().mockRejectedValueOnce(new Error("topic send failed"));
+  render(BotChatPage, { botId: bot.bot_id });
+  await screen.findByRole("heading", { name: /Certificate renewal/ });
+  await typeReply("topic draft");
+  await fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  const retry = toast.error.mock.lastCall![1].action.onClick;
+  await userEvent.click(screen.getByRole("button", { name: "Show in message stream" }));
+  await screen.findByRole("log");
+  await typeReply("stream draft");
+  retry(new MouseEvent("click"));
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("textbox")).toHaveTextContent("stream draft");
+  const { openBotView } = await import("../../src/features/bots/topicRoute");
+  await openBotView(bot.bot_id, { topic: renewalTopic.id });
+  await waitFor(() => expect(screen.getByRole("textbox")).toHaveTextContent("topic draft"));
 });

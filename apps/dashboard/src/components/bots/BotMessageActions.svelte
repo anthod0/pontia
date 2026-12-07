@@ -20,14 +20,15 @@
   import { isImagePath } from '$lib/downloads/localFilePath'
   import { attachedFile, attachedPaths } from '$lib/attachmentBlocks'
   import { useDeviceRuntime } from '../../device/context'
-  import type { AttachedFile, BotEntry } from '../../api/types'
+  import type { AttachedFile, BotEntry, BotMessage } from '../../api/types'
 
-  let { root, fileSessionId, entry, onquote, oncontext, onraw, ontodo }: {
+  let { root, fileSessionId, entry, onquote, oncontext, onraw, ontodo, ontopic }: {
     /** Element containing the feed rows; events are delegated from it. */
     root: HTMLElement | undefined
     /** Session through which attached files are read. */
     fileSessionId: string | undefined
     entry: (id: string) => BotEntry | undefined
+    ontopic?: (message: BotMessage) => void
     onraw: (id: string) => void
     ontodo: (messageId: string, open: boolean) => Promise<void>
     oncontext: (messageId: string) => void
@@ -237,6 +238,13 @@
 
   const row = $derived(target && entry(target.entry.id))
   const todoMessage = $derived(row && 'status' in row && row.status === 'normal' ? row : null)
+  const topicLabel = $derived(todoMessage?.root_topic || todoMessage?.topics?.length ? $t('botTopics.open') : $t('botTopics.create'))
+  function topicAction(){
+    const message = todoMessage
+    if(!message)return
+    if(sheetOpen && stack)stack.back(()=>ontopic?.(message))
+    else {menuOpen=sheetOpen=false; ontopic?.(message)}
+  }
   const openTodo = $derived(todoMessage?.todo?.state === 'open')
   const isMessage = $derived(target !== null && !target.file && 'status' in target.entry)
   // A whole message is quoted as a reply; a file keeps its quote label.
@@ -275,6 +283,7 @@
         {#if todoMessage}
           <DropdownMenu.Separator />
           <DropdownMenu.Item disabled={pending.includes(current.entry.id)} onSelect={() => toggleTodo(current)}><ListChecksIcon />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</DropdownMenu.Item>
+          {#if ontopic}<DropdownMenu.Item onSelect={topicAction}># {topicLabel}</DropdownMenu.Item>{/if}
         {/if}
       {:else if current.file}
         {@const path = current.file.path}
@@ -310,6 +319,7 @@
           {#if todoMessage}
             <Separator class="mx-2 my-1 data-[orientation=horizontal]:w-auto" />
             <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" disabled={pending.includes(current.entry.id)} onclick={() => toggleTodo(current)}><ListChecksIcon class="size-5" />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</button>
+            {#if ontopic}<button type="button" role="menuitem" class="flex min-h-11 items-center gap-3 rounded-item px-3.5 py-3 text-base hover:bg-muted" onclick={topicAction}># {topicLabel}</button>{/if}
           {/if}
         {/if}
       </div>

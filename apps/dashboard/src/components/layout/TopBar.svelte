@@ -3,6 +3,7 @@
   import { createQuery } from '@tanstack/svelte-query'
   import { useDeviceRuntime } from '../../device/context';
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
+  import BotViewToggle from '../bots/BotViewToggle.svelte'
   import BotAvatar from '../bots/BotAvatar.svelte'
   import { dashboardRelativePath } from '$lib/dashboardRoutes'
   import { sessionChatTitle } from '$lib/session-chat/sessionChat'
@@ -98,6 +99,7 @@
           <span class="min-w-0 truncate">{currentBot.name}</span>
         </button>
       </h1>
+      <BotViewToggle {botId}/>
     {:else if title}
       <h1 class="mx-1 min-w-0 max-w-80">
         <button

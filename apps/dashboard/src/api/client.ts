@@ -20,6 +20,9 @@ import type {
   Bot,
   BotMessage,
   BotMessagePage,
+  BotTopicListPage,
+  BotTopicMessagesPage,
+  BotTopicSummary,
   BotMessageContext,
   BotMessageSearchPage,
   BotSearchType,
@@ -162,11 +165,46 @@ export function createApi(device: DeviceRuntime) {
     return request(`${botPath(id)}/messages/search?${query}`, { signal });
   }
 
+  function listBotTopics(
+    id: string,
+    filter: "all" | "todo",
+    before?: string,
+    signal?: AbortSignal,
+  ): Promise<BotTopicListPage> {
+    const query = new URLSearchParams({ filter });
+    if (before) query.set("before", before);
+    return request(`${botPath(id)}/topics?${query}`, { signal });
+  }
+  function getBotTopicMessages(
+    id: string,
+    topic: string,
+    page: { before?: string; around?: string },
+    signal?: AbortSignal,
+  ): Promise<BotTopicMessagesPage> {
+    return request(
+      `${botPath(id)}/topics/${encodeURIComponent(topic)}/messages?${new URLSearchParams(page)}`,
+      { signal },
+    );
+  }
+  function createBotTopic(
+    id: string,
+    input: { root_message_id: string; title: string; include_context: boolean },
+  ): Promise<{ topic: BotTopicSummary; imported_count: number }> {
+    return request(`${botPath(id)}/topics`, {
+      method: "POST",
+      body: input,
+      retryNetworkErrors: false,
+    });
+  }
   function getBotTodos(
     id: string,
     signal?: AbortSignal,
+    topicId?: string,
   ): Promise<{ open: BotMessage[]; recently_resolved: BotMessage[] }> {
-    return request(`${botPath(id)}/todos`, { signal });
+    return request(
+      `${botPath(id)}/todos${topicId ? "?" + new URLSearchParams({ topic_id: topicId }) : ""}`,
+      { signal },
+    );
   }
 
   async function setBotTodo(id: string, messageId: string, open: boolean): Promise<BotMessage> {
@@ -214,11 +252,15 @@ export function createApi(device: DeviceRuntime) {
 
   type SentBotMessage = BotMessage & { delivery?: "accepted" | "queued" };
 
-  async function sendBotMessage(id: string, content: string): Promise<SentBotMessage> {
+  async function sendBotMessage(
+    id: string,
+    content: string,
+    topicId?: string,
+  ): Promise<SentBotMessage> {
     const message = (
       await request<{ message: SentBotMessage }>(`${botPath(id)}/messages`, {
         method: "POST",
-        body: { content },
+        body: { content, topic_id: topicId },
         retryNetworkErrors: false,
       })
     ).message;
@@ -683,6 +725,7 @@ export function createApi(device: DeviceRuntime) {
         envelope?.error?.code ?? "request_failed",
         response.status,
         afterNetworkFailure,
+        envelope?.meta,
       );
     }
     if (directResponse) return envelope as T;
@@ -1295,6 +1338,9 @@ export function createApi(device: DeviceRuntime) {
     listBots,
     listBotClients,
     listAgentClientModels,
+    listBotTopics,
+    createBotTopic,
+    getBotTopicMessages,
     getBotMessages,
     getBotMessageContext,
     searchBotMessages,

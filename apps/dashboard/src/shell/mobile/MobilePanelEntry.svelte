@@ -25,7 +25,7 @@
     const url = new URL(location.href)
     const params = new URLSearchParams(url.search)
     const tab = panelTab(params)
-    const message = onmessage && params.get('message')
+    const message = onmessage && !params.has('topic') && params.get('message')
     writePanel(url, null)
     if (message) url.searchParams.delete('message')
     if (url.href === location.href) return

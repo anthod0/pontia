@@ -41,7 +41,7 @@
 
 {#snippet card(bot: Bot, item: BotMessage)}
   <MobileBotTodoCard
-    {item} botName={bot.name}
+    {item} botName={bot.name} botId={bot.bot_id}
     onjump={() => jump(bot, item.id)}
     oncontext={() => viewContext(bot, item)}
     onreply={() => {

@@ -123,14 +123,51 @@ export interface WorkflowCancelResult {
 }
 
 // What the sidebar shows for each Bot, taken from its latest message page.
-export type BotSummary = Pick<BotMessagePage, "status" | "open_todo_count">;
+export type BotSummary = Pick<
+  BotMessagePage,
+  "status" | "open_todo_count" | "topic_count" | "todo_topic_count"
+>;
 
 export type BotClient = Pick<
   AgentClientView,
   "id" | "name" | "client_type" | "client_key" | "version"
 >;
 
+export type BotTopicColor = Exclude<BotAvatarColor, "brown">;
+export interface BotTopicRef {
+  id: string;
+  title: string;
+  color: BotTopicColor;
+}
+export interface BotTopicSummary extends BotTopicRef {
+  bot_id: string;
+  root_message_id: string;
+  created_at: string;
+  last_activity_at: string;
+  message_count: number;
+  reply_count: number;
+  open_todo_count: number;
+  root_summary: string;
+  latest_reply: (Pick<BotMessage, "id" | "kind" | "created_at"> & { summary: string }) | null;
+}
+export interface BotTopicListPage {
+  topics: BotTopicSummary[];
+  total_count: number;
+  todo_topic_count: number;
+  next_before: string | null;
+}
+export interface BotTopicMessageEntry extends BotMessage {
+  membership: "root" | "context" | "reply";
+}
+export interface BotTopicMessagesPage {
+  topic: BotTopicSummary;
+  root_message: BotMessage;
+  entries: BotTopicMessageEntry[];
+  next_before: string | null;
+}
 export interface BotMessage {
+  topics?: BotTopicRef[];
+  root_topic?: BotTopicSummary;
   id: string;
   kind: "user_input" | "bot_reply";
   todo?:
@@ -198,6 +235,8 @@ export interface BotPeerMessage {
 export type BotEntry = BotMessage | BotNotice | BotWorkflowEntry | BotPeerMessage;
 
 export interface BotMessagePage {
+  topic_count: number;
+  todo_topic_count: number;
   open_todo_count: number;
   bot: Bot;
   status: BotWorkStatus;

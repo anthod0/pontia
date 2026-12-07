@@ -34,7 +34,7 @@ export class SidePanelRoute<Tab extends string> {
       const url = page.url;
       if (url.pathname !== pathname || location.pathname !== pathname) return;
       const tab = this.tab;
-      const message = jump && url.searchParams.get("message");
+      const message = jump && !url.searchParams.has("topic") && url.searchParams.get("message");
       if (url.search !== previous) {
         previous = url.search;
         if (message) untrack(() => jump(message));

@@ -18,7 +18,13 @@ function workflowTarget(draftId: string | undefined) {
   if (separator < 0) return null;
   const kind = draftId.slice(0, separator);
   if (kind !== "bot" && kind !== "session") return null;
-  return { kind, id: draftId.slice(separator + 1) } as const;
+  return {
+    kind,
+    id:
+      kind === "bot"
+        ? draftId.slice(separator + 1).split(":topic:")[0]
+        : draftId.slice(separator + 1),
+  } as const;
 }
 
 export function createComposer(options: {

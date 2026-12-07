@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {page} from '$app/state'
   import { PanelFile } from '../../../components/chat/panelFile.svelte'
   import { linkedPreview } from '$lib/sidePanelQuery'
   import { createGitWorkspace } from '$lib/botGitWorkspace'
@@ -42,6 +43,10 @@
   import LocalhostPreviewPanel from '../../../components/chat/LocalhostPreviewPanel.svelte'
   import FilePreviewPanel from '../../../components/chat/FilePreviewPanel.svelte'
   import FilePreviewResizer from '../../../components/chat/FilePreviewResizer.svelte'
+  import {botTodosQuery} from '../../../features/bots/botTodos.svelte'
+  import BotTodoScope from '../../../components/bots/BotTodoScope.svelte'
+  import {openBotView} from '../../../features/bots/topicRoute'
+  import BotTopicTag from '../../../components/bots/BotTopicTag.svelte'
   import TodoViews from '../../../components/bots/TodoViews.svelte'
   import BotAvatar from '../../../components/bots/BotAvatar.svelte'
   import BotMessageSearch from '../../../components/bots/BotMessageSearch.svelte'
@@ -115,9 +120,16 @@
     queryFn: ({ signal }) => device.api.getBotMessageContext(bot.bot_id, selected!, signal),
     enabled: panel.open && panel.tab === 'context' && selected !== null,
   }), () => device.queryClient)
+  const topicId=$derived(page.url.searchParams.get('topic'))
+  let todoScope=$derived(topicId)
+  async function jumpTodo(item:BotMessage){
+    if(topicId && item.topics?.some(topic=>topic.id===topicId)){
+      await closeOverlay()
+      await openBotView(bot.bot_id,{topic:topicId,message:item.id})
+    }else await jump(item.id)
+  }
   const todos = createQuery(() => ({
-    queryKey: ['bot-todos', bot.bot_id],
-    queryFn: ({ signal }) => device.api.getBotTodos(bot.bot_id, signal),
+    ...botTodosQuery(device,bot.bot_id,todoScope),
     enabled: panel.open && activeTab === 'todo',
     staleTime: 0,
   }), () => device.queryClient)
@@ -266,7 +278,8 @@
 
 {#snippet todoCard(message: BotMessage)}
   <li class="rounded-item border bg-background p-3">
-    <button type="button" class="block w-full rounded-item text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={() => jump(message.id)}>
+    {#each message.topics ?? [] as topic}<BotTopicTag {topic} botId={bot.bot_id} message={message.id}/>{/each}
+    <button type="button" class="block w-full rounded-item text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={() => jumpTodo(message)}>
       <span class="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
         {#if message.kind === 'user_input'}{$t('bots.you')}{:else}<BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-4" />{bot.name}{/if}
         <MessageTime value={message.created_at} class="px-0" />
@@ -357,12 +370,13 @@
     </Tabs.Content>
     <Tabs.Content value="todo" class="flex min-h-0 flex-col">
       <div class="min-h-0 flex-1 overflow-auto overscroll-contain p-3">
+        {#if topicId}<BotTodoScope {topicId} bind:scope={todoScope}/>{/if}
         {#if todos.isError}
           <div role="alert" class="text-sm">{todos.error.message} <Button variant="ghost" size="xs" onclick={() => todos.refetch()}>{$t('common.retry')}</Button></div>
         {:else if todos.data}
           {@const data = todos.data}
           <TodoViews count={data.open.length} groups={[{ bot, items: data.recently_resolved }]}
-            onjump={(_, item) => jump(item.id)} oncontext={(_, item) => viewContext(item.id)}
+            onjump={(_, item) => jumpTodo(item)} oncontext={(_, item) => viewContext(item.id)}
             onreopen={(_, item) => ontodochange(item.id, true)}>
             {#snippet pending()}
               {#if data.open.length}

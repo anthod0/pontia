@@ -5,6 +5,14 @@ import { createQueries } from "@tanstack/svelte-query";
 import type { DeviceRuntime } from "../../device/runtime";
 import type { createBotDirectory } from "./botDirectory.svelte";
 
+export function botTodosQuery(device: DeviceRuntime, botId: string, scope?: string | null) {
+  return {
+    queryKey: scope ? ["bot-todos", botId, scope] : ["bot-todos", botId],
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      scope ? device.api.getBotTodos(botId, signal, scope) : device.api.getBotTodos(botId, signal),
+  };
+}
+
 export function createBotTodos(
   device: DeviceRuntime,
   directory: ReturnType<typeof createBotDirectory>,
@@ -12,11 +20,7 @@ export function createBotTodos(
   const bots = $derived(directory.bots ?? []);
   const queries = createQueries(
     () => ({
-      queries: bots.map((bot) => ({
-        queryKey: ["bot-todos", bot.bot_id],
-        queryFn: ({ signal }: { signal: AbortSignal }) =>
-          device.api.getBotTodos(bot.bot_id, signal),
-      })),
+      queries: bots.map((bot) => botTodosQuery(device, bot.bot_id)),
     }),
     () => device.queryClient,
   );
@@ -53,6 +57,7 @@ export async function setBotTodo(
     toast.error(failure instanceof Error ? failure.message : String(failure), { duration: 6000 });
     failed?.();
   } finally {
+    void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
     void device.queryClient.invalidateQueries({ queryKey: ["bot-todos", botId] });
     void device.queryClient.invalidateQueries({ queryKey: ["bot-summary", botId] });
   }

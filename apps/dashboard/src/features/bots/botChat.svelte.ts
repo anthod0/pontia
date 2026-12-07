@@ -1,3 +1,7 @@
+import { copyText } from "$lib/copyText";
+import { page } from "$app/state";
+import { botTopicView, openBotView } from "./topicRoute";
+import { createBotTopicDetail } from "./botTopicDetail.svelte";
 import { setBotTodo } from "./botTodos.svelte";
 import { onDestroy, onMount, tick } from "svelte";
 import { toast } from "svelte-sonner";
@@ -13,22 +17,34 @@ import type { WorkflowListItemView } from "../../api/types";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
 export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
-  const workflowDraft = createWorkflowReferenceDraft(device.id, `bot:${botId}`);
+  const view = $derived(botTopicView(page.url.searchParams));
+  const detail = createBotTopicDetail(device, botId, () => view.topic);
+  const scope = $derived(view.topic ? `${botId}:topic:${view.topic}` : botId);
+  const draftId = $derived(`bot:${scope}`);
+  const workflowDraft = $derived(createWorkflowReferenceDraft(device.id, draftId));
 
   const timeline = new BotTimeline(device, botId);
-  let draft = $state("");
+  let drafts = $state<Record<string, string>>({});
   let typing = $state(false);
   let retrying = $state<string[]>([]);
   let feed = $state.raw<{ scrollToEntry(id: string): void; followSend(): void }>();
   let composer = $state.raw<{ focusInput(): void; submit(): boolean }>();
-  const quoteDraft = createQuoteDraft(device.id, botId);
+  const quotes = new Map<string, ReturnType<typeof createQuoteDraft>>();
+  const quoteDraft = $derived.by(() => {
+    let saved = quotes.get(scope);
+    if (!saved) {
+      saved = createQuoteDraft(device.id, scope);
+      quotes.set(scope, saved);
+    }
+    return saved;
+  });
   const quote = $derived(quoteDraft.current);
   let highlighted = $state<string | null>(null);
   // The attached file to mark within the highlighted message.
   let highlightedPath = $state<string | null>(null);
   let jumping = $state<string | null>(null);
   let missingQuotes = $state<string[]>([]);
-  let actionError = $state<{ message: string; retry: () => void } | null>(null);
+  let actionError = $state<{ scope: string; message: string; retry: () => void } | null>(null);
   let retryErrors = $state<Record<string, string>>({});
   let queuedMessageId = $state<string | null>(null);
   let highlightTimer: ReturnType<typeof setTimeout> | undefined;
@@ -38,10 +54,11 @@ export function createBotChat(botId: string) {
     toast.dismiss(actionToastId);
   });
 
-  function showActionError(failure: unknown, retry: (event: MouseEvent) => void) {
+  function showActionError(failure: unknown, retry: (event: MouseEvent) => void, origin = scope) {
     const message = failure instanceof Error ? failure.message : String(failure);
     if (isMobileShell()) {
       actionError = {
+        scope: origin,
         message: translate("bots.sendFailedDetail", { reason: message }),
         retry: () => retry(new MouseEvent("click")),
       };
@@ -51,7 +68,15 @@ export function createBotChat(botId: string) {
       id: actionToastId,
       duration: 6000,
       important: true,
-      action: { label: translate("common.retry"), onClick: retry },
+      action:
+        origin === scope
+          ? {
+              label: translate("common.retry"),
+              onClick: (event) => {
+                if (origin === scope) retry(event);
+              },
+            }
+          : undefined,
     });
   }
 
@@ -60,6 +85,7 @@ export function createBotChat(botId: string) {
   }
 
   async function addQuote(next: BotQuote) {
+    if (view.mode === "list") await openBotView(botId);
     setQuote(next);
     await tick();
     composer?.focusInput();
@@ -68,12 +94,17 @@ export function createBotChat(botId: string) {
   async function addWorkflowReference(
     workflow: Pick<WorkflowListItemView, "workflow_id" | "title">,
   ) {
+    if (view.mode === "list") await openBotView(botId);
     workflowDraft.add(workflow);
     await tick();
     composer?.focusInput();
   }
 
   async function jumpTo(id: string, path: string | null = null) {
+    if (view.mode !== "stream") {
+      await openBotView(botId);
+      await tick();
+    }
     if (jumping) return;
     jumping = id;
     try {
@@ -89,7 +120,7 @@ export function createBotChat(botId: string) {
       clearTimeout(highlightTimer);
       highlightTimer = setTimeout(() => {
         highlighted = highlightedPath = null;
-      }, 1500);
+      }, 2000);
     } catch (failure) {
       toast.error(failure instanceof Error ? failure.message : String(failure), { duration: 6000 });
     } finally {
@@ -106,10 +137,26 @@ export function createBotChat(botId: string) {
         if (update.type === "message" && update.message.id === queuedMessageId)
           queuedMessageId = null;
         if (update.type !== "typing") {
+          if (update.type === "topic_changed") {
+            void device.queryClient.invalidateQueries({ queryKey: ["bot-message-search", botId] });
+            void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId, "list"] });
+            void device.queryClient.invalidateQueries({
+              queryKey: ["bot-topics", botId, "detail", update.topic_id],
+            });
+          } else if (
+            update.type === "reset" ||
+            update.type === "changed" ||
+            (update.type === "message" && update.message.topics?.length)
+          )
+            void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
           void device.queryClient.invalidateQueries({ queryKey: ["bot-message-context", botId] });
           void device.queryClient.invalidateQueries({ queryKey: ["bot-todos", botId] });
         }
-        if (update.type === "message") timeline.message(update.message);
+        if (update.type === "message") {
+          timeline.message(update.message);
+          if (view.topic && update.message.topics?.some((topic) => topic.id === view.topic))
+            detail.received(view.topic, update.message);
+        } else if (update.type === "topic_changed") timeline.refresh(true);
         else if (update.type === "changed" || update.type === "reset")
           timeline.refresh(update.type === "reset");
       },
@@ -144,21 +191,26 @@ export function createBotChat(botId: string) {
     }
   }
   let exclusiveOperation: Promise<void> | null = null;
-  async function deliver(content: string, sentQuote: BotQuote | null) {
+  async function deliver(content: string, sentQuote: BotQuote | null, topicId?: string) {
     feed?.followSend();
-    const message = await device.api.sendBotMessage(
-      botId,
-      sentQuote ? quotedMessage(sentQuote, content) : content,
-    );
+    const body = sentQuote ? quotedMessage(sentQuote, content) : content;
+    const message = topicId
+      ? await device.api.sendBotMessage(botId, body, topicId)
+      : await device.api.sendBotMessage(botId, body);
     showDelivery(message);
+    if (topicId) {
+      detail.received(topicId, message);
+      void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
+    }
     if (sentQuote && message.status === "failed") throw new Error(translate("bots.sendFailed"));
   }
   // The composer and a todo's reply box both send through here, so a reply matches quoting first and sending from the composer.
   async function post(content: string, sentQuote: BotQuote | null) {
     toast.dismiss(actionToastId);
     actionError = null;
+    const topic = view.topic;
     await exclusiveOperation?.catch(() => undefined);
-    await deliver(content, sentQuote);
+    await deliver(content, sentQuote, topic ?? undefined);
   }
 
   const latestReply = $derived(timeline.entries.findLast((row) => row.kind === "bot_reply"));
@@ -194,7 +246,7 @@ export function createBotChat(botId: string) {
     exclusiveOperation = operation;
     try {
       await operation;
-      if (draft.trim() === "/reload") draft = "";
+      if (drafts[scope]?.trim() === "/reload") drafts[scope] = "";
       toast.success(translate("bots.reloadReady"));
     } catch (error) {
       showReloadError(error);
@@ -226,31 +278,42 @@ export function createBotChat(botId: string) {
   }
 
   async function send(content: string): Promise<boolean> {
-    const text = draft;
+    const sentScope = scope;
+    const sentQuoteDraft = quoteDraft;
+    const text = drafts[sentScope] ?? "";
     const sentQuote = quote;
-    draft = "";
+    drafts[sentScope] = "";
     try {
       await post(content, sentQuote);
-      if (quote === sentQuote) setQuote(null);
+      if (sentQuoteDraft.current === sentQuote) sentQuoteDraft.current = null;
       return true;
     } catch (failure) {
-      draft = draft ? text + "\n\n" + draft : text;
-      showActionError(failure, (event) => {
-        if (!composer?.submit()) event.preventDefault();
-      });
+      drafts[sentScope] = [text, drafts[sentScope]].filter(Boolean).join("\n\n");
+      showActionError(
+        failure,
+        (event) => {
+          if (!composer?.submit()) event.preventDefault();
+        },
+        sentScope,
+      );
       timeline.refresh();
       return false;
     }
   }
 
   async function replyTodo(todo: BotQuote, text: string, retry: () => boolean): Promise<boolean> {
+    const origin = scope;
     try {
       await post(text, todo);
       return true;
     } catch (failure) {
-      showActionError(failure, (event) => {
-        if (!retry()) event.preventDefault();
-      });
+      showActionError(
+        failure,
+        (event) => {
+          if (!retry()) event.preventDefault();
+        },
+        origin,
+      );
       timeline.refresh();
       return false;
     }
@@ -304,8 +367,15 @@ export function createBotChat(botId: string) {
   return {
     botId,
     timeline,
+    detail,
+    get view() {
+      return view;
+    },
+    get draftId() {
+      return draftId;
+    },
     get draft() {
-      return draft;
+      return drafts[scope] ?? "";
     },
     get typing() {
       return typing;
@@ -344,7 +414,7 @@ export function createBotChat(botId: string) {
       return noReplyRetry.message !== undefined && !noReplyRetry.retried;
     },
     get actionError() {
-      return actionError;
+      return actionError?.scope === scope ? actionError : null;
     },
     get retryErrors() {
       return retryErrors;
@@ -356,8 +426,8 @@ export function createBotChat(botId: string) {
       actionError = null;
     },
     set draft(value: string) {
-      if (actionError && value !== draft) actionError = null;
-      draft = value;
+      if (actionError && value !== drafts[scope]) actionError = null;
+      drafts[scope] = value;
     },
     get feed() {
       return feed;
@@ -370,6 +440,13 @@ export function createBotChat(botId: string) {
     },
     set composer(value: typeof composer) {
       composer = value;
+    },
+    async copyTopicLink() {
+      if (!view.topic) return;
+      const url = new URL(page.url);
+      url.search = new URLSearchParams({ topic: view.topic }).toString();
+      if (await copyText(url.href)) toast.success(translate("common.copied"));
+      else toast.error(translate("files.copyFailed"));
     },
     jumpTo,
     addQuote,

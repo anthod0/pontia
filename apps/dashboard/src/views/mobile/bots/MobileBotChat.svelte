@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BotTopicList from '../../../components/bots/BotTopicList.svelte'
+  import BotViewToggle from '../../../components/bots/BotViewToggle.svelte'
   import MobilePanelEntry from '../../../shell/mobile/MobilePanelEntry.svelte'
   import { createGitWorkspace } from '$lib/botGitWorkspace'
   import { useMobileHeader } from '../../../shell/mobile/header'
@@ -143,7 +145,7 @@
       onclick={() => (menu = true)}
     >
       <BotAvatar class="size-6" shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} />
-      <strong class="truncate">{timeline.bot.name}</strong>
+      <strong class="truncate">{chat.view.topic ? '# '+(chat.detail.topic?.title ?? $t('botTopics.topics')) : timeline.bot.name}</strong>
     </button>{:else if !timeline.refreshError}<MobileBotTitlePlaceholder />{/if}
 {/snippet}
 {#snippet headerActions()}
@@ -195,6 +197,10 @@
       <button class="min-h-11" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</button>
     </div>{/if}
   {#if timeline.bot}
+    <div class="shrink-0 pt-[var(--mobile-header-h,56px)]">
+      {#if !chat.view.topic}<div class="flex justify-center py-1"><BotViewToggle botId={chat.botId}/></div>{/if}
+    </div>
+    {#if chat.view.mode==='list'}<BotTopicList {chat}/>{:else}
     <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={() => (todos = true)} />
     <div
       data-mobile-toast-anchor
@@ -213,6 +219,7 @@
           <span class="shimmer truncate" style:--_highlight="var(--foreground)">{botWorkStatusLabel(timeline.status, $t)}</span>
         </p>
       {/if}
+      {#if chat.detail.topic}<p class="px-3 text-xs text-muted-foreground">{$t('botTopics.replyTo',{title:chat.detail.topic.title})} · {$t('botTopics.replyHint')}</p>{/if}
       <ProfileHint {chat} name={timeline.bot.name} />
       {#if chat.actionError}
         <div role="alert" class="mx-4 mb-1 flex items-center gap-2 rounded-item border border-destructive/30 bg-destructive/10 px-3 py-2 text-13 text-destructive">
@@ -222,10 +229,10 @@
           <button class="grid size-11 shrink-0 place-items-center" aria-label={$t('common.close')} onclick={chat.dismissActionError}><XIcon class="size-4" /></button>
         </div>
       {/if}
-      <MobileMessageComposer
+      {#key chat.draftId}<MobileMessageComposer
         bind:this={chat.composer}
         bind:value={chat.draft}
-        draftId={'bot:' + chat.botId}
+        draftId={chat.draftId} topicReply={!!chat.view.topic}
         onWorkflowOpen={openWorkflow}
         busy={chat.reloading}
         commands={online ? [{ name: '/reload', description: $t('bots.reload'), run: chat.reload }] : []}
@@ -233,9 +240,10 @@
         onRemovePrefix={() => chat.setQuote(null)}
         submitDisabled={!online || (!!chat.quote && !chat.draft.trim())}
         onSubmit={chat.send}
-      />
+      />{/key}
     </div>
-    <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} onselect={select} onsaved={() => timeline.refresh(true)} />
+    {/if}
+    <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} locateTopic={chat.detail.topic ? ()=>jump(chat.detail.topic!.root_message_id) : undefined} copyTopicLink={chat.view.topic ? chat.copyTopicLink : undefined} onselect={select} onsaved={() => timeline.refresh(true)} />
     <MobileBotTodoSheet bind:open={todos} {chat} oncontext={viewContext} onjump={jump} />
     <MobileBotContextSheet bind:open={context} bot={timeline.bot} id={contextId} fileLinkSession={timeline.fileLinkSession} onjump={jump} />
   {:else if !timeline.refreshError}<MobileBotChatSkeleton />{/if}

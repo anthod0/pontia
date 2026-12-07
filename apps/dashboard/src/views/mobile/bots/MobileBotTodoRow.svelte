@@ -3,6 +3,7 @@
   import { todoSummary } from '$lib/botQuote'
   import { t } from '$lib/i18n'
   import MessageTime from '$lib/components/MessageTime.svelte'
+  import BotTopicTag from '../../../components/bots/BotTopicTag.svelte'
   import BotAvatar from '../../../components/bots/BotAvatar.svelte'
   import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
   import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
@@ -27,6 +28,7 @@
 </script>
 
 <li class="px-1 pt-2">
+  {#each item.topics ?? [] as topic}<BotTopicTag {topic} botId={bot.bot_id} message={item.id}/>{/each}
   <button class="block min-h-11 w-full text-left" onclick={onjump}>
     <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
       {#if item.kind === 'user_input'}<CheckCircleIcon size={16} />

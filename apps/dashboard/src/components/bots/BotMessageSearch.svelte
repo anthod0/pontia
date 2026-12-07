@@ -13,6 +13,7 @@
   import { markMatches, searchSnippet } from '$lib/botSearch'
   import type { Bot, BotMessageAttachment, BotSearchHit, BotSearchType } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
+  import BotTopicTag from './BotTopicTag.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import QuoteThumbnail from './QuoteThumbnail.svelte'
 
@@ -129,6 +130,7 @@
                 <span class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere]">{#each searchSnippet(message, query) as part}{#if part.match}<mark class="rounded-tooltip bg-primary/15 px-0.5 text-foreground">{part.text}</mark>{:else}{part.text}{/if}{/each}</span>
               </span>
             </button>
+            {#each message.topics ?? [] as topic}<BotTopicTag botId={bot.bot_id} {topic} message={message.id}/>{/each}
           </li>
         {/each}
       </ul>

@@ -7,6 +7,9 @@
   import type { BotMessage } from '../../../api/types'
   import { useDeviceRuntime } from '../../../device/context'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
+  import {botTodosQuery} from '../../../features/bots/botTodos.svelte'
+  import BotTodoScope from '../../../components/bots/BotTodoScope.svelte'
+  import {openBotView} from '../../../features/bots/topicRoute'
   import TodoViews from '../../../components/bots/TodoViews.svelte'
   import MobileBotSheet from './MobileBotSheet.svelte'
   import MobileBotTodoRow from './MobileBotTodoRow.svelte'
@@ -24,10 +27,15 @@
   } = $props()
   const device = useDeviceRuntime()
   const stack = useMobileStack()!
+  let todoScope=$derived(chat.view.topic)
+  function jumpTodo(item:BotMessage){
+    const topic=chat.view.topic
+    if(topic && item.topics?.some(t=>t.id===topic))stack.back(()=>void openBotView(chat.botId,{topic,message:item.id}))
+    else onjump(item.id)
+  }
   const todos = createQuery(
     () => ({
-      queryKey: ['bot-todos', chat.botId],
-      queryFn: ({ signal }) => device.api.getBotTodos(chat.botId, signal),
+      ...botTodosQuery(device,chat.botId,todoScope),
       enabled: open,
       staleTime: 0,
     }),
@@ -39,13 +47,14 @@
 </script>
 
 <MobileBotSheet bind:open title={todos.data && bot && !todos.error ? undefined : $t('bots.todos')}>
+  {#if chat.view.topic}<BotTodoScope topicId={chat.view.topic} bind:scope={todoScope}/>{/if}
   {#if todos.error}<p role="alert">
       {todos.error.message} <button onclick={() => todos.refetch()}>{$t('common.retry')}</button>
     </p>
   {:else if todos.data && bot}
     {@const data = todos.data}
     <TodoViews count={data.open.length} groups={[{ bot, items: data.recently_resolved }]}
-      onjump={(_, item) => onjump(item.id)} oncontext={(_, item) => oncontext(item.id)}
+      onjump={(_, item) => jumpTodo(item)} oncontext={(_, item) => oncontext(item.id)}
       onreopen={(_, item) => chat.changeTodo(item.id, true)}>
       {#snippet heading()}<Sheet.Title class="text-lg font-semibold">{$t('bots.todos')}</Sheet.Title>{/snippet}
       {#snippet pending()}
@@ -54,7 +63,7 @@
             {#each data.open as item (item.id)}
               <MobileBotTodoRow
                 {item} {bot}
-                onjump={() => onjump(item.id)}
+                onjump={() => jumpTodo(item)}
                 oncontext={() => oncontext(item.id)}
                 onreply={() => {
                   reply = item

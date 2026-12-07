@@ -19,10 +19,14 @@
     bot,
     open = $bindable(false),
     onselect,
+    locateTopic,
+    copyTopicLink,
     onsaved,
   }: {
     bot: Bot
     open: boolean
+    locateTopic?:()=>void
+    copyTopicLink?:()=>void
     onselect?: (tab: 'todos' | 'search' | 'files' | 'git' | 'workflows') => void
     onsaved?: () => void
   } = $props()
@@ -45,6 +49,10 @@
   <p class="flex items-center gap-2 pb-3 text-muted-foreground">
     <BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-9" />{bot.client_key} · {bot.model}
   </p>
+  {#if locateTopic && copyTopicLink}
+    <button class="mobile-row" onclick={()=>stack.back(locateTopic)}>{$t('botTopics.locate')}</button>
+    <button class="mobile-row" onclick={()=>stack.back(copyTopicLink)}>{$t('botTopics.copy')}</button>
+  {/if}
   {#if onselect}
     <MobileDeviceMenuItems />
     {#each [

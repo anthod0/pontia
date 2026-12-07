@@ -12,6 +12,7 @@
   import BotQuoteChip from '../../../components/bots/BotQuoteChip.svelte'
   import DesktopBotPanel from './DesktopBotPanel.svelte'
   import type { BotChatController } from '../../../features/bots/botChat.svelte'
+  import BotTopicList from '../../../components/bots/BotTopicList.svelte'
   import BotConversation from '../../../components/bots/BotConversation.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { useDeviceRuntime } from '../../../device/context'
@@ -49,6 +50,7 @@
 
 </script>
 {#snippet chip()}
+  {#if chat.detail.topic}<span class="rounded-chip bg-muted px-2 text-xs"># {chat.detail.topic.title}</span>{/if}
   {#if chat.quote}<BotQuoteChip quote={chat.quote} speaker={chat.quoteSpeaker(chat.quote)} image={chat.quoteImage(chat.quote)} onremove={() => chat.setQuote(null)} />{/if}
 {/snippet}
 {#snippet refreshFailure()}
@@ -62,6 +64,8 @@
   <DesktopBotPanel bind:this={panel} bot={timeline.bot} count={timeline.openTodoCount} fileLinkSession={timeline.fileLinkSession} onjump={chat.jumpTo} onquote={chat.addQuote} onworkflowquote={chat.addWorkflowReference} onreply={chat.replyTodo} ontodochange={chat.changeTodo} />
   <!-- The feed scrolls beneath the transparent top bar, like the Session chat page. -->
   <section class="mx-auto -mt-12 flex h-dvh max-w-3xl flex-col" aria-label={timeline.bot.name}>
+    {#if chat.view.mode !== "stream"}<div class="h-12 shrink-0"></div>{/if}
+    {#if chat.view.mode === "list"}<BotTopicList {chat}/>{:else}
     <BotConversation {chat} oncontext={id=>panel?.viewContext(id)} onworkflowopen={id=>panel?.viewWorkflow(id)} ontodos={()=>panel?.viewTodos()} />
     <div class="bot-chat-dock relative shrink-0 px-1 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
       {#if timeline.status.kind === 'processing' || timeline.status.kind === 'busy'}
@@ -77,15 +81,17 @@
           <span class="shimmer line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={timeline.status.title}>{timeline.status.title}</span>
         </p>
       {/if}
+      {#if chat.view.topic}<p class="mb-1 px-2 text-xs text-muted-foreground">{$t("botTopics.replyHint")}</p>{/if}
       <ProfileHint {chat} name={timeline.bot.name} />
-      <MessageComposer bind:this={chat.composer} draftId={`bot:${chat.botId}`} bind:value={chat.draft} placeholder={$t('bots.message')} fullscreen
+      {#key chat.draftId}<MessageComposer bind:this={chat.composer} draftId={chat.draftId} bind:value={chat.draft} placeholder={$t(chat.view.topic?'botTopics.reply':'bots.message')} fullscreen
         onWorkflowOpen={(workflowId) => panel?.viewWorkflow(workflowId)}
-        prefix={chat.quote ? chip : undefined}
+        prefix={chat.view.topic || chat.quote ? chip : undefined}
         onRemovePrefix={() => chat.setQuote(null)}
         submitDisabled={chat.quote !== null && !chat.draft.trim()}
         busy={chat.reloading} commands={[{ name: '/reload', description: $t('bots.reload'), run: chat.reload }]}
-        onSubmit={chat.send} />
+        onSubmit={chat.send} />{/key}
     </div>
+    {/if}
   </section>
 {:else if timeline.refreshError}
   {@render refreshFailure()}

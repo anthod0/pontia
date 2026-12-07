@@ -8,6 +8,7 @@ const mutableResources = new Set<unknown>([
   "agent-client-models",
   "bot-summary",
   "bot-todos",
+  "bot-topics",
   "bot-message-context",
   "bot-message-search",
   "bot-deletion-blockers",

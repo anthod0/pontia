@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import BotTopicTag from './BotTopicTag.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
   import ArrowUUpLeftIcon from 'phosphor-svelte/lib/ArrowUUpLeftIcon'
@@ -83,6 +84,7 @@
                   <time datetime={done.at} class="tabular-nums">{date.toLocaleTimeString($currentLocale, { hour: '2-digit', minute: '2-digit' })}</time>
                 </span>
               </button>
+              {#each item.topics ?? [] as topic}<BotTopicTag {topic} botId={bot.bot_id} message={item.id}/>{/each}
               <Button variant="ghost" size="icon-xs" class="text-muted-foreground touch-target:size-11" aria-label={$t('bots.context')} title={$t('bots.context')} onclick={() => oncontext(bot, item)}><TreeStructureIcon /></Button>
                 <Button variant="ghost" size="xs" class="text-muted-foreground touch-target:min-h-11" onclick={() => onreopen(bot, item)}><ArrowUUpLeftIcon />{$t('bots.reopen')}</Button>
             </li>

@@ -4,6 +4,7 @@ import { readSse } from "./readSse";
 
 export type BotUpdate =
   | { type: "typing" | "changed" | "reset" }
+  | { type: "topic_changed"; topic_id: string }
   | { type: "message"; message: BotMessage };
 
 export function openBotChatStream(

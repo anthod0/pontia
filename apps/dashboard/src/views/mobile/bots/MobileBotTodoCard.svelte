@@ -2,16 +2,19 @@
   import type { BotMessage } from '../../../api/types'
   import { entryQuote, quoteSummary } from '$lib/botQuote'
   import { t } from '$lib/i18n'
+  import BotTopicTag from '../../../components/bots/BotTopicTag.svelte'
   import MessageTime from '$lib/components/MessageTime.svelte'
   let {
     item,
     botName,
+    botId,
     onjump,
     oncontext,
     onreply,
     onquote,
     onignore,
   }: {
+    botId:string
     botName: string
     item: BotMessage
     onjump: () => void
@@ -23,6 +26,7 @@
 </script>
 
 <article class="my-2 rounded-item border bg-card p-3">
+  {#each item.topics ?? [] as topic}<BotTopicTag {topic} {botId} message={item.id}/>{/each}
   <button class="block min-h-11 w-full text-left" onclick={onjump}>
     <span class="text-xs text-muted-foreground"
       ><MessageTime value={item.created_at} /> · {item.kind === 'user_input' ? $t('bots.you') : botName}</span

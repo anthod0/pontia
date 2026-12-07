@@ -1,0 +1,99 @@
+import type { BotMessage, BotTopicMessagesPage } from "../../api/types";
+import { createInfiniteQuery, type InfiniteData } from "@tanstack/svelte-query";
+import type { DeviceRuntime } from "../../device/runtime";
+
+export function topicListOptions(device: DeviceRuntime, botId: string, filter: "all" | "todo") {
+  return {
+    queryKey: ["bot-topics", botId, "list", filter],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }: { pageParam: string | undefined; signal: AbortSignal }) =>
+      device.api.listBotTopics(botId, filter, pageParam, signal),
+    getNextPageParam: (page: Awaited<ReturnType<typeof device.api.listBotTopics>>) =>
+      page.next_before,
+  };
+}
+
+export function createBotTopicDetail(
+  device: DeviceRuntime,
+  botId: string,
+  active: () => string | null,
+) {
+  const query = createInfiniteQuery(
+    () => {
+      const topic = active();
+      return {
+        queryKey: ["bot-topics", botId, "detail", topic],
+        enabled: !!topic,
+        initialPageParam: undefined as string | undefined,
+        queryFn: ({ pageParam, signal }) =>
+          device.api.getBotTopicMessages(
+            botId,
+            topic!,
+            pageParam ? { before: pageParam } : {},
+            signal,
+          ),
+        getNextPageParam: (page) => page.next_before,
+      };
+    },
+    () => device.queryClient,
+  );
+  const pages = $derived(query.data?.pages ?? []);
+  const entries = $derived(
+    pages
+      .toReversed()
+      .flatMap((page) => page.entries)
+      .filter((entry) => entry.membership !== "root"),
+  );
+  return {
+    query,
+    received(topicId: string, message: BotMessage) {
+      device.queryClient.setQueryData<InfiniteData<BotTopicMessagesPage>>(
+        ["bot-topics", botId, "detail", topicId],
+        (data) => {
+          if (!data?.pages.length) return data;
+          const exists = data.pages.some((page) =>
+            page.entries.some((entry) => entry.id === message.id),
+          );
+          const isRoot = data.pages[0].root_message.id === message.id;
+          if (exists || isRoot) {
+            return {
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                root_message: isRoot ? message : page.root_message,
+                entries: page.entries.map((entry) =>
+                  entry.id === message.id ? { ...message, membership: entry.membership } : entry,
+                ),
+              })),
+            };
+          }
+          const [latest, ...older] = data.pages;
+          // An update to an older, unloaded member needs its original position and membership from the API.
+          const last = latest.entries.at(-1);
+          if (
+            last &&
+            (message.created_at < last.created_at ||
+              (message.created_at === last.created_at && message.id < last.id))
+          )
+            return data;
+          return {
+            ...data,
+            pages: [
+              { ...latest, entries: [...latest.entries, { ...message, membership: "reply" }] },
+              ...older,
+            ],
+          };
+        },
+      );
+    },
+    get topic() {
+      return pages[0]?.topic;
+    },
+    get root() {
+      return pages[0]?.root_message;
+    },
+    get entries() {
+      return entries;
+    },
+  };
+}
