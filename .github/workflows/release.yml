@@ -205,8 +205,6 @@ jobs:
       - detect
       - build
       - build-dashboard
-      - deploy-dashboard
-      - deploy-workers
       - publish-claude-client
     if: ${{ needs.detect.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
@@ -266,8 +264,6 @@ jobs:
       - detect
       - build
       - build-dashboard
-      - deploy-dashboard
-      - deploy-workers
     if: ${{ needs.detect.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -409,7 +405,7 @@ jobs:
     name: Deploy Cloudflare dashboard
     needs:
       - detect
-      - build-dashboard
+      - release
     if: ${{ needs.detect.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     defaults:
@@ -453,7 +449,7 @@ jobs:
     name: Deploy Cloudflare workers
     needs:
       - detect
-      - build-dashboard
+      - release
     if: ${{ needs.detect.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     defaults:
