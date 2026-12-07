@@ -18,8 +18,6 @@
     topbar: Snippet
   } = $props()
   let currentPath = $state(dashboardRelativePath())
-  import { provideActiveChat } from "../../features/bots/activeChat";
-  provideActiveChat();
   const topBarAction = provideTopBarAction()
   const sessionPanel = useSessionPanel()!
   // Local file links open in the session side panel. The Bot chat page opens them in its own panel.

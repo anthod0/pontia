@@ -1,7 +1,7 @@
 import type { Bot, BotEntry, BotMessagePage } from "../api/types";
 import { deviceSnapshotStore } from "./deviceSnapshotStore";
 
-const SNAPSHOT_VERSION = 5;
+const SNAPSHOT_VERSION = 6;
 /** Matches the default page size, so the cache holds the latest page. */
 const CACHED_BOT_ENTRY_LIMIT = 50;
 
@@ -12,8 +12,6 @@ export interface CachedBotTimeline {
   bot: Bot;
   fileLinkSession: BotMessagePage["file_link_session"];
   openTodoCount?: number;
-  /** Present when the snapshot excludes topic replies, including when the count is zero. */
-  hiddenReplyCount?: number;
   entries: BotEntry[];
   cachedAt: number;
 }

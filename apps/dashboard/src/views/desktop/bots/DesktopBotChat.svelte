@@ -21,9 +21,6 @@
   import { adjacentValue } from '$lib/shortcuts/sessionNavigation'
   import { navigate } from '$lib/navigation'
   let {chat}: {chat:BotChatController} = $props()
-  import { useActiveChat } from "../../../features/bots/activeChat"
-  const activeChat = useActiveChat()
-  $effect(()=>{ activeChat?.set(chat); return ()=>activeChat?.set(null) })
   const device = useDeviceRuntime()
   const bots = createQuery(() => ({
     queryKey: ['bots'],
@@ -86,7 +83,6 @@
           <span class="shimmer line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={timeline.status.title}>{timeline.status.title}</span>
         </p>
       {/if}
-      {#if chat.view.topic}<p class="mb-1 px-2 text-xs text-muted-foreground">{$t(timeline.hideTopicReplies?'botTopics.filteredHint':'botTopics.replyHint')}</p>{/if}
       <ProfileHint {chat} name={timeline.bot.name} />
       {#key chat.draftId}<MessageComposer bind:this={chat.composer} draftId={chat.draftId} bind:value={chat.draft} placeholder={$t(chat.view.topic?'botTopics.reply':'bots.message')} fullscreen
         onWorkflowOpen={(workflowId) => panel?.viewWorkflow(workflowId)}

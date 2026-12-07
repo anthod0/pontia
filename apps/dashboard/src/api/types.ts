@@ -238,7 +238,6 @@ export interface BotPeerMessage {
 export type BotEntry = BotMessage | BotNotice | BotWorkflowEntry | BotPeerMessage;
 
 export interface BotMessagePage {
-  hidden_topic_reply_count: number;
   topic_count: number;
   todo_topic_count: number;
   open_todo_count: number;

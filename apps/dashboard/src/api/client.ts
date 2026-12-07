@@ -149,12 +149,10 @@ export function createApi(device: DeviceRuntime) {
 
   function getBotMessages(
     id: string,
-    page: { before?: string; around?: string; limit?: number; hide_topic_replies?: true },
+    page: { before?: string; around?: string; limit?: number },
     signal?: AbortSignal,
   ): Promise<BotMessagePage> {
-    const { hide_topic_replies, ...locator } = page;
-    const query = new URLSearchParams({ ...locator, limit: String(page.limit ?? 50) });
-    if (hide_topic_replies) query.set("hide_topic_replies", "true");
+    const query = new URLSearchParams({ ...page, limit: String(page.limit ?? 50) });
     return request(`${botPath(id)}/messages?${query}`, { signal });
   }
 

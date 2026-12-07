@@ -202,7 +202,7 @@
     </div>{/if}
   {#if timeline.bot}
     <div class="shrink-0 pt-[var(--mobile-header-h,56px)]">
-      {#if !chat.view.topic}<div class="flex justify-center py-1"><BotViewToggle filtered={timeline.hideTopicReplies} botId={chat.botId}/></div>{/if}
+      {#if !chat.view.topic}<div class="flex justify-center py-1"><BotViewToggle botId={chat.botId}/></div>{/if}
     </div>
     {#if chat.view.mode==='list'}<BotTopicList {chat}/>{:else}
     <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={() => (todos = true)} />
@@ -224,7 +224,7 @@
           <span class="shimmer truncate" style:--_highlight="var(--foreground)">{botWorkStatusLabel(timeline.status, $t)}</span>
         </p>
       {/if}
-      {#if chat.detail.topic}<p class="px-3 text-xs text-muted-foreground">{$t('botTopics.replyTo',{title:chat.detail.topic.title})} · {$t(timeline.hideTopicReplies?'botTopics.filteredHint':'botTopics.replyHint')}</p>{/if}
+      {#if chat.detail.topic}<p class="px-3 text-xs text-muted-foreground">{$t('botTopics.replyTo',{title:chat.detail.topic.title})}</p>{/if}
       <ProfileHint {chat} name={timeline.bot.name} />
       {#if chat.actionError}
         <div role="alert" class="mx-4 mb-1 flex items-center gap-2 rounded-item border border-destructive/30 bg-destructive/10 px-3 py-2 text-13 text-destructive">

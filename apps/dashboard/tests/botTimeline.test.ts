@@ -31,7 +31,6 @@ function page(entries: BotEntry[], before: string | null, session = "s"): BotMes
     status: { kind: "idle" },
     file_link_session: null,
     open_todo_count: 0,
-    hidden_topic_reply_count: 0,
     topic_count: 0,
     todo_topic_count: 0,
     notice_session_id: session,
@@ -308,7 +307,7 @@ test.each(["unmarked", "closed"])(
   },
 );
 
-test("a filtered live reply updates its opening card and the server count without entering the feed", async () => {
+test("a live topic reply updates its opening card without entering the feed", async () => {
   const root = message(1);
   const reply = message(2);
   const topic = {
@@ -329,10 +328,8 @@ test("a filtered live reply updates its opening card and the server count withou
     latest_reply: null,
   } as const;
   let latest = page([{ ...root, root_topic: topic }], null);
-  vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async (_, locator) =>
-    locator.hide_topic_replies ? latest : page([root, reply], null),
-  );
-  const timeline = new BotTimeline(testDevice, "bot", true);
+  vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () => latest);
+  const timeline = new BotTimeline(testDevice, "bot");
   try {
     timeline.refresh();
     await waitFor(() => expect(timeline.entries).toHaveLength(1));
@@ -342,10 +339,10 @@ test("a filtered live reply updates its opening card and the server count withou
       reply_count: 1,
       latest_reply: { ...reply, summary: "Ready" },
     };
-    latest = { ...page([{ ...root, root_topic: updated }], null), hidden_topic_reply_count: 37 };
+    latest = page([{ ...root, root_topic: updated }], null);
     timeline.message({ ...reply, topics: [topic] });
-    await waitFor(() => expect(timeline.hiddenReplyCount).toBe(37));
-    expect(timeline.entries).toEqual([{ ...root, root_topic: updated }]);
+    expect(timeline.entries).toEqual([{ ...root, root_topic: topic }]);
+    await waitFor(() => expect(timeline.entries).toEqual([{ ...root, root_topic: updated }]));
   } finally {
     timeline.destroy();
   }

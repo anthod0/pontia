@@ -230,7 +230,7 @@
         {/each}{/if}
       {#if mobile}{@render menuButton(entry.id)}{/if}
     </div>
-    {#if entry.root_topic && chat.view.mode === 'stream'}<BotInlineTopicCard filtered={chat.timeline.hideTopicReplies}
+    {#if entry.root_topic && chat.view.mode === 'stream'}<BotInlineTopicCard
         inline
         topic={entry.root_topic}
         botName={timeline.bot?.name ?? ''}

@@ -1,4 +1,3 @@
-import { readStored, writeStored, scopedKey } from "$lib/storage";
 import { ApiError } from "../../api/errors";
 import { copyText } from "$lib/copyText";
 import { page } from "$app/state";
@@ -25,30 +24,8 @@ export function createBotChat(botId: string) {
   const draftId = $derived(`bot:${scope}`);
   const workflowDraft = $derived(createWorkflowReferenceDraft(device.id, draftId));
 
-  const preference = scopedKey("pontia.hideTopicReplies", device.id, botId);
-  let timeline = $state.raw(new BotTimeline(device, botId, readStored(preference) === "true"));
+  const timeline = new BotTimeline(device, botId);
   let renaming = $state.raw<BotTopicSummary | null>(null);
-  let announceFilter = $state(false);
-  function toggleFilter() {
-    const hide = !timeline.hideTopicReplies;
-    writeStored(preference, String(hide));
-    const previous = timeline;
-    previous.destroy();
-    timeline = new BotTimeline(device, botId, hide);
-    timeline.bot = previous.bot;
-    timeline.refresh();
-    announceFilter = true;
-    feed?.followSend();
-  }
-  $effect(() => {
-    if (!announceFilter || timeline.hiddenReplyCount == null) return;
-    toast(
-      timeline.hideTopicReplies
-        ? translate("botTopics.hidden", { n: timeline.hiddenReplyCount })
-        : translate("botTopics.shown"),
-    );
-    announceFilter = false;
-  });
   function invalidateTopicViews() {
     return Promise.all(
       ["bot-topics", "bot-todos", "bot-message-search", "bot-message-context"].map((key) =>
@@ -175,24 +152,21 @@ export function createBotChat(botId: string) {
   async function jumpTo(id: string, path: string | null = null) {
     if (jumping) return;
     jumping = id;
-    const origin = timeline;
     try {
-      const found = await origin.reveal(id);
-      if (origin.signal.aborted) return;
+      const found = await timeline.reveal(id);
+      if (timeline.signal.aborted) return;
       if (!found) {
-        if (timeline.hideTopicReplies) {
-          const full = await device.api
-            .getBotMessages(botId, { around: id, limit: 1 }, origin.signal)
-            .catch((error) => {
-              if (error instanceof ApiError && error.status === 404) return null;
-              throw error;
-            });
-          if (origin.signal.aborted) return;
-          const row = full?.entries.find((entry) => entry.id === id);
-          if (row && "topics" in row && row.topics?.length) {
-            await openBotView(botId, { topic: row.topics[0].id, message: id });
-            return;
-          }
+        const context = await device.api
+          .getBotMessageContext(botId, id, timeline.signal)
+          .catch((error) => {
+            if (error instanceof ApiError && error.status === 404) return null;
+            throw error;
+          });
+        if (timeline.signal.aborted) return;
+        const topic = context?.messages.find((message) => message.id === id)?.topics?.[0];
+        if (topic) {
+          await openBotView(botId, { topic: topic.id, message: id });
+          return;
         }
         missingQuotes = [...missingQuotes, id];
         if (!isMobileShell()) toast.error(translate("bots.quoteMissing"), { duration: 6000 });
@@ -202,7 +176,7 @@ export function createBotChat(botId: string) {
         await openBotView(botId);
       }
       await tick();
-      if (origin.signal.aborted) return;
+      if (timeline.signal.aborted) return;
       feed?.scrollToEntry(id);
       highlighted = id;
       highlightedPath = path;
@@ -211,7 +185,7 @@ export function createBotChat(botId: string) {
         highlighted = highlightedPath = null;
       }, 2000);
     } catch (failure) {
-      if (origin.signal.aborted) return;
+      if (timeline.signal.aborted) return;
       toast.error(failure instanceof Error ? failure.message : String(failure), { duration: 6000 });
     } finally {
       jumping = null;
@@ -271,7 +245,7 @@ export function createBotChat(botId: string) {
     message: Awaited<ReturnType<typeof device.api.sendBotMessage>>,
     topicId?: string,
   ) {
-    if (timeline.hideTopicReplies && (topicId || message.topics?.length)) timeline.refresh(true);
+    if (topicId || message.topics?.length) timeline.refresh(true);
     else if (message.delivery === "accepted") timeline.optimisticMessage(message);
     else timeline.message(message);
     if (message.delivery === "queued") {
@@ -455,10 +429,7 @@ export function createBotChat(botId: string) {
   }
   return {
     botId,
-    get timeline() {
-      return timeline;
-    },
-    toggleFilter,
+    timeline,
     updateTopic,
     get renaming() {
       return renaming;

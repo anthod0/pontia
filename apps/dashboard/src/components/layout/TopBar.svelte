@@ -11,10 +11,6 @@
   import BotSettingsDialog from '../bots/BotSettingsDialog.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
   import { snapshotSessionOverview } from "../../queries/sessionOverview";
-  import EyeIcon from 'phosphor-svelte/lib/EyeIcon'
-  import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon'
-  import {useActiveChat} from '../../features/bots/activeChat'
-  const activeChat=useActiveChat()
   const device = useDeviceRuntime();
   const { sessionDetail, sessionDetailError, updateSessionTitle } = device.sessions;
   const { createSessionOverviewQuery } = device.sessionOverview;
@@ -119,13 +115,6 @@
     </div>
     {#if currentBot && botId}
       <BotViewToggle {botId} class="pointer-events-auto h-8 border border-border" />
-      {#if $activeChat?.botId===botId && $activeChat.view.mode==='stream'}
-        {@const timeline=$activeChat.timeline}
-        <button aria-pressed={timeline.hideTopicReplies} title={$t('botTopics.filterHint')} class="pointer-events-auto flex h-8 shrink-0 items-center gap-1.5 rounded-chip border bg-popover px-3 text-xs text-muted-foreground aria-pressed:border-primary/60 aria-pressed:bg-primary/10 aria-pressed:text-primary" onclick={$activeChat.toggleFilter}>
-          {#if timeline.hideTopicReplies}<EyeSlashIcon/>{:else}<EyeIcon/>{/if}{$t('botTopics.hide')}
-          {#if timeline.hideTopicReplies}<strong>{timeline.hiddenReplyCount ?? '…'}</strong>{/if}
-        </button>
-      {/if}
     {/if}
   {/if}
 </header>

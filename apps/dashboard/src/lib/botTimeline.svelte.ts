@@ -57,7 +57,6 @@ export class BotTimeline {
   bot = $state.raw<Bot | null>(null);
   fileLinkSession = $state.raw<BotMessagePage["file_link_session"]>(null);
   status = $state.raw<BotWorkStatus>({ kind: "idle" });
-  hiddenReplyCount = $state<number | null>(null);
   openTodoCount = $state(0);
   generationNotice = $state.raw<BotNotice | null>(null);
   before = $state<string | null>(null);
@@ -88,7 +87,6 @@ export class BotTimeline {
   constructor(
     private device: DeviceRuntime,
     private id: string,
-    readonly hideTopicReplies = false,
   ) {
     void this.restore();
   }
@@ -133,7 +131,7 @@ export class BotTimeline {
   }
 
   message(message: BotMessage) {
-    if (this.hideTopicReplies) {
+    if (message.topics?.length) {
       this.refresh(true);
       return;
     }
@@ -167,10 +165,8 @@ export class BotTimeline {
 
   private async restore() {
     const snapshot = await readCachedBotTimeline(this.device.id, this.id);
-    if (!snapshot || this.hiddenReplyCount !== null || this.controller.signal.aborted) return;
-    if ((snapshot.hiddenReplyCount !== undefined) !== this.hideTopicReplies) return;
+    if (!snapshot || this.bot !== null || this.deleted || this.controller.signal.aborted) return;
     this.cached = true;
-    this.hiddenReplyCount = snapshot.hiddenReplyCount ?? 0;
     this.bot = snapshot.bot;
     this.openTodoCount = snapshot.openTodoCount ?? 0;
     this.fileLinkSession = snapshot.fileLinkSession;
@@ -179,32 +175,20 @@ export class BotTimeline {
   }
 
   private persist() {
-    if (
-      this.hiddenReplyCount === null ||
-      this.cached ||
-      this.deleted ||
-      !this.bot ||
-      this.controller.signal.aborted
-    )
-      return;
+    if (this.cached || this.deleted || !this.bot || this.controller.signal.aborted) return;
     void writeCachedBotTimeline({
       deviceId: this.device.id,
       botId: this.id,
       bot: this.bot,
       fileLinkSession: this.fileLinkSession,
       openTodoCount: this.openTodoCount,
-      hiddenReplyCount: this.hideTopicReplies ? this.hiddenReplyCount : undefined,
       entries: this.entries.filter((entry) => !this.optimistic.has(entry.id)),
     });
   }
 
   private async page(locator: { before?: string; around?: string; limit?: number } = {}) {
     const signal = this.controller.signal;
-    const page = await this.device.api.getBotMessages(
-      this.id,
-      this.hideTopicReplies ? { ...locator, hide_topic_replies: true } : locator,
-      signal,
-    );
+    const page = await this.device.api.getBotMessages(this.id, locator, signal);
     signal.throwIfAborted();
     return page;
   }
@@ -344,7 +328,6 @@ export class BotTimeline {
       this.before = null;
     }
     if (reset || rotated) this.stale = new Set(this.known.keys());
-    this.hiddenReplyCount = latest.hidden_topic_reply_count ?? 0;
     this.bot = latest.bot;
     this.openTodoCount = latest.open_todo_count;
     this.fileLinkSession = latest.file_link_session;

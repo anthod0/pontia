@@ -4,8 +4,7 @@
   import { cn } from '$lib/utils'
   import { t } from '$lib/i18n'
   import { botTopicView, openBotView } from '../../features/bots/topicRoute'
-  import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon'
-  let { botId, filtered = false, class: className }: { botId: string; filtered?: boolean; class?: string } = $props()
+  let { botId, class: className }: { botId: string; class?: string } = $props()
   const stream = $derived(botTopicView(page.url.searchParams).mode === 'stream')
 </script>
 
@@ -24,7 +23,6 @@
       onclick={() => openBotView(botId, view === 'topics' ? { view: 'topics' } : {})}
     >
       {$t(view === 'stream' ? 'botTopics.stream' : 'botTopics.topics')}
-      {#if filtered && view === 'stream'}<EyeSlashIcon />{/if}
     </Button>
   {/each}
 </div>

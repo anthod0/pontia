@@ -353,6 +353,9 @@ test("loads older history to reach a quoted message", async () => {
 });
 
 test("reports a quoted message that no longer exists and stops offering the jump", async () => {
+  vi.spyOn(testDevice.api, "getBotMessageContext").mockRejectedValue(
+    new ApiError("Bot message not found", "not_found", 404),
+  );
   serve(
     [
       message(
@@ -979,6 +982,41 @@ const renewalTopic = {
   root_summary: reply.content,
   latest_reply: null,
 };
+
+test("opens a quoted topic reply in its topic and highlights the target", async () => {
+  await goto("/dashboard/bots/quotes");
+  const target = { ...message(2, "bot_reply", "Renewed"), topics: [renewalTopic] };
+  serve(
+    [
+      reply,
+      message(
+        3,
+        "user_input",
+        `<user_quote message_id="${target.id}" speaker="Bot">Renewed</user_quote>\nThanks`,
+      ),
+    ],
+    { missing: [target.id] },
+  );
+  vi.spyOn(testDevice.api, "getBotMessageContext").mockResolvedValue({
+    messages: [reply, target],
+    truncated: false,
+  });
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+    topic: renewalTopic,
+    root_message: reply,
+    entries: [{ ...target, membership: "reply" }],
+    next_before: null,
+  });
+  render(BotChatPage, { botId: bot.bot_id });
+  await fireEvent.click(await screen.findByRole("button", { name: /^Quote from Helper Bot/ }));
+  await screen.findByRole("heading", { name: /Certificate renewal/ });
+  await waitFor(() =>
+    expect(document.querySelector("[data-highlighted]")).toHaveAttribute(
+      "data-bot-entry-id",
+      target.id,
+    ),
+  );
+});
 
 test("creates a topic with context, sends a scoped reply, and refreshes it over the original stream", async () => {
   await goto("/dashboard/bots/quotes");

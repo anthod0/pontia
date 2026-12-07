@@ -10,13 +10,12 @@
     topic,
     botName,
     inline = false,
-    filtered = false,
-  }: { topic: BotTopicSummary; botName: string; filtered?: boolean; inline?: boolean } = $props()
+  }: { topic: BotTopicSummary; botName: string; inline?: boolean } = $props()
 </script>
 
 <button
-  style:border-color={filtered ? avatarColors[topic.color] : undefined}
-  style:background-color={filtered ? `color-mix(in srgb, ${avatarColors[topic.color]} 6%, var(--card))` : undefined}
+  style:border-color={inline ? avatarColors[topic.color] : undefined}
+  style:background-color={inline ? `color-mix(in srgb, ${avatarColors[topic.color]} 6%, var(--card))` : undefined}
   type="button"
   class={[
     'block max-w-full border bg-card text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring',
