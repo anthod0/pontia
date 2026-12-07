@@ -1047,7 +1047,7 @@ test("refresh marks the Codex list item and upgrade uses its detected source", a
       methods: [{ recommended: true, label: "npm", source_summary: "@openai/codex" }],
     },
     upgrade: { supported: true, active_session_count: 2 },
-    update_check: { ...pi.update_check, status: "unknown" },
+    update_check: { ...pi.update_check, status: "up_to_date", latest_version: "1.0.0" },
   };
   const updated = {
     ...client,
@@ -1066,7 +1066,8 @@ test("refresh marks the Codex list item and upgrade uses its detected source", a
   });
   const user = userEvent.setup();
   render(AgentClientsPage);
-  await screen.findByRole("button", { name: /^Codex/ });
+  expect(await screen.findByText(/Up to date/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Upgrade", exact: true })).toBeNull();
   expect(api.checkAgentClientUpdates).not.toHaveBeenCalled();
   expect(within(nav()).queryByText("Update available")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Refresh" }));
@@ -1088,6 +1089,7 @@ test("an externally managed client explains how to upgrade", async () => {
       auth_supported: false,
       install: { provenance: "external_unmanaged", methods: [] },
       upgrade: { supported: false, unavailable_reason: "Use the original installer" },
+      update_check: { ...pi.update_check, status: "update_available", update_available: true },
     },
   ]);
   render(AgentClientsPage);

@@ -214,7 +214,7 @@
             {/if}
           </Item.Content>
           <Item.Actions>
-            {#if client.upgrade.supported}
+            {#if client.upgrade.supported && client.update_check.status === 'update_available'}
               <Button size="sm" class={button} disabled={settings.operationBusy || settings.installLoading || settings.setupLoading} onclick={() => { upgradeError = ''; upgradeOpen = true }}>{$t('clients.upgrade.title')}</Button>
             {/if}
           </Item.Actions>
