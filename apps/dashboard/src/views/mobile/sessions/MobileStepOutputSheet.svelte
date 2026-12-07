@@ -27,7 +27,7 @@
       </div>
     {:else}
       <div class="overflow-auto rounded-item bg-muted p-3 text-xs">
-        <pre class="whitespace-pre-wrap break-words">{step.content}</pre>
+        <pre class="whitespace-pre-wrap break-words">{step.managedToolUse?.input.type === 'web_search' ? step.managedToolUse.input.query : step.content}</pre>
         {#if step.executionStatus}
           <ThoughtExecution {step} />
         {:else if step.result}

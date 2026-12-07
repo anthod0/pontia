@@ -5,6 +5,9 @@ use serde_json::Value;
 
 pub(crate) fn from_call(tool_name: &str, arguments: &Value) -> Option<ManagedToolUse> {
     let input = match tool_name {
+        "websearch" => ManagedToolUseInput::WebSearch {
+            query: string_field(arguments, "query")?,
+        },
         "read" => {
             let start_line = u64_field(arguments, "offset");
             let end_line = match (start_line, u64_field(arguments, "limit")) {

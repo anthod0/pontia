@@ -961,6 +961,7 @@
   "chat.readFile": "Read file",
   "chat.editFile": "Edit file",
   "chat.writeFile": "Write file",
+  "chat.webSearch": "Search the web",
   "chat.runCommand": "Run command",
   "chat.changeFiles": "Change files",
   "chat.plan": "Plan",

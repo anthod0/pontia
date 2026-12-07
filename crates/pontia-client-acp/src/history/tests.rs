@@ -191,12 +191,22 @@ fn replay_uses_latest_arguments_and_extracts_structured_results() {
 }
 
 #[test]
-fn replay_maps_native_file_and_terminal_arguments() {
+fn replay_maps_native_tool_arguments_across_updates() {
     for (name, args, expected) in [
         (
             "read_file",
             json!({"target_file":"g.rs","offset":4,"limit":2}),
             json!({"type":"read","path":"g.rs","start_line":4,"end_line":5}),
+        ),
+        (
+            "search_web",
+            json!({"Query":"rust"}),
+            json!({"type":"web_search","query":"rust"}),
+        ),
+        (
+            "web_search",
+            json!({"query":"cargo"}),
+            json!({"type":"web_search","query":"cargo"}),
         ),
         (
             "fs_read",

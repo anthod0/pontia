@@ -961,6 +961,7 @@
   "chat.readFile": "ファイルを読み取り",
   "chat.editFile": "ファイルを編集",
   "chat.writeFile": "ファイルに書き込み",
+  "chat.webSearch": "ウェブ検索",
   "chat.runCommand": "コマンドを実行",
   "chat.changeFiles": "ファイルを変更",
   "chat.plan": "計画",

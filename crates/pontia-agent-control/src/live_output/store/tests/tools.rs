@@ -214,3 +214,20 @@ fn presentation_accepts_native_names_but_rejects_a_different_call_identity() {
     }]))).is_err());
     assert_eq!(items(&store).as_array().unwrap().len(), 3);
 }
+
+#[test]
+fn preserves_managed_web_search_in_live_snapshots() {
+    let store = store();
+    let managed = json!({"tool_name":"WebSearch","input":{"type":"web_search","query":"rust"}});
+    store
+        .publish_batch(batch(
+            2,
+            json!([{
+                "type":"tool_call","item_id":"search","call_id":"search","tool_name":"WebSearch",
+                "arguments":{"query":"rust","allowed_domains":["rust-lang.org"]},
+                "managed_tool_use":managed
+            }]),
+        ))
+        .unwrap();
+    assert_eq!(items(&store)[2]["managed_tool_use"], managed);
+}

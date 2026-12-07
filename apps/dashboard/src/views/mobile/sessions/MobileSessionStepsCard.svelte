@@ -13,6 +13,7 @@
   import LightbulbIcon from 'phosphor-svelte/lib/LightbulbIcon'
   import SpinnerGapIcon from 'phosphor-svelte/lib/SpinnerGapIcon'
   import TerminalWindowIcon from 'phosphor-svelte/lib/TerminalWindowIcon'
+  import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
   import WrenchIcon from 'phosphor-svelte/lib/WrenchIcon'
   import MobileStepOutputSheet from './MobileStepOutputSheet.svelte'
   import MobileStepDiffScreen from './MobileStepDiffScreen.svelte'
@@ -32,6 +33,7 @@
   const latestStep = $derived(steps.at(-1))
   function title(step: SessionChatThoughtStep) {
     const input = step.managedToolUse?.input
+    if (input?.type === 'web_search') return input.query
     if (input?.type === 'read' || input?.type === 'write' || input?.type === 'edit')
       return $t('chat.fileCount', {
         operation: $t(input.type === 'read' ? 'files.read' : input.type === 'write' ? 'files.write' : 'common.edit'),
@@ -105,6 +107,8 @@
             <span class="relative z-10 flex size-6 shrink-0 items-center justify-center bg-background text-muted-foreground">
               {#if step.kind === 'thinking'}
                 <LightbulbIcon class="size-4" aria-hidden="true" />
+              {:else if input?.type === 'web_search'}
+                <MagnifyingGlassIcon class="size-4" aria-hidden="true" />
               {:else if input?.type === 'plan'}
                 <CircleIcon class="size-4" aria-hidden="true" />
               {:else if input?.type === 'bash'}

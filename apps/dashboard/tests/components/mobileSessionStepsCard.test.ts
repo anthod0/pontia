@@ -112,3 +112,33 @@ test("opens a mobile plan with the current status of each entry", async () => {
   expect(sheet.getByRole("listitem", { name: "Add coverage: in_progress" })).toBeVisible();
   expect(sheet.getByRole("listitem", { name: "Run checks: pending" })).toBeVisible();
 });
+
+test("opens search results from the query in the activity list", async () => {
+  render(MobileSessionStepsCardHarness, {
+    props: {
+      session: session({ session_id: "session-1" }),
+      onOpen: vi.fn(),
+      steps: [
+        {
+          id: "search",
+          kind: "tool_call",
+          title: "webSearch",
+          status: null,
+          content: "",
+          occurredAt: null,
+          managedToolUse: {
+            tool_name: "webSearch",
+            input: { type: "web_search", query: "cargo offline" },
+          },
+          result: { content: "Cargo reference", status: null, occurredAt: null },
+        },
+      ],
+    },
+  });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
+  await user.click(screen.getByRole("button", { name: "cargo offline" }));
+  const sheet = within(screen.getByRole("dialog"));
+  expect(sheet.getByText("cargo offline")).toBeVisible();
+  expect(sheet.getByText("Cargo reference")).toBeVisible();
+});

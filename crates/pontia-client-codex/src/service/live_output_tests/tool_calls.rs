@@ -140,6 +140,17 @@ async fn publishes_each_supported_invocation_before_turn_completion() {
         .wait_snapshot(|s| s.items.len() == expected.len())
         .await;
     assert_eq!(calls_and_text(&snapshot), expected);
+    let search = serde_json::to_value(&snapshot.items).unwrap();
+    let search = search
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["call_id"] == "search")
+        .unwrap();
+    assert_eq!(
+        search["managed_tool_use"]["input"],
+        json!({"type":"web_search","query":"rust\ncargo"})
+    );
     let state: String = sqlx::query_scalar("SELECT state FROM turns WHERE turn_id=?")
         .bind(fixture.turn_id().await)
         .fetch_one(&fixture.app.db())

@@ -5,6 +5,9 @@ use serde_json::Value;
 
 pub(crate) fn from_call(tool_name: &str, arguments: &Value) -> Option<ManagedToolUse> {
     let input = match tool_name {
+        "WebSearch" => ManagedToolUseInput::WebSearch {
+            query: string_field(arguments, "query")?,
+        },
         "Read" => {
             let start_line = u64_field(arguments, "offset");
             let end_line = match (start_line, u64_field(arguments, "limit")) {
@@ -136,6 +139,11 @@ mod tests {
     #[test]
     fn maps_claude_tools_to_managed_cards() {
         let cases = [
+            (
+                "WebSearch",
+                json!({"query":"rust"}),
+                json!({"tool_name":"WebSearch","input":{"type":"web_search","query":"rust"}}),
+            ),
             (
                 "TodoWrite",
                 json!({"todos":[{"content":"Test","activeForm":"Testing","status":"in_progress"}]}),

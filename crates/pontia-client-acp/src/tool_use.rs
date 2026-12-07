@@ -13,6 +13,7 @@ fn title_command(update: &Value) -> Option<&str> {
 
 #[derive(Clone, Copy)]
 pub(crate) enum ToolKind {
+    WebSearch,
     Shell,
     Read,
     Edit,
@@ -29,6 +30,10 @@ impl ToolKind {
                 "bash" | "shell" | "execute" | "execute_bash" | "executebash"
                 | "run_shell_command" | "run_command" | "shell_command" | "exec_command"
                 | "run_terminal_cmd" => return Some(Self::Shell),
+                "search_web" | "web_search" | "websearch" | "web search" | "searching the web"
+                | "searching web" => {
+                    return Some(Self::WebSearch);
+                }
                 "read" | "read_file" | "view_file" | "fs_read" => return Some(Self::Read),
                 "edit"
                 | "edit_file"
@@ -143,6 +148,12 @@ pub(crate) fn from_update(
                         })
                         .map(|tool| tool.input.clone())
                 })?,
+            ToolKind::WebSearch => ManagedToolUseInput::WebSearch {
+                query: arguments["query"]
+                    .as_str()
+                    .or_else(|| arguments["Query"].as_str())?
+                    .into(),
+            },
             ToolKind::Read => read_input(arguments)?,
             ToolKind::Write
                 if !matches!(arguments["command"].as_str(), Some("strReplace" | "insert")) =>

@@ -14,6 +14,28 @@ pub(crate) fn from_call(name: &str, arguments: &Value) -> Option<ManagedToolUse>
                 timeout: None,
             }
         }
+        "webSearch" | "web_search" | "WebSearch" | "web_search_call" => {
+            let action = &arguments["action"];
+            if action["type"].as_str().is_some_and(|kind| kind != "search") {
+                return None;
+            }
+            let queries = action["queries"].as_array().map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|query| !query.trim().is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            });
+            let query = queries.filter(|value| !value.is_empty()).or_else(|| {
+                [&action["query"], &arguments["query"]]
+                    .into_iter()
+                    .filter_map(Value::as_str)
+                    .find(|query| !query.trim().is_empty())
+                    .map(str::to_owned)
+            })?;
+            ManagedToolUseInput::WebSearch { query }
+        }
         "fileChange" => {
             let changes = arguments["changes"]
                 .as_array()?
@@ -68,6 +90,9 @@ fn from_native(item: &Value) -> Option<ManagedToolUse> {
     let mut tool_use = match name {
         "commandExecution" | "CommandExecution" | "exec_command_end" | "fileChange" => {
             from_call(name, item)?
+        }
+        "webSearch" | "WebSearch" | "web_search" | "web_search_call" => {
+            return from_call("webSearch", item);
         }
         "dynamicToolCall" if item["namespace"].as_str().is_none_or(str::is_empty) => {
             let tool = from_call(item["tool"].as_str()?, &item["arguments"])?;
@@ -189,7 +214,7 @@ pub(crate) fn native_timeline(item: &Value, mut entry: TimelineItem) -> Vec<Time
             "receiver_thread_ids",
             "error",
         ],
-        Some("webSearch" | "WebSearch" | "web_search_call") => &["results", "error"],
+        Some("webSearch" | "WebSearch" | "web_search" | "web_search_call") => &["results", "error"],
         _ if item["aggregatedOutput"].is_string() => &["aggregatedOutput", "error"],
         _ if item["aggregated_output"].is_string() => &["aggregated_output", "error"],
         _ => &["stdout", "stderr", "error"],

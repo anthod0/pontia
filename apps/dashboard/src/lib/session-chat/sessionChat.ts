@@ -271,6 +271,8 @@ export function managedToolUseTitle(
   translate: Translator = defaultTranslate,
 ): string {
   switch (toolUse.input.type) {
+    case "web_search":
+      return translate("chat.webSearch");
     case "read":
       return translate("chat.readFile");
     case "edit":
@@ -289,6 +291,8 @@ export function managedToolUseTitle(
 export function managedToolUseContent(toolUse: ManagedToolUse): string {
   const input = toolUse.input;
   switch (input.type) {
+    case "web_search":
+      return input.query;
     case "read":
       return formatReadTarget(input.path, input.start_line, input.end_line);
     case "edit":

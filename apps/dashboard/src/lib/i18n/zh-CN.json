@@ -961,6 +961,7 @@
   "chat.readFile": "读取文件",
   "chat.editFile": "编辑文件",
   "chat.writeFile": "写入文件",
+  "chat.webSearch": "搜索网页",
   "chat.runCommand": "运行命令",
   "chat.changeFiles": "修改文件",
   "chat.plan": "计划",

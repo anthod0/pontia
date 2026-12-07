@@ -137,6 +137,9 @@ pub struct ManagedToolUse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ManagedToolUseInput {
+    WebSearch {
+        query: String,
+    },
     Read {
         path: String,
         #[serde(skip_serializing_if = "Option::is_none")]

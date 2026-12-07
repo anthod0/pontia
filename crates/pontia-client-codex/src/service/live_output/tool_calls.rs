@@ -154,6 +154,7 @@ pub(super) fn execution(item: &Value, method: Option<&str>) -> Vec<LiveOutputUpd
         let field = match kind {
             "commandExecution" => "aggregatedOutput",
             "mcpToolCall" => "result",
+            "webSearch" | "web_search" | "WebSearch" | "web_search_call" => "results",
             "dynamicToolCall" => "contentItems",
             "collabAgentToolCall" => "agentsStates",
             _ => "",

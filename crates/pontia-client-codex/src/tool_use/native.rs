@@ -20,7 +20,7 @@ pub(crate) fn invocation(item: &Value) -> Option<(String, Value)> {
             json!({"durationMs":item.get("durationMs").or_else(|| item.get("duration_ms"))?.as_u64()?}),
         ),
         "imageView" | "ImageView" => ("imageView".into(), json!({"path":nonempty(item, "path")?})),
-        "webSearch" | "WebSearch" | "web_search_call" => {
+        "webSearch" | "WebSearch" | "web_search" | "web_search_call" => {
             let mut arguments = json!({});
             if let Some(query) = nonempty(item, "query") {
                 arguments["query"] = json!(query);

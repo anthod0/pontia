@@ -891,6 +891,7 @@ export interface EventView {
 }
 
 export type ManagedToolUseInput =
+  | { type: "web_search"; query: string }
   | { type: "read"; path: string; start_line?: number | null; end_line?: number | null }
   | { type: "edit"; path: string; edits_count: number }
   | { type: "write"; path: string }

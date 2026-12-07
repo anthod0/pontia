@@ -2511,6 +2511,7 @@ async fn tui_tool_lifecycle_maps_managed_calls_and_results() {
         .start_tui_turn("ses_live_tools", "msg_user", "use tools")
         .await;
     let calls = [
+        ("tool_search", "websearch", json!({"query":"rust"})),
         (
             "tool_read",
             "read",
@@ -2580,7 +2581,7 @@ async fn tui_tool_lifecycle_maps_managed_calls_and_results() {
             .live_output()
             .snapshot(&binding.session_id, &turn)
             .is_some_and(|snapshot| {
-                snapshot.items.len() == 6
+                snapshot.items.len() == 7
                     && serde_json::to_value(snapshot.items)
                         .unwrap()
                         .as_array()
@@ -2622,6 +2623,10 @@ async fn tui_tool_lifecycle_maps_managed_calls_and_results() {
     .unwrap();
     let items = items.as_array().unwrap();
     let tool = |id: &str| items.iter().find(|item| item["call_id"] == id).unwrap();
+    assert_eq!(
+        tool("tool_search")["managed_tool_use"]["input"],
+        json!({"type":"web_search","query":"rust"})
+    );
     assert_eq!(
         tool("tool_read")["managed_tool_use"]["input"],
         json!({"type":"read","path":"src/main.rs","start_line":4,"end_line":6})

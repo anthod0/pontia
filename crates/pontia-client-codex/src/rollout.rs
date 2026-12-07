@@ -395,10 +395,10 @@ fn native_detail(record: &Value) -> Option<(&str, &Value)> {
     let payload = &record["payload"];
     match record["type"].as_str()? {
         "session_meta" | "turn_context" | "world_state" | "token_usage_record" => None,
-        "response_item" if payload["type"] == "web_search_call" => {
-            Some(("web_search_call", payload))
-        }
-        "response_item" => None,
+        "response_item" => match payload["type"].as_str()? {
+            kind @ ("web_search_call" | "web_search") => Some((kind, payload)),
+            _ => None,
+        },
         "event_msg" => match payload["type"].as_str()? {
             "task_complete" if !payload["error"].is_null() => Some(("error", &payload["error"])),
             "task_started"

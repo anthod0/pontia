@@ -17,6 +17,14 @@ function step(overrides: Partial<SessionChatThoughtStep> = {}): SessionChatThoug
 }
 
 test.each([
+  {
+    title: "Web search",
+    managedToolUse: {
+      tool_name: "WebSearch",
+      input: { type: "web_search" as const, query: "cargo offline" },
+    },
+    disclosure: "Show cargo offline details",
+  },
   { title: "custom", managedToolUse: undefined, disclosure: "Show custom parameters" },
   {
     title: "Run command",
@@ -72,7 +80,7 @@ test.each([
       active: true,
     });
     expect(screen.getByText("native failure")).toBeVisible();
-    if (!managedToolUse) {
+    if (managedToolUse?.input.type !== "bash") {
       await user.click(screen.getByRole("button", { name: "Output", exact: true }));
     }
     expect(screen.getByText("first chunk and second")).toBeVisible();

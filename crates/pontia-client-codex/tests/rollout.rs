@@ -675,10 +675,13 @@ fn extracts_native_mcp_and_web_search_invocations_from_rollout() {
         item(
             json!({"type":"web_search_call","id":"open","action":{"type":"open_page","url":"https://example.com"}}),
         ),
+        item(
+            json!({"type":"web_search_call","id":"query","action":{"type":"search","queries":["rust","cargo"]},"results":["found"]}),
+        ),
     ]);
     let items = read(source, "a");
-    let [call, result, search, search_result] = items.as_slice() else {
-        panic!("expected two tool pairs")
+    let [call, result, search, search_result, query, query_result] = items.as_slice() else {
+        panic!("expected three tool pairs")
     };
     assert_eq!(call.item.title.as_deref(), Some("docs/lookup"));
     assert_eq!(call.item.content_preview, r#"{"q":"rust"}"#);
@@ -688,6 +691,12 @@ fn extracts_native_mcp_and_web_search_invocations_from_rollout() {
         serde_json::from_str::<Value>(&search.item.content_preview).unwrap(),
         json!({"action":{"type":"openPage","url":"https://example.com"}})
     );
+    assert!(search.item.managed_tool_use.is_none());
     assert_eq!(search_result.item.call_id.as_deref(), Some("open"));
     assert!(search_result.item.content_preview.is_empty());
+    assert_eq!(
+        serde_json::to_value(&query.item.managed_tool_use).unwrap()["input"],
+        json!({"type":"web_search","query":"rust\ncargo"})
+    );
+    assert_eq!(query_result.item.content_preview, "found");
 }

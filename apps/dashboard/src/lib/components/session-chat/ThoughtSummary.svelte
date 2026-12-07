@@ -5,6 +5,7 @@
   import SpinnerGapIcon from 'phosphor-svelte/lib/SpinnerGapIcon'
   import * as Collapsible from '$lib/components/ui/collapsible/index.js'
   import { cn } from '$lib/utils.js'
+  import ThoughtWebSearchStep from './ThoughtWebSearchStep.svelte'
   import ThoughtCommandStep from './ThoughtCommandStep.svelte'
   import ThoughtExecution from './ThoughtExecution.svelte'
   import ThoughtFallbackStep from './ThoughtFallbackStep.svelte'
@@ -115,6 +116,8 @@
                 <ThoughtExecution {step} />
               {/if}
             </ThoughtFileStep>
+          {:else if step.kind === 'tool_call' && step.managedToolUse?.input.type === 'web_search'}
+            <ThoughtWebSearchStep query={step.managedToolUse.input.query} {step} connected={hasConnectorAfter(index)} />
           {:else if step.kind === 'tool_call' && step.managedToolUse?.input.type === 'plan'}
             <ThoughtPlanStep entries={step.managedToolUse.input.entries} connected={hasConnectorAfter(index)} />
           {:else if step.kind === 'file_group'}
