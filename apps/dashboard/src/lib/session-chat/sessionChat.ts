@@ -67,18 +67,15 @@ export function isTerminalChatSession(session: Pick<SessionView, "state">): bool
 }
 
 export function sessionChatTitle(
-  session: Pick<SessionView, "client_type" | "title" | "handle" | "role" | "description">,
+  session: Pick<SessionView, "client_type" | "title" | "handle" | "description">,
   translate: Translator = defaultTranslate,
 ): string {
   const title = session.title?.trim();
   const handle = session.handle?.trim();
-  const role = session.role?.trim();
   const description = session.description?.trim();
   if (title) return title;
-  if (handle && role) return `${handle} · ${role}`;
   if (handle) return handle;
   if (description) return description;
-  if (role) return role;
   return untitledSessionLabel(session.client_type, translate);
 }
 

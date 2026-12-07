@@ -62,21 +62,20 @@ test("uses explicit session title before identity metadata", () => {
   ).toBe("Fix dashboard title");
 });
 
-test("uses friendly chat title without exposing raw ids when metadata exists", () => {
-  expect(sessionChatTitle(session({ handle: "@assistant", role: "executor" }))).toBe(
-    "@assistant · executor",
-  );
-  expect(
-    sessionChatTitle(session({ handle: null, role: null, description: "Website polish" })),
-  ).toBe("Website polish");
-});
-
-test("falls back to an untitled client session label when no display metadata exists", () => {
+test("uses the handle before the description when a session has a legacy role", () => {
   expect(
     sessionChatTitle(
-      session({ client_type: "pi", title: null, handle: null, role: null, description: null }),
+      session({ handle: "@assistant", role: "executor", description: "Website polish" }),
     ),
-  ).toBe("Untitled Pi session");
+  ).toBe("@assistant");
+});
+
+test("uses the description when a session has no title or handle", () => {
+  expect(sessionChatTitle(session({ description: "Website polish" }))).toBe("Website polish");
+});
+
+test("uses the untitled client session label when only a legacy role exists", () => {
+  expect(sessionChatTitle(session({ role: "executor" }))).toBe("Untitled Pi session");
 });
 
 test("generates a compact title from the initial prompt", () => {

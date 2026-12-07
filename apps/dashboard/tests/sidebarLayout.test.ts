@@ -623,7 +623,7 @@ test("sidebar shows semantic status dots except for terminal sessions, and opens
 
   render(AppSidebarHost);
 
-  const activeSessionButton = screen.getByText("main · coder").closest("button");
+  const activeSessionButton = screen.getByText("main").closest("button");
   const closedSessionButton = screen.getByText("closed").closest("button");
   expect(activeSessionButton).not.toBeNull();
   expect(closedSessionButton).not.toBeNull();
@@ -633,7 +633,7 @@ test("sidebar shows semantic status dots except for terminal sessions, and opens
   expect(screen.queryByText("idle")).not.toBeInTheDocument();
   expect(screen.queryByText("exited")).not.toBeInTheDocument();
 
-  await fireEvent.click(screen.getByText("main · coder"));
+  await fireEvent.click(screen.getByText("main"));
 
   expect(mocks.navigate).toHaveBeenCalledWith("/chat/session-active");
 });
@@ -962,7 +962,7 @@ test("sidebar highlights the matching recent session on chat routes", () => {
   window.history.pushState({}, "", "/dashboard/chat/session-active");
   render(AppSidebarHost);
 
-  expect(screen.getByText("main · coder").closest("button")).toHaveAttribute("data-active", "true");
+  expect(screen.getByText("main").closest("button")).toHaveAttribute("data-active", "true");
   expect(screen.getByText("other").closest("button")).not.toHaveAttribute("data-active");
 });
 

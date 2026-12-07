@@ -2156,7 +2156,7 @@ test("renders an existing session title in the top bar and metadata above the pr
   await waitFor(() => expect(mocks.loadSessionDetail).toHaveBeenCalledWith("session-2"));
   expect(await screen.findByText("hi there")).toBeInTheDocument();
   expect(
-    within(screen.getByRole("banner")).getByRole("heading", { name: /second · reviewer/i }),
+    within(screen.getByRole("banner")).getByRole("heading", { name: "second" }),
   ).toBeInTheDocument();
   const sessionDetailsButton = screen.getByRole("button", {
     name: /^Session details:/i,
