@@ -24,18 +24,23 @@ export function createBotTopicDetail(
   botId: string,
   active: () => string | null,
 ) {
+  let focus = $state<{ topic: string; message: string } | null>(null);
+  $effect(() => {
+    if (active() !== focus?.topic) focus = null;
+  });
   const query = createInfiniteQuery(
     () => {
       const topic = active();
+      const around = focus && focus.topic === topic ? focus.message : undefined;
       return {
-        queryKey: ["bot-topics", botId, "detail", topic],
+        queryKey: ["bot-topics", botId, "detail", topic, around],
         enabled: !!topic,
         initialPageParam: undefined as string | undefined,
         queryFn: ({ pageParam, signal }) =>
           device.api.getBotTopicMessages(
             botId,
             topic!,
-            pageParam ? { before: pageParam } : {},
+            pageParam ? { before: pageParam } : around ? { around } : {},
             signal,
           ),
         getNextPageParam: (page) => page.next_before,
@@ -65,8 +70,8 @@ export function createBotTopicDetail(
         void client.invalidateQueries(filter);
       }
     }
-    client.setQueryData<InfiniteData<BotTopicMessagesPage>>(
-      detailKey,
+    client.setQueriesData<InfiniteData<BotTopicMessagesPage>>(
+      { queryKey: detailKey },
       (data) =>
         data && {
           ...data,
@@ -88,11 +93,21 @@ export function createBotTopicDetail(
     );
   }
   return {
+    locate(message: string) {
+      const topic = active();
+      if (topic) focus = { topic, message };
+    },
+    showLatest() {
+      focus = null;
+    },
+    get focused() {
+      return !!focus;
+    },
     updateActivity,
     query,
     received(topicId: string, message: BotMessage) {
-      device.queryClient.setQueryData<InfiniteData<BotTopicMessagesPage>>(
-        ["bot-topics", botId, "detail", topicId],
+      device.queryClient.setQueriesData<InfiniteData<BotTopicMessagesPage>>(
+        { queryKey: ["bot-topics", botId, "detail", topicId] },
         (data) => {
           if (!data?.pages.length) return data;
           const exists = data.pages.some((page) =>

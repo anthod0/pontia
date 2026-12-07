@@ -7,7 +7,7 @@ use pontia_bot::{
 };
 use std::time::Duration;
 
-fn workspaces(root: &Path, control: &AgentControl) -> WorkspaceService {
+pub(super) fn workspaces(root: &Path, control: &AgentControl) -> WorkspaceService {
     WorkspaceService::new(
         control.db(),
         serde_json::from_value(json!({"roots":[{
@@ -18,7 +18,7 @@ fn workspaces(root: &Path, control: &AgentControl) -> WorkspaceService {
     )
 }
 
-fn register(path: &str) -> RegisterWorkspaceRequest {
+pub(super) fn register(path: &str) -> RegisterWorkspaceRequest {
     RegisterWorkspaceRequest {
         root_id: "root".into(),
         path: path.into(),

@@ -124,10 +124,6 @@ pub struct TimelinePage {
     notice_session_id: Option<String>,
     file_link_session: Option<OwnedSession>,
     entries: Vec<TimelineEntry>,
-    topic_count: i64,
-    open_count: i64,
-    archived_count: i64,
-    todo_topic_count: i64,
     open_todo_count: i64,
     next_before: Option<String>,
 }
@@ -191,15 +187,7 @@ impl ConversationService {
         };
         let status = self.work_status(&bot, &activity).await?;
         let generation_notice = activity.generation_notice.lock().unwrap().clone();
-        let mut conn = self.control.db().acquire().await?;
-        let (open_count, todo_topic_count, archived_count) =
-            crate::messages::topics::counts(&mut conn, bot_id).await?;
-        drop(conn);
         Ok(TimelinePage {
-            topic_count: open_count + archived_count,
-            open_count,
-            archived_count,
-            todo_topic_count,
             open_todo_count: self.messages.open_todo_count(bot_id).await?,
             notice_session_id: bot.current_session_id.clone(),
             file_link_session: self

@@ -31,8 +31,6 @@ function page(entries: BotEntry[], before: string | null, session = "s"): BotMes
     status: { kind: "idle" },
     file_link_session: null,
     open_todo_count: 0,
-    topic_count: 0,
-    todo_topic_count: 0,
     notice_session_id: session,
     generation_notice: null,
     next_before: before,
@@ -214,7 +212,6 @@ test("refreshes the chat and shared sidebar summary through processing, working,
     await waitFor(() => expect(timeline.status).toEqual(status));
     expect(testDevice.queryClient.getQueryData(["bot-summary", "bot"])).toEqual({
       status,
-      topic_count: 0,
       open_todo_count: 3,
     });
   }
@@ -330,7 +327,7 @@ test("a live topic reply updates its opening card without entering the feed", as
     latest_reply: null,
   } as const;
   let latest = page([{ ...root, root_topic: topic }], null);
-  vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () => latest);
+  const fetch = vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () => latest);
   const timeline = new BotTimeline(testDevice, "bot");
   try {
     timeline.refresh();
@@ -342,8 +339,11 @@ test("a live topic reply updates its opening card without entering the feed", as
       latest_reply: { ...reply, summary: "Ready" },
     };
     latest = page([{ ...root, root_topic: updated }], null);
+    fetch.mockClear();
     timeline.message({ ...reply, topics: [topic] });
     expect(timeline.entries).toEqual([{ ...root, root_topic: topic }]);
+    expect(fetch).not.toHaveBeenCalled();
+    timeline.setVisible([root.id]);
     await waitFor(() => expect(timeline.entries).toEqual([{ ...root, root_topic: updated }]));
   } finally {
     timeline.destroy();

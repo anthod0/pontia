@@ -409,6 +409,16 @@ impl ConversationService {
             })
     }
 
+    pub async fn require_conversation_session(
+        &self,
+        session: &str,
+    ) -> Result<(String, Option<String>)> {
+        match self.topic_owner(session).await? {
+            Some((bot, topic)) => Ok((bot, Some(topic))),
+            None => Ok((self.require_bot(session).await?.bot_id, None)),
+        }
+    }
+
     pub async fn set_own_description(&self, session_id: &str, description: &str) -> Result<Bot> {
         let bot = self.require_bot(session_id).await?;
         let updated = self
@@ -433,10 +443,9 @@ impl ConversationService {
     }
 
     pub async fn send_to_user(&self, request: ReplyRequest) -> Result<SentReply> {
-        let (bot_id, topic) = match self.topic_owner(&request.session_id).await? {
-            Some((bot, topic)) => (bot, Some(topic)),
-            None => (self.require_bot(&request.session_id).await?.bot_id, None),
-        };
+        let (bot_id, topic) = self
+            .require_conversation_session(&request.session_id)
+            .await?;
         if request.input.message.trim().is_empty() {
             return Err(Error::Domain("message cannot be empty".into()));
         }
@@ -455,7 +464,7 @@ impl ConversationService {
                 &request.input,
             )
             .await?;
-        if !request.input.todo && request.input.resolve_todos.is_empty() {
+        if topic.is_some() || (!request.input.todo && request.input.resolve_todos.is_empty()) {
             progress.1 = Some(sent.message.clone());
         }
         Ok(sent)

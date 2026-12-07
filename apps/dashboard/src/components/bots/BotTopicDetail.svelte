@@ -60,8 +60,8 @@
       return
     }
     if (!root || !detail.root || detail.query.isFetching || detail.query.error || id === located) return
-    if (id !== detail.root.id && !detail.entries.some((entry) => entry.id === id) && detail.query.hasNextPage) {
-      untrack(() => void detail.query.fetchNextPage())
+    if (id !== detail.root.id && !detail.entries.some((entry) => entry.id === id)) {
+      untrack(() => detail.locate(id))
       return
     }
     located = id
@@ -152,6 +152,11 @@
       {/if}
       {@render message(entry)}
     {/each}
+    {#if detail.focused}
+      <Button variant="ghost" size="sm" onclick={() => { pinned = true; detail.showLatest() }}>
+        {$t('chat.scrollBottom')}
+      </Button>
+    {/if}
     <BotTopicNoReply {chat} {topic} />
   {:else if !detail.query.error}<p role="status">{$t('common.loading')}</p>{/if}
 </div>

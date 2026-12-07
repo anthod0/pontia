@@ -34,7 +34,7 @@ fn check_limit(limit: u32) -> Result<()> {
     Ok(())
 }
 
-pub(crate) async fn counts(conn: &mut SqliteConnection, bot: &str) -> Result<(i64, i64, i64)> {
+async fn counts(conn: &mut SqliteConnection, bot: &str) -> Result<(i64, i64, i64)> {
     Ok(sqlx::query_as(&format!(
         "SELECT count(*) FILTER (WHERE status='open'),
                 count(*) FILTER (WHERE status='open' AND {HAS_TODO}),
@@ -114,7 +114,6 @@ impl TopicService {
             topics: rows.into_iter().map(Into::into).collect(),
             open_count,
             archived_count,
-            total_count: open_count + archived_count,
             todo_topic_count,
             next_before,
         })

@@ -104,6 +104,7 @@ impl MessageService {
         id: &str,
         action: TodoAction,
         actor: &str,
+        topic: Option<&str>,
     ) -> Result<(BotMessage, bool, Option<Todo>)> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let query =
@@ -114,6 +115,17 @@ impl MessageService {
             .fetch_optional(&mut *tx)
             .await?
             .ok_or_else(|| Error::NotFound(format!("Bot message {id} not found")))?;
+        if let Some(topic) = topic
+            && !sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT 1 FROM bot_topic_messages WHERE message_id=? AND topic_id=?)",
+            )
+            .bind(id)
+            .bind(topic)
+            .fetch_one(&mut *tx)
+            .await?
+        {
+            return Err(Error::NotFound(format!("Bot message {id} not found")));
+        }
         if message.status != super::MessageStatus::Normal {
             return Err(Error::StateConflict(
                 "Retry the failed message first".into(),

@@ -58,7 +58,7 @@ impl WorkspaceCommands {
 
     pub async fn execute(&self, request: WorkspaceRequest) -> Result<WorkspaceView, Error> {
         let access = self.identity.resolve(&request.session_id).await?;
-        if access.role != BotRole::Bot {
+        if !matches!(access.role, BotRole::Bot | BotRole::Topic) {
             return Err(IdentityError.into());
         }
         Ok(match request.command {

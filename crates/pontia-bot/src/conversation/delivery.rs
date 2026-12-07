@@ -221,23 +221,43 @@ impl ConversationService {
             .map(|delivery| delivery.expect("StartIfNeeded resolves a Bot Session"))
     }
 
-    pub(crate) async fn deliver_topic_user_notice(
+    pub(crate) async fn deliver_helper_input(
+        &self,
+        bot: &str,
+        initiator: Option<&str>,
+        input: &str,
+    ) -> Result<BotInputDelivery> {
+        let Some(session) = initiator else {
+            return self.deliver_input(bot, input).await;
+        };
+        let topic: String = sqlx::query_scalar("SELECT t.id FROM bot_topics t JOIN sessions s ON s.application_ref=t.session_ref WHERE t.bot_id=? AND s.session_id=? AND s.application_id='bot'")
+            .bind(bot).bind(session).fetch_optional(&self.control.db()).await?
+            .ok_or_else(|| Error::NotFound(format!("No active Topic for Session {session}")))?;
+        self.deliver_to_topic_session(bot, &topic, session, input)
+            .await
+    }
+
+    pub(crate) async fn deliver_to_topic_session(
         &self,
         bot: &str,
         topic: &str,
         session: &str,
         input: &str,
-    ) -> Result<()> {
+    ) -> Result<BotInputDelivery> {
         let main = self.activity(bot);
         let _lifecycle = main.topic_lifecycle.read().await;
         let activity = self.target_activity(bot, Some(topic));
         let _delivery = activity.delivery.lock().await;
-        if self.topic_owner(session).await?.is_some() {
-            self.submit_to_session(bot, session, &activity, input, None, SendMode::Immediate)
-                .await?;
-            activity.notify(ConversationUpdate::Changed);
+        if self.topic_owner(session).await?.is_none() {
+            return Err(Error::NotFound(format!(
+                "Topic Session {session} is no longer active"
+            )));
         }
-        Ok(())
+        let delivery = self
+            .submit_to_session(bot, session, &activity, input, None, SendMode::Immediate)
+            .await?;
+        activity.notify(ConversationUpdate::Changed);
+        Ok(delivery)
     }
 
     pub(crate) async fn deliver_system_notice(&self, bot_id: &str, input: &str) -> Result<()> {
@@ -465,18 +485,6 @@ impl ConversationService {
             } else {
                 input.into()
             };
-            let topic_header = self
-                .topics()
-                .user_reply_topic(bot_id, id)
-                .await?
-                .map(|t| {
-                    format!(
-                        "\nTopic: {} ({})",
-                        t.title.split_whitespace().collect::<Vec<_>>().join(" "),
-                        t.id
-                    )
-                })
-                .unwrap_or_default();
             self.track_user_delivery(
                 bot_id,
                 activity.topic_id.as_deref(),
@@ -485,10 +493,8 @@ impl ConversationService {
                 position,
             )
             .await?;
-            InputPayload::from(format!(
-                "Source: User\nMessage: {id}{topic_header}\n\n{content}"
-            ))
-            .with_metadata(serde_json::json!({"correlation_id": id}))
+            InputPayload::from(format!("Source: User\nMessage: {id}\n\n{content}"))
+                .with_metadata(serde_json::json!({"correlation_id": id}))
         } else {
             InputPayload::from(input)
         };

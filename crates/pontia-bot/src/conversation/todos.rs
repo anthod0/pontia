@@ -21,7 +21,7 @@ impl ConversationService {
     ) -> Result<BotMessage> {
         let (message, changed, previous) = self
             .messages
-            .change_todo(bot_id, id, action, "user")
+            .change_todo(bot_id, id, action, "user", None)
             .await?;
         if changed {
             let speaker = message.kind.speaker();
@@ -53,13 +53,13 @@ impl ConversationService {
         id: &str,
         action: TodoAction,
     ) -> Result<(BotMessage, bool)> {
-        let bot = self.require_bot(session_id).await?;
+        let (bot, topic) = self.require_conversation_session(session_id).await?;
         let (message, changed, _) = self
             .messages
-            .change_todo(&bot.bot_id, id, action, "bot")
+            .change_todo(&bot, id, action, "bot", topic.as_deref())
             .await?;
         if changed {
-            self.activity(&bot.bot_id)
+            self.target_activity(&bot, topic.as_deref())
                 .notify(ConversationUpdate::Message {
                     message: message.clone(),
                 });

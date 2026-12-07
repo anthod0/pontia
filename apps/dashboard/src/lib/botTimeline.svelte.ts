@@ -132,7 +132,16 @@ export class BotTimeline {
 
   message(message: BotMessage) {
     if (message.topics?.length) {
-      this.refresh(true);
+      if (this.known.has(message.id)) this.merge([message]);
+      for (const row of this.known.values()) {
+        if (
+          "root_topic" in row &&
+          row.root_topic &&
+          message.topics.some((topic) => topic.id === row.root_topic?.id)
+        )
+          this.stale.add(row.id);
+      }
+      this.setVisible(this.visible);
       return;
     }
     const visible = this.known.has(message.id) || this.optimisticMatch(message);
@@ -334,7 +343,6 @@ export class BotTimeline {
     this.status = latest.status;
     this.device.queryClient.setQueryData<BotSummary>(["bot-summary", this.id], {
       status: latest.status,
-      topic_count: latest.topic_count,
       open_todo_count: latest.open_todo_count,
     });
     this.generationNotice = latest.generation_notice;

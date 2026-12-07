@@ -126,7 +126,7 @@ impl ConversationService {
                         WHERE NOT EXISTS (SELECT 1 FROM bot_reply_check_replies r
                           JOIN bot_messages m ON m.id=r.reply_id JOIN bot_reply_checks c ON c.message_id=r.check_id
                           WHERE r.check_id=? AND m.rowid > c.reply_watermark
-                            AND r.event_position >= ? AND r.event_position < ?)
+                            AND r.event_position >= ? AND (r.event_position < ? OR c.topic_id IS NOT NULL))
                         ON CONFLICT(turn_id) DO NOTHING")
                         .bind(&event.event_id).bind(bot).bind(activity.topic_id.as_deref()).bind(activity.topic_id.as_ref().map(|_| &check.message_id)).bind(&check.turn_id).bind(&event.created_at).bind(&event.created_at)
                         .bind(&check.message_id).bind(check.dispatch_after).bind(event.position)

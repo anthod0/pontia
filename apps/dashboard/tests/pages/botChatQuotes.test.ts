@@ -1006,12 +1006,14 @@ test("opens a quoted topic reply in its topic and highlights the target", async 
     messages: [reply, target],
     truncated: false,
   });
-  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
-    topic: renewalTopic,
-    root_message: reply,
-    entries: [{ ...target, membership: "reply" }],
-    next_before: null,
-  });
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockImplementation(
+    async (_bot, _topic, locator) => ({
+      topic: renewalTopic,
+      root_message: reply,
+      entries: locator.around === target.id ? [{ ...target, membership: "reply" }] : [],
+      next_before: null,
+    }),
+  );
   render(BotChatPage, { botId: bot.bot_id });
   await fireEvent.click(await screen.findByRole("button", { name: /^Quote from Helper Bot/ }));
   await screen.findByRole("heading", { name: /Certificate renewal/ });
@@ -1112,7 +1114,6 @@ test("concurrent topic activity gates only its own retry and retries the origina
   }));
   vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async () => ({
     topics,
-    total_count: 2,
     open_count: 2,
     archived_count: 0,
     todo_topic_count: 0,

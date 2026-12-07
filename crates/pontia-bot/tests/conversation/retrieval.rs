@@ -24,7 +24,12 @@ pub(super) async fn retrieve(
     response["session_id"].as_str().unwrap().into()
 }
 
-async fn memory(commands: &MemoryCommands, session: &str, action: &str, input: Value) -> Value {
+pub(super) async fn memory(
+    commands: &MemoryCommands,
+    session: &str,
+    action: &str,
+    input: Value,
+) -> Value {
     let request: MemoryRequest = serde_json::from_value(json!({
         "session_id": session, "command": {"action": action, "input": input}
     }))

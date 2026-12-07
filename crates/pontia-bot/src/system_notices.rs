@@ -169,11 +169,10 @@ impl Deliveries {
                 let _ = previous.await;
             }
             let result = match topic_session {
-                Some((topic, session)) => {
-                    conversation
-                        .deliver_topic_user_notice(&bot, &topic, &session, &input)
-                        .await
-                }
+                Some((topic, session)) => conversation
+                    .deliver_to_topic_session(&bot, &topic, &session, &input)
+                    .await
+                    .map(|_| ()),
                 None => conversation.deliver_system_notice(&bot, &input).await,
             };
             if let Err(error) = result {

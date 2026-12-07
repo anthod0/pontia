@@ -82,7 +82,6 @@ async fn creating_a_topic_reports_conflicts_and_broadcasts_on_existing_streams()
 
     let timeline = page(&app, &[]).await;
     assert_eq!(ids(&timeline), ["root"]);
-    assert_eq!(timeline["topic_count"], 1);
     assert_eq!(timeline["entries"][0]["root_topic"]["id"], id);
 
     let (status, _) = post(
@@ -135,7 +134,6 @@ async fn topics_with_context() -> (TestApp, Router, String, String) {
 async fn topic_list_pages_by_activity_and_filters_open_todos() {
     let (_app, router, first, topic) = topics_with_context().await;
     let topics = query(&router, TOPICS, &[("limit", "1")]).await;
-    assert_eq!(topics["total_count"], 2);
     assert_eq!(topics["todo_topic_count"], 1);
     assert_eq!(topics["topics"][0]["id"], topic);
     let older = query(
@@ -274,7 +272,6 @@ async fn archiving_a_topic_blocks_replies_and_updates_the_filter_counts() {
     assert_eq!(body["error"]["code"], "state_conflict");
     for (filter, expected) in [
         ("open", vec![&first]),
-        ("all", vec![&first]),
         ("todo", vec![]),
         ("archived", vec![&id]),
     ] {
@@ -282,7 +279,6 @@ async fn archiving_a_topic_blocks_replies_and_updates_the_filter_counts() {
         assert_eq!(list["open_count"], 1);
         assert_eq!(list["archived_count"], 1);
         assert_eq!(list["todo_topic_count"], 0);
-        assert_eq!(list["total_count"], 2);
         let ids: Vec<_> = list["topics"]
             .as_array()
             .unwrap()

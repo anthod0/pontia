@@ -189,6 +189,34 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
     let owner: (String, String, String) = sqlx::query_as("SELECT target_kind,target_application_id,target_id FROM workflows WHERE workflow_id='wf_alpha'").fetch_one(&app.db).await.unwrap();
     assert_eq!(owner, ("application".into(), "bot".into(), "alpha".into()));
 
+    sqlx::raw_sql("INSERT INTO bot_messages(id,bot_id,kind,content) VALUES ('root','alpha','user_input','topic');
+        INSERT INTO bot_topics(id,bot_id,root_message_id,title,session_ref) VALUES ('t','alpha','root','Review','topic:alpha:t:00000000-0000-0000-0000-000000000003');
+        INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,session_token)
+        SELECT 'topic','generic','busy','bot',session_ref,'pst_v1_topic-token' FROM bot_topics WHERE id='t'").execute(&app.db).await.unwrap();
+    let mut topic_run = run.clone();
+    topic_run["session_id"] = json!("topic");
+    topic_run["workflow_id"] = json!("wf_topic");
+    let (status, body) = bot_post(&app, "run", Some("topic-token"), &topic_run).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let target: (String, String) =
+        sqlx::query_as("SELECT target_kind,target_id FROM workflows WHERE workflow_id='wf_topic'")
+            .fetch_one(&app.db)
+            .await
+            .unwrap();
+    assert_eq!(target, ("session".into(), "topic".into()));
+    assert_eq!(
+        bot_post(&app, "wf_alpha/context", Some("topic-token"), &json!({}))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        bot_post(&app, "wf_topic/cancel", Some("topic-token"), &json!({}))
+            .await
+            .0,
+        StatusCode::OK
+    );
+
     let caller = json!({"session_id":"alpha-main"});
     let other = json!({"session_id":"other"});
     let (status, data) = bot_post(&app, "list", Some("alpha-token"), &caller).await;

@@ -123,7 +123,7 @@ export interface WorkflowCancelResult {
 }
 
 // What the sidebar shows for each Bot, taken from its latest message page.
-export type BotSummary = Pick<BotMessagePage, "status" | "open_todo_count" | "topic_count">;
+export type BotSummary = Pick<BotMessagePage, "status" | "open_todo_count">;
 
 export type BotClient = Pick<
   AgentClientView,
@@ -157,7 +157,6 @@ export interface BotTopicListPage {
   topics: BotTopicSummary[];
   open_count: number;
   archived_count: number;
-  total_count: number;
   todo_topic_count: number;
   next_before: string | null;
 }
@@ -240,8 +239,6 @@ export interface BotPeerMessage {
 export type BotEntry = BotMessage | BotNotice | BotWorkflowEntry | BotPeerMessage;
 
 export interface BotMessagePage {
-  topic_count: number;
-  todo_topic_count: number;
   open_todo_count: number;
   bot: Bot;
   status: BotWorkStatus;

@@ -16,14 +16,15 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
     };
     sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
         ('old','pi','busy','bot','main:bot_a:00000000-0000-0000-0000-000000000002'), ('new','pi','busy','bot','main:bot_a:00000000-0000-0000-0000-000000000003'),
-        ('helper','pi','busy','bot','helper:bot_a:00000000-0000-0000-0000-000000000001'), ('ordinary','pi','busy',NULL,NULL);
+        ('helper','pi','busy','bot','helper:bot_a:00000000-0000-0000-0000-000000000001'), ('ordinary','pi','busy',NULL,NULL),
+        ('topic','pi','busy','bot','topic:bot_a:t:00000000-0000-0000-0000-000000000004');
         INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES ('bot_a','A','pi','pi','test','old');")
         .execute(&pool).await.unwrap();
     let workflows = WorkflowState::new(pool.clone(), &control)
         .await
         .unwrap()
         .with_application_target(pontia_bot::conversation::main_session_bot_id);
-    for origin in ["old", "helper", "ordinary"] {
+    for origin in ["old", "helper", "ordinary", "topic"] {
         workflows
             .create_workflow(CreateWorkflowRecord {
                 workflow_id: origin.into(),
@@ -41,6 +42,11 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
         } else {
             workflows.complete_workflow(origin).await.unwrap();
         }
+    }
+    // Recover pending Topic reports from each terminal or blocked state.
+    for state in ["failed", "blocked", "cancelled"] {
+        sqlx::query("INSERT INTO workflows(workflow_id,title,cwd,state,initiator_session_id,target_kind,target_id,report_revision) VALUES (?,?, '/work', ?, 'topic','session','topic',1)")
+            .bind(state).bind(state).bind(state).execute(&pool).await.unwrap();
     }
     sqlx::raw_sql("UPDATE bots SET current_session_id='new'; UPDATE sessions SET state='exited' WHERE session_id='old';")
         .execute(&pool).await.unwrap();
@@ -66,7 +72,7 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
                     .fetch_one(&pool)
                     .await
                     .unwrap();
-            if settled == 3 {
+            if settled == 7 {
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
@@ -81,7 +87,7 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
             .fetch_all(&pool)
             .await
             .unwrap();
-    assert_eq!(messages.len(), 3, "{messages:?}");
+    assert_eq!(messages.len(), 7, "{messages:?}");
     for ((recipient, input), (expected, origin)) in messages.iter().zip([
         ("helper", "helper"),
         ("new", "old"),
@@ -95,5 +101,18 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
         } else {
             assert!(input.contains(&format!("({origin}): workflow.completed")));
         }
+    }
+    for (workflow, state) in [
+        ("topic", "completed"),
+        ("blocked", "blocked"),
+        ("failed", "failed"),
+        ("cancelled", "cancelled"),
+    ] {
+        assert!(
+            messages
+                .iter()
+                .any(|(recipient, input)| recipient == "topic"
+                    && input.contains(&format!("({workflow}): workflow.{state}")))
+        );
     }
 }

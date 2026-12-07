@@ -269,7 +269,7 @@ export function createBotChat(botId: string) {
     message: Awaited<ReturnType<typeof device.api.sendBotMessage>>,
     topicId?: string,
   ) {
-    if (topicId || message.topics?.length) timeline.refresh(true);
+    if (topicId || message.topics?.length) timeline.message(message);
     else if (message.delivery === "accepted") timeline.optimisticMessage(message);
     else timeline.message(message);
     if (message.delivery === "queued") {

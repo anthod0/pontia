@@ -31,11 +31,12 @@ use pontia_core::delivery::DeliveryTarget;
 pub struct WorkflowCaller {
     session_id: String,
     target: DeliveryTarget,
+    bot_id: Option<String>,
 }
 
 impl WorkflowCaller {
     fn is_bot(&self) -> bool {
-        matches!(self.target, DeliveryTarget::Application { .. })
+        self.bot_id.is_some()
     }
 }
 
@@ -69,27 +70,31 @@ pub(crate) async fn authenticate_workflow(
     if path.ends_with("/block") {
         return Err(forbidden());
     }
-    let target = if bot
+    let owned = bot
         .app()
         .control()
         .queries()
         .session_ownership(&session)
         .await?
-        .is_none()
-    {
-        DeliveryTarget::Session {
-            session_id: session.clone(),
-        }
+        .is_some();
+    let owner = if owned {
+        Some(
+            bot.bots()
+                .require_conversation_session(&session)
+                .await
+                .map_err(bot_tool_error)?,
+        )
     } else {
-        let owner = bot
-            .bots()
-            .require_bot(&session)
-            .await
-            .map_err(bot_tool_error)?;
-        DeliveryTarget::Application {
+        None
+    };
+    let target = match &owner {
+        Some((bot_id, None)) => DeliveryTarget::Application {
             application_id: "bot".into(),
-            target_id: owner.bot_id,
-        }
+            target_id: bot_id.clone(),
+        },
+        _ => DeliveryTarget::Session {
+            session_id: session.clone(),
+        },
     };
     if let Some(id) = params.get("workflow_id")
         && !workflows.has_delivery_target(id, &target).await?
@@ -99,6 +104,7 @@ pub(crate) async fn authenticate_workflow(
     let caller = WorkflowCaller {
         session_id: session,
         target,
+        bot_id: owner.map(|(bot_id, _)| bot_id),
     };
     request.extensions_mut().insert(caller);
     Ok(next.run(request).await)
@@ -114,7 +120,7 @@ pub async fn list_workflows(
             if query
                 .bot_id
                 .as_deref()
-                .is_some_and(|id| !matches!(&caller.target, DeliveryTarget::Application {target_id, ..} if id == target_id)) =>
+                .is_some_and(|id| caller.bot_id.as_deref() != Some(id)) =>
         {
             return Ok(ok(json!({ "workflows": [] })));
         }

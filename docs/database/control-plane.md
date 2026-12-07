@@ -636,7 +636,6 @@ CREATE TABLE bot_topics (
     archived_at TEXT,
     pinned_at TEXT,
     pinned INTEGER GENERATED ALWAYS AS (pinned_at IS NOT NULL) VIRTUAL,
-    updated_at TEXT,
     session_ref TEXT,
     awaiting_reply INTEGER NOT NULL DEFAULT 0,
     awaiting_reply_after INTEGER
@@ -674,7 +673,8 @@ CREATE TABLE bot_helpers (
     last_instruction_at TEXT,
     last_reply_summary TEXT,
     last_reply_at TEXT,
-    bot_close_requested_after_position INTEGER
+    bot_close_requested_after_position INTEGER,
+    initiator_topic_session_id TEXT REFERENCES sessions(session_id)
 );
 CREATE INDEX idx_bot_helpers_bot ON bot_helpers(bot_id);
 

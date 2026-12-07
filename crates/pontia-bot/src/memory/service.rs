@@ -34,8 +34,11 @@ impl MemoryService {
     ) -> Result<MemoryResponse> {
         use MemoryCommand::*;
         let allowed = match &command {
-            Create(_) => matches!(access.role, BotRole::Bot | BotRole::Dreaming),
-            Use(_) => access.role == BotRole::Bot,
+            Create(_) => matches!(
+                access.role,
+                BotRole::Bot | BotRole::Topic | BotRole::Dreaming
+            ),
+            Use(_) => matches!(access.role, BotRole::Bot | BotRole::Topic),
             Update(_) | Archive(_) | Link(_) | Unlink(_) | Pending { .. } | Organize { .. } => {
                 access.role == BotRole::Dreaming
             }
@@ -86,7 +89,7 @@ impl MemoryService {
                 }
                 input.occurred_at = occurred_at(input.occurred_at)?;
                 let keywords = Keywords::parse(std::mem::take(&mut input.keywords))?;
-                let author = if access.role == BotRole::Bot {
+                let author = if matches!(access.role, BotRole::Bot | BotRole::Topic) {
                     MemoryAuthor::Bot
                 } else {
                     MemoryAuthor::Dreaming

@@ -295,6 +295,11 @@ impl MessageService {
                     .fetch_one(&mut *tx)
                     .await?;
             topics::attach_reply(&mut tx, &message, &topic).await?;
+            sqlx::query("DELETE FROM bot_no_reply_notices WHERE bot_id=? AND topic_id=?")
+                .bind(bot_id)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
             message.topics.push(topic);
         }
         let mut resolved = Vec::new();

@@ -17,7 +17,6 @@ use crate::{
     delivery::{BotInputDelivery, send_input},
     handoff::HelperContext,
     identity::BotRole,
-    records::Bot,
 };
 
 const HELPER_INSTRUCTIONS: &str = include_str!("helpers/instructions.md");
@@ -173,7 +172,11 @@ impl HelperService {
                 .await
                 .map_err(Into::into);
         }
-        let bot = self.conversation.require_bot(&request.session_id).await?;
+        let (bot_id, topic) = self
+            .conversation
+            .require_conversation_session(&request.session_id)
+            .await?;
+        let initiator = topic.as_ref().map(|_| request.session_id.as_str());
         match request.command {
             HelperCommand::Retrieve(input) => {
                 nonempty(&input.message)?;
@@ -187,7 +190,8 @@ impl HelperService {
                     None => "Search all unarchived device memories as needed.".into(),
                 };
                 self.create(
-                    &bot,
+                    &bot_id,
+                    initiator,
                     HelperCreation {
                         location: HelperLocation::ReadOnly,
                         launch: HelperLaunch::Retrieval,
@@ -199,15 +203,16 @@ impl HelperService {
                 .await
                 .map_err(Into::into)
             }
-            HelperCommand::Create(input) => {
-                self.create(&bot, input.into()).await.map_err(Into::into)
-            }
-            HelperCommand::List => Ok(json!({"helpers": self.list(&bot.bot_id).await?})),
+            HelperCommand::Create(input) => self
+                .create(&bot_id, initiator, input.into())
+                .await
+                .map_err(Into::into),
+            HelperCommand::List => Ok(json!({"helpers": self.list(&bot_id).await?})),
             HelperCommand::Send {
                 session_id,
                 message,
             } => {
-                self.require_helper(&bot.bot_id, &session_id).await?;
+                self.require_helper(&bot_id, &session_id).await?;
                 nonempty(&message)?;
                 let result = send_input(
                     &self.control,
@@ -225,7 +230,7 @@ impl HelperService {
                     )
                     .bind(summary(&message))
                     .bind(&session_id)
-                    .bind(&bot.bot_id)
+                    .bind(&bot_id)
                     .fetch_one(&self.control.db())
                     .await
                     .map_err(Error::from)?;
@@ -233,7 +238,7 @@ impl HelperService {
                 Ok(json!({"delivery": Delivery::from_result(result)}))
             }
             HelperCommand::Check(input) => {
-                let session = self.require_helper(&bot.bot_id, &input.session_id).await?;
+                let session = self.require_helper(&bot_id, &input.session_id).await?;
                 let messages = TurnTimelineService::new(self.control.event_ingest_service())
                     .messages(input)
                     .await;
@@ -254,7 +259,7 @@ impl HelperService {
                 }
             }
             HelperCommand::Compact { session_id } => {
-                self.require_helper(&bot.bot_id, &session_id).await?;
+                self.require_helper(&bot_id, &session_id).await?;
                 let accepted = self
                     .control
                     .session_commands()
@@ -263,7 +268,7 @@ impl HelperService {
                 Ok(json!(accepted))
             }
             HelperCommand::Close { session_id } => {
-                self.require_helper(&bot.bot_id, &session_id).await?;
+                self.require_helper(&bot_id, &session_id).await?;
                 let close_position: i64 = sqlx::query_scalar(
                     "UPDATE bot_helpers
                      SET bot_close_requested_after_position =
@@ -272,7 +277,7 @@ impl HelperService {
                      RETURNING bot_close_requested_after_position",
                 )
                 .bind(&session_id)
-                .bind(&bot.bot_id)
+                .bind(&bot_id)
                 .fetch_one(&self.control.db())
                 .await
                 .map_err(Error::from)?;
@@ -288,7 +293,7 @@ impl HelperService {
                            AND bot_close_requested_after_position = ?",
                     )
                     .bind(&session_id)
-                    .bind(&bot.bot_id)
+                    .bind(&bot_id)
                     .bind(close_position)
                     .execute(&self.control.db())
                     .await
@@ -301,12 +306,17 @@ impl HelperService {
         }
     }
 
-    async fn create(&self, bot: &Bot, input: HelperCreation) -> Result<Value> {
+    async fn create(
+        &self,
+        bot_id: &str,
+        initiator: Option<&str>,
+        input: HelperCreation,
+    ) -> Result<Value> {
         nonempty(&input.message)?;
         nonempty(&input.description)?;
         nonempty(&input.title)?;
         let initial_instruction_summary = summary(&input.message);
-        let bot_id = &bot.bot_id;
+        let bot = self.conversation.records().get(bot_id).await?;
         let retrieval = matches!(&input.launch, HelperLaunch::Retrieval);
         let role = if retrieval {
             BotRole::Retrieval
@@ -435,12 +445,13 @@ impl HelperService {
         request.description = Some(input.description);
         // Save the unique creation reference first so recovery can find a Session even if launch fails.
         sqlx::query(
-            "INSERT INTO bot_helpers(reference, bot_id, initial_instruction_summary)
-             VALUES (?, ?, ?)",
+            "INSERT INTO bot_helpers(reference, bot_id, initial_instruction_summary, initiator_topic_session_id)
+             VALUES (?, ?, ?, ?)",
         )
         .bind(&reference)
         .bind(bot_id)
         .bind(initial_instruction_summary)
+        .bind(initiator)
         .execute(&self.control.db())
         .await?;
         let outcome = self
@@ -499,9 +510,9 @@ impl HelperService {
         if session.state == "exited" {
             return Err(forbidden());
         }
-        sqlx::query(
+        let initiator: Option<String> = sqlx::query_scalar(
             "UPDATE bot_helpers SET last_reply_summary = ?, last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-             WHERE session_id = ? AND bot_id = ? RETURNING session_id",
+             WHERE session_id = ? AND bot_id = ? RETURNING initiator_topic_session_id",
         )
         .bind(summary(message))
         .bind(source)
@@ -510,8 +521,9 @@ impl HelperService {
         .await?;
         let result = self
             .conversation
-            .deliver_input(
+            .deliver_helper_input(
                 &bot_id,
+                initiator.as_deref(),
                 &format!("Source: Helper\nSession: {source}\n\n{message}"),
             )
             .await;

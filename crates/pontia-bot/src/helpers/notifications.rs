@@ -11,7 +11,7 @@ use tokio::{
 const FIRST_RETRY: Duration = Duration::from_secs(2);
 const MAX_RETRY: Duration = Duration::from_secs(300);
 
-/// Per-Bot retry schedule for failed notification deliveries.
+/// Per-recipient retry schedule for failed notification deliveries.
 #[derive(Default)]
 struct Backoff(HashMap<String, (u32, Instant)>);
 
@@ -76,6 +76,15 @@ impl HelperService {
     }
 }
 
+#[derive(sqlx::FromRow)]
+struct PendingNotification {
+    id: String,
+    bot_id: String,
+    source_session_id: Option<String>,
+    content: String,
+    initiator_topic_session_id: Option<String>,
+}
+
 pub struct NotificationDelivery {
     queue: NotificationQueue,
     conversation: ConversationService,
@@ -106,13 +115,21 @@ impl NotificationDelivery {
     }
 
     pub async fn deliver_pending(&mut self) -> Result<Option<Instant>> {
-        let notifications: Vec<(String, String, Option<String>, String)> = sqlx::query_as(
-            "SELECT id, bot_id, source_session_id, content FROM bot_notifications WHERE delivered = 0 ORDER BY created_at, id"
+        let notifications: Vec<PendingNotification> = sqlx::query_as(
+            "SELECT n.id, n.bot_id, n.source_session_id, n.content, h.initiator_topic_session_id FROM bot_notifications n LEFT JOIN bot_helpers h ON h.session_id=n.source_session_id WHERE n.delivered=0 ORDER BY n.created_at, n.id"
         ).fetch_all(&self.queue.pool).await?;
         let mut next_retry = None;
         let scan_time = Instant::now();
-        for (id, bot_id, source, content) in notifications {
-            if let Some(at) = self.backoff.retry_at(&bot_id, scan_time) {
+        for PendingNotification {
+            id,
+            bot_id,
+            source_session_id: source,
+            content,
+            initiator_topic_session_id: initiator,
+        } in notifications
+        {
+            let destination = initiator.as_deref().unwrap_or(&bot_id);
+            if let Some(at) = self.backoff.retry_at(destination, scan_time) {
                 next_retry = Some(at.min(next_retry.unwrap_or(at)));
                 continue;
             }
@@ -121,14 +138,15 @@ impl NotificationDelivery {
                 .unwrap_or_default();
             match self
                 .conversation
-                .deliver_input(
+                .deliver_helper_input(
                     &bot_id,
+                    initiator.as_deref(),
                     &format!("Source: System Notification{source}\n{content}"),
                 )
                 .await
             {
                 Ok(_) => {
-                    self.backoff.delivered(&bot_id);
+                    self.backoff.delivered(destination);
                     sqlx::query("UPDATE bot_notifications SET delivered = 1 WHERE id = ?")
                         .bind(&id)
                         .execute(&self.queue.pool)
@@ -136,7 +154,7 @@ impl NotificationDelivery {
                 }
                 Err(error) => {
                     let now = Instant::now();
-                    let (failures, retry_in) = self.backoff.failed(&bot_id, now);
+                    let (failures, retry_in) = self.backoff.failed(destination, now);
                     let at = now + retry_in;
                     next_retry = Some(at.min(next_retry.unwrap_or(at)));
                     tracing::warn!(%bot_id, notification_id = %id, %error, failures, ?retry_in, "Bot notification delivery failed and remains pending");

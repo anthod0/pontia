@@ -44,7 +44,7 @@ impl SessionMessages {
         let access = self.identity.resolve(&request.session_id).await?;
         if !matches!(
             access.role,
-            BotRole::Bot | BotRole::Retrieval | BotRole::Dreaming
+            BotRole::Bot | BotRole::Topic | BotRole::Retrieval | BotRole::Dreaming
         ) {
             return Err(Error::Forbidden);
         }

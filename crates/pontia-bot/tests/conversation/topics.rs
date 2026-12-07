@@ -136,10 +136,7 @@ async fn topic_delivery_retry_preserves_prompt_and_leaves_dag_independent() {
     let retry = service.retry(&bot, &failed.id).await.unwrap().message;
     assert_eq!(retry.status, MessageStatus::Normal);
     assert_eq!(retry.topics, failed.topics);
-    let prompt = format!(
-        "Source: User\nMessage: {}\nTopic: Review ({})\n\nplease review",
-        retry.id, topic.id
-    );
+    let prompt = format!("Source: User\nMessage: {}\n\nplease review", retry.id);
     assert_eq!(client.inputs.lock().unwrap().last().unwrap().input, prompt);
     assert_eq!(
         service
@@ -156,7 +153,6 @@ async fn topic_delivery_retry_preserves_prompt_and_leaves_dag_independent() {
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(timeline["topic_count"], 1);
     let entries = timeline["entries"].as_array().unwrap();
     assert_eq!(
         entries.iter().find(|m| m["id"] == root.id).unwrap()["root_topic"]["reply_count"],
@@ -206,7 +202,7 @@ async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membersh
         .list_topics(&bot, TopicListFilter::Todo, None, 10)
         .await
         .unwrap();
-    assert_eq!((pending.total_count, pending.todo_topic_count), (2, 1));
+    assert_eq!((pending.open_count, pending.todo_topic_count), (2, 1));
     assert_eq!(pending.topics[0].id, b.id);
     assert!(
         service
@@ -242,7 +238,7 @@ async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membersh
         .await
         .unwrap();
     assert!(none.topics.is_empty());
-    assert_eq!((none.total_count, none.todo_topic_count), (2, 0));
+    assert_eq!((none.open_count, none.todo_topic_count), (2, 0));
 }
 
 #[tokio::test]
@@ -316,7 +312,7 @@ async fn archived_topic_keeps_its_pin_and_excludes_late_bot_replies() {
         matches!(updates.try_recv(), Ok(ConversationUpdate::TopicChanged {topic_id}) if topic_id==topic.id)
     );
     assert_eq!(archived.title, "新标题");
-    assert!(archived.archived_at.is_some() && archived.pinned && archived.pinned_at.is_some());
+    assert!(archived.archived_at.is_some() && archived.pinned);
     let before = messages.list(&bot).await.unwrap();
     assert!(
         matches!(service.send_in_topic(&bot,"direct",Some(&topic.id)).await,
@@ -371,7 +367,7 @@ async fn archived_topic_keeps_its_pin_and_excludes_late_bot_replies() {
         .await
         .unwrap();
     assert_eq!(reopened.archived_at, None);
-    assert_eq!(reopened.pinned_at, archived.pinned_at);
+    assert_eq!(reopened.pinned, archived.pinned);
     let todo = service
         .list_topics(&bot, TopicListFilter::Todo, None, 1)
         .await
@@ -392,7 +388,7 @@ async fn archived_topic_keeps_its_pin_and_excludes_late_bot_replies() {
         )
         .await
         .unwrap();
-    assert!(!updated.pinned && updated.pinned_at.is_none());
+    assert!(!updated.pinned);
 }
 
 #[tokio::test]
@@ -762,4 +758,228 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
     }
     assert!(main.contains("main private history"));
     assert!(!main.contains("release note") && !main.contains("current topic input"));
+}
+
+#[tokio::test]
+async fn topic_helpers_reply_and_notify_the_initiating_session() {
+    let (_root, _, client, control, conversation) = fixture().await;
+    let (bot, _) = bot(&conversation).await;
+    let root = conversation.chat(&bot).await.unwrap().messages.remove(0);
+    let topic = conversation
+        .create_topic(&bot, create(&root.id, "Review", false))
+        .await
+        .unwrap()
+        .topic;
+    conversation
+        .send_in_topic(&bot, "Investigate", Some(&topic.id))
+        .await
+        .unwrap();
+    let session = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    let helpers = HelperService::new(control.clone(), conversation);
+    let subscription = helpers.register_events().await.unwrap();
+    for source in [
+        helper(&helpers, &session).await,
+        retrieval::retrieve(&helpers, &session, None).await,
+    ] {
+        helpers
+            .execute(HelperRequest {
+                session_id: source.clone(),
+                command: HelperCommand::Reply {
+                    message: "Findings".into(),
+                },
+            })
+            .await
+            .unwrap();
+        {
+            let inputs = client.inputs.lock().unwrap();
+            let reply = inputs.last().unwrap();
+            assert_eq!(reply.session_id, session);
+            assert!(reply.input.contains("Findings"));
+        }
+        report_exit(&control, &source, "client_exit").await;
+        subscription.catch_up().await.unwrap();
+        helpers
+            .notification_delivery()
+            .deliver_pending()
+            .await
+            .unwrap();
+        let inputs = client.inputs.lock().unwrap();
+        let notice = inputs.last().unwrap();
+        assert_eq!(notice.session_id, session);
+        assert!(notice.input.contains(&source) && notice.input.contains("session.exited"));
+    }
+}
+
+#[tokio::test]
+async fn topic_todos_are_scoped_and_a_reply_clears_the_unanswered_notice() {
+    let (_root, pool, client, _, service) = fixture().await;
+    let (bot, _) = bot(&service).await;
+    let root = service.chat(&bot).await.unwrap().messages.remove(0);
+    let topic = service
+        .create_topic(&bot, create(&root.id, "Review", false))
+        .await
+        .unwrap()
+        .topic;
+    let outside = MessageService::new(pool.clone())
+        .append(&bot, MessageKind::UserInput, "Outside")
+        .await
+        .unwrap();
+    let question = service
+        .send_in_topic(&bot, "Investigate", Some(&topic.id))
+        .await
+        .unwrap()
+        .message;
+    let session = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    for action in [TodoAction::Mark, TodoAction::Resolve] {
+        assert!(matches!(
+            service.session_todo(&session, &outside.id, action).await,
+            Err(Error::NotFound(_))
+        ));
+        assert!(
+            service
+                .session_todo(&session, &question.id, action)
+                .await
+                .unwrap()
+                .1
+        );
+    }
+    sqlx::query("INSERT INTO bot_no_reply_notices(id,bot_id,topic_id,turn_id,created_at,timeline_ms,message_id) VALUES ('notice',?,?,'turn','now',0,?)").bind(&bot).bind(&topic.id).bind(&question.id).execute(&pool).await.unwrap();
+    service
+        .send_to_user(ReplyRequest {
+            session_id: session,
+            input: Reply {
+                message: "Found it".into(),
+                todo: false,
+                related_to: vec![],
+                resolve_todos: vec![],
+            },
+        })
+        .await
+        .unwrap();
+    let page = service
+        .list_topics(&bot, TopicListFilter::Open, None, 10)
+        .await
+        .unwrap();
+    assert!(page.topics[0].no_reply_message_id.is_none());
+    assert!(
+        service
+            .topic_messages_page(&bot, &topic.id, None, None, 10)
+            .await
+            .unwrap()
+            .topic
+            .no_reply_message_id
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn active_topic_session_can_use_shared_device_tools() {
+    use pontia_bot::{
+        memory::{MemoryCommands, MemoryService},
+        session_messages::{SessionMessages, SessionMessagesRequest},
+        user::{UpdateUser, UserCommands, UserRequest, UserService},
+        workspaces::{DescribeWorkspace, WorkspaceCommand, WorkspaceCommands, WorkspaceRequest},
+    };
+    let (root, pool, client, control, service) = fixture().await;
+    let (bot, _) = bot(&service).await;
+    let first = service.chat(&bot).await.unwrap().messages.remove(0);
+    let topic = service
+        .create_topic(&bot, create(&first.id, "Review", false))
+        .await
+        .unwrap()
+        .topic;
+    service
+        .send_in_topic(&bot, "Investigate", Some(&topic.id))
+        .await
+        .unwrap();
+    let session = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    let identity = Arc::new(service);
+    let user = UserService::new(root.path());
+    UserCommands::new(user.clone(), identity.clone())
+        .execute(UserRequest {
+            session_id: session.clone(),
+            input: UpdateUser {
+                old_text: String::new(),
+                new_text: "Use English".into(),
+            },
+        })
+        .await
+        .unwrap();
+    assert_eq!(user.read_for_handoff().await.unwrap(), "Use English");
+    let workspace = WorkspaceCommands::new(
+        system_notices::workspaces(root.path(), &control),
+        identity.clone(),
+    );
+    let registered = workspace
+        .execute(WorkspaceRequest {
+            session_id: session.clone(),
+            command: WorkspaceCommand::Register(system_notices::register("")),
+        })
+        .await
+        .unwrap();
+    let described = workspace
+        .execute(WorkspaceRequest {
+            session_id: session.clone(),
+            command: WorkspaceCommand::Describe(DescribeWorkspace {
+                workspace_id: registered.workspace_id,
+                description: Some("Review".into()),
+            }),
+        })
+        .await
+        .unwrap();
+    assert_eq!(described.description.as_deref(), Some("Review"));
+    let memories = MemoryCommands::new(MemoryService::new(pool), identity.clone());
+    let created = retrieval::memory(
+        &memories,
+        &session,
+        "create",
+        json!({"kind":"decision","content":"Use English","keywords":["language"]}),
+    )
+    .await;
+    assert_eq!(created["memory"]["created_by"], "bot");
+    let used = retrieval::memory(
+        &memories,
+        &session,
+        "use",
+        json!({"ids":[created["memory"]["id"]]}),
+    )
+    .await;
+    assert_eq!(used["affected"], 1);
+    let messages = SessionMessages::new(
+        pontia_agent_control::TurnTimelineService::new(control.event_ingest_service()),
+        identity,
+    );
+    let missing = messages
+        .execute(SessionMessagesRequest {
+            session_id: session,
+            input: serde_json::from_value(json!({"session_id":"missing"})).unwrap(),
+        })
+        .await;
+    assert!(matches!(
+        missing,
+        Err(pontia_bot::session_messages::Error::Timeline(
+            pontia_agent_control::TurnTimelineServiceError::SessionNotFound
+        ))
+    ));
 }

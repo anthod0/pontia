@@ -5,7 +5,6 @@ use sqlx::{FromRow, SqliteConnection, SqlitePool};
 use std::collections::HashMap;
 
 mod page;
-pub(crate) use page::counts;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, sqlx::Type, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -97,8 +96,6 @@ pub struct BotTopicSummary {
     pub no_reply_message_id: Option<String>,
     pub archived_at: Option<String>,
     pub pinned: bool,
-    pub pinned_at: Option<String>,
-    pub updated_at: String,
     pub message_count: i64,
     pub reply_count: i64,
     pub open_todo_count: i64,
@@ -126,8 +123,6 @@ struct SummaryRow {
     no_reply_message_id: Option<String>,
     archived_at: Option<String>,
     pinned: bool,
-    pinned_at: Option<String>,
-    updated_at: String,
     last_activity_ms: i64,
     message_count: i64,
     open_todo_count: i64,
@@ -165,8 +160,6 @@ impl From<SummaryRow> for BotTopicSummary {
             no_reply_message_id: row.no_reply_message_id,
             archived_at: row.archived_at,
             pinned: row.pinned,
-            pinned_at: row.pinned_at,
-            updated_at: row.updated_at,
             message_count: row.message_count,
             reply_count: row.message_count - 1,
             open_todo_count: row.open_todo_count,
@@ -195,7 +188,6 @@ pub struct CreatedTopic {
 #[serde(rename_all = "lowercase")]
 pub enum TopicListFilter {
     #[default]
-    #[serde(alias = "all")]
     Open,
     Archived,
     Todo,
@@ -206,7 +198,6 @@ pub struct TopicListPage {
     pub topics: Vec<BotTopicSummary>,
     pub open_count: i64,
     pub archived_count: i64,
-    pub total_count: i64,
     pub todo_topic_count: i64,
     pub next_before: Option<String>,
 }
@@ -285,8 +276,8 @@ impl TopicService {
             .await?;
         let id = format!("btop_{}", uuid::Uuid::now_v7());
         sqlx::query(
-            "INSERT INTO bot_topics(id,bot_id,root_message_id,title,color,updated_at)
-             VALUES(?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+            "INSERT INTO bot_topics(id,bot_id,root_message_id,title,color)
+             VALUES(?,?,?,?,?)",
         )
         .bind(&id)
         .bind(bot_id)
@@ -327,8 +318,7 @@ impl TopicService {
              archived_at=CASE ?2 WHEN 'archived' THEN coalesce(archived_at,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
                                  WHEN 'open' THEN NULL ELSE archived_at END,
              pinned_at=CASE ?3 WHEN 1 THEN coalesce(pinned_at,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-                               WHEN 0 THEN NULL ELSE pinned_at END,
-             updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                               WHEN 0 THEN NULL ELSE pinned_at END
              WHERE bot_id=?4 AND id=?5 AND (title!=?1 OR status!=?2 OR pinned!=?3)",
         )
         .bind(title)
@@ -344,14 +334,15 @@ impl TopicService {
     }
 
     pub(crate) async fn work_status(&self, bot: &str, topic: &str) -> Result<TopicWorkStatus> {
-        Ok(sqlx::query_scalar(concat!(
+        sqlx::query_scalar(concat!(
             include_str!("topics/activity.sql"),
             "SELECT work_status FROM topic_state WHERE bot_id=? AND id=?"
         ))
         .bind(bot)
         .bind(topic)
-        .fetch_one(&self.pool)
-        .await?)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| Error::NotFound(format!("Topic {topic} not found")))
     }
 
     pub(crate) async fn user_reply_topic(
@@ -397,7 +388,7 @@ pub(super) async fn attach_reply(
     .bind(&message.id)
     .execute(&mut *conn)
     .await?;
-    sqlx::query("UPDATE bot_topics SET last_activity_at=max(last_activity_at,?1), updated_at=max(updated_at,?1) WHERE id=?2")
+    sqlx::query("UPDATE bot_topics SET last_activity_at=max(last_activity_at,?1) WHERE id=?2")
         .bind(&message.created_at)
         .bind(&topic.id)
         .execute(conn)

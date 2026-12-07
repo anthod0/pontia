@@ -623,6 +623,7 @@ pub async fn stream(
             let update = if options.timeline && let ConversationUpdate::TopicActivityChanged { topic_id } = update {
                 match state.bots().topic_work_status(&bot_id, &topic_id).await {
                     Ok(work_status) => ConversationUpdate::TopicActivity { topic_id, work_status },
+                    Err(pontia_core::Error::NotFound(_)) => continue,
                     Err(error) => {
                         tracing::warn!(%bot_id, %topic_id, %error, "Bot stream Topic status lookup failed");
                         break;
