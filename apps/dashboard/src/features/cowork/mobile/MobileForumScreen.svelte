@@ -6,7 +6,7 @@
   import { errorAlert, emptyState, loadingState } from '../CoworkPresentation.svelte'
   import { useCowork } from '../context'
   import type { createTeamSession } from '../teamSession.svelte'
-  import type { ChannelSummary, Team, TopicStatus, TopicSummary } from '../types'
+  import type { ChannelSummary, Team, TopicPage, TopicStatus, TopicSummary } from '../types'
 
   let { team, channel, session, openTopic, openNew }: {
     team: Team
@@ -22,7 +22,7 @@
   let loading = $state(true)
   let error = $state('')
   let controller: AbortController
-  async function load(more = false) {
+  async function load(more = false, first?: TopicPage) {
     controller?.abort()
     controller = new AbortController()
     const { signal } = controller
@@ -32,8 +32,9 @@
       const rows = more ? [...topics] : []
       let next = more ? cursor : null
       do {
-        const page = await api.topics(team.id, channel.id, signal, next ?? undefined, status)
+        const page = first ?? await api.topics(team.id, channel.id, signal, next ?? undefined, status)
         rows.push(...page.topics)
+        first = undefined
         next = page.next_cursor
       } while (next && rows.length < topics.length && !signal.aborted)
       if (!signal.aborted) {
@@ -47,7 +48,8 @@
     }
   }
   onMount(() => {
-    void load()
+    const first = session.takeInitialFeed(channel.id)
+    void load(false, first && "topics" in first ? first : undefined)
     const stop = session.subscribe(channel.id, () => void load())
     return () => { controller.abort(); stop() }
   })

@@ -6,10 +6,10 @@
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { errorAlert, emptyState, loadingState } from './CoworkPresentation.svelte'
   import { useCowork } from './context'
-  import type { Team, ChannelSummary, TopicStatus, TopicListItem } from './types'
+  import type { Team, ChannelSummary, TopicPage, TopicStatus, TopicListItem } from './types'
   import type { createTeamSession } from './teamSession.svelte'
 
-  let {team, channel, subscribe}: {team: Team; channel: ChannelSummary; subscribe: ReturnType<typeof createTeamSession>['subscribe']} = $props()
+  let {team, channel, subscribe, takeInitialFeed}: {team: Team; channel: ChannelSummary; takeInitialFeed: ReturnType<typeof createTeamSession>["takeInitialFeed"]; subscribe: ReturnType<typeof createTeamSession>['subscribe']} = $props()
   const {api} = useCowork()
   const path = $derived('/teams/' + team.slug + '/c/' + channel.id + '/t/')
   let rows = $state.raw<TopicListItem[]>([])
@@ -18,7 +18,7 @@
   let loading = $state(true)
   let error = $state('')
   let controller: AbortController
-  async function load(more = false, anchor = '') {
+  async function load(more = false, anchor = '', first?: TopicPage) {
     controller?.abort()
     controller = new AbortController()
     const {signal} = controller
@@ -29,8 +29,9 @@
       const topics = more ? [...rows] : []
       let next = more ? cursor : null
       do {
-        const batch = await api.topics(team.id, channel.id, signal, next ?? undefined, status)
+        const batch = first ?? await api.topics(team.id, channel.id, signal, next ?? undefined, status)
         topics.push(...batch.topics)
+        first = undefined
         next = batch.next_cursor
       } while (next && (topics.length < targetSize || (anchor && !topics.some(t => t.id === anchor))))
       if (signal.aborted) return
@@ -42,7 +43,8 @@
   }
   onMount(() => {
     status = page.url.searchParams.get('status') === 'closed' ? 'closed' : 'open'
-    void load(false, page.url.hash.startsWith('#topic-') ? page.url.hash.slice(7) : '')
+    const first = takeInitialFeed(channel.id)
+    void load(false, page.url.hash.startsWith('#topic-') ? page.url.hash.slice(7) : '', first && 'topics' in first && status === 'open' ? first : undefined)
     const stop = subscribe(channel.id, () => {void load()})
     return () => { controller.abort(); stop() }
   })

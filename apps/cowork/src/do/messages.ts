@@ -382,6 +382,11 @@ type Card = {
 
 export function listMessages(sql: SqlStorage, user: string, cid: string, p: Paging) {
   const channel = assertChannelAccess(sql, user, cid, { allowArchived: true });
+  return messagePage(sql, channel, p);
+}
+
+export function messagePage(sql: SqlStorage, channel: { id: string; kind: string }, p: Paging) {
+  const cid = channel.id;
   const after = p.after_seq !== undefined;
   const rows = sql
     .exec<{

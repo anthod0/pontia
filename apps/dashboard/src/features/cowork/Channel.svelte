@@ -10,7 +10,7 @@
   import * as Avatar from '$lib/components/ui/avatar'
   import { createChannelFeed } from './channelFeed.svelte'
   import { channelViewport } from './channelViewport'
-  import type { FeedChange } from './teamSession.svelte'
+  import type { createTeamSession, FeedChange } from './teamSession.svelte'
   import { onMount, untrack } from 'svelte'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
@@ -34,6 +34,7 @@
     presence,
     channelId = channel?.id,
     loadingError = false,
+    takeInitialFeed,
     subscribe,
     calibrate,
     onUpdated,
@@ -44,6 +45,7 @@
     snapshot?: TeamSnapshot
     presence?: TeamPresence
     loadingError?: boolean
+    takeInitialFeed?: ReturnType<typeof createTeamSession>["takeInitialFeed"]
     subscribe: (cid: string, callback: (change: FeedChange) => void) => () => void
     onUpdated: (updated: ChannelSummary) => void
     calibrate: (unscoped?: boolean) => Promise<void>
@@ -65,9 +67,11 @@
   const showMembers = $derived(!showSettings && panel !== '0')
   let feed: HTMLElement
   const lifetime = new AbortController()
-  const channelFeed = untrack(() => team && channelId
-    ? createChannelFeed(access, team.id, channelId, lifetime.signal)
-    : undefined)
+  const channelFeed = untrack(() => {
+    if (!team || !channelId) return
+    const first = takeInitialFeed?.(channelId)
+    return createChannelFeed(access, team.id, channelId, lifetime.signal, first && 'messages' in first ? first : undefined)
+  })
   const viewport = channelFeed && channelViewport(
     channelFeed, () => feed, () => channel?.last_read_seq, lifetime.signal, () => true,
   )

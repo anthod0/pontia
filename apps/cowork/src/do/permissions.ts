@@ -37,6 +37,15 @@ export function assertChannelAccess(
   opts: { allowArchived?: boolean } = {},
 ) {
   assertActiveMember(sql, userId);
+  return memberChannelAccess(sql, userId, channelId, opts);
+}
+
+export function memberChannelAccess(
+  sql: SqlStorage,
+  userId: string,
+  channelId: string,
+  opts: { allowArchived?: boolean } = {},
+) {
   const channel = sql
     .exec<{ id: string; kind: ChannelKind; created_by: string; archived_at: string | null }>(
       `SELECT id,kind,created_by,archived_at FROM channels c WHERE id=? AND ${readableChannel}`,

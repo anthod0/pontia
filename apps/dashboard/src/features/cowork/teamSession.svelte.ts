@@ -25,7 +25,8 @@ export function createTeamSession(
 ) {
   let snapshot = $state.raw<TeamSnapshot>();
   let error = $state("");
-  let active: { id: string; controller: AbortController } | undefined;
+  let active: { id: string; controller: AbortController; includeFeed: boolean } | undefined;
+  let initialFeed: TeamSnapshot["initial_feed"];
   let generation = 0;
   let channelVersion = 0;
   let latestChannels:
@@ -44,14 +45,16 @@ export function createTeamSession(
     const cid = unscoped ? undefined : channelId();
     presence.beginLoad();
     try {
-      const data = await access.api.snapshot(id, cid, signal);
+      const data = await access.api.snapshot(id, cid, signal, active.includeFeed && !snapshot);
       if (signal.aborted || request !== generation) return;
       if (!latestChannels || version >= latestChannels.version)
         latestChannels = {
           version,
           data: { channels: data.channels, recent_topics: data.recent_topics },
         };
-      snapshot = presence.finishLoad({ ...data, ...latestChannels.data });
+      const { initial_feed, ...fields } = data;
+      initialFeed = !snapshot ? initial_feed : undefined;
+      snapshot = presence.finishLoad({ ...fields, ...latestChannels.data });
       error = "";
     } catch (cause) {
       if (signal.aborted || request !== generation) return;
@@ -103,9 +106,10 @@ export function createTeamSession(
     snapshot = { ...snapshot, channels };
     return true;
   }
-  function connect(id: string) {
+  function connect(id: string, includeFeed = true) {
     const controller = new AbortController();
-    active = { id, controller };
+    active = { id, controller, includeFeed };
+    initialFeed = undefined;
     latestChannels = undefined;
     snapshot = undefined;
     error = "";
@@ -118,7 +122,10 @@ export function createTeamSession(
     );
     presence = roster;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let events: WsServerEvent[] = [];
+    let events: Exclude<
+      WsServerEvent,
+      { type: "session.ready" | "presence.updated" | "self.presence_updated" }
+    >[] = [];
     let channelsBusy = false;
     let channelsDirty = false;
     async function updateChannels() {
@@ -131,10 +138,20 @@ export function createTeamSession(
       }
       channelsBusy = false;
     }
+    // Writes before subscription are only visible through the snapshot. The ready frame
+    // identifies that boundary, and event revisions identify writes already in the first page.
+    let initialPending = true;
+    let initialSeq = -1;
+    let readySeq = -1;
     function flush() {
       timer = undefined;
-      const batch = events;
+      if (initialPending) return;
+      if (events.some((e) => /^(attention|inbox|member|team|owner)\./.test(e.type)))
+        void access.summary.refresh();
+      const batch = events.filter((e) => (e.sync_seq ?? Infinity) > initialSeq);
       events = [];
+      if (!batch.length) return;
+      initialFeed = undefined;
       const full = batch.some((e) => /^(team|channel|member|bot|owner)\./.test(e.type));
 
       if (full) {
@@ -178,38 +195,32 @@ export function createTeamSession(
             ],
           });
       }
-      if (batch.some((e) => /^(attention|inbox|member|team|owner)\./.test(e.type)))
-        void access.summary.refresh();
     }
-    let started = false;
-    function start() {
-      if (started || controller.signal.aborted) return;
-      started = true;
+    function resync() {
+      // The reads below cover every invalidation already received on this socket.
+      clearTimeout(timer);
+      timer = undefined;
+      events = [];
+      initialFeed = undefined;
       void calibrate();
+      for (const notify of listeners.keys()) notify({ full: true, changedMessages: [] });
+      void access.summary.refresh();
     }
-    // Subscribe before taking the snapshot so changes during the handshake are included.
-    // A slow or unavailable socket must still allow the team to load over HTTP.
-    const initialLoad = setTimeout(start, 1000);
     const ws = access.connectTeamWs(id, {
-      onClose() {
-        clearTimeout(initialLoad);
-        start();
-      },
-      onOpen() {
-        clearTimeout(initialLoad);
-        if (!started) return start();
-        void calibrate();
-        for (const notify of listeners.keys()) notify({ full: true, changedMessages: [] });
-        void access.summary.refresh();
-      },
       onEvent(event) {
+        if (event.type === "session.ready") {
+          roster.receive({ type: "presence.updated", online_user_ids: event.online_user_ids });
+          roster.receive({ type: "self.presence_updated", preference: event.preference });
+          if (!initialPending && (readySeq !== -1 || event.sync_seq > initialSeq)) resync();
+          readySeq = event.sync_seq;
+          return;
+        }
         if (roster.receive(event)) return;
         events.push(event);
         timer ??= setTimeout(flush, 50);
       },
       onMembershipRevoked() {
         controller.abort();
-        clearTimeout(initialLoad);
         clearTimeout(timer);
         snapshot = undefined;
         active = undefined;
@@ -217,8 +228,14 @@ export function createTeamSession(
         void access.summary.refresh();
       },
     });
+    void calibrate().then(() => {
+      if (controller.signal.aborted) return;
+      initialPending = false;
+      initialSeq = snapshot?.sync_seq ?? -1;
+      if (readySeq > initialSeq && snapshot) resync();
+      if (events.length && timer === undefined) flush();
+    });
     return () => {
-      clearTimeout(initialLoad);
       clearTimeout(timer);
       controller.abort();
       ws.close();
@@ -231,6 +248,12 @@ export function createTeamSession(
     },
     set snapshot(value) {
       snapshot = value;
+    },
+    takeInitialFeed(cid: string) {
+      if (initialFeed?.channel_id !== cid) return;
+      const page = initialFeed;
+      initialFeed = undefined;
+      return page;
     },
     get presence() {
       return presence;

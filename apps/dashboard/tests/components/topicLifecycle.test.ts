@@ -137,7 +137,10 @@ test("the topic list opens on active topics and can navigate to a closed topic",
   render(MobileForumScreen, {
     team,
     channel: { id: "parent" } as ChannelSummary,
-    session: { subscribe: () => () => {} } as unknown as ReturnType<typeof createTeamSession>,
+    session: {
+      takeInitialFeed: () => undefined,
+      subscribe: () => () => {},
+    } as unknown as ReturnType<typeof createTeamSession>,
     openTopic,
     openNew: vi.fn(),
   });

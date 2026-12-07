@@ -161,6 +161,22 @@ function newTopic(parent: string) {
   return result.topic.id;
 }
 
+test("snapshot returns the default message page or the selected forum page", () => {
+  const { id } = send("alice", []);
+  const forum = createChannel(out, "alice", { name: "Forum", kind: "forum" }).channel.id;
+  const topic = newTopic(forum);
+  expect(buildSnapshot(out.sql, "bob", undefined, []).initial_feed).toMatchObject({
+    channel_id: "g",
+    messages: [{ id, body: "Hello" }],
+    sync_seq: 8,
+  });
+  expect(buildSnapshot(out.sql, "bob", forum, []).initial_feed).toMatchObject({
+    channel_id: forum,
+    topics: [{ id: topic, opening_preview: "Opening" }],
+    next_cursor: null,
+  });
+});
+
 test("topic pages preview forum and parent-message openings and hide deleted text", () => {
   const forum = createChannel(out, "bob", { name: "Forum", kind: "forum" }).channel.id;
   const id = newTopic(forum);

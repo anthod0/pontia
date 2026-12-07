@@ -198,7 +198,7 @@ test("channel delivery uses the reviewed snapshot and owners can delete others' 
   }
 });
 
-test("renders opening and reply previews with one topics request", async () => {
+test("renders opening and reply previews from the snapshot", async () => {
   const { data, request } = setup();
   const created_at = new Date().toISOString();
   const topics = ["Opening text", "", null, "Ignored opening"].map((opening_preview, i) => ({
@@ -208,9 +208,10 @@ test("renders opening and reply previews with one topics request", async () => {
     opening_preview,
     latest_reply: i === 3 ? { body: "Latest reply", created_at } : null,
   }));
-  request.mockResolvedValue({ topics, next_cursor: null });
+
   await setupRender();
   render(ForumView, {
+    takeInitialFeed: () => ({ channel_id: "forum", topics, next_cursor: null }),
     team: data.teams[0],
     channel: {
       id: "forum",
@@ -230,9 +231,7 @@ test("renders opening and reply previews with one topics request", async () => {
   });
   for (const text of ["Opening text", "Attachment", "Message deleted", "Latest reply"])
     expect(await screen.findByText(text)).toBeInTheDocument();
-  expect(request.mock.calls.map(([url]) => url)).toEqual([
-    "/teams/one/channels/forum/topics?status=open",
-  ]);
+  expect(request).not.toHaveBeenCalled();
 });
 
 test("starts the requested channel feed while its team snapshot is pending", async () => {

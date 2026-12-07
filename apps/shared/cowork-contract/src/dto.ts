@@ -197,7 +197,14 @@ export interface InboxSummary {
   total_pending_count: number;
   total_unread_attention_count: number;
 }
+export type MessagePage = {
+  messages: ChannelMessage<string | null>[];
+  request_updates: RequestCard<string | null>[];
+  sync_seq: number;
+};
+export type TopicPage = { topics: TopicListItem[]; next_cursor: string | null };
 export interface TeamSnapshot extends Members {
+  initial_feed?: ({ channel_id: string } & (MessagePage | TopicPage)) | null;
   team: Team;
   channels: ChannelSummary[];
   recent_topics: TopicSummary[];

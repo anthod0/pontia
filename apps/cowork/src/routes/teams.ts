@@ -100,10 +100,8 @@ export function teamsRoutes(app: ReturnType<typeof coworkApp>) {
     c.json(await c.var.team.setPresence(c.var.actor, (await json(c, presenceInput)).preference)),
   );
   app.get("/teams/:tid/snapshot", async (c) => {
-    const snapshot = await c.var.team.snapshot(
-      c.var.actor,
-      parse(snapshotQuery, c.req.query()).channel_id,
-    );
+    const query = parse(snapshotQuery, c.req.query());
+    const snapshot = await c.var.team.snapshot(c.var.actor, query.channel_id, query.feed !== "0");
     const defaultBot = snapshot.my_default_bot.bot;
     const view = await botView(c.env.DB, c.var.actor.userId, [...snapshot.bots, defaultBot]);
     return c.json({

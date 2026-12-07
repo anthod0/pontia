@@ -11,10 +11,21 @@ export class RealtimeHub {
   constructor(private readonly ctx: DurableObjectState) {}
 
   acceptMemberSocket(actor: Actor) {
-    assertActiveMember(this.ctx.storage.sql, actor.userId);
+    const member = assertActiveMember(this.ctx.storage.sql, actor.userId);
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, ["user:" + actor.userId]);
     server.serializeAttachment({ ...actor, expiresAt: Date.now() + 60 * 60_000 });
+    const { sync_seq } = this.ctx.storage.sql
+      .exec<{ sync_seq: number }>("SELECT sync_epoch AS sync_seq FROM team_meta")
+      .one();
+    server.send(
+      JSON.stringify({
+        type: "session.ready",
+        sync_seq,
+        online_user_ids: this.onlineUserIds(),
+        preference: member.presence_preference,
+      } satisfies WsServerEvent),
+    );
     return new Response(null, { status: 101, webSocket: client });
   }
 

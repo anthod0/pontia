@@ -8,12 +8,13 @@ import type {
   InboxSummary,
   Members,
   MessageAttachment,
+  MessagePage,
   PresencePreference,
   RequestCard,
   SelfTriggerRequest,
   Team,
   TopicDetail,
-  TopicListItem,
+  TopicPage,
   TopicStatus,
   TeamInvite,
   TeamSnapshot,
@@ -37,11 +38,6 @@ export type InvitePreview = Pick<Team, "name" | "avatar_url" | "member_count"> &
   team_id: string;
 };
 type Target = { target_team_bot_id: string; expected_message_version: number };
-type MessagePage = {
-  messages: ChannelMessage<string | null>[];
-  request_updates: RequestCard<string | null>[];
-  sync_seq: number;
-};
 export type MessageQuery =
   | { cursor: number; limit?: number }
   | { after_seq: number; after_sync_seq: number };
@@ -51,7 +47,13 @@ const channel = (id: string, cid: string) => team(id) + "/channels/" + encodeURI
 const invite = (code: string) => "/invites/" + encodeURIComponent(code);
 export const filePath = (id: string, fid: string) => team(id) + "/files/" + encodeURIComponent(fid);
 const channelFilesPath = (id: string, cid: string) => channel(id, cid) + "/files";
-function query(values?: MessageQuery | SummaryFilters | { cursor?: string; status: TopicStatus }) {
+function query(
+  values?:
+    | { channel_id?: string; feed?: string }
+    | MessageQuery
+    | SummaryFilters
+    | { cursor?: string; status: TopicStatus },
+) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(values ?? {}))
     if (value !== undefined) params.set(key, String(value));
@@ -65,9 +67,9 @@ export class CoworkApi {
       name,
     });
   }
-  snapshot(id: string, cid?: string, signal?: AbortSignal) {
+  snapshot(id: string, cid?: string, signal?: AbortSignal, includeFeed = true) {
     return this.request<TeamSnapshot>(
-      team(id) + "/snapshot" + (cid ? "?channel_id=" + encodeURIComponent(cid) : ""),
+      team(id) + "/snapshot" + query({ channel_id: cid, feed: includeFeed ? undefined : "0" }),
       undefined,
       { signal },
     );
@@ -91,7 +93,7 @@ export class CoworkApi {
     cursor?: string,
     status: TopicStatus = "open",
   ) {
-    return this.request<{ topics: TopicListItem[]; next_cursor: string | null }>(
+    return this.request<TopicPage>(
       channel(id, cid) + "/topics" + query({ cursor, status }),
       undefined,
       { signal },

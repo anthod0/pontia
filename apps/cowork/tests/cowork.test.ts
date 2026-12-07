@@ -1070,8 +1070,14 @@ test("opening a newly created channel shows its connected creator online", async
   const live = await connect(base, owner);
   expect((await live.waitFor("presence.updated")).online_user_ids).toEqual([owner]);
 
+  const ready = await live.waitFor("session.ready");
+  expect(ready.online_user_ids).toEqual([owner]);
   const channel = await api(base + "/channels", owner, "POST", { name: "Workshop" }, 201);
+  const created = await live.waitFor("channel.created");
+  expect(created.sync_seq).toBeGreaterThan(ready.sync_seq);
   const snapshot = await api(base + "/snapshot?channel_id=" + channel.id, owner);
+  expect(snapshot.sync_seq).toBe(created.sync_seq);
+  expect(snapshot.initial_feed).toMatchObject({ channel_id: channel.id, messages: [] });
   expect(snapshot.members).toContainEqual(expect.objectContaining({ user_id: owner }));
   expect(snapshot.online_user_ids).toEqual([owner]);
 });

@@ -106,6 +106,10 @@ export function removeTeamBot(out: Outbox, userId: string, botId: string) {
 
 export function getMyDefaultBot(sql: SqlStorage, userId: string) {
   assertActiveMember(sql, userId);
+  return memberDefaultBot(sql, userId);
+}
+
+export function memberDefaultBot(sql: SqlStorage, userId: string) {
   const bot =
     sql
       .exec<PublicBot & { device_id: string; local_bot_id: string; is_team_member: number }>(

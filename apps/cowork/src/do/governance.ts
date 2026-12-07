@@ -1,9 +1,10 @@
 import { fail } from "../types";
-import { getMyDefaultBot, listTeamBots, unbindDeviceBots } from "./bots";
-import { recentTopics } from "./topic-queries";
-import { listChannels } from "./channels";
+import { memberDefaultBot, listTeamBots, unbindDeviceBots } from "./bots";
+import { messagePage } from "./messages";
+import { topicPage, recentTopics } from "./topic-queries";
+import { memberChannels } from "./channels";
 import type { Outbox } from "./outbox";
-import { assertActiveMember, assertChannelAccess, assertOwner } from "./permissions";
+import { assertActiveMember, memberChannelAccess, assertOwner } from "./permissions";
 import { closeDeliveredOwnerRequests, closePendingWhere } from "./request-closer";
 
 type TeamMeta = {
@@ -177,10 +178,13 @@ export function buildSnapshot(
   userId: string,
   channelId: string | null | undefined,
   onlineUserIds: string[],
+  includeFeed = true,
 ) {
   const { role, presence_preference } = assertActiveMember(sql, userId);
-  if (channelId) assertChannelAccess(sql, userId, channelId);
-  const channels = listChannels(sql, userId);
+  const channels = memberChannels(sql, userId);
+  const selected = channelId
+    ? (channels.find((c) => c.id === channelId) ?? memberChannelAccess(sql, userId, channelId))
+    : channels[0];
   const members = sql
     .exec<{
       user_id: string;
@@ -210,12 +214,18 @@ export function buildSnapshot(
   return {
     team: { ...meta, role, member_count: members.length },
     channels,
+    initial_feed:
+      !includeFeed || !selected
+        ? null
+        : selected.kind === "forum"
+          ? { channel_id: selected.id, ...topicPage(sql, selected.id, 50) }
+          : { channel_id: selected.id, ...messagePage(sql, selected, { limit: 50 }) },
     recent_topics: recentTopics(sql),
     members,
     bots: listTeamBots(sql),
     my_presence_preference: presence_preference,
     online_user_ids: members.map((m) => m.user_id).filter((id) => online.has(id)),
-    my_default_bot: getMyDefaultBot(sql, userId),
+    my_default_bot: memberDefaultBot(sql, userId),
     sync_seq,
     active_requests,
   };

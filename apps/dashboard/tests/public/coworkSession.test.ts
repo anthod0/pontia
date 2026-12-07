@@ -76,6 +76,25 @@ test("coalesces send echoes without fetching pending items", async () => {
   ]);
 });
 
+test("opens the snapshot message page and fetches only newer messages on the first update", async () => {
+  const { api, summary, request } = setup();
+  const first = { sync_seq: 5, messages: [row(1)], request_updates: [] };
+  const feed = createChannelFeed(
+    { api, summary, deliver: vi.fn() },
+    "studio",
+    "general",
+    new AbortController().signal,
+    first as Awaited<ReturnType<CoworkApi["messages"]>>,
+  );
+  await feed.refresh();
+  expect(feed.messages.map((m) => m.id)).toEqual(["m1"]);
+  expect(request).not.toHaveBeenCalled();
+  request.mockResolvedValue({ sync_seq: 6, messages: [row(2)], request_updates: [] });
+  await feed.refresh({ full: false, throughSeq: 2, changedMessages: [] });
+  expect(feed.messages.map((m) => m.id)).toEqual(["m1", "m2"]);
+  expect(request.mock.calls.map(([url]) => url)).toEqual([path + "?after_seq=1&after_sync_seq=5"]);
+});
+
 test("summary invalidations during a load share a single follow-up", async () => {
   const { request, summary } = setup();
   const first = Promise.withResolvers<unknown>();
@@ -106,7 +125,7 @@ test("preserves a higher visible watermark while a read is pending", async () =>
 test("routes coalesced events to their channel and recalibrates after structure changes or reconnect", async () => {
   vi.useFakeTimers();
   const { api, summary, request } = setup();
-  request.mockResolvedValue({ channels: [], team: { id: "studio" } });
+  request.mockResolvedValue({ channels: [], sync_seq: 0, team: { id: "studio" } });
   let socket!: TeamWsHandlers;
   const close = vi.fn();
   const session = createTeamSession(
@@ -125,6 +144,7 @@ test("routes coalesced events to their channel and recalibrates after structure 
   const update = vi.fn();
   session.subscribe("general", update);
   socket.onOpen?.();
+  socket.onEvent({ type: "session.ready", sync_seq: 0, online_user_ids: [], preference: "online" });
   expect(request.mock.calls.filter(([url]) => url.includes("/snapshot"))).toHaveLength(1);
   expect(update).not.toHaveBeenCalled();
   request.mockClear();
@@ -140,7 +160,9 @@ test("routes coalesced events to their channel and recalibrates after structure 
   expect(snapshots()).toHaveLength(0);
   socket.onEvent({ type: "member.joined" });
   await vi.advanceTimersByTimeAsync(50);
+  socket.onClose?.(new CloseEvent("close"));
   socket.onOpen?.();
+  socket.onEvent({ type: "session.ready", sync_seq: 2, online_user_ids: [], preference: "online" });
   expect(snapshots()).toHaveLength(2);
   expect(update.mock.calls.slice(1)).toEqual([
     [{ full: true, changedMessages: [] }],
@@ -180,14 +202,17 @@ test("loads over HTTP on a stalled socket and serializes later channel invalidat
     () => "general",
     vi.fn(),
   );
-  request.mockResolvedValue({ channels: [] });
+  request.mockResolvedValue({ channels: [], sync_seq: 2 });
   const stop = session.connect("studio");
-  await vi.advanceTimersByTimeAsync(1000);
+  // The request starts in the same turn even if the socket takes seconds to open.
   expect(request.mock.calls.map(([url]) => url)).toEqual([
     "/teams/studio/snapshot?channel_id=general",
   ]);
+  await vi.advanceTimersByTimeAsync(2000);
   socket.onOpen?.();
+  socket.onEvent({ type: "session.ready", sync_seq: 2, online_user_ids: [], preference: "online" });
   await vi.advanceTimersByTimeAsync(0);
+  expect(request).toHaveBeenCalledOnce();
   const inFlight = Promise.withResolvers<unknown>();
   request.mockClear().mockReturnValueOnce(inFlight.promise);
   for (const seq of [1, 2, 3]) {
@@ -265,3 +290,50 @@ test("accepts the same invite code from a bare code, relative path or full link"
     expect(inviteCode(value)).toBe("a-b_3");
   expect(() => inviteCode("https://pontia.dev/teams/a-b_3")).toThrow();
 });
+
+test.each([false, true])(
+  "handshake reconciles its revision with a pending snapshot (missed write %s)",
+  async (gap) => {
+    vi.useFakeTimers();
+    const { api, summary, request } = setup();
+    const snapshot = Promise.withResolvers<unknown>();
+    const data = { channels: [], sync_seq: 10 };
+    request
+      .mockReturnValueOnce(snapshot.promise)
+      .mockResolvedValue({ ...data, sync_seq: 11, online_user_ids: ["me"] });
+    let socket!: TeamWsHandlers;
+    const session = createTeamSession(
+      {
+        api,
+        summary,
+        connectTeamWs(_, handlers) {
+          socket = handlers;
+          return { close: vi.fn() };
+        },
+      },
+      () => undefined,
+      vi.fn(),
+    );
+    const stop = session.connect("studio");
+    expect(request.mock.calls.map(([path]) => path)).toEqual(["/teams/studio/snapshot"]);
+    socket.onOpen?.();
+    socket.onEvent({
+      type: "session.ready",
+      sync_seq: gap ? 11 : 9,
+      online_user_ids: ["me"],
+      preference: "online",
+    });
+    const feed = vi.fn();
+    session.subscribe("general", feed);
+    socket.onEvent({ type: "message.created", channel_id: "general", seq: 1, sync_seq: 10 });
+    await vi.advanceTimersByTimeAsync(100);
+    snapshot.resolve(data);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.snapshot?.online_user_ids).toEqual(["me"]);
+    expect(request.mock.calls.filter(([path]) => path.includes("/snapshot"))).toHaveLength(
+      gap ? 2 : 1,
+    );
+    expect(feed).toHaveBeenCalledTimes(gap ? 1 : 0);
+    stop();
+  },
+);

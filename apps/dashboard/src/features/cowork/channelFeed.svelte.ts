@@ -1,7 +1,7 @@
 import type { MessageQuery } from "./api";
 import type { DashboardHost } from "../../device/hostContext";
 import type { useCowork } from "./context";
-import type { ChannelMessage, InboxItem, RequestCard, TeamSnapshot } from "./types";
+import type { ChannelMessage, InboxItem, MessagePage, RequestCard, TeamSnapshot } from "./types";
 import type { FeedChange } from "./teamSession.svelte";
 
 const pageSize = 50;
@@ -12,6 +12,7 @@ export function createChannelFeed(
   team: string,
   channel: string,
   signal: AbortSignal,
+  initialPage?: MessagePage,
 ) {
   let messages = $state.raw<Message[]>([]);
   let syncSeq = $state(0);
@@ -42,7 +43,8 @@ export function createChannelFeed(
   }
   async function fullPage(anchor?: string) {
     const first = messages[0]?.seq;
-    const batch = await page(undefined);
+    const batch = initialPage ?? (await page(undefined));
+    initialPage = undefined;
     let rows = batch.messages;
     let more = rows.length === pageSize;
     while (

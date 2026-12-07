@@ -59,7 +59,10 @@
   let botsOpen = $state(false)
   let busy = $state(false)
   let feed: HTMLElement
-  const channelFeed = untrack(() => createChannelFeed(access, team.id, channelId, lifetime.signal))
+  const channelFeed = untrack(() => {
+    const first = session.takeInitialFeed(channelId)
+    return createChannelFeed(access, team.id, channelId, lifetime.signal, first && 'messages' in first ? first : undefined)
+  })
   const error = $derived(session.error || channelFeed.error)
   const uncovered = $derived(!membersOpen && !inviteOpen && !botsOpen && active && !topicsOpen)
   const { refresh, older, markVisible } = channelViewport(

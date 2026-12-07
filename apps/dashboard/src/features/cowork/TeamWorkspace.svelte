@@ -53,7 +53,7 @@
   let busy = $state(false)
   let channelKind = $state<'channel' | 'forum'>('channel')
   let name = $state('')
-  const session = createTeamSession(access, (): string | undefined => channelId ?? selected?.id, () => {
+  const session = createTeamSession(access, (): string | undefined => channelId ?? listed?.last_channel_id ?? undefined, () => {
     toast.info('You no longer have access to this team.')
     void goto('/teams', { replaceState: true })
   })
@@ -78,9 +78,13 @@
   })
   $effect(() => {
     const id = teamId
-    if (id) return untrack(() => session.connect(id))
+    if (id) return untrack(() => session.connect(id, !settings && !topicId && !newTopic && page.url.searchParams.get('topics') !== 'all' && page.url.searchParams.get('status') !== 'closed'))
   })
   $effect(() => {
+    if (slug && !settings && !channelId && selected) {
+      void goto('/teams/' + slug + '/c/' + selected.id + page.url.search + page.url.hash, {replaceState:true})
+      return
+    }
     if (!channelId || !snapshot || !teamId || selected) return
     const controller = new AbortController()
     const base = '/teams/' + slug
@@ -306,17 +310,18 @@
             {:else if current && snapshot && selected && topicId}
               <TopicView team={current} channel={selected} {snapshot} {topicId} subscribe={session.subscribe}/>
             {:else if current && selected && (selected.kind === 'forum' || (selected.kind === 'channel' && page.url.searchParams.get('topics') === 'all'))}
-              <ForumView team={current} channel={selected} subscribe={session.subscribe} />
+              <ForumView takeInitialFeed={session.takeInitialFeed} team={current} channel={selected} subscribe={session.subscribe} />
               {#if current.role === 'owner' && page.url.searchParams.get('members') === 'settings'}
                 <ChannelSettings team={current} channel={selected} onUpdated={session.updateChannel} onArchived={() => calibrate(true)} onClose={() => goto(page.url.pathname)} />
               {/if}
-            {:else if !topicId && !newTopic && (selected || !channelId)}
+            {:else if snapshot && selected && !topicId && !newTopic}
               <Channel
                 team={current}
                 channel={selected}
                 channelId={feedId}
                 {snapshot}
                 presence={session.presence}
+                takeInitialFeed={session.takeInitialFeed}
                 subscribe={session.subscribe}
                 {calibrate}
                 onUpdated={session.updateChannel}

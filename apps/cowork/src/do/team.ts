@@ -85,7 +85,7 @@ export class TeamDurableObject extends DurableObject<Env> {
     lazyRefreshProfile(this.sql, actor);
     return actor.userId;
   }
-  private emit(event: WsServerEvent) {
+  private emit(event: WsServerEvent & { sync_seq: number }) {
     if (event.type === "inbox.updated" || event.type === "attention.updated") {
       const uid = String(event.owner_user_id ?? event.user_id);
       this.hub.sendToUsers([uid], event);
@@ -184,7 +184,12 @@ export class TeamDurableObject extends DurableObject<Env> {
     if (enqueued !== this.out.enqueued) this.flush();
     if (filesChanged || requestChanges !== this.out.requestChanges)
       this.ctx.waitUntil(this.alarms.schedule());
-    for (const event of events) this.emit(event);
+    if (events.length) {
+      const { sync_seq } = this.sql
+        .exec<{ sync_seq: number }>("SELECT sync_epoch AS sync_seq FROM team_meta")
+        .one();
+      for (const event of events) this.emit({ ...event, sync_seq });
+    }
     return result;
   }
   async initialize(actor: Actor, id: string, name: string, slug: string) {
@@ -271,8 +276,14 @@ export class TeamDurableObject extends DurableObject<Env> {
   setPresence(actor: Actor, preference: PresencePreference) {
     return this.hub.setPresence(this.user(actor), preference);
   }
-  snapshot(actor: Actor, cid?: string) {
-    return governance.buildSnapshot(this.sql, this.user(actor), cid, this.hub.onlineUserIds());
+  snapshot(actor: Actor, cid?: string, includeFeed = true) {
+    return governance.buildSnapshot(
+      this.sql,
+      this.user(actor),
+      cid,
+      this.hub.onlineUserIds(),
+      includeFeed,
+    );
   }
   listInvites(actor: Actor) {
     return governance.listInvites(this.sql, this.user(actor));

@@ -37,6 +37,10 @@ export function getChannel(sql: SqlStorage, userId: string, id: string) {
 
 export function listChannels(sql: SqlStorage, userId: string) {
   assertActiveMember(sql, userId);
+  return memberChannels(sql, userId);
+}
+
+export function memberChannels(sql: SqlStorage, userId: string) {
   return sql
     .exec<Channel>(
       channelQuery +

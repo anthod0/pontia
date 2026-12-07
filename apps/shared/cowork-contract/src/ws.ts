@@ -24,12 +24,19 @@ export type WsServerEvent =
   | {
       [T in ChannelMessageEventType]: {
         type: T;
+        sync_seq?: number;
         parent_channel_id?: string | null;
         parent_message_id?: string | null;
         [field: string]: unknown;
       };
     }[ChannelMessageEventType]
-  | { [T in EventType]: { type: T; [field: string]: unknown } }[EventType]
+  | { [T in EventType]: { type: T; sync_seq?: number; [field: string]: unknown } }[EventType]
+  | {
+      type: "session.ready";
+      sync_seq: number;
+      online_user_ids: string[];
+      preference: PresencePreference;
+    }
   | { type: "presence.updated"; online_user_ids: string[] }
   | { type: "self.presence_updated"; preference: PresencePreference };
 export type WsClientFrame = { type: "ping" };

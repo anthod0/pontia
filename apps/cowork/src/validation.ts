@@ -95,7 +95,10 @@ export const inboxSummaryQuery = z.object({
   current_bot_id: botInput.shape.local_bot_id.optional(),
 });
 export const presenceInput = z.object({ preference: z.enum(PRESENCE_PREFERENCES) });
-export const snapshotQuery = z.object({ channel_id: id.optional() });
+export const snapshotQuery = z.object({
+  channel_id: id.optional(),
+  feed: z.enum(["0", "1"]).optional(),
+});
 export const deliveryInput = z.object({
   target_team_bot_id: id,
   expected_message_version: z.int().positive(),
