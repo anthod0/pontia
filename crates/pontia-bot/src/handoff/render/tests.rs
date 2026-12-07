@@ -358,3 +358,35 @@ fn recent_chat_shortens_quotes_only_when_the_target_body_is_included() {
         assert!(chat.contains("</user_quote>\n      Question"));
     }
 }
+
+#[test]
+fn role_selects_coordination_commands_and_shares_operating_instructions() {
+    let main = shared_document(Role::Main { description: None }, "", &[], "", &[], &[], &[]);
+    let topic = shared_document(
+        Role::Topic {
+            id: "btop_42",
+            title: "Release",
+        },
+        "",
+        &[],
+        "",
+        &[],
+        &[],
+        &[],
+    );
+    for doc in [&main, &topic] {
+        for command in [
+            "helper create",
+            "pontia workflow run",
+            "memory search",
+            "pontia bot send-to-user",
+        ] {
+            assert!(doc.contains(command), "{command}");
+        }
+    }
+    assert!(main.contains("pontia bot chat-history --topic-id"));
+    assert!(main.contains("pontia bot topic send --topic-id"));
+    assert!(topic.contains("pontia bot topic send --to-main"));
+    assert!(topic.contains("#Release") && topic.contains("btop_42"));
+    assert!(!topic.contains("pontia bot peer send"));
+}

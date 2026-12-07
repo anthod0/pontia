@@ -49,6 +49,7 @@ struct Windows {
     // Bots share a batch until a targeted change gives them different contents or deadlines.
     shared: Option<Batch>,
     individual: HashMap<String, Option<Batch>>,
+    topic_user: Option<Batch>,
 }
 
 impl Windows {
@@ -75,6 +76,7 @@ impl Windows {
         self.shared
             .iter()
             .chain(self.individual.values().flatten())
+            .chain(self.topic_user.iter())
             .map(|batch| batch.deadline)
             .min()
     }
@@ -84,6 +86,23 @@ impl Windows {
         deliveries
             .tails
             .retain(|_, tail| matches!(tail.try_recv(), Err(oneshot::error::TryRecvError::Empty)));
+        if self
+            .topic_user
+            .as_ref()
+            .is_some_and(|batch| batch.deadline <= now)
+        {
+            let input = self.topic_user.take().unwrap().input();
+            match conversation.live_topic_sessions().await {
+                Ok(sessions) => {
+                    for (bot, topic, session) in sessions {
+                        deliveries.send(conversation, bot, Some((topic, session)), input.clone());
+                    }
+                }
+                Err(error) => {
+                    tracing::debug!(%error, "Dropped USER.md notices during Topic Session lookup")
+                }
+            }
+        }
         if self
             .shared
             .as_ref()
@@ -96,7 +115,7 @@ impl Windows {
                         if !self.individual.contains_key(&bot.bot_id)
                             && bot.current_session_id.is_some()
                         {
-                            deliveries.send(conversation, bot.bot_id, input.clone());
+                            deliveries.send(conversation, bot.bot_id, None, input.clone());
                         }
                     }
                 }
@@ -107,7 +126,12 @@ impl Windows {
         }
         for (bot, batch) in &mut self.individual {
             if batch.as_ref().is_some_and(|b| b.deadline <= now) {
-                deliveries.send(conversation, bot.clone(), batch.take().unwrap().input());
+                deliveries.send(
+                    conversation,
+                    bot.clone(),
+                    None,
+                    batch.take().unwrap().input(),
+                );
             }
         }
         if self.shared.is_none() {
@@ -120,19 +144,39 @@ impl Windows {
 struct Deliveries {
     tasks: JoinSet<()>,
     // Each delivery waits only for its own Bot's preceding batch.
-    tails: HashMap<String, oneshot::Receiver<()>>,
+    tails: HashMap<(String, Option<String>), oneshot::Receiver<()>>,
 }
 
 impl Deliveries {
-    fn send(&mut self, conversation: &ConversationService, bot: String, input: String) {
+    fn send(
+        &mut self,
+        conversation: &ConversationService,
+        bot: String,
+        topic_session: Option<(String, String)>,
+        input: String,
+    ) {
         let (finished, tail) = oneshot::channel();
-        let previous = self.tails.insert(bot.clone(), tail);
+        let previous = self.tails.insert(
+            (
+                bot.clone(),
+                topic_session.as_ref().map(|(_, session)| session.clone()),
+            ),
+            tail,
+        );
         let conversation = conversation.clone();
         self.tasks.spawn(async move {
             if let Some(previous) = previous {
                 let _ = previous.await;
             }
-            if let Err(error) = conversation.deliver_system_notice(&bot, &input).await {
+            let result = match topic_session {
+                Some((topic, session)) => {
+                    conversation
+                        .deliver_topic_user_notice(&bot, &topic, &session, &input)
+                        .await
+                }
+                None => conversation.deliver_system_notice(&bot, &input).await,
+            };
+            if let Err(error) = result {
                 tracing::debug!(bot_id = %bot, %error, "Dropped Bot system notice");
             }
             let _ = finished.send(());
@@ -183,7 +227,12 @@ impl SystemNoticeService {
                 },
                 notice = self.notices.recv() => match notice {
                     Ok(BotNotice { bot_id: Some(bot), key, text }) => Batch::add(windows.individual(&bot), &key, &text, Instant::now()),
-                    Ok(BotNotice { bot_id: None, key, text }) => windows.broadcast(&key, &text, None),
+                    Ok(BotNotice { bot_id: None, key, text }) => {
+                        if key == "user" {
+                            Batch::add(&mut windows.topic_user, &key, &text, Instant::now());
+                        }
+                        windows.broadcast(&key, &text, None);
+                    }
                     Err(RecvError::Lagged(skipped)) => tracing::warn!(skipped, "Missed Bot notices"),
                     Err(RecvError::Closed) => break,
                 },

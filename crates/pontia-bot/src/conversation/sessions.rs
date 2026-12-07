@@ -39,7 +39,7 @@ impl ConversationService {
     }
 
     /// Profiles that can currently start a helper; unavailable ones are left out of the list.
-    async fn helper_profiles(&self) -> Result<Vec<LaunchableAgentProfile>> {
+    pub(super) async fn helper_profiles(&self) -> Result<Vec<LaunchableAgentProfile>> {
         let mut launchable = Vec::new();
         for profile in self.control.agent_profiles().list_launchable().await? {
             if self.require_helper_client(&profile.client_type).is_err() {

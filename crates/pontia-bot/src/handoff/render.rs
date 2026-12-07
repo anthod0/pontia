@@ -95,35 +95,48 @@ fn record(metadata: &str, body: &str) -> String {
     output
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn document(
+pub(super) enum Role<'a> {
+    Main { description: Option<&'a str> },
+    Topic { id: &'a str, title: &'a str },
+}
+
+pub(super) fn shared_document(
+    role: Role<'_>,
     user: &str,
-    bot_description: Option<&str>,
     workspaces: &[WorkspaceView],
     default_workspace_id: &str,
     roots: &[pontia_config::WorkspaceRootConfig],
     memories: &[Memory],
     profiles: &[LaunchableAgentProfile],
-    helpers: &[&HelperContext],
-    helper_replies: &[HelperReply],
-    workflows: &[WorkflowDetailView],
-    messages: &[HistoryMessage],
-    todos: &[OpenTodo],
-) -> (String, HashSet<String>) {
-    let mut output = include_str!("instructions.md").trim_end().to_owned();
+) -> String {
+    let instructions = match role {
+        Role::Main { .. } => include_str!("main-role.md").trim_end().to_owned(),
+        Role::Topic { id, title } => topic_role(id, title),
+    };
+    let mut output = format!(
+        "{instructions}\n\n{}",
+        include_str!("instructions.md").trim_end()
+    );
     output.push_str("\n\n# Handoff context\n\n## User\n\n");
     if user.is_empty() {
         output.push_str(NONE);
+    } else if matches!(role, Role::Topic { .. }) {
+        output.push_str(&data(user));
     } else {
         output.push_str(user);
         output.push_str("\n\n");
     }
-    output.push_str("## Your Bot identity\n\n");
-    if let Some(description) = bot_description.filter(|text| !text.trim().is_empty()) {
-        output.push_str(description);
-        output.push_str("\n\n");
-    } else {
-        output.push_str(NONE);
+    if let Role::Main {
+        description: bot_description,
+    } = role
+    {
+        output.push_str("## Your Bot identity\n\n");
+        if let Some(description) = bot_description.filter(|text| !text.trim().is_empty()) {
+            output.push_str(description);
+            output.push_str("\n\n");
+        } else {
+            output.push_str(NONE);
+        }
     }
     output.push_str("## Workspace\n\n");
     if workspaces.is_empty() {
@@ -201,6 +214,63 @@ pub(super) fn document(
         ));
         output.push('\n');
     }
+    output
+}
+
+fn topic_role(topic: &str, title: &str) -> String {
+    format!(
+        "## Role\n\nYou are the Topic Bot for {} (ID {}). Focus on this single topic through completion. For earlier messages, use `pontia bot chat-history --topic-id` with your topic ID. Answer its users directly with `pontia bot send-to-user`. Use `pontia bot topic send --to-main` only for conclusions affecting the whole Bot, cross-topic conflicts, or decisions requiring the main Bot. Leave global configuration, including the Bot description, Profiles and Schedules, to the main Bot. Never change them or contact another Topic directly.",
+        inline_data(&format!("#{title}")),
+        inline_data(topic)
+    )
+}
+
+pub(super) fn active_topics(
+    output: &mut String,
+    topics: &[crate::conversation::topics::ActiveTopic],
+) {
+    output.push_str("## Active Topics\n\n");
+    if topics.is_empty() {
+        output.push_str(NONE);
+    }
+    for topic in topics {
+        output.push_str(&format!(
+            "- {} {} | last active {} | open todos: {}\n",
+            inline_data(&topic.id),
+            inline_data(&topic.title),
+            topic.last_activity_at,
+            topic.open_todo_count
+        ));
+    }
+    output.push('\n');
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn document(
+    user: &str,
+    bot_description: Option<&str>,
+    workspaces: &[WorkspaceView],
+    default_workspace_id: &str,
+    roots: &[pontia_config::WorkspaceRootConfig],
+    memories: &[Memory],
+    profiles: &[LaunchableAgentProfile],
+    helpers: &[&HelperContext],
+    helper_replies: &[HelperReply],
+    workflows: &[WorkflowDetailView],
+    messages: &[HistoryMessage],
+    todos: &[OpenTodo],
+) -> (String, HashSet<String>) {
+    let mut output = shared_document(
+        Role::Main {
+            description: bot_description,
+        },
+        user,
+        workspaces,
+        default_workspace_id,
+        roots,
+        memories,
+        profiles,
+    );
     output.push_str("## Helpers\n\n");
     if helpers.is_empty() {
         output.push_str(NONE);

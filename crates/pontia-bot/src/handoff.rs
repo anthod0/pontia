@@ -2,7 +2,7 @@ mod render;
 
 use std::collections::HashSet;
 
-use pontia_agent_control::{ControlQueryService, LaunchableAgentProfile};
+use pontia_agent_control::{ControlQueryService, LaunchableAgentProfile, WorkspaceView};
 use pontia_core::delivery::DeliveryTarget;
 use pontia_core::domain::SessionState;
 use pontia_workflow::{WorkflowDetailView, WorkflowQueryService};
@@ -17,6 +17,12 @@ use crate::{
 
 pub use render::estimate_tokens;
 pub(crate) use render::user_edited_notice;
+
+struct SharedContext {
+    user: String,
+    workspaces: Vec<WorkspaceView>,
+    memories: Vec<Memory>,
+}
 
 #[derive(sqlx::FromRow)]
 struct HistoryMessage {
@@ -96,34 +102,65 @@ impl HandoffService {
         }
     }
 
+    async fn shared_context(&self) -> Result<SharedContext, Error> {
+        let user = self.user.read_for_handoff().await?;
+        let mut workspaces = self.queries.list_workspaces().await?;
+        workspaces.sort_by(|a, b| a.workspace_id.cmp(&b.workspace_id));
+        // Memory timestamps are UTC RFC 3339 with optional fractional seconds.
+        // Pad that fraction for ordering without SQLite's millisecond rounding.
+        let memories: Vec<Memory> = sqlx::query_as(
+            "SELECT * FROM bot_memories WHERE archived = 0
+             ORDER BY substr(created_at, 1, 19) DESC,
+                 substr(rtrim(substr(created_at, 21), 'Z') || '000000000', 1, 9) DESC,
+                 id DESC LIMIT 30",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(SharedContext {
+            user,
+            workspaces,
+            memories,
+        })
+    }
+
     pub(crate) async fn topic_instructions(
         &self,
         topic: &str,
         title: &str,
         current: Option<&str>,
+        profiles: &[LaunchableAgentProfile],
+        default_workspace_id: &str,
     ) -> Result<String, Error> {
-        let history: Vec<(String, String)> = sqlx::query_as(
-            "SELECT kind,content FROM (SELECT m.kind,m.content,m.timeline_ms,m.id
-             FROM bot_topic_messages tm JOIN bot_messages m ON m.id=tm.message_id
-             WHERE tm.topic_id=? AND m.id IS NOT ? AND m.status='normal'
-             ORDER BY tm.membership='root' DESC,m.timeline_ms DESC,m.id DESC LIMIT 25)
-             ORDER BY timeline_ms,id",
-        )
-        .bind(topic)
-        .bind(current)
-        .fetch_all(&self.pool)
-        .await?;
-        let mut instructions = format!(
-            "You are the Topic Bot for {topic}. Reply to the user with `pontia bot send-to-user`.\n\nTopic title\n{}User preferences\n{}Historical conversation\n",
-            render::data(title),
-            render::data(&self.user.read_for_handoff().await?)
+        let shared = self.shared_context().await?;
+        let mut text = render::shared_document(
+            render::Role::Topic { id: topic, title },
+            &shared.user,
+            &shared.workspaces,
+            default_workspace_id,
+            &self.roots,
+            &shared.memories,
+            profiles,
         );
-        for (kind, content) in history {
-            instructions.push_str(&kind);
-            instructions.push('\n');
-            instructions.push_str(&render::data(&content));
+        let history: Vec<(String, String, String, String)> = sqlx::query_as(
+            "WITH history AS NOT MATERIALIZED (
+                SELECT tm.membership, tm.message_id AS id, m.kind, m.content, tm.message_timeline_ms AS timeline_ms
+                FROM bot_topic_messages tm JOIN bot_messages m ON m.id=tm.message_id
+                WHERE tm.topic_id=? AND m.id IS NOT ? AND m.status='normal'
+            ), replies AS (
+                SELECT * FROM history WHERE membership='reply' ORDER BY timeline_ms DESC,id DESC LIMIT 25
+            )
+            SELECT membership,id,kind,content FROM (
+                SELECT * FROM history WHERE membership IN ('root','context') UNION ALL SELECT * FROM replies
+            ) ORDER BY timeline_ms,id",
+        ).bind(topic).bind(current).fetch_all(&self.pool).await?;
+        text.push_str("## Topic history\n\nHistorical conversation only, oldest first. Current input is delivered separately.\n\n");
+        for (membership, id, kind, content) in history {
+            text.push_str(&format!(
+                "- {membership} {id} ({kind})\n\n{}",
+                render::data(&content)
+            ));
         }
-        Ok(instructions)
+        Ok(text)
     }
 
     pub fn with_workflows(mut self, workflows: WorkflowQueryService) -> Self {
@@ -160,19 +197,7 @@ impl HandoffService {
                 .fetch_optional(&self.pool)
                 .await?
                 .ok_or_else(|| pontia_core::Error::NotFound(format!("Bot {bot_id} not found")))?;
-        let user = self.user.read_for_handoff().await?;
-        let mut workspaces = self.queries.list_workspaces().await?;
-        workspaces.sort_by(|a, b| a.workspace_id.cmp(&b.workspace_id));
-        // Memory timestamps are UTC RFC 3339 with optional fractional seconds.
-        // Pad that fraction for ordering without SQLite's millisecond rounding.
-        let memories: Vec<Memory> = sqlx::query_as(
-            "SELECT * FROM bot_memories WHERE archived = 0
-             ORDER BY substr(created_at, 1, 19) DESC,
-                 substr(rtrim(substr(created_at, 21), 'Z') || '000000000', 1, 9) DESC,
-                 id DESC LIMIT 30",
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        let shared = self.shared_context().await?;
         let messages: Vec<HistoryMessage> = sqlx::query_as(
             &format!("SELECT {MESSAGE_COLUMNS}, (SELECT json_group_array(target_id ORDER BY target_id) FROM bot_message_links
                             WHERE message_id = m.id AND (m.kind = 'bot_reply' OR m.link_source = 'bot')) AS related_to
@@ -256,12 +281,12 @@ impl HandoffService {
         )
         .await?;
         let (mut text, included) = render::document(
-            &user,
+            &shared.user,
             description.as_deref(),
-            &workspaces,
+            &shared.workspaces,
             default_workspace_id,
             &self.roots,
-            &memories,
+            &shared.memories,
             profiles,
             &helpers,
             &helper_replies,
@@ -269,6 +294,8 @@ impl HandoffService {
             &messages,
             &todos,
         );
+        let topics = crate::conversation::topics::list_active_topics(&self.pool, bot_id).await?;
+        render::active_topics(&mut text, &topics);
         render::peer_context(&mut text, &peers, &recent);
         Ok((text, included))
     }

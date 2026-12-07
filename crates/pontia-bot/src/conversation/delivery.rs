@@ -221,6 +221,25 @@ impl ConversationService {
             .map(|delivery| delivery.expect("StartIfNeeded resolves a Bot Session"))
     }
 
+    pub(crate) async fn deliver_topic_user_notice(
+        &self,
+        bot: &str,
+        topic: &str,
+        session: &str,
+        input: &str,
+    ) -> Result<()> {
+        let main = self.activity(bot);
+        let _lifecycle = main.topic_lifecycle.read().await;
+        let activity = self.target_activity(bot, Some(topic));
+        let _delivery = activity.delivery.lock().await;
+        if self.topic_owner(session).await?.is_some() {
+            self.submit_to_session(bot, session, &activity, input, None, SendMode::Immediate)
+                .await?;
+            activity.notify(ConversationUpdate::Changed);
+        }
+        Ok(())
+    }
+
     pub(crate) async fn deliver_system_notice(&self, bot_id: &str, input: &str) -> Result<()> {
         self.deliver_notification(bot_id, None, input, DeliveryMode::LiveOnly)
             .await

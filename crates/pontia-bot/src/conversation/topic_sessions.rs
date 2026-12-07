@@ -5,6 +5,12 @@ use super::{APPLICATION_ID, ConversationService};
 use crate::{identity::BotRole, records::Bot, session_reference::BotSessionRef};
 
 impl ConversationService {
+    pub(crate) async fn live_topic_sessions(&self) -> Result<Vec<(String, String, String)>> {
+        Ok(sqlx::query_as("SELECT t.bot_id,t.id,s.session_id FROM bot_topics t JOIN sessions s ON s.application_ref=t.session_ref
+            WHERE t.status='open' AND s.application_id='bot' AND s.state NOT IN ('error','exited')")
+            .fetch_all(&self.control.db()).await?)
+    }
+
     pub(super) async fn topic_owner(&self, session: &str) -> Result<Option<(String, String)>> {
         let Some(owner) = self.control.queries().session_ownership(session).await? else {
             return Ok(None);
@@ -57,9 +63,18 @@ impl ConversationService {
         }
         self.records.initialize(&bot.bot_id).await?;
         let directory = self.records.directory(&bot.bot_id).await?;
+        let default_workspace =
+            crate::workspaces::initialize_default(&self.control.db(), self.default_workspace()?)
+                .await?;
         let instructions = self
             .handoff
-            .topic_instructions(topic, &title, message)
+            .topic_instructions(
+                topic,
+                &title,
+                message,
+                &self.helper_profiles().await?,
+                &default_workspace.workspace_id,
+            )
             .await
             .map_err(|error| Error::Domain(format!("Cannot prepare Topic handoff: {error}")))?;
         let reference = BotRole::new_topic_session_reference(&bot.bot_id, topic);

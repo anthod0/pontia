@@ -636,3 +636,123 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
         targets[1].0
     );
 }
+
+#[tokio::test]
+async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
+    let (_root, pool, client, control, service) = fixture().await;
+    let (bot, main) = bot(&service).await;
+    std::fs::write(
+        control.pontia_home().join("bot/USER.md"),
+        "shared preference",
+    )
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bot_memories (id, content, kind, keywords, created_by)
+         VALUES ('release-memory', 'shared release fact', 'fact', json_array('release'), 'bot')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    control
+        .agent_profiles()
+        .create(profile("release-reviewer", MODEL, None), None)
+        .await
+        .unwrap();
+    let (workspace, _) = pontia_agent_control::workspaces::upsert_canonical_workspace(
+        &pool,
+        control.pontia_home().to_str().unwrap(),
+        Some("Release project"),
+    )
+    .await
+    .unwrap();
+    let messages = MessageService::new(pool);
+    let context = messages
+        .append(&bot, MessageKind::UserInput, "imported parent")
+        .await
+        .unwrap();
+    let root = service
+        .send_to_user(ReplyRequest {
+            session_id: main.clone(),
+            input: Reply {
+                message: "release scope".into(),
+                related_to: vec![context.id],
+                resolve_todos: vec![],
+                todo: true,
+            },
+        })
+        .await
+        .unwrap()
+        .message;
+    let topic = service
+        .create_topic(&bot, create(&root.id, "Release", true))
+        .await
+        .unwrap()
+        .topic;
+    messages
+        .append(&bot, MessageKind::UserInput, "main private history")
+        .await
+        .unwrap();
+    for n in 0..26 {
+        messages
+            .append_in_topic(
+                &bot,
+                MessageKind::BotReply,
+                &format!("release note {n:02}"),
+                Some(&topic.id),
+            )
+            .await
+            .unwrap();
+    }
+    let latest = service
+        .send_in_topic(&bot, "current topic input", Some(&topic.id))
+        .await
+        .unwrap();
+    let session = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    let handoff = instructions(&control, &session).await;
+    for body in [
+        "release scope",
+        "imported parent",
+        "release note 25",
+        "`release-reviewer`",
+        "shared preference",
+        "shared release fact",
+        &workspace.workspace_id,
+    ] {
+        assert!(handoff.contains(body), "{body}");
+    }
+    for body in [
+        "current topic input",
+        "main private history",
+        "release note 00",
+        "## Active Topics",
+    ] {
+        assert!(!handoff.contains(body), "{body}");
+    }
+
+    let next = restart_bot(&control, &service, &bot).await;
+    let main = instructions(&control, &next).await;
+    let topics = main
+        .split_once("## Active Topics\n")
+        .unwrap()
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap();
+    for field in [
+        &topic.id,
+        "Release",
+        &latest.message.created_at,
+        "open todos: 1",
+    ] {
+        assert!(topics.contains(field), "{field}");
+    }
+    assert!(main.contains("main private history"));
+    assert!(!main.contains("release note") && !main.contains("current topic input"));
+}
