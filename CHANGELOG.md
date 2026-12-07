@@ -435,7 +435,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Mark an existing Bot chat message as a todo or resolve it from the conversation. The Todo view separates pending items from recent activity grouped by day.
-- Use `pontia profile templates` to browse the recommended Agent Profiles, including offline. Bots can guide you through creating your first Profile. All six built-in templates enable YOLO mode by default.
+- Use `pontia profile templates` to browse the recommended Agent Profiles, including offline. Bots can guide you through creating your first Profile. All built-in templates enable YOLO mode by default.
 - Bots can search their own chat history when recalling earlier conversations.
 
 ### Changed
@@ -520,7 +520,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - On Linux and macOS, run `pontia auto-update enable` to check for updates every six hours. Use `pontia auto-update status` to inspect the schedule or `pontia auto-update disable` to turn it off.
-- Start an Agent Profile in Dashboard with one of six English-language presets: Researcher, Copywriter, Architect, Designer, Coder, or Motion designer. ACP templates use `client_key` to select the matching installed client.
+- Start an Agent Profile in Dashboard with one of four English-language presets: Researcher, Architect, Designer, or Coder. ACP templates use `client_key` to select the matching installed client.
 - Choose YOLO mode for Agent Profiles that should run without approval prompts.
 - Send `/reload` in an idle Bot chat to start a fresh Bot Session with your next message.
 - Create Antigravity and Kiro Sessions with `mode: "yolo"` to run without approval prompts. They keep their usual tools, MCP servers, and skills.

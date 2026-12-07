@@ -6,10 +6,8 @@ import GitDiffIcon from "phosphor-svelte/lib/GitDiffIcon";
 import MagnifyingGlassIcon from "phosphor-svelte/lib/MagnifyingGlassIcon";
 import PencilSimpleLineIcon from "phosphor-svelte/lib/PencilSimpleLineIcon";
 import GlobeHemisphereWestIcon from "phosphor-svelte/lib/GlobeHemisphereWestIcon";
-import PenNibIcon from "phosphor-svelte/lib/PenNibIcon";
 import TreeStructureIcon from "phosphor-svelte/lib/TreeStructureIcon";
 import PaletteIcon from "phosphor-svelte/lib/PaletteIcon";
-import FilmSlateIcon from "phosphor-svelte/lib/FilmSlateIcon";
 import RobotIcon from "phosphor-svelte/lib/RobotIcon";
 import TestTubeIcon from "phosphor-svelte/lib/TestTubeIcon";
 import builtInDocument from "$assets/agent-profile-templates.json";
@@ -45,10 +43,8 @@ export function templateClientName(template: ProfileTemplate, clients: AgentClie
 
 const templateIcons: Record<string, Component> = {
   "globe-hemisphere-west": GlobeHemisphereWestIcon,
-  "pen-nib": PenNibIcon,
   "tree-structure": TreeStructureIcon,
   palette: PaletteIcon,
-  "film-slate": FilmSlateIcon,
   bug: BugIcon,
   code: CodeIcon,
   "git-diff": GitDiffIcon,

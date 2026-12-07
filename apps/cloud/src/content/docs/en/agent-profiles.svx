@@ -11,7 +11,7 @@ Each enabled Client includes a default Profile with the same ID, such as `pi`, `
 
 ## Start from a template
 
-Open **Settings → Agent Profiles**, choose **New profile**, and select a template. Built-in templates include **Researcher**, **Copywriter**, **Architect**, **Designer**, **Coder**, and **Motion designer**. A template fills the form; you can edit every field before creating the Profile.
+Open **Settings → Agent Profiles**, choose **New profile**, and select a template. Built-in templates include **Researcher**, **Architect**, **Designer**, and **Coder**. A template fills the form; you can edit every field before creating the Profile.
 
 ## Fill in the Profile
 

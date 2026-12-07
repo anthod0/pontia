@@ -11,7 +11,7 @@ Agent Profile は、Agent Client、モデル、reasoning effort、権限モー�
 
 ## テンプレートから始める
 
-**Settings → Agent Profiles** を開き、**New profile** とテンプレートを選びます。組み込みテンプレートには **Researcher**、**Copywriter**、**Architect**、**Designer**、**Coder**、**Motion designer** があります。テンプレートがフォームを入力し、作成前にすべての項目を変更できます。
+**Settings → Agent Profiles** を開き、**New profile** とテンプレートを選びます。組み込みテンプレートには **Researcher**、**Architect**、**Designer**、**Coder** があります。テンプレートがフォームを入力し、作成前にすべての項目を変更できます。
 
 ## Profile を入力する
 

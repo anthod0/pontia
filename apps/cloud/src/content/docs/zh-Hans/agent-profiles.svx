@@ -11,7 +11,7 @@ Agent Profile（Dashboard 中文名为 Agent 配置）是一组可复用的 Agen
 
 ## 从模板开始
 
-打开**设置 → Agent 配置**，选择**新建配置**，再选择模板。内置模板包括 **Researcher**、**Copywriter**、**Architect**、**Designer**、**Coder** 和 **Motion designer**。模板会填写表单，创建前仍可修改全部字段。
+打开**设置 → Agent 配置**，选择**新建配置**，再选择模板。内置模板包括 **Researcher**、**Architect**、**Designer** 和 **Coder**。模板会填写表单，创建前仍可修改全部字段。
 
 ## 填写 Profile
 
