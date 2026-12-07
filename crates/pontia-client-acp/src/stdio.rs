@@ -16,12 +16,26 @@ pub(crate) async fn run<T, F>(
 where
     F: Future<Output = agent_client_protocol::Result<Result<T>>>,
 {
-    let mut child = Command::new(&launch.command)
+    let mut command = Command::new(&launch.command);
+    command
         .args(&launch.args)
         .envs(&launch.env)
         .env_remove("PONTIA_SESSION_ID")
         .env_remove("PONTIA_RUNTIME_INSTANCE_ID")
-        .current_dir(cwd)
+        .current_dir(cwd);
+    run_command(command, Duration::from_secs(30), timeout_message, connect).await
+}
+
+pub(crate) async fn run_command<T, F>(
+    mut command: Command,
+    timeout: Duration,
+    timeout_message: &'static str,
+    connect: impl FnOnce(ByteStreams<Compat<ChildStdin>, Compat<ChildStdout>>) -> F,
+) -> Result<T>
+where
+    F: Future<Output = agent_client_protocol::Result<Result<T>>>,
+{
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
@@ -30,7 +44,7 @@ where
     let writer = child.stdin.take().expect("piped stdin");
     let reader = child.stdout.take().expect("piped stdout");
     let operation = connect(ByteStreams::new(writer.compat_write(), reader.compat()));
-    let result = tokio::time::timeout(Duration::from_secs(30), operation).await;
+    let result = tokio::time::timeout(timeout, operation).await;
     // Closing stdin lets agents shut down any runtime processes they own.
     match tokio::time::timeout(Duration::from_secs(2), child.wait()).await {
         Ok(status) => {

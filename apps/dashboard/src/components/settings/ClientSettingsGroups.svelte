@@ -46,7 +46,7 @@
   })
   const quotaSupported = $derived(
     (['codex', 'claude-agent'].includes(client.client_type) && client.client_key === 'default') ||
-    (client.client_type === 'acp' && client.client_key === 'antigravity')
+    (client.client_type === 'acp' && ['antigravity', 'kiro'].includes(client.client_key))
   )
   const accountReady = $derived(!client.auth_supported || auth !== undefined)
   const signedOut = $derived(auth?.state === 'unauthenticated' || auth?.state === 'expired')

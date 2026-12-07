@@ -870,6 +870,20 @@ const weeklyQuota = {
   checked_at: "2026-12-06T12:00:00Z",
 };
 
+test("authenticated Kiro loads its credit allowance", async () => {
+  api.listAgentClients.mockResolvedValue([kiroClient()]);
+  api.getAgentClientAuth.mockResolvedValue(
+    clientAuth("authenticated", { method_id: kiroIamLogin.id }),
+  );
+  api.getAgentClientQuota.mockResolvedValue({
+    ...weeklyQuota,
+    windows: [],
+    balances: [{ ...weeklyQuota.balances[0], kind: "allowance", remaining: 8358.19 }],
+  });
+  render(AgentClientsPage);
+  expect(await screen.findByText("8,358.19")).toBeVisible();
+});
+
 test("mobile queries quota only inside the detail and fetches again when reopened", async () => {
   api.listAgentClients.mockResolvedValue([quotaClient]);
   api.getAgentClientAuth.mockResolvedValue(quotaAccount);

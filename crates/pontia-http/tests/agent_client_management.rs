@@ -179,7 +179,7 @@ async fn external_request(
 #[tokio::test]
 async fn quota_distinguishes_unsupported_clients_from_unknown_entries() {
     let (app, _root) = app().await;
-    for (client, key) in [("pi", "default"), ("acp", "kiro"), ("acp", "grok")] {
+    for (client, key) in [("pi", "default"), ("acp", "grok")] {
         let path = format!("/{client}/{key}/quota");
         let (status, data) = request(&app, "GET", &path, None, true).await;
         assert_eq!(status, StatusCode::OK);
@@ -195,6 +195,47 @@ async fn quota_distinguishes_unsupported_clients_from_unknown_entries() {
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(data["error"]["code"], "not_found");
     }
+}
+
+#[tokio::test]
+async fn kiro_quota_uses_the_configured_cli_and_v3_arguments() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let (app, _root) = app_with_acp(|root| {
+        let program = root.join("kiro-cli");
+        fs::write(
+            &program,
+            r#"#!/usr/bin/env python3
+import json, sys
+assert sys.argv[1:] == ["acp", "--agent-engine=v3"]
+for method, response in [
+    ("initialize", {"result":{"protocolVersion":1,"agentCapabilities":{}}}),
+    ("_kiro/account/getUsage", {"result":{"success":True,"data":{"usageBreakdowns":[
+        {"resourceType":"CREDIT","displayName":"Credits","used":12.5,"limit":20,"hasLimit":True}
+    ]}}}),
+]:
+    request = json.loads(input())
+    assert request["method"] == method
+    print(json.dumps({"jsonrpc":"2.0","id":request["id"],**response}), flush=True)
+sys.stdin.read()
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+        let mut kiro = pontia_client_acp::AcpAgents::builtin()
+            .get("kiro")
+            .unwrap()
+            .clone();
+        kiro.launch.command = program.display().to_string();
+        pontia_client_acp::registration_with_relay(
+            pontia_client_acp::AcpAgents::new([("kiro".into(), kiro)]),
+            root.join("relay"),
+        )
+    })
+    .await;
+    let (status, response) = request(&app, "GET", "/acp/kiro/quota", None, true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["quota"]["state"], "available");
+    assert_eq!(response["data"]["quota"]["balances"][0]["remaining"], 7.5);
 }
 
 #[tokio::test]
