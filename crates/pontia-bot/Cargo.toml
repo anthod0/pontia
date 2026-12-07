@@ -8,6 +8,7 @@ license.workspace = true
 pontia-agent-control.workspace = true
 pontia-core.workspace = true
 pontia-config.workspace = true
+pontia-storage-sqlite.workspace = true
 pontia-workflow.workspace = true
 tempfile = "3"
 tokio = { version = "1", features = ["fs", "rt", "sync"] }
@@ -22,5 +23,4 @@ uuid = { workspace = true, features = ["v4", "v7"] }
 [dev-dependencies]
 pontia-agent-control = { workspace = true, features = ["generic-test-client"] }
 pontia-runtime.workspace = true
-pontia-storage-sqlite.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "test-util"] }

@@ -174,10 +174,9 @@ pub struct MessageService {
 
 fn timeline_visibility(hide_topic_replies: bool) -> &'static str {
     if hide_topic_replies {
-        " AND (NOT EXISTS (SELECT 1 FROM bot_topic_messages WHERE message_id=m.id AND membership='reply')
-               OR EXISTS (SELECT 1 FROM bot_topic_messages WHERE message_id=m.id AND membership!='reply'))"
+        pontia_storage_sqlite::repositories::bot_messages::VISIBLE_WITHOUT_TOPIC_REPLIES
     } else {
-        ""
+        "1"
     }
 }
 
@@ -417,6 +416,7 @@ impl MessageService {
         ));
         query
             .push_bind(bot_id)
+            .push(" AND ")
             .push(timeline_visibility(hide_topic_replies));
         if let TimePage::Before(ms, id) | TimePage::After(ms, id) = page {
             query.push(if matches!(page, TimePage::After(..)) {
@@ -448,7 +448,7 @@ impl MessageService {
     ) -> Result<Option<TimedMessage>> {
         let mut tx = self.pool.begin().await?;
         let mut row: Option<TimedMessage> = sqlx::query_as(&format!(
-            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = ? AND id = ?{}",
+            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = ? AND id = ? AND {}",
             timeline_visibility(hide_topic_replies)
         ))
         .bind(bot_id)

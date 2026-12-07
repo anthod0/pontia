@@ -1,6 +1,7 @@
 use pontia_agent_control::queries::{OwnedSession, SessionEventSummary, TimePage};
 use pontia_core::delivery::DeliveryTarget;
 use pontia_core::{Error, Result, domain::EventType};
+use pontia_storage_sqlite::repositories::bot_messages::hidden_topic_reply_count;
 use serde::{Deserialize, Serialize};
 
 use super::{APPLICATION_ID, ConversationService, Notice};
@@ -126,6 +127,7 @@ pub struct TimelinePage {
     notice_session_id: Option<String>,
     file_link_session: Option<OwnedSession>,
     entries: Vec<TimelineEntry>,
+    hidden_topic_reply_count: u64,
     topic_count: i64,
     open_count: i64,
     archived_count: i64,
@@ -212,10 +214,17 @@ impl ConversationService {
         };
         let status = self.work_status(&bot, &activity).await?;
         let generation_notice = activity.generation_notice.lock().unwrap().clone();
+        let mut conn = self.control.db().acquire().await?;
         let (open_count, todo_topic_count, archived_count) =
-            crate::messages::topics::counts(&mut *self.control.db().acquire().await?, bot_id)
-                .await?;
+            crate::messages::topics::counts(&mut conn, bot_id).await?;
+        let hidden_topic_reply_count = if hide_topic_replies {
+            hidden_topic_reply_count(&mut conn, bot_id).await?
+        } else {
+            0
+        };
+        drop(conn);
         Ok(TimelinePage {
+            hidden_topic_reply_count,
             topic_count: open_count + archived_count,
             open_count,
             archived_count,

@@ -324,15 +324,32 @@ async fn topic_patch_rejects_invalid_fields_and_foreign_topics() {
 
 #[tokio::test]
 async fn main_timeline_can_hide_reply_only_messages() {
-    let (app, router, _, id) = topics_with_context().await;
+    let (app, router, first, id) = topics_with_context().await;
+    sqlx::query(
+        "INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms)
+         SELECT ?,id,'reply',timeline_ms FROM bot_messages WHERE id='context'",
+    )
+    .bind(first)
+    .execute(&app.db)
+    .await
+    .unwrap();
     let message = MessageService::new(app.db.clone())
         .append_in_topic("a", MessageKind::BotReply, "Follow up", Some(&id))
         .await
         .unwrap();
     let reply = message.id.as_str();
-    assert!(ids(&page(&app, &[]).await).contains(&reply));
+    let unfiltered = page(&app, &[]).await;
+    assert!(ids(&unfiltered).contains(&reply));
+    assert_eq!(unfiltered["hidden_topic_reply_count"], 0);
 
     let filter = ("hide_topic_replies", "true");
+    let latest = page(&app, &[filter, ("limit", "1")]).await;
+    let cursor = latest["next_before"].as_str().unwrap();
+    assert_eq!(latest["hidden_topic_reply_count"], 1);
+    assert_eq!(
+        page(&app, &[filter, ("before", cursor)]).await["hidden_topic_reply_count"],
+        1
+    );
     assert_eq!(
         ids(&page(&app, &[filter]).await),
         ["context", "root", "second", "outside"]
@@ -343,7 +360,9 @@ async fn main_timeline_can_hide_reply_only_messages() {
     );
 
     create(&router, reply).await;
-    assert!(ids(&page(&app, &[filter, ("around", reply)]).await).contains(&reply));
+    let around = page(&app, &[filter, ("around", reply)]).await;
+    assert!(ids(&around).contains(&reply));
+    assert_eq!(around["hidden_topic_reply_count"], 0);
     assert_eq!(
         get(&app, "a", &[("hide_topic_replies", "yes")]).await.0,
         StatusCode::BAD_REQUEST
