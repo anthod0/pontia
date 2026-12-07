@@ -56,10 +56,18 @@ test("the mobile schedule entry opens Schedules without loading the schedule lis
   expect(mocks.navigate).toHaveBeenCalledWith("/schedules", undefined, { scope: undefined });
 });
 
-test("the Schedules page loads the schedule list", async () => {
+test("the Schedules page loads the list once across filter changes", async () => {
   const listSchedules = vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
 
   render(SchedulesPage);
 
   await waitFor(() => expect(listSchedules).toHaveBeenCalledOnce());
+  expect(screen.getByRole("button", { name: "All", pressed: true })).toBeInTheDocument();
+
+  for (const name of ["Enabled", "Disabled", "All"]) {
+    const filter = screen.getByRole("button", { name });
+    await fireEvent.click(filter);
+    expect(filter).toHaveAttribute("aria-pressed", "true");
+  }
+  expect(listSchedules).toHaveBeenCalledOnce();
 });

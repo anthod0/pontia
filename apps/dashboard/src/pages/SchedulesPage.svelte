@@ -9,10 +9,8 @@
   const filters = ['all', 'enabled', 'disabled'] as const
   let filter = $state<(typeof filters)[number]>('all')
   const rows = $derived(schedules.data ?? [])
-  const enabled = $derived(rows.filter((s) => s.enabled).length)
   const selected = $derived(page.url.searchParams.get('id'))
   const detail = $derived(isMobileShell() && rows.some((s) => s.schedule_id === selected))
-  const counts = $derived({ all: rows.length, enabled, disabled: rows.length - enabled })
   function expand(id: string | null) {
     void navigate('/schedules', { id }, { replaceState: !isMobileShell() })
   }
@@ -37,7 +35,7 @@
               if (selected) expand(null)
             }}
           >
-            {$t(`schedule.${item}`)} <span class="tabular-nums">{counts[item]}</span>
+            {$t(`schedule.${item}`)}
           </button>
         {/each}
       </div>
