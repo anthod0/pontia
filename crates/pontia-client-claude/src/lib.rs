@@ -50,7 +50,7 @@ pub fn registration_with_host(host: Option<PathBuf>) -> ClientRegistration {
     });
     ClientRegistration {
         quota: Some(adapter.clone()),
-        auth: Some(Arc::new(auth::ClaudeAuth::default())),
+        auth: Some(Arc::new(auth::ClaudeAuth::new(adapter.host.clone()))),
         configuration: Some(Arc::new(Configuration {
             host: adapter.host.clone(),
         })),
@@ -68,6 +68,30 @@ pub fn registration_with_host(host: Option<PathBuf>) -> ClientRegistration {
 struct Configuration {
     host: Option<PathBuf>,
 }
+
+async fn sdk_binary(context: &DetectionContext<'_>, host: &Path) -> Option<PathBuf> {
+    use tokio::process::Command;
+    let node = context
+        .vars
+        .get("PONTIA_CLAUDE_NODE_PATH")
+        .map(String::as_str)
+        .unwrap_or("node");
+    let Ok(Some(node)) = context.executable(node) else {
+        return None;
+    };
+    // Resolve the same platform package as the SDK host's preflight.
+    let resolve = "require('node:module').createRequire(process.argv[1]).resolve('@anthropic-ai/claude-agent-sdk-' + process.platform + '-' + process.arch + '/claude')";
+    version::output(
+        Command::new(node)
+            .args(["-p", resolve])
+            .arg(host)
+            .env_clear()
+            .envs(context.vars),
+    )
+    .await
+    .map(PathBuf::from)
+}
+
 impl ClientConfiguration for Configuration {
     fn supports_mode(&self, _key: &str, _mode: pontia_core::SessionMode) -> bool {
         true
@@ -102,38 +126,16 @@ impl ClientConfiguration for Configuration {
         context: &'a DetectionContext<'_>,
     ) -> ClientOperation<'a, Option<String>> {
         Box::pin(async move {
-            use pontia_agent_control::client_contract::version;
-            use tokio::process::Command;
             let host = self
                 .host
                 .clone()
                 .unwrap_or_else(|| setup::host_path(context.pontia_home));
             let binary = if host.is_file() {
-                let node = context
-                    .vars
-                    .get("PONTIA_CLAUDE_NODE_PATH")
-                    .map(String::as_str)
-                    .unwrap_or("node");
-                let Ok(Some(node)) = context.executable(node) else {
-                    return Ok(None);
-                };
-                // Resolve the same platform package as the SDK host's preflight.
-                let resolve = "require('node:module').createRequire(process.argv[1]).resolve('@anthropic-ai/claude-agent-sdk-' + process.platform + '-' + process.arch + '/claude')";
-                let Some(path) = version::output(
-                    Command::new(node)
-                        .args(["-p", resolve])
-                        .arg(host)
-                        .env_clear()
-                        .envs(context.vars),
-                )
-                .await
-                else {
-                    return Ok(None);
-                };
-                PathBuf::from(path)
-            } else if let Ok(Some(native)) = context.executable("claude") {
-                native
+                sdk_binary(context, &host).await
             } else {
+                context.executable("claude").ok().flatten()
+            };
+            let Some(binary) = binary else {
                 return Ok(None);
             };
             Ok(context.cli_version(&binary, "").await)

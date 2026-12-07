@@ -1,31 +1,88 @@
-use std::{process::Stdio, time::Duration};
+use std::{path::PathBuf, process::Stdio, time::Duration};
 
 use pontia_agent_control::client_contract::{
     ClientAuth, ClientOperation,
     auth::{
-        AuthAccountInfo, AuthContext, AuthEventSink, AuthFlowHandle, AuthState, ClientAuthStatus,
-        StartLoginParams,
+        AuthAccountInfo, AuthContext, AuthEventSink, AuthFlowHandle, AuthMethodDescriptor,
+        AuthMethodKind, AuthState, ClientAuthStatus, StartLoginParams,
     },
 };
 use pontia_core::Error;
 use serde_json::Value;
+use tokio::process::Command;
+
+mod login;
+
+const SUBSCRIPTION: &str = "claude_subscription";
+const CONSOLE: &str = "anthropic_console";
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(crate) struct ClaudeAuth {
+    host: Option<PathBuf>,
     status_timeout: Duration,
 }
 
-impl Default for ClaudeAuth {
-    fn default() -> Self {
+impl ClaudeAuth {
+    pub(crate) fn new(host: Option<PathBuf>) -> Self {
         Self {
+            host,
             status_timeout: STATUS_TIMEOUT,
         }
     }
+
+    async fn command(&self, context: &AuthContext) -> pontia_core::Result<Command> {
+        let detection = context.detection_context();
+        let path = match detection.executable("claude").map_err(Error::Unavailable)? {
+            Some(path) => path,
+            None => {
+                let host = self
+                    .host
+                    .clone()
+                    .unwrap_or_else(|| crate::setup::host_path(&context.pontia_home));
+                if !host.is_file() {
+                    return Err(Error::Unavailable(
+                        "Claude Code executable not found".into(),
+                    ));
+                }
+                crate::sdk_binary(&detection, &host).await.ok_or_else(|| {
+                    Error::Unavailable("Claude Code SDK executable not found".into())
+                })?
+            }
+        };
+        let mut command = Command::new(path);
+        command
+            .arg("auth")
+            .env_clear()
+            .envs(context.vars.iter())
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        Ok(command)
+    }
+}
+
+fn status(state: AuthState) -> ClientAuthStatus {
+    let methods = [
+        (SUBSCRIPTION, "Claude subscription"),
+        (CONSOLE, "Anthropic Console (API billing)"),
+    ]
+    .into_iter()
+    .map(|(id, label)| AuthMethodDescriptor {
+        id: id.into(),
+        label: label.into(),
+        description: None,
+        kind: AuthMethodKind::OAuthCodePaste,
+        recommended: id == SUBSCRIPTION,
+        remote_compatible: true,
+        start_fields: vec![],
+    })
+    .collect();
+    ClientAuthStatus::new(state, methods, true)
 }
 
 fn unknown(detail: impl Into<String>) -> ClientAuthStatus {
-    ClientAuthStatus::new(AuthState::Unknown, Vec::new(), false).with_detail(detail)
+    status(AuthState::Unknown).with_detail(detail)
 }
 
 fn text(value: &Value, fields: &[&str]) -> Option<String> {
@@ -48,9 +105,9 @@ fn parse_status(stdout: &[u8]) -> ClientAuthStatus {
         .or_else(|| value.get("logged_in"))
         .and_then(Value::as_bool);
     match logged_in {
-        Some(false) => ClientAuthStatus::new(AuthState::Unauthenticated, Vec::new(), false),
+        Some(false) => status(AuthState::Unauthenticated),
         Some(true) => {
-            let mut status = ClientAuthStatus::new(AuthState::Authenticated, Vec::new(), false);
+            let mut status = status(AuthState::Authenticated);
             status.account = Some(AuthAccountInfo {
                 label: text(&value, &["email", "orgName", "org", "authMethod"]),
                 plan: text(&value, &["subscriptionType", "subscription"]),
@@ -75,19 +132,11 @@ impl ClientAuth for ClaudeAuth {
         context: &'a AuthContext,
     ) -> ClientOperation<'a, ClientAuthStatus> {
         Box::pin(async move {
-            let program = match context.detection_context().executable("claude") {
-                Ok(Some(program)) => program,
-                Ok(None) => return Ok(unknown("claude executable not found")),
-                Err(error) => return Ok(unknown(error)),
+            let mut command = match self.command(context).await {
+                Ok(command) => command,
+                Err(error) => return Ok(unknown(error.to_string())),
             };
-            let command = tokio::process::Command::new(program)
-                .args(["auth", "status", "--json"])
-                .env_clear()
-                .envs(context.vars.iter())
-                .stdin(Stdio::null())
-                .stderr(Stdio::null())
-                .kill_on_drop(true)
-                .output();
+            let command = command.args(["status", "--json"]).output();
             let output = match tokio::time::timeout(self.status_timeout, command).await {
                 Err(_) => return Ok(unknown("claude auth status timed out")),
                 Ok(Err(error)) => {
@@ -97,28 +146,38 @@ impl ClientAuth for ClaudeAuth {
                 }
                 Ok(Ok(output)) => output,
             };
+            let parsed = parse_status(&output.stdout);
+            if output.status.code() == Some(1) && parsed.state == AuthState::Unauthenticated {
+                return Ok(parsed);
+            }
             if !output.status.success() {
                 return Ok(unknown(format!(
                     "claude auth status exited with {}",
                     output.status
                 )));
             }
-            Ok(parse_status(&output.stdout))
+            Ok(parsed)
         })
     }
 
     fn start_login<'a>(
         &'a self,
         _key: &'a str,
-        _method_id: &'a str,
-        _params: StartLoginParams,
-        _context: &'a AuthContext,
-        _sink: AuthEventSink,
+        method_id: &'a str,
+        params: StartLoginParams,
+        context: &'a AuthContext,
+        sink: AuthEventSink,
     ) -> ClientOperation<'a, AuthFlowHandle> {
-        Box::pin(async {
-            Err(Error::Unsupported(
-                "Pontia does not manage Claude Code login".into(),
-            ))
+        Box::pin(async move {
+            let flag = match method_id {
+                SUBSCRIPTION => "--claudeai",
+                CONSOLE => "--console",
+                _ => return Err(Error::Domain("Unknown Claude Code login method".into())),
+            };
+            if !params.fields.is_empty() {
+                return Err(Error::Domain("Claude Code login takes no fields".into()));
+            }
+            login::start(self.command(context).await?, flag, sink)
         })
     }
 
@@ -126,12 +185,22 @@ impl ClientAuth for ClaudeAuth {
         &'a self,
         _key: &'a str,
         _scope: Option<&'a str>,
-        _context: &'a AuthContext,
+        context: &'a AuthContext,
     ) -> ClientOperation<'a, ()> {
-        Box::pin(async {
-            Err(Error::Unsupported(
-                "Pontia does not manage Claude Code logout".into(),
-            ))
+        Box::pin(async move {
+            let mut command = self.command(context).await?;
+            let status = tokio::time::timeout(
+                Duration::from_secs(10),
+                command.arg("logout").stdout(Stdio::null()).status(),
+            )
+            .await
+            .map_err(|_| Error::Unavailable("Claude Code logout timed out".into()))??;
+            if !status.success() {
+                return Err(Error::Unavailable(format!(
+                    "Claude Code logout exited with {status}"
+                )));
+            }
+            Ok(())
         })
     }
 }
