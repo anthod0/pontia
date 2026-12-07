@@ -85,23 +85,7 @@ fn pi_message_entry_to_items(entry: &Value) -> Vec<TimelineItem> {
             content_preview(message.get("content")),
             None,
         )],
-        Some("bashExecution") => vec![timeline_item(
-            entry,
-            0,
-            "bashExecution",
-            "user",
-            message
-                .get("command")
-                .and_then(Value::as_str)
-                .map(ToString::to_string),
-            None,
-            message
-                .get("output")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            None,
-        )],
+        Some("bashExecution") => bash_execution_items(entry, message),
         Some("custom") => vec![timeline_item(
             entry,
             0,
@@ -151,6 +135,41 @@ fn pi_message_entry_to_items(entry: &Value) -> Vec<TimelineItem> {
         )],
         _ => Vec::new(),
     }
+}
+
+fn bash_execution_items(entry: &Value, message: &Value) -> Vec<TimelineItem> {
+    let Some(command) = message.get("command").and_then(Value::as_str) else {
+        return Vec::new();
+    };
+    let arguments = serde_json::json!({ "command": command });
+    let mut call = timeline_item(
+        entry,
+        0,
+        "toolCall",
+        "tool",
+        Some("bash".into()),
+        Some("started".into()),
+        arguments.to_string(),
+        PiToolUseParser.parse_tool_use("bash", &arguments),
+    );
+    let failed =
+        message["cancelled"] == true || message["exitCode"].as_i64().is_some_and(|code| code != 0);
+    let mut result = timeline_item(
+        entry,
+        1,
+        "toolResult",
+        "tool",
+        Some("bash".into()),
+        Some(if failed { "error" } else { "completed" }.into()),
+        message["output"].as_str().unwrap_or_default().into(),
+        None,
+    );
+    let call_id = call.item_id.clone();
+    for item in [&mut call, &mut result] {
+        item.call_id = Some(call_id.clone());
+        item.raw_kind = Some("bashExecution".into());
+    }
+    vec![call, result]
 }
 
 fn assistant_block_item(entry: &Value, block_index: usize, block: &Value) -> Option<TimelineItem> {
@@ -311,5 +330,73 @@ fn truncate_preview(text: &str) -> String {
         format!("{preview}…")
     } else {
         preview
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pi_entry_to_items;
+    use pontia_agent_control::client_contract::raw_transcripts::ManagedToolUseInput;
+    use serde_json::json;
+
+    #[test]
+    fn bash_execution_pairs_command_and_output_by_entry() {
+        for (exit_code, cancelled, status) in [
+            (Some(0), false, "completed"),
+            (Some(2), false, "error"),
+            (None, true, "error"),
+        ] {
+            let entry = json!({"type": "message", "id": "shell", "message": {
+                "role": "bashExecution", "command": "pwd", "output": "/tmp\n",
+                "exitCode": exit_code, "cancelled": cancelled
+            }});
+            let items = pi_entry_to_items(&entry, 0);
+            let [call, result] = items.as_slice() else {
+                panic!("expected call and result")
+            };
+            assert_eq!(call.kind, "tool_call");
+            assert_eq!(call.title.as_deref(), Some("bash"));
+            assert_eq!(
+                call.managed_tool_use.as_ref().unwrap().input,
+                ManagedToolUseInput::Bash {
+                    command: "pwd".into(),
+                    timeout: None
+                }
+            );
+            assert_ne!(call.item_id, result.item_id);
+            assert!(call.call_id.is_some());
+            assert_eq!(call.call_id, result.call_id);
+            assert_eq!(result.kind, "tool_result");
+            assert_eq!(result.status.as_deref(), Some(status));
+            assert_eq!(result.content_preview, "/tmp\n");
+        }
+    }
+
+    #[test]
+    fn edit_calls_count_array_and_single_replacements() {
+        let edit = json!({"oldText": "a", "newText": ""});
+        for (arguments, expected) in [
+            (json!({"path":"f", "edits":[edit, edit]}), Some(2)),
+            (json!({"path":"f", "oldText":"a", "newText":""}), Some(1)),
+            (
+                json!({"path":"f", "edits":[edit], "oldText":"b", "newText":"c"}),
+                Some(2),
+            ),
+            (json!({"path":"f"}), None),
+        ] {
+            let entry = json!({"type":"message", "id":"assistant", "message":{
+                "role":"assistant", "content":[{"type":"toolCall", "name":"edit", "arguments":arguments}]
+            }});
+            let items = pi_entry_to_items(&entry, 0);
+            assert_eq!(
+                items[0].managed_tool_use.as_ref().map(|tool| &tool.input),
+                expected
+                    .map(|edits_count| ManagedToolUseInput::Edit {
+                        path: "f".into(),
+                        edits_count
+                    })
+                    .as_ref()
+            );
+        }
     }
 }

@@ -15,14 +15,19 @@ impl ToolUseParser for PiToolUseParser {
                 start_line: u64_field(arguments, "start_line"),
                 end_line: u64_field(arguments, "end_line"),
             },
-            "edit" => ManagedToolUseInput::Edit {
-                path: string_field(arguments, "path")?,
-                edits_count: arguments
-                    .get("edits")
-                    .and_then(Value::as_array)
-                    .map(|edits| edits.len() as u64)
-                    .unwrap_or(0),
-            },
+            "edit" => {
+                let path =
+                    string_field(arguments, "path").filter(|path| !path.trim().is_empty())?;
+                let edits = arguments["edits"].as_array();
+                let single = arguments["oldText"].is_string() && arguments["newText"].is_string();
+                if edits.is_none() && !single {
+                    return None;
+                }
+                ManagedToolUseInput::Edit {
+                    path,
+                    edits_count: edits.map_or(0, |edits| edits.len() as u64) + u64::from(single),
+                }
+            }
             "write" => ManagedToolUseInput::Write {
                 path: string_field(arguments, "path")?,
             },

@@ -143,6 +143,11 @@ describe("LiveOutputPublisher", () => {
       arguments: { value: true },
     });
     publisher.appendToolCall({
+      callId: "single",
+      toolName: "edit",
+      arguments: { path: "single.ts", oldText: "remove", newText: "" },
+    });
+    publisher.appendToolCall({
       callId: "edit_2",
       toolName: "edit",
       arguments: { path: "broken.ts" },
@@ -155,6 +160,7 @@ describe("LiveOutputPublisher", () => {
       { tool_name: "write", input: { type: "write", path: "out.txt" } },
       { tool_name: "bash", input: { type: "bash", command: "pnpm test", timeout: 30 } },
       undefined,
+      { tool_name: "edit", input: { type: "edit", path: "single.ts", edits_count: 1 } },
       undefined,
     ]);
   });

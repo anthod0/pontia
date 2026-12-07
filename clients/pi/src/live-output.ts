@@ -248,11 +248,10 @@ export class LiveOutputPublisher implements LiveOutputPublisherLike {
       this.enqueue({ type: "tool_output_updated", call_id: callId, ...item.output });
     } else if (native.type === "tool_execution_end") {
       if (native.result !== undefined) {
+        const text = toolResultContent(native.result);
         const truncated = nativeTruncated(native.result);
         const result: LiveToolResult =
-          native.isError === true
-            ? { error: native.result, truncated }
-            : { content: native.result, truncated };
+          native.isError === true ? { error: text, truncated } : { content: text, truncated };
         const budget = Math.max(0, 1024 * 1024 - this.toolBytes() + resultBytes(item.result));
         if (resultBytes(result) > budget) {
           const key = native.isError === true ? "error" : "content";
@@ -507,6 +506,21 @@ export class LiveOutputPublisher implements LiveOutputPublisherLike {
   }
 }
 
+function toolResultContent(result: unknown): unknown {
+  const record = asRecord(result);
+  if (!record) return result;
+  const content = record.content;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return JSON.stringify(content) ?? "";
+  return content
+    .flatMap((block) => {
+      const part = asRecord(block);
+      const text = part?.text ?? part?.thinking;
+      return typeof text === "string" ? [text] : [];
+    })
+    .join("\n");
+}
+
 function nativeTruncated(value: unknown): boolean {
   const result = asRecord(value);
   const details = asRecord(result?.details);
@@ -580,13 +594,15 @@ function managedToolUseFor(toolCall: CompleteToolCall): ManagedToolUse | undefin
     }
     case "edit": {
       const path = optionalString(input.path);
-      if (!path || !Array.isArray(input.edits)) return undefined;
+      const edits = Array.isArray(input.edits) ? input.edits : undefined;
+      const single = typeof input.oldText === "string" && typeof input.newText === "string";
+      if (!path || (!edits && !single)) return undefined;
       return {
         tool_name: toolCall.toolName,
         input: {
           type: "edit",
           path,
-          edits_count: input.edits.length,
+          edits_count: (edits?.length ?? 0) + Number(single),
         },
       };
     }

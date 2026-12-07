@@ -90,7 +90,7 @@ test("snapshots keep same-name parallel calls, cumulative output and final error
   ]);
   expect(
     updates.find((u: any) => u.type === "tool_result" && u.call_id === "two").result.error,
-  ).toEqual({ content: [{ type: "text", text: "error" }] });
+  ).toBe("error");
   await publisher.close();
 });
 
@@ -108,7 +108,13 @@ test("reconnect snapshots restore terminal facts and replace truncated cumulativ
       details: { truncation: { truncated: true } },
     },
   });
-  publisher.toolExecution(end("one", false, "ab"));
+  publisher.toolExecution({
+    ...end("one", false, "ab"),
+    result: {
+      content: [{ text: "ab" }, { type: "image", data: "ignored" }, { text: "done" }],
+      details: { truncated: true },
+    },
+  });
   reconnect();
   await vi.advanceTimersByTimeAsync(500);
   const snapshot = bodies.at(-1);
@@ -117,7 +123,7 @@ test("reconnect snapshots restore terminal facts and replace truncated cumulativ
   expect(snapshot.items[0]).toMatchObject({
     output: { text: "ab", truncated: true },
     status: { phase: "ended", outcome: "succeeded" },
-    result: { content: { content: [{ type: "text", text: "ab" }] } },
+    result: { content: "ab\ndone", truncated: true },
   });
   await publisher.close();
 });

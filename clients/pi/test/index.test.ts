@@ -2109,7 +2109,7 @@ describe("pontia pi extension lifecycle", () => {
     expect(bodies[0].items[0]).toMatchObject({
       status: { phase: "ended", outcome: "failed" },
       output: { text: "partial" },
-      result: { error: { content: [{ type: "text", text: "failed" }] } },
+      result: { error: "failed" },
     });
     expect(bodies[0].items[1].text).toBe("continuing");
   });
