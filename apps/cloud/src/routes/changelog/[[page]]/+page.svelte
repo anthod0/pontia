@@ -9,7 +9,20 @@
   import { siteOrigin } from "$lib/site";
   import LinkSimpleIcon from "phosphor-svelte/lib/LinkSimpleIcon";
 
-  let { data } = $props();
+  import { afterNavigate, goto } from "$app/navigation";
+  import { changelogPath } from "$lib/changelog-pagination";
+  import ListingPagination from "$lib/components/ListingPagination.svelte";
+  import type { PageProps } from "./$types";
+
+  let { data }: PageProps = $props();
+  afterNavigate(({ to }) => {
+    const hash = to?.url.hash;
+    if (!hash?.startsWith("#v")) return;
+    const page = data.versionPages[hash.slice(2)];
+    if (typeof page === "number" && page !== data.page) {
+      void goto(localizeHref(changelogPath(page)) + hash, { replaceState: true });
+    }
+  });
   const title = `${m.changelog_heading()} · Pontia`;
   const description = m.changelog_description();
 </script>
@@ -21,7 +34,7 @@
   <meta property="og:title" content={title} />
   <meta property="og:description" content={description} />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content={siteOrigin + localizeHref("/changelog")} />
+  <meta property="og:url" content={siteOrigin + localizeHref(changelogPath(data.page))} />
   <meta property="og:image" content={siteOrigin + "/og.png"} />
   <meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
@@ -30,10 +43,18 @@
 <a class="skip-link" href="#changelog">{m.skip_to_content()}</a>
 <SiteHeader showGetStarted />
 
+{#snippet pager()}
+  {#if data.pageCount > 1}
+    <ListingPagination page={data.page} pageCount={data.pageCount} pagePath={changelogPath}
+      range={m.changelog_range(data)} newerLabel={m.changelog_newer()} olderLabel={m.changelog_older()} />
+  {/if}
+{/snippet}
+
 <main id="changelog" class="page-width">
   <header>
     <h1 class="article-title">{m.changelog_heading()}</h1>
     <p>{description}</p>
+    {@render pager()}
   </header>
   {#each data.releases as release (release.version)}
     <section id={'v' + release.version}>
@@ -50,6 +71,7 @@
       </div>
     </section>
   {/each}
+  {@render pager()}
 </main>
 
 <SiteFooter />

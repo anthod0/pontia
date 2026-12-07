@@ -6,7 +6,7 @@
   import SiteHeader from "$lib/components/SiteHeader.svelte";
   import LocaleLinks from "$lib/components/LocaleLinks.svelte";
   import BlogDirectory from "$lib/components/BlogDirectory.svelte";
-  import BlogPagination from "$lib/components/BlogPagination.svelte";
+  import ListingPagination from "$lib/components/ListingPagination.svelte";
   import { blogPagePath, type blogListing } from "$lib/blog-listing";
   import { formatDate } from "$lib/blog";
   import { m } from "$lib/paraglide/messages";
@@ -70,7 +70,7 @@
         </li>
       {/each}
     </ul>
-    <BlogPagination page={data.page} pageCount={data.pageCount} start={data.start} end={data.end} total={data.total} />
+    <ListingPagination page={data.page} pageCount={data.pageCount} pagePath={blogPagePath} range={m.blog_range(data)} newerLabel={m.blog_newer()} olderLabel={m.blog_older()} />
   </div>
   <aside>
     <BlogDirectory variant="rail" months={data.months} total={data.total} {visible} active={active ?? data.posts[0]?.slug} />
