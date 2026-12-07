@@ -1,6 +1,6 @@
 ---
-title: "Beyond Slack Bots: Let Teammates @Mention Your Local Claude Code or Codex"
-description: "Does the last page of orders include nextCursor? Ask a teammate’s local coding agent in Pontia Cowork and get a response from their uncommitted branch changes."
+title: "Beyond Slack Bots: Ask a Teammate’s Local Agent"
+description: "Mention a teammate’s Claude Code or Codex bot in Pontia Cowork. Its owner reviews the request, and your channel gets an answer from their uncommitted code."
 published: "2026-12-04"
 ---
 

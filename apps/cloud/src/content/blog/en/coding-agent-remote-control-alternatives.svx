@@ -1,6 +1,6 @@
 ---
-title: "Remote control for Codex, Claude Code, and Pi: Happy, T3 Code, Pontia, and more compared"
-description: Compare Claude Code Remote Control, Codex in the ChatGPT app, Happy, T3 Code, Conductor, Pontia, and SSH with tmux for controlling coding agents from a phone. Covers supported agents, host machines, setup, connecting through Clash, sing-box, or a work VPN, analytics, and cost.
+title: "Remote Control for Codex, Claude Code, and Pi"
+description: "Compare seven ways to reach a coding agent from your phone, including Happy, T3 Code, and SSH. Check host support, VPN compatibility, privacy, and cost."
 published: "2026-11-12"
 ---
 

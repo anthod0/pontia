@@ -1,6 +1,6 @@
 ---
-title: "Running Codex and Pi on a VPS: a setup checklist for always-on coding agents"
-description: How to set up a Linux VPS for long-running coding agents like Codex and Pi and reach them from your phone, covering user accounts, systemd lingering, headless sign-in, session persistence, and remote access without open ports.
+title: "Run Codex and Pi on a VPS for Always-On Coding"
+description: "Set up headless sign-in and systemd lingering on a Linux host. Keep sessions running after logout and reconnect from your phone with Pontia or SSH."
 published: "2026-11-11"
 ---
 

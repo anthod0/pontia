@@ -1,6 +1,6 @@
 ---
-title: "Get a phone notification when Codex or Pi needs you"
-description: Push a notification to your phone when Codex CLI asks for approval or finishes a turn, and when Pi is waiting for input. Tested Codex hooks and a Pi extension that send through ntfy, with the privacy and trust details that trip people up.
+title: "Codex and Pi Phone Notifications with ntfy"
+description: "Set up Codex hooks and a Pi extension to alert your phone when a run needs approval or input. Choose what to send through ntfy to keep prompts private."
 published: "2026-11-12"
 ---
 

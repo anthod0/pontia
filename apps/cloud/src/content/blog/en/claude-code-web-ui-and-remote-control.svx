@@ -1,6 +1,6 @@
 ---
-title: "Claude Code Web UI and Remote Control: Cloud Sessions, claude rc, SSH+tmux, and Pontia Compared"
-description: "An engineering breakdown of the four ways to run Claude Code from a browser or phone: Anthropic Cloud Sessions (claude --cloud), Claude Remote Control (claude rc), SSH + tmux, and Pontia's E2E-encrypted local Dashboard with live localhost previews and parallel Bots."
+title: "Claude Code Web UI and Remote Control Compared"
+description: "Choose how to reach Claude Code from a phone or browser. Compare where cloud sessions, claude rc, SSH with tmux, and Pontia run your code."
 published: "2026-11-27"
 ---
 

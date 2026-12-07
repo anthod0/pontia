@@ -1,6 +1,6 @@
 ---
-title: "Remote control Grok Build CLI from your phone and browser (plus Grok Build vs Claude Code vs Codex)"
-description: "Does Grok have remote control? How Grok Build CLI works over ACP, how to install, authenticate, and remote-control local grok sessions from a phone or browser with Pontia, and how to combine Grok Build, Claude Code, and Codex in one repository."
+title: "Grok Build CLI Remote Control from Your Phone"
+description: "Install and authenticate Grok Build, connect a local session to Pontia through ACP, and divide work with Claude Code and Codex in the same repository."
 published: "2026-11-27"
 ---
 

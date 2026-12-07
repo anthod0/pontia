@@ -1,6 +1,6 @@
 ---
-title: "Claude Code Agent Teams vs. Multiplayer Teams: Who Owns the Next Decision?"
-description: "A fix landed, but did it ship? Compare Claude Code Agent Teams' single-developer boundaries with Pontia Helpers, Workflows, and explicit Cowork verification across teammates."
+title: "Claude Code Agent Teams vs. Multiplayer Workspaces"
+description: "Follow a duplicate-invoice fix from a developer’s laptop to release verification. See where Claude Code teammates, Pontia Helpers, and Cowork each fit."
 published: "2026-12-04"
 ---
 

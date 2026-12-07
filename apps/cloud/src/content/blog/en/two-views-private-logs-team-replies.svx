@@ -1,6 +1,6 @@
 ---
-title: "Two Views of One Task: Separating Private Agent Logs from Team Channel Replies"
-description: "Design a human-agent team workflow around two readers. See how Pontia gives the owner diagnostic detail and sends actionable AI agent team replies to the original Cowork channel."
+title: "Private Agent Logs and Team Replies in Cowork"
+description: "Follow a duplicate-invoice investigation from a private diagnostic log to a release channel, where the team gets a ship decision and the check behind it."
 published: "2026-12-04"
 ---
 

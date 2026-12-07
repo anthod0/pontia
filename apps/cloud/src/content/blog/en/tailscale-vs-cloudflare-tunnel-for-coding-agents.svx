@@ -1,6 +1,6 @@
 ---
-title: "Tailscale vs Cloudflare Tunnel: reaching a coding agent server from your phone"
-description: How to reach Codex or Pi on a home server or VPS from a phone without opening ports. Compares Tailscale, Cloudflare Tunnel with cloudflared, and Cloudflare's browser SSH terminal, with setup steps and the pitfalls, including conflicts with other VPNs and proxies.
+title: "Tailscale vs Cloudflare Tunnel for Coding Agents"
+description: "Reach Codex or Pi from your phone with Tailscale and Mosh, or use Cloudflare Tunnel to keep your VPN slot free. Compare SSH setup and proxy conflicts."
 published: "2026-11-12"
 ---
 

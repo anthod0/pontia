@@ -1,6 +1,6 @@
 ---
-title: "How to use Pi coding agent from your phone"
-description: Follow and steer Pi coding agent sessions from your phone while keeping the native Pi TUI. Compares Pontia with do-it-yourself SSH and tmux, and Pi in Termux, plus tmux key setup and safety notes.
+title: "How to Use the Pi Coding Agent from Your Phone"
+description: "Steer a Pi session with Pontia or SSH and tmux, keep keyboard shortcuts working in the terminal, or run Pi directly on Android with Termux."
 published: "2026-11-11"
 ---
 

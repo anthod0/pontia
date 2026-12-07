@@ -1,6 +1,6 @@
 ---
-title: "Local Coding Agent Workflow: Task DAG Outside, Agent Loop Inside"
-description: "A multi-agent workflow for local coding CLIs: fan out cross-module work as a task DAG with file ownership and Git worktrees, and keep edit-test-fix in the agent loop."
+title: "Local Coding Agent Workflows: Task DAGs and Loops"
+description: "Split a four-module feature across Git worktrees with clear file ownership. Use dependencies to coordinate agents while each one edits and tests its code."
 published: "2026-12-01"
 ---
 

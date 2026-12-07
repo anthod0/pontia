@@ -1,6 +1,6 @@
 ---
-title: "Is your coding agent remote end-to-end encrypted? What the relay, key service, and app can see"
-description: What Anthropic, OpenAI, T3 Connect, Cloudflare, Happy, Tailscale, and Pontia can see when you control Claude Code, Codex, or Pi from your phone. Explains what end-to-end encryption protects, who hands out the keys, and when self-hosting the relay helps.
+title: "Coding Agent Remote Access: End-to-End Encryption"
+description: "Trace prompts from your phone to the model provider. See who controls the keys, what a relay can read, and when to host your own Pontia Edge."
 published: "2026-11-12"
 ---
 

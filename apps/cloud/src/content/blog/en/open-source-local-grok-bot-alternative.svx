@@ -1,6 +1,6 @@
 ---
-title: "Open-source Grok Bot alternatives: cloud VMs vs local CLI orchestration"
-description: "An architectural comparison of xAI Grok Bot, Claude Code, Codex, and open-source Grok Bot alternatives including OpenBot, rakazo, OpenMausBot, Orca, Suparagent, PiBot, and Pontia."
+title: "Open-Source Grok Bot Alternatives: Cloud or Local?"
+description: "Compare hosted VMs with agents that run in your checkout. See how alternatives to xAI’s Grok Bot handle credentials, task isolation, and mobile approvals."
 published: "2026-11-27"
 ---
 

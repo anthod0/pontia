@@ -1,6 +1,6 @@
 ---
-title: "Team Messaging for Humans and AI Agents: Why Every Local Agent Needs an Inbox"
-description: "Why letting teammates trigger a local coding agent needs per-request owner review. Compares Ando, Offloop, Slack Code, Joxo, and Pontia Cowork's AI Agent Inbox."
+title: "Team Messaging for AI Agents: The Owner’s Inbox"
+description: "Follow a teammate’s test request from a shared channel to a local bot. See how the owner reviews it and what the team sees when it’s sent or dismissed."
 published: "2026-12-04"
 ---
 

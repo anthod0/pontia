@@ -1,6 +1,6 @@
 ---
-title: "What Is an Agent-Native Multiplayer AI Workspace? Beyond Shared Chat"
-description: "Why single-player AI stalls at team handoffs, how four multiplayer AI workspace models compare, and how Pontia Cowork brings each teammate’s local coding agent into shared team channels."
+title: "Multiplayer AI Workspaces: Four Models for Teams"
+description: "Compare four ways to share AI work, from team chats to local coding agents. Follow a designer’s request for QA to check a mobile layout in Pontia Cowork."
 published: "2026-12-04"
 ---
 

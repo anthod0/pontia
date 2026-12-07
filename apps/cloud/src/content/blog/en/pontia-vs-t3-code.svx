@@ -1,6 +1,6 @@
 ---
-title: "Pontia vs T3 Code: comparing two open-source coding agent control planes"
-description: "An engineering comparison of Pontia and T3 Code (t3code v0.1.13) as a coding agent control plane and T3 Code alternative: Lead Bots vs multi-thread worktrees, T3 Connect vs E2E encrypted Edge relays, remote and mobile workflows, previews, and when to choose each."
+title: "Pontia vs T3 Code for Local Coding Agents"
+description: "Compare T3 Code’s Git worktrees and PR tools with Pontia’s Lead Bots and Helpers. See how T3 Connect and Pontia Edge handle access from your phone."
 published: "2026-11-27"
 ---
 
