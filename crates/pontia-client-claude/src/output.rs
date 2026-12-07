@@ -59,12 +59,22 @@ pub(crate) async fn publish(
         }],
         Some("tool") => {
             let name = field(event, "name")?;
+            let call_id = field(event, "call_id")?;
+            let arguments = &event["arguments"];
+            let (title, preview) = if name == "AskUserQuestion" {
+                (
+                    crate::tool_use::QUESTIONS_TITLE,
+                    input.questions.prompt(Some(call_id), arguments).into(),
+                )
+            } else {
+                (name, arguments.clone())
+            };
             vec![LiveOutputUpdate::ToolCall {
-                item_id: format!("tool:{}", field(event, "call_id")?),
-                call_id: field(event, "call_id")?.into(),
-                tool_name: name.into(),
-                arguments: event["arguments"].clone(),
-                managed_tool_use: crate::tool_use::from_call(name, &event["arguments"]),
+                item_id: format!("tool:{call_id}"),
+                call_id: call_id.into(),
+                tool_name: title.into(),
+                arguments: preview,
+                managed_tool_use: crate::tool_use::from_call(name, arguments),
             }]
         }
         Some("tool_progress") => vec![LiveOutputUpdate::ToolStatusUpdated {
@@ -76,9 +86,16 @@ pub(crate) async fn publish(
         }],
         Some("tool_result") => {
             let failed = event["failed"].as_bool().ok_or_else(invalidated)?;
+            let call_id = field(event, "call_id")?;
+            let content = input.questions.result(Some(call_id), &event["content"]);
+            let (content, error) = if failed {
+                (None, Some(content))
+            } else {
+                (Some(content), None)
+            };
             vec![
                 LiveOutputUpdate::ToolStatusUpdated {
-                    call_id: field(event, "call_id")?.into(),
+                    call_id: call_id.into(),
                     status: LiveToolStatus {
                         phase: LiveToolPhase::Ended,
                         outcome: Some(if failed {
@@ -89,10 +106,10 @@ pub(crate) async fn publish(
                     },
                 },
                 LiveOutputUpdate::ToolResult {
-                    call_id: field(event, "call_id")?.into(),
+                    call_id: call_id.into(),
                     result: LiveToolResult {
-                        content: (!failed).then(|| event["content"].clone()),
-                        error: failed.then(|| event["content"].clone()),
+                        content,
+                        error,
                         truncated: false,
                     },
                 },

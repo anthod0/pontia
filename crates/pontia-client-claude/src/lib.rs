@@ -343,6 +343,7 @@ impl ClientSession for Adapter {
                     id: id.clone(),
                     turn: None,
                     sequence: 0,
+                    questions: Default::default(),
                 });
             }
             let result = peer

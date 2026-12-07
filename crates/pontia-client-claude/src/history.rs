@@ -10,7 +10,7 @@ use pontia_core::{
     domain::{DomainEvent, EventType, TurnState},
 };
 use serde_json::{Value, json};
-use std::{collections::HashMap, path::Path, process::Stdio, sync::Arc, time::Duration};
+use std::{path::Path, process::Stdio, sync::Arc, time::Duration};
 use tokio::{io::AsyncWriteExt, process::Command, sync::OnceCell};
 
 fn source_unavailable() -> Error {
@@ -108,7 +108,7 @@ fn anchor(binding: &AgentBindingResolveRequest, value: &str) -> Result<String> {
 impl ClientData for Adapter {
     fn timeline_cache_policy(&self) -> Option<TimelineCachePolicy> {
         Some(TimelineCachePolicy {
-            render_version: 2,
+            render_version: 3,
             read_while_online: true,
             backfill_all_turns_on_miss: true,
             supports_session_checkpoints: false,
@@ -323,7 +323,7 @@ impl NativeHistory for History {
                         message: "Reversed native message boundaries".into(),
                     });
                 }
-                let mut questions = HashMap::new();
+                let mut questions = crate::tool_use::Questions::default();
                 for (index, message) in messages.iter().enumerate().take(end).skip(start) {
                     render(message, index, &range.turn_id, &mut items, &mut questions);
                 }
@@ -417,35 +417,12 @@ impl NativeHistory for History {
     }
 }
 
-// The SDK history reader exposes the original question input and the native text
-// result. Match against the actual choices so punctuation inside labels is preserved.
-fn answered_questions(questions: &[Value], content: &str) -> Option<String> {
-    let mut remaining = content.strip_prefix("Your questions have been answered: ")?;
-    let mut lines = Vec::new();
-    for (i, question) in questions.iter().enumerate() {
-        if i > 0 {
-            remaining = remaining.strip_prefix(", ")?;
-        }
-        let prompt = question["question"].as_str()?;
-        remaining = remaining.strip_prefix(&format!(r#""{prompt}"=""#))?;
-        let (answer, suffix) = question["options"]
-            .as_array()?
-            .iter()
-            .filter_map(|o| o["label"].as_str())
-            .filter_map(|label| Some((label, remaining.strip_prefix(label)?.strip_prefix('"')?)))
-            .find(|(_, suffix)| suffix.starts_with(", ") || suffix.starts_with(". "))?;
-        remaining = suffix;
-        lines.push(format!("{prompt} → {answer}"));
-    }
-    Some(lines.join("\n"))
-}
-
 fn render(
     message: &Value,
     position: usize,
     turn: &str,
     items: &mut Vec<TurnTimelineItem>,
-    questions: &mut HashMap<String, Vec<Value>>,
+    questions: &mut crate::tool_use::Questions,
 ) {
     if message["isCompactSummary"] == true
         || message["is_meta"] == true
@@ -480,21 +457,12 @@ fn render(
                 ),
                 Some("tool_use") if block["name"] == "AskUserQuestion" => {
                     let id = block["id"].as_str();
-                    let prompts = block["input"]["questions"].as_array();
-                    if let (Some(id), Some(prompts)) = (id, prompts) {
-                        questions.insert(id.to_owned(), prompts.clone());
-                    }
-                    let text = prompts
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|q| q["question"].as_str())
-                        .collect::<Vec<_>>()
-                        .join("\n");
+                    let text = questions.prompt(id, &block["input"]);
                     (
                         "tool_call",
                         "assistant",
                         text,
-                        Some("Questions and answers".into()),
+                        Some(crate::tool_use::QUESTIONS_TITLE.into()),
                         id.map(str::to_owned),
                         None,
                         None,
@@ -516,23 +484,18 @@ fn render(
                     "tool_result",
                     "tool",
                     {
-                        let content = &block["content"];
-                        block["tool_use_id"]
-                            .as_str()
-                            .and_then(|id| questions.remove(id))
-                            .and_then(|questions| answered_questions(&questions, content.as_str()?))
-                            .unwrap_or_else(|| {
-                                content
-                                    .as_str()
-                                    .map(str::to_owned)
-                                    .unwrap_or_else(|| content.to_string())
-                            })
+                        let content =
+                            questions.result(block["tool_use_id"].as_str(), &block["content"]);
+                        match content {
+                            Value::String(text) => text,
+                            other => other.to_string(),
+                        }
                     },
                     None,
                     block["tool_use_id"].as_str().map(str::to_owned),
                     Some(
                         if block["is_error"] == true {
-                            "failed"
+                            "error"
                         } else {
                             "completed"
                         }
@@ -574,14 +537,14 @@ mod tests {
             {"question":"Say \"yes\"?", "options":[{"label":"Yes, please"}]}
         ]);
         let mut items = Vec::new();
-        let mut calls = HashMap::new();
+        let mut calls = crate::tool_use::Questions::default();
         let call = json!({"type":"assistant","message":{"content":[
             {"type":"tool_use","name":"AskUserQuestion","id":"ask","input":{"questions":questions}}
         ]}});
         render(&call, 0, "turn", &mut items, &mut calls);
         let result = |content: &str| {
             json!({"type":"user","message":{"content":[
-                {"type":"tool_result","tool_use_id":"ask","content":content}
+                {"type":"tool_result","tool_use_id":"ask","content":[{"type":"text","text":content}]}
             ]}})
         };
         render(
@@ -602,7 +565,10 @@ mod tests {
             "Which tone? → Casual\nSay \"yes\"? → Yes, please"
         );
         render(&call, 2, "turn", &mut items, &mut calls);
-        render(&result("User declined"), 3, "turn", &mut items, &mut calls);
+        let mut decline = result("User declined");
+        decline["message"]["content"][0]["is_error"] = json!(true);
+        render(&decline, 3, "turn", &mut items, &mut calls);
         assert_eq!(items[3].item.content_preview, "User declined");
+        assert_eq!(items[3].item.status.as_deref(), Some("error"));
     }
 }

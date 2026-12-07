@@ -1802,8 +1802,11 @@ async fn reasoning_deltas_share_live_output_with_text_and_tools() {
     ));
     assert!(matches!(
         &snapshot.items[2],
-        LiveOutputItem::ToolCall { status: Some(status), result: Some(_), .. }
-            if status.phase == LiveToolPhase::Ended
+        LiveOutputItem::ToolCall { tool_name, arguments, status: Some(status), result: Some(result), .. }
+            if tool_name == "Questions and answers"
+                && arguments == "Continue?"
+                && result.error == Some(json!("User declined\nSkipped"))
+                && status.phase == LiveToolPhase::Ended
                 && status.outcome == Some(LiveToolOutcome::Failed)
     ));
     h.gate(&session, 1, "finish");

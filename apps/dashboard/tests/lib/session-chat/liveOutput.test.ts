@@ -91,6 +91,23 @@ test("applies token deltas and replaces transcript assistant content without hid
   expect(messages.some((message) => message.thoughtSteps?.[0]?.id === "old-tool")).toBe(false);
 });
 
+test("preserves multiline string arguments in live tool calls", () => {
+  const overlays = applyLiveOutputEvent({}, "session-1", {
+    ...snapshot(),
+    items: [
+      {
+        kind: "tool_call",
+        item_id: "ask",
+        call_id: "ask",
+        tool_name: "Questions and answers",
+        arguments: 'Which tone?\nSay "yes"?',
+      },
+    ],
+  });
+  const messages = mergeLiveOutputMessages(transcript, [turn], overlays);
+  expect(messages.at(-1)?.thoughtSteps?.[0]?.content).toBe('Which tone?\nSay "yes"?');
+});
+
 test("splits streamed output into ordered segments of activity followed by text", () => {
   let overlays = applyLiveOutputEvent({}, "session-1", snapshot());
   overlays = applyLiveOutputEvent(overlays, "session-1", {

@@ -193,6 +193,7 @@ impl Peer {
                         id: field(event, "input_id")?.into(),
                         turn: ack.turn_id.clone(),
                         sequence: 0,
+                        questions: Default::default(),
                     });
                 }
                 if let Some(input) = state

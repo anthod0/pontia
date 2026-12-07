@@ -1,4 +1,6 @@
-use pontia_agent_control::client_contract::raw_transcripts::{ManagedToolUse, ManagedToolUseInput};
+use pontia_agent_control::client_contract::raw_transcripts::{
+    ManagedPlanEntry, ManagedToolUse, ManagedToolUseInput,
+};
 use serde_json::Value;
 
 pub(crate) fn from_call(tool_name: &str, arguments: &Value) -> Option<ManagedToolUse> {
@@ -31,6 +33,19 @@ pub(crate) fn from_call(tool_name: &str, arguments: &Value) -> Option<ManagedToo
             command: string_field(arguments, "command")?,
             timeout: u64_field(arguments, "timeout"),
         },
+        "TodoWrite" => ManagedToolUseInput::Plan {
+            entries: arguments["todos"]
+                .as_array()?
+                .iter()
+                .map(|todo| {
+                    Some(ManagedPlanEntry {
+                        content: string_field(todo, "content")?,
+                        priority: "medium".into(),
+                        status: string_field(todo, "status")?,
+                    })
+                })
+                .collect::<Option<_>>()?,
+        },
         _ => return None,
     };
     Some(ManagedToolUse {
@@ -47,14 +62,85 @@ fn u64_field(value: &Value, key: &str) -> Option<u64> {
     value.get(key).and_then(Value::as_u64)
 }
 
+pub(crate) const QUESTIONS_TITLE: &str = "Questions and answers";
+
+#[derive(Default)]
+pub(crate) struct Questions(std::collections::HashMap<String, Vec<Value>>);
+
+impl Questions {
+    pub(crate) fn prompt(&mut self, id: Option<&str>, arguments: &Value) -> String {
+        let Some(prompts) = arguments["questions"].as_array() else {
+            return String::new();
+        };
+        if let Some(id) = id {
+            self.0.insert(id.to_owned(), prompts.clone());
+        }
+        prompts
+            .iter()
+            .filter_map(|q| q["question"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    pub(crate) fn result(&mut self, id: Option<&str>, content: &Value) -> Value {
+        let questions = id.and_then(|id| self.0.remove(id));
+        let text = match content {
+            Value::String(text) => text.clone(),
+            Value::Array(blocks) => {
+                let parts: Vec<_> = blocks
+                    .iter()
+                    .filter(|b| b["type"] == "text")
+                    .filter_map(|b| b["text"].as_str())
+                    .collect();
+                if parts.is_empty() {
+                    return content.clone();
+                }
+                parts.join("\n")
+            }
+            _ => return content.clone(),
+        };
+        questions
+            .and_then(|questions| answered_questions(&questions, &text))
+            .unwrap_or(text)
+            .into()
+    }
+}
+
+// Match the original choices so punctuation inside SDK answer labels is preserved.
+fn answered_questions(questions: &[Value], content: &str) -> Option<String> {
+    let mut remaining = content.strip_prefix("Your questions have been answered: ")?;
+    let mut lines = Vec::new();
+    for (i, question) in questions.iter().enumerate() {
+        if i > 0 {
+            remaining = remaining.strip_prefix(", ")?;
+        }
+        let prompt = question["question"].as_str()?;
+        remaining = remaining.strip_prefix(&format!(r#""{prompt}"=""#))?;
+        let (answer, suffix) = question["options"]
+            .as_array()?
+            .iter()
+            .filter_map(|o| o["label"].as_str())
+            .filter_map(|label| Some((label, remaining.strip_prefix(label)?.strip_prefix('"')?)))
+            .find(|(_, suffix)| suffix.starts_with(", ") || suffix.starts_with(". "))?;
+        remaining = suffix;
+        lines.push(format!("{prompt} → {answer}"));
+    }
+    Some(lines.join("\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
 
     #[test]
-    fn maps_claude_file_and_command_tools_to_managed_cards() {
+    fn maps_claude_tools_to_managed_cards() {
         let cases = [
+            (
+                "TodoWrite",
+                json!({"todos":[{"content":"Test","activeForm":"Testing","status":"in_progress"}]}),
+                json!({"tool_name":"TodoWrite","input":{"type":"plan","entries":[{"content":"Test","status":"in_progress","priority":"medium"}]}}),
+            ),
             (
                 "Read",
                 json!({"file_path":"src/main.rs","offset":4,"limit":3}),

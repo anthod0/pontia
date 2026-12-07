@@ -13,6 +13,7 @@ pub(crate) struct Input {
     pub id: String,
     pub turn: Option<String>,
     pub sequence: u64,
+    pub questions: crate::tool_use::Questions,
 }
 #[derive(Default)]
 pub(crate) struct State {

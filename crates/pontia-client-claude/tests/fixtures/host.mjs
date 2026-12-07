@@ -398,15 +398,15 @@ if (process.argv[2] === "history-info") {
           kind: "tool",
           input_id: active.id,
           call_id: "tool-call",
-          name: "Read",
-          arguments: { file_path: "test.txt" },
+          name: "AskUserQuestion",
+          arguments: { questions: [{ question: "Continue?", options: [{ label: "Yes" }] }] },
         });
         event({
           kind: "tool_result",
           input_id: active.id,
           call_id: "tool-call",
           failed: true,
-          content: "denied",
+          content: [{ type: "text", text: "User declined" }, { type: "image" }, { type: "text", text: "Skipped" }],
         });
       }
       if (active.text === "managed-tools") {

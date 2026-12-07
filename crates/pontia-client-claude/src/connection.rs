@@ -227,6 +227,7 @@ impl Adapter {
                             id: id.into(),
                             turn: Some(turn),
                             sequence: 0,
+                            questions: Default::default(),
                         });
                     }
                 }

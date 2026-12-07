@@ -374,12 +374,13 @@ function formatResult(result: LiveToolResult): string {
     .filter((key) => key in result)
     .map((key) => {
       const value = result[key as "content" | "error"];
-      return typeof value === "string" ? value : formatArguments(value);
+      return formatArguments(value);
     })
     .join("\n\n");
 }
 
 function formatArguments(argumentsValue: unknown): string {
+  if (typeof argumentsValue === "string") return argumentsValue;
   try {
     return JSON.stringify(argumentsValue, null, 2);
   } catch {
