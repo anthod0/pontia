@@ -81,39 +81,41 @@
 
 <svelte:window onpopstate={updatePath} onclick={updatePathAfterNavigation} />
 
-<header class={['flex items-center', chatPath ? 'pointer-events-none h-12 px-4' : settingsPath ? 'bg-surface h-12' : 'bg-surface h-8 px-4']}>
+<header class={['flex items-center', chatPath ? 'pointer-events-none h-12 gap-2 px-4' : settingsPath ? 'bg-surface h-12' : 'bg-surface h-8 px-4']}>
   {#if settingsPath}
     <h1 class="px-6 text-base font-semibold text-heading">{settingsTitle}</h1>
   {:else if title || currentBot}
     <div class={['flex min-w-0 items-center gap-1', chatPath && 'pointer-events-auto h-8 rounded-chip bg-popover px-1 border border-border']}>
-    {#if botId && currentBot}
-      <h1 class="mx-1 min-w-0 max-w-80">
-        <button
-          type="button"
-          class="flex w-full min-w-0 items-center gap-1.5 rounded-chip px-2 text-left text-sm font-normal text-heading focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none py-0.5"
-          title={$t('bots.edit')}
-          aria-haspopup="dialog"
-          onclick={() => { botSettingsOpen = true }}
-        >
-          <BotAvatar shape={currentBot.avatar_shape} color={currentBot.avatar_color} class="size-5" />
-          <span class="min-w-0 truncate">{currentBot.name}</span>
-        </button>
-      </h1>
-      <BotViewToggle {botId}/>
-    {:else if title}
-      <h1 class="mx-1 min-w-0 max-w-80">
-        <button
-          type="button"
-          class="group flex w-full min-w-0 items-center gap-1.5 rounded-chip px-2 py-0.5 text-left text-sm font-normal text-heading focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          title={$t('common.renameNamed', { name: title })}
-          onclick={openRenameDialog}
-        >
-          <span class="min-w-0 truncate">{title}</span>
-          <PencilSimpleIcon aria-hidden="true" class="hidden size-3.5 shrink-0 text-muted-foreground group-hover:block group-focus-visible:block" />
-        </button>
-      </h1>
+      {#if botId && currentBot}
+        <h1 class="mx-1 min-w-0 max-w-80">
+          <button
+            type="button"
+            class="flex w-full min-w-0 items-center gap-1.5 rounded-chip px-2 text-left text-sm font-normal text-heading focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none py-0.5"
+            title={$t('bots.edit')}
+            aria-haspopup="dialog"
+            onclick={() => { botSettingsOpen = true }}
+          >
+            <BotAvatar shape={currentBot.avatar_shape} color={currentBot.avatar_color} class="size-5" />
+            <span class="min-w-0 truncate">{currentBot.name}</span>
+          </button>
+        </h1>
+      {:else if title}
+        <h1 class="mx-1 min-w-0 max-w-80">
+          <button
+            type="button"
+            class="group flex w-full min-w-0 items-center gap-1.5 rounded-chip px-2 py-0.5 text-left text-sm font-normal text-heading focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            title={$t('common.renameNamed', { name: title })}
+            onclick={openRenameDialog}
+          >
+            <span class="min-w-0 truncate">{title}</span>
+            <PencilSimpleIcon aria-hidden="true" class="hidden size-3.5 shrink-0 text-muted-foreground group-hover:block group-focus-visible:block" />
+          </button>
+        </h1>
+      {/if}
+    </div>
+    {#if currentBot && botId}
+      <BotViewToggle {botId} class="pointer-events-auto h-8 border border-border" />
     {/if}
-  </div>
   {/if}
 </header>
 
