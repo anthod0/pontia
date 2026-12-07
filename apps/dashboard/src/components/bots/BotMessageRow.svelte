@@ -80,14 +80,15 @@
     type="button"
     class={[
       'inline-flex shrink-0 items-center justify-center self-end rounded-item outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
-      mobile ? 'min-h-11 min-w-11 gap-1 text-xs font-medium text-primary' : 'size-7',
+      mobile ? 'min-h-11 min-w-11 gap-1 text-xs font-medium' : 'size-7',
+      chat.view.topic ? 'text-muted-foreground' : 'text-primary',
     ]}
     aria-label={$t('bots.todos')}
     title={$t('bots.todos')}
     onclick={ontodos}
   >
     {#if mobile}<span aria-hidden="true">●</span>{$t('bots.todos')}
-    {:else}<span class="size-2 rounded-full bg-primary"></span>{/if}
+    {:else}<span class="size-2 rounded-full bg-current"></span>{/if}
   </button>
 {/snippet}
 
@@ -230,11 +231,11 @@
         {/each}{/if}
       {#if mobile}{@render menuButton(entry.id)}{/if}
     </div>
-    {#if entry.root_topic && chat.view.mode === 'stream'}<BotInlineTopicCard
-        inline
-        topic={entry.root_topic}
-        botName={timeline.bot?.name ?? ''}
-      />{/if}
+    {#if entry.root_topic && chat.view.mode === 'stream'}
+      <div class={['flex', entry.kind === 'user_input' && 'justify-end']}>
+        <BotInlineTopicCard topic={entry.root_topic} />
+      </div>
+    {/if}
   </div>
   {#if entry.status === 'failed' && entry.kind === 'bot_reply'}
     <div class="mt-1.5 self-start max-md:mt-0">

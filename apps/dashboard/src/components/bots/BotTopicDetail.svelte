@@ -8,13 +8,10 @@
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
   import BotTopicNoReply from './BotTopicNoReply.svelte'
   import BotTopicActions from './BotTopicActions.svelte'
-  import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
-  import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
-  import CrosshairIcon from 'phosphor-svelte/lib/CrosshairIcon'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import type { BotMessage } from '../../api/types'
   import { openBotView } from '../../features/bots/topicRoute'
-  import { avatarColors } from './avatar'
+  import BotTopicStatus from './BotTopicStatus.svelte'
   let {
     chat,
     row,
@@ -84,56 +81,45 @@
   })
 </script>
 
-<header class="shrink-0 space-y-2 border-b px-3 py-3">
-  {#if !mobile}<div class="flex flex-wrap items-center gap-2">
-      <Button variant="ghost" size="xs" onclick={() => openBotView(chat.botId, { view: 'topics' })}>
-        <CaretLeftIcon />{$t('botTopics.topics')}
-      </Button>
-      {#if topic}
-        <Button class="ml-auto" variant="ghost" size="xs" onclick={() => chat.jumpTo(topic!.root_message_id)}>
-          <CrosshairIcon />{$t('botTopics.locate')}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-pressed={topic.pinned}
-          class="aria-pressed:bg-primary/10 aria-pressed:text-primary"
-          aria-label={$t(topic.pinned ? 'botTopics.unpin' : 'botTopics.pin')}
-          onclick={() => chat.updateTopic(topic!, { pinned: !topic!.pinned })}
-        >
-          <PushPinIcon />
-        </Button>
-        <BotTopicActions {chat} {topic} detail />
-      {/if}
-    </div>{/if}
-  {#if topic}
-    {#if !mobile}<h2 class="flex items-center gap-2 text-xl font-semibold">
-        <span style:color={topic.status === 'archived' ? undefined : avatarColors[topic.color]}>#</span><button
-          class="group flex items-center gap-2 hover:underline"
-          onclick={() => chat.rename(topic!)}
-        >
-          {topic.title}<PencilSimpleIcon
-            class="size-4 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
-          />
-        </button>
-        {#if topic.status === 'archived'}<small class="rounded-chip bg-muted px-2 text-xs text-muted-foreground">
-            {$t('botTopics.archived')}
-          </small>{/if}
-      </h2>{/if}
-    <p class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      {$t('botTopics.messages', { n: topic.message_count })} ·
+{#if !mobile}
+  <header class="col-start-1 row-start-2 min-w-0 border-b px-5 py-3">
+    <Button variant="ghost" size="xs" onclick={() => openBotView(chat.botId, { view: 'topics' })}>
+      <CaretLeftIcon />{$t('botTopics.topics')}
+    </Button>
+    {#if topic}<h2 class="mt-2 break-words text-xl font-semibold text-heading">
+      <span class="text-muted-foreground">#</span> {topic.title}
+    </h2>{/if}
+  </header>
+{/if}
+{#if topic}
+  {#if mobile}
+    <div class="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-xs text-muted-foreground">
+      <BotTopicStatus {topic} /> · {$t('botTopics.messages', { n: topic.message_count })} ·
       <button class="hover:underline" onclick={ontodos}>{$t('botTopics.todos', { n: topic.open_todo_count })}</button>
-      · {#if topic.archived_at}{$t('botTopics.archivedAt')}{/if}
-      <MessageTime value={topic.archived_at ?? topic.last_activity_at} />
-    </p>
+      · <MessageTime value={topic.archived_at ?? topic.last_activity_at} />
+    </div>
+  {:else}
+    <aside class="col-start-2 row-start-2 row-end-5 min-h-0 overflow-auto border-l px-4 py-5 text-sm" aria-label={$t('botTopics.properties')}>
+      <h3 class="mb-4 text-xs font-semibold text-muted-foreground">{$t('botTopics.properties')}</h3>
+      <dl class="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-3 text-xs">
+        <dt class="text-muted-foreground">{$t('common.status')}</dt><dd><BotTopicStatus {topic} /></dd>
+        <dt class="text-muted-foreground">{$t('botTopics.todoShort')}</dt><dd><button class="hover:underline" onclick={ontodos}>{$t('botTopics.todos', { n: topic.open_todo_count })}</button></dd>
+        <dt class="text-muted-foreground">{$t('botTopics.messageCount')}</dt><dd>{$t('botTopics.messages', { n: topic.message_count })}</dd>
+        <dt class="text-muted-foreground">{$t(topic.archived_at ? 'botTopics.archivedAt' : 'common.updated')}</dt><dd><MessageTime value={topic.archived_at ?? topic.last_activity_at} /></dd>
+        <dt class="text-muted-foreground">{$t('botTopics.createdAt')}</dt><dd><MessageTime value={topic.created_at} /></dd>
+      </dl>
+      <div class="mt-5 border-t pt-4">
+        <BotTopicActions {chat} {topic} detail />
+      </div>
+    </aside>
   {/if}
-</header>
+{/if}
 <div
   bind:this={root}
   onscroll={() => {
     if (root) pinned = root.scrollHeight - root.clientHeight - root.scrollTop < 64
   }}
-  class="min-h-0 flex-1 space-y-4 overflow-auto px-2 py-4"
+  class="col-start-1 row-start-3 min-h-0 min-w-0 flex-1 space-y-4 overflow-auto px-3 py-4 md:px-5"
   style:padding-bottom={mobile ? `${bottomInset + 16}px` : undefined}
 >
   {#if detail.query.error}<p role="alert">
@@ -150,7 +136,7 @@
         {$t('common.loadMore')}
       </Button>{/if}
     {@render imported(earlierContext)}
-    <section class="space-y-2 rounded-panel border bg-card p-3">
+    <section class="space-y-2 border-l-2 pl-3">
       <h3 class="text-xs font-medium text-muted-foreground">{$t('botTopics.root')}</h3>
       {@render message(detail.root)}
     </section>

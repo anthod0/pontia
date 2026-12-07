@@ -12,6 +12,7 @@
   import BotQuoteChip from '../../../components/bots/BotQuoteChip.svelte'
   import DesktopBotPanel from './DesktopBotPanel.svelte'
   import type { BotChatController } from '../../../features/bots/botChat.svelte'
+  import BotTopicStatus from '../../../components/bots/BotTopicStatus.svelte'
   import BotTopicList from '../../../components/bots/BotTopicList.svelte'
   import BotArchivedTopicBar from '../../../components/bots/BotArchivedTopicBar.svelte'
   import BotConversation from '../../../components/bots/BotConversation.svelte'
@@ -64,13 +65,15 @@
 {#if timeline.bot}
   <DesktopBotPanel bind:this={panel} bot={timeline.bot} count={timeline.openTodoCount} fileLinkSession={timeline.fileLinkSession} onjump={chat.jumpTo} onquote={chat.addQuote} onworkflowquote={chat.addWorkflowReference} onreply={chat.replyTodo} ontodochange={chat.changeTodo} />
   <!-- The feed scrolls beneath the transparent top bar, like the Session chat page. -->
-  <section class="mx-auto -mt-12 flex h-dvh max-w-3xl flex-col" aria-label={timeline.bot.name}>
+  <section class={['mx-auto -mt-12 h-dvh', chat.view.topic ? 'grid max-w-6xl grid-cols-[minmax(0,1fr)_clamp(11rem,18%,15rem)] grid-rows-[3rem_auto_minmax(0,1fr)_auto]' : 'flex max-w-3xl flex-col']} aria-label={timeline.bot.name}>
     {#if chat.view.mode !== "stream"}<div class="h-12 shrink-0"></div>{/if}
     {#if chat.view.mode === "list"}<BotTopicList {chat}/>{:else}
     <BotConversation {chat} oncontext={id=>panel?.viewContext(id)} onworkflowopen={id=>panel?.viewWorkflow(id)} ontodos={()=>panel?.viewTodos()} />
-    <div class="bot-chat-dock relative shrink-0 px-1 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div class="bot-chat-dock col-start-1 row-start-4 min-w-0 relative shrink-0 px-1 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
       {#if chat.detail.topic?.status==='archived'}<BotArchivedTopicBar {chat} topic={chat.detail.topic}/>{:else if !chat.view.topic || chat.detail.topic}
-      {#if chat.workStatus.kind === 'processing' || chat.workStatus.kind === 'busy'}
+      {#if chat.detail.topic && chat.workStatus.kind !== 'idle'}
+        <p class="mb-2 px-2 text-sm text-muted-foreground" role="status"><BotTopicStatus topic={chat.detail.topic} /></p>
+      {:else if chat.workStatus.kind === 'processing' || chat.workStatus.kind === 'busy'}
         {#if !chat.typing}
           <p class="mb-2 flex items-start gap-2 px-2 text-sm leading-5 text-muted-foreground" role="status">
             <BotAvatar shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} working class="size-5 shrink-0" />

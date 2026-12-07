@@ -21,18 +21,14 @@
   const stack = useMobileStack()
   let open = $state(false)
   const items = $derived<Array<{ icon: typeof LinkIcon; label: MessageKey; run: () => unknown }>>([
-    ...(detail && mobile
+    ...(detail
       ? [{ icon: CrosshairIcon, label: 'botTopics.locate' as const, run: () => chat.jumpTo(topic.root_message_id) }]
       : []),
-    ...(!detail || mobile
-      ? [
-          {
-            icon: PushPinIcon,
-            label: topic.pinned ? ('botTopics.unpin' as const) : ('botTopics.pin' as const),
-            run: () => chat.updateTopic(topic, { pinned: !topic.pinned }),
-          },
-        ]
-      : []),
+    {
+      icon: PushPinIcon,
+      label: topic.pinned ? 'botTopics.unpin' : 'botTopics.pin',
+      run: () => chat.updateTopic(topic, { pinned: !topic.pinned }),
+    },
     { icon: PencilSimpleIcon, label: 'botTopics.rename', run: () => chat.rename(topic) },
     { icon: LinkIcon, label: 'botTopics.copy', run: () => chat.copyTopicLink(topic.id) },
     {
@@ -49,6 +45,12 @@
     </button>{/each}
 {/snippet}
 {#if detail && mobile}{@render mobileItems()}
+{:else if detail}
+  {#each items as item (item.label)}
+    <Button variant="ghost" size="sm" class="w-full justify-start whitespace-normal text-left" onclick={item.run}>
+      <item.icon />{$t(item.label)}
+    </Button>
+  {/each}
 {:else if mobile}
   <button
     class="grid size-9 place-items-center rounded-chip hover:bg-muted"

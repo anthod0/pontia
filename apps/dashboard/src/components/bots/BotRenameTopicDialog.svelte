@@ -7,7 +7,6 @@
   import { t } from '$lib/i18n'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import type { BotTopicSummary } from '../../api/types'
-  import { avatarColors } from './avatar'
   let { chat, topic }: { chat: BotChatController; topic: BotTopicSummary } = $props()
   let title = $state(untrack(() => topic.title))
   let input = $state<HTMLInputElement | null>(null)
@@ -41,7 +40,7 @@
     <Dialog.Title>{$t('botTopics.rename')}</Dialog.Title>
     <form class="grid gap-4 py-3" onsubmit={submit}>
       <label class="flex items-center gap-2">
-        <strong style:color={avatarColors[topic.color]}>#</strong><Input
+        <strong class="text-muted-foreground">#</strong><Input
           bind:ref={input}
           bind:value={title}
           aria-label={$t('botTopics.title')}

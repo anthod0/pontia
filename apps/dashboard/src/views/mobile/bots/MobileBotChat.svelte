@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BotTopicStatus from '../../../components/bots/BotTopicStatus.svelte'
   import BotTopicList from '../../../components/bots/BotTopicList.svelte'
   import BotViewToggle from '../../../components/bots/BotViewToggle.svelte'
   import MobilePanelEntry from '../../../shell/mobile/MobilePanelEntry.svelte'
@@ -218,6 +219,8 @@
           <ClockIcon class="size-4 shrink-0" aria-hidden="true" />
           <span class="truncate">{$t('bots.queuedAfterTurn')}</span>
         </p>
+      {:else if chat.detail.topic && chat.workStatus.kind !== 'idle'}
+        <p class="px-3 py-1 text-sm text-muted-foreground" role="status"><BotTopicStatus topic={chat.detail.topic} /></p>
       {:else if chat.workStatus.kind !== 'idle'}
         <p class="flex min-w-0 items-center gap-2 px-3 py-1 text-sm leading-5 text-muted-foreground" role="status">
           <BotAvatar class="size-5 shrink-0" shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} working />
