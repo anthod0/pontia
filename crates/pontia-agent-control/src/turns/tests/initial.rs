@@ -108,3 +108,114 @@ async fn initial_input_uses_the_injected_channel_after_ready() {
     );
     state.inbox_commands().stop_scheduling().await;
 }
+
+struct ProvisioningSession {
+    _root: tempfile::TempDir,
+    control: crate::AgentControl,
+    channel: std::sync::Arc<crate::clients::testing::Channel>,
+    session_id: String,
+    finish: tokio::sync::oneshot::Sender<pontia_core::Result<()>>,
+    creation: tokio::task::JoinHandle<pontia_core::Result<crate::CreatedSession>>,
+}
+
+async fn provisioning_session() -> ProvisioningSession {
+    let root = tempfile::tempdir().unwrap();
+    let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+    run_migrations(&pool).await.unwrap();
+    pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(
+        pool.clone(),
+    )
+    .save("generic", "default", true)
+    .await
+    .unwrap();
+    let channel = crate::clients::testing::channel();
+    let (finish, result) = tokio::sync::oneshot::channel();
+    *channel.provision_result.lock().unwrap() = Some(result);
+    let mut registration = crate::client_contract::test_registration();
+    registration.session = Some(channel.clone());
+    let mut clients = crate::clients::ClientRegistry::default();
+    clients.register(registration);
+    let control = crate::AgentControl::builder(pool.clone(), root.path().into())
+        .managed_private_root(root.path().into())
+        .clients(clients)
+        .build();
+    let request = serde_json::from_value(json!({
+        "client_type": "generic",
+        "workspace": root.path(),
+        "initial_task": {"input": "first task", "metadata": {"source": "test"}}
+    }))
+    .unwrap();
+    let commands = control.session_commands();
+    let mut creation = tokio::spawn(async move { commands.create_session(request).await });
+    tokio::select! {
+        _ = channel.started.notified() => {}
+        result = &mut creation => panic!("creation finished before provision: {result:?}"),
+    }
+    let session_id = sqlx::query_scalar("SELECT session_id FROM sessions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    ProvisioningSession {
+        _root: root,
+        control,
+        channel,
+        session_id,
+        finish,
+        creation,
+    }
+}
+
+#[tokio::test]
+async fn initial_task_is_visible_during_provision_and_delivered_afterwards() {
+    let session = provisioning_session().await;
+    let inbox = session.control.inbox_commands();
+    let pending = inbox.list_messages(&session.session_id).await.unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].input, "first task");
+    assert_eq!(pending[0].metadata, json!({"source": "test"}));
+    assert!(session.channel.input.lock().unwrap().is_empty());
+
+    session.finish.send(Ok(())).unwrap();
+    let created = session.creation.await.unwrap().unwrap();
+    let turn = created.initial_turn.unwrap();
+    assert_eq!(turn.input.summary.as_deref(), Some("first task"));
+    let turns = session
+        .control
+        .session_commands()
+        .queries()
+        .list_turns(&session.session_id)
+        .await
+        .unwrap();
+    assert_eq!(turns, [turn]);
+    assert_eq!(*session.channel.input.lock().unwrap(), ["first task"]);
+    assert!(
+        inbox
+            .list_messages(&session.session_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    inbox.stop_scheduling().await;
+}
+
+#[tokio::test]
+async fn failed_provision_discards_the_initial_task() {
+    let session = provisioning_session().await;
+    session
+        .finish
+        .send(Err(pontia_core::Error::Domain("launch failed".into())))
+        .unwrap();
+    assert!(
+        matches!(session.creation.await.unwrap(), Err(pontia_core::Error::Domain(message)) if message == "launch failed")
+    );
+    let inbox = session.control.inbox_commands();
+    assert!(
+        inbox
+            .list_messages(&session.session_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(session.channel.input.lock().unwrap().is_empty());
+    inbox.stop_scheduling().await;
+}

@@ -6,7 +6,6 @@ use std::{future::Future, pin::Pin};
 pub struct InputPayload {
     pub text: String,
     pub(crate) metadata: serde_json::Value,
-    pub(crate) prepared_turn_id: Option<String>,
     pub(crate) force_queue: bool,
 }
 
@@ -15,18 +14,12 @@ impl InputPayload {
         Self {
             text: text.into(),
             metadata: serde_json::Value::Object(Default::default()),
-            prepared_turn_id: None,
             force_queue: false,
         }
     }
 
     pub fn with_metadata(mut self, metadata: serde_json::Value) -> Self {
         self.metadata = metadata;
-        self
-    }
-
-    pub(crate) fn with_prepared_turn(mut self, turn_id: Option<String>) -> Self {
-        self.prepared_turn_id = turn_id;
         self
     }
 

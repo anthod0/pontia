@@ -90,11 +90,11 @@ impl InboxCommandService {
         Ok(claimed)
     }
 
-    async fn queue_input_locked(
+    pub(crate) async fn queue_input_locked(
         &self,
         message_id: &str,
         session_id: &str,
-        input: InputPayload,
+        input: &InputPayload,
     ) -> Result<()> {
         let inbox_repository = SqliteInboxRepository::new(self.pool.clone());
         if input.text.trim().is_empty() {
@@ -179,7 +179,7 @@ impl InboxCommandService {
         self.drain_inbox_locked(session_id, &actor).await
     }
 
-    async fn drain_inbox_locked(
+    pub(crate) async fn drain_inbox_locked(
         &self,
         session_id: &str,
         actor: &scheduling::SessionActor,

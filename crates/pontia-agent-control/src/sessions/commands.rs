@@ -1,9 +1,11 @@
 use pontia_core::{
     error::{Error, Result},
-    ids::new_session_id,
+    ids::{new_message_id, new_session_id},
 };
 use pontia_runtime::RuntimeStartRequest;
-use pontia_storage_sqlite::repositories::sessions::SqliteSessionRepository;
+use pontia_storage_sqlite::repositories::{
+    inbox::SqliteInboxRepository, sessions::SqliteSessionRepository,
+};
 use serde_json::json;
 
 use super::{
@@ -154,6 +156,23 @@ impl SessionCommandService {
         let _launch = pontia_runtime::launch_lock::launch(&self.pontia_home)?;
         let ingest = self.event_ingest.clone();
 
+        let initial_input = request
+            .initial_task
+            .map(|task| crate::InputPayload::new(task.input).with_metadata(task.metadata));
+        if initial_input
+            .as_ref()
+            .is_some_and(|input| input.text.trim().is_empty())
+        {
+            return Err(Error::Domain("input must not be blank".into()));
+        }
+        let actor = self.inbox.scheduler.session(&session_id);
+        // Ready events can wake the scheduler while the client is still provisioning.
+        let _initial_guard = if initial_input.is_some() {
+            Some(actor.lock().await)
+        } else {
+            None
+        };
+
         ingest
             .ingest_pontia_event(PontiaEvent::new(
                 session_id.clone(),
@@ -190,6 +209,17 @@ impl SessionCommandService {
                 .await?;
         }
 
+        let environment = self.queries.runtime_environment(&session_id).await?;
+        let initial_message_id = match &initial_input {
+            Some(input) => {
+                let message_id = new_message_id().to_string();
+                self.inbox
+                    .queue_input_locked(&message_id, &session_id, input)
+                    .await?;
+                Some(message_id)
+            }
+            None => None,
+        };
         let runtime = adapter
             .start(
                 &self.pontia_home,
@@ -205,13 +235,18 @@ impl SessionCommandService {
                     workspace_name: runtime_workspace_name,
                     handle: request.handle.clone(),
                     start_command: None,
-                    environment: self.queries.runtime_environment(&session_id).await?,
+                    environment,
                 },
             )
             .await;
         let runtime = match runtime {
             Ok(runtime) => runtime,
             Err(error) => {
+                if let Some(message_id) = initial_message_id {
+                    SqliteInboxRepository::new(self.pool.clone())
+                        .remove(&session_id, &message_id)
+                        .await?;
+                }
                 ingest.ingest_pontia_event(PontiaEvent::new(&session_id, None, PontiaEventSource::RuntimeManager, &request.client_type, PontiaEventType::SessionError,
                     json!({"runtime_id": runtime_id, "reason": "startup_failed", "failure": {"message": error.to_string()}}))).await?;
                 return Err(error);
@@ -247,19 +282,13 @@ impl SessionCommandService {
             SessionCreationStatus::AwaitingRuntime
         };
 
-        let initial_turn = if let Some(task) = request.initial_task {
+        let initial_turn = if let Some(input) = initial_input {
             let turn = self
                 .turns
-                .prepare_initial(&session_id, &task.input, &task.metadata)
+                .prepare_initial(&session_id, &input.text, &input.metadata)
                 .await?;
-            let input = crate::InputPayload::new(task.input)
-                .with_metadata(task.metadata)
-                .with_prepared_turn(turn.as_ref().map(|turn| turn.turn_id.clone()))
-                .force_queue();
-            self.inbox
-                .send(&session_id, input, crate::SendMode::Queue)
-                .await
-                .map_err(Error::from)?;
+            self.inbox.drain_inbox_locked(&session_id, &actor).await?;
+            self.inbox.notify_available(&session_id);
             turn
         } else {
             None

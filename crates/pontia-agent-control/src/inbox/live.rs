@@ -95,7 +95,7 @@ impl InboxCommandService {
                 .entry("correlation_id")
                 .or_insert_with(|| json!(message_id));
         }
-        self.queue_input_locked(&message_id, session_id, input)
+        self.queue_input_locked(&message_id, session_id, &input)
             .await?;
         self.notify_available(session_id);
         Ok(SendOutcome::Queued { message_id })
@@ -285,7 +285,7 @@ impl InboxCommandService {
     async fn queue_or_deliver_locked(
         &self,
         session_id: &str,
-        mut input: InputPayload,
+        input: InputPayload,
         actor: &SessionActor,
     ) -> std::result::Result<SendOutcome, crate::DeliveryError> {
         let repository = SqliteInboxRepository::new(self.pool.clone());
@@ -312,10 +312,7 @@ impl InboxCommandService {
                 .active_turn(session_id)
                 .await
                 .map_err(crate::DeliveryError::from)?;
-            let prepared_matches = input.prepared_turn_id.as_deref()
-                == active.as_ref().map(|turn| turn.turn_id.as_str());
-            let can_start = prepared_matches
-                && (input.prepared_turn_id.is_some() || active.is_none())
+            let can_start = active.is_none()
                 && (matches!(session.state.as_str(), "idle" | "interrupted")
                     || (matches!(session.state.as_str(), "created" | "starting")
                         && adapter.prepares_on_input()));
@@ -333,7 +330,7 @@ impl InboxCommandService {
                         input.clone(),
                         input.metadata.clone(),
                         None,
-                        input.prepared_turn_id.as_deref(),
+                        None,
                     )
                     .await
                 {
@@ -359,14 +356,13 @@ impl InboxCommandService {
                     Err(
                         crate::DeliveryError::Offline(_) | crate::DeliveryError::StateChanged(_),
                     ) => {
-                        input.prepared_turn_id = None;
                         actor.cancel_start();
                     }
                 }
             }
         }
         let message_id = new_message_id().to_string();
-        self.queue_input_locked(&message_id, session_id, input)
+        self.queue_input_locked(&message_id, session_id, &input)
             .await?;
         if force_queue {
             self.drain_inbox_locked(session_id, actor)

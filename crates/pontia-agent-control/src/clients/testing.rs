@@ -60,6 +60,8 @@ pub(crate) struct Channel {
     pub ready_on_start: AtomicBool,
     pub exit_requests: AtomicUsize,
     pub delayed: bool,
+    pub provision_result:
+        std::sync::Mutex<Option<tokio::sync::oneshot::Receiver<pontia_core::Result<()>>>>,
     pub next_error: std::sync::Mutex<Option<pontia_core::Error>>,
     pub started: tokio::sync::Notify,
     pub finish: tokio::sync::Notify,
@@ -75,11 +77,24 @@ impl Channel {
 impl ClientSession for Channel {
     fn provision<'a>(
         &'a self,
-        _events: EventIngestService,
-        _root: &'a Path,
-        _request: RuntimeStartRequest,
+        events: EventIngestService,
+        root: &'a Path,
+        request: RuntimeStartRequest,
     ) -> ClientOperation<'a, Option<RuntimeStartResult>> {
-        Box::pin(async { Ok(None) })
+        Box::pin(async move {
+            let result = self.provision_result.lock().unwrap().take();
+            let Some(result) = result else {
+                return Ok(None);
+            };
+            self.started.notify_one();
+            result.await.unwrap()?;
+            crate::client_contract::GenericTestClient
+                .provision(events, root, request)
+                .await
+        })
+    }
+    fn ready(&self, session: &str, instance: &str) -> Option<pontia_core::domain::ReportedEvent> {
+        crate::client_contract::GenericTestClient.ready(session, instance)
     }
     fn set_reasoning_effort<'a>(
         &'a self,
