@@ -1,21 +1,36 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import { onMount, untrack, type Snippet } from 'svelte'
   import { toast } from 'svelte-sonner'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
+  import LockSimpleIcon from 'phosphor-svelte/lib/LockSimpleIcon'
+  import LockSimpleOpenIcon from 'phosphor-svelte/lib/LockSimpleOpenIcon'
+  import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
+  import LinkSimpleIcon from 'phosphor-svelte/lib/LinkSimpleIcon'
+  import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
+  import { useMobileHeader } from '../../shell/mobile/header'
   import { Badge } from '$lib/components/ui/badge'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
+  import * as Tooltip from '$lib/components/ui/tooltip'
   import * as Dialog from '$lib/components/ui/dialog'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { useCowork } from './context'
   import type { Team, TopicDetail } from './types'
 
-  let {team, detail, reload, heading, children, composer, jump, mobile = false}: {
+  let {team, detail, reload, heading, children, composer, jump, mobile = false, creatorName}: {
     team: Team; detail?: TopicDetail; reload: () => Promise<void>
-    mobile?: boolean; heading: Snippet; children: Snippet; composer: Snippet; jump?: () => void
+    mobile?: boolean; creatorName?: string; heading: Snippet; children: Snippet; composer: Snippet; jump?: () => void
   } = $props()
   const access = useCowork()
   const authorized = $derived(!!detail && (team.role === 'owner' || detail.topic.created_by === access.userId))
+  const mobileHeader = untrack(() => mobile ? useMobileHeader() : undefined)
+  onMount(() => {
+    if (mobileHeader) {
+      mobileHeader.title.set(heading)
+      mobileHeader.action.set(menu)
+      return () => { mobileHeader.title.set(null); mobileHeader.action.set(null) }
+    }
+  })
   let renaming = $state(false)
   let name = $state('')
   let saving = $state(false)
@@ -48,25 +63,63 @@
   }
 </script>
 
-<header class={['flex shrink-0 items-center gap-3', mobile ? 'absolute left-16 right-4 top-[calc(env(safe-area-inset-top)+0.5rem)] h-11 bg-surface' : 'h-14 border-b bg-card px-5']}>
-  {@render heading()}
+{#snippet lifecycleAction()}
+  {#if detail?.topic.archived_at}<LockSimpleOpenIcon /> Reopen topic{:else}<LockSimpleIcon /> Close topic{/if}
+{/snippet}
+
+{#snippet menu()}
   {#if detail}
-    {#if detail.topic.archived_at}<Badge variant="secondary">Closed</Badge>{/if}
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger class="inline-flex size-11 items-center justify-center" aria-label="Topic actions"><DotsThreeIcon /></DropdownMenu.Trigger>
-      <DropdownMenu.Content align="end">
-        {#if authorized && !detail.parent_channel.archived_at}
-          <DropdownMenu.Item onSelect={() => {name = detail!.topic.name; renaming = true}}>Rename</DropdownMenu.Item>
+      <DropdownMenu.Trigger aria-label="More topic actions">
+        {#snippet child({ props })}
+          {#if mobile}
+            <button {...props} class="mobile-icon mobile-glass"><DotsThreeVerticalIcon /></button>
+          {:else}
+            <Tooltip.Provider>
+              <Tooltip.Root>
+                <Tooltip.Trigger>
+                  {#snippet child({ props: tooltip })}
+                    <span {...tooltip} class="inline-flex">
+                      <Button {...props} variant="outline" size="icon-sm"><DotsThreeVerticalIcon /></Button>
+                    </span>
+                  {/snippet}
+                </Tooltip.Trigger>
+                <Tooltip.Content>More topic actions</Tooltip.Content>
+              </Tooltip.Root>
+            </Tooltip.Provider>
+          {/if}
+        {/snippet}
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Content align="end" class={mobile ? 'w-64' : 'w-56'}>
+        {#if mobile}
+          <DropdownMenu.Label>{detail.topic.archived_at ? 'Closed' : 'Open'} · started by {creatorName}</DropdownMenu.Label>
         {/if}
-        <DropdownMenu.Item onSelect={copyLink}>Copy link</DropdownMenu.Item>
-        {#if jump}<DropdownMenu.Item onSelect={jump}>Jump to message</DropdownMenu.Item>{/if}
-        {#if authorized}
-          <DropdownMenu.Item disabled={saving || !!detail.parent_channel.archived_at} onSelect={toggleClosed}>{detail.topic.archived_at ? 'Reopen topic' : 'Close topic'}</DropdownMenu.Item>
+        {#if authorized && !detail.parent_channel.archived_at}
+          <DropdownMenu.Item onSelect={() => {name = detail!.topic.name; renaming = true}}><PencilSimpleIcon /> Rename topic</DropdownMenu.Item>
+        {/if}
+        <DropdownMenu.Item onSelect={copyLink}><LinkSimpleIcon /> Copy link</DropdownMenu.Item>
+        {#if jump}<DropdownMenu.Item onSelect={jump}><ArrowBendUpLeftIcon /> Jump to message</DropdownMenu.Item>{/if}
+        {#if mobile && authorized}
+          <DropdownMenu.Separator />
+          <DropdownMenu.Item disabled={saving || !!detail.parent_channel.archived_at} onSelect={toggleClosed}>{@render lifecycleAction()}</DropdownMenu.Item>
         {/if}
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   {/if}
-</header>
+{/snippet}
+
+{#if !mobile}
+  <header class="flex h-14 shrink-0 items-center gap-3 border-b bg-card px-5">
+    {@render heading()}
+    {#if detail}
+      {#if detail.topic.archived_at}<Badge variant="secondary"><LockSimpleIcon /> Closed</Badge>{/if}
+      {#if authorized}
+        <Button variant="outline" size="sm" disabled={saving || !!detail.parent_channel.archived_at} onclick={toggleClosed}>{@render lifecycleAction()}</Button>
+      {/if}
+      {@render menu()}
+    {/if}
+  </header>
+{/if}
 {@render children()}
 {#if detail?.topic.archived_at}
   <div class="flex items-center justify-center gap-2 border-t p-3 text-sm">

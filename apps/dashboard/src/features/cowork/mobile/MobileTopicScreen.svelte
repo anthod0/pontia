@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
+  import LockSimpleIcon from 'phosphor-svelte/lib/LockSimpleIcon'
   import { Button } from '$lib/components/ui/button'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import FileDropZone from '../../../components/chat/FileDropZone.svelte'
@@ -28,6 +29,10 @@
   const viewport = channelViewport(channelFeed, () => feed, () => detail && !detail.topic.archived_at ? 0 : undefined, lifetime.signal, () => !feed?.closest('[inert]'), 'top')
   let error = $state('')
   let version = 0
+  const source = $derived(detail?.topic.parent_message_id)
+  function jumpToSource() {
+    if (detail && source) jump(detail.parent_channel, source)
+  }
   async function load() {
     const request = ++version
     try {
@@ -64,17 +69,21 @@
 <svelte:document onvisibilitychange={viewport.markVisible} />
 <Tooltip.Provider>
   <div class="flex h-full min-h-0 flex-col">
-    <TopicLayout mobile {team} {detail} reload={load}>
-      {#snippet heading()}<h2 class="flex-1 truncate font-semibold">{detail?.topic.name ?? ''}</h2>{/snippet}
+    <TopicLayout mobile {team} {detail} reload={load} jump={source ? jumpToSource : undefined} creatorName={snapshot.members.find(m => m.user_id === detail?.topic.created_by)?.display_name ?? 'Member'}>
+      {#snippet heading()}
+        <h1 class="mobile-glass flex h-11 min-w-0 items-center gap-2 rounded-chip px-4 text-lg font-semibold text-heading">
+          {#if detail?.topic.archived_at}<LockSimpleIcon class="shrink-0" />{/if}
+          <span class="truncate">{detail?.topic.name ?? 'Topic'}</span>
+        </h1>
+      {/snippet}
       {#if error || channelFeed.error}{@render errorAlert(error || channelFeed.error, refresh)}{/if}
       <div class="min-h-0 flex-1 space-y-3 overflow-auto py-2" bind:this={feed} onscroll={viewport.markVisible}>
         {#if detail}
-          {@const source = detail.topic.parent_message_id}
           {@const opening = channelFeed.messages.find(m => m.id === detail?.topic.opening_message_id) ?? detail.opening_message}
           <section class="rounded-panel border bg-card p-3">
             <MessageRow message={opening} {team} {snapshot} {channelFeed} {refresh} externalOpening={source === opening.id}
               channelId={source === opening.id ? detail.topic.parent_channel_id : topicId} />
-            {#if source}<Button variant="ghost" class="min-h-11" onclick={() => jump(detail!.parent_channel, source)}>Jump to message</Button>{/if}
+            {#if source}<Button variant="ghost" class="min-h-11" onclick={jumpToSource}>Jump to message</Button>{/if}
           </section>
           {#if channelFeed.hasOlder}<Button variant="ghost" disabled={channelFeed.loadingOlder} onclick={viewport.older}>Load earlier replies</Button>{/if}
           {#each channelFeed.messages.filter(m => m.id !== opening.id) as message (message.id)}
