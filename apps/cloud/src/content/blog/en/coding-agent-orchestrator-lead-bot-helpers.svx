@@ -1,5 +1,5 @@
 ---
-title: "Coding Agent Orchestrators: Lead Bots and Helpers"
+title: "Agent Harness to Coding Agent Orchestrator: Lead and Helpers"
 description: "Compare tmux, role-based pipelines, Claude Code teams, and Pontia Helpers. See how each handles parallel edits, task isolation, and context."
 published: "2026-11-27"
 ---

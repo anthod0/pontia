@@ -46,7 +46,7 @@
 </script>
 
 <svelte:head>
-  <title>{title} — Pontia</title>
+  <title>{title}</title>
   <meta name="description" content={description} />
   <meta property="og:site_name" content="Pontia" />
   <meta property="og:title" content={title} />

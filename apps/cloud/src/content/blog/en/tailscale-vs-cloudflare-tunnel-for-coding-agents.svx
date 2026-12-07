@@ -1,5 +1,5 @@
 ---
-title: "Tailscale vs Cloudflare Tunnel for Coding Agents"
+title: "Tailscale vs Cloudflare Tunnel for Coding Agents on Mobile"
 description: "Reach Codex or Pi from your phone with Tailscale and Mosh, or use Cloudflare Tunnel to keep your VPN slot free. Compare SSH setup and proxy conflicts."
 published: "2026-11-12"
 ---

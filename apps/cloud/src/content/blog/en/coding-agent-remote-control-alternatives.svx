@@ -1,5 +1,5 @@
 ---
-title: "Remote Control for Codex, Claude Code, and Pi"
+title: "Remote Control Alternatives for Codex, Claude Code, and Pi"
 description: "Compare seven ways to reach a coding agent from your phone, including Happy, T3 Code, and SSH. Check host support, VPN compatibility, privacy, and cost."
 published: "2026-11-12"
 ---

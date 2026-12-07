@@ -1,5 +1,5 @@
 ---
-title: "Coding Agent Remote Access: End-to-End Encryption"
+title: "Self-Hosted Coding Agent Relay with End-to-End Encryption"
 description: "Trace prompts from your phone to the model provider. See who controls the keys, what a relay can read, and when to host your own Pontia Edge."
 published: "2026-11-12"
 ---
