@@ -1,100 +1,104 @@
 ---
-title: "在 VPS 上运行 Codex 和 Pi：常驻编程 Agent 的设置清单"
-description: 如何为长时间运行的 Codex、Pi 等编程 Agent 设置 Linux VPS 并在手机上访问它们，涵盖用户账户、systemd lingering、无头登录、Session 持久化，以及无需开放端口的远程访问。
+title: "在 Linux VPS 上 7×24 运行编程 Agent：部署清单与排障手册"
+description: "一份面向云服务器和家庭 Linux 主机的 Codex CLI、Pi 长期运行指南，涵盖专用非 root 账户、无头登录、systemd lingering 保活、Pontia 一键托管与纯手工 DIY 方案，以及常见故障排障。"
 published: "2026-11-11"
 ---
 
-笔记本上的编程 Agent 会在合上盖子时停止。把它移到一台常驻的 Linux 服务器上，长时间的重构或测试就能整夜运行，紧挨着仓库和构建工具，而你可以在任何设备上查看进度。
+很多开发者最开始都是在主力笔记本上跑 Codex CLI 或 Pi。用上几天，很快就会遇到同一个麻烦：笔记本要合盖、要休眠、要换 Wi-Fi，晚上跑一半的重构和测试，第二天早上打开电脑发现早就断了。
 
-服务器不一定是 VPS。家里的机器或闲置的迷你主机也一样可用。这份清单涵盖无头主机上最容易出问题的部分：用哪个账户运行 Agent、注销后保持进程存活、没有浏览器时如何登录，以及从手机访问 Session。示例使用 Codex CLI 和 Pi。
+把编程 Agent 搬到一台 7×24 小时开机的 Linux 主机上，是顺理成章的下一步。这台机器可以是云厂商的轻量应用服务器或海外 VPS，也可以是放在家里的 N100 迷你主机、NAS 或闲置的 Mac mini。它离代码仓库、Docker 和测试环境更近，整夜跑完任务，早上起来直接看结果。
 
-## 简短回答
+不过，无头 Linux 主机和带桌面的个人电脑不一样，实际部署时有四个环节最容易踩坑：账号权限怎么隔离、没有浏览器怎么登录、SSH 断开或机器重启后进程怎么保活，以及不开公网端口怎么用手机连上去。下面先给出最省事的部署路线，再把纯手工用 Linux 原生工具自建的方案和排障表一并整理出来。
 
-1. 为 Agent 创建一个专用的非 root 用户，并以该用户身份登录每个 Agent。
-2. 用 `npx @pontia/cli init` 安装并初始化 [Pontia](https://pontia.dev)。
-3. 在手机上打开 [app.pontia.dev](https://app.pontia.dev)。
+## 一、为什么要搬到常驻主机，以及最省事的做法
 
-Pontia 在你注销后保持 Session 运行，并通过端到端加密的中继把服务器连接到你的手机，无需开放入站端口。OpenAI 的 ChatGPT 移动端远程控制无法直接在 Linux 服务器上运行。它需要一台保持唤醒的 Mac 或 Windows 主机运行 ChatGPT 桌面应用，并通过 SSH 连接服务器。
+如果想最快把环境跑起来，不需要自己手写 systemd 单元、折腾反向代理或者配手机 VPN，一共只需要三步：
 
-本文其余部分逐步解释每个步骤，以及如果你愿意，如何自己搭建同样的组件。
+1. 在服务器上建一个专用的非 root 用户，完成 Codex CLI 或 Pi 的无头登录；
+2. 以这个用户运行 `npx @pontia/cli init`；
+3. 用手机浏览器打开 [app.pontia.dev](https://app.pontia.dev)，选中这台服务器开始交互。
 
-## 1. 用专用的非 root 用户运行 Agent
+这里顺便说一下网络路径上的差异。按 OpenAI 的[远程连接官方文档](https://learn.chatgpt.com/docs/remote-connections)，通过 ChatGPT 手机端远程控制 Linux 上的 Codex，需要一台保持唤醒的 Mac 或 Windows 桌面端作为跳板，再经 SSH 连向 Linux。而 [Pontia](https://pontia.dev) 直接常驻在你的 Linux 服务器上，主动出站连向端到端加密中继，手机浏览器直接对接这台服务器，不需要额外养一台桌面机。
 
-Agent 以运行它的账户的权限执行操作。Codex 有操作系统强制的沙箱和审批策略。Pi 默认两者都没有：它的[安全指南](https://pi.dev/docs/latest/security)说明，它以其用户的权限执行操作，并且不会在每次工具调用前询问。无论哪种情况，账户都是你最外层的边界。
+## 二、四步部署清单：账号隔离、无头登录、进程保活与安装 Pontia
+
+无论你最后选 Pontia 托管，还是自己用 tmux 加 Tailscale 搭，前面三步基础配置都值得认真做好。
+
+### 第 1 步：创建专用的非 root 用户
+
+不要用 `root` 跑编程 Agent，也尽量不要直接用你日常维护整台服务器的运维账号。单独建一个普通用户：
 
 ```sh
 sudo adduser agent
 ```
 
-把你的 SSH 公钥添加到新账户的 `~/.ssh/authorized_keys`。只给该账户它需要的仓库和凭据。优先使用限定到特定仓库的 deploy key 或细粒度 token，而不是你的个人 SSH 密钥，这样错误的或被提示注入的命令就无法推送到你拥有的所有仓库。
+随后把你的 SSH 公钥写入 `/home/agent/.ssh/authorized_keys`，再用 `ssh agent@your-server` 直接登录。**这一步一定要直接通过 SSH 登录 `agent`，而不要用 `su` 或 `sudo -u`**，因为只有完整的登录会话才会为该用户拉起 `systemd --user` 的 D-Bus 会话总线。
 
-后续步骤请以该用户身份通过 SSH 运行（`ssh agent@your-server`），而不是通过 `su` 或 `sudo -u`。这些命令不会设置 `systemctl --user` 所需的会话环境。
+仓库访问凭据也建议按最小权限配置，优先给单个仓库配 deploy key 或细粒度的 fine-grained token，而不是把个人全仓库权限的密钥直接放进服务器。
 
-## 2. 在没有浏览器的情况下登录 Agent
+顺带提一下两个 Agent 的权限边界差异：Codex CLI 自带 OS 级沙箱和审批策略；而按 [Pi 安全文档](https://pi.dev/docs/latest/security)说明，Pi 会直接以当前操作系统用户的权限执行工具调用，跳过逐次确认。对两者来说，专用的非 root 用户加最小范围的仓库凭据，都是最实在的一道防线。
 
-服务器没有浏览器，所以在支持的地方使用设备代码流程：
+### 第 2 步：在无浏览器环境下完成登录
+
+无头服务器没有桌面浏览器，登录方式按工具区分：
 
 ```sh
+# Codex CLI：使用设备码登录，终端会打印一个 URL 和一次性验证码，用手机或本机浏览器打开确认即可
 codex login --device-auth
 ```
 
-Codex 会输出一个 URL 和一个代码，你在手机或笔记本上打开即可。对于 Pi，把提供商的 API key 设置为环境变量，或在 `pi` 中运行 `/login`。[Pi 快速开始](https://pi.dev/docs/latest/quickstart)列出了支持的提供商。
+Pi 的认证方式详见 [Pi 快速开始文档](https://pi.dev/docs/latest/quickstart)：可以直接在环境变量里配置对应模型提供商的 API key，也可以进入 `pi` 交互界面后执行 `/login`。
 
-## 3. 注销后保持服务运行
+### 第 3 步：启用 systemd lingering 保活
 
-在大多数发行版上，用户的最后一个会话结束时，systemd 会停止该用户的服务。启用 lingering 让用户管理器保持运行：
+Linux 的默认行为是：当用户退出所有 SSH 会话后，systemd 会清理掉该用户的所有后台进程。要让服务在你退出终端、甚至服务器重启后依然常驻运行，必须开启 lingering：
 
 ```sh
-sudo loginctl enable-linger agent   # from an admin account
-systemctl --user is-system-running  # as agent, over SSH
+# 管理员账户执行
+sudo loginctl enable-linger agent
+
+# 再通过 SSH 以 agent 用户登录，检查用户实例状态
+systemctl --user is-system-running
 ```
 
-`is-system-running` 应输出 `running`，如果有无关的单元失败则输出 `degraded`。选择 Codex 时，`pontia init` 会为你启用 lingering。仅使用 Pi 的设置需要你自己运行上面的命令。
+正常情况下会返回 `running`（如果机器上恰好有其他无关的用户 unit 失败，可能返回 `degraded`，不影响主流程）。如果你在下一步选择用 Pontia 接入 Codex，`pontia init` 会自动帮你开启 lingering；如果只用 Pi，需要手动执行上面这条命令。
 
-## 4. 安装 Pontia
+### 第 4 步：安装与运维 Pontia
 
-在已安装 Node.js 和 npm 的情况下，以 Agent 用户身份运行：
+确认服务器已安装 Node.js 和 npm，然后以 `agent` 用户身份执行：
 
 ```sh
 npx @pontia/cli init
 ```
 
-选择 Pi、Codex 或两者。初始化程序会：
+交互过程中可以选择启用 Pi、Codex，或者两者都开。初始化脚本会自动完成五件事：
 
-- 将 Pontia 安装为 systemd 用户服务；
-- 对于 Codex，安装一个启动 Codex app-server 守护进程的服务；
-- 对于 Pi，安装 Pontia Pi 插件；
-- 通过 URL 和一次性代码让你使用 Google 或 GitHub 登录，你在手机上批准即可；
-- 将服务器注册到官方中继。
+1. 将 Pontia 安装并注册为 systemd 用户服务；
+2. 如果选了 Codex，自动安装并启动 Codex `app-server` 守护进程服务，同时开启 lingering；
+3. 如果选了 Pi，安装 Pontia Pi 插件（仅用 Pi 时记得按第 3 步手动开启 lingering）；
+4. 打印一个登录 URL 和一次性验证码，你可以直接在手机上用 Google 或 GitHub 账号完成确认；
+5. 将服务器注册到加密中继——全程由服务器主动出站建立连接，无需开放任何入站端口，也不需要 VPN 或反向代理。高级用户如果想自己掌控中继节点，可以参考[自托管 Edge 文档](/docs/self-hosted-edge)，完整的加密细节见[安全文档](/docs/security)，Linux 平台说明见[这里](/docs/platforms/linux)。
 
-完成后，在手机上打开 [app.pontia.dev](https://app.pontia.dev) 并选择该服务器。你可以在这里启动、跟进、中断和继续 Codex 或 Pi Session，并用 **Allow** 或 **Deny** 回应 Codex 的审批请求。
+配好之后，手机打开 [app.pontia.dev](https://app.pontia.dev) 选中服务器，就能发起、跟进、中断或续接 Codex 和 Pi 会话，遇到 Codex 权限审批直接点 **Allow** 或 **Deny**。从 Dashboard 启动的 Pi 会话底层依然跑在带 `pontia_` 前缀的 tmux 里，回到电脑时随时可以 SSH 上去 `tmux attach -t SESSION_NAME` 接管。
 
-服务器主动向外连接到中继，中继只在你的浏览器和服务器之间转发密文。你无需开放端口、配置 VPN 或在任何服务前面放置反向代理。高级用户可以[运行自己的中继](/docs/self-hosted-edge)。
-
-从 Dashboard 启动的 Pi Session 在 tmux 中运行。你仍然可以 SSH 登录，用 `tmux attach -t SESSION_NAME` 附加到其中一个。名称以 `pontia_` 开头。
-
-检查和维护设置：
+日常排查和升级主要用到这四条命令：
 
 ```sh
 pontia status
-pontia doctor   # checks service, config, login, and remote registration
-pontia update   # installs the latest signed release and restarts the service
+pontia doctor   # 一键检查服务状态、配置、登录态与远程注册
+pontia update   # 下载安装最新签名版本并重启服务
 journalctl --user -u pontia.service --no-pager -n 200
 ```
 
-## 自己搭建
+## 三、如果想全手工自建：标准 Linux 工具组合方案
 
-不用 Pontia 的话，你需要用标准工具搭建同样的组件。
+如果你更偏好纯终端体验，不引入任何额外控制面，用标准 Linux 工具同样能搭出一套稳定的方案，核心是四个组件：systemd + tmux + Tailscale + UFW。
 
-**Session 持久化。** 直接在 SSH shell 中启动的 Agent 会随连接一起终止。在 tmux 中运行它：
+### 1. 用 systemd 托管 tmux，保住会话进程
 
-```sh
-tmux new -s work
-pi        # or codex
-# detach with Ctrl-b d, reattach later with: tmux attach -t work
-```
+直接手敲 `tmux` 跑在后台有两个隐患：一是某些发行版的 `/etc/systemd/logind.conf` 配了 `KillUserProcesses=yes`，就算开了 lingering，退出 SSH 时登录会话 scope 里的普通进程依然可能被清掉；二是服务器重启后 tmux 不会自己拉起。
 
-从 SSH 启动的 tmux 服务器属于你的登录会话。启用 lingering 后它通常能在注销后存活，但在 `logind.conf` 中设置了 `KillUserProcesses=yes` 的系统上仍会被终止，而且重启后永远不会恢复。要让它在这两种情况下都存活，把 tmux 作为用户服务运行。将以下内容保存为 `~/.config/systemd/user/agent-tmux.service`：
+稳妥的做法是写一个用户级 systemd 服务 `~/.config/systemd/user/agent-tmux.service`，使用独立的 `-L agents` socket：
 
 ```ini
 [Unit]
@@ -109,7 +113,7 @@ ExecStop=/usr/bin/tmux -L agents kill-server
 WantedBy=default.target
 ```
 
-然后启用并附加：
+启用并连接：
 
 ```sh
 systemctl --user daemon-reload
@@ -117,29 +121,36 @@ systemctl --user enable --now agent-tmux
 tmux -L agents attach -t main
 ```
 
-`-L agents` 让这个服务器使用自己的 socket，不会和你手动启动的 tmux Session 混在一起。重启后 Session 会以空状态恢复，你用 `codex resume --last` 或 `pi --continue` 继续对话。
+如果主机重启，服务会自动拉起一个空的 `main` 会话，进去后分别用下面的命令接上之前的对话上下文即可：
 
-**网络访问。** 让 Agent 服务只监听 localhost。OpenAI 的 [Remote connections 指南](https://learn.chatgpt.com/docs/remote-connections)指出，不要在共享或公共网络上暴露 Codex app-server 的传输端口，而应使用 VPN 或网状网络。
+```sh
+codex resume --last
+pi --continue
+```
 
-使用 Tailscale 时，在服务器和手机上安装它，并在两者上登录同一个账户：
+### 2. 网络接入与防火墙加固
+
+先守住一条基本原则：Codex `app-server` 或其他本地服务只监听 `localhost`，绝不直接绑定到公网网卡（[OpenAI 官方指南](https://learn.chatgpt.com/docs/remote-connections)也明确强调传输端口只应限于本机、内网或 VPN）。
+
+最省心的内网穿透方式是装上 Tailscale：
 
 ```sh
 curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up
 ```
 
-在 Tailscale 管理控制台中为服务器禁用密钥过期。设备密钥默认 180 天后过期，过期的服务器会掉出网络。
+**装完立刻去 Tailscale 管理后台，给这台服务器关闭默认的 180 天密钥过期**，否则半年后机器会毫无征兆地失联。
 
-**关闭公网 SSH。** 确认通过 Tailscale 的 SSH 可用后，屏蔽来自其他任何地方的入站流量。Tailscale 的 [ufw 指南](https://tailscale.com/docs/how-to/secure-ubuntu-server-with-ufw)在 Ubuntu 上是这样做的：
+验证通过 Tailscale IP 能正常 SSH 登录后，参照 [Tailscale 官方 Ubuntu UFW 指南](https://tailscale.com/docs/how-to/secure-ubuntu-server-with-ufw)把公网 22 端口关掉。动手之前，先确认你随时能打开云厂商后台的 VNC 网页控制台（救援终端），给自己留一条退路：
 
 ```sh
 sudo ufw allow in on tailscale0
 sudo ufw default deny incoming
-sudo ufw delete allow 22/tcp     # only after testing SSH over Tailscale
+sudo ufw delete allow 22/tcp     # 务必确认 Tailscale SSH 可用后再删
 sudo ufw enable
 ```
 
-先确认你的 VPS 提供商有网页控制台。如果 Tailscale 失效，它就是你重新进入的途径。如果你选择保留公网 SSH，只允许密钥登录。把以下内容放在 `/etc/ssh/sshd_config` 的靠前位置，因为 sshd 对每项设置采用它读到的第一个值，包括来自 `Include` 文件中的值：
+如果因为环境限制必须保留公网 SSH，至少要禁用密码和 root 登录。注意 `sshd` 读取配置时采用**首次命中的值**（包括 `Include` 进来的片段），所以这三行要放在 `/etc/ssh/sshd_config` 靠前的位置：
 
 ```sshconfig
 PasswordAuthentication no
@@ -147,32 +158,36 @@ KbdInteractiveAuthentication no
 PermitRootLogin no
 ```
 
-在重新加载 sshd 之前，运行 `sudo sshd -T | grep -E 'passwordauthentication|permitrootlogin'` 确认实际生效的值。
+重载 `sshd` 前，先用命令核验最终生效的参数：
 
-**手机客户端。** 安装一个支持 Mosh 的 SSH 应用，添加密钥，然后附加到 tmux。手机切换网络或休眠时，Mosh 能保持 Session 存活。它需要服务器上安装 `mosh`，它使用的 UDP 端口 60000 到 61000 通过 Tailscale 无需修改防火墙即可工作。
+```sh
+sudo sshd -T | grep -E 'passwordauthentication|permitrootlogin'
+```
 
-如果你的手机还必须运行另一个 VPN，Tailscale 就无法同时运行。[Tailscale 与 Cloudflare Tunnel 对比](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)介绍了无需在手机上使用 VPN 的 Cloudflare Tunnel，以及 VPN 和代理之间的路由冲突。
+### 3. 手机端连 SSH 与消息提醒
 
-**通知。** Codex hook 和 Pi 扩展可以在 Agent 需要你时推送通知。[Codex 和 Pi 的手机通知](/blog/coding-agent-phone-notifications)提供了这两个脚本。
+在地铁或电梯里用手机连服务器，普通 SSH 切一次基站就会卡死，建议搭配支持 Mosh 的手机 SSH 客户端。Mosh 登录阶段走 SSH，连上后自动切到 UDP `60000`–`61000` 端口保持会话；在 Tailscale 内网里跑 Mosh，不需要额外改防火墙规则。
 
-这些都需要你自己维护，而且在手机上你要用小键盘操作全屏 TUI。
+不过国内开发者手机上常常常驻另一个代理或公司 VPN，系统级的 VPN 槽位一次只能开一个，这时改用 Cloudflare Tunnel 往往更合适。关于这两种隧道的冲突和取舍，可以接着看[Tailscale 与 Cloudflare Tunnel 对比](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)。另外，纯终端方案默认不会在任务完成或等待审批时弹提醒，如果需要手机推送通知，可以参考[基于 Codex hooks 与 Pi 扩展的手机通知脚本](/blog/coding-agent-phone-notifications)。
 
-## 常见问题
+## 四、高频踩坑排障速查表
 
-| 症状 | 可能原因 |
+下面这 7 个问题是无头 Linux 主机跑 Agent 时最常碰到的，出故障时直接按症状对照排查：
+
+| 常见症状 | 原因定位与处理办法 |
 | --- | --- |
-| 注销后 Agent 或服务停止 | 该用户未启用 lingering |
-| `systemctl --user` 失败并提示 "Failed to connect to bus" | 你用 `su` 切换了用户。请以该用户身份通过 SSH 登录 |
-| Agent 在你的 shell 中可用，但在服务中不可用 | 服务的 `PATH` 缺少包含 Agent 或 Node.js 的目录 |
-| 服务中的 Codex 使用的凭据与你的 shell 不同 | 服务和你的 shell 使用了不同的 `CODEX_HOME` 值 |
-| 在 Pi 中 `Shift+Enter` 直接提交而不是换行 | tmux 的扩展按键未开启。参见 Pi 的 [tmux 指南](https://pi.dev/docs/latest/tmux) |
-| 即使启用了 lingering，注销时 tmux Session 仍被终止 | `/etc/systemd/logind.conf` 中的 `KillUserProcesses=yes` 会终止登录会话 scope。按上文把 tmux 作为用户服务运行 |
-| 几个月后通过 Tailscale 的 SSH 失效 | 服务器的 Tailscale 密钥已过期。为服务器禁用密钥过期 |
+| 退出 SSH 几秒后，后台服务跟着退出 | 目标用户没开 lingering，用管理员账号执行 `sudo loginctl enable-linger agent` |
+| 执行 `systemctl --user` 报错 `Failed to connect to bus` | 用 `su` 或 `sudo -u` 切换用户缺少登录总线，改用 `ssh agent@your-server` 直接登录 |
+| 终端里能运行命令，systemd 服务里报找不到 `codex` / `node` | systemd 默认 `PATH` 较窄，不包含 nvm、volta 或 `~/.local/bin` 目录，在服务环境中显式补全 `PATH` |
+| 服务里 Codex 提示未登录，但终端里明明已登录 | 两者读取的 `CODEX_HOME` 路径不一致，统一用户和环境变量 |
+| 在 tmux 里用 Pi，按 `Shift+Enter` 直接发消息而不是换行 | tmux 未开启扩展按键支持，按 [Pi 的 tmux 指南](https://pi.dev/docs/latest/tmux)开启 extended keys |
+| 已经开了 lingering，退出 SSH 后普通 tmux 还是掉线 | `/etc/systemd/logind.conf` 设置了 `KillUserProcesses=yes`，改用上文的 `agent-tmux.service` 用户服务托管 |
+| 稳定跑了几个月，突然 Tailscale SSH 连不上 | 服务器设备密钥触发默认 180 天过期，登录 Tailscale 后台关闭该节点的密钥过期 |
 
-## 相关内容
+## 五、延伸阅读
 
-- [Tailscale 与 Cloudflare Tunnel：访问编程 Agent 服务器的对比](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)
-- [在 Codex 或 Pi 需要你时收到手机通知](/blog/coding-agent-phone-notifications)
-- [如何在手机上使用 Codex CLI](/blog/control-codex-cli-from-your-phone)
-- [如何在手机上使用 Pi 编程 Agent](/blog/pi-coding-agent-remote-control)
-- [Linux 平台说明](/docs/platforms/linux)和[安全](/docs/security)
+- [手机使用 Codex CLI 的几种方案对比](/blog/control-codex-cli-from-your-phone)
+- [手机远程控制 Pi 编程 Agent 指南](/blog/pi-coding-agent-remote-control)
+- [Tailscale vs Cloudflare Tunnel：不开公网端口连编程 Agent](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)
+- [给 Codex 和 Pi 加上手机推送通知（Hooks 与扩展脚本）](/blog/coding-agent-phone-notifications)
+- [Pontia Linux 平台说明](/docs/platforms/linux) | [安全与加密文档](/docs/security) | [自托管 Edge 文档](/docs/self-hosted-edge)

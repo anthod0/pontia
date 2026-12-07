@@ -1,115 +1,128 @@
 ---
-title: "如何在手机上使用 Pi coding agent"
-description: 在保留原生 Pi TUI 的同时，从手机上跟进和引导 Pi coding agent 会话。对比 Pontia、自行搭建的 SSH 加 tmux 方案和在 Termux 中运行 Pi，并介绍 tmux 按键设置和安全注意事项。
+title: "如何用手机远程控制 Pi 编程 Agent：三种方案与 tmux 实用配置"
+description: "在电脑上启动一个耗时的 Pi 编程任务后，离开工位怎么在手机上查看进度、纠偏或继续对话？本文对比 Pontia、DIY（Tailscale + tmux + Mosh + ntfy）以及 Termux 三条路径，并整理 tmux 按键配置与无人值守安全边界。"
 published: "2026-11-11"
 ---
 
-[Pi](https://pi.dev) 是一个极简的终端 coding agent。它的会话运行在你机器上的终端中，所以长任务很容易启动，但离开电脑后就很难查看进度。本文介绍从手机或另一台电脑访问 Pi 会话的几种方式。
+用过 [Pi](https://pi.dev) 的开发者，通常喜欢它的克制：它就是一个极简的本地终端编程 Agent，打开终端就能干活，没有什么花哨的界面负担。
 
-## 简短回答
+但写代码时经常会遇到这样的场景：临近下班，或者下楼买杯咖啡前，你在电脑上给 Pi 派了一个耗时的重构或排查任务。走出工位后，你还是想拿手机看一眼它跑到哪一步了——有没有卡在报错上，要不要中途纠偏，或者顺手再补一句需求。
 
-Pi 没有官方的远程或移动客户端。
+Pi 本身专注做好本地终端 TUI，远程访问需要配合其他工具来补齐。根据你愿意自己维护多少基础设施，目前有三条比较成熟的路径。
 
-| 你的情况 | 最合适的方案 |
-| --- | --- |
-| 你想在手机浏览器中跟进、引导和继续 Pi 会话，同时保留 TUI | Pontia |
-| 你更愿意自己搭建和维护远程访问 | SSH 或 Mosh、tmux，以及一个私有网络 |
-| 你想直接在手机上写代码，不依赖另一台机器 | 在 Android 的 Termux 中运行 Pi |
+## 一、三条路径速览
 
-## 方案 1：Pontia
+先看整体取舍，选出最贴合你习惯的一条：
 
-Pontia 是一个免费、开源的远程控制工具，用于控制运行在你自己机器上的 coding agent。只需安装一次并登录，然后在手机上打开 [app.pontia.dev](https://app.pontia.dev)。无需设置 VPN、端口转发或终端应用。
+| 你的需求 | 推荐路径 | 核心特点 |
+| --- | --- | --- |
+| 不想折腾隧道和手机端 SSH，同时保留本机原生 Pi TUI | **方案一：Pontia** | 手机浏览器打开即用，本机仍可随时 `tmux attach` 接管 |
+| 习惯标准 Unix 工具链，希望网络、终端和推送完全自己掌控 | **方案二：Tailscale + tmux + Mosh + ntfy** | 全套自建，零第三方控制面，但需自行维护网络与快捷键适配 |
+| 只想在 Android 手机本地直接改小脚本，不连远程电脑 | **方案三：Termux** | 直接在手机里安装 Node.js 和 Pi，适合轻量本地编辑 |
 
-Pontia 保留原生的 Pi TUI。当你从 Dashboard 启动一个 Session 时，Pontia 会在所选项目中的一个 tmux 窗格里启动 Pi。一个 Pi 插件会把对话上报给 Dashboard，并接收来自 Dashboard 的控制操作。在手机上你可以：
+下面逐一展开具体做法。
 
-- 在项目目录中启动 Pi Session，并实时跟进流式输出的回复和工具输出；
-- 发送消息，在 Pi 工作时将消息排队，或中断当前轮次；
-- 编辑之前的消息，从该位置分叉对话；
-- 用 `/compact` 压缩上下文，并查看估算的上下文用量；
-- 用 `@` 引用文件。
+## 二、方案一：通过 Pontia 远程控制（保留原生 Pi TUI）
 
-该 Session 是一个真实的 Pi 进程，因此你也可以随时从终端连接到它。来自 TUI 和 Dashboard 的消息进入同一个对话，历史记录保存在 Pi 自己的会话文件中：
+如果你希望在手机浏览器里舒服地操作，回到电脑前又能直接切回熟悉的原生 Pi 终端，Pontia 是最省事的一条路。
+
+Pontia 是一套免费、开源的远程控制工具。你在浏览器 Dashboard（[app.pontia.dev](https://app.pontia.dev)）里选定项目目录并启动会话时，Pontia 并不是另起一个封闭包装层，而是直接在该目录下开一个 `tmux` 窗格来运行真正的 Pi 进程，由 `@pontia/pi-client-plugin` 插件负责同步对话状态并接收来自 Dashboard 的控制指令。
+
+这样做有两个很实在的好处：
+
+第一，对话历史直接保存在 Pi 自己的原生会话文件里，没有两套割裂记录。第二，你随时可以在电脑终端里连上同一个正在运行的 Pi 进程：
 
 ```sh
-tmux ls                       # Pontia sessions start with pontia_
+tmux ls                       # Pontia 创建的会话以 pontia_ 开头
 tmux attach -t SESSION_NAME
 ```
 
-Pi 继续在你的机器上运行，使用它自己的提供商凭据和配置。浏览器和你的机器通过 Pontia 的中继建立端到端加密的会话，中继只转发密文。你的机器主动向外连接，因此不需要开放任何入站端口。
+在手机浏览器访问 `app.pontia.dev` 时，常用的交互都覆盖到了：
 
-Pontia 支持 Linux 和 macOS 13.5 或更高版本，包括无头服务器。除了单个 Session，你还可以通过 [Bot](/docs/bots) 在独立上下文与 Git worktree 中并行调度多个 Pi [Helper](/docs/bots/helpers)。
+- 随时发起新的 Pi 会话，流式查看回复与工具调用输出；
+- 在 Pi 正在执行时直接发送消息、排队追加指令，或随时中断当前轮次；
+- 编辑更早的一条历史消息，从那个位置分叉对话；
+- 执行 `/compact` 压缩上下文，并查看当前预估的上下文占用；
+- 用 `@` 直接引用项目里的文件。
 
-### 设置
+网络和安全层面，你的电脑主动发起出站连接，浏览器和主机之间建立端到端加密会话，中继节点只转发密文。它支持 Linux 和 macOS 13.5 及以上系统（包括没有图形界面的无头服务器 / VPS），而且不占用手机的 VPN 槽位。任务变多之后，还可以通过 [Pontia Bots](/docs/bots) 和 [并行 Helper](/docs/bots/helpers) 在独立上下文与 Git worktree 里同时跑多个 Pi 实例；如果你想自己掌管中继流量，也可以部署[自托管 Edge 中继](/docs/self-hosted-edge)。
 
-安装 `pi` 和 `tmux`，并在 Pi 中配置你的模型提供商（`/login` 和 `/model`）。安装好 Node.js 和 npm 后，运行：
+### 快速配置步骤
+
+开始之前，确认本机已经装好 `pi`、`tmux`、Node.js 与 npm，并且在 Pi 里已经通过 `/login` 和 `/model` 配好了模型供应商。
+
+然后执行初始化命令：
 
 ```sh
-npx @pontia/cli init   # Pi is selected by default
+npx @pontia/cli init   # 默认已勾选 Pi
 ```
 
-`pontia init` 会安装 Pi 插件，启动 Pontia 服务，让你通过 Google 或 GitHub 登录，并将机器注册到一个官方中继。在无头机器上，登录过程会打印一个 URL 和一个一次性代码，你可以在手机上批准。完成后，打开 [app.pontia.dev](https://app.pontia.dev)，选择这台机器，然后启动一个 Session。
+`pontia init` 会自动安装 Pi 插件、启动后台守护进程 `pontiad`，引导你完成 Google 或 GitHub 登录（如果在无头服务器上运行，终端会打印一个登录 URL 和一次性确认码，拿手机打开就能完成授权），最后把这台主机注册到官方中继。更细的安装说明和排错步骤可以参考 [Pi Agent Client 文档](/docs/agent-clients/pi)。
 
-[Pi Agent Client 参考](/docs/agent-clients/pi)介绍了Pi 的安装和诊断方法。高级用户可以[运行自己的中继](/docs/self-hosted-edge)来代替官方中继。
+## 三、方案二：用 Tailscale + tmux + Mosh + ntfy 自己搭一套
 
-## 方案 2：用 SSH 和 tmux 自行搭建
+如果你更信赖纯 Unix 工具组合，不介意花二十分钟自己搭环境，可以用四个成熟组件拼出一套远程工作流：Tailscale 解决内网穿透，tmux 保活会话，Mosh/SSH 负责连接，ntfy 负责把等待输入的通知推到手机上。
 
-你也可以用标准工具搭建远程访问：tmux 让 Pi 保持运行，私有网络让机器可被访问，手机上的 SSH 客户端连接到它。一个小型 Pi 扩展可以在 Pi 等待输入时通知手机。
+### 第一步：用 Tailscale 打通主机网络
 
-### 1. 用 Tailscale 让机器可被访问
-
-在主机上安装 Tailscale 并登录：
+在运行 Pi 的主机上安装并登录 Tailscale，获取它的内网 IP：
 
 ```sh
 curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up
-tailscale ip -4      # note the 100.x.y.z address
+tailscale ip -4
 ```
 
-在手机上安装 Tailscale 应用，并用同一个账户登录。对于常开的主机，请在管理控制台中禁用[密钥过期](https://tailscale.com/docs/features/access-control/key-expiry)，因为密钥默认在 180 天后过期。
+有两处细节值得提前注意。
 
-手机同一时间只能运行一个 VPN，因此 Tailscale 应用会关闭其他 VPN 或代理应用。[Tailscale 与 Cloudflare Tunnel 对比](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)介绍了不占用手机 VPN 槽位的 Cloudflare Tunnel，以及 VPN 之间的路由冲突。
+一是密钥过期时间。Tailscale 节点密钥默认 180 天过期，如果你的主机是常开的服务器或家里的开发机，记得去管理后台关闭该节点的密钥过期，具体做法见 [Tailscale 密钥过期文档](https://tailscale.com/docs/features/access-control/key-expiry)。
 
-### 2. 在 tmux 中运行 Pi
+二是手机端的 VPN 槽位冲突。iOS 和 Android 在同一时间只允许一个应用占用系统 VPN 槽位。对于日常开着 Clash、Shadowrocket、Surge 或 sing-box 代理软件的国内开发者来说，临时切去连 Tailscale 往往意味着原有代理要断开。如果你经常受这个限制困扰，可以看看 [Tailscale 与 Cloudflare Tunnel 对比](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)，或者直接使用不占 VPN 槽位的纯浏览器方案。
 
-先把下文 tmux 一节中的 extended-keys 设置添加到 `~/.tmux.conf`。然后：
+### 第二步：用 tmux 保活，用 Mosh 或 SSH 断线重连
+
+在电脑上进入项目目录，把 Pi 放进命名 tmux 会话里运行：
 
 ```sh
 tmux new -s pi
 pi
-# detach with Ctrl-b d
+# 暂时离开会话：按 Ctrl-b d
 ```
 
-在手机上连接并重新接入：
+出门后在手机终端里连回去。移动网络经常在 Wi-Fi 和 5G 之间切换，用 `mosh` 会比普通 SSH 稳很多；如果网络拦截了 UDP，就退回 `ssh -t`：
 
 ```sh
 mosh agent@100.x.y.z tmux attach -t pi
+ssh -t agent@100.x.y.z tmux attach -t pi
 ```
 
-Mosh 能在手机切换网络或休眠时保持会话。它需要主机上安装 `mosh`，以及支持它的手机客户端。不使用 Mosh 时，请用 `ssh -t agent@100.x.y.z tmux attach -t pi`。
+如果主机重启或者 tmux 会话意外关闭了，重新进入项目目录执行 `pi --continue`，就能接上最近一次对话继续往下跑。
 
-如果 tmux 本身退出了（例如重启之后），在项目目录中运行 `pi --continue` 可以恢复最近的会话。
+### 第三步：适配手机键盘的滚动与纠偏操作
 
-### 3. 用手机键盘滚动和引导
+手机屏幕上操作终端 TUI，最容易卡壳的是翻页和快捷键。
 
-Pi 默认以全屏模式运行。它会固定编辑器，并自己用 `PageUp` 和 `PageDown` 滚动对话记录，因此 Pi 的输出不会进入 tmux 的回滚缓冲区。手机键盘很少有这些按键。你有两种选择：
+滚动查看历史输出有两种办法：
 
-- 将 Pi 切换到常规模式，它会写入终端的普通回滚缓冲区。在 `~/.pi/agent/settings.json` 中设置 `"tuiMode": "regular"`，或使用 `--tui-mode regular` 启动 Pi。之后用 tmux 复制模式 `Ctrl-b [` 滚动。
-- 保持全屏模式，并使用带有包含 `PageUp` 和 `PageDown` 的额外按键行的手机 SSH 应用。
+- 切到常规模式：在 `~/.pi/agent/settings.json` 中设置 `"tuiMode": "regular"`，或者启动时加上 `pi --tui-mode regular`，让输出落进终端回滚缓冲区，再用 tmux 复制模式（`Ctrl-b [`）上下翻看；
+- 保留全屏模式：选一款带扩展键栏的手机 SSH 客户端，把 `PageUp` 和 `PageDown` 放到快捷栏里翻页。
 
-Pi 工作时最常用的按键：
+Pi 运行过程中最常用的几个交互按键如下（完整说明见 [Pi 快捷键文档](https://pi.dev/docs/latest/keybindings)）：
 
-| 操作 | 按键 |
+| 按键 | 作用 |
 | --- | --- |
-| 停止当前任务 | `Escape` |
-| 发送一条引导当前任务的消息 | Pi 工作时按 `Enter` |
-| 将后续消息排队到任务完成后 | `Alt+Enter` |
-| 把排队的消息取回编辑器 | `Alt+Up` |
+| `Escape` | 立即停止当前任务 |
+| `Enter`（Pi 正在干活时） | 发送中途引导 / 纠偏消息（在当前回复和工具调用结束后生效） |
+| `Alt+Enter` | 把后续指令排入队列，等当前任务彻底完成后执行 |
+| `Alt+Up` | 把已排队的消息拉回输入框修改 |
 
-任务期间用 `Enter` 发送的消息会在当前回复及其工具调用完成后送达。要重新映射按键，请把它们写入 `~/.pi/agent/keybindings.json` 并运行 `/reload`。Pi 的[按键绑定参考](https://pi.dev/docs/latest/keybindings)列出了各操作的名称。
+在手机虚拟键盘上按 `Alt` 组合键往往很别扭，你可以在 `~/.pi/agent/keybindings.json` 里把它们改成顺手的按键，然后在 Pi 里执行 `/reload` 立即生效。
 
-### 4. 在 Pi 等待时收到通知
+### 第四步：Pi 等待输入时给手机发推送
 
-在 ntfy 手机应用中订阅一个足够长的随机 [ntfy](https://ntfy.sh/) 主题。然后把以下内容保存为 `~/.pi/agent/extensions/ntfy.ts`。Pi 会自动加载它，`/reload` 可以应用更改。
+在手机上老是切回终端刷新看它跑完没有，很耗精力。借助 [ntfy](https://ntfy.sh/)，可以写一个极简的 Pi 扩展，在 Pi 停下来等你说话时自动推送通知。
+
+把下面这段代码保存为 `~/.pi/agent/extensions/ntfy.ts`（Pi 会自动加载该目录的扩展，后续修改后运行 `/reload` 即可生效）：
 
 ```ts
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -119,7 +132,7 @@ const url = "https://ntfy.sh/YOUR_TOPIC";
 
 export default function (pi: ExtensionAPI) {
   pi.on("agent_settled", async (event, ctx) => {
-    if (event.aborted) return; // you pressed Escape, so you are already there
+    if (event.aborted) return;
     await fetch(url, {
       method: "POST",
       headers: { Title: `Pi: ${basename(ctx.cwd)}` },
@@ -129,36 +142,48 @@ export default function (pi: ExtensionAPI) {
 }
 ```
 
-请使用 `agent_settled` 而不是 `agent_end`。在 `agent_end` 之后，Pi 可能会重试、压缩上下文或继续处理排队的消息，因此在那里发送的通知可能在 Pi 仍在工作时就到达。[Codex 和 Pi 的手机通知](/blog/coding-agent-phone-notifications)介绍了隐私问题和自托管 ntfy。
+这里专门监听 `agent_settled` 而不是 `agent_end`，原因很具体：`agent_end` 触发之后，Pi 可能还在自动重试、压缩上下文，或者接着处理队列里的下一条消息；只有走到 `agent_settled`，才是真正停下来等你输入。关于推送主题的隐私保护和自托管 ntfy 的配置细节，可以参考 [编程 Agent 手机推送通知指南](/blog/coding-agent-phone-notifications)。
 
-### 最终效果
+这套 DIY 方案的好处是每个环节都透明可控，但维护面也确实更宽：网络、tmux 保活、移动端键位和推送通知都得自己照看。
 
-每个部分都需要你自己维护：两台设备上的 Tailscale、手机上的 SSH 密钥、tmux 和扩展。在手机上，你要用小键盘操作 Pi 的完整 TUI。
+## 四、方案三：在 Android 上通过 Termux 直接运行 Pi
 
-## 方案 3：直接在手机上运行 Pi
+如果你用的是 Android 手机，而且要做的只是写个小脚本、改几行本地笔记或轻量仓库，其实根本不需要连回远程电脑。
 
-Pi 可以通过 [Termux](https://termux.dev/) 在 Android 上运行。用 `npm` 安装 Node.js 和 Pi，然后在手机上的某个文件夹中工作。这适合小的修改和脚本。此时项目文件、工具链和构建都在手机上，因此它无法让你访问主机器上的工作。
+直接在手机上安装 [Termux](https://termux.dev/)，在里面装好 Node.js，再通过 `npm` 安装 Pi 就能直接跑起来。代码和上下文都留在手机本地，网络要求也最低，适合应急和轻量修改；但遇到大型仓库、重度构建或者依赖桌面工具链的项目，还是让 Pi 跑在电脑或 VPS 上更合适。
 
-## 让 Pi 按键在 tmux 中正常工作
+## 五、解决 tmux 里 Pi 快捷键失灵的问题（`extended-keys`）
 
-默认情况下，tmux 可能把 `Shift+Enter`、`Ctrl+Enter` 和 `Enter` 报告为同一个按键，导致 `Shift+Enter` 提交了你的提示词，而不是插入新行。只要你在 tmux 中使用 Pi TUI 就会受影响，包括你接入的 Pontia Session。Pi 的 [tmux 指南](https://pi.dev/docs/latest/tmux)建议 tmux 3.5 或更高版本使用以下 `~/.tmux.conf`：
+不管你选的是方案二自建 tmux，还是在方案一里通过 `tmux attach` 接管 Pontia 启动的会话，只要把 Pi 放进 tmux 里跑，很多人都会碰到一个常见毛病：按 `Shift+Enter` 想换行，结果直接把消息发了出去；`Ctrl+Enter` 也无法正确识别。
+
+这是因为默认配置下，tmux 不会把这类组合键的完整编码透传给里面的程序。按照 [Pi 官方 tmux 配置指南](https://pi.dev/docs/latest/tmux)，在 `~/.tmux.conf` 里打开扩展按键支持即可。
+
+如果你用的是 **tmux 3.5 及以上版本**，加入两行配置：
 
 ```tmux
 set -g extended-keys on
 set -g extended-keys-format csi-u
 ```
 
-对于 tmux 3.2 到 3.4，只使用 `set -g extended-keys on`。该设置作用于 tmux 服务器，因此测试前请重启 tmux。
+如果你用的是 **tmux 3.2 到 3.4 版本**，只需要加第一行：
 
-## 远程控制不会让 Pi 更安全
+```tmux
+set -g extended-keys on
+```
 
-Pi 不会在每次工具调用前停下来请求批准。它的[安全指南](https://pi.dev/docs/latest/security)指出，Pi 以启动它的账户的权限运行，而查看对话记录并不构成安全边界。这一点适用于本文的所有方案。在手机上查看可以让你中断出错的运行，但无法在单条命令执行前阻止它。
+改完 `~/.tmux.conf` 后，记得彻底重启 tmux 服务（不能只 `source-file`），让新配置在所有会话里生效。
 
-如果让 Pi 在无人看管的情况下工作，请限制它能访问的范围。使用专用的用户账户、容器或虚拟机，以及针对该任务限定范围的短期凭据。Pi 的[在隔离环境中运行](https://pi.dev/docs/latest/containerization)指南介绍了这些选项。
+## 六、无人值守运行 Pi 的安全边界
 
-## 相关文章
+人不在电脑前、只通过手机偶尔看一眼进度时，必须先搞清楚一件事：**远程可见不等于执行隔离**。
 
-- [在 Codex 或 Pi 需要你时收到手机通知](/blog/coding-agent-phone-notifications)
-- [在 VPS 上运行 coding agent](/blog/run-coding-agents-on-a-vps)，让 Pi 保持在常开的服务器上
-- [如何在手机上使用 Codex CLI](/blog/control-codex-cli-from-your-phone)
-- [Pontia 的工作原理](/docs/how-it-works)
+根据 [Pi 官方安全指南](https://pi.dev/docs/latest/security)，Pi 会直接以启动它的操作系统账号权限立即执行工具调用。手机端远程监控能让你在发现方向跑偏时及时按停，但它阻止不了命令本身越权访问你账号下的其他文件或凭据。
+
+如果你打算让 Pi 长时间无人值守地跑任务，真正可靠的做法是把隔离做在操作系统或容器层：给它分配独立的系统账号、放到容器或虚拟机里运行，并且只授予与当前任务相关的短期受限凭证。具体落地方案可以直接参考 [Pi 官方容器化与隔离指南](https://pi.dev/docs/latest/containerization)。
+
+## 七、延伸阅读
+
+- [在常驻 VPS 上运行编程 Agent](/blog/run-coding-agents-on-a-vps)
+- [如何用手机控制 Codex CLI](/blog/control-codex-cli-from-your-phone)
+- [Tailscale 与 Cloudflare Tunnel 对比](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)
+- [Pontia 工作原理详解](/docs/how-it-works)

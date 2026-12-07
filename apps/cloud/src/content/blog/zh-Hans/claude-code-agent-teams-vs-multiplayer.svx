@@ -1,133 +1,166 @@
 ---
-title: "Claude Code Agent Teams 与多人协作：谁来核对生产发布标签？"
-description: "修复已经合入，今晚到底发了没有？拆解 Claude Code Agent Teams 的真实机制与单人边界，以及如何在桥（Pontia）中衔接 Helper、Workflow 与 Cowork 完成跨人发布核验。"
+title: "Claude Code Agent Teams 还是单人并发：从重复开票发版核验看多人协作边界"
+description: "修复提交已经合入，今晚发版到底带没带上？本文拆解 Claude Code Agent Teams 的机制与单人边界，并说明桥（Pontia）如何通过 Helper、Workflow 与 Cowork 接力完成跨权限发版核验。"
 published: "2026-12-04"
 ---
 
-客户向客服追问：「重复开票的问题，今晚这次上线到底修好了没有？」要给出一个经得起核对的答复，需要两块彼此独立的证据，而它们往往不在同一台电脑上。
+发版夜最常见、也最容易答错的问题，往往只有一句话：
 
-第一块证据是**哪个提交修了问题**。作为服务开发者，这部分归你负责：你能定位修复提交 `b73f214`，重跑证明不再重复开票的回归测试，并查清哪些服务发布分支已经包含补丁。第二块证据是**今晚的生产发布标签（release tag）实际部署了哪个提交**。这部分归发布工程师负责：发布团队维护着私有部署仓库，每个生产标签下的清单锁定着线上实际运行的服务版本。第三位决策人是客服，他们需要一条明确、可复述的结论，既不能靠猜，也不可能自己去翻研发日志。
+“客户在群里追问，上次那个重复开票的问题，今晚发版到底修没修好？”
 
-很多多 Agent 方案把这类问题当成吞吐量问题——拉起更多并发会话就能更快得到答案。可真正卡住交付的往往是权限与责任边界：单机多 Agent 能迅速凑齐你自己这一半证据，一旦下一步要查的事实在同事的仓库和权限里，单人编排就走到了终点。
+这个问题听起来很简单，但实际上跨了三个人的权限与责任边界：
 
-## Claude Code Agent Teams 真实机制与单人边界
+- **业务后端同学**：手上有计费服务的业务代码仓库，能查到修复提交 `b73f214`，也能在本地跑通回归测试 `invoice_dedup_regression`。
+- **发布负责人（SRE）**：手上有独立授权的私有部署仓库，里面记录着今晚生产发布标签 `prod-2026-12-04.2` 究竟锁定了哪一个服务版本。
+- **客服同学**：需要一个准确结论，才能放心回复客户，而不是靠群里一句“应该已经合进去了”去赌线上状态。
 
-[Claude Code Agent Teams](https://code.claude.com/docs/en/agent-teams) 面向的是单名开发者在同一环境中协调多个 Claude Code 会话。它目前是实验功能，默认关闭，需要设置环境变量 `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` 才会启用。它仅在交互式会话中工作：无头模式 `-p` 和 Agent SDK 都不会拉起 teammate。
+现在很多多 Agent 工具把交付慢当成单机吞吐问题，觉得“多开几个并发 Agent 一起查”就能解决。但放到这个场景里，瓶颈根本不在单台机器跑得够不够快，而在**权限与责任归属边界**——业务后端的机器上，压根就没有权限拉取私有部署仓库。
 
-从底层架构看，一个 **team lead** 协调若干名 **teammate**，每名 teammate 都持有各自独立的上下文窗口（context window）。它们通过带文件锁（file locking）的共享任务列表认领工作，并借助本地文件系统邮箱（`~/.claude/teams/{team-name}/inboxes/{agent-name}.json`）互发消息。Anthropic 官方建议大多数场景先从 3–5 名 teammate 起步（每名 teammate 约 5–6 个任务），并明确提示由于每个成员都要维持完整上下文，token 消耗会随人数线性增长，显著高于单会话。同时，所有成员共用本地文件系统，如果两名 teammate 编辑同一个文件就会互相覆盖，必须保证并行任务的文件归属互不重叠。
+## 一、单机多 Agent 跨不过去的墙
 
-官方文档还列出了几项直接影响日常使用的限制：
+在日常研发里，这类卡点随处可见。
 
-- `/resume` 与 `/rewind` 不会恢复进程内（in-process）的 teammates；
-- 一个会话最多维护一个团队，团队不能跨会话共享，也不能嵌套子团队；
-- lead 身份在团队生命周期内固定不变，不能让位给其他 teammate；
-- 所有 teammate 继承 lead 的权限，无法按单个 teammate 分别设置权限模式（permission mode）。
+业务后端可以在自己电脑上很快确认三件事：重复开票的修复提交 `b73f214` 确实存在；相关的回归测试 `invoice_dedup_regression` 能够通过；它也已经合进了服务的发布分支。
 
-在 2026-12-03 发布的一份社区自测中，Steve Kinney 指出：Agent Teams 只有在多名执行者中途确实需要互相质疑、改变彼此主意时才划算；如果子任务各自查完汇报即可，用 subagent 大约能省下一半 token，而三名 teammate 的团队消耗大约是单会话的 3–4 倍。
+但这只拼出了一半的事实。至于今晚要上的生产环境，发布流水线到底切到了哪个 commit、部署清单是不是已经更新到了 `b73f214` 之后，答案在发布负责人的私有部署仓库和线上发布标签里。
 
-回到重复开票的问题：一名 teammate 可以定位 `b73f214`，一名重跑回归测试，另一名核查服务发布分支。但所有 teammate 都跑在**你的**机器上、消耗**你的**账号额度、只看得见**你的**本地目录——谁都进不去发布工程师电脑上的私有部署仓库，也读不到今晚的生产标签。
+无论业务后端在自己电脑上同时跑 3 个还是 5 个编程 Agent，它们共享的依然只是业务后端这一台机器、这一个人的 Git 凭据和本地目录。单人并发只能加速凑齐你自己的半块拼图，跨不过仓库权限和团队分工的墙。
 
-## 路径尚未明朗时：用 Lead Bot + Helper 并行探索
+明白这个分界，再去评估 Claude Code Agent Teams 以及其他多 Agent 方案，很多选型困惑就会立刻散开。
 
-线上问题刚进来时，手里通常还没有一份现成的核查清单。你还不确定重复开票是一次提交修完的还是夹在重构里、哪条回归测试覆盖了真实的失败路径、补丁有没有顺手合进发布分支。
+## 二、Claude Code Agent Teams 的真实机制与适用边界
 
-在桥（Pontia）中，单人面对开放式排查时，可以先由常驻的 [Bot](/docs/bots) 作为主控协调者，把互不干扰的调查线索拆给全新的 [Helper](/docs/bots/helpers) 并行推进：
+根据 [Claude Code Agent Teams 官方文档](https://code.claude.com/docs/en/agent-teams)，它是 Claude Code 推出的实验性功能，通过设置环境变量 `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` 开启，面向单名开发者在交互式 CLI 会话内并行协调多个 Claude Code 会话（而无头 `-p` 模式和 Agent SDK 则面向单会话调用）。
 
-1. **定位修复提交。** 第一个 Helper 在干净的上下文中检索 Git 历史与账单模块，确认修复重复开票的确切提交就是 `b73f214`。
-2. **隔离环境复跑回归测试。** 第二个 Helper 从项目 Workspace 创建独立的 Git worktree 与分支，在 `b73f214` 上重跑账单回归测试并记录通过结果，不打断你当前手头的工作树和构建缓存。
-3. **核查服务发布分支。** 第三个 Helper 列出已经包含 `b73f214` 的服务发布分支，标出尚未合入补丁的分支。
+它的底层协作结构非常清晰：
 
-每个 Helper 都有独立的上下文窗口；只要涉及切换分支或改动文件，就能在独立 worktree 中运行，避免互相踩脚。与跑完即弃的后台脚本不同，每个 Helper 都是可观察、可追问的实时会话——排查中途发现边界异常时，你既可以让 Lead Bot 转达补充要求，也可以直接点进 Helper 会话追问。任务结束后，Bot 会关闭 Helper 释放运行态资源，同时保留完整对话记录供随时复核。
+- 会话里由一个 **team lead** 协调多名 **teammate**，每名 teammate 拥有独立的上下文窗口。
+- 成员通过带文件锁（file locking）的共享任务列表来认领和推进任务。
+- 成员之间的消息通信直接落在本地文件系统邮箱里，路径为 `~/.claude/teams/{team-name}/inboxes/{agent-name}.json`。
 
-此外，每个 Helper 都可以绑定各自的 [Agent Profile](/docs/agent-profiles)：只读调研任务用权限保守的 Profile，隔离 worktree 里的测试任务再选用合适的 Client、模型与权限模式，不必所有子任务强行继承同一套设置。
+官方文档对规模和运行方式也给出了明确的工程边界：
 
-## 依赖关系明确后：把重复核查收进 Workflow
+- **规模与成本**：建议从 3–5 名 teammate 起步，每人负责 5–6 项任务。Token 消耗会随成员人数线性增长，明显高于单会话。
+- **文件系统约束**：所有成员共享同一套本地文件系统，因此拆分并行任务时，必须保证文件归属互不重叠，否则很容易互相覆盖改动。
+- **会话与权限特征**：进程内（in-process）teammate 的生命周期绑定在当前交互会话内（`/resume` 和 `/rewind` 用于恢复主会话）；单个会话维护一个单层扁平团队；team lead 角色在整个团队生命周期内固定；所有 teammate 统一沿用 lead 的权限模式。
 
-如果团队每逢发版都要回答「修复 X 有没有进今晚的发布 Y」，每次都从零口头拆任务就会变得重复。此时检查步骤、并行分支和最终汇总格式都已清楚，更适合收进一条 Pontia [Workflow](/docs/workflows)。
+开发者 Steve Kinney 在 2026 年 12 月 3 日的实测中也给出了很务实的成本判断：Agent Teams 最划算的场景，是多名成员在中途需要互相质疑、推翻并调整彼此思路；如果子任务只需要各自查清事实再汇总，用 subagent 大约能省下一半 token，而一个 3 人团队的 token 开销大约是单会话的 3–4 倍。
 
-Workflow 用 JSON 描述整张依赖图，顶层声明 `title`、`cwd` 和 `nodes`，每个节点写明 `id`、`phase`、`title`、`instructions`、指向 [Agent Profile](/docs/agent-profiles) 的 `execution_profile_id`，以及可选的 `depends_on` 依赖边：
+回到前面的发版追问：Agent Teams 很适合让业务后端在一个终端里多路排查本地代码、比对不同实现假设，但整个过程始终停留在同一名开发者的设备、额度和仓库权限之内。要走完从代码核查到生产发布确认的全链路，单人并发和跨人协作需要分开设计。
+
+## 三、单人排查的两段进阶：探索期用 Helper，例行化进 Workflow
+
+在[桥（Pontia）](/docs/bots) 的架构里，单人权限内的排查工作本身也分成两个阶段：一开始还不清楚问题线索的探索期，以及以后每次发版都要重复执行的例行核查。
+
+### 1. 开放式排查：Lead Bot + Helper
+
+刚接到客服追问时，业务后端可能还不确定修复提交的具体 SHA，也不确定回归测试放在哪个目录下。这时适合由常驻的领域 [Bot](/docs/bots) 当主控，横向派发 3 个上下文完全隔离的 [Helper](/docs/bots/helpers) 并行干活：
+
+- 第一个 Helper 去 Git 历史里定位重复开票的修复提交，找出 `b73f214`。
+- 第二个 Helper 从项目 Workspace 拉起独立的 Git worktree 与临时分支，专门跑回归测试 `invoice_dedup_regression`，不污染主工作树和本地构建缓存。
+- 第三个 Helper 核查服务仓库里的各个发布分支，确认 `b73f214` 是否已经合入。
+
+和黑盒式的后台任务不同，Pontia 里的每个 Helper 都是实时可观察、可追问的原生会话。你可以让 Lead Bot 转达补充要求，也可以直接点进某个 Helper 会话追问细节。而且每个 Helper 可以按任务单独绑定 [Agent Profile](/docs/agent-profiles)——只读查提交用保守权限 Profile，跑测试换上适合的 Client、模型和权限模式。任务结束后，Lead Bot 关闭 Helper 释放运行态资源，完整对话记录则继续保留供回溯。
+
+### 2. 固化为高频核查：Pontia Workflow
+
+如果“发版前核对修复提交 + 跑回归测试 + 整理交接摘要”几乎每次发版都要做一遍，就没必要每次靠人工口头分派。此时可以把这套固定顺序收进 [Workflow](/docs/workflows)（外层任务 DAG 与内层探索循环的适用划分，详见[这篇工程对比](/blog/local-coding-agent-workflow-task-dag-vs-loop)）。
+
+一个完整的 4 节点发版核查 Workflow 定义如下：
 
 ```json
 {
-  "title": "整理账单修复的发版核查证据",
-  "cwd": ".",
+  "title": "计费服务发版前证据核查",
+  "cwd": "/home/lin/work/billing-service",
   "nodes": [
     {
       "id": "locate-fix",
       "phase": "Inspect",
-      "title": "确认修复提交",
-      "instructions": "定位修复重复开票的提交，用 JSON 回复 commit_sha 与摘要。",
-      "execution_profile_id": "researcher"
+      "title": "定位重复开票修复提交",
+      "execution_profile_id": "researcher",
+      "instructions": "查找修复重复开票问题的提交 SHA、提交信息与关联改动文件，输出简明结论。"
     },
     {
       "id": "regression",
       "phase": "Verify",
-      "title": "运行回归测试",
+      "title": "运行重复开票回归测试",
       "depends_on": ["locate-fix"],
-      "instructions": "在独立 worktree 中基于 commit_sha 运行 invoice_dedup_regression，回复 commit_sha、测试名与通过结果。",
-      "execution_profile_id": "coder"
+      "execution_profile_id": "coder",
+      "instructions": "在独立 worktree 中针对上游定位的提交运行 invoice_dedup_regression，回复中保留提交 SHA、测试名与通过状态。"
     },
     {
       "id": "branches",
       "phase": "Verify",
-      "title": "核查发布分支",
+      "title": "核查服务发布分支包含状态",
       "depends_on": ["locate-fix"],
-      "instructions": "列出包含 commit_sha 的服务发布分支。",
-      "execution_profile_id": "researcher"
+      "execution_profile_id": "researcher",
+      "instructions": "检查上游定位的提交是否已合入当前服务发布分支，回复中保留提交 SHA 与分支核查结果。"
     },
     {
       "id": "handoff-note",
       "phase": "Summary",
-      "title": "汇总发版核查摘要",
+      "title": "整理可跨人核对的精简证据",
       "depends_on": ["regression", "branches"],
-      "instructions": "汇总 commit_sha、回归测试状态与分支覆盖情况，整理成发往发布频道的简明说明。",
-      "execution_profile_id": "researcher"
+      "execution_profile_id": "researcher",
+      "instructions": "汇总提交 SHA、回归测试结果与发布分支状态，生成一段可直接发给发布负责人的精简核查摘要。"
     }
   ]
 }
 ```
 
-调度器会自动并行启动所有上游已完成的就绪节点，因此 `locate-fix` 结束后，`regression` 与 `branches` 会同时在各自的全新会话和对应 Agent Profile 下启动。每个新节点启动时，桥会自动把所有**直接上游节点**的最终回复文本注入任务，并附上上游节点的 `id`、`title` 与 `phase` 标记。由于注入面向的是直接依赖，在 `A → B → C` 的链式依赖中，`C` 默认只读取 `B` 的最终回复——因此 `B` 需要在回复中把 `C` 所需的提交号或测试标识一并带下去。
+这套声明式编排有两个很实在的设计细节：
 
-节点可以在最终回复里写入提交 SHA、测试结果、精简 JSON，或是本机工作区里完整测试报告的路径文本。整条 Workflow 运行在你的本机 Workspace 内，这些本地报告文件始终留在你的磁盘上，不会自动上传到同事的电脑。
+第一，**按依赖自动并行调度**。`locate-fix` 一完成，`regression` 和 `branches` 两个节点会同时启动；等它们都跑完，`handoff-note` 自动接棒收尾。
 
-## 跨出权限边界：在 Cowork 中显式发起跨人核验
+第二，**自动注入直接上游的最终回复**。桥会把直接上游节点的最终回复文本注入下游节点，并附带上 `id`、`title`、`phase` 标记。需要注意的是，在 `A → B → C` 这样的链式依赖里，`C` 默认直接接收的是 `B` 的最终回复，所以像上面的 `regression` 和 `branches` 节点，在输出里一并带出提交 SHA 和测试名，下游 `handoff-note` 就能拿到完整信息。
 
-`handoff-note` 跑完后，你手里已经握齐研发侧的全部依据：修复提交 `b73f214`、通过的回归测试名，以及包含该补丁的服务发布分支。但今晚的生产标签依然在发布团队的私有部署仓库里。
+整个 Workflow 全程跑在开发者自己的本机 Workspace 里。节点回复里既可以写提交 SHA、测试结论、精简 JSON，也可以附上本地报告文件路径文本，而所有本地报告文件都原封不动留在开发者自己的磁盘上。
 
-在桥的设计里，跨越成员、机器与权限边界的衔接是**显式提及加主人确认**，而不是在本地 Workflow 里偷偷拉出一条自动跨机器的执行边。整个跨人核验在 **Cowork** 中按三步完成：
+## 四、跨越人的边界：在 Cowork 中完成显式跨人核验
 
-1. **在频道里 `@` 发布工程师的 Bot。** 开发者把本机核实过的便携信息发进发布频道并提及发布工程师的 Bot：「修复重复开票的提交是 `b73f214`，已通过 `invoice_dedup_regression`。今晚生产标签锁定的服务版本包含 `b73f214` 吗？」
-2. **发布工程师在 Team Messages 审阅并投递。** 发布工程师打开 **Team Messages**，核对发件人、原频道、请求正文和目标 Bot。只有他清楚哪个部署仓库是权威来源、当前是否正处在发布窗口中。确认无误后，他点击 **Send to bot**，并在自己与 Bot 的私人对话里交代要查哪份本地部署仓库和哪个生产标签。
-3. **本机核对并关联回传结果。** Bot 在发布工程师的电脑上、沿用发布工程师本机的仓库访问权限读取生产标签对应的部署清单，比对清单锁定的服务版本是否包含 `b73f214`，再将核验结果按原请求关联回传到发布频道，写明生产标签、锁定的版本以及是否包含修复。
+当 `handoff-note` 输出完可跨人核对的精简证据后，事情就走到了单个人的权限尽头。下一步需要确认 `prod-2026-12-04.2` 到底锁了哪个版本，这属于发布负责人的权限范围。
 
-这条边界让本地执行与团队协作保持清晰隔离（参见 [安全](/docs/security)）：仓库凭据不需要跨人共享，私有代码留在各自设备上，每一条跨成员请求都必须经过接收方 Bot 主人的显式确认才会落地执行。
+Pontia 在架构上刻意没有做“隐式的跨人跨机 Workflow 连线”，而是把跨越人和设备边界的交接，显式放进 Cowork 的频道 `@` 提及与主人审阅机制里（详见 [Team Messages 收件箱审阅机制](/blog/team-messaging-ai-agent-inbox)）。
 
-## 把核验结论交回客服，并按归属边界选对工具
+整个跨人核验只分三步：
 
-假设发布工程师的 Bot 查出今晚的生产标签 `prod-2026-12-04.2` 锁定的是 `9a4c10e`，早于修复提交 `b73f214`。这条关联回传回到发布频道后，三位决策人立刻各自拿到能行动的依据：
+1. **发出精简证据**：业务后端把 `handoff-note` 产出的结论——修复提交是 `b73f214`，`invoice_dedup_regression` 已通过，且已合入服务发布分支——发到发布频道，并 `@` 发布负责人的 Bot，请它核对今晚生产标签 `prod-2026-12-04.2` 是否包含该提交。
+2. **接收方主人审阅并放行**：请求进入发布负责人的 **Team Messages** 收件箱。发布负责人核对发起人、所属频道、消息正文与目标 Bot，点击 **Send to bot**；如有需要，直接在自己和 Bot 的私聊里指定本机权威部署仓库目录和生产标签名称。
+3. **在本机权限下核验并关联回传**：发布负责人的 Bot 在其本机上沿用发布负责人的仓库凭据，检查 `prod-2026-12-04.2` 对应的部署清单，然后把标签、实际锁定的服务版本号和明确结论，按原请求关联回传到发布频道。
 
-- **客服**可以直接给客户准确回复：今晚的生产发布（`prod-2026-12-04.2`）尚未包含重复开票的修复，经过验证的补丁（`b73f214`）已准备就绪，等待下一次发版。
-- **发布工程师**一眼看清 `9a4c10e` 与 `b73f214` 之间的版本差，不必重新追问哪次提交修了问题，就能直接安排下一次切版上线。
-- **服务开发者**把繁杂的 worktree 差异和完整测试日志留在自己的私聊会话里，既方便复查，也不会把发布频道刷成终端滚屏。
+在整个闭环里，业务代码库与私有部署仓库的权限从头到尾没有互相暴露，凭据和代码全部留在各自设备上，跨人执行的每一步都经过接收方主人显式确认（详见[安全与信任边界文档](/docs/security)）。
 
-到底该选哪一层机制，本质上取决于证据归谁所有，以及下一步是否跨越了人的边界：
+## 五、结论落地与四种协作机制选型表
 
-| 协作机制 | 作用范围 | 最适合的场景 | 交接边界 |
+几分钟后，发布负责人的 Bot 在频道里回传了确切结果：
+
+- 今晚生产发布标签：`prod-2026-12-04.2`
+- 部署清单实际锁定的计费服务版本：`9a4c10e`
+- 与修复提交 `b73f214` 的关系：`9a4c10e` 早于 `b73f214`，因此今晚这次常规发版**尚未包含**重复开票修复。
+
+拿到这个有凭有据的结论，三方立刻各就各位：
+
+- **客服同学**可以准确告知客户，该修复未进今晚的 `prod-2026-12-04.2`，并同步下一步安排，不用含糊其辞。
+- **发布负责人**可以立即评估是否要把清单推进到 `b73f214`，还是走热修复或排进下一班发版窗口。
+- **业务后端同学**无需重复解释提交细节，等待是否需要配合合入发版即可。
+
+把前面讨论的四种协作机制放到一张表里，各自的适用范围其实一目了然：
+
+| 协作机制 | 作用范围 | 最适合的场景 | 交接与权限边界 |
 | --- | --- | --- | --- |
-| **Claude Code Agent Teams** | 单名开发者、单个 Claude Code CLI 会话 | 需要多名成员在互不重叠的文件上中途互评、动态修正方向 | 本地任务列表与邮箱；始终停留在同一台机器、同一份额度与目录内 |
-| **桥 Lead Bot + Helper** | 单名开发者、单台设备 | 开放式探索排查，需要独立上下文、独立 Git worktree 与分任务 Profile | 主控 Bot 统一追踪进度，可随时进入会话追问 |
-| **桥 Workflow** | 单名开发者、单台设备 | 步骤与 `depends_on` 依赖明确的例行检查，需要并行分支与结构化汇总 | 自动注入直接上游的最终回复；本地文件留在磁盘 |
-| **桥 Cowork** | 多名成员、跨设备协作 | 需要借助同事的仓库、环境或判断才能完成的核验 | 频道显式 `@` 提及、主人在 **Team Messages** 审阅点击 **Send to bot**、结果关联回传频道 |
+| Claude Code Agent Teams | 单人、单机、单个交互式 CLI 会话 | 探索期多路推演，且成员中途需要互相质疑、修正思路 | 共享同一文件系统与 lead 权限，适合互不重叠的文件分工 |
+| Pontia Lead Bot + Helper | 单人、本机多个独立会话与独立 worktree | 开放式排查、需要并行跑测试/查分支且随时可接管 | 单机权限内按 Helper 独立配置 Agent Profile，用完即关并留存记录 |
+| Pontia Workflow | 单人、本机可复用的多节点 DAG | 发版前核查、固定验收步骤等高频例行流程 | 依赖驱动并行 + 直接上游回复注入，产物留在本机磁盘 |
+| Pontia Cowork | 多人、多设备、跨仓库与权限边界 | 跨角色联调、跨权限发版核验、需要同事本机真实状态 | 显式频道 `@` 提及 + **Team Messages** 主人审阅放行，凭据留在本机 |
 
-单人会话里的多 Agent 并发解决的是前半程：更快攒齐你自己权限范围内的可靠证据。真正决定能否稳妥交付的，是后半程如何把证据干净地交给下一位负责人，同时尊重他对生产环境的控制权。下次遇到横跨修复提交与生产发布标签的客户追问，先在桥里用 Helper 或 Workflow 查清本地依据，再带着提交号进入 Cowork，让发布负责人用自己的 Bot 核对线上版本，把确切结论直接交到客服和团队面前。
+选型的原则很简单：先看任务有没有跨出你自己的权限边界。在单人边界内，摸着石头过河时用并发探索（Agent Teams 或 Lead Bot + Helper），跑顺成固定动作后收进 Workflow；一旦需要别人机器上的仓库、环境或审批，就老老实实用 Cowork 走显式跨人交接。
 
-## 相关阅读
+## 延伸阅读
 
-- [Bots](/docs/bots) — 在本机建立长期助手，共享 Workspace、记忆与分工
-- [并行运行 Helper](/docs/bots/helpers) — 用独立上下文与独立 Git worktree 并行推进排查
-- [Workflow](/docs/workflows) — 用 `depends_on` 依赖图与上游回复注入编排可复用的多节点流程
-- [Agent Profile](/docs/agent-profiles) — 为 Helper 与 Workflow 节点配置各自的 Client、模型、权限模式与指令
-- [安全](/docs/security) — 了解桥的本机执行模型、设备权限与信任边界
-- [人与 AI Agent 的团队沟通：为什么本地 Agent 进群必须有一层「收件箱确认」](/blog/team-messaging-ai-agent-inbox) — 详解 **Team Messages** 中的主人审阅与投递流程
-- [本地 Coding Agent Workflow：外层任务 DAG，内层 Agent Loop](/blog/local-coding-agent-workflow-task-dag-vs-loop) — 何时画任务 DAG，何时保留探索循环
+- [本地 Bots：共享 Workspace、记忆与领域分工](/docs/bots)
+- [Helpers：用独立上下文与独立 Git worktree 并行干活](/docs/bots/helpers)
+- [Workflows：使用 `depends_on` 编排可复用的多节点任务图](/docs/workflows)
+- [Agent Profiles：按任务配置 Client、模型、权限模式与指令](/docs/agent-profiles)
+- [安全架构：本机执行模型、设备权限与信任边界](/docs/security)
+- [团队消息与收件箱审阅投递机制（Team Messages）](/blog/team-messaging-ai-agent-inbox)
+- [外层任务 DAG 与内层探索循环：本地编程 Agent 工作流拆解](/blog/local-coding-agent-workflow-task-dag-vs-loop)

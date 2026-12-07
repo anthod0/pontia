@@ -1,115 +1,122 @@
 ---
-title: "从 Agent Harness 到 Coding Agent Orchestrator：Lead Bot + Helper 与角色流水线的工程权衡"
-description: "拆解多 agent 编排落地时真正会撞上的工程问题：agent harness 与 coding agent orchestrator 的分层边界，对比 tmux 编排、角色流水线、Claude Code Subagents/Agent Teams 与 Pontia 的 Lead Bot + 隔离 Helper。"
+title: "从 Agent Harness 到编程 Agent 编排器：四种多 Agent 并发模式的工程权衡"
+description: "同仓并发跑多个编程 Agent 为什么总撞上文件互踩、长会话变钝和审批阻塞？本文厘清 Agent Harness 与 Coding Agent Orchestrator 的分层，对比四种主流编排模式，并拆解决定落地的四个核心工程问题。"
 published: "2026-11-27"
 ---
 
-在终端里跑一个 coding agent 很简单。但在同一个代码仓库里并行跑三四个 agent，工程问题很快就会暴露出来：多个进程共享同一个工作树互相覆盖文件，长会话积累大量过时上下文拖垮输出质量，一个悬而未决的审批或提问卡住整条开发节奏。
+只要你在同一个代码仓库里，同时开过三四个终端跑 Claude Code、Codex 或 Pi，不出半小时，几乎一定会撞上三件烦心事。
 
-本文先厘清 **agent harness**（或 **AI harness**）与 **coding agent orchestrator** 的分层边界，客观对比一线工程团队常用的四种 **多 agent 编排**（multi-agent orchestration）模式，最后拆透四个决定 **agent 编排** 是否真正省时的硬核工程问题。
+第一件是目录打架。一个 Agent 正在跑 `pnpm install` 或 `cargo build`，另一个刚好执行 `git status` 和 `git add`，锁文件、构建缓存和工作区改动立刻搅成一团。
 
-## 先厘清概念：Agent Harness vs. Coding Agent Orchestrator
+第二件是长会话变钝。同一个对话窗口连续改完三四个需求后，上下文里塞满了几千行旧日志和过时的排查分支，模型开始遗忘刚约定好的规则，甚至在旧代码里打转。
 
-讨论 **Claude Code 编排** 或多 agent 协作时，很多人把两层截然不同的工程设施混为一谈：包裹单个模型循环的 harness，以及调度多个独立编程任务的 orchestrator。
+第三件是审批卡死节奏。四个并发任务里只要有一个弹出确认提示，你切去回个消息的工夫，整条线就干停在原地。
 
-**Agent harness** 是套在模型推理循环外面的工程层，负责工具调用与权限边界、执行环境隔离、会话状态持久化、上下文压缩（compaction）与人类中途介入。三份一手工程资料很清楚地展示了这一层的共识：
+想把这些问题理顺，不能靠在聊天框里多塞几个“前端专家”“架构师”人设，得先把底层的工程分层画清楚。
 
-- **[Pi](https://pi.dev)**（[GitHub 源码](https://github.com/earendil-works/pi)）是一个刻意保持极简的 **Pi agent harness**。它只内置极小的系统提示词，读取项目里的 `AGENTS.md` / `SYSTEM.md`，提供可替换的 compaction、按需加载的 skills 与扩展钩子，而把 subagent、plan 模式、todo 列表留给使用者按自己的工作流去拼装。
-- **Anthropic 的 [Managed Agents 架构文章](https://www.anthropic.com/research/managed-agents)** 将原本常耦合在一起的三块拆成可独立替换的接口：**session**（只追加的事件日志）、**harness**（调用模型与路由工具的执行循环）和 **sandbox**（代码执行环境）。这一拆分点破了一个关键事实：持久化 session 不等于模型的上下文窗口。
-- **Anthropic 的 [Effective Context Engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)** 解释了背后的约束：模型的注意力预算会随着上下文膨胀而退化，因此可靠的 agent 循环离不开 compaction、结构化外部笔记以及隔离的子任务上下文。
+## 一、先划清分层：Agent Harness 与 Coding Agent Orchestrator
 
-**Coding agent orchestrator** 则位于 harness 之上。需要区分的是，LangGraph、CrewAI 这类通用应用编排 SDK 面向的是另一类问题——用代码编排自定义的 LLM 应用流程和状态图；而 coding agent orchestrator 调度的是直接面对真实 Shell、编译器、测试套件和 Git 分支的编码 agent（如 Claude Code、Codex、Grok Build、Pi、Kiro、Google Antigravity）。
+讨论多 Agent 编程，经常有人把两层完全不同的东西混为一谈：一层是 **Agent Harness**，另一层是 **Coding Agent Orchestrator（编程 Agent 编排器）**。
 
-因此，一个靠谱的 coding agent orchestrator 绝不是“在聊天框里多捏几个角色人设”，而是站在可靠 harness 之上，集中解决三个工程问题：
+**Agent Harness** 是套在单次模型推理循环外面的工程外壳，专门管工具调用、权限控制、会话持久化与上下文压缩。近年来几份一手工程资料都把它界定得很清楚：
 
-1. **执行隔离**：多个并行 agent 不会互相写坏工作区文件或弄乱 Git 状态。
-2. **上下文卫生**：每项新任务都拥有干净的注意力预算，不继承上一项任务的脏轨迹。
-3. **异步人类介入**：单个需要拍板的决策不会阻塞其他独立推进的任务。
+- [Pi](https://pi.dev)（[GitHub 仓库](https://github.com/earendil-works/pi)）代表了极简 Harness 思路：内置极小的系统提示词，读取项目里的 `AGENTS.md` 和 `SYSTEM.md`，提供可替换的 compaction、按需加载的 skills 以及扩展钩子，而把 subagent、plan 模式、todo 列表留给使用者按自己的工作流组合。
+- Anthropic 在 [Managed Agents 架构文章](https://www.anthropic.com/research/managed-agents)里把底层拆成三个可独立替换的接口：**session**（只追加的事件日志）、**harness**（模型调用与工具路由循环）和 **sandbox**（代码执行环境），并明确指出“持久化的 session 不等于单个模型上下文窗口”。
+- Anthropic 在 [Effective Context Engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) 里进一步说明，模型的注意力预算会随着上下文 token 累积而退化，想让单次循环跑得稳，离不开 compaction、结构化外部笔记和隔离的子任务上下文。
 
-## 四种主流 Coding Agent 编排模式的真实对比
+把单次循环做好，只是第一步。当你要在一个仓库里同时推进多个互相独立、甚至跨不同 CLI 客户端的编码任务时，就进入了上一层：**Coding Agent Orchestrator**。
 
-一线团队在落地多 agent 编排时，大致会落到以下四种模式里。它们各自有明确的适用场景和工程边界。
+它和 LangGraph、CrewAI 这类通用 LLM 应用编排 SDK 解决的不是同一类问题。后者面向的是用代码编排自定义 LLM 应用图和状态机；而 Coding Agent Orchestrator 面对的是真实的本地 Shell、编译器、测试套件和 Git 分支。
 
-| 模式 | 核心机制 | 最适合的场景 | 主要工程边界 |
+归根结底，一个靠谱的编程 Agent 编排器只负责把三件事兜住：**执行隔离**、**上下文卫生**和**异步人类决策**。
+
+## 二、四种主流多 Agent 编排模式的工程对比
+
+目前社区和工程团队里常见的多 Agent 编程编排，大致可以归为四类。先把它们放到一张表里看清全貌：
+
+| 编排模式 | 核心机制 | 最适合的场景 | 主要工程边界 |
 | --- | --- | --- | --- |
-| **手工多开 / tmux 编排** | 每个 agent 占一个 tmux 窗格或窗口（如 AWS CLI Agent Orchestrator） | 需要直接看终端输出、尽量少封装、跨仓库并行实验 | 终端隔离不等于 Git worktree 隔离；共享目录并发修改容易碰撞，审批与状态需要人工切窗口轮询 |
-| **角色/阶段拆分流水线** | 按阶段拆分独立 agent：Planner → Coder → Reviewer | 规格必须前置冻结、产出明确阶段工件、需要独立验收门禁的任务 | 探索性修改同一批代码时交接易丢隐含上下文，触发编写—审查反复打乒乓，token 与等待轮次倍增 |
-| **单 CLI 内置 Subagents 与 Agent Teams** | 单个原厂 CLI 内的子代理或多实例协作（如 Claude Code） | 把搜索/日志排查留在短命上下文，或在单一工具内并行探索互不重叠模块 | Subagents 偏短命局部子任务；多实例 Agent Teams 会成倍放大 token 开销，且限定在单一原厂生态内 |
-| **Lead Bot + 端到端隔离 Helper** | 主控 Bot 按模块派发全新隔离 Helper 闭环交付（Pontia） | 开放式研发任务多路并行、混用不同原厂 CLI | 并行 Helper 需要划分清晰的模块边界与验证命令，确保各自独立交付 |
+| 手工多开 / `tmux` 编排 | 每个 Agent 占一个独立终端窗口，直连原生 TUI | 跨独立仓库并行、习惯全键盘终端工作流 | 终端隔离不等于 Git worktree 隔离，多窗轮询审批成本高 |
+| 角色/阶段拆分流水线 | 按 Planner → Coder → Reviewer 顺序接力 | 规格已冻结的新建项目、强审计工件与独立验收门禁 | 探索性改老代码时跨上下文交接容易丢前提，引发写-审拉锯 |
+| 单 CLI 内置 Subagents / Agent Teams | 在单一 CLI 内派生短命子上下文或多实例协同 | 单人单工具内吸收高噪音搜索，或中途互审方案 | 绑定单一原厂 CLI 生态；多实例并行时 token 随人数线性增长 |
+| Pontia：Lead Bot + 端到端隔离 Helper | 常驻协调者按任务派发全新隔离 Helper + 独立 worktree | 同仓多需求并发、跨多种原生 CLI 与手机/桌面异步协同 | 依赖清晰的任务切片和标准化的验证命令（测试、lint、构建） |
 
-### 1. 手工多开与 tmux 编排
+下面逐一拆开看。
 
-最直接的做法是在 tmux 里同时开几个终端窗口各自跑 agent。[AWS CLI Agent Orchestrator](https://github.com/awslabs/cli-agent-orchestrator) 把这种 **Claude Code tmux orchestrator** 模式工具化了：每个 agent 运行在独立的 tmux 窗口里，保留原厂 CLI 的全部透明性，随时可以 `tmux attach` 接管。
+### 1. 手工多开 / `tmux` 编排
 
-如果你希望在终端和原厂 TUI 之间几乎没有额外抽象层，或者每个窗口跑的是互不相干的独立仓库，这套方式很顺手。
+最直接的做法就是开多个终端标签，或者用像 [AWS CLI Agent Orchestrator](https://github.com/awslabs/cli-agent-orchestrator) 这样的工具把 `tmux` 多窗口编排自动化。
 
-但只要两个窗口同时改同一个代码仓库，边界就会立刻撞上：tmux 隔离的是终端进程，不是文件系统和 Git 工作树。共享同一目录的两个 agent 会互相覆盖修改、打断彼此的编译缓存、让 `git status` 混成一团。同时，一旦开了四五个窗口，确认哪个 agent 卡在权限弹窗或等待提问，就会变成靠人肉来回切窗口轮询。
+它的好处是完全透明：每个 Agent 占一个独立 `tmux` 窗口，随时可以 `tmux attach` 接管原生 TUI，没有任何中间抽象层。但一旦多个窗口落在同一个代码仓库里，终端隔离并不等于文件系统隔离，手工切目录和建分支很容易漏掉；而且你必须不断在窗口间轮询，看哪一个又弹出了权限提示。
 
-### 2. 按角色/阶段拆分的流水线（Planner → Coder → Reviewer）
+### 2. 角色/阶段拆分流水线（Planner → Coder → Reviewer）
 
-第二种常见模式是纵向按角色分工：一个 agent 做规划，一个写代码，另一个做审查或测试。Anthropic 关于 [长任务有效 harness](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) 和 [长周期应用 harness 设计](https://www.anthropic.com/research/harness-design-long-running-apps) 的两篇工程文章，讨论了如何通过结构化进度文件与独立评估 harness 稳定长周期构建；社区项目如 [oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) 也把分阶段角色协作带进了 **Claude Code orchestrator** 实践。
+另一种流行思路是把研发拆成流水线角色，比如规划、编码、审查各由独立上下文承担。Anthropic 在关于[长任务有效 Harness](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) 和[长周期应用 Harness 设计](https://www.anthropic.com/research/harness-design-long-running-apps)的两篇工程文章中，探讨了如何借助结构化进度文件与独立评估 Harness 稳定长周期构建；社区项目 [oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) 也把分阶段角色分工带进了 Claude Code。
 
-当任务需要严格冻结规格、每个阶段必须输出可审计工件、且验收方需要独立于实现方（避免盲区共振）时，这套模式很有价值——例如大型从零搭建项目、发布验收清单或契约合规核查。
-
-但在日常探索性修改现有代码时，角色拆分的副作用很明显：A 写完代码交给全新上下文的 B 审查，B 看不到 A 已经试错并排除的方案、保留某个测试夹具的原因，也看不到编译器约束背后的取舍。结果就是交接丢失隐含上下文，引发编写与审查之间的反复打乒乓，token 消耗和端到端等待轮次成倍上升。
+当需求规格已经冻结、从零搭建新项目，或者需要留存强审计工件与独立验收门禁时，这种流水线非常规整。但在日常维护老代码时，很多关键线索只有在动手改代码、跑失败用例之后才浮现出来。硬把写代码和审查拆进互不相通的上下文，隐含前提在交接时不断流失，很容易陷入“编写和审查来回打乒乓”的返工拉锯。
 
 ### 3. 单 CLI 内置 Subagents 与 Agent Teams
 
-原厂 CLI 也在把编排能力内置进来。以 Claude Code 为例，官方文档区分了 [Subagents](https://code.claude.com/docs/en/sub-agents) 和实验性的 [Agent Teams](https://code.claude.com/docs/en/agent-teams)：
+原厂 CLI 自身也在演进多任务能力，以 Claude Code 为例：
 
-- **Subagents** 把高噪音的局部动作——大范围代码搜索、日志排查、文档核对——放进短命上下文，只把提炼后的摘要交回主会话。它非常适合在不离开单 CLI 的前提下保护主会话的注意力预算。
-- **Agent Teams** 会拉起多个完整的 Claude Code 实例，通过共享任务列表和消息邮箱协作，适合并行调研或模块完全互不重叠的拆分。由于每个成员都是完整实例，token 开销会随并发数成倍增长；同时它目前属于实验功能，且绑定在 Claude Code 单一客户端内部。
+- [Subagents](https://code.claude.com/docs/en/sub-agents) 把代码搜索、日志排查、文档核对隔离在短命子上下文里，只把提炼后的摘要传回主会话，很擅长保护主上下文不被噪音撑爆。
+- [Agent Teams](https://code.claude.com/docs/en/agent-teams) 是实验性的多实例协作机制，通过共享任务列表和消息邮箱让多个完整实例协作。但 token 消耗会随并发成员数线性增长，且作用域限定在 Claude Code 单一客户端生态内。
 
-### 4. Pontia 的实践：Lead Bot + 端到端隔离 Helper
+### 4. Pontia 实践：Lead Bot + 端到端隔离 Helper
 
-在 Pontia 中，多 agent 编排围绕常驻 Lead Bot 与按任务新建的隔离 Helper 展开：
+在[桥（Pontia）](/docs/bots)里，我们把编排器落在了 **Lead Bot + 端到端隔离 Helper** 这套模型上，核心由五条设计撑起来：
 
-1. **一任务一全新隔离 Helper，用完即关不复用。** 设备上的 [Bot](/docs/bots) 作为长期主控助手，每接到一项独立任务就新建一个干净上下文的 [Helper](/docs/bots/helpers)。任务完成或取消后，Bot 会立即关闭该 Helper——释放运行态资源，同时完整保留 Session 历史可供回看——而不是把上一项任务的脏上下文留给下一个任务复用。
-2. **按完整模块拆分，端到端闭环交付。** Lead Bot 不把同一个改动拆成“A 写代码、B 做审查”，而是横向切分成可独立验收的完整模块。每个 Helper 在同一上下文内完成“调研 → 实现 → 跑测试与检查 → 自审 → 本地提交”。测试报错时，写下代码的上下文直接定位并修完，消除阶段交接损耗。
-3. **独立 Git worktree 并发隔离。** 需要并发修改同一仓库时，Helper 从项目原激活的 [Workspace](/docs/workspaces) 启动，并在其中自建独立的 Git worktree 与分支。并行改动在磁盘和分支层面彼此隔离，验证通过后再干净合并。
-4. **透明原生 CLI + 可复用 Agent 配置（Agent Profiles）。** Helper 跑的是你本机安装的原厂 CLI——Claude Code、Codex、Grok Build、[Pi](/docs/agent-clients/pi)、Kiro 和 Google Antigravity——沿用各自凭据、本地工具和原生会话记录。你可以随时在 Dashboard 里点开任意 Helper Session 查看工具输出或直接接管；也可以通过 [Agent 配置](/docs/agent-profiles) 为不同专长固化 Client、模型、思考深度、权限模式和系统提示词。
-5. **Todo 异步人类决策 + 跨 Bot 共享记忆。** 需要你拍板时，Bot 会在 [Bot 对话](/docs/bots/chat) 中把问题收束成清晰的 Todo 卡片，其他未阻塞的 Helper 继续并行推进；引用回复该 Todo 即可自动关闭。设备上的所有 Bot 共享 `USER.md` 与 [共享记忆](/docs/memory)，长期规范和偏好无需每次重申。
+1. **一任务一全新 Helper，用完即关**：设备上的常驻 [Bot](/docs/bots) 只当长期协调者，每来一项独立任务，就新开一个上下文完全干净的 [Helper](/docs/bots/helpers)。任务完成或取消后由 Bot 立刻关闭 Helper 释放运行态资源，同时完整保留 Session 历史记录供随时回看。
+2. **按完整模块端到端闭环交付**：把工作横向切分成可独立验收的完整模块。单个 Helper 在同一个上下文内走完“调研 → 实现 → 跑测试与检查（测试、类型检查、lint、构建）→ 自审 → 本地提交”，把跨上下文折损压到最低。
+3. **独立 Git worktree 隔离**：Helper 从项目已注册激活的 [Workspace](/docs/workspaces) 启动，按指令自建独立 Git worktree 和临时分支，同时保持 Workspace 列表整洁。
+4. **透明原生 CLI 与可复用 Agent Profiles**：Pontia 原生驱动本机安装的 6 种 CLI——Claude Code、Codex、Grok Build、[Pi](/docs/agent-clients/pi)、Kiro 与 Google Antigravity，沿用各自凭据、本地工具与原生会话记录。任意 Helper Session 都能在 Dashboard 里点开看实时工具输出或直接接管。通过 [Agent Profiles](/docs/agent-profiles)，可以把 Client、模型、思考深度、权限模式与系统提示词按专长固化下来。
+5. **异步 Todo 决策与共享记忆**：需要人拍板的问题，会在 [Bot 对话](/docs/bots/chat)里收束成聚焦的 **Todo** 卡片（桌面和手机都能按条处理），引用回复即自动关闭；设备上所有 Bot 共享 `USER.md` 与[共享记忆](/docs/memory)，长期习惯和项目规范不用每次重复交代。
 
-## 拆透一线工程师最关心的 4 个硬核问题
+## 三、决定编排到底省不省时的 4 个硬核工程问题
 
-无论选哪种工具，下面四个问题直接决定多 agent 编排是提效还是添乱。
+不论你最后用哪套工具，真正决定多 Agent 并发是帮你省时间、还是给你添乱的，往往是下面四个很具体的工程权衡。
 
-### 1. 上下文污染与注意力预算
+### 问题 1：上下文污染与注意力预算
 
-复用一个长生命周期的 worker 连续做两三件不相关的事，看起来省去了冷启动，实际上输出质量会在触及 token 上限之前就悄悄滑坡。旧报错堆栈、被推翻的方案和无关文件片段会持续稀释注意力，诱发莫名其妙的回归。
+很多人直觉上喜欢养几个“常驻复用的长会话执行器”，觉得它们已经读过代码库，派活更快。
 
-工程上更稳妥的做法是把“轻量协调者”与“一次性执行者”分开：主控 Bot 只保留意图、任务状态和关键决策，具体实现放进一任务一建的干净 Helper，完事立刻关闭。哪怕在单 CLI 内工作，把高噪音的代码搜索丢给短命 subagent，遵循的也是同一条上下文卫生原则。
+但按前面提到的注意力预算规律，常驻执行器很快就会因为旧任务残留的报错日志、废弃方案和过期文件片段而变钝。更稳妥的结构，是把**轻量协调者**（只保存用户意图、任务状态和关键决策）与**一次性执行者**（带着干净上下文领任务、做完即销毁）彻底分开。重新读几个关键文件的开销，远低于在被污染的长上下文里排错的开销。
 
-### 2. 阶段交接损耗 vs. 端到端闭环自审
+### 问题 2：阶段交接损耗 vs. 端到端闭环自审
 
-每一次跨上下文交接都有序列化损耗：没写进交接文档的隐含前提、排除过的死路和本地构建约束，到了下一个 agent 眼里全部归零。
+跨上下文交接是有“序列化损耗”的。上一个 Agent 为什么排除了某种写法、某个边界测试为什么必须保留，这些细节很难无损写进几百字的交接摘要里。
 
-对围绕同一模块的功能开发和缺陷修复，让单个 Helper 端到端闭环（附带明确的测试、类型检查、lint 和构建命令）通常质量更高、轮次更少——它能直接看到测试失败和 diff 上下文并完成自审。把独立审查上下文留给真正需要“视角隔离”的场景，例如对照冻结的外部 API 契约核查破坏性变更，或在改动落地后做专门的安全审计。
+因此，对于内聚模块的功能开发或 bug 修复，把整条闭环交给单个 Helper 端到端完成，并在任务指令里明确给出必须跑通的测试、类型检查、lint 和构建命令，通常比拆成三个角色接力更快、更稳。把独立审查上下文留给真正需要“换一双眼睛”的场景：比如核查冻结的公开 API 契约、做专项安全审计，或者对大范围重构做合并前的事后复核。
 
-### 3. Git worktree 并发修改与合并时机
+### 问题 3：Git worktree 并发修改与合并时机
 
-两个 agent 共用同一个工作目录，哪怕分工明确改不同文件，只要同时触发包管理、代码生成、编译缓存或 `git add`，就会立刻互相踩脚。
+即便你提前把任务分好，让 A 改 `src/auth/`、B 改 `src/billing/`，只要它们共用同一个本地工作目录，碰撞依然会发生：包管理器写锁文件、代码生成器刷中间产物、编译器抢构建缓存，或者顺手一个 `git add` 把同事改了一半的文件带进提交。
 
-硬规则很简单：所有会产生文件写入的并行任务都必须有自己的 Git worktree 和临时分支。在 Pontia 中，Bot 直接从原项目 [Workspace](/docs/workspaces) 拉起 Helper，并要求它自建 worktree——无需把每个临时 worktree 逐个注册成新 Workspace。分支保持短生命周期，合入 `main` 前先同步最新基线并完整复测，合入后立即清理 worktree 和临时分支。
+这里只有一条硬规则：凡是会写入磁盘的并行任务，一律分配独立的 Git worktree 和短生命周期分支。在合入 `main` 之前，先拉齐最新的 `main` 基线并完整复测一遍；合入之后立刻清理掉对应的 worktree 和临时分支，不让陈旧分支越积越多。
 
-### 4. 人工审批如何不打断整条并行流水线
+### 问题 4：非阻塞的人类介入
 
-人类介入（human-in-the-loop）在多 agent 场景下最容易走向两个极端：
+在多 Agent 并发里，人类审批很容易滑向两个极端：要么处处同步阻塞，一个确认卡死整条线；要么图省事一刀切全放权，把所有安全护栏都关掉。
 
-- **同步阻塞**：某个终端窗格弹出确认提示没人看到，整批任务停在原地，或者人每三十秒就被打断一次。
-- **盲目放权**：嫌审批烦，直接全局关闭所有工具确认。
+比较平衡的做法，是把**业务与架构拍板**和**常规工具执行权限**拆开治理：
 
-更合理的工程边界是把**业务/架构拍板**和**常规工具执行**拆开：
+- 涉及需求歧义、方案取舍的拍板，收进异步 **Todo** 队列。你在电脑或手机上看到后逐条回复，在你想清楚之前，其他没有阻塞的 Helper 照常并行推进。
+- 涉及工具执行的权限边界，按专长下沉到 [Agent Profiles](/docs/agent-profiles)：面向日常交互的常规 Profile 保持保守确认策略；只在明确运行于隔离 Git worktree 或沙箱环境的自动化 Profile 里，显式开启 **使用 YOLO 模式（Use YOLO mode）**。
 
-- 真正需要人判断的取舍，收束进异步决策队列——在 Pontia 中是 [Bot 对话的 Todo 列表](/docs/bots/chat)，在电脑或手机上按条回复即可，未阻塞的 Helper 照常并行推进。
-- 工具执行权限则按任务专长在 [Agent 配置](/docs/agent-profiles) 中精细化控制：需要保守确认的 Profile 保持默认模式，面向隔离 worktree 或沙箱环境的自动化 Profile 则显式开启**使用 YOLO 模式**，而不是一刀切。
+## 四、小结：把编排落回三个工程边界
 
-## 相关文章与文档
+多 Agent 编程编排不需要堆砌复杂的角色剧本。选哪一种模式，主要取决于三件事：你的任务是不是已经冻结了规格、需不需要同时驾驭多种原生 CLI，以及你能不能在日常开发里稳稳守住**工作树隔离**、**干净上下文**和**异步人类审批**这三条工程底线。
 
-- [Bots](/docs/bots) — 创建长期 Bot 并用多个 Bot 分工
-- [并行运行 Helper](/docs/bots/helpers) — 用独立 Git worktree 并行推进多个模块
-- [Agent 配置](/docs/agent-profiles) — 组合 Client、模型、思考深度、YOLO 模式与系统提示词
-- [共享记忆与 USER.md](/docs/memory) — 在多个 Bot 之间保持长期规范一致
-- [Pi Agent Client](/docs/agent-clients/pi) — 将原生 Pi 会话接入 Pontia
-- [如何在手机上使用 Pi coding agent](/blog/pi-coding-agent-remote-control)
+把这三条边界立住，并发跑三四个编程 Agent 才会真正从“手忙脚乱救火”变成稳定提效的日常工作流。
+
+## 延伸阅读
+
+- [本地 Bots：创建长期协调者与多 Bot 分工](/docs/bots)
+- [Helpers：用独立 Git worktree 并行运行隔离任务](/docs/bots/helpers)
+- [Workspaces：注册与管理本地项目目录](/docs/workspaces)
+- [Pi Agent Client：将原生 Pi 会话接入 Pontia](/docs/agent-clients/pi)
+- [Agent Profiles：组合 Client、模型、思考深度与权限模式](/docs/agent-profiles)
+- [Bot 对话与异步 Todo 决策卡片](/docs/bots/chat)
+- [跨 Bot 共享记忆与 `USER.md`](/docs/memory)
+- [如何在手机上远程使用 Pi coding agent](/blog/pi-coding-agent-remote-control)
 - [Codex、Claude Code 与 Pi 远程控制方案对比](/blog/coding-agent-remote-control-alternatives)

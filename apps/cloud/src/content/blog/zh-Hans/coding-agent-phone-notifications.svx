@@ -1,43 +1,58 @@
 ---
-title: "在 Codex 或 Pi 需要你时收到手机通知"
-description: 当 Codex CLI 请求审批或完成一个 turn，以及 Pi 等待输入时，向你的手机推送通知。本文提供经过测试的 Codex hooks 和 Pi 扩展，通过 ntfy 发送通知，并说明容易让人踩坑的隐私和信任细节。
+title: "给 Codex CLI 和 Pi 配好手机推送：离开工位也不会漏掉审批"
+description: "远程服务器上的 Coding Agent 常常卡在权限审批或等待输入上。本文介绍如何用 Codex Hook、Pi 扩展和 ntfy 搭一套轻量级手机推送方案，以及脱敏和远程操作建议。"
 published: "2026-11-12"
 ---
 
-在服务器上运行的编程 Agent，等你的时间往往比工作的时间还长。Codex 停在审批提示上，Pi 完成任务后等待下一条消息，而你只有在下次查看终端时才会发现。本文使用 Codex hooks、一个小型 Pi 扩展和 [ntfy](https://ntfy.sh/)，为这两个 Agent 设置推送到手机的通知。
+把一个耗时的重构任务交给服务器上的 Codex CLI 或 Pi 之后，大家通常不会一直盯着终端。下楼取个外卖、去茶水间倒杯咖啡，或者进会议室开半小时会，都是常态。
 
-下面的脚本已在 Linux 上使用 Codex CLI 0.167.1 和 Pi 1.5.2 测试过，在 macOS 上同样适用。
+等回到工位，最容易遇到的情况不是任务跑完了，而是它在你刚离开的两分钟后就弹出了权限审批，或者已经跑完第一轮，一直在终端里等你回复。半小时过去，机器什么也没干。
 
-## 为什么内置通知无法送达手机
+其实解决起来并不复杂。只要给 Codex CLI 加一个 Hook 脚本，给 Pi 写十几行扩展代码，再接上 [ntfy](https://ntfy.sh/) 的 HTTP 推送接口，手机就能在需要你介入的瞬间收到提醒。
 
-Codex 有两种通知功能，但都无法覆盖这种情况：
+下面这套配置在 Linux 环境下基于 **Codex CLI 0.167.1** 和 **Pi 1.5.2** 实测通过，macOS 上也完全一样。
 
-- **TUI 通知**（`config.toml` 中的 `[tui] notifications`）会发送桌面通知或触发终端响铃。它们只发送到连接着 Codex 的终端，因此分离的 tmux 会话不会产生任何你能看到的提示。
-- **`notify`** 会运行你指定的程序，但 OpenAI 的[高级配置指南](https://developers.openai.com/codex/config-advanced)指出，它目前只在 `agent-turn-complete` 时触发。它不会告诉你有审批在等待，而这恰恰是你最关心的事件。
+## 一、为什么终端自带提醒在手机上不好用
 
-Codex [hooks](https://developers.openai.com/codex/hooks) 可以覆盖这两种事件。`PermissionRequest` 在 Codex 即将请求审批时运行，`Stop` 在一个 turn 结束时运行。Pi 没有审批机制。它的扩展 API 提供了 `agent_settled` 事件，会在 Pi 完成所有自动工作并开始等待输入时触发。
+很多开发者第一反应是打开工具自带的通知选项，但在远程服务器上，这些机制往往覆盖不到离开工位的场景：
 
-## 设置 ntfy
+- **Codex 的 `[tui] notifications`**：写在 `config.toml` 里，本质上是向当前连接着的终端发桌面弹窗或响铃。人不在电脑前，或者进程挂在后台 tmux 会话里，这个提醒就落空了。
+- **Codex 的 `notify`**：根据 [OpenAI Codex 高级配置文档](https://developers.openai.com/codex/config-advanced)，它只在一轮执行（`turn`）结束触发 `agent-turn-complete` 时调用外部脚本。如果任务跑到一半卡在权限审批上，它是不会触发的。
+- **Codex 的 `hooks`**：根据 [OpenAI Codex Hooks 文档](https://developers.openai.com/codex/hooks)，它可以同时监听 `PermissionRequest`（准备弹出审批前）和 `Stop`（一轮执行结束时）两个事件。这两个时机正好对应人需要介入的时刻。
+- **Pi 的 `agent_settled` 事件**：Pi 采用持续执行模型，执行过程中不会停下来等逐条命令审批，而是在所有自动任务和排队消息全部处理完、进入等待用户输入状态时，触发 `agent_settled`。
 
-ntfy 会把 HTTP POST 请求作为推送通知送达。安装 [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy) 或 [iOS](https://apps.apple.com/us/app/ntfy/id1625396347) 应用并订阅一个 topic。
+理清触发时机之后，剩下的问题就是找一个可靠的通道，把服务器上的事件送到手机上。
 
-公共的 ntfy.sh 服务器无需注册，因此 [topic 名称就相当于密码](https://docs.ntfy.sh/publish/)：任何知道它的人都可以读取和发送消息。请生成一个较长的随机名称：
+## 二、第一步：配好 ntfy 手机推送
+
+[ntfy](https://ntfy.sh/) 的思路很直接：你往一个 URL 发一条普通 HTTP POST 请求，订阅了这个主题的手机就会立刻弹出推送。用官方公共服务 `ntfy.sh` 不需要注册账号，主题名本身就相当于共享密码（详见 [ntfy 发布文档](https://docs.ntfy.sh/publish/)）。
+
+先在手机上装好客户端：
+
+- [ntfy Android 版（Google Play）](https://play.google.com/store/apps/details?id=io.heckel.ntfy)
+- [ntfy iOS 版（App Store）](https://apps.apple.com/us/app/ntfy/id1625396347)
+
+接着在服务器上生成一个足够随机的主题名，不要用 `my-codex` 这种容易被猜到的名字：
 
 ```sh
 echo "agents-$(openssl rand -hex 12)"
 ```
 
-在服务器上测试：
+在手机 App 里订阅这串刚生成的主题。安卓用户建议进到这个主题的设置里，打开 **即时送达（`Instant delivery`）**，避免安卓休眠/省电模式把通知延迟十几分钟才放出来。
+
+然后用 `curl` 测一下链路是否通畅，把 `YOUR_TOPIC` 换成你刚才生成的字符串：
 
 ```sh
 curl -d "Test from $(hostname)" https://ntfy.sh/YOUR_TOPIC
 ```
 
-在 Android 上，请为该 topic 开启 **instant delivery**。ntfy 文档提醒，如果不开启，手机处于休眠模式时消息可能会明显延迟。
+手机能立刻响起推送，第一步就算完成了。
 
-## Codex：在审批请求和 turn 结束时通知
+## 三、第二步：给 Codex CLI 加上审批和完成提醒
 
-将以下脚本保存为 `~/.codex/hooks/ntfy.sh`，并用 `chmod +x` 设为可执行。它需要 `jq` 和 `curl`。
+Codex CLI 触发 Hook 时，会把事件详情以 JSON 格式传进脚本的标准输入。我们用 `jq` 抽出项目名和摘要，再用 `curl` 发给 ntfy 即可（先确认机器上装了 `jq` 和 `curl`）。
+
+先创建 `~/.codex/hooks/ntfy.sh`：
 
 ```sh
 #!/bin/sh
@@ -66,7 +81,13 @@ curl -fsS --max-time 5 -o /dev/null \
   -H "Title: $title" -H "Priority: $priority" -d "$body" "$url" || true
 ```
 
-在 `~/.codex/config.toml` 中为这两个事件注册它：
+记得给脚本加上可执行权限：
+
+```sh
+chmod +x ~/.codex/hooks/ntfy.sh
+```
+
+接着在 `~/.codex/config.toml` 里注册这两个 Hook：
 
 ```toml
 [[hooks.Stop]]
@@ -82,9 +103,9 @@ command = "~/.codex/hooks/ntfy.sh"
 timeout = 10
 ```
 
-启动 `codex` 并运行 `/hooks`。Codex 会跳过新增或修改过的 hook，直到你审查并信任它为止，并且信任是按 hook 的哈希值记录的。**之后修改脚本或配置条目，都需要重新信任**，否则通知会停止，而你的手机上不会出现任何错误。
+配置写完还没生效。启动 `codex`，在交互界面里输入 `/hooks`，检查脚本路径并确认信任。Codex 会记录每个 Hook 的内容哈希，之后只要你修改了 `ntfy.sh` 脚本或者 `config.toml` 里的条目，都需要再跑一次 `/hooks` 重新信任，推送才会继续触发。
 
-对于审批请求，Codex 通过 stdin 传入的 JSON 如下所示：
+顺带看一下 `PermissionRequest` 传给脚本的标准输入长什么样，方便以后自己按需改字段：
 
 ```json
 {
@@ -99,19 +120,21 @@ timeout = 10
 }
 ```
 
-`Stop` 事件携带的是 `last_assistant_message`，而不是 `tool_input`。两者都包含 `session_id` 和 `turn_id`。
+`Stop` 事件的结构类似，区别在于它会带 `last_assistant_message` 而不是 `tool_input`；两种事件里都包含 `session_id` 和 `turn_id`。
 
-### 需要注意的细节
+这套脚本里有五个工程细节，直接决定日常体验稳不稳：
 
-- **hook 必须保持静默。** `PermissionRequest` hook 可以通过打印决定来批准或拒绝请求。该脚本不打印任何内容并以 0 退出，因此 Codex 会显示正常的审批提示。`curl -o /dev/null` 让 ntfy 的响应不进入 stdout，`|| true` 防止网络故障被当作 hook 错误显示。
-- **设置较短的超时。** hooks 同步运行，默认超时为 600 秒。如果 ntfy 无法访问，较长的超时会拖住审批提示本身。
-- **你只会收到需要你处理的请求。** 对于沙箱已经允许的命令，`PermissionRequest` 不会运行。使用 `workspace-write` 沙箱和 `on-request` 审批时，这意味着只有 workspace 之外的写入和网络访问会触发通知，而这些正是值得查看的请求。
-- **`Stop` 在每个 turn 都会触发，** 包括交互式会话中的简短回复。如果觉得太吵，可以只注册 `PermissionRequest`。
-- **hooks 属于 Codex，而不是 TUI。** 它们在 `codex exec` 中同样会运行。
+1. **保持标准输出静默，并且始终以 `0` 退出**：在 Codex 里，`PermissionRequest` Hook 如果往 stdout 打印特定 JSON，是可以直接替你自动同意或拒绝审批的。我们这里只做通知，所以用 `curl -o /dev/null` 丢弃输出，末尾加 `|| true` 防止偶尔网络抖动把推送失败当成 Hook 报错，从而保留 Codex 原本的审批提示。
+2. **超时一定要设短**：Hook 是同步执行的，Codex 默认超时高达 600 秒。配置里写 `timeout = 10`，脚本里写 `curl --max-time 5`，万一 ntfy 暂时连不上，也不会把审批界面卡死。
+3. **配合沙箱策略降低噪音**：`PermissionRequest` 只在操作超出当前沙箱许可时才触发。把沙箱设为 `workspace-write`、审批策略设为 `on-request`，工作区内的常规改代码和跑测试会自动放行，只有写工作区外目录或联网操作才会推到手机上。
+4. **觉得太吵就删掉 `Stop`**：`Stop` 会在每一轮对话结束后都响一次，包括你在电脑前做简短问答时。如果只关心卡住审批的时刻，只保留 `PermissionRequest` 就够了。
+5. **非交互模式同样生效**：Hook 属于 Codex 核心能力，用 `codex exec` 跑批处理任务时也会照常触发。
 
-## Pi：在 Pi 等待输入时通知
+## 四、第三步：给 Pi 写一个等待输入扩展
 
-将以下内容保存为 `~/.pi/agent/extensions/ntfy.ts`。Pi 会自动从该目录加载扩展，`/reload` 可以在不重启的情况下载入修改。
+Pi 会自动加载 `~/.pi/agent/extensions/` 目录下的 TypeScript 扩展，不需要单独改配置文件。
+
+新建 `~/.pi/agent/extensions/ntfy.ts`：
 
 ```ts
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -121,7 +144,7 @@ const url = "https://ntfy.sh/YOUR_TOPIC";
 
 export default function (pi: ExtensionAPI) {
   pi.on("agent_settled", async (event, ctx) => {
-    if (event.aborted) return; // you pressed Escape, so you are already there
+    if (event.aborted) return; // 手动按 Escape 中断时说明人就在屏幕前
     await fetch(url, {
       method: "POST",
       headers: { Title: `Pi: ${basename(ctx.cwd)}` },
@@ -131,27 +154,30 @@ export default function (pi: ExtensionAPI) {
 }
 ```
 
-请使用 `agent_settled`，而不是 `agent_end`。Pi 的[扩展文档](https://pi.dev/docs/latest/extensions)说明，`agent_end` 会在每次底层运行后触发，之后 Pi 可能会重试、压缩后重试，或继续处理排队的消息。基于 `agent_end` 的通知可能在 Pi 仍在工作时就到达。
+如果 Pi 正在运行，直接在对话里输入 `/reload` 就能热加载，不用重启会话。
 
-由于 Pi 不会暂停等待审批，通知只能告诉你某次运行已经结束。如需在命令运行前阻止它，请参阅 Pi 的[安全指南](https://pi.dev/docs/latest/security)。
+这里有两个小地方值得留意。一是为什么监听 `agent_settled` 而不是 `agent_end`：按 [Pi 扩展开发文档](https://pi.dev/docs/latest/extensions) 的说明，`agent_end` 会在每一次底层调用结束时触发，哪怕 Pi 马上要自动重试、压缩上下文再重试，或者继续消费排队消息；而 `agent_settled` 只在所有自动步骤都结束、确实在等你输入下一句话时才触发。二是加上 `if (event.aborted) return;`，避免自己按 `Escape` 打断任务时手机还跟着响一下。
 
-## 不要让机密进入通知
+如果你还希望在 Pi 执行命令前做更细的拦截与门控，可以参考 [Pi 安全指南](https://pi.dev/docs/latest/security)。
 
-审批描述、命令以及最后一条助手消息中，可能包含文件路径、主机名，或出现在命令行里的 token。在 ntfy.sh 上，它们会经过第三方服务器，并送达任何知道 topic 名称的人。
+## 五、推送内容里的敏感信息怎么防
 
-如果这对你的工作很重要，可以选择以下方式之一：
+上面 Codex 的脚本为了方便排查，把命令内容和回复摘要塞进了通知正文。但真用在工作项目里，这里有个隐私风险必须想清楚：命令参数里可能带内部域名、文件路径甚至临时令牌，`last_assistant_message` 里也可能出现业务代码片段。
 
-- 只发送项目名称，将 `body` 替换为固定字符串，例如 `"Waiting"`；
-- [自托管 ntfy](https://docs.ntfy.sh/install/)，并要求发布和读取时使用[访问 token](https://docs.ntfy.sh/config/#access-control)。
+走公共 `ntfy.sh` 时，消息正文会经过第三方服务器，而且知道你主题名的人都能读到。如果项目对保密有要求，可以用下面两种办法之一收紧边界：
 
-## 当通知不够用时
+1. **只推占位文案**：把脚本里的通知正文改成固定字符串（例如 `"Waiting"`），标题里最多只保留项目目录名。手机只负责把你叫回来，具体审批内容回到受保护的通道里再看。
+2. **自己部署 ntfy 并开启令牌鉴权**：按 [ntfy 自托管安装文档](https://docs.ntfy.sh/install/) 把服务跑在自己的服务器上，再参考 [ntfy 访问控制文档](https://docs.ntfy.sh/config/#access-control) 给发布和订阅都配上 Access Token。
 
-通知告诉你 Agent 需要你，但你仍然需要一种回应的方式。在手机上通过 SSH，你需要连接 tmux、向上滚动找到提示，然后在全屏 TUI 中输入。[从手机访问编程 Agent 服务器](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)介绍了这种设置的网络部分。
+## 六、收到提醒后，怎么在手机上接着操作
 
-[Pontia](/docs/how-it-works) 会在手机浏览器中显示 Codex 审批请求，并提供 **Allow** 和 **Deny** 按钮，还会将 Pi 会话以聊天形式实时显示。
+推送只能解决「知道它停了」的问题，真要放行一条命令或者补一句指示，还得连回那台机器。常见做法有两条路：
 
-## 相关文章
+- **SSH 客户端 + tmux**：在手机上配好私网通道，连上服务器再 attach 到对应的 tmux 会话里敲 `y` 或继续对话。关于手机和服务器之间的私网怎么搭、怎么避开代理冲突，可以参考 [Tailscale 与 Cloudflare Tunnel 对比](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)。
+- **用浏览器直接操控**：如果你不想在手机小屏上折腾终端快捷键，可以看看 [Pontia 的工作原理](/docs/how-it-works)。在手机浏览器里打开 Pontia，Codex 的审批请求会直接渲染成 **Allow** 和 **Deny** 按钮，点一下就能继续跑；Pi 的会话也会以实时对话流的方式呈现，顺手补一条指令就能切回手头的事。
 
-- [如何在手机上使用 Codex CLI](/blog/control-codex-cli-from-your-phone)
-- [如何在手机上使用 Pi 编程 Agent](/blog/pi-coding-agent-remote-control)
-- [在 VPS 上运行 Codex 和 Pi](/blog/run-coding-agents-on-a-vps)
+## 七、延伸阅读
+
+- [如何用手机远程控制 Codex CLI](/blog/control-codex-cli-from-your-phone)
+- [如何用手机远程控制 Pi Coding Agent](/blog/pi-coding-agent-remote-control)
+- [在 VPS 上长期运行 Coding Agent 指南](/blog/run-coding-agents-on-a-vps)

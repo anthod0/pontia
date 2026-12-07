@@ -1,170 +1,157 @@
 ---
-title: "手机和浏览器远程控制 Grok Build CLI 实战（附 Grok Build vs Claude Code vs Codex 对比）"
-description: "Grok 有没有远程控制？详解 Grok Build CLI 的 ACP 架构、安装与三路认证、如何通过 Pontia 从手机和浏览器端到端加密遥控本机 grok 会话，以及在同一仓库里分工编排 Grok Build、Claude Code 与 Codex。"
+title: "如何用手机远程控制 Grok Build CLI（以及与 Claude Code、Codex 的分工实践）"
+description: "梳理 Grok Build CLI 的安装、无头设备码登录与 ACP 协议机制，说明如何通过 Pontia 实现端到端加密的手机远程操作，并在同一代码库内协同编排 Grok Build、Claude Code 与 Codex CLI。"
 published: "2026-11-27"
 ---
 
-## Grok 有没有远程控制？
+最近几个月，越来越多的开发者手里同时有好几个命令行编程 Agent：主力写代码可能用 Claude Code 或 Codex CLI，又顺手装了 xAI 的 Grok Build CLI 来对比效果，或者把不同账号的额度混着用。
 
-**直接结论：Grok Build CLI 本身没有官方的手机或浏览器远程控制本机会话的功能。**
+在工位上开个终端跑 `grok` 很简单，真正麻烦的是离开电脑之后。比如在公司的 Linux 开发机上起了一轮大型重构，刚收完尾准备坐地铁回家，或者临时被拉进会议室，这时候 Agent 跑着跑着弹出一句权限确认，整个任务就会一直卡在终端里。回到电脑前一看，白白空转了半小时。
 
-截至 **Grok Build CLI `v1.0.92`**（xAI 官方 changelog 2026 年 11 月 19 日发布），本机 `grok` 二进制提供的是本机交互式 TUI、本机 `grok dashboard`、无头脚本模式 `grok -p`，以及一等公民的 ACP 服务 `grok agent stdio`。它并没有自带用于遥控本机终端会话的手机 App 或云端网页遥控器；早期的 `/share` 命令也已在 `1.0.50` 中移除，`code.grok.com` 同样不是本机 CLI 的远程控制入口。
+这篇文章聊两件事：第一，怎么在不把代码交出本机的前提下，用手机或任意浏览器远程查看、审批和继续指挥本机上的 `grok`；第二，当一台机器上同时装着 Grok Build、Claude Code 和 Codex CLI 时，怎么按任务分工把它们串起来。
 
-许多开发者容易把 **Grok Build** 和 **Grok Bot**（见 [docs.x.ai/grok-bot/overview](https://docs.x.ai/grok-bot/overview)）混为一谈。Grok Bot 是 xAI 的另一款独立产品，运行在云端持久化电脑上，并不连接到你本机或 VPS 上的 `grok` 进程。（如果你想对比云端 VM 方案与本机 CLI 编排路线，可以参考 [Grok Bot 开源平替怎么选](/blog/open-source-local-grok-bot-alternative)。）
+文中的版本和接口细节，均核对至 2026 年 11 月 27 日的官方文档与更新日志（对应 Grok Build CLI `v1.0.92`，发布于 2026 年 11 月 19 日）。
 
-好在 Grok Build 原生提供标准的 `grok agent stdio` ACP 接口。要从手机或任意浏览器远程控制本机 Grok Build CLI，只需接入支持 ACP 的本机控制面——例如 [Pontia](/docs/agent-clients/grok)——由它在本机 Workspace 中拉起 `grok agent stdio` 会话，并通过端到端加密中继把会话接到桌面与手机浏览器。
+## 一、Grok Build CLI 的定位与远程控制思路
 
-文中关于 Grok Build、Grok Bot、Claude Code 与 Codex CLI 的全部事实均在 2026 年 11 月 27 日对照官方文档与更新日志一手核验。
+讨论远程控制之前，先把 xAI 旗下的两个产品分清楚，免得概念混在一起。
 
-## Grok Build CLI 安装与三路认证实操
+一个是 [Grok Build CLI](https://docs.x.ai/build/overview)，它是纯粹跑在本机上的命令行执行引擎，支持 Linux 和 macOS（x86-64 与 Arm64）。它自带交互式 TUI、本机 `grok dashboard`、用于脚本和 CI 的无头模式 `grok -p`（见[无头脚本指南](https://docs.x.ai/build/cli/headless-scripting)），以及一个标准化的 ACP（Agent Client Protocol）服务入口 `grok agent stdio`。
 
-Grok Build CLI 支持 Linux 与 macOS（x86-64 与 Arm64），并提供三条清晰的认证路径，覆盖桌面开发机、无头 SSH 服务器与 CI 自动化场景。
+另一个是 [Grok Bot](https://docs.x.ai/grok-bot/overview)，那是 xAI 独立的云端电脑产品，运行在持久化云端虚拟机里，和本机 CLI 属于两条产品线。此外，`code.grok.com` 是独立网页入口；按[官方更新日志](https://x.ai/changelog/build)记录，早期的 `/share` 命令已在 `v1.0.50` 移除，`grok-build-0.1` 也已于 2026 年 11 月 19 日退役。如果关心云端虚拟机和本机 CLI 两条路线的取舍，可以顺带看这篇[本机编排与云端 Grok Bot 对比](/blog/open-source-local-grok-bot-alternative)。
 
-### 安装方式
+明白边界之后，远程控制的思路就很清晰了。
 
-可以直接使用 xAI 官方安装脚本：
+Grok Build CLI 直接把标准 ACP 服务 `grok agent stdio` 做进了官方二进制。这意味着任何支持 ACP 的本机控制面，都可以直接托管 `grok` 会话，把流式输出、工具调用和权限确认接管下来。
+
+[Pontia](/docs/remote-access) 正是利用这个接口来接入 `grok` 的：本机守护进程拉起 `grok agent stdio`，源码、凭据和命令行进程全部留在你的开发机或 Linux 服务器里；然后由本机主动连向端到端加密中继，把操作界面投射到手机和桌面浏览器。
+
+## 二、安装 Grok Build CLI 与三种认证方式
+
+安装 `grok` 有三种常见做法，按自己平时的习惯选一种即可。
 
 ```sh
+# 方式 A：xAI 官方安装脚本
 curl -fsSL https://x.ai/cli/install.sh | bash
-```
 
-或者通过 npm 全局安装：
-
-```sh
+# 方式 B：通过 npm 全局安装
 npm i -g @xai-official/grok
-```
 
-如果设备上已经安装了 Pontia，也可以在设备终端里一条命令完成安装、校验与启用：
-
-```sh
+# 方式 C：通过 Pontia 安装并启用（需要 Bash 以及 curl 或 wget，会自动校验 grok --version）
 pontia client install grok
-```
 
-或者在 Remote Dashboard 中打开 **Settings → Agent Clients → Grok Build → Install**。Pontia 会调用 xAI 官方安装程序（需要 Bash 以及 `curl` 或 `wget`），验证 `grok --version` 并启用该 Client。如果你已通过其他方式安装好 `grok`，只需确认它在运行 Pontia 服务的用户的 `PATH` 中，然后执行：
-
-```sh
+# 如果机器上已经装好 grok，且位于运行 Pontia 的用户 PATH 中，直接启用即可
 pontia client enable grok
 ```
 
-### 三种认证路径
+如果你已经在用 Pontia 的 Remote Dashboard，也可以直接在界面里点 **Settings → Agent Clients → Grok Build → Install** 一键装好，不用切回终端。完整的接入说明可参考 [Grok Build Agent Client 文档](/docs/agent-clients/grok)。
 
-1. **有桌面浏览器的本机：**
-
-   ```sh
-   grok login
-   ```
-
-2. **无头 Linux 主机或 SSH 环境（RFC 8628 Device Code）：**
-
-   ```sh
-   grok login --device-auth
-   ```
-
-   命令会打印一个授权 URL 和一次性 user code，你在手机或任意电脑的浏览器中打开完成授权即可，并支持令牌刷新。Pontia Remote Dashboard 的首次 Client 引导（以及 **Settings → Agent Clients → Grok Build → Sign in**）也可以远程发起同一套设备码登录流程。关键细节：**执行登录的操作系统用户必须与运行 Pontia 服务的用户一致**，这样 `pontiad` 才能读取到登录态。
-
-3. **自动化脚本或 CI 场景：**
-
-   在环境变量中设置 `XAI_API_KEY`。如果是在 Pontia 托管服务环境中新增了 `XAI_API_KEY` 或修改了 `PATH`，修改后运行 `pontia up`，让托管服务加载最新环境变量。
-
-### 模型与计费口径
-
-Grok Build CLI 的默认模型会随版本发布与账号模型目录动态更新：xAI 官方 CLI 页面与文档指向 Grok 4.5，API 旗舰模型为 `grok-4.7`，早期的 `grok-build-0.1` 已于 2026 年 11 月 19 日下线。通过账号登录（`grok login` / `--device-auth`）消耗的是 SuperGrok 或 X Subscription 的共享每周额度；配置 `XAI_API_KEY` 时则按 xAI API 另行计费。
-
-## 通过 Pontia 从手机和浏览器远程控制本机 Grok Build CLI
-
-明确一点：这里的 Web 与手机远程控制由 **Pontia** 提供，它负责在本机启动并管理 `grok agent stdio` 会话，而不是 Grok CLI 官方自带的功能。
-
-### 完整接入步骤
-
-在你的开发机或 Linux VPS 上执行：
+装完之后是登录认证，同样对应三种常见环境：
 
 ```sh
-# 1. 安装并启用 Grok Build（若已安装则改用 pontia client enable grok）
-pontia client install grok
+# 1. 有桌面环境的本机，直接拉起浏览器登录
+grok login
 
-# 2. 以运行 Pontia 的同一 OS 用户完成设备码登录
+# 2. 无头 Linux 服务器或 SSH 远程开发机，使用 RFC 8628 设备码登录（支持自动刷新 token）
+grok login --device-auth
+```
+
+这里有一个很容易踩的坑：**执行 `grok login --device-auth` 的系统用户，必须和运行 `pontiad` 的用户是同一个**。否则登录凭据落在另一个用户的家目录里，后台服务读不到。如果不想登 SSH，也可以在 Remote Dashboard 里点 **Settings → Agent Clients → Grok Build → Sign in**（首次配置 Client 时也有引导入口），直接从手机浏览器发起设备码登录。
+
+第三种方式是给脚本、CI 或纯 API 用户准备的：设置环境变量 `XAI_API_KEY`。修改环境变量或更新 `PATH` 后，记得执行一次重载命令，让托管服务读到最新环境：
+
+```sh
+pontia up
+```
+
+关于模型目录和计费口径，有两个细节值得留意（具体企业政策见 [xAI Grok Build 企业文档](https://docs.x.ai/build/enterprise)）：
+
+- CLI 的默认模型会跟着版本和账号目录动态更新，当前官方文档和 CLI 页面指向 Grok 4.5，而 API 侧的旗舰模型是 `grok-4.7`。
+- 通过 `grok login` 或 `--device-auth` 登录账号时，消耗的是 SuperGrok 或 X Subscription 的共享每周额度；使用 `XAI_API_KEY` 则走 xAI API 独立计费。
+
+## 三、用 Pontia 从手机与浏览器远程操作本机 `grok`
+
+把本机 `grok` 接入手机浏览器，整个流程只需要几条命令：
+
+```sh
+# 1. 安装或启用 Grok Build CLI，并完成设备码登录
+pontia client install grok
 grok login --device-auth
 
-# 3. 登录 Pontia Cloud 并开启远程访问
+# 2. 登录 Pontia Cloud 并开启远程访问（默认 Auto 会自动选择延迟最低的 Edge 节点）
 pontia login
 pontia remote enable
 ```
 
-`pontia login` 会输出一次性验证码，可直接在手机浏览器中确认。`pontia remote enable` 默认选择 **Auto**，自动连接延迟最低的可用 Edge（需要完全掌控中继节点时，也可以部署[自托管 Edge](/docs/self-hosted-edge)）。
+完成后，在手机或另一台电脑的浏览器里打开 [app.pontia.dev](https://app.pontia.dev)，选中你的项目 [Workspace](/docs/workspaces)，新建会话时选择 Grok Build，就能直接和本机上的 `grok` 对话。
 
-设备注册完成后：
+接入之后，手机端能做到的不只是“看日志”，实际体验接近把本机开发工作台搬进了浏览器：
 
-1. 在手机或任意电脑浏览器打开 [app.pontia.dev](https://app.pontia.dev)（可安装到手机主屏幕作为 Web 应用）。
-2. 在 [Workspaces](/docs/workspaces) 中激活并选中你的项目目录。
-3. 在 **New chat** 中选择 **Grok Build**，保留 **Client default** 或指定模型与思考深度（reasoning effort），发送任务即可开始。
+- **端到端加密通信**：每次建立连接，浏览器都会生成临时密钥对，并从 Pontia Cloud 获取短期签名能力凭证；目标主机直接验签后，双方通过 X25519 HPKE 协商会话密钥，再以 ChaCha20-Poly1305 加密所有消息。中继节点（Edge）只转发密文，看不到代码和提示词，源码、凭据和 `grok agent stdio` 进程始终留在本机。如果有内网合规或低延迟需求，还可以按[自托管 Edge 文档](/docs/self-hosted-edge)自己架设中继节点，完整协议细节见[安全架构说明](/docs/security)。
+- **随时干预运行中的任务**：回复和工具步骤会实时流式输出，遇到危险命令或写入请求，直接在手机上点批准或拒绝即可。任务跑一半时，你也可以随时补发一句纠偏指令，系统会在下一次工具调用或模型切换点把新消息注入当前 Turn（如果切换点刚过去，就自动作为下一 Turn 交付）。想叫停就随时中断；会话空闲或中断后，点一下 **Compact context** 或发送 `/compact`，就能压缩上下文并在时间线里留一个压缩检查点。
+- **动态读取模型与思考深度**：选定 Workspace 后，界面会直接读取当前账号下 Grok 可用的模型列表，以及每个模型开放的 reasoning effort（思考深度）档位，包括默认模型自带的档位。会话顶部会明确标出 Grok 当前实际生效的模型和思考深度。
+- **远程预览本地服务与查看 Git Diff**：这是外出排查前端或全栈问题时最实用的部分。如果 Agent 回复里提到 `localhost`、`127.0.0.1`、`[::1]` 或 `0.0.0.0` 地址，[预览功能](/docs/previews)会自动识别并在侧栏打开。远程模式下，所选 Edge 会签发一个限时的 `pontia.run` 预览链接，默认放行 `3000`、`4173`、`5173`、`8000` 等常见开发端口，支持 HTTP 和 WebSocket 热更新，还能一键切换桌面宽度和 375 px 手机宽度。移动端 [Dashboard](/docs/dashboard) 底部常驻 **Chats**、**Sessions**、**Todos**、**Device** 四个标签页，点进去可以直接浏览带语法高亮的源码、Markdown、JSON/YAML 树形结构、可排序的 CSV/TSV 表格，也能在 **Git** 面板里核对暂存和未暂存 Diff 以及提交历史。
 
-### 远程控制实装能力一览
+## 四、工程维度横向对比：Grok Build vs Claude Code vs Codex CLI
 
-- **应用层端到端加密，代码与执行留在本机：** 浏览器生成临时密钥并从 Pontia Cloud 获取短期签名能力凭证，目标设备直接校验该凭证，随后双方通过 X25519 HPKE 建立会话密钥并用 ChaCha20-Poly1305 保护通信记录（[安全](/docs/security)）。Edge 仅转发密文，源码、凭据与 `grok agent stdio` 进程始终留在你的设备上。
-- **运行中指令注入、打断、审批与上下文压缩：** Dashboard 实时流式展示 Grok 的回复与工作步骤，权限请求可直接在手机上批准或拒绝。Grok 正在执行时，你可以继续发消息，在下一次工具或模型切换时把新指令注入当前 Turn；若最后一次切换已经过去，Pontia 会自动将其作为下一个 Turn 交付。你也可以随时中断当前 Turn，并在 Session 空闲或中断时点击 **Compact context** 或发送 `/compact`，保持 Session 打开并在时间线留下压缩检查点。
-- **动态模型目录与思考深度选择：** Pontia 会读取所选 Workspace 对应的 Grok 模型目录，列出可用模型及每个模型公开的 reasoning effort 档位（包括默认模型的 effort 选项），并在 Session 顶部显示 Grok 实际生效的模型与思考深度。
-- **本机 `localhost` 实时预览、文件查看与手机端 Git Diff：** 让 Agent 在回复中输出本地开发服务地址（支持 `localhost`、`127.0.0.1`、`[::1]`、`0.0.0.0`），点击即可在侧栏[预览](/docs/previews)中打开。远程访问时，Pontia 会通过所选 Edge 签发限时 `pontia.run` 预览地址，完整支持 HTTP 与 WebSocket 热更新、桌面 / 375 px 手机宽度切换，默认放行 `3000`、`4173`、`5173`、`8000` 等常见开发端口。配合手机布局底部的 **Chats**、**Sessions**、**Todos**、**Device** 四个常驻标签页，还可以随时查看语法高亮源码、Markdown、JSON/YAML 树、可排序 CSV/TSV 表格以及 **Git** 面板中的暂存/未暂存改动与提交历史（[Dashboard 指南](/docs/dashboard)）。
+很多开发者选工具时爱看跑分，但真落到日常研发里，架构形态、协议开放度和沙箱机制往往比几分之差更影响体验。下表从六个工程维度把三家主流 CLI 放在一起对照：
 
-## Grok Build vs Claude Code vs Codex CLI 客观对比
-
-当开发者对比 **Grok Build vs Claude Code vs Codex** 时，真正影响工程落地的往往不是单轮题库跑分，而是协议与嵌入方式、无头脚本能力、项目指令文件、权限与沙箱模型以及远程访问方式。
-
-| 对比维度 | Grok Build CLI（`grok`） | Claude Code（`claude`） | Codex CLI（`codex`） |
+| 对比维度 | Grok Build CLI (`grok`) | Claude Code (`claude`) | Codex CLI (`codex`) |
 | --- | --- | --- | --- |
-| **协议与嵌入方式** | 一等 ACP 服务（`grok agent stdio`）、本机 TUI、本机 `grok dashboard` | 自有 CLI + Claude Agent SDK（Pontia 通过 `@pontia/claude-client` 接入） | `codex app-server` JSON-RPC 守护进程 + 本机 TUI |
-| **无头 / 脚本模式** | `grok -p`（[无头脚本文档](https://docs.x.ai/build/cli/headless-scripting)） | `claude -p` | `codex exec` |
-| **项目指令文件** | `AGENTS.md` | `CLAUDE.md` | `AGENTS.md` |
-| **权限与沙箱模型** | 工具审批提示；Pontia 支持 `default`、`yolo`、`restricted` 模式 | 工具权限规则与审批模式 | 操作系统级沙箱（`workspace-write` 等）+ 审批策略（`on-request` 等） |
-| **官方远程控制能力** | 本机 CLI 无内置远程控制（Grok Bot 为独立云端 VM 产品） | 官方 Claude Code Remote Control（Web / 手机） | 依托 ChatGPT 桌面端的手机远程控制（Mac / Windows 主机）+ 独立 Codex Cloud |
-| **Pontia 远程接入** | 原生接入 `grok agent stdio`，支持 Linux 与 macOS（[Grok Build 指南](/docs/agent-clients/grok)） | 原生接入 Claude Agent SDK（[Claude Code 指南](/docs/agent-clients/claude)） | 原生接入 `codex app-server` 守护进程，支持无头 Linux 与 macOS（[Codex 指南](/docs/agent-clients/codex)） |
+| 协议与嵌入方式 | 原生 ACP 服务（`grok agent stdio`）、本机 TUI、本机 `grok dashboard` | 自有 CLI + Claude Agent SDK | `codex app-server` JSON-RPC 守护进程 + 本机 TUI |
+| 无头脚本命令 | `grok -p` | `claude -p` | `codex exec` |
+| 项目指令文件 | `AGENTS.md` | `CLAUDE.md` | `AGENTS.md` |
+| 权限与沙箱机制 | 工具审批提示（Pontia 暴露 `default` / `yolo` / `restricted`） | 工具权限规则与审批模式（见[工作原理文档](https://code.claude.com/docs/en/how-claude-code-works)） | OS 级沙箱（如 `workspace-write`）+ 审批策略（如 `on-request`） |
+| 官方远程形态 | 以本机 CLI 为主（云端 VM 为独立产品 Grok Bot） | 官方 Claude Code Remote Control（Web 与手机端） | 依托 Mac/Windows ChatGPT 桌面端的手机远程控制，以及独立 Codex Cloud |
+| Pontia 原生接入 | Linux 与 macOS 原生通过 `grok agent stdio` 接入（[文档](/docs/agent-clients/grok)） | 原生通过 `@pontia/claude-client` 接入 Claude Agent SDK（[文档](/docs/agent-clients/claude)） | 无头 Linux 与 macOS 原生通过 `codex app-server` 接入（[文档](/docs/agent-clients/codex)） |
 
-几点核心观察：
+对比下来，三者的工程取向非常清晰：
 
-- **Grok Build** 的一大工程优势是官方二进制直接内置标准 ACP 服务（`grok agent stdio`），且沿用 `AGENTS.md` 约定与简洁的 `grok -p` 无头模式，非常适合接入本地控制面和脚本流水线。
-- **Claude Code** 拥有成熟的官方 Remote Control 体验、完善的 SDK 能力与 `CLAUDE.md` 规范（见 [How Claude Code works](https://code.claude.com/docs/en/how-claude-code-works)）。
-- **Codex CLI** 则以常驻 `app-server` 守护进程、细粒度 OS 级沙箱（`workspace-write`）和 `codex exec` 见长；关于 Codex 手机端控制方案的详细对比，可查看 [如何用手机控制 Codex CLI](/blog/control-codex-cli-from-your-phone)。
+- **Grok Build CLI** 的优势在于直接拥抱标准 ACP 协议，项目约定和 Codex 一样沿用 `AGENTS.md`，非常容易嵌入本地控制面或跨工具工作流。
+- **Claude Code** 的长处是工具调用流畅、权限规则细腻，配套的 Claude Agent SDK 成熟，适合做深度交互式开发和复杂重构。
+- **Codex CLI** 则把 OS 级沙箱和审批策略做得很扎实，适合交给它去跑长链路任务或批量改测试。如果想专门了解手机端操作 Codex 的各种方案，可以参考[手机控制 Codex CLI 指南](/blog/control-codex-cli-from-your-phone)。
 
-## 实战：不必三选一，在同一仓库里按角色分工编排三者
+日常写代码时，完全没必要押注某一家。不同任务交给最顺手的模型和 CLI，反而更省额度，质量也更稳。
 
-真实项目里，把整个代码库锁死在单个 CLI 上往往不是最优解。深度规划与架构设计、并发编码实现、代码库检索以及跨模型独立审查各有侧重，很多开发者本身也同时订阅或配额覆盖了多家工具。
+## 五、实战编排：在同一个代码库里让三个 CLI 分工协作
 
-借助 Pontia 的 [Agent Profiles（Agent 配置）](/docs/agent-profiles)以及 [Bot](/docs/bots) 与并行 [Helper](/docs/bots/helpers)，你可以在同一个 [Workspace](/docs/workspaces) 里让 Grok Build、Claude Code 和 Codex 各司其职。
+国内不少团队或个人开发者手里同时有好几个平台的订阅或 API 额度。既然这三个 CLI 都能原生接入 Pontia，最自然的用法就是按工程角色给它们分工。
 
-### 1. 用 Agent Profile 固化角色能力
+第一步，用 [Agent Profiles](/docs/agent-profiles) 把岗位固定下来。每个 Profile 可以定义 Profile ID、Description（写清职责范围与边界）、选用的 Client、Model、可选的 reasoning effort、是否开启 `YOLO mode`，以及专属的 System prompt。例如可以配三个常见角色：
 
-在 **Settings → Agent Profiles** 中为不同岗位创建可复用配置，组合以下要素：
+- **架构与主程开发**：选用 Claude Code 或 Codex CLI，高思考深度，负责核心功能设计与跨模块修改。
+- **代码审查（`grok-reviewer`）**：选用 Grok Build CLI，专门盯边界条件、错误处理和 Diff 回归风险，给另一家模型写的代码做交叉复核。
+- **轻量代码调研**：选用响应更快的模型档位，负责翻文档、梳理调用链和统计改动影响面。
 
-- **Profile ID**（例如 `architect`、`coder`、`grok-reviewer`）；
-- **Description**：写明该角色负责的任务范围与边界，供 Bot 派活时判断；
-- **Client**、**Model** 以及可选的 **reasoning effort**；
-- **Use YOLO mode**：需要该专用 Helper 免审批使用常规工具时开启；
-- **System prompt**：沉淀该角色的工作准则。
+第二步，交给常驻 [Bot](/docs/bots) 来统筹拆分任务。常驻 Bot 可以绑定任意已启用的 Client（包括 Grok Build 本身）。为了保证日常巡检顺畅，Bot 会话、记忆检索与 Dreaming 运行在 Pontia 的受限 Profile 下，免审批提供文件读取和终端命令能力。
 
-这样就可以把一个 Profile 设为 Claude Code 或 Codex 负责方案设计与主干实现，另一个 Profile 设为 Grok Build（`grok-reviewer`）专门做变更审查与边界检查，再配一个轻量的检索 Profile 负责代码调研。
-
-### 2. 用常驻 Bot 协调并行 Helper
-
-创建一个常驻 [Bot](/docs/bots)（底层客户端同样可以直接选 Grok Build；Bot Session、记忆检索和 Dreaming 使用 Pontia 的受限 Profile，以免审批方式提供文件读取和终端命令）。
-
-收到复杂任务后，Bot 会把可并行的子任务拆给多个 [Helper](/docs/bots/helpers)。通用 Helper 会继承 Bot 自身的 Client、模型和思考深度，专用 Helper 则由 Bot 按 Profile ID 拉起：
+需要并行推进几个子任务时，Bot 会根据指定的 Agent Profile 拉起多个 [Helper](/docs/bots/helpers)。在最新设计中，每个 Helper 都必须基于明确的 Profile 启动，例如派发一次代码审查：
 
 ```sh
 pontia bot helper create --profile-id grok-reviewer
 ```
 
-当多个 Helper 需要同时修改同一代码库时，Bot 会从原项目 Workspace 启动，并要求每个 Helper 在其中新建独立的 Git worktree 与分支，互不覆盖工作副本。每个 Helper 都是原生 CLI Session，你随时可以从手机或桌面点开查看工具调用、追加指令或查看 Diff。
+当多个 Helper 同时改动同一个仓库时，Bot 会从当前活动 Workspace 启动，并要求每个 Helper 创建独立的 Git worktree 和分支，各自干活互不覆盖。更有意思的是，这些 Helper 本身就是标准的原生 CLI 会话——哪怕你正在外面，也可以随时在手机上点开某一个 Helper 的会话，盯着它的实时输出、补发几句新要求，或者切到 Git 面板扫一眼它刚改的 Diff。
 
-如果需要通过 External API 创建普通 Session，也可以直接用 `mode` 字段选择 `default`、`yolo` 或 `restricted`（详见 [Agent Clients](/docs/agent-clients#client-credentials-and-permissions)）。
+如果你还通过脚本或外部系统调用 Pontia External API 创建普通会话，也可以用 `mode` 字段精确指定权限级别（`default`、`yolo` 或 `restricted`），具体参数见[客户端凭据与权限文档](/docs/agent-clients#client-credentials-and-permissions)。
 
-## 参考资料与延伸阅读
+## 六、参考资料与延伸阅读
 
+如果想按自己的机器环境一步步配起来，可以继续查阅下面这些官方文档和延伸文章：
+
+**xAI 与模型官方文档**
 - [xAI Grok Build 官方概览](https://docs.x.ai/build/overview)
-- [xAI Grok Build 企业文档](https://docs.x.ai/build/enterprise)
 - [xAI Grok Build 无头脚本指南（`grok -p`）](https://docs.x.ai/build/cli/headless-scripting)
+- [xAI Grok Build 企业文档](https://docs.x.ai/build/enterprise)
 - [xAI Grok Build 更新日志](https://x.ai/changelog/build)
 - [xAI Grok Bot 官方概览](https://docs.x.ai/grok-bot/overview)
-- [Claude Code 工作原理文档](https://code.claude.com/docs/en/how-claude-code-works)
-- [Pontia Grok Build Agent Client 指南](/docs/agent-clients/grok)
-- [Pontia 远程访问](/docs/remote-access) 与 [安全架构](/docs/security)
-- [Pontia Agent Profiles](/docs/agent-profiles)、[Bots](/docs/bots) 与 [并行 Helpers](/docs/bots/helpers)
-- [Grok Bot 开源平替怎么选：自托管云 VM 与本机 CLI 编排的架构对比](/blog/open-source-local-grok-bot-alternative)
+- [Claude Code 工作原理官方文档](https://code.claude.com/docs/en/how-claude-code-works)
+
+**Pontia 文档与相关文章**
+- [Pontia Web / PWA 入口](https://app.pontia.dev)
+- [Grok Build Agent Client 接入指南](/docs/agent-clients/grok)
+- [Claude Code Agent Client 指南](/docs/agent-clients/claude)
+- [Codex Agent Client 指南](/docs/agent-clients/codex)
+- [Agent Profiles 角色配置](/docs/agent-profiles)、[常驻 Bot](/docs/bots) 与 [Helper 并行编排](/docs/bots/helpers)
+- [远程访问](/docs/remote-access)、[安全架构](/docs/security)、[自托管 Edge](/docs/self-hosted-edge)、[本地预览](/docs/previews) 与 [Dashboard 说明](/docs/dashboard)
+- 延伸阅读：[本机编排与云端 Grok Bot 对比](/blog/open-source-local-grok-bot-alternative)、[手机控制 Codex CLI 方案对比](/blog/control-codex-cli-from-your-phone)

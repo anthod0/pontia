@@ -1,101 +1,116 @@
 ---
-title: "Grok Bot 开源平替怎么选：自托管云 VM 与本机 CLI 编排的架构对比"
-description: "面向开发者的 Grok Bot、Claude Code、Codex 与主流 Grok Bot 开源替代方案深度对比，涵盖 OpenBot、rakazo、OpenMausBot、Orca、Suparagent、PiBot 与 Pontia 的隔离、计费、模型与安全路径分析。"
+title: "开源本地 Grok Bot 替代方案怎么选：托管云电脑、自建容器与本地 CLI 编排对比"
+description: "拆解 xAI Grok Bot 的底层运行机制与计费方式，梳理开源替代方案的两条主流技术路线（自建容器沙箱 vs 本地 CLI 编排），并用五个架构问题帮工程师选出适合自己的方案。"
 published: "2026-11-27"
 ---
 
-2026 年 8 月以后，开发者搜索 **Grok Bot** 时，绝大多数情况下指的是 xAI 的持久化云端 AI 同事（`Grok Bot` / `Team Bots`），而不是开源模型权重，也不同于运行在本机终端里的编码代理 CLI **Grok Build**。如果你在找 **Grok Bot 开源**方案或可自部署的 **Grok Bot 开源平替**（Grok Bot alternative），真正决定体验的不是聊天界面长得多像，而是 Agent 跑在哪里、以什么粒度做隔离。
+2026 年 8 月之后，开发者社区里提到“Grok”，其实经常在说三件不同的东西：
 
-Pontia 是我们开发的工具。文中关于 xAI Grok Bot 及第三方开源项目的全部事实均来自官方文档与公开 GitHub 仓库，核验时间为 2026 年 11 月 27 日。相关项目迭代较快，建议通过一手链接确认最新状态。
+第一件是 xAI 推出的 **Grok Bot**（以及面向团队的 **Team Bots**），它本质上是一位常驻云端电脑的 AI 同事，能跨浏览器和终端持续干活；第二件是跑在本地终端里的编程命令行工具 **Grok Build**；第三件才是开源权重的大模型本身。
 
-## xAI 官方 Grok Bot 的真实架构
+如果你最近在找“开源的本地 Grok Bot 替代方案”，看一圈下来很容易挑花眼——有的项目给你起一堆 Kubernetes 沙箱，有的项目只做本地终端编排，表面上都长得像聊天窗口，底层逻辑却完全不是一回事。
 
-根据 xAI 官方文档（[Get started](https://docs.x.ai/grok-bot/get-started)、[Computer and apps](https://docs.x.ai/grok-bot/computer-and-apps)、[Security](https://docs.x.ai/grok-bot/security)、[Security FAQ](https://docs.x.ai/grok-bot/security-faq)、[Teams and enterprises](https://docs.x.ai/grok-bot/teams-and-enterprises) 与 [x.ai pricing](https://x.ai/pricing)），Grok Bot 的核心是一台持久化云端电脑，而不是本机终端进程：
+挑这类工具，与其盯着聊天界面漂不漂亮，不如先看清两个架构问题：**Agent 到底跑在哪里**，以及**并发任务拿什么来做隔离**。
 
-- **运行形态：** 每个用户在云端拥有一台位于美国区的持久化 Firecracker microVM。同一用户的多个 Bot 共用这台电脑的浏览器登录态、文件系统与命令行凭据，Bot 之间隔离的是各自的人格与屏幕。桌面端和手机端都是瘦客户端，本机关机或休眠后，云端任务仍会继续运行。此外，它也提供可选的本地执行模式（默认逐条批准），并支持把编码任务委托给独立的 Cursor Cloud Agent 电脑。
-- **计费与入口：** xAI 两份官方页面的口径侧重点不同，这里并列呈现。`x.ai/pricing` 列出 Free（$0）、Plus（$8）、Premium（$30）、Super（$100）和 Ultra（$200）五档，Grok Bot 从 Premium 起列入，与 Chat、Imagine、Voice、Cursor 共享每周用量池；与此同时，Teams & Enterprises 文档说明个人访问权限包含在付费 Cursor 计划、关联的 SuperGrok 账号或自助 Grok Business 席位中。
-- **模型选择：** 官方文档明确写到 Grok Bot 不提供面向用户的模型选择器，由 Grok Bot 自行选择模型，底层服务组合会随时间变化，且团队模型 allowlist 不作用于 Grok Bot。
-- **团队与审核：** 支持个人 Bot 与共享 Team Bot，并为敏感操作提供独立的 Auto Review 审核；Enterprise 方案支持强制策略执行与 OpenTelemetry 动作日志。
+先做一个透明说明：Pontia 是我们自己维护的开源项目。本文涉及 xAI Grok Bot 以及其他七个第三方开源项目的技术细节，均于 2026 年 11 月 27 日核对自各自官方文档与公开 GitHub 仓库。
 
-## Grok Bot vs Claude 与 Grok Bot vs Codex 在比什么
+## 一、xAI Grok Bot 底层是怎么跑的
 
-开发者搜索 **grok bot vs claude** 或 **grok bot vs codex** 时，往往不是在比较单轮代码生成跑分，而是在比较两种截然不同的产品形态：
+把替代品放在一起比较之前，先看清楚原版 Grok Bot 的设计。
 
-- **持久化云端电脑同事（Grok Bot）：** 一台常驻云端的远程 VM，自带浏览器与完整桌面环境，配合桌面和手机瘦客户端随时查看。适合希望任务在云端全天候运行、不依赖本机开机的场景。
-- **本机终端编码 CLI（Claude Code、Codex、Grok Build）：** 直接运行在你自己的代码仓库、本地编译器、Docker、数据库与既有订阅之上，不需要把开发环境搬到云端。
+根据 xAI 官方的[入门指南](https://docs.x.ai/grok-bot/get-started)和[电脑与应用架构文档](https://docs.x.ai/grok-bot/computer-and-apps)，每个用户在 xAI 位于美国的云端环境里，都会拥有一台长期存活的 Firecracker microVM（轻量级虚拟机）。你在账号下创建的多个 Bot，底层共用这一台虚拟机里的文件系统、浏览器登录态和 CLI 凭证，上层则拆出各自独立的人格设定和屏幕视图。
 
-对日常工程开发来说，很多人既想要 Bot 形态的持久化任务协调、并行推进和手机远程交互，又希望代码和执行留在自己机器或 VPS 上，并继续复用已有的本地 CLI 订阅。**Grok Bot 开源平替**正是为了解决这个问题，目前清晰地分化出两条架构路线。
+桌面端和移动端装的都只是瘦客户端（只做远程查看和交互的前端）。这意味着合上笔记本或者关掉手机，云端电脑里的任务照常往下跑。除此之外，Grok Bot 也提供可选的本地执行模式（默认每条命令需要人工确认），并且能把编码任务委派给独立的 Cursor Cloud Agent 云电脑去完成。
 
-## 开源 Grok Bot 平替的两条技术路线
+计费和准入规则要对照看两份官方页面：
 
-主流开源项目主要分成两派：**路线 A** 把“云端电脑”搬到自己的容器或云沙箱基础设施上（通常自带 API key）；**路线 B** 直接在本机或 VPS 上编排已有的编码 CLI（复用既有订阅）。
+- 按 [x.ai/pricing](https://x.ai/pricing) 的定价表，个人套餐分为 Free（$0）、Plus（$8）、Premium（$30）、Super（$100）和 Ultra（$200）五档，Grok Bot 从 Premium 档位开始可用，并与 Chat、Imagine、Voice 和 Cursor 共用一个按周刷新的使用额度池；
+- 按 [Teams and enterprises 文档](https://docs.x.ai/grok-bot/teams-and-enterprises)，个人还可以通过付费 Cursor 计划、绑定的 SuperGrok 账号或自助开通的 Grok Business 席位获得访问资格。
 
-| 项目 | 架构路线 | 执行与隔离单位 | 模型与凭据 | 远程 / 手机端 | 许可证 |
+模型选择由 xAI 在后台自动路由，底层调用的服务组合会动态调整，用户不需要也不必逐一指定模型。在团队与企业治理上，除了个人 Bot，还有共享的 Team Bots；高风险操作支持独立的 Auto Review 自动复核，企业版提供策略强制执行与 OpenTelemetry 操作日志，相关边界详述于 [安全文档](https://docs.x.ai/grok-bot/security) 和 [安全 FAQ](https://docs.x.ai/grok-bot/security-faq)。
+
+## 二、“Grok Bot 对比 Claude / Codex”到底在比什么
+
+很多人拿 Grok Bot 去和 Claude Code、Codex、Grok Build 做横向对比，其实两边并不是同一种产品形态。
+
+单轮写代码的能力差距往往没想象中大，真正拉开区别的是工作方式：
+
+- **Grok Bot** 是托管在云端电脑里的常驻同事。优势是省心、不挑本地设备、手机随时能看进度；代价是代码、登录态和开发习惯都得搬进云端虚拟机。
+- **Claude Code / Codex / Grok Build** 是扎根在你本机终端里的编程助手。它们直接面对你现有的代码库、Docker 容器、本地数据库、内网服务和已经付费的 CLI 订阅；但离开工位后，怎么持续盯进度、怎么同时开几个任务不互相打架、怎么在手机上审批，原生终端并不负责这些。
+
+大家寻找开源替代方案，真正想要的往往不是复刻一个聊天壳子，而是把 Grok Bot 那套**常驻协调、多任务并行、手机随时介入**的体验，搬到自己可控的主力 Mac/Linux 开发机、闲置 Mac mini，或者一台常规 Linux VPS 上。
+
+## 三、开源替代方案的两条技术路线
+
+按“执行在哪里”来切分，目前的开源项目非常干脆地分成两类：**路线 A（自建云端或容器虚拟机 + 自带 API Key）**，以及**路线 B（本地 CLI 编排 + 复用现有订阅与本机环境）**。
+
+下表把 xAI Grok Bot 和七个有代表性的开源项目放在一起对比（核对日期：2026 年 11 月 27 日）：
+
+| 项目 | 技术路线 | 执行位置与隔离方式 | 模型与凭证 | 远程与移动端 | 开源协议 |
 | --- | --- | --- | --- | --- | --- |
-| [xAI Grok Bot](https://docs.x.ai/grok-bot/get-started) | 托管云端 VM | 每用户一台美国区 Firecracker microVM；可选本地模式与 Cursor Cloud Agent 委托 | 自动选模型；捆绑 xAI / Cursor 订阅 | 桌面与手机瘦客户端 | 闭源 |
-| [CopilotKit/OpenBot](https://github.com/CopilotKit/OpenBot) | 自托管云 / 容器 VM | 每 Bot 独立电脑（K8s 沙箱或 Daytona / E2B / Modal） | OpenAI / Claude / Gemini API key | 自托管 Web 工作区 | 模板 MIT；Intelligence 单独许可 |
-| [elie222/rakazo](https://github.com/elie222/rakazo) | 自托管云 / 容器 VM | Docker Compose，每 Bot 独立电脑（Docker 或 E2B / Daytona） | 自带 API key | 自托管 Web UI | 开源（见仓库） |
-| [milind-soni/OpenMausBot](https://github.com/milind-soni/OpenMausBot) | 本机 + 云电脑混合 | 在一个聊天应用中结合本地 Claude / Codex 与每 Bot 云电脑 | 本地 CLI + 云电脑配置 | 聊天应用 | Apache-2.0 |
-| [stablyai/orca](https://github.com/stablyai/orca) | 本机 CLI 编排 | 本机 / SSH / 远程服务器或云 VM worktree | 复用已有 CLI 订阅 | 手机配对审批 | MIT |
-| [Anil-matcha/suparagent](https://github.com/Anil-matcha/suparagent) | 本机 CLI + 可选 Docker | 本机引擎（Claude / Codex / Cursor CLI 或 API）+ 可选 Docker 隔离电脑 | CLI 订阅或 API key | 手机配对审批 | 开源（见仓库） |
-| [w01fb0ss/PiBot](https://github.com/w01fb0ss/PiBot) | 本机优先 Electron | 基于 Pi，配 Anthropic `sandbox-runtime` | Pi 提供商凭据 | Android 客户端 + 可自托管 relay | Apache-2.0 |
-| [Pontia](https://github.com/anthod0/pontia) | 本机 CLI 编排 | 本机守护进程（`pontiad`）+ 原 Workspace 内按任务建独立 git worktree | 复用 Claude Code、Codex、Pi、Grok Build、Kiro、Antigravity | 浏览器 PWA，经 E2E 加密的官方或自托管 Edge | Apache-2.0 |
+| xAI Grok Bot | 托管云电脑 | 每用户一台常驻美国云端 Firecracker microVM，多 Bot 共享文件系统与登录态 | xAI 自动路由，按订阅周额度池计费 | 桌面与移动瘦客户端 | 闭源商业 |
+| [OpenBot](https://github.com/CopilotKit/OpenBot) | 路线 A：自建沙箱 | 每个 Bot 独立电脑，支持 Kubernetes 沙箱或 Daytona / E2B / Modal | 自带 OpenAI / Claude / Gemini API Key | 自托管 Web 工作区 | 应用模板 MIT，Intelligence 层独立协议 |
+| [rakazo](https://github.com/elie222/rakazo) | 路线 A：自建沙箱 | 每个 Bot 独立电脑，支持本地 Docker、E2B 或 Daytona | 自带 API Key | Docker Compose 自托管 Web 界面 | 开源（以仓库协议为准） |
+| [OpenMausBot](https://github.com/milind-soni/OpenMausBot) | 路线 A/混合 | 结合本地 Claude / Codex 会话与每 Bot 独立云端电脑 | 本地 CLI 或云端凭据 | 聊天客户端 | Apache-2.0 |
+| [Orca](https://github.com/stablyai/orca) | 路线 B：本地编排 | 本地、SSH、远程服务器及云 VM 上的 worktree 隔离 | 复用现有 CLI 订阅 | 桌面 IDE + 手机配对审批 | MIT |
+| [Suparagent](https://github.com/Anil-matcha/suparagent) | 路线 B：本地编排 | 本地编排引擎 + 可选独立 Docker 电脑 | Claude / Codex / Cursor CLI 或 API | 本地客户端 + 手机配对审批 | 开源（以仓库协议为准） |
+| [PiBot](https://github.com/w01fb0ss/PiBot) | 路线 B：本地编排 | 基于 Pi 的本地优先环境 + Anthropic `sandbox-runtime` | 跟随本地 Pi 配置 | Electron 桌面端 + Android 客户端 + 可自托管中继 | Apache-2.0 |
+| [Pontia](https://github.com/anthod0/pontia) | 路线 B：本地编排 | 本地守护进程 `pontiad`，并行 Helper 按需使用独立 `git worktree` 与分支 | 复用本机已登录 CLI，按角色配置 Agent Profiles | 桌面与手机浏览器 Dashboard（PWA），官方或自托管 Edge | Apache-2.0 |
 
-### 路线 A：自托管云 / 容器 VM 路线
+### 路线 A：自建云端 / 容器虚拟机
 
-这条路线把“每个 Bot 一台独立电脑”的模式搬到你自己的服务器或沙箱服务上，通常需要自带模型 API key：
+路线 A 尽量还原 Grok Bot 的“一人一机”甚至“一 Bot 一机”思路，只是把底层算力换成你自己维护的集群或第三方沙箱。
 
-- **[OpenBot](https://github.com/CopilotKit/OpenBot)（`CopilotKit/OpenBot`）：** 自托管工作区加每 Bot 独立电脑（支持 Kubernetes 沙箱，或接入 Daytona、E2B、Modal），调用 OpenAI、Claude 或 Gemini API key。选型时需留意许可证拆分：应用模板采用 MIT 协议，但 Intelligence 层使用独立许可证（个人本机使用免费，Kubernetes 生产部署需要商业许可）。
-- **[rakazo](https://github.com/elie222/rakazo)（`elie222/rakazo`）：** 通过 Docker Compose 自托管，为每个 Bot 分配独立电脑（本地 Docker 或 E2B、Daytona 等沙箱），使用自带 API key。
-- **[OpenMausBot](https://github.com/milind-soni/OpenMausBot)（`milind-soni/OpenMausBot`）：** Apache-2.0 许可的聊天应用，把本地 Claude / Codex 会话与每 Bot 云电脑放进同一个界面里协同使用。
+- **OpenBot** 提供自托管 Web 工作区，能用 Kubernetes 沙箱或 Daytona、E2B、Modal 为每个 Bot 分配独立电脑，接入 OpenAI、Claude、Gemini 的 API Key。使用前要留意它的双协议拆分：应用模板采用 MIT 协议，但核心的 Intelligence 层采用独立许可（个人本地免费，生产级 Kubernetes 部署需要商业授权）。
+- **rakazo** 更轻便一些，通过 Docker Compose 就能把 Web 界面拉起来，支持用本地 Docker、E2B 或 Daytona 给每个 Bot 起独立沙箱，同样自带 API Key。
+- **OpenMausBot** 采用 Apache-2.0 协议，走的是混合聊天客户端思路，一边连接本地的 Claude / Codex 会话，一边给每个 Bot 配云端电脑。
 
-如果你看重的是“每个 Bot 拥有独立容器沙箱与浏览器环境”，并且已经在团队内维护 Kubernetes、Docker 或沙箱服务与 API key 预算，路线 A 会非常贴合需求。
+路线 A 的优点是环境干净、隔离彻底，很适合需要强沙箱隔离浏览器自动化和不受信任脚本的场景。缺点同样直白：除了自维护容器或集群，你还得按 token 承担 API 费用加上沙箱运行成本。
 
-### 路线 B：本机 CLI 编排路线
+### 路线 B：本地 CLI 编排
 
-这条路线直接跑在你自己的 Linux / macOS 开发机或 VPS 上，复用你已经安装并登录好的 Claude Code、Codex、Grok Build 等 CLI：
+路线 B 不另起一套云端电脑，而是直接把你电脑或 VPS 上已经装好的编程 CLI 组织起来，补齐多任务协调、远程控制和移动端体验。
 
-- **[Orca](https://github.com/stablyai/orca)（`stablyai/orca`）：** MIT 许可的桌面 IDE，复用自有 CLI 订阅，支持本机、SSH、远程服务器或云 VM worktree，支持手机配对审批，并可在聊天界面与原始 CLI 之间随时切换。
-- **[Suparagent](https://github.com/Anil-matcha/suparagent)（`Anil-matcha/suparagent`）：** 处于两条路线的中间位置——编排引擎运行在本机（支持 Claude / Codex / Cursor CLI 或 API），隔离的 Docker 电脑按需启用，支持手机配对审批。
-- **[PiBot](https://github.com/w01fb0ss/PiBot)（`w01fb0ss/PiBot`）：** Apache-2.0 许可的本机优先 Electron 应用，基于 Pi 构建，配合 Anthropic 的 `sandbox-runtime`、Android 客户端和可自托管 relay。
-- **[Pontia](https://github.com/anthod0/pontia)（Apache-2.0）：** 本机控制面守护进程（`pontiad`）搭配桌面与手机浏览器 Dashboard（`app.pontia.dev`，可安装为应用），把本机已有的多个编码 CLI 组织成持续协作的工作台：
-  - **常驻 Bot 与并行 git worktree Helper：** 常驻 [Bot](/docs/bots) 把独立任务拆分给一任务一隔离的 [Helper](/docs/bots/helpers)。多个 Helper 并行改动同一代码库时，Bot 会从原项目 Workspace 启动，让每个 Helper 在其中新建独立 git worktree 与分支，互不覆盖工作副本。
-  - **随时打开并接管原生 CLI 会话：** 每个 Helper 都是绑定到原生 CLI 对话的持久 Session。你可以随时从 Bot 状态栏或会话链接点开任何 Helper，查看实时执行过程、追加指令或直接接管。
-  - **按角色组合 6 个已支持 CLI：** 通过可复用的 [Agent 配置（Agent Profiles）](/docs/agent-profiles)，将 Claude Code、Codex、Pi、[Grok Build](/docs/agent-clients/grok)、Kiro、Google Antigravity 6 个客户端与指定模型、思考深度、权限模式和角色提示词组合，按需分配给 Bot 或 Helper。
-  - **异步决策闭环与跨 Bot 共享记忆：** [Bot 对话](/docs/bots/chat)通过 Todo、精准引用和关联上下文链跟踪待决事项；同一设备上的所有 Bot 共享[记忆与 `USER.md`](/docs/memory)，由后台 Dreaming 定期整理长期上下文，遇到歧义时主动通过 Bot 向你确认。
-  - **应用层 E2E 加密、自托管 Edge 与实时预览：** 远程访问采用浏览器到设备的应用层端到端加密（X25519 HPKE + ChaCha20-Poly1305），由目标设备校验授权（[安全](/docs/security)），支持官方或[自托管 Edge](/docs/self-hosted-edge) 中继；对话侧栏内置[实时预览](/docs/previews)，可直接打开本机文件与 `localhost` 开发服务（远程访问时经所选 Edge 路由）。
+- **Orca** 是 MIT 协议的桌面 IDE，复用你现有的 CLI 订阅，支持在本地、SSH、远程服务器和云 VM 上管理 worktree，手机配对后能直接审批，还能在聊天界面和原生 CLI 视图之间随时切换。
+- **Suparagent** 提供本地编排引擎（支持 Claude / Codex / Cursor 的 CLI 或 API），需要额外隔离时可以挂一个独立的 Docker 电脑，也支持手机配对审批。
+- **PiBot** 是基于 Pi 的本地优先 Electron 应用（Apache-2.0），结合 Anthropic 的 `sandbox-runtime` 做隔离，配有 Android 客户端和可自托管中继。
+- **Pontia**（Apache-2.0）由跑在开发机或 Linux VPS 上的本地守护进程 `pontiad`，配合桌面和手机通用的浏览器 Dashboard（`app.pontia.dev`，可安装到桌面的浏览器 Web 应用）组成。
 
-## 开发者选型的 5 个核心架构问题
+在 Pontia 里，一个常驻的 [Bot](/docs/bots) 负责接需求、拆任务，并把互相独立的工作分派给多个隔离的 [Helper 会话](/docs/bots/helpers)。当几个 Helper 需要同时改同一个仓库时，系统会从原始 Workspace 出发，为每个 Helper 创建独立的 `git worktree` 和分支，避免互相覆盖。
 
-比起对比界面截图，下面 5 个工程问题更能帮你快速判断哪条路线适合自己的工作流。
+更重要的是，每一个 Helper 底层都是真实、持久的原生 CLI 会话。你随时可以从 Bot 的状态栏或消息链接点进去，查看原始终端执行过程，必要时直接接管引导。针对不同分工，你可以预先配好可复用的 [Agent Profiles](/docs/agent-profiles)，组合所支持的 6 款 Agent Client（截至 2026 年 11 月 27 日，支持 Claude Code、Codex、Pi、[Grok Build](/docs/agent-clients/grok)、Kiro 和 Google Antigravity）、具体模型、推理强度、权限模式和角色提示词。
 
-### 1. 你需要的隔离单位是什么？
+在跨小时、跨天的异步协作上，Pontia 的 [Bot 聊天](/docs/bots/chat) 内置了待办项（Todo）、引用回复和关联消息上下文链；整台设备共享[设备级记忆与 `USER.md`](/docs/memory)，后台的 `Dreaming` 机制会定期整理长期记忆，遇到模糊点时主动通过 Bot 向你确认。远程通信上，浏览器与本地设备之间建立应用层端到端加密（`X25519 HPKE + ChaCha20-Poly1305`），密钥由目标设备校验，默认经由官方 Edge 转发密文，也可以部署[自托管 Edge 中继](/docs/self-hosted-edge)，详细边界见[安全文档](/docs/security)。同时，Dashboard 侧边栏内置[实时预览（Previews）](/docs/previews)，可以直接查看本地文件和本机 `localhost` 开发服务，远程访问时通过你选定的 Edge 节点转发。
 
-在 xAI Grok Bot 中，隔离边界是“每用户一台美国区 Firecracker microVM”——它把 Bot 与你的本地电脑隔开，但同一用户的多个 Bot 会共享这台 VM 里的浏览器登录态、文件和命令行凭据。OpenBot、rakazo 这类自托管方案则以“每 Bot 独立容器 / 沙箱”作为隔离单位。
+## 四、选型前先问清楚这五个架构问题
 
-在 Pontia、Orca 等本机 CLI 编排方案中，并行开发的隔离单位是本机或 VPS 上的 **git worktree**。每个 Helper 在独立分支和工作副本中推进，同时直接复用本地编译器缓存、Docker 容器、测试数据库和开发服务器，无需在云镜像里重新搭建整套本地环境。
+把上面的对比收拢一下，决定你该选哪条路线的，其实就是下面五个具体问题。
 
-### 2. 订阅和成本结构怎么算？
+### 1. 你需要哪一层的隔离单位？
 
-如果你已经在为 Claude Code、Codex 或 Grok Build 订阅付费，本机 CLI 编排可以直接复用这些本机登录态，只需跑在自己的开发机或一台常规 Linux VPS 上。相对地，官方 Grok Bot 走捆绑式每周用量池，而 OpenBot、rakazo 等自托管 VM 路线需要同时承担按 token 计费的 API key 账单和容器 / 云沙箱算力成本。
+如果任务涉及让 AI 在未知网页上点来点去、或者执行不受信任的外部脚本，每用户一台云端 Firecracker microVM（Grok Bot）或者每 Bot 一个独立容器/沙箱（路线 A）会更安心。如果你的日常主要是改自己的业务代码、跑测试和修 Bug，本地 `git worktree` 配合独立分支与工作副本，既能防止多任务踩踏，又能直接复用本机依赖缓存和本地数据库。
 
-### 3. 你想让系统黑盒选模型，还是按角色指定模型与客户端？
+### 2. 账单是走订阅复用，还是按 token 加算力？
 
-xAI 官方文档明确说明 Grok Bot 不提供模型选择器，由系统自动决定底层模型组合，且团队模型 allowlist 不生效。如果你只想要一个开箱即用、免去调参的通用助手，这种省心设计很直接。
+Grok Bot 把算力和模型打包进按周刷新的统一额度池；路线 A 多数要同时付 API 按量 token 费和云沙箱机器费。如果你手里本来就续着 Claude Code、Codex 或 Grok Build 的个人订阅，并且桌边就有一台常开的 Mac mini 或便宜的 Linux VPS，路线 B 直接复用现有订阅和本地硬件，边际成本最低。
 
-如果你的工程任务天然需要分工——比如调研与架构设计用一套模型和思考深度，并发编码用另一套，或者把 [Grok Build](/docs/agent-clients/grok) 与 Claude Code、Codex 混合使用——Pontia 的 [Agent 配置](/docs/agent-profiles)能为不同角色固化客户端、模型、思考深度和系统提示词，让 Bot 按任务边界精准派发。
+### 3. 你要省心的自动路由，还是按角色细控模型？
 
-### 4. 你需要云端屏幕，还是透明可接管的原生 CLI 会话？
+Grok Bot 替你全权决定底层调用什么模型，好处是不用折腾配置。但在真实工程里，很多人习惯让不同岗位用不同组合：比如调研架构用推理强的模型，常规编码用速度快的客户端，代码审查再换一套模型和权限配置。如果你希望把这些经验固化成团队或个人的 [Agent Profiles](/docs/agent-profiles)，路线 B 的可控性会高很多。
 
-云电脑路线强调把浏览器和桌面屏幕呈现出来，适合偏图形界面或跨 Web 应用的操作。本机 CLI 编排路线则把原生编码 CLI 放在一等公民位置：Orca 支持在聊天 UI 和原始 CLI 之间切换，Pontia 允许你随时点进任意 Helper 的原生 CLI Session 查看工具调用、diff 和对话历史并直接接管，同时在侧栏[预览](/docs/previews)本机文件与 `localhost` 开发服务。
+### 4. 你想看远程桌面画面，还是直接看原生 CLI 与本地预览？
 
-### 5. 手机审批与数据路径怎么走？
+云电脑路线通常给你一个远程桌面或云端浏览器窗口，适合操作图形界面应用。做软件开发时，盯着远程桌面视频流其实效率不高；反而是能随时点开原生 CLI 会话看清每一步命令输出，并在侧边栏直接打开本地文件 diff 或 `localhost` 页面预览，排查问题快得多。
 
-使用 xAI Grok Bot 时，代码、浏览器登录态和命令行凭据位于美国区云端 microVM。采用本机守护进程配合加密中继（如 Pontia）时，代码与 CLI 凭据始终留在本机或自己的 VPS 上，浏览器与设备之间的 Dashboard 通信采用应用层端到端加密（[安全](/docs/security)），需要自主掌控中继路径时还可以部署[自托管 Edge](/docs/self-hosted-edge)。
+### 5. 手机审批和凭证数据要走哪条路径？
 
-## 按开发者场景做选择
+使用托管版 Grok Bot 时，你的代码、浏览器 Cookie 和命令行凭证都留在美国云端虚拟机里。如果公司代码合规要求源码不能离开自有机器，或者你不想把 SSH 私钥和内网凭证放到第三方云主机上，那么代码和凭证留在本地设备、手机浏览器通过应用层端到端加密（并可配合自托管 Edge 中继）连回家的架构，会更容易过安全关。
 
-- **希望零运维获得一台常驻云端电脑，本机关机后浏览器和后台任务仍继续跑，并需要 Team Bots 与企业策略审计：** xAI Grok Bot 直接匹配这种形态。
-- **希望在自有 Kubernetes 集群或 Docker 主机上为每个 Bot 分配独立沙箱，并以 API key 驱动：** 优先评估路线 A——[OpenBot](https://github.com/CopilotKit/OpenBot)（部署到 Kubernetes 生产环境前注意核对其 Intelligence 许可证）、[rakazo](https://github.com/elie222/rakazo)，或需要同时使用本地 CLI 与云电脑时考虑 [OpenMausBot](https://github.com/milind-soni/OpenMausBot)。
-- **偏好桌面 IDE 形态、围绕 worktree 工作并配合手机审批：** 可以考察 [Orca](https://github.com/stablyai/orca)；如果希望以本机引擎为主、按需挂载 Docker 隔离电脑，可以看 [Suparagent](https://github.com/Anil-matcha/suparagent)。
-- **希望用开源、本机优先的方式复用现有的 Claude Code、Codex、Pi、Grok Build、Kiro 与 Antigravity 订阅，在自己的机器或 VPS 上长期跑多 Agent 协作：** 从 [Pontia](/docs/bots) 开始——用 [Helper](/docs/bots/helpers) 在独立 git worktree 中并发推进，用 [Agent 配置](/docs/agent-profiles)按角色编排 [Grok Build](/docs/agent-clients/grok) 等 6 个客户端，并通过[端到端加密](/docs/security)的官方或[自托管 Edge](/docs/self-hosted-edge) 随时在桌面和手机上查看与审批。
+## 五、不同工作流怎么对号入座
+
+没有哪一个工具适合所有人，按自己手头的环境对号入座就好：
+
+- **不想维护任何基础设施，任务偏重跨浏览器办公与通用助理**：直接用托管版 **xAI Grok Bot** 最省事。
+- **必须在自有云环境里给每个 Bot 配独立容器或 Kubernetes 沙箱，且愿意用 API Key 计费**：优先看路线 A 的 **OpenBot** 或 **rakazo**（注意核对 OpenBot 生产环境的许可条款）。
+- **习惯桌面 IDE 一体化界面，或者想在本地 CLI 之外偶尔挂一个隔离 Docker 电脑**：可以试试 **Orca** 或 **Suparagent**；如果主力工具就是 Pi 且需要 Android 原生客户端，可以关注 **PiBot**。
+- **已经习惯用 Claude Code / Codex / Pi / Grok Build 等本地 CLI 写代码，想复用现有订阅和本机环境，同时补上常驻 Bot 编排、并行 worktree、端到端加密手机端控制与本地预览**：可以试试 **Pontia**。

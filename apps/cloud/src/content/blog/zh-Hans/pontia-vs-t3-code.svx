@@ -1,86 +1,123 @@
 ---
-title: "Pontia vs T3 Code：两款开源 coding agent 控制面的架构与选型对比"
-description: "面向一线工程师的 Pontia 与 T3 Code（t3code v0.1.13）开源 coding agent 控制面深度对比，涵盖常驻 Lead Bot 与多线程 worktree、T3 Connect 远程访问与端到端加密 Edge 中继、手机端与本地预览体验，以及作为 T3 Code 替代方案时的选型建议。"
+title: "Pontia 对比 T3 Code：两款开源本地编程 Agent 控制面的五个架构分歧"
+description: "基于 t3code v0.1.13 实测与文档核对，从任务编排、远程信任边界、Agent 生态、移动端预览与跨天连续性五个维度，拆解 Pontia 与 T3 Code 的架构差异与选型建议。"
 published: "2026-11-27"
 ---
 
-[Pontia](https://github.com/anthod0/pontia)（Apache-2.0）与 [T3 Code](https://github.com/pingdotgg/t3code)（`t3code`，MIT 源码加 [`TRADEMARK.md`](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md) 商标条款）都定位于开源的本机 coding agent 控制面，而不是另起炉灶的独立 harness。两者都直接拉起本机已安装、已登录的 agent CLI，让代码仓库、本地工具链与模型凭据始终留在你掌控的设备上。
+如果代码、本地工具链和已经买好的 CLI 订阅都想留在自己电脑上，又希望换一套顺手的界面去管多个编程 Agent、并在手机上随时查看进度，目前开源社区里最容易拿来比较的两个项目，是 [Pontia](https://github.com/anthod0/pontia) 和 [T3 Code](https://github.com/pingdotgg/t3code)。
 
-Pontia 是我们开发的项目。文中关于 T3 Code 的事实均于 2026 年 11 月 27 日对照其稳定版 `v0.1.13`（发布于 2026 年 11 月 26 日）及官方仓库一手文档核验。如果你正在评估 T3 Code 替代方案，或者在这两款控制面之间做技术选型，真正决定日常体验的不是功能列表长短，而是以下五个架构取舍。
+两者的定位非常接近：它们都不是另起炉灶的独立 Agent 运行底座（harness），而是架在你现有命令行工具之上的**本地控制面（control plane）**。你本机已经登录好的 CLI 照常干活，避免被某一家模型或厂商绑定。
 
-## 核心对比一览
+在开源协议上，Pontia 采用 `Apache-2.0` 协议；T3 Code 源码采用 `MIT` 协议，并附带独立的品牌使用条款 [TRADEMARK.md](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md)。
 
-| 维度 | [T3 Code](https://github.com/pingdotgg/t3code)（`v0.1.13`） | [Pontia](/docs/how-it-works) |
+照例先做透明说明：Pontia 是我们自己维护的项目。本文关于 T3 Code 的全部事实，均于 2026 年 11 月 27 日核对自其稳定版本 `v0.1.13`（发布于 2026 年 11 月 26 日）以及官方仓库文档。
+
+表面看两款工具都在解决“本地多 Agent 控制 + 远程访问”，但往底层拆，它们在五个核心架构选择上走了完全不同的路。
+
+## 一、核心特性总览
+
+先把关键维度摆在一起看清全貌：
+
+| 对比维度 | T3 Code（`t3code v0.1.13`） | Pontia |
 | --- | --- | --- |
-| 开源协议 | MIT 源码（[`TRADEMARK.md`](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md) 规定商标限制） | Apache-2.0 |
-| 主机与客户端形态 | macOS、Windows、Linux 及服务器本机 server；Electron 桌面端、`app.t3.codes` Web 端、原生 iOS/Android App | Linux（systemd user，x86_64/ARM64）与 macOS 13.5+（LaunchAgent）守护进程 `pontiad`；桌面/手机浏览器访问 `app.pontia.dev`（可安装为 Web 应用） |
-| 起步方式 | 桌面端安装或 CLI 启动服务 | 一行命令 `npx @pontia/cli init` |
-| 编排模型 | 多线程并行工作台，每线程独立 Git worktree 与分支，本地 SQLite 存历史；支持会话中途换模型与交接 agent，含 beta 版 Workflows 与 Linked environments | 按领域常驻的 [Lead Bot](/docs/bots) 拆解任务并并行调度可随时查看/接管的 [Helper](/docs/bots/helpers)，配合共享记忆与 `USER.md` |
-| Agent 覆盖 | 10 个内置 provider + 任意 ACP Registry 或本地 ACP 命令 | 6 个深度集成 [Agent Client](/docs/agent-clients) + 可复用 [Agent 配置（Profiles）](/docs/agent-profiles) |
-| 远程连接与信任边界 | **T3 Connect**（Clerk 身份 + 本机 `cloudflared` 出站 tunnel + DPoP 引导，3 台主机免费），另支持 LAN 配对、Tailscale HTTPS 与桌面托管 SSH | 浏览器与设备之间采用应用层 X25519 HPKE + ChaCha20-Poly1305 端到端加密，经官方或[自托管 Edge](/docs/self-hosted-edge) 仅走标准出站 HTTPS |
-| 协作与预览重心 | 按 turn / branch 查看 diff、多 forge PR/stacks/review guides、多仓库项目、主机浏览器页签流式预览与 preview tunnel | 异步 Todo 决策流、关联 Context 追踪、侧栏代码/Markdown/HTML/JSON/YAML/CSV/图片[预览](/docs/previews)、Git 变更面板、带 WebSocket 的本地 localhost 实时预览 |
+| 开源协议 | MIT（附 `TRADEMARK.md` 商标条款） | Apache-2.0 |
+| 主机与客户端 | 本地服务支持 macOS、Windows、Linux 及远程服务器；提供 Electron 桌面端、`app.t3.codes` Web 端、原生 iOS 与 Android 应用 | `pontiad` 守护进程支持 Linux（`systemd` 用户服务，`x86_64`/`ARM64`，含无头 VPS）与 macOS 13.5+（`LaunchAgent`）；桌面与手机统一使用 `app.pontia.dev` 浏览器 Dashboard（可安装为 PWA） |
+| 快速启动 | 桌面安装包或 CLI 服务启动 | `npx @pontia/cli init` |
+| 编排模型 | 多线程工作台（每线程独立 Git worktree 与分支，支持多仓库项目与测试版 Workflows） | 常驻领域 Lead Bot 分派并行 Helper 会话（修改同仓库时自动建独立 Git worktree 与分支，每个 Helper 都是可随时查看接管的原生 CLI 会话） |
+| Agent 覆盖 | 10 款内置供应商 + 任意 ACP Registry 或本地 ACP 命令，支持线程内切换与交接 | 6 款深度集成的 Agent Client（截至 2026-11-27）+ 可复用角色化 Agent Profiles |
+| 远程连接与信任边界 | 局域网配对、Tailscale HTTPS、桌面托管 SSH、T3 Connect（Clerk + `cloudflared` + DPoP） | Pontia Cloud 鉴权 + 浏览器与 `pontiad` 之间应用层端到端加密（`X25519 HPKE + ChaCha20-Poly1305`），走标准出站 HTTPS/WSS，可选官方或自托管 Edge |
+| 协作、Git 与预览侧重 | 6 大代码托管平台 PR 管理、PR 跟踪、堆叠分支、审查指引、宿主浏览器标签流式预览 | 跨 Bot 手机 Todo 队列、引用与上下文链、侧边栏多格式文件与 `localhost` 预览、设备共享记忆与 `Dreaming` |
 
-## 1. 多线程手控工作台 vs. 常驻 Lead Bot 编排与透明 Helper
+下面按五个具体架构分歧逐一拆开看。
 
-两款工具最根本的分歧，在于工程师如何管理并发推进的多项任务。
+## 二、编排方式：多线程工作台 vs 主导 Bot 搭配可接管 Helper
 
-**T3 Code** 是一套面向直接操控的多线程工作台。你在仓库（以及 `v0.1.12` 起支持的多仓库项目）上并行开启多个线程，每个线程自动获得独立的 Git worktree 与分支，线程历史保存在本地 SQLite 中。执行中途你可以直接切换模型，或者把任务交接给另一个 agent。从 `v0.1.12` 起，T3 Code 还引入了 Linked environments（beta）以及支持定时、webhook、审批节点与并发池的 Workflows（beta）。
+两款产品最直观的差别，在于人怎么同时管好几个任务。
 
-**Pontia** 在原生 CLI 会话之上增加了一层常驻编排。你可以按领域创建长期协作的 [Bot](/docs/bots)（例如分别负责代码实现、产品规划或发布运维），在一段持续对话里随时派活；Bot 会把复杂需求拆分成边界清晰、彼此独立的 [Helper 会话](/docs/bots/helpers) 并行推进，需要修改同一仓库时各自拉出独立 Git worktree 与分支。关键在于所有 Helper 都是完全透明的原生 CLI 会话——你随时可以点开任意正在执行的 Helper 查看工具调用细节或直接接管，再回到 Lead Bot 的汇总对话中继续决策。
+**T3 Code 走的是“多线程工作台”路线。** 你围绕代码仓库（从 `v0.1.12` 开始也支持多仓库项目）直接新建多条并行线程，每条线程对应独立的 Git worktree 和分支，对话历史存在本地 SQLite 里。如果一条线程写到一半想换个模型，或者交给另一款 Agent 接着做，T3 Code 支持在线程中途直接切换模型和交接。对于需要自动化编排的场景，它还提供了测试版的 `Linked environments` 和 `Workflows`（支持定时触发、Webhook、审批关卡和并发池）。
 
-简而言之：T3 Code 让你亲自坐进每个并行线程的驾驶舱；Pontia 让常驻 Lead Bot 替你消化并行拆解与汇总协调的负担，同时保留对底层每个 Helper 会话的完整可见性与直接干预权。
+**Pontia 走的是“主导 Bot + 并行 Helper”路线。** 你平时主要跟几个按领域常驻的 [Bot](/docs/bots) 对话，把需求丢给 Bot，由 Bot 拆解出可以并行的子任务，拉起多个隔离的 [Helper 会话](/docs/bots/helpers)去执行。如果多个 Helper 要同时改当前 Workspace 里的同一个仓库，系统会自动为每个 Helper 分配独立的 Git worktree 和分支，互相不踩踏。
 
-## 2. 远程信任边界：T3 Connect vs. Pontia Edge
+这里有一个很关键的工程取舍：Pontia 里的每一个 Helper，都不是藏在黑盒里的抽象子流程，而是真实、持久的原生 CLI 会话。你随时可以点开任意一个 Helper，直接看它的终端输出，甚至亲自发指令中途纠偏，不需要完全依赖上层 Bot 转述。
 
-两者都不需要你在主机上开放公网入站端口就能远程控制 coding agent，但网络路径与加密信任边界的设计各不相同。
+## 三、远程信任边界：T3 Connect vs Pontia Edge
 
-**T3 Code 远程访问**（[`remote-access.md`](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md)、[`06_t3-connect.md`](https://github.com/pingdotgg/t3code/blob/main/docs/internals/06_t3-connect.md)）提供四条路径：局域网直接配对、Tailscale HTTPS、桌面端托管 SSH，以及开箱即用的 **T3 Connect**。T3 Connect 结合 Clerk 身份认证、主机侧本机 `cloudflared` 出站 tunnel 与 DPoP 绑定的一次性引导流程（可选开启设备审批短码）；其中 relay Worker 负责引导与 tunnel 分配，不位于常规 HTTP/WebSocket 会话数据路径之中。应用本体免费，T3 Connect 免费版包含 3 台主机（T3 Chat Pro 为 10 台，Premier 为 100 台）。希望绕开托管 Cloudflare 隧道路径时，可以直接改走 LAN 配对、Tailscale HTTPS 或 SSH。
+只要把本地开发机暴露给手机和外网浏览器，网络架构和信任边界就是绕不开的问题。
 
-**Pontia** 把远程授权与密文传输彻底解耦（详见[安全文档](/docs/security)）。Pontia Cloud 仅负责账号登录、设备注册和签发短时能力凭证；浏览器与设备上的 `pontiad` 之间建立应用层 **X25519 HPKE + ChaCha20-Poly1305** 端到端加密会话，并附带认证请求 ID 与防重放追踪。无论是 Pontia Cloud 还是中继 Edge 节点，都看不到 Dashboard API 明文——Edge 只能看到路由元数据、密文体积与时序。由于主机侧仅建立一条标准出站 HTTPS/WSS 连接（443 或 8443 端口），它在企业防火墙以及 Clash、sing-box 等 TUN 代理环境下也能按普通域名规则稳定工作。你可以直接使用官方 Edge，也可以在自己的公网 Linux 服务器上部署[自托管 Edge](/docs/self-hosted-edge)（支持绑定域名或直接使用公网 IP 签发 Let's Encrypt 证书）。关于中继安全模型的进一步拆解，可参考[你的编程 Agent 远程方案是端到端加密的吗？](/blog/self-hosted-relay-for-coding-agents)。
+按 T3 Code 的[远程访问文档](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md)和 [T3 Connect 内部设计文档](https://github.com/pingdotgg/t3code/blob/main/docs/internals/06_t3-connect.md)，它提供了四种连接方式：局域网配对、Tailscale HTTPS、桌面端托管的 SSH，以及自带的 **T3 Connect**。
 
-## 3. Agent 覆盖广度 vs. 面向角色的 Agent 配置（Profiles）
+T3 Connect 的机制设计得相当细致：身份认证走 Clerk，主机端主动拉起 `cloudflared` 出站隧道，浏览器与主机建立连接时采用 `DPoP`（绑定客户端密钥的一次性引导认证），并可开启短码设备审批。中继 Worker 只负责初始引导和隧道分配，不介入后续常规的 HTTP/WebSocket 会话流量。额度上，T3 Connect 免费支持 3 台主机，T3 Chat Pro 支持 10 台，Premier 支持 100 台。
 
-**T3 Code** 主打广泛的 provider 兼容：内置 10 个主流 provider（Claude Code、Codex、Cursor、OpenCode、Grok Build、Antigravity、Kiro、Pi、Muse Code、fx），同时支持任意 ACP Registry 或本地 ACP 命令，并允许在会话中途切换模型或交接给另一个 agent。如果你的日常开发重度依赖 Cursor、OpenCode、Muse Code、fx 或自研 ACP agent，T3 Code 能一次性全部纳入统一界面。
+Pontia 的做法是把**身份授权**和**加密数据面**彻底拆开（详见[工作原理](/docs/how-it-works)与[安全文档](/docs/security)）：
 
-**Pontia** 聚焦 6 个深度集成的 [Agent Client](/docs/agent-clients)：Claude Code、Codex、Pi、Grok Build、Kiro 与 Google Antigravity。每个 Client 都保留自身原生会话标识、凭据、沙箱与实时控制能力；通过 `pontia client install` 可一键安装，Codex、Grok Build 与 Kiro 还支持在浏览器 Dashboard 中通过 Device Code 远程登录。在此之上，Pontia 提供可复用的 [Agent 配置（Agent Profiles）](/docs/agent-profiles)——把特定 Client、模型、思考深度（reasoning effort）、权限模式与系统提示词封装成“研究员”“架构师”“编码者”“审查者”等角色。Bot 在派发 Helper 时会根据角色描述自动挑选合适的配置。
+- **Pontia Cloud** 只负责账号登录、设备注册以及签发短期能力令牌；
+- **浏览器和本机 `pontiad`** 之间建立应用层端到端加密通道（`X25519 HPKE + ChaCha20-Poly1305`），配合带认证的请求 ID 和有界防重放跟踪。中间负责转发的 Edge 节点只能看到路由元信息、密文长度和时序，看不到明文代码和对话内容；
+- **网络穿透**全程走标准出站 HTTPS/WSS（443 或 8443 端口）。对国内开发者来说，这一点在日常网络环境里非常省心——无论是公司防火墙，还是本机常年开着 Clash / sing-box 的 TUN 代理模式，都不需要额外折腾隧道进程或虚拟网卡冲突；
+- 中继节点默认使用官方 Edge，你也可以在任意一台公网 Linux 服务器上部署[自托管 Edge](/docs/self-hosted-edge)，支持绑定自定义域名或直接使用公网 IP 签发 Let's Encrypt 证书。
 
-## 4. 移动端体验与本地实时预览
+## 四、Agent 生态：广泛协议覆盖 vs 角色化 Agent Profiles
 
-很多工程师搜索 `t3 code mobile` 或手机端远程控制方案时，核心诉求就两个：离开电脑后能否快速推进卡点，以及能否直观验收页面和产物。
+在接入哪些编程 Agent 这件事上，两边也有明显分工。
 
-**T3 Code** 在客户端形态上投入很重：除了 Electron 桌面端和 `app.t3.codes` Web 端，还提供原生 iOS 与 Android 应用并内置[手机推送通知](https://github.com/pingdotgg/t3code/blob/main/docs/user/mobile-notifications.md)。在可视化验收方面，T3 Code 支持将主机浏览器页签流式传输到 Web 或手机端、提供 preview tunnel，并支持在手机上直接打开远端 `localhost`。
+**T3 Code 追求覆盖面广。** 它内置了 10 款供应商（`Claude Code`、`Codex`、`Cursor`、`OpenCode`、`Grok Build`、`Antigravity`、`Kiro`、`Pi`、`Muse Code`、`fx`），并且兼容任意 ACP Registry 或本地 ACP 命令。加上线程中途可以随时切模型、换 Agent，很适合喜欢频繁尝鲜不同工具的开发者。
 
-**Pontia** 将桌面端与手机端体验统一在浏览器 Dashboard（[app.pontia.dev](https://app.pontia.dev)）中，无需下载安装独立客户端，打开即用且可安装为桌面/手机 Web 应用。手机端设有跨 Bot 聚合的 **Todo** 标签页，Bot 或 Helper 需要你拍板时会形成待办项，引用回复即可自动关闭，并可通过“查看上下文”沿引用与关联链快速回溯多任务脉络（见 [Bot 对话](/docs/bots/chat)）。在交付物验收上，Pontia 的[本地预览](/docs/previews)侧栏可直接渲染本机代码高亮、支持相对链接跳转的 Markdown、带源码切换的沙箱 HTML、可排序的 CSV/TSV 表格、可折叠展开的 JSON/YAML 树与图片灯箱，并配备 Git 变更面板与本机 `localhost` 开发服务实时预览（原生支持 WebSocket 热重载与桌面/375 px 手机宽度切换；远程访问时通过受控的限时 `pontia.run` 地址经所选 Edge 转发到本机端口）。
+**Pontia 侧重深度集成与角色固化。** 截至 2026 年 11 月 27 日，它深度集成了 6 款 [Agent Client](/docs/agent-clients)（`Claude Code`、`Codex`、`Pi`、`Grok Build`、`Kiro`、`Google Antigravity`），支持通过 `pontia client install` 一步安装，并为 Codex、Grok Build 和 Kiro 提供浏览器端设备码远程登录（Device Code），省去在无头服务器上倒腾本地浏览器的麻烦。
 
-## 5. 多 forge Git 工作台 vs. 跨会话长期记忆与异步闭环
+在此之上，Pontia 引入了可复用的 [Agent Profiles](/docs/agent-profiles)：你可以把“哪个 Client + 哪个模型 + 多高推理强度 + 什么权限模式 + 哪段系统提示词”打包成一个固定角色，比如 Researcher、Architect、Coder、Reviewer。之后 Bot 在派活时，就会按任务性质自动挑最合适的 Profile 去跑，不用每次手动切换参数。
 
-把视角拉长到数天甚至数周的持续开发，两者的信息沉淀方式也截然不同。
+## 五、移动端工作流与实时预览
 
-**T3 Code** 的核心强项是以代码仓库为中心的 Git 工作台（[`source-control.md`](https://github.com/pingdotgg/t3code/blob/main/docs/user/source-control.md)）：支持按每个 turn 以及相对 base 分支查看 diff，直接提交、推送并创建 PR，覆盖 GitHub、GitLab、Forgejo、Gitea、Bitbucket、Azure DevOps 等多种代码托管平台（forge），还内置 PR watch、stacked branches 与 review guides。如果你的工作节奏是同时开 5 个 worktree 分支、逐 turn 审查 diff 并把一串依赖 PR 推进合入，T3 Code 正是为此打磨的。
+离开工位后的手机体验，决定了你到底敢不敢把长任务放出去跑。
 
-**Pontia** 更强调跨会话、跨多天的上下文延续与异步协作闭环。同一台设备上的所有 Bot 共享[长期记忆与 `USER.md`](/docs/memory)——你的长期编码规范、语言偏好与固定工作约定只需沉淀一次，新建 Bot 和派出的 Helper 都会自动遵守。后台的 **Dreaming** 机制会定期整理待处理记忆、串联相关线索；遇到模糊证据时，它会让相关 Bot 主动向你确认，而不是自行猜测。结合异步 Todo、精准划词/文件引用以及按领域划分的多 Bot 分工，Pontia 让长期工程上下文不断积累，而不是每次新开线程都从零解释背景。
+**T3 Code 强在原生客户端与远程桌面级浏览器流。** 它提供 Electron 桌面端、`app.t3.codes` 网页端，以及原生的 iOS 和 Android 应用，配套[原生手机推送通知](https://github.com/pingdotgg/t3code/blob/main/docs/user/mobile-notifications.md)。预览方面，它支持把主机上的浏览器标签页直接流式传到网页端和手机端，也能通过预览隧道在手机上访问远程 `localhost`。
 
-## 选型建议：你更适合哪一个？
+**Pontia 强在零安装统一 Web 端、异步待办与多格式侧边栏预览。** 桌面和手机都直接用 [app.pontia.dev](https://app.pontia.dev)（可安装为桌面/手机应用的浏览器 Web 端，无需等应用商店发版）。针对手机上不适合长篇打字的现实，[Bot 聊天](/docs/bots/chat)里专门做了一个跨 Bot 汇总的手机 `Todo` 标签页：凡是需要你拍板的问题会集中列在那里，点进去就能带引用回复，并顺着关联消息上下文链迅速看清来龙去脉。
 
-两款产品都是开源控制面，且都把代码和 agent CLI 完整留在你的本机，不存在厂商锁定。你可以直接按自己的核心工作流来选：
+预览上，Pontia 的侧边栏 [Previews](/docs/previews) 直接把开发日常要看的东西都收了进来：
 
-**更适合选择 T3 Code 的场景：**
+- 带语法高亮的代码文件、支持相对链接跳转的 Markdown；
+- 带源码切换的沙箱化 HTML、可排序的 CSV/TSV 表格、可折叠展开的 JSON/YAML 树，以及图片灯箱；
+- Git 改动面板；
+- 带 WebSocket 和热重载（HMR）的实时 `localhost` 页面预览，内置桌面视口与 375 px 手机视口一键切换；远程访问时，通过你选定的 Edge 节点签发有时效限制的 `pontia.run` 地址转发。
 
-- 你偏好原生桌面端与原生 iOS/Android App，并需要开箱即用的移动端推送通知。
-- 你需要在 Windows 主机（同时兼顾 macOS/Linux）上运行，或者依赖 Cursor、OpenCode、Muse Code、fx 以及自定义 ACP agent。
-- 你的核心习惯是亲自操作多线程 Git worktree、逐 turn/branch 看 diff、管理多 forge（GitHub/GitLab/Forgejo/Gitea/Bitbucket/Azure DevOps）PR 与 stacks，并在线程中途交接给其他 agent。
-- 你希望直接用托管的 T3 Connect（3 台主机免费）、局域网/Tailscale/SSH 直连以及主机浏览器页签流式预览。
+## 六、跨天连续性：多平台 Git 工作台 vs 设备共享记忆与 Dreaming
 
-**更适合选择 Pontia 的场景：**
+一个功能往往不是半小时就能做完的，跨天甚至跨周推进时，两款工具沉淀上下文的方式完全不同。
 
-- 你希望把任务交给按领域常驻的 Lead Bot，由它拆解并并行调度透明可接管的 Helper 会话，同时配合角色化的 Agent Profiles。
-- 你非常在意远程信任边界，需要浏览器与设备间的应用层端到端加密（X25519 HPKE + ChaCha20-Poly1305）、纯标准出站 HTTPS 连接（适配企业网络与代理环境），以及按需部署自托管 Edge 中继的能力。
-- 你的主力环境是 Linux（systemd user，含无头 VPS）或 macOS 13.5+，希望一行 `npx @pontia/cli init` 起步，并在零安装的桌面/手机浏览器中完成全部操作。
-- 你看重同设备跨 Bot 的长期记忆、`USER.md`、后台 Dreaming 整理、手机端异步 Todo 决策流，以及在侧栏直接预览本机文件、Git 变更与带热重载的 `localhost` 开发服务。
+**T3 Code 把重心放在完整的代码审查与多平台 PR 流上。** 按照它的[源码控制文档](https://github.com/pingdotgg/t3code/blob/main/docs/user/source-control.md)，你可以按轮次查看改动，也可以把整个分支和基线分支做 diff；提交、推送、建 PR 一口气覆盖了 6 个代码托管平台（`GitHub`、`GitLab`、`Forgejo`、`Gitea`、`Bitbucket`、`Azure DevOps`），并且内置了 PR 状态跟踪、堆叠分支（链式 PR）以及审查指引。如果你重度依赖链式 PR 和精细的 Git 工作流，这套工具链非常顺手。
 
-## 参考资料与延伸阅读
+**Pontia 把重心放在跨会话、跨项目的长期记忆沉淀上。** 整台机器上的所有 Bot 和 Helper 自动共享[设备级记忆与 `USER.md`](/docs/memory)，你的编码习惯、项目约定和踩过的坑不需要每次开新会话反复交代。后台的 `Dreaming` 机制还会定期整理沉淀下来的零散观察，遇到前后矛盾或拿不准的地方，主动通过 Bot 给你发一条消息确认，再配合异步 Todo 以及选中文本/文件引用，把多天跨度的上下文自然接起来。
 
-- [T3 Code GitHub 仓库（`v0.1.13`）](https://github.com/pingdotgg/t3code)、[远程访问文档](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md)、[T3 Connect 内部设计](https://github.com/pingdotgg/t3code/blob/main/docs/internals/06_t3-connect.md) 与 [源码控制文档](https://github.com/pingdotgg/t3code/blob/main/docs/user/source-control.md)
-- [Pontia GitHub 仓库](https://github.com/anthod0/pontia) 与[快速开始](/docs/getting-started)
-- Pontia 文档：[Bots](/docs/bots)、[并行运行 Helper](/docs/bots/helpers)、[Agent Clients](/docs/agent-clients)、[Agent 配置](/docs/agent-profiles)、[共享记忆与 `USER.md`](/docs/memory)、[本地预览](/docs/previews)、[安全架构](/docs/security)
-- 相关对比：[Codex、Claude Code 和 Pi 的远程控制对比](/blog/coding-agent-remote-control-alternatives) 与[你的编程 Agent 远程方案是端到端加密的吗？](/blog/self-hosted-relay-for-coding-agents)
+## 七、怎么选更适合自己
+
+两款工具都在认真解决“不把代码锁进闭源云平台”这件事，选型主要看你的日常工作重心落在哪一头。
+
+**更适合选 T3 Code 的情况：**
+
+- 需要支持 Windows 主机，或者偏爱原生 Electron 桌面端与原生 iOS/Android 客户端加原生推送；
+- 习惯自己直接管理多条并行线程，经常在线程中途切换模型，或者需要对接 10 款以上 Agent 及各类 ACP 工具；
+- 日常高度依赖多代码托管平台（GitLab、Gitea、Forgejo、Bitbucket、Azure DevOps 等）的 PR 跟踪、堆叠分支和审查指引；
+- 需要把本机浏览器标签页直接流式投屏到手机上看。
+
+**更适合选 Pontia 的情况：**
+
+- 主力主机是 macOS 或 Linux（包括无头 VPS），希望手机和电脑用同一个免安装的浏览器 Dashboard 随时接入；
+- 更喜欢让常驻 Lead Bot 帮你拆解任务、按角色化 Agent Profiles 分派并行 Helper，同时保留随时点进原生 CLI 会话接管的能力；
+- 在意端到端加密的数据面边界、需要标准 443/8443 出站连接顺畅兼容公司防火墙与 Clash/sing-box TUN 代理，或者希望在自有 Linux 服务器上部署自托管 Edge 中继；
+- 经常在手机端碎片化处理异步审批（Todo + 引用回复），看重侧边栏直接看代码、JSON/CSV/HTML 和 `localhost` 热重载预览，并希望用共享记忆与 `Dreaming` 省去反复喂上下文的麻烦。
+
+## 八、参考文档与延伸阅读
+
+### T3 Code 官方资料
+- [T3 Code GitHub 仓库](https://github.com/pingdotgg/t3code)
+- [TRADEMARK.md 商标使用条款](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md)
+- [远程访问文档](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md)
+- [T3 Connect 内部架构设计](https://github.com/pingdotgg/t3code/blob/main/docs/internals/06_t3-connect.md)
+- [移动端推送通知文档](https://github.com/pingdotgg/t3code/blob/main/docs/user/mobile-notifications.md)
+- [源码控制与多平台 PR 文档](https://github.com/pingdotgg/t3code/blob/main/docs/user/source-control.md)
+
+### Pontia 相关文档与文章
+- [Pontia 快速上手](/docs/getting-started)
+- [Pontia 工作原理](/docs/how-it-works)
+- [自托管中继与编程 Agent 威胁模型深度解析](/blog/self-hosted-relay-for-coding-agents)
+- [编程 Agent 远程控制方案横向对比](/blog/coding-agent-remote-control-alternatives)

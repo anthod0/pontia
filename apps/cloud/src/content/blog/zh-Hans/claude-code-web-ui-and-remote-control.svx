@@ -1,106 +1,173 @@
 ---
-title: "Claude Code 网页版与 Remote Control 深度对比：Cloud Session、claude rc、SSH+tmux 与 Pontia 怎么选"
-description: "拆解 Claude Code Web UI 与手机远程控制的四种实战方案：Anthropic Cloud Session（claude --cloud）、Remote Control（claude rc）、SSH+tmux 与 Pontia 本机端到端加密控制面，涵盖隐私加密边界、本机数据库与 localhost 实时预览及选型建议。"
+title: "Claude Code 网页版与远程控制实战对比：Cloud Session、Remote Control、SSH 与 Pontia"
+description: "想在手机或浏览器里操作 Claude Code，得先分清 claude.ai/code 背后的两套机制。本文对照官方文档与本机实战，横向对比 Cloud Session、Remote Control、SSH + tmux 与桥（Pontia）四种方案。"
 published: "2026-11-27"
 ---
 
-搜索 **Claude Code 网页版**、**Claude Code UI** 或 **Claude Remote Control** 时，最容易混淆的一件事是：`claude.ai/code` 这一个入口背后，其实承载着两种完全不同的会话架构；与此同时，习惯在工作站或 VPS 上跑终端的工程师，还会拿 **SSH + tmux** 以及本机控制面来对比。
+下班路上，或者刚离开工位去倒杯水，你突然想起电脑上跑着的 Claude Code 还没验收完。
 
-Pontia 是我们开发的项目。文中关于 Anthropic Cloud Session 与 Remote Control 的所有技术细节，均于 2026 年 11 月 27 日对照 Anthropic 官方一手文档核验。Claude Code 迭代很快，涉及具体参数与限制时建议结合文末官方链接复核。
+你想掏出手机看一眼改动 diff，顺手点开本地 `localhost:5173` 确认页面样式有没有跑偏，再批掉下一个任务。如果是国内研发环境，电脑里往往还挂着自定义的 `ANTHROPIC_BASE_URL` 网关、本地 `docker compose` 数据库，或者公司内网服务。
 
-## 先拆清：`claude.ai/code` 里的两种完全不同的东西
+这时候去搜“Claude Code 网页版”或“Claude Code 远程控制”，很容易被搜出来的结果绕晕。最主要的原因是，很多人把 `claude.ai/code` 后面的两种机制当成了一回事。
 
-Anthropic 官方文档明确指出：`--cloud` 与 `--remote-control` 是互不相关的两套机制（旧的 `--remote` 只是 `--cloud` 的废弃别名）。它们都能在 `claude.ai/code` 打开，但代码在哪里执行、凭据怎么用、合上笔记本后会不会断，差别极大。
+在展开对比之前，先做两项说明：第一，本文提到的[桥（Pontia）](/docs/how-it-works) 是我们团队开发的开源项目（Apache-2.0）；第二，文中关于 Anthropic Cloud Session 与 Remote Control 的机制细节，均于 **2026 年 11 月 27 日** 对照 Anthropic 官方文档核验。
 
-### 1. Cloud Session（`claude --cloud` / `claude.ai/code` 云端会话）
+## 一、先拆清一个常见误区：`claude.ai/code` 背后的两套机制
 
-**Claude Cloud Session** 运行在 Anthropic 托管的隔离 Ubuntu 24.04 x86_64 虚拟机（或组织自建的 self-hosted runner）里，而不是你的本机（见 [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web)、[Cloud environments](https://code.claude.com/docs/en/cloud-environments)）。
+很多人用过 `claude.ai/code` 后会困惑：为什么有时候关掉笔记本电脑任务还在云端跑，有时候电脑一休眠会话就断了？
 
-- **适用强项：** 合上笔记本后任务照常在云端跑，适合批量清 PR、跑独立修复或并行改文档；计算资源计入现有套餐用量限额，不单独收 VM 费用。
-- **真实工程边界：**
-  - **看不到本机工作区：** 每次会话从 GitHub 克隆代码，看不到你本机未提交的改动、临时脚本或本地测试夹具。非 GitHub 仓库虽可通过 `CCR_FORCE_BUNDLE=1` 上传本地 bundle，但云端无法把提交推回原远端。
-  - **GitHub proxy 的操作限制：** Anthropic 通过 GitHub proxy 注入凭据而不把原始 token 暴露给容器，但 proxy 会拒绝删除分支、拒绝推送 tag、拒绝 GraphQL 请求（这会直接影响 `gh pr`、`gh issue` 等命令）。
-  - **与本机环境完全隔离且空闲会暂停：** 容器里的 `localhost` 和 Docker 属于那台云端 VM，不是你本机；空闲几分钟后环境就会暂停，且后台常驻进程（例如 `docker compose` 或数据库服务）不会进入快照。它也连不上你本机的数据库、公司内网服务和本地开发服务器预览。
+因为同一个网页入口背后，并存着两套完全不同的架构。命令行里也能看出来：`claude --cloud`（旧的 `--remote` 是它的废弃别名）和 `--remote-control` 彼此独立，做的根本不是同一件事。
 
-### 2. Remote Control（`claude remote-control` / 官方别名 `claude rc`）
+### 方案 1：Anthropic Cloud Session（`claude --cloud`）
 
-**Claude Remote Control**（命令为 `claude remote-control`，官方短别名 `claude rc`）把代码执行留在本机，再让你通过 `claude.ai/code` 或 Claude iOS/Android 客户端远程查看和操控（见 [Remote Control](https://code.claude.com/docs/en/remote-control)）。该功能已在 [2026-w34](https://code.claude.com/docs/en/whats-new/2026-w34) 正式结束 research preview。
+Cloud Session 是运行在云端的托管会话（详见 [Claude Code on the web 文档](https://code.claude.com/docs/en/claude-code-on-the-web)、[专题介绍](https://claude.com/resources/articles/claude-code-on-the-web)与 [云端环境文档](https://code.claude.com/docs/en/cloud-environments)）。
 
-- **连接方式：** 本机不需要开任何入站端口，由本地 `claude` 进程向 Anthropic API 发起出站 HTTPS + streaming 连接。你可以用终端打印的会话 URL、按空格切出的二维码，或手机端 **Code** 标签页里的设备卡片直接接入。
-- **真实工程边界：**
-  - **绑定本机生命周期：** 执行留在本机意味着笔记本合盖休眠或进程退出即离线。在 server 模式下，断网约 10 分钟进程会自动退出；在 Claude Code `>= v2.1.200` 版本上，停服后约 4 小时内可恢复会话。
-  - **仅支持订阅账号：** 必须使用 Pro、Max、Ultra、Team 或 Enterprise 的 claude.ai 订阅登录，不支持 API key、Amazon Bedrock、Google Vertex AI、Microsoft Foundry，也不支持指向网关或代理的自定义 `ANTHROPIC_BASE_URL`。
-  - **不是端到端加密：** 传输走 TLS，但会话 transcript（消息、回复、工具活动）会保存在 Anthropic 服务器上以支撑多端同步与断线重连（见 [Data usage](https://code.claude.com/docs/en/data-usage)）。因此启用了 Zero Data Retention（ZDR）或有 HIPAA 合规要求的组织无法开启 Remote Control。
-  - **界面与预览边界：** 官方远程界面提供 diff 面板并支持远程回答权限请求（部分转发对话框有 5 分钟超时），但没有把本机 `localhost` 开发端口直接嵌进手机实时预览的能力。
+启动时，Anthropic 会为你分配一台隔离的 Ubuntu 24.04 x86_64 虚拟机，或者调度到组织自建的 self-hosted runner 上执行。它的核心优势非常直接：
 
-## 3. SSH + tmux（`claude code ssh`）
+- **合盖续航**：任务在云端跑，关掉笔记本或者锁屏都不会打断执行。
+- **套餐计费**：云端计算直接计入现有的 claude.ai 套餐用量限额，没有额外的虚拟机费用。
 
-如果你原本就把 Claude Code 跑在远端 Linux 工作站或 VPS 上，最直接的远程方式通常是 **SSH + tmux**（或 `screen`），再配合 Tailscale 或 WireGuard 组网避免暴露公网 SSH 端口。
+这套方案的适用边界也很明确：
 
-- **适用强项：** 应用层没有任何第三方中继，兼容所有模型凭据和网关（API key、Bedrock、Vertex、自定义 `ANTHROPIC_BASE_URL`）；部署在常开服务器时，`tmux` 能在 SSH 断线或笔记本合盖后保活进程。
-- **真实工程边界：** Tailscale 等组网工具只解决“网络通不通”，不解决手机和浏览器里的交互体验。在小屏终端里看跨文件大段 diff、浏览项目文件树、点选多步权限审批、把远端 `localhost:5173` 页面打开到手机上验收，以及跟踪多个并发任务里到底哪一个在等你拍板，都要靠自己额外拼接端口转发、编辑器和通知脚本。关于常开主机部署与穿透方案的底层权衡，可延伸阅读[在 VPS 上运行编码 Agent](/blog/run-coding-agents-on-a-vps) 与[面向编码 Agent 的 Tailscale 与 Cloudflare Tunnel 对比](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)。
+- **代码来源**：每次会话默认从 GitHub 克隆仓库启动。如果代码不在 GitHub 上，可以通过 `CCR_FORCE_BUNDLE=1` 把本地仓库打包上传（单向用于云端执行）。
+- **GitHub 代理范围**：云端 VM 通过 GitHub proxy 注入凭据以保护原始 token，proxy 限定允许常规的 Git 读写操作；涉及分支删除、tag 推送，以及 `gh pr`、`gh issue` 依赖的 GraphQL 调用，会受到 proxy 策略约束。
+- **独立网络与空闲暂停**：`localhost` 和 Docker 的作用域仅限于这台云端 VM 内部，连不到你公司内网或本机数据库。环境空闲几分钟后会进入暂停状态，且快照主要保存文件系统，不会把后台常驻进程（例如 `docker compose` 或数据库服务）一起冻结恢复。
 
-## 4. Pontia + 本机 Claude Code
+### 方案 2：Anthropic Remote Control（`claude remote-control` / `claude rc`）
 
-[Pontia](/docs/how-it-works)（Apache-2.0）是一套开源的本机控制面（`pontiad`）加上面向桌面与手机浏览器的远程 Dashboard（[app.pontia.dev](https://app.pontia.dev)）。它不是在 Anthropic Remote Control 外面套壳，而是直接通过 `@pontia/claude-client` 和 Claude Agent SDK 在你本机拉起并驱动 Claude Code（见 [Claude Code Agent Client 文档](/docs/agent-clients/claude)）。
+Remote Control（官方短别名 `claude rc`）于 `2026-w34` 正式结束了早期预览阶段（详见 [2026-w34 更新日志](https://code.claude.com/docs/en/whats-new/2026-w34)与 [Remote Control 官方文档](https://code.claude.com/docs/en/remote-control)）。
 
-### 直接运行在本机真实开发环境里
+它解决的是“代码留在本机跑，但用手机或浏览器远程操控”的需求。启动后，本机的 `claude` 进程只向 Anthropic API 发起出站 HTTPS + streaming 连接，本机不需要开任何入站端口。你可以直接打开终端打印的会话 URL、按空格键扫二维码，或者在移动端 **Code** 标签页里点开设备卡片接入。
 
-通过 Pontia 启动的 Claude Code 会以你的本机系统用户在已激活的 [Workspace](/docs/workspaces) 中运行，天然访问你本机未提交的代码改动、本地数据库、Docker 容器、编译缓存和内网服务。它直接复用本机已有的 Claude Code 登录状态或模型提供商配置——同时支持通过 `CLAUDE_CONFIG_DIR` 指定自定义配置目录，或通过 `PONTIA_CLAUDE_HOST_PATH` 使用自定义客户端安装。Session 退出后，你仍可在 Dashboard 中浏览完整历史，并在需要时发送新消息恢复同一个原生对话。
+实际用下来，需要提前看清它的四个运行边界：
 
-### 端到端加密远程访问（官方 Edge 或自托管 Edge）
+- **跟随本机在线状态**：因为代码就在本机执行，在线状态完全跟着本机唤醒与进程存活走。server 模式下断网大约 10 分钟会退出；在 Claude Code `>= v2.1.200` 版本上，停服后大约 4 小时内可以恢复会话。
+- **订阅账号范围**：适用 claude.ai 的 Pro、Max、Ultra、Team 和 Enterprise 订阅账号。如果你的日常开发依赖 API key、Amazon Bedrock、Google Vertex AI、Microsoft Foundry，或者自定义 `ANTHROPIC_BASE_URL` 网关/代理，更适合用下面的 SSH + tmux 或 Pontia。
+- **同步模型与合规考量**：传输层采用 TLS，会话 transcript（消息、回复与工具活动）会保存在 Anthropic 服务器上，以实现多端同步和断线重连（详见 [Anthropic 数据使用文档](https://code.claude.com/docs/en/data-usage)）。对 Zero Data Retention（ZDR）或 HIPAA 有严格合规要求的组织，通常需要选择端到端加密或直连 SSH 方案。
+- **远程交互范围**：网页和移动端内置了 diff 面板和远程权限确认（部分转发过来的确认对话框有 5 分钟超时），整体聚焦在代码对话与 diff 审阅本身。
 
-Pontia 将远程连接授权与加密流量传输彻底分离（见[安全文档](/docs/security)）：
+## 二、方案 3：SSH + tmux（`claude code ssh`）
 
-- **Pontia Cloud** 仅负责账号登录、设备注册，以及签发绑定浏览器临时密钥、目标设备与密钥版本的短时能力凭证。
-- **浏览器与设备之间**直接建立应用层 **X25519 HPKE + ChaCha20-Poly1305** 端到端加密会话，并附带认证请求 ID 与防重放追踪。
-- **中继节点零明文：** 无论是 Pontia Cloud 还是负责转发密文的 Edge 节点，都看不到项目代码与对话明文。设备侧仅发起标准出站 HTTPS/WSS 连接，无需开放入站端口；你可以直接使用官方 Edge，也可以在自己的公网 Linux 服务器上部署[自托管 Edge](/docs/self-hosted-edge)（支持域名或直接使用公网 IP 签发 Let's Encrypt 证书）。关于中继安全模型的详细拆解，见[你的编程 Agent 远程方案是端到端加密的吗？](/blog/self-hosted-relay-for-coding-agents)。
+把 Claude Code 跑在一台常开的 Linux 工作站或 VPS 上，再用 `tmux`（或 `screen`）配合 Tailscale / WireGuard 私有组网连上去，是很多老派工程师的第一反应（关于 VPS 部署与组网对比，可参考[在 VPS 上运行编码 Agent](/blog/run-coding-agents-on-a-vps) 与 [Tailscale 与 Cloudflare Tunnel 对比](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)）。
 
-### 专为验收打造的 Git、文件与 `localhost` 实时预览
+这套方案的优点很硬核：
 
-不用在手机上勉强操作终端 TUI，[Dashboard](/docs/dashboard) 直接在对话旁提供结构化工程面板（手机端则提供 **Chats**、**Sessions**、**Todos**、**Device** 四个常驻标签页）：
+- 应用层没有任何第三方中继，流量全部走在自己的 SSH 隧道里。
+- 兼容所有模型凭据、云厂商托管接口、自定义 `ANTHROPIC_BASE_URL` 网关，以及任意终端 Agent CLI。
+- 只要宿主机常开，笔记本合盖后任务照样在 `tmux` 里跑。
 
-- **结构化 Git 面板：** 查看当前分支、upstream 与 ahead/behind 计数、staged / unstaged / untracked / conflicted 文件列表与逐文件 diff（支持 `[` 与 `]` 快捷切换），展开 **History** 即可浏览分支与历史 commit 的变更详情。
-- **多格式文件预览：** 点击回复中的文件路径、附件卡片或 **Files** 面板中的文件，即可直接查看语法高亮源码、支持相对路径跳转的 Markdown、带源码切换的沙箱 HTML、可排序的 CSV/TSV 表格、可折叠展开的 JSON/YAML 树与图片灯箱（见[预览文档](/docs/previews)）。
-- **本机 `localhost` Web 应用实时预览：** 让 Claude Code 在回复里附上 `localhost`、`127.0.0.1`、`[::1]` 或 `0.0.0.0` 地址，点击即在对话旁打开实时预览。HTTP 请求与 WebSocket 连接会直达同一本地端口（Vite / Next.js 等开发服务器的热更新开箱即用），工具栏支持刷新以及桌面宽度与 375 px 手机宽度切换。本地 Dashboard 直连本地端口；通过[远程 Dashboard](/docs/remote-access) 访问时，Pontia 会获取一个有时效的 `pontia.run` 预览地址，经所选 Edge 安全路由回本机端口。`3000`、`4173`、`5173`、`8000` 等常见开发端口默认可用，需要显式放行的端口（如 `8888`、`9222`、`9229`、`11434`）可写入 `$PONTIA_HOME/config.toml` 的 `[preview].allowed_ports` 并执行 `pontia up` 生效（见[配置文档](/docs/configuration#local-preview)）。
+它的成本出在移动端和浏览器交互层。在手机小屏的纯 TUI 里看几百行代码 diff、翻文件树、点多步确认都很费劲；如果你想顺手看一眼远端跑起来的 `localhost:5173` 页面，还得自己配端口转发；一旦同时跑了三四个分支的任务，状态跟踪也只能靠人肉切换 `tmux` 窗口。
 
-### 多任务编排与多客户端统一工作台
+## 三、方案 4：Pontia + 本机 Claude Code
 
-除了直接开启单个 Claude Code Session，你还可以创建常驻的领域 [Bot](/docs/bots)，让 Lead Bot 把复杂任务拆给多个并行 [Helper](/docs/bots/helpers)——每个 Helper 在独立的 Git worktree 与分支里干活，同时保持为可随时点开查看、直接接管的原生 Session。需要你拍板的问题会以 **Todo** 形式汇总在 [Bot 对话](/docs/bots/chat) 与手机端 **Todos** 标签页里，引用回复即自动关闭，完全不阻塞其他并行任务。同一套 Dashboard 深度集成 6 个 [Agent Client](/docs/agent-clients)（Claude Code、Codex、Pi、Grok Build、Kiro 与 Google Antigravity），并可通过 [Agent 配置（Profiles）](/docs/agent-profiles) 按角色灵活搭配客户端与模型。
+如果你既想把执行留在自己的本机或常开 Linux 主机上，又想要一套专为手机和桌面验收设计的界面，同时保持端到端加密，可以看看[桥（Pontia）](/docs/how-it-works)。
 
-### 在 Pontia 上快速接入本机 Claude Code
+Pontia 由开源控制面 `pontiad`（Apache-2.0）和远程 Dashboard（[app.pontia.dev](https://app.pontia.dev)）组成，通过 `@pontia/claude-client` 和 Claude Agent SDK 在本机直接拉起并驱动 [Claude Code](/docs/agent-clients/claude)。在常开的 Linux 主机或 VPS 上，可以用 Linux systemd 常驻保活（lingering）；在 macOS 上可以通过 LaunchAgent 保活。
 
-在已安装 Node.js LTS（`node` 与 `npm`）且已登录或配置好 Claude Code 的 Linux / macOS 设备上执行：
+具体拆开来看，它解决了四块工程问题：
 
-```sh
+### 1. 直接运行在本机真实环境
+
+Pontia 以你本机的系统用户身份，运行在已激活的 [Workspace](/docs/workspaces) 目录里。未提交的代码、本地数据库、Docker 容器、编译缓存和公司内网服务都能直接访问。
+
+在凭据上，它完全复用你本机已经配好的 Claude Code 登录状态或模型提供商配置；如果你有自定义路径需求，可以通过 `CLAUDE_CONFIG_DIR` 指定配置目录，用 `PONTIA_CLAUDE_HOST_PATH` 指定客户端安装路径。即使会话退出，你依然可以在 Dashboard 里翻看完整历史，发一条新消息就能恢复同一个原生对话。
+
+### 2. 端到端加密与可选自托管 Edge
+
+在隐私模型上，Pontia 把账号控制面与数据面做了切分（详见[安全架构文档](/docs/security)与[端到端加密中继威胁模型](/blog/self-hosted-relay-for-coding-agents)）：
+
+- **Pontia Cloud** 只负责账号登录、设备注册，以及签发短时能力凭证（绑定了浏览器临时密钥、目标设备与设备密钥版本）。
+- **浏览器与本机设备之间**建立应用层的 **X25519 HPKE + ChaCha20-Poly1305** 端到端加密，并带有认证请求 ID 与防重放追踪。
+- **中继零明文**：无论使用官方 Edge 还是[自托管 Edge](/docs/self-hosted-edge)，中继节点都只转发密文，接触不到代码和对话明文。设备端只发起标准出站 HTTPS/WSS 连接，同样零入站端口。自托管 Edge 可以直接部署在自己的公网 Linux 服务器上，支持用域名或直接用公网 IP 自动签发 Let's Encrypt 证书。
+
+### 3. 专为手机与桌面验收设计的面板
+
+在 [Dashboard](/docs/dashboard) 里，手机端底部固定了 4 个标签页：**Chats**、**Sessions**、**Todos**、**Device**，围绕远程看进度、查改动和做决策排布：
+
+- **Git 面板**：直接列出当前分支、upstream 状态、ahead/behind 计数，以及 staged、unstaged、untracked、conflicted 文件列表；看逐文件 diff 时可以用 `[` 和 `]` 快捷键来回切换，展开 **History** 还能查看分支和历史 commit 变更。
+- **Files 与多格式预览**：从回复里的文件路径、附件卡片或 **Files** 面板点开文件，即可查看语法高亮源码、支持相对路径跳转的 Markdown、带源码切换的沙箱预览 HTML、可排序的 CSV/TSV 表格、可折叠的 JSON/YAML 树以及图片灯箱（详见[预览功能文档](/docs/previews)）。
+- **本机 `localhost` Web 实时预览**：在手机或远程浏览器里，点击回复里的 `localhost`、`127.0.0.1`、`[::1]` 或 `0.0.0.0` 地址，就会在对话旁边直接打开实时页面预览。代理层完整透传 HTTP 和 WebSocket（Vite、Next.js 的热更新都能正常工作），工具栏支持刷新以及在桌面宽度和 `375 px` 手机宽度之间一键切换。本地访问直连端口，远程访问则自动签发有时效的 `pontia.run` 地址，经你选择的 Edge 路由回本机端口。默认开放 `3000`、`4173`、`5173`、`8000` 等常见开发端口；如需放行 `8888`、`9222`、`9229`、`11434` 等额外端口，在 `$PONTIA_HOME/config.toml` 的 `[preview].allowed_ports` 里写明（详见[本地预览端口配置](/docs/configuration#local-preview)），执行 `pontia up` 即可生效。
+
+### 4. 多任务编排与多客户端统一工作台
+
+除了远程单会话操作，Pontia 在同一套界面里把多任务也接上了：你可以用常驻领域 [Bot](/docs/bots) 调度多个并行 [Helper](/docs/bots/helpers)（各自运行在独立 Git worktree 与分支里，且始终保持可观察、可接管的原生 Session）；遇到需要人工拍板的问题，[Bot 对话](/docs/bots/chat)会把它收进异步 **Todo** 卡片，在手机 **Todos** 标签页里逐条引用回复即自动关闭（更多架构拆解见[从 Agent Harness 到 Coding Agent Orchestrator](/blog/coding-agent-orchestrator-lead-bot-helpers)）。
+
+如果你的日常工作不止用 Claude Code，Pontia 也在同一个工作台里原生集成了 6 个 [Agent Client](/docs/agent-clients)（Claude Code、Codex、Pi、Grok Build、Kiro、Google Antigravity），可以通过 [Agent Profiles](/docs/agent-profiles) 按角色自由搭配模型和权限。
+
+### 快速上手命令
+
+前提是你的 Linux 或 macOS 机器上已经安装了 Node.js LTS（包含 `node` 和 `npm`），并且本机已经配置好 Claude Code。
+
+全新安装只需运行初始化向导，在提示中选择 **Claude Code**：
+
+```bash
 npx @pontia/cli init
 ```
 
-初始化过程中选择 **Claude Code** 即可（已有 Pontia 安装可运行 `pontia setup claude` 自动安装 `@pontia/claude-client` 并启用该 Client）。如需为已有安装开启远程访问，依次运行 `pontia login` 与 `pontia remote enable`，随后在任意桌面或手机浏览器打开 [app.pontia.dev](https://app.pontia.dev)。
+如果本机已经装过 Pontia，可以直接执行下面这条命令自动安装 `@pontia/claude-client` 并启用接入：
 
-## 四路方案横向对比
+```bash
+pontia setup claude
+```
 
-| 对比维度 | Cloud Session（`claude --cloud`） | Remote Control（`claude rc`） | SSH + tmux（`claude code ssh`） | [Pontia](/docs/how-it-works) + 本机 Claude Code |
+接着开启[远程访问](/docs/remote-access)：
+
+```bash
+pontia login
+pontia remote enable
+```
+
+完成后，在手机或任意电脑浏览器打开 [https://app.pontia.dev](https://app.pontia.dev) 即可连上本机环境。
+
+## 四、四路方案七维度横向对比
+
+把四条路线放在七个核心工程维度上对齐，差异就非常直观：
+
+| 对比维度 | Cloud Session（`claude --cloud`） | Remote Control（`claude rc`） | SSH + tmux（`claude code ssh`） | Pontia + 本机 Claude Code |
 | --- | --- | --- | --- | --- |
-| **代码执行位置** | Anthropic 托管 Ubuntu 24.04 x86_64 VM（或组织 self-hosted runner） | 你自己的本机 | 远端 Linux 主机 / 工作站 / VPS | 你自己的 Linux 或 macOS 本机 / VPS（通过 `@pontia/claude-client` + Claude Agent SDK） |
-| **合盖续航能力** | 支持（云端 VM 持续运行） | 不支持（本机休眠或进程退出即离线；server 模式断网约 10 分钟退出，`>= v2.1.200` 停服约 4 小时内可恢复） | 跑在常开 VPS / 服务器上的 `tmux` 内时支持 | `pontiad` 运行在常开 VPS / 主机上时持续在线（Linux systemd lingering / macOS LaunchAgent） |
-| **隐私与加密模型** | 代码与会话运行在 Anthropic 云端 VM；GitHub proxy 代理仓库访问 | 出站 HTTPS/TLS 连 Anthropic API；transcript 存服务器端用于同步重连（非端到端加密，ZDR / HIPAA 组织不可用） | 直连主机 SSH（或经 Tailscale / WireGuard），无厂商中继 | 浏览器与设备间应用层 **X25519 HPKE + ChaCha20-Poly1305** 端到端加密；官方或[自托管 Edge](/docs/self-hosted-edge) 均不可见明文 |
-| **本机 DB / Docker / 内网与 `localhost` 预览** | 仅限云端 VM 内环境；空闲暂停不保留后台进程；连不到本机 DB 与内网 | 本机 DB / Docker / 内网正常可用；官方 UI 无法把本机 `localhost` 嵌进手机实时预览 | 本机环境完全可用；手机看远端 `localhost` 需自行配端口转发或隧道 | 完整访问本机 DB / Docker / 内网 + 内置 `localhost` 实时预览（支持 WebSocket 热更新、375 px 手机视图与远程 `pontia.run` 限时路由） |
-| **Git diff 与文件浏览体验** | `claude.ai/code` 网页界面查看云端克隆仓库 | 内置 diff 面板与权限弹窗（部分转发对话框 5 分钟超时） | 纯终端 TUI（`git diff`、命令行分页器与编辑器） | 侧栏 **Git**（状态、diff、分支与提交 **History**）+ 多格式 **Files** 与 **预览**（代码、Markdown、HTML、CSV/TSV、JSON/YAML、图片） |
-| **多任务编排能力** | 在 `claude.ai/code` 并行开多个独立云端会话 | 每个 `claude rc` 进程对应单个本机会话 | 手动管理多个 `tmux` 窗格 / 窗口 | 常驻 [Lead Bot](/docs/bots) 并行调度独立 Git worktree [Helper](/docs/bots/helpers)、异步 **Todo** 决策流与角色化 [Agent Profiles](/docs/agent-profiles) |
-| **适用账号 / 凭据与客户端** | claude.ai 套餐（计入套餐用量，支持 GitHub 仓库或单向 `CCR_FORCE_BUNDLE=1`） | 仅限 Pro / Max / Ultra / Team / Enterprise 订阅（不支持 API key、Bedrock、Vertex、Foundry 或自定义 `ANTHROPIC_BASE_URL`） | 任意 Claude Code 认证/网关，及任意终端 Agent CLI | 复用本机 Claude Code 登录或模型提供商配置（支持自定义 `CLAUDE_CONFIG_DIR`），同台界面兼容 Codex、Pi、Grok Build、Kiro、Antigravity |
+| **执行位置** | Anthropic 托管 Ubuntu 24.04 VM 或 self-hosted runner | 开发者本机 | 远端 Linux 工作站 / VPS | 开发者本机或常开 Linux/macOS 主机 |
+| **合盖续航** | 云端持续运行（空闲数分钟暂停） | 随本机休眠/断网退出（`>= v2.1.200` 支持约 4 小时恢复窗口） | 宿主机常开即持续运行 | 常开主机配 systemd lingering / LaunchAgent 持续运行 |
+| **隐私与加密模型** | 代码克隆至云端 VM，受平台托管 | TLS 传输，transcript 存于 Anthropic 服务器以支持多端同步 | SSH 端到端直连，零第三方中继 | 浏览器 ↔ 设备 **X25519 HPKE + ChaCha20-Poly1305** 端到端加密，官方或自托管 Edge 均零明文 |
+| **本机 DB / Docker / 内网与 `localhost` 预览** | 作用域限于云端 VM 内 | 直接访问本机 DB/Docker/内网；界面聚焦代码对话 | 直接访问宿主机环境；预览需自行配端口转发 | 直接访问本机 DB/Docker/内网；内置 `localhost` 实时预览（含 WebSocket 热更新与 `375 px` 切换） |
+| **Git diff 与文件浏览** | 云端网页代码与 PR 视图 | 内置 diff 面板与远程权限确认（部分对话框 5 分钟超时） | 纯终端 TUI，小屏浏览大 diff 较吃力 | 结构化 **Git** 面板（`[` / `]` 切文件、**History**）+ 多格式 **Files** 预览 |
+| **多任务编排** | 按云端会话并行 | 单会话远程操控为主 | 手动维护多窗口 `tmux` | Lead Bot + 独立 worktree Helper + 异步 **Todo** |
+| **适用账号 / 凭据与客户端** | claude.ai 套餐 + GitHub 仓库（或 `CCR_FORCE_BUNDLE=1`） | claude.ai Pro / Max / Ultra / Team / Enterprise 订阅 | 任意 API key、Bedrock/Vertex、自定义网关与任意 CLI | 复用本机全部登录/网关/自定义配置，统一支持 6 个原生 Agent Client |
 
-## 务实选型建议
+## 五、怎么选：按你的真实运行环境对号入座
 
-把决定拉回“你的真实运行环境在哪里”，选择其实非常清晰：
+这四种方案并不互相排斥，选哪一种，主要看你的代码、数据库和模型凭据平时落脚在哪里：
 
-- **选 Cloud Session（`claude --cloud`）：** 仓库托管在 GitHub、任务不依赖本机数据库、公司内网服务或未提交改动，且你最看重“合上笔记本后云端继续并行跑 PR、零本地运维”。
-- **选 Claude Remote Control（`claude rc`）：** 你使用的是符合条件的 claude.ai 订阅（不走 API key、Bedrock/Vertex/Foundry 或自定义网关），团队没有 ZDR / HIPAA 或端到端加密硬要求，且只需要在官方 Claude App 里最快接入单个本机会话。
-- **选 SSH + tmux（`claude code ssh`）：** 你已经习惯在自己的 SSH / Tailscale 网络里直接操作纯终端 TUI，且不需要图形化的多文件 diff 面板、文件预览器或手机端嵌入式 `localhost` 预览。
-- **选 Pontia：** 你需要 Claude Code 直接运行在自己的本机代码、数据库、Docker 与内网服务之中，同时获得应用层端到端加密（并可按需自托管 Edge）、桌面与手机端结构化 Git 与文件预览、一键点开的 `localhost` 热更新实时预览，以及用 Lead Bot + 多 Helper（独立 Git worktree）并行推进任务，并与 Codex、Pi、Grok Build、Kiro、Antigravity 在同一工作台协同。
+- **选 Cloud Session（`claude --cloud`）**：仓库在 GitHub 上，任务相对独立，不需要连公司内网或本机容器，最看重“布置完活就能合上电脑走人”且直接用 claude.ai 套餐额度。
+- **选 Remote Control（`claude rc`）**：你用 claude.ai 官方订阅账号，平时就在电脑前开发，偶尔离开工位十几分钟想用官方 App 看一眼进度、点一下确认，不想再装任何额外工具。
+- **选 SSH + tmux**：你本来就习惯全终端工作流，已经有常开 Linux 开发机和 Tailscale 组网，平时极少用手机看大段 diff 或预览网页效果。
+- **选 Pontia + 本机 Claude Code**：你的开发离不开本地数据库、Docker、公司内网或自定义 `ANTHROPIC_BASE_URL` / Bedrock / Vertex；你希望远程流量端到端加密（甚至自建 Edge 中继）；并且经常需要在手机或浏览器里看结构化 diff、直接点开 `localhost` 验收页面，或者同时协调多个并行分支任务与多种 Agent CLI。
 
 ## 参考资料与延伸阅读
 
-- Anthropic 官方一手文档：[Remote Control](https://code.claude.com/docs/en/remote-control)、[Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web)、[Cloud environments](https://code.claude.com/docs/en/cloud-environments)、[Data usage](https://code.claude.com/docs/en/data-usage)、[2026-w34 更新说明](https://code.claude.com/docs/en/whats-new/2026-w34) 与 [Claude Code on the web 专题介绍](https://claude.com/resources/articles/claude-code-on-the-web)
-- Pontia 文档：[Claude Code Agent Client](/docs/agent-clients/claude)、[工作原理](/docs/how-it-works)、[安全架构](/docs/security)、[远程访问](/docs/remote-access)、[自托管 Edge](/docs/self-hosted-edge)、[Dashboard 指南](/docs/dashboard)、[预览](/docs/previews)、[Bots](/docs/bots) 与[并行运行 Helper](/docs/bots/helpers)
-- 延伸对比：[Codex、Claude Code 和 Pi 的远程控制对比](/blog/coding-agent-remote-control-alternatives)、[你的编程 Agent 远程方案是端到端加密的吗？](/blog/self-hosted-relay-for-coding-agents)、[从 Agent Harness 到 Coding Agent Orchestrator](/blog/coding-agent-orchestrator-lead-bot-helpers) 与[在 VPS 上运行编码 Agent](/blog/run-coding-agents-on-a-vps)
+### Anthropic 官方文档
+
+- [Claude Code on the web（Cloud Session）](https://code.claude.com/docs/en/claude-code-on-the-web)
+- [Claude Code 云端环境与生命周期](https://code.claude.com/docs/en/cloud-environments)
+- [Claude Code Remote Control（`claude rc`）](https://code.claude.com/docs/en/remote-control)
+- [Claude Code 数据使用与 transcript 存储说明](https://code.claude.com/docs/en/data-usage)
+- [Anthropic 更新日志（2026-w34）](https://code.claude.com/docs/en/whats-new/2026-w34)
+- [Anthropic 专题介绍：Claude Code on the web](https://claude.com/resources/articles/claude-code-on-the-web)
+
+### Pontia 文档
+
+- [Pontia 工作原理与整体架构](/docs/how-it-works)
+- [Claude Code Agent Client 接入指南](/docs/agent-clients/claude)
+- [远程访问与远程 Dashboard](/docs/remote-access)
+- [自托管 Edge 部署指南](/docs/self-hosted-edge)
+- [Dashboard 桌面与手机端操作指南](/docs/dashboard)
+- [文件与本机 `localhost` 实时预览](/docs/previews)
+- [本地预览端口配置（`[preview].allowed_ports`）](/docs/configuration#local-preview)
+- [安全架构与端到端加密信任边界](/docs/security)
+
+### 延伸对比博客
+
+- [Codex、Claude Code 和 Pi 远程控制方案对比](/blog/coding-agent-remote-control-alternatives)
+- [在 VPS 上运行编码 Agent](/blog/run-coding-agents-on-a-vps)
+- [面向编码 Agent 的 Tailscale 与 Cloudflare Tunnel 对比](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)
+- [端到端加密与自托管中继威胁模型](/blog/self-hosted-relay-for-coding-agents)
+- [从 Agent Harness 到 Coding Agent Orchestrator](/blog/coding-agent-orchestrator-lead-bot-helpers)
