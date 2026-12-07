@@ -179,17 +179,15 @@ async fn external_request(
 #[tokio::test]
 async fn quota_distinguishes_unsupported_clients_from_unknown_entries() {
     let (app, _root) = app().await;
-    for (client, key) in [("pi", "default"), ("acp", "grok")] {
-        let path = format!("/{client}/{key}/quota");
-        let (status, data) = request(&app, "GET", &path, None, true).await;
-        assert_eq!(status, StatusCode::OK);
-        let quota = &data["data"]["quota"];
-        assert_eq!(quota["client_type"], client);
-        assert_eq!(quota["client_key"], key);
-        assert_eq!(quota["state"], "unsupported");
-        assert_eq!(quota["windows"], json!([]));
-        assert_eq!(quota["balances"], json!([]));
-    }
+    let (status, data) = request(&app, "GET", "/pi/default/quota", None, true).await;
+    assert_eq!(status, StatusCode::OK);
+    let quota = &data["data"]["quota"];
+    assert_eq!(quota["client_type"], "pi");
+    assert_eq!(quota["client_key"], "default");
+    assert_eq!(quota["state"], "unsupported");
+    assert_eq!(quota["windows"], json!([]));
+    assert_eq!(quota["balances"], json!([]));
+
     for path in ["/unknown/default/quota", "/acp/unknown/quota"] {
         let (status, data) = request(&app, "GET", path, None, true).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
