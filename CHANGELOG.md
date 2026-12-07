@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.10] - 2026-12-08
+
+### Added
+
+- Dashboard side panel selections are reflected in the URL, and the mobile Dashboard now shows plan entries in Session chat.
+- Browse the public changelog five releases per page.
+
+### Changed
+
+- Session chat displays tool calls and results more consistently across Pi, Claude Code, Codex, OpenCode, and ACP clients. Built-in web searches appear as expandable tool calls.
+- Claude Code sign-in and sign-out use the native Claude CLI.
+- Local commands authenticate with credentials scoped to their Session. Bot peer commands use the Bot’s tool credentials.
+- Session titles and tmux names no longer use Session roles.
+- Simplified Chinese blog posts have revised titles, descriptions, and metadata.
+
+### Fixed
+
+- Upgrading an Agent Client preserves the existing `pontiad` service configuration.
+
 ## [0.11.9] - 2026-12-07
 
 ### Added
@@ -1726,6 +1745,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.10]: https://github.com/anthod0/pontia/compare/v0.11.9...v0.11.10
 [0.11.9]: https://github.com/anthod0/pontia/compare/v0.11.8...v0.11.9
 [0.11.8]: https://github.com/anthod0/pontia/compare/v0.11.7...v0.11.8
 [0.11.7]: https://github.com/anthod0/pontia/compare/v0.11.6...v0.11.7
