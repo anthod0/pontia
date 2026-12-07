@@ -1,10 +1,22 @@
 use super::*;
 use crate::support::http::get_router_json;
+use pontia_bot::messages::{MessageKind, MessageService};
 
 const TOPICS: &str = "/api/v1/bots/a/topics";
 
 async fn post(router: &Router, path: &str, input: Value) -> (StatusCode, Value) {
-    let request = Request::post(path)
+    write_json(router, "POST", path, input).await
+}
+
+async fn write_json(
+    router: &Router,
+    method: &str,
+    path: &str,
+    input: Value,
+) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
         .header("Authorization", format!("Bearer {TOKEN}"))
         .header("Content-Type", "application/json")
         .body(Body::from(input.to_string()))
@@ -207,4 +219,133 @@ async fn search_and_dag_context_return_imported_topic_membership() {
         assert_eq!(message["id"], "context");
         assert_eq!(message["topics"][0]["id"], topic);
     }
+}
+
+#[tokio::test]
+async fn topic_updates_return_the_summary_and_notify_the_live_stream() {
+    let (_app, router, _, id) = topics_with_context().await;
+    let path = format!("{TOPICS}/{id}");
+    let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
+    assert_eq!(next_update(&mut live).await, json!({"type":"reset"}));
+
+    for (change, title, status, pinned) in [
+        (json!({"title":" Renamed "}), "Renamed", "open", false),
+        (json!({"pinned":true}), "Renamed", "open", true),
+        (json!({"status":"archived"}), "Renamed", "archived", true),
+        (
+            json!({"status":"open", "pinned":false}),
+            "Renamed",
+            "open",
+            false,
+        ),
+    ] {
+        let (code, body) = write_json(&router, "PATCH", &path, change).await;
+        assert_eq!(code, StatusCode::OK, "{body}");
+        let topic = &body["data"]["topic"];
+        assert_eq!(topic["id"], id);
+        assert_eq!(topic["title"], title);
+        assert_eq!(topic["status"], status);
+        assert_eq!(topic["pinned"], pinned);
+        assert_eq!(
+            next_update(&mut live).await,
+            json!({"type":"topic_changed","topic_id":id})
+        );
+    }
+}
+
+#[tokio::test]
+async fn archiving_a_topic_blocks_replies_and_updates_the_filter_counts() {
+    let (_app, router, first, id) = topics_with_context().await;
+    let path = format!("{TOPICS}/{id}");
+    let (code, archived) = write_json(&router, "PATCH", &path, json!({"status":"archived"})).await;
+    assert_eq!(code, StatusCode::OK, "{archived}");
+    let (code, body) = post(
+        &router,
+        "/api/v1/bots/a/messages",
+        json!({"content":"Follow up","topic_id":id}),
+    )
+    .await;
+    assert_eq!(code, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["code"], "state_conflict");
+    for (filter, expected) in [
+        ("open", vec![&first]),
+        ("all", vec![&first]),
+        ("todo", vec![]),
+        ("archived", vec![&id]),
+    ] {
+        let list = query(&router, TOPICS, &[("filter", filter)]).await;
+        assert_eq!(list["open_count"], 1);
+        assert_eq!(list["archived_count"], 1);
+        assert_eq!(list["todo_topic_count"], 0);
+        assert_eq!(list["total_count"], 2);
+        let ids: Vec<_> = list["topics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|topic| topic["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, expected);
+        if filter == "archived" {
+            assert_eq!(list["topics"][0], archived["data"]["topic"]);
+        }
+    }
+
+    let (code, body) = write_json(&router, "PATCH", &path, json!({"status":"open"})).await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    let todos = query(&router, TOPICS, &[("filter", "todo")]).await;
+    assert_eq!(todos["todo_topic_count"], 1);
+    assert_eq!(todos["topics"][0]["id"], id);
+}
+
+#[tokio::test]
+async fn topic_patch_rejects_invalid_fields_and_foreign_topics() {
+    let (_app, router, _, id) = topics_with_context().await;
+    let path = format!("{TOPICS}/{id}");
+    for input in [
+        json!({}),
+        json!({"title":" "}),
+        json!({"title":"字".repeat(61)}),
+        json!({"status":"closed"}),
+        json!({"pinned":"true"}),
+        json!({"color":"red"}),
+    ] {
+        let (status, body) = write_json(&router, "PATCH", &path, input).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["error"]["code"], "invalid_request");
+    }
+    let foreign = format!("/api/v1/bots/b/topics/{id}");
+    assert_eq!(
+        write_json(&router, "PATCH", &foreign, json!({"pinned":true}))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn main_timeline_can_hide_reply_only_messages() {
+    let (app, router, _, id) = topics_with_context().await;
+    let message = MessageService::new(app.db.clone())
+        .append_in_topic("a", MessageKind::BotReply, "Follow up", Some(&id))
+        .await
+        .unwrap();
+    let reply = message.id.as_str();
+    assert!(ids(&page(&app, &[]).await).contains(&reply));
+
+    let filter = ("hide_topic_replies", "true");
+    assert_eq!(
+        ids(&page(&app, &[filter]).await),
+        ["context", "root", "second", "outside"]
+    );
+    assert_eq!(
+        get(&app, "a", &[filter, ("around", reply)]).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    create(&router, reply).await;
+    assert!(ids(&page(&app, &[filter, ("around", reply)]).await).contains(&reply));
+    assert_eq!(
+        get(&app, "a", &[("hide_topic_replies", "yes")]).await.0,
+        StatusCode::BAD_REQUEST
+    );
 }

@@ -14,7 +14,7 @@ use pontia_bot::{
     conversation::{ConversationUpdate, ReplyRequest},
     messages::{
         TodoAction,
-        topics::{CreateTopicInput, TopicListFilter},
+        topics::{CreateTopicInput, TopicListFilter, UpdateTopicInput},
     },
     records::{BotConfiguration, CreateError, Locale},
 };
@@ -135,6 +135,8 @@ pub async fn chat(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TimelineQuery {
+    #[serde(default)]
+    hide_topic_replies: bool,
     before: Option<String>,
     around: Option<String>,
     limit: Option<u32>,
@@ -148,11 +150,12 @@ pub async fn timeline(
     let Query(query) = query.map_err(|error| ApiError::invalid_request(error.body_text()))?;
     let page = state
         .bots()
-        .timeline(
+        .timeline_filtered(
             &bot_id,
             query.before.as_deref(),
             query.around.as_deref(),
             query.limit.unwrap_or(50),
+            query.hide_topic_replies,
         )
         .await?;
     Ok(ok(json!(page)))
@@ -231,6 +234,21 @@ pub async fn create_topic(
     Ok(ok(json!(created)))
 }
 
+pub async fn update_topic(
+    State(state): State<BotState>,
+    Path((bot_id, topic_id)): Path<(String, String)>,
+    request: Result<Json<UpdateTopicInput>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Json(input) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    if input.title.is_none() && input.status.is_none() && input.pinned.is_none() {
+        return Err(ApiError::invalid_request(
+            "Provide a title, status, or pinned value",
+        ));
+    }
+    let topic = state.bots().update_topic(&bot_id, &topic_id, input).await?;
+    Ok(ok(json!({"topic": topic})))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TopicListQuery {
@@ -258,10 +276,18 @@ pub async fn list_topics(
     Ok(ok(json!(page)))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TopicMessagesQuery {
+    before: Option<String>,
+    around: Option<String>,
+    limit: Option<u32>,
+}
+
 pub async fn topic_messages(
     State(state): State<BotState>,
     Path((bot_id, topic_id)): Path<(String, String)>,
-    query: Result<Query<TimelineQuery>, QueryRejection>,
+    query: Result<Query<TopicMessagesQuery>, QueryRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Query(query) = query.map_err(|error| ApiError::invalid_request(error.body_text()))?;
     let page = state

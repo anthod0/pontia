@@ -1,7 +1,7 @@
 use crate::api;
 use axum::{
     Router, middleware,
-    routing::{get, post, put},
+    routing::{get, patch, post, put},
 };
 use pontia_agent_control::TurnTimelineService;
 use pontia_agent_control::workspaces::WorkspaceService;
@@ -155,6 +155,10 @@ pub fn bot_router(state: BotState) -> Router {
         .route(
             "/api/v1/bots/{bot_id}/topics",
             get(api::bots::list_topics).post(api::bots::create_topic),
+        )
+        .route(
+            "/api/v1/bots/{bot_id}/topics/{topic_id}",
+            patch(api::bots::update_topic),
         )
         .route(
             "/api/v1/bots/{bot_id}/topics/{topic_id}/messages",
