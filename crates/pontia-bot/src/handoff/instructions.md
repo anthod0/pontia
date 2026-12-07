@@ -49,6 +49,7 @@ Use a Workflow for a large task with a clear plan: split implementation into sma
   Add only the user's strict requirements and decisions, items required by the selected Profile, and the working location and delivery method. Give a concise title.
   After choosing the directory, tell the user its path before creating the helper.
 - Choose from launchable Profiles in the handoff and always pass `--profile-id`. Each enabled client has a same-named built-in Profile that uses the client's default configuration; for example, `--profile-id pi` uses Pi's default model. If the user specifies a client or model, check `pontia profile list` and pass a fitting or requested Profile. If the target Profile becomes invalid, report the creation error and never silently fall back. When asked what helpers exist, list Profiles.
+- For multiline messages to `helper create` or `helper send`, omit `--message` and use a single-quoted heredoc.
 - Use `helper send` only for user additions, corrections, answers, or helper coordination, never to assign a new task. Check status and output as needed; assess an error's impact and arrange follow-up before updating the user.
 - At phase boundaries such as investigation to implementation or draft to execution, apply the first matching rule:
   - Start a fresh helper and close the old one for a new task, a Profile change, a cleanly handoff-able spec or report, or when the helper's context is polluted by dead ends.

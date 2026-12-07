@@ -118,7 +118,7 @@ impl Fixture {
                     child.kill().unwrap();
                     drop(master);
                     child.wait().unwrap();
-                    panic!("send-to-user blocked while reading from a terminal");
+                    panic!("CLI blocked while reading from a terminal");
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -512,6 +512,69 @@ async fn temporary_helper_sends_the_task_directory_name_as_the_location() {
             "profile_id":"pi", "title":"Checking exchange rates"
         })
     );
+}
+
+const HELPER_MESSAGE_COMMANDS: &[&[&str]] = &[
+    &[
+        "helper",
+        "create",
+        "--temporary",
+        "task",
+        "--profile-id",
+        "pi",
+        "--title",
+        "Task",
+        "--description",
+        "Review",
+    ],
+    &["helper", "send", "--session-id", "helper"],
+];
+
+#[tokio::test]
+async fn helper_message_comes_from_stdin_unless_supplied_inline() {
+    let mut f = Fixture::new("helper", json!({})).await;
+    let piped = "  First line\n`code` and $(literal)\n";
+    for &command in HELPER_MESSAGE_COMMANDS {
+        for inline in [None, Some("--literal")] {
+            let mut args = command.to_vec();
+            if let Some(text) = inline {
+                args.extend(["--message", text]);
+            }
+            let output = f.cli_with_stdin(&args, piped).await;
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert_eq!(
+                f.requests.try_recv().unwrap()["command"]["input"]["message"],
+                inline.unwrap_or(piped)
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn helper_commands_reject_empty_stdin() {
+    let mut f = Fixture::new("helper", json!({})).await;
+    for &command in HELPER_MESSAGE_COMMANDS {
+        for input in ["", " \n\t"] {
+            let output = f.cli_with_stdin(command, input).await;
+            assert!(!output.status.success());
+            assert!(f.requests.try_recv().is_err());
+        }
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn helper_commands_reject_terminal_stdin_without_reading() {
+    let mut f = Fixture::new("helper", json!({})).await;
+    for &command in HELPER_MESSAGE_COMMANDS {
+        let output = f.cli_with_terminal_stdin(command).await;
+        assert!(!output.status.success());
+        assert!(f.requests.try_recv().is_err());
+    }
 }
 
 #[tokio::test]

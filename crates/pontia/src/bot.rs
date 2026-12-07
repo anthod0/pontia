@@ -23,7 +23,7 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
             (endpoint, input, false)
         }
         BotTool::Dreaming(input) => ("dreaming", json!(input), true),
-        BotTool::Helper(input) => ("helper", json!(input), true),
+        BotTool::Helper(input) => ("helper", input.into_request()?, true),
         BotTool::Memory(input) => {
             let endpoint = match input.command {
                 MemoryCommand::Retrieve { .. } => "helper",

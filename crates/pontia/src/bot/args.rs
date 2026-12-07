@@ -209,25 +209,29 @@ pub(super) struct SendToUserRequest {
     resolve_todos: Vec<String>,
 }
 
+fn read_message_from_stdin(terminal_error: &str) -> Result<String, String> {
+    let mut stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        return Err(terminal_error.into());
+    }
+    let mut message = String::new();
+    stdin
+        .read_to_string(&mut message)
+        .map_err(|error| format!("Failed to read message from stdin: {error}"))?;
+    if message.trim().is_empty() {
+        return Err("Message from stdin must not be empty".into());
+    }
+    Ok(message)
+}
+
 impl SendToUser {
     pub(super) fn into_request(self) -> Result<SendToUserRequest, String> {
-        let mut stdin = std::io::stdin();
-        if stdin.is_terminal() {
-            return Err(
-                "Message must be provided through stdin; use a pipe or a single-quoted heredoc:\n\
-                 pontia bot send-to-user <<'EOF'\n\
-                 Complete reply text\n\
-                 EOF"
-                .into(),
-            );
-        }
-        let mut message = String::new();
-        stdin
-            .read_to_string(&mut message)
-            .map_err(|error| format!("Failed to read message from stdin: {error}"))?;
-        if message.trim().is_empty() {
-            return Err("Message from stdin must not be empty".into());
-        }
+        let message = read_message_from_stdin(
+            "Message must be provided through stdin; use a pipe or a single-quoted heredoc:\n\
+             pontia bot send-to-user <<'EOF'\n\
+             Complete reply text\n\
+             EOF",
+        )?;
         Ok(SendToUserRequest {
             message,
             related_to: self.related_to,
@@ -455,8 +459,9 @@ pub(super) enum HelperCommand {
         title: String,
         #[arg(long, allow_hyphen_values = true)]
         description: String,
+        /// Read the message from stdin when omitted
         #[arg(long, allow_hyphen_values = true)]
-        message: String,
+        message: Option<String>,
     },
     /// List associated Sessions that have not exited, including idle helpers
     List,
@@ -464,8 +469,9 @@ pub(super) enum HelperCommand {
     Send {
         #[arg(long)]
         session_id: String,
+        /// Read the message from stdin when omitted
         #[arg(long, allow_hyphen_values = true)]
-        message: String,
+        message: Option<String>,
     },
     /// Report to your Bot's current Session (helper only)
     Reply {
@@ -487,6 +493,19 @@ pub(super) enum HelperCommand {
         #[arg(long)]
         session_id: String,
     },
+}
+
+impl HelperCommand {
+    pub(super) fn into_request(mut self) -> Result<serde_json::Value, String> {
+        if let Self::Create { message, .. } | Self::Send { message, .. } = &mut self
+            && message.is_none()
+        {
+            *message = Some(read_message_from_stdin(
+                "Provide --message or pipe a message through stdin",
+            )?);
+        }
+        Ok(serde_json::json!(self))
+    }
 }
 
 #[derive(Debug, Subcommand, Serialize)]
@@ -513,6 +532,46 @@ pub(super) struct MemoryArgs {
 mod tests {
     use super::*;
     use clap::Parser;
+
+    #[test]
+    fn helper_create_and_send_accept_an_optional_message() {
+        for command in [
+            &[
+                "create",
+                "--temporary",
+                "task",
+                "--profile-id",
+                "pi",
+                "--title",
+                "Task",
+                "--description",
+                "Review",
+            ][..],
+            &["send", "--session-id", "helper"],
+        ] {
+            for expected in [None, Some("--literal")] {
+                let cli = crate::Cli::try_parse_from(
+                    ["pontia", "bot", "helper"]
+                        .into_iter()
+                        .chain(command.iter().copied())
+                        .chain(expected.into_iter().flat_map(|text| ["--message", text])),
+                )
+                .unwrap();
+                let crate::Command::Bot(BotCommand {
+                    command:
+                        BotTool::Helper(
+                            HelperCommand::Create { message, .. }
+                            | HelperCommand::Send { message, .. },
+                        ),
+                    ..
+                }) = cli.command
+                else {
+                    panic!("expected a helper command")
+                };
+                assert_eq!(message.as_deref(), expected);
+            }
+        }
+    }
 
     #[test]
     fn chat_history_commands_parse_only_scoped_reads() {
