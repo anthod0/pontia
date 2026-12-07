@@ -270,6 +270,15 @@ async fn retrieval_fixture() -> TestApp {
 #[tokio::test]
 async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_chat() {
     let app = retrieval_fixture().await;
+    sqlx::raw_sql(
+        "INSERT INTO bot_topics(id,bot_id,root_message_id,title) VALUES ('topic','a','m6','Topic');
+         INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms)
+         SELECT 'topic',id,CASE id WHEN 'm6' THEN 'root' ELSE 'reply' END,timeline_ms
+         FROM bot_messages WHERE id IN ('m6','t1','t2')",
+    )
+    .execute(&app.db)
+    .await
+    .unwrap();
     for (session, credential, input, expected) in [
         (
             "reader",

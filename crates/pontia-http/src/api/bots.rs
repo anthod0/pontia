@@ -135,8 +135,6 @@ pub async fn chat(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TimelineQuery {
-    #[serde(default)]
-    hide_topic_replies: bool,
     before: Option<String>,
     around: Option<String>,
     limit: Option<u32>,
@@ -150,12 +148,11 @@ pub async fn timeline(
     let Query(query) = query.map_err(|error| ApiError::invalid_request(error.body_text()))?;
     let page = state
         .bots()
-        .timeline_filtered(
+        .timeline(
             &bot_id,
             query.before.as_deref(),
             query.around.as_deref(),
             query.limit.unwrap_or(50),
-            query.hide_topic_replies,
         )
         .await?;
     Ok(ok(json!(page)))

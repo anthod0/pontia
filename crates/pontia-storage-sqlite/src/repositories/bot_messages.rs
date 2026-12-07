@@ -1,26 +1,14 @@
-use pontia_core::Result;
-use sqlx::SqliteConnection;
-
-/// Visibility of a bot_messages row aliased as m when topic replies are hidden.
+/// Visibility of a bot_messages row aliased as m on the main timeline.
 pub const VISIBLE_WITHOUT_TOPIC_REPLIES: &str =
     "(NOT EXISTS (SELECT 1 FROM bot_topic_messages WHERE message_id=m.id AND membership='reply')
       OR EXISTS (SELECT 1 FROM bot_topic_messages WHERE message_id=m.id AND membership!='reply'))";
-
-pub async fn hidden_topic_reply_count(conn: &mut SqliteConnection, bot_id: &str) -> Result<u64> {
-    Ok(sqlx::query_scalar(&format!(
-        "SELECT count(*) FROM bot_messages m WHERE m.bot_id = ? AND NOT {VISIBLE_WITHOUT_TOPIC_REPLIES}"
-    ))
-    .bind(bot_id)
-    .fetch_one(conn)
-    .await?)
-}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn counts_each_reply_only_message_once_for_its_bot() {
+    async fn main_timeline_includes_unassigned_messages_and_any_root_or_context() {
         let pool = crate::connect_sqlite("sqlite::memory:").await.unwrap();
         crate::run_migrations(&pool).await.unwrap();
         let mut conn = pool.acquire().await.unwrap();
@@ -43,6 +31,12 @@ mod tests {
         .execute(&mut *conn)
         .await
         .unwrap();
-        assert_eq!(hidden_topic_reply_count(&mut conn, "a").await.unwrap(), 1);
+        let visible: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT id FROM bot_messages m WHERE bot_id='a' AND {VISIBLE_WITHOUT_TOPIC_REPLIES} ORDER BY id"
+        ))
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap();
+        assert_eq!(visible, ["context", "first", "outside", "second"]);
     }
 }

@@ -1,7 +1,6 @@
 use pontia_agent_control::queries::{OwnedSession, SessionEventSummary, TimePage};
 use pontia_core::delivery::DeliveryTarget;
 use pontia_core::{Error, Result, domain::EventType};
-use pontia_storage_sqlite::repositories::bot_messages::hidden_topic_reply_count;
 use serde::{Deserialize, Serialize};
 
 use super::{APPLICATION_ID, ConversationService, Notice};
@@ -113,8 +112,6 @@ impl From<pontia_workflow::TargetWorkflowTimelineEntry> for TimedEntry {
 struct Cursor {
     bot: String,
     session: Option<String>,
-    #[serde(default)]
-    hide_topic_replies: bool,
     ms: i64,
     id: String,
 }
@@ -127,7 +124,6 @@ pub struct TimelinePage {
     notice_session_id: Option<String>,
     file_link_session: Option<OwnedSession>,
     entries: Vec<TimelineEntry>,
-    hidden_topic_reply_count: u64,
     topic_count: i64,
     open_count: i64,
     archived_count: i64,
@@ -144,18 +140,6 @@ impl ConversationService {
         around: Option<&str>,
         limit: u32,
     ) -> Result<TimelinePage> {
-        self.timeline_filtered(bot_id, before, around, limit, false)
-            .await
-    }
-
-    pub async fn timeline_filtered(
-        &self,
-        bot_id: &str,
-        before: Option<&str>,
-        around: Option<&str>,
-        limit: u32,
-        hide_topic_replies: bool,
-    ) -> Result<TimelinePage> {
         if !(1..=100).contains(&limit) {
             return Err(Error::Domain("limit must be between 1 and 100".into()));
         }
@@ -167,17 +151,13 @@ impl ConversationService {
         let _recording = activity.recording.lock().await;
         let bot = self.records.get(bot_id).await?;
         let (rows, more) = if let Some(anchor_id) = around {
-            self.around(&bot, anchor_id, limit, hide_topic_replies)
-                .await?
+            self.around(&bot, anchor_id, limit).await?
         } else {
             let cursor = before
                 .map(|value| -> Result<Cursor> {
                     let invalid = || Error::Domain("Invalid Bot timeline cursor".into());
                     let cursor: Cursor = serde_json::from_str(value).map_err(|_| invalid())?;
-                    if cursor.hide_topic_replies != hide_topic_replies
-                        || cursor.bot != bot_id
-                        || cursor.id.is_empty()
-                    {
+                    if cursor.bot != bot_id || cursor.id.is_empty() {
                         return Err(invalid());
                     }
                     if cursor.session != bot.current_session_id {
@@ -192,9 +172,7 @@ impl ConversationService {
             let bound = cursor
                 .as_ref()
                 .map_or(TimePage::Latest, |c| TimePage::Before(c.ms, &c.id));
-            let mut rows = self
-                .timeline_rows(&bot, bound, limit + 1, hide_topic_replies)
-                .await?;
+            let mut rows = self.timeline_rows(&bot, bound, limit + 1).await?;
             let more = rows.len() > limit as usize;
             rows.truncate(limit as usize);
             rows.reverse();
@@ -205,7 +183,6 @@ impl ConversationService {
             Some(serde_json::to_string(&Cursor {
                 bot: bot_id.into(),
                 session: bot.current_session_id.clone(),
-                hide_topic_replies,
                 ms,
                 id: id.into(),
             })?)
@@ -217,14 +194,8 @@ impl ConversationService {
         let mut conn = self.control.db().acquire().await?;
         let (open_count, todo_topic_count, archived_count) =
             crate::messages::topics::counts(&mut conn, bot_id).await?;
-        let hidden_topic_reply_count = if hide_topic_replies {
-            hidden_topic_reply_count(&mut conn, bot_id).await?
-        } else {
-            0
-        };
         drop(conn);
         Ok(TimelinePage {
-            hidden_topic_reply_count,
             topic_count: open_count + archived_count,
             open_count,
             archived_count,
@@ -245,18 +216,8 @@ impl ConversationService {
     }
 
     /// Entries around a timeline item.
-    async fn around(
-        &self,
-        bot: &Bot,
-        id: &str,
-        limit: u32,
-        hide_topic_replies: bool,
-    ) -> Result<(Vec<TimedEntry>, bool)> {
-        let anchor = if let Some(row) = self
-            .messages
-            .find(&bot.bot_id, id, hide_topic_replies)
-            .await?
-        {
+    async fn around(&self, bot: &Bot, id: &str, limit: u32) -> Result<(Vec<TimedEntry>, bool)> {
+        let anchor = if let Some(row) = self.messages.timeline_message(&bot.bot_id, id).await? {
             Some(TimedEntry::from(row))
         } else if let Some(peer) = super::peer::peer_page(
             &self.control.db(),
@@ -298,10 +259,10 @@ impl ConversationService {
         let (ms, id) = anchor.key();
         let id = id.to_owned();
         let mut older = self
-            .timeline_rows(bot, TimePage::Before(ms, &id), limit, hide_topic_replies)
+            .timeline_rows(bot, TimePage::Before(ms, &id), limit)
             .await?;
         let mut newer = self
-            .timeline_rows(bot, TimePage::After(ms, &id), limit - 1, hide_topic_replies)
+            .timeline_rows(bot, TimePage::After(ms, &id), limit - 1)
             .await?;
         let neighbors = limit as usize - 1;
         let older_count = (neighbors / 2)
@@ -321,11 +282,10 @@ impl ConversationService {
         bot: &Bot,
         page: TimePage<'_>,
         limit: u32,
-        hide_topic_replies: bool,
     ) -> Result<Vec<TimedEntry>> {
         let mut rows: Vec<_> = self
             .messages
-            .page(&bot.bot_id, page, limit, hide_topic_replies)
+            .timeline_page(&bot.bot_id, page, limit)
             .await?
             .into_iter()
             .map(TimedEntry::from)

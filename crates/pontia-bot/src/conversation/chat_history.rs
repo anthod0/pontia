@@ -1,6 +1,5 @@
 use super::{BotRole, ConversationService};
 use crate::messages::{Attachment, BotMessage, SearchType};
-use pontia_agent_control::queries::TimePage;
 use pontia_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 
@@ -88,21 +87,11 @@ impl ConversationService {
                 if radius > 50 {
                     return Err(Error::Domain("radius must be between 0 and 50".into()));
                 }
-                let anchor = self
-                    .messages
-                    .find(&bot_id, &message_id, false)
-                    .await?
-                    .ok_or_else(|| {
-                        Error::NotFound(format!("Bot message {message_id} not found"))
-                    })?;
-                let before = TimePage::Before(anchor.timeline_ms, &message_id);
-                let after = TimePage::After(anchor.timeline_ms, &message_id);
-                let mut rows = self.messages.page(&bot_id, before, radius, false).await?;
-                rows.reverse();
-                rows.push(anchor);
-                rows.extend(self.messages.page(&bot_id, after, radius, false).await?);
                 Ok(ChatResult::Context {
-                    messages: rows.into_iter().map(|row| row.message).collect(),
+                    messages: self
+                        .messages
+                        .chronological_context(&bot_id, &message_id, radius)
+                        .await?,
                 })
             }
         }

@@ -81,10 +81,9 @@ async fn creating_a_topic_reports_conflicts_and_broadcasts_on_existing_streams()
     assert_eq!(update["message"]["topics"], sent["topics"]);
 
     let timeline = page(&app, &[]).await;
-    assert_eq!(ids(&timeline), ["root", sent["id"].as_str().unwrap()]);
+    assert_eq!(ids(&timeline), ["root"]);
     assert_eq!(timeline["topic_count"], 1);
     assert_eq!(timeline["entries"][0]["root_topic"]["id"], id);
-    assert_eq!(timeline["entries"][1]["topics"], sent["topics"]);
 
     let (status, _) = post(
         &router,
@@ -323,7 +322,7 @@ async fn topic_patch_rejects_invalid_fields_and_foreign_topics() {
 }
 
 #[tokio::test]
-async fn main_timeline_can_hide_reply_only_messages() {
+async fn main_timeline_hides_reply_only_messages_and_keeps_shared_context_and_roots() {
     let (app, router, first, id) = topics_with_context().await;
     sqlx::query(
         "INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms)
@@ -338,33 +337,63 @@ async fn main_timeline_can_hide_reply_only_messages() {
         .await
         .unwrap();
     let reply = message.id.as_str();
-    let unfiltered = page(&app, &[]).await;
-    assert!(ids(&unfiltered).contains(&reply));
-    assert_eq!(unfiltered["hidden_topic_reply_count"], 0);
-
-    let filter = ("hide_topic_replies", "true");
-    let latest = page(&app, &[filter, ("limit", "1")]).await;
+    let latest = page(&app, &[("limit", "1")]).await;
+    assert_eq!(ids(&latest), ["outside"]);
     let cursor = latest["next_before"].as_str().unwrap();
-    assert_eq!(latest["hidden_topic_reply_count"], 1);
     assert_eq!(
-        page(&app, &[filter, ("before", cursor)]).await["hidden_topic_reply_count"],
-        1
+        ids(&page(&app, &[("before", cursor)]).await),
+        ["context", "root", "second"]
     );
     assert_eq!(
-        ids(&page(&app, &[filter]).await),
-        ["context", "root", "second", "outside"]
-    );
-    assert_eq!(
-        get(&app, "a", &[filter, ("around", reply)]).await.0,
+        get(&app, "a", &[("around", reply)]).await.0,
         StatusCode::NOT_FOUND
     );
 
     create(&router, reply).await;
-    let around = page(&app, &[filter, ("around", reply)]).await;
-    assert!(ids(&around).contains(&reply));
-    assert_eq!(around["hidden_topic_reply_count"], 0);
+    let around = page(&app, &[("around", reply)]).await;
     assert_eq!(
-        get(&app, "a", &[("hide_topic_replies", "yes")]).await.0,
-        StatusCode::BAD_REQUEST
+        ids(&around),
+        ["context", "root", "second", "outside", reply]
+    );
+}
+
+#[tokio::test]
+async fn related_reply_inherits_only_open_topics() {
+    let (app, router, open, archived) = topics_with_context().await;
+    let archived_path = format!("{TOPICS}/{archived}");
+    let (status, body) = write_json(
+        &router,
+        "PATCH",
+        &archived_path,
+        json!({"status":"archived"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sqlx::query(
+        "INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,session_token)
+         VALUES ('s','generic','idle','bot',?,'pst_v1_s')",
+    )
+    .bind(BotRole::Bot.new_session_reference("a"))
+    .execute(&app.db)
+    .await
+    .unwrap();
+
+    let input =
+        json!({"session_id":"s","input":{"message":"Follow up","related_to":["root","second"]}});
+    let request = Request::post("/local/bot/send-to-user")
+        .header("Authorization", "Bearer pst_v1_s")
+        .header("Content-Type", "application/json")
+        .body(Body::from(input.to_string()))
+        .unwrap();
+    let (status, body) = json_response(router.clone().oneshot(request).await.unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let reply = body["data"]["message_id"].as_str().unwrap();
+    assert_eq!(
+        ids(&query(&router, &format!("{archived_path}/messages"), &[]).await),
+        ["context", "root"]
+    );
+    assert_eq!(
+        ids(&query(&router, &format!("{TOPICS}/{open}/messages"), &[]).await),
+        ["second", reply]
     );
 }

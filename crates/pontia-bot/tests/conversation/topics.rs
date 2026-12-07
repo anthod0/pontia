@@ -146,10 +146,7 @@ async fn topic_delivery_retry_preserves_prompt_and_leaves_dag_independent() {
         entries.iter().find(|m| m["id"] == root.id).unwrap()["root_topic"]["reply_count"],
         1
     );
-    assert_eq!(
-        entries.iter().find(|m| m["id"] == retry.id).unwrap()["topics"][0]["id"],
-        topic.id
-    );
+    assert!(entries.iter().all(|m| m["id"] != retry.id));
 }
 
 #[tokio::test]
@@ -288,7 +285,7 @@ async fn sending_to_another_bots_topic_rolls_back_and_deleting_the_owner_cleans_
 }
 
 #[tokio::test]
-async fn archived_topic_keeps_pin_and_bot_replies_until_reopened() {
+async fn archived_topic_keeps_its_pin_and_excludes_late_bot_replies() {
     let (_root, pool, _, _, service) = fixture().await;
     let (bot, session) = bot(&service).await;
     let messages = MessageService::new(pool);
@@ -336,7 +333,7 @@ async fn archived_topic_keeps_pin_and_bot_replies_until_reopened() {
         .await
         .unwrap()
         .message;
-    assert_eq!(reply.topics[0].title, archived.title);
+    assert!(reply.topics.is_empty());
     let page = service
         .list_topics(&bot, TopicListFilter::Archived, None, 1)
         .await
@@ -345,7 +342,8 @@ async fn archived_topic_keeps_pin_and_bot_replies_until_reopened() {
         (page.open_count, page.todo_topic_count, page.archived_count),
         (0, 0, 1)
     );
-    assert_eq!(page.topics[0].latest_reply.as_ref().unwrap().id, reply.id);
+    assert_eq!(page.topics[0].message_count, archived.message_count);
+    assert!(page.topics[0].latest_reply.is_none());
     assert_eq!(page.topics[0].archived_at, archived.archived_at);
     for filter in [TopicListFilter::Open, TopicListFilter::Todo] {
         assert!(
@@ -376,9 +374,9 @@ async fn archived_topic_keeps_pin_and_bot_replies_until_reopened() {
         .unwrap();
     assert_eq!(
         (todo.open_count, todo.todo_topic_count, todo.archived_count),
-        (1, 1, 0)
+        (1, 0, 0)
     );
-    assert_eq!(todo.topics[0].id, topic.id);
+    assert!(todo.topics.is_empty());
     let updated = service
         .update_topic(
             &bot,
@@ -394,7 +392,7 @@ async fn archived_topic_keeps_pin_and_bot_replies_until_reopened() {
 }
 
 #[tokio::test]
-async fn filtered_timeline_pages_keep_shared_roots_and_skip_reply_only_anchors() {
+async fn timeline_pages_keep_shared_roots_and_skip_reply_only_anchors() {
     let (_root, pool, _, _, service) = fixture().await;
     let (bot, _) = bot(&service).await;
     let messages = MessageService::new(pool);
@@ -424,27 +422,16 @@ async fn filtered_timeline_pages_keep_shared_roots_and_skip_reply_only_anchors()
         .append(&bot, MessageKind::UserInput, "ordinary")
         .await
         .unwrap();
-    let page = serde_json::to_value(
-        service
-            .timeline_filtered(&bot, None, None, 2, true)
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let page = serde_json::to_value(service.timeline(&bot, None, None, 2).await.unwrap()).unwrap();
     assert_eq!(page["entries"][0]["id"], shared.id);
     assert_eq!(page["entries"][1]["id"], ordinary.id);
     let before = page["next_before"].as_str().unwrap();
-    let older = serde_json::to_value(
-        service
-            .timeline_filtered(&bot, Some(before), None, 1, true)
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let older =
+        serde_json::to_value(service.timeline(&bot, Some(before), None, 1).await.unwrap()).unwrap();
     assert_eq!(older["entries"][0]["id"], root.id);
     let around = serde_json::to_value(
         service
-            .timeline_filtered(&bot, None, Some(&shared.id), 3, true)
+            .timeline(&bot, None, Some(&shared.id), 3)
             .await
             .unwrap(),
     )
@@ -454,17 +441,9 @@ async fn filtered_timeline_pages_keep_shared_roots_and_skip_reply_only_anchors()
         serde_json::json!([older["entries"][0], page["entries"][0], page["entries"][1]])
     );
     assert!(matches!(
-        service
-            .timeline_filtered(&bot, None, Some(&hidden.id), 1, true)
-            .await,
+        service.timeline(&bot, None, Some(&hidden.id), 1).await,
         Err(Error::NotFound(_))
     ));
-    assert!(
-        service
-            .timeline(&bot, None, Some(&hidden.id), 1)
-            .await
-            .is_ok()
-    );
 }
 
 #[tokio::test]

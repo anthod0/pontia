@@ -11,6 +11,7 @@ pub use todos::{TodoAction, TodoList};
 
 use pontia_agent_control::queries::TimePage;
 use pontia_core::{Error, Result};
+use pontia_storage_sqlite::repositories::bot_messages::VISIBLE_WITHOUT_TOPIC_REPLIES;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::collections::BTreeSet;
@@ -172,14 +173,6 @@ pub struct MessageService {
     pool: SqlitePool,
 }
 
-fn timeline_visibility(hide_topic_replies: bool) -> &'static str {
-    if hide_topic_replies {
-        pontia_storage_sqlite::repositories::bot_messages::VISIBLE_WITHOUT_TOPIC_REPLIES
-    } else {
-        "1"
-    }
-}
-
 impl MessageService {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
@@ -293,7 +286,7 @@ impl MessageService {
             let topics: Vec<TopicRef> = sqlx::query_as(
                 "SELECT DISTINCT t.id,t.title,t.color FROM bot_message_links l
                 JOIN bot_topic_messages tm ON tm.message_id=l.target_id JOIN bot_topics t ON t.id=tm.topic_id
-                WHERE l.message_id=? ORDER BY t.id DESC",
+                WHERE l.message_id=? AND t.status='open' ORDER BY t.id DESC",
             )
             .bind(&message.id)
             .fetch_all(&mut *tx)
@@ -404,12 +397,43 @@ impl MessageService {
         Ok(rows)
     }
 
-    pub(crate) async fn page(
+    pub(crate) async fn chronological_context(
+        &self,
+        bot_id: &str,
+        id: &str,
+        radius: u32,
+    ) -> Result<Vec<BotMessage>> {
+        let mut tx = self.pool.begin().await?;
+        let mut rows = sqlx::query_as(&format!(
+            "WITH anchor AS (SELECT timeline_ms,id FROM bot_messages WHERE bot_id=?1 AND id=?2),
+             older AS (SELECT id FROM bot_messages WHERE bot_id=?1
+                 AND (timeline_ms,id) < (SELECT timeline_ms,id FROM anchor)
+                 ORDER BY timeline_ms DESC,id DESC LIMIT ?3),
+             newer AS (SELECT id FROM bot_messages WHERE bot_id=?1
+                 AND (timeline_ms,id) > (SELECT timeline_ms,id FROM anchor)
+                 ORDER BY timeline_ms,id LIMIT ?3)
+             SELECT {MESSAGE_COLUMNS} FROM bot_messages m
+             WHERE m.id IN (SELECT id FROM older UNION ALL SELECT id FROM anchor UNION ALL SELECT id FROM newer)
+             ORDER BY m.timeline_ms,m.id"
+        ))
+        .bind(bot_id)
+        .bind(id)
+        .bind(radius)
+        .fetch_all(&mut *tx)
+        .await?;
+        if rows.is_empty() {
+            return Err(Error::NotFound(format!("Bot message {id} not found")));
+        }
+        hydrate_messages_topics(&mut tx, rows.iter_mut().collect()).await?;
+        tx.commit().await?;
+        Ok(rows)
+    }
+
+    pub(crate) async fn timeline_page(
         &self,
         bot_id: &str,
         page: TimePage<'_>,
         limit: u32,
-        hide_topic_replies: bool,
     ) -> Result<Vec<TimedMessage>> {
         let mut query = sqlx::QueryBuilder::new(format!(
             "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = "
@@ -417,7 +441,7 @@ impl MessageService {
         query
             .push_bind(bot_id)
             .push(" AND ")
-            .push(timeline_visibility(hide_topic_replies));
+            .push(VISIBLE_WITHOUT_TOPIC_REPLIES);
         if let TimePage::Before(ms, id) | TimePage::After(ms, id) = page {
             query.push(if matches!(page, TimePage::After(..)) {
                 " AND (timeline_ms, id) > ("
@@ -440,16 +464,14 @@ impl MessageService {
         Ok(rows)
     }
 
-    pub(crate) async fn find(
+    pub(crate) async fn timeline_message(
         &self,
         bot_id: &str,
         id: &str,
-        hide_topic_replies: bool,
     ) -> Result<Option<TimedMessage>> {
         let mut tx = self.pool.begin().await?;
         let mut row: Option<TimedMessage> = sqlx::query_as(&format!(
-            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = ? AND id = ? AND {}",
-            timeline_visibility(hide_topic_replies)
+            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = ? AND id = ? AND {VISIBLE_WITHOUT_TOPIC_REPLIES}"
         ))
         .bind(bot_id)
         .bind(id)
