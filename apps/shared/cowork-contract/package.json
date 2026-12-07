@@ -10,6 +10,7 @@
     "./constants": "./src/constants.ts",
     "./errors": "./src/errors.ts",
     "./dto": "./src/dto.ts",
-    "./enums": "./src/enums.ts"
+    "./enums": "./src/enums.ts",
+    "./secret-scan": "./src/secret-scan.ts"
   }
 }
