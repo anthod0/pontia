@@ -8,9 +8,13 @@ export function createBotDirectory(device: DeviceRuntime) {
     () => ({ queryKey: ["bots"], queryFn: ({ signal }) => device.api.listBots(signal) }),
     () => device.queryClient,
   );
+  const ordered = $derived(bots.data && device.botOrder.sorted(bots.data));
+  $effect(() => {
+    if (bots.data) device.botOrder.prune(bots.data);
+  });
   const summaries = createQueries(
     () => ({
-      queries: (bots.data ?? []).map((bot) => ({
+      queries: (ordered ?? []).map((bot) => ({
         queryKey: ["bot-summary", bot.bot_id],
         queryFn: async ({ signal }: { signal: AbortSignal }): Promise<BotSummary> => {
           const { status, open_todo_count } = await device.api.getBotMessages(
@@ -65,7 +69,7 @@ export function createBotDirectory(device: DeviceRuntime) {
       return bots.isPending || summaries.some((query) => query.isPending);
     },
     get bots() {
-      return bots.data;
+      return ordered;
     },
     get summaries() {
       return data;
@@ -75,6 +79,9 @@ export function createBotDirectory(device: DeviceRuntime) {
     },
     get reloading() {
       return reloading;
+    },
+    move(source: string, target: string, after: boolean) {
+      if (ordered) device.botOrder.move(ordered, source, target, after);
     },
     reload,
   };

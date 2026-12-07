@@ -498,8 +498,8 @@ test("sidebar shows each Bot's work status and open todos", async () => {
   vi.restoreAllMocks();
 });
 
-test("switching Bots from the sidebar preserves the side panel", async () => {
-  const bots = ["first", "second"].map((id) => ({
+function sidebarBots(...ids: string[]) {
+  return ids.map((id) => ({
     bot_id: id,
     name: id,
     description: null,
@@ -510,6 +510,43 @@ test("switching Bots from the sidebar preserves the side panel", async () => {
     model: "test",
     reasoning_effort: null,
   }));
+}
+
+test("dragging a Bot above a sibling reorders the links without navigating", async () => {
+  const bots = sidebarBots("first", "second", "third");
+  const list = vi.spyOn(testDevice.api, "listBots").mockResolvedValue(bots);
+  try {
+    render(AppSidebarHost);
+    const first = await screen.findByRole("link", { name: "first" });
+    const third = screen.getByRole("link", { name: "third" });
+    vi.spyOn(first, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 120, 40));
+    const dataTransfer = { setData: vi.fn() };
+    await fireEvent.dragStart(third, { dataTransfer });
+    // jsdom uses a generic Event for drag events, without pointer coordinates.
+    for (const type of ["dragover", "drop"]) {
+      await fireEvent(
+        first,
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+          clientY: 5,
+          dataTransfer,
+        }),
+      );
+    }
+    await fireEvent.dragEnd(third);
+    expect(
+      within(first.closest("ul")!)
+        .getAllByRole("link")
+        .map((link) => link.textContent?.trim()),
+    ).toEqual(["third", "first", "second"]);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  } finally {
+    testDevice.botOrder.prune([]);
+    list.mockRestore();
+  }
+});
+
+test("switching Bots from the sidebar preserves the side panel", async () => {
+  const bots = sidebarBots("first", "second");
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue(bots);
   window.history.replaceState({}, "", "/dashboard/bots/first?panel=search&message=old-message");
   render(AppSidebarHost);

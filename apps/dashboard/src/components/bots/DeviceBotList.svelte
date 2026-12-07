@@ -28,6 +28,19 @@
   let menu = $state<{ bot: Bot; row: HTMLElement } | null>(null)
   let menuOpen = $state(false)
 
+  let dragging = $state<string | null>(null)
+  let dropTarget = $state<{ id: string; after: boolean } | null>(null)
+
+  function clearDrag() {
+    dragging = null
+    dropTarget = null
+  }
+
+  function belowMiddle(event: DragEvent) {
+    const row = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    return event.clientY >= row.top + row.height / 2
+  }
+
   const rail = $derived(sidebar.state === 'collapsed')
 
   // Like the /reload command in the Bot chat: the next message starts a new Bot Session generation.
@@ -97,7 +110,10 @@
         {@const todos = summary?.open_todo_count ?? 0}
         {@const path = `/bots/${encodeURIComponent(bot.bot_id)}`}
         {@const active = page.params.botId === bot.bot_id && (handle === undefined || handle === page.params.handle)}
-        <Sidebar.MenuItem>
+        <Sidebar.MenuItem class={dragging === bot.bot_id ? 'opacity-50' : undefined}>
+          {#if dropTarget?.id === bot.bot_id}
+            <span aria-hidden="true" class={`pointer-events-none absolute inset-x-1 z-10 h-0.5 rounded-full bg-primary ${dropTarget.after ? 'bottom-0' : 'top-0'}`}></span>
+          {/if}
           <ContextMenu.Root>
             <ContextMenu.Trigger>
               {#snippet child({ props: contextProps })}
@@ -105,6 +121,29 @@
                   class="group-has-data-[sidebar=menu-action]/menu-item:pr-3.5 touch-target:pr-12! h-auto min-h-12 gap-2.5 px-2 py-1.5 max-md:min-h-15 max-md:gap-3 max-md:px-2.5 max-md:py-2 [&_svg]:size-7 max-md:[&_svg]:size-9 group-data-[collapsible=icon]:min-h-0 group-data-[collapsible=icon]:p-1! group-data-[collapsible=icon]:[&_svg]:size-6">
                   {#snippet child({ props })}
                     <a {...props} href={scope ? scope + path : dashboardPath(path)} aria-current={active ? 'page' : undefined}
+                      draggable={(directory.bots?.length ?? 0) > 1}
+                      ondragstart={(event) => {
+                        if (!event.dataTransfer) return
+                        event.dataTransfer.effectAllowed = 'move'
+                        event.dataTransfer.setData('application/x-pontia-bot', bot.bot_id)
+                        dragging = bot.bot_id
+                      }}
+                      ondragover={(event) => {
+                        if (!dragging || dragging === bot.bot_id) return
+                        event.preventDefault()
+                        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+                        dropTarget = { id: bot.bot_id, after: belowMiddle(event) }
+                      }}
+                      ondragleave={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) dropTarget = null
+                      }}
+                      ondrop={(event) => {
+                        if (!dragging) return
+                        event.preventDefault()
+                        directory.move(dragging, bot.bot_id, belowMiddle(event))
+                        clearDrag()
+                      }}
+                      ondragend={clearDrag}
                       onclick={(event) => { event.preventDefault(); void navigate(path, undefined, { scope, preserveSidePanel: true }) }}>
                       <span class="relative shrink-0">
                         <BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} {working} />
