@@ -48,7 +48,7 @@ struct CodexData;
 impl ClientData for CodexData {
     fn timeline_cache_policy(&self) -> Option<TimelineCachePolicy> {
         Some(TimelineCachePolicy {
-            render_version: 1,
+            render_version: 2,
             read_while_online: true,
             backfill_all_turns_on_miss: false,
             supports_session_checkpoints: true,

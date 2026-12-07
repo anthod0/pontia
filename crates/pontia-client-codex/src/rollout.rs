@@ -248,33 +248,34 @@ impl TurnTimelineReader for CodexRollout {
                 {
                     continue; // Session reader owns checkpoint deduplication and gap ordering.
                 }
+                if let Some((kind, payload)) = native_detail(record) {
+                    let entry = TimelineItem {
+                        item_id: format!("codex:{thread}:{item_offset}"),
+                        kind: "tool_result".into(),
+                        raw_kind: Some(kind.into()),
+                        role: "tool".into(),
+                        title: Some(kind.into()),
+                        status: if kind == "error" {
+                            Some("error".into())
+                        } else {
+                            payload["status"].as_str().map(str::to_string)
+                        },
+                        occurred_at: record["timestamp"].as_str().map(str::to_string),
+                        content_preview: String::new(),
+                        call_id: None,
+                        managed_tool_use: None,
+                    };
+                    output.extend(
+                        crate::tool_use::native_timeline(payload, entry)
+                            .into_iter()
+                            .map(|item| TurnTimelineItem {
+                                turn_id: Some(range.turn_id.clone()),
+                                item,
+                            }),
+                    );
+                    continue;
+                }
                 if record["type"] != "response_item" {
-                    if let Some((kind, payload)) = native_detail(record) {
-                        let entry = TimelineItem {
-                            item_id: format!("codex:{thread}:{item_offset}"),
-                            kind: "tool_result".into(),
-                            raw_kind: Some(kind.into()),
-                            role: "tool".into(),
-                            title: Some(kind.into()),
-                            status: if kind == "error" {
-                                Some("error".into())
-                            } else {
-                                payload["status"].as_str().map(str::to_string)
-                            },
-                            occurred_at: record["timestamp"].as_str().map(str::to_string),
-                            content_preview: payload.to_string(),
-                            call_id: None,
-                            managed_tool_use: None,
-                        };
-                        output.extend(
-                            crate::tool_use::native_timeline(payload, entry)
-                                .into_iter()
-                                .map(|item| TurnTimelineItem {
-                                    turn_id: Some(range.turn_id.clone()),
-                                    item,
-                                }),
-                        );
-                    }
                     continue;
                 }
                 let payload = &record["payload"];
@@ -394,6 +395,10 @@ fn native_detail(record: &Value) -> Option<(&str, &Value)> {
     let payload = &record["payload"];
     match record["type"].as_str()? {
         "session_meta" | "turn_context" | "world_state" | "token_usage_record" => None,
+        "response_item" if payload["type"] == "web_search_call" => {
+            Some(("web_search_call", payload))
+        }
+        "response_item" => None,
         "event_msg" => match payload["type"].as_str()? {
             "task_complete" if !payload["error"].is_null() => Some(("error", &payload["error"])),
             "task_started"

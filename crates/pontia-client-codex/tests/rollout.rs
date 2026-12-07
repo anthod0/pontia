@@ -664,3 +664,30 @@ fn shell_calls_normalize_custom_inputs_and_preserve_shell_argument_boundaries() 
         ]
     );
 }
+
+#[test]
+fn extracts_native_mcp_and_web_search_invocations_from_rollout() {
+    let (_root, source) = fixture(&[
+        context("a"),
+        json!({"type":"event_msg","payload":{"type":"item_completed","item":{
+            "type":"McpToolCall","id":"lookup","server":"docs","tool":"lookup","arguments":{"q":"rust"},
+            "result":{"content":[{"type":"text","text":"found"}]}}}}),
+        item(
+            json!({"type":"web_search_call","id":"open","action":{"type":"open_page","url":"https://example.com"}}),
+        ),
+    ]);
+    let items = read(source, "a");
+    let [call, result, search, search_result] = items.as_slice() else {
+        panic!("expected two tool pairs")
+    };
+    assert_eq!(call.item.title.as_deref(), Some("docs/lookup"));
+    assert_eq!(call.item.content_preview, r#"{"q":"rust"}"#);
+    assert_eq!(result.item.content_preview, "found");
+    assert_eq!(search.item.title.as_deref(), Some("webSearch"));
+    assert_eq!(
+        serde_json::from_str::<Value>(&search.item.content_preview).unwrap(),
+        json!({"action":{"type":"openPage","url":"https://example.com"}})
+    );
+    assert_eq!(search_result.item.call_id.as_deref(), Some("open"));
+    assert!(search_result.item.content_preview.is_empty());
+}

@@ -1,3 +1,5 @@
+pub(crate) mod native;
+
 use pontia_agent_control::client_contract::raw_transcripts::{
     ManagedFileChange, ManagedFileOperation, ManagedToolUse, ManagedToolUseInput, TimelineItem,
 };
@@ -153,39 +155,54 @@ fn shell_word(word: &str) -> String {
 }
 
 pub(crate) fn native_timeline(item: &Value, mut entry: TimelineItem) -> Vec<TimelineItem> {
-    let Some(tool_use) = from_native(item) else {
+    let invocation = native::invocation(item);
+    let managed = from_native(item);
+    let paired = invocation.is_some();
+    if let Some((name, arguments)) = invocation {
+        entry.title = Some(name);
+        entry.content_preview = arguments.to_string();
+    } else if let Some(tool_use) = &managed {
+        entry.title = Some(tool_use.tool_name.clone());
+        entry.content_preview = item.to_string();
+    } else {
+        if entry.kind == "tool_result" {
+            entry.content_preview = item.to_string();
+        }
         return vec![entry];
-    };
+    }
     entry.kind = "tool_call".into();
     entry.role = "assistant".into();
-    entry.title = Some(tool_use.tool_name.clone());
     entry.call_id = item["id"]
         .as_str()
         .or_else(|| item["call_id"].as_str())
-        .map(str::to_owned);
-    entry.managed_tool_use = Some(tool_use);
+        .map(str::to_owned)
+        .or_else(|| paired.then(|| entry.item_id.clone()));
+    entry.managed_tool_use = managed;
 
-    let output_fields: &[&str] = if item["type"] == "dynamicToolCall" {
-        &["contentItems", "error"]
-    } else if item["aggregatedOutput"].is_string() {
-        &["aggregatedOutput", "error"]
-    } else if item["aggregated_output"].is_string() {
-        &["aggregated_output", "error"]
-    } else {
-        &["stdout", "stderr", "error"]
+    let output_fields: &[&str] = match item["type"].as_str() {
+        Some("dynamicToolCall" | "DynamicToolCall") => &["contentItems", "content_items", "error"],
+        Some("mcpToolCall" | "McpToolCall") => &["result", "error"],
+        Some("collabAgentToolCall" | "CollabAgentToolCall") => &[
+            "agentsStates",
+            "agents_states",
+            "receiverThreadIds",
+            "receiver_thread_ids",
+            "error",
+        ],
+        Some("webSearch" | "WebSearch" | "web_search_call") => &["results", "error"],
+        _ if item["aggregatedOutput"].is_string() => &["aggregatedOutput", "error"],
+        _ if item["aggregated_output"].is_string() => &["aggregated_output", "error"],
+        _ => &["stdout", "stderr", "error"],
     };
     let result = output_fields
         .iter()
         .filter_map(|key| item.get(*key).filter(|value| !value.is_null()))
-        .map(|value| {
-            value
-                .as_str()
-                .map(str::to_owned)
-                .unwrap_or_else(|| value.to_string())
-        })
+        .map(result_preview)
         .filter(|text| !text.is_empty())
         .collect::<Vec<_>>();
-    if result.is_empty() {
+    if (paired && matches!(item["status"].as_str(), Some("inProgress" | "in_progress")))
+        || (result.is_empty() && !paired)
+    {
         return vec![entry];
     }
     let failed = matches!(
@@ -212,4 +229,32 @@ pub(crate) fn native_timeline(item: &Value, mut entry: TimelineItem) -> Vec<Time
         ..entry.clone()
     };
     vec![entry, result]
+}
+
+fn result_preview(value: &Value) -> String {
+    if let Some(text) = value.as_str() {
+        return text.to_owned();
+    }
+    if let Some(parts) = value.as_array() {
+        return parts
+            .iter()
+            .map(result_preview)
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
+    for key in [
+        "text",
+        "message",
+        "content",
+        "structuredContent",
+        "structured_content",
+    ] {
+        if let Some(part) = value.get(key).filter(|part| !part.is_null()) {
+            let text = result_preview(part);
+            if !text.is_empty() {
+                return text;
+            }
+        }
+    }
+    value.to_string()
 }

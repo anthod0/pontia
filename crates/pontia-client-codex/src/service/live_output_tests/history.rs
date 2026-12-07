@@ -504,7 +504,7 @@ async fn native_history_keeps_commands_and_multi_file_changes_with_their_results
         serde_json::to_value(&dynamic[0].managed_tool_use).unwrap(),
         json!({"tool_name":"shell","input":{"type":"bash","command":"pwd"}})
     );
-    assert!(dynamic[1].content_preview.contains("/workspace"));
+    assert_eq!(dynamic[1].content_preview, "/workspace");
     let files = items
         .iter()
         .find(|item| item.call_id.as_deref() == Some("files"))
@@ -517,13 +517,23 @@ async fn native_history_keeps_commands_and_multi_file_changes_with_their_results
             {"path":"b.txt","operation":"delete","diff":"old"}
         ]}})
     );
-    let custom = items
-        .iter()
-        .find(|item| item.call_id.as_deref() == Some("custom"))
-        .unwrap();
-    assert!(custom.managed_tool_use.is_none());
+    let custom: Vec<_> = items
+        .into_iter()
+        .filter(|item| item.call_id.as_deref() == Some("custom"))
+        .collect();
+    let [call, result] = custom.as_slice() else {
+        panic!("expected MCP call and result")
+    };
+    assert_eq!(call.kind, "tool_call");
+    assert!(call.managed_tool_use.is_none());
+    assert_eq!(call.title.as_deref(), Some("custom/unknown"));
     assert_eq!(
-        serde_json::from_str::<Value>(&custom.content_preview).unwrap()["result"],
+        serde_json::from_str::<Value>(&call.content_preview).unwrap(),
+        json!({"key":1})
+    );
+    assert_eq!(result.kind, "tool_result");
+    assert_eq!(
+        serde_json::from_str::<Value>(&result.content_preview).unwrap(),
         json!({"value":2})
     );
     f.shutdown().await;

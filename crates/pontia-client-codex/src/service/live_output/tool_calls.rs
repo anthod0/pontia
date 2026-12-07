@@ -72,75 +72,7 @@ pub(super) fn from_native(item: &Value) -> Option<ToolCall> {
             }).collect::<Option<Vec<_>>>()?;
             ("fileChange".into(), json!({"changes":changes}))
         }
-        "mcpToolCall" => (
-            format!("{}/{}", nonempty(item, "server")?, nonempty(item, "tool")?),
-            item.get("arguments")?.clone(),
-        ),
-        "dynamicToolCall" => {
-            let tool = nonempty(item, "tool")?;
-            let name = match nonempty(item, "namespace") {
-                Some(namespace) => format!("{namespace}/{tool}"),
-                None => tool.into(),
-            };
-            (name, item.get("arguments")?.clone())
-        }
-        "sleep" => (
-            "clock.sleep".into(),
-            json!({"durationMs":item["durationMs"].as_u64()?}),
-        ),
-        "imageView" => ("imageView".into(), json!({"path":nonempty(item, "path")?})),
-        "webSearch" => {
-            let mut arguments = json!({});
-            if let Some(query) = nonempty(item, "query") {
-                arguments["query"] = json!(query);
-            }
-            let action = &item["action"];
-            let fields: &[&str] = match action["type"].as_str() {
-                Some("search") => &["query", "queries"],
-                Some("openPage") => &["url"],
-                Some("findInPage") => &["url", "pattern"],
-                _ => &[],
-            };
-            if !fields.is_empty() {
-                let mut input = json!({"type":action["type"]});
-                for field in fields {
-                    if let Some(value) = action.get(*field).filter(|value| !value.is_null()) {
-                        input[*field] = value.clone();
-                    }
-                }
-                arguments["action"] = input;
-            }
-            if arguments.as_object()?.is_empty() {
-                return None;
-            }
-            ("webSearch".into(), arguments)
-        }
-        "collabAgentToolCall" => {
-            let tool = nonempty(item, "tool")?;
-            let mut arguments = json!({});
-            match tool {
-                // A spawned agent's receiver ID is an output, not a call input.
-                "spawnAgent" => {}
-                "sendInput" | "resumeAgent" | "wait" | "closeAgent" | "sendMessage"
-                | "followupTask" | "interruptAgent" => {
-                    if let Some(receivers) = item["receiverThreadIds"].as_array() {
-                        if !receivers.iter().all(Value::is_string) {
-                            return None;
-                        }
-                        arguments["receiverThreadIds"] = json!(receivers);
-                    }
-                }
-                "listAgents" => {}
-                _ => return None,
-            }
-            for field in ["prompt", "model", "reasoningEffort"] {
-                if let Some(value) = item[field].as_str() {
-                    arguments[field] = json!(value);
-                }
-            }
-            (tool.into(), arguments)
-        }
-        _ => return None,
+        _ => crate::tool_use::native::invocation(item)?,
     };
     Some(ToolCall {
         id: id.into(),

@@ -54,7 +54,7 @@ pub(super) fn timeline(
                 ),
                 "reasoning" => ("thinking", "assistant", parts(&item["summary"])),
                 "contextCompaction" => ("context_compaction", "system", String::new()),
-                _ => ("tool_result", "tool", item.to_string()),
+                _ => ("tool_result", "tool", String::new()),
             };
             let entry = TimelineItem {
                 item_id: format!("codex:{native}:{id}"),
@@ -220,4 +220,103 @@ fn merge_rollout(
 
 fn timestamp(item: &TimelineItem) -> Option<OffsetDateTime> {
     OffsetDateTime::parse(item.occurred_at.as_deref()?, &Rfc3339).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn native_tool_replay_pairs_inputs_with_results() {
+        let cases = [
+            (
+                json!({"type":"mcpToolCall","server":"docs","tool":"lookup","arguments":{"q":"rust"},
+                "status":"failed","error":{"message":"denied"}}),
+                "docs/lookup",
+                json!({"q":"rust"}),
+                "denied",
+            ),
+            (
+                json!({"type":"dynamicToolCall","namespace":"local","tool":"lookup","arguments":{"n":2},
+                "success":true,"contentItems":[{"type":"inputText","text":"one"},{"type":"inputText","text":"two"}]}),
+                "local/lookup",
+                json!({"n":2}),
+                "one\ntwo",
+            ),
+            (
+                json!({"type":"webSearch","query":"rust","action":{"type":"search","query":"rust"},"results":[{"title":"Rust"}]}),
+                "webSearch",
+                json!({"query":"rust","action":{"type":"search","query":"rust"}}),
+                r#"{"title":"Rust"}"#,
+            ),
+            (
+                json!({"type":"imageView","path":"pic.png"}),
+                "imageView",
+                json!({"path":"pic.png"}),
+                "",
+            ),
+            (
+                json!({"type":"collabAgentToolCall","tool":"spawnAgent","prompt":"inspect","receiverThreadIds":["child"]}),
+                "spawnAgent",
+                json!({"prompt":"inspect"}),
+                "child",
+            ),
+            (
+                json!({"type":"sleep","durationMs":500}),
+                "clock.sleep",
+                json!({"durationMs":500}),
+                "",
+            ),
+        ];
+        for (mut item, title, arguments, output) in cases {
+            item["id"] = json!("item-1");
+            let entries = timeline(
+                &[json!({"id":"native","items":[item]})],
+                &HashMap::from([("native".into(), "turn".into())]),
+                &["turn".into()],
+                HashMap::new(),
+            )
+            .unwrap();
+            let [call, result] = entries.as_slice() else {
+                panic!("expected pair for {title}")
+            };
+            assert_eq!(call.item.kind, "tool_call");
+            assert_eq!(call.item.role, "assistant");
+            assert_eq!(result.item.kind, "tool_result");
+            assert_eq!(result.item.role, "tool");
+            assert_ne!(call.item.item_id, result.item.item_id);
+            for entry in [call, result] {
+                assert_eq!(entry.item.call_id.as_deref(), Some("item-1"));
+                assert_eq!(entry.item.title.as_deref(), Some(title));
+            }
+            assert_eq!(
+                serde_json::from_str::<Value>(&call.item.content_preview).unwrap(),
+                arguments
+            );
+            assert_eq!(result.item.content_preview, output);
+            if item["status"] == "failed" {
+                assert_eq!(result.item.status.as_deref(), Some("error"));
+            }
+        }
+    }
+
+    #[test]
+    fn running_dynamic_call_has_no_result_yet() {
+        let entries = timeline(
+            &[
+                json!({"id":"native","items":[{"id":"call","type":"dynamicToolCall","tool":"lookup",
+                "arguments":{},"status":"inProgress","contentItems":[]}]}),
+            ],
+            &HashMap::from([("native".into(), "turn".into())]),
+            &["turn".into()],
+            HashMap::new(),
+        )
+        .unwrap();
+        let [call] = entries.as_slice() else {
+            panic!("expected only the running call")
+        };
+        assert_eq!(call.item.kind, "tool_call");
+        assert_eq!(call.item.status.as_deref(), Some("inProgress"));
+    }
 }
