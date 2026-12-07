@@ -11,7 +11,7 @@
   function openFile(next: FilePreviewTarget) {
     child = next
     remember(next)
-    stack.open({ dismiss: () => (panel.file = target), title: next.path, content: nested })
+    stack.open({ dismiss: () => (panel.file.entry = target), title: next.path, content: nested })
   }
 </script>
 

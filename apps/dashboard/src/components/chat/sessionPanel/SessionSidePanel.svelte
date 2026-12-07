@@ -3,7 +3,7 @@
   import { tryUseCowork } from '../../../features/cowork/context'
   import TeamMessagesShortcut from '../../../features/cowork/TeamMessagesShortcut.svelte'
   import TeamMessagesTab from '../../../features/cowork/TeamMessagesTab.svelte'
-  import { page } from '$app/state'
+  import { untrack } from 'svelte'
   import { tick, type Snippet } from 'svelte'
   import SidePanelHeader from '$lib/components/ui/overlay/SidePanelHeader.svelte'
   import SidePanelTab from '$lib/components/ui/overlay/SidePanelTab.svelte'
@@ -65,11 +65,10 @@
 
   $effect(() => {
     const agentNode = sessionWorkflow.data?.agent_node
-    if (agentNode && !page.url.searchParams.has('workflow')) panel.workflowId = agentNode.workflow_id
+    if (agentNode && !untrack(() => panel.workflowId)) panel.workflowId = agentNode.workflow_id
   })
 
-  function openWorkflowSession(sessionId: string, workflowId: string): void {
-    panel.workflowId = workflowId
+  function openWorkflowSession(sessionId: string): void {
     void navigate(`/chat/${encodeURIComponent(sessionId)}`, undefined, { preserveSidePanel: true })
   }
 
@@ -118,8 +117,8 @@
       {/if}
     </Tabs.Content>
     <Tabs.Content value="files" class="flex min-h-0 flex-col">
-      {#if panel.file}
-        {#key panel.file}<FilePreviewPanel target={panel.file} onclose={() => panel.closeFile()} />{/key}
+      {#if panel.file.current}
+        {#key panel.file.entry}<FilePreviewPanel target={panel.file.current} onselect={target => panel.file.current = target} onclose={() => panel.closeFile()} />{/key}
       {:else if sessionFiles.length}
         <RecentFileList files={sessionFiles} onopen={file => panel.openFile({ device, ...file })}
           onclear={() => { recentFiles.current = withoutSessionRecentFiles(recentFiles.current, source.sessionId) }} />

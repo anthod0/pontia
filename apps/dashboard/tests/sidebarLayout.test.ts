@@ -635,7 +635,9 @@ test("sidebar shows semantic status dots except for terminal sessions, and opens
 
   await fireEvent.click(screen.getByText("main"));
 
-  expect(mocks.navigate).toHaveBeenCalledWith("/chat/session-active");
+  expect(mocks.navigate).toHaveBeenCalledWith("/chat/session-active", undefined, {
+    preserveSidePanel: true,
+  });
 });
 
 test("sidebar renames a recent session from the hover edit action without opening it", async () => {
@@ -1045,10 +1047,14 @@ test("chat shortcuts move down and up the active sessions in sidebar order", asy
   render(AppShellHost);
 
   await fireEvent.keyDown(window, { key: "j", code: "KeyJ", altKey: true });
-  expect(mocks.navigate).toHaveBeenLastCalledWith("/chat/session-bottom");
+  expect(mocks.navigate).toHaveBeenLastCalledWith("/chat/session-bottom", undefined, {
+    preserveSidePanel: true,
+  });
 
   await fireEvent.keyDown(window, { key: "k", code: "KeyK", altKey: true });
-  expect(mocks.navigate).toHaveBeenLastCalledWith("/chat/session-top");
+  expect(mocks.navigate).toHaveBeenLastCalledWith("/chat/session-top", undefined, {
+    preserveSidePanel: true,
+  });
 });
 
 test.each(["/dashboard", "/dashboard/bots/test-bot", "/dashboard/settings/common"])(
@@ -1088,13 +1094,17 @@ test("chat numeric shortcuts open active sessions by sidebar order within the se
   render(AppShellHost);
 
   await fireEvent.keyDown(window, { key: "2", code: "Digit2", altKey: true });
-  expect(mocks.navigate).toHaveBeenLastCalledWith("/chat/session-other");
+  expect(mocks.navigate).toHaveBeenLastCalledWith("/chat/session-other", undefined, {
+    preserveSidePanel: true,
+  });
 
   await fireEvent.click(screen.getByRole("button", { name: "Filter sessions" }));
   await fireEvent.click(screen.getByRole("menuitemradio", { name: /First workspace/ }));
 
   await fireEvent.keyDown(window, { key: "2", code: "Digit2", altKey: true });
-  expect(mocks.navigate).toHaveBeenLastCalledWith("/chat/session-second");
+  expect(mocks.navigate).toHaveBeenLastCalledWith("/chat/session-second", undefined, {
+    preserveSidePanel: true,
+  });
 });
 
 test("chat shortcuts are scoped to chat routes and work while typing", async () => {
@@ -1111,7 +1121,9 @@ test("chat shortcuts are scoped to chat routes and work while typing", async () 
   document.body.appendChild(input);
   input.focus();
   await fireEvent.keyDown(input, { key: "1", code: "Digit1", altKey: true });
-  expect(mocks.navigate).toHaveBeenLastCalledWith("/chat/session-recent");
+  expect(mocks.navigate).toHaveBeenLastCalledWith("/chat/session-recent", undefined, {
+    preserveSidePanel: true,
+  });
   input.remove();
 });
 
@@ -1227,7 +1239,9 @@ test("retrying a failed next page keeps loaded sessions usable and requests the 
   render(AppSidebarHost);
 
   await fireEvent.click(screen.getByRole("button", { name: "existing" }));
-  expect(mocks.navigate).toHaveBeenCalledWith("/chat/existing");
+  expect(mocks.navigate).toHaveBeenCalledWith("/chat/existing", undefined, {
+    preserveSidePanel: true,
+  });
   await fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: /Retry/ }));
   expect(mocks.loadMoreSidebarSessions).toHaveBeenCalledOnce();
 });

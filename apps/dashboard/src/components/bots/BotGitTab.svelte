@@ -9,7 +9,6 @@
   import { Skeleton } from '$lib/components/ui/skeleton/index.js'
   import { t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
-  import { createGitWorkspace } from '$lib/botGitWorkspace'
   import type { WorkspaceView } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
   import GitPanel from '../chat/git/GitPanel.svelte'
@@ -17,23 +16,18 @@
   import { workspaceTitle } from '../chat/sessionMetadata'
 
   /** The Git tab of a Bot chat's side panel: a Workspace picker over that Workspace's changes and history. Mounted only while the tab shows. */
-  let { botId }: { botId: string } = $props()
+  let { workspaceId, onchoose }: { workspaceId: string | null; onchoose: (id: string) => void } = $props()
 
   const device = useDeviceRuntime()
-  // The panel lives as long as its Bot chat page, which is recreated for another Bot.
-  // svelte-ignore state_referenced_locally
-  const saved = createGitWorkspace(device.id, botId)
   const workspacesQuery = device.workspaceQueries.createWorkspacesQuery()
   const workspaces = $derived(workspacesQuery.data ?? [])
   // A saved Workspace that is no longer registered, or cannot be read, counts as none chosen.
-  const workspace = $derived(workspaces.find(item => item.workspace_id === saved.current && !unavailable(item)) ?? null)
-  const git = new GitPanelState()
+  const workspace = $derived(workspaces.find(item => item.workspace_id === workspaceId && !unavailable(item)) ?? null)
   let view = $state<GitPanel>()
 
-  function choose(workspaceId: string) {
-    if (workspaceId === saved.current) return
-    saved.current = workspaceId
-    git.reset()
+  function choose(next: string) {
+    if (next === workspaceId) return
+    onchoose(next)
   }
 
   function unavailable(item: WorkspaceView): boolean {
@@ -57,6 +51,7 @@
 <div class="flex min-h-0 flex-1 flex-col" onkeydown={(event) => view?.keydown(event)}>
   {#if workspace}
     {#key `${device.id}\0${workspace.workspace_id}`}
+      {@const git = new GitPanelState()}
       <GitPanel bind:this={view} {device} workspaceId={workspace.workspace_id} {git}>
         {#snippet workspaceHeading()}
             <ResponsiveSelect value={workspace.workspace_id} onValueChange={choose}

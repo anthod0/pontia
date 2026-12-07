@@ -20,6 +20,7 @@ type PreviewFailure =
 export function createFilePreview(
   target: FilePreviewTarget,
   openFile?: (next: FilePreviewTarget) => void,
+  onselect?: (next: FilePreviewTarget) => void,
 ) {
   const tasks = fromStore(downloads);
   // The panel is recreated for each target opened from outside, so history starts from the initial target.
@@ -66,6 +67,7 @@ export function createFilePreview(
       }
       history[history.length - 1] = { ...current, view, scrollTop: scroller()?.scrollTop ?? 0 };
       history.push({ path: next.path, anchor: next.anchor ?? null, view: "preview", scrollTop: 0 });
+      onselect?.(next);
     },
   });
 
@@ -112,6 +114,7 @@ export function createFilePreview(
 
   function back() {
     history.pop();
+    onselect?.({ ...target, path, anchor: current.anchor });
   }
 
   function refresh() {

@@ -1,5 +1,7 @@
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
+import { untrack } from "svelte";
+import { panelTab, writePanel, type PanelItems } from "./sidePanelQuery";
 import { MediaQuery } from "svelte/reactivity";
 
 /** The query parameter that holds the open side panel's tab. Without it the panel is closed. */
@@ -11,15 +13,35 @@ export const sidePanelParam = "panel";
  * history entry; the overlay on narrower screens adds one, so Back closes it.
  */
 export class SidePanelRoute<Tab extends string> {
+  #items: () => PanelItems;
   #tabs: readonly Tab[];
   /** The tab to open on; it follows the tab last chosen on this page. */
   #last: Tab;
   #closing: Promise<void> | null = null;
   #wide = new MediaQuery("min-width: 1024px");
 
-  constructor(tabs: readonly [Tab, ...Tab[]], defaultTab: Tab = tabs[0]) {
+  constructor(tabs: readonly [Tab, ...Tab[]], defaultTab: Tab, items: () => PanelItems) {
+    this.#items = items;
     this.#tabs = tabs;
     this.#last = $state(defaultTab);
+  }
+
+  /** Restore a link or history entry, then keep changes to its active selection in this entry. */
+  sync(restore: (tab: Tab, params: URLSearchParams) => void, jump?: (message: string) => void) {
+    let previous: string | undefined;
+    const pathname = location.pathname;
+    $effect(() => {
+      const url = page.url;
+      if (url.pathname !== pathname || location.pathname !== pathname) return;
+      const tab = this.tab;
+      const message = jump && url.searchParams.get("message");
+      if (url.search !== previous) {
+        previous = url.search;
+        if (message) untrack(() => jump(message));
+        if (this.open) untrack(() => restore(tab, url.searchParams));
+      }
+      void this.#go(this.open ? tab : null, page.state, true, !!message);
+    });
   }
 
   /** Whether the panel sits beside the page instead of covering it. */
@@ -28,12 +50,12 @@ export class SidePanelRoute<Tab extends string> {
   }
 
   get open(): boolean {
-    return page.url.searchParams.has(sidePanelParam);
+    return panelTab(page.url.searchParams) !== null;
   }
 
   /** The tab in the URL; an unknown one shows the tab last chosen. */
   get tab(): Tab {
-    const value = page.url.searchParams.get(sidePanelParam);
+    const value = panelTab(page.url.searchParams);
     return this.#tabs.find((tab) => tab === value) ?? this.#last;
   }
 
@@ -47,7 +69,6 @@ export class SidePanelRoute<Tab extends string> {
   show(tab: Tab = this.tab): Promise<void> {
     this.#last = tab;
     if (this.#closing) return this.#closing;
-    if (this.open && page.url.searchParams.get(sidePanelParam) === tab) return Promise.resolve();
     const push = !this.open && !this.wide;
     return this.#go(tab, push ? { ...page.state, sidePanel: true } : page.state, !push);
   }
@@ -73,11 +94,17 @@ export class SidePanelRoute<Tab extends string> {
     return closing;
   }
 
-  #go(tab: Tab | null, state: App.PageState, replaceState: boolean): Promise<void> {
+  #go(
+    tab: Tab | null,
+    state: App.PageState,
+    replaceState: boolean,
+    clearMessage = false,
+  ): Promise<void> {
     // Some code edits the address directly, which page.url does not see.
     const url = new URL(location.href);
-    if (tab) url.searchParams.set(sidePanelParam, tab);
-    else url.searchParams.delete(sidePanelParam);
+    if (clearMessage) url.searchParams.delete("message");
+    writePanel(url, tab, tab ? this.#items() : undefined);
+    if (url.href === location.href) return Promise.resolve();
     return goto(`${url.pathname}${url.search}${url.hash}`, {
       replaceState,
       state,

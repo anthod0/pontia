@@ -161,7 +161,7 @@
     if (active?.runtime && (path.startsWith('/chat/') || path.startsWith('/bots/'))) {
       rememberLastPageSearch(active.runtime.id, window.location.search)
     }
-    returnToLastPage();
+    returnToLastPage("device-switch");
     void navigate('/', undefined, { scope: `/${target}` });
   }
 

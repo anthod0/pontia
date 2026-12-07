@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { openLinkedWorkflow } from '../../../features/workflows/deepLink.svelte'
+  import { PanelFile } from '../../../components/chat/panelFile.svelte'
+  import { linkedPreview } from '$lib/sidePanelQuery'
+  import { createGitWorkspace } from '$lib/botGitWorkspace'
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
   import { tryUseCowork } from '../../../features/cowork/context'
   import TeamMessagesShortcut from '../../../features/cowork/TeamMessagesShortcut.svelte'
@@ -10,7 +12,6 @@
   import SidePanelTab from '$lib/components/ui/overlay/SidePanelTab.svelte'
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
   import { createQuery } from '@tanstack/svelte-query'
-  import { page } from '$app/state'
   import { onMount, untrack, tick, type Snippet } from 'svelte'
   import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
   import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
@@ -57,7 +58,6 @@
   import { registerShortcut } from '$lib/shortcuts/dispatch'
   import { adjacentValue } from '$lib/shortcuts/sessionNavigation'
   import WorkflowPanel from '../../../features/workflows/WorkflowPanel.svelte'
-  import { useSessionPanel } from '../../../components/chat/sessionPanel/sessionPanelContext.svelte'
   import { navigate } from '$lib/navigation'
   import { activeWorkflowCount } from '../../../features/workflows/model'
   import { botWorkflowsQuery } from '../../../features/workflows/queries'
@@ -82,9 +82,12 @@
     return () => action?.set(null)
   })
   const device = useDeviceRuntime()
-  const sessionPanel = useSessionPanel()
+  const savedWorkspace = createGitWorkspace(device.id, untrack(() => bot.bot_id))
+  let workspace = $state<string | null>(savedWorkspace.current)
   // The Bot chat page's URL says whether the panel is open and on which tab.
-  const panel = new SidePanelRoute<PanelTab>(botPanelTabs, 'todo')
+  const panel = new SidePanelRoute<PanelTab>(botPanelTabs, 'todo', () => ({
+    file: file.current?.path, fileSession: file.current?.sessionId, preview: preview?.rawHref, workflow: selectedWorkflowId, workspace, context: selected,
+  }))
   const cowork = tryUseCowork()
   const showTeam = $derived(cowork?.enabled && cowork.summary.hasTeams)
   let teamTrigger = $state<HTMLButtonElement | null>(null)
@@ -97,15 +100,8 @@
     const next = adjacentValue(botPanelTabs.filter(tab => tab !== 'team' || showTeam), activeTab, event.shiftKey ? -1 : 1) as PanelTab
     void panel.show(next)
   })
-  let lastJump: string | null = null
-  $effect(() => {
-    if (!cowork?.enabled) return
-    const target = page.url.searchParams.get('message')
-    if (target && target !== lastJump) untrack(() => void onjump(target))
-    lastJump = target
-  })
   let preview = $state.raw<LocalhostPreviewTarget | null>(null)
-  let file = $state.raw<FilePreviewTarget | null>(null)
+  const file = new PanelFile()
   // The panel lives as long as its Bot chat page, which is recreated for another Bot.
   // svelte-ignore state_referenced_locally
   const recentFiles = createRecentFiles(device.id, bot.bot_id)
@@ -139,7 +135,7 @@
   }
 
   export function openFile(target: FilePreviewTarget) {
-    file = target
+    file.entry = target
     recentFiles.current = withRecentFile(recentFiles.current, { sessionId: target.sessionId, path: target.path })
     void panel.show('files')
   }
@@ -158,8 +154,7 @@
     void panel.show('workflows')
   }
 
-  function openWorkflowSession(sessionId: string, workflowId: string): void {
-    sessionPanel?.openWorkflow(workflowId)
+  function openWorkflowSession(sessionId: string): void {
     void navigate(`/chat/${encodeURIComponent(sessionId)}`, undefined, { preserveSidePanel: true })
   }
 
@@ -238,7 +233,14 @@
     if (next !== null) current.text = next
     else submitReply(current)
   }
-  openLinkedWorkflow(viewWorkflow)
+  panel.sync((tab, params) => {
+    if (tab === 'files') {
+      file.restore(device, params.get('file'), params.get('fileSession'))
+    } else if (tab === 'preview') preview = linkedPreview(params, preview)
+    else if (tab === 'context') selected = params.get('context')
+    else if (tab === 'git') workspace = params.get('workspace')
+    else if (tab === 'workflows') selectedWorkflowId = params.get('workflow')
+  }, id => void onjump(id))
 </script>
 
 {#if showTeam}<TeamMessagesShortcut open={() => void panel.show('team')} />{/if}
@@ -319,8 +321,8 @@
       {/if}
     </Tabs.Content>
     <Tabs.Content value="files" class="flex min-h-0 flex-col">
-      {#if file}
-        {#key file}<FilePreviewPanel target={file} onclose={() => { file = null }} />{/key}
+      {#if file.current}
+        {#key file.entry}<FilePreviewPanel target={file.current} onselect={target => file.current = target} onclose={() => { file.entry = null }} />{/key}
       {:else if recentFiles.current.length}
         <RecentFileList files={recentFiles.current} onopen={recent => openFile({ device, ...recent })} onclear={() => { recentFiles.current = [] }} />
       {:else}
@@ -348,7 +350,7 @@
       <BotMessageSearch {bot} active={panel.open && panel.tab === 'search'} bind:text={searchText} bind:filter={searchFilter} {fileSessionId} selected={searchSelected} onselect={jumpToResult} />
     </Tabs.Content>
     <Tabs.Content value="git" class="flex min-h-0 flex-col">
-      {#if panel.tab === 'git'}<BotGitTab botId={bot.bot_id} />{/if}
+      {#if panel.tab === 'git'}<BotGitTab workspaceId={workspace} onchoose={id => { savedWorkspace.current = workspace = id }} />{/if}
     </Tabs.Content>
     <Tabs.Content value="workflows" class="flex min-h-0 flex-col">
       <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} bind:selectedId={selectedWorkflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} onquote={quoteWorkflow} />

@@ -31,12 +31,13 @@ beforeEach(() => {
 });
 
 test("preserves a supported side panel tab during chat navigation", async () => {
+  history.replaceState({}, "", "/office-mac/chat/current?panel=files&file=notes.md");
   await navigate("/chat/next", undefined, {
     scope: "/travel-laptop",
     replaceState: true,
     preserveSidePanel: true,
   });
-  expect(goto).toHaveBeenLastCalledWith("/travel-laptop/chat/next?panel=git", {
+  expect(goto).toHaveBeenLastCalledWith("/travel-laptop/chat/next?panel=files", {
     replaceState: true,
   });
 });

@@ -1,5 +1,6 @@
 import { getContext, setContext, untrack } from "svelte";
 import type { LocalhostPreviewTarget } from "$lib/localhostPreview";
+import { linkedPreview } from "$lib/sidePanelQuery";
 import { SidePanelRoute } from "$lib/sidePanelRoute.svelte";
 import type { PersistedState } from "$lib/storage";
 import type { RecentFile } from "$lib/botRecentFiles";
@@ -8,6 +9,7 @@ import { withRecentPreview } from "$lib/recentPreviews";
 import { sessionPanelTabs, type SessionPanelTab } from "$lib/sessionPanelTab";
 import type { DeviceRuntime } from "../../../device/runtime";
 import type { FilePreviewTarget } from "../filePreviewContext";
+import { PanelFile } from "../panelFile.svelte";
 import { GitPanelState } from "../git/gitPanelState.svelte";
 
 export type { SessionPanelTab } from "$lib/sessionPanelTab";
@@ -25,17 +27,20 @@ export type SessionPanelSource = {
  * it reopens on the tab last used.
  */
 export class SessionPanel {
-  #route = new SidePanelRoute<SessionPanelTab>(sessionPanelTabs);
+  #route = new SidePanelRoute<SessionPanelTab>(sessionPanelTabs, "files", () => ({
+    file: this.file.current?.path,
+    preview: this.preview?.rawHref,
+    workflow: this.workflowId,
+  }));
   mobileEntry?: { sessionId: string; tab: SessionPanelTab };
   source = $state.raw<SessionPanelSource | null>(null);
   /** The last Session shown, kept while the next session page loads. */
   #last: SessionPanelSource | null = null;
   preview = $state.raw<LocalhostPreviewTarget | null>(null);
   /** The file previewed in the Files tab. */
-  file = $state.raw<FilePreviewTarget | null>(null);
+  readonly file = new PanelFile();
   /** What the Git tab shows for the Session's Workspace. */
   readonly git = new GitPanelState();
-  /** The Workflow detail kept open while navigating among its Agent Node Sessions. */
   workflowId = $state<string | null>(null);
   #recentFiles = new Map<string, PersistedState<RecentFile[]>>();
   /** Set when the panel is opened by hand, telling it to take focus. Remounts leave focus where it is. */
@@ -66,8 +71,9 @@ export class SessionPanel {
     untrack(() => {
       const last = this.#last;
       if (last?.device !== source.device || last.sessionId !== source.sessionId) {
-        this.file = null;
+        this.file.entry = null;
         this.preview = null;
+        this.workflowId = null;
       }
       if (last?.device !== source.device || last.workspaceId !== source.workspaceId) {
         this.git.reset();
@@ -80,6 +86,18 @@ export class SessionPanel {
         if (this.source === source) this.source = null;
       });
     };
+  }
+
+  syncQuery(device: DeviceRuntime, sessionId: string) {
+    this.#route.sync((tab, params) => {
+      if (tab === "files") {
+        this.file.restore(device, params.get("file"), sessionId);
+      } else if (tab === "preview") {
+        this.preview = linkedPreview(params, this.preview);
+      } else if (tab === "workflows") {
+        this.workflowId = params.get("workflow");
+      }
+    });
   }
 
   toggle(): void {
@@ -115,7 +133,7 @@ export class SessionPanel {
       sessionId: target.sessionId,
       path: target.path,
     });
-    this.file = target;
+    this.file.entry = target;
     this.#show("files", false);
   }
 
@@ -127,7 +145,7 @@ export class SessionPanel {
   }
 
   closeFile(): void {
-    this.file = null;
+    this.file.entry = null;
   }
 
   openTeamMessages(): void {

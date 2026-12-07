@@ -36,8 +36,13 @@ import {untrack} from 'svelte'
   } as const
   const skeletonLines = [42, 68, 55, 0, 74, 61, 83, 36, 0, 58, 70, 47, 64, 29]
 
-  let { target, onclose, openFile }: { target: FilePreviewTarget; onclose: () => void; openFile?: (next:FilePreviewTarget)=>void } = $props()
-const preview = untrack(() => createFilePreview(target, openFile))
+  let { target, onclose, openFile, onselect }: {
+    target: FilePreviewTarget
+    onclose: () => void
+    openFile?: (next: FilePreviewTarget) => void
+    onselect?: (next: FilePreviewTarget) => void
+  } = $props()
+  const preview = untrack(() => createFilePreview(target, openFile, onselect))
 </script>
 
 {#snippet actions()}

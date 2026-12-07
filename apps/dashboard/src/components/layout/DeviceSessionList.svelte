@@ -100,7 +100,7 @@
   }
 
   function openSession(sessionId: string) {
-    go(`/chat/${sessionId}`)
+    void navigate(`/chat/${sessionId}`, undefined, { scope: handle && `/${handle}`, preserveSidePanel: true })
   }
 
   function setSessionActionMenuOpen(actionKey: string, open: boolean): void {

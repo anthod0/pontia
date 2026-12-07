@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { openLinkedWorkflow } from '../../../features/workflows/deepLink.svelte'
   import { onMount } from 'svelte'
   import { t } from '$lib/i18n'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
@@ -23,7 +22,9 @@
     action?.set(sidebarButton)
     return () => action?.set(null)
   })
-  openLinkedWorkflow(id => panel?.openWorkflow(id))
+  // The route keys this component by Session.
+  // svelte-ignore state_referenced_locally
+  panel?.syncQuery(device, sessionId)
 </script>
 
 {#snippet sidebarButton()}

@@ -599,6 +599,10 @@ test("opens context from the message menu and locates an earlier linked message"
   const linked = panel.querySelector(`[data-context-message="${first.id}"]`)!;
   await within(linked).findByText("certificate");
   expect(context).toHaveBeenCalledWith(bot.bot_id, latest.id, expect.any(AbortSignal));
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({
+    panel: "context",
+    context: latest.id,
+  });
   expect(linked.querySelector("time")).toHaveAttribute("datetime", first.created_at);
   await fireEvent.click(
     within(linked).getByRole("button", {

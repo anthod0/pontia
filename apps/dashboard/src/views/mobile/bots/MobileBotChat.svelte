@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { openLinkedWorkflow } from '../../../features/workflows/deepLink.svelte'
+  import MobilePanelEntry from '../../../shell/mobile/MobilePanelEntry.svelte'
+  import { createGitWorkspace } from '$lib/botGitWorkspace'
   import { useMobileHeader } from '../../../shell/mobile/header'
-  import { page } from '$app/state'
   import { onMount, untrack } from 'svelte'
   import { t } from '$lib/i18n'
   import { botWorkStatusLabel } from '$lib/i18n/status'
@@ -105,7 +105,7 @@
       action.set(null)
     }
   })
-  let target = untrack(() => page.url.searchParams.get('message'))
+  let target = $state<string | null>(null)
   $effect(() => {
     if (target && timeline.bot) {
       const id = target
@@ -113,8 +113,26 @@
       untrack(() => void chat.jumpTo(id))
     }
   })
-  openLinkedWorkflow(openWorkflow)
+  const savedWorkspace = createGitWorkspace(device.id, untrack(() => chat.botId))
+  let workspace = $state<string | null>(savedWorkspace.current)
+  function openPanel(tab: string, params: URLSearchParams) {
+    if (tab === 'files') {
+      const path = params.get('file'), sessionId = params.get('fileSession')
+      if (path && sessionId) openFile({ device, sessionId, path })
+      else select('files')
+    } else if (tab === 'git') {
+      workspace = params.get('workspace')
+      select('git')
+    } else if (tab === 'workflows') {
+      const id = params.get('workflow')
+      if (id) openWorkflow(id)
+      else select('workflows')
+    } else if (tab === 'context') viewContext(params.get('context') ?? '')
+    else if (tab === 'todo') select('todos')
+    else if (tab === 'search') select('search')
+  }
 </script>
+<MobilePanelEntry botId={chat.botId} open={openPanel} onmessage={id => target = id} />
 {#snippet chip()}
   {#if chat.quote}<BotQuoteChip quote={chat.quote} speaker={chat.quoteSpeaker(chat.quote)} image={chat.quoteImage(chat.quote)} onremove={() => chat.setQuote(null)} />{/if}
 {/snippet}
@@ -167,7 +185,7 @@
   </div>
 {/snippet}
 {#snippet git()}
-  <div class="mobile-bot-screen flex h-full flex-col"><BotGitTab botId={chat.botId} /></div>
+  <div class="mobile-bot-screen flex h-full flex-col"><BotGitTab workspaceId={workspace} onchoose={id => { savedWorkspace.current = workspace = id }} /></div>
 {/snippet}
 {#snippet workflows()}<MobileWorkflowScreen target={{ kind: 'bot', botId: chat.botId, workflowId }} onquote={chat.addWorkflowReference} />{/snippet}
 {#snippet search()}{#if timeline.bot}<MobileBotSearchScreen bot={timeline.bot} fileSessionId={timeline.fileLinkSession?.session_id ?? null} onselect={jump} />{/if}{/snippet}

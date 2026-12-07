@@ -308,6 +308,11 @@ test("opens an attached text file in the file preview panel and leaves binary fi
   expect(screen.queryByRole("button", { name: "Preview bundle.zip" })).not.toBeInTheDocument();
   await fireEvent.click(screen.getByRole("button", { name: "Preview notes.md" }));
   await within(screen.getByRole("complementary")).findByRole("heading", { name: "Notes" });
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({
+    panel: "files",
+    file: "/work/notes.md",
+    fileSession: "main",
+  });
   expect(read).toHaveBeenCalledWith("main", "/work/notes.md", expect.any(AbortSignal));
 });
 
@@ -535,6 +540,7 @@ test("Bot shortcuts move between Bots in directory order and wrap", async () => 
   render(BotChatPage, { botId: bot.bot_id });
   await screen.findByRole("log");
   await waitFor(() => expect(testDevice.api.listBots).toHaveBeenCalled());
+  await waitFor(() => expect(location.search).toBe("?panel=search"));
 
   await fireEvent.keyDown(window, { code: "KeyB", altKey: true });
   await waitFor(() => expect(location.pathname).toBe("/dashboard/bots/b"));
@@ -871,4 +877,21 @@ test("ignores repeated retry clicks while reload is pending", async () => {
   expect(send).not.toHaveBeenCalled();
   finish();
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
+});
+
+test("a legacy workflow link is replaced and clears when the user returns to the list", async () => {
+  attachments(["notes.md"]);
+  vi.mocked(testDevice.api.listWorkflows).mockResolvedValue([workflowListItem]);
+  vi.spyOn(testDevice.api, "getWorkflow").mockResolvedValue(workflowDetail);
+  history.replaceState({}, "", "/bots/a?workflow=wf_mobile");
+  const entries = history.length;
+  render(BotChatPage, { botId: bot.bot_id });
+  await screen.findByRole("heading", { name: "Mobile release" });
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({
+    panel: "workflows",
+    workflow: "wf_mobile",
+  });
+  await fireEvent.click(screen.getByRole("tab", { name: /Workflows/ }));
+  await waitFor(() => expect(location.search).toBe("?panel=workflows"));
+  expect(history.length).toBe(entries);
 });

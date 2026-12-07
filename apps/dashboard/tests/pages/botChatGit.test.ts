@@ -130,10 +130,18 @@ test("picks a Workspace, shows its changes and diff, and remembers it for the Bo
     "docs",
   );
 
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({
+    panel: "git",
+    workspace: "workspace-2",
+  });
   await fireEvent.click(row);
   await waitFor(() =>
     expect(panel.querySelector("[data-git-diff]")?.textContent).toContain("fn new() {}"),
   );
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({
+    panel: "git",
+    workspace: "workspace-2",
+  });
   // Esc leaves the diff, and on the list it leaves the side panel alone.
   await fireEvent.keyDown(panel.querySelector("[data-git-diff]")!, { key: "Escape" });
   await within(panel).findByRole("button", { name: "Staged: src/lib.rs" });
@@ -442,4 +450,15 @@ test("stages all from a truncated list whose visible files are staged", async ()
       body: { all: true },
     }),
   );
+});
+
+test("a Bot Git link uses the linked workspace even when another is saved", async () => {
+  history.replaceState({}, "", "?panel=git&workspace=workspace-2&context=stale");
+  localStorage.setItem('pontia.botGitWorkspace:["local","a"]', "workspace-1");
+  render(BotChatPreviewHarness, { botId: bot.bot_id });
+  await screen.findByRole("combobox", { name: "Workspace: docs" });
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({
+    panel: "git",
+    workspace: "workspace-2",
+  });
 });

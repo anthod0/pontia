@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { openLinkedWorkflow } from '../../../features/workflows/deepLink.svelte'
+  import MobilePanelEntry from '../../../shell/mobile/MobilePanelEntry.svelte'
   import MobileDeviceMenuItems from '../../../shell/mobile/MobileDeviceMenuItems.svelte'
   import { onDestroy, onMount, tick } from 'svelte'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
@@ -70,7 +70,7 @@
       return
     }
     panel.tab = tab
-    panel.file = null
+    panel.file.entry = null
     panel.git.reset()
     activeLayer = stack.open({
       title: $t(tab === 'files' ? 'files.title' : 'git.title'),
@@ -116,7 +116,7 @@
   const status = $derived(session.workspace_id ? $statuses[session.workspace_id] : undefined)
   let file = $state.raw<FilePreviewTarget>()
   function remember(target: FilePreviewTarget) {
-    panel.file = target
+    panel.file.entry = target
     recent.current = withSessionRecentFile(recent.current, { path: target.path, sessionId: target.sessionId })
   }
   export function openFile(target: FilePreviewTarget) {
@@ -126,8 +126,18 @@
     const id = stack.open({ title: target.path, content: preview, dismiss: () => panel.closeFile() })
     if (!stack.layers.some((l) => l.id === activeLayer)) activeLayer = id
   }
-  openLinkedWorkflow(id => { if (!fromList) openWorkflow(id) })
+  function openPanel(tab: string, params: URLSearchParams) {
+    const path = params.get('file')
+    if (tab === 'files' && path) openFile({ device, sessionId: session.session_id, path })
+    else if (tab === 'files' || tab === 'git') openWorkspace(tab)
+    else if (tab === 'workflows') {
+      const id = params.get('workflow')
+      if (id) openWorkflow(id)
+      else openWorkflows()
+    }
+  }
 </script>
+{#if !fromList}<MobilePanelEntry open={openPanel} botId={session.ownership?.bot_id} />{/if}
 
 {#snippet preview()}{#if file}<MobileFilePreviewScreen target={file} {remember} />{/if}{/snippet}
 {#snippet files()}<MobileSessionFilesScreen

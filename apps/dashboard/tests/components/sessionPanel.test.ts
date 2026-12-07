@@ -257,6 +257,7 @@ test("returns to the latest localhost page after switching tabs and reopening th
   const address = screen.getByRole("textbox", { name: "Preview address" });
   await fireEvent.input(address, { target: { value: "/latest" } });
   await fireEvent.submit(address.closest("form")!);
+  expect(new URLSearchParams(location.search).get("preview")).toBe("http://localhost:4173/latest");
   await fireEvent.click(screen.getByRole("tab", { name: "Files" }));
   await fireEvent.click(sidebarButton());
   await fireEvent.click(sidebarButton());
@@ -356,6 +357,8 @@ test("local file links open in the Files tab, which lists them again after a rel
   await within(sidePanel()).findByRole("heading", { name: "notes" });
 
   // Another Session on the same panel closes the file and lists only its own files.
+  history.pushState({}, "", "/chat/session-2?panel=files");
+  dispatchEvent(new PopStateEvent("popstate"));
   await second.rerender({ sessionId: "session-2" });
   expect(await within(sidePanel()).findByText("No open file")).toBeVisible();
   await second.rerender({ sessionId: "session-1" });
@@ -657,4 +660,37 @@ test("reads a chosen branch's history and a commit's file diffs without checking
   expect(
     within(panel).getByRole("combobox", { name: "Branch to show: origin/feature" }),
   ).toBeVisible();
+});
+
+test("restores a linked file and replaces its selection as tabs switch and close", async () => {
+  history.replaceState({}, "", "?panel=files&file=%2Fwork%2Fnotes.md&keep=1#chat");
+  const entries = history.length;
+  render(SessionPanelHarness);
+  await within(sidePanel()).findByRole("heading", { name: "notes" });
+  await fireEvent.click(screen.getByRole("tab", { name: "Git" }));
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({
+    keep: "1",
+    panel: "git",
+  });
+  await fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+  expect(new URLSearchParams(location.search).get("file")).toBe("/work/notes.md");
+  await fireEvent.click(within(sidePanel()).getByRole("button", { name: "Close" }));
+  expect(location.search).toBe("?keep=1");
+  expect(location.hash).toBe("#chat");
+  expect(history.length).toBe(entries);
+});
+
+test("following a file link and going back both update the shared URL", async () => {
+  vi.mocked(testDevice.fileApi.pathFileContent).mockImplementation(
+    async (_, path) => new Response(path.endsWith("notes.md") ? "[Guide](./guide.md)" : "# Guide"),
+  );
+  history.replaceState({}, "", "?panel=files&file=%2Fwork%2Fnotes.md");
+  render(SessionPanelHarness);
+  const entries = history.length;
+  await fireEvent.click(await within(sidePanel()).findByRole("link", { name: "Preview guide.md" }));
+  await within(sidePanel()).findByRole("heading", { name: "Guide" });
+  expect(new URLSearchParams(location.search).get("file")).toBe("/work/guide.md");
+  await fireEvent.click(within(sidePanel()).getByRole("button", { name: "Back" }));
+  expect(new URLSearchParams(location.search).get("file")).toBe("/work/notes.md");
+  expect(history.length).toBe(entries);
 });

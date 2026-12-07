@@ -18,7 +18,7 @@
     () => ({
       queryKey: ['bot-message-context', bot.bot_id, id],
       queryFn: ({ signal }) => device.api.getBotMessageContext(bot.bot_id, id, signal),
-      enabled: open,
+      enabled: open && !!id,
     }),
     () => device.queryClient,
   )
@@ -31,7 +31,7 @@
 </script>
 
 <MobileBotSheet bind:open fixed title={$t('bots.context')} subtitle={messages ? `${$t('bots.contextCount', { count: messages.length })}${range ? ` · ${range}` : ''}` : undefined}>
-  <BotContextList
+  {#if !id}<p class="p-3 text-sm">{$t('bots.noSelection')}</p>{:else}<BotContextList
     {bot}
     selected={id}
     {messages}
@@ -41,5 +41,5 @@
     {fileLinkSession}
     onretry={() => void result.refetch()}
     onjump={jump}
-  />
+  />{/if}
 </MobileBotSheet>

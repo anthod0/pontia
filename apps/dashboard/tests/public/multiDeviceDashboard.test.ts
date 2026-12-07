@@ -274,7 +274,7 @@ test("switching devices restores each device's own chat query", async () => {
   fixture.listed[1].deviceId = "travel-device-id";
   localStorage.setItem(
     "pontia.lastPage:travel-laptop",
-    JSON.stringify({ kind: "chat", id: "last-travel", search: "?panel=files" }),
+    JSON.stringify({ kind: "chat", id: "last-travel", search: "?panel=files&file=notes.md" }),
   );
   window.history.replaceState({}, "", "/office-mac/chat/same?panel=git");
   render(MultiDeviceDashboardHarness);

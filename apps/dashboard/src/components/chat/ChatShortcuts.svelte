@@ -17,6 +17,10 @@
   const overview = $derived(snapshotSessionOverview(overviewQuery.data))
   const shortcutSessions = $derived(recentActiveSessions(overview, $selectedWorkspaceId))
 
+  function openSession(id: string) {
+    void navigate(`/chat/${id}`, undefined, { scope: newChatHandle && `/${newChatHandle}`, preserveSidePanel: true })
+  }
+
   function openChat(path: string, options?: Record<string, string>): void {
     if (newChatHandle) void navigate(path, options, { scope: `/${newChatHandle}` })
     else if (options) void navigate(path, options)
@@ -46,12 +50,12 @@
   registerShortcut('newChat', openNewChatFromCurrentRoute)
   registerShortcut('openChatByPosition', event => {
     const sessionId = sessionIdAtShortcutIndex(shortcutSessions, event.code.slice(-1))
-    if (sessionId) openChat(`/chat/${sessionId}`)
+    if (sessionId) openSession(sessionId)
   })
   function openAdjacent(direction: 1 | -1) {
     const current = sessionIdFromChatPath(dashboardRelativePath())
     const sessionId = adjacentSessionId(shortcutSessions, current, direction)
-    if (sessionId) openChat(`/chat/${sessionId}`)
+    if (sessionId) openSession(sessionId)
   }
   registerShortcut('nextChat', () => openAdjacent(1))
   registerShortcut('previousChat', () => openAdjacent(-1))

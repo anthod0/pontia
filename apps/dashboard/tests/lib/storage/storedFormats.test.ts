@@ -58,7 +58,7 @@ test("the last page and query are saved as JSON per device and the opened tab as
     await import("../../../src/lib/lastPage");
   rememberLastPage("office-mac", { kind: "bot", id: "bot-1" });
   expect(localStorage.getItem("pontia.lastPage:office-mac")).toBe('{"kind":"bot","id":"bot-1"}');
-  rememberLastPageSearch("office-mac", "?panel=context");
+  rememberLastPageSearch("office-mac", "?panel=context&message=once&token=secret");
   expect(localStorage.getItem("pontia.lastPage:office-mac")).toBe(
     '{"kind":"bot","id":"bot-1","search":"?panel=context"}',
   );

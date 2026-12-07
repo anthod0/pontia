@@ -298,3 +298,17 @@ test("offers setup and the full catalog when an enabled client has no quick temp
   expect(region.getByRole("button", { name: /Ask Reviewer/ })).toBeEnabled();
   expect(region.queryByRole("button", { name: /Coder/ })).toBeNull();
 });
+
+test("opens a linked mobile workflow once and leaves a clean history entry underneath", async () => {
+  history.replaceState({}, "", "?workflow=wf_mobile&keep=1");
+  vi.spyOn(testDevice.api, "listWorkflows").mockResolvedValue([workflowListItem]);
+  vi.spyOn(testDevice.api, "getWorkflow").mockResolvedValue(workflowDetail);
+  const entries = history.length;
+  openChat();
+  await screen.findByRole("heading", { name: "Mobile release" });
+  expect(location.search).toBe("?keep=1");
+  expect(history.length).toBe(entries + 1);
+  history.back();
+  await waitFor(() => expect(history.state?.mobileLayer).toBeUndefined());
+  expect(location.search).toBe("?keep=1");
+});
