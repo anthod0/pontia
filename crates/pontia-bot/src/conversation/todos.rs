@@ -5,8 +5,12 @@ use crate::messages::{BotMessage, TodoAction, TodoList};
 
 impl ConversationService {
     pub async fn todos(&self, bot_id: &str) -> Result<TodoList> {
+        self.todos_in_topic(bot_id, None).await
+    }
+
+    pub async fn todos_in_topic(&self, bot_id: &str, topic: Option<&str>) -> Result<TodoList> {
         self.records.get(bot_id).await?;
-        self.messages.todos(bot_id).await
+        self.messages.todos(bot_id, topic).await
     }
 
     pub async fn change_todo(

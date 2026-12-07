@@ -34,6 +34,7 @@ pub use generation::GenerationLimits;
 mod sessions;
 mod timeline;
 mod todos;
+mod topics;
 pub use timeline::{NOTICE_EVENTS, TimelinePage};
 
 const APPLICATION_ID: &str = "bot";
@@ -54,6 +55,7 @@ pub struct SentBotMessage {
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ConversationUpdate {
+    TopicChanged { topic_id: String },
     Typing,
     Changed,
     Reset,
@@ -396,7 +398,7 @@ impl ConversationService {
             .messages
             .reply(&bot.bot_id, &request.session_id, &request.input)
             .await?;
-        if !request.input.todo && sent.resolved.is_empty() {
+        if !request.input.todo && request.input.resolve_todos.is_empty() {
             progress.1 = Some(sent.message.clone());
         }
         Ok(sent)

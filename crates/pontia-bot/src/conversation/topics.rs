@@ -1,0 +1,51 @@
+use super::{ConversationService, ConversationUpdate};
+use crate::messages::topics::{
+    CreateTopicInput, CreatedTopic, TopicListFilter, TopicListPage, TopicMessagesPage, TopicService,
+};
+use pontia_core::Result;
+
+impl ConversationService {
+    pub(super) fn topics(&self) -> TopicService {
+        TopicService::new(self.control.db())
+    }
+
+    pub async fn create_topic(
+        &self,
+        bot_id: &str,
+        input: CreateTopicInput,
+    ) -> Result<CreatedTopic> {
+        let activity = self.activity(bot_id);
+        let _recording = activity.recording.lock().await;
+        let created = self.topics().create_topic(bot_id, input).await?;
+        activity.notify(ConversationUpdate::TopicChanged {
+            topic_id: created.topic.id.clone(),
+        });
+        Ok(created)
+    }
+
+    pub async fn list_topics(
+        &self,
+        bot_id: &str,
+        filter: TopicListFilter,
+        before: Option<&str>,
+        limit: u32,
+    ) -> Result<TopicListPage> {
+        self.records.get(bot_id).await?;
+        self.topics()
+            .list_topics(bot_id, filter, before, limit)
+            .await
+    }
+
+    pub async fn topic_messages_page(
+        &self,
+        bot_id: &str,
+        topic_id: &str,
+        before: Option<&str>,
+        around: Option<&str>,
+        limit: u32,
+    ) -> Result<TopicMessagesPage> {
+        self.topics()
+            .topic_messages_page(bot_id, topic_id, before, around, limit)
+            .await
+    }
+}

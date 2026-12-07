@@ -159,11 +159,17 @@ async fn user_todo_changes_notify_once_and_preserve_who_closed_it() {
     assert_eq!(duplicate.unwrap(), first);
     assert!(matches!(&first.todo, Some(Todo::Done { by, message_id: None, .. }) if by == "user"));
     assert_eq!(service.todos(id).await.unwrap().recently_resolved, [first]);
+    let mut updates = service.subscribe(id);
     let sent = service
         .send_to_user(reply("Acknowledged".into(), false, vec![todo.clone()]))
         .await
         .unwrap();
     assert_eq!(sent.already_resolved, [todo.as_str()]);
+    assert!(matches!(updates.try_recv(), Ok(ConversationUpdate::Typing)));
+    assert!(matches!(
+        updates.try_recv(),
+        Ok(ConversationUpdate::Changed)
+    ));
     for _ in 0..2 {
         assert!(
             matches!(service.change_todo(id, &todo, Mark).await.unwrap().todo, Some(Todo::Open {by,..}) if by == "user")

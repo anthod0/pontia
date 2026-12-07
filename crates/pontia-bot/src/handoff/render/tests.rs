@@ -79,6 +79,8 @@ fn message(id: &str, kind: MessageKind, content: &str, status: MessageStatus) ->
             created_at: "2026-11-21T13:00:00Z".into(),
             status,
             todo: None,
+            root_topic: None,
+            topics: vec![],
         },
     }
 }

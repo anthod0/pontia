@@ -127,6 +127,11 @@ impl MessageService {
         let more = hits.len() > limit as usize;
         hits.truncate(limit as usize);
         let next_before = more.then(|| hits.last().unwrap().message.id.clone());
+        super::hydrate_messages_topics(
+            &mut *self.pool.acquire().await?,
+            hits.iter_mut().map(|hit| &mut hit.message).collect(),
+        )
+        .await?;
         Ok(SearchPage {
             messages: hits,
             next_before,

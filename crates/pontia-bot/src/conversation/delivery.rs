@@ -16,7 +16,7 @@ enum DeliveryMode {
 }
 
 enum Input {
-    New(String),
+    New(String, Option<String>),
     Retry(String),
 }
 
@@ -74,8 +74,20 @@ impl ConversationService {
     }
 
     pub async fn send(&self, bot_id: &str, content: &str) -> Result<SentBotMessage> {
-        self.start_delivery(bot_id, Input::New(content.to_owned()))
-            .await
+        self.send_in_topic(bot_id, content, None).await
+    }
+
+    pub async fn send_in_topic(
+        &self,
+        bot_id: &str,
+        content: &str,
+        topic_id: Option<&str>,
+    ) -> Result<SentBotMessage> {
+        self.start_delivery(
+            bot_id,
+            Input::New(content.to_owned(), topic_id.map(str::to_owned)),
+        )
+        .await
     }
 
     pub async fn retry(&self, bot_id: &str, message_id: &str) -> Result<SentBotMessage> {
@@ -96,9 +108,9 @@ impl ConversationService {
         let activity = self.activity(bot_id);
         let recording = activity.recording.lock().await;
         let message = match input {
-            Input::New(content) => {
+            Input::New(content, topic) => {
                 self.messages
-                    .append(bot_id, MessageKind::UserInput, &content)
+                    .append_in_topic(bot_id, MessageKind::UserInput, &content, topic.as_deref())
                     .await?
             }
             Input::Retry(id) => self.messages.retry(bot_id, &id).await?,
@@ -367,10 +379,24 @@ impl ConversationService {
             } else {
                 input.into()
             };
+            let topic_header = self
+                .topics()
+                .user_reply_topic(bot_id, id)
+                .await?
+                .map(|t| {
+                    format!(
+                        "\nTopic: {} ({})",
+                        t.title.split_whitespace().collect::<Vec<_>>().join(" "),
+                        t.id
+                    )
+                })
+                .unwrap_or_default();
             self.track_user_delivery(bot_id, session_id, id, position)
                 .await?;
-            InputPayload::from(format!("Source: User\nMessage: {id}\n\n{content}"))
-                .with_metadata(serde_json::json!({"correlation_id": id}))
+            InputPayload::from(format!(
+                "Source: User\nMessage: {id}{topic_header}\n\n{content}"
+            ))
+            .with_metadata(serde_json::json!({"correlation_id": id}))
         } else {
             InputPayload::from(input)
         };

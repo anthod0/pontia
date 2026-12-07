@@ -1,0 +1,391 @@
+use super::{BotMessage, MessageKind, MessageStatus, summary};
+use pontia_core::{Error, Result};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, SqliteConnection, SqlitePool};
+use std::collections::HashMap;
+
+mod page;
+pub(crate) use page::counts;
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, sqlx::Type, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum TopicColor {
+    Blue,
+    Orange,
+    Purple,
+    Aqua,
+    Yellow,
+    Green,
+    Indigo,
+    Rose,
+}
+
+const MAX_IMPORT_CONTEXT: i64 = 200;
+
+const COLORS: [TopicColor; 8] = [
+    TopicColor::Blue,
+    TopicColor::Orange,
+    TopicColor::Purple,
+    TopicColor::Aqua,
+    TopicColor::Yellow,
+    TopicColor::Green,
+    TopicColor::Indigo,
+    TopicColor::Rose,
+];
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, sqlx::Type, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum TopicMembership {
+    Root,
+    Context,
+    Reply,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, FromRow, PartialEq, Eq)]
+pub struct TopicRef {
+    pub id: String,
+    pub title: String,
+    pub color: TopicColor,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct TopicLatestReply {
+    pub id: String,
+    pub kind: MessageKind,
+    pub summary: String,
+    pub created_at: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct BotTopicSummary {
+    pub id: String,
+    pub bot_id: String,
+    pub title: String,
+    pub color: TopicColor,
+    pub root_message_id: String,
+    pub created_at: String,
+    pub last_activity_at: String,
+    pub message_count: i64,
+    pub reply_count: i64,
+    pub open_todo_count: i64,
+    pub latest_reply: Option<TopicLatestReply>,
+    pub root_summary: String,
+}
+
+const SUMMARY: &str = include_str!("topics/summary.sql");
+
+#[derive(FromRow)]
+struct SummaryRow {
+    #[sqlx(flatten)]
+    topic: TopicRef,
+    bot_id: String,
+    root_message_id: String,
+    root_kind: MessageKind,
+    root_content: String,
+    created_at: String,
+    last_activity_at: String,
+    last_activity_ms: i64,
+    message_count: i64,
+    open_todo_count: i64,
+    latest_id: Option<String>,
+    latest_kind: Option<MessageKind>,
+    latest_content: Option<String>,
+    latest_created_at: Option<String>,
+}
+
+impl From<SummaryRow> for BotTopicSummary {
+    fn from(row: SummaryRow) -> Self {
+        let latest_reply = row.latest_id.map(|id| {
+            let kind = row.latest_kind.expect("joined message kind");
+            TopicLatestReply {
+                id,
+                kind,
+                summary: summary(
+                    kind,
+                    &row.latest_content.expect("joined message content"),
+                    120,
+                ),
+                created_at: row.latest_created_at.expect("joined message timestamp"),
+            }
+        });
+        Self {
+            id: row.topic.id,
+            title: row.topic.title,
+            color: row.topic.color,
+            bot_id: row.bot_id,
+            root_message_id: row.root_message_id,
+            created_at: row.created_at,
+            last_activity_at: row.last_activity_at,
+            message_count: row.message_count,
+            reply_count: row.message_count - 1,
+            open_todo_count: row.open_todo_count,
+            latest_reply,
+            root_summary: summary(row.root_kind, &row.root_content, 120),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateTopicInput {
+    pub root_message_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub include_context: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CreatedTopic {
+    pub topic: BotTopicSummary,
+    pub imported_count: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TopicListFilter {
+    #[default]
+    All,
+    Todo,
+}
+
+#[derive(Serialize)]
+pub struct TopicListPage {
+    pub topics: Vec<BotTopicSummary>,
+    pub total_count: i64,
+    pub todo_topic_count: i64,
+    pub next_before: Option<String>,
+}
+
+#[derive(Serialize, FromRow)]
+pub struct TopicMessageEntry {
+    #[sqlx(flatten)]
+    #[serde(flatten)]
+    pub message: BotMessage,
+    pub membership: TopicMembership,
+    #[serde(skip)]
+    message_timeline_ms: i64,
+}
+
+#[derive(Serialize)]
+pub struct TopicMessagesPage {
+    pub topic: BotTopicSummary,
+    pub root_message: BotMessage,
+    pub entries: Vec<TopicMessageEntry>,
+    pub next_before: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct TopicService {
+    pool: SqlitePool,
+}
+
+impl TopicService {
+    pub fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+
+    pub async fn create_topic(
+        &self,
+        bot_id: &str,
+        input: CreateTopicInput,
+    ) -> Result<CreatedTopic> {
+        let title = input.title.trim();
+        if !(1..=60).contains(&title.chars().count()) {
+            return Err(Error::Domain(
+                "Topic title must contain 1 to 60 characters".into(),
+            ));
+        }
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let (ms, status): (i64, MessageStatus) =
+            sqlx::query_as("SELECT timeline_ms,status FROM bot_messages WHERE bot_id=? AND id=?")
+                .bind(bot_id)
+                .bind(&input.root_message_id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or_else(|| Error::NotFound("Bot message not found".into()))?;
+        if status != MessageStatus::Normal {
+            return Err(Error::StateConflict(
+                "Retry the failed message first".into(),
+            ));
+        }
+        if let Some(id) =
+            sqlx::query_scalar::<_, String>("SELECT id FROM bot_topics WHERE root_message_id=?")
+                .bind(&input.root_message_id)
+                .fetch_optional(&mut *tx)
+                .await?
+        {
+            return Err(Error::Conflict {
+                code: "topic_already_exists",
+                message: id,
+            });
+        }
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM bot_topics WHERE bot_id=?")
+            .bind(bot_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        let id = format!("btop_{}", uuid::Uuid::now_v7());
+        sqlx::query(
+            "INSERT INTO bot_topics(id,bot_id,root_message_id,title,color) VALUES(?,?,?,?,?)",
+        )
+        .bind(&id)
+        .bind(bot_id)
+        .bind(&input.root_message_id)
+        .bind(title)
+        .bind(COLORS[count as usize % COLORS.len()])
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms) VALUES(?,?,'root',?)")
+            .bind(&id).bind(&input.root_message_id).bind(ms).execute(&mut *tx).await?;
+        let imported_count = if input.include_context {
+            sqlx::query(&format!("{} INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms)
+                SELECT ?,m.id,'context',m.timeline_ms FROM bot_messages m CROSS JOIN selected s
+                WHERE m.id != s.id AND m.status='normal' AND m.id IN (SELECT id FROM ancestors UNION SELECT id FROM descendants)
+                ORDER BY abs(m.timeline_ms-s.timeline_ms),m.id DESC LIMIT {MAX_IMPORT_CONTEXT}",super::CONTEXT_CTE))
+                .bind(bot_id).bind(&input.root_message_id).bind(&id).execute(&mut *tx).await?.rows_affected()
+        } else {
+            0
+        };
+        let topic = topic_summary(&mut tx, bot_id, &id).await?;
+        tx.commit().await?;
+        Ok(CreatedTopic {
+            topic,
+            imported_count,
+        })
+    }
+
+    pub(crate) async fn user_reply_topic(
+        &self,
+        bot: &str,
+        message: &str,
+    ) -> Result<Option<TopicRef>> {
+        Ok(sqlx::query_as(
+            "SELECT t.id,t.title,t.color FROM bot_topics t JOIN bot_topic_messages tm ON tm.topic_id=t.id
+             WHERE t.bot_id=? AND tm.message_id=? AND tm.membership='reply'",
+        )
+        .bind(bot)
+        .bind(message)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+}
+
+async fn topic_summary(
+    conn: &mut SqliteConnection,
+    bot: &str,
+    id: &str,
+) -> Result<BotTopicSummary> {
+    sqlx::query_as::<_, SummaryRow>(&format!("{SUMMARY} WHERE t.bot_id=? AND t.id=?"))
+        .bind(bot)
+        .bind(id)
+        .fetch_optional(conn)
+        .await?
+        .map(Into::into)
+        .ok_or_else(|| Error::NotFound(format!("Topic {id} not found")))
+}
+
+pub(super) async fn attach_reply(
+    conn: &mut SqliteConnection,
+    message: &BotMessage,
+    topic: &TopicRef,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms)
+        SELECT ?,id,'reply',timeline_ms FROM bot_messages WHERE id=?",
+    )
+    .bind(&topic.id)
+    .bind(&message.id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("UPDATE bot_topics SET last_activity_at=max(last_activity_at,?) WHERE id=?")
+        .bind(&message.created_at)
+        .bind(&topic.id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn hydrate_messages_topics(
+    conn: &mut SqliteConnection,
+    mut messages: Vec<&mut BotMessage>,
+) -> Result<()> {
+    if messages.is_empty() {
+        return Ok(());
+    }
+    let ids = serde_json::to_string(&messages.iter().map(|m| &m.id).collect::<Vec<_>>())?;
+    #[derive(FromRow)]
+    struct Member {
+        message_id: String,
+        #[sqlx(flatten)]
+        topic: TopicRef,
+    }
+    let members: Vec<Member> = sqlx::query_as(
+        "SELECT tm.message_id,t.id,t.title,t.color FROM bot_topic_messages tm
+        JOIN bot_topics t ON t.id=tm.topic_id WHERE tm.message_id IN (SELECT value FROM json_each(?))
+        ORDER BY t.last_activity_ms DESC,t.id DESC",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    if members.is_empty() {
+        return Ok(());
+    }
+    let mut refs = HashMap::<_, Vec<_>>::new();
+    for row in members {
+        refs.entry(row.message_id).or_default().push(row.topic);
+    }
+    let roots: Vec<SummaryRow> = sqlx::query_as(&format!(
+        "{SUMMARY} WHERE t.root_message_id IN (SELECT value FROM json_each(?))"
+    ))
+    .bind(ids)
+    .fetch_all(conn)
+    .await?;
+    let summaries: HashMap<_, _> = roots
+        .into_iter()
+        .map(|r| (r.root_message_id.clone(), Box::new(r.into())))
+        .collect();
+    for m in &mut messages {
+        m.topics = refs.get(&m.id).cloned().unwrap_or_default();
+        m.root_topic = summaries.get(&m.id).cloned();
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+
+    #[tokio::test]
+    async fn context_import_skips_failed_messages_and_keeps_nearest_two_hundred() {
+        let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+        run_migrations(&pool).await.unwrap();
+        sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES('b','bot','generic','a','m');
+            WITH RECURSIVE numbers(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM numbers WHERE n<215)
+            INSERT INTO bot_messages(id,bot_id,kind,content,created_at,status)
+            SELECT CAST(n AS TEXT),'b','user_input','question',strftime('%Y-%m-%dT%H:%M:%fZ',n,'unixepoch'),
+                   CASE WHEN n=1 THEN 'failed' ELSE 'normal' END FROM numbers;
+            INSERT INTO bot_message_links(message_id,target_id) SELECT id,'0' FROM bot_messages WHERE id!='0';")
+            .execute(&pool).await.unwrap();
+        let topics = TopicService::new(pool);
+        let created = topics
+            .create_topic(
+                "b",
+                CreateTopicInput {
+                    root_message_id: "0".into(),
+                    title: "topic".into(),
+                    include_context: true,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(created.imported_count, 200);
+        assert_eq!(created.topic.message_count, 201);
+        assert_eq!(created.topic.latest_reply.unwrap().id, "201");
+        let failed = topics
+            .topic_messages_page("b", &created.topic.id, None, Some("1"), 1)
+            .await;
+        assert!(matches!(failed, Err(Error::NotFound(_))));
+    }
+}

@@ -4,6 +4,8 @@ mod links;
 pub use links::MessageLinks;
 mod search;
 pub use search::{SearchHit, SearchPage, SearchType};
+pub mod topics;
+use topics::{BotTopicSummary, TopicRef, hydrate_messages_topics};
 mod todos;
 pub use todos::{TodoAction, TodoList};
 
@@ -14,6 +16,17 @@ use sqlx::SqlitePool;
 use std::collections::BTreeSet;
 
 use crate::conversation::{Reply, SentReply};
+
+const CONTEXT_CTE: &str = "WITH RECURSIVE
+                selected AS (SELECT id, timeline_ms FROM bot_messages WHERE bot_id = ? AND id = ?),
+                ancestors(id) AS (
+                    SELECT id FROM selected UNION
+                    SELECT target_id FROM bot_message_links JOIN ancestors ON message_id = ancestors.id
+                ),
+                descendants(id) AS (
+                    SELECT id FROM selected UNION
+                    SELECT message_id FROM bot_message_links JOIN descendants ON target_id = descendants.id
+                )";
 
 const MAX_RELATED: usize = 5;
 
@@ -132,6 +145,12 @@ pub struct BotMessage {
     pub status: MessageStatus,
     #[sqlx(default, json(nullable))]
     pub todo: Option<Todo>,
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_topic: Option<Box<BotTopicSummary>>,
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub topics: Vec<TopicRef>,
 }
 
 #[derive(Serialize)]
@@ -164,12 +183,22 @@ impl MessageService {
         kind: MessageKind,
         content: &str,
     ) -> Result<BotMessage> {
+        self.append_in_topic(bot_id, kind, content, None).await
+    }
+
+    pub async fn append_in_topic(
+        &self,
+        bot_id: &str,
+        kind: MessageKind,
+        content: &str,
+        topic_id: Option<&str>,
+    ) -> Result<BotMessage> {
         let (content, quoted) = match kind {
             MessageKind::UserInput => crate::quote::user_input(content),
             MessageKind::BotReply => (content.into(), None),
         };
         let mut tx = self.pool.begin().await?;
-        let message = append_message(
+        let mut message = append_message(
             &mut *tx,
             bot_id,
             kind,
@@ -179,6 +208,17 @@ impl MessageService {
         .await?;
         if let Some(crate::quote::Target(target)) = quoted {
             link_message(&mut tx, &message, &target).await?;
+        }
+        if let Some(id) = topic_id {
+            let topic: TopicRef =
+                sqlx::query_as("SELECT id,title,color FROM bot_topics WHERE bot_id=? AND id=?")
+                    .bind(bot_id)
+                    .bind(id)
+                    .fetch_optional(&mut *tx)
+                    .await?
+                    .ok_or_else(|| Error::NotFound(format!("Topic {id} not found")))?;
+            topics::attach_reply(&mut tx, &message, &topic).await?;
+            message.topics.push(topic);
         }
         tx.commit().await?;
         Ok(message)
@@ -228,6 +268,20 @@ impl MessageService {
                     "related message {target} does not exist in this Bot chat"
                 )));
             }
+        }
+        if !reply.related_to.is_empty() || !reply.resolve_todos.is_empty() {
+            let topics: Vec<TopicRef> = sqlx::query_as(
+                "SELECT DISTINCT t.id,t.title,t.color FROM bot_message_links l
+                JOIN bot_topic_messages tm ON tm.message_id=l.target_id JOIN bot_topics t ON t.id=tm.topic_id
+                WHERE l.message_id=? ORDER BY t.id DESC",
+            )
+            .bind(&message.id)
+            .fetch_all(&mut *tx)
+            .await?;
+            for topic in &topics {
+                topics::attach_reply(&mut tx, &message, topic).await?;
+            }
+            message.topics = topics;
         }
         let mut resolved = Vec::new();
         let mut already_resolved = Vec::new();
@@ -292,27 +346,25 @@ impl MessageService {
     }
 
     pub async fn context(&self, bot_id: &str, id: &str) -> Result<MessageContext> {
-        let mut rows: Vec<TimedMessage> = sqlx::query_as(
-            &format!("WITH RECURSIVE
-                selected AS (SELECT id, timeline_ms FROM bot_messages WHERE bot_id = ? AND id = ?),
-                ancestors(id) AS (
-                    SELECT id FROM selected UNION
-                    SELECT target_id FROM bot_message_links JOIN ancestors ON message_id = ancestors.id
-                ),
-                descendants(id) AS (
-                    SELECT id FROM selected UNION
-                    SELECT message_id FROM bot_message_links JOIN descendants ON target_id = descendants.id
-                )
+        let mut tx = self.pool.begin().await?;
+        let mut rows: Vec<TimedMessage> = sqlx::query_as(&format!(
+            "{CONTEXT_CTE}
              SELECT {MESSAGE_COLUMNS} FROM bot_messages m CROSS JOIN selected s
              WHERE m.id IN (SELECT id FROM ancestors UNION SELECT id FROM descendants)
-             ORDER BY m.id = s.id DESC, abs(m.timeline_ms - s.timeline_ms), m.id DESC LIMIT 51"),
-        ).bind(bot_id).bind(id).fetch_all(&self.pool).await?;
+             ORDER BY m.id = s.id DESC, abs(m.timeline_ms - s.timeline_ms), m.id DESC LIMIT 51"
+        ))
+        .bind(bot_id)
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
         if rows.is_empty() {
             return Err(Error::NotFound(format!("Bot message {id} not found")));
         }
         let truncated = rows.len() > 50;
         rows.truncate(50);
         rows.sort_by(|a, b| (a.timeline_ms, &a.message.id).cmp(&(b.timeline_ms, &b.message.id)));
+        hydrate_messages_topics(&mut tx, rows.iter_mut().map(|r| &mut r.message).collect()).await?;
+        tx.commit().await?;
         Ok(MessageContext {
             messages: rows.into_iter().map(|row| row.message).collect(),
             truncated,
@@ -320,12 +372,16 @@ impl MessageService {
     }
 
     pub async fn list(&self, bot_id: &str) -> Result<Vec<BotMessage>> {
-        Ok(sqlx::query_as(&format!(
+        let mut tx = self.pool.begin().await?;
+        let mut rows: Vec<BotMessage> = sqlx::query_as(&format!(
             "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = ? ORDER BY created_at, id"
         ))
         .bind(bot_id)
-        .fetch_all(&self.pool)
-        .await?)
+        .fetch_all(&mut *tx)
+        .await?;
+        hydrate_messages_topics(&mut tx, rows.iter_mut().collect()).await?;
+        tx.commit().await?;
+        Ok(rows)
     }
 
     pub(crate) async fn page(
@@ -353,36 +409,50 @@ impl MessageService {
                 " ORDER BY timeline_ms DESC, id DESC LIMIT "
             })
             .push_bind(limit);
-        Ok(query.build_query_as().fetch_all(&self.pool).await?)
+        let mut tx = self.pool.begin().await?;
+        let mut rows: Vec<TimedMessage> = query.build_query_as().fetch_all(&mut *tx).await?;
+        hydrate_messages_topics(&mut tx, rows.iter_mut().map(|r| &mut r.message).collect()).await?;
+        tx.commit().await?;
+        Ok(rows)
     }
 
     pub(crate) async fn find(&self, bot_id: &str, id: &str) -> Result<Option<TimedMessage>> {
-        Ok(sqlx::query_as(&format!(
+        let mut tx = self.pool.begin().await?;
+        let mut row: Option<TimedMessage> = sqlx::query_as(&format!(
             "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = ? AND id = ?"
         ))
         .bind(bot_id)
         .bind(id)
-        .fetch_optional(&self.pool)
-        .await?)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(row) = &mut row {
+            hydrate_messages_topics(&mut tx, vec![&mut row.message]).await?;
+        }
+        tx.commit().await?;
+        Ok(row)
     }
 
     pub(crate) async fn retry(&self, bot_id: &str, id: &str) -> Result<BotMessage> {
-        sqlx::query_as(
+        let mut tx = self.pool.begin().await?;
+        let mut message = sqlx::query_as(
             "UPDATE bot_messages SET status = 'normal'
              WHERE bot_id = ? AND id = ? AND status = 'failed' RETURNING *",
         )
         .bind(bot_id)
         .bind(id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(|| {
             Error::StateConflict("Only failed messages in this Bot chat can be retried".into())
-        })
+        })?;
+        hydrate_messages_topics(&mut tx, vec![&mut message]).await?;
+        tx.commit().await?;
+        Ok(message)
     }
 
     pub(crate) async fn fail(&self, message: &BotMessage) -> Result<BotMessage> {
         let mut tx = self.pool.begin().await?;
-        let failed = sqlx::query_as(
+        let mut failed = sqlx::query_as(
             "UPDATE bot_messages SET status = 'failed'
              WHERE bot_id = ? AND id = ? RETURNING *",
         )
@@ -394,6 +464,7 @@ impl MessageService {
             .bind(&message.id)
             .execute(&mut *tx)
             .await?;
+        hydrate_messages_topics(&mut tx, vec![&mut failed]).await?;
         tx.commit().await?;
         Ok(failed)
     }

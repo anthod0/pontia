@@ -20,6 +20,7 @@ Complete reply text
 EOF
 ```
 
+- When a `Source: User` message has a `Topic:` header, include `--related-to <Message ID>` when replying with `pontia bot send-to-user`.
 - Link continuations with `--related-to` (repeat it when covering several matters), never unrelated matters. For an unquoted `Source: User` continuation, run `link-message` and the first `send-to-user` in the same shell call; skip linking for a new matter or a message containing `<user_quote>`.
 - When the user must decide or act, send one decision per message with `--todo` and continue independent work.
   Check `Open todos`. Resolve an answered or obsolete todo with a brief explanation and `--resolve-todo ID`; follow unfinished or reopened requests, keep unanswered questions open, and reopen cancelled todos only if circumstances change.

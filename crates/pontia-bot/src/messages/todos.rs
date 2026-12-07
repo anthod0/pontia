@@ -16,23 +16,43 @@ pub enum TodoAction {
 }
 
 impl MessageService {
-    pub(crate) async fn todos(&self, bot_id: &str) -> Result<TodoList> {
+    pub(crate) async fn todos(&self, bot_id: &str, topic: Option<&str>) -> Result<TodoList> {
         let mut tx = self.pool.begin().await?;
+        if let Some(id) = topic
+            && !sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT 1 FROM bot_topics WHERE bot_id=? AND id=?)",
+            )
+            .bind(bot_id)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?
+        {
+            return Err(Error::NotFound(format!("Topic {id} not found")));
+        }
         let query = format!(
             "SELECT {MESSAGE_COLUMNS} FROM bot_messages m
-            JOIN bot_todos t ON t.message_id = m.id WHERE m.bot_id = ?"
+            JOIN bot_todos t ON t.message_id = m.id WHERE m.bot_id = ? AND (? IS NULL OR m.id IN (SELECT message_id FROM bot_topic_messages WHERE topic_id=?))"
         );
-        let open = sqlx::query_as(&format!(
+        let mut open: Vec<BotMessage> = sqlx::query_as(&format!(
             "{query} AND t.state = 'open' ORDER BY t.opened_at DESC, m.id DESC"
         ))
         .bind(bot_id)
+        .bind(topic)
+        .bind(topic)
         .fetch_all(&mut *tx)
         .await?;
-        let recently_resolved = sqlx::query_as(&format!(
+        let mut recently_resolved: Vec<BotMessage> = sqlx::query_as(&format!(
             "{query} AND t.state = 'done' ORDER BY t.resolved_at DESC, m.id DESC LIMIT 20"
         ))
         .bind(bot_id)
+        .bind(topic)
+        .bind(topic)
         .fetch_all(&mut *tx)
+        .await?;
+        super::hydrate_messages_topics(
+            &mut tx,
+            open.iter_mut().chain(&mut recently_resolved).collect(),
+        )
         .await?;
         tx.commit().await?;
         Ok(TodoList {
@@ -59,7 +79,7 @@ impl MessageService {
         .bind(&reply.bot_id)
         .execute(&mut *tx)
         .await?;
-        let message = if updated.rows_affected() == 1 {
+        let mut message = if updated.rows_affected() == 1 {
             Some(
                 sqlx::query_as(&format!(
                     "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE m.id=?"
@@ -71,6 +91,9 @@ impl MessageService {
         } else {
             None
         };
+        if let Some(m) = &mut message {
+            super::hydrate_messages_topics(&mut tx, vec![m]).await?;
+        }
         tx.commit().await?;
         Ok(message)
     }
@@ -118,6 +141,7 @@ impl MessageService {
                 .fetch_one(&mut *tx)
                 .await?;
         }
+        super::hydrate_messages_topics(&mut tx, vec![&mut message]).await?;
         tx.commit().await?;
         Ok((message, changed, previous))
     }
