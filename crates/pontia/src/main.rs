@@ -100,7 +100,11 @@ enum Command {
         client: Option<String>,
     },
     #[command(hide = true)]
-    InstallSetup { client: String },
+    InstallSetup {
+        client: String,
+        #[arg(long)]
+        upgrade: bool,
+    },
     #[command(hide = true)]
     SetupWorker {
         client: String,
@@ -264,9 +268,10 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
             setup::run_interactive(client.as_deref(), &vars, &RealInitPlatform)?;
             Ok(true)
         }
-        Command::InstallSetup { client } => {
+        Command::InstallSetup { client, upgrade } => {
             setup::installed(
                 &client,
+                upgrade,
                 &mut std::io::stdout(),
                 &env::vars().collect(),
                 &RealInitPlatform,

@@ -46,6 +46,13 @@ pub(crate) fn integration_vars<P: SetupPlatform>(
     Ok(vars)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SetupMode {
+    Explicit,
+    PostInstall,
+    PostUpgrade,
+}
+
 pub fn run<R: BufRead, W: Write, P: SetupPlatform>(
     client: Option<&str>,
     input: &mut R,
@@ -59,7 +66,7 @@ pub fn run<R: BufRead, W: Write, P: SetupPlatform>(
         output,
         vars,
         platform,
-        true,
+        SetupMode::Explicit,
         line_agent_selection,
     )
 }
@@ -75,13 +82,14 @@ pub fn run_interactive<P: SetupPlatform>(
         &mut io::stdout().lock(),
         vars,
         platform,
-        true,
+        SetupMode::Explicit,
         interactive_agent_selection,
     )
 }
 
 pub fn installed<P: SetupPlatform>(
     client: &str,
+    upgrade: bool,
     output: &mut impl Write,
     vars: &HashMap<String, String>,
     platform: &P,
@@ -92,7 +100,11 @@ pub fn installed<P: SetupPlatform>(
         output,
         vars,
         platform,
-        false,
+        if upgrade {
+            SetupMode::PostUpgrade
+        } else {
+            SetupMode::PostInstall
+        },
         line_agent_selection,
     )
 }
@@ -103,7 +115,7 @@ fn run_with_selector<R, W, P, S>(
     output: &mut W,
     vars: &HashMap<String, String>,
     platform: &P,
-    enable: bool,
+    mode: SetupMode,
     select: S,
 ) -> Result<(), String>
 where
@@ -140,13 +152,14 @@ where
     if selected.is_empty() {
         return Ok(());
     }
-    if config.bind_addr.port() == 0 {
-        return Err(
-            "bind_addr port 0 is not supported by pontia setup; configure a concrete service port"
-                .into(),
-        );
+    if mode != SetupMode::PostUpgrade {
+        if config.bind_addr.port() == 0 {
+            return Err("bind_addr port 0 is not supported by pontia setup; \
+                        configure a concrete service port"
+                .into());
+        }
+        platform.preflight()?;
     }
-    platform.preflight()?;
     let prepared = selected
         .iter()
         .map(|&index| integrations[index].prepare(&vars, &user_home, platform.command_runner()))
@@ -165,6 +178,9 @@ where
             writeln!(output, "{next_steps}").map_err(|error| error.to_string())?;
         }
     }
+    if mode == SetupMode::PostUpgrade {
+        return Ok(());
+    }
     let token = match config.external_api_token.as_ref() {
         Some(token) => token.clone(),
         None => local_config::generate_token(|bytes| platform.fill_random(bytes))?,
@@ -182,7 +198,7 @@ where
         terminal::success("Pontia service configuration verified")
     )
     .map_err(|error| error.to_string())?;
-    if !enable {
+    if mode == SetupMode::PostInstall {
         return Ok(());
     }
     for client in selected.iter().map(|&index| &integrations[index]) {

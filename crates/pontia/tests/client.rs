@@ -482,11 +482,15 @@ async fn upgrades_the_selected_client_and_restarts_only_its_shared_service() {
             format!("bind_addr = \"{addr}\"\n"),
         )
         .unwrap();
+        let refresh_path = root.path().join("refreshed");
         let app = axum::Router::new()
             .route("/api/v1/agent-clients/opencode/default", axum::routing::get(move || async move {
                 axum::Json(json!({"data":{"agent_client":{"upgrade":{"active_session_count":sessions}}}}))
             }))
-            .route("/api/v1/agent-clients/{client}/{key}/refresh", axum::routing::post(|| async { axum::Json(json!({"data":{}})) }));
+            .route("/api/v1/agent-clients/{client}/{key}/refresh", axum::routing::post(move || async move {
+                fs::write(refresh_path, "").unwrap();
+                axum::Json(json!({"data":{}}))
+            }));
         let server = tokio::spawn(async move {
             axum::serve(listener, app).await.unwrap();
         });
@@ -506,6 +510,8 @@ async fn upgrades_the_selected_client_and_restarts_only_its_shared_service() {
                 r#"case "$*" in
 --version) if [ -e '{0}/updated' ]; then echo '{prefix}2.0.0'; else echo '{prefix}1.0.0'; fi ;;
 'service start --help'|'service status --help') exit 0 ;;
+list) exit 0 ;;
+'install npm:@pontia/pi-client-plugin') echo done > '{0}/plugin-installed' ;;
 'service restart') echo done > '{0}/restarted' ;;
 *) {native} ;;
 esac"#,
@@ -516,8 +522,18 @@ esac"#,
         if !manager.is_empty() {
             executable(&bin.join(manager), &mark_upgrade);
         }
-        let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"))
-            .args(["client", "upgrade", client, "--yes", "--no-setup"])
+        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"));
+        command.args(["client", "upgrade", client, "--yes"]);
+        if client == "pi" {
+            #[cfg(target_os = "macos")]
+            executable(&bin.join("id"), "echo 501");
+            for program in ["systemctl", "launchctl"] {
+                executable(&bin.join(program), "exit 1");
+            }
+        } else {
+            command.arg("--no-setup");
+        }
+        let output = command
             .env("PONTIA_HOME", root.path())
             .env("PATH", &bin)
             .env("PI_CODING_AGENT_DIR", root.path().join("agent"))
@@ -534,6 +550,11 @@ esac"#,
         );
         let result: Value = serde_json::from_slice(&output.stdout).unwrap();
         let op = &result["operation"];
+        assert!(root.path().join("refreshed").exists());
+        assert_eq!(
+            root.path().join("plugin-installed").exists(),
+            client == "pi"
+        );
         assert_eq!(op["from_version"], "1.0.0");
         assert_eq!(op["to_version"], "2.0.0");
         assert_eq!(op["restart_pending"], sessions.is_some_and(|n| n > 0));

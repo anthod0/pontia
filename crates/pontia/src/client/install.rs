@@ -240,6 +240,9 @@ pub(super) async fn run(
                     "PATH",
                     std::env::join_paths(context.search_path()).map_err(io::Error::other)?,
                 );
+                if action == Action::Upgrade {
+                    worker.arg("--upgrade");
+                }
                 op.log("Configuring the client integration")?;
                 op.run_setup(&mut worker)?;
             }

@@ -1009,6 +1009,7 @@ fn post_install_setup_configures_integration_without_enabling_it() {
     let platform = FakePlatform::default();
     pontia::setup::installed(
         "codex",
+        false,
         &mut Vec::new(),
         &vars(root.path(), &root.path().join("pontia")),
         &platform,
@@ -1020,6 +1021,31 @@ fn post_install_setup_configures_integration_without_enabling_it() {
             .events
             .borrow()
             .iter()
+            .any(|event| event.starts_with("start:"))
+    );
+    assert!(
+        platform
+            .events
+            .borrow()
+            .iter()
             .any(|event| event.starts_with("initialize-codex:"))
     );
+}
+
+#[test]
+fn post_upgrade_setup_configures_only_the_client_integration() {
+    let root = tempfile::tempdir().unwrap();
+    let platform = FakePlatform::default();
+    let pontia_home = root.path().join("pontia");
+    pontia::setup::installed(
+        "pi",
+        true,
+        &mut Vec::new(),
+        &vars(root.path(), &pontia_home),
+        &platform,
+    )
+    .unwrap();
+    assert_eq!(*platform.events.borrow(), ["install-pi"]);
+    assert!(platform.enabled.borrow().is_empty());
+    assert!(!pontia_home.join("config.toml").exists());
 }
