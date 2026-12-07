@@ -2,7 +2,6 @@ import { setBotTodo } from "./botTodos.svelte";
 import { onDestroy, onMount, tick } from "svelte";
 import { toast } from "svelte-sonner";
 import { BotTimeline } from "$lib/botTimeline.svelte";
-import { ApiError } from "../../api/errors";
 import { useDeviceRuntime } from "../../device/context";
 import { openBotChatStream } from "../../services/botChatStream";
 import { quotedMessage, type BotQuote } from "$lib/botQuote";
@@ -186,14 +185,7 @@ export function createBotChat(botId: string) {
   let retriedNoticeId = $state<string | null>(null);
   let reloading = $state(false);
   function showReloadError(error: unknown) {
-    toast.error(
-      error instanceof ApiError && error.code === "state_conflict"
-        ? translate("bots.reloadBusy")
-        : error instanceof Error
-          ? error.message
-          : String(error),
-      { duration: 6000 },
-    );
+    toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 });
   }
   async function reload() {
     if (reloading) return;

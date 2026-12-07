@@ -16,7 +16,6 @@
   import BotSettingsDialog from './BotSettingsDialog.svelte'
   import BotDeleteDialog from './BotDeleteDialog.svelte'
   import BotActionItems from './BotActionItems.svelte'
-  import { ApiError } from '../../api/errors'
   import type { Bot } from '../../api/types'
 
   let { handle }: { handle?: string } = $props()
@@ -37,14 +36,7 @@
       await directory.reload(bot.bot_id)
       toast.success($t('bots.reloadReady'))
     } catch (error) {
-      toast.error(
-        error instanceof ApiError && error.code === 'state_conflict'
-          ? $t('bots.reloadBusy')
-          : error instanceof Error
-            ? error.message
-            : String(error),
-        { duration: 6000 },
-      )
+      toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 })
     }
   }
 </script>

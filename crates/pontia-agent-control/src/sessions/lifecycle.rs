@@ -41,6 +41,24 @@ impl SessionCommandService {
         if !self.request_idle_exit(session_id).await? {
             return Ok(false);
         }
+        self.wait_for_exit(session_id).await?;
+        Ok(true)
+    }
+
+    /// Stop execution and discard queued inputs once the Session has confirmed its exit.
+    pub async fn abort_session(&self, session_id: &str) -> Result<()> {
+        let actor = self.inbox.scheduler.session(session_id);
+        let _guard = actor.lock().await;
+        self.terminate_session(session_id).await?;
+        self.wait_for_exit(session_id).await?;
+        sqlx::query("DELETE FROM inbox_messages WHERE session_id = ?")
+            .bind(session_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn wait_for_exit(&self, session_id: &str) -> Result<()> {
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
             if self
@@ -49,7 +67,7 @@ impl SessionCommandService {
                 .await?
                 .is_some_and(|session| session.state == "exited")
             {
-                return Ok(true);
+                return Ok(());
             }
             if tokio::time::Instant::now() >= deadline {
                 return Err(Error::ControlUnknown(

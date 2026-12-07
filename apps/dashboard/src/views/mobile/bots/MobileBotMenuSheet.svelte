@@ -7,7 +7,6 @@
   import MobileDeviceMenuItems from '../../../shell/mobile/MobileDeviceMenuItems.svelte'
   import type { Bot } from '../../../api/types'
   import { useDeviceRuntime } from '../../../device/context'
-  import { ApiError } from '../../../api/errors'
   import { t } from '$lib/i18n'
   import { toast } from 'svelte-sonner'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
@@ -35,14 +34,7 @@
       await device.api.reloadBot(bot.bot_id)
       toast.success($t('bots.reloadReady'))
     } catch (error) {
-      toast.error(
-        error instanceof ApiError && error.code === 'state_conflict'
-          ? $t('bots.reloadBusy')
-          : error instanceof Error
-            ? error.message
-            : String(error),
-        { duration: 6000 },
-      )
+      toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 })
     }
   }
 </script>

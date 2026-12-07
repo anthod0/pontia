@@ -433,7 +433,10 @@ impl ConversationService {
         let _guard = activity.reply.lock().await;
         activity.notify(ConversationUpdate::Typing);
         let mut progress = ReplyInProgress(&activity, None);
-        let sent = self.messages.reply(&bot.bot_id, &request.input).await?;
+        let sent = self
+            .messages
+            .reply(&bot.bot_id, &request.session_id, &request.input)
+            .await?;
         if !request.input.todo && sent.resolved.is_empty() {
             progress.1 = Some(sent.message.clone());
         }

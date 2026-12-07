@@ -18,7 +18,6 @@
   import { useMobileDirectory } from '../../features/bots/mobileDirectory'
   import { useDeviceRuntime } from '../../device/context'
   import type { Bot } from '../../api/types'
-  import { ApiError } from '../../api/errors'
   import MobileBotMenuSheet from './bots/MobileBotMenuSheet.svelte'
   import { tapFeedback } from '$lib/mobile/haptic'
   let selected = $state<Bot>()
@@ -52,14 +51,7 @@
       await directory.reload(bot.bot_id)
       toast.success($t('bots.reloadReady'))
     } catch (error) {
-      toast.error(
-        error instanceof ApiError && error.code === 'state_conflict'
-          ? $t('bots.reloadBusy')
-          : error instanceof Error
-            ? error.message
-            : String(error),
-        { duration: 6000 },
-      )
+      toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 })
     }
   }
   onDestroy(cancel)

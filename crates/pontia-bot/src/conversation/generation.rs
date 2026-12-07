@@ -175,15 +175,16 @@ impl ConversationService {
         let activity = self.activity(bot_id);
         let _delivery = activity.delivery.lock().await;
         if let Some(session) = self.records.get(bot_id).await?.current_session_id {
-            if !self
-                .switch_if_idle(bot_id, &activity, &session, None)
+            let switch_failed =
+                |error: &Error| self.record_switch_failure(bot_id, &activity, error);
+            self.control
+                .session_commands()
+                .abort_session(&session)
                 .await
-                .inspect_err(|error| self.record_switch_failure(bot_id, &activity, error))?
-            {
-                return Err(Error::StateConflict(
-                    "Bot Session is busy. Wait for it to become idle before reloading.".into(),
-                ));
-            }
+                .inspect_err(switch_failed)?;
+            self.switch_generation(bot_id, &activity, None)
+                .await
+                .inspect_err(switch_failed)?;
             self.retire_obsolete(bot_id, &activity).await?;
         }
         self.settle_reply_checks(bot_id, &activity).await?;
@@ -606,10 +607,20 @@ impl ConversationService {
         {
             return Ok(false);
         }
+        self.switch_generation(bot_id, activity, next).await?;
+        Ok(true)
+    }
+
+    async fn switch_generation(
+        &self,
+        bot_id: &str,
+        activity: &Activity,
+        next: Option<&str>,
+    ) -> Result<()> {
         self.records.set_current_session(bot_id, next).await?;
         activity.generation_notice.lock().unwrap().take();
         activity.notify(ConversationUpdate::Reset);
-        Ok(true)
+        Ok(())
     }
 
     async fn retire_obsolete(&self, bot_id: &str, activity: &Activity) -> Result<()> {

@@ -184,13 +184,31 @@ impl MessageService {
         Ok(message)
     }
 
-    pub(crate) async fn reply(&self, bot_id: &str, reply: &Reply) -> Result<SentReply> {
+    pub(crate) async fn reply(
+        &self,
+        bot_id: &str,
+        session_id: &str,
+        reply: &Reply,
+    ) -> Result<SentReply> {
         if reply.related_to.len() > MAX_RELATED {
             return Err(Error::Domain(
                 "at most five related messages are allowed".into(),
             ));
         }
         let mut tx = self.pool.begin().await?;
+        let current = sqlx::query(
+            "UPDATE bots SET awaiting_reply = 0 WHERE bot_id = ? AND current_session_id = ?",
+        )
+        .bind(bot_id)
+        .bind(session_id)
+        .execute(&mut *tx)
+        .await?;
+        if current.rows_affected() == 0 {
+            return Err(Error::Conflict {
+                code: "bot_session_required",
+                message: crate::identity::IdentityError.to_string(),
+            });
+        }
         let mut message = append_message(
             &mut *tx,
             bot_id,
@@ -255,10 +273,6 @@ impl MessageService {
         .bind(bot_id)
         .execute(&mut *tx)
         .await?;
-        sqlx::query("UPDATE bots SET awaiting_reply = 0 WHERE bot_id = ?")
-            .bind(bot_id)
-            .execute(&mut *tx)
-            .await?;
         tx.commit().await?;
         Ok(SentReply {
             message,

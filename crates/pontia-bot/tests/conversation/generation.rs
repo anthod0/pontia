@@ -1320,32 +1320,45 @@ async fn idle_timer_persists_across_restart_and_resets_after_fast_turn() {
 }
 
 #[tokio::test]
-async fn reload_waits_for_idle_then_defers_the_next_generation_until_input() {
-    let (_root, _pool, _client, control, conversation) = fixture().await;
+async fn reload_exits_a_processing_session_and_defers_the_next_generation_until_input() {
+    let (_root, _pool, client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);
     let (id, old) = bot(&conversation).await;
+    status::start(&control, &old).await;
+    *client.steer.lock().unwrap() = Some(false);
+    let queued = conversation.send(&id, "also remember this").await.unwrap();
     assert!(matches!(
-        conversation.reload(&id).await,
-        Err(Error::StateConflict(_))
+        queued.delivery,
+        Some(pontia_bot::BotInputDelivery::Queued)
     ));
     assert_eq!(
-        current(&conversation, &id).await.as_deref(),
-        Some(old.as_str())
+        conversation.chat(&id).await.unwrap().status,
+        WorkStatus::Processing
     );
-    finish(&control, &old, EventType::TurnCompleted).await;
+    let mut events = control.agent_events().subscribe();
     let history = conversation.chat(&id).await.unwrap().messages;
     let mut updates = conversation.subscribe(&id);
     conversation.reload(&id).await.unwrap();
     assert!(matches!(updates.try_recv(), Ok(ConversationUpdate::Reset)));
-    assert_eq!(
+    let retired = control
+        .queries()
+        .session_snapshot(&old)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(retired.state, "exited");
+    assert!(
         control
-            .queries()
-            .get_session(&old)
+            .inbox_commands()
+            .list_messages(&old)
             .await
             .unwrap()
-            .unwrap()
-            .state,
-        "exited"
+            .is_empty()
+    );
+    assert!(retired.turns.iter().any(|turn| turn.state == "interrupted"));
+    assert_eq!(
+        conversation.chat(&id).await.unwrap().status,
+        WorkStatus::Idle
     );
     conversation.reload(&id).await.unwrap();
     assert_eq!(current(&conversation, &id).await, None);
@@ -1358,6 +1371,89 @@ async fn reload_waits_for_idle_then_defers_the_next_generation_until_input() {
             .await
             .contains(&history.last().unwrap().id)
     );
+    let exit = loop {
+        let event = events.try_recv().unwrap();
+        if event.session_id == old && event.event_type == EventType::SessionExited {
+            break event;
+        }
+    };
+    assert!(
+        conversation
+            .event_update(&id, &exit)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        conversation.chat(&id).await.unwrap().status,
+        WorkStatus::Processing
+    );
+}
+
+#[tokio::test]
+async fn an_in_flight_reply_cannot_commit_after_its_generation_is_detached() {
+    let (_root, pool, _client, _control, conversation) = fixture().await;
+    let (id, session) = bot(&conversation).await;
+    let history = conversation.chat(&id).await.unwrap().messages;
+    // Stage the pointer change so the reply still reads the old generation at authorization.
+    let mut switch = pool.begin().await.unwrap();
+    sqlx::query("UPDATE bots SET current_session_id = NULL WHERE bot_id = ?")
+        .bind(&id)
+        .execute(&mut *switch)
+        .await
+        .unwrap();
+    let mut updates = conversation.subscribe(&id);
+    let reply = conversation.send_to_user(ReplyRequest {
+        session_id: session,
+        input: Reply {
+            message: "late reply".into(),
+            todo: false,
+            related_to: vec![],
+            resolve_todos: vec![],
+        },
+    });
+    let detach = async {
+        assert!(matches!(
+            updates.recv().await.unwrap(),
+            ConversationUpdate::Typing
+        ));
+        switch.commit().await.unwrap();
+    };
+    let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::join!(reply, detach)
+    })
+    .await
+    .unwrap();
+    assert!(matches!(
+        result,
+        Err(Error::Conflict {
+            code: "bot_session_required",
+            ..
+        })
+    ));
+    assert_eq!(conversation.chat(&id).await.unwrap().messages, history);
+}
+
+#[tokio::test]
+async fn failed_busy_reload_preserves_the_current_generation_for_retry() {
+    let (_root, _pool, client, control, conversation) = fixture().await;
+    let _exits = report_exits(&control);
+    let (id, old) = bot(&conversation).await;
+    *client.fail_next_exit.lock().unwrap() = true;
+    assert!(matches!(
+        conversation.reload(&id).await,
+        Err(Error::Unavailable(_))
+    ));
+    assert_eq!(
+        current(&conversation, &id).await.as_deref(),
+        Some(old.as_str())
+    );
+    assert_eq!(
+        conversation.chat(&id).await.unwrap().status,
+        WorkStatus::Processing
+    );
+    conversation.reload(&id).await.unwrap();
+    assert_eq!(current(&conversation, &id).await, None);
 }
 
 #[tokio::test]

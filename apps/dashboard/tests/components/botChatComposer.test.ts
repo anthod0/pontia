@@ -2,8 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
-import type { BotEntry } from "../../src/api/types";
-import { ApiError } from "../../src/api/errors";
+import type { BotEntry, BotWorkStatus } from "../../src/api/types";
 import BotChatPage from "../../src/pages/BotChatPage.svelte";
 import { loadUploadRecords, saveUploadRecord } from "../../src/lib/uploads/records";
 
@@ -26,7 +25,7 @@ function lastToastAction(): ToastAction {
   return (toast.error.mock.lastCall![1] as { action: ToastAction }).action;
 }
 
-async function openChat(entries: BotEntry[] = []) {
+async function openChat(entries: BotEntry[] = [], status: BotWorkStatus = { kind: "idle" }) {
   testDevice.connection.sseStatus.set("open");
   const botId = crypto.randomUUID();
   const scope = `bot-test:${botId}`;
@@ -50,7 +49,7 @@ async function openChat(entries: BotEntry[] = []) {
     open_todo_count: 0,
     notice_session_id: null,
     generation_notice: null,
-    status: { kind: "idle" },
+    status,
   });
   await saveUploadRecord({
     scope,
@@ -242,12 +241,12 @@ test("keeps a refresh failure in one persistent toast with a Retry action", asyn
   await waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith("bot-refresh-error"));
 });
 
-test("reloads the Bot from the composer and keeps the command available after a busy response", async () => {
+test("reloads the Bot while processing and lets the user retry a failed reload", async () => {
   const reload = vi
     .spyOn(testDevice.api, "reloadBot")
-    .mockRejectedValueOnce(new ApiError("busy", "state_conflict", 409))
+    .mockRejectedValueOnce(new Error("Connection closed"))
     .mockResolvedValueOnce();
-  const { botId, send, scope, draft } = await openChat();
+  const { botId, send, scope, draft } = await openChat([], { kind: "processing" });
   const editor = screen.getByRole("textbox");
   expect(screen.queryByRole("button", { name: "Chat actions" })).not.toBeInTheDocument();
   await userEvent.type(editor, "/reload");

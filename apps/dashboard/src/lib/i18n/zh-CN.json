@@ -119,7 +119,6 @@
   "bots.noReplyRetryHint": "重新加载会话并重新发送上一条消息",
   "bots.noReplyRetried": "已重试",
   "bots.reloadReady": "下次发送消息时，Bot 将重新加载最新配置并开始新会话。",
-  "bots.reloadBusy": "Bot 会话正忙，请等会话空闲后再重新加载。",
   "bots.queuedAfterTurn": "消息已排队，将在当前轮结束后投递",
   "bots.sendFailed": "消息发送失败",
   "bots.sendFailedDetail": "发送失败：{reason}，内容已保留",

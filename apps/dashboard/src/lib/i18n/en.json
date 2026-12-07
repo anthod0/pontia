@@ -119,7 +119,6 @@
   "bots.noReplyRetryHint": "Reload the session and resend your previous message",
   "bots.noReplyRetried": "Retried",
   "bots.reloadReady": "The next message will start a new session with the latest settings.",
-  "bots.reloadBusy": "The Bot session is busy. Wait for it to become idle, then retry.",
   "bots.queuedAfterTurn": "Message queued for the next turn",
   "bots.sendFailed": "Message failed to send",
   "bots.sendFailedDetail": "Sending failed: {reason}. Your content is preserved",
