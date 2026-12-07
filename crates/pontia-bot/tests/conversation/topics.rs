@@ -1,7 +1,7 @@
 use super::*;
 use pontia_bot::messages::{
     MessageKind, MessageService, TodoAction,
-    topics::{CreateTopicInput, TopicListFilter, TopicMembership},
+    topics::{CreateTopicInput, TopicListFilter, TopicMembership, TopicStatus, UpdateTopicInput},
 };
 
 fn create(root: &str, title: &str, include_context: bool) -> CreateTopicInput {
@@ -223,7 +223,7 @@ async fn related_and_resolved_messages_share_one_reply_across_distinct_topics() 
     assert_ne!(first.topics[0].id, next.topics[0].id);
     assert!(
         service
-            .list_topics(&bot, TopicListFilter::All, first.next_before.as_deref(), 1)
+            .list_topics(&bot, TopicListFilter::Open, first.next_before.as_deref(), 1)
             .await
             .is_err()
     );
@@ -285,4 +285,238 @@ async fn sending_to_another_bots_topic_rolls_back_and_deleting_the_owner_cleans_
     .unwrap();
     assert_eq!(remaining, (0, 0));
     assert!(records.get(&other).await.is_ok());
+}
+
+#[tokio::test]
+async fn archived_topic_keeps_pin_and_bot_replies_until_reopened() {
+    let (_root, pool, _, _, service) = fixture().await;
+    let (bot, session) = bot(&service).await;
+    let messages = MessageService::new(pool);
+    let root = service.chat(&bot).await.unwrap().messages.remove(0);
+    let topic = service
+        .create_topic(&bot, create(&root.id, "Topic", false))
+        .await
+        .unwrap()
+        .topic;
+    let mut updates = service.subscribe(&bot);
+    let archived = service
+        .update_topic(
+            &bot,
+            &topic.id,
+            UpdateTopicInput {
+                title: Some("  新标题 ".into()),
+                status: Some(TopicStatus::Archived),
+                pinned: Some(true),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(
+        matches!(updates.try_recv(), Ok(ConversationUpdate::TopicChanged {topic_id}) if topic_id==topic.id)
+    );
+    assert_eq!(archived.title, "新标题");
+    assert!(archived.archived_at.is_some() && archived.pinned && archived.pinned_at.is_some());
+    let before = messages.list(&bot).await.unwrap();
+    assert!(
+        matches!(service.send_in_topic(&bot,"direct",Some(&topic.id)).await,
+        Err(Error::StateConflict(error)) if error.contains("archived"))
+    );
+    assert_eq!(messages.list(&bot).await.unwrap(), before);
+
+    let reply = service
+        .send_to_user(ReplyRequest {
+            session_id: session,
+            input: Reply {
+                message: "late reply".into(),
+                related_to: vec![root.id],
+                resolve_todos: vec![],
+                todo: true,
+            },
+        })
+        .await
+        .unwrap()
+        .message;
+    assert_eq!(reply.topics[0].title, archived.title);
+    let page = service
+        .list_topics(&bot, TopicListFilter::Archived, None, 1)
+        .await
+        .unwrap();
+    assert_eq!(
+        (page.open_count, page.todo_topic_count, page.archived_count),
+        (0, 0, 1)
+    );
+    assert_eq!(page.topics[0].latest_reply.as_ref().unwrap().id, reply.id);
+    assert_eq!(page.topics[0].archived_at, archived.archived_at);
+    for filter in [TopicListFilter::Open, TopicListFilter::Todo] {
+        assert!(
+            service
+                .list_topics(&bot, filter, None, 1)
+                .await
+                .unwrap()
+                .topics
+                .is_empty()
+        );
+    }
+    let reopened = service
+        .update_topic(
+            &bot,
+            &topic.id,
+            UpdateTopicInput {
+                status: Some(TopicStatus::Open),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(reopened.archived_at, None);
+    assert_eq!(reopened.pinned_at, archived.pinned_at);
+    let todo = service
+        .list_topics(&bot, TopicListFilter::Todo, None, 1)
+        .await
+        .unwrap();
+    assert_eq!(
+        (todo.open_count, todo.todo_topic_count, todo.archived_count),
+        (1, 1, 0)
+    );
+    assert_eq!(todo.topics[0].id, topic.id);
+    let updated = service
+        .update_topic(
+            &bot,
+            &topic.id,
+            UpdateTopicInput {
+                pinned: Some(false),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!updated.pinned && updated.pinned_at.is_none());
+}
+
+#[tokio::test]
+async fn filtered_timeline_pages_keep_shared_roots_and_skip_reply_only_anchors() {
+    let (_root, pool, _, _, service) = fixture().await;
+    let (bot, _) = bot(&service).await;
+    let messages = MessageService::new(pool);
+    let root = messages
+        .append(&bot, MessageKind::UserInput, "root")
+        .await
+        .unwrap();
+    let topic = service
+        .create_topic(&bot, create(&root.id, "first topic", false))
+        .await
+        .unwrap()
+        .topic;
+    let shared = messages
+        .append_in_topic(&bot, MessageKind::UserInput, "also a root", Some(&topic.id))
+        .await
+        .unwrap();
+    let second = service
+        .create_topic(&bot, create(&shared.id, "second topic", false))
+        .await
+        .unwrap()
+        .topic;
+    let hidden = messages
+        .append_in_topic(&bot, MessageKind::UserInput, "hidden", Some(&second.id))
+        .await
+        .unwrap();
+    let ordinary = messages
+        .append(&bot, MessageKind::UserInput, "ordinary")
+        .await
+        .unwrap();
+    let page = serde_json::to_value(
+        service
+            .timeline_filtered(&bot, None, None, 2, true)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(page["entries"][0]["id"], shared.id);
+    assert_eq!(page["entries"][1]["id"], ordinary.id);
+    let before = page["next_before"].as_str().unwrap();
+    let older = serde_json::to_value(
+        service
+            .timeline_filtered(&bot, Some(before), None, 1, true)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(older["entries"][0]["id"], root.id);
+    let around = serde_json::to_value(
+        service
+            .timeline_filtered(&bot, None, Some(&shared.id), 3, true)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        around["entries"],
+        serde_json::json!([older["entries"][0], page["entries"][0], page["entries"][1]])
+    );
+    assert!(matches!(
+        service
+            .timeline_filtered(&bot, None, Some(&hidden.id), 1, true)
+            .await,
+        Err(Error::NotFound(_))
+    ));
+    assert!(
+        service
+            .timeline(&bot, None, Some(&hidden.id), 1)
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn topic_list_cursors_follow_pin_activity_and_archive_order() {
+    let (_root, pool, _, _, service) = fixture().await;
+    let (bot, _) = bot(&service).await;
+    let messages = MessageService::new(pool.clone());
+    let mut ids = Vec::new();
+    for (title, pinned) in [("A", true), ("B", true), ("C", false)] {
+        let root = messages
+            .append(&bot, MessageKind::UserInput, title)
+            .await
+            .unwrap();
+        let topic = service
+            .create_topic(&bot, create(&root.id, title, false))
+            .await
+            .unwrap()
+            .topic;
+        service
+            .update_topic(
+                &bot,
+                &topic.id,
+                UpdateTopicInput {
+                    pinned: Some(pinned),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        ids.push(topic.id);
+    }
+    // C was active most recently. A and B tie, so their IDs break the tie.
+    sqlx::query("UPDATE bot_topics SET last_activity_at=CASE title WHEN 'C' THEN '2025-03-01' ELSE '2025-01-01' END WHERE bot_id=?")
+        .bind(&bot).execute(&pool).await.unwrap();
+    for (filter, expected) in [
+        (TopicListFilter::Open, [1, 0, 2]),
+        (TopicListFilter::Archived, [0, 2, 1]),
+    ] {
+        if filter == TopicListFilter::Archived {
+            sqlx::query("UPDATE bot_topics SET status='archived', archived_at=CASE title
+                WHEN 'A' THEN '2025-04-01' WHEN 'C' THEN '2025-02-01' ELSE '2025-01-01' END WHERE bot_id=?")
+                .bind(&bot).execute(&pool).await.unwrap();
+        }
+        let mut cursor = None;
+        for index in expected {
+            let page = service
+                .list_topics(&bot, filter, cursor.as_deref(), 1)
+                .await
+                .unwrap();
+            assert_eq!(page.topics[0].id, ids[index]);
+            cursor = page.next_before;
+        }
+        assert!(cursor.is_none());
+    }
 }

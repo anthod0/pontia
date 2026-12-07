@@ -618,11 +618,19 @@ CREATE TABLE bot_topics (
     last_activity_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     last_activity_ms INTEGER GENERATED ALWAYS AS (
         CAST(round(unixepoch(last_activity_at, 'subsec') * 1000) AS INTEGER)
-    ) VIRTUAL
+    ) VIRTUAL,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'archived')),
+    archived_at TEXT,
+    pinned_at TEXT,
+    pinned INTEGER GENERATED ALWAYS AS (pinned_at IS NOT NULL) VIRTUAL,
+    updated_at TEXT
 );
 
-CREATE INDEX idx_bot_topics_bot_activity
-    ON bot_topics(bot_id, last_activity_ms DESC, id DESC);
+CREATE INDEX idx_bot_topics_status_activity
+    ON bot_topics(bot_id, status, pinned DESC, last_activity_ms DESC, id DESC);
+
+CREATE INDEX idx_bot_topics_archived
+    ON bot_topics(bot_id, archived_at DESC, id DESC) WHERE status = 'archived';
 
 CREATE TABLE bot_topic_messages (
     topic_id TEXT NOT NULL REFERENCES bot_topics(id) ON DELETE CASCADE,

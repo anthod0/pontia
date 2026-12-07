@@ -7,6 +7,9 @@ use pontia_agent_control::queries::TimePage;
 struct ListCursor {
     bot: String,
     filter: TopicListFilter,
+    #[serde(default)]
+    pinned: bool,
+    archived_at: Option<String>,
     ms: i64,
     id: String,
 }
@@ -31,9 +34,12 @@ fn check_limit(limit: u32) -> Result<()> {
     Ok(())
 }
 
-pub(crate) async fn counts(conn: &mut SqliteConnection, bot: &str) -> Result<(i64, i64)> {
+pub(crate) async fn counts(conn: &mut SqliteConnection, bot: &str) -> Result<(i64, i64, i64)> {
     Ok(sqlx::query_as(&format!(
-        "SELECT count(*),count(*) FILTER (WHERE {HAS_TODO}) FROM bot_topics t WHERE bot_id=?"
+        "SELECT count(*) FILTER (WHERE status='open'),
+                count(*) FILTER (WHERE status='open' AND {HAS_TODO}),
+                count(*) FILTER (WHERE status='archived')
+         FROM bot_topics t WHERE bot_id=?"
     ))
     .bind(bot)
     .fetch_one(conn)
@@ -51,6 +57,12 @@ impl TopicService {
         check_limit(limit)?;
         let mut query = sqlx::QueryBuilder::new(format!("{SUMMARY} WHERE t.bot_id="));
         query.push_bind(bot);
+        let archived = filter == TopicListFilter::Archived;
+        query.push(if archived {
+            " AND t.status='archived'"
+        } else {
+            " AND t.status='open'"
+        });
         if filter == TopicListFilter::Todo {
             query.push(" AND ").push(HAS_TODO);
         }
@@ -60,15 +72,25 @@ impl TopicService {
             if c.filter != filter || c.bot != bot || c.id.is_empty() {
                 return Err(invalid());
             }
-            query
-                .push(" AND (t.last_activity_ms,t.id)<(")
-                .push_bind(c.ms)
-                .push(",")
-                .push_bind(c.id)
-                .push(")");
+            if archived {
+                query
+                    .push(" AND (t.archived_at,t.id)<(")
+                    .push_bind(c.archived_at.ok_or_else(invalid)?);
+            } else {
+                query
+                    .push(" AND (t.pinned,t.last_activity_ms,t.id)<(")
+                    .push_bind(c.pinned)
+                    .push(",")
+                    .push_bind(c.ms);
+            }
+            query.push(",").push_bind(c.id).push(")");
         }
         query
-            .push(" ORDER BY t.last_activity_ms DESC,t.id DESC LIMIT ")
+            .push(if archived {
+                " ORDER BY t.archived_at DESC,t.id DESC LIMIT "
+            } else {
+                " ORDER BY t.pinned DESC,t.last_activity_ms DESC,t.id DESC LIMIT "
+            })
             .push_bind(limit + 1);
         let mut tx = self.pool.begin().await?;
         let mut rows: Vec<SummaryRow> = query.build_query_as().fetch_all(&mut *tx).await?;
@@ -78,17 +100,21 @@ impl TopicService {
             Some(serde_json::to_string(&ListCursor {
                 bot: bot.into(),
                 filter,
+                pinned: last.pinned,
+                archived_at: last.archived_at.clone(),
                 ms: last.last_activity_ms,
                 id: last.topic.id.clone(),
             })?)
         } else {
             None
         };
-        let (total_count, todo_topic_count) = counts(&mut tx, bot).await?;
+        let (open_count, todo_topic_count, archived_count) = counts(&mut tx, bot).await?;
         tx.commit().await?;
         Ok(TopicListPage {
             topics: rows.into_iter().map(Into::into).collect(),
-            total_count,
+            open_count,
+            archived_count,
+            total_count: open_count + archived_count,
             todo_topic_count,
             next_before,
         })

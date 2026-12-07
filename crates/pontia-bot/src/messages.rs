@@ -172,6 +172,15 @@ pub struct MessageService {
     pool: SqlitePool,
 }
 
+fn timeline_visibility(hide_topic_replies: bool) -> &'static str {
+    if hide_topic_replies {
+        " AND (NOT EXISTS (SELECT 1 FROM bot_topic_messages WHERE message_id=m.id AND membership='reply')
+               OR EXISTS (SELECT 1 FROM bot_topic_messages WHERE message_id=m.id AND membership!='reply'))"
+    } else {
+        ""
+    }
+}
+
 impl MessageService {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
@@ -210,13 +219,25 @@ impl MessageService {
             link_message(&mut tx, &message, &target).await?;
         }
         if let Some(id) = topic_id {
-            let topic: TopicRef =
-                sqlx::query_as("SELECT id,title,color FROM bot_topics WHERE bot_id=? AND id=?")
-                    .bind(bot_id)
-                    .bind(id)
-                    .fetch_optional(&mut *tx)
-                    .await?
-                    .ok_or_else(|| Error::NotFound(format!("Topic {id} not found")))?;
+            #[derive(sqlx::FromRow)]
+            struct Target {
+                #[sqlx(flatten)]
+                topic: TopicRef,
+                status: topics::TopicStatus,
+            }
+            let Target { topic, status } = sqlx::query_as(
+                "SELECT id,title,color,status FROM bot_topics WHERE bot_id=? AND id=?",
+            )
+            .bind(bot_id)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or_else(|| Error::NotFound(format!("Topic {id} not found")))?;
+            if kind == MessageKind::UserInput && status == topics::TopicStatus::Archived {
+                return Err(Error::StateConflict(
+                    "Reopen the archived topic before sending a message".into(),
+                ));
+            }
             topics::attach_reply(&mut tx, &message, &topic).await?;
             message.topics.push(topic);
         }
@@ -389,11 +410,14 @@ impl MessageService {
         bot_id: &str,
         page: TimePage<'_>,
         limit: u32,
+        hide_topic_replies: bool,
     ) -> Result<Vec<TimedMessage>> {
         let mut query = sqlx::QueryBuilder::new(format!(
             "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = "
         ));
-        query.push_bind(bot_id);
+        query
+            .push_bind(bot_id)
+            .push(timeline_visibility(hide_topic_replies));
         if let TimePage::Before(ms, id) | TimePage::After(ms, id) = page {
             query.push(if matches!(page, TimePage::After(..)) {
                 " AND (timeline_ms, id) > ("
@@ -416,10 +440,16 @@ impl MessageService {
         Ok(rows)
     }
 
-    pub(crate) async fn find(&self, bot_id: &str, id: &str) -> Result<Option<TimedMessage>> {
+    pub(crate) async fn find(
+        &self,
+        bot_id: &str,
+        id: &str,
+        hide_topic_replies: bool,
+    ) -> Result<Option<TimedMessage>> {
         let mut tx = self.pool.begin().await?;
         let mut row: Option<TimedMessage> = sqlx::query_as(&format!(
-            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = ? AND id = ?"
+            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = ? AND id = ?{}",
+            timeline_visibility(hide_topic_replies)
         ))
         .bind(bot_id)
         .bind(id)

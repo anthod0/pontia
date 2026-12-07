@@ -58,6 +58,22 @@ pub struct TopicLatestReply {
     pub created_at: String,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, sqlx::Type, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum TopicStatus {
+    Open,
+    Archived,
+}
+
+#[derive(Default, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateTopicInput {
+    pub title: Option<String>,
+    pub status: Option<TopicStatus>,
+    pub pinned: Option<bool>,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct BotTopicSummary {
     pub id: String,
@@ -67,6 +83,11 @@ pub struct BotTopicSummary {
     pub root_message_id: String,
     pub created_at: String,
     pub last_activity_at: String,
+    pub status: TopicStatus,
+    pub archived_at: Option<String>,
+    pub pinned: bool,
+    pub pinned_at: Option<String>,
+    pub updated_at: String,
     pub message_count: i64,
     pub reply_count: i64,
     pub open_todo_count: i64,
@@ -86,6 +107,11 @@ struct SummaryRow {
     root_content: String,
     created_at: String,
     last_activity_at: String,
+    status: TopicStatus,
+    archived_at: Option<String>,
+    pinned: bool,
+    pinned_at: Option<String>,
+    updated_at: String,
     last_activity_ms: i64,
     message_count: i64,
     open_todo_count: i64,
@@ -118,6 +144,11 @@ impl From<SummaryRow> for BotTopicSummary {
             root_message_id: row.root_message_id,
             created_at: row.created_at,
             last_activity_at: row.last_activity_at,
+            status: row.status,
+            archived_at: row.archived_at,
+            pinned: row.pinned,
+            pinned_at: row.pinned_at,
+            updated_at: row.updated_at,
             message_count: row.message_count,
             reply_count: row.message_count - 1,
             open_todo_count: row.open_todo_count,
@@ -146,13 +177,17 @@ pub struct CreatedTopic {
 #[serde(rename_all = "lowercase")]
 pub enum TopicListFilter {
     #[default]
-    All,
+    #[serde(alias = "all")]
+    Open,
+    Archived,
     Todo,
 }
 
 #[derive(Serialize)]
 pub struct TopicListPage {
     pub topics: Vec<BotTopicSummary>,
+    pub open_count: i64,
+    pub archived_count: i64,
     pub total_count: i64,
     pub todo_topic_count: i64,
     pub next_before: Option<String>,
@@ -181,6 +216,16 @@ pub struct TopicService {
     pool: SqlitePool,
 }
 
+fn validated_title(title: &str) -> Result<&str> {
+    let title = title.trim();
+    if !(1..=60).contains(&title.chars().count()) {
+        return Err(Error::Domain(
+            "Topic title must contain 1 to 60 characters".into(),
+        ));
+    }
+    Ok(title)
+}
+
 impl TopicService {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
@@ -191,12 +236,7 @@ impl TopicService {
         bot_id: &str,
         input: CreateTopicInput,
     ) -> Result<CreatedTopic> {
-        let title = input.title.trim();
-        if !(1..=60).contains(&title.chars().count()) {
-            return Err(Error::Domain(
-                "Topic title must contain 1 to 60 characters".into(),
-            ));
-        }
+        let title = validated_title(&input.title)?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let (ms, status): (i64, MessageStatus) =
             sqlx::query_as("SELECT timeline_ms,status FROM bot_messages WHERE bot_id=? AND id=?")
@@ -227,7 +267,8 @@ impl TopicService {
             .await?;
         let id = format!("btop_{}", uuid::Uuid::now_v7());
         sqlx::query(
-            "INSERT INTO bot_topics(id,bot_id,root_message_id,title,color) VALUES(?,?,?,?,?)",
+            "INSERT INTO bot_topics(id,bot_id,root_message_id,title,color,updated_at)
+             VALUES(?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
         )
         .bind(&id)
         .bind(bot_id)
@@ -253,6 +294,35 @@ impl TopicService {
             topic,
             imported_count,
         })
+    }
+
+    pub async fn update_topic(
+        &self,
+        bot: &str,
+        id: &str,
+        input: UpdateTopicInput,
+    ) -> Result<BotTopicSummary> {
+        let title = input.title.as_deref().map(validated_title).transpose()?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        sqlx::query(
+            "UPDATE bot_topics SET title=coalesce(?1,title), status=coalesce(?2,status),
+             archived_at=CASE ?2 WHEN 'archived' THEN coalesce(archived_at,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                                 WHEN 'open' THEN NULL ELSE archived_at END,
+             pinned_at=CASE ?3 WHEN 1 THEN coalesce(pinned_at,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                               WHEN 0 THEN NULL ELSE pinned_at END,
+             updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+             WHERE bot_id=?4 AND id=?5 AND (title!=?1 OR status!=?2 OR pinned!=?3)",
+        )
+        .bind(title)
+        .bind(input.status)
+        .bind(input.pinned)
+        .bind(bot)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        let topic = topic_summary(&mut tx, bot, id).await?;
+        tx.commit().await?;
+        Ok(topic)
     }
 
     pub(crate) async fn user_reply_topic(
@@ -298,7 +368,7 @@ pub(super) async fn attach_reply(
     .bind(&message.id)
     .execute(&mut *conn)
     .await?;
-    sqlx::query("UPDATE bot_topics SET last_activity_at=max(last_activity_at,?) WHERE id=?")
+    sqlx::query("UPDATE bot_topics SET last_activity_at=max(last_activity_at,?1), updated_at=max(updated_at,?1) WHERE id=?2")
         .bind(&message.created_at)
         .bind(&topic.id)
         .execute(conn)
@@ -356,6 +426,14 @@ pub(crate) async fn hydrate_messages_topics(
 mod tests {
     use super::*;
     use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+
+    #[test]
+    fn title_limit_counts_trimmed_unicode_characters() {
+        let title = "题".repeat(60);
+        assert_eq!(validated_title(&format!(" {title}\n")).unwrap(), title);
+        assert!(validated_title(&(title + "目")).is_err());
+        assert!(validated_title(" \t\n").is_err());
+    }
 
     #[tokio::test]
     async fn context_import_skips_failed_messages_and_keeps_nearest_two_hundred() {

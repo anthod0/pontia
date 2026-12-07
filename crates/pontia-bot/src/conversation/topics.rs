@@ -1,6 +1,7 @@
 use super::{ConversationService, ConversationUpdate};
 use crate::messages::topics::{
-    CreateTopicInput, CreatedTopic, TopicListFilter, TopicListPage, TopicMessagesPage, TopicService,
+    BotTopicSummary, CreateTopicInput, CreatedTopic, TopicListFilter, TopicListPage,
+    TopicMessagesPage, TopicService, UpdateTopicInput,
 };
 use pontia_core::Result;
 
@@ -21,6 +22,21 @@ impl ConversationService {
             topic_id: created.topic.id.clone(),
         });
         Ok(created)
+    }
+
+    pub async fn update_topic(
+        &self,
+        bot: &str,
+        id: &str,
+        input: UpdateTopicInput,
+    ) -> Result<BotTopicSummary> {
+        let activity = self.activity(bot);
+        let _recording = activity.recording.lock().await;
+        let topic = self.topics().update_topic(bot, id, input).await?;
+        activity.notify(ConversationUpdate::TopicChanged {
+            topic_id: topic.id.clone(),
+        });
+        Ok(topic)
     }
 
     pub async fn list_topics(

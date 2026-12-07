@@ -90,17 +90,17 @@ impl ConversationService {
                 }
                 let anchor = self
                     .messages
-                    .find(&bot_id, &message_id)
+                    .find(&bot_id, &message_id, false)
                     .await?
                     .ok_or_else(|| {
                         Error::NotFound(format!("Bot message {message_id} not found"))
                     })?;
                 let before = TimePage::Before(anchor.timeline_ms, &message_id);
                 let after = TimePage::After(anchor.timeline_ms, &message_id);
-                let mut rows = self.messages.page(&bot_id, before, radius).await?;
+                let mut rows = self.messages.page(&bot_id, before, radius, false).await?;
                 rows.reverse();
                 rows.push(anchor);
-                rows.extend(self.messages.page(&bot_id, after, radius).await?);
+                rows.extend(self.messages.page(&bot_id, after, radius, false).await?);
                 Ok(ChatResult::Context {
                     messages: rows.into_iter().map(|row| row.message).collect(),
                 })
