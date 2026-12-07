@@ -5,7 +5,25 @@ use crate::messages::topics::{
 };
 use pontia_core::Result;
 
+#[derive(serde::Serialize, sqlx::FromRow)]
+pub struct ActiveTopic {
+    pub id: String,
+    pub title: String,
+    pub status: crate::messages::topics::TopicStatus,
+    pub last_activity_at: String,
+    pub open_todo_count: i64,
+}
+
 impl ConversationService {
+    pub async fn active_topics(&self, session: &str) -> Result<Vec<ActiveTopic>> {
+        let bot = self.require_bot(session).await?;
+        Ok(sqlx::query_as("SELECT t.id,t.title,t.status,t.last_activity_at,
+            (SELECT count(*) FROM bot_topic_messages tm JOIN bot_todos d ON d.message_id=tm.message_id
+             WHERE tm.topic_id=t.id AND d.state='open') AS open_todo_count
+            FROM bot_topics t WHERE t.bot_id=? AND t.status='open' ORDER BY t.last_activity_ms DESC,t.id DESC")
+            .bind(bot.bot_id).fetch_all(&self.control.db()).await?)
+    }
+
     pub(super) fn topics(&self) -> TopicService {
         TopicService::new(self.control.db())
     }

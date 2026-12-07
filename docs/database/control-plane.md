@@ -46,9 +46,11 @@ CREATE TABLE bot_messages (
 CREATE TABLE bot_peer_messages (
     id TEXT PRIMARY KEY NOT NULL,
     thread_id TEXT NOT NULL,
-    reply_to_id TEXT REFERENCES bot_peer_messages(id),
+    reply_to_id TEXT,
     from_bot_id TEXT NOT NULL REFERENCES bots(bot_id) ON DELETE CASCADE,
     to_bot_id TEXT NOT NULL REFERENCES bots(bot_id) ON DELETE CASCADE,
+    from_topic_id TEXT,
+    to_topic_id TEXT,
     content TEXT NOT NULL,
     hop INTEGER NOT NULL CHECK (typeof(hop) = 'integer' AND hop BETWEEN 1 AND 6),
     delivery_status TEXT NOT NULL DEFAULT 'pending'
@@ -56,7 +58,15 @@ CREATE TABLE bot_peer_messages (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     timeline_ms INTEGER GENERATED ALWAYS AS (CAST(round(unixepoch(created_at, 'subsec') * 1000) AS INTEGER)) VIRTUAL,
     last_user_message_id TEXT NOT NULL,
-    CHECK (from_bot_id <> to_bot_id)
+    endpoint_pair TEXT GENERATED ALWAYS AS (
+        json_array(min(from_bot_id, to_bot_id), max(from_bot_id, to_bot_id), coalesce(from_topic_id, to_topic_id))
+    ) VIRTUAL,
+    UNIQUE (id, thread_id, endpoint_pair),
+    FOREIGN KEY (reply_to_id, thread_id, endpoint_pair) REFERENCES bot_peer_messages(id, thread_id, endpoint_pair),
+    FOREIGN KEY (from_bot_id, from_topic_id) REFERENCES bot_topics(bot_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (to_bot_id, to_topic_id) REFERENCES bot_topics(bot_id, id) ON DELETE CASCADE,
+    CHECK ((from_bot_id <> to_bot_id AND from_topic_id IS NULL AND to_topic_id IS NULL)
+        OR (from_bot_id = to_bot_id AND (from_topic_id IS NULL) <> (to_topic_id IS NULL)))
 );
 
 CREATE INDEX idx_peer_thread ON bot_peer_messages(thread_id, timeline_ms, id);
@@ -630,6 +640,8 @@ CREATE TABLE bot_topics (
     awaiting_reply INTEGER NOT NULL DEFAULT 0,
     awaiting_reply_after INTEGER
 );
+
+CREATE UNIQUE INDEX idx_bot_topics_owner_id ON bot_topics(bot_id, id);
 
 CREATE INDEX idx_bot_topics_status_activity
     ON bot_topics(bot_id, status, pinned DESC, last_activity_ms DESC, id DESC);

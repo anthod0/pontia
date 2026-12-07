@@ -100,12 +100,12 @@ impl HandoffService {
         &self,
         topic: &str,
         title: &str,
-        current: &str,
+        current: Option<&str>,
     ) -> Result<String, Error> {
         let history: Vec<(String, String)> = sqlx::query_as(
             "SELECT kind,content FROM (SELECT m.kind,m.content,m.timeline_ms,m.id
              FROM bot_topic_messages tm JOIN bot_messages m ON m.id=tm.message_id
-             WHERE tm.topic_id=? AND m.id!=? AND m.status='normal'
+             WHERE tm.topic_id=? AND m.id IS NOT ? AND m.status='normal'
              ORDER BY tm.membership='root' DESC,m.timeline_ms DESC,m.id DESC LIMIT 25)
              ORDER BY timeline_ms,id",
         )

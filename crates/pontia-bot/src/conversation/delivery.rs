@@ -205,23 +205,24 @@ impl ConversationService {
 
     /// Routes input by stable Bot identity, resolving the current Session at delivery time.
     pub async fn deliver_input(&self, bot_id: &str, input: &str) -> Result<BotInputDelivery> {
-        self.deliver_input_with_mode(bot_id, input, SendMode::Immediate)
+        self.deliver_input_with_mode(bot_id, None, input, SendMode::Immediate)
             .await
     }
 
     pub(super) async fn deliver_input_with_mode(
         &self,
         bot_id: &str,
+        topic: Option<&str>,
         input: &str,
         mode: SendMode,
     ) -> Result<BotInputDelivery> {
-        self.deliver_notification(bot_id, input, DeliveryMode::StartIfNeeded(mode))
+        self.deliver_notification(bot_id, topic, input, DeliveryMode::StartIfNeeded(mode))
             .await
             .map(|delivery| delivery.expect("StartIfNeeded resolves a Bot Session"))
     }
 
     pub(crate) async fn deliver_system_notice(&self, bot_id: &str, input: &str) -> Result<()> {
-        self.deliver_notification(bot_id, input, DeliveryMode::LiveOnly)
+        self.deliver_notification(bot_id, None, input, DeliveryMode::LiveOnly)
             .await
             .map(|_| ())
     }
@@ -229,10 +230,17 @@ impl ConversationService {
     async fn deliver_notification(
         &self,
         bot_id: &str,
+        topic: Option<&str>,
         input: &str,
         mode: DeliveryMode,
     ) -> Result<Option<BotInputDelivery>> {
-        let activity = self.activity(bot_id);
+        let main = self.activity(bot_id);
+        let _lifecycle = if topic.is_some() {
+            Some(main.topic_lifecycle.read().await)
+        } else {
+            None
+        };
+        let activity = self.target_activity(bot_id, topic);
         let revision = activity.switch_failure.lock().unwrap().0;
         let _guard = activity.delivery.lock().await;
         let bot = self.records.get(bot_id).await?;
@@ -279,11 +287,13 @@ impl ConversationService {
         }
         self.set_awaiting_reply(bot_id, activity.topic_id.as_deref(), true, None)
             .await?;
+        let send_mode = match mode {
+            DeliveryMode::StartIfNeeded(mode) => mode,
+            DeliveryMode::LiveOnly => SendMode::Immediate,
+        };
         if let Some(topic) = &activity.topic_id {
             let bot = self.records.get(bot_id).await?;
-            let session = self
-                .topic_session(&bot, topic, user_message.expect("topic user delivery"))
-                .await;
+            let session = self.topic_session(&bot, topic, user_message).await;
             let id = match session {
                 Ok(id) => id,
                 Err(error) => {
@@ -293,14 +303,7 @@ impl ConversationService {
                 }
             };
             return self
-                .submit_to_session(
-                    bot_id,
-                    &id,
-                    activity,
-                    input,
-                    user_message,
-                    SendMode::Immediate,
-                )
+                .submit_to_session(bot_id, &id, activity, input, user_message, send_mode)
                 .await
                 .map(Some);
         }
@@ -310,10 +313,6 @@ impl ConversationService {
         let previous = bot.current_session_id.clone();
         let Some(session_id) = self.delivery_session(bot, activity, mode).await? else {
             return Ok(None);
-        };
-        let send_mode = match mode {
-            DeliveryMode::StartIfNeeded(mode) => mode,
-            DeliveryMode::LiveOnly => SendMode::Immediate,
         };
         let result = self
             .submit_to_session(

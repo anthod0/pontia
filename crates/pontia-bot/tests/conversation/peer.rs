@@ -261,3 +261,170 @@ async fn recovery_marks_only_unconfirmed_peer_deliveries_unknown() {
     assert_eq!(statuses, ["queued", "unknown"]);
     assert_eq!(client.inputs.lock().unwrap().len(), before);
 }
+
+#[tokio::test]
+async fn cold_topic_coordination_round_trip_is_private_and_bound_to_one_spoke() {
+    use pontia_bot::{
+        conversation::peer::TopicSend,
+        messages::{
+            MessageKind, MessageService,
+            topics::{CreateTopicInput, TopicStatus, UpdateTopicInput},
+        },
+    };
+    let (_root, pool, client, _, service) = fixture().await;
+    let (bot_id, main) = bot(&service).await;
+    let messages = MessageService::new(pool.clone());
+    let mut topics = Vec::new();
+    for title in ["Design", "Review"] {
+        let root = messages
+            .append(&bot_id, MessageKind::UserInput, title)
+            .await
+            .unwrap();
+        topics.push(
+            service
+                .create_topic(
+                    &bot_id,
+                    CreateTopicInput {
+                        root_message_id: root.id,
+                        title: title.into(),
+                        include_context: false,
+                    },
+                )
+                .await
+                .unwrap()
+                .topic
+                .id,
+        );
+    }
+    let send = |topic: Option<&String>, reply: Option<&String>| TopicSend {
+        topic_id: topic.cloned(),
+        to_main: topic.is_none(),
+        reply_to_id: reply.cloned(),
+        message: "internal coordination".into(),
+    };
+    let mut updates = service.subscribe(&bot_id);
+    let first = service
+        .topic_send(&main, send(Some(&topics[0]), None))
+        .await
+        .unwrap();
+    assert_eq!(
+        delivery_status(&pool, &mut updates, &first.id).await,
+        "accepted"
+    );
+    let topic_session: String = sqlx::query_scalar("SELECT s.session_id FROM sessions s JOIN bot_topics t ON t.session_ref=s.application_ref WHERE t.id=?")
+        .bind(&topics[0]).fetch_one(&pool).await.unwrap();
+    assert!(
+        client
+            .inputs
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|input| input.session_id == topic_session
+                && input.input.contains("topic send --to-main")
+                && input.input.contains(&first.id))
+    );
+    assert!(
+        service
+            .topic_send(&topic_session, send(Some(&topics[1]), None))
+            .await
+            .is_err()
+    );
+    assert!(
+        service
+            .topic_send(&main, send(Some(&topics[1]), Some(&first.id)))
+            .await
+            .is_err()
+    );
+    assert!(
+        service
+            .peer_send(&main, super::peer::send(None, Some(&first.id)))
+            .await
+            .is_err()
+    );
+    let mut previous = first;
+    for hop in 2..=6 {
+        let (caller, target) = if hop % 2 == 0 {
+            (&topic_session, None)
+        } else {
+            (&main, Some(&topics[0]))
+        };
+        let reply = service
+            .topic_send(caller, send(target, Some(&previous.id)))
+            .await
+            .unwrap();
+        assert_eq!(reply.thread_id, previous.thread_id);
+        assert_eq!(reply.hop, hop);
+        assert!(matches!(
+            delivery_status(&pool, &mut updates, &reply.id)
+                .await
+                .as_str(),
+            "accepted" | "queued"
+        ));
+        let event = serde_json::to_value(
+            service
+                .timeline(&bot_id, None, Some(&reply.id), 1)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(event["entries"][0]["kind"], "peer_message");
+        assert_eq!(
+            event["entries"][0]["to_topic_id"],
+            serde_json::json!(target)
+        );
+        previous = reply;
+    }
+    let feed =
+        serde_json::to_value(service.timeline(&bot_id, None, None, 100).await.unwrap()).unwrap();
+    assert!(
+        feed["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry["kind"] != "peer_message")
+    );
+    messages
+        .append(
+            &bot_id,
+            MessageKind::UserInput,
+            "new input resets the pair quota",
+        )
+        .await
+        .unwrap();
+    assert!(
+        service
+            .topic_send(&main, send(Some(&topics[0]), Some(&previous.id)))
+            .await
+            .is_err()
+    );
+    let chat_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM bot_messages WHERE content='internal coordination'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(chat_count, 0);
+    service
+        .update_topic(
+            &bot_id,
+            &topics[0],
+            UpdateTopicInput {
+                status: Some(TopicStatus::Archived),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(
+        service
+            .topic_send(&main, send(Some(&topics[0]), None))
+            .await
+            .is_err()
+    );
+    assert!(
+        service
+            .topic_send(&topic_session, send(None, None))
+            .await
+            .is_err()
+    );
+}

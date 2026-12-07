@@ -221,6 +221,11 @@ impl ConversationService {
         reference: String,
     ) -> Result<String> {
         let mut environment = self.tool_environment();
+        if let Some(topic) = crate::session_reference::BotSessionRef::parse(&reference)
+            .and_then(|binding| binding.topic_id)
+        {
+            environment.insert(crate::identity::TOPIC_ID_ENV.into(), topic.into());
+        }
         environment.insert(crate::identity::BOT_ID_ENV.into(), bot.bot_id.clone());
         let outcome = self
             .control

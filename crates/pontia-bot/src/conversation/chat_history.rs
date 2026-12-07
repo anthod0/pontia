@@ -13,6 +13,11 @@ pub enum ChatQuery {
         before: Option<String>,
         limit: u32,
     },
+    Topic {
+        topic_id: String,
+        before: Option<String>,
+        limit: u32,
+    },
     Context {
         message_id: String,
         radius: u32,
@@ -23,6 +28,7 @@ pub enum ChatQuery {
 #[serde(untagged)]
 pub enum ChatResult {
     Search(ChatSearchPage),
+    Topic(Box<crate::messages::topics::TopicMessagesPage>),
     Context { messages: Vec<BotMessage> },
 }
 
@@ -44,24 +50,28 @@ pub struct ChatSearchHit {
 
 impl ConversationService {
     pub async fn chat_history(&self, session_id: &str, query: ChatQuery) -> Result<ChatResult> {
-        let bot_id = if let Some(bot) = self.bot_for_session(session_id).await? {
-            bot.bot_id
-        } else if let Some((bot_id, BotRole::Retrieval)) = self.active_helper(session_id).await? {
-            bot_id
-        } else {
-            return Err(Error::Conflict {
-                code: "bot_session_required",
-                message: "Chat history requires the current Bot or its deep retrieval helper"
-                    .into(),
-            });
-        };
         match query {
+            ChatQuery::Topic {
+                topic_id,
+                before,
+                limit,
+            } => {
+                let bot_id = match self.topic_owner(session_id).await? {
+                    Some((bot, _)) => bot,
+                    None => self.require_bot(session_id).await?.bot_id,
+                };
+                let page = self
+                    .topic_messages_page(&bot_id, &topic_id, before.as_deref(), None, limit)
+                    .await?;
+                Ok(ChatResult::Topic(Box::new(page)))
+            }
             ChatQuery::Search {
                 query,
                 kind,
                 before,
                 limit,
             } => {
+                let bot_id = self.history_reader_bot_id(session_id).await?;
                 let page = self
                     .search_messages(&bot_id, &query, kind, before.as_deref(), limit)
                     .await?;
@@ -84,6 +94,7 @@ impl ConversationService {
                 }))
             }
             ChatQuery::Context { message_id, radius } => {
+                let bot_id = self.history_reader_bot_id(session_id).await?;
                 if radius > 50 {
                     return Err(Error::Domain("radius must be between 0 and 50".into()));
                 }
@@ -94,6 +105,20 @@ impl ConversationService {
                         .await?,
                 })
             }
+        }
+    }
+
+    async fn history_reader_bot_id(&self, session_id: &str) -> Result<String> {
+        if let Some(bot) = self.bot_for_session(session_id).await? {
+            Ok(bot.bot_id)
+        } else if let Some((bot_id, BotRole::Retrieval)) = self.active_helper(session_id).await? {
+            Ok(bot_id)
+        } else {
+            Err(Error::Conflict {
+                code: "bot_session_required",
+                message: "Chat history requires the current Bot or its deep retrieval helper"
+                    .into(),
+            })
         }
     }
 }

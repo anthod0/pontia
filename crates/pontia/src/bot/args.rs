@@ -16,6 +16,9 @@ pub(super) enum BotTool {
     /// Communicate with other Bots on this device
     #[command(subcommand)]
     Peer(PeerCommand),
+    /// Coordinate work between the main Bot and its Topic Bots
+    #[command(subcommand)]
+    Topic(TopicCommand),
     /// Ask a Bot to clarify ambiguous memories (dreaming)
     #[command(subcommand)]
     Dreaming(DreamingCommand),
@@ -60,8 +63,11 @@ pub(super) enum BotTool {
     after_help = "Examples:\n  pontia bot chat-history --query 'deployment failed'\n  pontia bot chat-history context --message-id MESSAGE_ID --radius 3"
 )]
 pub(super) struct ChatHistory {
+    /// Read a page of this topic's chat history
+    #[arg(long, conflicts_with_all = ["query", "kind"])]
+    topic_id: Option<String>,
     /// Literal text to search for, newest matches first
-    #[arg(long, required = true, allow_hyphen_values = true)]
+    #[arg(long, required_unless_present = "topic_id", allow_hyphen_values = true)]
     query: Option<String>,
     /// Match message text, files, or images (default: all)
     #[arg(long = "type", value_parser = ["all", "file", "image"])]
@@ -99,17 +105,62 @@ impl PeerCommand {
                 reply_to,
                 message,
             } => {
-                let message = match message {
-                    Some(text) => text,
-                    None if std::io::stdin().is_terminal() => {
-                        return Err("Provide --message or pipe a message through stdin".into());
-                    }
-                    None => std::io::read_to_string(std::io::stdin())
-                        .map_err(|error| error.to_string())?,
-                };
+                let message = read_peer_text(message)?;
                 Ok((
                     "peer/send",
                     serde_json::json!({ "to_bot_id": bot_id, "reply_to_id": reply_to, "message": message }),
+                ))
+            }
+        }
+    }
+}
+
+fn read_peer_text(message: Option<String>) -> Result<String, String> {
+    match message {
+        Some(text) => Ok(text),
+        None if std::io::stdin().is_terminal() => {
+            Err("Provide --message or pipe a message through stdin".into())
+        }
+        None => std::io::read_to_string(std::io::stdin()).map_err(|error| error.to_string()),
+    }
+}
+
+#[derive(Debug, Subcommand)]
+pub(super) enum TopicCommand {
+    List,
+    Send {
+        #[arg(long, required_unless_present = "to_main", conflicts_with = "to_main")]
+        topic_id: Option<String>,
+        #[arg(long)]
+        to_main: bool,
+        #[arg(long)]
+        reply_to: Option<String>,
+        #[arg(long, allow_hyphen_values = true)]
+        message: Option<String>,
+    },
+}
+
+impl TopicCommand {
+    pub(super) fn request(self) -> Result<(&'static str, serde_json::Value), String> {
+        let in_topic = std::env::var_os(pontia_bot::identity::TOPIC_ID_ENV).is_some();
+        match self {
+            Self::List if in_topic => Err("Only the main Bot can list topics".into()),
+            Self::List => Ok(("topic/list", serde_json::json!({}))),
+            Self::Send {
+                topic_id,
+                to_main,
+                reply_to,
+                message,
+            } => {
+                if in_topic && topic_id.is_some() {
+                    return Err("Topic Bots must send to --to-main".into());
+                }
+                Ok((
+                    "topic/send",
+                    serde_json::json!({
+                        "topic_id": topic_id, "to_main": to_main, "reply_to_id": reply_to,
+                        "message": read_peer_text(message)?,
+                    }),
                 ))
             }
         }
@@ -140,6 +191,13 @@ pub(super) enum ChatHistoryCommand {
 
 impl ChatHistory {
     pub(super) fn into_query(self) -> pontia_bot::conversation::chat_history::ChatQuery {
+        if let Some(topic_id) = self.topic_id {
+            return pontia_bot::conversation::chat_history::ChatQuery::Topic {
+                topic_id,
+                before: self.before,
+                limit: self.limit.unwrap_or(10),
+            };
+        }
         match self.command {
             Some(ChatHistoryCommand::Search {
                 keyword,

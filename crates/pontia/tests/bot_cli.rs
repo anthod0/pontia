@@ -855,3 +855,78 @@ async fn peer_list_and_send_accept_flags_or_multiline_stdin() {
         json!({"to_bot_id":null,"reply_to_id":"bpmsg_1","message":literal})
     );
 }
+
+#[tokio::test]
+async fn topic_commands_route_one_destination_and_preserve_stdin_and_reply() {
+    let mut fixture = Fixture::new("topic/send", json!({"id":"msg"})).await;
+    for args in [
+        vec!["topic", "send"],
+        vec!["topic", "send", "--topic-id", "t", "--to-main"],
+    ] {
+        assert!(!fixture.cli(&args).await.status.success());
+    }
+    for (flags, message, target, main) in [
+        (
+            vec!["--topic-id", "t", "--message", "instruction"],
+            "instruction",
+            Some("t"),
+            false,
+        ),
+        (
+            vec!["--to-main", "--reply-to", "msg"],
+            "first\nsecond",
+            None,
+            true,
+        ),
+    ] {
+        let args: Vec<_> = ["topic", "send"].into_iter().chain(flags).collect();
+        assert!(
+            fixture
+                .cli_with_stdin(&args, message)
+                .await
+                .status
+                .success()
+        );
+        assert_eq!(
+            fixture.requests.try_recv().unwrap()["input"],
+            json!({
+                "topic_id": target,"to_main": main,"message":message,"reply_to_id":main.then_some("msg")
+            })
+        );
+    }
+    let mut forbidden =
+        fixture.command(&["topic", "send", "--topic-id", "other", "--message", "x"]);
+    forbidden.env("PONTIA_BOT_TOPIC_ID", "t");
+    assert!(
+        !tokio::task::spawn_blocking(move || forbidden.output().unwrap())
+            .await
+            .unwrap()
+            .status
+            .success()
+    );
+    assert!(fixture.requests.try_recv().is_err());
+
+    let mut history = Fixture::new("chat-history", json!({})).await;
+    assert!(
+        history
+            .cli(&[
+                "chat-history",
+                "--topic-id",
+                "t",
+                "--before",
+                "cursor",
+                "--limit",
+                "3"
+            ])
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        history.requests.try_recv().unwrap()["input"],
+        json!({"action":"topic","topic_id":"t","before":"cursor","limit":3})
+    );
+    let mut list = Fixture::new("topic/list", json!({"topics":[]})).await;
+    assert!(list.cli(&["topic", "list"]).await.status.success());
+    assert_eq!(list.requests.try_recv().unwrap()["input"], json!({}));
+}

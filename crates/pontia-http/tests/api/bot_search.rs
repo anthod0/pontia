@@ -651,3 +651,134 @@ async fn file_searches_page_past_candidates_without_matches() {
     assert_eq!(body["data"]["messages"].as_array().unwrap().len(), 100);
     assert_eq!(body["data"]["next_before"], "img150");
 }
+
+#[tokio::test]
+async fn topic_tools_require_matching_token_role_and_current_reference() {
+    let app = retrieval_fixture().await;
+    let reference = BotRole::new_topic_session_reference("a", "live");
+    sqlx::raw_sql("INSERT INTO bot_topics(id,bot_id,root_message_id,title) VALUES ('live','a','m6','Live'),('cold','a','m7','Cold');
+        INSERT INTO bot_topics(id,bot_id,root_message_id,title,status) VALUES ('archived','a','m1','Archived','archived'),('foreign','b','other','Foreign','open');
+        INSERT INTO bot_todos(message_id,state,opened_by) VALUES ('m7','open','user');
+        INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms) SELECT 'cold',id,'root',timeline_ms FROM bot_messages WHERE id='m7'")
+        .execute(&app.db).await.unwrap();
+    sqlx::query("UPDATE bot_topics SET session_ref=? WHERE id='live'")
+        .bind(&reference)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,session_token) VALUES ('topic','generic','idle','bot',?,'pst_v1_topic')")
+        .bind(reference).execute(&app.db).await.unwrap();
+    let read = json!({"action":"topic","topic_id":"cold","limit":10});
+    for caller in ["main-a", "topic"] {
+        let (status, body) = chat_tool(&app, "chat-history", caller, caller, read.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["data"]["entries"][0]["id"], "m7");
+    }
+    let (status, body) = chat_tool(&app, "topic/list", "main-a", "main-a", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let topics = body["data"]["topics"].as_array().unwrap();
+    assert_eq!(topics.len(), 2);
+    let cold = topics.iter().find(|row| row["id"] == "cold").unwrap();
+    assert_eq!(cold["open_todo_count"], 1);
+    assert_eq!(cold["title"], "Cold");
+    assert_eq!(cold["status"], "open");
+    assert!(cold["last_activity_at"].is_string());
+    assert!(topics.iter().any(|row| row["id"] == "live"));
+    for (endpoint, caller, token, input, expected) in [
+        (
+            "topic/list",
+            "topic",
+            "topic",
+            json!({}),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "topic/list",
+            "main-a",
+            "topic",
+            json!({}),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "topic/send",
+            "main-a",
+            "topic",
+            json!({"topic_id":"cold","message":"x"}),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "topic/send",
+            "topic",
+            "topic",
+            json!({"topic_id":"cold","message":"x"}),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "topic/send",
+            "reader",
+            "reader",
+            json!({"to_main":true,"message":"x"}),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "topic/send",
+            "main-a",
+            "main-a",
+            json!({"to_main":true,"message":"x"}),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "topic/send",
+            "main-b",
+            "main-b",
+            json!({"topic_id":"cold","message":"x"}),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "chat-history",
+            "main-b",
+            "main-b",
+            read.clone(),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "chat-history",
+            "reader",
+            "reader",
+            read.clone(),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "chat-history",
+            "topic",
+            "main-a",
+            read.clone(),
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        let (status, body) = chat_tool(&app, endpoint, caller, token, input).await;
+        assert_eq!(status, expected, "{endpoint} {caller} {body}");
+    }
+    let cold: Option<String> =
+        sqlx::query_scalar("SELECT session_ref FROM bot_topics WHERE id='cold'")
+            .fetch_one(&app.db)
+            .await
+            .unwrap();
+    assert!(cold.is_none());
+    sqlx::query("UPDATE bot_topics SET session_ref=NULL WHERE id='live'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        chat_tool(
+            &app,
+            "topic/send",
+            "topic",
+            "topic",
+            json!({"to_main":true,"message":"stale"})
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+}

@@ -451,6 +451,34 @@ pub async fn peer_send(
     )))
 }
 
+pub async fn topic_list(
+    State(state): State<BotState>,
+    headers: HeaderMap,
+    request: Result<Json<BotToolRequest<PeerList>>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    super::bot_context::authorize_tool(&state, &headers, &request.session_id).await?;
+    Ok(ok(
+        json!({"topics":state.bots().active_topics(&request.session_id).await.map_err(bot_tool_error)?}),
+    ))
+}
+
+pub async fn topic_send(
+    State(state): State<BotState>,
+    headers: HeaderMap,
+    request: Result<Json<BotToolRequest<pontia_bot::conversation::peer::TopicSend>>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    super::bot_context::authorize_tool(&state, &headers, &request.session_id).await?;
+    Ok(ok(json!(
+        state
+            .bots()
+            .topic_send(&request.session_id, request.input)
+            .await
+            .map_err(bot_tool_error)?
+    )))
+}
+
 pub async fn chat_history(
     State(state): State<BotState>,
     headers: HeaderMap,

@@ -35,7 +35,7 @@ impl ConversationService {
         &self,
         bot: &Bot,
         topic: &str,
-        message: &str,
+        message: Option<&str>,
     ) -> Result<String> {
         let (title, reference): (String, Option<String>) = sqlx::query_as(
             "SELECT title,session_ref FROM bot_topics WHERE bot_id=? AND id=? AND status='open'",

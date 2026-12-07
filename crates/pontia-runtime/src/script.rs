@@ -162,6 +162,7 @@ mod tests {
             "PONTIA_SESSION_ID",
             "PONTIA_SESSION_TOKEN",
             "PONTIA_BOT_ID",
+            "PONTIA_BOT_TOPIC_ID",
             "PONTIA_BOT_API_ADDR",
             "PONTIA_WORKFLOW_ID",
             "PONTIA_EXTERNAL_API_TOKEN",
