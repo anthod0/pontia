@@ -110,16 +110,20 @@ struct PreparedSetup(OpenCodeSetup);
 
 impl PreparedClientIntegration for PreparedSetup {
     fn summary(&self) -> Vec<String> {
-        let mut summary = vec![
+        let summary = vec![
             "Set up OpenCode service autostart".into(),
             format!("OpenCode executable: {}", self.0.executable.display()),
             format!("OpenCode state directory: {}", self.0.state_home.display()),
             format!("Autostart service: {}", self.0.service_path.display()),
         ];
         #[cfg(target_os = "linux")]
-        if let ServiceUserIdentity::SystemdUsername(username) = &self.0.service_user {
-            summary.push(format!("Enable user linger for {username}"));
-        }
+        let summary = {
+            let mut summary = summary;
+            if let ServiceUserIdentity::SystemdUsername(username) = &self.0.service_user {
+                summary.push(format!("Enable user linger for {username}"));
+            }
+            summary
+        };
         summary
     }
 
