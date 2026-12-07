@@ -4,103 +4,78 @@ description: "Choose how to reach Claude Code from a phone or browser. Compare w
 published: "2026-11-27"
 ---
 
-Searching for a **Claude Code UI**, **Claude Code on the web**, or **Claude Remote Control** quickly runs into a naming trap: `claude.ai/code` hosts two completely different session architectures under one roof, while engineers running Claude Code on workstations or VPS hosts also compare **SSH + tmux** and dedicated local control planes.
+`claude.ai/code` puts two unrelated mechanisms behind the same URL: Cloud Sessions (`claude --cloud`) and Remote Control (`claude rc`). Engineers running Claude Code on a workstation or VPS also compare SSH + tmux and local control planes like Pontia.
 
-Pontia is the project we build. All details about Anthropic's Cloud Sessions and Remote Control in this guide were verified against Anthropic's primary documentation on November 27, 2026. Because Claude Code ships rapidly, follow the official links at the end to confirm current flags and limits.
+Pontia is the tool we build. Anthropic details below were verified against Anthropic's docs on November 27, 2026. Because Claude Code ships quickly, check the official links at the end for current flags and limits.
 
-## First, separate the two things inside `claude.ai/code`
+## At a glance
 
-Anthropic's documentation explicitly states that `--cloud` and `--remote-control` are unrelated mechanisms (the older `--remote` flag is simply a deprecated alias for `--cloud`). Both appear at `claude.ai/code`, yet they differ in where code executes, how credentials work, and what happens when you close your laptop.
+| Dimension | Cloud Session (`claude --cloud`) | Remote Control (`claude rc`) | SSH + tmux | [Pontia](/docs/how-it-works) + local Claude Code |
+| --- | --- | --- | --- | --- |
+| Where code runs | Anthropic Ubuntu 24.04 x86_64 VM (or org self-hosted runner) | Your local machine | Your Linux host or VPS | Your Linux or macOS machine / VPS |
+| Survives laptop sleep | Yes | No (server mode exits after ~10 min offline; resumable within ~4 h on `>= v2.1.200`) | Yes on an always-on host | Yes on an always-on host (`pontiad`) |
+| Auth and providers | claude.ai plans (GitHub repos or one-way bundle upload) | Pro, Max, Ultra, Team, or Enterprise subscriptions only | Any login, API key, Bedrock, Vertex, or custom base URL | Reuses your local Claude Code login or provider config |
+| Data and relay | Anthropic cloud VM; GitHub proxy mediates repo access | Outbound TLS to Anthropic; server-stored transcripts (no E2E, no ZDR/HIPAA) | Direct SSH (or Tailscale / WireGuard); no vendor relay | Application-layer E2E encryption over official or [self-hosted Edge](/docs/self-hosted-edge) |
+| Diffs and `localhost` | Web UI on cloned repo; no workstation `localhost` | Diff pane and approvals; no `localhost` preview | Terminal TUI; manual port forwarding | Side-panel Git diffs, file previews, live `localhost` preview |
 
-### 1. Cloud Sessions (`claude --cloud` / web cloud tasks)
+## 1. Cloud Sessions (`claude --cloud`)
 
-A **Claude Cloud Session** runs inside an isolated Anthropic-managed Ubuntu 24.04 x86_64 VM—or on an organization's self-hosted runner—rather than on your local machine ([Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web), [Cloud environments](https://code.claude.com/docs/en/cloud-environments)).
+Anthropic's docs note that `--cloud` and `--remote-control` are separate mechanisms (`--remote` is a deprecated alias for `--cloud`). A Cloud Session runs in an Anthropic-managed Ubuntu 24.04 x86_64 VM, or on an organization's self-hosted runner ([Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web), [Cloud environments](https://code.claude.com/docs/en/cloud-environments)).
 
-- **Where it shines:** Work continues after you close your laptop, making it well suited for kicking off parallel PRs, routine bug fixes, or documentation updates from a browser or phone. Compute counts against your existing plan's usage limits with no separate VM surcharge.
-- **Engineering boundaries to know:**
-  - **Clean clone, not your working tree:** Each session clones from GitHub, so it cannot see uncommitted changes, local scratch files, or untracked fixtures on your workstation. For non-GitHub repositories, `CCR_FORCE_BUNDLE=1` uploads a local bundle, but the VM cannot push commits back to your remote.
-  - **Restricted GitHub proxy:** Anthropic's GitHub proxy injects credentials cleanly without exposing raw tokens to the sandbox, but it blocks branch deletion, tag pushes, and GitHub GraphQL calls—which affects commands such as `gh pr` and `gh issue`.
-  - **Isolated VM environment and short idle pause:** `localhost` and Docker inside the cloud container belong to that VM, not your machine. Idle environments pause after a few minutes and background processes (such as `docker compose` stacks or local databases) are not preserved across snapshots. The VM also cannot reach your workstation's local databases, private internal services, or local dev-server previews.
+Work continues after you close your laptop, and compute draws from your existing plan limits with no separate VM surcharge. That fits parallel PRs, routine fixes, and doc updates started from a phone.
 
-### 2. Remote Control (`claude remote-control` / `claude rc`)
+The tradeoffs come from the VM boundary:
 
-**Claude Remote Control** (`claude remote-control`, with official short alias `claude rc`) keeps execution on your own machine while letting you monitor and steer the session from `claude.ai/code` or the Claude iOS and Android apps ([Remote Control](https://code.claude.com/docs/en/remote-control)). It graduated from research preview in [2026-w34](https://code.claude.com/docs/en/whats-new/2026-w34).
+- **Clean clone only.** Sessions clone from GitHub and cannot see uncommitted edits, scratch files, or untracked fixtures on your workstation. `CCR_FORCE_BUNDLE=1` uploads a local bundle for non-GitHub repos, but the VM cannot push commits back.
+- **Restricted GitHub proxy.** Anthropic's proxy injects credentials without exposing raw tokens, yet it blocks branch deletion, tag pushes, and GitHub GraphQL calls, breaking `gh pr` and `gh issue`.
+- **Short idle pause and isolated network.** `localhost` and Docker belong to the VM. Idle VMs pause after a few minutes and drop background processes (`docker compose`, local databases) across snapshots, and the VM cannot reach local databases or private intranet services.
 
-- **How it connects:** Your machine opens no inbound firewall ports. Instead, the local `claude` process opens outbound HTTPS and streaming connections to Anthropic's API. You attach via the printed session URL, a QR code toggled with the spacebar, or the device card under the mobile **Code** tab.
-- **Engineering boundaries to know:**
-  - **Host-bound lifecycle:** Because execution stays local, closing your laptop lid or stopping the process takes the session offline. In server mode, a network outage of roughly 10 minutes causes the process to exit; on Claude Code `>= v2.1.200`, a stopped server session can be resumed within about 4 hours.
-  - **Subscription-only authentication:** Remote Control requires a Pro, Max, Ultra, Team, or Enterprise claude.ai subscription. It does not support API keys, Amazon Bedrock, Google Vertex AI, Microsoft Foundry, or a custom `ANTHROPIC_BASE_URL` pointing to a gateway or proxy.
-  - **Server-stored transcripts (not end-to-end encrypted):** Traffic uses TLS in transit, and Anthropic stores the session transcript—messages, replies, and tool activity—on its servers to support multi-device sync and reconnection ([Data usage](https://code.claude.com/docs/en/data-usage)). Because transcripts are stored server-side, organizations with Zero Data Retention (ZDR) or HIPAA requirements cannot enable Remote Control.
-  - **UI and preview scope:** The remote UI includes a diff pane and forwards permission prompts (some forwarded dialogs time out after 5 minutes). It does not embed your machine's `localhost` development server ports into a live remote preview on your phone.
+## 2. Remote Control (`claude rc`)
 
-## 3. SSH + tmux (`claude code ssh`)
+`claude remote-control` (alias `claude rc`, graduated from research preview in [2026-w34](https://code.claude.com/docs/en/whats-new/2026-w34)) keeps execution on your host while exposing the session in `claude.ai/code` and the Claude iOS and Android apps ([Remote Control](https://code.claude.com/docs/en/remote-control)).
 
-Engineers who already run Claude Code on a remote Linux workstation or VPS often start with **SSH + tmux** (or `screen`), typically over Tailscale or WireGuard so no public SSH port is exposed.
+Your machine opens no inbound ports. The local `claude` process connects out over HTTPS and streaming connections to Anthropic's API; you attach via the printed URL, a QR code, or the mobile Code tab.
 
-- **Where it shines:** Zero third-party relay in the application path, full compatibility with any model provider or gateway (`ANTHROPIC_BASE_URL`, Bedrock, Vertex, API keys), and `tmux` keeps sessions alive across SSH drops and laptop sleeps when hosted on an always-on server.
-- **Engineering boundaries to know:** A mesh VPN like Tailscale solves network reachability, not the mobile or browser interaction layer. On a phone screen, reviewing multi-file diffs inside a terminal TUI, navigating a repository file tree, answering interactive approval dialogs, opening a remote `localhost:5173` dev server in a mobile browser, and tracking which of several parallel tasks needs your decision all require bolting together separate tunnels, editors, and notification scripts. See [Running coding agents on a VPS](/blog/run-coding-agents-on-a-vps) and [Tailscale vs Cloudflare Tunnel](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents) for the underlying host and networking tradeoffs.
+Four limits matter in practice:
 
-## 4. Pontia + local Claude Code
+- **Host lifecycle.** Closing your laptop drops the session. In server mode, about 10 minutes of network outage exits the process; on Claude Code `>= v2.1.200`, you can resume a stopped server session within roughly 4 hours.
+- **Subscription-only auth.** Remote Control requires a Pro, Max, Ultra, Team, or Enterprise claude.ai subscription. API keys, Bedrock, Vertex AI, Microsoft Foundry, and custom `ANTHROPIC_BASE_URL` gateways do not work.
+- **Server-stored transcripts.** Traffic uses TLS in transit, and Anthropic stores messages, replies, and tool activity server-side for sync and reconnection ([Data usage](https://code.claude.com/docs/en/data-usage)). Because transcripts are not end-to-end encrypted, Zero Data Retention (ZDR) and HIPAA orgs cannot enable Remote Control.
+- **No `localhost` preview.** The UI has a diff pane and forwards permission prompts (some time out after 5 minutes), but it does not preview local dev-server ports on your phone.
 
-[Pontia](/docs/how-it-works) (Apache-2.0) is an open-source local control plane (`pontiad`) paired with a desktop and mobile browser Dashboard at [app.pontia.dev](https://app.pontia.dev). Rather than wrapping Anthropic's Remote Control, Pontia launches Claude Code directly on your machine through `@pontia/claude-client` and the Claude Agent SDK ([Claude Code Agent Client](/docs/agent-clients/claude)).
+## 3. SSH + tmux
 
-### Direct local execution with your real environment
+Running Claude Code in tmux on a Linux workstation or VPS over Tailscale or WireGuard adds zero application-layer relays. Every provider, API key, and gateway works, and tmux keeps sessions alive across drops on an always-on host.
 
-When you run Claude Code through Pontia, the agent runs as your local OS user inside your configured [Workspaces](/docs/workspaces), keeping full access to uncommitted changes, local databases, Docker containers, compiler caches, and private network services. It reuses whatever Claude Code sign-in or model provider configuration you already have on that machine—including custom configuration directories via `CLAUDE_CONFIG_DIR` or a custom host package via `PONTIA_CLAUDE_HOST_PATH`. After a Session exits, you can browse its full history and send another message to resume the same native conversation.
+The friction is the phone UX. A mesh VPN solves reachability, not inspecting multi-file diffs in a narrow terminal, navigating files, handling TUI prompts, or viewing a remote `localhost:5173` server on mobile. See [Running coding agents on a VPS](/blog/run-coding-agents-on-a-vps) and [Tailscale vs Cloudflare Tunnel](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents) for host and networking details.
 
-### End-to-end encrypted remote access (official or self-hosted Edge)
+## 4. Pontia with local Claude Code
 
-Pontia separates connection authorization from encrypted session data ([Security](/docs/security)):
+[Pontia](/docs/how-it-works) (Apache-2.0) pairs a local daemon (`pontiad`) on Linux or macOS with a browser Dashboard at [app.pontia.dev](https://app.pontia.dev). We do not wrap Anthropic's Remote Control. Pontia launches Claude Code locally through `@pontia/claude-client` and the Claude Agent SDK ([Claude Code Agent Client](/docs/agent-clients/claude)).
 
-- **Pontia Cloud** handles sign-in, device registration, and short-lived signed capability tokens bound to the browser's ephemeral key, the target device, and the device key version.
-- **Browser to device** establishes an application-layer **X25519 HPKE + ChaCha20-Poly1305** session with authenticated request IDs and bounded replay tracking.
-- **Zero plaintext on the relay:** Neither Pontia Cloud nor the Edge relay sees Dashboard API plaintext, code, or conversation content. The device connects out over standard HTTPS/WSS with no open inbound ports, and you can use an official Edge or deploy a [self-hosted Edge](/docs/self-hosted-edge) on your own public Linux server (using a domain or directly on a public IP address with Let's Encrypt). See [Is your coding agent remote end-to-end encrypted?](/blog/self-hosted-relay-for-coding-agents) for a deeper breakdown of relay threat models.
+Claude Code runs as your OS user inside your [Workspaces](/docs/workspaces), keeping uncommitted files, local databases, Docker, and private networks. It reuses your existing login or provider setup, including `CLAUDE_CONFIG_DIR` and `PONTIA_CLAUDE_HOST_PATH`, and lets you resume exited sessions from history.
 
-### Git diffs, file previews, and live `localhost` previews from phone or desktop
+Traffic between browser and `pontiad` is encrypted at the application layer over an official or [self-hosted Edge](/docs/self-hosted-edge) relay with no open inbound ports ([Security](/docs/security)). Note the trust boundary: even with a self-hosted Edge, Pontia Cloud still handles sign-in and short-lived connection authorization. If you want zero vendor involvement, tunnel the Local Dashboard over SSH instead (see [Self-Hosted Coding Agent Relay with End-to-End Encryption](/blog/self-hosted-relay-for-coding-agents)).
 
-Instead of squeezing a terminal onto a phone, the [Dashboard](/docs/dashboard) provides purpose-built inspection panels beside the chat (and dedicated mobile screens with **Chats**, **Sessions**, **Todos**, and **Device** tabs):
+Beside the chat, the [Dashboard](/docs/dashboard) provides a Git panel, file [Previews](/docs/previews), and live `localhost` previews (routed remotely through time-limited `pontia.run` URLs with WebSocket/HMR; extra ports go in [Configuration](/docs/configuration#local-preview)). For parallel work, a [Bot](/docs/bots) dispatches Git-worktree [Helpers](/docs/bots/helpers) and surfaces pending questions as Todos in [Bot chat](/docs/bots/chat), alongside other [Agent Clients](/docs/agent-clients).
 
-- **Structured Git panel:** Inspect the active branch, upstream status, ahead/behind counts, staged/unstaged/untracked/conflicted files, file diffs (with `[` and `]` navigation), and expandable **History** to browse branches and commit diffs.
-- **Rich file Previews:** Click any file path in a reply, attachment card, or the **Files** panel to view syntax-highlighted source code, rendered Markdown with navigable relative links, sandboxed HTML (with source toggle), sortable CSV/TSV tables, expandable JSON/YAML trees, and lightbox images ([Previews](/docs/previews)).
-- **Live `localhost` web-app previews:** Ask Claude Code to include a `localhost`, `127.0.0.1`, `[::1]`, or `0.0.0.0` URL in its reply and click it. The Preview panel opens beside the chat with HTTP and WebSocket support (so Vite/Next.js HMR and live reload work) plus a desktop vs. 375 px mobile width toggle. Locally the browser connects directly; on the [Remote Dashboard](/docs/remote-access), Pontia provisions a time-limited `pontia.run` preview address routed through your selected Edge to the local port. Common development ports (`3000`, `4173`, `5173`, `8000`) work out of the box, and additional development or administration ports (such as `8888`, `9222`, `9229`, or `11434`) can be enabled under `[preview].allowed_ports` in `$PONTIA_HOME/config.toml` followed by `pontia up` ([Configuration](/docs/configuration#local-preview)).
-
-### Multi-task orchestration and multi-client workflows
-
-Beyond single Claude Code Sessions, Pontia lets you create long-lived domain [Bots](/docs/bots) that break larger requests into parallel [Helpers](/docs/bots/helpers)—each running in its own Git worktree and branch while remaining an inspectable, directly steerable native Session. Pending decisions surface as **Todos** in [Bot chat](/docs/bots/chat) (and in the mobile **Todos** tab) so you can unblock one task with a quoted reply while other Helpers keep working. Because Pontia supports six deeply integrated [Agent Clients](/docs/agent-clients)—Claude Code, Codex, Pi, Grok Build, Kiro, and Google Antigravity—you can mix clients in the same Dashboard and assign them by role using [Agent Profiles](/docs/agent-profiles).
-
-### Quick start with Claude Code on Pontia
-
-With Node.js LTS (`node` and `npm`) and Claude Code signed in or configured on your Linux or macOS machine:
+With Node.js LTS and Claude Code configured on Linux or macOS:
 
 ```sh
 npx @pontia/cli init
 ```
 
-Select **Claude Code** during initialization (or run `pontia setup claude` on an existing Pontia installation to install `@pontia/claude-client` and enable the Client). To add remote access to an already initialized device, run `pontia login` and `pontia remote enable`, then open [app.pontia.dev](https://app.pontia.dev) from any desktop or phone browser.
+Choose Claude Code during init (or run `pontia setup claude`), then run `pontia login` and `pontia remote enable` and open [app.pontia.dev](https://app.pontia.dev).
 
-## Side-by-side comparison
+## Choosing between them
 
-| Dimension | Cloud Session (`claude --cloud`) | Remote Control (`claude rc`) | SSH + tmux (`claude code ssh`) | [Pontia](/docs/how-it-works) + local Claude Code |
-| --- | --- | --- | --- | --- |
-| **Where code executes** | Anthropic Ubuntu 24.04 x86_64 VM (or org self-hosted runner) | Your local machine | Your remote Linux host / workstation / VPS | Your local Linux or macOS machine / VPS (via `@pontia/claude-client` + Claude Agent SDK) |
-| **Continues when laptop closes** | Yes (cloud VM stays running) | No (local process stops when host sleeps; server mode exits after ~10 min offline, resumable within ~4 h on `>= v2.1.200`) | Yes when hosted on a VPS / always-on server inside `tmux` | Yes when `pontiad` runs on a VPS / always-on host (systemd lingering on Linux / LaunchAgent on macOS) |
-| **Privacy & encryption model** | Code & session run in Anthropic cloud VM; GitHub proxy mediates repo access | Outbound HTTPS/TLS to Anthropic; transcripts stored server-side for sync/reconnect (not E2E; unavailable for ZDR / HIPAA orgs) | SSH transport directly to your host (or over Tailscale / WireGuard); no vendor relay | Application-layer **X25519 HPKE + ChaCha20-Poly1305** E2E encryption between browser and device; official or [self-hosted Edge](/docs/self-hosted-edge) sees no plaintext |
-| **Local DB, Docker, internal services & `localhost` preview** | Isolated VM only; idle pause drops background processes; no access to workstation DB/intranet | Local DB/Docker/intranet work on host; official UI has no embedded live `localhost` remote preview on phone | Full host access; reaching remote `localhost` on a phone requires manual SSH port forwarding or extra tunnels | Full local DB/Docker/intranet access + built-in live `localhost` preview with HTTP/WebSocket HMR, 375 px mobile toggle, and time-limited `pontia.run` remote routing |
-| **Git diff & file browsing UI** | Web UI at `claude.ai/code` against cloned repo | Diff pane and permission prompts (some forwarded dialogs time out after 5 min) | Raw terminal TUI (`git diff`, pagers, CLI editors) | Side-panel **Git** (status, diffs, branch & commit **History**) + rich **Files** & **Previews** (code, Markdown, HTML, CSV/TSV, JSON/YAML, images) |
-| **Multi-task orchestration** | Parallel independent cloud sessions on `claude.ai/code` | One attached local session per `claude rc` process | Manual `tmux` panes / windows | Long-lived [Bots](/docs/bots) dispatching parallel Git-worktree [Helpers](/docs/bots/helpers), async **Todo** queue, and reusable [Agent Profiles](/docs/agent-profiles) |
-| **Accounts, providers & clients** | claude.ai plans (counts toward plan usage; GitHub repos or one-way `CCR_FORCE_BUNDLE=1`) | Pro / Max / Ultra / Team / Enterprise subscriptions only (no API keys, Bedrock, Vertex, Foundry, or custom `ANTHROPIC_BASE_URL`) | Any Claude Code auth/provider or any terminal CLI agent | Uses local Claude Code sign-in or configured provider (including custom `CLAUDE_CONFIG_DIR`), plus Codex, Pi, Grok Build, Kiro, and Antigravity in one Dashboard |
+- Pick **Cloud Sessions** for GitHub repos and self-contained tasks that must keep running after your laptop closes.
+- Pick **Remote Control** when you have an eligible claude.ai subscription, no ZDR/HIPAA or E2E requirement, and want one local session in the official Claude app.
+- Pick **SSH + tmux** when you want no application relay and prefer a plain terminal over SSH or Tailscale.
+- Pick **Pontia** when you need local execution with API keys, Bedrock/Vertex, or custom gateways, want E2E encrypted browser access with Git diffs and live `localhost` previews, or coordinate parallel worktrees across multiple CLIs.
 
-## Which setup should you choose?
+## References
 
-Pick the architecture that matches where your environment actually lives:
-
-- **Choose Cloud Sessions (`claude --cloud`)** when your repo is on GitHub, the task does not depend on local databases, private internal services, or uncommitted files, and you want zero-setup cloud execution that keeps running after you close your laptop.
-- **Choose Claude Remote Control (`claude rc`)** when you already use an eligible claude.ai subscription (not API keys, Bedrock/Vertex/Foundry, or a custom base URL), your organization does not require ZDR/HIPAA or E2E encryption, and you want the fastest built-in way to check on a single local Claude Code session from the official Claude mobile app.
-- **Choose SSH + tmux (`claude code ssh`)** when you prefer operating directly inside a raw terminal over your own SSH/Tailscale network, already have a comfortable mobile terminal workflow, and do not need a structured diff viewer, file previewer, or embedded `localhost` web previews.
-- **Choose Pontia** when you want Claude Code running directly against your local repository, databases, Docker containers, and internal services—with application-layer end-to-end encryption (and optional self-hosted Edge), side-panel Git diffs and file previews, clickable live `localhost` previews on desktop and phone, and Lead Bot + parallel Git-worktree Helpers alongside Codex, Pi, Grok Build, Kiro, and Antigravity.
-
-## References and further reading
-
-- Anthropic official documentation: [Remote Control](https://code.claude.com/docs/en/remote-control), [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web), [Cloud environments](https://code.claude.com/docs/en/cloud-environments), [Data usage](https://code.claude.com/docs/en/data-usage), [What's new in 2026-w34](https://code.claude.com/docs/en/whats-new/2026-w34), and [Claude Code on the web overview](https://claude.com/resources/articles/claude-code-on-the-web)
-- Pontia documentation: [Claude Code Agent Client](/docs/agent-clients/claude), [How Pontia works](/docs/how-it-works), [Security](/docs/security), [Remote access](/docs/remote-access), [Self-host an Edge](/docs/self-hosted-edge), [Dashboard guide](/docs/dashboard), [Previews](/docs/previews), [Bots](/docs/bots), and [Run Helpers in parallel](/docs/bots/helpers)
-- Related guides: [Remote control for Codex, Claude Code, and Pi compared](/blog/coding-agent-remote-control-alternatives), [Is your coding agent remote end-to-end encrypted?](/blog/self-hosted-relay-for-coding-agents), [From Agent Harness to Coding Agent Orchestrator](/blog/coding-agent-orchestrator-lead-bot-helpers), and [Running coding agents on a VPS](/blog/run-coding-agents-on-a-vps)
+- Anthropic docs: [Remote Control](https://code.claude.com/docs/en/remote-control), [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web), [Cloud environments](https://code.claude.com/docs/en/cloud-environments), [Data usage](https://code.claude.com/docs/en/data-usage), [What's new in 2026-w34](https://code.claude.com/docs/en/whats-new/2026-w34), and [Claude Code on the web overview](https://claude.com/resources/articles/claude-code-on-the-web)
+- Pontia docs: [Claude Code Agent Client](/docs/agent-clients/claude), [How Pontia works](/docs/how-it-works), [Security](/docs/security), [Remote access](/docs/remote-access), [Self-host an Edge](/docs/self-hosted-edge), [Dashboard guide](/docs/dashboard), [Previews](/docs/previews), [Bots](/docs/bots), and [Helpers](/docs/bots/helpers)
+- Related: [Remote control for Codex, Claude Code, and Pi compared](/blog/coding-agent-remote-control-alternatives), [Self-Hosted Coding Agent Relay with End-to-End Encryption](/blog/self-hosted-relay-for-coding-agents), [Agent Harness to Coding Agent Orchestrator](/blog/coding-agent-orchestrator-lead-bot-helpers), and [Running coding agents on a VPS](/blog/run-coding-agents-on-a-vps)
