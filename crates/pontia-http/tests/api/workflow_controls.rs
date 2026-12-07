@@ -348,3 +348,100 @@ async fn workflow_context_with_a_bound_session_can_be_read_while_a_writer_is_act
     );
     writer.rollback().await.unwrap();
 }
+
+#[tokio::test]
+async fn blocked_workflow_interrupts_its_sibling_and_continues_it_after_the_last_reply() {
+    use pontia_workflow::{WorkflowControlService, WorkflowRuntime};
+    let app = TestApp::new().await;
+    let (peer, mut requests) = super::workflow_block::seed_running_workflow(&app).await;
+    let client = tokio::spawn(async move {
+        while let Some(request) = requests.recv().await {
+            match request.method.as_str() {
+                "history.read" => peer
+                    .reply_error(request.id, -32601, "unsupported")
+                    .await
+                    .unwrap(),
+                "interrupt" => peer
+                    .reply(request.id, json!({"accepted":true}))
+                    .await
+                    .unwrap(),
+                "submit" => {
+                    peer.reply(request.id, json!({"accepted":true}))
+                        .await
+                        .unwrap();
+                    return request.params["input"].clone();
+                }
+                method => panic!("unexpected Pi request {method}"),
+            }
+        }
+        panic!("Pi disconnected before receiving the continuation")
+    });
+    let report = |kind: &str, turn: Option<String>| {
+        crate::common::reporting::report_fact_result(
+            app.state.clone(),
+            json!({"session_id":"sess_http_node", "turn_id":turn, "type":kind, "data":{"runtime_id":"rtinst_http_node"}}),
+        )
+    };
+    let turn = report("turn.started", None).await.unwrap().turn_id.unwrap();
+    let workflow = "wf_http_node";
+    sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state) VALUES ('one','pi','idle'),('two','pi','idle');
+        INSERT INTO workflow_nodes(node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions, session_id, blocked_reason, activating) VALUES
+        ('a','wf_http_node','a','[]',1,'Build','A','A','one','need A',0),
+        ('b','wf_http_node','b','[]',2,'Build','B','B',NULL,NULL,1);
+        INSERT INTO events(event_id,session_id,source,client_type,event_type,occurred_at) VALUES ('done','one','agent_client','pi','turn.completed','2026-01-01');")
+        .execute(&app.db).await.unwrap();
+    let runtime = WorkflowRuntime::new(app.workflows.clone(), app.state.control());
+    let state = || async {
+        app.workflows
+            .get_workflow(workflow)
+            .await
+            .unwrap()
+            .unwrap()
+            .state
+    };
+    runtime.reconcile(workflow).await.unwrap();
+    assert_eq!(state().await, "running");
+    app.workflows
+        .finish_node_activation("b", "two")
+        .await
+        .unwrap();
+    sqlx::query("UPDATE workflow_nodes SET blocked_reason='need B' WHERE node_id='b'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    runtime.reconcile(workflow).await.unwrap();
+    assert_eq!(state().await, "blocked");
+    assert_eq!(
+        app.workflows
+            .get_node("node_http_node")
+            .await
+            .unwrap()
+            .unwrap()
+            .pause_turn_id,
+        Some(turn.clone())
+    );
+    report("turn.interrupted", Some(turn)).await.unwrap();
+    let service = WorkflowControlService::new(app.workflows.clone(), app.state.control());
+    assert!(
+        service
+            .send_to_node(workflow, "current", "wrong node")
+            .await
+            .is_err()
+    );
+    service
+        .send_to_node(workflow, "a", "answer A")
+        .await
+        .unwrap();
+    assert_eq!(state().await, "blocked");
+    assert!(service.resume(workflow).await.is_err());
+    service
+        .send_to_node(workflow, "b", "answer B")
+        .await
+        .unwrap();
+    assert_eq!(state().await, "running");
+    let continued = tokio::time::timeout(std::time::Duration::from_secs(5), client)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(continued, "continue");
+}

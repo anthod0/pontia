@@ -1,6 +1,7 @@
 use crate::repository::WorkflowState;
 use pontia_agent_control::{
-    InboxCommandService, InputPayload, SendOutcome, SessionCommandService, TurnCommandService,
+    InboxCommandService, InputPayload, SendMode, SendOutcome, SessionCommandService,
+    TurnCommandService,
 };
 use serde::Serialize;
 
@@ -65,7 +66,10 @@ impl WorkflowControlService {
         if message.trim().is_empty() {
             return Err(Error::InvalidMessage);
         }
-        self.require_state(workflow_id, "running").await?;
+        let _guard = self.workflows.lock_control(workflow_id).await;
+        let state = self
+            .require_state(workflow_id, &["running", "blocked"])
+            .await?;
         let node = self
             .workflows
             .get_node_by_key(workflow_id, node_key)
@@ -76,20 +80,54 @@ impl WorkflowControlService {
             .filter(|_| {
                 !node.activating
                     && node.completed_at.is_none()
-                    && node.blocked_reason.is_none()
+                    && (state == "blocked") == node.blocked_reason.is_some()
                     && node.failure_message.is_none()
             })
             .ok_or_else(|| {
                 pontia_core::Error::StateConflict(format!(
-                    "workflow node {node_key} is not running"
+                    "workflow node {node_key} cannot receive input while the workflow is {state}"
                 ))
             })?;
-        let delivery = match self
-            .inbox
-            .steer_active(&session_id, InputPayload::new(message))
-            .await
-            .map_err(pontia_core::Error::from)?
-        {
+        let outcome = if state == "blocked" {
+            let session = self
+                .workflows
+                .queries
+                .session_snapshot(&session_id)
+                .await?
+                .ok_or_else(|| {
+                    pontia_core::Error::NotFound(format!("Session {session_id} not found"))
+                })?;
+            match session.state.as_str() {
+                "exited" => self.sessions.resume_for_input(&session_id).await?,
+                "error" => return Err(pontia_core::Error::StateConflict(format!(
+                    "Session {session_id} is in error. Use workflow edit to reset node {node_key}."
+                ))
+                .into()),
+                _ => {}
+            }
+            let input = InputPayload::new(message)
+                .with_metadata(serde_json::json!({
+                    "correlation_id": uuid::Uuid::now_v7().to_string()
+                }))
+                .force_queue();
+            let outcome = self
+                .inbox
+                .send(&session_id, input, SendMode::Queue)
+                .await
+                .map_err(pontia_core::Error::from)?;
+            let targets = self
+                .workflows
+                .resume_with_targets(workflow_id, "blocked", Some((&node.node_id, &session_id)))
+                .await?;
+            self.continue_targets(targets).await?;
+            outcome
+        } else {
+            self.inbox
+                .steer_active(&session_id, InputPayload::new(message))
+                .await
+                .map_err(pontia_core::Error::from)?
+        };
+        let delivery = match outcome {
             SendOutcome::Delivered => "accepted",
             SendOutcome::Queued { .. } => "queued",
         };
@@ -102,21 +140,10 @@ impl WorkflowControlService {
     }
 
     pub async fn pause(&self, workflow_id: &str) -> Result<WorkflowControlOutcome> {
-        self.require_state(workflow_id, "running").await?;
+        let _guard = self.workflows.lock_control(workflow_id).await;
+        self.require_state(workflow_id, &["running"]).await?;
         let targets = self.workflows.pause_with_targets(workflow_id).await?;
-        let mut interrupt_requested = false;
-        for (session_id, turn_id) in targets {
-            let interrupt = match turn_id {
-                Some(turn_id) => self.turns.interrupt_turn(&session_id, &turn_id).await,
-                None => self.turns.interrupt_waiting_session(&session_id).await,
-            };
-            match interrupt {
-                Ok(_) => interrupt_requested = true,
-                Err(pontia_core::Error::StateConflict(_)) => {}
-                Err(error) => return Err(error.into()),
-            }
-        }
-
+        let interrupt_requested = interrupt_targets(&self.turns, targets).await?;
         Ok(WorkflowControlOutcome {
             workflow_id: workflow_id.to_string(),
             state: "paused".to_string(),
@@ -126,8 +153,24 @@ impl WorkflowControlService {
     }
 
     pub async fn resume(&self, workflow_id: &str) -> Result<WorkflowControlOutcome> {
-        self.require_state(workflow_id, "paused").await?;
-        let targets = self.workflows.resume_with_targets(workflow_id).await?;
+        let _guard = self.workflows.lock_control(workflow_id).await;
+        let state = self
+            .require_state(workflow_id, &["paused", "blocked"])
+            .await?;
+        let targets = self
+            .workflows
+            .resume_with_targets(workflow_id, &state, None)
+            .await?;
+        let continue_sent = self.continue_targets(targets).await?;
+        Ok(WorkflowControlOutcome {
+            workflow_id: workflow_id.to_string(),
+            state: "running".to_string(),
+            interrupt_requested: false,
+            continue_sent,
+        })
+    }
+
+    async fn continue_targets(&self, targets: Vec<(String, Option<String>)>) -> Result<bool> {
         let mut continue_sent = false;
         for (session_id, turn_id) in targets {
             if let Some(turn_id) = turn_id {
@@ -137,12 +180,7 @@ impl WorkflowControlService {
                     .await?;
             }
         }
-        Ok(WorkflowControlOutcome {
-            workflow_id: workflow_id.to_string(),
-            state: "running".to_string(),
-            interrupt_requested: false,
-            continue_sent,
-        })
+        Ok(continue_sent)
     }
 
     pub async fn fail_pending(&self, workflow_id: &str, reason: &str) -> Result<()> {
@@ -186,6 +224,7 @@ impl WorkflowControlService {
                     }
                 },
                 "pending" | "paused" | "blocked" | "cancelled" => {
+                    let _guard = self.workflows.lock_control(workflow_id).await;
                     match self.workflows.cancel_workflow(workflow_id).await {
                         Ok(cancelled) => break cancelled,
                         Err(pontia_core::Error::StateConflict(_)) => {
@@ -239,23 +278,31 @@ impl WorkflowControlService {
         workflow_id: &str,
         request: EditWorkflowRequest,
     ) -> Result<EditWorkflowOutcome> {
-        self.workflows.edit_definition(workflow_id, request).await
+        let _guard = self.workflows.lock_control(workflow_id).await;
+        let (outcome, sessions) = self.workflows.edit_definition(workflow_id, request).await?;
+        for session_id in sessions {
+            if let Err(error) = self.sessions.request_exit(&session_id, None).await {
+                tracing::warn!(workflow_id, %session_id, %error, "failed to close replaced Workflow Session");
+            }
+        }
+        Ok(outcome)
     }
 
-    async fn require_state(&self, workflow_id: &str, expected: &str) -> Result<()> {
+    async fn require_state(&self, workflow_id: &str, expected: &[&str]) -> Result<String> {
         let workflow = self
             .workflows
             .get_workflow(workflow_id)
             .await?
             .ok_or_else(|| Error::WorkflowNotFound(workflow_id.to_string()))?;
-        if workflow.state != expected {
+        if !expected.contains(&workflow.state.as_str()) {
             return Err(pontia_core::Error::StateConflict(format!(
-                "workflow {workflow_id} must be {expected}, but is {}",
+                "workflow {workflow_id} must be {}, but is {}",
+                expected.join(" or "),
                 workflow.state
             ))
             .into());
         }
-        Ok(())
+        Ok(workflow.state)
     }
 
     fn cancel_state_conflict_timeout(&self) -> std::time::Duration {
@@ -268,6 +315,30 @@ impl WorkflowControlService {
             CANCEL_STATE_CONFLICT_TIMEOUT
         }
     }
+}
+
+pub(crate) async fn interrupt_targets(
+    turns: &TurnCommandService,
+    targets: Vec<(String, Option<String>)>,
+) -> Result<bool> {
+    let mut interrupt_requested = false;
+    let mut failure = None;
+    for (session_id, turn_id) in targets {
+        let interrupt = match turn_id {
+            Some(turn_id) => turns.interrupt_turn(&session_id, &turn_id).await,
+            None => turns.interrupt_waiting_session(&session_id).await,
+        };
+        match interrupt {
+            Ok(_) => interrupt_requested = true,
+            Err(pontia_core::Error::StateConflict(_)) => {}
+            Err(error) => {
+                tracing::warn!(%session_id, %error, "failed to interrupt Workflow Session");
+                failure = Some(error);
+            }
+        }
+    }
+
+    failure.map_or(Ok(interrupt_requested), |error| Err(error.into()))
 }
 
 async fn wait_for_cancel_retry(

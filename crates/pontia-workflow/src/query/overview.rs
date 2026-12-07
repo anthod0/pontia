@@ -358,10 +358,12 @@ fn derive_status(
     if node.session_id.is_none() {
         return WorkflowAgentStatus::Pending;
     }
-    if matches!(workflow.state.as_str(), "failed" | "blocked") {
+    if workflow.state == "failed" {
         return WorkflowAgentStatus::Cancelled;
     }
-    if workflow.state == "paused" && session_state == Some("interrupted") {
+    if matches!(workflow.state.as_str(), "paused" | "blocked")
+        && session_state == Some("interrupted")
+    {
         return WorkflowAgentStatus::Paused;
     }
     match session_state {

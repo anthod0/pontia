@@ -55,40 +55,162 @@ impl WorkflowState {
         &self,
         workflow_id: &str,
     ) -> Result<Vec<(String, Option<String>)>> {
-        self.transition_workflow_state(workflow_id, "running", "paused")
-            .await
+        self.suspend_with_targets(workflow_id, None).await
+    }
+
+    pub(crate) async fn suspend_with_targets(
+        &self,
+        workflow_id: &str,
+        blocked_node: Option<&str>,
+    ) -> Result<Vec<(String, Option<String>)>> {
+        let state = if blocked_node.is_some() {
+            "blocked"
+        } else {
+            "paused"
+        };
+        let targets = self.turn_targets(workflow_id, false).await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let changed = sqlx::query(
+            "UPDATE workflows SET state=?1, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+             report_revision=report_revision+(?2 IS NOT NULL)
+             WHERE workflow_id=?3 AND state='running'
+             AND NOT EXISTS (SELECT 1 FROM workflow_nodes WHERE workflow_id=?3 AND activating=1)
+             AND (?2 IS NULL OR EXISTS (SELECT 1 FROM workflow_nodes WHERE workflow_id=?3
+                 AND node_id=?2 AND blocked_reason IS NOT NULL AND completed_at IS NULL))",
+        )
+        .bind(state)
+        .bind(blocked_node)
+        .bind(workflow_id)
+        .execute(&mut *tx)
+        .await?;
+        if changed.rows_affected() != 1 {
+            return Err(Error::StateConflict(format!(
+                "workflow {workflow_id} cannot enter {state}"
+            )));
+        }
+        let targets = Self::record_pause_turns(&mut tx, workflow_id, targets).await?;
+        tx.commit().await?;
+        if blocked_node.is_some() {
+            self.reports_changed.notify_one();
+        }
+        self.notify_changed(workflow_id);
+        Ok(targets)
     }
 
     pub async fn resume_workflow(&self, workflow_id: &str) -> Result<()> {
-        self.resume_with_targets(workflow_id).await.map(|_| ())
+        let workflow = self
+            .get_workflow(workflow_id)
+            .await?
+            .ok_or_else(|| Error::NotFound(format!("workflow {workflow_id} not found")))?;
+        self.resume_with_targets(workflow_id, &workflow.state, None)
+            .await
+            .map(|_| ())
     }
 
     pub(crate) async fn resume_with_targets(
         &self,
         workflow_id: &str,
+        source: &str,
+        answered_node: Option<(&str, &str)>,
     ) -> Result<Vec<(String, Option<String>)>> {
-        self.transition_workflow_state(workflow_id, "paused", "running")
-            .await
+        let mut targets = if source == "paused" {
+            self.turn_targets(workflow_id, true).await?
+        } else {
+            Vec::new()
+        };
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        if let Some((node_id, session_id)) = answered_node {
+            let cleared = sqlx::query(
+                "UPDATE workflow_nodes SET blocked_reason=NULL WHERE workflow_id=?1 AND node_id=?2
+                 AND session_id=?3 AND completed_at IS NULL AND failure_message IS NULL AND blocked_reason IS NOT NULL
+                 AND EXISTS (SELECT 1 FROM workflows WHERE workflow_id=?1 AND state='blocked')",
+            )
+            .bind(workflow_id)
+            .bind(node_id)
+            .bind(session_id)
+            .execute(&mut *tx)
+            .await?;
+            if cleared.rows_affected() != 1 {
+                return Err(Error::StateConflict(format!(
+                    "workflow node {node_id} is no longer blocked"
+                )));
+            }
+        }
+        let changed = sqlx::query(
+            "UPDATE workflows SET state='running', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+             WHERE workflow_id=?1 AND state=?2 AND state IN ('paused','blocked')
+             AND NOT EXISTS (SELECT 1 FROM workflow_nodes WHERE workflow_id=?1
+                 AND (activating=1 OR (workflows.state='blocked' AND blocked_reason IS NOT NULL)))",
+        )
+        .bind(workflow_id)
+        .bind(source)
+        .execute(&mut *tx)
+        .await?;
+        if changed.rows_affected() == 0 {
+            if answered_node.is_none() {
+                return Err(Error::StateConflict(format!(
+                    "workflow {workflow_id} must be paused or blocked with all blockers resolved and no activation in progress"
+                )));
+            }
+            tx.commit().await?;
+            self.notify_changed(workflow_id);
+            return Ok(Vec::new());
+        }
+        if source == "blocked" {
+            targets = sqlx::query_as(
+                "SELECT session_id, pause_turn_id FROM workflow_nodes
+                WHERE workflow_id=? AND session_id IS NOT NULL AND pause_turn_id IS NOT NULL
+                AND completed_at IS NULL AND failure_message IS NULL ORDER BY step_index",
+            )
+            .bind(workflow_id)
+            .fetch_all(&mut *tx)
+            .await?;
+        } else {
+            targets = Self::record_pause_turns(&mut tx, workflow_id, targets).await?;
+        }
+        tx.commit().await?;
+        self.notify_changed(workflow_id);
+        Ok(targets)
     }
 
-    async fn transition_workflow_state(
+    async fn record_pause_turns(
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        workflow_id: &str,
+        targets: Vec<(String, Option<String>)>,
+    ) -> Result<Vec<(String, Option<String>)>> {
+        let mut recorded = Vec::with_capacity(targets.len());
+        for (session_id, turn_id) in targets {
+            let changed = sqlx::query("UPDATE workflow_nodes SET pause_turn_id=? WHERE workflow_id=? AND session_id=?
+                         AND completed_at IS NULL AND failure_message IS NULL AND blocked_reason IS NULL")
+                .bind(&turn_id)
+                .bind(workflow_id)
+                .bind(&session_id)
+                .execute(&mut **tx)
+                .await?;
+            if changed.rows_affected() == 1 {
+                recorded.push((session_id, turn_id));
+            }
+        }
+        Ok(recorded)
+    }
+
+    async fn turn_targets(
         &self,
         workflow_id: &str,
-        expected_state: &str,
-        state: &str,
+        resuming: bool,
     ) -> Result<Vec<(String, Option<String>)>> {
         let mut targets = Vec::new();
         for session_id in self.active_session_ids(workflow_id).await? {
             let Some(session) = self.queries.session_snapshot(&session_id).await? else {
                 continue;
             };
-            let turn_id = match (state, session.state.as_str()) {
-                ("paused", "busy" | "waiting_for_interaction") => session
+            let turn_id = match (resuming, session.state.as_str()) {
+                (false, "busy" | "waiting_for_interaction") => session
                     .turns
                     .iter()
                     .find(|turn| matches!(turn.state.as_str(), "queued" | "running"))
                     .map(|turn| turn.turn_id.clone()),
-                ("running", "interrupted") => {
+                (true, "interrupted") => {
                     crate::models::interrupted_turn(&session).map(str::to_owned)
                 }
                 _ => continue,
@@ -97,43 +219,6 @@ impl WorkflowState {
                 targets.push((session_id, turn_id));
             }
         }
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let result = sqlx::query(
-            r#"UPDATE workflows
-               SET state = ?, updated_at = ?
-               WHERE workflow_id = ?
-                 AND state = ?
-                 AND NOT EXISTS (
-                     SELECT 1 FROM workflow_nodes
-                     WHERE workflow_nodes.workflow_id=workflows.workflow_id AND activating=1
-                 )"#,
-        )
-        .bind(state)
-        .bind(
-            pontia_core::time::utc_now()
-                .format(&time::format_description::well_known::Iso8601::DEFAULT)
-                .expect("UTC timestamp"),
-        )
-        .bind(workflow_id)
-        .bind(expected_state)
-        .execute(&mut *tx)
-        .await?;
-        if result.rows_affected() != 1 {
-            return Err(Error::StateConflict(format!(
-                "workflow {workflow_id} must be {expected_state} without a node activation"
-            )));
-        }
-        for (session_id, turn_id) in &targets {
-            sqlx::query("UPDATE workflow_nodes SET pause_turn_id=? WHERE workflow_id=? AND session_id=?
-                         AND completed_at IS NULL AND failure_message IS NULL AND blocked_reason IS NULL")
-                .bind(turn_id)
-                .bind(workflow_id)
-                .bind(session_id)
-                .execute(&mut *tx)
-                .await?;
-        }
-        tx.commit().await?;
-        self.notify_changed(workflow_id);
         Ok(targets)
     }
 
@@ -162,8 +247,9 @@ impl WorkflowState {
     }
 
     pub async fn finish_blocked_node(&self, workflow_id: &str, node_id: &str) -> Result<()> {
-        self.transition_running_workflow(workflow_id, node_id, "blocked", None)
+        self.suspend_with_targets(workflow_id, Some(node_id))
             .await
+            .map(|_| ())
     }
 
     pub async fn fail_unfinished_workflow_node(
@@ -172,30 +258,18 @@ impl WorkflowState {
         node_id: &str,
         failure_message: &str,
     ) -> Result<()> {
-        self.transition_running_workflow(workflow_id, node_id, "failed", Some(failure_message))
-            .await
-    }
-
-    async fn transition_running_workflow(
-        &self,
-        workflow_id: &str,
-        unfinished_node_id: &str,
-        state: &str,
-        failure_message: Option<&str>,
-    ) -> Result<()> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query(
-            "UPDATE workflow_nodes SET failure_message=? WHERE node_id=? AND workflow_id=? AND completed_at IS NULL AND ?='failed'",
+            "UPDATE workflow_nodes SET failure_message=? WHERE node_id=? AND workflow_id=? AND completed_at IS NULL AND blocked_reason IS NULL",
         )
         .bind(failure_message)
-        .bind(unfinished_node_id)
+        .bind(node_id)
         .bind(workflow_id)
-        .bind(state)
         .execute(&mut *tx)
         .await?;
         let result = sqlx::query(
             r#"UPDATE workflows
-               SET state = ?,
+               SET state = 'failed',
                    failure_message = ?,
                    report_revision = report_revision + 1,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -206,19 +280,17 @@ impl WorkflowState {
                      WHERE workflow_nodes.workflow_id = workflows.workflow_id
                        AND workflow_nodes.node_id = ?
                        AND workflow_nodes.completed_at IS NULL
-                       AND (workflow_nodes.blocked_reason IS NOT NULL) = (? = 'blocked')
+                       AND workflow_nodes.blocked_reason IS NULL
                  )"#,
         )
-        .bind(state)
         .bind(failure_message)
         .bind(workflow_id)
-        .bind(unfinished_node_id)
-        .bind(state)
+        .bind(node_id)
         .execute(&mut *tx)
         .await?;
         if result.rows_affected() != 1 {
             return Err(Error::StateConflict(format!(
-                "workflow {workflow_id} must exist in running state with unfinished node {unfinished_node_id}"
+                "workflow {workflow_id} must exist in running state with unfinished node {node_id}"
             )));
         }
         tx.commit().await?;

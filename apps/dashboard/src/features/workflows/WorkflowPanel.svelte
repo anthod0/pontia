@@ -121,7 +121,7 @@
 
   function nodeLabel(node: WorkflowNodeView): string {
     if (node.status === 'pending') {
-      if (workflow && (workflow.state === 'blocked' || workflow.state === 'failed')) return $t('workflows.node.notStarted')
+      if (workflow?.state === 'failed') return $t('workflows.node.notStarted')
       if (workflow && waitingOn(node, workflow).length) return $t('workflows.node.waiting')
     }
     return $t(`workflows.node.${node.status}` as 'workflows.node.running')
@@ -204,7 +204,7 @@
   }
 
   function sessionLabel(node: WorkflowNodeView): string {
-    if (!node.session_id) return $t('workflows.session.notStarted')
+    if (!node.session_id) return workflow?.state === 'blocked' ? nodeLabel(node) : $t('workflows.session.notStarted')
     if (node.session_state === 'waiting_for_interaction') return $t('workflows.session.waiting')
     if (node.session_state === 'busy' || node.session_state === 'starting' || node.session_state === 'created' || node.session_state === 'idle') return $t('workflows.session.working')
     if (node.session_state === 'exited') return $t('workflows.session.exited')
@@ -302,7 +302,7 @@
         <Button variant="ghost" size="sm" class="touch-target:h-11" onclick={() => onquote(workflow)}><QuotesIcon />{$t('bots.quote')}</Button>
         {#if workflow.state === 'running'}
           <Tooltip.Root><Tooltip.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" size="sm" class="touch-target:h-11" disabled={pendingAction !== null} onclick={() => void control('pause')}>{#if pendingAction === 'pause'}<SpinnerGapIcon class="animate-spin" />{:else}<PauseIcon weight="fill" />{/if}{$t('workflows.pause')}</Button>{/snippet}</Tooltip.Trigger><Tooltip.Content>{$t('workflows.pauseHint')}</Tooltip.Content></Tooltip.Root>
-        {:else if workflow.state === 'paused'}
+        {:else if workflow.state === 'paused' || (workflow.state === 'blocked' && !workflow.blocked_reason)}
           <Button size="sm" class="touch-target:h-11" disabled={pendingAction !== null} onclick={() => void control('resume')}>{#if pendingAction === 'resume'}<SpinnerGapIcon class="animate-spin" />{:else}<PlayIcon weight="fill" />{/if}{$t('workflows.resume')}</Button>
         {/if}
         {#if cancellableWorkflowStates.has(workflow.state)}<Button variant="ghost" size="sm" class="text-muted-foreground hover:text-destructive touch-target:h-11" disabled={pendingAction !== null} onclick={() => { cancelOpen = true }}>{#if pendingAction === 'cancel'}<SpinnerGapIcon class="animate-spin" />{:else}<StopIcon weight="fill" />{/if}{$t('workflows.cancelControl')}</Button>{/if}
@@ -323,7 +323,7 @@
     </header>
 
     <div class="min-h-0 flex-1 overflow-auto overscroll-contain">
-      {#if workflow.state === 'blocked' || workflow.state === 'failed'}
+      {#if (workflow.state === 'blocked' && workflow.blocked_reason) || workflow.state === 'failed'}
         {@const trigger = triggeringNode(workflow)}
         <div class={['grid grid-cols-[1rem_minmax(0,1fr)] gap-2.5 border-b px-4 py-2.5 text-13 leading-4.5', workflow.state === 'blocked' ? 'bg-interrupted/6' : 'bg-destructive/6']}>
           {#if workflow.state === 'blocked'}<HandPalmIcon weight="fill" class="mt-0.5 size-4 text-interrupted" />{:else}<XCircleIcon weight="fill" class="mt-0.5 size-4 text-destructive" />{/if}

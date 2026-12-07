@@ -150,10 +150,15 @@ where
                 continue;
             }
             if node.blocked_reason.is_some() {
-                self.repository
-                    .finish_blocked_node(workflow_id, &node.node_id)
+                if nodes.iter().any(|node| node.activating) {
+                    return Ok(());
+                }
+                let _guard = self.repository.lock_control(workflow_id).await;
+                let targets = self
+                    .repository
+                    .suspend_with_targets(workflow_id, Some(&node.node_id))
                     .await?;
-                self.exit_active_sessions(workflow_id).await;
+                crate::control::interrupt_targets(&self.turns, targets).await?;
                 return Ok(());
             }
             if node.final_reply.is_none() {
@@ -202,7 +207,9 @@ where
             return Ok(());
         };
         if current.state != "running" {
-            self.exit_active_sessions(workflow_id).await;
+            if matches!(current.state.as_str(), "cancelled" | "failed") {
+                self.exit_active_sessions(workflow_id).await;
+            }
             return Ok(());
         }
         let nodes = self.repository.list_nodes(workflow_id).await?;

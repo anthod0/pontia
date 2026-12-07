@@ -1473,7 +1473,7 @@
   "workflows.openBlocked": "ブロックされたセッションを開く",
   "workflows.openFailed": "失敗したセッションを開く",
   "workflows.blockedBy": "{id} によりブロックされました。",
-  "workflows.blockedNotice": "他の実行中ノードは停止しました。このワークフローはそのまま再開できません。キャンセルして修正済みのワークフローを開始してください。",
+  "workflows.blockedNotice": "workflow send でブロック中のノードに返信できます。ノードを変更する場合は workflow edit を使い、すべてのブロックを解消してから workflow resume を実行してください。",
   "workflows.failedBy": "{id} が失敗しました。",
   "workflows.failedNotice": "他の実行中ノードは停止し、新しいノードは開始されません。",
   "workflows.cancelledAt": "{time} にキャンセルしました。",

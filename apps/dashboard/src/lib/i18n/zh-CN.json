@@ -1473,7 +1473,7 @@
   "workflows.openBlocked": "打开阻塞会话",
   "workflows.openFailed": "打开失败会话",
   "workflows.blockedBy": "被 {id} 阻塞。",
-  "workflows.blockedNotice": "其他运行中的节点已停止。此工作流无法原地恢复；请取消后发起修正后的工作流。",
+  "workflows.blockedNotice": "使用 workflow send 回复受阻节点以继续，或使用 workflow edit 调整节点，清除所有阻塞原因后运行 workflow resume。",
   "workflows.failedBy": "{id} 失败。",
   "workflows.failedNotice": "其他运行中的节点已停止，不会再启动新节点。",
   "workflows.cancelledAt": "已于 {time} 取消。",

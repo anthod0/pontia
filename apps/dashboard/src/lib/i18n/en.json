@@ -1473,7 +1473,7 @@
   "workflows.openBlocked": "Open blocked session",
   "workflows.openFailed": "Open failed session",
   "workflows.blockedBy": "Blocked by {id}.",
-  "workflows.blockedNotice": "Other running nodes were stopped. This workflow can't resume in place. Cancel it and start a corrected workflow.",
+  "workflows.blockedNotice": "Reply to a blocked node with workflow send, or change the nodes with workflow edit and run workflow resume after clearing all blockers.",
   "workflows.failedBy": "{id} failed.",
   "workflows.failedNotice": "Other running nodes were stopped and no new nodes will start.",
   "workflows.cancelledAt": "Cancelled at {time}.",

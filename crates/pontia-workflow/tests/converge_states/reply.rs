@@ -61,6 +61,15 @@ async fn send_requires_a_running_workflow_and_an_executing_node_key() {
 
 #[tokio::test]
 async fn queued_input_defers_handoff_until_the_following_turn_completes() {
+    check_reply_handoff(false).await;
+}
+
+#[tokio::test]
+async fn blocked_reply_runs_in_the_same_session_before_downstream_handoff() {
+    check_reply_handoff(true).await;
+}
+
+async fn check_reply_handoff(blocked: bool) {
     let root = tempfile::tempdir().unwrap();
     let pool = test_pool(&root.path().join("workflow.db")).await;
     let mut clients = ClientRegistry::default();
@@ -110,15 +119,38 @@ async fn queued_input_defers_handoff_until_the_following_turn_completes() {
     let sessions = SequencedSessionCreator::new([Some("reviewer")]);
     let runtime = WorkflowRuntime::with_services(state.clone(), &control, sessions.clone());
     let service = pontia_workflow::WorkflowControlService::new(state.clone(), &control);
-    let outcome = service
-        .send_to_node("wf_chain", "root", "Revise the draft")
-        .await
-        .unwrap();
-    assert_eq!(outcome.delivery, "queued");
-    assert_eq!(outcome.node_id, "root");
+    if blocked {
+        sqlx::query("UPDATE workflow_nodes SET blocked_reason='missing input' WHERE node_id='wf_chain_root'").execute(&pool).await.unwrap();
+    }
+    let send = || service.send_to_node("wf_chain", "root", "Revise the draft");
+    if !blocked {
+        let outcome = send().await.unwrap();
+        assert_eq!(outcome.delivery, "queued");
+        assert_eq!(outcome.node_id, "root");
+    }
     sqlx::raw_sql("UPDATE turns SET state='completed' WHERE turn_id='turn-1';
         UPDATE sessions SET state='idle' WHERE session_id='writer';
         INSERT INTO events(event_id,session_id,turn_id,source,client_type,event_type,occurred_at) VALUES ('first','writer','turn-1','agent_client','pi','turn.completed','2025-12-01')").execute(&pool).await.unwrap();
+    if blocked {
+        runtime.reconcile("wf_chain").await.unwrap();
+        assert_eq!(
+            state.get_workflow("wf_chain").await.unwrap().unwrap().state,
+            "blocked"
+        );
+        let outcome = send().await.unwrap();
+        assert_eq!(outcome.session_id, "writer");
+        assert_eq!(
+            state.get_workflow("wf_chain").await.unwrap().unwrap().state,
+            "running"
+        );
+        let correlation: String = sqlx::query_scalar(
+            "SELECT metadata ->> '$.correlation_id' FROM inbox_messages WHERE session_id='writer'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!correlation.is_empty());
+    }
     runtime.reconcile("wf_chain").await.unwrap();
     assert!(
         state

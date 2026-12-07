@@ -72,6 +72,14 @@ fn derives_agent_status_from_workflow_facts_and_session_state() {
     );
     assert_eq!(
         derive_status(
+            &workflow("blocked"),
+            &node(Some("s"), false),
+            Some("interrupted")
+        ),
+        WorkflowAgentStatus::Paused
+    );
+    assert_eq!(
+        derive_status(
             &workflow("paused"),
             &node(Some("s"), false),
             Some("interrupted")

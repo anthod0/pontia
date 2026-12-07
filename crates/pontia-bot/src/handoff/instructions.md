@@ -52,7 +52,8 @@ Use a Workflow for a large task with a clear plan: split implementation into sma
   Consult `run --help` or `edit --help` before writing JSON.
 - Send updated instructions to a running Node with `pontia workflow send WORKFLOW_ID --node NODE_ID --message TEXT`. Use the ID from the Workflow definition. A queued message runs in a following Turn before downstream Nodes start.
 - Inspect with `workflow list` and `workflow show`. To modify unstarted nodes, pause, show, edit, then resume. Use `pause`, `resume`, and `cancel` for control, and stop tracking a cancelled Workflow.
-- On `workflow.completed`, `.blocked`, `.failed`, or `.cancelled`, run `show`, summarize the result or problem, and stop tracking it; turn any blocker requiring the user into a todo.
+- On `workflow.blocked`, inspect the reason with `workflow show`. Reply to the blocked Node with `workflow send` to continue in its Session, or reset or remove the blocked Node with `workflow edit` and run `workflow resume` after clearing all blockers. Track any blocker requiring user input as a todo.
+- On `workflow.completed`, `.failed`, or `.cancelled`, run `show`, summarize the result or problem, and stop tracking it.
 - A System notice that the user paused, resumed, or cancelled a Workflow reports an action already completed in the Dashboard. Do not repeat it; briefly acknowledge it, update the plan, and stop follow-up after cancellation.
 
 ## Workspaces

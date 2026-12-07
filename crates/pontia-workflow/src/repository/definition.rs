@@ -119,7 +119,7 @@ impl WorkflowState {
         &self,
         workflow_id: &str,
         request: EditWorkflowRequest,
-    ) -> Result<EditWorkflowOutcome> {
+    ) -> Result<(EditWorkflowOutcome, Vec<String>)> {
         if request.expected_revision < 1 {
             return Err(Error::InvalidDefinition(
                 "expected_revision must be at least 1".into(),
@@ -135,7 +135,7 @@ impl WorkflowState {
         .await?
         .ok_or_else(|| Error::WorkflowNotFound(workflow_id.to_string()))?;
         match workflow.0.as_str() {
-            "paused" => {}
+            "paused" | "blocked" => {}
             "running" => {
                 return Err(pontia_core::Error::StateConflict(format!(
                     "workflow {workflow_id} must be paused before editing; pause it first"
@@ -182,17 +182,19 @@ impl WorkflowState {
             .map(|node| (node.node_key.as_str(), node))
             .collect::<HashMap<_, _>>();
 
+        let mut retired_sessions = Vec::new();
         let mut updates = Vec::with_capacity(operations.updates.len());
         for update in &operations.updates {
             let node = by_key
                 .get(update.id.as_str())
                 .copied()
                 .ok_or_else(|| Error::WorkflowNodeNotFound(update.id.clone()))?;
-            require_editable(node)?;
+            require_editable(node, &workflow.0)?;
+            retired_sessions.extend(node.session_id.iter().cloned());
             let mut definition = definition_from_row(node);
             apply_update(&mut definition, update);
             normalize_definition(&mut definition);
-            updates.push((node.node_id.clone(), definition));
+            updates.push((node, definition));
         }
         let mut removals = Vec::with_capacity(operations.removals.len());
         for key in &operations.removals {
@@ -200,7 +202,8 @@ impl WorkflowState {
                 .get(key.as_str())
                 .copied()
                 .ok_or_else(|| Error::WorkflowNodeNotFound(key.clone()))?;
-            require_editable(node)?;
+            require_editable(node, &workflow.0)?;
+            retired_sessions.extend(node.session_id.iter().cloned());
             removals.push(node.node_id.clone());
         }
         for node in &operations.additions {
@@ -237,41 +240,34 @@ impl WorkflowState {
         validate_node_definitions(&candidate)?;
 
         for node_id in &removals {
-            let result = sqlx::query(
-                "DELETE FROM workflow_nodes WHERE workflow_id=? AND node_id=? AND session_id IS NULL AND activating=0",
-            )
-            .bind(workflow_id)
-            .bind(node_id)
-            .execute(&mut *tx)
-            .await?;
-            if result.rows_affected() != 1 {
-                return Err(pontia_core::Error::StateConflict(format!(
-                    "workflow Agent Node {node_id} started while its definition was being edited"
-                ))
-                .into());
-            }
+            sqlx::query("DELETE FROM workflow_nodes WHERE workflow_id=? AND node_id=?")
+                .bind(workflow_id)
+                .bind(node_id)
+                .execute(&mut *tx)
+                .await?;
         }
-        for (node_id, definition) in &updates {
-            let result = sqlx::query(
+        for (node, definition) in &updates {
+            let next_id = if node.blocked_reason.is_some() {
+                format!("node_{}", Uuid::now_v7())
+            } else {
+                node.node_id.clone()
+            };
+            sqlx::query(
                 r#"UPDATE workflow_nodes
-                   SET phase=?, title=?, instructions=?, execution_profile_id=?, depends_on=?
-                   WHERE workflow_id=? AND node_id=? AND session_id IS NULL AND activating=0"#,
+                   SET phase=?, title=?, instructions=?, execution_profile_id=?, depends_on=?,
+                       node_id=?, session_id=NULL, blocked_reason=NULL, pause_turn_id=NULL, activating=0
+                   WHERE workflow_id=? AND node_id=?"#,
             )
             .bind(&definition.phase)
             .bind(&definition.title)
             .bind(&definition.instructions)
             .bind(&definition.execution_profile_id)
             .bind(serde_json::to_string(&definition.depends_on)?)
+            .bind(next_id)
             .bind(workflow_id)
-            .bind(node_id)
+            .bind(&node.node_id)
             .execute(&mut *tx)
             .await?;
-            if result.rows_affected() != 1 {
-                return Err(pontia_core::Error::StateConflict(format!(
-                    "workflow Agent Node {node_id} started while its definition was being edited"
-                ))
-                .into());
-            }
         }
         let first_new_index = nodes.iter().map(|node| node.step_index).max().unwrap_or(-1) + 1;
         for (next_index, definition) in (first_new_index..).zip(&operations.additions) {
@@ -296,7 +292,7 @@ impl WorkflowState {
         let result = sqlx::query(
             r#"UPDATE workflows
                SET definition_revision=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-               WHERE workflow_id=? AND state='paused' AND definition_revision=?"#,
+               WHERE workflow_id=? AND state IN ('paused','blocked') AND definition_revision=?"#,
         )
         .bind(next_revision)
         .bind(workflow_id)
@@ -311,22 +307,25 @@ impl WorkflowState {
         }
         tx.commit().await?;
         self.notify_changed(workflow_id);
-        Ok(EditWorkflowOutcome {
-            workflow_id: workflow_id.to_string(),
-            state: "paused".into(),
-            definition_revision: next_revision,
-            updated: operations
-                .updates
-                .into_iter()
-                .map(|update| update.id)
-                .collect(),
-            added: operations
-                .additions
-                .into_iter()
-                .map(|node| node.id)
-                .collect(),
-            removed: operations.removals,
-        })
+        Ok((
+            EditWorkflowOutcome {
+                workflow_id: workflow_id.to_string(),
+                state: workflow.0,
+                definition_revision: next_revision,
+                updated: operations
+                    .updates
+                    .into_iter()
+                    .map(|update| update.id)
+                    .collect(),
+                added: operations
+                    .additions
+                    .into_iter()
+                    .map(|node| node.id)
+                    .collect(),
+                removed: operations.removals,
+            },
+            retired_sessions,
+        ))
     }
 }
 
@@ -386,11 +385,11 @@ fn operation_conflict(key: &str) -> Error {
     ))
 }
 
-fn require_editable(node: &WorkflowNodeRow) -> Result<()> {
-    if node.session_id.is_some()
+fn require_editable(node: &WorkflowNodeRow, state: &str) -> Result<()> {
+    let resettable = state == "blocked" && node.blocked_reason.is_some();
+    if (!resettable && (node.session_id.is_some() || node.blocked_reason.is_some()))
         || node.activating
         || node.completed_at.is_some()
-        || node.blocked_reason.is_some()
         || node.failure_message.is_some()
     {
         return Err(pontia_core::Error::StateConflict(format!(

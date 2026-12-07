@@ -430,3 +430,43 @@ async fn unsupported_capabilities_degrade_independently_without_forged_facts() {
         .collect();
     assert!(!event_types.contains(&"turn.interrupt_requested"));
 }
+
+#[tokio::test]
+async fn blocked_send_revives_an_exited_session_and_delivers_the_reply() {
+    let _scope = GenericClientTestScope::new().await;
+    let (state, _workspace, _home) = test_state("blocked_session_resume").await;
+    let session_id = create_session(state.clone()).await;
+    let runtime = runtime_id(&state, &session_id).await;
+    let (status, body) = common::reporting::report_fact(
+        state.clone(),
+        json!({
+            "session_id":session_id, "type":"session.exited", "data":{"runtime_id":runtime}
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let db = state.db();
+    sqlx::query("INSERT INTO workflows(workflow_id,title,cwd,state,initiator_session_id) VALUES ('wf','Work','/work','blocked','origin')").execute(&db).await.unwrap();
+    sqlx::query("INSERT INTO workflow_nodes(node_id,workflow_id,node_key,step_index,title,instructions,session_id,blocked_reason) VALUES ('node','wf','build',0,'Build','Build',?,'need input')").bind(&session_id).execute(&db).await.unwrap();
+    let repository = pontia_workflow::WorkflowState::new(db, state.control())
+        .await
+        .unwrap();
+    let outcome = WorkflowControlService::new(repository.clone(), state.control())
+        .send_to_node("wf", "build", "use the new source")
+        .await
+        .unwrap();
+    assert_eq!(outcome.session_id, session_id);
+    assert!(
+        GenericTestClient::recorded_inputs()
+            .iter()
+            .any(|input| input.session_id == session_id && input.input == "use the new source")
+    );
+    pontia_workflow::WorkflowRuntime::new(repository.clone(), state.control())
+        .reconcile("wf")
+        .await
+        .unwrap();
+    assert_eq!(
+        repository.get_workflow("wf").await.unwrap().unwrap().state,
+        "running"
+    );
+}

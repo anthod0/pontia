@@ -15,8 +15,11 @@ async fn fixture(
     let home = tempfile::tempdir().unwrap();
     let pool = connect_sqlite("sqlite::memory:").await.unwrap();
     run_migrations(&pool).await.unwrap();
-    let control =
-        pontia_agent_control::AgentControl::builder(pool.clone(), home.path().into()).build();
+    let mut clients = pontia_agent_control::clients::ClientRegistry::default();
+    clients.register(pontia_agent_control::client_contract::test_registration());
+    let control = pontia_agent_control::AgentControl::builder(pool.clone(), home.path().into())
+        .clients(clients)
+        .build();
     let repository = WorkflowState::new(pool.clone(), &control).await.unwrap();
     repository
         .create_definition(
@@ -380,4 +383,97 @@ async fn edit_linearizes_with_resume_and_cancel() {
         workflow.definition_revision,
         if edited.is_ok() { 2 } else { 1 }
     );
+}
+
+#[tokio::test]
+async fn blocked_edit_retires_removed_and_reset_sessions_before_resume() {
+    let (pool, _home, repository, service) = fixture("blocked").await;
+    repository
+        .create_node(node("node_sibling", "sibling", &["root"], 3))
+        .await
+        .unwrap();
+    sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state) VALUES ('old_build','generic','error'), ('old_review','generic','error'), ('sibling','generic','interrupted');
+        INSERT INTO turns(turn_id,session_id,state) VALUES ('paused_turn','sibling','interrupted');
+        UPDATE workflow_nodes SET session_id='sibling', pause_turn_id='paused_turn' WHERE node_key='sibling';
+        UPDATE workflow_nodes SET session_id='old_build', blocked_reason='build blocked' WHERE node_key='implement';
+        UPDATE workflow_nodes SET session_id='old_review', blocked_reason='review blocked' WHERE node_key='old_review';")
+        .execute(&pool).await.unwrap();
+
+    assert!(matches!(
+        service.send_to_node("wf_edit", "implement", "retry").await,
+        Err(Error::Pontia(pontia_core::Error::StateConflict(_)))
+    ));
+    assert!(matches!(
+        service.resume("wf_edit").await,
+        Err(Error::Pontia(pontia_core::Error::StateConflict(_)))
+    ));
+    for locked in ["root", "sibling"] {
+        let edit = EditWorkflowRequest {
+            expected_revision: 1,
+            update_nodes: vec![update(locked)],
+            add_nodes: vec![],
+            remove_nodes: vec![],
+        };
+        assert!(matches!(
+            service.edit("wf_edit", edit).await,
+            Err(Error::Pontia(pontia_core::Error::StateConflict(_)))
+        ));
+    }
+    let invalid = EditWorkflowRequest {
+        expected_revision: 1,
+        update_nodes: vec![],
+        add_nodes: vec![],
+        remove_nodes: vec!["implement".into()],
+    };
+    assert!(matches!(
+        service.edit("wf_edit", invalid).await,
+        Err(Error::InvalidDefinition(_))
+    ));
+    let mut reset = update("implement");
+    reset.instructions = Some("Build with corrected input".into());
+    let outcome = service
+        .edit(
+            "wf_edit",
+            EditWorkflowRequest {
+                expected_revision: 1,
+                update_nodes: vec![reset],
+                remove_nodes: vec!["old_review".into()],
+                add_nodes: vec![],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(outcome.state, "blocked");
+    assert_eq!(outcome.definition_revision, 2);
+    assert!(
+        repository
+            .get_node("node_old_review")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        repository
+            .get_node("node_implement")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let reset = repository
+        .get_node_by_key("wf_edit", "implement")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(reset.instructions, "Build with corrected input");
+    assert!(reset.session_id.is_none() && reset.blocked_reason.is_none());
+    let exited: Vec<String> = sqlx::query_scalar(
+        "SELECT session_id FROM sessions WHERE state='exited' ORDER BY session_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(exited, ["old_build", "old_review"]);
+    let resumed = service.resume("wf_edit").await.unwrap();
+    assert_eq!(resumed.state, "running");
+    assert!(resumed.continue_sent);
 }

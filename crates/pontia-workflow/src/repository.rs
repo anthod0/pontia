@@ -2,7 +2,8 @@ use pontia_agent_control::{AgentControl, DurableSubscription, EventScope, Subscr
 use pontia_agent_control::{AgentProfileService, ControlQueryService};
 use pontia_core::delivery::DeliveryTarget;
 use sqlx::SqlitePool;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, Weak};
 use tokio::sync::{Notify, broadcast};
 
 mod definition;
@@ -56,9 +57,12 @@ pub struct WorkflowChanged {
     pub workflow_id: String,
 }
 
+type ControlLocks = HashMap<String, Weak<tokio::sync::Mutex<()>>>;
+
 #[derive(Clone)]
 pub struct WorkflowState {
     pool: SqlitePool,
+    control_locks: Arc<Mutex<ControlLocks>>,
     application_target: fn(&pontia_agent_control::SessionOwnership) -> Option<&str>,
     pub(crate) reports_changed: Arc<Notify>,
     pub(crate) profiles: AgentProfileService,
@@ -95,6 +99,7 @@ impl WorkflowState {
             .await?;
         Ok(Self {
             pool,
+            control_locks: Arc::default(),
             profiles: control.agent_profiles(),
             queries,
             changed,
@@ -119,6 +124,22 @@ impl WorkflowState {
 
     pub fn subscribe_changes(&self) -> broadcast::Receiver<WorkflowChanged> {
         self.dashboard_changes.subscribe()
+    }
+
+    // A blocked reply delivers input before its SQLite transition. Keep edits and
+    // other control commands from replacing its Session between those operations.
+    pub(crate) async fn lock_control(&self, workflow_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let lock = {
+            let mut locks = self.control_locks.lock().unwrap();
+            locks.retain(|_, lock| lock.strong_count() > 0);
+            let entry = locks.entry(workflow_id.to_owned()).or_default();
+            entry.upgrade().unwrap_or_else(|| {
+                let lock = Arc::default();
+                *entry = Arc::downgrade(&lock);
+                lock
+            })
+        };
+        lock.lock_owned().await
     }
 
     pub(crate) fn notify_changed(&self, workflow_id: &str) {

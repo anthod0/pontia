@@ -173,6 +173,13 @@ describe("WorkflowPanel", () => {
     expect(screen.queryByText("Plan the release.")).toBeNull();
   });
 
+  test("resumes a blocked workflow after its blockers are cleared", async () => {
+    vi.mocked(testDevice.api.getWorkflow).mockResolvedValue({ ...detail, state: "blocked" });
+    renderPanel({ selectedId: detail.workflow_id });
+    await fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+    expect(testDevice.api.controlWorkflow).toHaveBeenCalledWith(detail.workflow_id, "resume");
+  });
+
   test("pauses a running workflow through the workflow control API", async () => {
     renderPanel({ selectedId: detail.workflow_id });
     await screen.findByRole("heading", { name: "Ship release" });

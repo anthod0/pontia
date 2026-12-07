@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 const WORKFLOW_HELP: &str = "\
 Requires a running service.
-Start a Workflow from a Pontia Session. Send instructions to a running Agent Node with workflow send. Report a blocking problem from its Agent Node Session.
+Start a Workflow from a Pontia Session. Use workflow send to steer a running Agent Node or answer a blocked one. Report a blocking problem from its Agent Node Session.
 
 For Workflows, see https://pontia.dev/docs/workflows.md\n";
 
@@ -55,7 +55,7 @@ JSON
 For the definition format, see https://pontia.dev/docs/workflows.md#create-a-definition
 "#;
 
-const EDIT_HELP: &str = r#"The Workflow must be paused. Only unstarted nodes can be changed.
+const EDIT_HELP: &str = r#"Edit unstarted nodes in a paused or blocked Workflow. Update a blocked node to restart it in a new Session, or remove it and update nodes that depend on it. Run workflow resume after resolving all blockers.
 
 JSON fields (all top-level fields are optional; unknown fields are rejected):
   update_nodes: array of node updates
@@ -112,7 +112,10 @@ enum WorkflowCommandKind {
     List(ListArgs),
     /// Show the Workflow context and active Nodes as Markdown
     Show(ShowArgs),
-    /// Send instructions to the active Turn of a running Workflow node
+    /// Steer a running node or reply to a blocked node to continue in its Session
+    ///
+    /// Answer every blocked node to resume the Workflow. To change the graph,
+    /// use workflow edit followed by workflow resume.
     Send {
         #[command(flatten)]
         target: ShowArgs,
@@ -129,7 +132,7 @@ enum WorkflowCommandKind {
     Resume(ShowArgs),
     /// Cancel a Workflow
     Cancel(ShowArgs),
-    /// Edit the unstarted nodes of a paused Workflow
+    /// Edit a paused or blocked Workflow, then use workflow resume
     #[command(after_help = EDIT_HELP)]
     Edit(EditArgs),
     /// Stop Workflow progression and report the reason to the initiator
