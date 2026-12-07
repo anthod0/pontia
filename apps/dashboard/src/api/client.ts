@@ -23,6 +23,7 @@ import type {
   BotTopicListPage,
   BotTopicMessagesPage,
   BotTopicSummary,
+  BotTopicFilter,
   BotMessageContext,
   BotMessageSearchPage,
   BotSearchType,
@@ -148,10 +149,12 @@ export function createApi(device: DeviceRuntime) {
 
   function getBotMessages(
     id: string,
-    page: { before?: string; around?: string; limit?: number },
+    page: { before?: string; around?: string; limit?: number; hide_topic_replies?: true },
     signal?: AbortSignal,
   ): Promise<BotMessagePage> {
-    const query = new URLSearchParams({ ...page, limit: String(page.limit ?? 50) });
+    const { hide_topic_replies, ...locator } = page;
+    const query = new URLSearchParams({ ...locator, limit: String(page.limit ?? 50) });
+    if (hide_topic_replies) query.set("hide_topic_replies", "true");
     return request(`${botPath(id)}/messages?${query}`, { signal });
   }
 
@@ -167,7 +170,7 @@ export function createApi(device: DeviceRuntime) {
 
   function listBotTopics(
     id: string,
-    filter: "all" | "todo",
+    filter: BotTopicFilter,
     before?: string,
     signal?: AbortSignal,
   ): Promise<BotTopicListPage> {
@@ -185,6 +188,13 @@ export function createApi(device: DeviceRuntime) {
       `${botPath(id)}/topics/${encodeURIComponent(topic)}/messages?${new URLSearchParams(page)}`,
       { signal },
     );
+  }
+  function updateBotTopic(
+    id: string,
+    topic: string,
+    body: Partial<Pick<BotTopicSummary, "title" | "status" | "pinned">>,
+  ): Promise<{ topic: BotTopicSummary }> {
+    return request(`${botPath(id)}/topics/${encodeURIComponent(topic)}`, { method: "PATCH", body });
   }
   function createBotTopic(
     id: string,
@@ -1340,6 +1350,7 @@ export function createApi(device: DeviceRuntime) {
     listAgentClientModels,
     listBotTopics,
     createBotTopic,
+    updateBotTopic,
     getBotTopicMessages,
     getBotMessages,
     getBotMessageContext,

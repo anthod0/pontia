@@ -31,6 +31,9 @@ function page(entries: BotEntry[], before: string | null, session = "s"): BotMes
     status: { kind: "idle" },
     file_link_session: null,
     open_todo_count: 0,
+    hidden_topic_reply_count: 0,
+    topic_count: 0,
+    todo_topic_count: 0,
     notice_session_id: session,
     generation_notice: null,
     next_before: before,
@@ -212,6 +215,7 @@ test("refreshes the chat and shared sidebar summary through processing, working,
     await waitFor(() => expect(timeline.status).toEqual(status));
     expect(testDevice.queryClient.getQueryData(["bot-summary", "bot"])).toEqual({
       status,
+      topic_count: 0,
       open_todo_count: 3,
     });
   }
@@ -303,3 +307,46 @@ test.each(["unmarked", "closed"])(
     timeline.destroy();
   },
 );
+
+test("a filtered live reply updates its opening card and the server count without entering the feed", async () => {
+  const root = message(1);
+  const reply = message(2);
+  const topic = {
+    id: "topic",
+    bot_id: "bot",
+    title: "Release",
+    color: "blue",
+    pinned: false,
+    status: "open",
+    archived_at: null,
+    root_message_id: root.id,
+    root_summary: root.content,
+    created_at: root.created_at,
+    last_activity_at: root.created_at,
+    open_todo_count: 0,
+    message_count: 1,
+    reply_count: 0,
+    latest_reply: null,
+  } as const;
+  let latest = page([{ ...root, root_topic: topic }], null);
+  vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async (_, locator) =>
+    locator.hide_topic_replies ? latest : page([root, reply], null),
+  );
+  const timeline = new BotTimeline(testDevice, "bot", true);
+  try {
+    timeline.refresh();
+    await waitFor(() => expect(timeline.entries).toHaveLength(1));
+    const updated = {
+      ...topic,
+      message_count: 2,
+      reply_count: 1,
+      latest_reply: { ...reply, summary: "Ready" },
+    };
+    latest = { ...page([{ ...root, root_topic: updated }], null), hidden_topic_reply_count: 37 };
+    timeline.message({ ...reply, topics: [topic] });
+    await waitFor(() => expect(timeline.hiddenReplyCount).toBe(37));
+    expect(timeline.entries).toEqual([{ ...root, root_topic: updated }]);
+  } finally {
+    timeline.destroy();
+  }
+});

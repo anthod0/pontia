@@ -12,6 +12,8 @@ export interface CachedBotTimeline {
   bot: Bot;
   fileLinkSession: BotMessagePage["file_link_session"];
   openTodoCount?: number;
+  /** Present when the snapshot excludes topic replies, including when the count is zero. */
+  hiddenReplyCount?: number;
   entries: BotEntry[];
   cachedAt: number;
 }

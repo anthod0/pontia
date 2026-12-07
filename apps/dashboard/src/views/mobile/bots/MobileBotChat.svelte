@@ -16,6 +16,7 @@
   import { attachedFile } from '$lib/attachmentBlocks'
   import SharedImageViewer from '../../../components/chat/SharedImageViewer.svelte'
   import FilePreviewPanel from '../../../components/chat/FilePreviewPanel.svelte'
+  import BotArchivedTopicBar from '../../../components/bots/BotArchivedTopicBar.svelte'
   import BotConversation from '../../../components/bots/BotConversation.svelte'
   import { useDashboardHost } from '../../../device/hostContext'
   import MobileBotChatSkeleton from './MobileBotChatSkeleton.svelte'
@@ -35,6 +36,8 @@
   import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
+  import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
+  import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import ClockIcon from 'phosphor-svelte/lib/ClockIcon'
   import XIcon from 'phosphor-svelte/lib/XIcon'
   let { chat }: { chat: BotChatController } = $props()
@@ -142,10 +145,11 @@
 {#snippet title()}
   {#if timeline.bot}<button
       class="mobile-glass flex min-h-11 min-w-0 items-center gap-2 rounded-chip px-3"
-      onclick={() => (menu = true)}
+      onclick={() => chat.detail.topic ? chat.rename(chat.detail.topic) : (menu = true)}
     >
       <BotAvatar class="size-6" shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} />
       <strong class="truncate">{chat.view.topic ? '# '+(chat.detail.topic?.title ?? $t('botTopics.topics')) : timeline.bot.name}</strong>
+      {#if chat.detail.topic?.status==='archived'}<ArchiveIcon/>{:else if chat.detail.topic?.pinned}<PushPinIcon/>{/if}
     </button>{:else if !timeline.refreshError}<MobileBotTitlePlaceholder />{/if}
 {/snippet}
 {#snippet headerActions()}
@@ -198,7 +202,7 @@
     </div>{/if}
   {#if timeline.bot}
     <div class="shrink-0 pt-[var(--mobile-header-h,56px)]">
-      {#if !chat.view.topic}<div class="flex justify-center py-1"><BotViewToggle botId={chat.botId}/></div>{/if}
+      {#if !chat.view.topic}<div class="flex justify-center py-1"><BotViewToggle filtered={timeline.hideTopicReplies} botId={chat.botId}/></div>{/if}
     </div>
     {#if chat.view.mode==='list'}<BotTopicList {chat}/>{:else}
     <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={() => (todos = true)} />
@@ -208,6 +212,7 @@
       use:chromeMetrics={'--mobile-footer-h'}
       class="bot-chat-dock pointer-events-none absolute inset-x-0 bottom-0 z-10 [&>div]:pointer-events-auto"
     >
+      {#if chat.detail.topic?.status==='archived'}<BotArchivedTopicBar {chat} topic={chat.detail.topic}/>{:else if !chat.view.topic || chat.detail.topic}
       {#if chat.queued}
         <p class="flex min-w-0 items-center gap-2 px-3 py-1 text-13 leading-5 text-muted-foreground" role="status">
           <ClockIcon class="size-4 shrink-0" aria-hidden="true" />
@@ -219,7 +224,7 @@
           <span class="shimmer truncate" style:--_highlight="var(--foreground)">{botWorkStatusLabel(timeline.status, $t)}</span>
         </p>
       {/if}
-      {#if chat.detail.topic}<p class="px-3 text-xs text-muted-foreground">{$t('botTopics.replyTo',{title:chat.detail.topic.title})} · {$t('botTopics.replyHint')}</p>{/if}
+      {#if chat.detail.topic}<p class="px-3 text-xs text-muted-foreground">{$t('botTopics.replyTo',{title:chat.detail.topic.title})} · {$t(timeline.hideTopicReplies?'botTopics.filteredHint':'botTopics.replyHint')}</p>{/if}
       <ProfileHint {chat} name={timeline.bot.name} />
       {#if chat.actionError}
         <div role="alert" class="mx-4 mb-1 flex items-center gap-2 rounded-item border border-destructive/30 bg-destructive/10 px-3 py-2 text-13 text-destructive">
@@ -240,10 +245,10 @@
         onRemovePrefix={() => chat.setQuote(null)}
         submitDisabled={!online || (!!chat.quote && !chat.draft.trim())}
         onSubmit={chat.send}
-      />{/key}
+      />{/key}{/if}
     </div>
     {/if}
-    <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} locateTopic={chat.detail.topic ? ()=>jump(chat.detail.topic!.root_message_id) : undefined} copyTopicLink={chat.view.topic ? chat.copyTopicLink : undefined} onselect={select} onsaved={() => timeline.refresh(true)} />
+    <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} {chat} onselect={select} onsaved={() => timeline.refresh(true)} />
     <MobileBotTodoSheet bind:open={todos} {chat} oncontext={viewContext} onjump={jump} />
     <MobileBotContextSheet bind:open={context} bot={timeline.bot} id={contextId} fileLinkSession={timeline.fileLinkSession} onjump={jump} />
   {:else if !timeline.refreshError}<MobileBotChatSkeleton />{/if}

@@ -1,8 +1,8 @@
-import type { BotMessage, BotTopicMessagesPage } from "../../api/types";
+import type { BotMessage, BotTopicFilter, BotTopicMessagesPage } from "../../api/types";
 import { createInfiniteQuery, type InfiniteData } from "@tanstack/svelte-query";
 import type { DeviceRuntime } from "../../device/runtime";
 
-export function topicListOptions(device: DeviceRuntime, botId: string, filter: "all" | "todo") {
+export function topicListOptions(device: DeviceRuntime, botId: string, filter: BotTopicFilter) {
   return {
     queryKey: ["bot-topics", botId, "list", filter],
     initialPageParam: undefined as string | undefined,

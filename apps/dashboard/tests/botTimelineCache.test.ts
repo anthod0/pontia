@@ -93,6 +93,32 @@ test("keeps cached entries visible when the network is unavailable, without over
   timeline.destroy();
 });
 
+test("restores a filtered snapshot with its count only for the matching stream mode", async () => {
+  const id = "filtered-offline";
+  const response = { ...page(id, [message(1)]), hidden_topic_reply_count: 9 };
+  const fetch = vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue(response);
+  const online = new BotTimeline(testDevice, id, true);
+  online.refresh();
+  await waitFor(async () =>
+    expect((await readCachedBotTimeline(testDevice.id, id))?.hiddenReplyCount).toBe(9),
+  );
+  online.destroy();
+  fetch.mockRejectedValue(new Error("offline"));
+  const restored = new BotTimeline(testDevice, id, true);
+  const unfiltered = new BotTimeline(testDevice, id);
+  try {
+    restored.refresh();
+    unfiltered.refresh();
+    await waitFor(() => expect(restored.hiddenReplyCount).toBe(9));
+    expect(restored.entries).toEqual([message(1)]);
+    await waitFor(() => expect(unfiltered.refreshError).toBe("offline"));
+    expect(unfiltered.entries).toEqual([]);
+  } finally {
+    restored.destroy();
+    unfiltered.destroy();
+  }
+});
+
 test("writes live messages back and keeps only the latest page", async () => {
   let latest = 50;
   vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async (_id, { before }) =>

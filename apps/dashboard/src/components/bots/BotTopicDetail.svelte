@@ -6,7 +6,9 @@
   import { Button } from '$lib/components/ui/button'
   import MessageTime from '$lib/components/MessageTime.svelte'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
-  import LinkIcon from 'phosphor-svelte/lib/LinkIcon'
+  import BotTopicActions from './BotTopicActions.svelte'
+  import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
+  import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import CrosshairIcon from 'phosphor-svelte/lib/CrosshairIcon'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import type { BotMessage } from '../../api/types'
@@ -93,22 +95,35 @@
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={$t('botTopics.copy')}
-          title={$t('botTopics.copy')}
-          onclick={chat.copyTopicLink}
+          aria-pressed={topic.pinned}
+          class="aria-pressed:bg-primary/10 aria-pressed:text-primary"
+          aria-label={$t(topic.pinned ? 'botTopics.unpin' : 'botTopics.pin')}
+          onclick={() => chat.updateTopic(topic!, { pinned: !topic!.pinned })}
         >
-          <LinkIcon />
+          <PushPinIcon />
         </Button>
+        <BotTopicActions {chat} {topic} detail />
       {/if}
     </div>{/if}
   {#if topic}
     {#if !mobile}<h2 class="flex items-center gap-2 text-xl font-semibold">
-        <span style:color={avatarColors[topic.color]}>#</span>{topic.title}
+        <span style:color={topic.status === 'archived' ? undefined : avatarColors[topic.color]}>#</span><button
+          class="group flex items-center gap-2 hover:underline"
+          onclick={() => chat.rename(topic!)}
+        >
+          {topic.title}<PencilSimpleIcon
+            class="size-4 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+          />
+        </button>
+        {#if topic.status === 'archived'}<small class="rounded-chip bg-muted px-2 text-xs text-muted-foreground">
+            {$t('botTopics.archived')}
+          </small>{/if}
       </h2>{/if}
     <p class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       {$t('botTopics.messages', { n: topic.message_count })} ·
       <button class="hover:underline" onclick={ontodos}>{$t('botTopics.todos', { n: topic.open_todo_count })}</button>
-      · <MessageTime value={topic.last_activity_at} />
+      · {#if topic.archived_at}{$t('botTopics.archivedAt')}{/if}
+      <MessageTime value={topic.archived_at ?? topic.last_activity_at} />
     </p>
   {/if}
 </header>

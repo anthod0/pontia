@@ -46,7 +46,7 @@
   }}/>
 {/if}
     <BotMessageActions onraw={id => rawId = id} root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} ontopic={chat.view.mode==='stream'?topicAction:undefined}
-      entry={id => chat.view.topic ? (chat.detail.root?.id===id ? chat.detail.root : chat.detail.entries.find(row=>row.id===id)) : timeline.entries.find(row => row.id === id)} bind:this={actions} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={quote => void chat.addQuote(quote)} />
+      entry={id => chat.view.topic ? (chat.detail.root?.id===id ? chat.detail.root : chat.detail.entries.find(row=>row.id===id)) : timeline.entries.find(row => row.id === id)} bind:this={actions} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={chat.detail.topic?.status==='archived' ? undefined : chat.addQuote} />
     {#if chat.view.topic}
       {#key chat.view.topic}<BotTopicDetail {chat} {ontodos} {mobile} {bottomInset} bind:root={feedRoot} row={messageRow}/>{/key}
     {:else}

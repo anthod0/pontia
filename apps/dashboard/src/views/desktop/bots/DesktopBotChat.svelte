@@ -13,6 +13,7 @@
   import DesktopBotPanel from './DesktopBotPanel.svelte'
   import type { BotChatController } from '../../../features/bots/botChat.svelte'
   import BotTopicList from '../../../components/bots/BotTopicList.svelte'
+  import BotArchivedTopicBar from '../../../components/bots/BotArchivedTopicBar.svelte'
   import BotConversation from '../../../components/bots/BotConversation.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { useDeviceRuntime } from '../../../device/context'
@@ -20,6 +21,9 @@
   import { adjacentValue } from '$lib/shortcuts/sessionNavigation'
   import { navigate } from '$lib/navigation'
   let {chat}: {chat:BotChatController} = $props()
+  import { useActiveChat } from "../../../features/bots/activeChat"
+  const activeChat = useActiveChat()
+  $effect(()=>{ activeChat?.set(chat); return ()=>activeChat?.set(null) })
   const device = useDeviceRuntime()
   const bots = createQuery(() => ({
     queryKey: ['bots'],
@@ -68,6 +72,7 @@
     {#if chat.view.mode === "list"}<BotTopicList {chat}/>{:else}
     <BotConversation {chat} oncontext={id=>panel?.viewContext(id)} onworkflowopen={id=>panel?.viewWorkflow(id)} ontodos={()=>panel?.viewTodos()} />
     <div class="bot-chat-dock relative shrink-0 px-1 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {#if chat.detail.topic?.status==='archived'}<BotArchivedTopicBar {chat} topic={chat.detail.topic}/>{:else if !chat.view.topic || chat.detail.topic}
       {#if timeline.status.kind === 'processing' || timeline.status.kind === 'busy'}
         {#if !chat.typing}
           <p class="mb-2 flex items-start gap-2 px-2 text-sm leading-5 text-muted-foreground" role="status">
@@ -81,7 +86,7 @@
           <span class="shimmer line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={timeline.status.title}>{timeline.status.title}</span>
         </p>
       {/if}
-      {#if chat.view.topic}<p class="mb-1 px-2 text-xs text-muted-foreground">{$t("botTopics.replyHint")}</p>{/if}
+      {#if chat.view.topic}<p class="mb-1 px-2 text-xs text-muted-foreground">{$t(timeline.hideTopicReplies?'botTopics.filteredHint':'botTopics.replyHint')}</p>{/if}
       <ProfileHint {chat} name={timeline.bot.name} />
       {#key chat.draftId}<MessageComposer bind:this={chat.composer} draftId={chat.draftId} bind:value={chat.draft} placeholder={$t(chat.view.topic?'botTopics.reply':'bots.message')} fullscreen
         onWorkflowOpen={(workflowId) => panel?.viewWorkflow(workflowId)}
@@ -89,7 +94,7 @@
         onRemovePrefix={() => chat.setQuote(null)}
         submitDisabled={chat.quote !== null && !chat.draft.trim()}
         busy={chat.reloading} commands={[{ name: '/reload', description: $t('bots.reload'), run: chat.reload }]}
-        onSubmit={chat.send} />{/key}
+        onSubmit={chat.send} />{/key}{/if}
     </div>
     {/if}
   </section>

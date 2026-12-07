@@ -5,22 +5,41 @@
   import { formatRelativeTime } from '$lib/format'
   import { openBotView } from '../../features/bots/topicRoute'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
-  let { topic, botName, inline = false }: { topic: BotTopicSummary; botName: string; inline?: boolean } = $props()
+  import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
+  let {
+    topic,
+    botName,
+    inline = false,
+    filtered = false,
+  }: { topic: BotTopicSummary; botName: string; filtered?: boolean; inline?: boolean } = $props()
 </script>
 
 <button
+  style:border-color={filtered ? avatarColors[topic.color] : undefined}
+  style:background-color={filtered ? `color-mix(in srgb, ${avatarColors[topic.color]} 6%, var(--card))` : undefined}
   type="button"
   class={[
     'block max-w-full border bg-card text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring',
+    topic.pinned && !inline && 'bg-muted/50',
     inline ? 'w-fit min-w-48 rounded-item px-3 py-2' : 'w-full rounded-panel p-4',
   ]}
   onclick={() => openBotView(topic.bot_id, { topic: topic.id })}
 >
   <span class="flex items-center gap-2">
-    <span style:color={avatarColors[topic.color]} class="font-mono font-bold">#</span>
+    <span style:color={topic.status === 'archived' ? undefined : avatarColors[topic.color]} class="font-mono font-bold">
+      #
+    </span>
     <strong class="min-w-0 flex-1 truncate text-sm text-heading">{topic.title}</strong>
-    <time datetime={topic.last_activity_at} class="shrink-0 text-xs text-muted-foreground">
-      {formatRelativeTime(topic.last_activity_at, $currentLocale)}
+    {#if topic.pinned}<PushPinIcon class="size-3.5 text-primary" />{/if}
+    {#if topic.status === 'archived'}<small class="rounded-chip bg-muted px-2 text-muted-foreground">
+        {$t('botTopics.archived')}
+      </small>{/if}
+    <time
+      datetime={topic.archived_at ?? topic.last_activity_at}
+      class={['shrink-0 text-xs text-muted-foreground', !inline && 'mr-6']}
+    >
+      {topic.archived_at ? $t('botTopics.archivedAt') : ''}
+      {formatRelativeTime(topic.archived_at ?? topic.last_activity_at, $currentLocale)}
     </time>
   </span>
   <span class="my-1.5 line-clamp-2 text-sm text-muted-foreground">

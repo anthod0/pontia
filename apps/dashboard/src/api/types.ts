@@ -136,7 +136,11 @@ export interface BotTopicRef {
   title: string;
   color: BotTopicColor;
 }
+export type BotTopicFilter = "open" | "todo" | "archived";
 export interface BotTopicSummary extends BotTopicRef {
+  status: "open" | "archived";
+  archived_at: string | null;
+  pinned: boolean;
   bot_id: string;
   root_message_id: string;
   created_at: string;
@@ -149,6 +153,8 @@ export interface BotTopicSummary extends BotTopicRef {
 }
 export interface BotTopicListPage {
   topics: BotTopicSummary[];
+  open_count: number;
+  archived_count: number;
   total_count: number;
   todo_topic_count: number;
   next_before: string | null;
@@ -232,6 +238,7 @@ export interface BotPeerMessage {
 export type BotEntry = BotMessage | BotNotice | BotWorkflowEntry | BotPeerMessage;
 
 export interface BotMessagePage {
+  hidden_topic_reply_count: number;
   topic_count: number;
   todo_topic_count: number;
   open_todo_count: number;

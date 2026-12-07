@@ -1,3 +1,5 @@
+import { readStored, writeStored, scopedKey } from "$lib/storage";
+import { ApiError } from "../../api/errors";
 import { copyText } from "$lib/copyText";
 import { page } from "$app/state";
 import { botTopicView, openBotView } from "./topicRoute";
@@ -13,7 +15,7 @@ import { isImagePath } from "$lib/downloads/localFilePath";
 import { createQuoteDraft } from "$lib/botQuoteDraft";
 import { translate } from "$lib/i18n";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
-import type { WorkflowListItemView } from "../../api/types";
+import type { BotTopicSummary, WorkflowListItemView } from "../../api/types";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
 export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
@@ -23,7 +25,77 @@ export function createBotChat(botId: string) {
   const draftId = $derived(`bot:${scope}`);
   const workflowDraft = $derived(createWorkflowReferenceDraft(device.id, draftId));
 
-  const timeline = new BotTimeline(device, botId);
+  const preference = scopedKey("pontia.hideTopicReplies", device.id, botId);
+  let timeline = $state.raw(new BotTimeline(device, botId, readStored(preference) === "true"));
+  let renaming = $state.raw<BotTopicSummary | null>(null);
+  let announceFilter = $state(false);
+  function toggleFilter() {
+    const hide = !timeline.hideTopicReplies;
+    writeStored(preference, String(hide));
+    const previous = timeline;
+    previous.destroy();
+    timeline = new BotTimeline(device, botId, hide);
+    timeline.bot = previous.bot;
+    timeline.refresh();
+    announceFilter = true;
+    feed?.followSend();
+  }
+  $effect(() => {
+    if (!announceFilter || timeline.hiddenReplyCount == null) return;
+    toast(
+      timeline.hideTopicReplies
+        ? translate("botTopics.hidden", { n: timeline.hiddenReplyCount })
+        : translate("botTopics.shown"),
+    );
+    announceFilter = false;
+  });
+  function invalidateTopicViews() {
+    return Promise.all(
+      ["bot-topics", "bot-todos", "bot-message-search", "bot-message-context"].map((key) =>
+        device.queryClient.invalidateQueries({ queryKey: [key, botId] }),
+      ),
+    );
+  }
+  async function updateTopic(
+    topic: BotTopicSummary,
+    patch: Partial<Pick<BotTopicSummary, "title" | "status" | "pinned">>,
+  ) {
+    try {
+      const { topic: updated } = await device.api.updateBotTopic(botId, topic.id, patch);
+      timeline.refresh(true);
+      await invalidateTopicViews();
+      if (patch.status === "archived")
+        toast.success(translate("botTopics.didArchive", { title: updated.title }), {
+          duration: 5000,
+          description: updated.open_todo_count
+            ? translate("botTopics.remaining", { n: updated.open_todo_count })
+            : undefined,
+          action: {
+            label: translate("botTopics.undo"),
+            onClick: () => void updateTopic(updated, { status: "open" }),
+          },
+        });
+      else if (patch.status === "open") {
+        toast(translate("botTopics.reopened", { title: updated.title }));
+        await tick();
+        if (view.topic === topic.id) composer?.focusInput();
+      } else if (patch.title) toast(translate("botTopics.renamed", { title: updated.title }));
+      else
+        toast(
+          translate(
+            updated.pinned
+              ? updated.status === "archived"
+                ? "botTopics.pinnedArchived"
+                : "botTopics.pinned"
+              : "botTopics.unpinned",
+          ),
+        );
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+      return false;
+    }
+  }
   let drafts = $state<Record<string, string>>({});
   let typing = $state(false);
   let retrying = $state<string[]>([]);
@@ -85,7 +157,7 @@ export function createBotChat(botId: string) {
   }
 
   async function addQuote(next: BotQuote) {
-    if (view.mode === "list") await openBotView(botId);
+    if (view.mode === "list" || detail.topic?.status === "archived") await openBotView(botId);
     setQuote(next);
     await tick();
     composer?.focusInput();
@@ -94,26 +166,43 @@ export function createBotChat(botId: string) {
   async function addWorkflowReference(
     workflow: Pick<WorkflowListItemView, "workflow_id" | "title">,
   ) {
-    if (view.mode === "list") await openBotView(botId);
+    if (view.mode === "list" || detail.topic?.status === "archived") await openBotView(botId);
     workflowDraft.add(workflow);
     await tick();
     composer?.focusInput();
   }
 
   async function jumpTo(id: string, path: string | null = null) {
-    if (view.mode !== "stream") {
-      await openBotView(botId);
-      await tick();
-    }
     if (jumping) return;
     jumping = id;
+    const origin = timeline;
     try {
-      if (!(await timeline.reveal(id))) {
+      const found = await origin.reveal(id);
+      if (origin.signal.aborted) return;
+      if (!found) {
+        if (timeline.hideTopicReplies) {
+          const full = await device.api
+            .getBotMessages(botId, { around: id, limit: 1 }, origin.signal)
+            .catch((error) => {
+              if (error instanceof ApiError && error.status === 404) return null;
+              throw error;
+            });
+          if (origin.signal.aborted) return;
+          const row = full?.entries.find((entry) => entry.id === id);
+          if (row && "topics" in row && row.topics?.length) {
+            await openBotView(botId, { topic: row.topics[0].id, message: id });
+            return;
+          }
+        }
         missingQuotes = [...missingQuotes, id];
         if (!isMobileShell()) toast.error(translate("bots.quoteMissing"), { duration: 6000 });
         return;
       }
+      if (view.mode !== "stream") {
+        await openBotView(botId);
+      }
       await tick();
+      if (origin.signal.aborted) return;
       feed?.scrollToEntry(id);
       highlighted = id;
       highlightedPath = path;
@@ -122,6 +211,7 @@ export function createBotChat(botId: string) {
         highlighted = highlightedPath = null;
       }, 2000);
     } catch (failure) {
+      if (origin.signal.aborted) return;
       toast.error(failure instanceof Error ? failure.message : String(failure), { duration: 6000 });
     } finally {
       jumping = null;
@@ -136,15 +226,10 @@ export function createBotChat(botId: string) {
         typing = update.type === "typing";
         if (update.type === "message" && update.message.id === queuedMessageId)
           queuedMessageId = null;
-        if (update.type !== "typing") {
-          if (update.type === "topic_changed") {
-            void device.queryClient.invalidateQueries({ queryKey: ["bot-message-search", botId] });
-            void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId, "list"] });
-            void device.queryClient.invalidateQueries({
-              queryKey: ["bot-topics", botId, "detail", update.topic_id],
-            });
-          } else if (
-            update.type === "reset" ||
+        if (update.type === "topic_changed" || update.type === "reset") {
+          void invalidateTopicViews();
+        } else if (update.type !== "typing") {
+          if (
             update.type === "changed" ||
             (update.type === "message" && update.message.topics?.length)
           )
@@ -182,8 +267,12 @@ export function createBotChat(botId: string) {
       window.removeEventListener("online", resume);
     };
   });
-  function showDelivery(message: Awaited<ReturnType<typeof device.api.sendBotMessage>>) {
-    if (message.delivery === "accepted") timeline.optimisticMessage(message);
+  function showDelivery(
+    message: Awaited<ReturnType<typeof device.api.sendBotMessage>>,
+    topicId?: string,
+  ) {
+    if (timeline.hideTopicReplies && (topicId || message.topics?.length)) timeline.refresh(true);
+    else if (message.delivery === "accepted") timeline.optimisticMessage(message);
     else timeline.message(message);
     if (message.delivery === "queued") {
       if (isMobileShell()) queuedMessageId = message.id;
@@ -197,7 +286,7 @@ export function createBotChat(botId: string) {
     const message = topicId
       ? await device.api.sendBotMessage(botId, body, topicId)
       : await device.api.sendBotMessage(botId, body);
-    showDelivery(message);
+    showDelivery(message, topicId);
     if (topicId) {
       detail.received(topicId, message);
       void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
@@ -208,7 +297,7 @@ export function createBotChat(botId: string) {
   async function post(content: string, sentQuote: BotQuote | null) {
     toast.dismiss(actionToastId);
     actionError = null;
-    const topic = view.topic;
+    const topic = detail.topic?.status === "archived" ? null : view.topic;
     await exclusiveOperation?.catch(() => undefined);
     await deliver(content, sentQuote, topic ?? undefined);
   }
@@ -366,7 +455,17 @@ export function createBotChat(botId: string) {
   }
   return {
     botId,
-    timeline,
+    get timeline() {
+      return timeline;
+    },
+    toggleFilter,
+    updateTopic,
+    get renaming() {
+      return renaming;
+    },
+    rename(topic: BotTopicSummary | null) {
+      renaming = topic;
+    },
     detail,
     get view() {
       return view;
@@ -441,10 +540,10 @@ export function createBotChat(botId: string) {
     set composer(value: typeof composer) {
       composer = value;
     },
-    async copyTopicLink() {
-      if (!view.topic) return;
+    async copyTopicLink(id = view.topic) {
+      if (!id) return;
       const url = new URL(page.url);
-      url.search = new URLSearchParams({ topic: view.topic }).toString();
+      url.search = new URLSearchParams({ topic: id }).toString();
       if (await copyText(url.href)) toast.success(translate("common.copied"));
       else toast.error(translate("files.copyFailed"));
     },

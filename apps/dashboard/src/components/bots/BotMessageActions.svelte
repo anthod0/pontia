@@ -32,7 +32,7 @@
     onraw: (id: string) => void
     ontodo: (messageId: string, open: boolean) => Promise<void>
     oncontext: (messageId: string) => void
-    onquote: (quote: BotQuote) => void
+    onquote?: (quote: BotQuote) => void
   } = $props()
 
   /** A message, or one file attached to it when `file` is set. */
@@ -144,7 +144,7 @@
       event.preventDefault()
       const rect = row.element.getBoundingClientRect()
       open({ ...row, excerpt: null }, false, { x: rect.left, y: rect.bottom })
-    } else if (event.key.toLowerCase() === 'r' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    } else if (onquote && event.key.toLowerCase() === 'r' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault()
       quote({ ...row, excerpt: null })
     } else if (event.key.toLowerCase() === 'c' && (event.ctrlKey || event.metaKey) && !document.getSelection()?.toString()) {
@@ -183,7 +183,7 @@
     menuOpen = sheetOpen = false
     selection = null
     document.getSelection()?.removeAllRanges()
-    onquote(value)
+    onquote?.(value)
   }
 
   function viewContext(next: Target) {
@@ -273,7 +273,9 @@
       {#if current.file}
         <DropdownMenu.Label class="max-w-64 truncate text-xs font-normal text-muted-foreground" title={current.file.name}>{current.file.name}</DropdownMenu.Label>
       {/if}
-      <DropdownMenu.Item onSelect={() => quote(current)}><QuoteIcon />{quoteLabel}<DropdownMenu.Shortcut>R</DropdownMenu.Shortcut></DropdownMenu.Item>
+      {#if onquote}
+        <DropdownMenu.Item onSelect={() => quote(current)}><QuoteIcon />{quoteLabel}<DropdownMenu.Shortcut>R</DropdownMenu.Shortcut></DropdownMenu.Item>
+      {/if}
       {#if isMessage}
         <DropdownMenu.Item onSelect={() => void copyMessage(current)}><CopyIcon />{$t('common.copy')}</DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => viewContext(current)}><TreeStructureIcon />{$t('bots.viewContext')}</DropdownMenu.Item>
@@ -304,7 +306,9 @@
         <Sheet.Description class="mx-2 mb-2 rounded-item bg-muted px-3 py-2 text-13 leading-5"><span class="line-clamp-2 [overflow-wrap:anywhere]">{quoteSummary(preview)}</span></Sheet.Description>
       {/if}
       <div class="flex flex-col" role="menu" aria-label={$t('bots.messageActions')}>
-        <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => quote(current)}><QuoteIcon class="size-5" />{quoteLabel}</button>
+        {#if onquote}
+          <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => quote(current)}><QuoteIcon class="size-5" />{quoteLabel}</button>
+        {/if}
         {#if current.file}
           {@const path = current.file.path}
           <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => void copy(path)}><CopyIcon class="size-5" />{$t('files.copyPath')}</button>
@@ -327,14 +331,16 @@
   </BottomSheet>
 </Sheet.Root>
 
-{#if selection && !menuOpen && !sheetOpen}
+{#if selection && !menuOpen && !sheetOpen && (onquote || (!stack && !selection.touch))}
   {@const current = selection.target}
   <div bind:clientWidth={toolbarWidth} bind:clientHeight={toolbarHeight} role="toolbar" tabindex="-1" aria-label={$t('bots.messageActions')}
     data-mobile-toast-avoid={stack ? '' : undefined}
     class={['fixed z-(--layer-toolbar) flex -translate-x-1/2 gap-0.5 rounded-item bg-popover p-0.5 text-sm text-popover-foreground shadow-md border border-border', !stack && !selection.touch && '-translate-y-full']}
     style={selectionStyle}
     onpointerdown={event => event.preventDefault()}>
-    <button type="button" class="flex pointer-coarse:min-h-11 items-center gap-1.5 rounded-item px-2.5 py-1 outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => quote(current)}><QuotesIcon class="size-4" />{$t(stack ? 'bots.quoteSelection' : 'bots.quote')}</button>
+    {#if onquote}
+      <button type="button" class="flex pointer-coarse:min-h-11 items-center gap-1.5 rounded-item px-2.5 py-1 outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => quote(current)}><QuotesIcon class="size-4" />{$t(stack ? 'bots.quoteSelection' : 'bots.quote')}</button>
+    {/if}
     {#if !stack && !selection.touch}
       <button type="button" class="flex pointer-coarse:min-h-11 items-center gap-1.5 rounded-item px-2.5 py-1 outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => void copyMessage(current)}><CopyIcon class="size-4" />{$t('common.copy')}</button>
     {/if}
