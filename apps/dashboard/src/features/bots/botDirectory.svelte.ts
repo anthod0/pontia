@@ -17,9 +17,12 @@ export function createBotDirectory(device: DeviceRuntime) {
       queries: (ordered ?? []).map((bot) => ({
         queryKey: ["bot-summary", bot.bot_id],
         queryFn: async ({ signal }: { signal: AbortSignal }): Promise<BotSummary> => {
-          const { status, open_todo_count, topic_count, todo_topic_count } =
-            await device.api.getBotMessages(bot.bot_id, { limit: 1 }, signal);
-          return { status, open_todo_count, topic_count, todo_topic_count };
+          const { status, open_todo_count, topic_count } = await device.api.getBotMessages(
+            bot.bot_id,
+            { limit: 1 },
+            signal,
+          );
+          return { status, open_todo_count, topic_count };
         },
       })),
     }),

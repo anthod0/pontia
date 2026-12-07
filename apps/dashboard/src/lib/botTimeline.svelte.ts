@@ -324,7 +324,6 @@ export class BotTimeline {
     this.device.queryClient.setQueryData<BotSummary>(["bot-summary", this.id], {
       status: latest.status,
       topic_count: latest.topic_count,
-      todo_topic_count: latest.todo_topic_count,
       open_todo_count: latest.open_todo_count,
     });
     this.generationNotice = latest.generation_notice;

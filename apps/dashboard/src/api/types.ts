@@ -123,10 +123,7 @@ export interface WorkflowCancelResult {
 }
 
 // What the sidebar shows for each Bot, taken from its latest message page.
-export type BotSummary = Pick<
-  BotMessagePage,
-  "status" | "open_todo_count" | "topic_count" | "todo_topic_count"
->;
+export type BotSummary = Pick<BotMessagePage, "status" | "open_todo_count" | "topic_count">;
 
 export type BotClient = Pick<
   AgentClientView,
