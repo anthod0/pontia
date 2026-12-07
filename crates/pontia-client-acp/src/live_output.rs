@@ -187,7 +187,10 @@ impl Publisher<'_> {
             matches!(item,
             LiveOutputItem::ToolCall { call_id: id, .. } if id == call_id)
         });
-        let shell = crate::tool_use::is_shell(update) || self.prompt.shell_calls.contains(call_id);
+        let kind = crate::tool_use::ToolKind::from_update(
+            update,
+            self.prompt.tool_kinds.get(call_id).copied(),
+        );
         if let Some(index) = existing {
             let mut items = self.items.clone();
             let LiveOutputItem::ToolCall {
@@ -208,8 +211,8 @@ impl Publisher<'_> {
             *managed_tool_use = crate::tool_use::from_update(
                 tool_name,
                 update,
-                shell,
-                crate::tool_use::command_input(arguments),
+                kind,
+                arguments,
                 managed_tool_use.as_deref(),
             )
             .map(Box::new);
@@ -221,13 +224,8 @@ impl Publisher<'_> {
         } else {
             let Some(name) = name else { return Ok(()) };
             let arguments = update.get("rawInput").cloned().unwrap_or(Value::Null);
-            let managed_tool_use = crate::tool_use::from_update(
-                name,
-                update,
-                shell,
-                crate::tool_use::command_input(&arguments),
-                None,
-            );
+            let managed_tool_use =
+                crate::tool_use::from_update(name, update, kind, &arguments, None);
             // Local item IDs cannot collide with arbitrary native call IDs or text.
             let item_id = format!("tool-{}", self.prompt.sequence);
             self.send(LiveOutputUpdate::ToolCall {
@@ -243,8 +241,8 @@ impl Publisher<'_> {
             }
         }
 
-        if shell {
-            self.prompt.shell_calls.insert(call_id.into());
+        if let Some(kind) = kind {
+            self.prompt.tool_kinds.insert(call_id.into(), kind);
         }
 
         let status = match update["status"].as_str() {
@@ -289,12 +287,19 @@ impl Publisher<'_> {
         // rawOutput is the native return value, independently of status. Text
         // content is only a result when the same notification confirms completion.
         // A status-only completion never manufactures a result from cached output.
-        let result = update.get("rawOutput").cloned().or_else(|| {
-            (matches!(update["status"].as_str(), Some("completed" | "failed"))
-                && !self.prompt.raw_results.contains(call_id))
-            .then(|| text.filter(|text| !text.is_empty()).map(Value::String))
-            .flatten()
-        });
+        let result = update
+            .get("rawOutput")
+            .map(|value| {
+                crate::tool_use::result_text(value)
+                    .map(Value::String)
+                    .unwrap_or_else(|| value.clone())
+            })
+            .or_else(|| {
+                (matches!(update["status"].as_str(), Some("completed" | "failed"))
+                    && !self.prompt.raw_results.contains(call_id))
+                .then(|| text.filter(|text| !text.is_empty()).map(Value::String))
+                .flatten()
+            });
         if let Some(value) = result {
             let failed = self.items.iter().any(|item| matches!(item,
                 LiveOutputItem::ToolCall { call_id: id, status: Some(LiveToolStatus { outcome: Some(LiveToolOutcome::Failed), .. }), .. } if id == call_id));
@@ -400,7 +405,7 @@ impl Publisher<'_> {
             self.snapshot(items).await?;
             if let Some(LiveOutputItem::ToolCall { call_id, .. }) = evicted {
                 self.prompt.raw_results.remove(&call_id);
-                self.prompt.shell_calls.remove(&call_id);
+                self.prompt.tool_kinds.remove(&call_id);
             }
             return Ok(());
         }

@@ -122,8 +122,8 @@ fn standard_tool_updates_render_call_state_and_separate_results() {
         tools,
         [
             ("tool_call", Some("a"), Some("completed"), "Read"),
-            ("tool_call", Some("b"), Some("failed"), "Run"),
-            ("tool_result", Some("b"), Some("failed"), r#"{"code":7}"#),
+            ("tool_call", Some("b"), Some("error"), "Run"),
+            ("tool_result", Some("b"), Some("error"), r#"{"code":7}"#),
             ("tool_result", Some("a"), Some("completed"), "one\ntwo"),
         ]
     );
@@ -165,11 +165,80 @@ fn replay_maps_shell_invocations_and_keeps_unrecognized_calls_generic() {
         ]
     );
     assert_eq!(timeline[2].item.status.as_deref(), Some("error"));
-    assert_eq!(
-        serde_json::from_str::<Value>(&timeline[2].item.content_preview).unwrap(),
-        json!({"exitCode":1,"stderr":"failed"})
-    );
+    assert_eq!(timeline[2].item.content_preview, "failed");
     assert_eq!(timeline[4].item.content_preview, "hello");
+}
+
+#[test]
+fn replay_uses_latest_arguments_and_extracts_structured_results() {
+    let mut messages = Vec::new();
+    append(&mut messages, "user", "go");
+    for update in [
+        json!({"sessionUpdate":"tool_call","toolCallId":"lookup","title":"Lookup","rawInput":{"query":"first"}}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"lookup","rawInput":{"query":"last"}}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"lookup","title":"Lookup finished","status":"failed","rawOutput":{"content":[{"type":"text","text":"first line"},{"type":"content","content":{"type":"text","text":"second line"}}]}}),
+    ] {
+        collect(&mut messages, &update, None).unwrap();
+    }
+    let timeline = render(&messages, 0, 2, Some("turn"), None).unwrap();
+    assert_eq!(timeline[1].item.title.as_deref(), Some("Lookup finished"));
+    assert_eq!(
+        serde_json::from_str::<Value>(&timeline[1].item.content_preview).unwrap(),
+        json!({"query":"last"})
+    );
+    assert_eq!(timeline[2].item.content_preview, "first line\nsecond line");
+    assert_eq!(timeline[2].item.status.as_deref(), Some("error"));
+}
+
+#[test]
+fn replay_maps_native_file_and_terminal_arguments() {
+    for (name, args, expected) in [
+        (
+            "read_file",
+            json!({"target_file":"g.rs","offset":4,"limit":2}),
+            json!({"type":"read","path":"g.rs","start_line":4,"end_line":5}),
+        ),
+        (
+            "fs_read",
+            json!({"operations":[{"path":"k.rs","mode":"Line"}]}),
+            json!({"type":"read","path":"k.rs"}),
+        ),
+        (
+            "fs_write",
+            json!({"path":"k.rs","command":"strReplace"}),
+            json!({"type":"edit","path":"k.rs","edits_count":1}),
+        ),
+        (
+            "write_to_file",
+            json!({"TargetFile":"a.rs"}),
+            json!({"type":"write","path":"a.rs"}),
+        ),
+        (
+            "run_terminal_cmd",
+            json!({"command":"pwd"}),
+            json!({"type":"bash","command":"pwd"}),
+        ),
+    ] {
+        let mut messages = Vec::new();
+        append(&mut messages, "user", "go");
+        collect(
+            &mut messages,
+            &json!({"sessionUpdate":"tool_call","toolCallId":"call","name":name,"title":"Tool"}),
+            None,
+        )
+        .unwrap();
+        collect(
+            &mut messages,
+            &json!({"sessionUpdate":"tool_call_update","toolCallId":"call","rawInput":args}),
+            None,
+        )
+        .unwrap();
+        let timeline = render(&messages, 0, 2, Some("turn"), None).unwrap();
+        assert_eq!(
+            serde_json::to_value(&timeline[1].item.managed_tool_use).unwrap(),
+            json!({"tool_name":name,"input":expected})
+        );
+    }
 }
 
 #[test]

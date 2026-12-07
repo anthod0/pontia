@@ -11,8 +11,8 @@ pub(crate) struct Message {
     pub display: Option<String>,
     pub prompt: Option<usize>,
     pub(crate) tool_name: Option<String>,
-    pub(crate) shell: bool,
-    pub(crate) command_input: Option<ManagedToolUseInput>,
+    pub(crate) tool_kind: Option<crate::tool_use::ToolKind>,
+    pub(crate) raw_input: Option<Value>,
     pub(crate) raw_result: bool,
     pub(crate) tool: Option<(String, Option<String>)>,
     pub(crate) managed_tool_use: Option<ManagedToolUse>,
@@ -117,7 +117,9 @@ fn collect_tool(messages: &mut Vec<Message>, update: &Value) {
     let matches_id = |message: &Message| {
         !is_plan_message(message) && message.tool.as_ref().is_some_and(|(call, _)| call == id)
     };
-    let status = update["status"].as_str();
+    let status = update["status"]
+        .as_str()
+        .map(|s| if s == "failed" { "error" } else { s });
     let title = update["title"].as_str();
     let name = update["name"].as_str().or(title);
     let index = messages
@@ -137,22 +139,20 @@ fn collect_tool(messages: &mut Vec<Message>, update: &Value) {
     } else {
         None
     };
-    let mut bash = false;
     if let Some(call) = call {
         if let Some(title) = title {
             call.text = title.into();
         }
         if let Some((_, current)) = &mut call.tool {
-            if merged_status.is_some()
-                && !matches!(current.as_deref(), Some("completed" | "failed"))
+            if merged_status.is_some() && !matches!(current.as_deref(), Some("completed" | "error"))
             {
                 current.clone_from(&merged_status);
             }
             merged_status.clone_from(current);
         }
-        call.shell |= crate::tool_use::is_shell(update);
+        call.tool_kind = crate::tool_use::ToolKind::from_update(update, call.tool_kind);
         if let Some(input) = update.get("rawInput") {
-            call.command_input = crate::tool_use::command_input(input);
+            call.raw_input = Some(input.clone());
         }
         if name.is_some() {
             call.tool_name = update["name"].as_str().map(str::to_owned);
@@ -160,33 +160,22 @@ fn collect_tool(messages: &mut Vec<Message>, update: &Value) {
         call.managed_tool_use = crate::tool_use::from_update(
             call.tool_name.as_deref().unwrap_or(&call.text),
             update,
-            call.shell,
-            call.command_input.clone(),
+            call.tool_kind,
+            call.raw_input.as_ref().unwrap_or(&Value::Null),
             call.managed_tool_use.as_ref(),
-        );
-        bash = matches!(
-            call.managed_tool_use.as_ref().map(|tool| &tool.input),
-            Some(ManagedToolUseInput::Bash { .. })
         );
     }
     let result = messages
         .iter_mut()
         .rev()
         .find(|m| m.role == "tool_result" && matches_id(m));
-    let terminal = status.filter(|status| matches!(*status, "completed" | "failed"));
-    let result_status = match merged_status.as_deref() {
-        Some("failed") if bash => Some("error".into()),
-        Some("completed" | "failed") => merged_status,
-        _ => None,
-    };
+    let terminal = status.filter(|status| matches!(*status, "completed" | "error"));
+    let result_status = merged_status.filter(|s| matches!(s.as_str(), "completed" | "error"));
     let raw = update.get("rawOutput");
     let preview = match raw {
-        Some(value) => Some(
-            value
-                .as_str()
-                .map(str::to_owned)
-                .unwrap_or_else(|| value.to_string()),
-        ),
+        Some(value) => {
+            Some(crate::tool_use::result_text(value).unwrap_or_else(|| value.to_string()))
+        }
         None if terminal.is_some() => {
             crate::live_output::tool_text(update).filter(|text| !text.is_empty())
         }
@@ -194,7 +183,7 @@ fn collect_tool(messages: &mut Vec<Message>, update: &Value) {
     };
     if let Some(result) = result {
         if let Some((_, current)) = &mut result.tool
-            && (current.is_none() || current.as_deref() == Some("failed") && bash)
+            && current.is_none()
         {
             *current = result_status;
         }

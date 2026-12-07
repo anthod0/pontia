@@ -93,7 +93,11 @@ pub(super) fn render(
                 title: (message.role == "tool_call").then(|| message.text.clone()),
                 status: message.tool.as_ref().and_then(|(_, status)| status.clone()),
                 occurred_at: None,
-                content_preview: text.into(),
+                content_preview: match &message.raw_input {
+                    Some(serde_json::Value::String(input)) => input.clone(),
+                    Some(input) => format!("{input:#}"),
+                    None => text.into(),
+                },
                 call_id: message.tool.as_ref().map(|(id, _)| id.clone()),
                 managed_tool_use: message.managed_tool_use.clone(),
             },

@@ -238,10 +238,7 @@ async fn interleaved_tools_and_text_survive_partial_call_snapshots_and_reconnect
         json!({"phase":"ended","outcome":"succeeded"})
     );
     assert_eq!(tool(&finished, "a")["output"]["text"], "ab");
-    assert_eq!(
-        tool(&finished, "a")["result"]["content"],
-        json!({"stdout":"ab"})
-    );
+    assert_eq!(tool(&finished, "a")["result"]["content"], "ab");
     assert_eq!(
         tool(&finished, "a")["arguments"],
         json!({"command":"updated"})
@@ -290,6 +287,26 @@ async fn shell_cards_require_both_a_shell_invocation_and_a_command() {
     for id in ["other", "missing"] {
         assert!(tool(&items, id).get("managed_tool_use").is_none());
     }
+    h.release("release-1");
+    h.wait_turn(&session, &turn, "completed").await;
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn file_kind_and_arguments_survive_separate_notifications() {
+    let (h, session, turn) = start(vec![vec![
+        notification(json!({"sessionUpdate":"tool_call","toolCallId":"r","kind":"read","title":"Inspect source"})),
+        notification(json!({"sessionUpdate":"tool_call_update","toolCallId":"r","rawInput":{"path":"a.rs"}})),
+        notification(json!({"sessionUpdate":"tool_call_update","toolCallId":"r","status":"failed","rawOutput":{"stdout":"partial","stderr":"failure"}})),
+    ]]).await;
+    step(&h, 0).await;
+    let items = snapshot(&h, &session, &turn);
+    let read = tool(&items, "r");
+    assert_eq!(
+        read["managed_tool_use"]["input"],
+        json!({"type":"read","path":"a.rs"})
+    );
+    assert_eq!(read["result"]["error"], "partial\nfailure");
     h.release("release-1");
     h.wait_turn(&session, &turn, "completed").await;
     h.stop().await;
@@ -371,6 +388,7 @@ async fn diff_content_is_preserved_as_managed_file_changes() {
         "toolCallId":"edit-1",
         "name":"edit_file",
         "title":"Edit file",
+        "rawInput":{"path":"/workspace/existing.rs"},
         "content":[
             {"type":"diff","path":"/workspace/existing.rs","oldText":"fn old() {}\n","newText":"fn new() {}\n"},
             {"type":"diff","path":"/workspace/new.rs","newText":"fn added() {}\n"},
