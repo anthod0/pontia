@@ -27,10 +27,7 @@ export async function navigate(
   const target =
     scope === undefined ? dashboardPath(path) : `${scope}${path === "/" ? "" : path}` || "/";
   const url = new URL(target, window.location.origin);
-  if (deviceSwitch) {
-    url.search = window.location.search;
-    url.hash = window.location.hash;
-  }
+  if (deviceSwitch) url.hash = window.location.hash;
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value != null) url.searchParams.set(key, value);
   }

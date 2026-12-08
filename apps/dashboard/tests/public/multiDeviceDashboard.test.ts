@@ -269,7 +269,7 @@ test("switching between Bot chats loads the destination conversation before enab
   expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
 });
 
-test("switching devices carries the current query and fragment to the restored chat", async () => {
+test("switching between devices restores each Session with its own query", async () => {
   localStorage.setItem(
     "pontia.lastPage:travel-laptop",
     JSON.stringify({ kind: "chat", id: "last-travel", search: "?panel=git" }),
@@ -281,11 +281,15 @@ test("switching devices carries the current query and fragment to the restored c
 
   await chooseSidebarDevice("Travel Laptop");
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat/last-travel"));
-  expect(location.search).toBe(search);
+  expect(location.search).toBe("?panel=git");
   expect(location.hash).toBe("#line-7");
+
+  await userEvent.click(await switchBack("Office Mac"));
+  await waitFor(() => expect(location.pathname).toBe("/office-mac/chat/same"));
+  expect(location.search).toBe(search);
 });
 
-test("switching without a query opens the destination Bot without its saved query", async () => {
+test("switching back from a Bot with a saved query restores a Session without a query", async () => {
   localStorage.setItem(
     "pontia.lastPage:travel-laptop",
     JSON.stringify({ kind: "bot", id: "pontia", search: "?panel=git" }),
@@ -295,6 +299,10 @@ test("switching without a query opens the destination Bot without its saved quer
   await sidebar().findByRole("button", { name: "office-mac chat" });
   await chooseSidebarDevice("Travel Laptop");
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop/bots/pontia"));
+  expect(location.search).toBe("?panel=git");
+
+  await userEvent.click(await switchBack("Office Mac"));
+  await waitFor(() => expect(location.pathname).toBe("/office-mac/chat/same"));
   expect(location.search).toBe("");
 });
 
@@ -578,7 +586,7 @@ test("sidebar device selection keeps the settings section and permits an offline
   fixture.connectionFailures.get("travel-laptop")!(new Error("offline"));
   await chooseSidebarDevice("Travel Laptop");
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop/settings/clients"));
-  expect(location.search).toBe("?custom=one&custom=two");
+  expect(location.search).toBe("");
   expect(location.hash).toBe("#clients");
   await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   await screen.findByText("Device page");
