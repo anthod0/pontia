@@ -219,26 +219,32 @@ test("reports a failed message retry in a toast with a Retry action", async () =
   await waitFor(() => expect(retry).toHaveBeenNthCalledWith(2, botId, "m4"));
 });
 
-test("keeps a refresh failure in one persistent toast with a Retry action", async () => {
+test("a rejected send followed by a failed refresh offers only the send retry", async () => {
   const { send, submit } = await openChat();
   const messages = vi.mocked(testDevice.api.getBotMessages);
-  const page = await messages.mock.results[0].value;
-  messages.mockRejectedValue(new Error("Refresh failed"));
+  messages.mockClear().mockRejectedValue(new Error("Refresh failed"));
   send.mockRejectedValue(new Error("Offline"));
+
   await fireEvent.click(submit);
-  await waitFor(() =>
-    expect(toast.error).toHaveBeenCalledWith(
-      "Refresh failed",
-      expect.objectContaining({ id: "bot-refresh-error", duration: Number.POSITIVE_INFINITY }),
-    ),
+  await waitFor(() => expect(messages).toHaveBeenCalled());
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+    "Offline",
+    expect.objectContaining({ id: "bot-action-error" }),
   );
-  expect(screen.queryByText("Refresh failed")).not.toBeInTheDocument();
-  const refreshToast = toast.error.mock.calls.find(([message]) => message === "Refresh failed")!;
-  messages.mockResolvedValue(page);
-  const event = new MouseEvent("click", { cancelable: true });
-  (refreshToast[1] as { action: ToastAction }).action.onClick(event);
-  expect(event.defaultPrevented).toBe(true);
-  await waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith("bot-refresh-error"));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a cancelled send keeps the draft available without an error prompt", async () => {
+  const { send, submit, scope, draft } = await openChat();
+  send.mockRejectedValue(new DOMException("signal is aborted without reason", "AbortError"));
+  await userEvent.type(screen.getByRole("textbox"), "Keep my draft");
+
+  await fireEvent.click(submit);
+  await waitFor(() => expect(submit).toBeEnabled());
+  expect(send).toHaveBeenCalledOnce();
+  expect(screen.getByRole("textbox")).toHaveTextContent("Keep my draft");
+  expect(await loadUploadRecords(scope, draft)).toHaveLength(1);
+  expect(toast.error).not.toHaveBeenCalled();
 });
 
 test("reloads the Bot while processing and lets the user retry a failed reload", async () => {

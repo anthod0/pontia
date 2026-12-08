@@ -234,10 +234,6 @@
 {#snippet workflows()}<MobileWorkflowScreen target={{ kind: 'bot', botId: chat.botId, workflowId }} onquote={chat.addWorkflowReference} />{/snippet}
 {#snippet search()}{#if timeline.bot}<MobileBotSearchScreen bot={timeline.bot} fileSessionId={timeline.fileLinkSession?.session_id ?? null} onselect={jump} />{/if}{/snippet}
 <section class="mobile-bot-chat relative flex h-full min-h-0 flex-col">
-  {#if timeline.refreshError}<div role="alert">
-      {timeline.refreshError}
-      <button class="min-h-11" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</button>
-    </div>{/if}
   {#if timeline.bot}
     <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={() => (todos = true)} />
     <MobileBotSheet bind:open={switcher} height="85dvh">
@@ -299,5 +295,10 @@
     <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} onselect={select} onsaved={() => timeline.refresh(true)} />
     <MobileBotTodoSheet bind:open={todos} {chat} oncontext={viewContext} onjump={jump} />
     <MobileBotContextSheet bind:open={context} bot={timeline.bot} id={contextId} fileLinkSession={timeline.fileLinkSession} onjump={jump} />
-  {:else if !timeline.refreshError}<MobileBotChatSkeleton />{/if}
+  {:else if timeline.refreshError}
+    <div role="alert">
+      {timeline.refreshError}
+      <button class="min-h-11" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</button>
+    </div>
+  {:else}<MobileBotChatSkeleton />{/if}
 </section>

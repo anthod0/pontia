@@ -57,6 +57,21 @@ function openChat(botId = "review", page = data) {
   return render(MobileBotChatHarness, { botId });
 }
 
+test("offers a refresh retry only while the mobile chat has no conversation to show", async () => {
+  const read = vi
+    .spyOn(testDevice.api, "getBotMessages")
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValueOnce(data)
+    .mockRejectedValueOnce(new Error("Offline"));
+  render(MobileBotChatHarness, { botId: crypto.randomUUID() });
+
+  await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
+  await fireEvent(window, new Event("online"));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
 test("selecting /reload from the mobile command menu reloads the Bot and clears the draft", async () => {
   const anchor = new DOMRect(56, 760, 278, 44);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(anchor);

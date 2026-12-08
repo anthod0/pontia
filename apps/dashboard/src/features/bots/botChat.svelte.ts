@@ -1,3 +1,4 @@
+import { isAbortError } from "../../api/client";
 import { ApiError } from "../../api/errors";
 import { createTopicCommands } from "./topicCommands.svelte";
 import { page } from "$app/state";
@@ -71,6 +72,7 @@ export function createBotChat(botId: string) {
   });
 
   function showActionError(failure: unknown, retry: (event: MouseEvent) => void, origin = scope) {
+    if (isAbortError(failure)) return;
     const message = failure instanceof Error ? failure.message : String(failure);
     if (isMobileShell()) {
       actionError = {
@@ -152,7 +154,7 @@ export function createBotChat(botId: string) {
         highlighted = highlightedPath = null;
       }, 2000);
     } catch (failure) {
-      if (timeline.signal.aborted) return;
+      if (timeline.signal.aborted || isAbortError(failure)) return;
       toast.error(failure instanceof Error ? failure.message : String(failure), { duration: 6000 });
     } finally {
       jumping = null;
@@ -283,6 +285,7 @@ export function createBotChat(botId: string) {
   let retriedNoticeId = $state<string | null>(null);
   const reloading = $derived(!!reloadOperations[scope]);
   function showReloadError(error: unknown) {
+    if (isAbortError(error)) return;
     toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 });
   }
   function reloadSession(topic: string | null) {
@@ -416,6 +419,7 @@ export function createBotChat(botId: string) {
       showDelivery(await device.api.retryBotMessage(botId, id), topicId);
       if (topicId) await device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
     } catch (failure) {
+      if (isAbortError(failure)) return;
       if (isMobileShell())
         retryErrors = {
           ...retryErrors,

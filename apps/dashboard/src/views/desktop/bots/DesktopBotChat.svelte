@@ -1,7 +1,6 @@
 <script lang="ts">
   import BotTopicCapsule from '../../../components/bots/BotTopicCapsule.svelte'
   import { useTopBarTopic } from '../../../components/layout/topBarAction'
-  import { toast } from 'svelte-sonner'
   import { t } from '$lib/i18n'
   import BotComposerStatus from '../../../components/bots/BotComposerStatus.svelte'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -40,21 +39,6 @@
     const next = adjacentValue((bots.data ?? []).map(bot => bot.bot_id), chat.botId, event.shiftKey ? -1 : 1)
     if (next && next !== chat.botId) void navigate(`/bots/${encodeURIComponent(next)}`, undefined, { preserveSidePanel: true })
   })
-  const { sseStatus } = device.connection
-  // The feed stays usable after a failed refresh, so the error stays up until a refresh succeeds.
-  $effect(() => {
-    const message = timeline.bot ? timeline.refreshError : ''
-    if (!message || $sseStatus !== "open") return
-    toast.error(message, {
-      id: 'bot-refresh-error',
-      duration: Number.POSITIVE_INFINITY,
-      dismissible: false,
-      important: true,
-      action: { label: $t('common.retry'), onClick: event => { event.preventDefault(); timeline.refresh(true) } },
-    })
-    return () => toast.dismiss('bot-refresh-error')
-  })
-
 </script>
 {#snippet topicCapsule(botName: string)}
   <BotTopicCapsule {chat} {botName} />

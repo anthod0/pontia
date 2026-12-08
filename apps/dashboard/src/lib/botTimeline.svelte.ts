@@ -7,6 +7,7 @@ import type {
   BotSummary,
   BotWorkStatus,
 } from "../api/types";
+import { isAbortError } from "../api/client";
 import { ApiError } from "../api/errors";
 import type { DeviceRuntime } from "../device/runtime";
 import {
@@ -418,7 +419,7 @@ export class BotTimeline {
             if (reveal) this.revealRequest ??= reveal;
           } else if (reveal) {
             reveal.reject(error);
-          } else {
+          } else if (!isAbortError(error)) {
             const message = error instanceof Error ? error.message : String(error);
             if (older) this.historyError = message;
             else this.refreshError = message;

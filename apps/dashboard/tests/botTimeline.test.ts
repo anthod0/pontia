@@ -103,6 +103,22 @@ test("retries a failed history page at its original cursor, and refreshes a rota
   timeline.destroy();
 });
 
+test("a transport cancellation leaves the timeline available for the next refresh", async () => {
+  const next = Promise.withResolvers<BotMessagePage>();
+  const read = vi
+    .spyOn(testDevice.api, "getBotMessages")
+    .mockRejectedValueOnce(new DOMException("signal is aborted without reason", "AbortError"))
+    .mockReturnValueOnce(next.promise);
+  const timeline = new BotTimeline(testDevice, "bot");
+  timeline.refresh();
+  timeline.refresh();
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  expect(timeline.refreshError).toBe("");
+  next.resolve(page([message(1)], null));
+  await waitFor(() => expect(timeline.entries).toEqual([message(1)]));
+  timeline.destroy();
+});
+
 test("a newer stream update wins over an in-flight page; switching Bot ignores a late response", async () => {
   const fetch = vi
     .spyOn(testDevice.api, "getBotMessages")
