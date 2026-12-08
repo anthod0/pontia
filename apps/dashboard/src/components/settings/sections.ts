@@ -23,13 +23,6 @@ export const settingsSections: SettingsSection[] = [
     match: ["/settings/common"],
   },
   {
-    label: "settings.shortcuts",
-    path: "/settings/shortcuts",
-    match: ["/settings/shortcuts"],
-    icon: KeyboardIcon,
-    desktopOnly: true,
-  },
-  {
     label: "settings.agentClients",
     path: "/settings/clients",
     icon: TerminalIcon,
@@ -52,6 +45,13 @@ export const settingsSections: SettingsSection[] = [
     path: "/settings/memory",
     icon: BooksIcon,
     match: ["/settings/memory"],
+  },
+  {
+    label: "settings.shortcuts",
+    path: "/settings/shortcuts",
+    match: ["/settings/shortcuts"],
+    icon: KeyboardIcon,
+    desktopOnly: true,
   },
 ];
 

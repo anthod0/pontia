@@ -1203,6 +1203,10 @@ test("the sidebar lists settings sections instead of sessions on settings pages"
   render(AppSidebarHost);
 
   const nav = screen.getByRole("list", { name: /settings sections/i });
+  expect(within(nav).getAllByRole("link").at(-1)).toHaveAttribute(
+    "href",
+    "/dashboard/settings/shortcuts",
+  );
   expect(within(nav).getByRole("link", { name: "Agent Clients" })).toHaveAttribute(
     "aria-current",
     "page",
