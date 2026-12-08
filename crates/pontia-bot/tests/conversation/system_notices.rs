@@ -464,6 +464,73 @@ async fn direct_topic_creation_notifies_the_main_bot_without_a_root() {
 }
 
 #[tokio::test]
+async fn topic_status_notifies_the_owner_once_per_transition() {
+    use pontia_bot::messages::topics::{TopicStatus, UpdateTopicInput};
+
+    let (_root, _, client, _, service) = fixture().await;
+    let (owner, main) = bot(&service).await;
+    let topic = service
+        .create_topic(
+            &owner,
+            serde_json::from_value(json!({"title":"Release"})).unwrap(),
+        )
+        .await
+        .unwrap()
+        .topic;
+    let notices = service.system_notices();
+    for (status, title) in [
+        (TopicStatus::Open, "Release"),
+        (TopicStatus::Archived, "First archive"),
+        (TopicStatus::Archived, "Still archived"),
+        (TopicStatus::Open, "Reopened"),
+        (TopicStatus::Open, "Still open"),
+        (TopicStatus::Archived, "Final archive"),
+    ] {
+        service
+            .update_topic(
+                &owner,
+                &topic.id,
+                UpdateTopicInput {
+                    status: Some(status),
+                    title: Some(title.into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    let before = client.inputs.lock().unwrap().len();
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let notices = tokio::spawn(notices.run(receiver));
+    wait_for_inputs(&client, before + 1).await;
+    stop.send(true).unwrap();
+    notices.await.unwrap();
+
+    let inputs = client.inputs.lock().unwrap();
+    let [notice] = &inputs[before..] else {
+        panic!("expected one batch for the main Bot")
+    };
+    assert_eq!(notice.session_id, main);
+    let body = notice
+        .input
+        .strip_prefix("Source: System Notification\n")
+        .unwrap();
+    let entries: Vec<_> = body.split("\n\n").collect();
+    assert_eq!(entries.len(), 3);
+    for (entry, (action, title)) in entries.into_iter().zip([
+        ("archived", "First archive"),
+        ("reopened", "Reopened"),
+        ("archived", "Final archive"),
+    ]) {
+        assert!(
+            entry.contains(action) && entry.contains(&topic.id) && entry.contains(title),
+            "{entry}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn topic_creation_reports_offline_when_the_owner_has_no_session() {
     let (_root, _pool, client, _control, service) = fixture().await;
     let owner = service

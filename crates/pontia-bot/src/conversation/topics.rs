@@ -1,7 +1,7 @@
 use super::{Activity, ConversationService, ConversationUpdate, delivery::DeliveryMode};
 use crate::messages::topics::{
     BotTopicSummary, CreateTopicInput, CreatedTopic, TopicListFilter, TopicListPage,
-    TopicMessagesPage, TopicService, UpdateTopicInput,
+    TopicMessagesPage, TopicService, TopicStatus, UpdateTopicInput,
 };
 use pontia_agent_control::SendMode;
 use pontia_core::Result;
@@ -190,7 +190,7 @@ impl ConversationService {
         let activity = self.target_activity(bot, Some(id));
         let _delivery = activity.delivery.lock().await;
         let _recording = activity.recording.lock().await;
-        let archiving = input.status == Some(crate::messages::topics::TopicStatus::Archived);
+        let archiving = input.status == Some(TopicStatus::Archived);
         if archiving {
             input
                 .title
@@ -199,7 +199,10 @@ impl ConversationService {
                 .transpose()?;
             self.close_topic_session(bot, id).await?;
         }
-        let topic = self.topics().update_topic(bot, id, input).await?;
+        let (topic, status_changed) = self
+            .topics()
+            .update_topic_with_status_change(bot, id, input)
+            .await?;
         activity.notify(ConversationUpdate::TopicChanged {
             topic_id: topic.id.clone(),
         });
@@ -208,6 +211,17 @@ impl ConversationService {
                 topic_id: topic.id.clone(),
                 work_status: topic.work_status.clone(),
             });
+        }
+        if status_changed {
+            let action = match topic.status {
+                TopicStatus::Archived => "archived",
+                TopicStatus::Open => "reopened",
+            };
+            self.notify_system(
+                bot,
+                &format!("topic-{action}:{id}:{}", uuid::Uuid::now_v7()),
+                format!("Topic {action}: {id}\nTitle: {:?}", topic.title),
+            );
         }
         Ok(topic)
     }

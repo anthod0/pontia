@@ -365,8 +365,32 @@ impl TopicService {
         id: &str,
         input: UpdateTopicInput,
     ) -> Result<BotTopicSummary> {
+        Ok(self
+            .update_topic_with_status_change(bot, id, input)
+            .await?
+            .0)
+    }
+
+    pub(crate) async fn update_topic_with_status_change(
+        &self,
+        bot: &str,
+        id: &str,
+        input: UpdateTopicInput,
+    ) -> Result<(BotTopicSummary, bool)> {
         let title = input.title.as_deref().map(validated_title).transpose()?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let status_changed = if let Some(status) = input.status {
+            sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM bot_topics WHERE bot_id=? AND id=? AND status!=?)",
+            )
+            .bind(bot)
+            .bind(id)
+            .bind(status)
+            .fetch_one(&mut *tx)
+            .await?
+        } else {
+            false
+        };
         sqlx::query(
             "UPDATE bot_topics SET title=coalesce(?1,title), status=coalesce(?2,status),
              archived_at=CASE ?2 WHEN 'archived' THEN coalesce(archived_at,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -384,7 +408,7 @@ impl TopicService {
         .await?;
         let topic = topic_summary(&mut tx, bot, id).await?;
         tx.commit().await?;
-        Ok(topic)
+        Ok((topic, status_changed))
     }
 
     pub(crate) async fn work_status(&self, bot: &str, topic: &str) -> Result<TopicWorkStatus> {
