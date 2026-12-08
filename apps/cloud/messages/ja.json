@@ -107,7 +107,7 @@
   "download_macos_pkg": "macOS 用の Pontia.pkg をダウンロード",
   "hero_requirements": "Linux と macOS",
   "open_dashboard": "Dashboard を開く",
-  "hero_demo_caption": "サンプルデータを使った Dashboard のインタラクティブなデモです。Session を選んだり、デバイスを切り替えたりできます。Markdown ファイルのプレビューや Git の変更とコミット履歴を確認し、localhost リンクから Atlas アプリをお試しください。",
+  "hero_demo_caption": "サンプルの会話で Dashboard を体験できます。Bot、トピック、セッションを選び、メッセージからファイル、プレビュー、ワークフローを開けます。",
   "hero_demo_enter_fullscreen": "Dashboard デモを全画面で表示",
   "hero_demo_exit_fullscreen": "全画面表示を終了",
   "bots_title": "エージェントに、もう張り付かなくていい。",

@@ -107,7 +107,7 @@
   "download_macos_pkg": "Baixar Pontia.pkg para macOS",
   "hero_requirements": "Linux e macOS",
   "open_dashboard": "Abrir Dashboard",
-  "hero_demo_caption": "Demonstração interativa do Dashboard com dados de exemplo. Selecione uma Session ou troque de dispositivo. Abra um arquivo Markdown, explore as alterações e o histórico de commits do Git ou siga um link localhost para experimentar o aplicativo Atlas.",
+  "hero_demo_caption": "Explore o Dashboard com conversas de exemplo. Selecione um Bot, tópico ou sessão e abra um arquivo, uma prévia ou um fluxo de trabalho a partir de uma mensagem.",
   "hero_demo_enter_fullscreen": "Ver demonstração do Dashboard em tela cheia",
   "hero_demo_exit_fullscreen": "Sair da tela cheia",
   "bots_title": "Chega de ficar de babá dos seus agentes.",

@@ -24,7 +24,7 @@
 	const desktop = new MediaQuery('(width > 600px)');
 
 	function withinDemo(target: EventTarget | null): boolean {
-		return target instanceof Node && (demoWindow?.contains(target) || (target instanceof Element && Boolean(target.closest('.dashboard-demo-portal'))));
+		return target instanceof Node && Boolean(demoWindow?.contains(target));
 	}
 
 	function deactivateAfterFocusLeaves() {

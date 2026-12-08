@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { inlineTokens, markdownBlocks, plainText } from "../src/lib/components/dashboard-demo/text";
+import { bot, topics, savedMessages } from "../src/lib/components/dashboard-demo/mockData";
+import { inlineTokens, markdownBlocks } from "../src/lib/components/dashboard-demo/text";
 
 test("chat links distinguish a workspace file from a localhost preview", () => {
   expect(
@@ -40,20 +41,13 @@ test("Markdown keeps fenced text literal and resumes parsing after the closing f
   ]);
 });
 
-test("Bot table content remains searchable as plain text", () => {
-  expect(
-    plainText({
-      id: "assignment",
-      kind: "bot",
-      time: "10:03 AM",
-      blocks: [
-        {
-          kind: "table",
-          head: ["Helper", "Task"],
-          rows: [["UI engineer · Codex", "Build the settings page"]],
-          footer: "+ 11 more",
-        },
-      ],
-    }),
-  ).toBe("Helper Task UI engineer · Codex Build the settings page + 11 more");
+test("saved messages follow the selected topic and aggregate in the Bot stream", () => {
+  expect(savedMessages(bot, "Todo").map((item) => item.thread.title)).toEqual([
+    "Atlas",
+    "Directory layout",
+  ]);
+  expect(savedMessages(topics[1], "Todo")).toEqual([]);
+  expect(savedMessages(topics[1], "Bookmarks").map((item) => item.thread.title)).toEqual([
+    "Keyboard navigation",
+  ]);
 });

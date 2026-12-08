@@ -1,376 +1,145 @@
 <script lang="ts">
-	import ArrowUpRightIcon from 'phosphor-svelte/lib/ArrowUpRightIcon';
-	import ArrowsLeftRightIcon from 'phosphor-svelte/lib/ArrowsLeftRightIcon';
+	import { tick } from 'svelte';
+	import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon';
+	import XIcon from 'phosphor-svelte/lib/XIcon';
+	import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
 	import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import CaretUpDownIcon from 'phosphor-svelte/lib/CaretUpDownIcon';
 	import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon';
-	import FunnelIcon from 'phosphor-svelte/lib/FunnelIcon';
+	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
+	import FlowArrowIcon from 'phosphor-svelte/lib/FlowArrowIcon';
 	import GearIcon from 'phosphor-svelte/lib/GearIcon';
-	import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon';
-	import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
+	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-	import { cn } from '$lib/utils';
-	import BotAvatarMark from '$lib/components/bot-story/BotAvatarMark.svelte';
-	import DemoBotChat from './DemoBotChat.svelte';
-	import DemoConversation from './DemoConversation.svelte';
-	import DemoSessionPanel from './DemoSessionPanel.svelte';
-	import { demoClients, demoDevices, type DemoChange, type DemoSession, type DemoSessionState } from './mockData';
+	import BotAvatarMark from '../bot-story/BotAvatarMark.svelte';
+	import DemoInline from './DemoInline.svelte';
+	import DemoPanel from './DemoPanel.svelte';
+	import { bot, topics, sessions, workflow, type Conversation, type Panel } from './mockData';
 
-	const devices = $state(demoDevices);
-	let deviceHandle = $state(demoDevices[0].handle);
-	let previousDeviceHandle = $state<string | null>(null);
-	let panelOpen = $state(false);
-	let panelTab = $state<'files' | 'preview' | 'git'>('files');
+	let thread = $state.raw(bot);
+	let contextIndex = $state(0);
+	let tab = $state<Panel>('Messages');
+	let saved = $state<'Todo' | 'Bookmarks'>('Todo');
 	let file = $state<string | null>(null);
-	let diff = $state<DemoChange | null>(null);
-	let preview = $state<string | null>(null);
-	let panelButton = $state<HTMLButtonElement>();
-	// Open on a session whose conversation fits without scrolling.
-	let sessionId = $state('review-api');
-	let workspaceFilter = $state('');
-	// Like the Dashboard, the Session list shows only active sessions until the filter asks for all.
-	let sessionScope = $state<'active' | 'all'>('active');
-	let sessionsOpen = $state(true);
-	let botId = $state<string | null>(demoDevices[0].bots[0].id);
+	let url = $state('');
+	let workflowDetail = $state(false);
+	let width = $state(0);
+	let open = $state<boolean | undefined>();
+	let visible = $derived(open ?? width >= 900);
+	let panel = $state<HTMLElement>();
+	let toggle: HTMLButtonElement;
 
-	const device = $derived(devices.find((item) => item.handle === deviceHandle)!);
-	const session = $derived(device.sessions.find((item) => item.id === sessionId)!);
-	const pinnedSessions = $derived(device.sessions.filter((item) => item.pinned));
-	// Like the Dashboard, pinned Sessions remain visible across workspace filters.
-	const scopedSessions = $derived(device.sessions.filter((item) => !item.pinned && (!workspaceFilter || item.workspaceId === workspaceFilter)));
-	const recentSessions = $derived(sessionScope === 'all' ? scopedSessions : scopedSessions.filter((item) => item.state !== 'exited'));
-	const filterApplied = $derived(Boolean(workspaceFilter) || sessionScope === 'all');
-	const filterWorkspace = $derived(device.workspaces.find((item) => item.id === workspaceFilter));
-	const workspace = $derived(device.workspaces.find((item) => item.id === session.workspaceId)!);
-	const previousDevice = $derived(devices.find((item) => item.handle === previousDeviceHandle));
-	const bot = $derived(device.bots.find((item) => item.id === botId));
-
-	const stateDot: Record<Exclude<DemoSessionState, 'exited'>, string> = { busy: 'bg-busy', idle: 'bg-idle', waiting_for_interaction: 'bg-interrupted' };
-	const stateLabel: Record<Exclude<DemoSessionState, 'exited'>, string> = { busy: 'busy', idle: 'idle', waiting_for_interaction: 'waiting for input' };
-	const menuButton = 'flex h-8 w-full min-w-0 items-center gap-2 overflow-hidden rounded-field p-2 text-left text-sm outline-hidden [&_svg]:size-4 [&_svg]:shrink-0';
-	const dropdownContent = 'rounded-panel p-1 shadow-none';
-	const dropdownItem = 'gap-1.5 rounded-item py-1 pl-1.5 text-sm';
-
-	function selectDevice(handle: string): void {
-		if (handle === deviceHandle) return;
-		previousDeviceHandle = deviceHandle;
-		deviceHandle = handle;
-		workspaceFilter = '';
-		sessionId = devices.find((item) => item.handle === handle)!.sessions[0].id;
-		botId = null;
-		panelOpen = false;
+	function select(next: Conversation) {
+		thread = next;
+		contextIndex = 0;
+		tab = next.kind === 'Session' ? 'Files' : 'Messages';
 		file = null;
-		diff = null;
-		preview = null;
+		saved = 'Todo';
+		workflowDetail = false;
+		open = undefined;
 	}
-
-	function selectSession(next: DemoSession): void {
-		if (next.workspaceId !== session.workspaceId) diff = null;
-		if (next.id !== sessionId) file = null;
-		sessionId = next.id;
-		botId = null;
+	async function reveal(next: Panel) {
+		tab = next;
+		open = true;
+		await tick();
+		panel?.focus({ preventScroll: true });
 	}
-
 	function openFile(path: string) {
 		file = path;
-		session.recentFiles = [path, ...(session.recentFiles ?? []).filter((item) => item !== path)];
-		panelTab = 'files';
-		panelOpen = true;
+		void reveal('Files');
 	}
-
-	function openPreview(url: string) {
-		preview = url;
-		panelTab = 'preview';
-		panelOpen = true;
-	}
-
 	function closePanel() {
-		panelOpen = false;
-		panelButton?.focus({ preventScroll: true });
-	}
-
-	function shortcut(event: KeyboardEvent) {
-		if (event.defaultPrevented) return;
-		if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-			if (event.code === 'KeyM' && previousDevice) {
-				event.preventDefault();
-				selectDevice(previousDevice.handle);
-				return;
-			}
-		}
-		if (bot || !event.altKey || event.ctrlKey || event.shiftKey || event.metaKey || event.code !== 'KeyG') return;
-		event.preventDefault();
-		if (panelOpen && panelTab === 'git') closePanel();
-		else {
-			panelTab = 'git';
-			panelOpen = true;
-		}
+		open = false;
+		toggle.focus({ preventScroll: true });
 	}
 </script>
 
-{#snippet sessionItem(item: DemoSession)}
-	{@const active = !bot && item.id === session.id}
-	{@const client = demoClients[item.client]}
-	<li class="relative text-sm">
-		<button
-			type="button"
-			class={cn(menuButton, 'pr-8 hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-primary', active && 'bg-accent text-accent-foreground')}
-			aria-current={active ? 'true' : undefined}
-			onclick={() => selectSession(item)}
-		>
-			<img class={cn('size-4 shrink-0 object-contain', item.client === 'codex' && 'dark:hidden')} src={`/client-logos/${client.logo}.svg`} alt="" />
-			{#if item.client === 'codex'}<img class="hidden size-4 shrink-0 object-contain dark:block" src="/client-logos/codex-dark.svg" alt="" />{/if}
-			{#if item.pinned}<PushPinIcon class="size-3.5!" aria-label="Pinned session" />{/if}
-			<span class={cn('truncate', active && 'font-medium')}>{item.title}</span>
-		</button>
-		{#if item.state !== 'exited'}
-			<span class="pointer-events-none absolute top-1.5 right-1 flex size-5 items-center justify-center" aria-label={`${stateLabel[item.state]} session`}>
-				<span class={cn('size-2 rounded-full', stateDot[item.state])}></span>
-			</span>
-		{/if}
-	</li>
+{#snippet avatar(size: string)}
+	<span class={size}><BotAvatarMark shape="mochi" color="#458588" /></span>
 {/snippet}
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div onkeydown={shortcut} class="dashboard-demo demo-git-colors @container/demo relative flex h-full overflow-hidden bg-surface text-foreground" role="region" aria-labelledby="hero-demo-caption">
-	<aside
-		class="flex w-60 flex-col border-e border-border bg-background"
-		aria-label="Sidebar"
-	>
-		<div class="flex h-14 shrink-0 items-center gap-1 px-2" aria-hidden="true">
-			<div class="flex min-w-0 flex-1 items-center gap-3 px-2 text-sm font-semibold text-heading">
-				<img src="/logo.svg" alt="" class="size-8 shrink-0 object-contain" />
-				<span class="truncate">Pontia</span>
+<div class="dashboard-demo relative flex h-full overflow-hidden bg-surface text-left text-sm text-foreground" role="region" aria-labelledby="hero-demo-caption" bind:clientWidth={width}>
+	<aside aria-label="Conversations" class="nav flex shrink-0 flex-col border-r border-border bg-background">
+		<header class="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 font-semibold text-heading"><img src="/logo.svg" class="size-8" alt="" />Pontia<CaretLeftIcon class="ml-auto size-4" /></header>
+		<div class="flex h-12 shrink-0 items-center gap-2 px-4 font-medium"><DesktopIcon class="size-4" />Studio Mac<CaretUpDownIcon class="ml-auto size-4 text-muted-foreground" /></div>
+		<nav class="min-h-0 flex-1 overflow-y-auto px-2">
+			<div class="label">Bots <PlusIcon /></div>
+			<button class="row h-12" aria-current={thread === bot ? 'page' : undefined} onclick={() => select(bot)}>{@render avatar('relative size-7')}<strong>Atlas</strong></button>
+			<div class="ml-5 border-l border-border pl-2">
+				<div class="label">Topics</div>
+				{#each topics as item}
+					<button class="row" aria-current={thread === item ? 'page' : undefined} onclick={() => select(item)}><span class="text-muted-foreground">#</span><span class="truncate">{item.title}</span></button>
+				{/each}
 			</div>
-			<span class="flex size-7 items-center justify-center"><CaretLeftIcon class="size-4" /></span>
-		</div>
-		<div class="mx-4 h-px shrink-0 bg-border"></div>
-
-		<div class="flex min-h-0 flex-1 flex-col">
-			<div class="relative shrink-0 p-2 pb-0 text-sm">
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger class={cn(menuButton, 'hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-primary data-[state=open]:bg-accent', previousDevice && 'pr-8')} aria-label="Sidebar device">
-						<span class="relative"><DesktopIcon class="text-foreground/60" /><span class="absolute -right-0.5 bottom-0 size-1.5 rounded-full bg-idle ring-1 ring-background" aria-label="Online"></span></span>
-						<span class="min-w-0 flex-1 truncate font-medium">{device.name}</span>
-						<CaretUpDownIcon class="text-foreground/60" />
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="start" class={cn(dropdownContent, 'dashboard-demo-portal min-w-56')}>
-						<DropdownMenu.Label class="px-1.5 py-1 pl-7 font-medium">Devices</DropdownMenu.Label>
-						<DropdownMenu.RadioGroup value={deviceHandle} onValueChange={selectDevice}>
-							{#each devices as item (item.handle)}
-								<DropdownMenu.RadioItem closeOnSelect value={item.handle} class={cn(dropdownItem, 'pr-2 pl-7 *:data-[slot=dropdown-menu-radio-item-indicator]:right-auto *:data-[slot=dropdown-menu-radio-item-indicator]:left-2')}>
-									<span class="min-w-0 flex-1 truncate">{item.name}</span>
-									<span class="shrink-0 text-xs text-muted-foreground">Online</span>
-								</DropdownMenu.RadioItem>
-							{/each}
-						</DropdownMenu.RadioGroup>
-					</DropdownMenu.Content>
-				</DropdownMenu.Root>
-				{#if previousDevice}
-					<button
-						type="button"
-						class="absolute top-3.5 right-3 flex size-5 items-center justify-center rounded-field hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary [&_svg]:size-4"
-						aria-label={`Switch back to ${previousDevice.name}`}
-						title={`Switch back to ${previousDevice.name} (Online, Alt+M)`}
-						onclick={() => selectDevice(previousDevice.handle)}
-					>
-						<ArrowsLeftRightIcon />
-					</button>
-				{/if}
-			</div>
-
-			<div class="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-				<div class="p-2">
-					<div class="flex h-8 items-center px-2 text-xs font-semibold text-heading">Bots</div>
-					<ul class="flex flex-col gap-1">
-						{#each device.bots as item (item.id)}
-							{@const active = item.id === bot?.id}
-							{@const todos = item.entries.filter(entry => entry.kind === 'bot' && entry.todo === 'open').length}
-							<li>
-								<button
-									type="button"
-									class={cn(menuButton, 'group/bot h-auto min-h-12 gap-2.5 [&_svg]:size-7 hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-primary', active && 'bg-accent font-medium text-accent-foreground')}
-									aria-current={active ? 'page' : undefined}
-									onclick={() => (botId = item.id)}
-								>
-									<span class="relative size-7 shrink-0">
-										<BotAvatarMark shape={item.shape} color={item.color} />
-										{#if todos}
-											<span role="img" aria-label={`${todos} open todos`} class={cn('pointer-events-none absolute -top-[3px] -right-[3px] size-2 rounded-full bg-primary ring-2 group-hover/bot:ring-accent', active ? 'ring-accent' : 'ring-background')}></span>
-										{/if}
-									</span>
-									<span class="flex min-w-0 flex-1 flex-col">
-										<span class="truncate font-medium">{item.name}</span>
-										{#if item.working}<span class="truncate text-xs text-primary">{item.working}</span>{/if}
-									</span>
-								</button>
-							</li>
-						{/each}
-					</ul>
-				</div>
-				<div class="p-2">
-					<div class="flex h-8 items-center gap-1 px-2 text-foreground/70">
-						<button type="button" class="flex items-center gap-1 text-xs font-medium" aria-expanded={sessionsOpen} onclick={() => sessionsOpen = !sessionsOpen}>Sessions<CaretRightIcon class={cn('size-3', sessionsOpen && 'rotate-90')} /></button>
-						<span class="flex-1"></span>
-						<span class="flex items-center gap-0.5">
-							<span class="grid size-6 shrink-0 place-items-center" aria-hidden="true"><NotePencilIcon class="size-[15px]" /></span>
-							<span class="grid size-6 shrink-0 place-items-center" aria-hidden="true"><ArrowUpRightIcon class="size-[15px]" /></span>
-							<DropdownMenu.Root>
-								<DropdownMenu.Trigger
-									class={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full p-0 hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden', filterApplied && 'text-primary')}
-									aria-label="Filter sessions"
-									title={`${sessionScope === 'active' ? 'Active sessions' : 'All sessions'} · ${filterWorkspace?.name ?? 'All workspaces'}`}
-								>
-									<FunnelIcon class="size-[15px]" weight={filterApplied ? 'fill' : 'regular'} />
-								</DropdownMenu.Trigger>
-								<DropdownMenu.Content side="bottom" align="end" class={cn(dropdownContent, 'dashboard-demo-portal w-72')}>
-									<DropdownMenu.Label class="px-1.5 py-1 font-medium">Status</DropdownMenu.Label>
-									<DropdownMenu.RadioGroup bind:value={sessionScope}>
-										<DropdownMenu.RadioItem closeOnSelect value="active" class={dropdownItem}>Active sessions</DropdownMenu.RadioItem>
-										<DropdownMenu.RadioItem closeOnSelect value="all" class={dropdownItem}>All sessions</DropdownMenu.RadioItem>
-									</DropdownMenu.RadioGroup>
-									<DropdownMenu.Separator class="my-1" />
-									<DropdownMenu.Label class="px-1.5 py-1 font-medium">Workspace</DropdownMenu.Label>
-									<DropdownMenu.RadioGroup bind:value={workspaceFilter}>
-										<DropdownMenu.RadioItem closeOnSelect value="" class={dropdownItem}>All workspaces</DropdownMenu.RadioItem>
-										<DropdownMenu.Separator class="my-1" />
-										{#each device.workspaces as workspace (workspace.id)}
-											<DropdownMenu.RadioItem closeOnSelect value={workspace.id} class={dropdownItem}>
-												<span class="min-w-0">
-													<span class="block truncate">{workspace.name}</span>
-													<span class="block truncate text-xs text-muted-foreground">{workspace.path}</span>
-												</span>
-											</DropdownMenu.RadioItem>
-										{/each}
-									</DropdownMenu.RadioGroup>
-								</DropdownMenu.Content>
-							</DropdownMenu.Root>
-						</span>
-					</div>
-					{#if sessionsOpen}
-					<ul class="flex flex-col gap-1 pr-1">
-						{#each pinnedSessions as item (item.id)}{@render sessionItem(item)}{/each}
-						{#each recentSessions as item (item.id)}{@render sessionItem(item)}{:else}
-							<li class="px-2 py-1 text-xs text-foreground/60">{sessionScope === 'active' ? 'No active sessions' : 'No recent sessions'}</li>
-						{/each}
-						{#if recentSessions.length < scopedSessions.length}
-							<li>
-								<button
-									type="button"
-									class="w-full rounded-field px-2 py-1 text-left text-xs text-foreground/60 hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-primary"
-									onclick={() => (sessionScope = 'all')}
-								>
-									Show closed sessions
-								</button>
-							</li>
-						{/if}
-					</ul>
-					{/if}
-				</div>
-			</div>
-		</div>
-
-		<div class="flex h-12 shrink-0 items-center gap-2 px-4 text-sm" aria-hidden="true">
-			<GearIcon class="size-4" />
-			<span>Settings</span>
-			<QuestionIcon class="ml-auto size-4" />
-		</div>
-	</aside>
-
-	{#if bot}
-		{#key bot.id}
-			<DemoBotChat
-				{bot}
-				workspaces={device.workspaces}
-				ontodochange={(entry, todo) => (entry.todo = todo)}
-				onsend={(text, quote) => bot.entries.push({ id: crypto.randomUUID(), kind: 'user', text, quote, time: 'Just now' })}
-			/>
-		{/key}
-	{:else}
-		<div class="relative flex min-w-0 flex-1 flex-col">
-			<div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-12 items-center gap-2 px-4">
-				<div class="pointer-events-auto flex h-8 min-w-0 items-center rounded-full bg-popover px-1 ring-1 ring-foreground/10">
-					<span class="mx-1 min-w-0 max-w-80 truncate px-2 py-0.5 text-sm text-heading">{session.title}</span>
-				</div>
-				<span class="flex-1"></span>
-				<button
-					type="button"
-					class={cn('pointer-events-auto relative flex size-8 items-center justify-center rounded-full ring-1 ring-foreground/10 hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary', panelOpen ? 'bg-muted text-heading' : 'bg-popover')}
-					bind:this={panelButton}
-					aria-label="Sidebar"
-					aria-pressed={panelOpen}
-					title="Sidebar"
-					onclick={() => (panelOpen = !panelOpen)}
-				>
-					{#if panelOpen}<CaretRightIcon class="size-4" />{:else}<CaretLeftIcon class="size-4" />{/if}
+			<div class="label mt-5">Sessions <PlusIcon /></div>
+			{#each sessions as item, i}
+				<button class="row" aria-current={thread === item ? 'page' : undefined} onclick={() => select(item)}>
+					<img class="size-4" src={i ? '/client-logos/claude-code.svg' : '/client-logos/codex.svg'} alt="" /><span class="truncate">{item.title}</span>
 				</button>
+			{/each}
+		</nav>
+		<div class="flex h-12 items-center gap-2 px-4"><GearIcon />Settings<QuestionIcon class="ml-auto" /></div>
+	</aside>
+	<section class="flex min-w-0 flex-1 flex-col" aria-label={thread.title}>
+		<header class="flex h-12 shrink-0 items-center justify-between gap-2 px-3">
+			<span class="flex h-8 min-w-0 items-center gap-2 rounded-full bg-popover px-3 ring-1 ring-foreground/10">
+				{#if thread.kind === 'Bot'}{@render avatar('size-5 shrink-0')}{/if}<span class="truncate">{thread.kind === 'Topic' ? '# ' : ''}{thread.title}</span>
+				{#if thread.kind === 'Topic'}<button aria-label="Return to Atlas" class="border-l border-border pl-2 text-muted-foreground" onclick={() => select(bot)}><XIcon /></button>{/if}
+			</span>
+			<button class="grid size-8 shrink-0 place-items-center rounded-full bg-popover ring-1 ring-foreground/10" bind:this={toggle} aria-label="Sidebar" aria-expanded={visible} onclick={() => visible ? closePanel() : reveal(tab)}>
+				{#if visible}<CaretRightIcon />{:else}<CaretLeftIcon />{/if}
+			</button>
+		</header>
+		{#key thread}
+			<div role="log" aria-label="Messages" class="min-h-0 flex-1 overflow-y-auto px-4">
+				<ol class="mx-auto flex max-w-3xl flex-col gap-4 py-3">
+					{#each thread.messages as message, index}
+						{#if thread.kind === 'Topic' && index === 1}<li class="text-center text-xs text-muted-foreground">{thread.messages.length - 1} {thread.messages.length === 2 ? 'reply' : 'replies'}</li>{/if}
+						<li class={['relative flex max-w-[94%] flex-col gap-1', message.user ? 'items-end self-end' : 'items-start', thread.kind === 'Topic' && !message.user && 'pl-8']}>
+							{#if thread.kind === 'Topic' && !message.user}{@render avatar('absolute top-1 left-0 size-6')}{/if}
+							{#if thread.kind === 'Session' && index === 1}<span class="mb-1 text-xs text-muted-foreground">2 steps ›</span>{/if}
+							<div class={['leading-6', (message.user || thread.kind !== 'Session') && 'rounded-panel px-4 py-2.5', message.user ? 'border border-border bg-background' : thread.kind !== 'Session' && 'bg-muted']}>
+								<DemoInline text={message.text} onlink={openFile} onpreview={target => { url = target; void reveal('Preview'); }} />
+							</div>
+							{#if message.workflow}
+								<button class="flex w-full items-center gap-3 rounded-panel border border-border bg-background p-3 text-left hover:bg-muted" onclick={() => { workflowDetail = true; void reveal('Workflows'); }}>
+									<span class="grid size-9 shrink-0 place-items-center rounded-item bg-primary/10 text-primary"><FlowArrowIcon class="size-5" /></span>
+									<span><small class="block text-muted-foreground">Running</small><strong>{workflow}</strong><small class="block text-muted-foreground">2/3 nodes</small></span><CaretRightIcon class="ml-auto" />
+								</button>
+							{/if}
+							<div class="flex items-center gap-2 px-1 text-xs text-muted-foreground">{message.time}
+								{#if !message.user && thread.kind !== 'Session'}
+									<button aria-label="View message context" title="View context" onclick={() => { contextIndex = index; void reveal('Context'); }}><TreeStructureIcon class="size-3.5" /></button>
+								{/if}
+								{#if message.mark === 'Todo'}<button class="text-primary" aria-label="Open todo" onclick={() => { saved = 'Todo'; void reveal('Messages'); }}>● Todo</button>{/if}
+							</div>
+						</li>
+					{/each}
+				</ol>
 			</div>
-			{#key session.id}
-				<DemoConversation {session} {workspace} onopenfile={openFile} onopenpreview={openPreview} />
-			{/key}
+		{/key}
+		<div class="mx-3 mt-2 mb-4 rounded-panel border border-border bg-background p-3 text-muted-foreground" aria-hidden="true">
+			<span>{thread.kind === 'Topic' ? 'Reply in topic…' : 'Write a message…'}</span>
+			<div class="mt-3 flex items-center gap-2"><PlusIcon /><DotsThreeIcon /><span class="ml-auto grid size-7 place-items-center rounded-full bg-muted"><ArrowUpIcon /></span></div>
 		</div>
-
-		{#if panelOpen}
-			<DemoSessionPanel {session} {workspace} bind:tab={panelTab} bind:file bind:diff bind:preview onopenfile={openFile} onclear={() => (session.recentFiles = [])} onclose={closePanel} />
-		{/if}
+	</section>
+	{#if visible}
+		<aside bind:this={panel} tabindex="-1" aria-label="Conversation sidebar" class="panel flex min-w-0 flex-col border-l border-border bg-surface outline-none">
+			{#key thread}
+				<DemoPanel {thread} {contextIndex} bind:tab bind:file bind:saved bind:workflowDetail {url} onclose={closePanel} />
+			{/key}
+		</aside>
 	{/if}
 </div>
 
 <style>
-	/* Git status colours from the Dashboard theme. The details popover renders outside the demo and sets the class too. */
-	:global(.demo-git-colors) {
-		--demo-git-added: #98971a;
-		--demo-git-modified: #d79921;
-		--demo-git-untracked: #689d6a;
-		--demo-git-behind: #b16286;
-	}
-	:global(.dark .demo-git-colors) {
-		--demo-git-added: #b8bb26;
-		--demo-git-modified: #fabd2f;
-		--demo-git-untracked: #8ec07c;
-		--demo-git-behind: #d3869b;
-	}
-	.dashboard-demo {
-		contain: paint;
-		--demo-code-heading: #9d0006;
-		--demo-code-strong: #af3a03;
-	}
-	:global(.dark) .dashboard-demo {
-		--demo-code-heading: #fb4934;
-		--demo-code-strong: #fe8019;
-	}
-	/* The site styles focused buttons with an offset outline; the demo uses the Dashboard's focus ring. */
-	.dashboard-demo :global(button:focus-visible) {
-		outline: none;
-	}
-	.dashboard-demo :global(.no-scrollbar) {
-		scrollbar-width: none;
-		-ms-overflow-style: none;
-	}
-	.dashboard-demo :global(.no-scrollbar::-webkit-scrollbar) {
-		display: none;
-	}
-	/* Chromium ignores ::-webkit-scrollbar when scrollbar-width or scrollbar-color is set, and its thin width is wider than 6px. */
-	@supports not selector(::-webkit-scrollbar) {
-		.dashboard-demo :global(.demo-scroll) {
-			scrollbar-width: thin;
-			scrollbar-color: color-mix(in srgb, var(--border) 75%, transparent) transparent;
-		}
-	}
-	.dashboard-demo :global(.demo-scroll::-webkit-scrollbar) {
-		width: 6px;
-		height: 6px;
-	}
-	.dashboard-demo :global(.demo-scroll::-webkit-scrollbar-track) {
-		background: transparent;
-	}
-	.dashboard-demo :global(.demo-scroll::-webkit-scrollbar-thumb) {
-		border-radius: 3px;
-		background-color: color-mix(in srgb, var(--border) 75%, transparent);
-	}
-	.dashboard-demo :global(.demo-scroll::-webkit-scrollbar-thumb:hover) {
-		background-color: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
-	}
+	.dashboard-demo { container-type: inline-size; }
+	.nav { width: clamp(168px, 20%, 240px); }
+	.panel { width: clamp(300px, 32%, 448px); }
+	.label { display: flex; align-items: center; justify-content: space-between; height: 32px; padding-inline: 8px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+	.label :global(svg) { width: 14px; }
+	.row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border-radius: var(--radius-item); text-align: left; }
+	.row:hover, .row[aria-current] { background: var(--muted); color: var(--foreground); }
+	@container (width < 900px) { .panel { position: absolute; inset: 0 0 0 auto; z-index: 2; width: min(448px, 100%); box-shadow: -8px 0 24px rgb(0 0 0 / 8%); } }
 </style>

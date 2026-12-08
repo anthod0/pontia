@@ -107,7 +107,7 @@
   "download_macos_pkg": "Download Pontia.pkg for macOS",
   "hero_requirements": "Linux and macOS",
   "open_dashboard": "Open Dashboard",
-  "hero_demo_caption": "Interactive Dashboard demo with sample data. Choose a session or switch devices. Open a Markdown file, explore Git changes and commit history, or follow a localhost link to try the Atlas app.",
+  "hero_demo_caption": "Explore the Dashboard with sample conversations. Select a Bot, topic or session, then follow a message link to its file, preview or workflow.",
   "hero_demo_enter_fullscreen": "View Dashboard demo fullscreen",
   "hero_demo_exit_fullscreen": "Exit fullscreen",
   "bots_title": "Stop babysitting your agents.",

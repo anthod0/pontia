@@ -1,5 +1,3 @@
-import type { DemoBotEntry } from "./mockData";
-
 export type InlineToken =
   | { kind: "text" | "strong" | "code"; value: string }
   | { kind: "link"; value: string; path: string }
@@ -19,21 +17,6 @@ export function inlineTokens(text: string): InlineToken[] {
         ? { kind: "preview", value: link[1], url: link[2] }
         : { kind: "link", value: link[1], path: link[2] };
     });
-}
-
-/** A message as one plain line, as the side panel and quotes show it. */
-export function plainText(entry: DemoBotEntry): string {
-  if (entry.kind !== "bot") return entry.text;
-  const text = entry.blocks
-    .map((block) => {
-      if (block.kind === "p") return block.text;
-      if (block.kind === "ul") return block.items.join(" ");
-      return [...block.head, ...block.rows.flat(), block.footer].filter(Boolean).join(" ");
-    })
-    .join(" ");
-  return inlineTokens(text)
-    .map((token) => token.value)
-    .join("");
 }
 
 export type MarkdownBlock =
@@ -75,30 +58,4 @@ export function markdownBlocks(source: string): MarkdownBlock[] {
     } else blocks.push({ kind: "p", text: line });
   }
   return blocks;
-}
-
-export type SourceToken = { text: string; tone?: "heading" | "mark" | "code" | "strong" };
-
-/** Source view colouring for Markdown, close to the Dashboard's Shiki theme. */
-export function markdownSource(line: string): SourceToken[] {
-  const heading = line.match(/^(#{1,3} )(.*)$/);
-  if (heading)
-    return [
-      { text: heading[1], tone: "mark" },
-      { text: heading[2], tone: "heading" },
-    ];
-  const marker = line.match(/^(- |> |\| ?)(.*)$/);
-  const head = marker ? [{ text: marker[1], tone: "mark" as const }] : [];
-  const rest = marker ? marker[2] : line;
-  return [
-    ...head,
-    ...rest
-      .split(/(\*\*[^*]+\*\*|`[^`]+`)/)
-      .filter(Boolean)
-      .map((part): SourceToken => {
-        if (part.startsWith("**")) return { text: part, tone: "strong" };
-        if (part.startsWith("`")) return { text: part, tone: "code" };
-        return { text: part };
-      }),
-  ];
 }
