@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.11] - 2026-12-08
+
+### Added
+
+- Organize Bot conversations into Topics in the Dashboard. Each Topic has its own Session, replies, and activity indicator. Rename, pin, close, or reopen a Topic, and retry an unanswered message from its conversation.
+- Resume a blocked Workflow in place. Answer its blocked nodes, or edit the affected steps and resume with completed work preserved.
+- View Grok Build subscription usage in Dashboard settings.
+- Pass multiline messages to `pontia bot helper create` and `pontia bot helper send` through standard input.
+
+### Changed
+
+- A schedule with one step now runs a Session using that step’s Profile and instructions. Schedules with multiple steps run Workflows.
+- Cowork keeps the Team workspace open when navigating between channels, forum topics, and settings.
+- Dashboard chat preserves line breaks in user messages. Switching devices preserves the current URL query and fragment.
+- The public changelog now shows 30 releases per page.
+
 ## [0.11.10] - 2026-12-08
 
 ### Added
@@ -1745,6 +1761,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.11]: https://github.com/anthod0/pontia/compare/v0.11.10...v0.11.11
 [0.11.10]: https://github.com/anthod0/pontia/compare/v0.11.9...v0.11.10
 [0.11.9]: https://github.com/anthod0/pontia/compare/v0.11.8...v0.11.9
 [0.11.8]: https://github.com/anthod0/pontia/compare/v0.11.7...v0.11.8
