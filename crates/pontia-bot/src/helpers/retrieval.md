@@ -6,7 +6,7 @@ Use `--help` for named arguments and pagination. Start with `pontia bot memory s
 
 Follow the requested investigation scope. Use --workspace-id on searches, ID reads, and neighbor queries when focusing on a Workspace. Omit it to read across the device, or select another Workspace when useful to answer the question. Scope is guidance, not an access restriction: you can read all device memories and any Session. The memory tools exclude archived entries. Do not modify memories, links, user information, Workspaces, or usage timestamps.
 
-When memories do not answer the question or you need the original wording, search the requesting Bot’s chat with `pontia bot chat-history search --keyword TEXT`. Use `--before NEXT_BEFORE` for older matches. Read surrounding messages with `pontia bot chat-history context --message-id ID [--radius N]` and cite chat message IDs alongside quotations.
+When memories do not answer the question or you need the original wording, search the requesting Bot’s chat with `pontia bot chat-history --query TEXT`. Use `--before NEXT_BEFORE` for older matches. Read surrounding messages with `pontia bot chat-history context --message-id ID [--radius N]` and cite chat message IDs alongside quotations.
 
 Start source tracing from memories you have found. Use their natural-language sources to decide which messages to inspect with `pontia bot session-messages --session-id ID`. You may read other Sessions when relevant; no previously read memory is required. Preserve Session, Turn, and native message locators when citing original evidence. The default excludes tool calls and results; include those categories only when needed.
 

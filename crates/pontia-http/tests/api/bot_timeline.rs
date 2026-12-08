@@ -630,7 +630,7 @@ async fn workflow_lifecycle_refreshes_only_the_target_bot_and_updates_work_statu
     let workflows = app
         .workflows
         .clone()
-        .with_application_target(pontia_bot::conversation::main_session_bot_id);
+        .with_application_target(pontia_bot::conversation::workflow_delivery_target);
     workflows
         .create_definition(
             CreateWorkflowRecord {

@@ -91,7 +91,7 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
     let state = pontia_workflow::WorkflowState::new(db.clone(), &control)
         .await
         .unwrap()
-        .with_application_target(pontia_bot::conversation::main_session_bot_id);
+        .with_application_target(pontia_bot::conversation::workflow_delivery_target);
     let workflows = WorkflowQueryService::new(state.clone());
     let bots = ConversationService::new(control.clone(), Some(home.path().into()), vec![])
         .with_workflows(workflows.clone());

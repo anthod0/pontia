@@ -61,7 +61,7 @@ impl ConversationService {
             return Ok(WorkStatus::Processing);
         }
         let ids: Vec<String> = sqlx::query_scalar(
-            "SELECT session_id FROM bot_helpers WHERE bot_id = ? AND initiator_topic_session_id IS NULL AND session_id IS NOT NULL AND reference GLOB ?",
+            "SELECT session_id FROM bot_helpers WHERE bot_id = ? AND initiator_topic_id IS NULL AND session_id IS NOT NULL AND reference GLOB ?",
         )
         .bind(&bot.bot_id)
         .bind(format!("{}*", BotRole::Helper.reference_prefix()))
@@ -200,14 +200,14 @@ impl ConversationService {
             return Ok(Some(update));
         }
         let initiator: Option<Option<String>> = sqlx::query_scalar(
-            "SELECT initiator_topic_session_id FROM bot_helpers WHERE session_id=? AND bot_id=?",
+            "SELECT initiator_topic_id FROM bot_helpers WHERE session_id=? AND bot_id=?",
         )
         .bind(&event.session_id)
         .bind(bot_id)
         .fetch_optional(&self.control.db())
         .await?;
         match initiator {
-            Some(Some(session_id)) => self.topic_session_update(bot_id, &session_id).await,
+            Some(Some(topic_id)) => Ok(Some(ConversationUpdate::TopicActivityChanged { topic_id })),
             Some(None) => Ok(Some(ConversationUpdate::Changed)),
             None => Ok(None),
         }

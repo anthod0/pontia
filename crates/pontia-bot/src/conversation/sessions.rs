@@ -189,7 +189,7 @@ impl ConversationService {
             self.handoff
                 .generate_for_input(
                     &bot.bot_id,
-                    &crate::helpers::contexts(&self.control, &bot.bot_id).await?,
+                    &crate::helpers::contexts(&self.control, &bot.bot_id, None).await?,
                     &self.helper_profiles().await?,
                     &pending,
                     &default_workspace.workspace_id,

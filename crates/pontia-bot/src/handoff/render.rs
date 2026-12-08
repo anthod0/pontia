@@ -96,8 +96,14 @@ fn record(metadata: &str, body: &str) -> String {
 }
 
 pub(super) enum Role<'a> {
-    Main { description: Option<&'a str> },
-    Topic { id: &'a str, title: &'a str },
+    Main {
+        description: Option<&'a str>,
+    },
+    Topic {
+        id: &'a str,
+        title: &'a str,
+        description: Option<&'a str>,
+    },
 }
 
 pub(super) fn shared_document(
@@ -111,7 +117,7 @@ pub(super) fn shared_document(
 ) -> String {
     let instructions = match role {
         Role::Main { .. } => include_str!("main-role.md").trim_end().to_owned(),
-        Role::Topic { id, title } => topic_role(id, title),
+        Role::Topic { id, title, .. } => topic_role(id, title),
     };
     let mut output = format!(
         "{instructions}\n\n{}",
@@ -120,24 +126,20 @@ pub(super) fn shared_document(
     output.push_str("\n\n# Handoff context\n\n## User\n\n");
     if user.is_empty() {
         output.push_str(NONE);
-    } else if matches!(role, Role::Topic { .. }) {
-        output.push_str(&data(user));
     } else {
         output.push_str(user);
         output.push_str("\n\n");
     }
-    if let Role::Main {
-        description: bot_description,
-    } = role
-    {
-        output.push_str("## Your Bot identity\n\n");
-        if let Some(description) = bot_description.filter(|text| !text.trim().is_empty()) {
-            output.push_str(description);
-            output.push_str("\n\n");
-        } else {
-            output.push_str(NONE);
-        }
-    }
+    let description = match role {
+        Role::Main { description } | Role::Topic { description, .. } => description,
+    };
+    output.push_str("## Your Bot identity\n\n");
+    output.push_str(
+        description
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("None yet."),
+    );
+    output.push_str("\n\n");
     output.push_str("## Workspace\n\n");
     if workspaces.is_empty() {
         output.push_str(NONE);
@@ -219,10 +221,9 @@ pub(super) fn shared_document(
 
 fn topic_role(topic: &str, title: &str) -> String {
     format!(
-        "## Role\n\nYou are the Topic Bot for {} (ID {}). Focus on this single topic through completion. For earlier messages, use `pontia bot chat-history --topic-id` with your topic ID. Answer its users directly with `pontia bot send-to-user`. Use `pontia bot topic send --to-main` only for conclusions affecting the whole Bot, cross-topic conflicts, or decisions requiring the main Bot. Manage Schedules for this topic with `pontia schedule`. Leave global configuration, including the Bot description and Profiles, to the main Bot. Never change them or contact another Topic directly.\n\n{}",
+        "## Role\n\nYou are the Topic Bot for {} (ID {}). Focus on this single topic through completion. For earlier messages, use `pontia bot chat-history --topic-id` with your topic ID. Answer its users directly with `pontia bot send-to-user`. Use `pontia bot topic send --to-main` only for conclusions affecting the whole Bot, cross-topic conflicts, or decisions requiring the main Bot. Manage Schedules for this topic with `pontia schedule`. Leave global configuration, including the Bot description and Profiles, to the main Bot. Never change them or contact another Topic directly. Search the main chat with `pontia bot chat-history --query`. For a truncated quote, read the full message with `pontia bot chat-history context --message-id ID --radius 0`.",
         inline_data(&format!("#{title}")),
-        inline_data(topic),
-        super::TOPIC_CREATION_GREETING
+        inline_data(topic)
     )
 }
 
@@ -283,6 +284,19 @@ pub(super) fn document(
         memories,
         profiles,
     );
+    helper_sections(&mut output, helpers, helper_replies);
+    output.push_str(&unfinished_workflows(workflows));
+    open_todos(&mut output, todos);
+    let (chat, included) = recent_chat(messages);
+    output.push_str(&chat);
+    (output, included)
+}
+
+pub(super) fn helper_sections(
+    output: &mut String,
+    helpers: &[&HelperContext],
+    helper_replies: &[HelperReply],
+) {
     output.push_str("## Helpers\n\n");
     if helpers.is_empty() {
         output.push_str(NONE);
@@ -347,7 +361,9 @@ pub(super) fn document(
         }),
         true,
     ));
-    output.push_str(&unfinished_workflows(workflows));
+}
+
+pub(super) fn open_todos(output: &mut String, todos: &[OpenTodo]) {
     output.push_str("## Open todos\n\n");
     if let Some(first) = todos.first() {
         if first.total > todos.len() as i64 {
@@ -372,9 +388,6 @@ pub(super) fn document(
     } else {
         output.push_str(NONE);
     }
-    let (chat, included) = recent_chat(messages);
-    output.push_str(&chat);
-    (output, included)
 }
 
 pub(super) fn peer_context(
@@ -416,6 +429,34 @@ pub(super) fn peer_context(
     ));
 }
 
+pub(super) fn topic_coordination(
+    output: &mut String,
+    recent: &[crate::conversation::peer::PeerMessage],
+) {
+    output.push_str(&bounded_section(
+        "## Recent Topic Coordination\n\n",
+        2000,
+        recent
+            .iter()
+            .filter(|m| m.delivery_status != "pending")
+            .map(|m| {
+                let direction = if m.from_topic_id.is_some() {
+                    "Topic to Main"
+                } else {
+                    "Main to Topic"
+                };
+                let metadata = format!(
+                    "[{}] {direction} ({}) [{}]",
+                    m.created_at,
+                    inline_data(&m.id),
+                    m.delivery_status
+                );
+                (record(&metadata, &m.content), metadata)
+            }),
+        true,
+    ));
+}
+
 fn chat_metadata(history: &HistoryMessage) -> String {
     let message = &history.message;
     let speaker = match message.kind {
@@ -450,7 +491,11 @@ fn chat_metadata(history: &HistoryMessage) -> String {
 }
 
 fn recent_chat(messages: &[HistoryMessage]) -> (String, HashSet<String>) {
-    let mut budget = SectionBudget::new(CHAT, 6_000);
+    chat_section(CHAT, messages)
+}
+
+pub(super) fn chat_section(header: &str, messages: &[HistoryMessage]) -> (String, HashSet<String>) {
+    let mut budget = SectionBudget::new(header, 6_000);
     let mut selected = Vec::new();
     let mut included = HashSet::new();
     for history in messages {
@@ -458,7 +503,10 @@ fn recent_chat(messages: &[HistoryMessage]) -> (String, HashSet<String>) {
             break;
         }
         let message = &history.message;
-        let metadata = chat_metadata(history);
+        let mut metadata = chat_metadata(history);
+        if let Some(membership) = &history.membership {
+            metadata.push_str(&format!(" [{membership}]"));
+        }
         let quote = match message.kind {
             MessageKind::UserInput => crate::quote::Quote::for_prompt(&message.content),
             MessageKind::BotReply => None,
@@ -483,17 +531,18 @@ fn recent_chat(messages: &[HistoryMessage]) -> (String, HashSet<String>) {
         match budget.select(tokens, &metadata) {
             Some(Selection::Full) => {
                 included.insert(message.id.clone());
-                selected.push((entry, preview));
+                selected.push((message, entry, preview));
             }
-            Some(Selection::Omitted(text)) => selected.push((text, None)),
+            Some(Selection::Omitted(text)) => selected.push((message, text, None)),
             None => {}
         }
     }
-    let mut chat = CHAT.to_owned();
+    let mut chat = header.to_owned();
     if selected.is_empty() {
         chat.push_str(NONE);
     }
-    for (entry, preview) in selected.into_iter().rev() {
+    selected.sort_by(|a, b| (&a.0.created_at, &a.0.id).cmp(&(&b.0.created_at, &b.0.id)));
+    for (_, entry, preview) in selected {
         let text = preview
             .filter(|(id, _)| included.contains(id))
             .map_or(entry, |(_, text)| text);

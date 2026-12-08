@@ -578,12 +578,18 @@ async fn helper_turns_update_only_the_initiating_topic() {
     let (app, router, topic, sibling) = topics_with_context().await;
     bind_topic_session(&app, &topic, "owner").await;
     bind_topic_session(&app, &sibling, "sibling").await;
-    sqlx::raw_sql(
+    sqlx::query(
         "INSERT INTO sessions(session_id,client_type,state,title) VALUES
-        ('helper','generic','idle','Review patch'), ('lookup','generic','busy','Search history');
-        INSERT INTO bot_helpers(reference,bot_id,session_id,initiator_topic_session_id) VALUES
-        ('helper:a:1','a','helper','owner'), ('retrieval:a:2','a','lookup','owner');",
+        ('helper','generic','idle','Review patch'), ('lookup','generic','busy','Search history')",
     )
+    .execute(&app.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bot_helpers(reference,bot_id,session_id,initiator_topic_id) VALUES
+        ('helper:a:1','a','helper',?1), ('retrieval:a:2','a','lookup',?1)",
+    )
+    .bind(&topic)
     .execute(&app.db)
     .await
     .unwrap();
@@ -635,6 +641,8 @@ async fn workflow_lifecycle_updates_only_its_target_topic() {
     let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
     next_update(&mut live).await;
     app.workflows
+        .clone()
+        .with_application_target(pontia_bot::conversation::workflow_delivery_target)
         .create_definition(
             CreateWorkflowRecord {
                 initiator_session_id: Some("owner".into()),

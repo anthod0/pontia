@@ -43,8 +43,8 @@ impl ConversationService {
         topic: &str,
         message: Option<&str>,
     ) -> Result<(String, bool)> {
-        let (title, reference, status): (String, Option<String>, String) = sqlx::query_as(
-            "SELECT title,session_ref,status FROM bot_topics WHERE bot_id=? AND id=?",
+        let (title, reference, status, config_changed): (String, Option<String>, String, bool) = sqlx::query_as(
+            "SELECT title,session_ref,status,config_changed FROM bot_topics WHERE bot_id=? AND id=?",
         )
         .bind(&bot.bot_id)
         .bind(topic)
@@ -61,6 +61,9 @@ impl ConversationService {
             && let Some(id) = self.topic_session_id(&reference).await?
             && let Some(snapshot) = self.control.queries().session_snapshot(&id).await?
             && !matches!(snapshot.state.as_str(), "error" | "exited")
+            && !(config_changed
+                && snapshot.state == "idle"
+                && self.control.session_commands().exit_if_idle(&id).await?)
         {
             return Ok((id, true));
         }
@@ -72,24 +75,39 @@ impl ConversationService {
         let default_workspace =
             crate::workspaces::initialize_default(&self.control.db(), self.default_workspace()?)
                 .await?;
-        let instructions = self
+        let activity = self.target_activity(&bot.bot_id, Some(topic));
+        let (instructions, included) = self
             .handoff
             .topic_instructions(
-                &bot.bot_id,
+                bot,
                 topic,
                 &title,
                 message,
+                &crate::helpers::contexts(&self.control, &bot.bot_id, Some(topic)).await?,
                 &self.helper_profiles().await?,
                 &default_workspace.workspace_id,
             )
             .await
             .map_err(|error| Error::Domain(format!("Cannot prepare Topic handoff: {error}")))?;
         let reference = BotRole::new_topic_session_reference(&bot.bot_id, topic);
-        sqlx::query("UPDATE bot_topics SET session_ref=?, awaiting_reply_after=NULL WHERE id=? AND status='open'")
-            .bind(&reference).bind(topic).execute(&self.control.db()).await?;
+        sqlx::query(
+            "UPDATE bot_topics SET session_ref=?, idle_since=NULL, idle_turn_id=NULL, awaiting_reply_after=NULL,
+                config_changed=EXISTS(SELECT 1 FROM bots WHERE bot_id=bot_topics.bot_id
+                    AND (client_type IS NOT ? OR client_key IS NOT ? OR model IS NOT ? OR reasoning_effort IS NOT ?))
+             WHERE id=? AND status='open'",
+        )
+        .bind(&reference)
+        .bind(&bot.client_type)
+        .bind(&bot.client_key)
+        .bind(&bot.model)
+        .bind(&bot.reasoning_effort)
+        .bind(topic)
+        .execute(&self.control.db())
+        .await?;
         let id = self
             .create_chat_session(bot, &directory, instructions, reference)
             .await?;
+        *activity.handoff_messages.lock().unwrap() = Some((id.clone(), included));
         Ok((id, false))
     }
 
@@ -147,8 +165,13 @@ impl ConversationService {
     }
 
     pub(super) async fn clear_topic_session(&self, bot: &str, topic: &str) -> Result<()> {
-        sqlx::query("UPDATE bot_topics SET session_ref=NULL, awaiting_reply=0, awaiting_reply_after=NULL WHERE bot_id=? AND id=?")
+        sqlx::query("UPDATE bot_topics SET session_ref=NULL, idle_since=NULL,idle_turn_id=NULL,config_changed=0, awaiting_reply=0, awaiting_reply_after=NULL WHERE bot_id=? AND id=?")
             .bind(bot).bind(topic).execute(&self.control.db()).await?;
+        self.target_activity(bot, Some(topic))
+            .handoff_messages
+            .lock()
+            .unwrap()
+            .take();
         Ok(())
     }
 }

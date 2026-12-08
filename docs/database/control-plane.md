@@ -642,7 +642,10 @@ CREATE TABLE bot_topics (
     pinned INTEGER GENERATED ALWAYS AS (pinned_at IS NOT NULL) VIRTUAL,
     session_ref TEXT,
     awaiting_reply INTEGER NOT NULL DEFAULT 0,
-    awaiting_reply_after INTEGER
+    awaiting_reply_after INTEGER,
+    idle_since TEXT,
+    idle_turn_id TEXT,
+    config_changed INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE UNIQUE INDEX idx_bot_topics_owner_id ON bot_topics(bot_id, id);
@@ -678,7 +681,7 @@ CREATE TABLE bot_helpers (
     last_reply_summary TEXT,
     last_reply_at TEXT,
     bot_close_requested_after_position INTEGER,
-    initiator_topic_session_id TEXT REFERENCES sessions(session_id)
+    initiator_topic_id TEXT REFERENCES bot_topics(id) ON DELETE CASCADE
 );
 CREATE INDEX idx_bot_helpers_bot ON bot_helpers(bot_id);
 

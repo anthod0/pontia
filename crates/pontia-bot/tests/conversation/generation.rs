@@ -1564,3 +1564,111 @@ async fn failed_rotation_does_not_block_one_unavailable_session_replacement() {
     );
     assert_ne!(inputs.last().unwrap().session_id, old);
 }
+
+#[tokio::test]
+async fn topic_rotates_after_compaction_then_retires_at_its_idle_deadline() {
+    let (_root, pool, _, control, service) = fixture().await;
+    let _exits = report_exits(&control);
+    let (bot, main) = bot(&service).await;
+    let topic = service
+        .create_topic(
+            &bot,
+            serde_json::from_value(json!({"title":"Review","first_message":"Start"})).unwrap(),
+        )
+        .await
+        .unwrap()
+        .topic;
+    let current_topic = async || -> Option<String> {
+        sqlx::query_scalar("SELECT s.session_id FROM bot_topics t JOIN sessions s ON s.application_ref=t.session_ref AND s.application_id='bot' WHERE t.id=?")
+            .bind(&topic.id).fetch_optional(&pool).await.unwrap()
+    };
+    let first = current_topic().await.unwrap();
+    session_fact(
+        &control,
+        &first,
+        EventType::SessionCompactionCompleted,
+        json!({"operation_id":"compact","trigger":"threshold"}),
+    )
+    .await;
+    reconcile(&service).await;
+    assert_eq!(current_topic().await.as_ref(), Some(&first));
+    finish(&control, &first, EventType::TurnCompleted).await;
+    reconcile(&service).await;
+    let second = current_topic().await.unwrap();
+    assert_ne!(first, second);
+    service
+        .send_in_topic(&bot, "Continue", Some(&topic.id))
+        .await
+        .unwrap();
+    usage(&control, &second, 100_000, 1_000_000).await;
+    finish(&control, &second, EventType::TurnCompleted).await;
+    let now = OffsetDateTime::now_utc();
+    service.reconcile_generations(now).await.unwrap();
+    service
+        .reconcile_generations(now + Duration::minutes(6))
+        .await
+        .unwrap();
+    assert!(current_topic().await.is_none());
+    service
+        .send_in_topic(&bot, "Resume", Some(&topic.id))
+        .await
+        .unwrap();
+    assert_ne!(current_topic().await.unwrap(), second);
+    assert_eq!(current(&service, &bot).await, Some(main));
+}
+
+#[tokio::test]
+async fn topic_configuration_change_retires_idle_and_finishes_busy_turns() {
+    let (_root, _, client, control, service) = fixture().await;
+    let _exits = report_exits(&control);
+    let (bot, _) = bot(&service).await;
+    let new_topic = async |title| {
+        let topic = service
+            .create_topic(
+                &bot,
+                serde_json::from_value(json!({"title":title,"first_message":"Start"})).unwrap(),
+            )
+            .await
+            .unwrap()
+            .topic;
+        let session = client
+            .inputs
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .session_id
+            .clone();
+        (topic.id, session)
+    };
+    let (topic, idle) = new_topic("Idle").await;
+    let (_, busy) = new_topic("Busy").await;
+    finish(&control, &idle, EventType::TurnCompleted).await;
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let runner = tokio::spawn(service.clone().run_generations(receiver));
+    let mut config = bot_configuration("Bot", MODEL);
+    config.reasoning_effort = Some("high".into());
+    service.records().update(&bot, config).await.unwrap();
+    wait_for_session_state(&control, &idle, "exited").await;
+    assert!(service.require_conversation_session(&busy).await.is_ok());
+    finish(&control, &busy, EventType::TurnCompleted).await;
+    wait_for_session_state(&control, &busy, "exited").await;
+    service
+        .send_in_topic(&bot, "Continue", Some(&topic))
+        .await
+        .unwrap();
+    let next = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    assert_eq!(
+        client.launched_efforts.lock().unwrap()[&next].as_deref(),
+        Some("high")
+    );
+    stop.send(true).unwrap();
+    runner.await.unwrap();
+}

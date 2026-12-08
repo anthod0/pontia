@@ -63,7 +63,7 @@ type ControlLocks = HashMap<String, Weak<tokio::sync::Mutex<()>>>;
 pub struct WorkflowState {
     pool: SqlitePool,
     control_locks: Arc<Mutex<ControlLocks>>,
-    application_target: fn(&pontia_agent_control::SessionOwnership) -> Option<&str>,
+    application_target: fn(&pontia_agent_control::SessionOwnership) -> Option<DeliveryTarget>,
     pub(crate) reports_changed: Arc<Notify>,
     pub(crate) profiles: AgentProfileService,
     pub(crate) queries: ControlQueryService,
@@ -112,7 +112,7 @@ impl WorkflowState {
 
     pub fn with_application_target(
         mut self,
-        resolve: fn(&pontia_agent_control::SessionOwnership) -> Option<&str>,
+        resolve: fn(&pontia_agent_control::SessionOwnership) -> Option<DeliveryTarget>,
     ) -> Self {
         self.application_target = resolve;
         self

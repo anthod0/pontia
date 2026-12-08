@@ -112,12 +112,14 @@ impl ConversationService {
     async fn history_reader_bot_id(&self, session_id: &str) -> Result<String> {
         if let Some(bot) = self.bot_for_session(session_id).await? {
             Ok(bot.bot_id)
+        } else if let Some((bot_id, _)) = self.topic_owner(session_id).await? {
+            Ok(bot_id)
         } else if let Some((bot_id, BotRole::Retrieval)) = self.active_helper(session_id).await? {
             Ok(bot_id)
         } else {
             Err(Error::Conflict {
                 code: "bot_session_required",
-                message: "Chat history requires the current Bot or its deep retrieval helper"
+                message: "Chat history requires an active Main Bot, Topic Bot, or retrieval helper"
                     .into(),
             })
         }

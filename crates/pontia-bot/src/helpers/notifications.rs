@@ -82,7 +82,7 @@ struct PendingNotification {
     bot_id: String,
     source_session_id: Option<String>,
     content: String,
-    initiator_topic_session_id: Option<String>,
+    initiator_topic_id: Option<String>,
 }
 
 pub struct NotificationDelivery {
@@ -116,7 +116,7 @@ impl NotificationDelivery {
 
     pub async fn deliver_pending(&mut self) -> Result<Option<Instant>> {
         let notifications: Vec<PendingNotification> = sqlx::query_as(
-            "SELECT n.id, n.bot_id, n.source_session_id, n.content, h.initiator_topic_session_id FROM bot_notifications n LEFT JOIN bot_helpers h ON h.session_id=n.source_session_id WHERE n.delivered=0 ORDER BY n.created_at, n.id"
+            "SELECT n.id, n.bot_id, n.source_session_id, n.content, h.initiator_topic_id FROM bot_notifications n LEFT JOIN bot_helpers h ON h.session_id=n.source_session_id WHERE n.delivered=0 ORDER BY n.created_at, n.id"
         ).fetch_all(&self.queue.pool).await?;
         let mut next_retry = None;
         let scan_time = Instant::now();
@@ -125,7 +125,7 @@ impl NotificationDelivery {
             bot_id,
             source_session_id: source,
             content,
-            initiator_topic_session_id: initiator,
+            initiator_topic_id: initiator,
         } in notifications
         {
             let destination = initiator.as_deref().unwrap_or(&bot_id);

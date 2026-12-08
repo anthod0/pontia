@@ -32,7 +32,6 @@ pub struct WorkflowCaller {
     session_id: String,
     target: DeliveryTarget,
     bot_id: Option<String>,
-    topic_target: Option<DeliveryTarget>,
 }
 
 impl WorkflowCaller {
@@ -93,26 +92,20 @@ pub(crate) async fn authenticate_workflow(
             application_id: "bot".into(),
             target_id: bot_id.clone(),
         },
-        _ => DeliveryTarget::Session {
+        Some((bot, Some(topic))) => DeliveryTarget::bot_topic(bot, topic),
+        None => DeliveryTarget::Session {
             session_id: session.clone(),
         },
     };
-    let topic_target = owner
-        .as_ref()
-        .and_then(|(bot, topic)| topic.as_ref().map(|id| DeliveryTarget::bot_topic(bot, id)));
     if let Some(id) = params.get("workflow_id") {
         let delivery = workflows.delivery_target(id).await?;
-        if !delivery
-            .as_ref()
-            .is_some_and(|value| value == &target || Some(value) == topic_target.as_ref())
-        {
+        if delivery.as_ref() != Some(&target) {
             return Err(ApiError::not_found(format!("workflow {id} not found")));
         }
     }
     let caller = WorkflowCaller {
         session_id: session,
         target,
-        topic_target,
         bot_id: owner.map(|(bot_id, _)| bot_id),
     };
     request.extensions_mut().insert(caller);
@@ -140,20 +133,10 @@ pub async fn list_workflows(
         }),
     };
     let service = WorkflowQueryService::new(workflows);
-    let mut workflows = service
+    let workflows = service
         .list_workflows(u32::MAX, target.as_ref(), query.session_id.as_deref())
         .await
         .map_err(map_workflow_error)?;
-    if let Some(topic) = caller.as_deref().and_then(|c| c.topic_target.as_ref()) {
-        workflows.extend(
-            service
-                .list_workflows(u32::MAX, Some(topic), query.session_id.as_deref())
-                .await
-                .map_err(map_workflow_error)?,
-        );
-        workflows
-            .sort_by(|a, b| (&b.created_at, &b.workflow_id).cmp(&(&a.created_at, &a.workflow_id)));
-    }
     Ok(ok(json!({ "workflows": workflows })))
 }
 

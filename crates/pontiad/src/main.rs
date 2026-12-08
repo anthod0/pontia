@@ -96,7 +96,7 @@ async fn serve(
     background.spawn_service(observers.join());
     let workflows = pontia_workflow::WorkflowState::new(app_state.db(), app_state.control())
         .await?
-        .with_application_target(pontia_bot::conversation::main_session_bot_id);
+        .with_application_target(pontia_bot::conversation::workflow_delivery_target);
     let runtime = pontia_workflow::WorkflowRuntime::new(workflows.clone(), app_state.control());
     background.spawn_service(runtime.run(app_state.control().shutdown().subscribe()));
     let dashboard =

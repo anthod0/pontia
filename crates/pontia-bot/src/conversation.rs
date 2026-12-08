@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, Weak},
+    sync::{Arc, Mutex},
 };
 
 use pontia_agent_control::{AgentControl, SessionOwnership};
@@ -40,6 +40,24 @@ pub(crate) mod topics;
 pub use timeline::{NOTICE_EVENTS, TimelinePage};
 
 const APPLICATION_ID: &str = "bot";
+
+pub fn workflow_delivery_target(
+    ownership: &SessionOwnership,
+) -> Option<pontia_core::delivery::DeliveryTarget> {
+    use pontia_core::delivery::DeliveryTarget;
+    let reference = BotSessionRef::from_ownership(ownership)?;
+    match reference.role {
+        BotRole::Bot => Some(DeliveryTarget::Application {
+            application_id: APPLICATION_ID.into(),
+            target_id: reference.bot_id.into(),
+        }),
+        BotRole::Topic => Some(DeliveryTarget::bot_topic(
+            reference.bot_id,
+            reference.topic_id?,
+        )),
+        _ => None,
+    }
+}
 
 pub fn main_session_bot_id(ownership: &SessionOwnership) -> Option<&str> {
     let reference = BotSessionRef::from_ownership(ownership)?;
@@ -89,7 +107,7 @@ pub enum ConversationUpdate {
 struct Activity {
     topic_id: Option<String>,
     topic_lifecycle: tokio::sync::RwLock<()>,
-    topics: Mutex<HashMap<String, Weak<Activity>>>,
+    topics: Mutex<HashMap<String, Arc<Activity>>>,
     recording: AsyncMutex<()>,
     delivery: AsyncMutex<()>,
     reply: AsyncMutex<()>,
@@ -315,17 +333,19 @@ impl ConversationService {
         let main = self.activity(bot);
         let Some(id) = topic else { return main };
         let mut topics = main.topics.lock().unwrap();
-        topics.retain(|_, activity| activity.strong_count() > 0);
-        let slot = topics.entry(id.to_owned()).or_default();
-        slot.upgrade().unwrap_or_else(|| {
-            let activity = Arc::new(Activity {
-                topic_id: Some(id.to_owned()),
-                updates: main.updates.clone(),
-                ..Default::default()
-            });
-            *slot = Arc::downgrade(&activity);
-            activity
-        })
+        topics.retain(|_, activity| {
+            Arc::strong_count(activity) > 1 || activity.handoff_messages.lock().unwrap().is_some()
+        });
+        topics
+            .entry(id.to_owned())
+            .or_insert_with(|| {
+                Arc::new(Activity {
+                    topic_id: Some(id.to_owned()),
+                    updates: main.updates.clone(),
+                    ..Default::default()
+                })
+            })
+            .clone()
     }
 
     pub fn subscribe(&self, bot_id: &str) -> broadcast::Receiver<ConversationUpdate> {

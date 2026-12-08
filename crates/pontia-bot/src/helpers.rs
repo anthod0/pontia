@@ -176,7 +176,7 @@ impl HelperService {
             .conversation
             .require_conversation_session(&request.session_id)
             .await?;
-        let initiator = topic.as_ref().map(|_| request.session_id.as_str());
+        let initiator = topic.as_deref();
         match request.command {
             HelperCommand::Retrieve(input) => {
                 nonempty(&input.message)?;
@@ -207,7 +207,9 @@ impl HelperService {
                 .create(&bot_id, initiator, input.into())
                 .await
                 .map_err(Into::into),
-            HelperCommand::List => Ok(json!({"helpers": self.list(&bot_id).await?})),
+            HelperCommand::List => {
+                Ok(json!({"helpers": open_sessions(&self.control, &bot_id, initiator).await?}))
+            }
             HelperCommand::Send {
                 session_id,
                 message,
@@ -445,7 +447,7 @@ impl HelperService {
         request.description = Some(input.description);
         // Save the unique creation reference first so recovery can find a Session even if launch fails.
         sqlx::query(
-            "INSERT INTO bot_helpers(reference, bot_id, initial_instruction_summary, initiator_topic_session_id)
+            "INSERT INTO bot_helpers(reference, bot_id, initial_instruction_summary, initiator_topic_id)
              VALUES (?, ?, ?, ?)",
         )
         .bind(&reference)
@@ -512,7 +514,7 @@ impl HelperService {
         }
         let initiator: Option<String> = sqlx::query_scalar(
             "UPDATE bot_helpers SET last_reply_summary = ?, last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-             WHERE session_id = ? AND bot_id = ? RETURNING initiator_topic_session_id",
+             WHERE session_id = ? AND bot_id = ? RETURNING initiator_topic_id",
         )
         .bind(summary(message))
         .bind(source)
@@ -548,7 +550,7 @@ impl HelperService {
 
     /// Helper Sessions that have not exited, including memory retrieval helpers.
     pub async fn list(&self, bot_id: &str) -> Result<Vec<SessionView>> {
-        open_sessions(&self.control, bot_id).await
+        open_sessions(&self.control, bot_id, None).await
     }
 }
 
@@ -556,9 +558,10 @@ impl HelperService {
 pub(crate) async fn open_sessions(
     control: &AgentControl,
     bot_id: &str,
+    topic: Option<&str>,
 ) -> Result<Vec<SessionView>> {
-    let ids: Vec<String> = sqlx::query_scalar("SELECT session_id FROM bot_helpers WHERE bot_id = ? AND session_id IS NOT NULL ORDER BY session_id")
-        .bind(bot_id).fetch_all(&control.db()).await?;
+    let ids: Vec<String> = sqlx::query_scalar("SELECT session_id FROM bot_helpers WHERE bot_id = ? AND (? IS NULL OR initiator_topic_id=?) AND session_id IS NOT NULL ORDER BY session_id")
+        .bind(bot_id).bind(topic).bind(topic).fetch_all(&control.db()).await?;
     let mut sessions = Vec::new();
     for id in ids {
         let session = control
@@ -600,13 +603,17 @@ struct HelperContextRow {
     last_instruction_at: Option<String>,
 }
 
-pub(crate) async fn contexts(control: &AgentControl, bot_id: &str) -> Result<Vec<HelperContext>> {
+pub(crate) async fn contexts(
+    control: &AgentControl,
+    bot_id: &str,
+    topic: Option<&str>,
+) -> Result<Vec<HelperContext>> {
     let rows: Vec<HelperContextRow> = sqlx::query_as(
         "SELECT reference, session_id, initial_instruction_summary, last_instruction_summary,
                 last_instruction_at FROM bot_helpers
-         WHERE bot_id = ? AND session_id IS NOT NULL ORDER BY session_id",
+         WHERE bot_id = ? AND (? IS NULL OR initiator_topic_id=?) AND session_id IS NOT NULL ORDER BY session_id",
     )
-    .bind(bot_id)
+    .bind(bot_id).bind(topic).bind(topic)
     .fetch_all(&control.db())
     .await?;
     let mut helpers = Vec::new();

@@ -720,7 +720,7 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         .send_to_user(ReplyRequest {
             session_id: main.clone(),
             input: Reply {
-                message: "release scope".into(),
+                message: "release scope ".repeat(50),
                 related_to: vec![context.id],
                 resolve_todos: vec![],
                 todo: true,
@@ -749,7 +749,7 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
             .await
             .unwrap();
     }
-    let latest = service
+    service
         .send_in_topic(&bot, "current topic input", Some(&topic.id))
         .await
         .unwrap();
@@ -763,6 +763,15 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         .clone();
     let handoff = instructions(&control, &session).await;
     for body in [
+        "[root]",
+        "[Related to:",
+        "[Todo: open",
+        "Bot (sendToUser)",
+        "## Open todos",
+        "## Recent Topic Coordination",
+        "## User\n\nshared preference",
+        "## Helpers",
+        "## Recent Helper Replies",
         "release scope",
         "imported parent",
         "release note 25",
@@ -782,6 +791,25 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         assert!(!handoff.contains(body), "{body}");
     }
 
+    let quote = format!(
+        "<user_quote message_id=\"{}\" speaker=\"Bot\">{}</user_quote>\nExplain",
+        root.id, root.content
+    );
+    let latest = service
+        .send_in_topic(&bot, &quote, Some(&topic.id))
+        .await
+        .unwrap();
+    assert!(
+        client
+            .inputs
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .input
+            .contains("omitted=\"in_context\"")
+    );
+
     let next = restart_bot(&control, &service, &bot).await;
     let main = instructions(&control, &next).await;
     let topics = main
@@ -795,7 +823,7 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         &topic.id,
         "Release",
         &latest.message.created_at,
-        "open todos: 1 | latest: `release note 25`",
+        "open todos: 0 | latest: `release note 25`",
     ] {
         assert!(topics.contains(field), "{field}");
     }
@@ -804,9 +832,9 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
 }
 
 #[tokio::test]
-async fn topic_helpers_reply_and_notify_the_initiating_session() {
+async fn topic_helpers_reply_and_notify_after_the_initiating_session_exits() {
     let (_root, _, client, control, conversation) = fixture().await;
-    let (bot, _) = bot(&conversation).await;
+    let (bot, main) = bot(&conversation).await;
     let root = conversation.chat(&bot).await.unwrap().messages.remove(0);
     let topic = conversation
         .create_topic(&bot, create(&root.id, "Review", false))
@@ -825,12 +853,26 @@ async fn topic_helpers_reply_and_notify_the_initiating_session() {
         .unwrap()
         .session_id
         .clone();
-    let helpers = HelperService::new(control.clone(), conversation);
+    let helpers = HelperService::new(control.clone(), conversation.clone());
     let subscription = helpers.register_events().await.unwrap();
-    for source in [
+    let sources = [
         helper(&helpers, &session).await,
         retrieval::retrieve(&helpers, &session, None).await,
-    ] {
+    ];
+    let main_helper = helper(&helpers, &main).await;
+    let list = helpers
+        .execute(HelperRequest {
+            session_id: session.clone(),
+            command: HelperCommand::List,
+        })
+        .await
+        .unwrap();
+    let listed = list["helpers"].as_array().unwrap();
+    assert_eq!(listed.len(), 2);
+    assert!(listed.iter().all(|h| h["session_id"] != main_helper));
+    report_exit(&control, &session, "client_exit").await;
+    let mut successor = None;
+    for source in sources {
         helpers
             .execute(HelperRequest {
                 session_id: source.clone(),
@@ -843,7 +885,11 @@ async fn topic_helpers_reply_and_notify_the_initiating_session() {
         {
             let inputs = client.inputs.lock().unwrap();
             let reply = inputs.last().unwrap();
-            assert_eq!(reply.session_id, session);
+            assert_ne!(reply.session_id, session);
+            assert_eq!(
+                successor.get_or_insert_with(|| reply.session_id.clone()),
+                &reply.session_id
+            );
             assert!(reply.input.contains("Findings"));
         }
         report_exit(&control, &source, "client_exit").await;
@@ -855,7 +901,7 @@ async fn topic_helpers_reply_and_notify_the_initiating_session() {
             .unwrap();
         let inputs = client.inputs.lock().unwrap();
         let notice = inputs.last().unwrap();
-        assert_eq!(notice.session_id, session);
+        assert_eq!(Some(&notice.session_id), successor.as_ref());
         assert!(notice.input.contains(&source) && notice.input.contains("session.exited"));
     }
 }
@@ -930,6 +976,23 @@ async fn active_topic_session_can_use_shared_device_tools() {
         .unwrap()
         .session_id
         .clone();
+    for query in [
+        json!({"action":"context","message_id":first.id,"radius":0}),
+        json!({"action":"search","query":first.content,"limit":10}),
+    ] {
+        let result = service
+            .chat_history(&session, serde_json::from_value(query).unwrap())
+            .await
+            .unwrap();
+        let result = serde_json::to_value(result).unwrap();
+        assert!(
+            result["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|m| m["id"] == first.id)
+        );
+    }
     let identity = Arc::new(service);
     let user = UserService::new(root.path());
     UserCommands::new(user.clone(), identity.clone())
@@ -974,6 +1037,19 @@ async fn active_topic_session_can_use_shared_device_tools() {
     )
     .await;
     assert_eq!(created["memory"]["created_by"], "bot");
+    let id = &created["memory"]["id"];
+    let search = retrieval::memory(
+        &memories,
+        &session,
+        "search",
+        json!({"keywords":["language"]}),
+    )
+    .await;
+    assert_eq!(&search["results"][0]["memory"]["id"], id);
+    let read = retrieval::memory(&memories, &session, "read", json!({"ids":[id]})).await;
+    assert_eq!(&read["memories"][0]["id"], id);
+    let neighbors = retrieval::memory(&memories, &session, "neighbors", json!({"id":id})).await;
+    assert_eq!(neighbors["memories"], json!([]));
     let used = retrieval::memory(
         &memories,
         &session,

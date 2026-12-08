@@ -13,6 +13,7 @@ const WINDOW: Duration = Duration::from_secs(3);
 pub(crate) struct BotNotice {
     /// `None` addresses every Bot with a live Session.
     pub bot_id: Option<String>,
+    pub topics: Vec<String>,
     pub key: String,
     pub text: String,
 }
@@ -49,7 +50,7 @@ struct Windows {
     // Bots share a batch until a targeted change gives them different contents or deadlines.
     shared: Option<Batch>,
     individual: HashMap<String, Option<Batch>>,
-    topic_user: Option<Batch>,
+    topics: HashMap<(String, String, String), Option<Batch>>,
 }
 
 impl Windows {
@@ -76,7 +77,7 @@ impl Windows {
         self.shared
             .iter()
             .chain(self.individual.values().flatten())
-            .chain(self.topic_user.iter())
+            .chain(self.topics.values().flatten())
             .map(|batch| batch.deadline)
             .min()
     }
@@ -86,23 +87,19 @@ impl Windows {
         deliveries
             .tails
             .retain(|_, tail| matches!(tail.try_recv(), Err(oneshot::error::TryRecvError::Empty)));
-        if self
-            .topic_user
-            .as_ref()
-            .is_some_and(|batch| batch.deadline <= now)
-        {
-            let input = self.topic_user.take().unwrap().input();
-            match conversation.live_topic_sessions().await {
-                Ok(sessions) => {
-                    for (bot, topic, session) in sessions {
-                        deliveries.send(conversation, bot, Some((topic, session)), input.clone());
-                    }
-                }
-                Err(error) => {
-                    tracing::debug!(%error, "Dropped USER.md notices during Topic Session lookup")
-                }
+        self.topics.retain(|(bot, topic, session), batch| {
+            if batch.as_ref().is_some_and(|batch| batch.deadline <= now) {
+                deliveries.send(
+                    conversation,
+                    bot.clone(),
+                    Some((topic.clone(), session.clone())),
+                    batch.take().unwrap().input(),
+                );
+                false
+            } else {
+                true
             }
-        }
+        });
         if self
             .shared
             .as_ref()
@@ -225,16 +222,45 @@ impl SystemNoticeService {
                     Err(RecvError::Closed) => break,
                 },
                 notice = self.notices.recv() => match notice {
-                    Ok(BotNotice { bot_id: Some(bot), key, text }) => Batch::add(windows.individual(&bot), &key, &text, Instant::now()),
-                    Ok(BotNotice { bot_id: None, key, text }) => {
-                        if key == "user" {
-                            Batch::add(&mut windows.topic_user, &key, &text, Instant::now());
+                    Ok(BotNotice { bot_id: Some(bot), topics, key, text }) => {
+                        if !topics.is_empty() {
+                            self.topic_notice(&mut windows, &key, &text, |owner, topic, _| owner == bot && topics.iter().any(|id| id == topic)).await;
                         }
+                        Batch::add(windows.individual(&bot), &key, &text, Instant::now());
+                    }
+                    Ok(BotNotice { bot_id: None, key, text, .. }) => {
+                        self.topic_notice(&mut windows, &key, &text, |_,_,_| true).await;
                         windows.broadcast(&key, &text, None);
                     }
                     Err(RecvError::Lagged(skipped)) => tracing::warn!(skipped, "Missed Bot notices"),
                     Err(RecvError::Closed) => break,
                 },
+            }
+        }
+    }
+
+    async fn topic_notice(
+        &self,
+        windows: &mut Windows,
+        key: &str,
+        text: &str,
+        matches: impl Fn(&str, &str, &str) -> bool,
+    ) {
+        match self.conversation.live_topic_sessions().await {
+            Ok(sessions) => {
+                for (bot, topic, session) in sessions {
+                    if matches(&bot, &topic, &session) {
+                        Batch::add(
+                            windows.topics.entry((bot, topic, session)).or_default(),
+                            key,
+                            text,
+                            Instant::now(),
+                        );
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::debug!(%error, "Dropped system notice during Topic Session lookup")
             }
         }
     }
@@ -305,6 +331,10 @@ impl SystemNoticeService {
                 )
             }
         };
+        self.topic_notice(windows, &key, &text, |_, _, session| {
+            source_session_id.as_deref() != Some(session)
+        })
+        .await;
         let except = match source_session_id {
             Some(session) => match self.conversation.owner_bot_id(&session).await {
                 Ok(id) => id,

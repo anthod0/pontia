@@ -600,10 +600,10 @@ mod tests {
             INSERT INTO sessions(session_id,title,client_type,state,created_at) VALUES
                 ('main-helper','Main task','generic','busy','2026-03-01'),
                 ('helper','Topic task','generic','busy','2026-01-01');
-            INSERT INTO bot_helpers(reference,bot_id,session_id,initiator_topic_session_id) VALUES
-                ('helper:b:1','b','main-helper',NULL), ('helper:b:2','b','helper','owner');
-            INSERT INTO workflows(workflow_id,title,cwd,state,target_id,updated_at) VALUES
-                ('wf','Topic workflow','/work','running','owner','2026-02-01');")
+            INSERT INTO bot_helpers(reference,bot_id,session_id,initiator_topic_id) VALUES
+                ('helper:b:1','b','main-helper',NULL), ('helper:b:2','b','helper','topic');
+            INSERT INTO workflows(workflow_id,title,cwd,state,target_kind,target_application_id,target_id,updated_at) VALUES
+                ('wf','Topic workflow','/work','running','application','bot_topic','b:topic','2026-02-01');")
             .execute(&pool).await.unwrap();
         let topics = TopicService::new(pool.clone());
         assert_eq!(

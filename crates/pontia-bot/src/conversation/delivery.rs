@@ -49,6 +49,7 @@ impl ConversationService {
 
     pub fn notify_system(&self, bot_id: &str, key: &str, text: String) {
         let _ = self.notices.send(crate::system_notices::BotNotice {
+            topics: vec![],
             bot_id: Some(bot_id.into()),
             key: key.into(),
             text,
@@ -65,6 +66,7 @@ impl ConversationService {
         let (file, changed) = user.replace(input).await?;
         if changed {
             let _ = self.notices.send(crate::system_notices::BotNotice {
+                topics: vec![],
                 bot_id: None,
                 key: "user".into(),
                 text: crate::handoff::user_edited_notice(&file.text),
@@ -249,14 +251,10 @@ impl ConversationService {
         initiator: Option<&str>,
         input: &str,
     ) -> Result<BotInputDelivery> {
-        let Some(session) = initiator else {
-            return self.deliver_input(bot, input).await;
-        };
-        let topic: String = sqlx::query_scalar("SELECT t.id FROM bot_topics t JOIN sessions s ON s.application_ref=t.session_ref WHERE t.bot_id=? AND s.session_id=? AND s.application_id='bot'")
-            .bind(bot).bind(session).fetch_optional(&self.control.db()).await?
-            .ok_or_else(|| Error::NotFound(format!("No active Topic for Session {session}")))?;
-        self.deliver_to_topic_session(bot, &topic, session, input)
-            .await
+        match initiator {
+            Some(topic) => self.deliver_topic_input(bot, topic, input).await,
+            None => self.deliver_input(bot, input).await,
+        }
     }
 
     pub(crate) async fn deliver_to_topic_session(
@@ -466,6 +464,15 @@ impl ConversationService {
         activity: &Activity,
         target_id: &str,
     ) -> Result<bool> {
+        if activity
+            .handoff_messages
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|(id, messages)| id == session_id && messages.contains(target_id))
+        {
+            return Ok(true);
+        }
         let created_at: Option<String> = sqlx::query_scalar(
             "SELECT created_at FROM bot_messages m WHERE bot_id=? AND id=? AND status='normal'
              AND (SELECT topic_id FROM bot_topic_messages WHERE message_id=m.id AND membership='reply' LIMIT 1) IS ?",
@@ -477,15 +484,6 @@ impl ConversationService {
         let Some(created_at) = created_at else {
             return Ok(false);
         };
-        if activity
-            .handoff_messages
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_some_and(|(id, messages)| id == session_id && messages.contains(target_id))
-        {
-            return Ok(true);
-        }
         let queries = self.control.queries();
         let sessions = queries
             .session_creation_summaries(&[session_id.to_owned()])

@@ -34,6 +34,8 @@ struct HistoryMessage {
     message: BotMessage,
     #[sqlx(json)]
     related_to: Vec<String>,
+    #[sqlx(default)]
+    membership: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -127,18 +129,24 @@ impl HandoffService {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn topic_instructions(
         &self,
-        bot: &str,
+        bot: &crate::records::Bot,
         topic: &str,
         title: &str,
         current: Option<&str>,
+        helpers: &[HelperContext],
         profiles: &[LaunchableAgentProfile],
         default_workspace_id: &str,
-    ) -> Result<String, Error> {
+    ) -> Result<(String, HashSet<String>), Error> {
         let shared = self.shared_context().await?;
         let mut text = render::shared_document(
-            render::Role::Topic { id: topic, title },
+            render::Role::Topic {
+                id: topic,
+                title,
+                description: bot.description.as_deref(),
+            },
             &shared.user,
             &shared.workspaces,
             default_workspace_id,
@@ -146,32 +154,91 @@ impl HandoffService {
             &shared.memories,
             profiles,
         );
-        let history: Vec<(String, String, String, String)> = sqlx::query_as(
+        let history: Vec<HistoryMessage> = sqlx::query_as(&format!(
             "WITH history AS NOT MATERIALIZED (
-                SELECT tm.membership, tm.message_id AS id, m.kind, m.content, tm.message_timeline_ms AS timeline_ms
+                SELECT tm.membership, tm.message_id, tm.message_timeline_ms
                 FROM bot_topic_messages tm JOIN bot_messages m ON m.id=tm.message_id
-                WHERE tm.topic_id=? AND m.id IS NOT ? AND m.status='normal'
-            ), replies AS (
-                SELECT * FROM history WHERE membership='reply' ORDER BY timeline_ms DESC,id DESC LIMIT 25
-            )
-            SELECT membership,id,kind,content FROM (
+                WHERE tm.topic_id=? AND m.bot_id=? AND m.status='normal' AND m.id IS NOT ?
+             ), replies AS (
+                SELECT * FROM history WHERE membership='reply' ORDER BY message_timeline_ms DESC,message_id DESC LIMIT 25
+             ), selected AS (
                 SELECT * FROM history WHERE membership IN ('root','context') UNION ALL SELECT * FROM replies
-            ) ORDER BY timeline_ms,id",
-        ).bind(topic).bind(current).fetch_all(&self.pool).await?;
+             )
+             SELECT {MESSAGE_COLUMNS}, h.membership,
+                (SELECT json_group_array(target_id ORDER BY target_id) FROM bot_message_links
+                 WHERE message_id=m.id AND (m.kind='bot_reply' OR m.link_source='bot')) AS related_to
+             FROM selected h JOIN bot_messages m ON m.id=h.message_id
+             ORDER BY (h.membership='root') DESC,h.message_timeline_ms DESC,h.message_id DESC"
+        ))
+        .bind(topic)
+        .bind(&bot.bot_id)
+        .bind(current)
+        .fetch_all(&self.pool)
+        .await?;
+        let todos: Vec<OpenTodo> = sqlx::query_as("SELECT m.id,t.opened_at AS created_at,m.kind,t.opened_by,m.content,count(*) OVER () AS total
+            FROM bot_topic_messages tm JOIN bot_todos t USING(message_id) JOIN bot_messages m ON m.id=t.message_id
+            WHERE tm.topic_id=? AND t.state='open' ORDER BY t.opened_at DESC,m.id DESC LIMIT 20")
+            .bind(topic).fetch_all(&self.pool).await?;
+        render::open_todos(&mut text, &todos);
+        let helpers: Vec<_> = helpers
+            .iter()
+            .filter(|h| h.state != SessionState::Exited)
+            .collect();
+        let replies = self
+            .helper_replies(&bot.bot_id, Some(topic), &helpers)
+            .await?;
+        render::helper_sections(&mut text, &helpers, &replies);
         if let Some(service) = &self.workflows {
             let workflows = service
-                .list_unfinished_workflows(20, &DeliveryTarget::bot_topic(bot, topic), &[])
+                .list_unfinished_workflows(20, &DeliveryTarget::bot_topic(&bot.bot_id, topic), &[])
                 .await?;
             text.push_str(&render::unfinished_workflows(&workflows));
         }
-        text.push_str("## Topic history\n\nHistorical conversation only, oldest first. Current input is delivered separately.\n\n");
-        for (membership, id, kind, content) in history {
-            text.push_str(&format!(
-                "- {membership} {id} ({kind})\n\n{}",
-                render::data(&content)
-            ));
-        }
-        Ok(text)
+        let recent = crate::conversation::peer::peer_page(
+            &self.pool,
+            crate::conversation::peer::PeerScope::Topic {
+                bot: &bot.bot_id,
+                topic,
+            },
+            pontia_agent_control::queries::TimePage::Latest,
+            20,
+            None,
+        )
+        .await?;
+        render::topic_coordination(&mut text, &recent);
+        let (chat, included) = render::chat_section(
+            "## Topic history\n\nHistorical conversation only. Current input is delivered separately.\n\n",
+            &history,
+        );
+        text.push_str(&chat);
+        Ok((text, included))
+    }
+
+    async fn helper_replies(
+        &self,
+        bot_id: &str,
+        topic: Option<&str>,
+        helpers: &[&HelperContext],
+    ) -> Result<Vec<HelperReply>, Error> {
+        let active_helper_ids = helpers
+            .iter()
+            .map(|helper| helper.session_id.as_str())
+            .collect::<Vec<_>>();
+        Ok(sqlx::query_as(
+            "SELECT session_id, last_reply_summary AS summary, last_reply_at AS created_at
+             FROM bot_helpers
+             WHERE bot_id = ? AND (? IS NULL OR initiator_topic_id=?) AND session_id IS NOT NULL
+               AND last_reply_summary IS NOT NULL AND last_reply_at IS NOT NULL
+               AND (session_id IN (SELECT value FROM json_each(?))
+                    OR julianday(last_reply_at) >= julianday('now', '-2 hours'))
+             ORDER BY last_reply_at DESC, session_id DESC LIMIT 30",
+        )
+        .bind(bot_id)
+        .bind(topic)
+        .bind(topic)
+        .bind(serde_json::json!(active_helper_ids).to_string())
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     pub fn with_workflows(mut self, workflows: WorkflowQueryService) -> Self {
@@ -234,23 +301,7 @@ impl HandoffService {
             })
             .collect();
         helpers.sort_by(|a, b| a.session_id.cmp(&b.session_id));
-        let active_helper_ids = helpers
-            .iter()
-            .map(|helper| helper.session_id.as_str())
-            .collect::<Vec<_>>();
-        let helper_replies: Vec<HelperReply> = sqlx::query_as(
-            "SELECT session_id, last_reply_summary AS summary, last_reply_at AS created_at
-             FROM bot_helpers
-             WHERE bot_id = ? AND session_id IS NOT NULL
-               AND last_reply_summary IS NOT NULL AND last_reply_at IS NOT NULL
-               AND (session_id IN (SELECT value FROM json_each(?))
-                    OR julianday(last_reply_at) >= julianday('now', '-2 hours'))
-             ORDER BY last_reply_at DESC, session_id DESC LIMIT 30",
-        )
-        .bind(bot_id)
-        .bind(serde_json::json!(active_helper_ids).to_string())
-        .fetch_all(&self.pool)
-        .await?;
+        let helper_replies = self.helper_replies(bot_id, None, &helpers).await?;
         let workflows = self
             .workflows
             .as_ref()

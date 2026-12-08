@@ -7,8 +7,10 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
     let home = tempfile::tempdir().unwrap();
     let pool = connect_sqlite("sqlite::memory:").await.unwrap();
     run_migrations(&pool).await.unwrap();
+    let mut clients = pontia_clients::registration();
+    clients.register(pontia_agent_control::client_contract::test_registration());
     let control = AgentControl::builder(pool.clone(), home.path().into())
-        .clients(pontia_clients::registration())
+        .clients(clients)
         .build();
     let dispatcher = AppTargetDispatcher {
         bots: ConversationService::new(control.clone(), Some(home.path().into()), vec![]),
@@ -23,7 +25,7 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
     let workflows = WorkflowState::new(pool.clone(), &control)
         .await
         .unwrap()
-        .with_application_target(pontia_bot::conversation::main_session_bot_id);
+        .with_application_target(pontia_bot::conversation::workflow_delivery_target);
     for origin in ["old", "helper", "ordinary", "topic"] {
         workflows
             .create_workflow(CreateWorkflowRecord {
@@ -45,10 +47,13 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
     }
     // Recover pending Topic reports from each terminal or blocked state.
     for state in ["failed", "blocked", "cancelled"] {
-        sqlx::query("INSERT INTO workflows(workflow_id,title,cwd,state,initiator_session_id,target_kind,target_id,report_revision) VALUES (?,?, '/work', ?, 'topic','session','topic',1)")
+        sqlx::query("INSERT INTO workflows(workflow_id,title,cwd,state,initiator_session_id,target_kind,target_application_id,target_id,report_revision) VALUES (?,?, '/work', ?, 'topic','application','bot_topic','bot_a:t',1)")
             .bind(state).bind(state).bind(state).execute(&pool).await.unwrap();
     }
-    sqlx::raw_sql("UPDATE bots SET current_session_id='new'; UPDATE sessions SET state='exited' WHERE session_id='old';")
+    sqlx::raw_sql("UPDATE bots SET current_session_id='new';
+        UPDATE sessions SET state='exited' WHERE session_id IN ('old','topic');
+        INSERT INTO bot_topics(id,bot_id,title,session_ref) VALUES ('t','bot_a','Review','topic:bot_a:t:00000000-0000-0000-0000-000000000005');
+        INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) SELECT 'topic-next','generic','busy','bot',session_ref FROM bot_topics WHERE id='t';")
         .execute(&pool).await.unwrap();
     for session_id in ["old", "missing"] {
         assert_eq!(
@@ -121,7 +126,7 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
         assert!(
             messages
                 .iter()
-                .any(|(recipient, input)| recipient == "topic"
+                .any(|(recipient, input)| recipient == "topic-next"
                     && input.contains(&format!("({workflow}): workflow.{state}")))
         );
     }

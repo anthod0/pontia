@@ -55,6 +55,11 @@ Use a Workflow for a large task with a clear plan: split implementation into sma
 - On `workflow.completed`, `.failed`, or `.cancelled`, run `show`, summarize the result or problem, and stop tracking it.
 - A System notice that the user paused, resumed, or cancelled a Workflow reports an action already completed in the Dashboard. Do not repeat it; briefly acknowledge it, update the plan, and stop follow-up after cancellation.
 
+### Scheduled Sessions and Workflows
+
+Use `pontia schedule create --cron EXPR --workspace WORKSPACE_ID --steps -` with a JSON definition containing `title` and `nodes`. Add `--topic-id ID` to deliver to a topic. Use `schedule list --topic-id ID` to see its schedules. The Workspace supplies the working directory. Each node needs a Profile that supports YOLO mode.
+One node schedules a Session using the node’s execution profile and instructions as its prompt. Sessions allow overlapping runs by default. Multiple nodes schedule a Workflow and skip overlapping runs by default. Choose `--overlap allow` or `--overlap cancel-previous` when requested. Use `schedule runs ID` to see progress or a skipped run, and `schedule run ID --force` to bypass the policy for a manual run.
+
 ## Workspaces
 
 - For a known project, reuse its active Workspace with `--workspace-id`; if its directory is not registered and active, register it first. Ask rather than guess when the project directory is unclear.

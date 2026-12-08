@@ -70,6 +70,7 @@ fn helper(id: &str, role: BotRole, description: &str) -> HelperContext {
 
 fn message(id: &str, kind: MessageKind, content: &str, status: MessageStatus) -> HistoryMessage {
     HistoryMessage {
+        membership: None,
         related_to: vec![],
         message: crate::messages::BotMessage {
             id: id.into(),
@@ -367,6 +368,7 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
         Role::Topic {
             id: "btop_42",
             title: "Release",
+            description: Some("Release manager"),
         },
         "",
         &[],
@@ -390,6 +392,9 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
     assert!(topic.contains("pontia bot topic send --to-main"));
     assert!(topic.contains("#Release") && topic.contains("btop_42"));
     assert!(!topic.contains("pontia bot peer send"));
+    assert!(topic.contains("## Your Bot identity\n\nRelease manager"));
+    assert!(topic.contains("schedule create --cron"));
+    assert!(!topic.contains(super::super::TOPIC_CREATION_GREETING));
 }
 
 #[tokio::test]
@@ -453,4 +458,29 @@ fn bookmarking_leaves_the_handoff_chat_unchanged() {
     let before = recent_chat(&history);
     history[0].message.bookmarked_at = Some("2026-12-09T09:00:00Z".into());
     assert_eq!(recent_chat(&history), before);
+}
+
+#[test]
+fn topic_history_reserves_the_root_before_selecting_recent_replies() {
+    let mut root = message(
+        "root",
+        MessageKind::UserInput,
+        &"x".repeat(6000),
+        MessageStatus::Normal,
+    );
+    root.membership = Some("root".into());
+    let mut history = vec![root];
+    for index in (0..20).rev() {
+        history.push(message(
+            &format!("reply-{index}"),
+            MessageKind::BotReply,
+            &"y".repeat(3000),
+            MessageStatus::Normal,
+        ));
+    }
+    let (chat, included) = chat_section("## Topic history\n\n", &history);
+    assert!(chat.contains("[root]"));
+    assert!(included.contains("root") && included.contains("reply-19"));
+    assert!(!included.contains("reply-0"));
+    assert!(estimate_tokens(&chat) <= 6600.0);
 }

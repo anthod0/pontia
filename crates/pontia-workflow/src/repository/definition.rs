@@ -22,18 +22,12 @@ impl WorkflowState {
             )
         })?;
         let ownership = self.queries.session_ownership(initiator).await?;
-        let target = if let Some(owner) = &ownership
-            && let Some(id) = (self.application_target)(owner)
-        {
-            DeliveryTarget::Application {
-                application_id: owner.application_id.clone(),
-                target_id: id.to_owned(),
-            }
-        } else {
-            DeliveryTarget::Session {
+        let target = ownership
+            .as_ref()
+            .and_then(self.application_target)
+            .unwrap_or_else(|| DeliveryTarget::Session {
                 session_id: initiator.to_owned(),
-            }
-        };
+            });
         self.create_definition_for_target(workflow, nodes, target, None, None)
             .await
     }

@@ -700,3 +700,77 @@ async fn bookmarks_do_not_deliver_inputs_to_an_idle_bot() {
     notices.await.unwrap();
     assert_eq!(client.inputs.lock().unwrap().len(), before);
 }
+
+#[tokio::test]
+async fn live_topics_receive_shared_changes_and_only_their_own_todos() {
+    let (root, _, client, control, service) = fixture().await;
+    let (bot, _) = bot(&service).await;
+    let new_topic = async |title| {
+        let created = service
+            .create_topic(
+                &bot,
+                serde_json::from_value(json!({"title":title, "first_message":"Start"})).unwrap(),
+            )
+            .await
+            .unwrap();
+        let session = client
+            .inputs
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .session_id
+            .clone();
+        (created.topic.id, session)
+    };
+    let (topic, first) = new_topic("First").await;
+    let (_, sibling) = new_topic("Sibling").await;
+    let message = service
+        .send_in_topic(&bot, "Review this change", Some(&topic))
+        .await
+        .unwrap()
+        .message;
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let notices = tokio::spawn(service.system_notices().run(receiver));
+    let before = client.inputs.lock().unwrap().len();
+    service
+        .change_todo(&bot, &message.id, TodoAction::Mark)
+        .await
+        .unwrap();
+    workspaces(root.path(), &control)
+        .register(register(""), None)
+        .await
+        .unwrap();
+    control
+        .agent_profiles()
+        .create(profile("reviewer", MODEL, None), None)
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let ready = {
+                let inputs = client.inputs.lock().unwrap();
+                [(&first, true), (&sibling, false)]
+                    .iter()
+                    .all(|(session, wants_todo)| {
+                        let text: String = inputs[before..]
+                            .iter()
+                            .filter(|i| &i.session_id == *session)
+                            .map(|i| i.input.as_str())
+                            .collect();
+                        text.contains("Workspace registered")
+                            && text.contains("Agent Profile created: reviewer")
+                            && text.contains(&message.id) == *wants_todo
+                    })
+            };
+            if ready {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    stop.send(true).unwrap();
+    notices.await.unwrap();
+}

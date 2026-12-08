@@ -210,6 +210,7 @@ impl ConversationService {
     }
 
     pub async fn run_generations(self, mut shutdown: watch::Receiver<bool>) {
+        let mut records = self.records.subscribe();
         let mut events = self.control.agent_events().subscribe();
         let reply_check_retry = tokio::time::sleep(REPLY_CHECK_RETRY_INTERVAL);
         tokio::pin!(reply_check_retry);
@@ -263,6 +264,19 @@ impl ConversationService {
                     GenerationWake::RetryRecovery
                 }
                 _ = &mut reply_check_retry, if retry_pending => GenerationWake::RetryReplyChecks,
+                change = records.recv() => {
+                    match change {
+                        Ok(crate::records::BotRecordChange::Updated(bot)) => {
+                            if let Err(error) = self.reconcile_topics(Some(&bot), OffsetDateTime::now_utc()).await {
+                                tracing::warn!(%error, "Topic configuration reconciliation failed");
+                            }
+                            continue;
+                        }
+                        Ok(_) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => GenerationWake::Lagged,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
+                }
                 event = events.recv() => match event {
                     Ok(event)
                         if !should_reconcile(&event) && !should_settle_reply_checks(&event) =>
@@ -396,7 +410,33 @@ impl ConversationService {
             self.reconcile_generation(&bot.bot_id, now, IdleTimeoutCheck::Apply)
                 .await?;
         }
-        Ok(())
+        self.reconcile_topics(None, now).await
+    }
+
+    async fn reconcile_topics(&self, only_bot: Option<&str>, now: OffsetDateTime) -> Result<()> {
+        let topics: Vec<(String, String)> = sqlx::query_as(
+            "SELECT bot_id,id FROM bot_topics WHERE status='open' AND session_ref IS NOT NULL
+             AND (?1 IS NULL OR (bot_id=?1 AND config_changed))",
+        )
+        .bind(only_bot)
+        .fetch_all(&self.control.db())
+        .await?;
+        let mut first_error = None;
+        for (bot, topic) in topics {
+            if let Err(error) = self.reconcile_topic(&bot, &topic, now).await {
+                first_error.get_or_insert(error);
+            }
+        }
+        first_error.map_or(Ok(()), Err)
+    }
+
+    async fn reconcile_topic(&self, bot: &str, topic: &str, now: OffsetDateTime) -> Result<()> {
+        let main = self.activity(bot);
+        let _lifecycle = main.topic_lifecycle.read().await;
+        let activity = self.target_activity(bot, Some(topic));
+        let _delivery = activity.delivery.lock().await;
+        self.rotate_inner(bot, &activity, now, IdleTimeoutCheck::Apply)
+            .await
     }
 
     async fn recover_generations(&self, now: OffsetDateTime) -> Result<()> {
@@ -417,6 +457,7 @@ impl ConversationService {
                 first_error = Some(error);
             }
         }
+        self.reconcile_topics(None, now).await?;
         match first_error {
             Some(error) => Err(error),
             None => Ok(()),
@@ -426,7 +467,7 @@ impl ConversationService {
     async fn next_idle_rotation(&self) -> Result<Option<IdleRotationWake>> {
         let timers = self.records.idle_timers().await?;
         idle_rotation_wake(
-            timers.iter().map(|(_, timer)| timer.since.as_str()),
+            timers.iter().map(|(_, _, since)| since.as_str()),
             OffsetDateTime::now_utc(),
             Instant::now(),
         )
@@ -434,10 +475,15 @@ impl ConversationService {
 
     async fn reconcile_idle_rotations(&self, now: OffsetDateTime) -> Result<()> {
         let mut first_error = None;
-        for (bot_id, _) in self.records.idle_timers().await? {
-            let activity = self.activity(&bot_id);
-            let _delivery = activity.delivery.lock().await;
-            if let Err(error) = self.rotate(&bot_id, &activity, now).await
+        for (bot_id, topic, _) in self.records.idle_timers().await? {
+            let result = if let Some(topic) = topic {
+                self.reconcile_topic(&bot_id, &topic, now).await
+            } else {
+                let activity = self.activity(&bot_id);
+                let _delivery = activity.delivery.lock().await;
+                self.rotate(&bot_id, &activity, now).await
+            };
+            if let Err(error) = result
                 && first_error.is_none()
             {
                 first_error = Some(error);
@@ -454,11 +500,27 @@ impl ConversationService {
         session_id: &str,
         now: OffsetDateTime,
     ) -> Result<()> {
-        let Some(bot_id) = self.owner_bot_id(session_id).await? else {
+        let Some(owner) = self.control.queries().session_ownership(session_id).await? else {
             return Ok(());
         };
-        self.reconcile_generation(&bot_id, now, IdleTimeoutCheck::Skip)
-            .await
+        let Some(binding) = crate::session_reference::BotSessionRef::from_ownership(&owner) else {
+            return Ok(());
+        };
+        match binding.role {
+            BotRole::Bot => {
+                self.reconcile_generation(binding.bot_id, now, IdleTimeoutCheck::Skip)
+                    .await
+            }
+            BotRole::Topic => {
+                self.reconcile_topic(
+                    binding.bot_id,
+                    binding.topic_id.expect("topic reference"),
+                    now,
+                )
+                .await
+            }
+            _ => Ok(()),
+        }
     }
 
     async fn reconcile_generation(
@@ -525,7 +587,22 @@ impl ConversationService {
         idle_timeout: IdleTimeoutCheck,
     ) -> Result<()> {
         let bot = self.records.get(bot_id).await?;
-        let Some(session) = &bot.current_session_id else {
+        let topic = activity.topic_id.as_deref();
+        let current = match topic {
+            Some(topic) => {
+                sqlx::query_as(
+                    "SELECT s.session_id,t.config_changed FROM bot_topics t JOIN sessions s
+                 ON s.application_id='bot' AND s.application_ref=t.session_ref
+                 WHERE t.bot_id=? AND t.id=? AND t.status='open'",
+                )
+                .bind(bot_id)
+                .bind(topic)
+                .fetch_optional(&self.control.db())
+                .await?
+            }
+            None => bot.current_session_id.clone().map(|id| (id, false)),
+        };
+        let Some((ref session, config_changed)) = current else {
             return Ok(());
         };
         let snapshot = self
@@ -535,6 +612,9 @@ impl ConversationService {
             .await?
             .ok_or_else(|| Error::NotFound(format!("Session {session} not found")))?;
         if snapshot.state == "exited" {
+            if let Some(topic) = topic {
+                return self.clear_topic_session(bot_id, topic).await;
+            }
             self.records.set_current_session(bot_id, None).await?;
             activity.notify(ConversationUpdate::Reset);
             self.retire_obsolete(bot_id, activity).await?;
@@ -547,7 +627,7 @@ impl ConversationService {
                 .iter()
                 .any(|turn| matches!(turn.state.as_str(), "queued" | "running"))
         {
-            self.records.clear_idle_timer(bot_id).await?;
+            self.records.clear_idle_timer(bot_id, topic).await?;
             return Ok(());
         }
 
@@ -572,12 +652,13 @@ impl ConversationService {
             .await?
             .iter()
             .any(|event| event.event_type == "session.compaction_completed");
-        let immediate =
-            compacted || used.is_some_and(|used| self.generation_limits.exceeded(used, window));
+        let immediate = config_changed
+            || compacted
+            || used.is_some_and(|used| self.generation_limits.exceeded(used, window));
         let lower = if immediate {
             false
         } else if used.is_some_and(|used| used > IDLE_TOKEN_LIMIT) {
-            let timer = self.records.idle_timer(bot_id).await?;
+            let timer = self.records.idle_timer(bot_id, topic).await?;
             let current_turn = snapshot.current_turn_id.as_deref();
             match timer {
                 Some(timer) if timer.turn_id.as_deref() == current_turn => {
@@ -589,16 +670,33 @@ impl ConversationService {
                 _ => {
                     let timestamp = now.format(&Rfc3339).expect("UTC timestamp");
                     self.records
-                        .set_idle_timer(bot_id, &timestamp, current_turn)
+                        .set_idle_timer(bot_id, topic, &timestamp, current_turn)
                         .await?;
                     false
                 }
             }
         } else {
-            self.records.clear_idle_timer(bot_id).await?;
+            self.records.clear_idle_timer(bot_id, topic).await?;
             false
         };
         if !immediate && !lower {
+            return Ok(());
+        }
+        if let Some(topic) = topic {
+            if self
+                .control
+                .session_commands()
+                .exit_if_idle(session)
+                .await?
+            {
+                self.clear_topic_session(bot_id, topic).await?;
+                if immediate && !config_changed {
+                    self.topic_session(&bot, topic, None).await?;
+                }
+                activity.notify(ConversationUpdate::TopicChanged {
+                    topic_id: topic.to_owned(),
+                });
+            }
             return Ok(());
         }
         let next = if immediate {
@@ -615,7 +713,7 @@ impl ConversationService {
         };
         let retired = self.retire_obsolete(bot_id, activity).await;
         if !switched? {
-            self.records.clear_idle_timer(bot_id).await?;
+            self.records.clear_idle_timer(bot_id, topic).await?;
         }
         retired?;
         Ok(())

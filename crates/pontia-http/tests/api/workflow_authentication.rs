@@ -203,15 +203,20 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
             .fetch_one(&app.db)
             .await
             .unwrap();
-    assert_eq!(target, ("session".into(), "topic".into()));
+    assert_eq!(target, ("application".into(), "alpha:t".into()));
     assert_eq!(
         bot_post(&app, "wf_alpha/context", Some("topic-token"), &json!({}))
             .await
             .0,
         StatusCode::NOT_FOUND
     );
+    sqlx::raw_sql("UPDATE sessions SET state='exited' WHERE session_id='topic';
+        UPDATE bot_topics SET session_ref='topic:alpha:t:00000000-0000-0000-0000-000000000004' WHERE id='t';
+        INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,session_token)
+        SELECT 'next','generic','busy','bot',session_ref,'pst_v1_next-topic' FROM bot_topics WHERE id='t'")
+        .execute(&app.db).await.unwrap();
     assert_eq!(
-        bot_post(&app, "wf_topic/cancel", Some("topic-token"), &json!({}))
+        bot_post(&app, "wf_topic/cancel", Some("next-topic"), &json!({}))
             .await
             .0,
         StatusCode::OK

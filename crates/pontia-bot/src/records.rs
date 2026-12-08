@@ -188,6 +188,11 @@ impl BotService {
 
     pub async fn update(&self, bot_id: &str, configuration: BotConfiguration) -> Result<Bot> {
         self.validate(&configuration).await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        sqlx::query("UPDATE bot_topics SET config_changed=1 WHERE bot_id=?1 AND session_ref IS NOT NULL
+            AND EXISTS(SELECT 1 FROM bots WHERE bot_id=?1 AND (client_type IS NOT ?2 OR client_key IS NOT ?3 OR model IS NOT ?4 OR reasoning_effort IS NOT ?5))")
+            .bind(bot_id).bind(&configuration.client_type).bind(&configuration.client_key).bind(&configuration.model)
+            .bind(&configuration.reasoning_effort).execute(&mut *tx).await?;
         let bot = sqlx::query_as(
             "UPDATE bots SET name = ?, description = ?, client_type = ?, client_key = ?, model = ?, reasoning_effort = ?,
              avatar_shape = COALESCE(?, avatar_shape), avatar_color = COALESCE(?, avatar_color),
@@ -202,8 +207,9 @@ impl BotService {
         .bind(configuration.avatar_shape)
         .bind(configuration.avatar_color)
         .bind(bot_id)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
+        tx.commit().await?;
         self.updated(bot_id);
         Ok(bot)
     }
@@ -308,52 +314,61 @@ impl BotService {
         .ok_or_else(|| Error::NotFound(format!("Bot {bot_id} not found")))
     }
 
-    pub(crate) async fn idle_timer(&self, bot_id: &str) -> Result<Option<BotIdleTimer>> {
-        let row: Option<(Option<String>, Option<String>)> =
-            sqlx::query_as("SELECT idle_since, idle_turn_id FROM bots WHERE bot_id = ?")
-                .bind(bot_id)
-                .fetch_optional(&self.pool)
-                .await?;
+    pub(crate) async fn idle_timer(
+        &self,
+        bot_id: &str,
+        topic: Option<&str>,
+    ) -> Result<Option<BotIdleTimer>> {
+        let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(if topic.is_some() {
+            "SELECT idle_since,idle_turn_id FROM bot_topics WHERE id=?"
+        } else {
+            "SELECT idle_since, idle_turn_id FROM bots WHERE bot_id = ?"
+        })
+        .bind(topic.unwrap_or(bot_id))
+        .fetch_optional(&self.pool)
+        .await?;
         let Some((since, turn_id)) = row else {
             return Err(Error::NotFound(format!("Bot {bot_id} not found")));
         };
         Ok(since.map(|since| BotIdleTimer { since, turn_id }))
     }
 
-    pub(crate) async fn idle_timers(&self) -> Result<Vec<(String, BotIdleTimer)>> {
-        Ok(sqlx::query_as::<_, (String, String, Option<String>)>(
-            "SELECT bot_id, idle_since, idle_turn_id FROM bots WHERE idle_since IS NOT NULL",
-        )
-        .fetch_all(&self.pool)
-        .await?
-        .into_iter()
-        .map(|(bot_id, since, turn_id)| (bot_id, BotIdleTimer { since, turn_id }))
-        .collect())
+    pub(crate) async fn idle_timers(&self) -> Result<Vec<(String, Option<String>, String)>> {
+        Ok(sqlx::query_as("SELECT bot_id,NULL,idle_since FROM bots WHERE idle_since IS NOT NULL
+            UNION ALL SELECT bot_id,id,idle_since FROM bot_topics WHERE idle_since IS NOT NULL AND status='open'")
+            .fetch_all(&self.pool).await?)
     }
 
     pub(crate) async fn set_idle_timer(
         &self,
         bot_id: &str,
+        topic: Option<&str>,
         since: &str,
         turn_id: Option<&str>,
     ) -> Result<()> {
-        sqlx::query("UPDATE bots SET idle_since = ?, idle_turn_id = ? WHERE bot_id = ?")
-            .bind(since)
-            .bind(turn_id)
-            .bind(bot_id)
-            .execute(&self.pool)
-            .await?;
+        sqlx::query(if topic.is_some() {
+            "UPDATE bot_topics SET idle_since=?,idle_turn_id=? WHERE id=?"
+        } else {
+            "UPDATE bots SET idle_since = ?, idle_turn_id = ? WHERE bot_id = ?"
+        })
+        .bind(since)
+        .bind(turn_id)
+        .bind(topic.unwrap_or(bot_id))
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
-    pub(crate) async fn clear_idle_timer(&self, bot_id: &str) -> Result<()> {
-        sqlx::query(
-            "UPDATE bots SET idle_since = NULL, idle_turn_id = NULL
-             WHERE bot_id = ? AND (idle_since IS NOT NULL OR idle_turn_id IS NOT NULL)",
-        )
-        .bind(bot_id)
-        .execute(&self.pool)
-        .await?;
+    pub(crate) async fn clear_idle_timer(&self, bot_id: &str, topic: Option<&str>) -> Result<()> {
+        let query = if topic.is_some() {
+            "UPDATE bot_topics SET idle_since=NULL,idle_turn_id=NULL WHERE id=? AND idle_since IS NOT NULL"
+        } else {
+            "UPDATE bots SET idle_since=NULL,idle_turn_id=NULL WHERE bot_id=? AND idle_since IS NOT NULL"
+        };
+        sqlx::query(query)
+            .bind(topic.unwrap_or(bot_id))
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
