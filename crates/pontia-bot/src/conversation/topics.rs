@@ -43,9 +43,24 @@ impl ConversationService {
         let activity = self.activity(bot_id);
         let _recording = activity.recording.lock().await;
         let created = self.topics().create_topic(bot_id, input).await?;
+        let topic = &created.topic;
         activity.notify(ConversationUpdate::TopicChanged {
-            topic_id: created.topic.id.clone(),
+            topic_id: topic.id.clone(),
         });
+        self.notify_system(
+            bot_id,
+            &format!("topic-created:{}", topic.id),
+            format!(
+                "Topic created: {id}\nTitle: {:?}\nRoot message ID: {}\nRoot summary: {:?}\n\
+                 For later requests, progress, or results related to this topic, send the details with \
+                 `pontia bot topic send --topic-id {id}` and tell the user which topic is following up. \
+                 The Topic Bot takes over on receipt. Do not assign the work again.",
+                topic.title,
+                topic.root_message_id,
+                topic.root_summary,
+                id = topic.id,
+            ),
+        );
         Ok(created)
     }
 

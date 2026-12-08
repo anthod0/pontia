@@ -337,6 +337,50 @@ async fn targeted_system_notices_reach_only_the_selected_bot() {
 }
 
 #[tokio::test]
+async fn topic_creation_notifies_the_owning_main_session() {
+    let (_root, _pool, client, _control, service) = fixture().await;
+    let (owner, main_session) = bot(&service).await;
+    bot(&service).await;
+    let root = service
+        .send(&owner, "Review the release")
+        .await
+        .unwrap()
+        .message;
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let notices = tokio::spawn(service.system_notices().run(receiver));
+    let before = client.inputs.lock().unwrap().len();
+
+    let created = service
+        .create_topic(
+            &owner,
+            pontia_bot::messages::topics::CreateTopicInput {
+                root_message_id: root.id.clone(),
+                title: "Release".into(),
+                include_context: false,
+            },
+        )
+        .await
+        .unwrap();
+
+    wait_for_inputs(&client, before + 1).await;
+    stop.send(true).unwrap();
+    notices.await.unwrap();
+    let inputs = client.inputs.lock().unwrap();
+    let [delivery] = &inputs[before..] else {
+        panic!("expected a single Topic creation notice");
+    };
+    assert_eq!(delivery.session_id, main_session);
+    for field in [
+        created.topic.id.as_str(),
+        "Release",
+        &root.id,
+        "Review the release",
+    ] {
+        assert!(delivery.input.contains(field), "missing {field}");
+    }
+}
+
+#[tokio::test]
 async fn user_file_edits_reach_every_live_bot_only_when_the_text_changes() {
     let (_root, _pool, client, control, service) = fixture().await;
     let (owner, first) = bot(&service).await;
