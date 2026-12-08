@@ -11,7 +11,6 @@
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import HashIcon from 'phosphor-svelte/lib/HashIcon'
   import { useTopicColumn } from '../../features/bots/topicColumn.svelte'
-  import * as Tooltip from '$lib/components/ui/tooltip'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import { Button } from '$lib/components/ui/button/index.js'
   import * as Popover from '$lib/components/ui/popover'
@@ -99,14 +98,15 @@
     <span class="flex-1"></span>
     {#if !column.visible && column.botPage()}
       {@const fits = column.fits()}
-      {@const label = $t('botTopics.detach')}
-      <Tooltip.Root>
-        <Tooltip.Trigger class="inline-flex size-6 items-center justify-center rounded-item text-muted-foreground hover:bg-sidebar-accent aria-disabled:opacity-50"
-          aria-label={label} title={label} aria-disabled={!fits} onclick={() => { if (fits) column.setDetached(true) }}>
-          <HashIcon class="size-4" />
-        </Tooltip.Trigger>
-        <Tooltip.Content>{label}</Tooltip.Content>
-      </Tooltip.Root>
+      <button
+        type="button"
+        class="inline-flex size-6 items-center justify-center rounded-item text-muted-foreground hover:bg-sidebar-accent aria-disabled:opacity-50"
+        aria-label={$t('botTopics.detach')}
+        aria-disabled={!fits}
+        onclick={() => { if (fits) column.setDetached(true) }}
+      >
+        <HashIcon class="size-4" />
+      </button>
     {/if}
     <DropdownMenu.Root>
       <DropdownMenu.Trigger

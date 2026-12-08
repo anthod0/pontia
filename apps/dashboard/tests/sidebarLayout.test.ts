@@ -243,7 +243,13 @@ test("opens the all sessions page from the Sessions header", async () => {
 test("the Bot header button pins the topics column", async () => {
   render(AppSidebarHost);
 
-  await fireEvent.click(screen.getByRole("button", { name: "Topics column" }));
+  const button = screen.getByRole("button", { name: "Topics column" });
+  await fireEvent.pointerEnter(button, { pointerType: "mouse" });
+  await fireEvent.pointerMove(button, { pointerType: "mouse" });
+  expect(button).not.toHaveAttribute("title");
+  expect(screen.queryByText("Topics column")).toBeNull();
+
+  await fireEvent.click(button);
 
   expect(localStorage.getItem("pontia.topicColumnDetached")).toBe("true");
 });
