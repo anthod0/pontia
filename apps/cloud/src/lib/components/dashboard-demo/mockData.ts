@@ -137,3 +137,57 @@ export function savedMessages(conversation: Conversation, mark: NonNullable<Mess
       .map((message) => ({ thread, message })),
   );
 }
+
+type DemoDiffLine = {
+  number: number;
+  mark: " " | "+" | "-";
+  tokens: { text: string; tone?: "tag" | "word" }[];
+};
+
+const projectDiff: DemoDiffLine[] = [
+  {
+    number: 18,
+    mark: " ",
+    tokens: [{ text: "  " }, { text: "<", tone: "tag" }, { text: "ProjectRow" }],
+  },
+  {
+    number: 19,
+    mark: "-",
+    tokens: [{ text: "    tabindex={" }, { text: "-1", tone: "word" }, { text: "}" }],
+  },
+  {
+    number: 19,
+    mark: "+",
+    tokens: [{ text: "    tabindex={" }, { text: "0", tone: "word" }, { text: "}" }],
+  },
+  { number: 20, mark: " ", tokens: [{ text: "  " }, { text: "/>", tone: "tag" }] },
+];
+
+const reviewDiff: DemoDiffLine[] = files["notes/directory-review.md"]
+  .split("\n")
+  .map((text, i) => ({
+    number: i + 1,
+    mark: "+",
+    tokens: [{ text }],
+  }));
+
+export const gitChanges = [
+  {
+    status: "M",
+    name: "ProjectList.svelte",
+    dir: "src",
+    header: "@@ -18,3 +18,3 @@",
+    rows: projectDiff,
+  },
+  {
+    status: "A",
+    name: "directory-review.md",
+    dir: "notes",
+    header: `@@ -0,0 +1,${reviewDiff.length} @@`,
+    rows: reviewDiff,
+  },
+].map((file) => ({
+  ...file,
+  additions: file.rows.filter((row) => row.mark === "+").length,
+  deletions: file.rows.filter((row) => row.mark === "-").length,
+}));

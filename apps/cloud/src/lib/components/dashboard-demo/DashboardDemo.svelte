@@ -15,10 +15,15 @@
 	import BotAvatarMark from '../bot-story/BotAvatarMark.svelte';
 	import DemoInline from './DemoInline.svelte';
 	import DemoPanel from './DemoPanel.svelte';
-	import { bot, topics, sessions, workflow, type Conversation, type Panel } from './mockData';
+	import { bot, topics, sessions, files, workflow, type Message, type Conversation, type Panel } from './mockData';
 
 	let thread = $state.raw(bot);
-	let contextIndex = $state(0);
+	let query = $state('');
+	let filter = $state('All');
+	let selected = $state.raw<Message | null>(null);
+	let contextIndex = $state<number | null>(null);
+	let recent = $state(Object.keys(files));
+	let feed = $state<HTMLElement>();
 	let tab = $state<Panel>('Messages');
 	let saved = $state<'Todo' | 'Bookmarks'>('Todo');
 	let file = $state<string | null>(null);
@@ -32,7 +37,10 @@
 
 	function select(next: Conversation) {
 		thread = next;
-		contextIndex = 0;
+		contextIndex = null;
+		query = '';
+		filter = 'All';
+		selected = null;
 		tab = next.kind === 'Session' ? 'Files' : 'Messages';
 		file = null;
 		saved = 'Todo';
@@ -46,8 +54,29 @@
 		panel?.focus({ preventScroll: true });
 	}
 	function openFile(path: string) {
+		recent = [path, ...recent.filter(item => item !== path)];
 		file = path;
 		void reveal('Files');
+	}
+	function openPreview(target: string) {
+		url = target;
+		void reveal('Preview');
+	}
+	async function jump(target: Conversation, index: number) {
+		if (target !== thread) {
+			thread = target;
+			contextIndex = null;
+			file = null;
+			workflowDetail = false;
+		}
+		if (width < 900) open = false;
+		await tick();
+		if (!feed) return;
+		const row = feed.querySelector<HTMLElement>(`[data-message="${index}"]`);
+		if (row) {
+			feed.scrollTop += row.getBoundingClientRect().top - feed.getBoundingClientRect().top - (feed.clientHeight - row.clientHeight) / 2;
+			row.focus({ preventScroll: true });
+		}
 	}
 	function closePanel() {
 		open = false;
@@ -92,15 +121,15 @@
 			</button>
 		</header>
 		{#key thread}
-			<div role="log" aria-label="Messages" class="min-h-0 flex-1 overflow-y-auto px-4">
+			<div bind:this={feed} role="log" aria-label="Messages" class="min-h-0 flex-1 overflow-y-auto px-4">
 				<ol class="mx-auto flex max-w-3xl flex-col gap-4 py-3">
 					{#each thread.messages as message, index}
 						{#if thread.kind === 'Topic' && index === 1}<li class="text-center text-xs text-muted-foreground">{thread.messages.length - 1} {thread.messages.length === 2 ? 'reply' : 'replies'}</li>{/if}
-						<li class={['relative flex max-w-[94%] flex-col gap-1', message.user ? 'items-end self-end' : 'items-start', thread.kind === 'Topic' && !message.user && 'pl-8']}>
+						<li data-message={index} tabindex="-1" class={['relative flex max-w-[94%] flex-col gap-1', message.user ? 'items-end self-end' : 'items-start', thread.kind === 'Topic' && !message.user && 'pl-8']}>
 							{#if thread.kind === 'Topic' && !message.user}{@render avatar('absolute top-1 left-0 size-6')}{/if}
 							{#if thread.kind === 'Session' && index === 1}<span class="mb-1 text-xs text-muted-foreground">2 steps ›</span>{/if}
 							<div class={['leading-6', (message.user || thread.kind !== 'Session') && 'rounded-panel px-4 py-2.5', message.user ? 'border border-border bg-background' : thread.kind !== 'Session' && 'bg-muted']}>
-								<DemoInline text={message.text} onlink={openFile} onpreview={target => { url = target; void reveal('Preview'); }} />
+								<DemoInline text={message.text} onlink={openFile} onpreview={openPreview} />
 							</div>
 							{#if message.workflow}
 								<button class="flex w-full max-w-[21em] items-center gap-[0.6em] rounded-item border border-border bg-background px-[0.75em] py-[0.5em] text-left text-(length:--workflow-font-size) leading-snug hover:bg-muted" onclick={() => { workflowDetail = true; void reveal('Workflows'); }}>
@@ -125,9 +154,9 @@
 		</div>
 	</section>
 	{#if visible}
-		<aside bind:this={panel} tabindex="-1" aria-label="Conversation sidebar" class="panel flex min-w-0 flex-col border-l border-border bg-surface outline-none">
+		<aside bind:this={panel} tabindex="-1" aria-label="Conversation sidebar" class:aligned={tab === 'Files' || tab === 'Context' || tab === 'Search' || tab === 'Git'} class="panel flex min-w-0 flex-col border-l border-border bg-surface outline-none">
 			{#key thread}
-				<DemoPanel {thread} {contextIndex} bind:tab bind:file bind:saved bind:workflowDetail {url} onopensession={select} onclose={closePanel} />
+				<DemoPanel bind:query bind:filter bind:selected {thread} {contextIndex} bind:tab bind:file bind:saved bind:workflowDetail {url} {recent} onopenfile={openFile} onpreview={openPreview} onclearfiles={() => recent = []} onjump={jump} onopensession={select} onclose={closePanel} />
 			{/key}
 		</aside>
 	{/if}
@@ -141,5 +170,6 @@
 	.label :global(svg) { width: 14px; }
 	.row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border-radius: var(--radius-item); text-align: left; }
 	.row:hover, .row[aria-current] { background: var(--muted); color: var(--foreground); }
+	@container (width >= 900px) { .panel.aligned { width: min(calc(100cqw - clamp(168px, 20cqw, 240px) - 480px), clamp(360px, 40cqw, 640px)); min-width: 320px; } }
 	@container (width < 900px) { .panel { position: absolute; inset: 0 0 0 auto; z-index: 2; width: min(448px, 100%); box-shadow: -8px 0 24px rgb(0 0 0 / 8%); } }
 </style>

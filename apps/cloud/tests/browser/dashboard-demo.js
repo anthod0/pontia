@@ -51,9 +51,18 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   await selectThread("Check focus restoration");
   await content("Files").waitFor();
   await tab("Git").click();
-  await content("Git").getByRole("heading", { name: "History" }).waitFor();
+  const git = content("Git");
+  await git.getByRole("button", { name: /ProjectList.svelte/ }).click();
+  await git.getByRole("button", { name: "Next file" }).click();
+  await git.getByRole("heading", { name: /directory-review.md/ }).waitFor();
+  await git.getByRole("button", { name: "Back to changes" }).click();
+  await git.getByRole("button", { name: "History" }).waitFor();
   await feed.getByRole("button", { name: /Preview keyboard check/ }).click();
-  await content("Files").getByRole("heading", { name: "Keyboard check" }).waitFor();
+  const files = content("Files");
+  await files.getByRole("tab", { name: "Source" }).click();
+  await files.locator("pre").filter({ hasText: "# Keyboard check" }).waitFor();
+  await files.getByRole("tab", { name: "Preview" }).click();
+  await files.getByRole("heading", { name: "Keyboard check" }).waitFor();
   await capture("03-session-file", frame);
   await selectThread("Build the directory");
   await tab("Preview").click();
@@ -65,11 +74,15 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   await content("Context")
     .getByText(/Should archived projects/)
     .waitFor();
+  await content("Context").getByRole("button", { name: "Show", exact: true }).first().click();
+  if (!(await feed.locator(":focus").innerText()).includes("ready for Friday"))
+    throw new Error("Context jump did not focus the selected message");
   await tab("Search").click();
-  await content("Search").getByRole("textbox").fill("archived");
-  await content("Search")
-    .getByText(/Should archived projects/)
-    .waitFor();
+  const search = content("Search");
+  await search.getByRole("searchbox").fill("archived");
+  await search.getByRole("button", { name: /Should archived projects/ }).click();
+  if (!(await feed.locator(":focus").innerText()).includes("Should archived projects"))
+    throw new Error("Search jump did not focus the matching message");
   await tab("Workflows").click();
   await content("Workflows")
     .getByRole("button", { name: /Review the project directory/ })
