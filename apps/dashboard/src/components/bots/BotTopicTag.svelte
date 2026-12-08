@@ -8,7 +8,7 @@
 
 <button
   type="button"
-  class="inline-flex max-w-full items-center gap-1 rounded-chip bg-muted text-muted-foreground hover:text-heading px-2 py-0.5 text-xs hover:underline"
+  class="inline-flex max-w-full items-center gap-1 rounded-chip bg-muted px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-border hover:text-heading"
   onclick={() => {
     const go = () => openBotView(botId, { topic: topic.id, message })
     if (stack?.layers.length) stack.back(go)

@@ -11,7 +11,7 @@
 
 <button
   type="button"
-  class="inline-flex w-fit max-w-full items-center gap-2 whitespace-nowrap rounded-item bg-muted px-2.5 py-1.5 text-xs text-muted-foreground hover:text-heading focus-visible:ring-2 focus-visible:ring-ring"
+  class="inline-flex w-fit max-w-full items-center gap-2 whitespace-nowrap rounded-item bg-muted px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-border hover:text-heading focus-visible:ring-2 focus-visible:ring-ring"
   onclick={() => openBotView(topic.bot_id, { topic: topic.id })}
 >
   <BotTopicStatus {topic} />
