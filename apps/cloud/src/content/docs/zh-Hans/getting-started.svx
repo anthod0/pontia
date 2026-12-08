@@ -19,6 +19,8 @@
 
 **3.** 打开 [app.pontia.dev](https://app.pontia.dev)。
 
+如果你把 `pontiad` 安装在有公网 IP 或域名的远程服务器上，可以[在同一台服务器上部署私有 `pontia-edge`](/docs/self-hosted-edge#在运行-pontiad-的服务器上部署-edge)，通过 Public Dashboard 直接访问。
+
 **4.** 打开 **Bots**，创建第一个 Bot，并告诉它你希望完成什么。继续阅读 [Bots 指南](/docs/bots)。
 
 更多：[Linux](/docs/platforms/linux) · [macOS](/docs/platforms/macos) · [初始化](/docs/initialization) · [CLI](/docs/cli) · [更新](/docs/updating)

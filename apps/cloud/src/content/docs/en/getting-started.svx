@@ -19,6 +19,8 @@ Requirements: Linux or macOS and at least one [coding agent](/docs/agent-clients
 
 **3.** Open [app.pontia.dev](https://app.pontia.dev).
 
+If you install `pontiad` on a remote server with a public IP address or domain name, you can [deploy a private `pontia-edge` on the same server](/docs/self-hosted-edge#run-the-edge-on-the-same-server-as-pontiad) to access it directly from the Public Dashboard.
+
 **4.** Open **Bots**, create your first Bot, and tell it what you want to accomplish. Continue with the [Bots guide](/docs/bots).
 
 More: [Linux](/docs/platforms/linux) · [macOS](/docs/platforms/macos) · [Initialization](/docs/initialization) · [CLI](/docs/cli) · [Updates](/docs/updating)
