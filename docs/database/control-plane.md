@@ -645,7 +645,9 @@ CREATE TABLE bot_topics (
     awaiting_reply_after INTEGER,
     idle_since TEXT,
     idle_turn_id TEXT,
-    config_changed INTEGER NOT NULL DEFAULT 0
+    config_changed INTEGER NOT NULL DEFAULT 0,
+    summary TEXT CHECK (length(trim(summary)) BETWEEN 1 AND 500 AND length(summary) <= 500 AND instr(summary, char(0)) = 0),
+    summary_updated_at TEXT
 );
 
 CREATE UNIQUE INDEX idx_bot_topics_owner_id ON bot_topics(bot_id, id);

@@ -128,6 +128,11 @@ fn read_peer_text(message: Option<String>) -> Result<String, String> {
 #[derive(Debug, Subcommand)]
 pub(super) enum TopicCommand {
     List,
+    /// Replace this topic's current progress summary (reads stdin when omitted)
+    SetSummary {
+        #[arg(long, allow_hyphen_values = true)]
+        summary: Option<String>,
+    },
     Send {
         #[arg(long, required_unless_present = "to_main", conflicts_with = "to_main")]
         topic_id: Option<String>,
@@ -144,6 +149,15 @@ impl TopicCommand {
     pub(super) fn request(self) -> Result<(&'static str, serde_json::Value), String> {
         let in_topic = std::env::var_os(pontia_bot::identity::TOPIC_ID_ENV).is_some();
         match self {
+            Self::SetSummary { summary } => {
+                let summary = match summary {
+                    Some(summary) => summary,
+                    None => read_message_from_stdin(
+                        "Provide --summary or pipe a summary through stdin",
+                    )?,
+                };
+                Ok(("topic/set-summary", serde_json::json!({"summary": summary})))
+            }
             Self::List if in_topic => Err("Only the main Bot can list topics".into()),
             Self::List => Ok(("topic/list", serde_json::json!({}))),
             Self::Send {
@@ -245,6 +259,9 @@ pub(super) enum TodoCommand {
     after_help = "Example:\n  pontia bot send-to-user <<'EOF'\nMarkdown with `code`, $(literal text), and multiple lines.\nEOF"
 )]
 pub(super) struct SendToUser {
+    /// Update this topic's progress summary when sending the reply
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    topic_summary: Option<String>,
     /// Earlier message in this Bot chat that this reply follows (repeat up to five times)
     #[arg(long = "related-to", value_name = "ID")]
     related_to: Vec<String>,
@@ -258,6 +275,8 @@ pub(super) struct SendToUser {
 
 #[derive(Serialize)]
 pub(super) struct SendToUserRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    topic_summary: Option<String>,
     message: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     related_to: Vec<String>,
@@ -291,6 +310,7 @@ impl SendToUser {
              EOF",
         )?;
         Ok(SendToUserRequest {
+            topic_summary: self.topic_summary,
             message,
             related_to: self.related_to,
             todo: self.todo,

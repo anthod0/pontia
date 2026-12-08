@@ -24,6 +24,7 @@ async fn closing_todos_is_atomic_scoped_and_links_the_explanation() {
     let reply = |chat: usize, message: &str, todo, targets: &[&str]| ReplyRequest {
         session_id: chats[chat].1.clone(),
         input: Reply {
+            topic_summary: None,
             message: message.to_owned(),
             todo,
             related_to: vec![],
@@ -114,6 +115,7 @@ async fn user_todo_changes_notify_once_and_preserve_who_closed_it() {
     let reply = |message, todo, resolve_todos| ReplyRequest {
         session_id: session.clone(),
         input: Reply {
+            topic_summary: None,
             message,
             todo,
             related_to: vec![],

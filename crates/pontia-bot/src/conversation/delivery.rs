@@ -518,7 +518,21 @@ impl ConversationService {
             .await?
             .ok_or_else(|| Error::NotFound(format!("Session {session_id} not found")))?;
         let position = snapshot.event_position;
-        let payload = if let Some(id) = user_message {
+        let remind_topic = if let Some(topic) = &activity.topic_id {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT 1 FROM bot_topic_messages tm
+                 JOIN bot_messages m ON m.id=tm.message_id JOIN bot_topics t ON t.id=tm.topic_id
+                 WHERE t.id=? AND tm.membership='reply' AND m.kind='bot_reply'
+                   AND tm.message_timeline_ms > coalesce(round(unixepoch(t.summary_updated_at,'subsec') * 1000), -1)
+                 LIMIT 1 OFFSET 2)",
+            )
+            .bind(topic)
+            .fetch_one(&self.control.db())
+            .await?
+        } else {
+            false
+        };
+        let mut payload = if let Some(id) = user_message {
             let content = if let Some(quote) = crate::quote::Quote::for_prompt(input) {
                 quote.format_for_prompt(
                     self.quote_in_context(bot_id, session_id, activity, &quote.target.0)
@@ -540,6 +554,13 @@ impl ConversationService {
         } else {
             InputPayload::from(input)
         };
+        if remind_topic {
+            let after_source = payload.text.find('\n').unwrap_or(payload.text.len());
+            payload.text.insert_str(
+                after_source,
+                "\nReminder: If progress has changed, refresh the topic summary.",
+            );
+        }
         self.set_awaiting_reply(bot_id, activity.topic_id.as_deref(), true, Some(position))
             .await?;
         let result = send_input(&self.control, session_id, payload, send_mode).await;

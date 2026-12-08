@@ -158,6 +158,7 @@ pub(super) async fn answer(conversation: &ConversationService, session: &str) {
         .send_to_user(ReplyRequest {
             session_id: session.into(),
             input: Reply {
+                topic_summary: None,
                 todo: false,
                 resolve_todos: vec![],
                 related_to: vec![],

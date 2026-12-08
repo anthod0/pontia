@@ -301,6 +301,9 @@ impl MessageService {
             }
         }
         if let Some(id) = topic_id {
+            if let Some(summary) = &reply.topic_summary {
+                topics::set_session_summary(&mut tx, bot_id, id, session_id, summary).await?;
+            }
             let topic: TopicRef =
                 sqlx::query_as("SELECT id,title,color FROM bot_topics WHERE bot_id=? AND id=?")
                     .bind(bot_id)

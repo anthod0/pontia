@@ -930,3 +930,41 @@ async fn topic_commands_route_one_destination_and_preserve_stdin_and_reply() {
     assert!(list.cli(&["topic", "list"]).await.status.success());
     assert_eq!(list.requests.try_recv().unwrap()["input"], json!({}));
 }
+
+#[tokio::test]
+async fn topic_summary_commands_preserve_reply_and_summary_inputs() {
+    let mut set = Fixture::new("topic/set-summary", json!({"updated":true})).await;
+    let args = ["topic", "set-summary"];
+    assert!(
+        set.cli_with_stdin(&args, "等待结果\n")
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        set.requests.try_recv().unwrap()["input"],
+        json!({"summary":"等待结果\n"})
+    );
+    assert!(
+        set.cli(&["topic", "set-summary", "--summary", "结果已确认"])
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        set.requests.try_recv().unwrap()["input"],
+        json!({"summary":"结果已确认"})
+    );
+    let mut reply = Fixture::new("send-to-user", json!({"sent":true})).await;
+    assert!(
+        reply
+            .cli_with_stdin(&["send-to-user", "--topic-summary", "已完成"], "详细答复")
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        reply.requests.try_recv().unwrap()["input"],
+        json!({"message":"详细答复","topic_summary":"已完成"})
+    );
+}

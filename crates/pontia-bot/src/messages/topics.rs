@@ -92,6 +92,8 @@ pub struct BotTopicSummary {
     pub reply_count: i64,
     pub open_todo_count: i64,
     pub latest_reply: Option<TopicLatestReply>,
+    pub summary: Option<String>,
+    pub summary_updated_at: Option<String>,
     pub root_summary: Option<String>,
 }
 
@@ -123,6 +125,8 @@ impl From<TopicActivity> for TopicWorkStatus {
 
 #[derive(FromRow)]
 struct SummaryRow {
+    summary: Option<String>,
+    summary_updated_at: Option<String>,
     #[sqlx(flatten)]
     topic: TopicRef,
     bot_id: String,
@@ -162,6 +166,8 @@ impl From<SummaryRow> for BotTopicSummary {
         });
         let reply_count = row.message_count - i64::from(row.root_message_id.is_some());
         Self {
+            summary: row.summary,
+            summary_updated_at: row.summary_updated_at,
             id: row.topic.id,
             title: row.topic.title,
             color: row.topic.color,
@@ -464,6 +470,36 @@ impl TopicService {
         .fetch_optional(&self.pool)
         .await?)
     }
+}
+
+pub(crate) fn topic_session_required() -> Error {
+    Error::Conflict {
+        code: "bot_session_required",
+        message: "An active Topic Session is required".into(),
+    }
+}
+
+pub(crate) async fn set_session_summary(
+    conn: &mut SqliteConnection,
+    bot: &str,
+    topic: &str,
+    session: &str,
+    summary: &str,
+) -> Result<()> {
+    let summary = summary.trim();
+    if !(1..=500).contains(&summary.chars().count()) || summary.contains('\0') {
+        return Err(Error::Domain(
+            "Topic summary must contain 1 to 500 text characters".into(),
+        ));
+    }
+    let updated = sqlx::query("UPDATE bot_topics SET summary=?, summary_updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        WHERE bot_id=? AND id=? AND status='open' AND session_ref=(SELECT application_ref FROM sessions
+        WHERE session_id=? AND application_id='bot' AND state NOT IN ('exited','error'))")
+        .bind(summary).bind(bot).bind(topic).bind(session).execute(conn).await?;
+    if updated.rows_affected() != 1 {
+        return Err(topic_session_required());
+    }
+    Ok(())
 }
 
 async fn topic_summary(

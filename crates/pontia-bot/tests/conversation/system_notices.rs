@@ -32,6 +32,7 @@ async fn todo(service: &ConversationService, session: &str, text: &str) -> Strin
         .send_to_user(ReplyRequest {
             session_id: session.into(),
             input: Reply {
+                topic_summary: None,
                 message: text.into(),
                 todo: true,
                 related_to: vec![],

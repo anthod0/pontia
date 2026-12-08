@@ -668,6 +668,78 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
         .unwrap();
     sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,session_token) VALUES ('topic','generic','idle','bot',?,'pst_v1_topic')")
         .bind(reference).execute(&app.db).await.unwrap();
+    for (endpoint, input) in [
+        ("topic/set-summary", json!({"summary":"Ready"})),
+        (
+            "send-to-user",
+            json!({"message":"Reply", "topic_summary":"Ready"}),
+        ),
+    ] {
+        for (caller, token) in [
+            ("main-a", "main-a"),
+            ("reader", "reader"),
+            ("helper", "helper"),
+            ("topic", "main-a"),
+        ] {
+            let (status, body) = chat_tool(&app, endpoint, caller, token, input.clone()).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        }
+        let mut cross_topic = input.clone();
+        cross_topic["topic_id"] = json!("cold");
+        assert!(
+            !chat_tool(&app, endpoint, "topic", "topic", cross_topic)
+                .await
+                .0
+                .is_success()
+        );
+        for invalid in [" ".into(), "界".repeat(501)] {
+            let mut invalid_input = input.clone();
+            invalid_input[if endpoint == "send-to-user" {
+                "topic_summary"
+            } else {
+                "summary"
+            }] = json!(invalid);
+            assert!(
+                !chat_tool(&app, endpoint, "topic", "topic", invalid_input)
+                    .await
+                    .0
+                    .is_success()
+            );
+        }
+    }
+    let (status, body) = chat_tool(
+        &app,
+        "topic/set-summary",
+        "topic",
+        "topic",
+        json!({"summary":"界".repeat(500)}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = chat_tool(
+        &app,
+        "send-to-user",
+        "topic",
+        "topic",
+        json!({"message":"Reply","topic_summary":"Ready"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let failed = chat_tool(
+        &app,
+        "send-to-user",
+        "topic",
+        "topic",
+        json!({"message":"Reply","topic_summary":"Must roll back","resolve_todos":["missing"]}),
+    )
+    .await;
+    assert!(!failed.0.is_success());
+    let replies: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM bot_messages WHERE content='Reply'")
+            .fetch_one(&app.db)
+            .await
+            .unwrap();
+    assert_eq!(replies, 1);
     let read = json!({"action":"topic","topic_id":"cold","limit":10});
     for caller in ["main-a", "topic"] {
         let (status, body) = chat_tool(&app, "chat-history", caller, caller, read.clone()).await;
@@ -683,7 +755,10 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
     assert_eq!(cold["title"], "Cold");
     assert_eq!(cold["status"], "open");
     assert!(cold["last_activity_at"].is_string());
-    assert!(topics.iter().any(|row| row["id"] == "live"));
+    assert!(cold["summary"].is_null());
+    let live = topics.iter().find(|row| row["id"] == "live").unwrap();
+    assert_eq!(live["summary"], "Ready");
+    assert!(live["summary_updated_at"].as_str().unwrap().ends_with('Z'));
     for (endpoint, caller, token, input, expected) in [
         (
             "topic/list",
@@ -769,6 +844,18 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
         .execute(&app.db)
         .await
         .unwrap();
+    assert_eq!(
+        chat_tool(
+            &app,
+            "topic/set-summary",
+            "topic",
+            "topic",
+            json!({"summary":"stale"})
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
     assert_eq!(
         chat_tool(
             &app,

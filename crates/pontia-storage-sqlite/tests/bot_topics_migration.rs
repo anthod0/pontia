@@ -70,6 +70,26 @@ async fn upgrading_keeps_history_and_cascades_only_topic_memberships() {
     }
     sqlx::query("INSERT INTO bot_topics(id,bot_id,title) VALUES('direct','b','Direct'),('empty','b','Empty')")
         .execute(&pool).await.unwrap();
+    let summary: (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT summary,summary_updated_at FROM bot_topics WHERE id='t'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(summary, (None, None));
+    for (value, valid) in [
+        (String::new(), false),
+        ("界".repeat(500), true),
+        ("界".repeat(501), false),
+    ] {
+        assert_eq!(
+            sqlx::query("UPDATE bot_topics SET summary=? WHERE id='t'")
+                .bind(value)
+                .execute(&pool)
+                .await
+                .is_ok(),
+            valid
+        );
+    }
     let retained: i64 =
         sqlx::query_scalar("SELECT count(*) FROM bot_topic_messages WHERE topic_id='t'")
             .fetch_one(&pool)

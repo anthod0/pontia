@@ -201,6 +201,7 @@ pub struct ReplyRequest {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reply {
+    pub topic_summary: Option<String>,
     pub message: String,
     #[serde(default)]
     pub related_to: Vec<String>,
@@ -512,6 +513,9 @@ impl ConversationService {
         let (bot_id, topic) = self
             .require_conversation_session(&request.session_id)
             .await?;
+        if request.input.topic_summary.is_some() && topic.is_none() {
+            return Err(crate::messages::topics::topic_session_required());
+        }
         if request.input.message.trim().is_empty() {
             return Err(Error::Domain("message cannot be empty".into()));
         }

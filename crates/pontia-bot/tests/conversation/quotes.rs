@@ -312,6 +312,7 @@ async fn bot_replies_and_their_links_are_all_or_nothing() {
     let reply = |targets: Vec<String>| ReplyRequest {
         session_id: session.clone(),
         input: Reply {
+            topic_summary: None,
             message: "Response".into(),
             todo: false,
             resolve_todos: vec![],

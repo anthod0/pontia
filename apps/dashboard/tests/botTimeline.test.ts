@@ -349,6 +349,8 @@ test("a live topic reply updates its opening card without entering the feed", as
     archived_at: null,
     root_message_id: root.id,
     work_status: { kind: "idle" },
+    summary: null,
+    summary_updated_at: null,
     root_summary: root.content,
     created_at: root.created_at,
     last_activity_at: root.created_at,

@@ -483,6 +483,27 @@ pub async fn peer_send(
     )))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetTopicSummary {
+    summary: String,
+}
+
+pub async fn topic_set_summary(
+    State(state): State<BotState>,
+    headers: HeaderMap,
+    request: Result<Json<BotToolRequest<SetTopicSummary>>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    super::bot_context::authorize_tool(&state, &headers, &request.session_id).await?;
+    state
+        .bots()
+        .set_topic_summary(&request.session_id, &request.input.summary)
+        .await
+        .map_err(bot_tool_error)?;
+    Ok(ok(json!({"updated": true})))
+}
+
 pub async fn topic_list(
     State(state): State<BotState>,
     headers: HeaderMap,

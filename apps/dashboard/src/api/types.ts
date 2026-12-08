@@ -149,6 +149,8 @@ export interface BotTopicSummary extends BotTopicRef {
   message_count: number;
   reply_count: number;
   open_todo_count: number;
+  summary: string | null;
+  summary_updated_at: string | null;
   root_summary: string | null;
   latest_reply: (Pick<BotMessage, "id" | "kind" | "created_at"> & { summary: string }) | null;
 }

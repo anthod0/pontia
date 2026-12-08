@@ -990,6 +990,8 @@ const renewalTopic = {
   status: "open" as const,
   archived_at: null,
   pinned: false,
+  summary: null,
+  summary_updated_at: null,
   root_summary: reply.content,
   latest_reply: null,
 };

@@ -576,6 +576,8 @@ function sidebarTopic(botId: string): BotTopicSummary {
     reply_count: 0,
     open_todo_count: 0,
     root_message_id: null,
+    summary: null,
+    summary_updated_at: null,
     root_summary: null,
     latest_reply: null,
   };

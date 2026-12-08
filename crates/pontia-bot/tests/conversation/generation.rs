@@ -109,6 +109,7 @@ async fn exited_session_is_rebuilt_with_literal_braces_in_bot_reply() {
         .send_to_user(ReplyRequest {
             session_id: old.clone(),
             input: Reply {
+                topic_summary: None,
                 todo: false,
                 resolve_todos: vec![],
                 related_to: vec![],
@@ -405,6 +406,7 @@ async fn both_upper_limits_wait_for_idle_and_keep_helpers_and_work_status() {
             .send_to_user(ReplyRequest {
                 session_id: old.clone(),
                 input: Reply {
+                    topic_summary: None,
                     todo: false,
                     resolve_todos: vec![],
                     related_to: vec![],
@@ -1406,6 +1408,7 @@ async fn an_in_flight_reply_cannot_commit_after_its_generation_is_detached() {
     let reply = conversation.send_to_user(ReplyRequest {
         session_id: session,
         input: Reply {
+            topic_summary: None,
             message: "late reply".into(),
             todo: false,
             related_to: vec![],

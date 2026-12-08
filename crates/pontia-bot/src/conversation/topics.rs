@@ -12,10 +12,12 @@ pub struct ActiveTopic {
     pub title: String,
     pub status: crate::messages::topics::TopicStatus,
     pub last_activity_at: String,
+    pub summary: Option<String>,
+    pub summary_updated_at: Option<String>,
     pub open_todo_count: i64,
 }
 
-const ACTIVE_TOPICS: &str = "SELECT t.id,t.title,t.status,t.last_activity_at,t.last_activity_ms,
+const ACTIVE_TOPICS: &str = "SELECT t.id,t.title,t.status,t.summary,t.summary_updated_at,t.last_activity_at,t.last_activity_ms,
     (SELECT count(*) FROM bot_topic_messages tm JOIN bot_todos d ON d.message_id=tm.message_id
      WHERE tm.topic_id=t.id AND d.state='open') AS open_todo_count
     FROM bot_topics t WHERE t.bot_id=? AND t.status='open'";
@@ -57,6 +59,16 @@ impl ConversationService {
         .bind(&bot.bot_id)
         .fetch_all(&self.control.db())
         .await?)
+    }
+
+    pub async fn set_topic_summary(&self, session: &str, summary: &str) -> Result<()> {
+        let (bot, topic) = self
+            .topic_owner(session)
+            .await?
+            .ok_or_else(crate::messages::topics::topic_session_required)?;
+        let mut conn = self.control.db().acquire().await?;
+        crate::messages::topics::set_session_summary(&mut conn, &bot, &topic, session, summary)
+            .await
     }
 
     pub(super) fn topics(&self) -> TopicService {

@@ -28,6 +28,7 @@ async fn concurrent_create_imports_only_ancestors_and_descendants() {
     let reply = |target: &str| ReplyRequest {
         session_id: session.clone(),
         input: Reply {
+            topic_summary: None,
             message: "followup".into(),
             todo: false,
             related_to: vec![target.into()],
@@ -220,6 +221,7 @@ async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membersh
     let reply = |related_to, resolve_todos, todo| ReplyRequest {
         session_id: session.clone(),
         input: Reply {
+            topic_summary: None,
             message: "update".into(),
             related_to,
             resolve_todos,
@@ -378,6 +380,7 @@ async fn archived_topic_keeps_its_pin_and_excludes_late_bot_replies() {
         .send_to_user(ReplyRequest {
             session_id: session,
             input: Reply {
+                topic_summary: None,
                 message: "late reply".into(),
                 related_to: vec![root.id],
                 resolve_todos: vec![],
@@ -614,6 +617,7 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
     let reply = ReplyRequest {
         session_id: second_session.clone(),
         input: Reply {
+            topic_summary: None,
             message: "done".into(),
             related_to: vec![],
             resolve_todos: vec![],
@@ -720,6 +724,7 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         .send_to_user(ReplyRequest {
             session_id: main.clone(),
             input: Reply {
+                topic_summary: None,
                 message: "release scope ".repeat(50),
                 related_to: vec![context.id],
                 resolve_todos: vec![],
@@ -1127,4 +1132,59 @@ async fn direct_topics_deliver_a_greeting_notice_or_the_first_user_message() {
             assert!(delivery.input.contains("pontia bot send-to-user"));
         }
     }
+}
+
+#[tokio::test]
+async fn topic_summary_reminder_follows_three_topic_replies_and_resets_on_update() {
+    let (_root, pool, client, _, service) = fixture().await;
+    let (bot, _) = bot(&service).await;
+    sqlx::query("INSERT INTO bot_topics(id,bot_id,title) VALUES ('review',?,'Review')")
+        .bind(&bot)
+        .execute(&pool)
+        .await
+        .unwrap();
+    service
+        .deliver_topic_input(&bot, "review", "begin")
+        .await
+        .unwrap();
+    let session = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    for count in 1..=3 {
+        service
+            .send_to_user(ReplyRequest {
+                session_id: session.clone(),
+                input: Reply {
+                    topic_summary: None,
+                    message: format!("Update {count}"),
+                    related_to: vec![],
+                    todo: false,
+                    resolve_todos: vec![],
+                },
+            })
+            .await
+            .unwrap();
+        service
+            .send_in_topic(&bot, "Continue", Some("review"))
+            .await
+            .unwrap();
+        let inputs = client.inputs.lock().unwrap();
+        let text = &inputs.last().unwrap().input;
+        assert!(text.starts_with("Source: User\n"));
+        assert_eq!(text.contains("refresh the topic summary"), count == 3);
+    }
+    service
+        .set_topic_summary(&session, "Review complete")
+        .await
+        .unwrap();
+    service
+        .deliver_topic_input(&bot, "review", "next")
+        .await
+        .unwrap();
+    assert_eq!(client.inputs.lock().unwrap().last().unwrap().input, "next");
 }
