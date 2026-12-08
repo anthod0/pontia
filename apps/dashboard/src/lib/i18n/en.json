@@ -873,6 +873,7 @@
   "chat.loadingConversation": "Loading conversation",
   "chat.pickExisting": "Pick an existing session to continue.",
   "chat.createFirst": "Create one from Session Console first.",
+  "workspaces.other": "Other",
   "workspaces.noWorkspace": "No workspace",
   "common.closed": "Closed",
   "chat.errorResult": "Error / result",

@@ -1,3 +1,4 @@
+import "../shallowRouting";
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { beforeEach, expect, test, vi } from "vitest";
 import SessionsPage from "../../src/pages/SessionsPage.svelte";
@@ -179,4 +180,23 @@ test("shows the sessions loading failure without an empty state", () => {
 
   expect(screen.getByRole("alert")).toHaveTextContent("Failed to load");
   expect(screen.queryByText("No sessions")).not.toBeInTheDocument();
+});
+
+test("a workspace link scopes active, paginated, pinned and archived sessions", async () => {
+  window.history.replaceState({}, "", "/dashboard/sessions?workspace=workspace-2");
+  for (const group of ["active", "list", "pinned", "archived"] as const) {
+    mocks[group].set(
+      ["workspace-1", "workspace-2"].map((workspace_id) =>
+        session({ workspace_id, session_id: group + workspace_id, title: group + workspace_id }),
+      ),
+    );
+  }
+  render(SessionsPage);
+  for (const group of ["active", "list", "archived", "pinned"]) {
+    if (group === "archived" || group === "pinned") {
+      await fireEvent.click(screen.getByRole("tab", { name: new RegExp(group, "i") }));
+    }
+    expect(screen.getByText(group + "workspace-2")).toBeVisible();
+    expect(screen.queryByText(group + "workspace-1")).toBeNull();
+  }
 });

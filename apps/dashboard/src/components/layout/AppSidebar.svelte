@@ -13,6 +13,7 @@
   import { returnToLastPage } from '$lib/lastPage'
   import * as Sidebar from '$lib/components/ui/sidebar/index.js'
   import { shortcuts } from '$lib/shortcuts/store.svelte'
+  import { provideRailFlyout } from './railFlyout'
   import DeviceSessionList from './DeviceSessionList.svelte'
   import DeviceBotList from '../bots/DeviceBotList.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
@@ -29,6 +30,7 @@
     showBackToChat?: boolean
     showSchedule?: boolean
   } = $props()
+  provideRailFlyout()
   const sidebar = Sidebar.useSidebar()
   let currentPath = $state(dashboardRelativePath())
   const settingsPath = $derived(isSettingsPath(currentPath))

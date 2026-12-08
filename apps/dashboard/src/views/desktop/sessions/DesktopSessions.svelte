@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state'
   import { sessionClientKey, clientDisplayName } from '../../../clients'
   import { statusLabel } from '$lib/i18n/status';
   import { t, currentLocale } from '$lib/i18n';
@@ -19,9 +20,16 @@
   const device = useDeviceRuntime();
 
   let selectedTab = $state('all')
-  const sessions = createSessionList(device)
+  const workspace = $derived(page.url.searchParams.get('workspace'))
+  const sessions = createSessionList(device, true, () => workspace ?? '')
   const overviewQuery = sessions.query
-  const overview = $derived(sessions.overview)
+  const overview = $derived.by(() => {
+    const all = sessions.overview
+    if (workspace === null) return all
+    const matches = (session: SessionView) => (session.workspace_id ?? '') === workspace
+    return { ...all, active: all.active.filter(matches), pinned: all.pinned.filter(matches),
+      archived: all.archived.filter(matches), list: all.list.filter(matches) }
+  })
   const activeIds = $derived(new Set(overview.active.map((session) => session.session_id)))
   const listSessions = $derived(overview.list.filter((session) => !activeIds.has(session.session_id)))
   const selectedCount = $derived(

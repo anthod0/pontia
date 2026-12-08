@@ -1098,7 +1098,7 @@ test("the collapsed icon rail keeps New Chat and marks it active on the default 
   expect(mocks.navigate).toHaveBeenCalledWith("/");
 });
 
-test("the collapsed rail shows active client icons and their session titles", async () => {
+test("the collapsed rail opens both active sessions from one workspace button", async () => {
   const open = chatSession("open", "busy", "2026-05-14");
   mocks.sessions.set([
     { ...open, title: "Review changes" },
@@ -1116,15 +1116,17 @@ test("the collapsed rail shows active client icons and their session titles", as
       .find((button) => button.dataset.sidebar === "menu-button")!
       .closest("ul")!,
   );
-  const button = rail.getByRole("button", { name: "Review changes" });
-  expect(button.querySelector("svg")).toBeInTheDocument();
+  const button = rail.getByRole("button", { name: "First workspace" });
   expect(button).toHaveAttribute("data-active", "true");
-  expect(rail.queryByRole("button", { name: "closed" })).toBeNull();
-  await fireEvent.pointerMove(button, { pointerType: "mouse" });
-  expect(
-    await screen.findByText("Review changes", { selector: "[data-slot=tooltip-content]" }),
-  ).toBeVisible();
-  await fireEvent.click(rail.getByRole("button", { name: "fallback" }));
+  expect(rail.getAllByRole("button")).toHaveLength(2);
+  await fireEvent.pointerEnter(button, { pointerType: "mouse" });
+  const dialog = within(await screen.findByRole("dialog", { name: "First workspace" }));
+  expect(dialog.getByRole("link", { name: "Review changes" })).toHaveAttribute(
+    "data-active",
+    "true",
+  );
+  expect(dialog.queryByRole("link", { name: "closed" })).toBeNull();
+  await fireEvent.click(dialog.getByRole("link", { name: "fallback" }));
   expect(mocks.navigate).toHaveBeenCalledWith("/chat/second", undefined, {
     scope: undefined,
     preserveSidePanel: true,

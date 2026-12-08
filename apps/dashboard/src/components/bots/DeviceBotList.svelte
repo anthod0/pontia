@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
+  import { useRailFlyout } from '../layout/railFlyout'
   import { createBotDirectory } from '../../features/bots/botDirectory.svelte'
   import { toast } from 'svelte-sonner'
   import { page } from '$app/state'
@@ -31,7 +33,15 @@
   let selection = $derived({ botId: activeBotId, collapsed: false })
   let flyout = $state<{bot: Bot; anchor: HTMLElement; href: string} | null>(null)
   let flyoutOpen = $state(false)
+  const railFlyout = useRailFlyout()
+  const owner = { close: () => { flyoutOpen = false } }
+  $effect(() => {
+    if (flyoutOpen && rail && !column.visible) railFlyout.open(owner)
+    else railFlyout.release(owner)
+  })
+  onDestroy(() => railFlyout.release(owner))
   function showFlyout(bot: Bot, href: string, anchor: HTMLElement) {
+    railFlyout.open(owner)
     flyout = {bot, href, anchor}
     flyoutOpen = true
   }
@@ -167,7 +177,10 @@
                     <a {...props} {href} aria-current={stream ? 'page' : undefined}
                       aria-expanded={!rail && !column.visible ? expanded : undefined}
                       aria-haspopup={rail && !column.visible ? 'dialog' : undefined}
-                      onpointerenter={event => {if (rail && !column.visible && event.pointerType === 'mouse') showFlyout(bot, href, event.currentTarget)}}
+                      onpointerenter={event => {
+                        const anchor = event.currentTarget
+                        if (rail && !column.visible) railFlyout.hover(event, () => showFlyout(bot, href, anchor))
+                      }}
                       draggable={(directory.bots?.length ?? 0) > 1}
                       ondragstart={(event) => {
                         if (!event.dataTransfer) return

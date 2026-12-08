@@ -29,10 +29,13 @@
   import { createSessionList } from '../../features/sessions/sessionList.svelte'
   import { sessionChatTitle } from '$lib/session-chat/sessionChat'
   import { sessionStateDotClass } from '$lib/sessionState'
+  import WorkspaceFlyout from './WorkspaceFlyout.svelte'
+  import { workspaceGroups } from './workspaceGroups'
   import ClientIcon from '../chat/ClientIcon.svelte'
   import RenameSessionDialog from '../chat/RenameSessionDialog.svelte'
   import type { SessionView } from '../../api/types'
   const device = useDeviceRuntime();
+  const { sessionDetail } = device.sessions
   const sidebar = Sidebar.useSidebar();
   const { createWorkspacesQuery } = device.workspaceQueries;
 
@@ -281,20 +284,12 @@
         <span>{$t('nav.newChat')}</span>
       </Sidebar.MenuButton>
     </Sidebar.MenuItem>
-    {#each recentActiveSessions(overview, $selectedWorkspaceId) as session (session.session_id)}
-      {@const title = sessionChatTitle(session, $t)}
-      <Sidebar.MenuItem>
-        <Sidebar.MenuButton class="relative justify-center"
-          aria-label={title} isActive={isSessionActive(session.session_id)} tooltipContent={title}
-          onclick={() => openSession(session.session_id)}>
-          <ClientIcon clientType={session.client_type} clientKey={sessionClientKey(session)} />
-          {#if session.state !== 'idle'}
-            <span role="img" aria-label={statusLabel(session.state, $t)}
-              class={cn('pointer-events-none absolute right-1 bottom-1 size-1.5 rounded-full ring-1 ring-sidebar', sessionStateDotClass(session.state))}></span>
-          {/if}
-        </Sidebar.MenuButton>
-      </Sidebar.MenuItem>
-    {/each}
+    <WorkspaceFlyout
+      groups={workspaceGroups(recentActiveSessions(overview, $selectedWorkspaceId), workspacesQuery.data ?? [], $t('workspaces.other'))}
+      currentWorkspace={$sessionDetail && isSessionActive($sessionDetail.session.session_id) ? $sessionDetail.session.workspace_id ?? '' : undefined}
+      {isSessionActive} {openSession} {handle} {sessionMenuItems}
+      busyId={renamingSessionId ?? sessions.busyId}
+    />
   </Sidebar.Menu>
 </Sidebar.Group>
 {/if}

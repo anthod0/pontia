@@ -873,6 +873,7 @@
   "chat.loadingConversation": "会話を読み込み中",
   "chat.pickExisting": "既存のセッションを選んで続行してください。",
   "chat.createFirst": "先にセッションコンソールで作成してください。",
+  "workspaces.other": "その他",
   "workspaces.noWorkspace": "ワークスペースなし",
   "common.closed": "終了済み",
   "chat.errorResult": "エラー・結果",

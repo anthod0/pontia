@@ -873,6 +873,7 @@
   "chat.loadingConversation": "正在加载对话",
   "chat.pickExisting": "选择已有会话以继续。",
   "chat.createFirst": "请先从会话控制台创建会话。",
+  "workspaces.other": "其他",
   "workspaces.noWorkspace": "无工作区",
   "common.closed": "已关闭",
   "chat.errorResult": "错误 / 结果",
