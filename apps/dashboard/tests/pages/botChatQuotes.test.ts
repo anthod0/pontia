@@ -1047,6 +1047,11 @@ test("the detached group opens topics across pages in pinned and recent activity
   expect(links).toEqual(["0", "1", "2", "3", "4"]);
   await fireEvent.click(oldest);
   expect(new URL(location.href).searchParams.get("topic")).toBe("4");
+
+  const allTopics = screen.getByRole("link", { name: /All topics/ });
+  expect(within(allTopics.closest("li")!).queryByRole("button")).toBeNull();
+  await fireEvent.click(allTopics);
+  expect(new URL(location.href).searchParams.get("view")).toBe("topics");
 });
 
 test("the sidebar keeps a linked archived topic in its four shortcuts until the user leaves it", async () => {

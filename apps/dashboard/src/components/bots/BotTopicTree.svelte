@@ -98,12 +98,11 @@
       </Sidebar.MenuSubItem>
     {/each}
     {#if showAllTopics && first}
-      <Sidebar.MenuSubItem class="flex items-center">
-        <Sidebar.MenuSubButton href={href + '?view=topics'} class={rowClass + ' flex-1'} isActive={view?.mode === 'list'} aria-current={view?.mode === 'list' ? 'page' : undefined}
+      <Sidebar.MenuSubItem>
+        <Sidebar.MenuSubButton href={href + '?view=topics'} class={rowClass} isActive={view?.mode === 'list'} aria-current={view?.mode === 'list' ? 'page' : undefined}
         onclick={event => {event.preventDefault(); void select({view:'topics'})}}>
         <span class="flex-1">{$t('botTopics.allTopics')}</span>{#if !columnBot}<span class="text-xs text-muted-foreground">{first.open_count}</span>{/if}<CaretRightIcon class="size-3!"/>
         </Sidebar.MenuSubButton>
-        {#if columnBot}<BotNewTopicButton {botId} onopen={id => select({topic:id})}/>{/if}
       </Sidebar.MenuSubItem>
     {/if}
   </Sidebar.MenuSub>
