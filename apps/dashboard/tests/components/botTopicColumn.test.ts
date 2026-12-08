@@ -54,6 +54,17 @@ test("disables topic creation when the route has no Bot", () => {
   expect(screen.getByRole("button", { name: "Create topic" })).toBeDisabled();
 });
 
+test("opens all topics for the current device and Bot", async () => {
+  vi.spyOn(page, "params", "get").mockReturnValue({ handle: "work", botId: "design" });
+  render(BotTopicColumn, { handle: "work" });
+  await fireEvent.click(screen.getByRole("button", { name: "All topics" }));
+  expect(navigate).toHaveBeenCalledWith(
+    "/bots/design",
+    { view: "topics" },
+    { scope: "/work", preserveSidePanel: true },
+  );
+});
+
 test("creates a topic for the route Bot and opens it within the current device", async () => {
   vi.spyOn(page, "params", "get").mockReturnValue({ handle: "work", botId: "design" });
   const create = vi.spyOn(testDevice.api, "createBotTopic").mockResolvedValue({

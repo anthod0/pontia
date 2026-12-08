@@ -8,7 +8,6 @@
   import { t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
   import * as Sidebar from '$lib/components/ui/sidebar'
-  import ListBulletsIcon from 'phosphor-svelte/lib/ListBulletsIcon'
   import { useDeviceRuntime } from '../../device/context'
   import { botTopicView } from '../../features/bots/topicRoute'
   import { createBotTopicDetail, topicListOptions } from '../../features/bots/botTopicDetail.svelte'
@@ -35,28 +34,19 @@
   export function canExpand() {
     return topics.isPending || hasTopics()
   }
-  function select(params: Record<string,string>) {
+  function openStream() {
     onselect?.()
-    return navigate('/bots/' + encodeURIComponent(botId), params, {scope, preserveSidePanel:true})
+    return navigate('/bots/' + encodeURIComponent(botId), undefined, {scope, preserveSidePanel:true})
   }
-  const rowClass = 'relative h-[30px] gap-1.5 text-13 data-active:font-semibold'
 </script>
 {#snippet topicList()}
   <Sidebar.MenuSub class={flyout ? 'mx-0 border-0 px-0' : 'mr-0 ml-5 pr-0 pl-2'} onkeydown={focusAdjacentTopic}>
     {#if flyout}
-      <Sidebar.MenuSubItem><Sidebar.MenuSubButton {href} class={rowClass} isActive={view?.mode === 'stream'} onclick={event => {event.preventDefault(); void select({})}}>{$t('botTopics.stream')}</Sidebar.MenuSubButton></Sidebar.MenuSubItem>
+      <Sidebar.MenuSubItem><Sidebar.MenuSubButton {href} class="relative h-[30px] gap-1.5 text-13 data-active:font-semibold" isActive={view?.mode === 'stream'} onclick={event => {event.preventDefault(); void openStream()}}>{$t('botTopics.stream')}</Sidebar.MenuSubButton></Sidebar.MenuSubItem>
     {/if}
     {#each rows as topic (topic.id)}
       <BotTopicNavRow {topic} {href} {scope} active={view?.topic === topic.id} {onselect}/>
     {/each}
-    {#if first}
-      <Sidebar.MenuSubItem>
-        <Sidebar.MenuSubButton href={href + '?view=topics'} class={rowClass + ' data-[size=md]:text-13 font-normal text-muted-foreground hover:text-heading data-active:text-heading'} isActive={view?.mode === 'list'} aria-current={view?.mode === 'list' ? 'page' : undefined}
-        onclick={event => {event.preventDefault(); void select({view:'topics'})}}>
-        <span class="flex w-[1ch] shrink-0 justify-center"><ListBulletsIcon class="size-[13px] shrink-0"/></span><span>{$t('botTopics.allTopics')}</span>
-        </Sidebar.MenuSubButton>
-      </Sidebar.MenuSubItem>
-    {/if}
   </Sidebar.MenuSub>
 {/snippet}
 {#if flyout}

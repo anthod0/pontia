@@ -240,6 +240,29 @@ test("opens the all sessions page from the Sessions header", async () => {
   expect(mocks.navigate).toHaveBeenCalledWith("/sessions");
 });
 
+test("the Bot header opens the active Bot's list even without open topics", async () => {
+  vi.spyOn(page, "params", "get").mockReturnValue({ botId: "empty" });
+  vi.spyOn(page, "url", "get").mockReturnValue(
+    new URL("http://localhost/dashboard/bots/empty?view=topics"),
+  );
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("empty"));
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({ topics: [], next_before: null });
+  try {
+    render(AppSidebarHost);
+    const row = await screen.findByRole("link", { name: "empty" });
+    await waitFor(() => expect(row).toHaveAttribute("aria-expanded", "false"));
+    expect(row).toHaveAttribute("data-active", "true");
+    await fireEvent.click(screen.getByRole("button", { name: "All topics" }));
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      "/bots/empty",
+      { view: "topics" },
+      { scope: undefined, preserveSidePanel: true },
+    );
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
 test("the Bot header button pins the topics column", async () => {
   render(AppSidebarHost);
 

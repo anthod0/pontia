@@ -19,6 +19,10 @@ const toast = vi.hoisted(() => ({
   warning: vi.fn(),
   dismiss: vi.fn(),
 }));
+vi.mock("svelte/motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("svelte/motion")>()),
+  prefersReducedMotion: { current: true },
+}));
 vi.mock("svelte-sonner", () => ({ toast }));
 vi.mock("../../src/services/botChatStream", () => ({ openBotChatStream: vi.fn(() => () => {}) }));
 
@@ -1010,41 +1014,24 @@ test("archiving a topic removes its sidebar shortcut without a notification", as
   expect(toast.error).not.toHaveBeenCalled();
 });
 
-test("the detached group opens topics across pages in pinned and recent activity order", async () => {
-  await goto("/dashboard/bots/quotes?topic=archived");
-  const topics = ["Pinned", "Newest", "Recent", "Last", "Old"].map((title, i) => ({
-    ...renewalTopic,
-    id: String(i),
-    title,
-    pinned: i === 0,
-    last_activity_at: new Date([0, 4000, 3000, 2000, 1000][i]).toISOString(),
-  }));
-  vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async (_id, filter, before) => {
-    expect(filter).toBe("open");
-    return {
-      topics: before ? topics.slice(2) : topics.slice(0, 2),
-      next_before: before ? null : "older",
-    };
+test("the Bot flyout offers the message stream and its topic shortcuts", async () => {
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
+    topics: [renewalTopic],
+    next_before: null,
   });
   render(BotTopicTree, {
     botId: bot.bot_id,
-    columnBot: bot,
-    href: "/dashboard/bots/quotes",
     active: true,
+    href: "/dashboard/bots/quotes",
+    flyout: true,
   });
-  const oldest = await screen.findByRole("link", { name: /Old/ });
-  const links = screen
-    .getAllByRole("link")
-    .map((link) => new URL((link as HTMLAnchorElement).href).searchParams.get("topic"))
-    .filter(Boolean);
-  expect(links).toEqual(["0", "1", "2", "3", "4"]);
-  await fireEvent.click(oldest);
-  expect(new URL(location.href).searchParams.get("topic")).toBe("4");
-
-  const allTopics = screen.getByRole("link", { name: /All topics/ });
-  expect(within(allTopics.closest("li")!).queryByRole("button")).toBeNull();
-  await fireEvent.click(allTopics);
-  expect(new URL(location.href).searchParams.get("view")).toBe("topics");
+  const shortcut = await screen.findByRole("link", { name: /Certificate renewal/ });
+  expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+    "/dashboard/bots/quotes",
+    "/dashboard/bots/quotes?topic=btop_1",
+  ]);
+  await fireEvent.click(shortcut);
+  expect(new URL(location.href).searchParams.get("topic")).toBe("btop_1");
 });
 
 test("the sidebar keeps a linked archived topic in its four shortcuts until the user leaves it", async () => {
@@ -1070,9 +1057,8 @@ test("the sidebar keeps a linked archived topic in its four shortcuts until the 
   await screen.findByRole("link", { name: /Certificate renewal/ });
   await screen.findByRole("link", { name: /Pinned/ });
   expect(screen.queryByRole("link", { name: /Support/ })).toBeNull();
-  const allTopics = screen.getByRole("link", { name: /All topics/ });
-  expect(within(allTopics.closest("li")!).queryByRole("button")).toBeNull();
-  await fireEvent.click(allTopics);
+  expect(screen.queryByRole("link", { name: /All topics/ })).toBeNull();
+  await goto("/dashboard/bots/quotes?view=topics");
   await screen.findByRole("link", { name: /Support/ });
   expect(new URL(location.href).searchParams.get("view")).toBe("topics");
   expect(screen.queryByRole("link", { name: /Certificate renewal/ })).toBeNull();

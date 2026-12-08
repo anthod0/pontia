@@ -16,6 +16,8 @@
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import { Button } from '$lib/components/ui/button/index.js'
   import * as Popover from '$lib/components/ui/popover'
+  import { botTopicView } from '../../features/bots/topicRoute'
+  import BotAllTopicsButton from './BotAllTopicsButton.svelte'
   import BotTopicTree from './BotTopicTree.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import { useDeviceRuntime } from '../../device/context'
@@ -29,6 +31,7 @@
   const column = useTopicColumn()
   const device = useDeviceRuntime()
   const activeBotId = $derived(handle === undefined || handle === page.params.handle ? page.params.botId : undefined)
+  const view = $derived(botTopicView(page.url.searchParams))
   const inlineTrees = $state<Record<string, BotTopicTree | undefined>>({})
   let selection = $derived({ botId: activeBotId, collapsed: false })
   let flyout = $state<{bot: Bot; anchor: HTMLElement; href: string} | null>(null)
@@ -106,6 +109,9 @@
   <Sidebar.GroupLabel class="sticky top-0 z-10 flex h-7 items-center gap-1 bg-sidebar p-0 pr-0.5 pl-2 max-md:h-9 group-data-[collapsible=icon]:hidden">
     <span class="text-13 font-semibold text-heading max-md:text-sm">{$t('bots.title')}</span>
     <span class="flex-1"></span>
+    {#if !rail && !column.visible}
+      <BotAllTopicsButton botId={activeBotId} {scope} />
+    {/if}
     {#if !column.visible && column.botPage()}
       {@const fits = column.fits()}
       <button
@@ -160,7 +166,7 @@
         {@const todos = summary?.open_todo_count ?? 0}
         {@const path = `/bots/${encodeURIComponent(bot.bot_id)}`}
         {@const active = currentBot(bot.bot_id)}
-        {@const stream = active && !page.url.searchParams.has('topic') && page.url.searchParams.get('view') !== 'topics'}
+        {@const stream = active && view.mode === 'stream'}
         {@const selected = selection.botId === bot.bot_id && (!stream || !selection.collapsed)}
         {@const expanded = selected && !!inlineTrees[bot.bot_id]?.canExpand()}
         {@const href = scope ? scope + path : dashboardPath(path)}
@@ -171,7 +177,7 @@
           <ContextMenu.Root>
             <ContextMenu.Trigger>
               {#snippet child({ props: contextProps })}
-                <Sidebar.MenuButton {...contextProps} isActive={rail || column.visible ? active : stream} tooltipContent={rail ? undefined : bot.name}
+                <Sidebar.MenuButton {...contextProps} isActive={active && (rail || column.visible || view.mode !== 'detail')} tooltipContent={rail ? undefined : bot.name}
                   class="group-has-data-[sidebar=menu-action]/menu-item:pr-3.5 touch-target:pr-12! h-auto min-h-12 gap-2.5 px-2 py-1.5 max-md:min-h-15 max-md:gap-3 max-md:px-2.5 max-md:py-2 [&_svg]:size-7 max-md:[&_svg]:size-9 group-data-[collapsible=icon]:min-h-0 group-data-[collapsible=icon]:p-1! group-data-[collapsible=icon]:[&_svg]:size-6">
                   {#snippet child({ props })}
                     <a {...props} {href} aria-current={stream ? 'page' : undefined}
@@ -261,7 +267,10 @@
 {#if rail && !column.visible && flyout}
   <Popover.Root bind:open={flyoutOpen}>
     <Popover.Content role="dialog" aria-label={flyout.bot.name} customAnchor={flyout.anchor} side="right" align="start" class="w-[248px]" onOpenAutoFocus={e => e.preventDefault()}>
-      <strong class="px-2">{flyout.bot.name}</strong>
+      <header class="flex items-center justify-between gap-2 px-2">
+        <strong class="truncate">{flyout.bot.name}</strong>
+        <BotAllTopicsButton botId={flyout.bot.bot_id} {scope} onselect={() => flyoutOpen = false} />
+      </header>
       {#key flyout.bot.bot_id}<BotTopicTree botId={flyout.bot.bot_id} active={currentBot(flyout.bot.bot_id)} href={flyout.href} {scope} flyout onselect={() => flyoutOpen = false}/>{/key}
     </Popover.Content>
   </Popover.Root>
