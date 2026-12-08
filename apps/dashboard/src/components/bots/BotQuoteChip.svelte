@@ -2,7 +2,7 @@
   import { t } from '$lib/i18n'
   import { quoteSummary, quoteText, type BotQuote } from '$lib/botQuote'
   import FileIcon from 'phosphor-svelte/lib/FileIcon'
-  import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
+  import ArrowElbowDownRightIcon from 'phosphor-svelte/lib/ArrowElbowDownRightIcon'
   import XIcon from 'phosphor-svelte/lib/XIcon'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import QuoteThumbnail from './QuoteThumbnail.svelte'
@@ -24,7 +24,7 @@
   title={mobile ? undefined : `${speaker}: ${text}`}
   data-bot-pending-quote
 >
-  <span class="inline-grid w-3 shrink-0 place-items-center" aria-hidden="true"><QuotesIcon weight="bold" class="size-[11px] text-muted-foreground/70" /></span>
+  <span class="inline-grid w-3 shrink-0 place-items-center" aria-hidden="true"><ArrowElbowDownRightIcon weight="bold" class="size-[12px] text-muted-foreground/70" /></span>
   <span class="max-w-[40%] shrink-0 truncate font-medium text-foreground">{speaker}</span>
   {#if image}
     <QuoteThumbnail sessionId={image.sessionId} path={image.path} class="size-5 rounded-tooltip ring-1 ring-inset ring-black/7 dark:ring-white/9" />
