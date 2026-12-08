@@ -4,9 +4,7 @@
   import { tick, untrack, type Snippet } from 'svelte'
   import { t, currentLocale } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
-  import MessageTime from '$lib/components/MessageTime.svelte'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
-  import { entryText, withoutLinks } from '$lib/botQuote'
   import BotAvatar from './BotAvatar.svelte'
   import BotTopicNoReply from './BotTopicNoReply.svelte'
   import BotTopicActions from './BotTopicActions.svelte'
@@ -109,7 +107,7 @@
   onscroll={() => {
     if (root) pinned = root.scrollHeight - root.clientHeight - root.scrollTop < 64
   }}
-  class="min-h-0 min-w-0 flex-1 space-y-3.5 overflow-auto px-3 py-4 md:px-6"
+  class="no-scrollbar min-h-0 min-w-0 flex-1 space-y-3.5 overflow-auto px-3 py-4 md:px-6"
   style:padding-bottom={mobile ? `${bottomInset + 16}px` : undefined}
 >
   {#if detail.query.error}<p role="alert">
@@ -125,13 +123,15 @@
       >
         {$t('common.loadMore')}
       </Button>{/if}
-    {#each earlierContext as entry (entry.id)}{@render reference(entry, $t('botTopics.imported'))}{/each}
-    {@render reference(detail.root, $t('botTopics.root'))}
-    {#each laterContext as entry (entry.id)}{@render reference(entry, $t('botTopics.imported'))}{/each}
-    <h3 class="flex items-center gap-2 text-xs text-muted-foreground">
+    {#each earlierContext as entry (entry.id)}{@render message(entry)}{/each}
+    {@render message(detail.root)}
+    {#each laterContext as entry (entry.id)}{@render message(entry)}{/each}
+    <div role="separator" aria-label={$t('botTopics.contextAbove')} class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70">
+      {$t('botTopics.contextAbove')}
+    </div>
+    <h3 class="text-center text-xs font-normal text-muted-foreground">
       {$t('botTopics.replies', { n: topic.reply_count })}
-      <span class="h-px flex-1 bg-border"></span>
-      {#if replies[0]}{new Date(replies[0].created_at).toLocaleDateString($currentLocale, { month: 'long', day: 'numeric' })}{/if}
+      {#if replies[0]} · {new Date(replies[0].created_at).toLocaleDateString($currentLocale, { month: 'long', day: 'numeric' })}{/if}
     </h3>
     {#each replies as entry, i (entry.id)}
       {#if i > 0 && new Date(entry.created_at).toDateString() !== new Date(replies[i - 1].created_at).toDateString()}
@@ -149,16 +149,6 @@
     <BotTopicNoReply {chat} {topic} />
   {:else if !detail.query.error}<p role="status">{$t('common.loading')}</p>{/if}
 </div>
-{#snippet reference(entry: BotMessage, label: string)}
-  <details class="group/entry rounded-item border border-border/60 bg-muted/50" data-bot-entry-id={entry.id} data-highlighted={marked === entry.id ? '' : undefined}>
-    <summary class="flex cursor-pointer list-none items-center gap-x-2 rounded-item px-3 py-2 text-sm hover:bg-muted group-data-highlighted/entry:ring-2 group-data-highlighted/entry:ring-primary/50">
-      <span class="shrink-0 text-xs text-muted-foreground">{label}</span>
-      <span class="min-w-0 flex-1 truncate">{withoutLinks(entry, entryText(entry))}</span>
-      <span class="shrink-0 text-xs text-muted-foreground"> <MessageTime value={entry.created_at} class="px-0" /></span>
-    </summary>
-    <div class="p-3">{@render row(entry)}</div>
-  </details>
-{/snippet}
 {#snippet message(entry: BotMessage)}
   <div class="group/entry flex gap-2" data-bot-entry-id={entry.id} data-highlighted={marked === entry.id ? '' : undefined}>
     {#if entry.kind === 'bot_reply' && chat.timeline.bot}

@@ -989,6 +989,49 @@ const renewalTopic = {
   latest_reply: null,
 };
 
+test.each([
+  ["desktop", BotChatPage],
+  ["mobile", MobileBotChatHarness],
+] as const)(
+  "%s exposes context attachments and message actions on opening a topic",
+  async (_, component) => {
+    await goto("/dashboard/bots/quotes?topic=btop_1");
+    serve([reply]);
+    const before = message(0, "user_input", "Review the checklist.");
+    const answer = message(3, "user_input", "Approved.");
+    vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+      topic: renewalTopic,
+      root_message: reply,
+      entries: [
+        { ...before, membership: "context" },
+        { ...attached(2, "checklist.md"), membership: "context" },
+        { ...answer, membership: "reply" },
+      ],
+      next_before: null,
+    });
+    render(component, { botId: bot.bot_id });
+    const opening = await screen.findByText("certificate");
+    const attachment = await screen.findByRole("button", { name: "Download checklist.md" });
+    const divider = screen.getByRole("separator", { name: "End of imported context" });
+    const ordered = [
+      screen.getByText(before.content),
+      opening,
+      attachment,
+      divider,
+      screen.getByText(answer.content),
+    ];
+    for (const [index, item] of ordered.entries()) {
+      expect(item).toBeVisible();
+      if (index)
+        expect(
+          ordered[index - 1].compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+    }
+    await quoteFromMenu(opening);
+    expect(screen.getByRole("button", { name: /Remove quote/ })).toBeEnabled();
+  },
+);
+
 test("opens a quoted topic reply in its topic and highlights the target", async () => {
   await goto("/dashboard/bots/quotes");
   const target = { ...message(2, "bot_reply", "Renewed"), topics: [renewalTopic] };
