@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.13] - 2026-12-09
+
+### Changed
+
+- Create a Bot or Topic from the desktop sidebar’s Bots menu, or start a Topic directly from the detached Topics column. Click the active Bot in the sidebar to expand or collapse its Topics.
+- The All topics view has tabs for active Topics, Topics with open todos, and archived Topics. Pin, rename, copy a link, or archive a Topic from its actions menu on desktop and mobile.
+- Keyboard shortcuts now appear last in Dashboard settings.
+
 ## [0.11.12] - 2026-12-08
 
 ### Added
@@ -1778,6 +1786,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.13]: https://github.com/anthod0/pontia/compare/v0.11.12...v0.11.13
 [0.11.12]: https://github.com/anthod0/pontia/compare/v0.11.11...v0.11.12
 [0.11.11]: https://github.com/anthod0/pontia/compare/v0.11.10...v0.11.11
 [0.11.10]: https://github.com/anthod0/pontia/compare/v0.11.9...v0.11.10
