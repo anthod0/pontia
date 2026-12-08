@@ -12,6 +12,7 @@
   import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
   import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
+  import HashIcon from 'phosphor-svelte/lib/HashIcon'
   import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
   import BracketsAngleIcon from 'phosphor-svelte/lib/BracketsAngleIcon'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
@@ -285,7 +286,7 @@
         {#if todoMessage}
           <DropdownMenu.Separator />
           <DropdownMenu.Item disabled={pending.includes(current.entry.id)} onSelect={() => toggleTodo(current)}><ListChecksIcon />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</DropdownMenu.Item>
-          {#if ontopic}<DropdownMenu.Item onSelect={topicAction}># {topicLabel}</DropdownMenu.Item>{/if}
+          {#if ontopic}<DropdownMenu.Item onSelect={topicAction}><HashIcon />{topicLabel}</DropdownMenu.Item>{/if}
         {/if}
       {:else if current.file}
         {@const path = current.file.path}
@@ -323,7 +324,7 @@
           {#if todoMessage}
             <Separator class="mx-2 my-1 data-[orientation=horizontal]:w-auto" />
             <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" disabled={pending.includes(current.entry.id)} onclick={() => toggleTodo(current)}><ListChecksIcon class="size-5" />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</button>
-            {#if ontopic}<button type="button" role="menuitem" class="flex min-h-11 items-center gap-3 rounded-item px-3.5 py-3 text-base hover:bg-muted" onclick={topicAction}># {topicLabel}</button>{/if}
+            {#if ontopic}<button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={topicAction}><HashIcon class="size-5" />{topicLabel}</button>{/if}
           {/if}
         {/if}
       </div>
