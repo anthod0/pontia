@@ -284,13 +284,13 @@
     {#each recentActiveSessions(overview, $selectedWorkspaceId) as session (session.session_id)}
       {@const title = sessionChatTitle(session, $t)}
       <Sidebar.MenuItem>
-        <Sidebar.MenuButton class="relative justify-center group-data-[collapsible=icon]:p-1! [&_svg]:size-6"
+        <Sidebar.MenuButton class="relative justify-center"
           aria-label={title} isActive={isSessionActive(session.session_id)} tooltipContent={title}
           onclick={() => openSession(session.session_id)}>
-          <ClientIcon clientType={session.client_type} clientKey={sessionClientKey(session)} class="size-6" />
+          <ClientIcon clientType={session.client_type} clientKey={sessionClientKey(session)} />
           {#if session.state !== 'idle'}
             <span role="img" aria-label={statusLabel(session.state, $t)}
-              class={cn('pointer-events-none absolute right-0.5 bottom-0.5 size-1.5 rounded-full ring-1 ring-sidebar', sessionStateDotClass(session.state))}></span>
+              class={cn('pointer-events-none absolute right-1 bottom-1 size-1.5 rounded-full ring-1 ring-sidebar', sessionStateDotClass(session.state))}></span>
           {/if}
         </Sidebar.MenuButton>
       </Sidebar.MenuItem>
