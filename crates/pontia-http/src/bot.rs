@@ -168,6 +168,11 @@ pub fn bot_router(state: BotState) -> Router {
             "/api/v1/bots/{bot_id}/topics/{topic_id}/messages",
             get(api::bots::topic_messages),
         )
+        .route("/api/v1/bots/{bot_id}/bookmarks", get(api::bots::bookmarks))
+        .route(
+            "/api/v1/bots/{bot_id}/messages/{message_id}/bookmark",
+            put(api::bots::bookmark).delete(api::bots::unbookmark),
+        )
         .route("/api/v1/bots/{bot_id}/todos", get(api::bots::todos))
         .route(
             "/api/v1/bots/{bot_id}/messages/{message_id}/todo",

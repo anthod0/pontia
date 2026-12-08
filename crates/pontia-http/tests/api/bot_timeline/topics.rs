@@ -708,3 +708,55 @@ async fn reload_marks_only_the_open_topic_notice() {
             .unwrap();
     assert_eq!(flags, [false, true]);
 }
+
+#[tokio::test]
+async fn bookmarks_are_scoped_ordered_and_broadcast_with_topic_membership() {
+    let app = fixture().await;
+    for (bot, id, status) in [
+        ("a", "older", "normal"),
+        ("a", "newer", "normal"),
+        ("b", "other", "normal"),
+        ("a", "failed", "failed"),
+    ] {
+        message(&app, bot, id, "2020-01-01T00:00:00Z", status).await;
+    }
+    let router = crate::common::http::router(app.state.clone());
+    let topic = create(&router, "older").await;
+    let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
+    next_update(&mut live).await;
+    let change = |id: &str, method| {
+        let path = format!("/api/v1/bots/a/messages/{id}/bookmark");
+        let router = &router;
+        async move { write_json(router, method, &path, Value::Null).await }
+    };
+    assert_eq!(change("other", "PUT").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(change("failed", "PUT").await.0, StatusCode::CONFLICT);
+    let (status, marked) = change("older", "PUT").await;
+    assert_eq!(status, StatusCode::OK);
+    let item = &marked["data"]["message"];
+    assert!(item["bookmarked_at"].is_string());
+    assert_eq!(item["topics"][0]["id"], topic);
+    assert_eq!(next_update(&mut live).await["message"], *item);
+    assert_eq!(change("older", "PUT").await.1, marked);
+    sqlx::query("UPDATE bot_messages SET bookmarked_at='2020-01-01T00:00:00Z' WHERE id IN ('older','other')").execute(&app.db).await.unwrap();
+    assert_eq!(change("newer", "PUT").await.0, StatusCode::OK);
+    let items = query(&router, "/api/v1/bots/a/bookmarks", &[]).await;
+    assert_eq!(
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["newer", "older"]
+    );
+    assert_eq!(change("newer", "DELETE").await.0, StatusCode::OK);
+    assert_eq!(
+        query(&router, "/api/v1/bots/a/bookmarks", &[])
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}

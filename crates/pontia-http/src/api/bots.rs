@@ -312,6 +312,31 @@ pub struct TodoQuery {
     topic_id: Option<String>,
 }
 
+pub async fn bookmarks(
+    State(state): State<BotState>,
+    Path(bot_id): Path<String>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    Ok(ok(json!(state.bots().bookmarks(&bot_id).await?)))
+}
+
+pub async fn unbookmark(
+    State(state): State<BotState>,
+    Path((bot_id, message_id)): Path<(String, String)>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    Ok(ok(
+        json!({"message": state.bots().change_bookmark(&bot_id, &message_id, false).await?}),
+    ))
+}
+
+pub async fn bookmark(
+    State(state): State<BotState>,
+    Path((bot_id, message_id)): Path<(String, String)>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    Ok(ok(
+        json!({"message": state.bots().change_bookmark(&bot_id, &message_id, true).await?}),
+    ))
+}
+
 pub async fn todos(
     State(state): State<BotState>,
     Path(bot_id): Path<String>,

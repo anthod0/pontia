@@ -146,7 +146,7 @@ export function createBotChat(botId: string) {
     composer?.focusInput();
   }
 
-  async function jumpTo(id: string, path: string | null = null) {
+  async function jumpTo(id: string, path: string | null = null, showMissing = !isMobileShell()) {
     if (jumping) return;
     jumping = id;
     try {
@@ -166,7 +166,7 @@ export function createBotChat(botId: string) {
           return;
         }
         missingQuotes = [...missingQuotes, id];
-        if (!isMobileShell()) toast.error(translate("bots.quoteMissing"), { duration: 6000 });
+        if (showMissing) toast.error(translate("bots.quoteMissing"), { duration: 6000 });
         return;
       }
       if (view.mode !== "stream") {
@@ -213,6 +213,8 @@ export function createBotChat(botId: string) {
             if (update.message.id === id) delete queuedMessages[target];
           }
         }
+        if (update.type !== "typing")
+          void device.queryClient.invalidateQueries({ queryKey: ["bot-bookmarks", botId] });
         if (update.type === "topic_changed" || update.type === "reset") {
           void commands.invalidateTopicViews();
         } else if (update.type !== "typing") {
@@ -425,6 +427,33 @@ export function createBotChat(botId: string) {
       : (timeline.bot?.name ?? "");
   }
 
+  async function changeBookmark(id: string, marked: boolean, undo = false) {
+    try {
+      const message = await device.api.setBotBookmark(botId, id, marked);
+      timeline.message(message);
+      if (view.topic && message.topics?.some((topic) => topic.id === view.topic))
+        detail.received(view.topic, message);
+      const key = ["bot-bookmarks", botId];
+      if (!marked) {
+        device.queryClient.setQueryData<(typeof message)[]>(key, (items) =>
+          items?.filter((item) => item.id !== id),
+        );
+        if (undo)
+          toast.success(translate("bots.bookmarkRemoved"), {
+            duration: 6000,
+            action: {
+              label: translate("common.undo"),
+              onClick: () => void changeBookmark(id, true),
+            },
+          });
+      }
+      void device.queryClient.invalidateQueries({ queryKey: key });
+      void device.queryClient.invalidateQueries({ queryKey: ["bot-message-context", botId] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 });
+    }
+  }
+
   async function changeTodo(id: string, open: boolean) {
     await setBotTodo(
       device,
@@ -571,6 +600,7 @@ export function createBotChat(botId: string) {
     retry,
     quoteImage,
     quoteSpeaker,
+    changeBookmark,
     changeTodo,
     post,
     replyTodo,

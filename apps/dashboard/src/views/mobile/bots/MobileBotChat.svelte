@@ -7,7 +7,7 @@
   import BotNewTopicButton from '../../../components/bots/BotNewTopicButton.svelte'
   import BotTopicList from '../../../components/bots/BotTopicList.svelte'
   import { openBotView } from '../../../features/bots/topicRoute'
-  import type { BotTopicFilter } from '../../../api/types'
+  import type { BotMessage, BotTopicFilter } from '../../../api/types'
   import MobilePanelEntry from '../../../shell/mobile/MobilePanelEntry.svelte'
   import { createGitWorkspace } from '$lib/botGitWorkspace'
   import { useMobileHeader } from '../../../shell/mobile/header'
@@ -34,6 +34,7 @@
   import type { BotChatController } from '../../../features/bots/botChat.svelte'
   import MobileMessageComposer from '../chat/MobileMessageComposer.svelte'
   import MobileBotMenuSheet from './MobileBotMenuSheet.svelte'
+  import BotBookmarks from '../../../components/bots/BotBookmarks.svelte'
   import MobileBotTodoSheet from './MobileBotTodoSheet.svelte'
   import MobileBotContextSheet from './MobileBotContextSheet.svelte'
   import RecentFileList from '../../../components/chat/files/RecentFileList.svelte'
@@ -86,13 +87,20 @@
     if (chat.view.topic) topicMenu = true
     else menu = true
   }
+  let bookmarks = $state(false)
   let todos = $state(false)
   let context = $state(false)
   let contextId = $state('')
   let workflowId = $state<string | null>(null)
-  function jump(id: string, path: string | null = null) {
-    if (stack.layers.length) stack.back(() => jump(id, path))
-    else void chat.jumpTo(id, path)
+  function jump(id: string, path: string | null = null, showMissing = false) {
+    if (stack.layers.length) stack.back(() => jump(id, path, showMissing))
+    else void chat.jumpTo(id, path, showMissing)
+  }
+  function jumpFromList(item: BotMessage, showMissing = false) {
+    const topic = chat.view.topic
+    if (topic && item.topics?.some(t => t.id === topic))
+      stack.back(() => void openBotView(chat.botId, {topic, message: item.id}))
+    else jump(item.id, null, showMissing)
   }
   function viewContext(id: string) {
     contextId = id
@@ -116,7 +124,8 @@
     stack.open({ content: preview, title: target.path.split('/').at(-1) })
   }
   provideFilePreviewNavigator({ open: openFile, allSharedFiles: true, rememberImage: remember })
-  function select(key: 'todos' | 'search' | 'files' | 'git' | 'workflows') {
+  function select(key: 'todos' | 'bookmarks' | 'search' | 'files' | 'git' | 'workflows') {
+    if (key === 'bookmarks') {bookmarks = true; return}
     if (key === 'todos') {
       todos = true
       return
@@ -163,6 +172,7 @@
       if (id) openWorkflow(id)
       else select('workflows')
     } else if (tab === 'context') viewContext(params.get('context') ?? '')
+    else if (tab === 'bookmarks') select('bookmarks')
     else if (tab === 'todo') select('todos')
     else if (tab === 'search') select('search')
   }
@@ -297,7 +307,11 @@
       </MobileBotSheet>
     {/if}
     <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} onselect={select} onsaved={() => timeline.refresh(true)} />
-    <MobileBotTodoSheet bind:open={todos} {chat} oncontext={viewContext} onjump={jump} />
+    <MobileBotSheet bind:open={bookmarks} title={$t('bots.bookmarks')}>
+      <BotBookmarks bot={timeline.bot} topicId={chat.view.topic} mobile onchange={chat.changeBookmark}
+        onjump={item => jumpFromList(item, true)} />
+    </MobileBotSheet>
+    <MobileBotTodoSheet bind:open={todos} {chat} oncontext={viewContext} onjump={jumpFromList} />
     <MobileBotContextSheet bind:open={context} bot={timeline.bot} id={contextId} fileLinkSession={timeline.fileLinkSession} onjump={jump} />
   {:else if timeline.refreshError}
     <div role="alert">

@@ -679,3 +679,24 @@ async fn user_file_edits_reach_every_live_bot_only_when_the_text_changes() {
     assert!(inputs[before + 3..].iter().all(|i| i.input
         == "Source: System Notification\nThe user edited USER.md in the Dashboard. It replaces the User section of your handoff context.\nUSER.md is now empty."));
 }
+
+#[tokio::test]
+async fn bookmarks_do_not_deliver_inputs_to_an_idle_bot() {
+    let (_root, _, client, control, service) = fixture().await;
+    let (bot, session) = bot(&service).await;
+    finish(&control, &session, EventType::TurnCompleted).await;
+    let message = service.chat(&bot).await.unwrap().messages.remove(0);
+    let before = client.inputs.lock().unwrap().len();
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let notices = tokio::spawn(service.system_notices().run(receiver));
+    for marked in [true, false] {
+        service
+            .change_bookmark(&bot, &message.id, marked)
+            .await
+            .unwrap();
+    }
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    stop.send(true).unwrap();
+    notices.await.unwrap();
+    assert_eq!(client.inputs.lock().unwrap().len(), before);
+}

@@ -31,6 +31,7 @@ pub use deletion::DeletionBlockers;
 mod generation;
 mod no_reply;
 pub use generation::GenerationLimits;
+mod bookmarks;
 mod sessions;
 mod timeline;
 mod todos;

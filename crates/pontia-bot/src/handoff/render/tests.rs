@@ -78,6 +78,7 @@ fn message(id: &str, kind: MessageKind, content: &str, status: MessageStatus) ->
             content: content.into(),
             created_at: "2026-11-21T13:00:00Z".into(),
             status,
+            bookmarked_at: None,
             todo: None,
             root_topic: None,
             topics: vec![],
@@ -439,4 +440,17 @@ async fn active_topic_snippets_prefer_bot_replies_then_latest_user_input() {
             .unwrap();
         assert_eq!(line.split_once("open todos: 0").unwrap().1, suffix);
     }
+}
+
+#[test]
+fn bookmarking_leaves_the_handoff_chat_unchanged() {
+    let mut history = [message(
+        "reference",
+        MessageKind::BotReply,
+        "Release notes",
+        MessageStatus::Normal,
+    )];
+    let before = recent_chat(&history);
+    history[0].message.bookmarked_at = Some("2026-12-09T09:00:00Z".into());
+    assert_eq!(recent_chat(&history), before);
 }

@@ -171,6 +171,7 @@ export interface BotMessage {
   root_topic?: BotTopicSummary;
   id: string;
   kind: "user_input" | "bot_reply";
+  bookmarked_at?: string | null;
   todo?:
     | { state: "open"; by: "user" | "bot"; at: string }
     | { state: "done"; by: "user" | "bot"; at: string; message_id?: string }

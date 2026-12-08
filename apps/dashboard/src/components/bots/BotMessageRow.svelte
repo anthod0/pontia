@@ -14,6 +14,7 @@
   import { copyText } from '$lib/copyText'
   import { toast } from 'svelte-sonner'
   import BotQuoteBlock from './BotQuoteBlock.svelte'
+  import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon'
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { parseUserInput } from '$lib/botQuote'
   import { splitAttachments } from '$lib/attachmentBlocks'
@@ -225,6 +226,7 @@
       {#if mobile && entry.todo?.state === 'open'}
         {@render todoButton()}
       {/if}
+      {#if entry.bookmarked_at}<BookmarkSimpleIcon size={12} weight="fill" /><span class="sr-only">{$t('bots.bookmarked')}</span>{/if}
       <MessageTime value={entry.created_at} />
       {#if chat.view.mode === 'stream'}{#each entry.topics ?? [] as topic (topic.id)}
           {#if topic.id !== entry.root_topic?.id}<BotTopicTag botId={chat.botId} {topic} message={entry.id} />{/if}

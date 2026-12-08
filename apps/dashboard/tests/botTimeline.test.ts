@@ -40,6 +40,22 @@ function page(entries: BotEntry[], before: string | null, session = "s"): BotMes
 
 afterEach(() => vi.restoreAllMocks());
 
+test("updates the bookmark on an existing message received from another Dashboard", async () => {
+  const entry = message(1);
+  vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue(page([entry], null));
+  const timeline = new BotTimeline(testDevice, "bookmarks");
+  try {
+    timeline.refresh(true);
+    await waitFor(() => expect(timeline.entries).toHaveLength(1));
+    for (const bookmarked_at of ["2026-12-09T09:00:00Z", null]) {
+      timeline.message({ ...entry, bookmarked_at });
+      expect(timeline.entries).toEqual([{ ...entry, bookmarked_at }]);
+    }
+  } finally {
+    timeline.destroy();
+  }
+});
+
 test("loads overlapping history once and catches up across a missed tail while reconciling an older visible row", async () => {
   let total = 150;
   let failed = false;

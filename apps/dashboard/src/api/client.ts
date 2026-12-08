@@ -209,6 +209,26 @@ export function createApi(device: DeviceRuntime) {
       retryNetworkErrors: false,
     });
   }
+  function getBotBookmarks(id: string, signal?: AbortSignal): Promise<BotMessage[]> {
+    return request(`${botPath(id)}/bookmarks`, { signal });
+  }
+
+  async function setBotBookmark(
+    id: string,
+    messageId: string,
+    marked: boolean,
+  ): Promise<BotMessage> {
+    return (
+      await request<{ message: BotMessage }>(
+        `${botPath(id)}/messages/${encodeURIComponent(messageId)}/bookmark`,
+        {
+          method: marked ? "PUT" : "DELETE",
+          retryNetworkErrors: false,
+        },
+      )
+    ).message;
+  }
+
   function getBotTodos(
     id: string,
     signal?: AbortSignal,
@@ -1365,6 +1385,8 @@ export function createApi(device: DeviceRuntime) {
     getBotMessages,
     getBotMessageContext,
     searchBotMessages,
+    getBotBookmarks,
+    setBotBookmark,
     getBotTodos,
     setBotTodo,
     saveBot,

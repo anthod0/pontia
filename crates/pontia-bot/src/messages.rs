@@ -8,6 +8,7 @@ mod search;
 pub use search::{SearchHit, SearchPage, SearchType};
 pub mod topics;
 use topics::{BotTopicSummary, TopicRef, hydrate_messages_topics};
+mod bookmarks;
 mod todos;
 pub use todos::{TodoAction, TodoList};
 
@@ -144,6 +145,7 @@ pub struct BotMessage {
     pub content: String,
     pub created_at: String,
     pub status: MessageStatus,
+    pub bookmarked_at: Option<String>,
     #[sqlx(default, json(nullable))]
     pub todo: Option<Todo>,
     #[sqlx(skip)]

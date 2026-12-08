@@ -575,6 +575,7 @@ test("Bot panel shortcut opens the panel and cycles its tabs in both directions"
     generation_notice: null,
     status: { kind: "idle" },
   });
+  vi.spyOn(testDevice.api, "getBotBookmarks").mockResolvedValue([]);
   history.replaceState({}, "", "/bots/a");
   render(ShortcutManager);
   render(BotChatPage, { botId: bot.bot_id });
@@ -582,7 +583,7 @@ test("Bot panel shortcut opens the panel and cycles its tabs in both directions"
 
   await fireEvent.keyDown(window, { code: "KeyP", altKey: true });
   await waitFor(() =>
-    expect(screen.getByRole("tab", { name: "Workflows" })).toHaveAttribute("aria-selected", "true"),
+    expect(screen.getByRole("tab", { name: "Bookmarks" })).toHaveAttribute("aria-selected", "true"),
   );
   await fireEvent.keyDown(window, { code: "KeyP", altKey: true, shiftKey: true });
   await waitFor(() =>

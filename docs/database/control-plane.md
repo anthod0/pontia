@@ -40,8 +40,12 @@ CREATE TABLE bot_messages (
       ELSE 0 END
 ) VIRTUAL,
     link_source TEXT
-        CHECK (link_source IS NULL OR (kind = 'user_input' AND link_source IN ('quote', 'bot')))
+        CHECK (link_source IS NULL OR (kind = 'user_input' AND link_source IN ('quote', 'bot'))),
+    bookmarked_at TEXT
 );
+
+CREATE INDEX idx_bot_messages_bookmarked ON bot_messages(bot_id, bookmarked_at DESC, id DESC)
+    WHERE bookmarked_at IS NOT NULL;
 
 CREATE TABLE bot_peer_messages (
     id TEXT PRIMARY KEY NOT NULL,

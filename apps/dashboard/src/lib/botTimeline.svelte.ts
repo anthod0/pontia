@@ -37,6 +37,7 @@ function equalEntry(a: BotEntry, b: BotEntry): boolean {
       ("status" in b &&
         a.content === b.content &&
         a.status === b.status &&
+        a.bookmarked_at === b.bookmarked_at &&
         JSON.stringify(a.root_topic) === JSON.stringify(b.root_topic) &&
         JSON.stringify(a.topics) === JSON.stringify(b.topics) &&
         a.todo?.state === b.todo?.state &&

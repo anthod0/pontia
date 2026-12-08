@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon'
   import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
@@ -24,7 +25,7 @@
   }: {
     bot: Bot
     open: boolean
-    onselect?: (tab: 'todos' | 'search' | 'files' | 'git' | 'workflows') => void
+    onselect?: (tab: 'todos' | 'bookmarks' | 'search' | 'files' | 'git' | 'workflows') => void
     onsaved?: () => void
   } = $props()
   const device = useDeviceRuntime()
@@ -50,6 +51,7 @@
     <MobileDeviceMenuItems />
     {#each [
       ['todos', 'bots.todos', ListChecksIcon],
+      ['bookmarks', 'bots.bookmarks', BookmarkSimpleIcon],
       ['search', 'bots.search', MagnifyingGlassIcon],
       ['files', 'files.title', FileTextIcon],
       ['git', 'git.title', GitBranchIcon],

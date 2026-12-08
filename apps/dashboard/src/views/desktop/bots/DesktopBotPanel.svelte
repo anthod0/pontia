@@ -14,6 +14,8 @@
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { onMount, untrack, tick, type Snippet } from 'svelte'
+  import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon'
+  import BotBookmarks from '../../../components/bots/BotBookmarks.svelte'
   import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
   import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
   import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon'
@@ -67,11 +69,12 @@
   import { activeWorkflowCount } from '../../../features/workflows/model'
   import { botWorkflowsQuery } from '../../../features/workflows/queries'
 
-  let { bot, count, fileLinkSession, onjump, onquote, onworkflowquote, onreply, ontodochange }: {
+  let { bot, count, fileLinkSession, onjump, onquote, onworkflowquote, onreply, onbookmarkchange, ontodochange }: {
     bot: Bot
     count: number
     /** The Session that reads the Bot's shared files and resolves their relative links. */
     fileLinkSession: { session_id: string; workspace: string | null } | null
+    onbookmarkchange: (id: string, marked: boolean, undo?: boolean) => Promise<void>
     ontodochange: (id: string, open: boolean) => void
     /** Scrolls to a message; `path` names its shared file to highlight. */
     onjump: (id: string, path?: string | null) => Promise<void>
@@ -313,6 +316,7 @@
       <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
       <SidePanelTab value="context" icon={TreeStructureIcon} label={$t('bots.context')} />
       <SidePanelTab value="todo" icon={ListChecksIcon} label={$t('bots.todos')} {count} detail={$t('interaction.count', { n: count })} />
+      <SidePanelTab value="bookmarks" icon={BookmarkSimpleIcon} label={$t('bots.bookmarks')} />
       <SidePanelTab value="workflows" icon={FlowArrowIcon} label={$t('workflows.title')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'workflows') selectedWorkflowId = null }} />
       <SidePanelTab value="search" icon={MagnifyingGlassIcon} label={$t('bots.searchTab')} />
       <SidePanelTab value="git" icon={GitBranchIcon} label={$t('git.title')} />
@@ -367,6 +371,9 @@
     </Tabs.Content>
     <Tabs.Content value="workflows" class="flex min-h-0 flex-col">
       <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} bind:selectedId={selectedWorkflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} onquote={quoteWorkflow} />
+    </Tabs.Content>
+    <Tabs.Content value="bookmarks" class="min-h-0 overflow-auto p-3">
+      <BotBookmarks {bot} {topicId} onjump={jumpTodo} onchange={onbookmarkchange} />
     </Tabs.Content>
     <Tabs.Content value="todo" class="flex min-h-0 flex-col">
       <div class="min-h-0 flex-1 overflow-auto overscroll-contain p-3">
