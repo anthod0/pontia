@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.12] - 2026-12-08
+
+### Added
+
+- Create a Bot Topic directly in the Dashboard, with an optional first message. When you start a Topic from an existing message, the Topic Bot greets you with context from the main conversation.
+- Open Topics from the desktop sidebar or the mobile Bot chat header. On wide desktop screens, keep the Topic list in a separate column while you chat.
+- The main Bot receives a notice when a Topic is created, archived, or reopened. Its handoff shows a message preview for each active Topic, giving priority to the latest Bot reply.
+
+### Changed
+
+- Topic conversations show imported context as full messages and use the same work status indicators as the main conversation. Topic properties are available from the actions menu.
+- Long Topic conversations load more smoothly as you scroll. Sending a message scrolls to it, and a button lets you jump back to the latest message.
+
+### Fixed
+
+- Switching Dashboard devices restores the target device’s query parameters. On mobile, Bot conversations scroll beneath the chat header again.
+
 ## [0.11.11] - 2026-12-08
 
 ### Added
@@ -1761,6 +1778,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.12]: https://github.com/anthod0/pontia/compare/v0.11.11...v0.11.12
 [0.11.11]: https://github.com/anthod0/pontia/compare/v0.11.10...v0.11.11
 [0.11.10]: https://github.com/anthod0/pontia/compare/v0.11.9...v0.11.10
 [0.11.9]: https://github.com/anthod0/pontia/compare/v0.11.8...v0.11.9
