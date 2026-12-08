@@ -10,7 +10,6 @@
   import BotNoReplyNotice from './BotNoReplyNotice.svelte'
   import BotPeerExchange from './BotPeerExchange.svelte'
   import { groupPeerExchanges, type PeerExchange } from './peerExchanges'
-  import BotAvatar from './BotAvatar.svelte'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import type { BotMessage, BotTopicMessageEntry, BotWorkflowEntry } from '../../api/types'
   let {
@@ -218,7 +217,9 @@
           {@const current = rows[item.index]}
           <div class="absolute top-0 left-0 w-full" style:transform={`translateY(${item.start - topInset}px)`} data-index={item.index} use:measure>
             {#if current.kind === 'message'}
-              {@render message(current.entry)}
+              <div class="group/entry" data-bot-entry-id={current.entry.id} data-highlighted={marked === current.entry.id ? '' : undefined}>
+                {@render row(current.entry)}
+              </div>
               {#if detail.noReply?.message_id === current.entry.id && detail.noReply}
                 <div class="mt-3">
                   <BotNoReplyNotice createdAt={detail.noReply.created_at} active historical={false}
@@ -251,11 +252,3 @@
   </div>
   <ScrollToBottomButton show={!pinned || detail.focused} onclick={followSend} class="absolute inset-x-0 bottom-2 z-10 px-1 [.mobile-bot-chat_&]:bottom-[calc(var(--mobile-footer-h)+var(--mobile-scroll-button-gap))]" />
 </div>
-{#snippet message(entry: BotMessage)}
-  <div class="group/entry flex gap-2" data-bot-entry-id={entry.id} data-highlighted={marked === entry.id ? '' : undefined}>
-    {#if entry.kind === 'bot_reply' && chat.timeline.bot}
-      <BotAvatar shape={chat.timeline.bot.avatar_shape} color={chat.timeline.bot.avatar_color} class="mt-1 size-6 shrink-0" />
-    {/if}
-    <div class="min-w-0 flex-1">{@render row(entry)}</div>
-  </div>
-{/snippet}
