@@ -1,7 +1,6 @@
 {
   "botTopics.column": "グローバルトピック欄",
-  "botTopics.detach": "トピック欄を分離 · すべての Bot",
-  "botTopics.detachNarrow": "トピック欄を分離するには幅が足りません",
+  "botTopics.detach": "トピック欄",
   "botTopics.reattach": "トピック欄をサイドバーに戻す",
   "botTopics.emptyActive": "進行中のトピックはありません",
   "botTopics.allTopics": "すべてのトピック",

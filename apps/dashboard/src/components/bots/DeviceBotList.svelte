@@ -9,7 +9,7 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js'
   import * as ContextMenu from '$lib/components/ui/context-menu/index.js'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
-  import ColumnsIcon from 'phosphor-svelte/lib/ColumnsIcon'
+  import HashIcon from 'phosphor-svelte/lib/HashIcon'
   import { useTopicColumn } from '../../features/bots/topicColumn.svelte'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
@@ -101,11 +101,11 @@
     <span class="flex-1"></span>
     {#if !column.visible && column.botPage()}
       {@const fits = column.fits()}
-      {@const label = $t(fits ? 'botTopics.detach' : 'botTopics.detachNarrow')}
+      {@const label = $t('botTopics.detach')}
       <Tooltip.Root>
         <Tooltip.Trigger class="inline-flex size-6 items-center justify-center rounded-item text-muted-foreground hover:bg-sidebar-accent aria-disabled:opacity-50"
-          aria-label={label} aria-disabled={!fits} onclick={() => { if (fits) column.setDetached(true) }}>
-          <ColumnsIcon class="size-4" />
+          aria-label={label} title={label} aria-disabled={!fits} onclick={() => { if (fits) column.setDetached(true) }}>
+          <HashIcon class="size-4" />
         </Tooltip.Trigger>
         <Tooltip.Content>{label}</Tooltip.Content>
       </Tooltip.Root>

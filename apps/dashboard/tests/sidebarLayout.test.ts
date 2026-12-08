@@ -228,6 +228,14 @@ test("opens the all sessions page from the Sessions header", async () => {
   expect(mocks.navigate).toHaveBeenCalledWith("/sessions");
 });
 
+test("the Bot header button pins the topics column", async () => {
+  render(AppSidebarHost);
+
+  await fireEvent.click(screen.getByRole("button", { name: "Topics column" }));
+
+  expect(localStorage.getItem("pontia.topicColumnDetached")).toBe("true");
+});
+
 test("workspace selection filters recent sessions but keeps global pins and does not navigate", async () => {
   const first = chatSession("first-active", "idle", "2026-05-14T04:00:00Z");
   const second = {
