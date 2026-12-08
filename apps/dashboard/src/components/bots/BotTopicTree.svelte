@@ -77,22 +77,22 @@
     {/if}
     {#each rows as topic (topic.id)}
       <Sidebar.MenuSubItem class="group/topic relative">
-        <BotTopicActions chat={actions} {topic}>
+        <BotTopicActions sidebar chat={actions} {topic}>
           {#snippet children(trigger)}
-            <Sidebar.MenuSubButton href={href + '?' + new URLSearchParams({topic:topic.id})} class={rowClass + (columnBot ? '' : ' pr-7')} isActive={view?.topic === topic.id}
+            <Sidebar.MenuSubButton href={href + '?' + new URLSearchParams({topic:topic.id})} class={rowClass + ' peer/menu-button touch-target:min-h-11 touch-target:pr-11' + (columnBot ? '' : ' pr-7')} isActive={view?.topic === topic.id}
               aria-current={view?.topic === topic.id ? 'page' : undefined} onclick={event => {event.preventDefault(); void select({topic:topic.id})}}>
               <span class="text-muted-foreground">#</span><span class="truncate">{topic.title}</span>
               {#if topic.pinned}<PushPinIcon class="size-3! text-muted-foreground"/>{/if}
               {#if columnBot}
                 <span class="ml-auto flex shrink-0 items-center gap-2">
                   <TopicActivity {topic}/>
-                  <time class="text-xs text-muted-foreground group-hover/topic:invisible group-focus-within/topic:invisible" datetime={topic.last_activity_at}>{formatRelativeTime(topic.last_activity_at, $currentLocale)}</time>
+                  <time class="text-xs text-muted-foreground transition-opacity group-hover/topic:opacity-0 group-has-[:focus-visible]/topic:opacity-0 group-has-[[aria-expanded=true]]/topic:opacity-0" datetime={topic.last_activity_at}>{formatRelativeTime(topic.last_activity_at, $currentLocale)}</time>
                 </span>
               {:else}
-                <span class="absolute right-2 flex group-hover/topic:invisible group-focus-within/topic:invisible"><TopicActivity {topic}/></span>
+                <span class="absolute right-1 touch-target:right-11 flex w-5 justify-center transition-opacity group-hover/topic:opacity-0 group-has-[:focus-visible]/topic:opacity-0 group-has-[[aria-expanded=true]]/topic:opacity-0"><TopicActivity {topic}/></span>
               {/if}
             </Sidebar.MenuSubButton>
-            <div class="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover/topic:opacity-100 group-focus-within/topic:opacity-100">{@render trigger()}</div>
+            {@render trigger()}
           {/snippet}
         </BotTopicActions>
       </Sidebar.MenuSubItem>

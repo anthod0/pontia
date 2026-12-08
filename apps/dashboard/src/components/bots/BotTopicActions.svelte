@@ -2,6 +2,8 @@
   import type { Snippet } from 'svelte'
   import * as ContextMenu from '$lib/components/ui/context-menu'
   import * as Menu from '$lib/components/ui/dropdown-menu'
+  import * as Sidebar from '$lib/components/ui/sidebar'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import { Button } from '$lib/components/ui/button'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { t, type MessageKey } from '$lib/i18n'
@@ -22,8 +24,9 @@
     topic,
     ontodos,
     children,
+    sidebar = false,
     mobile = false,
-  }: { children?: Snippet<[Snippet]>; chat: Pick<BotChatController, 'jumpTo' | 'updateTopic' | 'rename' | 'copyTopicLink'>; topic: BotTopicSummary; ontodos?: () => void; mobile?: boolean } = $props()
+  }: { children?: Snippet<[Snippet]>; chat: Pick<BotChatController, 'jumpTo' | 'updateTopic' | 'rename' | 'copyTopicLink'>; topic: BotTopicSummary; ontodos?: () => void; mobile?: boolean; sidebar?: boolean } = $props()
   const stack = useMobileStack()
   const items = $derived<Array<{ icon: typeof LinkIcon; label: MessageKey; run: () => unknown }>>([
     ...(topic.root_message_id ? [{ icon: CrosshairIcon, label: 'botTopics.locate' as const, run: () => chat.jumpTo(topic.root_message_id!) }] : []),
@@ -82,15 +85,24 @@
   {@render mobileItems()}
 {:else}
   <Menu.Root>
-    <Menu.Trigger>
-      {#snippet child({ props })}
-        <Button {...props} variant={ontodos ? 'outline' : 'ghost'} size={ontodos ? 'icon' : 'icon-xs'}
-          class={ontodos ? 'bg-muted/70' : undefined}
-          title={ontodos ? $t('botTopics.actions') : undefined} aria-label={$t(ontodos ? 'botTopics.actions' : 'chat.actions')}>
-          {#if ontodos}<SlidersHorizontalIcon />{:else}<DotsThreeIcon />{/if}
-        </Button>
-      {/snippet}
-    </Menu.Trigger>
+    {#if sidebar}
+      <Sidebar.MenuAction class="opacity-0 peer-data-active/menu-button:text-sidebar-accent-foreground group-hover/topic:opacity-100 group-has-[:focus-visible]/topic:opacity-100 aria-expanded:opacity-100 touch-target:opacity-100 touch-target:top-0 touch-target:right-0 touch-target:size-11 touch-target:after:hidden"
+        aria-label={$t('chat.actions')} title={$t('chat.actions')}>
+        {#snippet child({ props })}
+          <Menu.Trigger {...props}><DotsThreeVerticalIcon /></Menu.Trigger>
+        {/snippet}
+      </Sidebar.MenuAction>
+    {:else}
+      <Menu.Trigger>
+        {#snippet child({ props })}
+          <Button {...props} variant={ontodos ? 'outline' : 'ghost'} size={ontodos ? 'icon' : 'icon-xs'}
+            class={ontodos ? 'bg-muted/70' : undefined}
+            title={ontodos ? $t('botTopics.actions') : undefined} aria-label={$t(ontodos ? 'botTopics.actions' : 'chat.actions')}>
+            {#if ontodos}<SlidersHorizontalIcon />{:else}<DotsThreeIcon />{/if}
+          </Button>
+        {/snippet}
+      </Menu.Trigger>
+    {/if}
     <Menu.Content align="end" class={ontodos ? 'w-72 rounded-panel' : undefined}>
       {#if ontodos}
         <div class="px-2 py-1.5">
