@@ -49,7 +49,7 @@
             <time class="text-xs text-muted-foreground transition-opacity group-hover/topic:opacity-0 group-has-[:focus-visible]/topic:opacity-0 group-has-[[aria-expanded=true]]/topic:opacity-0" datetime={topic.last_activity_at}>{formatRelativeTime(topic.last_activity_at, $currentLocale)}</time>
           </span>
         {:else}
-          <span class="absolute right-1 touch-target:right-11 flex w-5 justify-center transition-opacity group-hover/topic:opacity-0 group-has-[:focus-visible]/topic:opacity-0 group-has-[[aria-expanded=true]]/topic:opacity-0"><TopicActivity {topic}/></span>
+          <span class="absolute right-1 touch-target:right-11 flex w-5 justify-center text-busy transition-opacity group-hover/topic:opacity-0 group-has-[:focus-visible]/topic:opacity-0 group-has-[[aria-expanded=true]]/topic:opacity-0"><TopicActivity {topic}/></span>
         {/if}
       </Sidebar.MenuSubButton>
       {@render trigger()}
