@@ -263,7 +263,7 @@ async fn recovery_marks_only_unconfirmed_peer_deliveries_unknown() {
 }
 
 #[tokio::test]
-async fn cold_topic_coordination_round_trip_is_private_and_bound_to_one_spoke() {
+async fn cold_topic_coordination_round_trip_is_visible_and_bound_to_one_spoke() {
     use pontia_bot::{
         conversation::peer::TopicSend,
         messages::{
@@ -377,13 +377,78 @@ async fn cold_topic_coordination_round_trip_is_private_and_bound_to_one_spoke() 
     }
     let feed =
         serde_json::to_value(service.timeline(&bot_id, None, None, 100).await.unwrap()).unwrap();
-    assert!(
-        feed["entries"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|entry| entry["kind"] != "peer_message")
-    );
+    let peer_ids: Vec<_> = feed["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["kind"] == "peer_message")
+        .map(|entry| entry["id"].clone())
+        .collect();
+    assert_eq!(peer_ids.len(), 6);
+    let latest = service
+        .topic_messages_page(&bot_id, &topics[0], None, None, 2)
+        .await
+        .unwrap();
+    let older = service
+        .topic_messages_page(&bot_id, &topics[0], latest.next_before.as_deref(), None, 2)
+        .await
+        .unwrap();
+    let older = serde_json::to_value(older).unwrap();
+    assert_eq!(older["entries"][0]["id"], peer_ids[2]);
+    assert_eq!(older["entries"][0]["to_topic_title"], "Design");
+    assert_eq!(older["entries"][1]["from_topic_title"], "Design");
+    let anchor = peer_ids[1].as_str();
+    let around = service
+        .topic_messages_page(&bot_id, &topics[0], None, anchor, 3)
+        .await
+        .unwrap();
+    let around = serde_json::to_value(around).unwrap();
+    assert_eq!(around["entries"].as_array().unwrap().len(), 3);
+    for (entry, id) in around["entries"].as_array().unwrap().iter().zip(&peer_ids) {
+        assert_eq!(entry["id"], *id);
+        assert_eq!(entry["kind"], "peer_message");
+    }
+    assert!(matches!(
+        service
+            .topic_messages_page(&bot_id, &topics[1], None, anchor, 2)
+            .await,
+        Err(Error::NotFound(_))
+    ));
+    let history = service
+        .chat_history(
+            &main,
+            pontia_bot::conversation::chat_history::ChatQuery::Topic {
+                topic_id: topics[0].clone(),
+                before: None,
+                limit: 1,
+            },
+        )
+        .await
+        .unwrap();
+    let history = serde_json::to_value(history).unwrap();
+    assert_eq!(history["entries"][0]["membership"], "root");
+    assert!(history["next_before"].is_null());
+
+    // Make both sources share one timestamp and walk across their boundary one row at a time.
+    let root = history["root_message"]["id"].as_str().unwrap();
+    sqlx::query("UPDATE bot_peer_messages SET created_at=(SELECT created_at FROM bot_messages WHERE id=?) WHERE from_bot_id=?")
+        .bind(root).bind(&bot_id).execute(&pool).await.unwrap();
+    let mut expected: Vec<_> = peer_ids.iter().map(|id| id.as_str().unwrap()).collect();
+    expected.push(root);
+    expected.sort_unstable();
+    let mut cursor = None;
+    for expected_id in expected.into_iter().rev() {
+        let page = service
+            .topic_messages_page(&bot_id, &topics[0], cursor.as_deref(), None, 1)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(&page.entries).unwrap()[0]["id"],
+            expected_id
+        );
+        cursor = page.next_before;
+    }
+    assert!(cursor.is_none());
     messages
         .append(
             &bot_id,

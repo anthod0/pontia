@@ -12,6 +12,8 @@ function message(n: number, from: string, to: string, content = ""): BotPeerMess
     reply_to_id: null,
     from_bot_id: from,
     to_bot_id: to,
+    from_topic_id: null,
+    to_topic_id: null,
     content,
     delivery_status: "accepted",
     hop: 0,
@@ -74,4 +76,17 @@ test("opens and closes a transcript with the sender, time and formatted body of 
   expect(within(received).getByText("Ready to ship.")).toBeVisible();
   await fireEvent.click(toggle);
   expect(screen.queryByRole("article")).toBeNull();
+});
+
+test("keeps each topic exchange separate in the main conversation", () => {
+  const peer = message(1, "orbit", "orbit");
+  const entries = [
+    { ...peer, to_topic_id: "design" },
+    { ...peer, id: "2", from_topic_id: "design" },
+    { ...peer, id: "3", from_topic_id: "review" },
+  ];
+  expect(groupPeerExchanges(entries, "orbit", new Set())).toMatchObject([
+    { peerId: "design", messages: entries.slice(0, 2) },
+    { peerId: "review", messages: entries.slice(2) },
+  ]);
 });

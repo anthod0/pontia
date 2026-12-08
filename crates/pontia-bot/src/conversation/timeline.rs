@@ -209,7 +209,7 @@ impl ConversationService {
             Some(TimedEntry::from(row))
         } else if let Some(peer) = super::peer::peer_page(
             &self.control.db(),
-            &bot.bot_id,
+            super::peer::PeerScope::Bot(&bot.bot_id),
             TimePage::Latest,
             1,
             Some(id),
@@ -279,10 +279,16 @@ impl ConversationService {
             .map(TimedEntry::from)
             .collect();
         rows.extend(
-            super::peer::peer_page(&self.control.db(), &bot.bot_id, page, limit, None)
-                .await?
-                .into_iter()
-                .map(TimedEntry::from),
+            super::peer::peer_page(
+                &self.control.db(),
+                super::peer::PeerScope::Bot(&bot.bot_id),
+                page,
+                limit,
+                None,
+            )
+            .await?
+            .into_iter()
+            .map(TimedEntry::from),
         );
         if let Some(session) = &bot.current_session_id {
             let notices = self

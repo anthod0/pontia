@@ -1,4 +1,5 @@
 use super::*;
+use crate::conversation::peer::{PeerScope, peer_page};
 use crate::messages::MESSAGE_COLUMNS;
 use pontia_agent_control::queries::TimePage;
 
@@ -109,6 +110,30 @@ impl TopicService {
         around: Option<&str>,
         limit: u32,
     ) -> Result<TopicMessagesPage> {
+        self.messages_page(bot, id, before, around, limit, true)
+            .await
+    }
+
+    pub(crate) async fn topic_chat_history(
+        &self,
+        bot: &str,
+        id: &str,
+        before: Option<&str>,
+        limit: u32,
+    ) -> Result<TopicMessagesPage> {
+        self.messages_page(bot, id, before, None, limit, false)
+            .await
+    }
+
+    async fn messages_page(
+        &self,
+        bot: &str,
+        id: &str,
+        before: Option<&str>,
+        around: Option<&str>,
+        limit: u32,
+        include_peers: bool,
+    ) -> Result<TopicMessagesPage> {
         check_limit(limit)?;
         if before.is_some() && around.is_some() {
             return Err(Error::Domain("Choose either before or around".into()));
@@ -122,17 +147,36 @@ impl TopicService {
         .fetch_optional(&mut *tx)
         .await?;
         let (mut entries, more) = if let Some(anchor) = around {
-            let row: TopicMessageEntry = sqlx::query_as(&format!(
-                "{ENTRIES_PREFIX} {MESSAGE_COLUMNS} {ENTRIES_FROM}? AND tm.message_id=?"
-            ))
-            .bind(id)
-            .bind(anchor)
-            .fetch_optional(&mut *tx)
+            let row = entries(
+                &mut tx,
+                &topic,
+                TimePage::Latest,
+                1,
+                Some(anchor),
+                include_peers,
+            )
             .await?
+            .pop()
             .ok_or_else(|| Error::NotFound("Topic message not found".into()))?;
-            let ms = row.message_timeline_ms;
-            let mut older = entries(&mut tx, id, TimePage::Before(ms, anchor), limit).await?;
-            let mut newer = entries(&mut tx, id, TimePage::After(ms, anchor), limit - 1).await?;
+            let ms = row.key().0;
+            let mut older = entries(
+                &mut tx,
+                &topic,
+                TimePage::Before(ms, anchor),
+                limit,
+                None,
+                include_peers,
+            )
+            .await?;
+            let mut newer = entries(
+                &mut tx,
+                &topic,
+                TimePage::After(ms, anchor),
+                limit - 1,
+                None,
+                include_peers,
+            )
+            .await?;
             let neighbors = limit as usize - 1;
             let older_count = (neighbors / 2)
                 .max(neighbors - newer.len())
@@ -158,7 +202,7 @@ impl TopicService {
             let bound = cursor
                 .as_ref()
                 .map_or(TimePage::Latest, |c| TimePage::Before(c.ms, &c.id));
-            let mut rows = entries(&mut tx, id, bound, limit + 1).await?;
+            let mut rows = entries(&mut tx, &topic, bound, limit + 1, None, include_peers).await?;
             let more = rows.len() > limit as usize;
             rows.truncate(limit as usize);
             rows.reverse();
@@ -169,8 +213,8 @@ impl TopicService {
             Some(serde_json::to_string(&MessageCursor {
                 bot: bot.into(),
                 topic: id.into(),
-                ms: first.message_timeline_ms,
-                id: first.message.id.clone(),
+                ms: first.key().0,
+                id: first.key().1.into(),
             })?)
         } else {
             None
@@ -179,7 +223,10 @@ impl TopicService {
             &mut tx,
             root_message
                 .iter_mut()
-                .chain(entries.iter_mut().map(|e| &mut e.message))
+                .chain(entries.iter_mut().filter_map(|e| match e {
+                    TopicEntry::Message(entry) => Some(&mut entry.message),
+                    TopicEntry::PeerMessage(_) => None,
+                }))
                 .collect(),
         )
         .await?;
@@ -205,13 +252,18 @@ const ENTRIES_FROM: &str =
 
 async fn entries(
     conn: &mut SqliteConnection,
-    topic: &str,
+    topic: &BotTopicSummary,
     page: TimePage<'_>,
     limit: u32,
-) -> Result<Vec<TopicMessageEntry>> {
+    anchor: Option<&str>,
+    include_peers: bool,
+) -> Result<Vec<TopicEntry>> {
     let mut query =
         sqlx::QueryBuilder::new(format!("{ENTRIES_PREFIX} {MESSAGE_COLUMNS} {ENTRIES_FROM}"));
-    query.push_bind(topic);
+    query.push_bind(&topic.id);
+    if let Some(id) = anchor {
+        query.push(" AND tm.message_id=").push_bind(id);
+    }
     let after = matches!(page, TimePage::After(..));
     if let TimePage::Before(ms, id) | TimePage::After(ms, id) = page {
         query
@@ -229,5 +281,38 @@ async fn entries(
             " ORDER BY tm.message_timeline_ms DESC,tm.message_id DESC LIMIT "
         })
         .push_bind(limit);
-    Ok(query.build_query_as().fetch_all(conn).await?)
+    let mut rows: Vec<_> = query
+        .build_query_as()
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .map(TopicEntry::Message)
+        .collect();
+    if !include_peers {
+        return Ok(rows);
+    }
+    rows.extend(
+        peer_page(
+            conn,
+            PeerScope::Topic {
+                bot: &topic.bot_id,
+                topic: &topic.id,
+            },
+            page,
+            limit,
+            anchor,
+        )
+        .await?
+        .into_iter()
+        .map(TopicEntry::PeerMessage),
+    );
+    rows.sort_unstable_by(|a, b| {
+        if after {
+            a.key().cmp(&b.key())
+        } else {
+            b.key().cmp(&a.key())
+        }
+    });
+    rows.truncate(limit as usize);
+    Ok(rows)
 }

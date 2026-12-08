@@ -1,7 +1,7 @@
 use pontia_agent_control::{SendMode, queries::TimePage};
 use pontia_core::{Error, Result};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, SqlitePool};
+use sqlx::{Executor, FromRow, Sqlite};
 
 use super::{ConversationService, ConversationUpdate, WorkStatus};
 use crate::{delivery::BotInputDelivery, records::Bot};
@@ -43,12 +43,18 @@ pub struct PeerMessage {
     pub to_bot_id: String,
     pub from_topic_id: Option<String>,
     pub to_topic_id: Option<String>,
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_topic_title: Option<String>,
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_topic_title: Option<String>,
     pub content: String,
     pub hop: i64,
     pub delivery_status: String,
     pub created_at: String,
     #[serde(skip)]
-    pub(super) timeline_ms: i64,
+    pub(crate) timeline_ms: i64,
 }
 
 impl ConversationService {
@@ -346,23 +352,48 @@ impl ConversationService {
     }
 }
 
-pub(crate) async fn peer_page(
-    pool: &SqlitePool,
-    bot: &str,
+pub(crate) enum PeerScope<'a> {
+    Bot(&'a str),
+    Topic { bot: &'a str, topic: &'a str },
+    OtherBots(&'a str),
+}
+
+pub(crate) async fn peer_page<'e>(
+    db: impl Executor<'e, Database = Sqlite>,
+    scope: PeerScope<'_>,
     page: TimePage<'_>,
     limit: u32,
     id: Option<&str>,
 ) -> Result<Vec<PeerMessage>> {
-    let mut q = sqlx::QueryBuilder::new("SELECT * FROM bot_peer_messages WHERE (from_bot_id=");
-    q.push_bind(bot)
-        .push(" OR to_bot_id=")
-        .push_bind(bot)
-        .push(")");
+    let mut q = sqlx::QueryBuilder::new(
+        "SELECT p.*,
+        (SELECT title FROM bot_topics WHERE id=p.from_topic_id) AS from_topic_title,
+        (SELECT title FROM bot_topics WHERE id=p.to_topic_id) AS to_topic_title
+        FROM bot_peer_messages p WHERE ",
+    );
+    match scope {
+        PeerScope::Bot(bot) | PeerScope::OtherBots(bot) => {
+            q.push("(from_bot_id=")
+                .push_bind(bot)
+                .push(" OR to_bot_id=")
+                .push_bind(bot)
+                .push(")");
+            if matches!(scope, PeerScope::OtherBots(_)) {
+                q.push(" AND from_bot_id <> to_bot_id");
+            }
+        }
+        PeerScope::Topic { bot, topic } => {
+            q.push("from_bot_id=")
+                .push_bind(bot)
+                .push(" AND to_bot_id=from_bot_id AND (from_topic_id=")
+                .push_bind(topic)
+                .push(" OR to_topic_id=")
+                .push_bind(topic)
+                .push(")");
+        }
+    }
     if let Some(id) = id {
         q.push(" AND id=").push_bind(id);
-    } else {
-        // Topic coordination remains addressable by ID in the backend timeline.
-        q.push(" AND from_topic_id IS NULL AND to_topic_id IS NULL");
     }
     if let TimePage::Before(ms, id) | TimePage::After(ms, id) = page {
         q.push(if matches!(page, TimePage::After(..)) {
@@ -378,5 +409,5 @@ pub(crate) async fn peer_page(
         " ORDER BY timeline_ms DESC,id DESC LIMIT "
     })
     .push_bind(limit);
-    Ok(q.build_query_as().fetch_all(pool).await?)
+    Ok(q.build_query_as().fetch_all(db).await?)
 }

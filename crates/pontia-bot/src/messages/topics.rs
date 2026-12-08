@@ -228,6 +228,23 @@ pub struct TopicMessageEntry {
     message_timeline_ms: i64,
 }
 
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TopicEntry {
+    PeerMessage(crate::conversation::peer::PeerMessage),
+    #[serde(untagged)]
+    Message(TopicMessageEntry),
+}
+
+impl TopicEntry {
+    fn key(&self) -> (i64, &str) {
+        match self {
+            Self::Message(entry) => (entry.message_timeline_ms, &entry.message.id),
+            Self::PeerMessage(peer) => (peer.timeline_ms, &peer.id),
+        }
+    }
+}
+
 #[derive(Serialize, sqlx::FromRow)]
 pub struct TopicNoReply {
     pub id: String,
@@ -241,7 +258,7 @@ pub struct TopicMessagesPage {
     pub no_reply: Option<TopicNoReply>,
     pub topic: BotTopicSummary,
     pub root_message: Option<BotMessage>,
-    pub entries: Vec<TopicMessageEntry>,
+    pub entries: Vec<TopicEntry>,
     pub next_before: Option<String>,
 }
 

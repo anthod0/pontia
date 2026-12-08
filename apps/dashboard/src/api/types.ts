@@ -163,7 +163,7 @@ export interface BotTopicMessagesPage {
   no_reply?: { id: string; message_id: string; created_at: string; reloaded: boolean } | null;
   topic: BotTopicSummary;
   root_message: BotMessage | null;
-  entries: BotTopicMessageEntry[];
+  entries: (BotTopicMessageEntry | (BotPeerMessage & { membership?: never }))[];
   next_before: string | null;
 }
 export interface BotMessage {
@@ -227,6 +227,10 @@ export interface BotPeerMessage {
   reply_to_id: string | null;
   from_bot_id: string;
   to_bot_id: string;
+  from_topic_id: string | null;
+  to_topic_id: string | null;
+  from_topic_title?: string;
+  to_topic_title?: string;
   content: string;
   hop: number;
   delivery_status: "pending" | "accepted" | "queued" | "failed" | "unknown";

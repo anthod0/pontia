@@ -61,7 +61,8 @@ impl ConversationService {
                     None => self.require_bot(session_id).await?.bot_id,
                 };
                 let page = self
-                    .topic_messages_page(&bot_id, &topic_id, before.as_deref(), None, limit)
+                    .topics()
+                    .topic_chat_history(&bot_id, &topic_id, before.as_deref(), limit)
                     .await?;
                 Ok(ChatResult::Topic(Box::new(page)))
             }

@@ -11,11 +11,19 @@
   import type { PeerExchange } from './peerExchanges'
 
   type Identity = Pick<Bot, 'name' | 'avatar_shape' | 'avatar_color'>
-  let { exchange, bot, peer, mobile = false }: {
-    exchange: PeerExchange; bot: Identity | null; peer?: Identity; mobile?: boolean
+  let { exchange, bot, peer, inTopic = false, mobile = false }: {
+    exchange: PeerExchange; bot: Identity | null; peer?: Identity; inTopic?: boolean; mobile?: boolean
   } = $props()
   let expanded = $state(false)
   const messages = $derived(exchange.messages)
+  const first = $derived(messages[0])
+  const topic = $derived(first.from_topic_id ?? first.to_topic_id)
+  const topicLabel = $derived('#' + (first.from_topic_title ?? first.to_topic_title ?? topic))
+  const sameDirection = $derived(messages.every(message => message.from_topic_id === first.from_topic_id))
+  function direction(fromTopic: boolean) {
+    if (inTopic) return $t(fromTopic ? 'bots.toMain' : 'bots.fromMain')
+    return $t(fromTopic ? 'bots.fromTopic' : 'bots.toTopic', { topic: topicLabel })
+  }
   const [beforePeer, afterPeer] = $derived($t('bots.peerExchange', { count: messages.length, peer: '{peer}' }).split('{peer}'))
 </script>
 
@@ -31,7 +39,13 @@
     class={['group flex max-w-full flex-wrap items-center justify-center gap-x-2 rounded-action text-center text-xs text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring', mobile && 'min-h-11']}>
     <ArrowsLeftRightIcon class="size-4 shrink-0" />
     <span class="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1">
-      {beforePeer}{@render identity(peer, exchange.peerId)}{afterPeer}
+      {#if topic && sameDirection}
+        {direction(!!first.from_topic_id)} · {messages.length}
+      {:else if topic}
+        {beforePeer}<strong>{inTopic ? $t('bots.mainBot') : topicLabel}</strong>{afterPeer}
+      {:else}
+        {beforePeer}{@render identity(peer, exchange.peerId)}{afterPeer}
+      {/if}
     </span>
     <span class="inline-flex items-center gap-1">
       <MessageTime value={messages[0].created_at} class="px-0" />
@@ -47,7 +61,11 @@
       {#each messages as message (message.id)}
         <article data-peer-message={message.id} class="space-y-0.5">
           <header class="flex items-center gap-1.5 text-xs leading-5">
-            {@render identity(message.from_bot_id === exchange.peerId ? peer : bot, message.from_bot_id)}
+            {#if topic}
+              <span class="font-medium">{direction(!!message.from_topic_id)}</span>
+            {:else}
+              {@render identity(message.from_bot_id === exchange.peerId ? peer : bot, message.from_bot_id)}
+            {/if}
             <MessageTime value={message.created_at} class="shrink-0 px-0 text-muted-foreground" />
           </header>
           <div class="pl-[22px]">

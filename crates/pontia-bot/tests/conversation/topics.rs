@@ -2,7 +2,7 @@ use super::*;
 use pontia_bot::messages::{
     MessageKind, MessageService, TodoAction,
     topics::{
-        CreateTopicInput, TopicListFilter, TopicMembership, TopicService, TopicStatus,
+        CreateTopicInput, TopicEntry, TopicListFilter, TopicMembership, TopicService, TopicStatus,
         UpdateTopicInput,
     },
 };
@@ -72,15 +72,19 @@ async fn concurrent_create_imports_only_ancestors_and_descendants() {
         .await
         .unwrap();
     assert_eq!(page.root_message.unwrap().id, root.id);
-    assert_eq!(page.entries[0].membership, TopicMembership::Root);
-    assert_eq!(page.entries[1].message.id, child.id);
+    assert!(
+        matches!(&page.entries[0], TopicEntry::Message(m) if m.membership == TopicMembership::Root)
+    );
+    assert!(matches!(&page.entries[1], TopicEntry::Message(m) if m.message.id == child.id));
     let older = service
         .topic_messages_page(&bot, &topic.id, page.next_before.as_deref(), None, 2)
         .await
         .unwrap();
     assert_eq!(older.entries.len(), 1);
-    assert_eq!(older.entries[0].membership, TopicMembership::Context);
-    assert_eq!(older.entries[0].message.id, parent.id);
+    assert!(
+        matches!(&older.entries[0], TopicEntry::Message(m) if m.membership == TopicMembership::Context)
+    );
+    assert!(matches!(&older.entries[0], TopicEntry::Message(m) if m.message.id == parent.id));
     assert!(older.next_before.is_none());
     assert!(matches!(
         service
@@ -92,7 +96,7 @@ async fn concurrent_create_imports_only_ancestors_and_descendants() {
         .topic_messages_page(&bot, &topic.id, None, Some(&root.id), 1)
         .await
         .unwrap();
-    assert_eq!(around.entries[0].message.id, root.id);
+    assert!(matches!(&around.entries[0], TopicEntry::Message(m) if m.message.id == root.id));
 }
 
 #[tokio::test]
@@ -1024,7 +1028,7 @@ async fn direct_topics_stay_empty_or_deliver_the_first_message_as_user_input() {
         assert_eq!(topic.reply_count, i64::from(content.is_some()));
         assert_eq!(topic.message_count, topic.reply_count);
         if let Some(content) = content {
-            let [first] = page.entries.as_slice() else {
+            let [TopicEntry::Message(first)] = page.entries.as_slice() else {
                 panic!("expected one message")
             };
             assert_eq!(first.membership, TopicMembership::Reply);

@@ -8,9 +8,11 @@
   import { Button } from '$lib/components/ui/button'
   import ScrollToBottomButton from '../chat/ScrollToBottomButton.svelte'
   import BotNoReplyNotice from './BotNoReplyNotice.svelte'
+  import BotPeerExchange from './BotPeerExchange.svelte'
+  import { groupPeerExchanges, type PeerExchange } from './peerExchanges'
   import BotAvatar from './BotAvatar.svelte'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
-  import type { BotMessage } from '../../api/types'
+  import type { BotMessage, BotTopicMessageEntry } from '../../api/types'
   let {
     chat,
     row,
@@ -26,7 +28,7 @@
   } = $props()
   const detail = $derived(chat.detail)
   const topic = $derived(detail.topic)
-  const context = $derived(detail.entries.filter((entry) => entry.membership === 'context'))
+  const context = $derived(detail.entries.filter((entry): entry is BotTopicMessageEntry => entry.membership === 'context'))
   const earlierContext = $derived(
     context.filter(
       (entry) =>
@@ -36,12 +38,14 @@
     ),
   )
   const laterContext = $derived(context.slice(earlierContext.length))
-  const replies = $derived(detail.entries.filter((entry) => entry.membership === 'reply'))
+  const replies = $derived(detail.entries.filter((entry) => entry.membership === 'reply' || entry.kind === 'peer_message'))
   type TopicRow =
     | { kind: 'message'; key: string; entry: BotMessage }
+    | { kind: 'peer_exchange'; key: string; exchange: PeerExchange }
     | { kind: 'date'; key: string; date: Date }
     | { kind: 'contextEnd' | 'heading'; key: string }
 
+  let exchangeKeys = new Set<string>()
   const rows = $derived.by(() => {
     const result: TopicRow[] = []
     if (!topic) return result
@@ -51,12 +55,15 @@
       }
       result.push({ kind: 'contextEnd', key: 'contextEnd' }, { kind: 'heading', key: 'heading' })
     }
-    for (const [index, entry] of replies.entries()) {
-      const date = new Date(entry.created_at)
-      if (index && date.toDateString() !== new Date(replies[index - 1].created_at).toDateString()) {
+    let previousDate: string | undefined
+    for (const entry of groupPeerExchanges<BotTopicMessageEntry>(replies, chat.botId, exchangeKeys)) {
+      const date = new Date(entry.kind === 'peer_exchange' ? entry.messages[0].created_at : entry.created_at)
+      if (previousDate && previousDate !== date.toDateString()) {
         result.push({ kind: 'date', key: 'date-' + date.toDateString(), date })
       }
-      result.push({ kind: 'message', key: entry.id, entry })
+      previousDate = date.toDateString()
+      if (entry.kind === 'peer_exchange') result.push({ kind: 'peer_exchange', key: entry.id, exchange: entry })
+      else result.push({ kind: 'message', key: entry.id, entry })
     }
     return result
   })
@@ -81,6 +88,7 @@
 
   $effect.pre(() => {
     const list = rows
+    exchangeKeys = new Set(list.filter(row => row.kind === 'peer_exchange').map(row => row.key))
     const scrollMargin = topInset
     const paddingStart = 16 + (detail.query.hasNextPage ? headerHeight + 14 : 0)
     const paddingEnd = 16 + (mobile ? bottomInset : 0)
@@ -160,7 +168,7 @@
       return
     }
     if (!root || !topic || detail.query.isFetching || detail.query.error || id === located) return
-    const index = rows.findIndex(item => item.key === id)
+    const index = rows.findIndex(item => item.key === id || (item.kind === 'peer_exchange' && item.exchange.messages.some(m => m.id === id)))
     if (index < 0) {
       untrack(() => detail.locate(id))
       return
@@ -214,6 +222,8 @@
                     retryable={current.entry.kind === 'user_input'} {mobile} retry={chat.retryNoReply} />
                 </div>
               {/if}
+            {:else if current.kind === 'peer_exchange'}
+              <BotPeerExchange exchange={current.exchange} bot={chat.timeline.bot} inTopic {mobile} />
             {:else if current.kind === 'contextEnd'}
               <div role="separator" aria-label={$t('botTopics.contextAbove')} class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70">
                 {$t('botTopics.contextAbove')}

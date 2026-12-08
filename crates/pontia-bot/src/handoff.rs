@@ -285,7 +285,7 @@ impl HandoffService {
         .await?;
         let recent = crate::conversation::peer::peer_page(
             &self.pool,
-            bot_id,
+            crate::conversation::peer::PeerScope::OtherBots(bot_id),
             pontia_agent_control::queries::TimePage::Latest,
             20,
             None,
