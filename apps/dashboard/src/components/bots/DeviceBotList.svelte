@@ -209,7 +209,7 @@
                         <BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} {working} />
                         {#if todos > 0}
                           <span role="img" aria-label={$t('bots.openTodos', { count: todos })}
-                            class="pointer-events-none absolute -top-[3px] -right-[3px] size-2 rounded-full bg-primary ring-2 ring-sidebar transition-[box-shadow] duration-[80ms] group-hover/menu-button:ring-sidebar-accent group-data-active/menu-button:ring-sidebar-accent max-md:size-2.5"></span>
+                            class="pointer-events-none absolute -top-[3px] -right-[3px] group-data-[collapsible=icon]:top-0 group-data-[collapsible=icon]:right-0 size-2 rounded-full bg-primary ring-2 ring-sidebar transition-[box-shadow] duration-[80ms] group-hover/menu-button:ring-sidebar-accent group-data-active/menu-button:ring-sidebar-accent max-md:size-2.5"></span>
                         {/if}
                       </span>
                       <span class="flex min-w-0 flex-1 flex-col gap-px group-data-[collapsible=icon]:sr-only">
