@@ -65,7 +65,9 @@ impl<D: TargetDispatcher> ResultHandler<D> {
             .await?;
         if event.event_type == EventType::SessionError.to_string() {
             tracing::warn!(run_id=%run.run_id, session=%event.session_id, "Schedule session failed");
-            return Ok(());
+            return self
+                .deliver(&event, &run.run_id, &schedule, "Schedule Session failed.")
+                .await;
         }
         let turns = self
             .service
@@ -75,7 +77,14 @@ impl<D: TargetDispatcher> ResultHandler<D> {
             .await?;
         let Some(last) = turns.last().filter(|turn| turn.state == "completed") else {
             tracing::info!(run_id=%run.run_id, "Schedule session exited without a completed final turn");
-            return Ok(());
+            return self
+                .deliver(
+                    &event,
+                    &run.run_id,
+                    &schedule,
+                    "Schedule Session exited without a completed final turn.",
+                )
+                .await;
         };
         let page = TurnTimelineService::new(self.service.control.event_ingest_service())
             .messages(SessionMessagesQuery {
@@ -112,16 +121,30 @@ impl<D: TargetDispatcher> ResultHandler<D> {
             tracing::info!(run_id=%run.run_id, session=%event.session_id, turn=%last.turn_id, "Schedule result is empty");
             return Ok(());
         };
+        self.deliver(&event, &run.run_id, &schedule, reply).await
+    }
+
+    async fn deliver(
+        &self,
+        event: &PositionedEvent,
+        run_id: &str,
+        schedule: &crate::ScheduleRow,
+        reply: &str,
+    ) -> Result<()> {
+        let input = format!(
+            "Source: Schedule\nSchedule: {}\n\n{reply}",
+            schedule.schedule_id
+        );
         let target = schedule.delivery_target();
-        match self.dispatcher.dispatch(&target, reply).await {
+        match self.dispatcher.dispatch(&target, &input).await {
             DeliveryOutcome::Delivered => Ok(()),
             DeliveryOutcome::RetryableFailure => self.retry(
-                &event,
-                &run.run_id,
+                event,
+                run_id,
                 format!("Schedule delivery temporarily failed for {target:?}"),
             ),
             outcome @ (DeliveryOutcome::PermanentFailure | DeliveryOutcome::Uncertain) => {
-                tracing::warn!(run_id=%run.run_id, ?outcome, ?target, "Schedule result delivery ended");
+                tracing::warn!(%run_id, ?outcome, ?target, "Schedule result delivery ended");
                 Ok(())
             }
         }

@@ -369,7 +369,7 @@ impl TopicService {
         input: UpdateTopicInput,
     ) -> Result<BotTopicSummary> {
         Ok(self
-            .update_topic_with_status_change(bot, id, input)
+            .update_topic_with_status_change(bot, id, input, None)
             .await?
             .0)
     }
@@ -379,6 +379,7 @@ impl TopicService {
         bot: &str,
         id: &str,
         input: UpdateTopicInput,
+        schedules: Option<crate::conversation::ScheduleLifecycle>,
     ) -> Result<(BotTopicSummary, bool)> {
         let title = input.title.as_deref().map(validated_title).transpose()?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -410,6 +411,11 @@ impl TopicService {
         .execute(&mut *tx)
         .await?;
         let topic = topic_summary(&mut tx, bot, id).await?;
+        if input.status == Some(TopicStatus::Archived)
+            && let Some(disable) = schedules
+        {
+            disable(&mut tx, bot, Some(id)).await?;
+        }
         tx.commit().await?;
         Ok((topic, status_changed))
     }

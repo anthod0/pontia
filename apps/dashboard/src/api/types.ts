@@ -634,6 +634,9 @@ export type Schedule = {
   enabled: boolean;
   delivery_target_kind: "bot" | "session";
   delivery_target_id: string;
+  delivery_topic_id: string | null;
+  topic_title: string | null;
+  topic_status: "open" | "archived" | null;
   target_name: string | null;
   target_state: BotWorkStatus | SessionState | null;
   profile_name: string | null;

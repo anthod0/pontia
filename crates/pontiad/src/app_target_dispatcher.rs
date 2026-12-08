@@ -26,7 +26,15 @@ impl TargetDispatcher for AppTargetDispatcher {
                 .deliver_input(target_id, input)
                 .await
                 .map(|_| true),
-            DeliveryTarget::Application { .. } => return DeliveryOutcome::PermanentFailure,
+            _ => {
+                let Some((bot, topic)) = target.as_bot_topic() else {
+                    return DeliveryOutcome::PermanentFailure;
+                };
+                self.bots
+                    .deliver_topic_input(bot, topic, input)
+                    .await
+                    .map(|_| true)
+            }
         };
         match result {
             Ok(true) => DeliveryOutcome::Delivered,
@@ -35,7 +43,11 @@ impl TargetDispatcher for AppTargetDispatcher {
                 tracing::warn!(?target, %error, "Target dispatch failed");
                 match error {
                     Error::ControlUnknown(_) => DeliveryOutcome::Uncertain,
-                    Error::NotFound(_)
+                    Error::Conflict {
+                        code: "topic_archived",
+                        ..
+                    }
+                    | Error::NotFound(_)
                     | Error::Domain(_)
                     | Error::Unsupported(_)
                     | Error::InvalidConfig { .. } => DeliveryOutcome::PermanentFailure,

@@ -203,7 +203,9 @@ async fn bounded_history_and_dispatch_retries_release_the_cursor_and_deliver_ful
             session_id: "live".into()
         }
     );
-    assert!(calls.iter().all(|(_, text)| text == &support::reply()));
+    assert!(calls.iter().all(
+        |(_, text)| text.starts_with("Source: Schedule\n") && text.ends_with(&support::reply())
+    ));
 }
 
 #[tokio::test]
@@ -224,16 +226,18 @@ async fn terminal_outcomes_advance_and_a_failed_last_turn_never_delivers_an_earl
     sub.catch_up().await.unwrap();
     sub.catch_up().await.unwrap();
     let calls = dispatcher.0.lock().unwrap();
+    assert!(!calls[0].1.contains(&support::reply()));
+    assert!(calls[0].1.contains("without a completed final turn"));
     assert_eq!(
         calls.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>(),
-        ["uncertain", "gone", "live"].map(|id| DeliveryTarget::Session {
+        ["failed", "uncertain", "gone", "live"].map(|id| DeliveryTarget::Session {
             session_id: id.into()
         })
     );
 }
 
 #[tokio::test]
-async fn startup_error_event_repairs_a_missing_link_without_delivery() {
+async fn startup_error_event_repairs_a_missing_link_and_delivers_failure() {
     let f = Fixture::new().await;
     let dispatcher = Dispatcher::default();
     let sub = f.service.register_events(dispatcher.clone()).await.unwrap();
@@ -260,5 +264,7 @@ async fn startup_error_event_repairs_a_missing_link_without_delivery() {
     let runs = f.service.list_runs(&id, 10).await.unwrap();
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].session_id, run.session_id);
-    assert!(dispatcher.0.lock().unwrap().is_empty());
+    let calls = dispatcher.0.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert!(calls[0].1.contains("Schedule Session failed"));
 }

@@ -88,6 +88,7 @@ pub struct CreateSchedule {
     pub prompt: Option<String>,
     pub delivery_target_kind: DeliveryTargetKind,
     pub delivery_target_id: String,
+    pub delivery_topic_id: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,6 +116,7 @@ pub struct ScheduleRow {
     pub prompt: Option<String>,
     pub delivery_target_kind: DeliveryTargetKind,
     pub delivery_target_id: String,
+    pub delivery_topic_id: Option<String>,
     pub enabled: bool,
     pub created_at: String,
     pub updated_at: String,
@@ -123,6 +125,9 @@ pub struct ScheduleRow {
 impl ScheduleRow {
     fn delivery_target(&self) -> pontia_core::delivery::DeliveryTarget {
         use pontia_core::delivery::DeliveryTarget;
+        if let Some(topic) = &self.delivery_topic_id {
+            return DeliveryTarget::bot_topic(&self.delivery_target_id, topic);
+        }
         match self.delivery_target_kind {
             DeliveryTargetKind::Bot => DeliveryTarget::Application {
                 application_id: "bot".into(),

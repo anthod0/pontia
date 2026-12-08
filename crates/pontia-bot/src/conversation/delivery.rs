@@ -221,6 +221,16 @@ impl ConversationService {
             .await
     }
 
+    pub async fn deliver_topic_input(
+        &self,
+        bot: &str,
+        topic: &str,
+        input: &str,
+    ) -> Result<BotInputDelivery> {
+        self.deliver_input_with_mode(bot, Some(topic), input, SendMode::Immediate)
+            .await
+    }
+
     pub(super) async fn deliver_input_with_mode(
         &self,
         bot_id: &str,
@@ -356,19 +366,29 @@ impl ConversationService {
         };
         if let Some(topic) = &activity.topic_id {
             let bot = self.records.get(bot_id).await?;
-            let session = self.topic_session(&bot, topic, user_message).await;
-            let id = match session {
-                Ok(id) => id,
-                Err(error) => {
-                    self.set_awaiting_reply(bot_id, Some(topic), false, None)
-                        .await?;
-                    return Err(error);
+            let result = async {
+                let (id, reused) = self.topic_session(&bot, topic, user_message).await?;
+                let submit = async |id: &str| {
+                    self.control.session_commands().await_ready(id).await?;
+                    self.submit_to_session(bot_id, id, activity, input, user_message, send_mode).await
+                };
+                let result = submit(&id).await;
+                if user_message.is_none() && reused && matches!(result, Err(Error::Unavailable(_)))
+                    && self.supports_bot_client(&bot.client_type, &bot.client_key) {
+                    if let Err(error) = self.control.session_commands().terminate_session(&id).await {
+                        tracing::warn!(%bot_id,%topic,%id,%error,"Cannot terminate the replaced Topic Session");
+                    }
+                    self.clear_topic_session(bot_id, topic).await?;
+                    let (id, _) = self.topic_session(&bot, topic, user_message).await?;
+                    return submit(&id).await;
                 }
-            };
-            return self
-                .submit_to_session(bot_id, &id, activity, input, user_message, send_mode)
-                .await
-                .map(Some);
+                result
+            }.await;
+            if result.is_err() && !matches!(result, Err(Error::ControlUnknown(_))) {
+                self.set_awaiting_reply(bot_id, Some(topic), false, None)
+                    .await?;
+            }
+            return result.map(Some);
         }
         self.rotate(bot_id, activity, time::OffsetDateTime::now_utc())
             .await?;

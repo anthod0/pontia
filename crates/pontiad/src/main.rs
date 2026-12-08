@@ -109,11 +109,18 @@ async fn serve(
         })
         .await?;
     let workflow_queries = pontia_workflow::WorkflowQueryService::new(workflows.clone());
+    let schedules = pontia_schedule::ScheduleService::new(app_state.control().clone())
+        .with_workflows(workflows.clone());
     let bots = pontia_bot::conversation::ConversationService::new(
         app_state.control().clone(),
         std::env::home_dir(),
         app_state.workspace_browser().roots,
     )
+    .with_schedule_lifecycle(|db, bot, topic| {
+        Box::pin(pontia_schedule::ScheduleService::disable_for_bot(
+            db, bot, topic,
+        ))
+    })
     .with_workflows(workflow_queries.clone())
     .with_tool_address(local_addr(bound_addr))
     .with_generation_limits(pontia_bot::conversation::GenerationLimits::new(
@@ -126,8 +133,6 @@ async fn serve(
         control: app_state.control().clone(),
         bots: bots.clone(),
     };
-    let schedules = pontia_schedule::ScheduleService::new(app_state.control().clone())
-        .with_workflows(workflows.clone());
     schedules.recover().await?;
     let schedule_events = schedules.register_events(dispatcher.clone()).await?;
     let schedule_shutdown = shutdown.subscribe();

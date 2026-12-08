@@ -129,6 +129,7 @@ impl HandoffService {
 
     pub(crate) async fn topic_instructions(
         &self,
+        bot: &str,
         topic: &str,
         title: &str,
         current: Option<&str>,
@@ -157,6 +158,12 @@ impl HandoffService {
                 SELECT * FROM history WHERE membership IN ('root','context') UNION ALL SELECT * FROM replies
             ) ORDER BY timeline_ms,id",
         ).bind(topic).bind(current).fetch_all(&self.pool).await?;
+        if let Some(service) = &self.workflows {
+            let workflows = service
+                .list_unfinished_workflows(20, &DeliveryTarget::bot_topic(bot, topic), &[])
+                .await?;
+            text.push_str(&render::unfinished_workflows(&workflows));
+        }
         text.push_str("## Topic history\n\nHistorical conversation only, oldest first. Current input is delivered separately.\n\n");
         for (membership, id, kind, content) in history {
             text.push_str(&format!(

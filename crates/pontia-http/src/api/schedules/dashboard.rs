@@ -28,6 +28,9 @@ struct DashboardSchedule {
     enabled: bool,
     delivery_target_id: String,
     delivery_target_kind: DeliveryTargetKind,
+    delivery_topic_id: Option<String>,
+    topic_title: Option<String>,
+    topic_status: Option<String>,
     created_at: String,
     updated_at: String,
     workflow: Option<DashboardWorkflow>,
@@ -157,6 +160,17 @@ async fn schedule_view(
         last_run,
     } = view;
     let id = &schedule.delivery_target_id;
+    let topic: Option<(String, String)> = if let Some(topic) = &schedule.delivery_topic_id {
+        sqlx::query_as("SELECT title,status FROM bot_topics WHERE id=? AND bot_id=?")
+            .bind(topic)
+            .bind(id)
+            .fetch_optional(&app.control().db())
+            .await
+            .map_err(Error::from)?
+    } else {
+        None
+    };
+    let (topic_title, topic_status) = topic.unzip();
     let (target_name, target_state) = match schedule.delivery_target_kind {
         DeliveryTargetKind::Bot => match bots.records().get(id).await {
             Ok(bot) => {
@@ -230,6 +244,9 @@ async fn schedule_view(
         enabled: schedule.enabled,
         delivery_target_id: schedule.delivery_target_id,
         delivery_target_kind: schedule.delivery_target_kind,
+        delivery_topic_id: schedule.delivery_topic_id,
+        topic_title,
+        topic_status,
         created_at: schedule.created_at,
         updated_at: schedule.updated_at,
 

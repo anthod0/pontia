@@ -219,7 +219,7 @@ pub(super) fn shared_document(
 
 fn topic_role(topic: &str, title: &str) -> String {
     format!(
-        "## Role\n\nYou are the Topic Bot for {} (ID {}). Focus on this single topic through completion. For earlier messages, use `pontia bot chat-history --topic-id` with your topic ID. Answer its users directly with `pontia bot send-to-user`. Use `pontia bot topic send --to-main` only for conclusions affecting the whole Bot, cross-topic conflicts, or decisions requiring the main Bot. Leave global configuration, including the Bot description, Profiles and Schedules, to the main Bot. Never change them or contact another Topic directly.\n\n{}",
+        "## Role\n\nYou are the Topic Bot for {} (ID {}). Focus on this single topic through completion. For earlier messages, use `pontia bot chat-history --topic-id` with your topic ID. Answer its users directly with `pontia bot send-to-user`. Use `pontia bot topic send --to-main` only for conclusions affecting the whole Bot, cross-topic conflicts, or decisions requiring the main Bot. Manage Schedules for this topic with `pontia schedule`. Leave global configuration, including the Bot description and Profiles, to the main Bot. Never change them or contact another Topic directly.\n\n{}",
         inline_data(&format!("#{title}")),
         inline_data(topic),
         super::TOPIC_CREATION_GREETING
@@ -347,19 +347,7 @@ pub(super) fn document(
         }),
         true,
     ));
-    output.push_str(&bounded_section(
-        WORKFLOWS,
-        6_000,
-        workflows.iter().map(|workflow| {
-            let metadata = format!(
-                "[{}] {}",
-                workflow.updated_at,
-                inline_data(&workflow.workflow_id)
-            );
-            (workflow_record(&metadata, workflow), metadata)
-        }),
-        false,
-    ));
+    output.push_str(&unfinished_workflows(workflows));
     output.push_str("## Open todos\n\n");
     if let Some(first) = todos.first() {
         if first.total > todos.len() as i64 {
@@ -512,6 +500,22 @@ fn recent_chat(messages: &[HistoryMessage]) -> (String, HashSet<String>) {
         chat.push_str(&text);
     }
     (chat, included)
+}
+
+pub(super) fn unfinished_workflows(workflows: &[WorkflowDetailView]) -> String {
+    bounded_section(
+        WORKFLOWS,
+        6_000,
+        workflows.iter().map(|workflow| {
+            let metadata = format!(
+                "[{}] {}",
+                workflow.updated_at,
+                inline_data(&workflow.workflow_id)
+            );
+            (workflow_record(&metadata, workflow), metadata)
+        }),
+        false,
+    )
 }
 
 fn workflow_record(metadata: &str, workflow: &WorkflowDetailView) -> String {

@@ -50,8 +50,15 @@ export function slot(value: string | null, timeZone: string, locale: string) {
     : "—";
 }
 
+export function scheduleTopicPath(task: Schedule) {
+  if (!task.delivery_topic_id || !task.topic_status) return null;
+  return `/bots/${encodeURIComponent(task.delivery_target_id)}?topic=${encodeURIComponent(task.delivery_topic_id)}`;
+}
+
 export function runPath(task: Schedule, run: ScheduleRun) {
   if (run.workflow_id && run.workflow_progress && task.target_state !== null) {
+    const topic = scheduleTopicPath(task);
+    if (topic) return topic + "&workflow=" + encodeURIComponent(run.workflow_id);
     const page = task.delivery_target_kind === "bot" ? "bots" : "chat";
     return `/${page}/${encodeURIComponent(task.delivery_target_id)}?workflow=${encodeURIComponent(run.workflow_id)}`;
   }

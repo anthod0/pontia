@@ -705,9 +705,12 @@ CREATE TABLE schedules (
         json_valid(workflow_spec) AND json_type(workflow_spec, '$.title') IS 'text'
         AND json_type(workflow_spec, '$.nodes') IS 'array'
     )),
+    delivery_topic_id TEXT CHECK (delivery_topic_id IS NULL OR (delivery_target_kind = 'bot' AND length(trim(delivery_topic_id)) > 0)),
     CHECK ((kind = 'session' AND profile_id IS NOT NULL AND prompt IS NOT NULL AND workflow_spec IS NULL)
         OR (kind = 'workflow' AND profile_id IS NULL AND prompt IS NULL AND workflow_spec IS NOT NULL))
 );
+
+CREATE INDEX idx_schedules_delivery_topic ON schedules(delivery_target_id, delivery_topic_id) WHERE delivery_topic_id IS NOT NULL;
 
 CREATE TABLE schedule_runs (
     run_id TEXT PRIMARY KEY NOT NULL,

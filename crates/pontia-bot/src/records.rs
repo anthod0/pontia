@@ -282,8 +282,15 @@ impl BotService {
     }
 
     /// Deletes the Bot, its chat and associations, and its directory, all or nothing in the database.
-    pub(crate) async fn delete(&self, bot_id: &str) -> Result<()> {
+    pub(crate) async fn delete(
+        &self,
+        bot_id: &str,
+        schedules: Option<crate::conversation::ScheduleLifecycle>,
+    ) -> Result<()> {
         let mut tx = self.pool.begin().await?;
+        if let Some(disable) = schedules {
+            disable(&mut tx, bot_id, None).await?;
+        }
         for table in [
             "bot_topics",
             "bot_messages",

@@ -87,7 +87,7 @@ impl ConversationService {
                 return Err(still_working());
             }
         }
-        self.records.delete(bot_id).await?;
+        self.records.delete(bot_id, self.schedules).await?;
         activity.notify(ConversationUpdate::Reset);
         // Dropping the activity closes open chat streams for this Bot.
         self.activity.lock().unwrap().remove(bot_id);

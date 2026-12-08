@@ -24,11 +24,12 @@ impl ScheduleRepository {
 
     pub(crate) async fn create(&self, request: &CreateSchedule) -> Result<String> {
         let id = format!("sch_{}", Uuid::now_v7());
-        sqlx::query(
+        let result = sqlx::query(
             "INSERT INTO schedules
                 (schedule_id, cron_expr, profile_id, workspace_id, prompt,
-                 kind, overlap_policy, workflow_spec, delivery_target_kind, delivery_target_id, enabled, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?12, ?12)",
+                 kind, overlap_policy, workflow_spec, delivery_target_kind, delivery_target_id, delivery_topic_id, enabled, created_at, updated_at)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13
+             WHERE ?11 IS NULL OR EXISTS (SELECT 1 FROM bot_topics WHERE id=?11 AND bot_id=?10 AND status='open')",
         )
         .bind(&id)
         .bind(&request.cron_expr)
@@ -40,10 +41,14 @@ impl ScheduleRepository {
         .bind(request.workflow_spec.as_ref().map(sqlx::types::Json))
         .bind(request.delivery_target_kind)
         .bind(&request.delivery_target_id)
+        .bind(&request.delivery_topic_id)
         .bind(!request.disabled)
         .bind(utc_millis(Timestamp::now()))
         .execute(&self.pool)
         .await?;
+        if result.rows_affected() == 0 {
+            return Err(topic_unavailable());
+        }
         Ok(id)
     }
 
@@ -91,13 +96,20 @@ impl ScheduleRepository {
     }
 
     pub(crate) async fn set_enabled(&self, id: &str, enabled: bool) -> Result<()> {
-        let result =
-            sqlx::query("UPDATE schedules SET enabled = ?, updated_at = ? WHERE schedule_id = ?")
-                .bind(enabled)
-                .bind(utc_millis(Timestamp::now()))
-                .bind(id)
-                .execute(&self.pool)
-                .await?;
+        let result = sqlx::query(
+            "UPDATE schedules SET enabled = ?1, updated_at = ?2 WHERE schedule_id = ?3
+                AND (NOT ?1 OR delivery_topic_id IS NULL OR EXISTS (SELECT 1 FROM bot_topics
+                   WHERE id=delivery_topic_id AND bot_id=delivery_target_id AND status='open'))",
+        )
+        .bind(enabled)
+        .bind(utc_millis(Timestamp::now()))
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        if enabled && result.rows_affected() == 0 {
+            self.get(id).await?;
+            return Err(topic_unavailable());
+        }
         require_row(id, result)
     }
 
@@ -185,6 +197,12 @@ impl ScheduleRepository {
         .fetch_all(&self.pool)
         .await?)
     }
+}
+
+pub(crate) fn topic_unavailable() -> Error {
+    Error::StateConflict(
+        "Schedule delivery requires an open Topic belonging to the target Bot".into(),
+    )
 }
 
 fn missing(id: &str) -> Error {

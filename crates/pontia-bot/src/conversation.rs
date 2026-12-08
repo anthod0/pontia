@@ -186,9 +186,17 @@ pub struct SentReply {
     pub already_resolved: Vec<String>,
 }
 
+pub type ScheduleLifecycle =
+    for<'a> fn(
+        &'a mut sqlx::SqliteConnection,
+        &'a str,
+        Option<&'a str>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>;
+
 #[derive(Clone)]
 pub struct ConversationService {
     control: AgentControl,
+    schedules: Option<ScheduleLifecycle>,
     notices: broadcast::Sender<crate::system_notices::BotNotice>,
     records: BotService,
     messages: MessageService,
@@ -214,6 +222,7 @@ impl ConversationService {
         let records = BotService::new(pool.clone(), control.pontia_home(), control.clients());
         let user = UserService::new(control.pontia_home());
         Self {
+            schedules: None,
             notices: broadcast::channel(1024).0,
             records,
             messages: MessageService::new(pool.clone()),
@@ -225,6 +234,11 @@ impl ConversationService {
             tool_addr: ([127, 0, 0, 1], 8080).into(),
             generation_limits: GenerationLimits::default(),
         }
+    }
+
+    pub fn with_schedule_lifecycle(mut self, hook: ScheduleLifecycle) -> Self {
+        self.schedules = Some(hook);
+        self
     }
 
     pub fn with_workflows(mut self, workflows: pontia_workflow::WorkflowQueryService) -> Self {

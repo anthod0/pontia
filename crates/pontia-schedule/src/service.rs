@@ -74,6 +74,11 @@ impl ScheduleService {
         if request.delivery_target_id.trim().is_empty() {
             return Err(Error::Domain("delivery target ID is required".into()));
         }
+        if request.delivery_topic_id.is_some()
+            && request.delivery_target_kind != crate::DeliveryTargetKind::Bot
+        {
+            return Err(Error::Domain("Topic delivery requires a Bot target".into()));
+        }
         self.validate(
             &request.cron_expr,
             request.kind,
@@ -186,6 +191,17 @@ impl ScheduleService {
         self.runtime.wakeup.notify_one();
         Ok(())
     }
+    pub async fn disable_for_bot(
+        db: &mut sqlx::SqliteConnection,
+        bot: &str,
+        topic: Option<&str>,
+    ) -> Result<()> {
+        sqlx::query("UPDATE schedules SET enabled=0, updated_at=? WHERE enabled AND delivery_target_kind='bot'
+            AND delivery_target_id=? AND (?3 IS NULL OR delivery_topic_id=?3)")
+            .bind(utc_millis(Timestamp::now())).bind(bot).bind(topic).execute(db).await?;
+        Ok(())
+    }
+
     pub async fn disable(&self, id: &str) -> Result<()> {
         self.repository.set_enabled(id, false).await?;
         self.runtime.wakeup.notify_one();

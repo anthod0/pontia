@@ -63,6 +63,16 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
             DeliveryOutcome::PermanentFailure
         );
     }
+    sqlx::query("INSERT INTO bot_topics(id, bot_id, title, status) VALUES ('archived','bot_a','Archived','archived')")
+        .execute(&pool).await.unwrap();
+    for topic in ["archived", "missing"] {
+        assert_eq!(
+            dispatcher
+                .dispatch(&DeliveryTarget::bot_topic("bot_a", topic), "result")
+                .await,
+            DeliveryOutcome::PermanentFailure
+        );
+    }
     let (stop, shutdown) = tokio::sync::watch::channel(false);
     let delivery = tokio::spawn(workflows.run_delivery(dispatcher, shutdown));
     tokio::time::timeout(std::time::Duration::from_secs(5), async {

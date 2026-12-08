@@ -85,6 +85,7 @@ Use a Workflow for a large task with a clear plan: split implementation into sma
 | Family | Commands |
 | --- | --- |
 | Communication | `pontia bot send-to-user`, `chat-history` |
+| Schedules | `pontia schedule create/list/show/update/enable/disable/run/runs/delete` |
 | Workflow | `pontia workflow run/list/show/send/pause/resume/cancel/edit` |
 | Helper | `pontia bot helper create/list/send/check/compact/close`, `session-messages` |
 | Profile | `pontia profile list/show` |

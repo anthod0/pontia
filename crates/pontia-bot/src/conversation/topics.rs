@@ -201,7 +201,7 @@ impl ConversationService {
         }
         let (topic, status_changed) = self
             .topics()
-            .update_topic_with_status_change(bot, id, input)
+            .update_topic_with_status_change(bot, id, input, self.schedules)
             .await?;
         activity.notify(ConversationUpdate::TopicChanged {
             topic_id: topic.id.clone(),

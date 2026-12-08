@@ -76,10 +76,54 @@ impl Fixture {
                 prompt: Some("report".into()),
                 delivery_target_kind: DeliveryTargetKind::Bot,
                 delivery_target_id: "bot_ops".into(),
+                delivery_topic_id: None,
             },
             _root: root,
         }
     }
+}
+
+#[tokio::test]
+async fn unavailable_topic_disables_runs_and_requires_an_explicit_enable_after_reopening() {
+    let f = Fixture::new().await;
+    let db = f.service.control.db();
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('bot_ops','Ops','acp','kiro','test');
+        INSERT INTO bot_topics(id, bot_id, title) VALUES ('t','bot_ops','Review');").execute(&db).await.unwrap();
+    let mut request = f.request;
+    request.delivery_topic_id = Some("t".into());
+    let id = f.service.create(request.clone()).await.unwrap();
+    assert_eq!(
+        f.service
+            .show(&id)
+            .await
+            .unwrap()
+            .schedule
+            .delivery_target(),
+        pontia_core::delivery::DeliveryTarget::bot_topic("bot_ops", "t")
+    );
+    sqlx::query("UPDATE bot_topics SET status='archived' WHERE id='t'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(f.service.create(request).await.is_err());
+    assert!(f.service.trigger_now(&id, true).await.is_err());
+    assert!(!f.service.show(&id).await.unwrap().schedule.enabled);
+    assert!(f.service.enable(&id).await.is_err());
+    assert!(f.service.run_history(&id, 1).await.unwrap().is_empty());
+    sqlx::query("UPDATE bot_topics SET status='open' WHERE id='t'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(!f.service.show(&id).await.unwrap().schedule.enabled);
+    f.service.enable(&id).await.unwrap();
+    ScheduleService::disable_for_bot(&mut db.acquire().await.unwrap(), "bot_ops", Some("other"))
+        .await
+        .unwrap();
+    assert!(f.service.show(&id).await.unwrap().schedule.enabled);
+    ScheduleService::disable_for_bot(&mut db.acquire().await.unwrap(), "bot_ops", None)
+        .await
+        .unwrap();
+    assert!(!f.service.show(&id).await.unwrap().schedule.enabled);
 }
 
 #[tokio::test]

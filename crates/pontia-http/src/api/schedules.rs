@@ -13,11 +13,16 @@ use serde_json::{Value, json};
 pub(crate) mod dashboard;
 
 #[derive(Clone)]
-pub(crate) struct ScheduleOwner(pontia_schedule::DeliveryTargetKind, String);
+pub(crate) struct ScheduleOwner(pontia_schedule::DeliveryTargetKind, String, Option<String>);
 
 impl ScheduleOwner {
-    fn owns(&self, kind: pontia_schedule::DeliveryTargetKind, id: &str) -> bool {
-        kind == self.0 && id == self.1
+    fn owns(
+        &self,
+        kind: pontia_schedule::DeliveryTargetKind,
+        id: &str,
+        topic: Option<&str>,
+    ) -> bool {
+        kind == self.0 && id == self.1 && self.2.as_deref().is_none_or(|own| Some(own) == topic)
     }
 }
 
@@ -41,17 +46,21 @@ pub(crate) async fn authenticate_schedule(
             .await?
             .is_none()
         {
-            ScheduleOwner(pontia_schedule::DeliveryTargetKind::Session, id)
+            ScheduleOwner(pontia_schedule::DeliveryTargetKind::Session, id, None)
         } else {
-            let bot = bots
-                .require_bot(&id)
+            let (bot, topic) = bots
+                .require_conversation_session(&id)
                 .await
                 .map_err(super::bots::bot_tool_error)?;
-            ScheduleOwner(pontia_schedule::DeliveryTargetKind::Bot, bot.bot_id)
+            ScheduleOwner(pontia_schedule::DeliveryTargetKind::Bot, bot, topic)
         };
         if let Some(id) = params.get("id") {
             let row = schedules.show(id).await?.schedule;
-            if !owner.owns(row.delivery_target_kind, &row.delivery_target_id) {
+            if !owner.owns(
+                row.delivery_target_kind,
+                &row.delivery_target_id,
+                row.delivery_topic_id.as_deref(),
+            ) {
                 return Err(ApiError::not_found(format!("schedule {id} not found")));
             }
         }
@@ -68,21 +77,40 @@ pub(crate) async fn create(
     body: Result<Json<CreateSchedule>, JsonRejection>,
 ) -> Reply {
     let Json(request) = body.map_err(|err| ApiError::invalid_request(err.body_text()))?;
-    if owner
-        .is_some_and(|owner| !owner.owns(request.delivery_target_kind, &request.delivery_target_id))
-    {
+    if owner.is_some_and(|owner| {
+        !owner.owns(
+            request.delivery_target_kind,
+            &request.delivery_target_id,
+            request.delivery_topic_id.as_deref(),
+        )
+    }) {
         return Err(super::authentication::forbidden());
     }
     Ok(ok(json!(service.create(request).await?)))
 }
 
+#[derive(Deserialize)]
+pub(crate) struct ListQuery {
+    topic_id: Option<String>,
+}
+
 pub(crate) async fn list(
+    Query(query): Query<ListQuery>,
     State(service): State<ScheduleService>,
     owner: Option<axum::Extension<ScheduleOwner>>,
 ) -> Reply {
     let mut rows = service.list().await?;
     if let Some(owner) = owner {
-        rows.retain(|row| owner.owns(row.delivery_target_kind, &row.delivery_target_id));
+        rows.retain(|row| {
+            owner.owns(
+                row.delivery_target_kind,
+                &row.delivery_target_id,
+                row.delivery_topic_id.as_deref(),
+            )
+        });
+    }
+    if let Some(topic) = query.topic_id {
+        rows.retain(|row| row.delivery_topic_id.as_ref() == Some(&topic));
     }
     Ok(ok(json!(rows)))
 }

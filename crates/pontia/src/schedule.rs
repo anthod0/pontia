@@ -35,9 +35,14 @@ enum Action {
         overlap: Option<OverlapPolicy>,
         #[arg(long)]
         disabled: bool,
+        #[arg(long)]
+        topic_id: Option<String>,
     },
     /// List all schedules
-    List,
+    List {
+        #[arg(long)]
+        topic_id: Option<String>,
+    },
     /// Show configuration and the next and last runs
     Show { id: String },
     /// Change configuration for future runs
@@ -167,6 +172,9 @@ fn target(row: &ScheduleRow) -> String {
         DeliveryTargetKind::Bot => "bot",
         DeliveryTargetKind::Session => "session",
     };
+    if let Some(topic) = &row.delivery_topic_id {
+        return format!("bot:{} / topic:{topic}", row.delivery_target_id);
+    }
     format!("{kind}:{}", row.delivery_target_id)
 }
 
@@ -228,6 +236,7 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
             prompt,
             disabled,
             steps,
+            topic_id,
             overlap,
         } => {
             let (delivery_target_kind, delivery_target_id) =
@@ -241,6 +250,7 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
                 profile_id: profile,
                 workspace_id: workspace,
                 prompt,
+                delivery_topic_id: topic_id.or_else(|| env::var("PONTIA_BOT_TOPIC_ID").ok()),
                 delivery_target_kind,
                 delivery_target_id,
             };
@@ -252,8 +262,9 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
             let id: String = send(request(Method::POST, &[])?.json(&body)).await?;
             println!("{id}");
         }
-        Action::List => {
-            let rows: Vec<ScheduleRow> = send(request(Method::GET, &[])?).await?;
+        Action::List { topic_id } => {
+            let rows: Vec<ScheduleRow> =
+                send(request(Method::GET, &[])?.query(&[("topic_id", topic_id)])).await?;
             for row in rows {
                 println!(
                     "{}  {}  {}  {}  {}",

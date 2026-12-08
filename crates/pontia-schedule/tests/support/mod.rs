@@ -72,6 +72,7 @@ impl Fixture {
                 prompt: Some("daily report".into()),
                 delivery_target_kind: DeliveryTargetKind::Bot,
                 delivery_target_id: "ops".into(),
+                delivery_topic_id: None,
             },
         }
     }

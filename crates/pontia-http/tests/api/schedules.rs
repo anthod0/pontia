@@ -409,6 +409,24 @@ async fn session_bearers_scope_schedules_and_profile_writes() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(list["data"].as_array().unwrap().len(), 1);
     assert_eq!(list["data"][0]["schedule_id"], "owned");
+    sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES ('topic','pi','busy','bot','topic:owner:t:00000000-0000-0000-0000-000000000002');
+        INSERT INTO bot_topics(id,bot_id,title,session_ref) VALUES ('t','owner','Review','topic:owner:t:00000000-0000-0000-0000-000000000002');
+        INSERT INTO schedules(schedule_id,cron_expr,profile_id,workspace_id,prompt,delivery_target_kind,delivery_target_id,delivery_topic_id,enabled,created_at,updated_at) VALUES
+        ('current','* * * * *','pi','w','prompt','bot','owner','t',0,'a','a'),
+        ('sibling','* * * * *','pi','w','prompt','bot','owner','other',0,'a','a');").execute(&app.db).await.unwrap();
+    for (session, path) in [("main", "/local/schedules?topic_id=t"), ("topic", BASE)] {
+        let (status, list) = call(session, "GET", path, Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        assert_eq!(list["data"].as_array().unwrap().len(), 1);
+        assert_eq!(list["data"][0]["schedule_id"], "current");
+    }
+    for path in ["/local/schedules/owned", "/local/schedules/sibling"] {
+        assert_eq!(
+            call("topic", "DELETE", path, Value::Null).await.0,
+            StatusCode::NOT_FOUND
+        );
+    }
+    assert_eq!(call("topic","POST",BASE,json!({"cron_expr":"* * * * *","profile_id":"pi","workspace_id":"w","prompt":"prompt","delivery_target_kind":"bot","delivery_target_id":"owner","delivery_topic_id":"other"})).await.0,StatusCode::FORBIDDEN);
     assert_eq!(
         call("main", "DELETE", "/local/schedules/foreign", Value::Null)
             .await

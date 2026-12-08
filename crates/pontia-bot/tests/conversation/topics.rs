@@ -96,6 +96,46 @@ async fn concurrent_create_imports_only_ancestors_and_descendants() {
 }
 
 #[tokio::test]
+async fn notifications_wake_the_topic_and_replace_an_unavailable_session_once() {
+    let (_root, pool, client, _, service) = fixture().await;
+    let (bot, main) = bot(&service).await;
+    sqlx::query("INSERT INTO bot_topics(id,bot_id,title) VALUES ('review',?,'Review')")
+        .bind(&bot)
+        .execute(&pool)
+        .await
+        .unwrap();
+    service
+        .deliver_topic_input(&bot, "review", "first result")
+        .await
+        .unwrap();
+    let old = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    assert_ne!(old, main);
+    client.unavailable.lock().unwrap().insert(old.clone());
+    service
+        .deliver_topic_input(&bot, "review", "next result")
+        .await
+        .unwrap();
+    let last = client.inputs.lock().unwrap().last().unwrap().clone();
+    assert_ne!(last.session_id, main);
+    assert_ne!(last.session_id, old);
+    assert_eq!(last.input, "next result");
+    *client.all_unavailable.lock().unwrap() = true;
+    let launches = client.launch_modes.lock().unwrap().len();
+    assert!(matches!(
+        service.deliver_topic_input(&bot, "review", "failed").await,
+        Err(Error::Unavailable(_))
+    ));
+    assert_eq!(client.launch_modes.lock().unwrap().len(), launches + 1);
+}
+
+#[tokio::test]
 async fn topic_delivery_retry_preserves_prompt_and_leaves_dag_independent() {
     let (_root, _, client, control, service) = fixture().await;
     let (bot, session) = bot(&service).await;

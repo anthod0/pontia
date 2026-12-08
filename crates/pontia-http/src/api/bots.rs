@@ -620,6 +620,11 @@ pub async fn stream(
                                     }
                                 }
                             }
+                            Ok(Some(target)) => {
+                                let Some((bot, topic)) = target.as_bot_topic() else { continue };
+                                if bot != bot_id { continue; }
+                                ConversationUpdate::TopicActivityChanged { topic_id: topic.into() }
+                            }
                             Ok(_) => continue,
                             Err(error) => {
                                 tracing::warn!(%bot_id, workflow_id = %change.workflow_id, %error, "Bot Workflow event stream lookup failed");

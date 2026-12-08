@@ -38,6 +38,17 @@ impl ScheduleService {
             }
             row => row?,
         };
+        if let Some(topic) = &schedule.delivery_topic_id {
+            let open: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM bot_topics WHERE bot_id=? AND id=? AND status='open')")
+                .bind(&schedule.delivery_target_id).bind(topic).fetch_one(&self.control.db()).await?;
+            if !open {
+                self.disable(id).await?;
+                return match origin {
+                    TriggerOrigin::Manual { .. } => Err(crate::repository::topic_unavailable()),
+                    TriggerOrigin::Cron { .. } => Ok(None),
+                };
+            }
+        }
         let force = matches!(origin, TriggerOrigin::Manual { force: true });
         if let TriggerOrigin::Cron { updated_at } = origin
             && (!schedule.enabled || schedule.updated_at != updated_at)

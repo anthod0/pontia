@@ -21,7 +21,8 @@ WITH topic_state AS (
                  AND n.completed_at IS NULL AND n.blocked_reason IS NULL AND n.failure_message IS NULL
                  AND (n.activating OR n.session_id IS NOT NULL)
                LEFT JOIN sessions ns ON ns.session_id=n.session_id
-               WHERE w.target_kind='session' AND w.target_id=s.session_id AND w.state='running'
+               WHERE w.state='running' AND ((w.target_kind='session' AND w.target_id=s.session_id)
+                   OR (w.target_application_id='bot_topic' AND w.target_id=t.bot_id || ':' || t.id))
            ) ORDER BY activity_at DESC, id DESC LIMIT 1) AS working_title
     FROM bot_topics t LEFT JOIN sessions s
       ON t.status='open' AND s.application_id='bot' AND s.application_ref=t.session_ref

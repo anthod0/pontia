@@ -6,7 +6,7 @@
   import More from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import { t, currentLocale } from '$lib/i18n'
   import { statusLabel, botWorkStatusLabel } from '$lib/i18n/status'
-  import { navigate } from '$lib/navigation'
+  import { dashboardPath, navigate } from '$lib/navigation'
   import { Switch } from '$lib/components/ui/switch'
   import * as Menu from '$lib/components/ui/dropdown-menu'
   import * as Alert from '$lib/components/ui/alert-dialog'
@@ -16,7 +16,7 @@
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import type { Schedule, ScheduleRun } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
-  import { cadence, runPath, runStatus, scheduleTitle, slot } from './format'
+  import { scheduleTopicPath, cadence, runPath, runStatus, scheduleTitle, slot } from './format'
   import { scheduleActions } from './queries'
   let { task, expanded, onexpand }: { task: Schedule; expanded: boolean; onexpand: () => void } = $props()
   const device = useDeviceRuntime()
@@ -54,13 +54,15 @@
           ? $t('state.idle')
           : botWorkStatusLabel(task.target_state, $t),
   )
+  const topicPath = $derived(scheduleTopicPath(task))
+  const topicUnavailable = $derived(!!task.delivery_topic_id && task.topic_status !== 'open')
   const abnormal = $derived(task.target_state === null || task.target_state === 'exited')
 </script>
 
 {#snippet toggle()}
   <Switch
     bind:checked={() => task.enabled, (value) => actions.mutate(value ? 'enable' : 'disable')}
-    disabled={actions.isPending}
+    disabled={actions.isPending || topicUnavailable}
     aria-label={$t(task.enabled ? 'schedule.disable' : 'schedule.enable') + ' ' + title}
   />
 {/snippet}
@@ -85,7 +87,7 @@
     </div>
     <button
       class="min-h-11 w-full rounded-item border"
-      disabled={actions.isPending}
+      disabled={actions.isPending || topicUnavailable}
       onclick={() => actions.mutate('run')}
     >
       {@render runLabel()}
@@ -113,7 +115,7 @@
           'hidden text-xs text-primary md:block',
           !expanded && 'md:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
         ]}
-        disabled={actions.isPending}
+        disabled={actions.isPending || topicUnavailable}
         onclick={() => actions.mutate('run')}
       >
         {@render runLabel()}
@@ -124,7 +126,7 @@
             <More class="size-5" />
           </Menu.Trigger>
           <Menu.Content>
-            <Menu.Item disabled={actions.isPending} onSelect={() => actions.mutate('run')}>
+            <Menu.Item disabled={actions.isPending || topicUnavailable} onSelect={() => actions.mutate('run')}>
               {$t('schedule.run')}
             </Menu.Item>
             <Menu.Separator />
@@ -134,6 +136,16 @@
           </Menu.Content>
         </Menu.Root>{/if}
     </div>
+  {/if}
+  {#if task.delivery_topic_id}
+    <p class="mt-1 text-13 text-muted-foreground">
+      {#if topicPath}
+        <a class="text-primary hover:underline" href={dashboardPath(topicPath)}>#{task.topic_title}</a>
+        {#if task.topic_status === 'archived'} · {$t('botTopics.archived')}{/if}
+      {:else}
+        #{task.delivery_topic_id} · {$t('schedule.deletedTarget')}
+      {/if}
+    </p>
   {/if}
   {#if actions.error}<p role="alert" class="text-sm text-destructive">{actions.error.message}</p>{/if}
   {#if expanded}

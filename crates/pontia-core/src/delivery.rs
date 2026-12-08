@@ -11,6 +11,31 @@ pub enum DeliveryTarget {
     },
 }
 
+impl DeliveryTarget {
+    pub fn bot_topic(bot_id: &str, topic_id: &str) -> Self {
+        Self::Application {
+            application_id: "bot_topic".into(),
+            target_id: format!("{bot_id}:{topic_id}"),
+        }
+    }
+
+    pub fn as_bot_topic(&self) -> Option<(&str, &str)> {
+        let Self::Application {
+            application_id,
+            target_id,
+        } = self
+        else {
+            return None;
+        };
+        let (bot, topic) = target_id.split_once(':')?;
+        (application_id == "bot_topic"
+            && !bot.is_empty()
+            && !topic.is_empty()
+            && !topic.contains(':'))
+        .then_some((bot, topic))
+    }
+}
+
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub enum DeliveryOutcome {
     Delivered,

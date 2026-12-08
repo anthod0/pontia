@@ -42,21 +42,27 @@ impl ConversationService {
         bot: &Bot,
         topic: &str,
         message: Option<&str>,
-    ) -> Result<String> {
-        let (title, reference): (String, Option<String>) = sqlx::query_as(
-            "SELECT title,session_ref FROM bot_topics WHERE bot_id=? AND id=? AND status='open'",
+    ) -> Result<(String, bool)> {
+        let (title, reference, status): (String, Option<String>, String) = sqlx::query_as(
+            "SELECT title,session_ref,status FROM bot_topics WHERE bot_id=? AND id=?",
         )
         .bind(&bot.bot_id)
         .bind(topic)
-        .fetch_one(&self.control.db())
-        .await?;
+        .fetch_optional(&self.control.db())
+        .await?
+        .ok_or_else(|| Error::NotFound(format!("Topic {topic}")))?;
+        if status != "open" {
+            return Err(Error::Conflict {
+                code: "topic_archived",
+                message: format!("Topic {topic} is archived"),
+            });
+        }
         if let Some(reference) = reference
             && let Some(id) = self.topic_session_id(&reference).await?
             && let Some(snapshot) = self.control.queries().session_snapshot(&id).await?
             && !matches!(snapshot.state.as_str(), "error" | "exited")
         {
-            self.control.session_commands().await_ready(&id).await?;
-            return Ok(id);
+            return Ok((id, true));
         }
         if !self.supports_bot_client(&bot.client_type, &bot.client_key) {
             return Err(Error::Unsupported("Client cannot run a Bot Session".into()));
@@ -69,6 +75,7 @@ impl ConversationService {
         let instructions = self
             .handoff
             .topic_instructions(
+                &bot.bot_id,
                 topic,
                 &title,
                 message,
@@ -83,8 +90,7 @@ impl ConversationService {
         let id = self
             .create_chat_session(bot, &directory, instructions, reference)
             .await?;
-        self.control.session_commands().await_ready(&id).await?;
-        Ok(id)
+        Ok((id, false))
     }
 
     pub async fn reload_topic(&self, bot: &str, topic: &str) -> Result<()> {
@@ -140,7 +146,7 @@ impl ConversationService {
         self.clear_topic_session(bot, topic).await
     }
 
-    async fn clear_topic_session(&self, bot: &str, topic: &str) -> Result<()> {
+    pub(super) async fn clear_topic_session(&self, bot: &str, topic: &str) -> Result<()> {
         sqlx::query("UPDATE bot_topics SET session_ref=NULL, awaiting_reply=0, awaiting_reply_after=NULL WHERE bot_id=? AND id=?")
             .bind(bot).bind(topic).execute(&self.control.db()).await?;
         Ok(())
