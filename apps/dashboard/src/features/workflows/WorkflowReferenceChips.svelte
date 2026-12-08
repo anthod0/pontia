@@ -52,7 +52,7 @@
   <div
     bind:this={row}
     class={[
-      'flex min-w-0 gap-1.5',
+      '-ml-1 flex min-w-0 gap-1.5',
       mobile ? 'workflow-reference-mobile-row mr-[-0.5rem] flex-nowrap overflow-x-auto pr-2' : 'flex-wrap',
       fadesRight && '[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]',
     ]}

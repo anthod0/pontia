@@ -111,26 +111,28 @@
   />{/if}
 {/snippet}
 
+{#snippet composerPrefix()}
+  {@render prefix?.()}
+  {#if controller.workflowReferences.length}<WorkflowReferenceChips
+    references={controller.workflowReferences}
+    details={controller.workflowDetails}
+    pulse={controller.workflowReferencePulse}
+    disabled={busy || controller.sending}
+    mobile
+    onremove={controller.removeWorkflowReference}
+    onopen={onWorkflowOpen}
+  />{/if}
+{/snippet}
+
 {#snippet editor()}
   <div class="flex h-full flex-col gap-2">
-    {#if topicTitle}
-      <TopicComposerCaption title={topicTitle} id={captionId + "-expanded"} class="mx-3 mt-1.5" />
-      {@render attachments()}
-    {/if}
-    {#if hasPrefix}<div class="mx-3 mt-1">
-      <div class="flex min-w-0 flex-col gap-1.5">
-        {@render prefix?.()}
-        {#if controller.workflowReferences.length}<WorkflowReferenceChips
-          references={controller.workflowReferences}
-          details={controller.workflowDetails}
-          pulse={controller.workflowReferencePulse}
-          disabled={busy || controller.sending}
-          mobile
-          onremove={controller.removeWorkflowReference}
-          onopen={onWorkflowOpen}
-        />{/if}
+    {#if topicTitle || hasPrefix}
+      <div class="mx-3 mt-1.5 flex min-w-0 flex-col gap-0.5">
+        {#if topicTitle}<TopicComposerCaption title={topicTitle} id={captionId + "-expanded"} />{/if}
+        {@render composerPrefix()}
       </div>
-    </div>{/if}
+    {/if}
+    {#if topicTitle}{@render attachments()}{/if}
     <div class="min-h-0 flex-1 overflow-auto [&_[role=listbox]]:static" onpastecapture={paste}>
       <ChatCommandInput
         history={controller.history}
@@ -158,7 +160,7 @@
     >
   </div>
 {/snippet}
-{#if !topicTitle}{@render attachments()}{/if}
+{#if !expanded || !topicTitle}{@render attachments()}{/if}
 {#if controller.submissionError}
   <div role="alert" class="mx-4 mb-1 flex items-center gap-2 rounded-item border border-destructive/30 bg-destructive/10 px-3 py-2 text-13 text-destructive">
     <WarningCircleIcon class="size-4 shrink-0" weight="fill" />
@@ -169,24 +171,12 @@
 {/if}
 {@render tray?.()}
 <div class={['mobile-glass flex flex-col rounded-composer p-1', tray && 'relative z-1']}>
-  {#if topicTitle}
-    <TopicComposerCaption title={topicTitle} id={captionId} class="ml-12 mr-3 mt-1.5" />
-    {#if !expanded}{@render attachments()}{/if}
-  {/if}
-  {#if hasPrefix}<div class="ml-12 mr-2 mt-1">
-    <div class="flex min-w-0 flex-col gap-1.5">
-      {@render prefix?.()}
-      {#if controller.workflowReferences.length}<WorkflowReferenceChips
-        references={controller.workflowReferences}
-        details={controller.workflowDetails}
-        pulse={controller.workflowReferencePulse}
-        disabled={busy || controller.sending}
-        mobile
-        onremove={controller.removeWorkflowReference}
-        onopen={onWorkflowOpen}
-      />{/if}
+  {#if topicTitle || hasPrefix}
+    <div class="ml-12 mr-1.5 mt-1.5 flex min-w-0 flex-col gap-0.5">
+      {#if topicTitle}<TopicComposerCaption title={topicTitle} id={captionId} />{/if}
+      {@render composerPrefix()}
     </div>
-  </div>{/if}
+  {/if}
   <div class="flex items-end [&>.mobile-icon]:mb-0.5">
     <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={({value,label}) => controller.uploads?.addSecret(value,label)} onClose={focusInput}/>
   <div class="min-w-0 flex-1 [&_[role=listbox]]:max-w-full" bind:clientHeight={height} onpastecapture={paste}>
