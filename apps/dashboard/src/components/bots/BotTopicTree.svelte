@@ -42,7 +42,7 @@
   const rowClass = 'relative h-[30px] gap-1.5 text-13 data-active:font-semibold'
 </script>
 {#snippet topicList()}
-  <Sidebar.MenuSub class={flyout ? 'mx-0 gap-0 border-0 px-0' : 'mr-0 ml-5 gap-0 pr-0 pl-2'} onkeydown={focusAdjacentTopic}>
+  <Sidebar.MenuSub class={flyout ? 'mx-0 border-0 px-0' : 'mr-0 ml-5 pr-0 pl-2'} onkeydown={focusAdjacentTopic}>
     {#if flyout}
       <Sidebar.MenuSubItem><Sidebar.MenuSubButton {href} class={rowClass} isActive={view?.mode === 'stream'} onclick={event => {event.preventDefault(); void select({})}}>{$t('botTopics.stream')}</Sidebar.MenuSubButton></Sidebar.MenuSubItem>
     {/if}

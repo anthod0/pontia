@@ -46,7 +46,7 @@
       <BotOpenTopics {bot} bind:this={sources[bot.bot_id]}/>
     {/each}
     {#if rows.length}
-      <Sidebar.MenuSub class="mx-0 gap-0 border-0 px-2 py-1" onkeydown={focusAdjacentTopic}>
+      <Sidebar.MenuSub class="mx-0 border-0 px-2 py-1" onkeydown={focusAdjacentTopic}>
         {#each rows as { bot, topic } (topic.id)}
           {@const path = '/bots/' + encodeURIComponent(bot.bot_id)}
           <BotTopicNavRow {topic} {bot} {scope} href={scope ? scope + path : dashboardPath(path)}
