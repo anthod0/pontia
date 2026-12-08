@@ -78,6 +78,7 @@ test("creates a topic for the route Bot and opens it within the current device",
       },
     ),
   );
+  expect(screen.queryByRole("dialog")).toBeNull();
   expect(create).toHaveBeenCalledWith("design", { title: "Design review" });
 });
 

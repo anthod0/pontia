@@ -1114,6 +1114,40 @@ test("the mobile title switches topics and returns to the message stream", async
   );
 });
 
+test("creating from the mobile switcher dismisses the form before history returns and opens the topic", async () => {
+  await goto("/dashboard/bots/quotes");
+  serve([reply]);
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({ topics: [], next_before: null });
+  vi.spyOn(testDevice.api, "createBotTopic").mockResolvedValue({
+    topic: renewalTopic,
+    imported_count: 0,
+  });
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+    topic: renewalTopic,
+    root_message: null,
+    entries: [],
+    next_before: null,
+  });
+  render(MobileBotChatHarness, { botId: bot.bot_id });
+  await fireEvent.click(await screen.findByRole("button", { name: bot.name }));
+  await fireEvent.click(await screen.findByRole("button", { name: "New topic" }));
+  const form = await screen.findByRole("dialog", { name: "New topic" });
+  await fireEvent.input(within(form).getByRole("textbox", { name: "Topic title" }), {
+    target: { value: renewalTopic.title },
+  });
+
+  const resumeBack = Promise.withResolvers<void>();
+  const back = history.back.bind(history);
+  vi.spyOn(history, "back").mockImplementationOnce(() => void resumeBack.promise.then(back));
+  await fireEvent.click(within(form).getByRole("button", { name: "Create and open" }));
+  await waitFor(() => expect(form).not.toBeInTheDocument());
+  resumeBack.resolve();
+  await waitFor(() =>
+    expect(new URL(location.href).searchParams.get("topic")).toBe(renewalTopic.id),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
 test("a mobile archived-topics link opens the switcher over the Bot stream", async () => {
   await goto("/dashboard/bots/quotes?view=topics&filter=archived");
   serve([reply]);

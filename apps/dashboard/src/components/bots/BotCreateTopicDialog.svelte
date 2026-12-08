@@ -22,12 +22,14 @@
   }: { botId: string; message?: BotMessage; onclose: () => void; onopen: (id: string) => void } = $props()
   const device = useDeviceRuntime()
   const stack = useMobileStack()
+  let open = $state(true)
   let mounted = true
   onDestroy(() => {
     mounted = false
   })
   function openResult(id: string) {
     if (!mounted) return
+    open = false
     if (stack?.layers.length) stack.back(() => onopen(id))
     else onopen(id)
   }
@@ -53,7 +55,7 @@
     () => device.queryClient,
   )
   async function submit() {
-    if (busy || !title.trim() || Array.from(title.trim()).length > 60) return
+    if (!open || busy || !title.trim() || Array.from(title.trim()).length > 60) return
     busy = true
     try {
       const { topic } = await device.api.createBotTopic(botId, {
@@ -74,9 +76,9 @@
 </script>
 
 <Dialog.Root
-  open
-  onOpenChange={(open) => {
-    if (!open) onclose()
+  bind:open
+  onOpenChange={(next) => {
+    if (!next) onclose()
   }}
 >
   <ResponsiveDialog mode="sheet" dismiss={onclose}>
