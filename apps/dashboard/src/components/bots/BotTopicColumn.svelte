@@ -9,15 +9,24 @@
   import { useDeviceRuntime } from '../../device/context'
   import { createBotList } from '../../features/bots/botDirectory.svelte'
   import { useTopicColumn } from '../../features/bots/topicColumn.svelte'
-  import BotTopicTree from './BotTopicTree.svelte'
+  import BotOpenTopics from './BotOpenTopics.svelte'
+  import BotTopicNavRow from './BotTopicNavRow.svelte'
+  import * as Sidebar from '$lib/components/ui/sidebar'
+  import { botTopicView } from '../../features/bots/topicRoute'
+  import { focusAdjacentTopic } from '../../features/bots/topicNavigation'
 
   let { handle }: { handle?: string } = $props()
   let topicBotId = $state<string>()
   const column = useTopicColumn()
   const device = useDeviceRuntime()
   const query = createBotList(device)
-  const bots = $derived(device.botOrder.sorted(query.data ?? []))
-  const trees = $state<Record<string, BotTopicTree>>({})
+  const bots = $derived(query.data ?? [])
+  const sources = $state<Record<string, BotOpenTopics | undefined>>({})
+  const rows = $derived(bots.flatMap(bot =>
+    (sources[bot.bot_id]?.topics() ?? []).map(topic => ({ bot, topic }))
+  ).sort((a, b) => Number(b.topic.pinned) - Number(a.topic.pinned)
+    || Date.parse(b.topic.last_activity_at) - Date.parse(a.topic.last_activity_at)))
+  const view = $derived(botTopicView(page.url.searchParams))
   const scope = $derived(handle ? '/' + handle : undefined)
 </script>
 
@@ -34,11 +43,17 @@
   </header>
   <div class="min-h-0 overflow-y-auto">
     {#each bots as bot (bot.bot_id)}
-      {@const path = '/bots/' + encodeURIComponent(bot.bot_id)}
-      <BotTopicTree bind:this={trees[bot.bot_id]} botId={bot.bot_id} columnBot={bot} active={page.params.botId === bot.bot_id}
-        href={scope ? scope + path : dashboardPath(path)} {scope}/>
+      <BotOpenTopics {bot} bind:this={sources[bot.bot_id]}/>
     {/each}
-    {#if query.isSuccess && bots.every(bot => trees[bot.bot_id]?.isEmpty())}
+    {#if rows.length}
+      <Sidebar.MenuSub class="mx-0 gap-0 border-0 px-2 py-1" onkeydown={focusAdjacentTopic}>
+        {#each rows as { bot, topic } (topic.id)}
+          {@const path = '/bots/' + encodeURIComponent(bot.bot_id)}
+          <BotTopicNavRow {topic} {bot} {scope} href={scope ? scope + path : dashboardPath(path)}
+            active={page.params.botId === bot.bot_id && view.topic === topic.id}/>
+        {/each}
+      </Sidebar.MenuSub>
+    {:else if query.isSuccess && bots.every(bot => sources[bot.bot_id]?.loaded())}
       <p role="status" class="px-3 py-4 text-sm text-muted-foreground">{$t('botTopics.emptyActive')}</p>
     {/if}
   </div>

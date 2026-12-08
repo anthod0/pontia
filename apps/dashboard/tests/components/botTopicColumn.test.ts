@@ -81,24 +81,59 @@ test("creates a topic for the route Bot and opens it within the current device",
   expect(create).toHaveBeenCalledWith("design", { title: "Design review" });
 });
 
-test("shows only groups with open topics and switches to the column empty state after the last one closes", async () => {
-  vi.mocked(testDevice.api.listBots).mockResolvedValue([
-    bot,
-    { ...bot, bot_id: "docs", name: "Docs" },
+test("merges pages across Bots by pin and activity, with the owning avatar and link on each row", async () => {
+  const docs = { ...bot, bot_id: "docs", name: "Docs", avatar_color: "green" } as const;
+  vi.mocked(testDevice.api.listBots).mockResolvedValue([bot, docs]);
+  const newest = { ...topic, id: "latest", last_activity_at: "2026-05-16T00:00:00Z" };
+  const middle = {
+    ...topic,
+    id: "guide",
+    bot_id: docs.bot_id,
+    last_activity_at: "2026-05-15T00:00:00Z",
+  };
+  const pinned = {
+    ...middle,
+    id: "pinned",
+    pinned: true,
+    last_activity_at: "2026-05-01T00:00:00Z",
+  };
+  vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async (id, filter, before) => {
+    expect(filter).toBe("open");
+    if (id === docs.bot_id) return { topics: [pinned, middle], next_before: null };
+    return before
+      ? { topics: [topic], next_before: null }
+      : { topics: [newest], next_before: "older" };
+  });
+  render(BotTopicColumn, { handle: "work" });
+  const column = within(screen.getByRole("navigation", { name: "Global topic column" }));
+  await waitFor(() => expect(column.getAllByRole("link")).toHaveLength(4));
+  const links = column.getAllByRole("link");
+  expect(links.map((link) => link.getAttribute("href"))).toEqual([
+    "/work/bots/docs?topic=pinned",
+    "/work/bots/design?topic=latest",
+    "/work/bots/docs?topic=guide",
+    "/work/bots/design?topic=review",
   ]);
-  const list = vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async (id, filter) => ({
-    topics: id === "design" && filter === "open" ? [topic] : [],
+  for (const [i, name] of ["Docs", "Design", "Docs", "Design"].entries()) {
+    expect(within(links[i]).getByRole("img", { name }).querySelector("svg")).toBeVisible();
+  }
+  await fireEvent.click(links[2]);
+  expect(navigate).toHaveBeenCalledWith(
+    "/bots/docs",
+    { topic: "guide" },
+    { scope: "/work", preserveSidePanel: true },
+  );
+});
+
+test("shows the empty state when the last open topic closes", async () => {
+  vi.mocked(testDevice.api.listBots).mockResolvedValue([bot, { ...bot, bot_id: "docs" }]);
+  const list = vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async (id) => ({
+    topics: id === "design" ? [topic] : [],
     next_before: null,
   }));
   render(BotTopicColumn);
   const column = within(screen.getByRole("navigation", { name: "Global topic column" }));
   await column.findByRole("link", { name: /Design review/ });
-  expect(column.getByRole("link", { name: "Design" })).toBeVisible();
-  expect(column.queryByRole("link", { name: "Docs" })).toBeNull();
-  expect(column.getByRole("link", { name: "All topics" })).toHaveAttribute(
-    "href",
-    expect.stringContaining("/bots/design?view=topics"),
-  );
   expect(column.queryByRole("status")).toBeNull();
 
   list.mockResolvedValue({ topics: [], next_before: null });

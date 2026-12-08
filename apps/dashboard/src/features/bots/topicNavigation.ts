@@ -11,3 +11,14 @@ export function navigationTopics(
   }
   return rows;
 }
+
+export function focusAdjacentTopic(event: KeyboardEvent) {
+  if (!["ArrowUp", "ArrowDown"].includes(event.key) || !(event.target instanceof HTMLAnchorElement))
+    return;
+  const links = [...(event.currentTarget as HTMLElement).querySelectorAll("a")];
+  const next = links[links.indexOf(event.target) + (event.key === "ArrowDown" ? 1 : -1)];
+  if (next) {
+    event.preventDefault();
+    next.focus();
+  }
+}
