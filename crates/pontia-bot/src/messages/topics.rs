@@ -218,9 +218,6 @@ pub enum TopicListFilter {
 #[derive(Serialize)]
 pub struct TopicListPage {
     pub topics: Vec<BotTopicSummary>,
-    pub open_count: i64,
-    pub archived_count: i64,
-    pub todo_topic_count: i64,
     pub next_before: Option<String>,
 }
 

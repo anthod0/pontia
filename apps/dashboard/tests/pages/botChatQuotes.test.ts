@@ -1,4 +1,5 @@
 import "../shallowRouting";
+import { prefersReducedMotion } from "svelte/motion";
 import { goto } from "$app/navigation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEventBase from "@testing-library/user-event";
@@ -994,16 +995,14 @@ test("archiving a topic removes its sidebar shortcut without a notification", as
   const archived = { ...renewalTopic, status: "archived" as const };
   const openPage = {
     topics: [renewalTopic],
-    open_count: 1,
-    archived_count: 0,
-    todo_topic_count: 0,
     next_before: null,
   };
   const list = vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue(openPage);
   const update = vi.spyOn(testDevice.api, "updateBotTopic").mockImplementation(async () => {
-    list.mockResolvedValue({ ...openPage, topics: [], open_count: 0, archived_count: 1 });
+    list.mockResolvedValue({ ...openPage, topics: [] });
     return { topic: archived };
   });
+  vi.spyOn(prefersReducedMotion, "current", "get").mockReturnValue(true);
   render(BotTopicTree, { botId: bot.bot_id, active: true, href: "/dashboard/bots/quotes" });
   const shortcut = await screen.findByRole("link", { name: /Certificate renewal/ });
   await fireEvent.contextMenu(shortcut);
@@ -1027,9 +1026,6 @@ test("the detached group opens topics across pages in pinned and recent activity
     expect(filter).toBe("open");
     return {
       topics: before ? topics.slice(2) : topics.slice(0, 2),
-      open_count: 5,
-      archived_count: 1,
-      todo_topic_count: 0,
       next_before: before ? null : "older",
     };
   });
@@ -1065,9 +1061,6 @@ test("the sidebar keeps a linked archived topic in its four shortcuts until the 
   }));
   vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
     topics: open,
-    open_count: 5,
-    archived_count: 1,
-    todo_topic_count: 0,
     next_before: null,
   });
   vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
@@ -1076,6 +1069,7 @@ test("the sidebar keeps a linked archived topic in its four shortcuts until the 
     entries: [],
     next_before: null,
   });
+  vi.spyOn(prefersReducedMotion, "current", "get").mockReturnValue(true);
   render(BotTopicTree, { botId: bot.bot_id, active: true, href: "/dashboard/bots/quotes" });
   await screen.findByRole("link", { name: /Certificate renewal/ });
   await screen.findByRole("link", { name: /Pinned/ });
@@ -1094,9 +1088,6 @@ test("mobile topic navigation switches directly from one topic to another and ba
   const other = { ...renewalTopic, id: "backups", title: "Backups" };
   vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
     topics: [renewalTopic, other],
-    open_count: 2,
-    archived_count: 0,
-    todo_topic_count: 0,
     next_before: null,
   });
   vi.spyOn(testDevice.api, "getBotTopicMessages").mockImplementation(async (_botId, topicId) => ({
@@ -1428,9 +1419,6 @@ test("concurrent topic activity gates only its own retry and retries the origina
   }));
   vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async () => ({
     topics,
-    open_count: 2,
-    archived_count: 0,
-    todo_topic_count: 0,
     next_before: null,
   }));
   const retry = vi.spyOn(testDevice.api, "retryBotMessage").mockImplementation(async () => {

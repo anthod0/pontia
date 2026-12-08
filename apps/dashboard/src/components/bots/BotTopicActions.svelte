@@ -8,7 +8,6 @@
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { t, type MessageKey } from '$lib/i18n'
   import SlidersHorizontalIcon from 'phosphor-svelte/lib/SlidersHorizontalIcon'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon'
@@ -23,6 +22,7 @@
     sidebar = false,
     mobile = false,
   }: { children?: Snippet<[Snippet]>; chat: Pick<BotChatController, 'jumpTo' | 'updateTopic' | 'rename' | 'copyTopicLink'>; topic: BotTopicSummary; mobile?: boolean; sidebar?: boolean } = $props()
+  let contextOpen = $state(false)
   const stack = useMobileStack()
   const items = $derived<Array<{ icon: typeof LinkIcon; label: MessageKey; run: () => unknown }>>([
     ...(topic.root_message_id ? [{ icon: CrosshairIcon, label: 'botTopics.locate' as const, run: () => chat.jumpTo(topic.root_message_id!) }] : []),
@@ -63,7 +63,7 @@
         {#snippet child({ props })}
           <Button {...props} variant="ghost" size={!children ? 'icon' : 'icon-xs'}
             title={!children ? $t('botTopics.actions') : undefined} aria-label={$t(!children ? 'botTopics.actions' : 'chat.actions')}>
-            {#if !children}<SlidersHorizontalIcon />{:else}<DotsThreeIcon />{/if}
+            {#if !children}<SlidersHorizontalIcon />{:else}<DotsThreeVerticalIcon />{/if}
           </Button>
         {/snippet}
       </Menu.Trigger>
@@ -79,8 +79,8 @@
 {/snippet}
 
 {#if children}
-  <ContextMenu.Root>
-    <ContextMenu.Trigger class="block min-w-0">
+  <ContextMenu.Root bind:open={contextOpen}>
+    <ContextMenu.Trigger class="block min-w-0" ontouchend={event => { if (mobile && contextOpen) event.preventDefault() }}>
       {@render children(trigger)}
     </ContextMenu.Trigger>
     <ContextMenu.Content>

@@ -155,9 +155,6 @@ export interface BotTopicSummary extends BotTopicRef {
 }
 export interface BotTopicListPage {
   topics: BotTopicSummary[];
-  open_count: number;
-  archived_count: number;
-  todo_topic_count: number;
   next_before: string | null;
 }
 export interface BotTopicMessageEntry extends BotMessage {

@@ -34,18 +34,6 @@ fn check_limit(limit: u32) -> Result<()> {
     Ok(())
 }
 
-async fn counts(conn: &mut SqliteConnection, bot: &str) -> Result<(i64, i64, i64)> {
-    Ok(sqlx::query_as(&format!(
-        "SELECT count(*) FILTER (WHERE status='open'),
-                count(*) FILTER (WHERE status='open' AND {HAS_TODO}),
-                count(*) FILTER (WHERE status='archived')
-         FROM bot_topics t WHERE bot_id=?"
-    ))
-    .bind(bot)
-    .fetch_one(conn)
-    .await?)
-}
-
 impl TopicService {
     pub async fn list_topics(
         &self,
@@ -92,8 +80,7 @@ impl TopicService {
                 " ORDER BY t.pinned DESC,t.last_activity_ms DESC,t.id DESC LIMIT "
             })
             .push_bind(limit + 1);
-        let mut tx = self.pool.begin().await?;
-        let mut rows: Vec<SummaryRow> = query.build_query_as().fetch_all(&mut *tx).await?;
+        let mut rows: Vec<SummaryRow> = query.build_query_as().fetch_all(&self.pool).await?;
         let next_before = if rows.len() > limit as usize {
             rows.pop();
             let last = rows.last().unwrap();
@@ -108,13 +95,8 @@ impl TopicService {
         } else {
             None
         };
-        let (open_count, todo_topic_count, archived_count) = counts(&mut tx, bot).await?;
-        tx.commit().await?;
         Ok(TopicListPage {
             topics: rows.into_iter().map(Into::into).collect(),
-            open_count,
-            archived_count,
-            todo_topic_count,
             next_before,
         })
     }

@@ -204,7 +204,7 @@ async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membersh
         .list_topics(&bot, TopicListFilter::Todo, None, 10)
         .await
         .unwrap();
-    assert_eq!((pending.open_count, pending.todo_topic_count), (2, 1));
+    assert_eq!(pending.topics.len(), 1);
     assert_eq!(pending.topics[0].id, b.id);
     assert!(
         service
@@ -240,7 +240,6 @@ async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membersh
         .await
         .unwrap();
     assert!(none.topics.is_empty());
-    assert_eq!((none.open_count, none.todo_topic_count), (2, 0));
 }
 
 #[tokio::test]
@@ -349,10 +348,6 @@ async fn archived_topic_keeps_its_pin_and_excludes_late_bot_replies() {
         .list_topics(&bot, TopicListFilter::Archived, None, 1)
         .await
         .unwrap();
-    assert_eq!(
-        (page.open_count, page.todo_topic_count, page.archived_count),
-        (0, 0, 1)
-    );
     assert_eq!(page.topics[0].message_count, archived.message_count);
     assert!(page.topics[0].latest_reply.is_none());
     assert_eq!(page.topics[0].archived_at, archived.archived_at);
@@ -383,10 +378,6 @@ async fn archived_topic_keeps_its_pin_and_excludes_late_bot_replies() {
         .list_topics(&bot, TopicListFilter::Todo, None, 1)
         .await
         .unwrap();
-    assert_eq!(
-        (todo.open_count, todo.todo_topic_count, todo.archived_count),
-        (1, 0, 0)
-    );
     assert!(todo.topics.is_empty());
     let updated = service
         .update_topic(

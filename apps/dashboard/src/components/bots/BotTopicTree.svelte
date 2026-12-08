@@ -11,7 +11,7 @@
   import { navigate } from '$lib/navigation'
   import * as Sidebar from '$lib/components/ui/sidebar'
   import BotNewTopicButton from './BotNewTopicButton.svelte'
-  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
+  import ListBulletsIcon from 'phosphor-svelte/lib/ListBulletsIcon'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import { useDeviceRuntime } from '../../device/context'
   import { createTopicCommands } from '../../features/bots/topicCommands.svelte'
@@ -21,13 +21,12 @@
   import BotRenameTopicDialog from './BotRenameTopicDialog.svelte'
   import BotTopicActions from './BotTopicActions.svelte'
   import TopicActivity from './TopicActivity.svelte'
-  let { botId, href, scope, active, columnBot, oncount, flyout = false, onselect }: {
+  let { botId, href, scope, active, columnBot, flyout = false, onselect }: {
     botId: string
     href: string
     scope?: string
     active: boolean
     columnBot?: Bot
-    oncount?: (count: number) => void
     flyout?: boolean
     onselect?: () => void
   } = $props()
@@ -35,9 +34,8 @@
   const view = $derived(active ? botTopicView(page.url.searchParams) : null)
   const topics = createInfiniteQuery(() => topicListOptions(device, botId, 'open'), () => device.queryClient)
   const first = $derived(topics.data?.pages[0])
-  const showAllTopics = $derived(first && (!columnBot || first.open_count > 0))
+  const showAllTopics = $derived(first && (!columnBot || first.topics.length > 0))
   const detail = createBotTopicDetail(device, untrack(() => botId), () => !columnBot && view?.topic && !first?.topics.some(t => t.id === view.topic) ? view.topic : null)
-  $effect(() => { if (first) oncount?.(first.open_count) })
   $effect(() => {
     if (columnBot && topics.hasNextPage && !topics.isFetching && !topics.isError) void topics.fetchNextPage()
   })
@@ -62,13 +60,13 @@
   <div class="sticky top-0 z-10 flex h-9 items-center bg-sidebar">
     <a {href} class="flex min-w-0 flex-1 items-center gap-2 rounded-item px-2 py-1 text-13 hover:bg-sidebar-accent" onclick={event => {event.preventDefault(); void select({})}}>
       <BotAvatar class="size-5" shape={columnBot.avatar_shape} color={columnBot.avatar_color}/>
-      <strong class="truncate">{columnBot.name}</strong><span class="text-xs text-muted-foreground">{first?.open_count}</span>
+      <strong class="truncate">{columnBot.name}</strong>
     </a>
-    {#if first && !first.open_count}<BotNewTopicButton {botId} onopen={id => select({topic:id})}/>{/if}
+    {#if first && !first.topics.length}<BotNewTopicButton {botId} onopen={id => select({topic:id})}/>{/if}
   </div>
   {#if topics.isError}
     <button class="px-2 text-xs" onclick={() => topics.isFetchNextPageError ? topics.fetchNextPage() : topics.refetch()}>{$t('common.retry')}</button>
-  {:else if first?.open_count === 0}
+  {:else if first?.topics.length === 0}
     <p class="px-2 py-1 text-xs text-muted-foreground">{$t('botTopics.emptyActive')}</p>
   {/if}
 {/if}
@@ -99,11 +97,11 @@
         </BotTopicActions>
       </Sidebar.MenuSubItem>
     {/each}
-    {#if showAllTopics && first}
+    {#if showAllTopics}
       <Sidebar.MenuSubItem>
-        <Sidebar.MenuSubButton href={href + '?view=topics'} class={rowClass} isActive={view?.mode === 'list'} aria-current={view?.mode === 'list' ? 'page' : undefined}
+        <Sidebar.MenuSubButton href={href + '?view=topics'} class={rowClass + ' data-[size=md]:text-13 font-normal text-muted-foreground hover:text-heading data-active:text-heading'} isActive={view?.mode === 'list'} aria-current={view?.mode === 'list' ? 'page' : undefined}
         onclick={event => {event.preventDefault(); void select({view:'topics'})}}>
-        <span class="flex-1">{$t('botTopics.allTopics')}</span>{#if !columnBot}<span class="text-xs text-muted-foreground">{first.open_count}</span>{/if}<CaretRightIcon class="size-3!"/>
+        <span class="flex w-[1ch] shrink-0 justify-center"><ListBulletsIcon class="size-[13px] shrink-0"/></span><span>{$t('botTopics.allTopics')}</span>
         </Sidebar.MenuSubButton>
       </Sidebar.MenuSubItem>
     {/if}

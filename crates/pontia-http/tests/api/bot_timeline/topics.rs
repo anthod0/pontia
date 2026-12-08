@@ -144,7 +144,6 @@ async fn topics_with_context() -> (TestApp, Router, String, String) {
 async fn topic_list_pages_by_activity_and_filters_open_todos() {
     let (_app, router, first, topic) = topics_with_context().await;
     let topics = query(&router, TOPICS, &[("limit", "1")]).await;
-    assert_eq!(topics["todo_topic_count"], 1);
     assert_eq!(topics["topics"][0]["id"], topic);
     let older = query(
         &router,
@@ -267,7 +266,7 @@ async fn topic_updates_return_the_summary_and_notify_the_live_stream() {
 }
 
 #[tokio::test]
-async fn archiving_a_topic_blocks_replies_and_updates_the_filter_counts() {
+async fn archiving_a_topic_blocks_replies_and_updates_filtered_lists() {
     let (_app, router, first, id) = topics_with_context().await;
     let path = format!("{TOPICS}/{id}");
     let (code, archived) = write_json(&router, "PATCH", &path, json!({"status":"archived"})).await;
@@ -286,9 +285,6 @@ async fn archiving_a_topic_blocks_replies_and_updates_the_filter_counts() {
         ("archived", vec![&id]),
     ] {
         let list = query(&router, TOPICS, &[("filter", filter)]).await;
-        assert_eq!(list["open_count"], 1);
-        assert_eq!(list["archived_count"], 1);
-        assert_eq!(list["todo_topic_count"], 0);
         let ids: Vec<_> = list["topics"]
             .as_array()
             .unwrap()
@@ -304,7 +300,6 @@ async fn archiving_a_topic_blocks_replies_and_updates_the_filter_counts() {
     let (code, body) = write_json(&router, "PATCH", &path, json!({"status":"open"})).await;
     assert_eq!(code, StatusCode::OK, "{body}");
     let todos = query(&router, TOPICS, &[("filter", "todo")]).await;
-    assert_eq!(todos["todo_topic_count"], 1);
     assert_eq!(todos["topics"][0]["id"], id);
 }
 

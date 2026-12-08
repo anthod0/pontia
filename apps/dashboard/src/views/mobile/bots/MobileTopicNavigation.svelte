@@ -48,7 +48,7 @@
     {/each}
   </div>
   <button class={[chip, sheet ? selected : 'mobile-glass']} aria-haspopup="dialog" aria-expanded={sheet} onclick={() => {filter='open'; sheet=true}}>
-    {$t('botTopics.all')} {first?.open_count ?? ''}<CaretDownIcon class={['size-3', sheet && 'rotate-180']}/>
+    {$t('botTopics.all')}<CaretDownIcon class={['size-3', sheet && 'rotate-180']}/>
   </button>
   <BotNewTopicButton botId={chat.botId} onopen={id => openBotView(chat.botId,{topic:id})}/>
 </nav>
