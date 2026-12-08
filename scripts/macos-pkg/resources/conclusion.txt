@@ -1,0 +1,5 @@
+Pontia is installed for the logged-in user. On first installation, approve this device in the browser window that opens.
+
+If Pontia does not start or the browser does not open, choose Go → Go to Folder in Finder and open ~/Library/Logs/Pontia/install.log. Run pontia doctor in a new terminal for service diagnostics.
+
+To uninstall, run /Library/Pontia/uninstall.sh from your account. Add --purge to delete ~/.pontia, including credentials and session history.

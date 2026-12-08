@@ -56,7 +56,8 @@ def prepare_release(directory, version):
     }
     expected.update(f"pontia-edge-{target}.tar.gz" for target in EDGE_TARGETS)
     expected.add("pontia-dashboard.tar.gz")
-    if {p.name for p in directory.glob("*.tar.gz")} != expected:
+    expected.add("Pontia.pkg")
+    if {p.name for p in directory.iterdir() if p.suffix in (".gz", ".pkg")} != expected:
         raise ValueError("Release artifact set does not match supported platforms")
     artifacts = {}
     checksums = []
@@ -90,7 +91,10 @@ def aws(*args):
 
 
 def upload(path, key, immutable=False):
-    args = ["put-object", "--bucket", os.environ["R2_BUCKET"], "--key", key, "--body", str(path), "--cache-control", "public, max-age=31536000, immutable" if immutable else "public, max-age=60", "--content-type", "application/json" if path.suffix == ".json" else "text/plain" if path.suffix == ".sh" or path.name == "SHA256SUMS" else "application/gzip"]
+    content_type = {".json": "application/json", ".sh": "text/plain", ".pkg": "application/octet-stream"}.get(path.suffix, "application/gzip")
+    if path.name == "SHA256SUMS":
+        content_type = "text/plain"
+    args = ["put-object", "--bucket", os.environ["R2_BUCKET"], "--key", key, "--body", str(path), "--cache-control", "public, max-age=31536000, immutable" if immutable else "public, max-age=60", "--content-type", content_type]
     if immutable:
         # Resume interrupted releases without ever overwriting a published object.
         existing = json.loads(aws("list-objects-v2", "--bucket", os.environ["R2_BUCKET"], "--prefix", key))

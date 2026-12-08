@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+# paths.d applies to every account. Resolve the binary for the invoking user.
+if [ "$(/usr/bin/id -u)" -eq 0 ]; then
+    exec "/var/root/.local/bin/${0##*/}" "$@"
+fi
+exec "$HOME/.local/bin/${0##*/}" "$@"

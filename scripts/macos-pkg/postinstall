@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+uid=$(stat -f %u /dev/console)
+if [[ $uid == 0 || $(id -nu "$uid") == _mbsetupuser ]]; then
+    echo 'Log in to a desktop account before installing Pontia.' >&2
+    exit 1
+fi
+
+# Only the installer reads the package scripts. All writes in the home run as the user.
+scripts=$(dirname "$0")
+copy_binaries=$(cat "$scripts/install-binaries.pl")
+# shellcheck disable=SC2024
+sudo -H -u "#$uid" /usr/bin/perl -e "$copy_binaries" < "$scripts/binaries.tar"
+
+domain="gui/$uid"
+label=dev.pontia.pkg.activate
+if launchctl print "$domain/$label" >/dev/null 2>&1; then
+    launchctl bootout "$domain/$label" || true
+fi
+if ! launchctl bootstrap "$domain" /Library/Pontia/activate.plist; then
+    message="Could not schedule Pontia setup in $domain. Run pontia up and pontia login --open in a new terminal. See /var/log/install.log for the launchctl error."
+    echo "$message" >&2
+    sudo -H -u "#$uid" /bin/sh -c 'umask 077; mkdir -p "$HOME/Library/Logs/Pontia" && echo "$1" >> "$HOME/Library/Logs/Pontia/install.log"' sh "$message" || true
+fi
+exit 0

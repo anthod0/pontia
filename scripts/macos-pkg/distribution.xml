@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>Pontia</title>
+    <options customize="never" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false"/>
+    <volume-check><allowed-os-versions><os-version min="13.5"/></allowed-os-versions></volume-check>
+    <conclusion file="conclusion.txt"/>
+    <choices-outline><line choice="pontia"/></choices-outline>
+    <choice id="pontia" visible="false"><pkg-ref id="dev.pontia.cli"/></choice>
+    <pkg-ref id="dev.pontia.cli">component.pkg</pkg-ref>
+</installer-gui-script>

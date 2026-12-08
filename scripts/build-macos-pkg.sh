@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Build from the two macOS release artifact sets.
+set -euo pipefail
+artifacts=${1:?Usage: build-macos-pkg.sh ARTIFACT_DIR OUTPUT.pkg}
+output=${2:?Missing output package path}
+source_dir=$(cd "$(dirname "$0")/macos-pkg" && pwd)
+version=$(cat "$source_dir/../../VERSION")
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+
+support="$stage/root/Library/Pontia"
+mkdir -p "$stage"/{scripts,arm64,x86_64,universal} "$stage/root/private/etc/paths.d" "$support/bin"
+for binary in pontia pontiad; do
+    tar -xzf "$artifacts/$binary-aarch64-apple-darwin.tar.gz" -C "$stage/arm64" "$binary"
+    tar -xzf "$artifacts/$binary-x86_64-apple-darwin.tar.gz" -C "$stage/x86_64" "$binary"
+    path="$stage/universal/$binary"
+    lipo -create "$stage/arm64/$binary" "$stage/x86_64/$binary" -output "$path"
+    lipo "$path" -verify_arch arm64 x86_64
+    if [[ -n ${MACOS_APPLICATION_IDENTITY:-} ]]; then
+        codesign --force --options runtime --timestamp --sign "$MACOS_APPLICATION_IDENTITY" "$path"
+    else
+        codesign --force --sign - "$path"
+    fi
+    codesign --verify --strict --all-architectures "$path"
+    install -m 755 "$source_dir/dispatch" "$support/bin/$binary"
+done
+tar -cf "$stage/scripts/binaries.tar" -C "$stage/universal" pontia pontiad
+install -m 644 "$source_dir/install-binaries.pl" "$stage/scripts/"
+install -m 755 "$source_dir/postinstall" "$stage/scripts/"
+install -m 755 "$source_dir/activate" "$source_dir/uninstall.sh" "$support/"
+install -m 644 "$source_dir/activate.plist" "$support/"
+echo /Library/Pontia/bin > "$stage/root/private/etc/paths.d/pontia"
+
+pkgbuild --root "$stage/root" --ownership recommended --install-location / \
+    --identifier dev.pontia.cli --version "$version" --scripts "$stage/scripts" "$stage/component.pkg"
+set -- --distribution "$source_dir/distribution.xml" --resources "$source_dir/resources" --package-path "$stage"
+if [[ -n ${MACOS_INSTALLER_IDENTITY:-} ]]; then
+    set -- "$@" --sign "$MACOS_INSTALLER_IDENTITY" --timestamp
+fi
+productbuild "$@" "$output"
+if [[ -n ${MACOS_NOTARY_PROFILE:-} ]]; then
+    xcrun notarytool submit "$output" --keychain-profile "$MACOS_NOTARY_PROFILE" --wait
+    xcrun stapler staple "$output"
+fi

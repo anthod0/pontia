@@ -218,8 +218,8 @@ impl RemoteSetup for RealRemoteSetup {
         open_verification_browser: bool,
     ) -> Result<(), String> {
         login::run_with_verification(vars, Some(planned_id), |url| {
-            if open_verification_browser {
-                let _ = open_browser(url);
+            if open_verification_browser && let Err(error) = open_browser(url) {
+                eprintln!("{error}. Open the printed URL to continue.");
             }
         })
         .await

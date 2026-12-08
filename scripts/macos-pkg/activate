@@ -1,0 +1,26 @@
+#!/bin/bash
+set -eu
+umask 077
+log="$HOME/Library/Logs/Pontia/install.log"
+mkdir -p "$(dirname "$log")"
+exec >>"$log" 2>&1
+date
+service="$HOME/Library/LaunchAgents/dev.pontia.pontiad.plist"
+if [[ -f $service ]]; then
+    for key in PATH PONTIA_HOME PONTIA_AUTH_ORIGIN; do
+        if value=$(/usr/bin/plutil -extract "EnvironmentVariables.$key" raw -o - "$service" 2>/dev/null); then
+            export "$key=$value"
+        fi
+    done
+fi
+cli="$HOME/.local/bin/pontia"
+# The successful up output includes a Dashboard bearer token.
+if ! "$cli" up >/dev/null; then
+    echo 'Run pontia doctor to diagnose the service, then pontia up to retry.'
+fi
+state=${PONTIA_HOME:-"$HOME/.pontia"}
+if [[ ! -s "$state/auth.json" || ! -s "$state/e2e-identity.json" ]]; then
+    if ! "$cli" login --open; then
+        echo 'Run pontia login --open to retry device registration.'
+    fi
+fi

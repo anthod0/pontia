@@ -112,9 +112,13 @@ enum Command {
     },
     /// Manage Agent Client settings through the Pontia service
     Client(pontia::client::ClientCommand),
-    /// Sign in to the Pontia cloud from a headless terminal
+    /// Sign in to Pontia Cloud
     #[command(after_help = LOGIN_HELP)]
-    Login,
+    Login {
+        /// Open the device authorization page in the default browser
+        #[arg(long)]
+        open: bool,
+    },
     /// Configure remote device access
     Remote(remote::RemoteCommand),
     /// Install and start the per-user Pontia service
@@ -315,10 +319,10 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
             println!("{}", pontia::client::run(command, &config).await?);
             Ok(true)
         }
-        Command::Login => {
+        Command::Login { open } => {
             let vars: HashMap<String, String> = env::vars().collect();
             let planned_id = remote_setup.planned_device_id(&vars)?;
-            remote_setup.login(&vars, &planned_id, false).await?;
+            remote_setup.login(&vars, &planned_id, open).await?;
             remote_setup
                 .finish_remote_enable(&vars, Some(planned_id), false)
                 .await?;
@@ -423,7 +427,7 @@ mod tests {
     struct FakeRemoteSetup {
         signed_in: bool,
         authenticated: Cell<bool>,
-        login_count: Cell<usize>,
+        login_browser: Cell<Option<bool>>,
         confirmation_count: Cell<usize>,
         completed: RefCell<Vec<(Option<String>, bool)>>,
     }
@@ -433,7 +437,7 @@ mod tests {
             Self {
                 signed_in,
                 authenticated: Cell::new(signed_in),
-                login_count: Cell::new(0),
+                login_browser: Cell::new(None),
                 confirmation_count: Cell::new(0),
                 completed: RefCell::new(Vec::new()),
             }
@@ -459,9 +463,9 @@ mod tests {
             &self,
             _vars: &HashMap<String, String>,
             _planned_id: &str,
-            _open_verification_browser: bool,
+            open_verification_browser: bool,
         ) -> Result<(), String> {
-            self.login_count.set(self.login_count.get() + 1);
+            self.login_browser.set(Some(open_verification_browser));
             self.authenticated.set(true);
             Ok(())
         }
@@ -526,19 +530,23 @@ mod tests {
     #[tokio::test]
     async fn login_command_authenticates_before_finishing_remote_enable() {
         let init_runner = FakeInitRunner { outcome: None };
-        let remote_setup = FakeRemoteSetup::new(false);
-
-        assert!(
-            execute_with(Command::Login, &init_runner, &remote_setup)
-                .await
-                .unwrap()
-        );
-
-        assert_eq!(remote_setup.login_count.get(), 1);
-        assert_eq!(
-            *remote_setup.completed.borrow(),
-            vec![(Some("planned-device".to_string()), false)]
-        );
+        for (args, open) in [
+            (vec!["pontia", "login"], false),
+            (vec!["pontia", "login", "--open"], true),
+        ] {
+            let remote_setup = FakeRemoteSetup::new(false);
+            let command = Cli::try_parse_from(args).unwrap().command;
+            assert!(
+                execute_with(command, &init_runner, &remote_setup)
+                    .await
+                    .unwrap()
+            );
+            assert_eq!(remote_setup.login_browser.get(), Some(open));
+            assert_eq!(
+                *remote_setup.completed.borrow(),
+                vec![(Some("planned-device".to_string()), false)]
+            );
+        }
     }
 
     #[tokio::test]
@@ -558,7 +566,7 @@ mod tests {
         );
 
         assert_eq!(remote_setup.confirmation_count.get(), 0);
-        assert_eq!(remote_setup.login_count.get(), 0);
+        assert_eq!(remote_setup.login_browser.get(), None);
         assert_eq!(*remote_setup.completed.borrow(), vec![(None, true)]);
     }
 }

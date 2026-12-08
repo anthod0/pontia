@@ -179,6 +179,39 @@ jobs:
           path: dist/*.tar.gz
           compression-level: 0
 
+  build-macos-pkg:
+    name: Build Universal macOS installer
+    needs: build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: binaries-*-apple-darwin
+          path: artifacts
+          merge-multiple: true
+      - name: Package and validate installer
+        run: |
+          scripts/build-macos-pkg.sh artifacts Pontia.pkg
+          installer -pkg Pontia.pkg -target / -showChoicesXML > /dev/null
+          pkgutil --expand-full Pontia.pkg "$RUNNER_TEMP/expanded-pontia"
+          component="$RUNNER_TEMP/expanded-pontia/component.pkg"
+          plutil -lint "$component/Payload/Library/Pontia/activate.plist"
+          bin=$(mktemp -d)
+          perl "$component/Scripts/install-binaries.pl" "$bin" < "$component/Scripts/binaries.tar"
+          "$bin/pontia" login --help | grep -F -- '--open'
+          for binary in pontia pontiad; do
+            lipo "$bin/$binary" -verify_arch x86_64 arm64
+            codesign --verify --strict --all-architectures "$bin/$binary"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-pkg
+          path: Pontia.pkg
+          compression-level: 0
+
   build-dashboard:
     name: Build local Dashboard
     needs: detect
@@ -206,6 +239,7 @@ jobs:
       - build
       - build-dashboard
       - publish-claude-client
+      - build-macos-pkg
     if: ${{ needs.detect.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -222,6 +256,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: dashboard
+          path: artifacts
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-pkg
           path: artifacts
       - name: Prepare signed release
         env:
