@@ -623,7 +623,7 @@ CREATE UNIQUE INDEX idx_sessions_application ON sessions(application_id, applica
 CREATE TABLE bot_topics (
     id TEXT PRIMARY KEY NOT NULL,
     bot_id TEXT NOT NULL REFERENCES bots(bot_id) ON DELETE CASCADE,
-    root_message_id TEXT NOT NULL UNIQUE REFERENCES bot_messages(id) ON DELETE CASCADE,
+    root_message_id TEXT UNIQUE REFERENCES bot_messages(id) ON DELETE CASCADE,
     title TEXT NOT NULL CHECK (length(trim(title)) > 0 AND length(title) <= 60),
     color TEXT NOT NULL DEFAULT 'blue'
         CHECK (color IN ('blue', 'orange', 'purple', 'aqua', 'yellow', 'green', 'indigo', 'rose')),

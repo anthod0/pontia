@@ -196,7 +196,12 @@ export function createApi(device: DeviceRuntime) {
   }
   function createBotTopic(
     id: string,
-    input: { root_message_id: string; title: string; include_context: boolean },
+    input: {
+      root_message_id?: string;
+      title: string;
+      include_context?: boolean;
+      first_message?: string;
+    },
   ): Promise<{ topic: BotTopicSummary; imported_count: number }> {
     return request(`${botPath(id)}/topics`, {
       method: "POST",

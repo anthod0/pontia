@@ -755,7 +755,8 @@ async fn unanswered_topic_turn_can_retry_its_original_input_once() {
         .create_topic(
             &bot,
             CreateTopicInput {
-                root_message_id: root.id,
+                root_message_id: Some(root.id),
+                first_message: None,
                 title: "Review".into(),
                 include_context: false,
             },

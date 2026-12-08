@@ -7,6 +7,7 @@
   import { currentLocale, t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
   import TopicActivity from './TopicActivity.svelte'
+  import BotNewTopicButton from './BotNewTopicButton.svelte'
   import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon'
   import CheckSquareIcon from 'phosphor-svelte/lib/CheckSquareIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
@@ -37,7 +38,7 @@
 </script>
 
 <section class="min-h-0 flex-1 overflow-y-auto px-4 py-3 md:px-6 md:pt-10">
-  {#if !onselect}<h2 class="mb-3 text-2xl font-semibold tracking-tight text-heading">{$t('botTopics.allTopics')}</h2>{/if}
+  {#if !onselect}<div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-2xl font-semibold tracking-tight text-heading">{$t('botTopics.allTopics')}</h2><BotNewTopicButton botId={chat.botId} label onopen={open}/></div>{/if}
   <header class="mb-2 border-b">
     <div class="flex items-center gap-4">
       {#each ['open', 'todo', 'archived'] as const as tab}

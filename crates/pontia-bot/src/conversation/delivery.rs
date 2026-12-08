@@ -151,6 +151,18 @@ impl ConversationService {
                 self.messages.retry(bot_id, &id).await?
             }
         };
+        self.deliver_recorded_input(bot_id, &activity, message, recording, topic_gate)
+            .await
+    }
+
+    pub(super) async fn deliver_recorded_input(
+        &self,
+        bot_id: &str,
+        activity: &Activity,
+        message: crate::messages::BotMessage,
+        recording: tokio::sync::MutexGuard<'_, ()>,
+        topic_gate: Option<tokio::sync::MutexGuard<'_, ()>>,
+    ) -> Result<SentBotMessage> {
         let pending = activity.track_input(&message.id);
         self.set_awaiting_reply(bot_id, activity.topic_id.as_deref(), true, None)
             .await?;
@@ -166,7 +178,7 @@ impl ConversationService {
             .deliver(
                 bot_id,
                 &message.content,
-                &activity,
+                activity,
                 None,
                 DeliveryMode::StartIfNeeded(SendMode::Immediate),
                 Some(&message.id),
@@ -175,7 +187,7 @@ impl ConversationService {
         // The generation worker skips the Bot while delivery owns the gate. Catch
         // a client that finished before acknowledging input; the worker retries on error.
         if result.is_ok()
-            && let Err(error) = self.settle_reply_checks(bot_id, &activity).await
+            && let Err(error) = self.settle_reply_checks(bot_id, activity).await
         {
             tracing::warn!(%bot_id, %error, "Could not settle Bot reply checks after delivery");
         }

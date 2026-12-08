@@ -26,7 +26,7 @@
   }: { children?: Snippet<[Snippet]>; chat: Pick<BotChatController, 'jumpTo' | 'updateTopic' | 'rename' | 'copyTopicLink'>; topic: BotTopicSummary; ontodos?: () => void; mobile?: boolean } = $props()
   const stack = useMobileStack()
   const items = $derived<Array<{ icon: typeof LinkIcon; label: MessageKey; run: () => unknown }>>([
-    { icon: CrosshairIcon, label: 'botTopics.locate' as const, run: () => chat.jumpTo(topic.root_message_id) },
+    ...(topic.root_message_id ? [{ icon: CrosshairIcon, label: 'botTopics.locate' as const, run: () => chat.jumpTo(topic.root_message_id!) }] : []),
     {
       icon: PushPinIcon,
       label: topic.pinned ? 'botTopics.unpin' : 'botTopics.pin',

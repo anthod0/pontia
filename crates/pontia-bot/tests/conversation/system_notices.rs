@@ -359,7 +359,8 @@ async fn topic_creation_notifies_the_owner_and_wakes_the_topic_session() {
         .create_topic(
             &owner,
             pontia_bot::messages::topics::CreateTopicInput {
-                root_message_id: root.id.clone(),
+                root_message_id: Some(root.id.clone()),
+                first_message: None,
                 title: "Release".into(),
                 include_context: false,
             },
@@ -413,7 +414,8 @@ async fn topic_creation_notifies_the_owner_and_wakes_the_topic_session() {
         .create_topic(
             &other_bot,
             pontia_bot::messages::topics::CreateTopicInput {
-                root_message_id: other_root.id,
+                root_message_id: Some(other_root.id),
+                first_message: None,
                 title: "Separate topic".into(),
                 include_context: false,
             },
@@ -432,6 +434,33 @@ async fn topic_creation_notifies_the_owner_and_wakes_the_topic_session() {
     assert!(notice.contains("Main Bot status: idle\n"));
     assert!(notice.contains("Running helpers (for reference): none"));
     assert!(!notice.contains("Assigned work"));
+}
+
+#[tokio::test]
+async fn direct_topic_creation_notifies_the_main_bot_without_a_root() {
+    let (_root, _, client, _, service) = fixture().await;
+    let (owner, main) = bot(&service).await;
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let notices = tokio::spawn(service.system_notices().run(receiver));
+    let before = client.inputs.lock().unwrap().len();
+    let created = service
+        .create_topic(
+            &owner,
+            serde_json::from_value(json!({"title":"Release planning"})).unwrap(),
+        )
+        .await
+        .unwrap();
+    wait_for_inputs(&client, before + 1).await;
+    stop.send(true).unwrap();
+    notices.await.unwrap();
+    let inputs = client.inputs.lock().unwrap();
+    let [notice] = &inputs[before..] else {
+        panic!("expected only the main Bot notice")
+    };
+    assert_eq!(notice.session_id, main);
+    assert!(notice.input.contains(&created.topic.id));
+    assert!(notice.input.contains("Release planning"));
+    assert!(!notice.input.contains("Root message ID"));
 }
 
 #[tokio::test]
@@ -454,7 +483,8 @@ async fn topic_creation_reports_offline_when_the_owner_has_no_session() {
         .create_topic(
             &owner.bot_id,
             pontia_bot::messages::topics::CreateTopicInput {
-                root_message_id: root.id,
+                root_message_id: Some(root.id),
+                first_message: None,
                 title: "Release".into(),
                 include_context: false,
             },
@@ -481,7 +511,8 @@ async fn user_file_edits_reach_every_live_bot_only_when_the_text_changes() {
         .create_topic(
             &owner,
             pontia_bot::messages::topics::CreateTopicInput {
-                root_message_id: root.id,
+                root_message_id: Some(root.id),
+                first_message: None,
                 title: "Release".into(),
                 include_context: false,
             },

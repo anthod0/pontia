@@ -51,11 +51,13 @@
 
   const rows = $derived.by(() => {
     const result: TopicRow[] = []
-    if (!topic || !detail.root) return result
-    for (const entry of [...earlierContext, detail.root, ...laterContext]) {
-      result.push({ kind: 'message', key: entry.id, entry })
+    if (!topic) return result
+    if (detail.root) {
+      for (const entry of [...earlierContext, detail.root, ...laterContext]) {
+        result.push({ kind: 'message', key: entry.id, entry })
+      }
+      result.push({ kind: 'contextEnd', key: 'contextEnd' }, { kind: 'heading', key: 'heading' })
     }
-    result.push({ kind: 'contextEnd', key: 'contextEnd' }, { kind: 'heading', key: 'heading' })
     for (const [index, entry] of replies.entries()) {
       const date = new Date(entry.created_at)
       if (index && date.toDateString() !== new Date(replies[index - 1].created_at).toDateString()) {
@@ -151,7 +153,7 @@
       located = null
       return
     }
-    if (!root || !detail.root || detail.query.isFetching || detail.query.error || id === located) return
+    if (!root || !topic || detail.query.isFetching || detail.query.error || id === located) return
     const index = rows.findIndex(item => item.key === id)
     if (index < 0) {
       untrack(() => detail.locate(id))
@@ -200,7 +202,9 @@
         {detail.query.error.message}
         <Button variant="ghost" onclick={() => detail.query.refetch()}>{$t('common.retry')}</Button>
       </p>{/if}
-    {#if topic && detail.root}
+    {#if topic && rows.length === 0}
+      <p class="py-8 text-center text-sm text-muted-foreground">{$t('botTopics.emptyDetail')}</p>
+    {:else if topic}
       <div class="relative w-full" style:height={`${totalSize}px`}>
         {#if detail.query.hasNextPage}
           <div class="absolute top-4 left-0" bind:clientHeight={headerHeight}>

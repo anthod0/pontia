@@ -40,6 +40,16 @@ async fn query(router: &Router, path: &str, params: &[(&str, &str)]) -> Value {
     body["data"].clone()
 }
 
+async fn next_topic_content_update(stream: &mut Body, topic_id: &str) -> Value {
+    loop {
+        let update = next_update(stream).await;
+        if update["type"] != "topic_activity" {
+            return update;
+        }
+        assert_eq!(update["topic_id"], topic_id);
+    }
+}
+
 #[tokio::test]
 async fn creating_a_topic_reports_conflicts_and_broadcasts_on_existing_streams() {
     let app = fixture().await;
@@ -52,7 +62,7 @@ async fn creating_a_topic_reports_conflicts_and_broadcasts_on_existing_streams()
 
     let id = create(&router, "root").await;
     assert_eq!(
-        next_update(&mut live).await,
+        next_topic_content_update(&mut live, &id).await,
         json!({"type":"topic_changed","topic_id":id})
     );
     assert_eq!(next_update(&mut legacy).await, "changed");
@@ -75,7 +85,7 @@ async fn creating_a_topic_reports_conflicts_and_broadcasts_on_existing_streams()
     assert_eq!(status, StatusCode::OK, "{body}");
     let sent = &body["data"]["message"];
     assert_eq!(sent["topics"][0]["id"], id);
-    let update = next_update(&mut live).await;
+    let update = next_topic_content_update(&mut live, &id).await;
     assert_eq!(update["type"], "message");
     assert_eq!(update["message"]["id"], sent["id"]);
     assert_eq!(update["message"]["topics"], sent["topics"]);

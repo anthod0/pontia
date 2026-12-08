@@ -41,39 +41,73 @@ impl ConversationService {
         bot_id: &str,
         input: CreateTopicInput,
     ) -> Result<CreatedTopic> {
+        let service = self.clone();
+        let bot = bot_id.to_owned();
+        tokio::spawn(async move { service.create_and_deliver_topic(&bot, input).await })
+            .await
+            .map_err(|error| {
+                pontia_core::Error::Domain(format!("Topic creation task failed: {error}"))
+            })?
+    }
+
+    async fn create_and_deliver_topic(
+        &self,
+        bot_id: &str,
+        input: CreateTopicInput,
+    ) -> Result<CreatedTopic> {
+        self.records.get(bot_id).await?;
         let activity = self.activity(bot_id);
         let _lifecycle = activity.topic_lifecycle.read().await;
         let recording = activity.recording.lock().await;
-        let created = self.topics().create_topic(bot_id, input).await?;
+        let mut created = self.topics().create_topic(bot_id, input).await?;
         let topic = &created.topic;
         // Reserve the first input before publishing the topic to chat subscribers.
         let target = self.target_activity(bot_id, Some(&topic.id));
-        let _delivery = target.delivery.lock().await;
+        let delivery = target.delivery.lock().await;
         activity.notify(ConversationUpdate::TopicChanged {
             topic_id: topic.id.clone(),
         });
+        let source = match (&topic.root_message_id, &topic.root_summary) {
+            (Some(root), Some(summary)) => {
+                format!("Root message ID: {root}\nRoot summary: {summary:?}")
+            }
+            _ if created.first_message.is_some() => {
+                "Created directly with a user message for the Topic Bot.".into()
+            }
+            _ => "Created directly without a first message.".into(),
+        };
         self.notify_system(
             bot_id,
             &format!("topic-created:{}", topic.id),
             format!(
-                "Topic created: {id}\nTitle: {:?}\nRoot message ID: {}\nRoot summary: {:?}\n\
+                "Topic created: {id}\nTitle: {:?}\n{source}\n\
                  For later requests, progress, or results related to this topic, send the details with \
                  `pontia bot topic send --topic-id {id}` and tell the user which topic is following up. \
                  The Topic Bot takes over on receipt. Do not assign the work again.",
                 topic.title,
-                topic.root_message_id,
-                topic.root_summary,
                 id = topic.id,
             ),
         );
         drop(recording);
-        if let Err(error) = self.wake_created_topic(topic, &target).await {
+        if let Some(message) = created.first_message.take() {
+            let recording = target.recording.lock().await;
+            self.deliver_recorded_input(bot_id, &target, message, recording, Some(delivery))
+                .await?;
+            created.topic = self.topics().summary(bot_id, &topic.id).await?;
+        } else if topic.root_message_id.is_some()
+            && let Err(error) = self.wake_created_topic(topic, &source, &target).await
+        {
             tracing::warn!(bot_id, topic_id = %topic.id, %error, "Could not deliver Topic creation notice");
         }
         Ok(created)
     }
 
-    async fn wake_created_topic(&self, topic: &BotTopicSummary, activity: &Activity) -> Result<()> {
+    async fn wake_created_topic(
+        &self,
+        topic: &BotTopicSummary,
+        source: &str,
+        activity: &Activity,
+    ) -> Result<()> {
         let main_state: String = sqlx::query_scalar(
             "SELECT coalesce(s.state, 'offline') FROM bots b
              LEFT JOIN sessions s ON s.session_id=b.current_session_id WHERE b.bot_id=?",
@@ -90,8 +124,8 @@ impl ConversationService {
         .fetch_all(&self.control.db())
         .await?;
         let mut notice = format!(
-            "Source: System Notification\nTopic created: {}\nTitle: {:?}\nRoot message ID: {}\nRoot summary: {:?}\nMain Bot status: {main_state}\nRunning helpers (for reference):",
-            topic.id, topic.title, topic.root_message_id, topic.root_summary
+            "Source: System Notification\nTopic created: {}\nTitle: {:?}\n{source}\nMain Bot status: {main_state}\nRunning helpers (for reference):",
+            topic.id, topic.title
         );
         if helpers.is_empty() {
             notice.push_str(" none");

@@ -113,7 +113,7 @@ export function createBotTopicDetail(
           const exists = data.pages.some((page) =>
             page.entries.some((entry) => entry.id === message.id),
           );
-          const isRoot = data.pages[0].root_message.id === message.id;
+          const isRoot = data.pages[0].root_message?.id === message.id;
           if (exists || isRoot) {
             return {
               ...data,

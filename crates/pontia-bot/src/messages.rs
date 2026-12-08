@@ -195,13 +195,25 @@ impl MessageService {
         content: &str,
         topic_id: Option<&str>,
     ) -> Result<BotMessage> {
+        let mut tx = self.pool.begin().await?;
+        let message = Self::append_in_transaction(&mut tx, bot_id, kind, content, topic_id).await?;
+        tx.commit().await?;
+        Ok(message)
+    }
+
+    pub(super) async fn append_in_transaction(
+        conn: &mut sqlx::SqliteConnection,
+        bot_id: &str,
+        kind: MessageKind,
+        content: &str,
+        topic_id: Option<&str>,
+    ) -> Result<BotMessage> {
         let (content, quoted) = match kind {
             MessageKind::UserInput => crate::quote::user_input(content),
             MessageKind::BotReply => (content.into(), None),
         };
-        let mut tx = self.pool.begin().await?;
         let mut message = append_message(
-            &mut *tx,
+            &mut *conn,
             bot_id,
             kind,
             &content,
@@ -209,7 +221,7 @@ impl MessageService {
         )
         .await?;
         if let Some(crate::quote::Target(target)) = quoted {
-            link_message(&mut tx, &message, &target).await?;
+            link_message(conn, &message, &target).await?;
         }
         if let Some(id) = topic_id {
             #[derive(sqlx::FromRow)]
@@ -223,7 +235,7 @@ impl MessageService {
             )
             .bind(bot_id)
             .bind(id)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut *conn)
             .await?
             .ok_or_else(|| Error::NotFound(format!("Topic {id} not found")))?;
             if kind == MessageKind::UserInput && status == topics::TopicStatus::Archived {
@@ -231,10 +243,9 @@ impl MessageService {
                     "Reopen the archived topic before sending a message".into(),
                 ));
             }
-            topics::attach_reply(&mut tx, &message, &topic).await?;
+            topics::attach_reply(conn, &message, &topic).await?;
             message.topics.push(topic);
         }
-        tx.commit().await?;
         Ok(message)
     }
 

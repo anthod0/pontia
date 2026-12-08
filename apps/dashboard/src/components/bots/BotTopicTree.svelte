@@ -8,6 +8,7 @@
   import { currentLocale, t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
   import * as Sidebar from '$lib/components/ui/sidebar'
+  import BotNewTopicButton from './BotNewTopicButton.svelte'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import { useDeviceRuntime } from '../../device/context'
@@ -32,7 +33,7 @@
   const view = $derived(active ? botTopicView(page.url.searchParams) : null)
   const topics = createInfiniteQuery(() => topicListOptions(device, botId, 'open'), () => device.queryClient)
   const first = $derived(topics.data?.pages[0])
-  const hasTopics = $derived(!!first && first.open_count + first.archived_count > 0)
+  const showAllTopics = $derived(first && (!columnBot || first.open_count > 0))
   const detail = createBotTopicDetail(device, untrack(() => botId), () => !columnBot && view?.topic && !first?.topics.some(t => t.id === view.topic) ? view.topic : null)
   $effect(() => { if (first) oncount?.(first.open_count) })
   $effect(() => {
@@ -61,6 +62,7 @@
       <BotAvatar class="size-5" shape={columnBot.avatar_shape} color={columnBot.avatar_color}/>
       <strong class="truncate">{columnBot.name}</strong><span class="text-xs text-muted-foreground">{first?.open_count}</span>
     </a>
+    {#if first && !first.open_count}<BotNewTopicButton {botId} onopen={id => select({topic:id})}/>{/if}
   </div>
   {#if topics.isError}
     <button class="px-2 text-xs" onclick={() => topics.isFetchNextPageError ? topics.fetchNextPage() : topics.refetch()}>{$t('common.retry')}</button>
@@ -68,7 +70,7 @@
     <p class="px-2 py-1 text-xs text-muted-foreground">{$t('botTopics.emptyActive')}</p>
   {/if}
 {/if}
-{#if hasTopics || rows.length || flyout}
+{#if showAllTopics || rows.length || flyout}
   <Sidebar.MenuSub class={flyout || columnBot ? 'mx-0 gap-0 border-0 px-0' : 'mr-0 ml-5 gap-0 pr-0 pl-2'} onkeydown={arrows}>
     {#if flyout}
       <Sidebar.MenuSubItem><Sidebar.MenuSubButton {href} class={rowClass} isActive={view?.mode === 'stream'} onclick={event => {event.preventDefault(); void select({})}}>{$t('botTopics.stream')}</Sidebar.MenuSubButton></Sidebar.MenuSubItem>
@@ -95,11 +97,14 @@
         </BotTopicActions>
       </Sidebar.MenuSubItem>
     {/each}
-    {#if hasTopics && first && (!columnBot || first.open_count)}
-      <Sidebar.MenuSubItem><Sidebar.MenuSubButton href={href + '?view=topics'} class={rowClass} isActive={view?.mode === 'list'} aria-current={view?.mode === 'list' ? 'page' : undefined}
+    {#if showAllTopics && first}
+      <Sidebar.MenuSubItem class="flex items-center">
+        <Sidebar.MenuSubButton href={href + '?view=topics'} class={rowClass + ' flex-1'} isActive={view?.mode === 'list'} aria-current={view?.mode === 'list' ? 'page' : undefined}
         onclick={event => {event.preventDefault(); void select({view:'topics'})}}>
         <span class="flex-1">{$t('botTopics.allTopics')}</span>{#if !columnBot}<span class="text-xs text-muted-foreground">{first.open_count}</span>{/if}<CaretRightIcon class="size-3!"/>
-      </Sidebar.MenuSubButton></Sidebar.MenuSubItem>
+        </Sidebar.MenuSubButton>
+        <BotNewTopicButton {botId} onopen={id => select({topic:id})}/>
+      </Sidebar.MenuSubItem>
     {/if}
   </Sidebar.MenuSub>
 {/if}

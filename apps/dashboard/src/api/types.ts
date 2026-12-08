@@ -144,13 +144,13 @@ export interface BotTopicSummary extends BotTopicRef {
   archived_at: string | null;
   pinned: boolean;
   bot_id: string;
-  root_message_id: string;
+  root_message_id: string | null;
   created_at: string;
   last_activity_at: string;
   message_count: number;
   reply_count: number;
   open_todo_count: number;
-  root_summary: string;
+  root_summary: string | null;
   latest_reply: (Pick<BotMessage, "id" | "kind" | "created_at"> & { summary: string }) | null;
 }
 export interface BotTopicListPage {
@@ -165,7 +165,7 @@ export interface BotTopicMessageEntry extends BotMessage {
 }
 export interface BotTopicMessagesPage {
   topic: BotTopicSummary;
-  root_message: BotMessage;
+  root_message: BotMessage | null;
   entries: BotTopicMessageEntry[];
   next_before: string | null;
 }

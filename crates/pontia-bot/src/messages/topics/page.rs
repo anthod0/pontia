@@ -133,11 +133,11 @@ impl TopicService {
         }
         let mut tx = self.pool.begin().await?;
         let topic = topic_summary(&mut tx, bot, id).await?;
-        let mut root_message: BotMessage = sqlx::query_as(&format!(
+        let mut root_message: Option<BotMessage> = sqlx::query_as(&format!(
             "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE m.id=?"
         ))
         .bind(&topic.root_message_id)
-        .fetch_one(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
         let (mut entries, more) = if let Some(anchor) = around {
             let row: TopicMessageEntry = sqlx::query_as(&format!(
@@ -195,7 +195,8 @@ impl TopicService {
         };
         hydrate_messages_topics(
             &mut tx,
-            std::iter::once(&mut root_message)
+            root_message
+                .iter_mut()
                 .chain(entries.iter_mut().map(|e| &mut e.message))
                 .collect(),
         )

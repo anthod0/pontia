@@ -5,6 +5,7 @@
   import * as Dialog from '$lib/components/ui/dialog'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import { Input } from '$lib/components/ui/input'
+  import { Textarea } from '$lib/components/ui/textarea'
   import { Switch } from '$lib/components/ui/switch'
   import { Button } from '$lib/components/ui/button'
   import { t, currentLocale } from '$lib/i18n'
@@ -18,7 +19,7 @@
     message,
     onclose,
     onopen,
-  }: { botId: string; message: BotMessage; onclose: () => void; onopen: (id: string) => void } = $props()
+  }: { botId: string; message?: BotMessage; onclose: () => void; onopen: (id: string) => void } = $props()
   const device = useDeviceRuntime()
   const stack = useMobileStack()
   let mounted = true
@@ -30,7 +31,7 @@
     if (stack?.layers.length) stack.back(() => onopen(id))
     else onopen(id)
   }
-  const preview = $derived(messageText(message))
+  const preview = $derived(message ? messageText(message) : '')
   let title = $state(
     untrack(() => {
       const line = preview.trim().split('\n')[0]
@@ -39,13 +40,15 @@
       return Array.from(sentence.trim()).slice(0, 60).join('')
     }),
   )
+  let firstMessage = $state('')
   let include = $state(false)
   let busy = $state(false)
   let error = $state('')
   const context = createQuery(
     () => ({
-      queryKey: ['bot-message-context', botId, message.id],
-      queryFn: ({ signal }) => device.api.getBotMessageContext(botId, message.id, signal),
+      queryKey: ['bot-message-context', botId, message?.id],
+      enabled: !!message,
+      queryFn: ({ signal }) => device.api.getBotMessageContext(botId, message!.id, signal),
     }),
     () => device.queryClient,
   )
@@ -54,9 +57,8 @@
     busy = true
     try {
       const { topic } = await device.api.createBotTopic(botId, {
-        root_message_id: message.id,
+        ...(message ? { root_message_id: message.id, include_context: include } : { first_message: firstMessage.trim() || undefined }),
         title: title.trim(),
-        include_context: include,
       })
       void device.queryClient.invalidateQueries({ queryKey: ['bot-topics', botId] })
       toast.success($t('botTopics.created'))
@@ -78,7 +80,7 @@
   }}
 >
   <ResponsiveDialog mode="sheet" dismiss={onclose}>
-    <Dialog.Title>{$t('botTopics.create')}</Dialog.Title>
+    <Dialog.Title>{$t(message ? 'botTopics.create' : 'botTopics.new')}</Dialog.Title>
     <form
       class="grid gap-4 py-3"
       onsubmit={(e) => {
@@ -87,17 +89,21 @@
       }}
     >
       <label class="grid gap-2 text-sm font-medium">{$t('botTopics.title')}<Input bind:value={title} required /></label>
-      <Dialog.Description class="line-clamp-3 rounded-item bg-muted p-3 text-sm">{preview}</Dialog.Description>
-      {#if context.data && context.data.messages.length > 1}
-        <label class="flex items-center gap-2 text-sm">
-          <Switch bind:checked={include} />{$t('botTopics.context', {
-            n: context.data.truncated ? '50+' : context.data.messages.length - 1,
-          })}
-        </label>
-      {:else if context.error}<p role="alert">
-          {context.error.message}
-          <Button type="button" variant="ghost" onclick={() => context.refetch()}>{$t('common.retry')}</Button>
-        </p>{/if}
+      {#if message}
+        <Dialog.Description class="line-clamp-3 rounded-item bg-muted p-3 text-sm">{preview}</Dialog.Description>
+        {#if context.data && context.data.messages.length > 1}
+          <label class="flex items-center gap-2 text-sm">
+            <Switch bind:checked={include} />{$t('botTopics.context', {
+              n: context.data.truncated ? '50+' : context.data.messages.length - 1,
+            })}
+          </label>
+        {:else if context.error}<p role="alert">
+            {context.error.message}
+            <Button type="button" variant="ghost" onclick={() => context.refetch()}>{$t('common.retry')}</Button>
+          </p>{/if}
+      {:else}
+        <label class="grid gap-2 text-sm font-medium">{$t('botTopics.firstMessage')}<Textarea bind:value={firstMessage} rows={3}/></label>
+      {/if}
       {#if error}<p role="alert">{error}</p>{/if}
       <Button type="submit" disabled={busy || !title.trim() || Array.from(title.trim()).length > 60}>
         {$t('botTopics.confirm')}

@@ -285,7 +285,8 @@ async fn cold_topic_coordination_round_trip_is_private_and_bound_to_one_spoke() 
                 .create_topic(
                     &bot_id,
                     CreateTopicInput {
-                        root_message_id: root.id,
+                        root_message_id: Some(root.id),
+                        first_message: None,
                         title: title.into(),
                         include_context: false,
                     },

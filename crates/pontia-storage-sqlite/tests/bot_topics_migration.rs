@@ -62,10 +62,24 @@ async fn upgrading_keeps_history_and_cascades_only_topic_memberships() {
             .await
             .is_err()
     );
+    for migration in sqlx::migrate!("./migrations")
+        .iter()
+        .filter(|m| m.version > 106)
+    {
+        sqlx::raw_sql(&migration.sql).execute(&pool).await.unwrap();
+    }
+    sqlx::query("INSERT INTO bot_topics(id,bot_id,title) VALUES('direct','b','Direct'),('empty','b','Empty')")
+        .execute(&pool).await.unwrap();
+    let retained: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM bot_topic_messages WHERE topic_id='t'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(retained, 2);
     sqlx::query("DELETE FROM bot_messages WHERE id='root'")
         .execute(&pool)
         .await
         .unwrap();
     let counts:(i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM bot_topics),(SELECT count(*) FROM bot_topic_messages),(SELECT count(*) FROM bot_messages)").fetch_one(&pool).await.unwrap();
-    assert_eq!(counts, (0, 0, 1));
+    assert_eq!(counts, (2, 0, 1));
 }

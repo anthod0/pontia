@@ -12,6 +12,7 @@
   import { navigationTopics } from '../../../features/bots/topicNavigation'
   import { openBotView } from '../../../features/bots/topicRoute'
   import TopicActivity from '../../../components/bots/TopicActivity.svelte'
+  import BotNewTopicButton from '../../../components/bots/BotNewTopicButton.svelte'
   import BotTopicList from '../../../components/bots/BotTopicList.svelte'
   import MobileBotSheet from './MobileBotSheet.svelte'
   let {chat, name}: {chat: BotChatController; name: string} = $props()
@@ -49,6 +50,7 @@
   <button class={[chip, sheet ? selected : 'mobile-glass']} aria-haspopup="dialog" aria-expanded={sheet} onclick={() => {filter='open'; sheet=true}}>
     {$t('botTopics.all')} {first?.open_count ?? ''}<CaretDownIcon class={['size-3', sheet && 'rotate-180']}/>
   </button>
+  <BotNewTopicButton botId={chat.botId} onopen={id => openBotView(chat.botId,{topic:id})}/>
 </nav>
 <MobileBotSheet bind:open={sheet} fixed title={$t('botTopics.namedTopics',{name})}>
   <BotTopicList {chat} initialFilter={filter} onselect={id => stack.back(() => void openBotView(chat.botId,id ? {topic:id} : {}))}/>

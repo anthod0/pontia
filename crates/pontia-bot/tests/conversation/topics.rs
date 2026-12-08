@@ -9,7 +9,8 @@ use pontia_bot::messages::{
 
 fn create(root: &str, title: &str, include_context: bool) -> CreateTopicInput {
     CreateTopicInput {
-        root_message_id: root.into(),
+        root_message_id: Some(root.into()),
+        first_message: None,
         title: title.into(),
         include_context,
     }
@@ -70,7 +71,7 @@ async fn concurrent_create_imports_only_ancestors_and_descendants() {
         .topic_messages_page(&bot, &topic.id, None, None, 2)
         .await
         .unwrap();
-    assert_eq!(page.root_message.id, root.id);
+    assert_eq!(page.root_message.unwrap().id, root.id);
     assert_eq!(page.entries[0].membership, TopicMembership::Root);
     assert_eq!(page.entries[1].message.id, child.id);
     let older = service
@@ -554,7 +555,7 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
     assert!(service.delete(&bot).await.is_err());
     let quote = format!(
         "<user_quote message_id=\"{}\" speaker=\"User\">First</user_quote>\ncontinue here",
-        topics[0].root_message_id
+        topics[0].root_message_id.as_deref().unwrap()
     );
     let concurrent = tokio::time::timeout(std::time::Duration::from_secs(10), async {
         let (main, second) = tokio::join!(
@@ -992,4 +993,51 @@ async fn active_topic_session_can_use_shared_device_tools() {
             pontia_agent_control::TurnTimelineServiceError::SessionNotFound
         ))
     ));
+}
+
+#[tokio::test]
+async fn direct_topics_stay_empty_or_deliver_the_first_message_as_user_input() {
+    let (_root, _, client, _, service) = fixture().await;
+    let (bot, _) = bot(&service).await;
+    let before = client.inputs.lock().unwrap().len();
+    for content in [None, Some("Please review the release")] {
+        let topic = service
+            .create_topic(
+                &bot,
+                CreateTopicInput {
+                    title: "Release".into(),
+                    root_message_id: None,
+                    include_context: false,
+                    first_message: content.map(str::to_owned),
+                },
+            )
+            .await
+            .unwrap()
+            .topic;
+        let page = service
+            .topic_messages_page(&bot, &topic.id, None, None, 10)
+            .await
+            .unwrap();
+        assert!(page.root_message.is_none());
+        assert!(topic.root_summary.is_none());
+        assert_eq!(topic.reply_count, i64::from(content.is_some()));
+        assert_eq!(topic.message_count, topic.reply_count);
+        if let Some(content) = content {
+            let [first] = page.entries.as_slice() else {
+                panic!("expected one message")
+            };
+            assert_eq!(first.membership, TopicMembership::Reply);
+            assert_eq!(first.message.kind, MessageKind::UserInput);
+            assert_eq!(first.message.content, content);
+            let inputs = client.inputs.lock().unwrap();
+            assert_eq!(inputs.len(), before + 1);
+            assert_eq!(
+                inputs.last().unwrap().input,
+                format!("Source: User\nMessage: {}\n\n{content}", first.message.id)
+            );
+        } else {
+            assert!(page.entries.is_empty());
+            assert_eq!(client.inputs.lock().unwrap().len(), before);
+        }
+    }
 }

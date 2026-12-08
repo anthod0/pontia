@@ -81,7 +81,7 @@ pub struct BotTopicSummary {
     pub bot_id: String,
     pub title: String,
     pub color: TopicColor,
-    pub root_message_id: String,
+    pub root_message_id: Option<String>,
     pub created_at: String,
     pub last_activity_at: String,
     pub status: TopicStatus,
@@ -93,7 +93,7 @@ pub struct BotTopicSummary {
     pub reply_count: i64,
     pub open_todo_count: i64,
     pub latest_reply: Option<TopicLatestReply>,
-    pub root_summary: String,
+    pub root_summary: Option<String>,
 }
 
 const SUMMARY: &str = concat!(
@@ -127,9 +127,9 @@ struct SummaryRow {
     #[sqlx(flatten)]
     topic: TopicRef,
     bot_id: String,
-    root_message_id: String,
-    root_kind: MessageKind,
-    root_content: String,
+    root_message_id: Option<String>,
+    root_kind: Option<MessageKind>,
+    root_content: Option<String>,
     created_at: String,
     last_activity_at: String,
     status: TopicStatus,
@@ -162,6 +162,7 @@ impl From<SummaryRow> for BotTopicSummary {
                 created_at: row.latest_created_at.expect("joined message timestamp"),
             }
         });
+        let reply_count = row.message_count - i64::from(row.root_message_id.is_some());
         Self {
             id: row.topic.id,
             title: row.topic.title,
@@ -176,10 +177,13 @@ impl From<SummaryRow> for BotTopicSummary {
             archived_at: row.archived_at,
             pinned: row.pinned,
             message_count: row.message_count,
-            reply_count: row.message_count - 1,
+            reply_count,
             open_todo_count: row.open_todo_count,
             latest_reply,
-            root_summary: summary(row.root_kind, &row.root_content, 120),
+            root_summary: row
+                .root_kind
+                .zip(row.root_content)
+                .map(|(kind, content)| summary(kind, &content, 120)),
         }
     }
 }
@@ -187,7 +191,8 @@ impl From<SummaryRow> for BotTopicSummary {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateTopicInput {
-    pub root_message_id: String,
+    pub first_message: Option<String>,
+    pub root_message_id: Option<String>,
     pub title: String,
     #[serde(default)]
     pub include_context: bool,
@@ -197,6 +202,8 @@ pub struct CreateTopicInput {
 pub struct CreatedTopic {
     pub topic: BotTopicSummary,
     pub imported_count: u64,
+    #[serde(skip)]
+    pub(crate) first_message: Option<BotMessage>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -230,7 +237,7 @@ pub struct TopicMessageEntry {
 #[derive(Serialize)]
 pub struct TopicMessagesPage {
     pub topic: BotTopicSummary,
-    pub root_message: BotMessage,
+    pub root_message: Option<BotMessage>,
     pub entries: Vec<TopicMessageEntry>,
     pub next_before: Option<String>,
 }
@@ -255,6 +262,10 @@ impl TopicService {
         Self { pool }
     }
 
+    pub(crate) async fn summary(&self, bot: &str, id: &str) -> Result<BotTopicSummary> {
+        topic_summary(&mut *self.pool.acquire().await?, bot, id).await
+    }
+
     pub async fn create_topic(
         &self,
         bot_id: &str,
@@ -262,29 +273,35 @@ impl TopicService {
     ) -> Result<CreatedTopic> {
         let title = validated_title(&input.title)?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let (ms, status): (i64, MessageStatus) =
-            sqlx::query_as("SELECT timeline_ms,status FROM bot_messages WHERE bot_id=? AND id=?")
-                .bind(bot_id)
-                .bind(&input.root_message_id)
-                .fetch_optional(&mut *tx)
-                .await?
-                .ok_or_else(|| Error::NotFound("Bot message not found".into()))?;
-        if status != MessageStatus::Normal {
-            return Err(Error::StateConflict(
-                "Retry the failed message first".into(),
-            ));
-        }
-        if let Some(id) =
-            sqlx::query_scalar::<_, String>("SELECT id FROM bot_topics WHERE root_message_id=?")
-                .bind(&input.root_message_id)
-                .fetch_optional(&mut *tx)
-                .await?
-        {
-            return Err(Error::Conflict {
-                code: "topic_already_exists",
-                message: id,
-            });
-        }
+        let root_ms = if let Some(root) = &input.root_message_id {
+            let (ms, status): (i64, MessageStatus) = sqlx::query_as(
+                "SELECT timeline_ms,status FROM bot_messages WHERE bot_id=? AND id=?",
+            )
+            .bind(bot_id)
+            .bind(root)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or_else(|| Error::NotFound("Bot message not found".into()))?;
+            if status != MessageStatus::Normal {
+                return Err(Error::StateConflict(
+                    "Retry the failed message first".into(),
+                ));
+            }
+            if let Some(id) =
+                sqlx::query_scalar::<_, String>("SELECT id FROM bot_topics WHERE root_message_id=?")
+                    .bind(root)
+                    .fetch_optional(&mut *tx)
+                    .await?
+            {
+                return Err(Error::Conflict {
+                    code: "topic_already_exists",
+                    message: id,
+                });
+            }
+            Some(ms)
+        } else {
+            None
+        };
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM bot_topics WHERE bot_id=?")
             .bind(bot_id)
             .fetch_one(&mut *tx)
@@ -301,9 +318,11 @@ impl TopicService {
         .bind(COLORS[count as usize % COLORS.len()])
         .execute(&mut *tx)
         .await?;
-        sqlx::query("INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms) VALUES(?,?,'root',?)")
+        if let Some(ms) = root_ms {
+            sqlx::query("INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms) VALUES(?,?,'root',?)")
             .bind(&id).bind(&input.root_message_id).bind(ms).execute(&mut *tx).await?;
-        let imported_count = if input.include_context {
+        }
+        let imported_count = if input.include_context && root_ms.is_some() {
             sqlx::query(&format!("{} INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms)
                 SELECT ?,m.id,'context',m.timeline_ms FROM bot_messages m CROSS JOIN selected s
                 WHERE m.id != s.id AND m.status='normal' AND m.id IN (SELECT id FROM ancestors UNION SELECT id FROM descendants)
@@ -312,11 +331,31 @@ impl TopicService {
         } else {
             0
         };
+        let first_message = if let Some(content) = input
+            .first_message
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(
+                super::MessageService::append_in_transaction(
+                    &mut tx,
+                    bot_id,
+                    MessageKind::UserInput,
+                    content,
+                    Some(&id),
+                )
+                .await?,
+            )
+        } else {
+            None
+        };
         let topic = topic_summary(&mut tx, bot_id, &id).await?;
         tx.commit().await?;
         Ok(CreatedTopic {
             topic,
             imported_count,
+            first_message,
         })
     }
 
@@ -449,7 +488,12 @@ pub(crate) async fn hydrate_messages_topics(
     .await?;
     let summaries: HashMap<_, _> = roots
         .into_iter()
-        .map(|r| (r.root_message_id.clone(), Box::new(r.into())))
+        .map(|r| {
+            (
+                r.root_message_id.clone().expect("selected by root ID"),
+                Box::new(r.into()),
+            )
+        })
         .collect();
     for m in &mut messages {
         m.topics = refs.get(&m.id).cloned().unwrap_or_default();
@@ -559,7 +603,8 @@ mod tests {
             .create_topic(
                 "b",
                 CreateTopicInput {
-                    root_message_id: "0".into(),
+                    root_message_id: Some("0".into()),
+                    first_message: None,
                     title: "topic".into(),
                     include_context: true,
                 },
