@@ -273,6 +273,7 @@
         bind:this={chat.composer}
         bind:value={chat.draft}
         draftId={chat.draftId} topicTitle={chat.detail.topic?.title} topics={chat.composerTopics}
+        placeholder={$t(chat.view.topic ? 'botTopics.replyMobile' : 'bots.messageMobile')}
         onSelectTopic={openTopic}
         onWorkflowOpen={openWorkflow}
         busy={chat.reloading}

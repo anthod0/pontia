@@ -23,6 +23,7 @@
     onWorkflowOpen,
     draftId,
     workspaceId,
+    placeholder = $t(workspaceId !== undefined ? 'chat.taskPlaceholder' : 'bots.message'),
     topics,
     onSelectTopic,
     topicTitle,
@@ -38,6 +39,7 @@
     topics?: BotTopicRef[]
     onSelectTopic?: (id?: string) => void
     topicTitle?: string
+    placeholder?: string
     workspaceId?: string
     tray?: Snippet
     prefix?: Snippet
@@ -82,7 +84,6 @@
   })
   const mentionIdentities = new Map<string, FilePickerFileView>()
   const hasPrefix = $derived(Boolean(prefix) || controller.workflowReferences.length > 0)
-  const placeholder = $derived(workspaceId !== undefined ? $t('chat.taskPlaceholder') : $t(topicTitle ? 'botTopics.reply' : 'bots.message'))
   let inlineInput = $state<ChatCommandInput>()
   let expandedInput = $state<ChatCommandInput>()
   let picker = $state<UploadAttachments>()

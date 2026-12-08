@@ -66,7 +66,7 @@ test("offers a refresh retry only while the mobile chat has no conversation to s
   render(MobileBotChatHarness, { botId: crypto.randomUUID() });
 
   await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
-  expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
+  expect(await screen.findByRole("textbox")).toBeVisible();
   await fireEvent(window, new Event("online"));
   await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -82,7 +82,7 @@ test("selecting /reload from the mobile command menu reloads the Bot and clears 
   vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(844);
   const reload = vi.spyOn(testDevice.api, "reloadBot").mockResolvedValue();
   openChat();
-  const input = await screen.findByRole("textbox", { name: "Message" });
+  const input = await screen.findByRole("textbox");
   await userEvent.type(input, "/");
   await userEvent.click(await screen.findByRole("option", { name: /\/reload/ }));
   await waitFor(() => expect(reload).toHaveBeenCalledExactlyOnceWith("review"));
@@ -98,7 +98,7 @@ test("quoting a todo returns to the current Bot draft and sends both together", 
     .spyOn(testDevice.api, "sendBotMessage")
     .mockResolvedValue({ ...message, id: "new", kind: "user_input" });
   openChat();
-  const input = await screen.findByRole("textbox", { name: "Message" });
+  const input = await screen.findByRole("textbox");
   await userEvent.type(input, "Looks good");
   await fireEvent.click(screen.getByRole("button", { name: "Todo · 1" }));
   await fireEvent.click(

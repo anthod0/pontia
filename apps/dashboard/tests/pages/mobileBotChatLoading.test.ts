@@ -61,7 +61,7 @@ test("a connecting device shows the saved Bot chat read-only", async () => {
   render(MobileBotChatHarness, { botId: "review", host: connectingHost() });
   // The header and composer come from the saved Bot while its latest page is still pending.
   expect(await screen.findByRole("button", { name: "Reviewer" })).toBeInTheDocument();
-  await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "/reload");
+  await userEvent.type(screen.getByRole("textbox"), "/reload");
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 });
 
@@ -85,6 +85,6 @@ test("an online device sends from the Bot chat", async () => {
     status: { kind: "idle" },
   });
   render(MobileBotChatHarness, { botId: "review" });
-  await userEvent.type(await screen.findByRole("textbox", { name: "Message" }), "hello");
+  await userEvent.type(await screen.findByRole("textbox"), "hello");
   await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
 });

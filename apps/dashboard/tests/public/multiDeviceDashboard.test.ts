@@ -257,13 +257,13 @@ test("switching between Bot chats loads the destination conversation before enab
   });
   window.history.replaceState({}, "", "/office-mac/bots/office");
   render(MultiDeviceDashboardHarness);
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("textbox");
   await chooseSidebarDevice("Travel Laptop");
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop/bots/travel"));
   expect(await screen.findByRole("status", { name: "Loading conversation" })).toBeInTheDocument();
-  expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   release();
-  const editor = await screen.findByRole("textbox", { name: "Message" });
+  const editor = await screen.findByRole("textbox");
   await userEvent.type(editor, "first{Shift>}{Enter}{/Shift}second");
   expect(editor).toHaveTextContent("second");
   expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();

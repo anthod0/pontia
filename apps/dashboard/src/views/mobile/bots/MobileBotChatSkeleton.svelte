@@ -21,7 +21,7 @@
   <!-- Decorative placeholder matching the mobile composer; the conversation skeleton announces the loading state. -->
   <div class="mobile-glass flex shrink-0 items-end rounded-composer p-1" aria-hidden="true" inert>
     <span class="mobile-icon text-muted-foreground"><PlusIcon class="size-4" /></span>
-    <span class={['min-w-0 flex-1 truncate px-1 text-muted-foreground', promptLineClass]}>{$t('bots.message')}</span>
+    <span class={['min-w-0 flex-1 truncate px-1 text-muted-foreground', promptLineClass]}>{$t('bots.messageMobile')}</span>
     <span class="mobile-icon bg-primary text-primary-foreground opacity-40"><PaperPlaneTiltIcon class="size-4" /></span>
   </div>
 </div>
