@@ -133,7 +133,7 @@
     }else await jump(item.id)
   }
   const workflows = createQuery(() => ({
-    ...botWorkflowsQuery(device, bot.bot_id),
+    ...botWorkflowsQuery(device, bot.bot_id, topicId),
   }), () => device.queryClient)
   let selectedWorkflowId = $state<string | null>(null)
   const activeWorkflows = $derived(activeWorkflowCount(workflows.data))

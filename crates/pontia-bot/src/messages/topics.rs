@@ -237,6 +237,7 @@ pub struct TopicMessageEntry {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TopicEntry {
+    Workflow(crate::conversation::WorkflowEntry),
     PeerMessage(crate::conversation::peer::PeerMessage),
     #[serde(untagged)]
     Message(TopicMessageEntry),
@@ -246,6 +247,7 @@ impl TopicEntry {
     fn key(&self) -> (i64, &str) {
         match self {
             Self::Message(entry) => (entry.message_timeline_ms, &entry.message.id),
+            Self::Workflow(w) => (w.timeline_ms, &w.id),
             Self::PeerMessage(peer) => (peer.timeline_ms, &peer.id),
         }
     }

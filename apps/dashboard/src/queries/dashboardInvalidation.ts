@@ -22,22 +22,20 @@ export function createInvalidation(device: DeviceRuntime) {
   async function invalidateQueriesForDashboardEvent(
     streamEvent: DashboardStreamEvent,
   ): Promise<void> {
-    if (streamEvent.kind === "workflow_changed") {
+    if (streamEvent.kind === "workflow_changed" || streamEvent.kind === "workflows_resync") {
       await Promise.all([
         device.queryClient.invalidateQueries({ queryKey: [device.id, "schedules"] }),
         device.queryClient.invalidateQueries({ queryKey: ["workflows", device.id] }),
         device.queryClient.invalidateQueries({
-          queryKey: ["workflow", device.id, streamEvent.workflow_id],
+          queryKey:
+            streamEvent.kind === "workflow_changed"
+              ? ["workflow", device.id, streamEvent.workflow_id]
+              : ["workflow", device.id],
         }),
-        device.queryClient.invalidateQueries({ queryKey: ["session-workflow", device.id] }),
-      ]);
-      return;
-    }
-    if (streamEvent.kind === "workflows_resync") {
-      await Promise.all([
-        device.queryClient.invalidateQueries({ queryKey: [device.id, "schedules"] }),
-        device.queryClient.invalidateQueries({ queryKey: ["workflows", device.id] }),
-        device.queryClient.invalidateQueries({ queryKey: ["workflow", device.id] }),
+        device.queryClient.invalidateQueries({
+          queryKey: ["bot-topics"],
+          predicate: (query) => query.queryKey[2] === "detail",
+        }),
         device.queryClient.invalidateQueries({ queryKey: ["session-workflow", device.id] }),
       ]);
       return;

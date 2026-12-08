@@ -20,6 +20,7 @@ export function openBotView(
   const params = new URLSearchParams(
     page.url.pathname.endsWith(`/bots/${encodeURIComponent(botId)}`) ? page.url.search : "",
   );
+  if (params.get("topic") !== (view.topic ?? null)) params.delete("workflow");
   for (const key of ["topic", "view", "filter", "message"]) params.delete(key);
   return navigate(
     `/bots/${encodeURIComponent(botId)}`,

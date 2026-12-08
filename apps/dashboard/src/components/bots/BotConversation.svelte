@@ -1,6 +1,6 @@
 <script lang="ts">
   import {tick} from 'svelte'
-  import type {BotMessage} from '../../api/types'
+  import type {BotMessage, BotWorkflowEntry} from '../../api/types'
   import {openBotView} from '../../features/bots/topicRoute'
   import BotTopicDetail from './BotTopicDetail.svelte'
   import BotMessageRow from './BotMessageRow.svelte'
@@ -31,9 +31,17 @@
   let rawId = $state<string | null>(null)
   const device = useDeviceRuntime()
   const bots = createQuery(() => ({ queryKey: ['bots'], queryFn: ({ signal }) => device.api.listBots(signal) }), () => device.queryClient)
-  const workflows = createQuery(() => botWorkflowsQuery(device, chat.botId), () => device.queryClient)
+  const workflows = createQuery(() => botWorkflowsQuery(device, chat.botId, chat.view.topic), () => device.queryClient)
 
 </script>
+{#snippet workflowRow(entry: BotWorkflowEntry)}
+  <div class="flex justify-start">
+    <div class="w-full max-w-sm space-y-1">
+      <WorkflowReferenceCard workflowId={entry.workflow_id} title={entry.title} workflow={workflows.data?.find(item => item.workflow_id === entry.workflow_id)} onopen={onworkflowopen} />
+      <div class="flex justify-start px-1 text-xs text-muted-foreground"><MessageTime value={entry.created_at} /></div>
+    </div>
+  </div>
+{/snippet}
 {#snippet messageRow(entry: BotMessage)}
   <BotMessageRow workflows={workflows.data} {entry} {chat} {mobile} {rawId} onhideraw={()=>rawId=null} {ontodos} {onworkflowopen} onmenu={(id,event)=>actions?.openMenu(id,event)}/>
 {/snippet}
@@ -48,7 +56,7 @@
     <BotMessageActions onraw={id => rawId = id} root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} ontopic={chat.view.mode==='stream'?topicAction:undefined}
       entry={id => chat.view.topic ? (chat.detail.root?.id===id ? chat.detail.root : chat.detail.entries.find(row=>row.id===id)) : timeline.entries.find(row => row.id === id)} bind:this={actions} onbookmark={chat.changeBookmark} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={chat.detail.topic?.status==='archived' ? undefined : chat.addQuote} />
     {#if chat.view.topic}
-      {#key chat.view.topic}<BotTopicDetail bind:this={chat.feed} {chat} {mobile} {bottomInset} bind:root={feedRoot} row={messageRow}/>{/key}
+      {#key chat.view.topic}<BotTopicDetail bind:this={chat.feed} {chat} {mobile} {bottomInset} bind:root={feedRoot} row={messageRow} {workflowRow}/>{/key}
     {:else}
     <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} botId={chat.botId} {bottomInset} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
       {#snippet row(entry)}
@@ -57,12 +65,7 @@
         {:else if 'content' in entry}
           {@render messageRow(entry)}
         {:else if entry.kind === 'workflow'}
-          <div class="flex justify-start">
-            <div class="w-full max-w-sm space-y-1">
-              <WorkflowReferenceCard workflowId={entry.workflow_id} title={entry.title} workflow={workflows.data?.find(item => item.workflow_id === entry.workflow_id)} onopen={onworkflowopen} />
-              <div class="flex justify-start px-1 text-xs text-muted-foreground"><MessageTime value={entry.created_at} /></div>
-            </div>
-          </div>
+          {@render workflowRow(entry)}
         {:else if entry.kind === 'bot.no_reply'}
           <BotNoReplyNotice createdAt={entry.created_at} active={entry.id === chat.activeNoReplyId}
             historical={!!chat.latestReply && compareBotEntries(entry, chat.latestReply) < 0} idle={timeline.status.kind === 'idle'} retrying={chat.reloading}

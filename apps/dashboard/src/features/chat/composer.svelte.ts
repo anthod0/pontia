@@ -4,10 +4,11 @@ import { translate } from "$lib/i18n";
 import { uploadMessage } from "$lib/uploads/message";
 import type { UploadDraftState } from "$lib/uploads/draft";
 import { findChatCommand, type ChatCommand } from "$lib/chatCommands";
-import type { MessageMode } from "../../api/types";
+import type { MessageMode, WorkflowListItemView } from "../../api/types";
 import { useDeviceRuntime } from "../../device/context";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import { createQuery } from "@tanstack/svelte-query";
+import { workflowListQuery } from "../workflows/queries";
 import { workflowReferenceMessage } from "../workflows/reference";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
 import { createInputHistory } from "./inputHistory";
@@ -17,14 +18,11 @@ function workflowTarget(draftId: string | undefined) {
   const separator = draftId.indexOf(":");
   if (separator < 0) return null;
   const kind = draftId.slice(0, separator);
-  if (kind !== "bot" && kind !== "session") return null;
-  return {
-    kind,
-    id:
-      kind === "bot"
-        ? draftId.slice(separator + 1).split(":topic:")[0]
-        : draftId.slice(separator + 1),
-  } as const;
+  const value = draftId.slice(separator + 1);
+  if (kind === "session") return { kind, id: value } as const;
+  if (kind !== "bot") return null;
+  const [id, topicId] = value.split(":topic:");
+  return { kind, id, topicId } as const;
 }
 
 export function createComposer(options: {
@@ -49,25 +47,16 @@ export function createComposer(options: {
   );
   const workflowReferences = $derived(referenceDraft?.references ?? []);
   const target = $derived(workflowTarget(options.draftId));
-  const workflows = createQuery(
+  const workflows = createQuery<WorkflowListItemView[]>(
     () => {
       const currentTarget = target;
       return {
-        queryKey: [
-          "workflows",
-          device.id,
-          currentTarget?.kind ?? "composer",
-          currentTarget?.id ?? "none",
-        ] as const,
-        queryFn: ({ signal }: { signal: AbortSignal }) =>
-          currentTarget
-            ? device.api.listWorkflows(
-                currentTarget.kind === "bot"
-                  ? { botId: currentTarget.id }
-                  : { sessionId: currentTarget.id },
-                signal,
-              )
-            : Promise.resolve([]),
+        ...(currentTarget
+          ? workflowListQuery(device, currentTarget)
+          : {
+              queryKey: ["workflows", device.id, "composer", "none"],
+              queryFn: () => Promise.resolve([]),
+            }),
         enabled: currentTarget !== null && workflowReferences.length > 0,
       };
     },

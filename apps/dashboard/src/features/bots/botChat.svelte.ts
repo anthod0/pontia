@@ -356,7 +356,7 @@ export function createBotChat(botId: string) {
         detail.topic.work_status.kind !== "idle")
     )
       return;
-    if (reloading || retried || !message || !noticeId) return;
+    if (reloading || retried || message?.kind !== "user_input" || !noticeId) return;
     const operation = (async () => {
       await reloadSession(topic);
       await deliver(message.content, null, topic ?? undefined);

@@ -12,16 +12,18 @@
   import { groupPeerExchanges, type PeerExchange } from './peerExchanges'
   import BotAvatar from './BotAvatar.svelte'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
-  import type { BotMessage, BotTopicMessageEntry } from '../../api/types'
+  import type { BotMessage, BotTopicMessageEntry, BotWorkflowEntry } from '../../api/types'
   let {
     chat,
     row,
+    workflowRow,
     mobile,
     bottomInset,
     root = $bindable(),
   }: {
     chat: BotChatController
     row: Snippet<[BotMessage]>
+    workflowRow: Snippet<[BotWorkflowEntry]>
     mobile: boolean
     bottomInset: number
     root?: HTMLElement
@@ -38,8 +40,9 @@
     ),
   )
   const laterContext = $derived(context.slice(earlierContext.length))
-  const replies = $derived(detail.entries.filter((entry) => entry.membership === 'reply' || entry.kind === 'peer_message'))
+  const replies = $derived(detail.entries.filter((entry) => entry.membership === 'reply' || entry.kind === 'peer_message' || entry.kind === 'workflow'))
   type TopicRow =
+    | { kind: 'workflow'; key: string; entry: BotWorkflowEntry }
     | { kind: 'message'; key: string; entry: BotMessage }
     | { kind: 'peer_exchange'; key: string; exchange: PeerExchange }
     | { kind: 'date'; key: string; date: Date }
@@ -56,13 +59,14 @@
       result.push({ kind: 'contextEnd', key: 'contextEnd' }, { kind: 'heading', key: 'heading' })
     }
     let previousDate: string | undefined
-    for (const entry of groupPeerExchanges<BotTopicMessageEntry>(replies, chat.botId, exchangeKeys)) {
+    for (const entry of groupPeerExchanges<BotTopicMessageEntry | BotWorkflowEntry>(replies, chat.botId, exchangeKeys)) {
       const date = new Date(entry.kind === 'peer_exchange' ? entry.messages[0].created_at : entry.created_at)
       if (previousDate && previousDate !== date.toDateString()) {
         result.push({ kind: 'date', key: 'date-' + date.toDateString(), date })
       }
       previousDate = date.toDateString()
       if (entry.kind === 'peer_exchange') result.push({ kind: 'peer_exchange', key: entry.id, exchange: entry })
+      else if (entry.kind === 'workflow') result.push({ kind: 'workflow', key: entry.id, entry })
       else result.push({ kind: 'message', key: entry.id, entry })
     }
     return result
@@ -222,6 +226,8 @@
                     retryable={current.entry.kind === 'user_input'} {mobile} retry={chat.retryNoReply} />
                 </div>
               {/if}
+            {:else if current.kind === 'workflow'}
+              {@render workflowRow(current.entry)}
             {:else if current.kind === 'peer_exchange'}
               <BotPeerExchange exchange={current.exchange} bot={chat.timeline.bot} inTopic {mobile} />
             {:else if current.kind === 'contextEnd'}

@@ -3,6 +3,7 @@ import { goto } from "$app/navigation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEventBase from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { workflowDetail, workflowListItem } from "../workflowFixture";
 import { testDevice } from "../deviceFixture";
 import type { Bot, BotEntry, BotMessage } from "../../src/api/types";
 import { openBotChatStream } from "../../src/services/botChatStream";
@@ -995,6 +996,53 @@ const renewalTopic = {
   root_summary: reply.content,
   latest_reply: null,
 };
+
+test("a new topic workflow appears live and opens its detail from the conversation", async () => {
+  await goto("/dashboard/bots/quotes?topic=btop_1");
+  serve([reply]);
+  const messages = { topic: renewalTopic, root_message: reply, entries: [], next_before: null };
+  const detail = vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue(messages);
+  const list = vi.spyOn(testDevice.api, "listWorkflows").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "getWorkflow").mockResolvedValue(workflowDetail);
+  render(BotChatPage, { botId: bot.bot_id });
+  await screen.findByRole("article");
+  await waitFor(() =>
+    expect(
+      testDevice.queryClient.getQueryData([
+        "workflows",
+        testDevice.id,
+        "bot",
+        bot.bot_id,
+        renewalTopic.id,
+      ]),
+    ).toEqual([]),
+  );
+
+  list.mockImplementation(async ({ botId, topicId }) =>
+    botId === bot.bot_id && topicId === renewalTopic.id ? [workflowListItem] : [],
+  );
+  detail.mockResolvedValue({
+    ...messages,
+    entries: [
+      {
+        id: workflowListItem.workflow_id,
+        workflow_id: workflowListItem.workflow_id,
+        kind: "workflow",
+        title: "Creation snapshot",
+        created_at: reply.created_at,
+      },
+    ],
+  });
+  await testDevice.invalidation.invalidateQueriesForDashboardEvent({
+    kind: "workflow_changed",
+    workflow_id: workflowListItem.workflow_id,
+  });
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "Open workflow Mobile release" }),
+  );
+  expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: /Workflows/ })).toHaveAttribute("aria-selected", "true");
+});
 
 test("archiving a topic removes its sidebar shortcut without a notification", async () => {
   const archived = { ...renewalTopic, status: "archived" as const };

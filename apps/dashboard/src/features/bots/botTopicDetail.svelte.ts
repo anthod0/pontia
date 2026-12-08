@@ -118,7 +118,7 @@ export function createBotTopicDetail(
                 ...page,
                 root_message: isRoot ? message : page.root_message,
                 entries: page.entries.map((entry) =>
-                  entry.kind !== "peer_message" && entry.id === message.id
+                  entry.membership !== undefined && entry.id === message.id
                     ? { ...message, membership: entry.membership }
                     : entry,
                 ),

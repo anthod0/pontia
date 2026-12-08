@@ -37,7 +37,7 @@ mod timeline;
 mod todos;
 mod topic_sessions;
 pub(crate) mod topics;
-pub use timeline::{NOTICE_EVENTS, TimelinePage};
+pub use timeline::{NOTICE_EVENTS, TimelinePage, WorkflowEntry};
 
 const APPLICATION_ID: &str = "bot";
 

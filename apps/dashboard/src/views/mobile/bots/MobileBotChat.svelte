@@ -246,7 +246,7 @@
 {#snippet git()}
   <div class="mobile-bot-screen flex h-full flex-col"><BotGitTab workspaceId={workspace} onchoose={id => { savedWorkspace.current = workspace = id }} /></div>
 {/snippet}
-{#snippet workflows()}<MobileWorkflowScreen target={{ kind: 'bot', botId: chat.botId, workflowId }} onquote={chat.addWorkflowReference} />{/snippet}
+{#snippet workflows()}<MobileWorkflowScreen target={{ kind: 'bot', botId: chat.botId, topicId: chat.view.topic, workflowId }} onquote={chat.addWorkflowReference} />{/snippet}
 {#snippet search()}{#if timeline.bot}<MobileBotSearchScreen bot={timeline.bot} fileSessionId={timeline.fileLinkSession?.session_id ?? null} onselect={jump} />{/if}{/snippet}
 <section class="mobile-bot-chat relative flex h-full min-h-0 flex-col">
   {#if timeline.bot}

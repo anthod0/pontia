@@ -240,6 +240,8 @@ async fn workflow_list_filters_by_bot_and_initiating_session() {
          VALUES
          ('wf_alpha_a','Alpha A','/work','running','session_a','application','bot','alpha'),
          ('wf_alpha_b','Alpha B','/work','paused','session_b','application','bot','alpha'),
+         ('wf_topic','Topic','/work','running','session_t','application','bot_topic','alpha:t'),
+         ('wf_sibling','Sibling','/work','running','session_s','application','bot_topic','alpha:s'),
          ('wf_beta_a','Beta A','/work','running','session_a','application','bot','beta');
          INSERT INTO workflow_nodes
          (node_id,workflow_id,node_key,depends_on,step_index,phase,title,instructions,completed_at)
@@ -257,6 +259,11 @@ async fn workflow_list_filters_by_bot_and_initiating_session() {
     assert_eq!(body["data"]["workflows"].as_array().unwrap().len(), 2);
     assert_eq!(body["data"]["workflows"][0]["workflow_id"], "wf_alpha_b");
     assert_eq!(body["data"]["workflows"][1]["current_phase_name"], "Build");
+
+    let (status, body) = get(&app, "/api/v1/workflows?bot_id=alpha&topic_id=t").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["workflows"].as_array().unwrap().len(), 1);
+    assert_eq!(body["data"]["workflows"][0]["workflow_id"], "wf_topic");
 
     let (status, body) = get(&app, "/api/v1/workflows?bot_id=alpha&session_id=session_a").await;
     assert_eq!(status, StatusCode::OK, "{body}");

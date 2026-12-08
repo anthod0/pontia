@@ -43,6 +43,7 @@ impl WorkflowCaller {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkflowListQuery {
+    topic_id: Option<String>,
     bot_id: Option<String>,
     session_id: Option<String>,
 }
@@ -118,6 +119,11 @@ pub async fn list_workflows(
     Query(query): Query<WorkflowListQuery>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let target = match caller.as_deref() {
+        Some(_) if query.topic_id.is_some() => {
+            return Err(ApiError::invalid_request(
+                "topic_id is only available for Dashboard queries",
+            ));
+        }
         Some(caller)
             if query
                 .bot_id
@@ -127,10 +133,15 @@ pub async fn list_workflows(
             return Ok(ok(json!({ "workflows": [] })));
         }
         Some(caller) => Some(caller.target.clone()),
-        None => query.bot_id.map(|target_id| DeliveryTarget::Application {
-            application_id: "bot".into(),
-            target_id,
-        }),
+        None => match (query.bot_id, query.topic_id) {
+            (Some(bot), Some(topic)) => Some(DeliveryTarget::bot_topic(&bot, &topic)),
+            (Some(bot), None) => Some(DeliveryTarget::Application {
+                application_id: "bot".into(),
+                target_id: bot,
+            }),
+            (None, Some(_)) => return Err(ApiError::invalid_request("topic_id requires bot_id")),
+            (None, None) => None,
+        },
     };
     let service = WorkflowQueryService::new(workflows);
     let workflows = service

@@ -12,7 +12,7 @@ mod nodes;
 mod queries;
 mod reports;
 
-pub(crate) use queries::TargetWorkflowTimelineRow;
+pub use queries::target_workflow_timeline_rows;
 
 fn target_columns(target: &DeliveryTarget) -> (&str, Option<&str>, &str) {
     match target {
@@ -61,7 +61,7 @@ type ControlLocks = HashMap<String, Weak<tokio::sync::Mutex<()>>>;
 
 #[derive(Clone)]
 pub struct WorkflowState {
-    pool: SqlitePool,
+    pub(crate) pool: SqlitePool,
     control_locks: Arc<Mutex<ControlLocks>>,
     application_target: fn(&pontia_agent_control::SessionOwnership) -> Option<DeliveryTarget>,
     pub(crate) reports_changed: Arc<Notify>,

@@ -9,7 +9,7 @@
   import { workflowListQuery } from './queries'
 
   type Target =
-    | { kind: 'bot'; botId: string; workflowId?: string | null }
+    | { kind: 'bot'; botId: string; topicId: string | null; workflowId?: string | null }
     | {
         kind: 'session'
         sessionId: string
@@ -22,7 +22,7 @@
   const device = useDeviceRuntime()
   const stack = useMobileStack()!
   const workflows = createQuery(() => workflowListQuery(device, target.kind === 'bot'
-    ? { kind: 'bot', id: target.botId }
+    ? { kind: 'bot', id: target.botId, topicId: target.topicId }
     : { kind: 'session', id: target.sessionId }), () => device.queryClient)
   let selectedId = $state<string | null>(untrack(() => target.workflowId ?? null))
 

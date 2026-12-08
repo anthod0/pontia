@@ -29,6 +29,8 @@ pub enum TimelineEntry {
 
 #[derive(Serialize)]
 pub struct WorkflowEntry {
+    #[serde(skip)]
+    pub(crate) timeline_ms: i64,
     pub id: String,
     pub workflow_id: String,
     pub title: String,
@@ -97,12 +99,19 @@ impl From<pontia_workflow::TargetWorkflowTimelineEntry> for TimedEntry {
     fn from(row: pontia_workflow::TargetWorkflowTimelineEntry) -> Self {
         Self {
             ms: row.timeline_ms,
-            entry: TimelineEntry::Workflow(WorkflowEntry {
-                id: row.workflow_id.clone(),
-                workflow_id: row.workflow_id,
-                title: row.title,
-                created_at: row.created_at,
-            }),
+            entry: TimelineEntry::Workflow(row.into()),
+        }
+    }
+}
+
+impl From<pontia_workflow::TargetWorkflowTimelineEntry> for WorkflowEntry {
+    fn from(row: pontia_workflow::TargetWorkflowTimelineEntry) -> Self {
+        Self {
+            timeline_ms: row.timeline_ms,
+            id: row.workflow_id.clone(),
+            workflow_id: row.workflow_id,
+            title: row.title,
+            created_at: row.created_at,
         }
     }
 }

@@ -1290,11 +1290,12 @@ export function createApi(device: DeviceRuntime) {
   }
 
   async function listWorkflows(
-    filters: { botId?: string; sessionId?: string },
+    filters: { botId?: string; topicId?: string; sessionId?: string },
     signal?: AbortSignal,
   ): Promise<WorkflowListItemView[]> {
     const query = new URLSearchParams();
     if (filters.botId) query.set("bot_id", filters.botId);
+    if (filters.topicId) query.set("topic_id", filters.topicId);
     if (filters.sessionId) query.set("session_id", filters.sessionId);
     const search = query.size ? `?${query.toString()}` : "";
     return (await request<{ workflows: WorkflowListItemView[] }>(`/workflows${search}`, { signal }))

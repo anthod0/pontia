@@ -165,7 +165,10 @@ export interface BotTopicMessagesPage {
   no_reply?: { id: string; message_id: string; created_at: string; reloaded: boolean } | null;
   topic: BotTopicSummary;
   root_message: BotMessage | null;
-  entries: (BotTopicMessageEntry | (BotPeerMessage & { membership?: never }))[];
+  entries: (
+    | BotTopicMessageEntry
+    | ((BotPeerMessage | BotWorkflowEntry) & { membership?: never })
+  )[];
   next_before: string | null;
 }
 export interface BotMessage {

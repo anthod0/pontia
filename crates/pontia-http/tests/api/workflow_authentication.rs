@@ -231,6 +231,14 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
     let (status, data) = bot_post(&app, "list?bot_id=beta", Some("alpha-token"), &caller).await;
     assert_eq!(status, StatusCode::OK, "{data}");
     assert_eq!(data["data"]["workflows"], json!([]));
+    let (status, _) = bot_post(
+        &app,
+        "list?bot_id=alpha&topic_id=t",
+        Some("alpha-token"),
+        &caller,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     for action in [
         "context",
         "pause",

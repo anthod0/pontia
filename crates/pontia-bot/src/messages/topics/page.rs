@@ -132,7 +132,7 @@ impl TopicService {
         before: Option<&str>,
         around: Option<&str>,
         limit: u32,
-        include_peers: bool,
+        include_timeline_items: bool,
     ) -> Result<TopicMessagesPage> {
         check_limit(limit)?;
         if before.is_some() && around.is_some() {
@@ -153,7 +153,7 @@ impl TopicService {
                 TimePage::Latest,
                 1,
                 Some(anchor),
-                include_peers,
+                include_timeline_items,
             )
             .await?
             .pop()
@@ -165,7 +165,7 @@ impl TopicService {
                 TimePage::Before(ms, anchor),
                 limit,
                 None,
-                include_peers,
+                include_timeline_items,
             )
             .await?;
             let mut newer = entries(
@@ -174,7 +174,7 @@ impl TopicService {
                 TimePage::After(ms, anchor),
                 limit - 1,
                 None,
-                include_peers,
+                include_timeline_items,
             )
             .await?;
             let neighbors = limit as usize - 1;
@@ -202,7 +202,15 @@ impl TopicService {
             let bound = cursor
                 .as_ref()
                 .map_or(TimePage::Latest, |c| TimePage::Before(c.ms, &c.id));
-            let mut rows = entries(&mut tx, &topic, bound, limit + 1, None, include_peers).await?;
+            let mut rows = entries(
+                &mut tx,
+                &topic,
+                bound,
+                limit + 1,
+                None,
+                include_timeline_items,
+            )
+            .await?;
             let more = rows.len() > limit as usize;
             rows.truncate(limit as usize);
             rows.reverse();
@@ -225,7 +233,7 @@ impl TopicService {
                 .iter_mut()
                 .chain(entries.iter_mut().filter_map(|e| match e {
                     TopicEntry::Message(entry) => Some(&mut entry.message),
-                    TopicEntry::PeerMessage(_) => None,
+                    TopicEntry::PeerMessage(_) | TopicEntry::Workflow(_) => None,
                 }))
                 .collect(),
         )
@@ -256,7 +264,7 @@ async fn entries(
     page: TimePage<'_>,
     limit: u32,
     anchor: Option<&str>,
-    include_peers: bool,
+    include_timeline_items: bool,
 ) -> Result<Vec<TopicEntry>> {
     let mut query =
         sqlx::QueryBuilder::new(format!("{ENTRIES_PREFIX} {MESSAGE_COLUMNS} {ENTRIES_FROM}"));
@@ -288,12 +296,12 @@ async fn entries(
         .into_iter()
         .map(TopicEntry::Message)
         .collect();
-    if !include_peers {
+    if !include_timeline_items {
         return Ok(rows);
     }
     rows.extend(
         peer_page(
-            conn,
+            &mut *conn,
             PeerScope::Topic {
                 bot: &topic.bot_id,
                 topic: &topic.id,
@@ -305,6 +313,18 @@ async fn entries(
         .await?
         .into_iter()
         .map(TopicEntry::PeerMessage),
+    );
+    rows.extend(
+        pontia_workflow::repository::target_workflow_timeline_rows(
+            &mut *conn,
+            &pontia_core::delivery::DeliveryTarget::bot_topic(&topic.bot_id, &topic.id),
+            page,
+            limit,
+            anchor,
+        )
+        .await?
+        .into_iter()
+        .map(|row| TopicEntry::Workflow(row.into())),
     );
     rows.sort_unstable_by(|a, b| {
         if after {
