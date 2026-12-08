@@ -1,3 +1,5 @@
+mod visibility;
+pub(crate) use visibility::VISIBLE_WITHOUT_TOPIC_REPLIES;
 mod attachments;
 pub use attachments::{Attachment, AttachmentSource, MediaKind};
 mod links;
@@ -11,7 +13,6 @@ pub use todos::{TodoAction, TodoList};
 
 use pontia_agent_control::queries::TimePage;
 use pontia_core::{Error, Result};
-use pontia_storage_sqlite::repositories::bot_messages::VISIBLE_WITHOUT_TOPIC_REPLIES;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::collections::BTreeSet;

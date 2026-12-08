@@ -11,7 +11,7 @@ use sqlx::SqlitePool;
 use crate::{
     identity::BotRole,
     memory::Memory,
-    messages::{BotMessage, MESSAGE_COLUMNS},
+    messages::{BotMessage, MESSAGE_COLUMNS, VISIBLE_WITHOUT_TOPIC_REPLIES},
     user::UserService,
 };
 
@@ -201,9 +201,9 @@ impl HandoffService {
         let messages: Vec<HistoryMessage> = sqlx::query_as(
             &format!("SELECT {MESSAGE_COLUMNS}, (SELECT json_group_array(target_id ORDER BY target_id) FROM bot_message_links
                             WHERE message_id = m.id AND (m.kind = 'bot_reply' OR m.link_source = 'bot')) AS related_to
-             FROM bot_messages m WHERE bot_id = ? AND {visible}
+             FROM bot_messages m WHERE bot_id = ? AND {VISIBLE_WITHOUT_TOPIC_REPLIES}
              AND id NOT IN (SELECT value FROM json_each(?))
-             ORDER BY created_at DESC, id DESC LIMIT 25", visible=pontia_storage_sqlite::repositories::bot_messages::VISIBLE_WITHOUT_TOPIC_REPLIES),
+             ORDER BY created_at DESC, id DESC LIMIT 25"),
         )
         .bind(bot_id)
         .bind(serde_json::json!(pending_message_ids).to_string())
@@ -212,7 +212,7 @@ impl HandoffService {
         let todos: Vec<OpenTodo> = sqlx::query_as(
             &format!("SELECT m.id, t.opened_at AS created_at, m.kind, t.opened_by, m.content, count(*) OVER () AS total
              FROM bot_messages m JOIN bot_todos t ON t.message_id = m.id
-             WHERE m.bot_id = ? AND t.state = 'open' AND {visible} ORDER BY t.opened_at DESC, m.id DESC LIMIT 20",visible=pontia_storage_sqlite::repositories::bot_messages::VISIBLE_WITHOUT_TOPIC_REPLIES),
+             WHERE m.bot_id = ? AND t.state = 'open' AND {VISIBLE_WITHOUT_TOPIC_REPLIES} ORDER BY t.opened_at DESC, m.id DESC LIMIT 20"),
         ).bind(bot_id).fetch_all(&self.pool).await?;
         let mut helpers: Vec<_> = helpers
             .iter()

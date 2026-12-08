@@ -1,16 +1,17 @@
 /// Visibility of a bot_messages row aliased as m on the main timeline.
-pub const VISIBLE_WITHOUT_TOPIC_REPLIES: &str =
+pub(crate) const VISIBLE_WITHOUT_TOPIC_REPLIES: &str =
     "(NOT EXISTS (SELECT 1 FROM bot_topic_messages WHERE message_id=m.id AND membership='reply')
       OR EXISTS (SELECT 1 FROM bot_topic_messages WHERE message_id=m.id AND membership!='reply'))";
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 
     #[tokio::test]
     async fn main_timeline_includes_unassigned_messages_and_any_root_or_context() {
-        let pool = crate::connect_sqlite("sqlite::memory:").await.unwrap();
-        crate::run_migrations(&pool).await.unwrap();
+        let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+        run_migrations(&pool).await.unwrap();
         let mut conn = pool.acquire().await.unwrap();
         sqlx::raw_sql(
             "INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES
