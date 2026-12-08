@@ -20,10 +20,6 @@
   const topic = $derived(first.from_topic_id ?? first.to_topic_id)
   const topicLabel = $derived('#' + (first.from_topic_title ?? first.to_topic_title ?? topic))
   const sameDirection = $derived(messages.every(message => message.from_topic_id === first.from_topic_id))
-  function direction(fromTopic: boolean) {
-    if (inTopic) return $t(fromTopic ? 'bots.toMain' : 'bots.fromMain')
-    return $t(fromTopic ? 'bots.fromTopic' : 'bots.toTopic', { topic: topicLabel })
-  }
   const [beforePeer, afterPeer] = $derived($t('bots.peerExchange', { count: messages.length, peer: '{peer}' }).split('{peer}'))
 </script>
 
@@ -34,15 +30,30 @@
   </span>
 {/snippet}
 
+{#snippet direction(fromTopic: boolean)}
+  {#if inTopic}
+    {@const [before, after] = $t(fromTopic ? 'bots.toMain' : 'bots.fromMain', { bot: '{bot}' }).split('{bot}')}
+    <span class="inline-flex min-w-0 max-w-full items-center gap-1">
+      {#if before}<span>{before}</span>{/if}
+      {@render identity(bot, first.from_bot_id)}
+      {#if after}<span>{after}</span>{/if}
+    </span>
+  {:else}
+    {$t(fromTopic ? 'bots.fromTopic' : 'bots.toTopic', { topic: topicLabel })}
+  {/if}
+{/snippet}
+
 <div class="flex flex-col items-center gap-2">
   <button type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}
     class={['group flex max-w-full flex-wrap items-center justify-center gap-x-2 rounded-action text-center text-xs text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring', mobile && 'min-h-11']}>
     <ArrowsLeftRightIcon class="size-4 shrink-0" />
     <span class="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1">
       {#if topic && sameDirection}
-        {direction(!!first.from_topic_id)} · {messages.length}
+        {@render direction(!!first.from_topic_id)} · {messages.length}
       {:else if topic}
-        {beforePeer}<strong>{inTopic ? $t('bots.mainBot') : topicLabel}</strong>{afterPeer}
+        {beforePeer}
+        {#if inTopic}{@render identity(bot, first.from_bot_id)}{:else}<strong>{topicLabel}</strong>{/if}
+        {afterPeer}
       {:else}
         {beforePeer}{@render identity(peer, exchange.peerId)}{afterPeer}
       {/if}
@@ -62,7 +73,7 @@
         <article data-peer-message={message.id} class="space-y-0.5">
           <header class="flex items-center gap-1.5 text-xs leading-5">
             {#if topic}
-              <span class="font-medium">{direction(!!message.from_topic_id)}</span>
+              <span class="font-medium">{@render direction(!!message.from_topic_id)}</span>
             {:else}
               {@render identity(message.from_bot_id === exchange.peerId ? peer : bot, message.from_bot_id)}
             {/if}
