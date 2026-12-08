@@ -22,7 +22,7 @@
   import BotTopicTree from './BotTopicTree.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import { useDeviceRuntime } from '../../device/context'
-  import BotCreateTopicDialog from './BotCreateTopicDialog.svelte'
+  import BotRouteTopicDialog from './BotRouteTopicDialog.svelte'
   import BotSettingsDialog from './BotSettingsDialog.svelte'
   import BotDeleteDialog from './BotDeleteDialog.svelte'
   import BotActionItems from './BotActionItems.svelte'
@@ -278,10 +278,4 @@
   }} />
 {/if}
 
-{#if topicBotId}
-  {@const botId = topicBotId}
-  <BotCreateTopicDialog {botId} onclose={() => topicBotId = undefined} onopen={id => {
-    topicBotId = undefined
-    void navigate('/bots/' + encodeURIComponent(botId), { topic: id }, { scope, preserveSidePanel: true })
-  }}/>
-{/if}
+<BotRouteTopicDialog bind:topicBotId {scope} />
