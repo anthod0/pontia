@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.14] - 2026-12-09
+
+### Added
+
+- The collapsed desktop sidebar shows active Sessions grouped by workspace. Bot avatars indicate when a Topic is working.
+- When `pontiad` and its Edge run on the same server, the tunnel prefers a local connection verified against the Edge’s TLS certificate. The getting-started guide links to setup instructions for this deployment.
+
+### Changed
+
+- Switch Topics from the Bot chat header on desktop and mobile. The detached Topics column lists open Topics across Bots, with pinned Topics first and the rest ordered by recent activity.
+- The Cloud blog has updated Japanese, Brazilian Portuguese, and Simplified Chinese posts. Each post now includes a localized link to a related Pontia feature or guide.
+
+### Fixed
+
+- In a Topic chat, you can reload the Topic’s Session and retry an unanswered message. Bot chat also avoids duplicate refresh errors.
+- Creating a Topic closes the dialog before opening the conversation. Empty Topic lists stay collapsed in the sidebar.
+
 ## [0.11.13] - 2026-12-09
 
 ### Changed
@@ -1786,6 +1803,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.14]: https://github.com/anthod0/pontia/compare/v0.11.13...v0.11.14
 [0.11.13]: https://github.com/anthod0/pontia/compare/v0.11.12...v0.11.13
 [0.11.12]: https://github.com/anthod0/pontia/compare/v0.11.11...v0.11.12
 [0.11.11]: https://github.com/anthod0/pontia/compare/v0.11.10...v0.11.11
