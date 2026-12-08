@@ -1,0 +1,103 @@
+---
+title: "T3 Code 还是 OpenClaw：多标签工作台与单一常驻聊天室的取舍"
+description: "对比 T3 Code 的多标签工作台与 OpenClaw 的单一常驻聊天 Bot，拆解并行编程 Agent 的上下文隔离与记忆连续性难题，并介绍 Pontia 的双视角话题方案。"
+published: "2026-12-09"
+cta:
+  title: "保留一个常驻 Lead Bot，把并行任务拆进独立话题"
+  text: "从同一个 Bot 聊天开始，把展开中的任务转成拥有独立 Session 的 Topic，再通过 Memory 和 USER.md 显式共享长期约定。"
+---
+
+在终端里跑一个编程 Agent 很简单。真正让人头疼的，是同一天同时推进三四个甚至十个并行任务的时候。
+
+凡是找过 coding agent orchestrator 或者 Claude Code GUI 的开发者，最后大概率都会在两种形态之间做选择：一种是以 [T3 Code](https://github.com/pingdotgg/t3code) 为代表的多标签、多线程控制面；另一种是以 [OpenClaw](https://github.com/openclaw/openclaw) 为代表的单一常驻聊天 Bot。
+
+这两种设计都很合理，各自解决了一个真实痛点。但只要并行任务一多，它们又会暴露出截然相反的短板。
+
+## 一、多标签工作台：隔离彻底，但人成了监工
+
+多标签工作台的思路很直接：每个任务单独开一条线程，配一个独立的 `git worktree` 和分支。[T3 Code](https://github.com/pingdotgg/t3code)、[Conductor](https://conductor.build)（团队已于 2026 年 11 月加入 Meta）以及 [Orca](https://github.com/stablyai/orca) 都属于这一类。
+
+这种架构的好处非常明显：隔离干净。认证模块的重构、发版说明的修改、线上 bug 的排查，各自待在自己的线程和工作树里，既不会改乱同一个工作目录，也不会把彼此的提示词混在一起。像 T3 Code 还能在线程中途直接切换模型，或者按轮次查看代码改动和 PR 状态。
+
+问题出在并行数量上来之后。各个标签页之间互不知道对方在干什么，唯一掌握全局的人只有你自己。你很快就被迫当起了监工：
+
+- 切到第 4 个标签页，看构建跑完了没有；
+- 手动把第 2 个标签页敲定的接口约定，复制粘贴给第 7 个标签页；
+- 过了二十分钟才想起来，第 9 个标签页早就停在那里，只为等你回复一句确认。
+
+工作台看起来井井有条，但上下文切换的成本全转嫁到了人的脑子里。
+
+## 二、单一常驻聊天 Bot：入口省心，但上下文会互相污染
+
+另一派走了完全相反的路：不搞十几个窗口，只保留一个随时在线的聊天入口。
+
+开源社区里最有代表性的是 [OpenClaw](https://github.com/openclaw/openclaw)（曾用名 Clawdbot、Moltbot）。它在本地运行一个常驻网关，把 Agent 接到 Telegram、WhatsApp、Slack 等常用聊天工具里，用本地 Markdown 文件（`MEMORY.md` 和每日日志）保存长期记忆，并按心跳周期主动醒来跟进待办事项。云端产品里，xAI 的 [Grok Bot](https://docs.x.ai/grok-bot/get-started) 也是类似思路，围绕一台常驻云端电脑提供连续对话（注意它与 xAI 的本地终端编程 CLI Grok Build 是两个不同的产品）。
+
+单一聊天入口用起来很顺手。有临时想法直接发消息，不用专门建工作区，助手还记得你平时的代码风格和项目背景。
+
+但它很快会撞上「新开对话还是挤在一条长线程里」（fresh chat vs one massive thread）的老难题。只要同时跑起三四个任务，同一条对话流里就会出现明显的上下文腐化（context rot）和串台：你问发版说明该怎么写，Agent 却把半小时前认证重构的中间结论带了进来。为了躲开噪音，你只好另开一段新对话，结果前面攒下来的项目背景和个人偏好又全部归零，还得从头交代一遍。
+
+一条大线程保住了连续性，却保不住任务边界；频繁开新对话换来了干净上下文，却丢掉了长期记忆。
+
+## 三、三种架构放在一起看
+
+把上面两种常见形态和第三种折中路线摆在一张表里，差异就很清楚了：
+
+| 对比维度 | 多标签工作台（T3 Code、Orca） | 单一常驻聊天（OpenClaw、Grok Bot） | 常驻 Lead Bot + 独立话题（[Pontia](/docs/bots)） |
+| --- | --- | --- | --- |
+| 主要入口 | 每个任务一个线程与标签页 | 单一常驻聊天流或消息桥接 | 一个长期在线的 Lead Bot，提供 Messages 与 Topics 双视角 |
+| 隔离单位 | 每线程独立会话与 `git worktree` | 共享同一对话上下文，直到手动重置 | 每个 Topic 独立 Session，并行编码任务按 Helper 分配 `git worktree` |
+| 跨任务感知 | 由人手动在标签页间搬运决策 | 混在同一上下文窗口里隐式耦合 | 通过 Lead Bot 与 Topic Bot 互通消息、共享记忆显式传递 |
+| 长期记忆 | 主要局限于单条线程或当前仓库 | 本地 Markdown 记忆或云端虚拟机状态 | 设备级共享 [Memory](/docs/memory) 与 `USER.md`，跨 Bot 与 Topic 生效 |
+| 4+ 并行任务时的主要摩擦 | 频繁切标签页、漏看审批 | 上下文腐化、不同任务互相串台 | 按话题集中处理待确认的 Todo |
+
+## 四、折中方案：一个 Lead Bot、双视角与独立话题 Session
+
+[Pontia](https://github.com/anthod0/pontia) 是我们自己维护的开源（Apache-2.0）、本地优先的编程 Agent 编排工具，直接驱动本机已安装的 Claude Code、Codex、OpenCode、Pi、Grok Build、Kiro 和 Google Antigravity 等 CLI。在日常同时跑多个本地 Agent 的过程中，我们把上面两派的坑都踩了一遍，最后落成了一套折中设计：只留一个长期在线的 Lead Bot，把同一段对话做成双视角，并给每个话题配上独立会话。
+
+### 1. 同一段对话的两种视角：Messages 与 Topics
+
+打开 [Bot 聊天](/docs/bots/chat)，所有工作都归在同一个 Lead Bot 名下，但可以从两个视角查看：
+
+- **Messages 视角**：按时间顺序展开的主消息流，新需求从这里发起，未归类的零散交流留在这里，已经展开成话题的起始消息也会保留直达入口。
+- **Topics 视角**：类似 Zulip 的话题视图，把消息按具体任务聚合成一个个命名话题。你可以从任意一条历史消息直接拉起一个话题，也可以直接新建一个话题开始讨论。
+
+这样一来，入口依然只有一个，不需要为每件小事新建窗口；而一旦某个任务变复杂，马上就能收进独立话题里继续推进。
+
+### 2. 直接复用已有的回复关系图，不用学新命令
+
+Pontia 的 Bot 聊天原本就维护了消息之间的因果关联，也就是 `--related-to` 引用链和消息引用。
+
+当你把某条消息升级成一个 Topic 时，Pontia 会直接沿着这条 reply graph 找到它相关的上下游上下文，把归属关系记进独立的话题成员表里，不破坏原有的对话图谱。进入话题之后的往来回复会自动归到当前话题名下，不需要用户背一套新命令，也不用每次手动归档消息。
+
+### 3. 每个 Topic 独立 Session，归档即回收
+
+如果只是界面上把消息按话题分组，底层还是塞进同一个模型上下文里，上下文污染并没有真正解决。
+
+在 Pontia 里，每个打开的 Topic 都会运行在自己独立的 Session 里，与 Lead Bot 的主 Session 以及其他 Topic 完全隔离。几个任务同时推进，各自报错、试错、贴日志，都不会互相干扰。遇到需要并行改代码的工作，Lead Bot 和 Topic Bot 都可以拉起多个 [Helper](/docs/bots/helpers)，由系统在需要编辑同一仓库时自动分配独立的 `git worktree` 和分支，而且每个 Helper 都是可以随时点进去直接查看和接管的原生 CLI 会话。
+
+任务结束后，归档这个 Topic 就会终止并回收对应的 Session，不白白占着进程和状态。以后如果这个议题再次被翻出来，重新打开 Topic 就能按需拉起新 Session，顺着历史记录继续往下做。
+
+### 4. 跨话题知识显式共享
+
+隔离做得彻底之后，跨任务共享信息就不能靠「恰好混在一个窗口里」，而要走清晰、可检查的通道。Pontia 提供了三条显式路径：
+
+1. **设备级共享 [Memory](/docs/memory) 与 `USER.md`**：你的编码习惯、项目约定和踩坑总结写在设备级共享层，Lead Bot、每个 Topic 和每个 Helper 都能读到。后台的 Dreaming 机制还会定期整理沉淀下来的记忆，发现前后矛盾时主动向你确认。
+2. **Lead Bot 与 Topic Bot 互通消息**：当主聊天室里的新决定影响到某个进行中的话题，或者某个话题跑出了需要全局同步的结论，Lead Bot 和 Topic Bot 之间可以直接发送有记录的协调消息，并且双方对话里都能看到这段交接。
+3. **按话题归类、跨任务汇总的 Todo**：需要你拍板的节点会以 Todo 的形式挂在对应话题下，同时汇总到 Bot 的待办视图里，避免卡住的任务悄悄沉在某个标签页里没人发现。
+
+## 五、不同场景怎么选
+
+三种设计没有绝对的高下，关键看你的日常工作重心在哪里：
+
+- 适合选多标签工作台（T3 Code、Orca 等）：你习惯亲手盯着每一条并行线程，经常在线程中途切换模型，日常重度依赖每轮代码差异、堆叠分支和多平台 PR 管理。关于更细的功能对比，可以参考[Pontia vs T3 Code：两款开源本地编程 Agent 工具的架构差异](/blog/pontia-vs-t3-code)。
+- 适合选常驻聊天助手（OpenClaw、Grok Bot 等）：你的主要诉求是单线程的个人自动化、把 Agent 接到 Telegram 或 WhatsApp 等聊天软件、靠定时心跳推送提醒，或者需要一台带常驻浏览器的云端虚拟机。云端虚拟机与本地编排的对比见[Grok Bot 开源替代方案怎么选：云端沙箱、自建容器还是本地 CLI？](/blog/open-source-local-grok-bot-alternative)。
+- 适合选 Pontia：你同时在本地运行多个并行编程 Agent，希望继续用自己已有的 CLI 工具，又想要一个常驻 Lead Bot 统一接活、用类似 Zulip 的独立话题隔离每个任务的 Session、按需拉起独立 `git worktree` 的 Helper，并通过共享 Memory 和 `USER.md` 留住长期项目上下文。
+
+## 参考资料
+
+- [T3 Code GitHub 仓库](https://github.com/pingdotgg/t3code) 与 [Pontia vs T3 Code 架构差异](/blog/pontia-vs-t3-code)
+- [OpenClaw GitHub 仓库](https://github.com/openclaw/openclaw) 与 [OpenClaw 官方文档](https://docs.openclaw.ai)
+- [Conductor](https://conductor.build)、[Orca GitHub 仓库](https://github.com/stablyai/orca) 与 [xAI Grok Bot 文档](https://docs.x.ai/grok-bot/get-started)
+- Pontia 文档：[快速开始](/docs/getting-started)、[Bots](/docs/bots)、[Bot 聊天](/docs/bots/chat)、[Helpers](/docs/bots/helpers)、[Agent Clients](/docs/agent-clients) 与 [共享记忆](/docs/memory)
+- 延伸阅读：[多 Agent 并发写代码怎么编排？四种主流架构对比](/blog/coding-agent-orchestrator-lead-bot-helpers) 与 [Grok Bot 开源替代方案怎么选：云端沙箱、自建容器还是本地 CLI？](/blog/open-source-local-grok-bot-alternative)
