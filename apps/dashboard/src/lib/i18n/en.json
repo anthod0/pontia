@@ -1,4 +1,10 @@
 {
+  "botTopics.createHint": "Keep typing to create a topic at the bottom of the list",
+  "botTopics.createNamed": "Create topic “{title}”",
+  "botTopics.creatingNamed": "Creating “{title}”…",
+  "botTopics.retryNamed": "Retry creating “{title}”",
+  "botTopics.loadingTopics": "Loading topics…",
+  "botTopics.titleLimit": "Titles can contain up to 60 characters (currently {count})",
   "botTopics.column": "Global topic column",
   "botTopics.detach": "Topics column",
   "botTopics.reattach": "Return topics to sidebar",

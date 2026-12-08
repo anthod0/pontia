@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ComposerTopicCreation } from '../../features/chat/composer.svelte'
   import { t } from '$lib/i18n';
   import { tick, type ComponentProps } from 'svelte'
   import FileMentionEditor from '$lib/components/file-picker/FileMentionEditor.svelte'
@@ -14,6 +15,7 @@
   let {
     value = $bindable(''),
     topics,
+    topicCreation,
     onSelectTopic,
     commands,
     onCommand,
@@ -22,6 +24,7 @@
     commandSide = 'top',
     ...editorProps
   }: ComponentProps<typeof FileMentionEditor> & {
+    topicCreation?: ComposerTopicCreation
     topics?: BotTopicRef[]
     onSelectTopic?: (id: string) => void
     commands: ChatCommand[]
@@ -40,6 +43,10 @@
   const query = $derived(suggestion?.query)
   const topicKey = new PluginKey('chatTopicSuggestion')
   let topicSuggestion = $state.raw<ChatTopicSuggestion | null>(null)
+  const createError = $derived(topicCreation?.error)
+  const title = $derived(topicSuggestion && topicCreation && value === topicSuggestion.text && !/[\r\n]/.test(value)
+    ? topicSuggestion.query.trim() : undefined)
+  const titleLength = $derived(Array.from(title ?? '').length)
   const topicExtension = createChatTopicExtension({
     pluginKey: topicKey,
     onSelect: id => onSelectTopic?.(id),
@@ -56,11 +63,35 @@
   }
   const matches = $derived.by((): (ChatCommand | BotTopicRef)[] => {
     if (topicSuggestion) {
-      const keyword = topicSuggestion.query.toLowerCase()
-      return (topics ?? []).filter(topic => topic.title.toLowerCase().includes(keyword))
+      const keyword = (title ?? topicSuggestion.query).toLowerCase()
+      const filtered = (topics ?? []).filter(topic => topic.title.toLowerCase().includes(keyword))
+      if (!title) return filtered
+      const exact = filtered.findIndex(topic => topic.title.trim().toLowerCase() === keyword)
+      if (exact > 0) filtered.unshift(...filtered.splice(exact, 1))
+      return filtered
     }
     return query === undefined ? [] : commands.filter(command => command.name.startsWith(`/${query}`))
   })
+  const first = $derived(matches[0])
+  const exactId = $derived(title && first && 'id' in first && first.title.trim().toLowerCase() === title.toLowerCase() ? first.id : undefined)
+  const showCreate = $derived(!!title && !exactId)
+  const optionCount = $derived(matches.length + Number(showCreate))
+  $effect(() => {
+    if (exactId) selectedIndex = 0
+    else if (selectedIndex >= optionCount) selectedIndex = 0
+  })
+  const createDisabled = $derived(!!topicCreation?.pending || topicCreation?.loading || titleLength > 60)
+  const createLabel = $derived.by(() => {
+    if (topicCreation?.pending) return $t('botTopics.creatingNamed', { title: topicCreation.pending })
+    if (topicCreation?.loading) return $t('botTopics.loadingTopics')
+    if (titleLength > 60) return $t('bots.createTopic')
+    return $t(createError ? 'botTopics.retryNamed' : 'botTopics.createNamed', { title })
+  })
+  function chooseCreate() {
+    if (!showCreate || createDisabled || !title) return
+    selectedIndex = matches.length
+    void topicCreation?.create(title)
+  }
   const open = $derived(focused && !disabled && (topicSuggestion !== null || (suggestion !== null && matches.length > 0)))
   const extension = createChatCommandExtension({
     pluginKey,
@@ -100,10 +131,15 @@
 
   function handleKeydown(event: KeyboardEvent): boolean {
     if (!open || event.isComposing || event.keyCode === 229 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false
-    if (!matches.length) return false
+    if (topicCreation?.pending && event.key === 'Enter') return true
+    if (!optionCount) return false
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      selectedIndex = (selectedIndex + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length
+      selectedIndex = (selectedIndex + (event.key === 'ArrowDown' ? 1 : -1) + optionCount) % optionCount
       void tick().then(() => document.getElementById(`${listId}-${selectedIndex}`)?.scrollIntoView({ block: 'nearest' }))
+      return true
+    }
+    if (showCreate && selectedIndex === matches.length && event.key === 'Enter') {
+      chooseCreate()
       return true
     }
     const item = matches[selectedIndex]
@@ -124,7 +160,7 @@
     {...editorProps}
     {disabled}
     suggestionListId={open ? listId : undefined}
-    activeSuggestionId={open && matches[selectedIndex] ? `${listId}-${selectedIndex}` : undefined}
+    activeSuggestionId={open && selectedIndex < optionCount ? `${listId}-${selectedIndex}` : undefined}
     extensions={topics ? [extension, topicExtension] : [extension]}
     onfocus={(event) => { focused = true; onfocus?.(event) }}
   />
@@ -161,9 +197,29 @@
               <span class="whitespace-normal text-xs font-normal text-muted-foreground">{item.disabledReason ?? item.description}</span>
             {/if}
           </Button>
-        {:else}
-          <div class="px-3 py-2 text-sm text-muted-foreground">{$t('common.noMatchingOptions')}</div>
         {/each}
+        {#if title === ''}
+          <div class="px-3 py-2 text-xs text-muted-foreground">{$t('botTopics.createHint')}</div>
+        {:else if showCreate}
+          <div class:border-t={matches.length > 0} class="border-border">
+            <Button
+              id={`${listId}-${matches.length}`} variant="ghost" role="option" tabindex={-1}
+              aria-selected={selectedIndex === matches.length} disabled={createDisabled}
+              class={`h-auto pointer-coarse:min-h-11 w-full justify-start gap-3 px-3 py-2 text-left ${!createDisabled && selectedIndex === matches.length ? 'bg-accent text-accent-foreground' : ''}`}
+              onmouseenter={() => (selectedIndex = matches.length)}
+              onpointerdown={(event) => event.preventDefault()} onclick={chooseCreate}
+            >
+              <span aria-hidden="true">{createError ? '↻' : '+'}</span>
+              <span class="min-w-0">
+                <span class="block truncate">{createLabel}</span>
+                {#if titleLength > 60}<span class="block text-xs">{$t('botTopics.titleLimit', { count: titleLength })}</span>{/if}
+              </span>
+            </Button>
+            {#if createError}<div role="alert" class="px-3 pb-2 text-xs text-destructive">{createError}</div>{/if}
+          </div>
+        {:else if !matches.length}
+          <div class="px-3 py-2 text-sm text-muted-foreground">{$t('common.noMatchingOptions')}</div>
+        {/if}
       </div>
     </Popover.Content>
   </Popover.Root>

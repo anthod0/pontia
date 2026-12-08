@@ -36,6 +36,13 @@ export function createBotChat(botId: string) {
       void openTopics.fetchNextPage();
   });
   const topics = $derived(openTopics.data?.pages.flatMap((page) => page.topics) ?? []);
+  let focusTopicId = $state<string | null>(null);
+  async function createTopic(title: string) {
+    const { topic } = await device.api.createBotTopic(botId, { title });
+    void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
+    focusTopicId = topic.id;
+    return topic.id;
+  }
   const scope = $derived(view.topic ? `${botId}:topic:${view.topic}` : botId);
   const draftId = $derived(`bot:${scope}`);
   const workflowDraft = $derived(createWorkflowReferenceDraft(device.id, draftId));
@@ -61,6 +68,12 @@ export function createBotChat(botId: string) {
   let retrying = $state<string[]>([]);
   let feed = $state.raw<{ scrollToEntry?(id: string): void; followSend(): void }>();
   let composer = $state.raw<{ focusInput(): void; submit(): boolean }>();
+  $effect(() => {
+    if (focusTopicId && focusTopicId === view.topic && composer) {
+      focusTopicId = null;
+      void tick().then(() => composer?.focusInput());
+    }
+  });
   const quotes = new Map<string, ReturnType<typeof createQuoteDraft>>();
   const quoteDraft = $derived.by(() => {
     let saved = quotes.get(scope);
@@ -462,6 +475,10 @@ export function createBotChat(botId: string) {
       return view.topic
         ? [t("botTopics.replyPlaceholder"), t("bots.commandHint")]
         : [t("bots.messagePlaceholder"), t("bots.topicHint"), t("bots.commandHint")];
+    },
+    createTopic,
+    get topicsLoading() {
+      return !openTopics.isError && (openTopics.isFetching || !!openTopics.hasNextPage);
     },
     get composerTopics() {
       return view.mode === "stream" ? topics : undefined;

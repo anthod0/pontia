@@ -1,4 +1,10 @@
 {
+  "botTopics.createHint": "继续输入标题，可在列表底部新建话题",
+  "botTopics.createNamed": "创建话题「{title}」",
+  "botTopics.creatingNamed": "正在创建「{title}」…",
+  "botTopics.retryNamed": "重试创建「{title}」",
+  "botTopics.loadingTopics": "正在加载话题…",
+  "botTopics.titleLimit": "标题最多 60 个字（当前 {count}）",
   "botTopics.column": "全局话题栏",
   "botTopics.detach": "话题栏",
   "botTopics.reattach": "收回话题栏",

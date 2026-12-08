@@ -273,6 +273,7 @@
         bind:this={chat.composer}
         bind:value={chat.draft}
         draftId={chat.draftId} topicTitle={chat.detail.topic?.title} topics={chat.composerTopics}
+        topicsLoading={chat.topicsLoading} onCreateTopic={chat.createTopic}
         placeholder={chat.composerPlaceholders($t)}
         onSelectTopic={openTopic}
         onWorkflowOpen={openWorkflow}

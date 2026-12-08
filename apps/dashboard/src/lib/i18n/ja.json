@@ -1,4 +1,10 @@
 {
+  "botTopics.createHint": "タイトルを入力すると、一覧の末尾からトピックを作成できます",
+  "botTopics.createNamed": "トピック「{title}」を作成",
+  "botTopics.creatingNamed": "「{title}」を作成中…",
+  "botTopics.retryNamed": "「{title}」の作成を再試行",
+  "botTopics.loadingTopics": "トピックを読み込み中…",
+  "botTopics.titleLimit": "タイトルは60文字までです（現在{count}文字）",
   "botTopics.column": "グローバルトピック欄",
   "botTopics.detach": "トピック欄",
   "botTopics.reattach": "トピック欄をサイドバーに戻す",

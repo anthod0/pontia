@@ -35,6 +35,9 @@ export function createComposer(options: {
   busy?: boolean;
   submitDisabled?: boolean;
   commands: ChatCommand[];
+  topicsLoading?: boolean;
+  onCreateTopic?: (title: string) => Promise<string>;
+  onSelectTopic?: (id: string) => void;
   onSubmit: (message: string, mode: MessageMode) => void | Promise<boolean | void>;
   closeExpanded: () => void;
 }) {
@@ -102,7 +105,46 @@ export function createComposer(options: {
   let failedValue = "";
   let failedMode: MessageMode = "immediate";
   const submissionToastId = "composer-submit-error";
-  onDestroy(() => toast.dismiss(submissionToastId));
+  let mounted = true;
+  onDestroy(() => {
+    mounted = false;
+    toast.dismiss(submissionToastId);
+  });
+  let creatingTitle = $state<string | null>(null);
+  let topicFailure = $state<{ draft: string; reason: string } | null>(null);
+  $effect(() => {
+    if (topicFailure && topicFailure.draft !== options.value) topicFailure = null;
+  });
+  const topicCreation = {
+    get loading() {
+      return options.topicsLoading;
+    },
+    get pending() {
+      return creatingTitle;
+    },
+    get error() {
+      return topicFailure?.reason;
+    },
+    async create(title: string) {
+      if (!options.onCreateTopic || creatingTitle !== null) return;
+      const draft = options.value;
+      creatingTitle = title;
+      topicFailure = null;
+      let id: string;
+      try {
+        id = await options.onCreateTopic(title);
+      } catch (error) {
+        topicFailure = { draft, reason: error instanceof Error ? error.message : String(error) };
+        return;
+      } finally {
+        creatingTitle = null;
+      }
+      if (mounted && options.value === draft) {
+        options.value = "";
+        options.onSelectTopic?.(id);
+      }
+    },
+  };
   const uploadBlocked = $derived(
     Boolean(options.draftId) &&
       (!attachments.ready || attachments.items.some((item) => item.status !== "complete")),
@@ -228,6 +270,9 @@ export function createComposer(options: {
   }
 
   return {
+    get topicCreation() {
+      return options.onCreateTopic ? topicCreation : undefined;
+    },
     get history() {
       return history;
     },
@@ -287,3 +332,5 @@ export function createComposer(options: {
   };
 }
 export type ComposerController = ReturnType<typeof createComposer>;
+
+export type ComposerTopicCreation = NonNullable<ReturnType<typeof createComposer>["topicCreation"]>;

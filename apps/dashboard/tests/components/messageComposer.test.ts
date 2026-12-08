@@ -97,6 +97,7 @@ test.each(["Enter", "Tab"])(
     const onSubmit = vi.fn();
     render(MessageComposer, {
       value: "",
+      onCreateTopic: vi.fn(),
       topics: [
         { id: "one", title: "Design review", color: "blue" },
         { id: "two", title: "Release review", color: "green" },
@@ -446,4 +447,112 @@ test("finishing a send preserves a newer draft blurred while awaiting delivery",
   expect(next.textContent).toBe("next");
   await fireEvent.keyDown(next, { key: "ArrowUp" });
   expect(next.textContent).toBe("first");
+});
+
+test("selects an exact topic ahead of partial matches and trims the title", async () => {
+  const onSelectTopic = vi.fn();
+  const onCreateTopic = vi.fn();
+  render(MessageComposer, {
+    value: "",
+    topics: [
+      { id: "partial", title: "Fix login bug", color: "blue" },
+      { id: "exact", title: "Fix login", color: "green" },
+    ],
+    onCreateTopic,
+    onSelectTopic,
+    onSubmit: vi.fn(),
+  });
+  const editor = screen.getByRole("textbox");
+  await userEvent.type(editor, "#  fix LOGIN  ");
+  expect(screen.getAllByRole("option")).toHaveLength(2);
+  await fireEvent.keyDown(editor, { key: "Enter" });
+  expect(onSelectTopic).toHaveBeenCalledExactlyOnceWith("exact");
+  expect(onCreateTopic).not.toHaveBeenCalled();
+});
+
+test("retries the last option after failure and consumes repeated Enter during creation", async () => {
+  const pending = Promise.withResolvers<string>();
+  const onCreateTopic = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockReturnValue(pending.promise);
+  const onSelectTopic = vi.fn();
+  const onSubmit = vi.fn();
+  render(MessageComposer, {
+    value: "",
+    topics: [{ id: "one", title: "Fix login bug", color: "blue" }],
+    onCreateTopic,
+    onSelectTopic,
+    onSubmit,
+  });
+  const editor = screen.getByRole("textbox");
+  await userEvent.type(editor, "#Fix login");
+  await fireEvent.keyDown(editor, { key: "ArrowDown" });
+  await fireEvent.keyDown(editor, { key: "Enter" });
+  await screen.findByRole("alert");
+  expect(editor.textContent).toBe("#Fix login");
+  await fireEvent.keyDown(editor, { key: "Enter" });
+  await fireEvent.keyDown(editor, { key: "Enter" });
+  expect(onCreateTopic.mock.calls).toEqual([["Fix login"], ["Fix login"]]);
+  pending.resolve("new");
+  await waitFor(() => expect(onSelectTopic).toHaveBeenCalledExactlyOnceWith("new"));
+  expect(editor.textContent).toBe("");
+  expect(onSubmit).not.toHaveBeenCalled();
+});
+
+test.each([
+  { title: "Loading", loading: true, composing: false },
+  { title: "x".repeat(61), loading: false, composing: false },
+  { title: "Input", loading: false, composing: true },
+])(
+  "consumes no creation or message submission for $title during blocked Enter",
+  async ({ title, loading, composing }) => {
+    const onCreateTopic = vi.fn();
+    const onSubmit = vi.fn();
+    render(MessageComposer, {
+      value: "",
+      topics: [],
+      topicsLoading: loading,
+      onCreateTopic,
+      onSubmit,
+    });
+    const editor = screen.getByRole("textbox");
+    await userEvent.type(editor, "#" + title);
+    await fireEvent.keyDown(editor, { key: "Enter", isComposing: composing });
+    expect(onCreateTopic).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  },
+);
+
+test("sends a hash title as a message when the send button is clicked", async () => {
+  const onCreateTopic = vi.fn();
+  const onSubmit = vi.fn();
+  render(MessageComposer, { value: "", topics: [], onCreateTopic, onSubmit });
+  await userEvent.type(screen.getByRole("textbox"), "#New");
+  await fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(onCreateTopic).not.toHaveBeenCalled();
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith("#New", "immediate");
+});
+
+test("selects the exact topic when it arrives on a later page", async () => {
+  const onSelectTopic = vi.fn();
+  const partial = { id: "partial", title: "Design review", color: "blue" };
+  const component = render(MessageComposer, {
+    value: "",
+    topics: [partial],
+    topicsLoading: true,
+    onCreateTopic: vi.fn(),
+    onSelectTopic,
+    onSubmit: vi.fn(),
+  });
+  const editor = screen.getByRole("textbox");
+  await userEvent.type(editor, "#Design");
+  await fireEvent.keyDown(editor, { key: "ArrowDown" });
+  await component.rerender({
+    value: "#Design",
+    topicsLoading: false,
+    topics: [partial, { ...partial, id: "exact", title: "Design" }],
+  });
+  await fireEvent.keyDown(editor, { key: "Enter" });
+  expect(onSelectTopic).toHaveBeenCalledExactlyOnceWith("exact");
 });

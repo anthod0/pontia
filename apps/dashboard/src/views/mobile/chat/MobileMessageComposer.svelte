@@ -25,6 +25,8 @@
     workspaceId,
     placeholder = $t(workspaceId !== undefined ? 'chat.taskPlaceholder' : 'bots.message'),
     topics,
+    topicsLoading = false,
+    onCreateTopic,
     onSelectTopic,
     topicTitle,
     autofocus = false,
@@ -36,6 +38,8 @@
   }: {
     value: string
     autofocus?: boolean
+    topicsLoading?: boolean
+    onCreateTopic?: (title: string) => Promise<string>
     topics?: BotTopicRef[]
     onSelectTopic?: (id?: string) => void
     topicTitle?: string
@@ -56,6 +60,9 @@
   const stack = useMobileStack()!
   let expanded = $state(false)
   const controller = createComposer({
+    get topicsLoading() { return topicsLoading },
+    get onCreateTopic() { return onCreateTopic },
+    onSelectTopic: id => selectTopic(id),
     get value() {
       return value
     },
@@ -143,7 +150,7 @@
     {/if}
     {#if topicTitle}{@render attachments()}{/if}
     <div class="min-h-0 flex-1 overflow-auto [&_[role=listbox]]:static" onpastecapture={paste}>
-      <ChatCommandInput {topics} onSelectTopic={selectTopic}
+      <ChatCommandInput {topics} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
         history={controller.history}
         bind:this={expandedInput}
         describedBy={topicTitle ? captionId + "-expanded" : undefined}
@@ -189,7 +196,7 @@
   <div class="flex items-end [&>.mobile-icon]:mb-0.5">
     <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={({value,label}) => controller.uploads?.addSecret(value,label)} onClose={focusInput}/>
   <div class="min-w-0 flex-1 [&_[role=listbox]]:max-w-full" bind:clientHeight={height} onpastecapture={paste}>
-    <ChatCommandInput {topics} onSelectTopic={selectTopic}
+    <ChatCommandInput {topics} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
       history={controller.history}
       bind:this={inlineInput}
       describedBy={topicTitle ? captionId : undefined}
