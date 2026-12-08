@@ -2,6 +2,11 @@
 title: "Mensagens em equipe para agentes: a caixa de entrada"
 description: "Acompanhe um pedido de teste do canal até o Bot local. Veja como o dono revisa a solicitação e o que o time enxerga quando ela é aprovada ou recusada."
 published: "2026-12-04"
+cta:
+  title: "Confira a branch antes do teste"
+  text: "A menção no Cowork chega à caixa de entrada de quem cuida do Bot. Confira o commit e a branch antes de encaminhar o pedido ao Bot local ou dispensá-lo."
+  action: "Configure um Bot para a equipe"
+  href: "/docs/bots"
 ---
 
 Alguém escreve no `#release`: *"@BuildBot, o checkout falhou de novo. Pode rodar o teste outra vez na sua branch?"* O Bot roda no notebook de um colega, cuja árvore de trabalho agora guarda um patch pela metade para uma condição de corrida sem relação com aquilo. Um teste verde nesse checkout não diz nada sobre o commit que quebrou a CI. O dono do Bot sabe o que está no disco; o colega perguntando no canal não tem como ver.

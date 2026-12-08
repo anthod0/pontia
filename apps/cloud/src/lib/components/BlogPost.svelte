@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { addCodeCopyButtons } from "$lib/code-copy";
-  import { formatDate, type BlogPostMetadata } from "$lib/blog";
+  import { blogRailCta, formatDate, type BlogPostMetadata } from "$lib/blog";
   import LocaleLinks from "$lib/components/LocaleLinks.svelte";
   import BlogTableOfContents from "$lib/components/BlogTableOfContents.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
@@ -14,10 +14,11 @@
   import ArrowRightIcon from "phosphor-svelte/lib/ArrowRightIcon";
   import { onMount, type Snippet } from "svelte";
 
-  let { title, description, published, updated, children }: BlogPostMetadata & {
+  let { title, description, published, updated, cta, children }: BlogPostMetadata & {
     children: Snippet;
   } = $props();
 
+  const rail = $derived(blogRailCta(cta));
   const url = $derived(`${siteOrigin}${page.url.pathname}`);
   const image = `${siteOrigin}/og.png`;
   const pontia = { "@type": "Organization", name: "Pontia", url: `${siteOrigin}/` };
@@ -96,14 +97,14 @@
     <BlogTableOfContents articleId="blog-article" variant="rail" />
     <section class="rail-card">
       <div class="rail-brand"><img src="/logo.svg" alt="" /><span>Pontia</span></div>
-      <h2>{m.blog_rail_title()}</h2>
-      <p>{m.blog_rail_text()}</p>
+      <h2>{rail.title}</h2>
+      <p>{rail.text}</p>
       <a
         class="button button-secondary"
-        href={localizeHref("/docs/getting-started")}
+        href={rail.href}
         data-analytics-event="get_started_clicked"
         data-analytics-placement="blog_rail"
-        >{m.blog_rail_action()}<ArrowRightIcon size={13} /></a
+        >{rail.action}<ArrowRightIcon size={13} /></a
       >
     </section>
   </aside>

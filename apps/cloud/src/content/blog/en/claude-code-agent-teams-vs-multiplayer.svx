@@ -2,6 +2,11 @@
 title: "Claude Code Agent Teams vs. Multiplayer Workspaces"
 description: "Follow a webhook signature check from a developer's laptop to production manifests. See where Claude Code teammates, Pontia Helpers, and Cowork each fit."
 published: "2026-12-04"
+cta:
+  title: "Check both sides of the webhook"
+  text: "Ask a Helper to trace the signature check locally. Mention the deployment owner’s Bot in Cowork to confirm which setting is live."
+  action: "Delegate to a Helper"
+  href: "/docs/bots/helpers"
 ---
 
 A security engineer asks in `#release` whether production is already rejecting unsigned partner webhooks, or still logging warnings and letting them through. Answering accurately requires two separate facts that rarely sit on the same laptop.

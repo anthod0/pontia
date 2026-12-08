@@ -2,6 +2,11 @@
 title: "多 Agent 协同写代码：什么时候用任务 DAG，什么时候用 Agent Loop"
 description: "结合 Anthropic 实践、CooperBench 实测与 Pontia Workflow 案例，说明外层任务 DAG 与内层 Agent Loop 如何分工，并借助 Git worktree 隔离并行开发。"
 published: "2026-12-01"
+cta:
+  title: "按模块并行，等依赖就绪再集成"
+  text: "为每个模块定义一个工作流节点，用依赖关系指定哪些模块完成后才能开始集成。"
+  action: "定义工作流"
+  href: "/docs/workflows"
 ---
 
 用熟了 Claude Code、Codex 或 Pi 之后，很多人都会遇到同一个瓶颈：单模块需求一个 Agent 跑得很顺，可一旦需求横跨接口定义、服务端、CLI 和前端页面，只开一个会话，等它按顺序做完耗时太长；如果图省事同时拉起好几个 Agent 一起改代码，又很容易撞上文件互相覆盖、分支合并报错，或者干脆把编排脚本写得比业务代码还复杂。

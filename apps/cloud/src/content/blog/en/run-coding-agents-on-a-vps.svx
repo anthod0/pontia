@@ -2,6 +2,11 @@
 title: "Run Codex and Pi on a VPS for Always-On Coding"
 description: "Set up headless sign-in and systemd lingering on a Linux host. Keep sessions running after logout and reconnect from your phone with Pontia or SSH."
 published: "2026-11-11"
+cta:
+  title: "Keep the VPS ready after logout"
+  text: "Set up Pontia on Linux and enable lingering for the Codex user service. Reconnect from your phone after closing SSH."
+  action: "Set up a Linux host"
+  href: "/docs/platforms/linux"
 ---
 
 A coding agent on a laptop stops when the lid closes. Move it to an always-on Linux server and a long refactor or test run keeps going overnight, next to the repository and build tools, and you can check on it from any device.

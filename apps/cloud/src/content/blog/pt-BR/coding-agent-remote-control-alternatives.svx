@@ -2,6 +2,11 @@
 title: "Alternativas de controle remoto para Codex, Claude e Pi"
 description: "Compare Claude Code Remote Control, Codex no ChatGPT, Happy, T3 Code, Conductor, Pontia e SSH com tmux para controlar agentes pelo celular."
 published: "2026-11-12"
+cta:
+  title: "Teste o acesso remoto na sua máquina"
+  text: "Registre a máquina que executa seus agentes e abra uma das sessões pelo navegador do celular para testar na sua rede."
+  action: "Conecte seu dispositivo"
+  href: "/docs/remote-access"
 ---
 
 Todas as ferramentas desta comparação deixam o agente de programação em uma máquina que você controla e oferecem um controle remoto para ele. Elas diferem em quais agentes executam, quais máquinas podem ser o host, como o celular chega ao host e o que o serviço no meio do caminho pode ver.

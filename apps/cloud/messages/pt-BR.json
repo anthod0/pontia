@@ -442,10 +442,10 @@
   "blog_pagination": "Paginação",
   "blog_title": "Blog — Pontia",
   "blog_heading": "Blog",
-  "blog_description": "Guias para executar agentes de programação como Codex e Pi nas suas próprias máquinas e controlá-los pelo navegador.",
+  "blog_description": "Guias de engenharia para executar agentes de programação locais, distribuir tarefas entre eles e gerenciar sessões pelo navegador.",
   "blog_updated": "Atualizado em {date}",
-  "blog_rail_title": "Controle os agentes de programação da sua máquina em qualquer navegador",
-  "blog_rail_text": "Acompanhe sessões, responda aprovações e envie novas mensagens pelo celular. Gratuito e de código aberto.",
+  "blog_rail_title": "Your device. Your agent cloud.",
+  "blog_rail_text": "Controle remoto de código aberto para Claude Code, Codex, OpenCode, Grok Build, Kiro, Antigravity e Pi executados nos seus dispositivos.",
   "blog_rail_action": "Guia de primeiros passos",
   "blog_toc_sections": "{count} seções",
 

@@ -442,10 +442,10 @@
   "blog_pagination": "分页",
   "blog_title": "博客 — Pontia",
   "blog_heading": "博客",
-  "blog_description": "在自己的机器上运行 Codex、Pi 等编程 Agent，用浏览器远程控制与协作的实用指南。",
+  "blog_description": "在自己的设备上运行编程 Agent、编排多 Agent 任务和通过浏览器管理会话的工程指南。",
   "blog_updated": "更新于 {date}",
-  "blog_rail_title": "打开浏览器，远程控制本机编程 Agent",
-  "blog_rail_text": "在手机上跟进会话、处理审批、继续发送消息。免费开源。",
+  "blog_rail_title": "Pontia（桥）把你的设备变成 Agent 云。",
+  "blog_rail_text": "开源的编程 Agent 远程控制工具，在你的设备上运行并管理 Claude Code、Codex、OpenCode、Grok Build、Kiro、Antigravity 与 Pi。",
   "blog_rail_action": "快速开始",
   "blog_toc_sections": "{count} 节",
 

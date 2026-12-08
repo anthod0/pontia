@@ -2,6 +2,11 @@
 title: "远程控制编程 Agent 安全吗？端到端加密与自建中继原理解析"
 description: "拆解编程 Agent 远程控制的四组件信任模型，对比七种主流工具的数据流与安全边界，讲清 Pontia 的端到端加密架构、自托管 Edge 价值与纯 SSH 用法。"
 published: "2026-11-12"
+cta:
+  title: "让会话流量经过自己的 Edge"
+  text: "在自己的主机上部署 Pontia Edge，再把设备注册到这个节点。会话流量的加密密钥由浏览器和设备持有。"
+  action: "部署 Edge"
+  href: "/docs/self-hosted-edge"
 ---
 
 最近半年，几乎每家做编程 Agent 远程控制的工具，都会在介绍页里写上“端到端加密”或者“支持自托管中继”。

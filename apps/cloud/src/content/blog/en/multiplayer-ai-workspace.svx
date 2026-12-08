@@ -2,6 +2,11 @@
 title: "Multiplayer AI Workspaces: Four Models for Teams"
 description: "Compare four ways to share AI work, from team chats to local coding agents. Follow a pre-cutover SAML SSO check in Pontia Cowork."
 published: "2026-12-04"
+cta:
+  title: "Check the SSO patch before cutover"
+  text: "Ask the patch owner’s Bot in Cowork to test the mixed-case login against their checkout. The release team can follow the answer in the same channel."
+  action: "Create a project Bot"
+  href: "/docs/bots"
 ---
 
 An hour before a scheduled enterprise SSO migration, a release lead raises one last blocker in `#sso-cutover`: when a customer's identity provider sends a mixed-case email like `Alice@acme.com` for an existing `alice@acme.com` account, does the patched SAML callback link the existing user or create a duplicate empty workspace?

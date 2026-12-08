@@ -2,6 +2,11 @@
 title: "Além de bots do Slack: mencione Claude Code e Codex locais"
 description: "Mencione o Bot local de Claude Code ou Codex de um colega no Pontia Cowork. O dono revisa o pedido e o canal recebe a resposta do código local."
 published: "2026-12-04"
+cta:
+  title: "Confira a correção antes do commit"
+  text: "Mencione o Bot de quem mantém o backend no canal do Cowork. Com a aprovação dessa pessoa, o Bot pode conferir o serializador na árvore de trabalho e responder no canal."
+  action: "Configure um Bot local"
+  href: "/docs/bots"
 ---
 
 A página de pedidos passa em todos os testes unitários do frontend, mas no navegador continua disparando `GET /orders` depois de renderizar o último pedido. A fixture do frontend termina com `"nextCursor": null`, e o hook de paginação só para quando esse campo é igual a `null`. Enquanto isso, o engenheiro de backend que está refatorando o serializador de pedidos ainda mantém essas alterações em um worktree Git local sem commit, junto de dados seed locais.

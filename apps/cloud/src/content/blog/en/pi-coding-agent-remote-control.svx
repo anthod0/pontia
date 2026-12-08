@@ -2,6 +2,11 @@
 title: "How to Use the Pi Coding Agent from Your Phone"
 description: "Steer a Pi session with Pontia or SSH and tmux, keep keyboard shortcuts working in the terminal, or run Pi directly on Android with Termux."
 published: "2026-11-11"
+cta:
+  title: "Take your Pi conversation with you"
+  text: "Start Pi in an active workspace and send the first message from the terminal. Open the same conversation on your phone to follow up."
+  action: "Connect Pi"
+  href: "/docs/agent-clients/pi"
 ---
 
 [Pi](https://pi.dev) is a minimal terminal coding agent. Its sessions run in a terminal on your machine, so a long task is easy to start and hard to check on once you leave the desk. This article covers the ways to reach a Pi session from a phone or another computer.

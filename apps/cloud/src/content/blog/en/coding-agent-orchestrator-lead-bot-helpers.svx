@@ -2,6 +2,11 @@
 title: "Agent Harness to Coding Agent Orchestrator: Lead and Helpers"
 description: "Compare tmux, role-based pipelines, Claude Code teams, and Pontia Helpers. See how each handles parallel edits, task isolation, and context."
 published: "2026-11-27"
+cta:
+  title: "Give each Helper its own worktree"
+  text: "Ask your Bot to split independent edits across Helpers, each on its own branch. Read their reports in the Bot chat."
+  action: "Run Helpers in parallel"
+  href: "/docs/bots/helpers"
 ---
 
 Running one coding agent in a terminal is simple. Running three or four in parallel on the same repository breaks fast: shared checkouts collide, long-lived sessions rot with stale traces, and one blocked question stalls unrelated work.

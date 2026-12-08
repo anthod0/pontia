@@ -2,6 +2,11 @@
 title: "用手机控制 Codex、Claude Code 和 Pi：7 款远程方案实测对比"
 description: "对比 Claude Code Remote Control、ChatGPT 手机端、Happy、T3 Code、Conductor、Pontia 和 SSH/tmux 七种方案，并结合 Clash、sing-box 与公司 VPN 环境给出选型建议。"
 published: "2026-11-12"
+cta:
+  title: "用自己的设备试试远程控制"
+  text: "注册运行 Agent 的机器，再用手机浏览器打开它的会话，就能按自己的网络环境试用。"
+  action: "连接设备"
+  href: "/docs/remote-access"
 ---
 
 把写代码交给终端里的 Coding Agent 之后，大家很快都会冒出一个很现实的需求：任务跑在办公室的 Mac、家里的台式机，或者云上的 Linux 开发机里，人不在电脑前时，怎么用手机看一眼进度、点一下审批，或者顺手补两句要求？

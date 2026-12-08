@@ -2,6 +2,11 @@
 title: "Open-Source Grok Bot Alternatives: Cloud or Local?"
 description: "Compare hosted VMs with agents that run in your checkout. See how alternatives to xAI’s Grok Bot handle credentials, task isolation, and mobile approvals."
 published: "2026-11-27"
+cta:
+  title: "Run a Bot in your own checkout"
+  text: "Choose a local agent client for your Bot and point it at your active workspace. It can work with the repository and tools already on that machine."
+  action: "Create a local Bot"
+  href: "/docs/bots"
 ---
 
 Since August 2026, "Grok Bot" usually means xAI's persistent cloud coworker (`Grok Bot` and `Team Bots`), separate from xAI's open-weight models and from Grok Build (xAI's local terminal coding CLI). If you want an open-source alternative, the main decision is where the agent runs: on self-hosted cloud VMs, or via local CLI orchestration on your own machine or VPS.

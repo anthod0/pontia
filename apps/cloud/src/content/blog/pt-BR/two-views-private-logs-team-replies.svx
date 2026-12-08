@@ -2,6 +2,11 @@
 title: "Logs privados de agente e respostas de time no Cowork"
 description: "Acompanhe a apuração de uma fatura duplicada do log privado até o canal de release, onde o time recebe a decisão de deploy e a checagem por trás."
 published: "2026-12-04"
+cta:
+  title: "Compartilhe o resultado do teste de cobrança"
+  text: "Mantenha o log de diagnóstico no chat local do Bot. Envie ao canal do Cowork o resultado do teste de cobrança duplicada e a decisão sobre o release."
+  action: "Veja onde as mensagens ficam"
+  href: "/docs/security"
 ---
 
 "Podemos subir o worker hoje? Um job reexecutado lançou a mesma fatura duas vezes."

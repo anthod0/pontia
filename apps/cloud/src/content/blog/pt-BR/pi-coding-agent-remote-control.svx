@@ -2,6 +2,11 @@
 title: "Como usar o agente de código Pi pelo celular"
 description: "Acompanhe e conduza sessões do Pi pelo celular mantendo a TUI nativa. Compare Pontia, SSH com tmux e Termux, com dicas de teclas e segurança."
 published: "2026-11-11"
+cta:
+  title: "Continue a conversa com o Pi no celular"
+  text: "Inicie o Pi em um workspace ativo e envie a primeira mensagem pelo terminal. Depois, abra a mesma conversa no celular para dar a próxima instrução."
+  action: "Conecte o Pi"
+  href: "/docs/agent-clients/pi"
 ---
 
 O [Pi](https://pi.dev) é um agente de programação minimalista para terminal. As sessões dele rodam em um terminal na sua máquina, então uma tarefa longa é fácil de iniciar e difícil de acompanhar quando você sai da mesa. Este artigo mostra as formas de acessar uma sessão do Pi pelo celular ou por outro computador.

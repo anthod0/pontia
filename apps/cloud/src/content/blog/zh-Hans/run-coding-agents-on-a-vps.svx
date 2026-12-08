@@ -2,6 +2,11 @@
 title: "在 Linux VPS 上全天候运行 Codex 和 Pi：部署与保活指南"
 description: "在 Linux VPS 和家庭主机上长期运行 Codex CLI、Pi 的实战指南：涵盖非 root 账户隔离、无浏览器登录、systemd lingering 保活、Pontia 托管与手工方案及排障。"
 published: "2026-11-11"
+cta:
+  title: "退出 SSH 后，VPS 继续运行"
+  text: "在 Linux 上配置 Pontia，为 Codex 用户服务启用 lingering。关掉 SSH 后，仍能从手机重新连接。"
+  action: "配置 Linux 主机"
+  href: "/docs/platforms/linux"
 ---
 
 很多开发者最开始都是在主力笔记本上跑 Codex CLI 或 Pi。用上几天，很快就会遇到同一个麻烦：笔记本要合盖、要休眠、要换 Wi-Fi，晚上跑一半的重构和测试，第二天早上打开电脑发现早就断了。

@@ -442,10 +442,10 @@
   "blog_pagination": "ページ送り",
   "blog_title": "ブログ — Pontia",
   "blog_heading": "ブログ",
-  "blog_description": "Codex や Pi などのコーディングエージェントを自分のマシンで実行し、ブラウザーから操作するためのガイドです。",
+  "blog_description": "ローカルでコーディングエージェントを動かし、複数のエージェントに作業を分け、ブラウザからセッションを管理するための技術ガイドです。",
   "blog_updated": "{date} に更新",
-  "blog_rail_title": "自分のマシンのコーディングエージェントを、どのブラウザからでも操作",
-  "blog_rail_text": "スマートフォンからセッションを追い、承認に応答し、続きの指示を送れます。無料のオープンソースです。",
+  "blog_rail_title": "Your device. Your agent cloud.",
+  "blog_rail_text": "Claude Code、Codex、OpenCode、Grok Build、Kiro、Antigravity、Pi を自分のデバイスで動かすオープンソースのリモートコントロールです。",
   "blog_rail_action": "「はじめに」を読む",
   "blog_toc_sections": "{count} セクション",
 

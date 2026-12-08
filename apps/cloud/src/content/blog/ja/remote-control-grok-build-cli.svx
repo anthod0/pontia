@@ -2,6 +2,11 @@
 title: "Grok Build CLI をスマホから遠隔操作する構成と手順"
 description: "Grok Build CLI の導入とデバイスコード認証、ACP 経由での Pontia 接続、Claude Code や Codex との役割分担を解説します。"
 published: "2026-11-27"
+cta:
+  title: "ACP 経由で Grok Build を接続"
+  text: "手元でログイン済みの Grok Build を使い、Pontia でセッションを開始できます。CLI はリポジトリで実行され、進捗はスマホで確認できます。"
+  action: "Grok Build を設定する"
+  href: "/docs/agent-clients/grok"
 ---
 
 ## Grok Build に標準の遠隔操作機能はあるか

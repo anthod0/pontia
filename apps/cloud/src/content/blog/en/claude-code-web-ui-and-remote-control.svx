@@ -2,6 +2,11 @@
 title: "Claude Code Web UI, Remote Control, and Cloud Compared"
 description: "Choose how to reach Claude Code from a phone or browser. Compare where cloud sessions, claude rc, SSH with tmux, and Pontia run your code."
 published: "2026-11-27"
+cta:
+  title: "Reach Claude Code on your workstation"
+  text: "Connect Claude Code to Pontia to follow a session in the browser while it uses the tools and files on your workstation."
+  action: "Connect Claude Code"
+  href: "/docs/agent-clients/claude"
 ---
 
 `claude.ai/code` puts two unrelated mechanisms behind the same URL: Cloud Sessions (`claude --cloud`) and Remote Control (`claude rc`). Engineers running Claude Code on a workstation or VPS also compare SSH + tmux and local control planes like Pontia.

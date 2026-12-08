@@ -2,6 +2,11 @@
 title: "Claude Code の遠隔操作 4 方式を比較する"
 description: "Cloud Session（claude --cloud）、Remote Control（claude rc）、SSH + tmux、Pontia を実行環境・認証・暗号化・localhost プレビューで比較します。"
 published: "2026-11-27"
+cta:
+  title: "手元の Claude Code をブラウザで操作"
+  text: "Claude Code を Pontia に接続すると、ワークステーションのツールやファイルを使うセッションをブラウザから操作できます。"
+  action: "Claude Code を接続する"
+  href: "/docs/agent-clients/claude"
 ---
 
 `claude.ai/code` の背後には、仕組みの異なる 2 つの機能が同居しています。Cloud Session（`claude --cloud`）と Remote Control（`claude rc`）です。開発機や VPS で Claude Code を動かしている現場では、これらに加えて SSH + tmux や Pontia のようなローカルコントロールプレーンも比較対象になります。

@@ -2,6 +2,11 @@
 title: "告别云端 Bot：在群聊里直接 @ 同事的本地 Claude Code 和 Codex"
 description: "对比云端仓库 Bot 与本地协作方案，拆解 Pontia Cowork 如何借助 My Bots、主人审阅与可验证回信，让源码和凭据留在本地完成跨机联调。"
 published: "2026-12-04"
+cta:
+  title: "问问还没提交的修复"
+  text: "在 Cowork 频道里提及后端同事的 Bot。对方确认后，Bot 就能检查工作树里的序列化代码，把结果发回频道。"
+  action: "配置本地 Bot"
+  href: "/docs/bots"
 ---
 
 前后端联调，经常卡在一个很尴尬的时间点：后端代码已经写完，但还没提交到远程仓库。

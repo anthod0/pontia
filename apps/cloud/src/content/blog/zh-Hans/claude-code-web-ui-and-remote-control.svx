@@ -2,6 +2,11 @@
 title: "手机和浏览器怎么用 Claude Code？网页版、Remote Control、SSH 与 Pontia 对比"
 description: "理清 claude.ai/code 背后的两套机制，结合官方文档与本机实测，横向对比 Cloud Session、Remote Control、SSH + tmux 与 Pontia 四种远程方案。"
 published: "2026-11-27"
+cta:
+  title: "从浏览器接着用本机 Claude Code"
+  text: "把 Claude Code 接入 Pontia，就能在浏览器里跟进会话，继续使用工作站上的工具和文件。"
+  action: "接入 Claude Code"
+  href: "/docs/agent-clients/claude"
 ---
 
 下班路上，或者刚离开工位去倒杯水，你突然想起电脑上跑着的 Claude Code 还没验收完。

@@ -2,6 +2,11 @@
 title: "Notificações no celular para Codex e Pi com ntfy"
 description: "Receba alertas no celular quando o Codex pedir aprovação ou terminar um turno, e quando o Pi aguardar entrada, usando hooks, extensão e ntfy."
 published: "2026-11-12"
+cta:
+  title: "Responda ao alerta pelo celular"
+  text: "Quando o ntfy avisar, abra a sessão no Pontia para revisar um comando do Codex ou enviar a próxima instrução ao Pi."
+  action: "Use o painel no celular"
+  href: "/docs/dashboard"
 ---
 
 Um agente de programação deixado rodando em um servidor costuma passar mais tempo esperando por você do que trabalhando. O Codex para em um pedido de aprovação, o Pi termina e espera a próxima mensagem, e você só descobre na próxima vez que olhar o terminal. Este artigo configura notificações push no celular para os dois agentes, usando hooks do Codex, uma pequena extensão do Pi e o [ntfy](https://ntfy.sh/).

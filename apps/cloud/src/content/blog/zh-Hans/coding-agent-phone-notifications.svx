@@ -2,6 +2,11 @@
 title: "给 Codex CLI 和 Pi 配好手机推送：离开工位也不会漏掉审批"
 description: "远程服务器上的 Coding Agent 常常卡在权限审批或等待输入上。本文介绍如何用 Codex Hook、Pi 扩展和 ntfy 搭一套轻量级手机推送方案，以及脱敏和远程操作建议。"
 published: "2026-11-12"
+cta:
+  title: "收到通知后，在手机上接手"
+  text: "ntfy 提醒后，打开 Pontia 里的会话就能审批 Codex 命令，或给 Pi 发下一条指令。"
+  action: "查看手机端操作指南"
+  href: "/docs/dashboard"
 ---
 
 把一个耗时的重构任务交给服务器上的 Codex CLI 或 Pi 之后，大家通常不会一直盯着终端。下楼取个外卖、去茶水间倒杯咖啡，或者进会议室开半小时会，都是常态。

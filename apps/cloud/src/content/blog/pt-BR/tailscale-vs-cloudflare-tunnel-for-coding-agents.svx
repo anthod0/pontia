@@ -2,6 +2,11 @@
 title: "Tailscale vs Cloudflare Tunnel para agentes no celular"
 description: "Acesse Codex ou Pi em uma VPS ou servidor doméstico sem abrir portas. Compare Tailscale, Cloudflare Tunnel, SSH no navegador e conflitos de VPN."
 published: "2026-11-12"
+cta:
+  title: "Acesse seus agentes com a VPN ativa"
+  text: "Conecte a estação de trabalho ao Pontia Edge e abra o painel pelo navegador do celular. Você pode manter a conexão VPN que já usa."
+  action: "Configure o acesso remoto"
+  href: "/docs/remote-access"
 ---
 
 Para acompanhar um agente de programação pelo celular, primeiro você precisa de uma forma de alcançar a máquina em que ele roda. Expor o SSH à internet funciona, mas atrai tentativas de login constantes e depende de um IP público, que uma máquina doméstica atrás de CGNAT da operadora pode não ter. O Tailscale e o Cloudflare Tunnel evitam os dois problemas: o servidor abre a conexão para fora, e nada escuta em uma porta pública.

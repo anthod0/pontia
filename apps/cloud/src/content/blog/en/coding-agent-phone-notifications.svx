@@ -2,6 +2,11 @@
 title: "Codex and Pi Phone Notifications with ntfy"
 description: "Set up Codex hooks and a Pi extension to alert your phone when a run needs approval or input. Choose what to send through ntfy to keep prompts private."
 published: "2026-11-12"
+cta:
+  title: "Act on the phone alert"
+  text: "When ntfy pings, open the session in Pontia to review a Codex command or send Pi its next instruction."
+  action: "Use the mobile Dashboard"
+  href: "/docs/dashboard"
 ---
 
 A coding agent left running on a server often spends more time waiting for you than working. Codex stops on an approval prompt, Pi finishes and waits for the next message, and you find out only when you next look at the terminal. This article sets up push notifications to your phone for both agents, using Codex hooks, a small Pi extension, and [ntfy](https://ntfy.sh/).

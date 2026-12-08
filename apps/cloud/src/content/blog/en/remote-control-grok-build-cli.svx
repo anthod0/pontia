@@ -2,6 +2,11 @@
 title: "Grok Build CLI Remote Control from Your Phone"
 description: "Install and authenticate Grok Build, connect a local session to Pontia through ACP, and divide work with Claude Code and Codex in the same repository."
 published: "2026-11-27"
+cta:
+  title: "Connect Grok Build over ACP"
+  text: "Use your local Grok Build sign-in to start a session in Pontia. Follow its work from your phone while the CLI runs in your repository."
+  action: "Set up Grok Build"
+  href: "/docs/agent-clients/grok"
 ---
 
 ## Does Grok Build have remote control?

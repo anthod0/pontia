@@ -2,6 +2,11 @@
 title: "Tailscale と Cloudflare Tunnel の接続比較"
 description: "ポートを開けずに VPS や自宅サーバーの Codex・Pi へスマホから接続する方法を比較します。Tailscale と Cloudflare Tunnel の手順と VPN 競合の対処を解説します。"
 published: "2026-11-12"
+cta:
+  title: "スマホの VPN を使いながら接続"
+  text: "ワークステーションを Pontia Edge に接続すれば、スマホの VPN 接続を維持したままブラウザで Dashboard を開けます。"
+  action: "リモートアクセスを設定する"
+  href: "/docs/remote-access"
 ---
 
 スマートフォンからコーディングエージェントの様子を確認するには、まずエージェントが動いているマシンに接続する手段が必要です。SSH をインターネットに公開する方法でも動きますが、ログイン試行が絶えず届くうえ、パブリック IP が必要になります。キャリアグレード NAT の内側にある自宅マシンには、パブリック IP がない場合があります。Tailscale と Cloudflare Tunnel はどちらの問題も回避します。サーバーが外向きに接続し、パブリックポートで待ち受けるものはありません。

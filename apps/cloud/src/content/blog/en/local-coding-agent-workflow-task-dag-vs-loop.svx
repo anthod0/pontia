@@ -2,6 +2,11 @@
 title: "Local Coding Agent Workflows: Task DAGs and Loops"
 description: "Split a four-module feature across Git worktrees with clear file ownership. Use dependencies to coordinate agents while each one edits and tests its code."
 published: "2026-12-01"
+cta:
+  title: "Run independent modules in parallel"
+  text: "Define a Workflow node for each module. Use dependencies to start integration once the required modules are ready."
+  action: "Define a Workflow"
+  href: "/docs/workflows"
 ---
 
 Once a single coding agent works well in your terminal, the next step is to run several at once. The usual first attempt is to draw a big graph: a planner node, a coder node, a tester node, a fixer node, with edges between all of them. It looks like good **graph engineering**, and it often does worse than one agent working alone.

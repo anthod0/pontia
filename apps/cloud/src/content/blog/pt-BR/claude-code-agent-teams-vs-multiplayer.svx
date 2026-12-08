@@ -2,6 +2,11 @@
 title: "Claude Code Agent Teams vs. Workspaces multiplayer"
 description: "Acompanhe a checagem de um webhook do notebook ao manifesto de produção e veja onde entram Claude Code, Helpers do Pontia e Cowork."
 published: "2026-12-04"
+cta:
+  title: "Confira os dois lados do webhook"
+  text: "Peça a um Helper que rastreie a validação de assinatura localmente. No Cowork, consulte o Bot de quem cuida do deploy para confirmar a configuração em produção."
+  action: "Delegue a um Helper"
+  href: "/docs/bots/helpers"
 ---
 
 Um engenheiro de segurança pergunta no canal `#release` se produção já está rejeitando webhooks de parceiros sem assinatura ou se ainda apenas registra um alerta e deixa passar. Responder com precisão exige dois fatos separados que raramente estão no mesmo notebook.

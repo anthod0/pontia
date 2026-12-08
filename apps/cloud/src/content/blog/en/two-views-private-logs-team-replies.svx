@@ -2,6 +2,11 @@
 title: "Private Agent Logs and Team Replies in Cowork"
 description: "Follow a duplicate-invoice investigation from a private diagnostic log to a release channel, where the team gets a ship decision and the check behind it."
 published: "2026-12-04"
+cta:
+  title: "Share the invoice check with release"
+  text: "Keep the diagnostic log in the local Bot chat. Send the duplicate-invoice test result and the release decision back to the Cowork channel."
+  action: "See where messages are stored"
+  href: "/docs/security"
 ---
 
 "Can we ship the worker today? A retried job posted the same invoice twice."

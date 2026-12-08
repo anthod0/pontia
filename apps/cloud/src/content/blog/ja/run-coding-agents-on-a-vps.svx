@@ -2,6 +2,11 @@
 title: "VPS で Codex と Pi を常時稼働させる手順"
 description: "Linux VPS で Codex CLI や Pi を常時稼働させ、スマホから操作するためのチェックリストです。専用ユーザー、lingering、ヘッドレス認証、リモート接続を解説します。"
 published: "2026-11-11"
+cta:
+  title: "SSH を閉じても VPS で作業を続ける"
+  text: "Linux に Pontia を設定し、Codex のユーザーサービスで lingering を有効にします。SSH からログアウトした後もスマホから接続できます。"
+  action: "Linux ホストを設定する"
+  href: "/docs/platforms/linux"
 ---
 
 ノートパソコン上のコーディングエージェントは、蓋を閉じると止まります。常時稼働の Linux サーバーに移せば、長いリファクタリングやテスト実行もリポジトリやビルドツールのそばで夜通し続き、どのデバイスからでも様子を確認できます。

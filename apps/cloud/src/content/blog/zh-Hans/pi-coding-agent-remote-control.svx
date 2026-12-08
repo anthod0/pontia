@@ -2,6 +2,11 @@
 title: "手机远程操作 Pi：Pontia、SSH + tmux 与 Termux 三种方案指南"
 description: "离开工位也能用手机跟进 Pi 编程任务。对比 Pontia、Tailscale + tmux + Mosh + ntfy 自建与 Termux 三种方案，附 tmux 按键配置与无人值守安全边界。"
 published: "2026-11-11"
+cta:
+  title: "在手机上接着聊 Pi"
+  text: "在已激活的工作区启动 Pi，从终端发送第一条消息。之后就能在手机上打开同一段对话，继续发指令。"
+  action: "接入 Pi"
+  href: "/docs/agent-clients/pi"
 ---
 
 用过 [Pi](https://pi.dev) 的开发者，通常喜欢它的克制：它就是一个极简的本地终端编程 Agent，打开终端就能干活，没有什么花哨的界面负担。

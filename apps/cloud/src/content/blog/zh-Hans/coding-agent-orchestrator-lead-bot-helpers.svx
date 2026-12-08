@@ -2,6 +2,11 @@
 title: "多 Agent 并发写代码怎么编排？四种主流架构对比"
 description: "同仓并发运行多个编程 Agent，如何避免文件冲突、长会话退化与审批阻塞？厘清 Agent Harness 与编排器分层，对比四种主流编排模式及落地要点。"
 published: "2026-11-27"
+cta:
+  title: "让每个 Helper 在自己的工作树里改代码"
+  text: "让 Bot 把互不依赖的改动分给多个 Helper，各用一个分支和工作树。结果会回到同一段 Bot 对话里。"
+  action: "并行运行 Helper"
+  href: "/docs/bots/helpers"
 ---
 
 只要你在同一个代码仓库里，同时开过三四个终端跑 Claude Code、Codex 或 Pi，不出半小时，几乎一定会撞上三件烦心事。

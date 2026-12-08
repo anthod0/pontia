@@ -2,6 +2,11 @@
 title: "Rodar Codex e Pi em uma VPS para programar 24/7"
 description: "Configure uma VPS Linux para Codex e Pi sempre ligados: usuário dedicado, lingering do systemd, login headless, persistência e acesso móvel."
 published: "2026-11-11"
+cta:
+  title: "Mantenha o VPS ativo após o logout"
+  text: "Configure o Pontia no Linux e habilite o lingering para o serviço de usuário do Codex. Depois de fechar o SSH, reconecte pelo celular."
+  action: "Configure o host Linux"
+  href: "/docs/platforms/linux"
 ---
 
 Um agente de programação em um notebook para quando a tampa é fechada. Mova-o para um servidor Linux sempre ligado, e uma refatoração longa ou uma execução de testes continua durante a noite, ao lado do repositório e das ferramentas de build, e você pode acompanhá-la de qualquer dispositivo.

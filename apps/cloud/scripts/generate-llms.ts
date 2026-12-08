@@ -107,7 +107,7 @@ async function readDocs(root: string) {
   );
 }
 
-/** Reads the flat `key: value` frontmatter that blog posts use. */
+/** Reads top-level article metadata for the Markdown export. */
 function frontmatter(source: string, path: string) {
   const block = source.match(/^---\n([\s\S]*?)\n---\n/);
   if (!block) throw new Error(`Missing blog frontmatter: ${path}`);

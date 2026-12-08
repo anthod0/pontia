@@ -2,6 +2,11 @@
 title: "手机连本机编程 Agent 选 Tailscale 还是 Cloudflare Tunnel？附 VPN 排障"
 description: "对比 Tailscale、Cloudflare Tunnel 与浏览器 SSH 终端三种免公网端口连接方案，给出服务端配置、UFW 防火墙加固、手机 VPN 槽位冲突及 Clash/mihomo TUN 模式排障清单。"
 published: "2026-11-12"
+cta:
+  title: "保留手机 VPN，也能连回工作站"
+  text: "把工作站接入 Pontia Edge，就能用手机浏览器打开它的 Dashboard，同时保留现有 VPN 连接。"
+  action: "设置远程访问"
+  href: "/docs/remote-access"
 ---
 
 把 Codex CLI 或 Pi 放到家里的迷你主机或者海外 VPS 上 7×24 小时跑，很快就会碰到网络接入的问题。
