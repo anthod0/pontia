@@ -86,7 +86,6 @@ pub struct BotTopicSummary {
     pub last_activity_at: String,
     pub status: TopicStatus,
     pub work_status: TopicWorkStatus,
-    pub no_reply_message_id: Option<String>,
     pub archived_at: Option<String>,
     pub pinned: bool,
     pub message_count: i64,
@@ -135,7 +134,6 @@ struct SummaryRow {
     status: TopicStatus,
     #[sqlx(flatten)]
     activity: TopicActivity,
-    no_reply_message_id: Option<String>,
     archived_at: Option<String>,
     pinned: bool,
     last_activity_ms: i64,
@@ -173,7 +171,6 @@ impl From<SummaryRow> for BotTopicSummary {
             last_activity_at: row.last_activity_at,
             status: row.status,
             work_status: row.activity.into(),
-            no_reply_message_id: row.no_reply_message_id,
             archived_at: row.archived_at,
             pinned: row.pinned,
             message_count: row.message_count,

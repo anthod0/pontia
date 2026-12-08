@@ -169,10 +169,6 @@ export function createBotChat(botId: string) {
           if (update.work_status.kind === "idle") delete queuedMessages[update.topic_id];
           return;
         }
-        if (update.type === "topic_no_reply") {
-          detail.updateActivity(update.topic_id, { no_reply_message_id: update.message_id });
-          return;
-        }
         if (
           update.type !== "topic_changed" &&
           !(update.type === "message" && update.message.topics?.length)

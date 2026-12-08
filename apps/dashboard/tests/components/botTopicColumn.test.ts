@@ -39,7 +39,6 @@ const topic: BotTopicSummary = {
   message_count: 0,
   reply_count: 0,
   open_todo_count: 0,
-  no_reply_message_id: null,
   root_message_id: null,
   root_summary: null,
   latest_reply: null,
@@ -95,6 +94,7 @@ test("merges pages across Bots by pin and activity, with the owning avatar and l
   const pinned = {
     ...middle,
     id: "pinned",
+    work_status: { kind: "processing" } as const,
     pinned: true,
     last_activity_at: "2026-05-01T00:00:00Z",
   };
@@ -118,6 +118,9 @@ test("merges pages across Bots by pin and activity, with the owning avatar and l
   for (const [i, name] of ["Docs", "Design", "Docs", "Design"].entries()) {
     expect(within(links[i]).getByRole("img", { name }).querySelector("svg")).toBeVisible();
   }
+  expect(links[0].querySelector("svg.bot")).not.toHaveClass("idle");
+  expect(links[0].querySelector('span[class*="size-[7px]"]')).toBeNull();
+  expect(links[1].querySelector("svg.bot")).toHaveClass("idle");
   await fireEvent.click(links[2]);
   expect(navigate).toHaveBeenCalledWith(
     "/bots/docs",

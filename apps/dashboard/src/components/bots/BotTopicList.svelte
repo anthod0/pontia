@@ -109,12 +109,7 @@
                     </div>
                     <div class={['flex min-w-0 items-center gap-1.5 text-muted-foreground', onselect ? 'pl-5 text-[13.5px]' : 'pl-4 text-13']}>
                       <TopicActivity {topic} label/>
-                      {#if topic.status === 'open' && topic.no_reply_message_id}
-                        {@const id = topic.no_reply_message_id}
-                        <button class={['relative shrink-0 underline', onselect && 'min-h-0! min-w-0! text-warning']} disabled={chat.retrying.includes(id) || topic.work_status.kind !== 'idle'} onclick={() => chat.retry(id,topic.id)}>{$t('common.retry')}</button>
-                        {#if chat.retryErrors[id]}<span role="alert">{chat.retryErrors[id]}</span>{/if}
-                      {/if}
-                      {#if summary && topic.status === 'open' && (topic.no_reply_message_id || topic.work_status.kind !== 'idle')}
+                      {#if summary && topic.status === 'open' && topic.work_status.kind !== 'idle'}
                         <span aria-hidden="true">·</span>
                       {/if}
                       <span class="truncate">{summary}</span>

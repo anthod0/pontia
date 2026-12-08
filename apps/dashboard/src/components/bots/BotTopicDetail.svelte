@@ -9,7 +9,6 @@
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import ScrollToBottomButton from '../chat/ScrollToBottomButton.svelte'
   import BotAvatar from './BotAvatar.svelte'
-  import BotTopicNoReply from './BotTopicNoReply.svelte'
   import BotTopicActions from './BotTopicActions.svelte'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import type { BotMessage } from '../../api/types'
@@ -45,7 +44,7 @@
   type TopicRow =
     | { kind: 'message'; key: string; entry: BotMessage }
     | { kind: 'date'; key: string; date: Date }
-    | { kind: 'contextEnd' | 'heading' | 'noReply'; key: string }
+    | { kind: 'contextEnd' | 'heading'; key: string }
 
   const rows = $derived.by(() => {
     const result: TopicRow[] = []
@@ -63,7 +62,6 @@
       }
       result.push({ kind: 'message', key: entry.id, entry })
     }
-    if (topic.status === 'open' && topic.no_reply_message_id) result.push({ kind: 'noReply', key: 'noReply' })
     return result
   })
 
@@ -246,8 +244,6 @@
               <p class="text-center text-xs text-muted-foreground">
                 {current.date.toLocaleDateString($currentLocale, { month: 'long', day: 'numeric' })}
               </p>
-            {:else if current.kind === 'noReply'}
-              <BotTopicNoReply {chat} {topic} />
             {/if}
           </div>
         {/each}

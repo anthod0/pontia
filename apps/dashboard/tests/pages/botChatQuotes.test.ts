@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import userEventBase from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
-import type { Bot, BotEntry, BotMessage, BotTopicSummary } from "../../src/api/types";
+import type { Bot, BotEntry, BotMessage } from "../../src/api/types";
 import { openBotChatStream } from "../../src/services/botChatStream";
 import { ApiError } from "../../src/api/errors";
 import MobileBotChatHarness from "./MobileBotChatHarness.svelte";
@@ -985,7 +985,6 @@ const renewalTopic = {
   status: "open" as const,
   archived_at: null,
   pinned: false,
-  no_reply_message_id: null,
   root_summary: reply.content,
   latest_reply: null,
 };
@@ -1468,39 +1467,7 @@ test("a failed topic send preserves its own draft and cannot retry the stream dr
   await waitFor(() => expect(screen.getByRole("textbox")).toHaveTextContent("topic draft"));
 });
 
-test("concurrent topic activity gates only its own retry and retries the original message", async () => {
-  await goto("/dashboard/bots/quotes?view=topics");
-  serve([reply]);
-  const second = { ...renewalTopic, id: "second", title: "Backups" };
-  const topics: BotTopicSummary[] = [renewalTopic, second].map((topic, i) => ({
-    ...topic,
-    work_status: { kind: i ? "idle" : "processing" },
-    no_reply_message_id: id(i + 2),
-  }));
-  vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async () => ({
-    topics,
-    next_before: null,
-  }));
-  const retry = vi.spyOn(testDevice.api, "retryBotMessage").mockImplementation(async () => {
-    topics[0] = { ...topics[0], no_reply_message_id: null };
-    return { ...message(7, "user_input", "Renew it"), topics: [renewalTopic] };
-  });
-  render(BotChatPage, { botId: bot.bot_id });
-  const [firstRetry, secondRetry] = await screen.findAllByRole("button", { name: "Retry" });
-  expect(firstRetry).toBeDisabled();
-  expect(secondRetry).toBeEnabled();
-  const update = vi.mocked(openBotChatStream).mock.lastCall![2];
-  update({ type: "topic_activity", topic_id: second.id, work_status: { kind: "busy" } });
-  update({ type: "topic_no_reply", topic_id: renewalTopic.id, message_id: id(7) });
-  update({ type: "topic_activity", topic_id: renewalTopic.id, work_status: { kind: "idle" } });
-  await waitFor(() => expect(firstRetry).toBeEnabled());
-  expect(secondRetry).toBeDisabled();
-  await fireEvent.click(firstRetry);
-  await waitFor(() => expect(retry).toHaveBeenCalledExactlyOnceWith(bot.bot_id, id(7)));
-  await waitFor(() => expect(firstRetry).not.toBeInTheDocument());
-});
-
-test("topic events preserve main typing and keep their retry outside the main feed", async () => {
+test("topic events preserve main typing", async () => {
   await goto("/dashboard/bots/quotes");
   serve([reply]);
   render(BotChatPage, { botId: bot.bot_id });
@@ -1513,38 +1480,9 @@ test("topic events preserve main typing and keep their retry outside the main fe
     topic_id: renewalTopic.id,
     work_status: { kind: "processing" },
   });
-  update({ type: "topic_no_reply", topic_id: renewalTopic.id, message_id: id(4) });
   await fireEvent.click(screen.getByRole("textbox"));
   expect(typing).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-});
-
-test("a reconnect replaces an in-flight topic snapshot and restores its retry", async () => {
-  await goto("/dashboard/bots/quotes?topic=btop_1");
-  serve([reply]);
-  const detailPage = { topic: renewalTopic, root_message: reply, entries: [], next_before: null };
-  const stale = Promise.withResolvers<typeof detailPage>();
-  const getDetail = vi
-    .spyOn(testDevice.api, "getBotTopicMessages")
-    .mockReturnValueOnce(stale.promise)
-    .mockResolvedValue({ ...detailPage, topic: { ...renewalTopic, no_reply_message_id: id(8) } });
-  const retry = vi
-    .spyOn(testDevice.api, "retryBotMessage")
-    .mockResolvedValue(message(8, "user_input", "Renew it"));
-  render(BotChatPage, { botId: bot.bot_id });
-  await waitFor(() => expect(getDetail).toHaveBeenCalled());
-  vi.mocked(openBotChatStream).mock.lastCall![2]({ type: "reset" });
-  stale.resolve(detailPage);
-  const retryButton = await within(await screen.findByRole("log")).findByRole("button", {
-    name: "Retry",
-  });
-  const update = vi.mocked(openBotChatStream).mock.lastCall![2];
-  update({ type: "topic_activity", topic_id: renewalTopic.id, work_status: { kind: "busy" } });
-  await waitFor(() => expect(retryButton).toBeDisabled());
-  update({ type: "topic_activity", topic_id: renewalTopic.id, work_status: { kind: "idle" } });
-  await waitFor(() => expect(retryButton).toBeEnabled());
-  await fireEvent.click(retryButton);
-  await waitFor(() => expect(retry).toHaveBeenCalledExactlyOnceWith(bot.bot_id, id(8)));
 });
 
 test.each([

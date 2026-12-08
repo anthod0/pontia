@@ -66,10 +66,6 @@ pub enum ConversationUpdate {
         topic_id: String,
         work_status: crate::messages::topics::TopicWorkStatus,
     },
-    TopicNoReply {
-        topic_id: String,
-        message_id: String,
-    },
     Typing,
     Changed,
     Reset,

@@ -306,11 +306,6 @@ impl MessageService {
                     .fetch_one(&mut *tx)
                     .await?;
             topics::attach_reply(&mut tx, &message, &topic).await?;
-            sqlx::query("DELETE FROM bot_no_reply_notices WHERE bot_id=? AND topic_id=?")
-                .bind(bot_id)
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
             message.topics.push(topic);
         }
         let mut resolved = Vec::new();
@@ -357,18 +352,20 @@ impl MessageService {
                 at,
             });
         }
-        // The reply insert holds the SQLite write lock, so terminal and dispatch facts
-        // cannot move across this watermark before the reply commits.
-        let position = pontia_agent_control::EventDeliveryService::head_in(&mut tx).await?;
-        sqlx::query(
-            "INSERT INTO bot_reply_check_replies(check_id,reply_id,event_position)
-            SELECT message_id, ?, ? FROM bot_reply_checks WHERE bot_id=? AND topic_id IS ? AND session_id=?",
-        )
-        .bind(&message.id)
-        .bind(position)
-        .bind(bot_id).bind(topic_id).bind(session_id)
-        .execute(&mut *tx)
-        .await?;
+        if topic_id.is_none() {
+            // The reply insert holds the SQLite write lock, so terminal and dispatch facts
+            // cannot move across this watermark before the reply commits.
+            let position = pontia_agent_control::EventDeliveryService::head_in(&mut tx).await?;
+            sqlx::query(
+                "INSERT INTO bot_reply_check_replies(check_id,reply_id,event_position)
+                SELECT message_id, ?, ? FROM bot_reply_checks WHERE bot_id=? AND topic_id IS NULL AND session_id=?",
+            )
+            .bind(&message.id)
+            .bind(position)
+            .bind(bot_id).bind(session_id)
+            .execute(&mut *tx)
+            .await?;
+        }
         tx.commit().await?;
         Ok(SentReply {
             message,
@@ -515,26 +512,16 @@ impl MessageService {
 
     pub(crate) async fn retry(&self, bot_id: &str, id: &str) -> Result<BotMessage> {
         let mut tx = self.pool.begin().await?;
-        let notice = sqlx::query(
-            "DELETE FROM bot_no_reply_notices WHERE bot_id=? AND topic_id IS NOT NULL AND message_id=?",
-        )
-        .bind(bot_id)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
         let mut message = sqlx::query_as(
             "UPDATE bot_messages SET status = 'normal'
-             WHERE bot_id = ? AND id = ? AND (status = 'failed' OR ?) RETURNING *",
+             WHERE bot_id = ? AND id = ? AND status = 'failed' RETURNING *",
         )
         .bind(bot_id)
         .bind(id)
-        .bind(notice.rows_affected() > 0)
         .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(|| {
-            Error::StateConflict(
-                "Only failed or unanswered messages in this Bot chat can be retried".into(),
-            )
+            Error::StateConflict("Only failed messages in this Bot chat can be retried".into())
         })?;
         hydrate_messages_topics(&mut tx, vec![&mut message]).await?;
         tx.commit().await?;

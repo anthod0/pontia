@@ -3,7 +3,8 @@
   import { formatRelativeTime } from '$lib/format'
   import type { Bot, BotTopicSummary } from '../../api/types'
   import BotAvatar from './BotAvatar.svelte'
-  import { currentLocale } from '$lib/i18n'
+  import { botWorkStatusLabel } from '$lib/i18n/status'
+  import { currentLocale, t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
   import * as Sidebar from '$lib/components/ui/sidebar'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
@@ -20,6 +21,7 @@
     active: boolean
     onselect?: () => void
   } = $props()
+  const workStatus = $derived(topic.status === 'open' && topic.work_status.kind !== 'idle' ? topic.work_status : null)
   const device = useDeviceRuntime()
   function select(params: Record<string,string>) {
     onselect?.()
@@ -35,7 +37,7 @@
       <Sidebar.MenuSubButton href={href + '?' + new URLSearchParams({topic:topic.id})} class={'relative h-[30px] gap-1.5 text-13 data-active:font-semibold peer/menu-button touch-target:min-h-11 touch-target:pr-11' + (bot ? '' : ' pr-7')} isActive={active}
         aria-current={active ? 'page' : undefined} onclick={event => {event.preventDefault(); void select({topic:topic.id})}}>
         {#if bot}
-          <span role="img" aria-label={bot.name} title={bot.name} class="shrink-0"><BotAvatar class="size-5" shape={bot.avatar_shape} color={bot.avatar_color}/></span>
+          <span role="img" aria-label={bot.name} title={bot.name} class="shrink-0"><BotAvatar class="size-5" shape={bot.avatar_shape} color={bot.avatar_color} working={!!workStatus}/></span>
         {:else}
           <span class="text-muted-foreground">#</span>
         {/if}
@@ -43,7 +45,7 @@
         {#if topic.pinned}<PushPinIcon class="size-3! text-muted-foreground"/>{/if}
         {#if bot}
           <span class="ml-auto flex shrink-0 items-center gap-2">
-            <TopicActivity {topic}/>
+            {#if workStatus}<span class="sr-only">{botWorkStatusLabel(workStatus, $t)}</span>{/if}
             <time class="text-xs text-muted-foreground transition-opacity group-hover/topic:opacity-0 group-has-[:focus-visible]/topic:opacity-0 group-has-[[aria-expanded=true]]/topic:opacity-0" datetime={topic.last_activity_at}>{formatRelativeTime(topic.last_activity_at, $currentLocale)}</time>
           </span>
         {:else}

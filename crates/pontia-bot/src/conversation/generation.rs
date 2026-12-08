@@ -350,12 +350,13 @@ impl ConversationService {
     async fn settle_all_reply_checks(&self) -> Result<bool> {
         let mut settled = true;
         let mut first_error = None;
-        let targets: Vec<(String, Option<String>)> =
-            sqlx::query_as("SELECT DISTINCT bot_id,topic_id FROM bot_reply_checks")
-                .fetch_all(&self.control.db())
-                .await?;
-        for (bot, topic) in targets {
-            let activity = self.target_activity(&bot, topic.as_deref());
+        let targets: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT bot_id FROM bot_reply_checks WHERE topic_id IS NULL",
+        )
+        .fetch_all(&self.control.db())
+        .await?;
+        for bot in targets {
+            let activity = self.activity(&bot);
             let Ok(_delivery) = activity.delivery.try_lock() else {
                 settled = false;
                 continue;
@@ -379,11 +380,11 @@ impl ConversationService {
         let Some(binding) = crate::session_reference::BotSessionRef::from_ownership(&owner) else {
             return Ok(true);
         };
-        if !matches!(binding.role, BotRole::Bot | BotRole::Topic) {
+        if !matches!(binding.role, BotRole::Bot) {
             return Ok(true);
         }
         let bot_id = binding.bot_id;
-        let activity = self.target_activity(bot_id, binding.topic_id);
+        let activity = self.activity(bot_id);
         let Ok(_delivery) = activity.delivery.try_lock() else {
             return Ok(false);
         };

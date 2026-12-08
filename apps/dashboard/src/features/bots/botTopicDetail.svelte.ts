@@ -55,10 +55,7 @@ export function createBotTopicDetail(
       .flatMap((page) => page.entries)
       .filter((entry) => entry.membership !== "root"),
   );
-  function updateActivity(
-    topicId: string,
-    patch: Partial<Pick<BotTopicSummary, "work_status" | "no_reply_message_id">>,
-  ) {
+  function updateActivity(topicId: string, patch: Pick<BotTopicSummary, "work_status">) {
     const client = device.queryClient;
     const detailKey = ["bot-topics", botId, "detail", topicId];
     const listKey = ["bot-topics", botId, "list"];

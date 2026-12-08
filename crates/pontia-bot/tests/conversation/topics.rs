@@ -563,15 +563,12 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
     assert!(
         quoted.delivery.is_some() && quoted.message.topics.is_empty() && second.delivery.is_some()
     );
-    let targets: Vec<(String, Option<String>)> = sqlx::query_as("SELECT session_id,topic_id FROM bot_reply_checks WHERE message_id IN (?,?) ORDER BY topic_id")
-        .bind(quoted.message.id).bind(second.message.id).fetch_all(&pool).await.unwrap();
-    assert_eq!(targets.len(), 2);
-    assert_eq!(targets[0], (main.clone(), None));
-    assert_eq!(targets[1].1.as_deref(), Some(topics[1].id.as_str()));
-    assert_ne!(targets[1].0, main);
+    let second_session: String = sqlx::query_scalar("SELECT s.session_id FROM sessions s JOIN bot_topics t ON t.session_ref=s.application_ref WHERE t.id=?")
+        .bind(&topics[1].id).fetch_one(&pool).await.unwrap();
+    assert_ne!(second_session, main);
     assert_eq!(refs().await.unwrap(), 2);
     let reply = ReplyRequest {
-        session_id: targets[1].0.clone(),
+        session_id: second_session.clone(),
         input: Reply {
             message: "done".into(),
             related_to: vec![],
@@ -583,7 +580,7 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
     assert_eq!(sent.message.topics[0].id, topics[1].id);
     let checks: Vec<Option<String>> = sqlx::query_scalar("SELECT topic_id FROM bot_reply_check_replies r JOIN bot_reply_checks c ON c.message_id=r.check_id WHERE r.reply_id=?")
         .bind(&sent.message.id).fetch_all(&pool).await.unwrap();
-    assert_eq!(checks, [Some(topics[1].id.clone())]);
+    assert!(checks.is_empty());
     let states: (bool,bool,bool) = sqlx::query_as("SELECT (SELECT awaiting_reply FROM bots WHERE bot_id=?),
         (SELECT awaiting_reply FROM bot_topics WHERE id=?),(SELECT awaiting_reply FROM bot_topics WHERE id=?)")
         .bind(&bot).bind(&topics[0].id).bind(&topics[1].id).fetch_one(&pool).await.unwrap();
@@ -603,7 +600,7 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
             .await
             .is_err()
     );
-    assert!(service.resolve(&targets[1].0).await.is_ok());
+    assert!(service.resolve(&second_session).await.is_ok());
     assert!(
         !service
             .chat(&bot)
@@ -618,7 +615,7 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
         .update_topic(&bot, &topics[1].id, patch(TopicStatus::Archived))
         .await
         .unwrap();
-    assert!(service.resolve(&targets[1].0).await.is_err());
+    assert!(service.resolve(&second_session).await.is_err());
     assert_eq!(refs().await.unwrap(), 1);
     service
         .update_topic(&bot, &topics[1].id, patch(TopicStatus::Open))
@@ -638,7 +635,7 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
     );
     assert_ne!(
         client.inputs.lock().unwrap().last().unwrap().session_id,
-        targets[1].0
+        second_session
     );
 }
 
@@ -820,7 +817,7 @@ async fn topic_helpers_reply_and_notify_the_initiating_session() {
 }
 
 #[tokio::test]
-async fn topic_todos_are_scoped_and_a_reply_clears_the_unanswered_notice() {
+async fn topic_todos_are_scoped() {
     let (_root, pool, client, _, service) = fixture().await;
     let (bot, _) = bot(&service).await;
     let root = service.chat(&bot).await.unwrap().messages.remove(0);
@@ -859,33 +856,6 @@ async fn topic_todos_are_scoped_and_a_reply_clears_the_unanswered_notice() {
                 .1
         );
     }
-    sqlx::query("INSERT INTO bot_no_reply_notices(id,bot_id,topic_id,turn_id,created_at,timeline_ms,message_id) VALUES ('notice',?,?,'turn','now',0,?)").bind(&bot).bind(&topic.id).bind(&question.id).execute(&pool).await.unwrap();
-    service
-        .send_to_user(ReplyRequest {
-            session_id: session,
-            input: Reply {
-                message: "Found it".into(),
-                todo: false,
-                related_to: vec![],
-                resolve_todos: vec![],
-            },
-        })
-        .await
-        .unwrap();
-    let page = service
-        .list_topics(&bot, TopicListFilter::Open, None, 10)
-        .await
-        .unwrap();
-    assert!(page.topics[0].no_reply_message_id.is_none());
-    assert!(
-        service
-            .topic_messages_page(&bot, &topic.id, None, None, 10)
-            .await
-            .unwrap()
-            .topic
-            .no_reply_message_id
-            .is_none()
-    );
 }
 
 #[tokio::test]
