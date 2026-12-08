@@ -1099,10 +1099,9 @@ test("mobile topic navigation switches directly from one topic to another and ba
     next_before: null,
   }));
   render(MobileBotChatHarness, { botId: bot.bot_id });
-  const nav = within(await screen.findByRole("navigation", { name: "Topics" }));
-  await fireEvent.click(await nav.findByRole("button", { name: /Backups/ }));
+  await fireEvent.click(await screen.findByRole("button", { name: /Backups/ }));
   await waitFor(() => expect(new URL(location.href).searchParams.get("topic")).toBe(other.id));
-  await fireEvent.click(nav.getByRole("button", { name: "Message stream" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "Message stream" }));
   await waitFor(() => expect(new URL(location.href).searchParams.has("topic")).toBe(false));
 });
 

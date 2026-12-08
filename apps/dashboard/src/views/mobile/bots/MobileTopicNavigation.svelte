@@ -38,7 +38,7 @@
   const selected = 'bg-heading text-background'
 </script>
 
-<nav class="flex min-w-0 items-center gap-1 border-b px-2" aria-label={$t('botTopics.topics')}>
+<nav class="pointer-events-auto flex min-w-0 items-center gap-1 bg-surface/60 px-2 backdrop-blur-sm" aria-label={$t('botTopics.topics')}>
   <div bind:this={strip} class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 pr-7 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] [scrollbar-width:none]">
     <button class={[chip,!chat.view.topic ? selected : 'mobile-glass']} aria-current={!chat.view.topic ? 'page' : undefined} onclick={() => openBotView(chat.botId)}>{$t('botTopics.stream')}</button>
     {#each rows as topic (topic.id)}

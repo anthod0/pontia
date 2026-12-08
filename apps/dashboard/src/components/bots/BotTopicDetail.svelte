@@ -22,12 +22,14 @@
     ontodos,
     mobile,
     bottomInset,
+    navigation,
     root = $bindable(),
   }: {
     chat: BotChatController
     row: Snippet<[BotMessage]>
     ontodos: () => void
     mobile: boolean
+    navigation?: Snippet
     bottomInset: number
     root?: HTMLElement
   } = $props()
@@ -82,22 +84,36 @@
   const totalSize = $derived($virtualizer.getTotalSize())
   let pinned = $state(true)
   let headerHeight = $state(0)
+  let topInset = $state(0)
   let height = $state(0)
   let lastTop = 0
+  let firstKey: string | undefined
 
   $effect.pre(() => {
     const list = rows
+    const scrollMargin = topInset
     const paddingStart = 16 + (detail.query.hasNextPage ? headerHeight + 14 : 0)
     const paddingEnd = 16 + (mobile ? bottomInset : 0)
     const followOnAppend = !chat.view.message && !detail.focused
     if (!root) return
+    const oldFirst = firstKey
+    firstKey = list[0]?.key
+    const prepended = mobile && oldFirst && firstKey !== oldFirst && list.some(item => item.key === oldFirst)
+    // Preserve the first visible row while the prepended rows settle to their measured heights.
+    const offset = root.scrollTop
+    const anchor = prepended && !pinned ? get(virtualizer).getVirtualItemForOffset(offset + scrollMargin) : undefined
+    const anchorIndex = anchor ? list.findIndex(item => item.key === anchor.key) : -1
+    const scrollPaddingStart = anchor ? anchor.start - offset : 0
     untrack(() => get(virtualizer).setOptions({
       count: list.length,
       getItemKey: index => list[index].key,
+      scrollMargin,
+      scrollPaddingStart,
       paddingStart,
       paddingEnd,
       followOnAppend,
     }))
+    if (anchorIndex >= 0) void tick().then(() => get(virtualizer).scrollToIndex(anchorIndex, { align: 'start' }))
   })
 
   $effect(() => {
@@ -198,6 +214,9 @@
 <div class="relative flex min-h-0 flex-1 flex-col">
   <div bind:this={root} bind:clientHeight={height} onscrollcapture={scroll} role="log" aria-label={$t('bots.messages')}
     class="no-scrollbar min-h-0 min-w-0 flex-1 overflow-auto px-3 [overflow-anchor:none] md:px-6">
+    {#if navigation}
+      <div class="mobile-bot-navigation -mx-3" bind:clientHeight={topInset}>{@render navigation()}</div>
+    {/if}
     {#if detail.query.error}<p role="alert">
         {detail.query.error.message}
         <Button variant="ghost" onclick={() => detail.query.refetch()}>{$t('common.retry')}</Button>
@@ -215,7 +234,7 @@
         {/if}
         {#each items as item (item.key)}
           {@const current = rows[item.index]}
-          <div class="absolute top-0 left-0 w-full" style:transform={`translateY(${item.start}px)`} data-index={item.index} use:measure>
+          <div class="absolute top-0 left-0 w-full" style:transform={`translateY(${item.start - topInset}px)`} data-index={item.index} use:measure>
             {#if current.kind === 'message'}
               {@render message(current.entry)}
             {:else if current.kind === 'contextEnd'}

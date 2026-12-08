@@ -662,8 +662,12 @@ body {
 .mobile-bot-chat [role="alert"]:first-child {
   margin-top: var(--mobile-header-h);
 }
-.mobile-bot-chat [role="log"] > [aria-hidden="true"]:first-child {
-  height: var(--mobile-header-h);
+.mobile-bot-navigation {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: var(--mobile-header-h, 56px);
+  pointer-events: none;
 }
 .mobile-bot-chat :is([data-shared-file], [data-shared-files]) {
   max-width: min(100%, 260px);

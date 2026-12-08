@@ -208,10 +208,9 @@
       <button class="min-h-11" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</button>
     </div>{/if}
   {#if timeline.bot}
-    <div class="shrink-0 pt-[var(--mobile-header-h,56px)]">
-      <MobileTopicNavigation {chat} name={timeline.bot.name}/>
-    </div>
-    <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={() => (todos = true)} />
+    <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={() => (todos = true)}>
+      {#snippet navigation()}<MobileTopicNavigation {chat} name={timeline.bot!.name}/>{/snippet}
+    </BotConversation>
     <div
       data-mobile-toast-anchor
       bind:clientHeight={dockHeight}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {tick} from 'svelte'
+  import {tick, type Snippet} from 'svelte'
   import type {BotMessage} from '../../api/types'
   import {openBotView} from '../../features/bots/topicRoute'
   import BotTopicDetail from './BotTopicDetail.svelte'
@@ -18,7 +18,7 @@
   import { createQuery } from '@tanstack/svelte-query'
   import { useDeviceRuntime } from '../../device/context'
   import { botWorkflowsQuery } from '../../features/workflows/queries'
-  let { chat, oncontext, onworkflowopen, ontodos, bottomInset = 0, mobile = false }: {chat: BotChatController; bottomInset?: number; mobile?: boolean; oncontext:(id:string)=>void; onworkflowopen:(id:string)=>void; ontodos:()=>void} = $props()
+  let { chat, oncontext, onworkflowopen, ontodos, navigation, bottomInset = 0, mobile = false }: {chat: BotChatController; navigation?: Snippet; bottomInset?: number; mobile?: boolean; oncontext:(id:string)=>void; onworkflowopen:(id:string)=>void; ontodos:()=>void} = $props()
   const timeline = $derived(chat.timeline)
   let creating=$state<BotMessage|null>(null)
   function topicAction(message:BotMessage){
@@ -48,9 +48,9 @@
     <BotMessageActions onraw={id => rawId = id} root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} ontopic={chat.view.mode==='stream'?topicAction:undefined}
       entry={id => chat.view.topic ? (chat.detail.root?.id===id ? chat.detail.root : chat.detail.entries.find(row=>row.id===id)) : timeline.entries.find(row => row.id === id)} bind:this={actions} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={chat.detail.topic?.status==='archived' ? undefined : chat.addQuote} />
     {#if chat.view.topic}
-      {#key chat.view.topic}<BotTopicDetail bind:this={chat.feed} {chat} {ontodos} {mobile} {bottomInset} bind:root={feedRoot} row={messageRow}/>{/key}
+      {#key chat.view.topic}<BotTopicDetail bind:this={chat.feed} {chat} {ontodos} {mobile} {bottomInset} {navigation} bind:root={feedRoot} row={messageRow}/>{/key}
     {:else}
-    <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} botId={chat.botId} {bottomInset} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
+    <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} botId={chat.botId} {bottomInset} {navigation} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
       {#snippet row(entry)}
         {#if entry.kind === 'peer_exchange'}
           <BotPeerExchange exchange={entry} bot={timeline.bot} peer={bots.data?.find(bot => bot.bot_id === entry.peerId)} {mobile} />
