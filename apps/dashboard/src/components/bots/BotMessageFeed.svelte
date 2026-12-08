@@ -9,11 +9,10 @@
   import { groupPeerExchanges, type BotFeedRow } from './peerExchanges'
   import { mobileToastLayout } from '$lib/components/ui/sonner/mobileToastLayout.svelte'
 
-  let { timeline, botId, typing, navigation, bottomInset=0, highlighted = null, root = $bindable(), row }: {
+  let { timeline, botId, typing, bottomInset=0, highlighted = null, root = $bindable(), row }: {
     timeline: BotTimeline
     botId: string
     root?: HTMLElement
-    navigation?: Snippet
     bottomInset?:number
     typing: boolean
     highlighted?: string | null
@@ -177,11 +176,7 @@
     onpointerdowncapture={() => intent++} onkeydowncapture={() => intent++} onscrollcapture={scroll}
     class="no-scrollbar min-h-0 flex-1 overflow-y-auto px-1 [overflow-anchor:none]">
     <!-- Keeps the oldest row clear of the transparent top bar the feed scrolls beneath. -->
-    {#if navigation}
-      <div class="mobile-bot-navigation -mx-1" bind:clientHeight={topInset}>{@render navigation()}</div>
-    {:else}
-      <div aria-hidden="true" class="h-14 md:h-12" bind:clientHeight={topInset}></div>
-    {/if}
+    <div aria-hidden="true" class="h-14 md:h-12 [.mobile-bot-chat_&]:h-[var(--mobile-header-h,60px)]" bind:clientHeight={topInset}></div>
     <div class="relative w-full" style:height={`${totalSize}px`}>
       {#if timeline.before}
         <div bind:clientHeight={headerHeight} class="absolute top-1 left-0 flex w-full items-center justify-center gap-2 text-sm">

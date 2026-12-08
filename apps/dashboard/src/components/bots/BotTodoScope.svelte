@@ -13,7 +13,7 @@
       aria-pressed={scope === option}
       onclick={() => (scope = option)}
     >
-      {$t(option ? 'botTopics.scope' : 'botTopics.all')}
+      {$t(option ? 'botTopics.scope' : 'common.all')}
     </Button>
   {/each}
 </div>

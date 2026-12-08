@@ -21,13 +21,11 @@
     row,
     mobile,
     bottomInset,
-    navigation,
     root = $bindable(),
   }: {
     chat: BotChatController
     row: Snippet<[BotMessage]>
     mobile: boolean
-    navigation?: Snippet
     bottomInset: number
     root?: HTMLElement
   } = $props()
@@ -212,8 +210,8 @@
 <div class="relative flex min-h-0 flex-1 flex-col">
   <div bind:this={root} bind:clientHeight={height} onscrollcapture={scroll} role="log" aria-label={$t('bots.messages')}
     class="no-scrollbar min-h-0 min-w-0 flex-1 overflow-auto px-3 [overflow-anchor:none] md:px-6">
-    {#if navigation}
-      <div class="mobile-bot-navigation -mx-3" bind:clientHeight={topInset}>{@render navigation()}</div>
+    {#if mobile}
+      <div aria-hidden="true" class="h-[var(--mobile-header-h,60px)]" bind:clientHeight={topInset}></div>
     {/if}
     {#if detail.query.error}<p role="alert">
         {detail.query.error.message}

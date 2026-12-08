@@ -30,7 +30,7 @@
   }
 </script>
 
-<MobileBotSheet bind:open fixed title={$t('bots.context')} subtitle={messages ? `${$t('bots.contextCount', { count: messages.length })}${range ? ` · ${range}` : ''}` : undefined}>
+<MobileBotSheet bind:open height="92dvh" title={$t('bots.context')} subtitle={messages ? `${$t('bots.contextCount', { count: messages.length })}${range ? ` · ${range}` : ''}` : undefined}>
   {#if !id}<p class="p-3 text-sm">{$t('bots.noSelection')}</p>{:else}<BotContextList
     {bot}
     selected={id}

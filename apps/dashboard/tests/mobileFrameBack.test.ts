@@ -19,3 +19,14 @@ test.each([
 
   await waitFor(() => expect(location.pathname).toBe(base + destination));
 });
+
+test.each([true, false])(
+  "topic back opens the Bot stream with mobileBack=%s",
+  async (mobileBack) => {
+    pushState(base + "/todos", {});
+    pushState(base + "/bots/review?topic=notes", { mobileBack });
+    render(MobileSettingsHost, { page: MobileBotTitlePlaceholder });
+    await fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(location.pathname + location.search).toBe(base + "/bots/review"));
+  },
+);

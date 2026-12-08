@@ -50,8 +50,7 @@
   function back() {
     if (stack.layers.length) stack.back()
     else if (path.startsWith('/bots/') && page.url.searchParams.has('topic')) {
-      if (page.state.mobileBack) history.back()
-      else void navigate(path, {view:'topics'}, {replaceState:true})
+      void navigate(path, undefined, {replaceState:true})
     } else if (page.state.mobileBack && !path.startsWith('/bots/')) history.back()
     else void navigate(parentTab(path), undefined, {scope: host.routeScope, replaceState: true})
   }

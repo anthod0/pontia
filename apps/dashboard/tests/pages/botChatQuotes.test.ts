@@ -1079,7 +1079,7 @@ test("the sidebar keeps a linked archived topic in its four shortcuts until the 
   expect(screen.queryByRole("link", { name: /Certificate renewal/ })).toBeNull();
 });
 
-test("mobile topic navigation switches directly from one topic to another and back to the stream", async () => {
+test("the mobile title switches topics and returns to the message stream", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");
   serve([reply]);
   const other = { ...renewalTopic, id: "backups", title: "Backups" };
@@ -1094,10 +1094,39 @@ test("mobile topic navigation switches directly from one topic to another and ba
     next_before: null,
   }));
   render(MobileBotChatHarness, { botId: bot.bot_id });
-  await fireEvent.click(await screen.findByRole("button", { name: /Backups/ }));
+  const title = await screen.findByRole("button", { name: /Certificate renewal.*Helper Bot/ });
+  expect(screen.queryByRole("navigation", { name: "Topics" })).toBeNull();
+  await fireEvent.click(title);
+  const sheet = within(await screen.findByRole("dialog", { name: "Helper Bot’s topics" }));
+  expect(sheet.getByRole("button", { name: /Certificate renewal/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await fireEvent.click(sheet.getByRole("button", { name: /Backups/ }));
   await waitFor(() => expect(new URL(location.href).searchParams.get("topic")).toBe(other.id));
-  await fireEvent.click(await screen.findByRole("button", { name: "Message stream" }));
-  await waitFor(() => expect(new URL(location.href).searchParams.has("topic")).toBe(false));
+  await fireEvent.click(await screen.findByRole("button", { name: /Backups.*Helper Bot/ }));
+  await fireEvent.click(await screen.findByRole("button", { name: /Message stream/ }));
+  await waitFor(() => expect(new URL(location.href).search).toBe(""));
+  await fireEvent.click(await screen.findByRole("button", { name: bot.name }));
+  expect(await screen.findByRole("button", { name: /Message stream/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
+
+test("a mobile archived-topics link opens the switcher over the Bot stream", async () => {
+  await goto("/dashboard/bots/quotes?view=topics&filter=archived");
+  serve([reply]);
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
+    topics: [{ ...renewalTopic, status: "archived" }],
+    next_before: null,
+  });
+  render(MobileBotChatHarness, { botId: bot.bot_id });
+  const sheet = within(await screen.findByRole("dialog", { name: "Helper Bot’s topics" }));
+  expect(sheet.getByRole("tab", { name: "Archived" })).toHaveAttribute("aria-selected", "true");
+  await fireEvent.click(sheet.getByRole("button", { name: /Message stream/ }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(location.pathname + location.search).toBe("/dashboard/bots/quotes");
 });
 
 test.each([

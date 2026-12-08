@@ -1,9 +1,13 @@
 <script lang="ts">
-  import { Button } from '$lib/components/ui/button'
   import BotTopicActions from '../../../components/bots/BotTopicActions.svelte'
+  import * as Sheet from '$lib/components/ui/sheet'
   import MobileBotSheet from './MobileBotSheet.svelte'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
-  import MobileTopicNavigation from './MobileTopicNavigation.svelte'
+  import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
+  import BotNewTopicButton from '../../../components/bots/BotNewTopicButton.svelte'
+  import BotTopicList from '../../../components/bots/BotTopicList.svelte'
+  import { openBotView } from '../../../features/bots/topicRoute'
+  import type { BotTopicFilter } from '../../../api/types'
   import MobilePanelEntry from '../../../shell/mobile/MobilePanelEntry.svelte'
   import { createGitWorkspace } from '$lib/botGitWorkspace'
   import { useMobileHeader } from '../../../shell/mobile/header'
@@ -60,6 +64,23 @@
   let dockHeight = $state(0)
   let menu = $state(false)
   let topicMenu = $state(false)
+  let switcher = $state(false)
+  let filter = $state<BotTopicFilter>('open')
+  $effect(() => {
+    if (chat.view.mode === 'list' && timeline.bot) {
+      filter = chat.view.filter
+      untrack(() => void openBotView(chat.botId, {}, true).then(() => switcher = true))
+    }
+  })
+  function openSwitcher() {
+    filter = chat.detail.topic?.status === 'archived' ? 'archived' : 'open'
+    switcher = true
+  }
+  function selectTopic(id?: string) {
+    stack.back(() => {
+      if ((id ?? null) !== chat.view.topic) void openBotView(chat.botId, id ? {topic:id} : {}, !!chat.view.topic)
+    })
+  }
   function openMenu() {
     if (chat.view.topic) topicMenu = true
     else menu = true
@@ -153,11 +174,20 @@
 {#snippet title()}
   {#if timeline.bot}<button
       class="mobile-glass flex min-h-11 min-w-0 items-center gap-2 rounded-chip px-3"
-      disabled={!!chat.view.topic && !chat.detail.topic} onclick={openMenu}
+      disabled={!!chat.view.topic && !chat.detail.topic} aria-haspopup="dialog" aria-expanded={switcher} onclick={openSwitcher}
     >
       <BotAvatar class="size-6" shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} />
-      <strong class="truncate">{chat.view.topic ? '# '+(chat.detail.topic?.title ?? $t('botTopics.topics')) : timeline.bot.name}</strong>
-      {#if chat.detail.topic?.status==='archived'}<ArchiveIcon/>{:else if chat.detail.topic?.pinned}<PushPinIcon/>{/if}
+      {#if chat.view.topic}
+        <span class="flex min-w-0 flex-col text-left leading-[1.15]">
+          <span class="flex items-center gap-1 text-[15px] font-semibold text-heading">
+            <span class="truncate"># {chat.detail.topic?.title ?? $t('botTopics.topics')}</span>
+            {#if chat.detail.topic?.status==='archived'}<ArchiveIcon class="size-3 shrink-0 text-muted-foreground"/>{:else if chat.detail.topic?.pinned}<PushPinIcon class="size-3 shrink-0 text-muted-foreground"/>{/if}
+          </span>
+          <span class="flex items-center gap-1 text-xs text-muted-foreground"><span class="truncate">{timeline.bot.name}</span><CaretDownIcon class="size-3 shrink-0"/></span>
+        </span>
+      {:else}
+        <span class="truncate text-base font-semibold text-heading">{timeline.bot.name}</span><CaretDownIcon class="size-3.5 shrink-0 text-muted-foreground"/>
+      {/if}
     </button>{:else if !timeline.refreshError}<MobileBotTitlePlaceholder />{/if}
 {/snippet}
 {#snippet headerActions()}
@@ -172,15 +202,9 @@
         <span class="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-chip bg-primary-solid px-1 text-11 font-semibold tabular-nums text-primary-foreground ring-2 ring-surface">{timeline.openTodoCount}</span>
       </button>
     {/if}
-    {#if chat.view.topic}
-      <Button variant="ghost" size="icon" class="mobile-icon" aria-label={$t('botTopics.actions')} disabled={!chat.detail.topic} onclick={openMenu}>
-        <DotsThreeVerticalIcon />
-      </Button>
-    {:else}
-      <button class="mobile-icon mobile-glass" aria-label={$t('chat.actions')} onclick={openMenu}>
-        <DotsThreeVerticalIcon />
-      </button>
-    {/if}
+    <button class="mobile-icon mobile-glass" aria-label={$t(chat.view.topic ? 'botTopics.actions' : 'chat.actions')} disabled={!!chat.view.topic && !chat.detail.topic} onclick={openMenu}>
+      <DotsThreeVerticalIcon />
+    </button>
   </div>
 {/snippet}
 {#if imageOpen && image}
@@ -215,9 +239,15 @@
       <button class="min-h-11" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</button>
     </div>{/if}
   {#if timeline.bot}
-    <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={() => (todos = true)}>
-      {#snippet navigation()}<MobileTopicNavigation {chat} name={timeline.bot!.name}/>{/snippet}
-    </BotConversation>
+    <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={() => (todos = true)} />
+    <MobileBotSheet bind:open={switcher} height="85dvh">
+      {#snippet header()}
+        <BotAvatar class="size-5 shrink-0" shape={timeline.bot!.avatar_shape} color={timeline.bot!.avatar_color} />
+        <Sheet.Title class="min-w-0 flex-1 truncate text-lg font-semibold">{$t('botTopics.namedTopics', { name: timeline.bot!.name })}</Sheet.Title>
+        <BotNewTopicButton mobile botId={chat.botId} onopen={selectTopic}/>
+      {/snippet}
+      <BotTopicList {chat} initialFilter={filter} onselect={selectTopic}/>
+    </MobileBotSheet>
     <div
       data-mobile-toast-anchor
       bind:clientHeight={dockHeight}
