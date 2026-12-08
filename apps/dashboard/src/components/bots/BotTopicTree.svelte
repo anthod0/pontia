@@ -48,7 +48,7 @@
   }
   const commands = createTopicCommands(device, untrack(() => botId), () => href)
   const actions = {...commands, jumpTo: (id: string) => select({message:id})}
-  const rowClass = 'relative h-[30px] gap-1.5 rounded-item text-13 data-active:font-semibold data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-[3px] data-active:before:rounded-full data-active:before:bg-heading'
+  const rowClass = 'relative h-[30px] gap-1.5 text-13 data-active:font-semibold'
   function arrows(event: KeyboardEvent) {
     if (!['ArrowUp','ArrowDown'].includes(event.key) || !(event.target instanceof HTMLAnchorElement)) return
     const links = [...(event.currentTarget as HTMLElement).querySelectorAll('a')]
