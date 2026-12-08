@@ -43,7 +43,7 @@ export function createBotChat(botId: string) {
   let drafts = $state<Record<string, string>>({});
   let typing = $state(false);
   let retrying = $state<string[]>([]);
-  let feed = $state.raw<{ scrollToEntry(id: string): void; followSend(): void }>();
+  let feed = $state.raw<{ scrollToEntry?(id: string): void; followSend(): void }>();
   let composer = $state.raw<{ focusInput(): void; submit(): boolean }>();
   const quotes = new Map<string, ReturnType<typeof createQuoteDraft>>();
   const quoteDraft = $derived.by(() => {
@@ -144,7 +144,7 @@ export function createBotChat(botId: string) {
       }
       await tick();
       if (timeline.signal.aborted) return;
-      feed?.scrollToEntry(id);
+      feed?.scrollToEntry?.(id);
       highlighted = id;
       highlightedPath = path;
       clearTimeout(highlightTimer);

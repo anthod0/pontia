@@ -6,9 +6,10 @@
 
   const ANIMATION_MS = 200
 
-  let { sentinel, root = null, onclick, onpinnedchange, class: className }: {
+  let { show, sentinel, root = null, onclick, onpinnedchange, class: className }: {
+    show?: boolean
     /** Shown while this element is outside the scroll viewport. */
-    sentinel: HTMLElement | null | undefined
+    sentinel?: HTMLElement | null | undefined
     /** The scroll container, or null for the document viewport. */
     root?: Element | null
     onclick: () => void
@@ -38,6 +39,10 @@
   }
 
   $effect(() => {
+    if (show !== undefined) {
+      setVisible(show)
+      return
+    }
     if (!sentinel) return
     const observer = new IntersectionObserver(([entry]) => {
       if (entry) setVisible(!entry.isIntersecting)

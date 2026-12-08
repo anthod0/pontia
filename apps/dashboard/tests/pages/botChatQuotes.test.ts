@@ -1125,6 +1125,80 @@ test("a long topic mounts a window of messages and loads older context above the
   expect(feed.getByText("Reply 2")).toBeVisible();
 });
 
+test.each([
+  ["desktop", BotChatPage],
+  ["mobile", MobileBotChatHarness],
+] as const)(
+  "%s follows a topic send and the scroll button after scrolling up",
+  async (_, component) => {
+    await goto("/dashboard/bots/quotes?topic=btop_1");
+    serve([reply]);
+    vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+      topic: renewalTopic,
+      root_message: reply,
+      entries: [],
+      next_before: null,
+    });
+    const delivery = Promise.withResolvers<BotMessage>();
+    const send = sent().mockReturnValueOnce(delivery.promise);
+    testDevice.connection.sseStatus.set("open");
+    render(component, { botId: bot.bot_id });
+    await screen.findByText("certificate");
+    const log = screen.getByRole("log");
+    Object.defineProperty(log, "scrollHeight", { value: 5000 });
+    const scrollTo = vi.fn();
+    log.scrollTo = scrollTo;
+    const button = { name: "Scroll to bottom" };
+    expect(screen.queryByRole("button", button)).toBeNull();
+
+    async function scrollUp() {
+      log.scrollTop = 3000;
+      await fireEvent.scroll(log);
+      log.scrollTop = 500;
+      await fireEvent.scroll(log);
+      scrollTo.mockClear();
+      return screen.findByRole("button", button);
+    }
+
+    await fireEvent.click(await scrollUp());
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 3000 }));
+    await waitFor(() => expect(screen.queryByRole("button", button)).toBeNull());
+
+    await typeReply("Please renew it");
+    await scrollUp();
+    await fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(send).toHaveBeenCalledWith(bot.bot_id, "Please renew it", renewalTopic.id);
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 3000 }));
+    await waitFor(() => expect(screen.queryByRole("button", button)).toBeNull());
+    delivery.resolve(message(99, "user_input", "Please renew it"));
+  },
+);
+
+test("sending from a located topic reply restores the latest messages before delivery", async () => {
+  const older = message(2, "bot_reply", "Earlier reply");
+  const latest = message(42, "bot_reply", "Latest reply");
+  await goto(`/dashboard/bots/quotes?topic=btop_1&message=${older.id}`);
+  serve([reply]);
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockImplementation(
+    async (_bot, _topic, page) => ({
+      topic: renewalTopic,
+      root_message: reply,
+      entries: [{ ...(page.around ? older : latest), membership: "reply" }],
+      next_before: null,
+    }),
+  );
+  const delivery = Promise.withResolvers<BotMessage>();
+  sent().mockReturnValueOnce(delivery.promise);
+  render(BotChatPage, { botId: bot.bot_id });
+  await screen.findByText(older.content);
+  await screen.findByRole("button", { name: "Scroll to bottom" });
+  await typeReply("Follow up");
+  await fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await screen.findByText(latest.content);
+  expect(screen.queryByText(older.content)).toBeNull();
+  delivery.resolve(message(99, "user_input", "Follow up"));
+});
+
 test("opens a quoted topic reply in its topic and highlights the target", async () => {
   await goto("/dashboard/bots/quotes");
   const target = { ...message(2, "bot_reply", "Renewed"), topics: [renewalTopic] };
