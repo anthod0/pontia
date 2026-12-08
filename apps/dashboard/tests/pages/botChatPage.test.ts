@@ -726,12 +726,15 @@ test("on wide screens the URL keeps the side panel and its tab without adding hi
   expect(screen.queryByRole("complementary", { name: "Sidebar" })).not.toBeInTheDocument();
 });
 
-test("an unknown tab in the URL opens the side panel on Todo", async () => {
+test("an unknown tab in the URL leaves the Bot panel closed", async () => {
   emptyBotChat();
   history.replaceState({}, "", "?panel=unknown");
   render(BotChatPreviewHarness, { botId: bot.bot_id });
-  const panel = await screen.findByRole("complementary", { name: "Sidebar" });
-  expect(within(panel).getByRole("tab", { name: /Todo/ })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("button", { name: "Sidebar" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
 });
 
 test("on narrower screens Back closes the side panel and closing it goes back", async () => {

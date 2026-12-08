@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state'
+  import { panelToggleRequested } from '$lib/sidePanelRoute.svelte'
   import CornersOutIcon from 'phosphor-svelte/lib/CornersOutIcon'
   import CornersInIcon from 'phosphor-svelte/lib/CornersInIcon'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -20,6 +22,9 @@
     ref?: HTMLElement | null
   } = $props()
   const mobile = new IsMobile(1024)
+  const overlayMotion = $derived(mobile.current && panelToggleRequested(page.url.pathname, open)
+    ? 'motion-safe:data-[state=open]:animate-in motion-safe:data-[state=closed]:animate-out motion-reduce:animate-none!'
+    : 'animate-none!')
   let dock = $state<HTMLDivElement>()
   let renderDock = $state(false)
   let fullscreen = $state(false)
@@ -81,15 +86,15 @@
 {#if mobile.current}
   <Dialog.Root {open} onOpenChange={next => { if (!next) close() }}>
     <Dialog.Portal>
-      <Dialog.Overlay class="z-(--layer-panel) duration-200 motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:pointer-events-none motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
+      <Dialog.Overlay class={[overlayMotion, 'z-(--layer-panel) duration-200 data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=closed]:pointer-events-none']} />
       <DialogPrimitive.Content bind:ref {...props} inert={!open} onCloseAutoFocus={restoreFocus} aria-modal="true" aria-labelledby={undefined} aria-describedby={undefined}
-        class={panelClass + ' fixed right-0 top-(--visual-viewport-top) z-(--layer-panel) h-(--visual-viewport-height) w-full pb-[env(safe-area-inset-bottom)] motion-safe:[animation-duration:200ms] motion-safe:data-[state=open]:animate-in data-[state=open]:slide-in-from-right motion-safe:data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right'}>
+        class={[panelClass, overlayMotion, 'fixed right-0 top-(--visual-viewport-top) z-(--layer-panel) h-(--visual-viewport-height) w-full pb-[env(safe-area-inset-bottom)] duration-200 data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right']}>
         {@render children(false, fullscreenButton)}
       </DialogPrimitive.Content>
     </Dialog.Portal>
   </Dialog.Root>
 {:else}
-  <div bind:this={dock} data-docked-panel-open={open || undefined} data-docked-panel-fullscreen={(open && fullscreen) || undefined} inert={!open} aria-hidden={!open}
+  <div bind:this={dock} data-docked-panel-fullscreen={(open && fullscreen) || undefined} inert={!open} aria-hidden={!open}
     class="fixed inset-y-0 right-0 z-(--layer-panel) w-(--file-preview-width) overflow-hidden">
     {#if renderDock}
       <aside bind:this={ref} {...props} class={panelClass + ' dock-content relative h-full w-(--file-preview-target-width) shrink-0'}>

@@ -3,7 +3,8 @@
   import { slide } from 'svelte/transition'
   import { prefersReducedMotion } from 'svelte/motion'
   import { MediaQuery } from 'svelte/reactivity'
-  import { panelTab } from '$lib/sidePanelQuery'
+  import { panelTab, supportedPanelTab } from '$lib/sidePanelQuery'
+  import { panelToggleRequested } from '$lib/sidePanelRoute.svelte'
   import { fitsTopicColumn, provideTopicColumn, TopicColumn, TOPIC_COLUMN_WIDTH } from '../../features/bots/topicColumn.svelte'
   import type { Snippet } from 'svelte'
   import * as Sidebar from '$lib/components/ui/sidebar/index.js'
@@ -27,8 +28,10 @@
   let currentPath = $state(dashboardRelativePath())
   let availableWidth = $state(0)
   const docked = new MediaQuery('(min-width: 1024px)')
+  const panelOpen = $derived(supportedPanelTab(dashboardRelativePath(page.url.pathname), panelTab(page.url.searchParams)) !== null)
+  const animatePanel = $derived(docked.current && panelToggleRequested(page.url.pathname, panelOpen))
   const column = provideTopicColumn(new TopicColumn(
-    () => fitsTopicColumn(availableWidth, docked.current && panelTab(page.url.searchParams) !== null),
+    () => fitsTopicColumn(availableWidth, docked.current && panelOpen),
     () => !!page.params.botId,
   ))
   const topBarAction = provideTopBarAction()
@@ -83,11 +86,11 @@
   {@render sidebar()}
   <div class="flex min-w-0 flex-1" bind:clientWidth={availableWidth} style:--topic-column-width={`${TOPIC_COLUMN_WIDTH}px`}>
     {#if column.visible}
-      <div class="sticky top-0 h-svh shrink-0" transition:slide={{ axis: 'x', duration: prefersReducedMotion.current ? 0 : 200 }}>
+      <div class="sticky top-0 h-svh shrink-0" transition:slide={{ axis: 'x', duration: column.toggling && !prefersReducedMotion.current ? 200 : 0 }}>
         {@render topicColumn()}
       </div>
     {/if}
-    <div class="file-preview-layout flex min-w-0 flex-1"
+    <div class="file-preview-layout flex min-w-0 flex-1" class:panel-open={panelOpen} class:animate-panel={animatePanel}
       style:--chat-min-width={`${CHAT_MIN_WIDTH}px`}
       style:--file-preview-min-width={`${FILE_PREVIEW_MIN_WIDTH}px`}
       style:--file-preview-saved-width={$filePreviewWidth === null ? undefined : `${$filePreviewWidth}px`}>
@@ -139,7 +142,7 @@
       );
       --file-preview-width: calc(var(--file-preview-open) * var(--file-preview-target-width));
     }
-    :global(.file-preview-layout:has([data-docked-panel-open])) {
+    :global(.file-preview-layout.panel-open) {
       --file-preview-open: 1;
     }
     :global(.file-preview-layout:has([data-docked-panel-fullscreen]) > [data-slot="sidebar-inset"]) {
@@ -153,7 +156,7 @@
     }
   }
   @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-    :global(.file-preview-layout) {
+    :global(.file-preview-layout.animate-panel) {
       transition: --file-preview-open 200ms ease-out;
     }
   }

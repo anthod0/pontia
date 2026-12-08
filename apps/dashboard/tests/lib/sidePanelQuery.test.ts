@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { panelTab, writePanel } from "../../src/lib/sidePanelQuery";
+import { panelTab, supportedPanelTab, writePanel } from "../../src/lib/sidePanelQuery";
 
 test("the explicit tab takes precedence over a legacy workflow link", () => {
   expect(panelTab(new URLSearchParams("workflow=one"))).toBe("workflows");
@@ -13,4 +13,14 @@ test("only the active selection is serialized and preview links round-trip intac
   expect(Object.fromEntries(url.searchParams)).toEqual({ panel: "preview", preview });
   writePanel(url, null);
   expect(url.search).toBe("");
+});
+
+test.each([
+  ["/bots/a", "context", "context"],
+  ["/chat/b", "files", "files"],
+  ["/chat/b", "context", null],
+  ["/bots", "files", null],
+  ["/settings/common", "files", null],
+] as const)("resolves the docked tab for %s with panel=%s", (path, tab, expected) => {
+  expect(supportedPanelTab(path, tab)).toBe(expected);
 });

@@ -1,11 +1,25 @@
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import { untrack } from "svelte";
+import { tick, untrack } from "svelte";
 import { panelTab, writePanel, type PanelItems } from "./sidePanelQuery";
 import { MediaQuery } from "svelte/reactivity";
 
-/** The query parameter that holds the open side panel's tab. Without it the panel is closed. */
-export const sidePanelParam = "panel";
+// Sampled when the URL changes. History traversal and page mounts have no pending toggle.
+let toggle: { pathname: string; open: boolean } | undefined;
+
+export function panelToggleRequested(pathname: string, open: boolean) {
+  return toggle?.pathname === pathname && toggle.open === open;
+}
+
+async function togglePanel(open: boolean, navigate: () => Promise<void>) {
+  const request = (toggle = { pathname: location.pathname, open });
+  try {
+    await navigate();
+    await tick();
+  } finally {
+    if (toggle === request) toggle = undefined;
+  }
+}
 
 /**
  * A right-hand side panel whose open state and tab live in the page URL, as `?panel=<tab>`,
@@ -55,10 +69,11 @@ export class SidePanelRoute<Tab extends string> {
   }
 
   get open(): boolean {
-    return panelTab(page.url.searchParams) !== null;
+    const value = panelTab(page.url.searchParams);
+    return this.#tabs.some((tab) => tab === value);
   }
 
-  /** The tab in the URL; an unknown one shows the tab last chosen. */
+  /** The tab in the URL; the last chosen tab is used when reopening. */
   get tab(): Tab {
     const value = panelTab(page.url.searchParams);
     return this.#tabs.find((tab) => tab === value) ?? this.#last;
@@ -74,8 +89,11 @@ export class SidePanelRoute<Tab extends string> {
   show(tab: Tab = this.tab): Promise<void> {
     this.#last = tab;
     if (this.#closing) return this.#closing;
-    const push = !this.open && !this.wide;
-    return this.#go(tab, push ? { ...page.state, sidePanel: true } : page.state, !push);
+    if (this.open) return this.#go(tab, page.state, true);
+    const push = !this.wide;
+    return togglePanel(true, () =>
+      this.#go(tab, push ? { ...page.state, sidePanel: true } : page.state, !push),
+    );
   }
 
   /** Closes the panel. The promise settles once the URL no longer opens it. */
@@ -83,6 +101,10 @@ export class SidePanelRoute<Tab extends string> {
     if (this.#closing) return this.#closing;
     if (!this.open) return Promise.resolve();
     this.#last = this.tab;
+    return togglePanel(false, () => this.#close());
+  }
+
+  #close(): Promise<void> {
     if (!page.state.sidePanel) return this.#go(null, page.state, true);
     // The overlay added this history entry, so closing it goes back instead of adding another.
     const closing = (this.#closing = new Promise<void>((resolve) => {

@@ -2,9 +2,7 @@ import { page } from "$app/state";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import { goto } from "$app/navigation";
 import { dashboardPath } from "$lib/dashboardRoutes";
-import { botPanelTabs } from "$lib/botPanelTab";
-import { sessionPanelTabs } from "$lib/sessionPanelTab";
-import { sidePanelParam } from "$lib/sidePanelRoute.svelte";
+import { supportedPanelTab } from "$lib/sidePanelQuery";
 
 export {
   dashboardPath,
@@ -31,13 +29,10 @@ export async function navigate(
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value != null) url.searchParams.set(key, value);
   }
-  const panel = preserveSidePanel ? page.url.searchParams.get(sidePanelParam) : null;
-  const tabs = path.startsWith("/chat/")
-    ? sessionPanelTabs
-    : path.startsWith("/bots/")
-      ? botPanelTabs
-      : [];
-  if (panel && tabs.some((tab) => tab === panel)) url.searchParams.set(sidePanelParam, panel);
+  const panel = preserveSidePanel
+    ? supportedPanelTab(path, page.url.searchParams.get("panel"))
+    : null;
+  if (panel) url.searchParams.set("panel", panel);
   const state: App.PageState = {};
   if (isMobileShell()) state.mobileBack = !options.replaceState || page.state.mobileBack;
   if (deviceSwitch) state.deviceSwitch = true;

@@ -1,4 +1,6 @@
 import { parseLocalhostPreviewTarget, type LocalhostPreviewTarget } from "./localhostPreview";
+import { botPanelTabs } from "./botPanelTab";
+import { sessionPanelTabs } from "./sessionPanelTab";
 
 export type PanelItems = {
   file?: string | null;
@@ -20,6 +22,13 @@ const panelKeys = ["panel", ...Array.from(itemKeys.values()).flat()];
 
 export function panelTab(params: URLSearchParams) {
   return params.get("panel") ?? (params.get("workflow") ? "workflows" : null);
+}
+
+export function supportedPanelTab(path: string, value: string | null) {
+  const [, section, id, extra] = path.split("/");
+  if (!id || extra) return null;
+  const tabs = section === "bots" ? botPanelTabs : section === "chat" ? sessionPanelTabs : [];
+  return tabs.find((tab) => tab === value) ?? null;
 }
 
 export function writePanel(url: URL, tab: string | null, items: PanelItems = {}) {

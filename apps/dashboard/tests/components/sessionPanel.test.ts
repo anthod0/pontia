@@ -419,15 +419,13 @@ test("a session URL without the panel shows it closed", async () => {
   expect(location.search).toBe("?panel=git");
 });
 
-test("switching to a Session with an unknown panel opens Files and keeps the incoming URL", () => {
+test("switching to a Session with an unknown panel keeps the panel closed and preserves the incoming URL", () => {
   const search = "?custom=x%20y&panel=unknown&workspace=one&context";
   history.replaceState({ deviceSwitch: true }, "", search);
   dispatchEvent(new PopStateEvent("popstate"));
   render(SessionPanelHarness);
-  expect(within(sidePanel()).getByRole("tab", { name: "Files" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  expect(sidebarButton()).toHaveAttribute("aria-pressed", "false");
+  expect(screen.queryByRole("complementary")).toBeNull();
   expect(location.search).toBe(search);
 });
 

@@ -1,3 +1,4 @@
+import { flushSync } from "svelte";
 import { afterEach, expect, test } from "vitest";
 import { TopicColumn, fitsTopicColumn } from "../src/features/bots/topicColumn.svelte";
 
@@ -37,4 +38,44 @@ test("detachment survives a narrow viewport, leaving Bot pages, and reopening th
   expect(restored.visible).toBe(true);
   restored.setDetached(false);
   expect(reopen().visible).toBe(false);
+});
+
+test("only explicit pin and unpin actions request motion when visibility changes", () => {
+  localStorage.setItem("pontia.topicColumnDetached", "true");
+  let fits = $state(false);
+  let botPage = $state(true);
+  const column = new TopicColumn(
+    () => fits,
+    () => botPage,
+  );
+  const changes: { visible: boolean; animate: boolean }[] = [];
+  const stop = $effect.root(() => {
+    $effect(() => {
+      changes.push({ visible: column.visible, animate: column.toggling });
+    });
+  });
+  try {
+    flushSync();
+    flushSync(() => {
+      fits = true;
+    });
+    flushSync(() => {
+      botPage = false;
+    });
+    flushSync(() => {
+      botPage = true;
+    });
+    column.setDetached(false);
+    column.setDetached(true);
+    expect(changes).toEqual([
+      { visible: false, animate: false },
+      { visible: true, animate: false },
+      { visible: false, animate: false },
+      { visible: true, animate: false },
+      { visible: false, animate: true },
+      { visible: true, animate: true },
+    ]);
+  } finally {
+    stop();
+  }
 });
