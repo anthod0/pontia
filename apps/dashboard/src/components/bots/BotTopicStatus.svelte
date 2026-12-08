@@ -4,7 +4,7 @@
   import { botWorkStatusLabel } from '$lib/i18n/status'
   import type { BotTopicSummary } from '../../api/types'
 
-  let { topic, iconOnly = false }: { topic: BotTopicSummary; iconOnly?: boolean } = $props()
+  let { topic }: { topic: BotTopicSummary } = $props()
   const archived = $derived(topic.status === 'archived')
   const running = $derived(!archived && topic.work_status.kind !== 'idle')
 </script>
@@ -15,7 +15,7 @@
   {:else}
     <span class={['size-2 rounded-full', running ? 'bg-heading motion-safe:animate-pulse' : 'border border-muted-foreground']}></span>
   {/if}
-  <span class={iconOnly ? 'sr-only' : undefined}>
+  <span class="sr-only">
     {archived ? $t('botTopics.archived') : topic.work_status.kind === 'idle' ? $t('state.idle') : botWorkStatusLabel(topic.work_status, $t)}
   </span>
 </span>

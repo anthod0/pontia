@@ -7,9 +7,6 @@
   import { Button } from '$lib/components/ui/button'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { t, type MessageKey } from '$lib/i18n'
-  import BotTopicStatus from './BotTopicStatus.svelte'
-  import MessageTime from '$lib/components/MessageTime.svelte'
-  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import SlidersHorizontalIcon from 'phosphor-svelte/lib/SlidersHorizontalIcon'
   import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
@@ -22,11 +19,10 @@
   let {
     chat,
     topic,
-    ontodos,
     children,
     sidebar = false,
     mobile = false,
-  }: { children?: Snippet<[Snippet]>; chat: Pick<BotChatController, 'jumpTo' | 'updateTopic' | 'rename' | 'copyTopicLink'>; topic: BotTopicSummary; ontodos?: () => void; mobile?: boolean; sidebar?: boolean } = $props()
+  }: { children?: Snippet<[Snippet]>; chat: Pick<BotChatController, 'jumpTo' | 'updateTopic' | 'rename' | 'copyTopicLink'>; topic: BotTopicSummary; mobile?: boolean; sidebar?: boolean } = $props()
   const stack = useMobileStack()
   const items = $derived<Array<{ icon: typeof LinkIcon; label: MessageKey; run: () => unknown }>>([
     ...(topic.root_message_id ? [{ icon: CrosshairIcon, label: 'botTopics.locate' as const, run: () => chat.jumpTo(topic.root_message_id!) }] : []),
@@ -43,36 +39,7 @@
       run: () => chat.updateTopic(topic, { status: topic.status === 'archived' ? 'open' : 'archived' }),
     },
   ])
-  const fields = $derived([
-    { label: $t('botTopics.messageCount'), value: $t('botTopics.messages', { n: topic.message_count }) },
-    { label: $t('botTopics.todoShort'), value: $t('botTopics.todos', { n: topic.open_todo_count }), action: ontodos },
-    { label: $t('botTopics.createdAt'), time: topic.created_at },
-    { label: $t(topic.archived_at ? 'botTopics.archivedAt' : 'common.updated'), time: topic.archived_at ?? topic.last_activity_at },
-  ])
 </script>
-
-{#snippet metadata()}
-  <div class="pb-2 text-xs text-muted-foreground">
-    <BotTopicStatus {topic} />{#if topic.pinned} · {$t('botTopics.pinned')}{/if}
-  </div>
-  <div class={mobile ? 'mb-2 grid grid-cols-2 gap-2' : ''}>
-    {#each fields as field (field.label)}
-      {@const action = field.action}
-      {#snippet contents()}
-        <span class="text-xs text-muted-foreground">{field.label}</span>
-        <span class="flex items-center gap-1">{#if field.time}<MessageTime value={field.time} class="px-0" />{:else}{field.value}{/if}{#if action}<CaretRightIcon class="size-3.5" />{/if}</span>
-      {/snippet}
-      {@const classes = mobile ? 'flex flex-col items-start gap-1 rounded-item bg-muted p-2.5 text-sm' : 'flex min-h-6 items-center justify-between text-xs'}
-      {#if action && mobile}
-        <button class={classes} onclick={() => stack?.back(action)}>{@render contents()}</button>
-      {:else if action}
-        <Menu.Item class={classes + ' -mx-2 px-2 py-0'} onSelect={action}>{@render contents()}</Menu.Item>
-      {:else}
-        <div class={classes}>{@render contents()}</div>
-      {/if}
-    {/each}
-  </div>
-{/snippet}
 
 {#snippet mobileItems()}
   {#each items as item (item.label)}<button class="mobile-row [&>svg]:size-5" onclick={() => stack?.back(item.run)}>
@@ -80,8 +47,7 @@
     </button>{/each}
 {/snippet}
 {#snippet trigger()}
-{#if ontodos && mobile}
-  {@render metadata()}
+{#if !children && mobile}
   {@render mobileItems()}
 {:else}
   <Menu.Root>
@@ -95,24 +61,16 @@
     {:else}
       <Menu.Trigger>
         {#snippet child({ props })}
-          <Button {...props} variant={ontodos ? 'outline' : 'ghost'} size={ontodos ? 'icon' : 'icon-xs'}
-            class={ontodos ? 'bg-muted/70' : undefined}
-            title={ontodos ? $t('botTopics.actions') : undefined} aria-label={$t(ontodos ? 'botTopics.actions' : 'chat.actions')}>
-            {#if ontodos}<SlidersHorizontalIcon />{:else}<DotsThreeIcon />{/if}
+          <Button {...props} variant="ghost" size={!children ? 'icon' : 'icon-xs'}
+            title={!children ? $t('botTopics.actions') : undefined} aria-label={$t(!children ? 'botTopics.actions' : 'chat.actions')}>
+            {#if !children}<SlidersHorizontalIcon />{:else}<DotsThreeIcon />{/if}
           </Button>
         {/snippet}
       </Menu.Trigger>
     {/if}
-    <Menu.Content align="end" class={ontodos ? 'w-72 rounded-panel' : undefined}>
-      {#if ontodos}
-        <div class="px-2 py-1.5">
-          <p class="mb-1 truncate text-sm font-semibold"># {topic.title}</p>
-          {@render metadata()}
-        </div>
-        <Menu.Separator />
-      {/if}
+    <Menu.Content align="end" class={children ? undefined : 'w-max'}>
       {#each items as item, i (item.label)}
-        {#if ontodos && i === items.length - 1}<Menu.Separator />{/if}
+        {#if !children && i === items.length - 1}<Menu.Separator />{/if}
         <Menu.Item onSelect={item.run}><item.icon />{$t(item.label)}</Menu.Item>
       {/each}
     </Menu.Content>

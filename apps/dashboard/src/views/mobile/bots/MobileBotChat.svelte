@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from '$lib/components/ui/button'
   import BotTopicActions from '../../../components/bots/BotTopicActions.svelte'
   import MobileBotSheet from './MobileBotSheet.svelte'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
@@ -171,9 +172,15 @@
         <span class="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-chip bg-primary-solid px-1 text-11 font-semibold tabular-nums text-primary-foreground ring-2 ring-surface">{timeline.openTodoCount}</span>
       </button>
     {/if}
-    <button class="mobile-icon mobile-glass" aria-label={$t(chat.view.topic ? 'botTopics.actions' : 'chat.actions')} disabled={!!chat.view.topic && !chat.detail.topic} onclick={openMenu}>
-      <DotsThreeVerticalIcon />
-    </button>
+    {#if chat.view.topic}
+      <Button variant="ghost" size="icon" class="mobile-icon" aria-label={$t('botTopics.actions')} disabled={!chat.detail.topic} onclick={openMenu}>
+        <DotsThreeVerticalIcon />
+      </Button>
+    {:else}
+      <button class="mobile-icon mobile-glass" aria-label={$t('chat.actions')} onclick={openMenu}>
+        <DotsThreeVerticalIcon />
+      </button>
+    {/if}
   </div>
 {/snippet}
 {#if imageOpen && image}
@@ -250,7 +257,7 @@
     </div>
     {#if chat.detail.topic}
       <MobileBotSheet bind:open={topicMenu} title={'# ' + chat.detail.topic.title}>
-        <BotTopicActions {chat} topic={chat.detail.topic} mobile ontodos={() => (todos = true)} />
+        <BotTopicActions {chat} topic={chat.detail.topic} mobile />
         <div class="my-2 h-px bg-border"></div>
         <button class="mobile-row w-full" onclick={() => stack.back(() => (menu = true))}>
           <BotAvatar class="size-5" shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} />

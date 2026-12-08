@@ -48,7 +48,7 @@
     <BotMessageActions onraw={id => rawId = id} root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} ontopic={chat.view.mode==='stream'?topicAction:undefined}
       entry={id => chat.view.topic ? (chat.detail.root?.id===id ? chat.detail.root : chat.detail.entries.find(row=>row.id===id)) : timeline.entries.find(row => row.id === id)} bind:this={actions} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={chat.detail.topic?.status==='archived' ? undefined : chat.addQuote} />
     {#if chat.view.topic}
-      {#key chat.view.topic}<BotTopicDetail bind:this={chat.feed} {chat} {ontodos} {mobile} {bottomInset} {navigation} bind:root={feedRoot} row={messageRow}/>{/key}
+      {#key chat.view.topic}<BotTopicDetail bind:this={chat.feed} {chat} {mobile} {bottomInset} {navigation} bind:root={feedRoot} row={messageRow}/>{/key}
     {:else}
     <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} botId={chat.botId} {bottomInset} {navigation} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
       {#snippet row(entry)}

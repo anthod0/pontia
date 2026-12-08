@@ -1353,6 +1353,35 @@ test("creates a topic with context, sends a scoped reply, and refreshes it over 
   await screen.findByText(answer.content);
 });
 
+test("the detail menu offers only topic actions and can pin the topic", async () => {
+  await goto("/dashboard/bots/quotes?topic=btop_1");
+  serve([reply]);
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+    topic: renewalTopic,
+    root_message: reply,
+    entries: [],
+    next_before: null,
+  });
+  const update = vi.spyOn(testDevice.api, "updateBotTopic").mockResolvedValue({
+    topic: { ...renewalTopic, pinned: true },
+  });
+  render(BotChatPage, { botId: bot.bot_id });
+  await screen.findByRole("heading", { name: /Certificate renewal/ });
+  await fireEvent.keyDown(screen.getByRole("button", { name: "Topic actions" }), {
+    key: "ArrowDown",
+  });
+  const menu = await screen.findByRole("menu");
+  const actions = within(menu).getAllByRole("menuitem");
+  expect(actions).toHaveLength(5);
+  const content = menu.cloneNode(true) as HTMLElement;
+  within(content)
+    .getAllByRole("menuitem", { hidden: true })
+    .forEach((item) => item.remove());
+  expect(content.textContent?.trim()).toBe("");
+  await fireEvent.click(within(menu).getByRole("menuitem", { name: "Pin" }));
+  expect(update).toHaveBeenCalledWith(bot.bot_id, renewalTopic.id, { pinned: true });
+});
+
 test("a failed topic send preserves its own draft and cannot retry the stream draft", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");
   serve([reply]);

@@ -14,7 +14,7 @@
   class="inline-flex w-fit max-w-full items-center gap-2 whitespace-nowrap rounded-item bg-muted px-2.5 py-1.5 text-xs text-muted-foreground hover:text-heading focus-visible:ring-2 focus-visible:ring-ring"
   onclick={() => openBotView(topic.bot_id, { topic: topic.id })}
 >
-  <BotTopicStatus {topic} iconOnly />
+  <BotTopicStatus {topic} />
   <strong class="min-w-0 truncate font-medium text-heading"># {topic.title}</strong>
   <span class="border-l border-border pl-2">{$t('botTopics.replies', { n: topic.reply_count })}</span>
   {#if topic.open_todo_count}

@@ -19,7 +19,6 @@
   let {
     chat,
     row,
-    ontodos,
     mobile,
     bottomInset,
     navigation,
@@ -27,7 +26,6 @@
   }: {
     chat: BotChatController
     row: Snippet<[BotMessage]>
-    ontodos: () => void
     mobile: boolean
     navigation?: Snippet
     bottomInset: number
@@ -204,9 +202,9 @@
           {#if topic.pinned}<PushPinIcon class="inline size-3.5 align-middle text-muted-foreground" aria-label={$t('botTopics.pinned')} />{/if}
           {#if topic.status === 'archived'}<span class="rounded-chip bg-muted px-2 py-1 align-middle text-xs font-medium">{$t('botTopics.archived')}</span>{/if}
         </h1>
-        <BotTopicActions {chat} {topic} {ontodos} />
+        <BotTopicActions {chat} {topic} />
       {:else}
-        <Button class="ml-auto bg-muted" variant="outline" size="icon" disabled aria-label={$t('botTopics.actions')}><SlidersHorizontalIcon /></Button>
+        <Button class="ml-auto" variant="ghost" size="icon" disabled aria-label={$t('botTopics.actions')}><SlidersHorizontalIcon /></Button>
       {/if}
     </div>
   </header>
