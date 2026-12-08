@@ -7,6 +7,7 @@ import { testDevice } from "../deviceFixture";
 import type { Bot, BotEntry, BotMessage, BotTopicSummary } from "../../src/api/types";
 import { openBotChatStream } from "../../src/services/botChatStream";
 import { ApiError } from "../../src/api/errors";
+import MobileBotChatHarness from "./MobileBotChatHarness.svelte";
 import BotChatPage from "../../src/pages/BotChatPage.svelte";
 import { saveUploadRecord } from "../../src/lib/uploads/records";
 import { VisibleObserver, mockFileInfo } from "../components/fileCardFixture";
@@ -1179,3 +1180,34 @@ test("a reconnect replaces an in-flight topic snapshot and restores its retry", 
   await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   await waitFor(() => expect(retry).toHaveBeenCalledExactlyOnceWith(bot.bot_id, id(8)));
 });
+
+test.each([
+  ["desktop", BotChatPage],
+  ["mobile", MobileBotChatHarness],
+] as const)(
+  "%s shows the active topic task above its composer until work ends",
+  async (_, component) => {
+    await goto("/dashboard/bots/quotes?topic=btop_1");
+    serve([reply]);
+    vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+      topic: renewalTopic,
+      root_message: reply,
+      entries: [],
+      next_before: null,
+    });
+    render(component, { botId: bot.bot_id });
+    const editor = await screen.findByRole("textbox");
+    const dock = within(editor.closest<HTMLElement>(".bot-chat-dock")!);
+    const update = vi.mocked(openBotChatStream).mock.lastCall![2];
+    update({
+      type: "topic_activity",
+      topic_id: renewalTopic.id,
+      work_status: { kind: "working", title: "Inspect certificates" },
+    });
+    const status = await dock.findByRole("status");
+    expect(status).toHaveTextContent("Inspect certificates");
+    expect(status.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    update({ type: "topic_activity", topic_id: renewalTopic.id, work_status: { kind: "idle" } });
+    await waitFor(() => expect(status).not.toBeInTheDocument());
+  },
+);

@@ -139,7 +139,7 @@ export interface BotTopicRef {
 export type BotTopicFilter = "open" | "todo" | "archived";
 export interface BotTopicSummary extends BotTopicRef {
   status: "open" | "archived";
-  work_status: Exclude<BotWorkStatus, { kind: "working" }>;
+  work_status: BotWorkStatus;
   no_reply_message_id: string | null;
   archived_at: string | null;
   pinned: boolean;

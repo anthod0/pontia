@@ -1,10 +1,9 @@
 <script lang="ts">
   import { toast } from 'svelte-sonner'
   import { t } from '$lib/i18n'
-  import { botWorkStatusLabel } from '$lib/i18n/status'
+  import BotComposerStatus from '../../../components/bots/BotComposerStatus.svelte'
   import { Button } from '$lib/components/ui/button/index.js'
   import MessageComposer from '../../../components/chat/MessageComposer.svelte'
-  import BotAvatar from '../../../components/bots/BotAvatar.svelte'
   import BotChatSkeleton from '../../../components/bots/BotChatSkeleton.svelte'
   import { provideLocalhostPreview } from '../../../components/chat/localhostPreviewContext'
   import { provideFilePreviewNavigator } from '../../../components/chat/filePreviewContext'
@@ -69,18 +68,8 @@
     <BotConversation {chat} oncontext={id=>panel?.viewContext(id)} onworkflowopen={id=>panel?.viewWorkflow(id)} ontodos={()=>panel?.viewTodos()} />
     <div class:px-1={!chat.view.topic} class:px-6={!!chat.view.topic} class="bot-chat-dock min-w-0 relative shrink-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
       {#if chat.detail.topic?.status==='archived'}<BotArchivedTopicBar {chat} topic={chat.detail.topic}/>{:else if !chat.view.topic || chat.detail.topic}
-      {#if !chat.view.topic && (chat.workStatus.kind === 'processing' || chat.workStatus.kind === 'busy')}
-        {#if !chat.typing}
-          <p class="mb-2 flex items-start gap-2 px-2 text-sm leading-5 text-muted-foreground" role="status">
-            <BotAvatar shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} working class="size-5 shrink-0" />
-            <span class="shimmer min-w-0">{botWorkStatusLabel(chat.workStatus, $t)}</span>
-          </p>
-        {/if}
-      {:else if !chat.view.topic && chat.workStatus.kind === 'working'}
-        <p class="mb-2 flex items-start gap-2 px-2 text-sm leading-5 text-muted-foreground" role="status">
-          <BotAvatar shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} working class="size-5 shrink-0" />
-          <span class="shimmer line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={chat.workStatus.title}>{chat.workStatus.title}</span>
-        </p>
+      {#if !chat.typing || chat.workStatus.kind === 'working'}
+        <BotComposerStatus bot={timeline.bot} status={chat.workStatus} />
       {/if}
       <ProfileHint {chat} name={timeline.bot.name} />
       {#key chat.draftId}<MessageComposer bind:this={chat.composer} draftId={chat.draftId} bind:value={chat.draft} placeholder={$t(chat.view.topic?'botTopics.reply':'bots.message')} fullscreen

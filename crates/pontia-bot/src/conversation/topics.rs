@@ -76,7 +76,7 @@ impl ConversationService {
         if archiving {
             activity.notify(ConversationUpdate::TopicActivity {
                 topic_id: topic.id.clone(),
-                work_status: topic.work_status,
+                work_status: topic.work_status.clone(),
             });
         }
         Ok(topic)

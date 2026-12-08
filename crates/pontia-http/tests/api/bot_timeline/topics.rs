@@ -617,3 +617,145 @@ async fn recovered_topic_no_reply_reaches_the_stream_and_can_be_retried_by_messa
     assert_eq!(body["data"]["message"]["id"], sent.id);
     assert!(query(&router, &detail_path, &[]).await["topic"]["no_reply_message_id"].is_null());
 }
+
+async fn bind_topic_session(app: &TestApp, topic: &str, session: &str) {
+    let reference = BotRole::new_topic_session_reference("a", topic);
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES (?,'generic','idle','bot',?)")
+        .bind(session).bind(&reference).execute(&app.db).await.unwrap();
+    sqlx::query("UPDATE bot_topics SET session_ref=? WHERE id=?")
+        .bind(reference)
+        .bind(topic)
+        .execute(&app.db)
+        .await
+        .unwrap();
+}
+
+async fn assert_topic_snapshots(router: &Router, topic: &str, sibling: &str, expected: Value) {
+    let list = query(router, TOPICS, &[]).await;
+    for (id, status) in [(topic, &expected), (sibling, &json!({"kind":"idle"}))] {
+        let entry = list["topics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == id)
+            .unwrap();
+        assert_eq!(&entry["work_status"], status);
+    }
+    let detail = query(router, &format!("{TOPICS}/{topic}/messages"), &[]).await;
+    assert_eq!(detail["topic"]["work_status"], expected);
+}
+
+#[tokio::test]
+async fn helper_turns_update_only_the_initiating_topic() {
+    use pontia_core::domain::{EventSource, EventType, ReportedEvent};
+    let (app, router, topic, sibling) = topics_with_context().await;
+    bind_topic_session(&app, &topic, "owner").await;
+    bind_topic_session(&app, &sibling, "sibling").await;
+    sqlx::raw_sql(
+        "INSERT INTO sessions(session_id,client_type,state,title) VALUES
+        ('helper','generic','idle','Review patch'), ('lookup','generic','busy','Search history');
+        INSERT INTO bot_helpers(reference,bot_id,session_id,initiator_topic_session_id) VALUES
+        ('helper:a:1','a','helper','owner'), ('retrieval:a:2','a','lookup','owner');",
+    )
+    .execute(&app.db)
+    .await
+    .unwrap();
+    let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
+    next_update(&mut live).await;
+    for (event, status) in [
+        (
+            EventType::TurnStarted,
+            json!({"kind":"working","title":"Review patch"}),
+        ),
+        (EventType::TurnCompleted, json!({"kind":"idle"})),
+    ] {
+        app.state
+            .control()
+            .event_ingest_service()
+            .ingest_reported_event(ReportedEvent::new(
+                event.to_string(),
+                "helper".into(),
+                Some("task".into()),
+                EventSource::AgentAdapter,
+                "generic".into(),
+                event,
+                json!({}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            next_update(&mut live).await,
+            json!({"type":"topic_activity","topic_id":topic,"work_status":status})
+        );
+        assert_topic_snapshots(&router, &topic, &sibling, status).await;
+        assert_eq!(page(&app, &[]).await["status"]["kind"], "idle");
+    }
+}
+
+#[tokio::test]
+async fn workflow_lifecycle_updates_only_its_target_topic() {
+    use pontia_workflow::repository::{CreateWorkflowNodeRecord, CreateWorkflowRecord};
+    let (app, _, topic, sibling) = topics_with_context().await;
+    bind_topic_session(&app, &topic, "owner").await;
+    bind_topic_session(&app, &sibling, "sibling").await;
+    let conversations = crate::common::http::conversations(&app.state).with_workflows(
+        pontia_workflow::WorkflowQueryService::new(app.workflows.clone()),
+    );
+    let router = pontia_http::bot_router(pontia_http::BotState::new(
+        app.state.clone(),
+        conversations.clone(),
+    ));
+    let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
+    next_update(&mut live).await;
+    app.workflows
+        .create_definition(
+            CreateWorkflowRecord {
+                initiator_session_id: Some("owner".into()),
+                workflow_id: "wf".into(),
+                title: "Deployment".into(),
+                cwd: "/work".into(),
+                state: "pending".into(),
+            },
+            vec![CreateWorkflowNodeRecord {
+                node_id: "node".into(),
+                workflow_id: "wf".into(),
+                node_key: "review".into(),
+                depends_on: vec![],
+                step_index: 0,
+                phase: "Build".into(),
+                title: "Review changes".into(),
+                instructions: "Review".into(),
+                execution_profile_id: None,
+            }],
+        )
+        .await
+        .unwrap();
+    let idle = json!({"kind":"idle"});
+    assert_eq!(
+        next_update(&mut live).await,
+        json!({"type":"topic_activity","topic_id":topic,"work_status":idle})
+    );
+    app.workflows.start_workflow("wf").await.unwrap();
+    let working = json!({"kind":"working","title":"Review changes"});
+    assert_eq!(
+        next_update(&mut live).await,
+        json!({"type":"topic_activity","topic_id":topic,"work_status":working})
+    );
+    drop(live);
+    let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
+    assert_eq!(next_update(&mut live).await, json!({"type":"reset"}));
+    assert_topic_snapshots(&router, &topic, &sibling, working).await;
+    assert_eq!(
+        conversations.chat("a").await.unwrap().status,
+        pontia_bot::conversation::WorkStatus::Idle
+    );
+    app.workflows
+        .fail_unfinished_workflow_node("wf", "node", "Launch failed")
+        .await
+        .unwrap();
+    assert_eq!(
+        next_update(&mut live).await,
+        json!({"type":"topic_activity","topic_id":topic,"work_status":idle})
+    );
+    assert_topic_snapshots(&router, &topic, &sibling, idle).await;
+}

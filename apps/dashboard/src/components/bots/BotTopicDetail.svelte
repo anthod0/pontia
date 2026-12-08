@@ -8,8 +8,6 @@
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import { entryText, withoutLinks } from '$lib/botQuote'
   import BotAvatar from './BotAvatar.svelte'
-  import CircleHalfIcon from 'phosphor-svelte/lib/CircleHalfIcon'
-  import { botWorkStatusLabel } from '$lib/i18n/status'
   import BotTopicNoReply from './BotTopicNoReply.svelte'
   import BotTopicActions from './BotTopicActions.svelte'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
@@ -143,12 +141,6 @@
       {/if}
       {@render message(entry)}
     {/each}
-    {#if !detail.focused && topic.status === 'open' && topic.work_status.kind !== 'idle'}
-      <p class="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-        <CircleHalfIcon weight="fill" class="size-3.5 shrink-0" />
-        <span class="shimmer">{chat.timeline.bot?.name} {botWorkStatusLabel(topic.work_status, $t)}</span>
-      </p>
-    {/if}
     {#if detail.focused}
       <Button variant="ghost" size="sm" onclick={() => { pinned = true; detail.showLatest() }}>
         {$t('chat.scrollBottom')}

@@ -602,6 +602,16 @@ pub async fn stream(
                             })) if application_id == "bot" && target_id == bot_id => {
                                 ConversationUpdate::Changed
                             }
+                            Ok(Some(pontia_core::delivery::DeliveryTarget::Session { session_id })) => {
+                                match state.bots().topic_session_update(&bot_id, &session_id).await {
+                                    Ok(Some(update)) => update,
+                                    Ok(None) => continue,
+                                    Err(error) => {
+                                        tracing::warn!(%bot_id, %session_id, %error, "Bot stream Workflow Topic lookup failed");
+                                        break;
+                                    }
+                                }
+                            }
                             Ok(_) => continue,
                             Err(error) => {
                                 tracing::warn!(%bot_id, workflow_id = %change.workflow_id, %error, "Bot Workflow event stream lookup failed");

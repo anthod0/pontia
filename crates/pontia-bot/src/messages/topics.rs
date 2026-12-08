@@ -73,14 +73,7 @@ pub struct UpdateTopicInput {
     pub pinned: Option<bool>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, sqlx::Type, PartialEq, Eq)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-#[sqlx(rename_all = "snake_case")]
-pub enum TopicWorkStatus {
-    Idle,
-    Processing,
-    Busy,
-}
+pub use crate::conversation::WorkStatus as TopicWorkStatus;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct BotTopicSummary {
@@ -109,6 +102,27 @@ const SUMMARY: &str = concat!(
 );
 
 #[derive(FromRow)]
+struct TopicActivity {
+    processing: bool,
+    working_title: Option<String>,
+    busy: bool,
+}
+
+impl From<TopicActivity> for TopicWorkStatus {
+    fn from(activity: TopicActivity) -> Self {
+        if activity.processing {
+            Self::Processing
+        } else if let Some(title) = activity.working_title {
+            Self::Working { title }
+        } else if activity.busy {
+            Self::Busy
+        } else {
+            Self::Idle
+        }
+    }
+}
+
+#[derive(FromRow)]
 struct SummaryRow {
     #[sqlx(flatten)]
     topic: TopicRef,
@@ -119,7 +133,8 @@ struct SummaryRow {
     created_at: String,
     last_activity_at: String,
     status: TopicStatus,
-    work_status: TopicWorkStatus,
+    #[sqlx(flatten)]
+    activity: TopicActivity,
     no_reply_message_id: Option<String>,
     archived_at: Option<String>,
     pinned: bool,
@@ -156,7 +171,7 @@ impl From<SummaryRow> for BotTopicSummary {
             created_at: row.created_at,
             last_activity_at: row.last_activity_at,
             status: row.status,
-            work_status: row.work_status,
+            work_status: row.activity.into(),
             no_reply_message_id: row.no_reply_message_id,
             archived_at: row.archived_at,
             pinned: row.pinned,
@@ -334,14 +349,15 @@ impl TopicService {
     }
 
     pub(crate) async fn work_status(&self, bot: &str, topic: &str) -> Result<TopicWorkStatus> {
-        sqlx::query_scalar(concat!(
+        sqlx::query_as::<_, TopicActivity>(concat!(
             include_str!("topics/activity.sql"),
-            "SELECT work_status FROM topic_state WHERE bot_id=? AND id=?"
+            "SELECT processing, working_title, busy FROM topic_state WHERE bot_id=? AND id=?"
         ))
         .bind(bot)
         .bind(topic)
         .fetch_optional(&self.pool)
         .await?
+        .map(Into::into)
         .ok_or_else(|| Error::NotFound(format!("Topic {topic} not found")))
     }
 
@@ -477,6 +493,54 @@ mod tests {
             topics.work_status("b", "topic").await.unwrap(),
             TopicWorkStatus::Idle
         );
+    }
+
+    #[tokio::test]
+    async fn topic_activity_prioritizes_processing_then_its_newest_work_then_busy() {
+        let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+        run_migrations(&pool).await.unwrap();
+        sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES('b','Bot','generic','a','m');
+            INSERT INTO bot_messages(id,bot_id,kind,content) VALUES('root','b','user_input','question');
+            INSERT INTO bot_topics(id,bot_id,title,root_message_id,session_ref,awaiting_reply) VALUES('topic','b','Review','root','ref',1);
+            INSERT INTO sessions(session_id,application_id,application_ref,client_type,state) VALUES('owner','bot','ref','generic','busy');
+            INSERT INTO sessions(session_id,title,client_type,state,created_at) VALUES
+                ('main-helper','Main task','generic','busy','2026-03-01'),
+                ('helper','Topic task','generic','busy','2026-01-01');
+            INSERT INTO bot_helpers(reference,bot_id,session_id,initiator_topic_session_id) VALUES
+                ('helper:b:1','b','main-helper',NULL), ('helper:b:2','b','helper','owner');
+            INSERT INTO workflows(workflow_id,title,cwd,state,target_id,updated_at) VALUES
+                ('wf','Topic workflow','/work','running','owner','2026-02-01');")
+            .execute(&pool).await.unwrap();
+        let topics = TopicService::new(pool.clone());
+        assert_eq!(
+            topics.work_status("b", "topic").await.unwrap(),
+            TopicWorkStatus::Processing
+        );
+        for (change, expected) in [
+            (
+                "UPDATE bot_topics SET awaiting_reply=0",
+                TopicWorkStatus::Working {
+                    title: "Topic workflow".into(),
+                },
+            ),
+            (
+                "UPDATE workflows SET state='completed'",
+                TopicWorkStatus::Working {
+                    title: "Topic task".into(),
+                },
+            ),
+            (
+                "UPDATE sessions SET state='idle' WHERE session_id='helper'",
+                TopicWorkStatus::Busy,
+            ),
+            (
+                "UPDATE sessions SET state='idle' WHERE session_id='owner'",
+                TopicWorkStatus::Idle,
+            ),
+        ] {
+            sqlx::query(change).execute(&pool).await.unwrap();
+            assert_eq!(topics.work_status("b", "topic").await.unwrap(), expected);
+        }
     }
 
     #[tokio::test]

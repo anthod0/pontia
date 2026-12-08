@@ -9,7 +9,7 @@
   import { useMobileHeader } from '../../../shell/mobile/header'
   import { onMount, untrack } from 'svelte'
   import { t } from '$lib/i18n'
-  import { botWorkStatusLabel } from '$lib/i18n/status'
+  import BotComposerStatus from '../../../components/bots/BotComposerStatus.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { chromeMetrics } from '$lib/mobile/chromeMetrics'
   import { createRecentFiles, withRecentFile, type RecentFile } from '$lib/botRecentFiles'
@@ -226,11 +226,8 @@
           <ClockIcon class="size-4 shrink-0" aria-hidden="true" />
           <span class="truncate">{$t('bots.queuedAfterTurn')}</span>
         </p>
-      {:else if !chat.view.topic && chat.workStatus.kind !== 'idle'}
-        <p class="flex min-w-0 items-center gap-2 px-3 py-1 text-sm leading-5 text-muted-foreground" role="status">
-          <BotAvatar class="size-5 shrink-0" shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} working />
-          <span class="shimmer truncate" style:--_highlight="var(--foreground)">{botWorkStatusLabel(chat.workStatus, $t)}</span>
-        </p>
+      {:else}
+        <BotComposerStatus bot={timeline.bot} status={chat.workStatus} mobile />
       {/if}
       <ProfileHint {chat} name={timeline.bot.name} />
       {#if chat.actionError}

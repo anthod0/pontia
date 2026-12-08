@@ -13,7 +13,7 @@ struct WorkingActivity {
     id: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum WorkStatus {
     Processing,
@@ -61,7 +61,7 @@ impl ConversationService {
             return Ok(WorkStatus::Processing);
         }
         let ids: Vec<String> = sqlx::query_scalar(
-            "SELECT session_id FROM bot_helpers WHERE bot_id = ? AND session_id IS NOT NULL AND reference GLOB ?",
+            "SELECT session_id FROM bot_helpers WHERE bot_id = ? AND initiator_topic_session_id IS NULL AND session_id IS NOT NULL AND reference GLOB ?",
         )
         .bind(&bot.bot_id)
         .bind(format!("{}*", BotRole::Helper.reference_prefix()))
@@ -196,24 +196,36 @@ impl ConversationService {
                 ConversationUpdate::Changed
             }));
         }
-        let topic: Option<String> = sqlx::query_scalar(
-            "SELECT t.id FROM sessions s JOIN bot_topics t ON t.session_ref=s.application_ref
-            WHERE s.session_id=? AND s.application_id='bot' AND t.bot_id=? AND t.status='open'",
+        if let Some(update) = self.topic_session_update(bot_id, &event.session_id).await? {
+            return Ok(Some(update));
+        }
+        let initiator: Option<Option<String>> = sqlx::query_scalar(
+            "SELECT initiator_topic_session_id FROM bot_helpers WHERE session_id=? AND bot_id=?",
         )
         .bind(&event.session_id)
         .bind(bot_id)
         .fetch_optional(&self.control.db())
         .await?;
-        if let Some(topic_id) = topic {
-            return Ok(Some(ConversationUpdate::TopicActivityChanged { topic_id }));
+        match initiator {
+            Some(Some(session_id)) => self.topic_session_update(bot_id, &session_id).await,
+            Some(None) => Ok(Some(ConversationUpdate::Changed)),
+            None => Ok(None),
         }
-        if crate::helpers::helper_bot(&self.control.db(), &event.session_id)
-            .await?
-            .as_deref()
-            == Some(bot_id)
-        {
-            return Ok(Some(ConversationUpdate::Changed));
-        }
-        Ok(None)
+    }
+
+    pub async fn topic_session_update(
+        &self,
+        bot_id: &str,
+        session_id: &str,
+    ) -> Result<Option<ConversationUpdate>> {
+        Ok(sqlx::query_scalar(
+            "SELECT t.id FROM sessions s JOIN bot_topics t ON t.session_ref=s.application_ref
+            WHERE s.session_id=? AND s.application_id='bot' AND t.bot_id=? AND t.status='open'",
+        )
+        .bind(session_id)
+        .bind(bot_id)
+        .fetch_optional(&self.control.db())
+        .await?
+        .map(|topic_id| ConversationUpdate::TopicActivityChanged { topic_id }))
     }
 }
