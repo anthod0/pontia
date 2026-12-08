@@ -57,11 +57,6 @@
 		return false;
 	}
 
-	export function title(): { title: string; subtitle?: string } | null {
-		if (!current) return null;
-		return { title: split(current.path).name, subtitle: [current.status, context, split(current.path).dir].filter(Boolean).join(' · ') };
-	}
-
 	function split(path: string): { name: string; dir: string } {
 		const slash = path.lastIndexOf('/');
 		return slash < 0 ? { name: path, dir: '' } : { name: path.slice(slash + 1), dir: path.slice(0, slash) };
@@ -89,7 +84,7 @@
 
 {#snippet fileRow(item: Omit<DemoChange, 'group'>, onopen: () => void, selected = false)}
 	{@const parts = split(item.path)}
-	<button type="button" class={['grid h-[30px] w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-item px-2 text-left text-[13px] hover:bg-muted @max-3xl/demo:h-11', selected && 'bg-selected']} onclick={onopen}>
+	<button type="button" class={['grid h-[30px] w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-item px-2 text-left text-[13px] hover:bg-muted', selected && 'bg-selected']} onclick={onopen}>
 		<span class={['text-center font-mono text-[11px]', statusTone[item.status]]}>{item.status}</span>
 		<span class="flex min-w-0 gap-2"><span class="max-w-[68%] truncate">{parts.name}</span><span class="truncate text-xs text-muted-foreground" dir="rtl">{parts.dir}</span></span>
 		<span class="flex gap-1.5 font-mono text-[11px]">{#if count(item.diff, '+')}<span class="text-(--git-added)">+{count(item.diff, '+')}</span>{/if}{#if count(item.diff, '-')}<span class="text-(--git-deleted)">−{count(item.diff, '-')}</span>{/if}</span>
@@ -97,7 +92,7 @@
 {/snippet}
 
 {#snippet sectionTitle(kind: 'changes' | 'history', title: string, open: boolean, toggle: () => void)}
-	<div class={['sticky z-20 grid h-7 grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 border-border bg-surface px-4 text-xs font-semibold @max-3xl/demo:h-10', kind === 'changes' ? 'top-0' : 'top-7 bottom-[-12px] border-t @max-3xl/demo:top-10']} role="button" tabindex="0" onclick={toggle} onkeydown={(event) => { if (event.key === 'Enter') toggle(); }}>
+	<div class={['sticky z-20 grid h-7 grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 border-border bg-surface px-4 text-xs font-semibold', kind === 'changes' ? 'top-0' : 'top-7 bottom-[-12px] border-t']} role="button" tabindex="0" onclick={toggle} onkeydown={(event) => { if (event.key === 'Enter') toggle(); }}>
 		<CaretDownIcon class={['size-3', !open && '-rotate-90']} /><span>{title}{#if kind === 'changes'} <span class="ml-1 font-normal text-muted-foreground">{git.changes.length}</span>{/if}</span>
 		{#if kind === 'history'}<span class="flex h-[22px] items-center gap-1 rounded-full px-2 font-mono text-[11.5px] font-medium text-muted-foreground hover:bg-muted"><GitBranchIcon class="size-3" />{git.branch}<CaretDownIcon class="size-2.5" /></span>{/if}
 	</div>
@@ -118,7 +113,7 @@
 			<ul aria-label="Commit history" class="@container px-2 pb-2" style:--graph-width={graphWidth + 'px'}>
 				{#each rows as { commit: item, column, edges, rails }, i (item.hash)}
 					<li>
-						<button type="button" class={['grid h-[30px] w-full grid-cols-[var(--graph-width)_minmax(0,1fr)_auto] items-center gap-2 rounded-item px-2 text-left hover:bg-muted @max-3xl/demo:h-11', commit === item && 'bg-selected']} aria-expanded={wide ? undefined : commit === item}
+						<button type="button" class={['grid h-[30px] w-full grid-cols-[var(--graph-width)_minmax(0,1fr)_auto] items-center gap-2 rounded-item px-2 text-left hover:bg-muted', commit === item && 'bg-selected']} aria-expanded={wide ? undefined : commit === item}
 							onclick={() => { commit = !wide && commit === item ? null : item; file = null; commitFile = null; }}>
 							<svg aria-hidden="true" width={graphWidth} class="h-full" viewBox={`0 0 ${graphWidth} 30`} preserveAspectRatio="none">
 								{#each edges as edge}

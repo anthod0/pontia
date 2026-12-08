@@ -99,10 +99,10 @@
 </script>
 
 <div bind:this={scroller} class="demo-scroll min-h-0 flex-1 overflow-auto" data-demo-context-list>
-	<div class="sticky top-0 z-20 bg-surface px-2.5 @max-3xl/demo:hidden">
+	<div class="sticky top-0 z-20 bg-surface px-2.5">
 		<div class="flex items-center gap-2 px-3 pt-3 pb-2 text-[13px] text-muted-foreground"><TreeStructureIcon class="size-4" />{messages.length} messages · {messages[0]?.time} – {messages.at(-1)?.time}</div>
 	</div>
-	<ol class="m-0 list-none p-0 @max-3xl/demo:pt-1">
+	<ol class="m-0 list-none p-0">
 		{#each messages as entry (entry.id)}
 			{@const current = entry.id === selected}
 			{@const user = entry.kind === 'user'}
@@ -113,14 +113,14 @@
 				data-demo-context-message={entry.id}
 				aria-current={current ? 'true' : undefined}
 				class={cn(
-					'group/context relative px-[22px] py-3.5 transition-colors @max-3xl/demo:px-7',
+					'group/context relative px-[22px] py-3.5 transition-colors',
 					current && 'bg-selected before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary',
 					isClamped && !expanded && 'cursor-pointer hover:bg-muted/75 dark:hover:bg-muted/60',
 					flashed === entry.id && 'demo-context-flash'
 				)}
 				onclick={(event) => clickItem(event, entry.id)}
 			>
-				{#if entry !== messages.at(-1)}<span aria-hidden="true" class="absolute top-11 -bottom-2 left-[33.5px] w-px bg-border @max-3xl/demo:left-[39.5px]"></span>{/if}
+				{#if entry !== messages.at(-1)}<span aria-hidden="true" class="absolute top-11 -bottom-2 left-[33.5px] w-px bg-border"></span>{/if}
 				<article class="relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-3" aria-label={`${user ? 'You' : bot.name} ${entry.time}`}>
 					<span class="relative z-10 grid size-6 place-items-center rounded-full bg-surface">
 						{#if user}<span aria-hidden="true" class="grid size-6 place-items-center rounded-full bg-border text-[11px] font-semibold text-heading">Y</span>
@@ -134,9 +134,9 @@
 							{#if entry.kind === 'bot' && entry.todo === 'open'}<span class="inline-flex h-5 items-center rounded-item bg-primary/14 px-1.5 text-xs font-medium text-primary">Todo</span>
 							{:else if entry.kind === 'bot' && entry.todo}<span class="inline-flex items-center gap-1 text-xs text-muted-foreground"><CheckCircleIcon class="size-3" />Done</span>{/if}
 							{#if entry.kind === 'user' && entry.failed}<span class="inline-flex h-5 items-center rounded-item bg-destructive/12 px-1.5 text-xs font-medium text-destructive">Send failed</span>{/if}
-							<button type="button" class={cn('ml-auto inline-flex h-7 shrink-0 items-center gap-1 rounded-chip px-2.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-heading focus-visible:ring-2 focus-visible:ring-primary @max-3xl/demo:min-h-11 @max-3xl/demo:px-3 @max-3xl/demo:text-sm', current && 'hover:bg-primary/14')} aria-label={`Show ${user ? 'your' : `${bot.name}'s`} message from ${entry.time} in chat`} title="Show in chat" onclick={() => onjump(entry.id)}><CrosshairSimpleIcon class="size-[15px]" />Show</button>
+							<button type="button" class={cn('ml-auto inline-flex h-7 shrink-0 items-center gap-1 rounded-chip px-2.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-heading focus-visible:ring-2 focus-visible:ring-primary', current && 'hover:bg-primary/14')} aria-label={`Show ${user ? 'your' : `${bot.name}'s`} message from ${entry.time} in chat`} title="Show in chat" onclick={() => onjump(entry.id)}><CrosshairSimpleIcon class="size-[15px]" />Show</button>
 						</header>
-						<div id={`demo-context-body-${entry.id}`} class={cn('mt-1 text-[15px] leading-[1.75] text-foreground [overflow-wrap:anywhere] @max-3xl/demo:text-base @max-3xl/demo:leading-[1.7]', isClamped && !expanded && 'demo-context-clamped')} {@attach node => observeBody(entry.id, node)}>
+						<div id={`demo-context-body-${entry.id}`} class={cn('mt-1 text-[15px] leading-[1.75] text-foreground [overflow-wrap:anywhere]', isClamped && !expanded && 'demo-context-clamped')} {@attach node => observeBody(entry.id, node)}>
 							{#if entry.kind === 'user'}
 								{#if entry.quote}
 									{@const quote = messages.find((message) => message.id === entry.quote) ?? bot.entries.find((message) => message.id === entry.quote)}
@@ -153,7 +153,7 @@
 								</div>
 							{/if}
 						</div>
-						{#if isClamped}<button type="button" class="mt-0.5 inline-flex h-7 items-center gap-1 text-[13px] font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-primary @max-3xl/demo:min-h-11 @max-3xl/demo:text-sm" aria-expanded={expanded} aria-controls={`demo-context-body-${entry.id}`} onclick={() => toggle(entry.id, !expanded)}>{#if expanded}<CaretUpIcon />Show less{:else}<CaretDownIcon />Show more{/if}</button>{/if}
+						{#if isClamped}<button type="button" class="mt-0.5 inline-flex h-7 items-center gap-1 text-[13px] font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-primary" aria-expanded={expanded} aria-controls={`demo-context-body-${entry.id}`} onclick={() => toggle(entry.id, !expanded)}>{#if expanded}<CaretUpIcon />Show less{:else}<CaretDownIcon />Show more{/if}</button>{/if}
 					</div>
 				</article>
 			</li>

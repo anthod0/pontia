@@ -14,12 +14,9 @@
 	import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
 	import CircleHalfIcon from 'phosphor-svelte/lib/CircleHalfIcon';
 	import LightbulbIcon from 'phosphor-svelte/lib/LightbulbIcon';
-	import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon';
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import StopIcon from 'phosphor-svelte/lib/StopIcon';
 	import TerminalWindowIcon from 'phosphor-svelte/lib/TerminalWindowIcon';
-	import { MediaQuery } from 'svelte/reactivity';
-	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Popover from '$lib/components/ui/popover/index.js';
 	import { cn } from '$lib/utils';
 	import DemoInline from './DemoInline.svelte';
@@ -41,10 +38,6 @@
 	const summary = $derived([client.name, workspace.name, git.branch, model, session.context, session.handle].filter(Boolean).join(' · '));
 	let stepsOpen = $state(false);
 	let root = $state<HTMLElement>();
-	const phone = new MediaQuery('(max-width: 767px)');
-	const sheet = $derived(phone.current && root);
-	const Root = $derived(sheet ? Dialog.Root : Popover.Root);
-	const Trigger = $derived(sheet ? Dialog.Trigger : Popover.Trigger);
 
 	function stepLabel(step: DemoStep): string {
 		if (step.kind === 'command') return step.title;
@@ -98,9 +91,9 @@
 	{/each}
 {/snippet}
 
-<div bind:this={root} class="relative flex min-h-0 flex-1 transform-gpu flex-col has-[[data-dialog-content]]:z-20">
-	<div bind:this={scroller} class="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 md:px-8">
-		<div class="mx-auto flex w-full max-w-[760px] flex-col gap-4 pt-14 pb-6 @3xl:pt-12 @max-3xl/demo:pt-16">
+<div bind:this={root} class="relative flex min-h-0 flex-1 transform-gpu flex-col">
+	<div bind:this={scroller} class="no-scrollbar min-h-0 flex-1 overflow-y-auto px-8">
+		<div class="mx-auto flex w-full max-w-[760px] flex-col gap-4 pt-12 pb-6">
 			<div class="flex flex-col items-end gap-1.5">
 				<div class="max-w-[min(95%,720px)] rounded-panel border border-border bg-background px-4 py-3 text-[13.5px] leading-relaxed text-heading">
 					<DemoInline text={session.prompt} />
@@ -116,13 +109,12 @@
 				<div class="mb-3">
 					<button
 						type="button"
-						class="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-item py-1 pr-3 text-sm leading-5 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary @max-3xl/demo:gap-2 @max-3xl/demo:border @max-3xl/demo:border-border @max-3xl/demo:bg-background @max-3xl/demo:px-3 @max-3xl/demo:py-2.5 @max-3xl/demo:text-foreground"
+						class="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-item py-1 pr-3 text-sm leading-5 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
 						aria-expanded={stepsOpen}
 						aria-label={stepsOpen ? 'Hide agent work steps' : 'Show agent work steps'}
 						onclick={() => (stepsOpen = !stepsOpen)}
 					>
-						<TerminalWindowIcon class="hidden size-4 shrink-0 @max-3xl/demo:block" aria-hidden="true" />
-						<span class="truncate">{session.steps.length} {session.steps.length === 1 ? 'step' : 'steps'}<span class="hidden @max-3xl/demo:inline">&nbsp; {working ? 'working for' : 'worked for'} {formatDuration(session.duration)}</span></span>
+						<span class="truncate">{session.steps.length} {session.steps.length === 1 ? 'step' : 'steps'}</span>
 						<CaretRightIcon class={cn('size-4 shrink-0 transition-transform', stepsOpen && 'rotate-90')} aria-hidden="true" />
 					</button>
 					{#if stepsOpen}
@@ -186,20 +178,14 @@
 		</div>
 	</div>
 
-	<div class="relative bg-surface px-4 pb-2 md:px-8 md:pb-5 @max-3xl/demo:px-3">
+	<div class="relative bg-surface px-8 pb-5">
 		<div class="pointer-events-none absolute inset-x-0 bottom-full h-6 bg-linear-to-t from-surface to-surface/0"></div>
 		<div class="mx-auto w-full max-w-[760px]">
-			<!-- Phones show the session metadata as a row of chips above a pill composer, like the mobile Dashboard. -->
-			<div class="demo-scroll mb-2 hidden gap-1.5 overflow-x-auto pb-1 font-mono text-[11.5px] text-foreground @max-3xl/demo:flex">
-				{#each [workspace.name, client.name, model, git.branch] as chip}
-					<span class="shrink-0 rounded-full border border-border bg-background px-2.5 py-1 whitespace-nowrap">{chip}</span>
-				{/each}
-			</div>
-			<div class="mb-1 flex min-w-0 items-center justify-end gap-2 @max-3xl/demo:hidden">
+			<div class="mb-1 flex min-w-0 items-center justify-end gap-2">
 				<div class="min-w-0 flex-1">
-				<Root>
-					<Trigger
-						class="flex h-7 max-md:min-h-11 w-fit max-w-full min-w-0 items-center rounded-item px-1.5 text-left font-mono text-[11px] text-muted-foreground outline-hidden hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary"
+				<Popover.Root>
+					<Popover.Trigger
+						class="flex h-7 w-fit max-w-full min-w-0 items-center rounded-item px-1.5 text-left font-mono text-[11px] text-muted-foreground outline-hidden hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary"
 						aria-label={`Session details: ${summary}`}
 					>
 						<span class="block min-w-0 truncate">
@@ -215,30 +201,23 @@
 							<span class="mx-1.5 inline-block h-2.5 border-l border-border align-middle"></span>
 							<span class="inline-flex items-center gap-1 align-middle"><AtIcon class="size-[13px] shrink-0" /><span>{session.handle}</span></span>
 						</span>
-					</Trigger>
-					{#if sheet}
-						<Dialog.Content portalProps={{ to: sheet }} class="demo-git-colors inset-x-0 top-auto bottom-0 left-0 max-h-full max-w-none translate-x-0 translate-y-0 overflow-auto rounded-t-2xl rounded-b-none p-4">
-							<Dialog.Title>Session details</Dialog.Title>
-							{@render details()}
-						</Dialog.Content>
-					{:else}
-						<Popover.Content side="top" align="start" collisionBoundary={root} collisionPadding={8} aria-label="Session details" class="demo-git-colors w-96 max-w-(--bits-floating-available-width) rounded-panel p-3">
-							{@render details()}
-						</Popover.Content>
-					{/if}
-				</Root>
+					</Popover.Trigger>
+					<Popover.Content side="top" align="start" collisionBoundary={root} collisionPadding={8} aria-label="Session details" class="demo-git-colors w-96 max-w-(--bits-floating-available-width) rounded-panel p-3">
+						{@render details()}
+					</Popover.Content>
+				</Popover.Root>
 				</div>
 				<span class="flex size-7 shrink-0 items-center justify-center text-foreground" aria-hidden="true"><DotsThreeVerticalIcon class="size-5" /></span>
 			</div>
-			<div class="flex items-center rounded-3xl border border-border bg-background @max-3xl/demo:min-h-12 @max-3xl/demo:rounded-full @max-3xl/demo:pr-1" aria-hidden="true">
-				<span class="flex size-7 shrink-0 items-center justify-center pl-1 text-foreground @max-3xl/demo:ml-2"><PlusIcon class="size-4" /></span>
-				<div class="min-w-0 flex-1 py-2 pl-1.5 text-[13.5px] text-muted-foreground @max-3xl/demo:pl-2.5">Follow up…</div>
+			<div class="flex items-center rounded-3xl border border-border bg-background" aria-hidden="true">
+				<span class="flex size-7 shrink-0 items-center justify-center pl-1 text-foreground"><PlusIcon class="size-4" /></span>
+				<div class="min-w-0 flex-1 py-2 pl-1.5 text-[13.5px] text-muted-foreground">Follow up…</div>
 				<div class="shrink-0 p-1">
 					{#if working}
-						<span class="inline-flex size-7 items-center justify-center rounded-full bg-primary-solid text-primary-foreground @max-3xl/demo:size-10"><StopIcon class="size-4" weight="fill" /></span>
+						<span class="inline-flex size-7 items-center justify-center rounded-full bg-primary-solid text-primary-foreground"><StopIcon class="size-4" weight="fill" /></span>
 					{:else}
-						<span class="inline-flex h-7 w-7 items-center justify-center gap-1.5 rounded-full bg-border text-xs font-semibold text-inactive @md:w-auto @md:px-3 @max-3xl/demo:size-10! @max-3xl/demo:bg-primary/35 @max-3xl/demo:px-0! @max-3xl/demo:text-primary-foreground">
-							<span class="hidden @md:inline @max-3xl/demo:hidden!">Send</span><ArrowUpIcon class="size-3.5 @max-3xl/demo:hidden" /><PaperPlaneTiltIcon class="hidden size-5 @max-3xl/demo:block" />
+						<span class="inline-flex h-7 w-7 items-center justify-center gap-1.5 rounded-full bg-border text-xs font-semibold text-inactive @md:w-auto @md:px-3">
+							<span class="hidden @md:inline">Send</span><ArrowUpIcon class="size-3.5" />
 						</span>
 					{/if}
 				</div>

@@ -50,21 +50,15 @@
 				</Tabs.Root>
 			{/if}
 			<span class={iconButton} aria-hidden="true"><ArrowClockwiseIcon class="size-4" /></span>
-			<span class="contents @max-3xl/demo:hidden">
-				<span class={iconButton} aria-hidden="true"><CopyIcon class="size-4" /></span>
-				<span class={iconButton} aria-hidden="true"><DownloadSimpleIcon class="size-4" /></span>
-				<button type="button" class={iconButton} aria-label="Close file" title="Close file" onclick={onclose}><XIcon class="size-4" /></button>
-			</span>
+			<span class={iconButton} aria-hidden="true"><CopyIcon class="size-4" /></span>
+			<span class={iconButton} aria-hidden="true"><DownloadSimpleIcon class="size-4" /></span>
+			<button type="button" class={iconButton} aria-label="Close file" title="Close file" onclick={onclose}><XIcon class="size-4" /></button>
 		</header>
 		{#if markdown && view === 'preview'}
 			<div class="demo-scroll min-h-0 flex-1 overflow-auto p-4"><DemoMarkdown source={files[file]} /></div>
 		{:else}
 			<pre class="demo-scroll min-h-0 flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed text-foreground">{#if markdown}{#each files[file].split('\n') as line}{#each markdownSource(line) as token}{#if token.tone}<span class={toneClass[token.tone]}>{token.text}</span>{:else}{token.text}{/if}{/each}{'\n'}{/each}{:else}{files[file]}{/if}</pre>
 		{/if}
-		<footer class="hidden shrink-0 justify-around border-t border-border p-2 @max-3xl/demo:flex" aria-hidden="true">
-			<span class="inline-flex min-h-11 items-center gap-2 px-4"><CopyIcon class="size-4" />Copy</span>
-			<span class="inline-flex min-h-11 items-center gap-2 px-4"><DownloadSimpleIcon class="size-4" />Download</span>
-		</footer>
 	{:else if recent.length}
 		<section class="demo-scroll min-h-0 flex-1 overflow-auto p-3" aria-label="Recently opened">
 			<div class="flex items-center justify-between gap-2 pb-1 pl-2">

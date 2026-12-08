@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
 	import ArrowsInIcon from 'phosphor-svelte/lib/ArrowsInIcon';
 	import ArrowsOutIcon from 'phosphor-svelte/lib/ArrowsOutIcon';
@@ -20,25 +21,10 @@
 	let demoFullscreen = $state(false);
 	let demoActive = $state(false);
 	let demoWindow = $state<HTMLDivElement>();
-	let touchStart: { pointerId: number; x: number; y: number; time: number } | null = null;
+	const desktop = new MediaQuery('(width > 600px)');
 
 	function withinDemo(target: EventTarget | null): boolean {
 		return target instanceof Node && (demoWindow?.contains(target) || (target instanceof Element && Boolean(target.closest('.dashboard-demo-portal'))));
-	}
-
-	function handleDemoPointerDown(event: PointerEvent) {
-		if (event.pointerType !== 'touch') {
-			demoActive = true;
-			return;
-		}
-		touchStart = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp };
-	}
-
-	function handleDemoPointerUp(event: PointerEvent) {
-		if (!touchStart || event.pointerId !== touchStart.pointerId) return;
-		const moved = Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y);
-		if (moved <= 10 && event.timeStamp - touchStart.time <= 500) demoActive = true;
-		touchStart = null;
 	}
 
 	function deactivateAfterFocusLeaves() {
@@ -60,6 +46,12 @@
 	});
 
 	$effect(() => {
+		if (!desktop.current) {
+			demoFullscreen = false;
+			demoActive = false;
+			return;
+		}
+
 		const handlePointerDown = (event: PointerEvent) => {
 			if (!withinDemo(event.target)) demoActive = false;
 		};
@@ -139,45 +131,45 @@
 		</div>
 	</div>
 
-	<figure class="dashboard-preview page-width enter" class:demo-expanded={demoFullscreen} style="--d: 5">
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div
-			bind:this={demoWindow}
-			class="window"
-			class:demo-active={demoActive}
-			class:fullscreen={demoFullscreen}
-			tabindex="0"
-			role="group"
-			aria-labelledby="hero-demo-caption"
-			onfocusin={() => (demoActive = true)}
-			onfocusout={deactivateAfterFocusLeaves}
-			onpointerdown={handleDemoPointerDown}
-			onpointerup={handleDemoPointerUp}
-			onpointercancel={() => (touchStart = null)}
-		>
-			<div class="window-bar" aria-hidden="true">
-				<span class="lights"><i></i><i></i><i></i></span>
-				<span class="address"><LockSimpleIcon size={11} weight="bold" />app.pontia.dev/studio</span>
-			</div>
-			<button
-				type="button"
-				class="fullscreen-toggle"
-				aria-label={demoFullscreen ? m.hero_demo_exit_fullscreen() : m.hero_demo_enter_fullscreen()}
-				title={demoFullscreen ? m.hero_demo_exit_fullscreen() : m.hero_demo_enter_fullscreen()}
-				onclick={() => (demoFullscreen = !demoFullscreen)}
+	{#if desktop.current}
+		<figure class="dashboard-preview page-width enter" class:demo-expanded={demoFullscreen} style="--d: 5">
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<div
+				bind:this={demoWindow}
+				class="window"
+				class:demo-active={demoActive}
+				class:fullscreen={demoFullscreen}
+				tabindex="0"
+				role="group"
+				aria-labelledby="hero-demo-caption"
+				onfocusin={() => (demoActive = true)}
+				onfocusout={deactivateAfterFocusLeaves}
+				onpointerdown={() => (demoActive = true)}
 			>
-				{#if demoFullscreen}
-					<ArrowsInIcon />
-					<span>{m.hero_demo_exit_fullscreen()}</span>
-					<kbd>Esc</kbd>
-				{:else}
-					<ArrowsOutIcon />
-				{/if}
-			</button>
-			<div class="dashboard-frame"><DashboardDemo /></div>
-		</div>
-		<figcaption id="hero-demo-caption" class="sr-only">{m.hero_demo_caption()}</figcaption>
-	</figure>
+				<div class="window-bar" aria-hidden="true">
+					<span class="lights"><i></i><i></i><i></i></span>
+					<span class="address"><LockSimpleIcon size={11} weight="bold" />app.pontia.dev/studio</span>
+				</div>
+				<button
+					type="button"
+					class="fullscreen-toggle"
+					aria-label={demoFullscreen ? m.hero_demo_exit_fullscreen() : m.hero_demo_enter_fullscreen()}
+					title={demoFullscreen ? m.hero_demo_exit_fullscreen() : m.hero_demo_enter_fullscreen()}
+					onclick={() => (demoFullscreen = !demoFullscreen)}
+				>
+					{#if demoFullscreen}
+						<ArrowsInIcon />
+						<span>{m.hero_demo_exit_fullscreen()}</span>
+						<kbd>Esc</kbd>
+					{:else}
+						<ArrowsOutIcon />
+					{/if}
+				</button>
+				<div class="dashboard-frame"><DashboardDemo /></div>
+			</div>
+			<figcaption id="hero-demo-caption" class="sr-only">{m.hero_demo_caption()}</figcaption>
+		</figure>
+	{/if}
 </section>
 
 <style>
@@ -262,12 +254,5 @@
 		.install-command code { font-size: 12.5px; }
 		.install-command button { min-height: 40px; padding: 8px 14px; font-size: 13px; }
 		.install-links { margin-top: 20px; gap: 10px 16px; font-size: 13px; }
-		/* On phones the demo renders inside a phone frame instead of a browser window. */
-		.window { width: min(82%, 300px); margin-inline: auto; border: 4px solid #282828; border-radius: 34px; box-shadow: 0 0 0 1px #45433e, 0 40px 80px -40px rgb(40 60 60 / 45%), 0 12px 24px -12px rgb(60 56 54 / 18%); }
-		.window-bar { display: none; }
-		.dashboard-frame { height: min(540px, 130vw); }
-		.fullscreen-toggle { top: 12px; right: 12px; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: color-mix(in srgb, var(--background) 86%, transparent); color: var(--foreground); box-shadow: 0 4px 16px rgb(0 0 0 / 12%); backdrop-filter: blur(10px); }
-		.window.fullscreen { width: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
-		.fullscreen .dashboard-frame { height: calc(100dvh - var(--fullscreen-controls-height)); }
 	}
 </style>

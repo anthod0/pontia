@@ -5,7 +5,6 @@
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import CaretUpDownIcon from 'phosphor-svelte/lib/CaretUpDownIcon';
 	import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon';
-	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import FunnelIcon from 'phosphor-svelte/lib/FunnelIcon';
 	import GearIcon from 'phosphor-svelte/lib/GearIcon';
 	import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon';
@@ -14,8 +13,6 @@
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
 	import { cn } from '$lib/utils';
 	import BotAvatarMark from '$lib/components/bot-story/BotAvatarMark.svelte';
-	import DemoActionSheet from './DemoActionSheet.svelte';
-	import DemoBrowserTab from './DemoBrowserTab.svelte';
 	import DemoBotChat from './DemoBotChat.svelte';
 	import DemoConversation from './DemoConversation.svelte';
 	import DemoSessionPanel from './DemoSessionPanel.svelte';
@@ -29,23 +26,6 @@
 	let file = $state<string | null>(null);
 	let diff = $state<DemoChange | null>(null);
 	let preview = $state<string | null>(null);
-	// Phones open localhost links in a new browser tab, which the demo draws inside the frame.
-	let browserTab = $state<string | null>(null);
-	let browserLink: HTMLElement | null;
-
-	function openBrowser(url: string) {
-		browserLink = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		browserTab = url;
-	}
-
-	function closeBrowser() {
-		browserTab = null;
-		browserLink?.focus({ preventScroll: true });
-	}
-	let actions = $state(false);
-	let actionsButton = $state<HTMLButtonElement>();
-	let width = $state(0);
-	const phone = $derived(width > 0 && width < 768);
 	let panelButton = $state<HTMLButtonElement>();
 	// Open on a session whose conversation fits without scrolling.
 	let sessionId = $state('review-api');
@@ -53,7 +33,6 @@
 	// Like the Dashboard, the Session list shows only active sessions until the filter asks for all.
 	let sessionScope = $state<'active' | 'all'>('active');
 	let sessionsOpen = $state(true);
-	let mobileSidebarOpen = $state(false);
 	let botId = $state<string | null>(demoDevices[0].bots[0].id);
 
 	const device = $derived(devices.find((item) => item.handle === deviceHandle)!);
@@ -70,7 +49,7 @@
 
 	const stateDot: Record<Exclude<DemoSessionState, 'exited'>, string> = { busy: 'bg-busy', idle: 'bg-idle', waiting_for_interaction: 'bg-interrupted' };
 	const stateLabel: Record<Exclude<DemoSessionState, 'exited'>, string> = { busy: 'busy', idle: 'idle', waiting_for_interaction: 'waiting for input' };
-	const menuButton = 'flex h-8 max-md:min-h-10 w-full min-w-0 items-center gap-2 overflow-hidden rounded-field p-2 text-left text-sm outline-hidden [&_svg]:size-4 [&_svg]:shrink-0';
+	const menuButton = 'flex h-8 w-full min-w-0 items-center gap-2 overflow-hidden rounded-field p-2 text-left text-sm outline-hidden [&_svg]:size-4 [&_svg]:shrink-0';
 	const dropdownContent = 'rounded-panel p-1 shadow-none';
 	const dropdownItem = 'gap-1.5 rounded-item py-1 pl-1.5 text-sm';
 
@@ -92,12 +71,6 @@
 		if (next.id !== sessionId) file = null;
 		sessionId = next.id;
 		botId = null;
-		mobileSidebarOpen = false;
-	}
-
-	function selectBot(id: string): void {
-		botId = id;
-		mobileSidebarOpen = false;
 	}
 
 	function openFile(path: string) {
@@ -107,35 +80,19 @@
 		panelOpen = true;
 	}
 
-	/** Desktop shows a localhost link in the Preview tab; phones open it in a browser tab. */
 	function openPreview(url: string) {
-		if (phone) {
-			openBrowser(url);
-			return;
-		}
 		preview = url;
 		panelTab = 'preview';
 		panelOpen = true;
 	}
 
-	function openPanel(tab: 'files' | 'git') {
-		actions = false;
-		panelTab = tab;
-		panelOpen = true;
-	}
-
 	function closePanel() {
 		panelOpen = false;
-		(phone ? actionsButton : panelButton)?.focus({ preventScroll: true });
+		panelButton?.focus({ preventScroll: true });
 	}
 
 	function shortcut(event: KeyboardEvent) {
-		if (browserTab || event.defaultPrevented) return;
-		if (event.key === 'Escape' && mobileSidebarOpen) {
-			mobileSidebarOpen = false;
-			event.preventDefault();
-			return;
-		}
+		if (event.defaultPrevented) return;
 		if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
 			if (event.code === 'KeyM' && previousDevice) {
 				event.preventDefault();
@@ -177,16 +134,9 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div bind:clientWidth={width} onkeydown={shortcut} class="dashboard-demo demo-git-colors @container/demo relative flex h-full overflow-hidden bg-surface text-foreground" role="region" aria-labelledby="hero-demo-caption">
-	{#if mobileSidebarOpen}
-		<button type="button" class="absolute inset-0 z-20 bg-black/40 @3xl:hidden" aria-label="Close sidebar" onclick={() => (mobileSidebarOpen = false)}></button>
-	{/if}
-
+<div onkeydown={shortcut} class="dashboard-demo demo-git-colors @container/demo relative flex h-full overflow-hidden bg-surface text-foreground" role="region" aria-labelledby="hero-demo-caption">
 	<aside
-		class={cn(
-			'absolute inset-y-0 left-0 z-30 flex w-72 max-w-[85%] flex-col transition-transform motion-reduce:transition-none border-e border-border bg-background @3xl:static @3xl:flex @3xl:w-60 @3xl:max-w-none',
-			mobileSidebarOpen ? 'visible translate-x-0' : 'invisible -translate-x-full @3xl:visible @3xl:translate-x-0'
-		)}
+		class="flex w-60 flex-col border-e border-border bg-background"
 		aria-label="Sidebar"
 	>
 		<div class="flex h-14 shrink-0 items-center gap-1 px-2" aria-hidden="true">
@@ -241,14 +191,14 @@
 							<li>
 								<button
 									type="button"
-									class={cn(menuButton, 'group/bot h-auto min-h-12 max-md:min-h-14 gap-2.5 [&_svg]:size-7 hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-primary', active && 'bg-accent font-medium text-accent-foreground')}
+									class={cn(menuButton, 'group/bot h-auto min-h-12 gap-2.5 [&_svg]:size-7 hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-primary', active && 'bg-accent font-medium text-accent-foreground')}
 									aria-current={active ? 'page' : undefined}
-									onclick={() => selectBot(item.id)}
+									onclick={() => (botId = item.id)}
 								>
 									<span class="relative size-7 shrink-0">
 										<BotAvatarMark shape={item.shape} color={item.color} />
 										{#if todos}
-											<span role="img" aria-label={`${todos} open todos`} class={cn('pointer-events-none absolute -top-[3px] -right-[3px] size-2 rounded-full bg-primary ring-2 group-hover/bot:ring-accent max-md:size-2.5', active ? 'ring-accent' : 'ring-background')}></span>
+											<span role="img" aria-label={`${todos} open todos`} class={cn('pointer-events-none absolute -top-[3px] -right-[3px] size-2 rounded-full bg-primary ring-2 group-hover/bot:ring-accent', active ? 'ring-accent' : 'ring-background')}></span>
 										{/if}
 									</span>
 									<span class="flex min-w-0 flex-1 flex-col">
@@ -334,31 +284,20 @@
 			<DemoBotChat
 				{bot}
 				workspaces={device.workspaces}
-				onopensidebar={() => (mobileSidebarOpen = true)}
-				{phone}
-				onopenbrowser={openBrowser}
 				ontodochange={(entry, todo) => (entry.todo = todo)}
 				onsend={(text, quote) => bot.entries.push({ id: crypto.randomUUID(), kind: 'user', text, quote, time: 'Just now' })}
 			/>
 		{/key}
 	{:else}
 		<div class="relative flex min-w-0 flex-1 flex-col">
-			<!-- Like the Dashboard, the top bar floats over the conversation. Desktop uses pills; phones use the mobile Dashboard's glass circles. -->
-			<div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-12 items-center gap-2 px-3 @3xl:px-4 @max-3xl/demo:h-16 @max-3xl/demo:bg-linear-to-b @max-3xl/demo:from-surface @max-3xl/demo:from-70% @max-3xl/demo:to-surface/0 @max-3xl/demo:pt-1">
-				<button type="button" class="demo-glass pointer-events-auto grid size-10 shrink-0 place-items-center rounded-full @3xl:hidden" aria-label="Open sidebar" aria-expanded={mobileSidebarOpen} onclick={() => (mobileSidebarOpen = true)}>
-					<CaretLeftIcon class="size-[18px]" />
-				</button>
-				<div class="pointer-events-auto flex h-8 min-w-0 items-center rounded-full bg-popover px-1 ring-1 ring-foreground/10 demo-title-pill @max-3xl/demo:h-10 @max-3xl/demo:ring-0">
-					<span class="mx-1 min-w-0 max-w-80 truncate px-2 py-0.5 text-sm text-heading @max-3xl/demo:text-[15px] @max-3xl/demo:font-semibold">{session.title}</span>
-					{#if session.state !== 'exited'}<span class={cn('mr-3 hidden size-2 shrink-0 rounded-full @max-3xl/demo:block', stateDot[session.state])}></span>{/if}
+			<div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-12 items-center gap-2 px-4">
+				<div class="pointer-events-auto flex h-8 min-w-0 items-center rounded-full bg-popover px-1 ring-1 ring-foreground/10">
+					<span class="mx-1 min-w-0 max-w-80 truncate px-2 py-0.5 text-sm text-heading">{session.title}</span>
 				</div>
 				<span class="flex-1"></span>
-				<button type="button" class="demo-glass pointer-events-auto grid size-10 shrink-0 place-items-center rounded-full @3xl:hidden" bind:this={actionsButton} aria-label="Chat actions" onclick={() => (actions = true)}>
-					<DotsThreeIcon class="size-5" weight="bold" />
-				</button>
 				<button
 					type="button"
-					class={cn('pointer-events-auto relative flex size-8 items-center justify-center rounded-full ring-1 ring-foreground/10 hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary @max-3xl/demo:hidden', panelOpen ? 'bg-muted text-heading' : 'bg-popover')}
+					class={cn('pointer-events-auto relative flex size-8 items-center justify-center rounded-full ring-1 ring-foreground/10 hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary', panelOpen ? 'bg-muted text-heading' : 'bg-popover')}
 					bind:this={panelButton}
 					aria-label="Sidebar"
 					aria-pressed={panelOpen}
@@ -376,15 +315,6 @@
 		{#if panelOpen}
 			<DemoSessionPanel {session} {workspace} bind:tab={panelTab} bind:file bind:diff bind:preview onopenfile={openFile} onclear={() => (session.recentFiles = [])} onclose={closePanel} />
 		{/if}
-		{#if actions}
-			<DemoActionSheet title={session.title} subtitle={`${workspace.path}`} onclose={() => { actions = false; actionsButton?.focus({ preventScroll: true }); }} rows={[
-				{ label: 'Files', detail: String(session.recentFiles?.length ?? 0), onselect: () => openPanel('files') },
-				{ label: 'Git', detail: `${workspace.git.branch}${workspace.git.changes.length ? ' dirty' : ''}`, onselect: () => openPanel('git') }
-			]} />
-		{/if}
-	{/if}
-	{#if browserTab}
-		<DemoBrowserTab bind:url={browserTab} onclose={closeBrowser} />
 	{/if}
 </div>
 
@@ -406,41 +336,10 @@
 		contain: paint;
 		--demo-code-heading: #9d0006;
 		--demo-code-strong: #af3a03;
-		--glass-line: rgb(0 0 0 / 7%);
-		--glass-shadow: 0 1px 1px rgb(0 0 0 / 4%), 0 6px 18px rgb(0 0 0 / 8%);
 	}
 	:global(.dark) .dashboard-demo {
 		--demo-code-heading: #fb4934;
 		--demo-code-strong: #fe8019;
-		--glass-line: rgb(255 255 255 / 9%);
-		--glass-shadow: 0 1px 1px rgb(0 0 0 / 20%), 0 8px 22px rgb(0 0 0 / 35%);
-	}
-	/* The mobile Dashboard's floating glass controls. */
-	.dashboard-demo :global(.demo-glass) {
-		background: color-mix(in srgb, var(--background) 82%, transparent);
-		border: 1px solid var(--glass-line);
-		box-shadow: var(--glass-shadow);
-		backdrop-filter: saturate(1.7) blur(18px);
-	}
-	:global(.dark) .dashboard-demo :global(.demo-glass) {
-		background: color-mix(in srgb, #3c3836 78%, transparent);
-	}
-	@media (prefers-reduced-motion: no-preference) {
-		@container demo (max-width: 47.999rem) {
-			.dashboard-demo :global(.demo-stack-screen) { animation: stack-enter 180ms ease-out; }
-		}
-	}
-	@keyframes stack-enter { from { transform: translateX(100%); } }
-	@container demo (max-width: 47.999rem) {
-		.dashboard-demo :global(.demo-title-pill) {
-			background: color-mix(in srgb, var(--background) 82%, transparent);
-			border: 1px solid var(--glass-line);
-			box-shadow: var(--glass-shadow);
-			backdrop-filter: saturate(1.7) blur(18px);
-		}
-		:global(.dark) .dashboard-demo :global(.demo-title-pill) {
-			background: color-mix(in srgb, #3c3836 78%, transparent);
-		}
 	}
 	/* The site styles focused buttons with an offset outline; the demo uses the Dashboard's focus ring. */
 	.dashboard-demo :global(button:focus-visible) {

@@ -25,31 +25,7 @@ async function verifyDashboardDemo(page) {
   }
 
   await expectWheelRoute("page");
-  await window.dispatchEvent("pointerdown", {
-    pointerType: "touch",
-    pointerId: 1,
-    clientX: 100,
-    clientY: 100,
-  });
-  await window.dispatchEvent("pointerup", {
-    pointerType: "touch",
-    pointerId: 1,
-    clientX: 100,
-    clientY: 150,
-  });
-  await expectWheelRoute("page");
-  await window.dispatchEvent("pointerdown", {
-    pointerType: "touch",
-    pointerId: 2,
-    clientX: 100,
-    clientY: 100,
-  });
-  await window.dispatchEvent("pointerup", {
-    pointerType: "touch",
-    pointerId: 2,
-    clientX: 104,
-    clientY: 104,
-  });
+  await window.dispatchEvent("pointerdown", { pointerType: "mouse" });
   await expectWheelRoute("demo");
   await page.getByRole("heading", { name: /Your device/ }).click();
 
@@ -85,9 +61,11 @@ async function verifyDashboardDemo(page) {
   if (await page.locator("body").evaluate((body) => body.style.overflow))
     throw new Error("Fullscreen demo did not restore body scrolling");
   await fullscreen.click();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await exitFullscreen.click({ trial: true });
-  await exitFullscreen.click();
+  await page.setViewportSize({ width: 600, height: 844 });
+  await demo.waitFor({ state: "detached" });
+  if (await page.locator("body").evaluate((body) => body.style.overflow))
+    throw new Error("Hiding the demo did not restore body scrolling");
+  await page.setViewportSize({ width: 601, height: 844 });
   await fullscreen.waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
   await demo.getByRole("button", { name: /Add settings API endpoints/ }).click();
@@ -159,15 +137,5 @@ async function verifyDashboardDemo(page) {
     throw new Error("Lost preview address");
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await demo.getByRole("button", { name: "Back", exact: true }).click();
-  await demo.getByRole("link", { name: /localhost:5173/ }).click();
-  const browserTab = demo.getByRole("region", { name: /Browser tab:/ });
-  await browserTab.waitFor();
-  await page.keyboard.press("Control+k");
-  await menu.waitFor();
-  await page.keyboard.press("Escape");
-  await menu.waitFor({ state: "hidden" });
-  await browserTab.getByRole("button", { name: "Close tab and return to the Dashboard" }).click();
-  await browserTab.waitFor({ state: "hidden" });
-  await demo.getByRole("link", { name: /localhost:5173/ }).waitFor();
+  await demo.waitFor({ state: "detached" });
 }

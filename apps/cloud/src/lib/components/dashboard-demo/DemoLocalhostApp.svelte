@@ -10,7 +10,7 @@
 	 * A stand-in for the visitor's own app on localhost: the Atlas web app from the Bot stories.
 	 * It keeps its own light palette, as a real app would, and lays out for the viewport width it is given.
 	 */
-	let { path, mobile, onnavigate }: { path: string; mobile: boolean; onnavigate: (path: string) => void } = $props();
+	let { path, onnavigate }: { path: string; onnavigate: (path: string) => void } = $props();
 
 	const projects = [
 		{ name: 'Website', meta: 'Updated 2h ago', icon: GlobeIcon },
@@ -54,7 +54,7 @@
 	}
 </script>
 
-<div class="atlas" class:mobile {@attach (node) => {
+<div class="atlas" {@attach (node) => {
 	const demo = node.closest<HTMLElement>('.dashboard-demo')!;
 	demo.addEventListener('keydown', keydown, true);
 	return () => demo.removeEventListener('keydown', keydown, true);
@@ -64,13 +64,11 @@
 			<svg viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="5" fill="#d79921" /><path d="M5.2 14.2 10 5.6l4.8 8.6h-3.1L10 11.1l-1.7 3.1Z" fill="#fff" /></svg>
 			Atlas
 		</span>
-		{#if !mobile}
-			<nav>
-				<button type="button" class:current={route === '/projects'} onclick={() => onnavigate('/projects')}>Projects</button>
-				<button type="button" class:current={route === '/settings'} onclick={() => onnavigate('/settings')}>Settings</button>
-			</nav>
-		{/if}
-		<button type="button" bind:this={search} class="search" aria-label="Search commands" onclick={() => (menu = true)}>{#if !mobile}Search…{/if}<kbd>⌘K</kbd></button>
+		<nav>
+			<button type="button" class:current={route === '/projects'} onclick={() => onnavigate('/projects')}>Projects</button>
+			<button type="button" class:current={route === '/settings'} onclick={() => onnavigate('/settings')}>Settings</button>
+		</nav>
+		<button type="button" bind:this={search} class="search" aria-label="Search commands" onclick={() => (menu = true)}>Search…<kbd>⌘K</kbd></button>
 		<span class="me" aria-hidden="true">AL</span>
 	</header>
 
@@ -176,12 +174,4 @@
 	:global(.dark) .atlas .query { border-color: #29292f; }
 	@media (prefers-reduced-motion: no-preference) { .caret { animation: blink 1s step-end infinite; } }
 	@keyframes blink { 50% { opacity: 0; } }
-
-	.mobile header { gap: 12px; height: 52px; padding: 0 16px; }
-	.mobile .search { gap: 0; padding: 0 6px; }
-	.mobile main { padding: 18px 16px; }
-	.mobile .grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-	.mobile .card { grid-template-columns: auto 1fr; column-gap: 12px; padding: 12px; }
-	.mobile .card :global(.project-icon) { grid-row: span 2; align-self: center; margin: 0; }
-	.mobile .menu { top: 64px; }
 </style>

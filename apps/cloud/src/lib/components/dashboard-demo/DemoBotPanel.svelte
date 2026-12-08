@@ -11,8 +11,8 @@
 	import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon';
 	import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon';
 	import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon';
-	import FolderIcon from 'phosphor-svelte/lib/FolderIcon';
 	import FolderSimpleIcon from 'phosphor-svelte/lib/FolderSimpleIcon';
+	import FolderIcon from 'phosphor-svelte/lib/FolderIcon';
 	import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon';
 	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
@@ -30,7 +30,6 @@
 	import DemoGitChanges from './DemoGitChanges.svelte';
 	import DemoBotContextList from './DemoBotContextList.svelte';
 	import DemoPreviewTab from './DemoPreviewTab.svelte';
-	import DemoStackHeader from './DemoStackHeader.svelte';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
 	import type { DemoBot, DemoBotEntry, DemoTodo, DemoWorkspace } from './mockData';
 	import { plainText } from './text';
@@ -44,7 +43,6 @@
 		tab = $bindable(),
 		file = $bindable(),
 		preview = $bindable(),
-		phone,
 		focus,
 		selected = $bindable(),
 		recent = $bindable(),
@@ -66,7 +64,6 @@
 		file: string | null;
 		/** The localhost address the Preview tab shows. */
 		preview: string | null;
-		phone: boolean;
 		focus: boolean;
 		selected: string | null;
 		/** Recently opened files, newest first. */
@@ -74,7 +71,7 @@
 		query: string;
 		searchSelected: string | null;
 		/** The Workspace the Git tab shows. */
-		workspaceId: string | null;
+		workspaceId: string;
 		onopenfile: (path: string) => void;
 		onjump: (id: string) => void;
 		onquote: (entry: DemoBotEntry) => void;
@@ -109,21 +106,16 @@
 		const quotes = target?.kind === 'user' ? target.quote : undefined;
 		return messages.filter((entry) => entry.id === selected || entry.id === quotes || (entry.kind === 'user' && entry.quote === selected));
 	});
-	const contextSubtitle = $derived(context.length ? `${context.length} messages · ${context[0].time} – ${context.at(-1)!.time}` : bot.name);
 	const results = $derived(query.trim() ? messages.filter((entry) => plainText(entry).toLowerCase().includes(query.trim().toLowerCase())).reverse() : []);
 	const workspace = $derived(workspaces.find((item) => item.id === workspaceId));
 
-	const tabTitles: Record<PanelTab, string> = { files: 'Files', preview: 'Preview', context: 'Context', todo: 'Todo', search: 'Search', git: 'Git' };
 	const tabTrigger = 'h-full flex-none px-1 text-xs @[32rem]/panel:px-2 @[32rem]/panel:text-sm text-foreground/60 hover:text-foreground data-[state=active]:text-foreground data-[state=active]:after:opacity-100 [&_svg]:size-4';
 	const smallButton = 'inline-flex h-6 items-center gap-1 rounded-action px-2 text-xs font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary [&_svg]:size-3.5';
 	const iconButton = 'flex size-7 shrink-0 items-center justify-center rounded-full text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary';
 
-	const stack = $derived(tab === 'git' ? git?.title() : null);
-
 	function back() {
 		if (tab === 'git' && git?.goBack()) return;
-		if (tab === 'git' && phone && workspaceId) workspaceId = null;
-		else if (tab === 'files' && file) file = null;
+		if (tab === 'files' && file) file = null;
 		else onclose();
 	}
 
@@ -231,12 +223,11 @@
 		back();
 	}}
 	bind:this={element}
-	class="demo-stack-screen @container/panel absolute inset-0 z-20 flex min-w-0 flex-col bg-surface outline-none @5xl:static @5xl:z-auto @5xl:w-[28rem] @5xl:shrink-0 @5xl:border-l @5xl:border-border"
+	class="@container/panel absolute inset-0 z-20 flex min-w-0 flex-col bg-surface outline-none @5xl:static @5xl:z-auto @5xl:w-[28rem] @5xl:shrink-0 @5xl:border-l @5xl:border-border"
 	aria-label="Sidebar"
 >
 	<Tabs.Root bind:value={tab} class="min-h-0 flex-1 flex-col gap-0">
-		<header class="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-border px-2 @max-3xl/demo:hidden">
-			<!-- Narrow panels show the tab labels without icons; the phone frame also scrolls them sideways. -->
+		<header class="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-border px-2">
 			<Tabs.List variant="line" aria-label="Sidebar" class="no-scrollbar h-full min-w-0 justify-start gap-0 overflow-x-auto p-0 @max-[32rem]/panel:[&_svg]:hidden">
 				<Tabs.Trigger value="files" class={tabTrigger}><FileTextIcon />Files</Tabs.Trigger>
 				<Tabs.Trigger value="preview" class={tabTrigger}><GlobeIcon />Preview</Tabs.Trigger>
@@ -250,9 +241,6 @@
 			</Tabs.List>
 			<button type="button" class={iconButton} aria-label="Close" title="Close" onclick={onclose}><CaretRightIcon class="size-4" /></button>
 		</header>
-		<div class="hidden @max-3xl/demo:block">
-			<DemoStackHeader title={stack?.title ?? (tab === 'files' && file ? file : tabTitles[tab])} subtitle={stack ? stack.subtitle : tab === 'context' ? contextSubtitle : bot.name} onback={back} />
-		</div>
 
 		{#if tab === 'preview'}<DemoPreviewTab bind:url={preview} />{/if}
 
