@@ -14,7 +14,7 @@ use crate::{
     handoff::HandoffService,
     identity::{BotAccess, BotIdentity, BotRole, IdentityError},
     messages::{BotMessage, MessageService},
-    records::{Bot, BotService},
+    records::{Bot, BotConfiguration, BotService, CreateError},
     session_reference::BotSessionRef,
     user::UserService,
 };
@@ -43,6 +43,17 @@ const APPLICATION_ID: &str = "bot";
 pub fn main_session_bot_id(ownership: &SessionOwnership) -> Option<&str> {
     let reference = BotSessionRef::from_ownership(ownership)?;
     (reference.role == BotRole::Bot).then_some(reference.bot_id)
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+pub enum Locale {
+    #[default]
+    #[serde(rename = "en")]
+    En,
+    #[serde(rename = "zh-CN")]
+    ZhCn,
+    #[serde(rename = "ja")]
+    Ja,
 }
 
 #[derive(Debug, Serialize)]
@@ -260,6 +271,30 @@ impl ConversationService {
         self.default_workspace
             .as_deref()
             .ok_or_else(|| Error::Domain("Cannot locate the user's home directory".into()))
+    }
+
+    pub async fn create_bot(
+        &self,
+        configuration: BotConfiguration,
+        locale: Locale,
+    ) -> std::result::Result<Bot, CreateError> {
+        let bot = self.records.create(configuration).await?;
+        let service = self.clone();
+        let bot_id = bot.bot_id.clone();
+        tokio::spawn(async move {
+            let language = match locale {
+                Locale::En => "English",
+                Locale::ZhCn => "Simplified Chinese",
+                Locale::Ja => "Japanese",
+            };
+            let notice = format!(
+                "Source: System Notification\nYou were just created. Send the user a brief, natural greeting in {language} with `pontia bot send-to-user`."
+            );
+            if let Err(error) = service.deliver_input(&bot_id, &notice).await {
+                tracing::warn!(bot_id, %error, "Could not deliver Bot creation notice");
+            }
+        });
+        Ok(bot)
     }
 
     pub fn records(&self) -> &BotService {

@@ -291,12 +291,12 @@ async fn sending_to_another_bots_topic_rolls_back_and_deleting_the_owner_cleans_
     let (_root, pool, client, control, service) = fixture().await;
     let records = service.records();
     let owner = records
-        .create(bot_configuration("Owner", MODEL), Default::default())
+        .create(bot_configuration("Owner", MODEL))
         .await
         .unwrap()
         .bot_id;
     let other = records
-        .create(bot_configuration("Other", MODEL), Default::default())
+        .create(bot_configuration("Other", MODEL))
         .await
         .unwrap()
         .bot_id;

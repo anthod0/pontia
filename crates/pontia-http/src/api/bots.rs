@@ -11,12 +11,12 @@ use axum::{
 };
 use pontia_agent_control::{agent_clients::AgentClientService, client_contract::DetectionContext};
 use pontia_bot::{
-    conversation::{ConversationUpdate, ReplyRequest},
+    conversation::{ConversationUpdate, Locale, ReplyRequest},
     messages::{
         TodoAction,
         topics::{CreateTopicInput, TopicListFilter, UpdateTopicInput},
     },
-    records::{BotConfiguration, CreateError, Locale},
+    records::{BotConfiguration, CreateError},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -59,8 +59,7 @@ pub async fn create(
     validate_client(&state, &request.configuration)?;
     let bot = state
         .bots()
-        .records()
-        .create(request.configuration, request.locale)
+        .create_bot(request.configuration, request.locale)
         .await
         .map_err(|error| match error {
             CreateError::Rejected(error) => error.into(),

@@ -1,7 +1,7 @@
 use super::*;
 use pontia_agent_control::workspaces::{RegisterWorkspaceRequest, WorkspaceService};
 use pontia_bot::{
-    messages::TodoAction,
+    messages::{MessageKind, MessageService, TodoAction},
     user::{ReplaceUser, UserService},
     workspaces::{WorkspaceCommand, WorkspaceCommands, WorkspaceRequest},
 };
@@ -55,6 +55,43 @@ async fn wait_for_inputs(client: &Client, count: usize) {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn bot_creation_returns_while_its_session_starts_and_delivers_a_private_notice() {
+    let (_root, _pool, client, _control, service) = fixture().await;
+    let (entered, waiting) = tokio::sync::oneshot::channel();
+    let (release, released) = std::sync::mpsc::channel();
+    *client.launch_gate.lock().unwrap() = Some((entered, released));
+
+    let bot = tokio::time::timeout(
+        Duration::from_secs(10),
+        service.create_bot(
+            bot_configuration("Planner", MODEL),
+            pontia_bot::conversation::Locale::Ja,
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    release.send(()).unwrap();
+    wait_for_inputs(&client, 1).await;
+
+    let bot = service.records().get(&bot.bot_id).await.unwrap();
+    assert!(service.chat(&bot.bot_id).await.unwrap().messages.is_empty());
+    let inputs = client.inputs.lock().unwrap();
+    assert_eq!(inputs.len(), 1);
+    assert_eq!(
+        bot.current_session_id.as_deref(),
+        Some(inputs[0].session_id.as_str())
+    );
+    assert!(inputs[0].input.starts_with("Source: System Notification\n"));
+    assert!(inputs[0].input.contains("pontia bot send-to-user"));
+    assert!(inputs[0].input.contains("Japanese"));
+}
+
 #[tokio::test]
 async fn fixed_windows_merge_by_last_occurrence_and_send_only_to_live_recipients() {
     let (root, pool, client, control, service) = fixture().await;
@@ -66,10 +103,7 @@ async fn fixed_windows_merge_by_last_occurrence_and_send_only_to_live_recipients
     let (_, exited) = bot(&service).await;
     let never = service
         .records()
-        .create(
-            bot_configuration("Never started", MODEL),
-            Default::default(),
-        )
+        .create(bot_configuration("Never started", MODEL))
         .await
         .unwrap();
     let task = todo(&service, &active, &format!("One\n{}", "字".repeat(100))).await;
@@ -534,19 +568,17 @@ async fn topic_status_notifies_the_owner_once_per_transition() {
 
 #[tokio::test]
 async fn topic_creation_reports_offline_when_the_owner_has_no_session() {
-    let (_root, _pool, client, _control, service) = fixture().await;
+    let (_root, pool, client, _control, service) = fixture().await;
     let owner = service
         .records()
-        .create(bot_configuration("Bot", MODEL), Default::default())
+        .create(bot_configuration("Bot", MODEL))
         .await
         .unwrap();
     assert!(owner.current_session_id.is_none());
-    let root = service
-        .chat(&owner.bot_id)
+    let root = MessageService::new(pool)
+        .append(&owner.bot_id, MessageKind::UserInput, "Plan the release")
         .await
-        .unwrap()
-        .messages
-        .remove(0);
+        .unwrap();
 
     service
         .create_topic(

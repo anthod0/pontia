@@ -421,7 +421,7 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
 
     let a = service
         .records()
-        .create(bot_configuration("A", "missing/model"), Default::default())
+        .create(bot_configuration("A", "missing/model"))
         .await
         .unwrap();
     let a = &a.bot_id;
@@ -434,7 +434,7 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
         .unwrap();
     let b = service
         .records()
-        .create(bot_configuration("B", MODEL), Default::default())
+        .create(bot_configuration("B", MODEL))
         .await
         .unwrap();
     let b = &b.bot_id;
@@ -573,7 +573,7 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
         .await
         .unwrap();
     assert_eq!(service.chat(a).await.unwrap().status, WorkStatus::Idle);
-    assert_eq!(service.chat(b).await.unwrap().messages.len(), 2);
+    assert_eq!(service.chat(b).await.unwrap().messages.len(), 1);
 
     let a_handoff = instructions(&control, &a_session).await;
     let b_handoff = instructions(&control, &b_session).await;
@@ -583,7 +583,7 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
     let delivered = client.inputs.lock().unwrap().len();
     let recovered = test_conversation(control).await;
     let chat = recovered.chat(a).await.unwrap();
-    assert_eq!(chat.messages[1].status, MessageStatus::Failed);
+    assert_eq!(chat.messages[0].status, MessageStatus::Failed);
     assert_eq!(client.inputs.lock().unwrap().len(), delivered);
     let inputs = client.inputs.lock().unwrap();
     assert_eq!(
@@ -604,10 +604,7 @@ async fn failed_messages_show_processing_only_after_a_successful_retry() {
     let (_root, _pool, _client, _control, service) = fixture().await;
     let bot = service
         .records()
-        .create(
-            bot_configuration("Bot", "missing/model"),
-            Default::default(),
-        )
+        .create(bot_configuration("Bot", "missing/model"))
         .await
         .unwrap();
     let failed = service.send(&bot.bot_id, "hello").await.unwrap().message;
@@ -628,7 +625,7 @@ async fn unavailable_session_is_replaced_and_the_input_redelivered() {
     let (_root, _pool, client, control, service) = fixture().await;
     let bot = service
         .records()
-        .create(bot_configuration("Bot", MODEL), Default::default())
+        .create(bot_configuration("Bot", MODEL))
         .await
         .unwrap();
     let id = bot.bot_id;
@@ -682,7 +679,7 @@ async fn unavailable_replacement_session_fails_the_input_without_another_rebuild
     let (_root, _pool, client, _control, service) = fixture().await;
     let bot = service
         .records()
-        .create(bot_configuration("Bot", MODEL), Default::default())
+        .create(bot_configuration("Bot", MODEL))
         .await
         .unwrap();
     let id = bot.bot_id;
@@ -721,7 +718,7 @@ async fn unavailable_client_keeps_the_current_session() {
     let (_root, _pool, client, _control, service) = fixture().await;
     let bot = service
         .records()
-        .create(bot_configuration("Bot", MODEL), Default::default())
+        .create(bot_configuration("Bot", MODEL))
         .await
         .unwrap();
     let id = bot.bot_id;
@@ -745,7 +742,7 @@ async fn processing_shows_until_the_bot_answers_or_its_turn_ends() {
     let (_root, _pool, client, control, service) = fixture().await;
     let bot = service
         .records()
-        .create(bot_configuration("Bot", MODEL), Default::default())
+        .create(bot_configuration("Bot", MODEL))
         .await
         .unwrap();
     let id = bot.bot_id.clone();
@@ -803,7 +800,7 @@ async fn busy_bot_without_steering_queues_follow_up_input() {
     let (_root, _pool, client, control, service) = fixture().await;
     let bot = service
         .records()
-        .create(bot_configuration("Bot", MODEL), Default::default())
+        .create(bot_configuration("Bot", MODEL))
         .await
         .unwrap();
     service.send(&bot.bot_id, "first").await.unwrap();
@@ -1001,7 +998,7 @@ async fn assert_launch_mode(
 async fn bot(service: &ConversationService) -> (String, String) {
     let bot = service
         .records()
-        .create(bot_configuration("Bot", MODEL), Default::default())
+        .create(bot_configuration("Bot", MODEL))
         .await
         .unwrap();
     service.send(&bot.bot_id, "start").await.unwrap();
@@ -1557,7 +1554,7 @@ async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_rest
                 && input.input.contains(reason)));
         }
     }
-    assert_eq!(conversation.chat(&bot_id).await.unwrap().messages.len(), 2);
+    assert_eq!(conversation.chat(&bot_id).await.unwrap().messages.len(), 1);
 }
 
 async fn helper_cursor(pool: &sqlx::SqlitePool) -> i64 {

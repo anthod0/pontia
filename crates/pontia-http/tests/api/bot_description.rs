@@ -42,20 +42,9 @@ async fn former_bot_tool_paths_return_not_found() {
 }
 
 #[tokio::test]
-async fn creating_a_bot_opens_an_idle_chat_in_the_requested_language() {
+async fn creating_a_bot_starts_with_an_empty_chat() {
     let app = TestApp::new().await;
-    for (locale, expected) in [
-        (None, "Hi, I'm Atlas. What would you like me to help with?"),
-        (
-            Some("en"),
-            "Hi, I'm Atlas. What would you like me to help with?",
-        ),
-        (
-            Some("ja"),
-            "こんにちは、Atlasです。何をお手伝いしましょうか？",
-        ),
-        (Some("zh-CN"), "你好，我是 Atlas。你想让我帮你做什么？"),
-    ] {
+    for locale in [None, Some("en"), Some("ja"), Some("zh-CN")] {
         let mut config = configuration();
         config["description"] = json!("　 \t");
         if let Some(locale) = locale {
@@ -70,23 +59,7 @@ async fn creating_a_bot_opens_an_idle_chat_in_the_requested_language() {
         let id = bot["bot_id"].as_str().unwrap();
         let (_, body) = get_json(app.state.clone(), &format!("/api/v1/bots/{id}")).await;
         let chat = &body["data"];
-        assert_eq!(chat["status"]["kind"], "idle");
-        let messages = chat["messages"].as_array().unwrap();
-        assert_eq!(messages.len(), 1);
-        assert_eq!(messages[0]["kind"], "bot_reply");
-        assert_eq!(messages[0]["content"], expected);
-    }
-    for table in [
-        "sessions",
-        "bot_notifications",
-        "bot_todos",
-        "bot_message_links",
-    ] {
-        let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM {table}"))
-            .fetch_one(&app.db)
-            .await
-            .unwrap();
-        assert_eq!(count, 0, "{table}");
+        assert!(chat["messages"].as_array().unwrap().is_empty());
     }
     for (field, value) in [("locale", "fr"), ("language", "en")] {
         let mut config = configuration();

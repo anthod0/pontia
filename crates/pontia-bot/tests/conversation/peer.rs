@@ -15,7 +15,7 @@ async fn peer_tools_require_the_current_main_session() {
     let (a, session) = bot(&service).await;
     let b = service
         .records()
-        .create(bot_configuration("Sleeping", MODEL), Default::default())
+        .create(bot_configuration("Sleeping", MODEL))
         .await
         .unwrap()
         .bot_id;
@@ -47,7 +47,7 @@ async fn peer_delivery_wakes_the_target_and_replies_share_a_timeline_thread() {
     let (a, session) = bot(&service).await;
     let b = service
         .records()
-        .create(bot_configuration("Sleeping", MODEL), Default::default())
+        .create(bot_configuration("Sleeping", MODEL))
         .await
         .unwrap()
         .bot_id;

@@ -20,7 +20,7 @@ async fn new_quotes_keep_the_existing_storage_cap() {
     let (_root, _pool, _client, _control, service) = fixture().await;
     let bot = service
         .records()
-        .create(bot_configuration("Bot", MODEL), Default::default())
+        .create(bot_configuration("Bot", MODEL))
         .await
         .unwrap();
     let cases = [
@@ -84,7 +84,7 @@ async fn file_quotes_and_plain_text_are_unchanged() {
     let (_root, _pool, client, _control, service) = fixture().await;
     let bot = service
         .records()
-        .create(bot_configuration("Bot", MODEL), Default::default())
+        .create(bot_configuration("Bot", MODEL))
         .await
         .unwrap();
     for content in [
@@ -109,14 +109,14 @@ async fn retry_compacts_only_the_delivered_copy_of_a_historical_quote() {
     let (_root, pool, client, _control, service) = fixture().await;
     let bot = service
         .records()
-        .create(bot_configuration("Bot", MODEL), Default::default())
+        .create(bot_configuration("Bot", MODEL))
         .await
         .unwrap();
     let content = quoted(&"a".repeat(2100), false);
     sqlx::query("INSERT INTO bot_messages (id, bot_id, kind, content, status) VALUES ('old', ?, 'user_input', ?, 'failed')")
         .bind(&bot.bot_id).bind(&content).execute(&pool).await.unwrap();
     assert_eq!(
-        service.chat(&bot.bot_id).await.unwrap().messages[1].content,
+        service.chat(&bot.bot_id).await.unwrap().messages[0].content,
         content
     );
     assert_eq!(
@@ -144,7 +144,7 @@ async fn live_quotes_follow_the_target_in_the_resolved_session() {
     let (_root, pool, client, _control, service) = fixture().await;
     let bot = service
         .records()
-        .create(bot_configuration("Bot", MODEL), Default::default())
+        .create(bot_configuration("Bot", MODEL))
         .await
         .unwrap()
         .bot_id;
@@ -228,13 +228,13 @@ async fn saved_user_inputs_link_only_valid_quotes_from_the_same_chat() {
     let (_root, _pool, _client, _control, service) = fixture().await;
     let a = service
         .records()
-        .create(bot_configuration("A", MODEL), Default::default())
+        .create(bot_configuration("A", MODEL))
         .await
         .unwrap()
         .bot_id;
     let b = service
         .records()
-        .create(bot_configuration("B", MODEL), Default::default())
+        .create(bot_configuration("B", MODEL))
         .await
         .unwrap()
         .bot_id;
@@ -289,13 +289,13 @@ async fn bot_replies_and_their_links_are_all_or_nothing() {
     let (_root, _pool, _client, _control, service) = fixture().await;
     let a = service
         .records()
-        .create(bot_configuration("A", MODEL), Default::default())
+        .create(bot_configuration("A", MODEL))
         .await
         .unwrap()
         .bot_id;
     let b = service
         .records()
-        .create(bot_configuration("B", MODEL), Default::default())
+        .create(bot_configuration("B", MODEL))
         .await
         .unwrap()
         .bot_id;
@@ -325,7 +325,7 @@ async fn bot_replies_and_their_links_are_all_or_nothing() {
     ] {
         assert!(service.send_to_user(reply(targets)).await.is_err());
         assert_eq!(
-            service.chat(&a).await.unwrap().messages[1..],
+            service.chat(&a).await.unwrap().messages,
             [first.clone(), second.clone()]
         );
     }

@@ -8,7 +8,7 @@ async fn closing_todos_is_atomic_scoped_and_links_the_explanation() {
     for name in ["A", "B"] {
         let bot = service
             .records()
-            .create(bot_configuration(name, MODEL), Default::default())
+            .create(bot_configuration(name, MODEL))
             .await
             .unwrap();
         service.send(&bot.bot_id, "Plan the release").await.unwrap();
@@ -99,7 +99,7 @@ async fn user_todo_changes_notify_once_and_preserve_who_closed_it() {
     let (_root, pool, _client, _control, service) = fixture().await;
     let bot = service
         .records()
-        .create(bot_configuration("Planner", MODEL), Default::default())
+        .create(bot_configuration("Planner", MODEL))
         .await
         .unwrap();
     let id = &bot.bot_id;
@@ -207,7 +207,7 @@ async fn only_delivered_quotes_resolve_the_target_todo_and_publish_it() {
     let (_root, _pool, _client, _control, service) = fixture().await;
     let bot = service
         .records()
-        .create(bot_configuration("Planner", MODEL), Default::default())
+        .create(bot_configuration("Planner", MODEL))
         .await
         .unwrap();
     let id = &bot.bot_id;
@@ -219,7 +219,7 @@ async fn only_delivered_quotes_resolve_the_target_todo_and_publish_it() {
     );
     let foreign = service
         .records()
-        .create(bot_configuration("Other", MODEL), Default::default())
+        .create(bot_configuration("Other", MODEL))
         .await
         .unwrap();
     service

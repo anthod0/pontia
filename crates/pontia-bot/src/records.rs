@@ -9,32 +9,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
 use crate::identity::IdentityError;
-use crate::messages::{MessageKind, append_message};
 
 mod initialization;
 
 const BOT_DESCRIPTION_LIMIT: usize = 2_000;
-
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
-pub enum Locale {
-    #[default]
-    #[serde(rename = "en")]
-    En,
-    #[serde(rename = "zh-CN")]
-    ZhCn,
-    #[serde(rename = "ja")]
-    Ja,
-}
-
-impl Locale {
-    fn greeting(self, name: &str) -> String {
-        match self {
-            Self::En => format!("Hi, I'm {name}. What would you like me to help with?"),
-            Self::Ja => format!("こんにちは、{name}です。何をお手伝いしましょうか？"),
-            Self::ZhCn => format!("你好，我是 {name}。你想让我帮你做什么？"),
-        }
-    }
-}
 
 fn normalize_description(description: Option<&str>) -> Option<&str> {
     description.map(str::trim).filter(|text| !text.is_empty())
@@ -164,10 +142,8 @@ impl BotService {
     pub async fn create(
         &self,
         configuration: BotConfiguration,
-        locale: Locale,
     ) -> std::result::Result<Bot, CreateError> {
         self.validate(&configuration).await?;
-        let mut tx = self.pool.begin().await.map_err(Error::from)?;
         let bot: Bot = sqlx::query_as(
             "INSERT INTO bots (bot_id, name, description, avatar_shape, avatar_color, client_type, client_key, model, reasoning_effort)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *",
@@ -181,18 +157,9 @@ impl BotService {
         .bind(configuration.client_key)
         .bind(configuration.model)
         .bind(configuration.reasoning_effort)
-        .fetch_one(&mut *tx)
+        .fetch_one(&self.pool)
         .await
         .map_err(Error::from)?;
-        append_message(
-            &mut *tx,
-            &bot.bot_id,
-            MessageKind::BotReply,
-            &locale.greeting(&bot.name),
-            None,
-        )
-        .await?;
-        tx.commit().await.map_err(Error::from)?;
         self.updated(&bot.bot_id);
         self.initialize(&bot.bot_id)
             .await

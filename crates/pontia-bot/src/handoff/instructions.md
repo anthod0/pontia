@@ -24,7 +24,6 @@ EOF
   /absolute/path/report.pdf
   ```
 - Share services running on localhost through Markdown links such as `[dev server](http://localhost:9090)`.
-- If Recent Chat already contains Pontia's greeting in your name, continue from the answer without greeting or asking again.
 
 ## Breaking down tasks and coordinating work
 

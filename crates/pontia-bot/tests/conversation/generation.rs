@@ -105,7 +105,7 @@ async fn exited_session_is_rebuilt_with_literal_braces_in_bot_reply() {
     let (_root, _pool, client, control, conversation) = fixture().await;
     let (id, old) = bot(&conversation).await;
     let body = r#"Render {{name}} with {"data":{"id":1}}"#;
-    conversation
+    let reply = conversation
         .send_to_user(ReplyRequest {
             session_id: old.clone(),
             input: Reply {
@@ -123,7 +123,10 @@ async fn exited_session_is_rebuilt_with_literal_braces_in_bot_reply() {
     assert_eq!(sent.message.status, MessageStatus::Normal);
     let new = current(&conversation, &id).await.unwrap();
     assert_ne!(new, old);
-    assert!(instructions(&control, &new).await.contains(body));
+    let snapshot = instructions(&control, &new).await;
+    assert!(snapshot.contains(body));
+    assert!(snapshot.contains(&reply.message.id));
+    assert!(snapshot.contains("Bot (sendToUser)"));
     assert_eq!(
         client.inputs.lock().unwrap().last().unwrap().session_id,
         new
@@ -338,9 +341,6 @@ async fn setting_a_description_refreshes_the_chat_and_reaches_the_next_generatio
     let (id, old) = bot(&conversation).await;
     let snapshot = instructions(&control, &old).await;
     let chat = conversation.chat(&id).await.unwrap();
-    let greeting = &chat.messages[0];
-    assert!(snapshot.contains(&greeting.id));
-    assert!(snapshot.contains("Bot (sendToUser)"));
 
     let mut updates = conversation.subscribe(&id);
     let delivered = client.inputs.lock().unwrap().len();
@@ -675,7 +675,7 @@ async fn user_and_helper_inputs_arriving_during_launch_go_only_to_new_session() 
             .await
             .unwrap()
     });
-    while conversation.chat(&id).await.unwrap().messages.len() < 3 {
+    while conversation.chat(&id).await.unwrap().messages.len() < 2 {
         tokio::task::yield_now().await;
     }
     // Poll both tasks while launch is held: neither may complete by routing to the old client.
@@ -963,7 +963,7 @@ async fn failed_handoff_preserves_helper_failure_notice_and_never_replays_origin
             .await
             .unwrap()
     });
-    while conversation.chat(&id).await.unwrap().messages.len() < 3 {
+    while conversation.chat(&id).await.unwrap().messages.len() < 2 {
         tokio::task::yield_now().await;
     }
     assert!(
