@@ -74,6 +74,13 @@ impl ConversationService {
     }
 
     async fn wake_created_topic(&self, topic: &BotTopicSummary, activity: &Activity) -> Result<()> {
+        let main_state: String = sqlx::query_scalar(
+            "SELECT coalesce(s.state, 'offline') FROM bots b
+             LEFT JOIN sessions s ON s.session_id=b.current_session_id WHERE b.bot_id=?",
+        )
+        .bind(&topic.bot_id)
+        .fetch_one(&self.control.db())
+        .await?;
         let helpers: Vec<String> = sqlx::query_scalar(
             "SELECT coalesce(s.title, s.session_id) FROM bot_helpers h JOIN sessions s USING(session_id)
              WHERE h.bot_id=? AND h.reference GLOB 'helper:*' AND s.state='busy'
@@ -83,7 +90,7 @@ impl ConversationService {
         .fetch_all(&self.control.db())
         .await?;
         let mut notice = format!(
-            "Source: System Notification\nTopic created: {}\nTitle: {:?}\nRoot message ID: {}\nRoot summary: {:?}\nRunning helpers (for reference):",
+            "Source: System Notification\nTopic created: {}\nTitle: {:?}\nRoot message ID: {}\nRoot summary: {:?}\nMain Bot status: {main_state}\nRunning helpers (for reference):",
             topic.id, topic.title, topic.root_message_id, topic.root_summary
         );
         if helpers.is_empty() {
@@ -94,6 +101,12 @@ impl ConversationService {
         }
         notice.push_str("\n\n");
         notice.push_str(crate::handoff::TOPIC_CREATION_GREETING);
+        if main_state == "busy" {
+            notice.push_str(
+                " In your greeting, you may mention that the main Bot is busy and may be handling \
+                 the root message or preparing to assign a helper.",
+            );
+        }
         self.deliver_notification_locked(
             &topic.bot_id,
             activity,

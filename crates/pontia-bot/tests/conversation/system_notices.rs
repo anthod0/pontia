@@ -343,12 +343,14 @@ async fn topic_creation_notifies_the_owner_and_wakes_the_topic_session() {
     let helpers = HelperService::new(control.clone(), service.clone());
     let running = helper(&helpers, &main_session).await;
     status::start(&control, &running).await;
-    let (other_bot, _) = bot(&service).await;
+    let (other_bot, other_session) = bot(&service).await;
+    finish(&control, &other_session, EventType::TurnCompleted).await;
     let root = service
         .send(&owner, "Review the release")
         .await
         .unwrap()
         .message;
+    status::start(&control, &main_session).await;
     let (stop, receiver) = tokio::sync::watch::channel(false);
     let notices = tokio::spawn(service.system_notices().run(receiver));
     let before = client.inputs.lock().unwrap().len();
@@ -391,6 +393,8 @@ async fn topic_creation_notifies_the_owner_and_wakes_the_topic_session() {
             }
             if session == &topic_session {
                 for field in [
+                    "Main Bot status: busy\n",
+                    "preparing to assign a helper",
                     "Assigned work",
                     "(busy)",
                     "greeting",
@@ -425,8 +429,47 @@ async fn topic_creation_notifies_the_owner_and_wakes_the_topic_session() {
     let inputs = client.inputs.lock().unwrap();
     let notice = &inputs.last().unwrap().input;
     assert!(notice.contains(&other_topic.id));
+    assert!(notice.contains("Main Bot status: idle\n"));
     assert!(notice.contains("Running helpers (for reference): none"));
     assert!(!notice.contains("Assigned work"));
+}
+
+#[tokio::test]
+async fn topic_creation_reports_offline_when_the_owner_has_no_session() {
+    let (_root, _pool, client, _control, service) = fixture().await;
+    let owner = service
+        .records()
+        .create(bot_configuration("Bot", MODEL), Default::default())
+        .await
+        .unwrap();
+    assert!(owner.current_session_id.is_none());
+    let root = service
+        .chat(&owner.bot_id)
+        .await
+        .unwrap()
+        .messages
+        .remove(0);
+
+    service
+        .create_topic(
+            &owner.bot_id,
+            pontia_bot::messages::topics::CreateTopicInput {
+                root_message_id: root.id,
+                title: "Release".into(),
+                include_context: false,
+            },
+        )
+        .await
+        .unwrap();
+
+    let inputs = client.inputs.lock().unwrap();
+    assert!(
+        inputs
+            .last()
+            .unwrap()
+            .input
+            .contains("Main Bot status: offline\n")
+    );
 }
 
 #[tokio::test]
