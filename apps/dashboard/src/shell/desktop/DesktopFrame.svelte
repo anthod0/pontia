@@ -1,5 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state'
+  import { slide } from 'svelte/transition'
+  import { prefersReducedMotion } from 'svelte/motion'
   import { MediaQuery } from 'svelte/reactivity'
   import { panelTab } from '$lib/sidePanelQuery'
   import { fitsTopicColumn, provideTopicColumn, TopicColumn, TOPIC_COLUMN_WIDTH } from '../../features/bots/topicColumn.svelte'
@@ -80,7 +82,11 @@
 <Sidebar.Provider class="desktop-shell">
   {@render sidebar()}
   <div class="flex min-w-0 flex-1" bind:clientWidth={availableWidth} style:--topic-column-width={`${TOPIC_COLUMN_WIDTH}px`}>
-    {#if column.visible}{@render topicColumn()}{/if}
+    {#if column.visible}
+      <div class="sticky top-0 h-svh shrink-0" transition:slide={{ axis: 'x', duration: prefersReducedMotion.current ? 0 : 200 }}>
+        {@render topicColumn()}
+      </div>
+    {/if}
     <div class="file-preview-layout flex min-w-0 flex-1"
       style:--chat-min-width={`${CHAT_MIN_WIDTH}px`}
       style:--file-preview-min-width={`${FILE_PREVIEW_MIN_WIDTH}px`}

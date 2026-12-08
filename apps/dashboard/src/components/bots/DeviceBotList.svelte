@@ -17,7 +17,6 @@
   import * as Popover from '$lib/components/ui/popover'
   import { PersistedState } from '$lib/storage/persistedState.svelte'
   import { scopedKey } from '$lib/storage/webStorage'
-  import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import BotTopicTree from './BotTopicTree.svelte'
   import BotAvatar from './BotAvatar.svelte'
@@ -225,7 +224,7 @@
           {#if !rail && !column.visible}
             <Sidebar.MenuAction showOnHover={!active && !expanded} class="top-3.5 touch-target:right-11" aria-label={$t('botTopics.namedTopics', {name:bot.name})} aria-expanded={expanded}
               onclick={() => expansion.current = {...expansion.current, [bot.bot_id]:!expanded}}>
-              {#if expanded}<CaretDownIcon/>{:else}<CaretRightIcon/>{/if}
+              <CaretRightIcon class={`motion-safe:transition-transform motion-safe:duration-200 ${expanded ? 'rotate-90' : ''}`} />
             </Sidebar.MenuAction>
             {#if expanded}<BotTopicTree botId={bot.bot_id} {active} {scope} {href}/>{/if}
           {/if}

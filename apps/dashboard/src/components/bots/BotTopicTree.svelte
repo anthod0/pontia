@@ -1,5 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state'
+  import { slide } from 'svelte/transition'
+  import { prefersReducedMotion } from 'svelte/motion'
   import { untrack } from 'svelte'
   import { createInfiniteQuery } from '@tanstack/svelte-query'
   import { formatRelativeTime } from '$lib/format'
@@ -70,7 +72,7 @@
     <p class="px-2 py-1 text-xs text-muted-foreground">{$t('botTopics.emptyActive')}</p>
   {/if}
 {/if}
-{#if showAllTopics || rows.length || flyout}
+{#snippet topicList()}
   <Sidebar.MenuSub class={flyout || columnBot ? 'mx-0 gap-0 border-0 px-0' : 'mr-0 ml-5 gap-0 pr-0 pl-2'} onkeydown={arrows}>
     {#if flyout}
       <Sidebar.MenuSubItem><Sidebar.MenuSubButton {href} class={rowClass} isActive={view?.mode === 'stream'} onclick={event => {event.preventDefault(); void select({})}}>{$t('botTopics.stream')}</Sidebar.MenuSubButton></Sidebar.MenuSubItem>
@@ -106,5 +108,14 @@
       </Sidebar.MenuSubItem>
     {/if}
   </Sidebar.MenuSub>
+{/snippet}
+{#if showAllTopics || rows.length || flyout}
+  {#if flyout || columnBot}
+    {@render topicList()}
+  {:else}
+    <div transition:slide|global={{ duration: prefersReducedMotion.current ? 0 : 200 }}>
+      {@render topicList()}
+    </div>
+  {/if}
 {/if}
 {#if commands.renaming}<BotRenameTopicDialog chat={commands} topic={commands.renaming}/>{/if}
