@@ -60,32 +60,23 @@ Pontia 直接在本机运行受支持的官方 CLI 与 Claude Agent SDK，复用
 
 ## 界面截图
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>TODO</strong><br>
-      查看并回复 Bot 提出的问题。<br><br>
-      <img src="https://files.pontia.dev/cloud/sidebar-todo-1120-ebb71a079b53.webp" alt="TODO 侧栏中来自 Juniper 的两个问题">
-    </td>
-    <td width="50%" valign="top">
-      <strong>Context</strong><br>
-      查看一项决定的来龙去脉。<br><br>
-      <img src="https://files.pontia.dev/cloud/sidebar-context-1120-ceb96e279035.webp" alt="最初的路线问题、调查结果，以及当前选中的命名决策">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Preview</strong><br>
-      在聊天侧栏打开本地开发服务。<br><br>
-      <img src="https://files.pontia.dev/cloud/sidebar-preview-1120-6a627b49a1f9.webp" alt="本地运行的 Luma 指南展示 Cedar Spur 路线">
-    </td>
-    <td width="50%" valign="top">
-      <strong>工作流</strong><br>
-      查看工作流中并行任务的进度和依赖关系。<br><br>
-      <img src="https://files.pontia.dev/cloud/sidebar-workflow-1120-c73d6cee1fe5.webp" alt="包含 14 个节点的 Cowork 工作流，3 个任务已完成，3 个正在运行">
-    </td>
-  </tr>
-</table>
+### 团队频道
+
+在共享频道里提及机器人，就能给它分配任务并查看回复。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/readme-team-dark-6299c6dac162.png">
+  <img src="https://files.pontia.dev/cloud/readme-team-light-bb8520a7a097.png" width="100%" alt="机器人在野外指南频道中发回修订后的路线说明">
+</picture>
+
+### 话题与工作流
+
+在独立话题中讨论任务，同时在对话旁查看工作流各阶段的进度。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/readme-workflow-dark-687186015ec6.png">
+  <img src="https://files.pontia.dev/cloud/readme-workflow-light-999d9c01d8c7.png" width="100%" alt="离线地图的两项任务正在并行执行，路线测试将在两项任务完成后开始">
+</picture>
 
 ## 文档
 

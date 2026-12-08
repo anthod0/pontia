@@ -60,32 +60,23 @@ See the [Client setup guide](https://pontia.dev/docs/agent-clients) for setup de
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>TODO</strong><br>
-      Review and reply to questions from your Bot.<br><br>
-      <img src="https://files.pontia.dev/cloud/sidebar-todo-1120-ebb71a079b53.webp" alt="Two questions from Juniper in the TODO sidebar">
-    </td>
-    <td width="50%" valign="top">
-      <strong>Context</strong><br>
-      Follow the messages behind a decision.<br><br>
-      <img src="https://files.pontia.dev/cloud/sidebar-context-1120-ceb96e279035.webp" alt="The original trail question, survey findings and selected naming decision">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Preview</strong><br>
-      Open a local dev server alongside the chat.<br><br>
-      <img src="https://files.pontia.dev/cloud/sidebar-preview-1120-6a627b49a1f9.webp" alt="The local Luma field guide showing the Cedar Spur route">
-    </td>
-    <td width="50%" valign="top">
-      <strong>Workflows</strong><br>
-      Track parallel tasks and their dependencies as a workflow runs.<br><br>
-      <img src="https://files.pontia.dev/cloud/sidebar-workflow-1120-c73d6cee1fe5.webp" alt="A 14-node Cowork workflow with three tasks complete and three running">
-    </td>
-  </tr>
-</table>
+### Team channels
+
+Mention a Bot in a shared channel to give it a task and follow its replies.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/readme-team-dark-6299c6dac162.png">
+  <img src="https://files.pontia.dev/cloud/readme-team-light-bb8520a7a097.png" width="100%" alt="Juniper shares revised trail notes in the field guide channel">
+</picture>
+
+### Topics and workflows
+
+Follow a task in its own topic and check each workflow stage alongside the conversation.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/readme-workflow-dark-687186015ec6.png">
+  <img src="https://files.pontia.dev/cloud/readme-workflow-light-999d9c01d8c7.png" width="100%" alt="Two offline map tasks run in parallel while the route test waits for both to finish">
+</picture>
 
 ## Documentation
 
