@@ -1,8 +1,9 @@
-use super::{ConversationService, ConversationUpdate};
+use super::{Activity, ConversationService, ConversationUpdate, delivery::DeliveryMode};
 use crate::messages::topics::{
     BotTopicSummary, CreateTopicInput, CreatedTopic, TopicListFilter, TopicListPage,
     TopicMessagesPage, TopicService, UpdateTopicInput,
 };
+use pontia_agent_control::SendMode;
 use pontia_core::Result;
 
 #[derive(serde::Serialize, sqlx::FromRow)]
@@ -41,9 +42,13 @@ impl ConversationService {
         input: CreateTopicInput,
     ) -> Result<CreatedTopic> {
         let activity = self.activity(bot_id);
-        let _recording = activity.recording.lock().await;
+        let _lifecycle = activity.topic_lifecycle.read().await;
+        let recording = activity.recording.lock().await;
         let created = self.topics().create_topic(bot_id, input).await?;
         let topic = &created.topic;
+        // Reserve the first input before publishing the topic to chat subscribers.
+        let target = self.target_activity(bot_id, Some(&topic.id));
+        let _delivery = target.delivery.lock().await;
         activity.notify(ConversationUpdate::TopicChanged {
             topic_id: topic.id.clone(),
         });
@@ -61,7 +66,43 @@ impl ConversationService {
                 id = topic.id,
             ),
         );
+        drop(recording);
+        if let Err(error) = self.wake_created_topic(topic, &target).await {
+            tracing::warn!(bot_id, topic_id = %topic.id, %error, "Could not deliver Topic creation notice");
+        }
         Ok(created)
+    }
+
+    async fn wake_created_topic(&self, topic: &BotTopicSummary, activity: &Activity) -> Result<()> {
+        let helpers: Vec<String> = sqlx::query_scalar(
+            "SELECT coalesce(s.title, s.session_id) FROM bot_helpers h JOIN sessions s USING(session_id)
+             WHERE h.bot_id=? AND h.reference GLOB 'helper:*' AND s.state='busy'
+             ORDER BY s.session_id",
+        )
+        .bind(&topic.bot_id)
+        .fetch_all(&self.control.db())
+        .await?;
+        let mut notice = format!(
+            "Source: System Notification\nTopic created: {}\nTitle: {:?}\nRoot message ID: {}\nRoot summary: {:?}\nRunning helpers (for reference):",
+            topic.id, topic.title, topic.root_message_id, topic.root_summary
+        );
+        if helpers.is_empty() {
+            notice.push_str(" none");
+        }
+        for title in helpers {
+            notice.push_str(&format!("\n- {title:?} (busy)"));
+        }
+        notice.push_str("\n\n");
+        notice.push_str(crate::handoff::TOPIC_CREATION_GREETING);
+        self.deliver_notification_locked(
+            &topic.bot_id,
+            activity,
+            &notice,
+            DeliveryMode::StartIfNeeded(SendMode::Immediate),
+            None,
+        )
+        .await?;
+        Ok(())
     }
 
     pub async fn update_topic(

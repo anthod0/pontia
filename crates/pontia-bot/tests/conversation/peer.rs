@@ -268,7 +268,7 @@ async fn cold_topic_coordination_round_trip_is_private_and_bound_to_one_spoke() 
         conversation::peer::TopicSend,
         messages::{
             MessageKind, MessageService,
-            topics::{CreateTopicInput, TopicStatus, UpdateTopicInput},
+            topics::{CreateTopicInput, TopicService, TopicStatus, UpdateTopicInput},
         },
     };
     let (_root, pool, client, _, service) = fixture().await;
@@ -281,7 +281,7 @@ async fn cold_topic_coordination_round_trip_is_private_and_bound_to_one_spoke() 
             .await
             .unwrap();
         topics.push(
-            service
+            TopicService::new(pool.clone())
                 .create_topic(
                     &bot_id,
                     CreateTopicInput {

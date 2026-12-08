@@ -1,7 +1,10 @@
 use super::*;
 use pontia_bot::messages::{
     MessageKind, MessageService, TodoAction,
-    topics::{CreateTopicInput, TopicListFilter, TopicMembership, TopicStatus, UpdateTopicInput},
+    topics::{
+        CreateTopicInput, TopicListFilter, TopicMembership, TopicService, TopicStatus,
+        UpdateTopicInput,
+    },
 };
 
 fn create(root: &str, title: &str, include_context: bool) -> CreateTopicInput {
@@ -102,9 +105,8 @@ async fn topic_delivery_retry_preserves_prompt_and_leaves_dag_independent() {
         .await
         .unwrap()
         .topic;
-    *client.reject_tasks.lock().unwrap() = true;
     let failed = service
-        .send_in_topic(&bot, "please review", Some(&topic.id))
+        .send_in_topic(&bot, "reject once", Some(&topic.id))
         .await
         .unwrap()
         .message;
@@ -132,11 +134,10 @@ async fn topic_delivery_retry_preserves_prompt_and_leaves_dag_independent() {
         .update_topic(&bot, &topic.id, patch(TopicStatus::Open))
         .await
         .unwrap();
-    *client.reject_tasks.lock().unwrap() = false;
     let retry = service.retry(&bot, &failed.id).await.unwrap().message;
     assert_eq!(retry.status, MessageStatus::Normal);
     assert_eq!(retry.topics, failed.topics);
-    let prompt = format!("Source: User\nMessage: {}\n\nplease review", retry.id);
+    let prompt = format!("Source: User\nMessage: {}\n\nreject once", retry.id);
     assert_eq!(client.inputs.lock().unwrap().last().unwrap().input, prompt);
     assert_eq!(
         service
@@ -243,7 +244,7 @@ async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membersh
 
 #[tokio::test]
 async fn sending_to_another_bots_topic_rolls_back_and_deleting_the_owner_cleans_memberships() {
-    let (_root, pool, _, _, service) = fixture().await;
+    let (_root, pool, client, control, service) = fixture().await;
     let records = service.records();
     let owner = records
         .create(bot_configuration("Owner", MODEL), Default::default())
@@ -273,6 +274,15 @@ async fn sending_to_another_bots_topic_rolls_back_and_deleting_the_owner_cleans_
         Err(Error::NotFound(_))
     ));
     assert_eq!(messages.list(&other).await.unwrap(), previous_messages);
+    let session = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    report_exit(&control, &session, "client_exit").await;
     service.delete(&owner).await.unwrap();
     let remaining: (i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM bot_topics),(SELECT count(*) FROM bot_topic_messages)",
@@ -513,7 +523,7 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
             .await
             .unwrap();
         topics.push(
-            service
+            TopicService::new(pool.clone())
                 .create_topic(&bot, create(&root.id, name, false))
                 .await
                 .unwrap()
@@ -668,7 +678,7 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
     )
     .await
     .unwrap();
-    let messages = MessageService::new(pool);
+    let messages = MessageService::new(pool.clone());
     let context = messages
         .append(&bot, MessageKind::UserInput, "imported parent")
         .await
@@ -686,7 +696,7 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         .await
         .unwrap()
         .message;
-    let topic = service
+    let topic = TopicService::new(pool)
         .create_topic(&bot, create(&root.id, "Release", true))
         .await
         .unwrap()

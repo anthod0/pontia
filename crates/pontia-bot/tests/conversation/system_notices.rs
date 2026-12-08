@@ -337,10 +337,13 @@ async fn targeted_system_notices_reach_only_the_selected_bot() {
 }
 
 #[tokio::test]
-async fn topic_creation_notifies_the_owning_main_session() {
-    let (_root, _pool, client, _control, service) = fixture().await;
+async fn topic_creation_notifies_the_owner_and_wakes_the_topic_session() {
+    let (_root, _pool, client, control, service) = fixture().await;
     let (owner, main_session) = bot(&service).await;
-    bot(&service).await;
+    let helpers = HelperService::new(control.clone(), service.clone());
+    let running = helper(&helpers, &main_session).await;
+    status::start(&control, &running).await;
+    let (other_bot, _) = bot(&service).await;
     let root = service
         .send(&owner, "Review the release")
         .await
@@ -362,22 +365,68 @@ async fn topic_creation_notifies_the_owning_main_session() {
         .await
         .unwrap();
 
-    wait_for_inputs(&client, before + 1).await;
+    wait_for_inputs(&client, before + 2).await;
     stop.send(true).unwrap();
     notices.await.unwrap();
-    let inputs = client.inputs.lock().unwrap();
-    let [delivery] = &inputs[before..] else {
-        panic!("expected a single Topic creation notice");
-    };
-    assert_eq!(delivery.session_id, main_session);
-    for field in [
-        created.topic.id.as_str(),
-        "Release",
-        &root.id,
-        "Review the release",
-    ] {
-        assert!(delivery.input.contains(field), "missing {field}");
+    let topic_session: String = sqlx::query_scalar(
+        "SELECT s.session_id FROM bot_topics t JOIN sessions s ON s.application_ref=t.session_ref WHERE t.id=?",
+    ).bind(&created.topic.id).fetch_one(&control.db()).await.unwrap();
+    {
+        let inputs = client.inputs.lock().unwrap();
+        let deliveries = &inputs[before..];
+        assert_eq!(deliveries.len(), 2);
+        for session in [&main_session, &topic_session] {
+            let delivery = deliveries
+                .iter()
+                .find(|input| &input.session_id == session)
+                .unwrap();
+            for field in [
+                "Source: System Notification",
+                &created.topic.id,
+                "Release",
+                &root.id,
+                "Review the release",
+            ] {
+                assert!(delivery.input.contains(field), "missing {field}");
+            }
+            if session == &topic_session {
+                for field in [
+                    "Assigned work",
+                    "(busy)",
+                    "greeting",
+                    "send-to-user",
+                    "first message in this topic",
+                    "before assigning helpers or executing any task",
+                ] {
+                    assert!(delivery.input.contains(field), "missing {field}");
+                }
+            }
+        }
     }
+
+    let other_root = service.chat(&other_bot).await.unwrap().messages.remove(0);
+    let other_topic = service
+        .create_topic(
+            &other_bot,
+            pontia_bot::messages::topics::CreateTopicInput {
+                root_message_id: other_root.id,
+                title: "Separate topic".into(),
+                include_context: false,
+            },
+        )
+        .await
+        .unwrap()
+        .topic;
+    let page = service
+        .topic_messages_page(&other_bot, &other_topic.id, None, None, 10)
+        .await
+        .unwrap();
+    assert_eq!(page.entries.len(), 1);
+    let inputs = client.inputs.lock().unwrap();
+    let notice = &inputs.last().unwrap().input;
+    assert!(notice.contains(&other_topic.id));
+    assert!(notice.contains("Running helpers (for reference): none"));
+    assert!(!notice.contains("Assigned work"));
 }
 
 #[tokio::test]

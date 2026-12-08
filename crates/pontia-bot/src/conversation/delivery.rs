@@ -10,7 +10,7 @@ use crate::{
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum DeliveryMode {
+pub(super) enum DeliveryMode {
     StartIfNeeded(SendMode),
     LiveOnly,
 }
@@ -292,13 +292,25 @@ impl ConversationService {
                 return Ok(None);
             }
         }
+        self.deliver_notification_locked(bot_id, &activity, input, mode, Some(revision))
+            .await
+    }
+
+    pub(super) async fn deliver_notification_locked(
+        &self,
+        bot_id: &str,
+        activity: &Activity,
+        input: &str,
+        mode: DeliveryMode,
+        revision: Option<u64>,
+    ) -> Result<Option<BotInputDelivery>> {
         let id = uuid::Uuid::now_v7().to_string();
         let pending = activity.track_input(&id);
         self.set_awaiting_reply(bot_id, activity.topic_id.as_deref(), true, None)
             .await?;
         activity.notify(ConversationUpdate::Changed);
         let result = self
-            .deliver(bot_id, input, &activity, Some(revision), mode, None)
+            .deliver(bot_id, input, activity, revision, mode, None)
             .await;
         drop(pending);
         activity.notify(ConversationUpdate::Changed);

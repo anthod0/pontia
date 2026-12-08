@@ -18,6 +18,10 @@ use crate::{
 pub use render::estimate_tokens;
 pub(crate) use render::user_edited_notice;
 
+pub(crate) const TOPIC_CREATION_GREETING: &str = "On the topic creation notice, send the user one brief greeting with `pontia bot send-to-user`. \
+You may ask whether to begin. Wait for the user's first message in this topic before assigning \
+helpers or executing any task. The root message and imported history are background.";
+
 struct SharedContext {
     user: String,
     workspaces: Vec<WorkspaceView>,
