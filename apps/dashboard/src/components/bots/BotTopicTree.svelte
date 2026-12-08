@@ -1,7 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state'
-  import { slide } from 'svelte/transition'
-  import { prefersReducedMotion } from 'svelte/motion'
   import { untrack } from 'svelte'
   import { createInfiniteQuery } from '@tanstack/svelte-query'
   import { formatRelativeTime } from '$lib/format'
@@ -113,13 +111,20 @@
       {#if expanded && hasTopics()}{@render topicList()}{/if}
     </section>
   {/if}
-{:else if expanded && (hasTopics() || flyout)}
-  {#if flyout}
-    {@render topicList()}
-  {:else}
-    <div transition:slide|global={{ duration: prefersReducedMotion.current ? 0 : 200 }}>
-      {@render topicList()}
-    </div>
-  {/if}
+{:else if flyout}
+  {@render topicList()}
+{:else if hasTopics()}
+  <div class="topic-tree grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none"
+    class:open={expanded} inert={!expanded} aria-hidden={!expanded}>
+    <div class="min-h-0 overflow-hidden">{@render topicList()}</div>
+  </div>
 {/if}
 {#if commands.renaming}<BotRenameTopicDialog chat={commands} topic={commands.renaming}/>{/if}
+
+<style>
+  .topic-tree { grid-template-rows: 0fr; }
+  .topic-tree.open { grid-template-rows: 1fr; transition-delay: -8ms; }
+  @starting-style {
+    .topic-tree.open { grid-template-rows: 0fr; }
+  }
+</style>

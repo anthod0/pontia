@@ -1,5 +1,4 @@
 import "../shallowRouting";
-import { prefersReducedMotion } from "svelte/motion";
 import { goto } from "$app/navigation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEventBase from "@testing-library/user-event";
@@ -1002,7 +1001,6 @@ test("archiving a topic removes its sidebar shortcut without a notification", as
     list.mockResolvedValue({ ...openPage, topics: [] });
     return { topic: archived };
   });
-  vi.spyOn(prefersReducedMotion, "current", "get").mockReturnValue(true);
   render(BotTopicTree, { botId: bot.bot_id, active: true, href: "/dashboard/bots/quotes" });
   const shortcut = await screen.findByRole("link", { name: /Certificate renewal/ });
   await fireEvent.contextMenu(shortcut);
@@ -1069,7 +1067,6 @@ test("the sidebar keeps a linked archived topic in its four shortcuts until the 
     entries: [],
     next_before: null,
   });
-  vi.spyOn(prefersReducedMotion, "current", "get").mockReturnValue(true);
   render(BotTopicTree, { botId: bot.bot_id, active: true, href: "/dashboard/bots/quotes" });
   await screen.findByRole("link", { name: /Certificate renewal/ });
   await screen.findByRole("link", { name: /Pinned/ });

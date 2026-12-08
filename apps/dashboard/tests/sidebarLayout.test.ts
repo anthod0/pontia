@@ -1,5 +1,4 @@
 import { tick } from "svelte";
-import { prefersReducedMotion } from "svelte/motion";
 import { fromStore, writable } from "svelte/store";
 import { page } from "$app/state";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
@@ -545,7 +544,6 @@ function sidebarTopic(botId: string): BotTopicSummary {
 }
 
 test("an empty Bot stays collapsed on click and expands when its first topic is created", async () => {
-  vi.spyOn(prefersReducedMotion, "current", "get").mockReturnValue(true);
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("empty"));
   vi.spyOn(page, "params", "get").mockReturnValue({ botId: "empty" });
   const list = vi
@@ -582,7 +580,6 @@ test("an empty Bot stays collapsed on click and expands when its first topic is 
 });
 
 test("only the selected Bot expands and its main chat row toggles the topic tree", async () => {
-  vi.spyOn(prefersReducedMotion, "current", "get").mockReturnValue(true);
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("first", "second"));
   vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async (id) => ({
     topics: [sidebarTopic(id)],
@@ -602,6 +599,16 @@ test("only the selected Bot expands and its main chat row toggles the topic tree
     await fireEvent.click(first);
     expect(first).toHaveAttribute("aria-expanded", "true");
     expect(mocks.navigate).not.toHaveBeenCalled();
+    await fireEvent.click(second);
+    expect(mocks.navigate).toHaveBeenCalledWith("/bots/second", undefined, {
+      scope: undefined,
+      preserveSidePanel: true,
+    });
+    expect(second).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(second.closest("li")!).getByRole("link", { name: /Release notes/ }),
+    ).toBeVisible();
+    expect(first).toHaveAttribute("aria-expanded", "false");
     route.set("second");
     await tick();
     expect(first).toHaveAttribute("aria-expanded", "false");

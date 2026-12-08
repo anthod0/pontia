@@ -28,9 +28,8 @@
   const column = useTopicColumn()
   const device = useDeviceRuntime()
   const activeBotId = $derived(handle === undefined || handle === page.params.handle ? page.params.botId : undefined)
-  let inlineTree = $state<BotTopicTree>()
-  const expandableBotId = $derived(inlineTree?.hasTopics() ? activeBotId : undefined)
-  let expandedBotId = $derived(expandableBotId)
+  const inlineTrees = $state<Record<string, BotTopicTree | undefined>>({})
+  let selection = $derived({ botId: activeBotId, collapsed: false })
   let flyout = $state<{bot: Bot; anchor: HTMLElement; href: string} | null>(null)
   let flyoutOpen = $state(false)
   function showFlyout(bot: Bot, href: string, anchor: HTMLElement) {
@@ -43,7 +42,7 @@
     return activeBotId === id
   }
   const directory = createBotDirectory(device, id => {
-    return !currentBot(id) && (column.visible || (rail && flyoutOpen && flyout?.bot.bot_id === id))
+    return !currentBot(id) && (!rail || column.visible || (flyoutOpen && flyout?.bot.bot_id === id))
   })
   let creating = $state(false)
   let topicBotId = $state<string | undefined>()
@@ -152,7 +151,7 @@
         {@const path = `/bots/${encodeURIComponent(bot.bot_id)}`}
         {@const active = currentBot(bot.bot_id)}
         {@const stream = active && !page.url.searchParams.has('topic') && page.url.searchParams.get('view') !== 'topics'}
-        {@const expanded = expandableBotId === bot.bot_id && (!stream || expandedBotId === bot.bot_id)}
+        {@const expanded = selection.botId === bot.bot_id && !!inlineTrees[bot.bot_id]?.hasTopics() && (!stream || !selection.collapsed)}
         {@const href = scope ? scope + path : dashboardPath(path)}
         <Sidebar.MenuItem class={dragging === bot.bot_id ? 'opacity-50' : undefined}>
           {#if dropTarget?.id === bot.bot_id}
@@ -198,10 +197,10 @@
                           return
                         }
                         if (!rail && !column.visible && stream) {
-                          if (expandableBotId) expandedBotId = expanded ? undefined : bot.bot_id
+                          selection = { botId: bot.bot_id, collapsed: expanded }
                           return
                         }
-                        if (active) expandedBotId = bot.bot_id
+                        selection = { botId: bot.bot_id, collapsed: false }
                         flyoutOpen = false
                         void navigate(path, undefined, { scope, preserveSidePanel: true })
                       }}>
@@ -227,8 +226,8 @@
               {@render botMenuItems(ContextMenu.Item, ContextMenu.Separator, bot)}
             </ContextMenu.Content>
           </ContextMenu.Root>
-          {#if !rail && !column.visible && active}
-            <BotTopicTree bind:this={inlineTree} {expanded} botId={bot.bot_id} {active} {scope} {href}/>
+          {#if !rail && !column.visible}
+            <BotTopicTree bind:this={inlineTrees[bot.bot_id]} {expanded} botId={bot.bot_id} {active} {scope} {href}/>
           {/if}
           <Sidebar.MenuAction class="hidden touch-target:flex touch-target:size-11 touch-target:right-0 touch-target:after:hidden"
             aria-label={`${bot.name} · ${$t('bots.actions')}`} aria-haspopup="menu" aria-expanded={menuOpen && menu?.bot.bot_id === bot.bot_id}
