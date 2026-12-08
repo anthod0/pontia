@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '$lib/i18n'
   import { quoteSummary, quoteText, type BotQuote } from '$lib/botQuote'
+  import ArrowElbowDownRightIcon from 'phosphor-svelte/lib/ArrowElbowDownRightIcon'
   import FileIcon from 'phosphor-svelte/lib/FileIcon'
   import QuoteThumbnail from './QuoteThumbnail.svelte'
 
@@ -19,7 +20,22 @@
 </script>
 
 <!-- max-w-sm keeps a long quote from widening a short message to full width. -->
-<button type="button" data-bot-quote-jump class="mb-1.5 [.mobile-shell_&]:relative [.mobile-shell_&]:mb-1 [.mobile-shell_&]:min-h-7 [.mobile-shell_&]:min-w-11 [.mobile-shell_&]:before:absolute [.mobile-shell_&]:before:-inset-y-2 [.mobile-shell_&]:before:inset-x-0 flex w-full max-w-sm min-w-0 items-center gap-1 border-l-2 border-border pl-2.5 text-left text-13 leading-5 text-muted-foreground outline-none enabled:hover:border-muted-foreground enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default" aria-label={label} title={`${speaker}: ${text}`} aria-busy={busy} disabled={missing} onclick={onjump}>
-  {#if image}<QuoteThumbnail sessionId={image.sessionId} path={image.path} class="size-5" />{:else if quote.kind === 'file'}<FileIcon class="size-3.5 shrink-0" />{/if}
+<button
+  type="button"
+  data-bot-quote-jump
+  class="mb-1.5 flex h-5 w-full max-w-sm min-w-0 items-center gap-1.5 rounded-tooltip text-left text-13 leading-5 text-muted-foreground outline-none enabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default [.mobile-shell_&]:relative [.mobile-shell_&]:mb-1 [.mobile-shell_&]:h-6 [.mobile-shell_&]:before:absolute [.mobile-shell_&]:before:-inset-y-2.5 [.mobile-shell_&]:before:inset-x-0"
+  aria-label={label}
+  title={`${speaker}: ${text}`}
+  aria-busy={busy}
+  disabled={missing}
+  onclick={onjump}
+>
+  <span class="inline-grid w-3 shrink-0 place-items-center opacity-70" aria-hidden="true"><ArrowElbowDownRightIcon weight="bold" class="size-3" /></span>
+  <span class="max-w-[40%] shrink-0 truncate font-medium text-foreground">{speaker}</span>
+  {#if image}
+    <QuoteThumbnail sessionId={image.sessionId} path={image.path} class="size-5 rounded-tooltip ring-1 ring-inset ring-black/7 dark:ring-white/9" />
+  {:else if quote.kind === 'file'}
+    <FileIcon class="size-3.5 shrink-0" aria-hidden="true" />
+  {/if}
   <span class={['min-w-0 truncate', busy && 'animate-pulse']}>{summary}</span>
 </button>

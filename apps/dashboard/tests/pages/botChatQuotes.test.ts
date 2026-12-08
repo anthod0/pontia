@@ -590,7 +590,8 @@ test.each([false, true])(
     const sentQuote = await screen.findByRole("button", {
       name: `Quote from Helper Bot: ${expected}`,
     });
-    expect(sentQuote.querySelector("span")!.textContent).toBe(expected);
+    expect(within(sentQuote).getByText(bot.name)).toBeVisible();
+    expect(within(sentQuote).getByText(expected)).toBeVisible();
   },
 );
 
@@ -1328,7 +1329,7 @@ test("opens a quoted topic reply in its topic and highlights the target", async 
   );
   render(BotChatPage, { botId: bot.bot_id });
   await fireEvent.click(await screen.findByRole("button", { name: /^Quote from Helper Bot/ }));
-  await screen.findByRole("heading", { name: /Certificate renewal/ });
+  await screen.findByTitle(renewalTopic.title);
   await waitFor(() =>
     expect(document.querySelector("[data-highlighted]")).toHaveAttribute(
       "data-bot-entry-id",
