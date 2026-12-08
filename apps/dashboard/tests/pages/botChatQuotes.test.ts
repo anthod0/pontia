@@ -1090,6 +1090,41 @@ test.each([
   },
 );
 
+test("a long topic mounts a window of messages and loads older context above the root", async () => {
+  await goto("/dashboard/bots/quotes?topic=btop_1");
+  serve([reply]);
+  const entries = Array.from({ length: 100 }, (_, i) => ({
+    ...message(i + 2, "user_input", `Reply ${i + 2}`),
+    membership: "reply" as const,
+  }));
+  const getPage = vi
+    .spyOn(testDevice.api, "getBotTopicMessages")
+    .mockImplementation(async (_bot, _topic, page) => ({
+      topic: renewalTopic,
+      root_message: reply,
+      entries: page.before
+        ? [{ ...message(0, "user_input", "Earlier context"), membership: "context" }]
+        : entries,
+      next_before: page.before ? null : "older",
+    }));
+  render(BotChatPage, { botId: bot.bot_id });
+  const feed = within(await screen.findByRole("log"));
+  await fireEvent.click(await feed.findByRole("button", { name: "Load more" }));
+  expect(getPage).toHaveBeenCalledWith(
+    bot.bot_id,
+    renewalTopic.id,
+    { before: "older" },
+    expect.any(AbortSignal),
+  );
+  const context = await feed.findByText("Earlier context");
+  expect(
+    context.compareDocumentPosition(feed.getByText("certificate")) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(feed.queryByText("Reply 101")).toBeNull();
+  expect(feed.getByText("Reply 2")).toBeVisible();
+});
+
 test("opens a quoted topic reply in its topic and highlights the target", async () => {
   await goto("/dashboard/bots/quotes");
   const target = { ...message(2, "bot_reply", "Renewed"), topics: [renewalTopic] };
@@ -1125,6 +1160,12 @@ test("opens a quoted topic reply in its topic and highlights the target", async 
       target.id,
     ),
   );
+  await waitFor(() => expect(new URL(location.href).searchParams.has("message")).toBe(false));
+  await waitFor(() => expect(document.querySelector("[data-highlighted]")).toBeNull(), {
+    timeout: 3000,
+  });
+  await fireEvent.click(screen.getByRole("button", { name: "Scroll to bottom" }));
+  await waitFor(() => expect(screen.queryByText("Renewed", { exact: true })).toBeNull());
 });
 
 test("creates a topic with context, sends a scoped reply, and refreshes it over the original stream", async () => {
@@ -1278,7 +1319,15 @@ test("a reconnect replaces an in-flight topic snapshot and restores its retry", 
   await waitFor(() => expect(getDetail).toHaveBeenCalled());
   vi.mocked(openBotChatStream).mock.lastCall![2]({ type: "reset" });
   stale.resolve(detailPage);
-  await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  const retryButton = await within(await screen.findByRole("log")).findByRole("button", {
+    name: "Retry",
+  });
+  const update = vi.mocked(openBotChatStream).mock.lastCall![2];
+  update({ type: "topic_activity", topic_id: renewalTopic.id, work_status: { kind: "busy" } });
+  await waitFor(() => expect(retryButton).toBeDisabled());
+  update({ type: "topic_activity", topic_id: renewalTopic.id, work_status: { kind: "idle" } });
+  await waitFor(() => expect(retryButton).toBeEnabled());
+  await fireEvent.click(retryButton);
   await waitFor(() => expect(retry).toHaveBeenCalledExactlyOnceWith(bot.bot_id, id(8)));
 });
 

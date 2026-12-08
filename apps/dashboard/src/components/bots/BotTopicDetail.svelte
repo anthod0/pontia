@@ -2,6 +2,8 @@
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import { tick, untrack, type Snippet } from 'svelte'
+  import { get } from 'svelte/store'
+  import { createVirtualizer } from '@tanstack/svelte-virtual'
   import { t, currentLocale } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
@@ -41,17 +43,89 @@
   )
   const laterContext = $derived(context.slice(earlierContext.length))
   const replies = $derived(detail.entries.filter((entry) => entry.membership === 'reply'))
+  type TopicRow =
+    | { kind: 'message'; key: string; entry: BotMessage }
+    | { kind: 'date'; key: string; date: Date }
+    | { kind: 'contextEnd' | 'heading' | 'latest' | 'noReply'; key: string }
+
+  const rows = $derived.by(() => {
+    const result: TopicRow[] = []
+    if (!topic || !detail.root) return result
+    for (const entry of [...earlierContext, detail.root, ...laterContext]) {
+      result.push({ kind: 'message', key: entry.id, entry })
+    }
+    result.push({ kind: 'contextEnd', key: 'contextEnd' }, { kind: 'heading', key: 'heading' })
+    for (const [index, entry] of replies.entries()) {
+      const date = new Date(entry.created_at)
+      if (index && date.toDateString() !== new Date(replies[index - 1].created_at).toDateString()) {
+        result.push({ kind: 'date', key: 'date-' + date.toDateString(), date })
+      }
+      result.push({ kind: 'message', key: entry.id, entry })
+    }
+    if (detail.focused) result.push({ kind: 'latest', key: 'latest' })
+    if (topic.status === 'open' && topic.no_reply_message_id) result.push({ kind: 'noReply', key: 'noReply' })
+    return result
+  })
+
+  const virtualizer = createVirtualizer<HTMLElement, HTMLDivElement>({
+    count: 0,
+    getScrollElement: () => root ?? null,
+    estimateSize: () => 72,
+    overscan: 5,
+    gap: 14,
+    anchorTo: 'end',
+    scrollEndThreshold: 64,
+  })
+  const items = $derived($virtualizer.getVirtualItems())
+  const totalSize = $derived($virtualizer.getTotalSize())
   let pinned = true
-  let lastReply: string | undefined
+  let headerHeight = $state(0)
+  let height = $state(0)
+  let lastTop = 0
+
+  $effect.pre(() => {
+    const list = rows
+    const paddingStart = 16 + (detail.query.hasNextPage ? headerHeight + 14 : 0)
+    const paddingEnd = 16 + (mobile ? bottomInset : 0)
+    const followOnAppend = !chat.view.message && !detail.focused
+    if (!root) return
+    untrack(() => get(virtualizer).setOptions({
+      count: list.length,
+      getItemKey: index => list[index].key,
+      paddingStart,
+      paddingEnd,
+      followOnAppend,
+    }))
+  })
+
   $effect(() => {
-    const latest = replies.at(-1)?.id
-    if (latest && latest !== lastReply && pinned && !chat.view.message) {
+    if (totalSize && height && !chat.view.message && !detail.focused && pinned) {
       void tick().then(() => {
-        if (root) root.scrollTop = root.scrollHeight
+        if (root?.isConnected && !chat.view.message && !detail.focused && pinned) get(virtualizer).scrollToEnd()
       })
     }
-    lastReply = latest
   })
+
+  function measure(node: HTMLDivElement) {
+    get(virtualizer).measureElement(node)
+    return { destroy: () => get(virtualizer).measureElement(null) }
+  }
+
+  function loadOlder() {
+    pinned = false
+    void detail.query.fetchNextPage()
+  }
+
+  function scroll() {
+    if (!root) return
+    const top = root.scrollTop
+    if (root.scrollHeight - root.clientHeight - top <= 64) pinned = true
+    else if (top < lastTop) pinned = false
+    if (top < lastTop && top < 64 && detail.query.hasNextPage && !detail.query.isFetching) {
+      loadOlder()
+    }
+    lastTop = top
+  }
   let marked = $state<string | null>(null)
   let located: string | null = null
   $effect(() => {
@@ -61,15 +135,17 @@
       return
     }
     if (!root || !detail.root || detail.query.isFetching || detail.query.error || id === located) return
-    if (id !== detail.root.id && !detail.entries.some((entry) => entry.id === id)) {
+    const index = rows.findIndex(item => item.key === id)
+    if (index < 0) {
       untrack(() => detail.locate(id))
       return
     }
+    pinned = false
     located = id
     marked = id
     void tick().then(() => {
       if (!root?.isConnected || page.url.searchParams.get('message') !== id) return
-      root.querySelector<HTMLElement>(`[data-bot-entry-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' })
+      get(virtualizer).scrollToIndex(index, { align: 'center' })
       const url = new URL(page.url)
       url.searchParams.delete('message')
       void goto(url, { replaceState: true, keepFocus: true, noScroll: true, state: page.state })
@@ -102,51 +178,47 @@
     </div>
   </header>
 {/if}
-<div
-  bind:this={root}
-  onscroll={() => {
-    if (root) pinned = root.scrollHeight - root.clientHeight - root.scrollTop < 64
-  }}
-  class="no-scrollbar min-h-0 min-w-0 flex-1 space-y-3.5 overflow-auto px-3 py-4 md:px-6"
-  style:padding-bottom={mobile ? `${bottomInset + 16}px` : undefined}
->
+<div bind:this={root} bind:clientHeight={height} onscrollcapture={scroll} role="log" aria-label={$t('bots.messages')}
+  class="no-scrollbar min-h-0 min-w-0 flex-1 overflow-auto px-3 [overflow-anchor:none] md:px-6">
   {#if detail.query.error}<p role="alert">
       {detail.query.error.message}
       <Button variant="ghost" onclick={() => detail.query.refetch()}>{$t('common.retry')}</Button>
     </p>{/if}
   {#if topic && detail.root}
-    {#if detail.query.hasNextPage}<Button
-        variant="ghost"
-        size="sm"
-        disabled={detail.query.isFetchingNextPage}
-        onclick={() => detail.query.fetchNextPage()}
-      >
-        {$t('common.loadMore')}
-      </Button>{/if}
-    {#each earlierContext as entry (entry.id)}{@render message(entry)}{/each}
-    {@render message(detail.root)}
-    {#each laterContext as entry (entry.id)}{@render message(entry)}{/each}
-    <div role="separator" aria-label={$t('botTopics.contextAbove')} class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70">
-      {$t('botTopics.contextAbove')}
-    </div>
-    <h3 class="text-center text-xs font-normal text-muted-foreground">
-      {$t('botTopics.replies', { n: topic.reply_count })}
-      {#if replies[0]} · {new Date(replies[0].created_at).toLocaleDateString($currentLocale, { month: 'long', day: 'numeric' })}{/if}
-    </h3>
-    {#each replies as entry, i (entry.id)}
-      {#if i > 0 && new Date(entry.created_at).toDateString() !== new Date(replies[i - 1].created_at).toDateString()}
-        <p class="text-center text-xs text-muted-foreground">
-          {new Date(entry.created_at).toLocaleDateString($currentLocale, { month: 'long', day: 'numeric' })}
-        </p>
+    <div class="relative w-full" style:height={`${totalSize}px`}>
+      {#if detail.query.hasNextPage}
+        <div class="absolute top-4 left-0" bind:clientHeight={headerHeight}>
+          <Button variant="ghost" size="sm" disabled={detail.query.isFetchingNextPage} onclick={loadOlder}>
+            {$t('common.loadMore')}
+          </Button>
+        </div>
       {/if}
-      {@render message(entry)}
-    {/each}
-    {#if detail.focused}
-      <Button variant="ghost" size="sm" onclick={() => { pinned = true; detail.showLatest() }}>
-        {$t('chat.scrollBottom')}
-      </Button>
-    {/if}
-    <BotTopicNoReply {chat} {topic} />
+      {#each items as item (item.key)}
+        {@const current = rows[item.index]}
+        <div class="absolute top-0 left-0 w-full" style:transform={`translateY(${item.start}px)`} data-index={item.index} use:measure>
+          {#if current.kind === 'message'}
+            {@render message(current.entry)}
+          {:else if current.kind === 'contextEnd'}
+            <div role="separator" aria-label={$t('botTopics.contextAbove')} class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70">
+              {$t('botTopics.contextAbove')}
+            </div>
+          {:else if current.kind === 'heading'}
+            <h3 class="text-center text-xs font-normal text-muted-foreground">
+              {$t('botTopics.replies', { n: topic.reply_count })}
+              {#if replies[0]} · {new Date(replies[0].created_at).toLocaleDateString($currentLocale, { month: 'long', day: 'numeric' })}{/if}
+            </h3>
+          {:else if current.kind === 'date'}
+            <p class="text-center text-xs text-muted-foreground">
+              {current.date.toLocaleDateString($currentLocale, { month: 'long', day: 'numeric' })}
+            </p>
+          {:else if current.kind === 'latest'}
+            <Button variant="ghost" size="sm" onclick={() => { pinned = true; detail.showLatest() }}>{$t('chat.scrollBottom')}</Button>
+          {:else if current.kind === 'noReply'}
+            <BotTopicNoReply {chat} {topic} />
+          {/if}
+        </div>
+      {/each}
+    </div>
   {:else if !detail.query.error}<p role="status">{$t('common.loading')}</p>{/if}
 </div>
 {#snippet message(entry: BotMessage)}
