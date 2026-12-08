@@ -15,9 +15,6 @@
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import { Button } from '$lib/components/ui/button/index.js'
   import * as Popover from '$lib/components/ui/popover'
-  import { PersistedState } from '$lib/storage/persistedState.svelte'
-  import { scopedKey } from '$lib/storage/webStorage'
-  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import BotTopicTree from './BotTopicTree.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import { useDeviceRuntime } from '../../device/context'
@@ -30,7 +27,8 @@
   let { handle }: { handle?: string } = $props()
   const column = useTopicColumn()
   const device = useDeviceRuntime()
-  const expansion = new PersistedState<Record<string, boolean>>(scopedKey('pontia.botTopicsExpanded', device.id), {}, {parse: JSON.parse, stringify: JSON.stringify})
+  const activeBotId = $derived(handle === undefined || handle === page.params.handle ? page.params.botId : undefined)
+  let expandedBotId = $derived(activeBotId)
   let flyout = $state<{bot: Bot; anchor: HTMLElement; href: string} | null>(null)
   let flyoutOpen = $state(false)
   function showFlyout(bot: Bot, href: string, anchor: HTMLElement) {
@@ -40,10 +38,10 @@
   const sidebar = Sidebar.useSidebar()
   const scope = $derived(handle ? `/${handle}` : undefined)
   function currentBot(id: string) {
-    return page.params.botId === id && (handle === undefined || handle === page.params.handle)
+    return activeBotId === id
   }
   const directory = createBotDirectory(device, id => {
-    return !currentBot(id) && (column.visible || (rail ? flyoutOpen && flyout?.bot.bot_id === id : !!expansion.current[id]))
+    return !currentBot(id) && (column.visible || (rail && flyoutOpen && flyout?.bot.bot_id === id))
   })
   let creating = $state(false)
   let topicBotId = $state<string | undefined>()
@@ -152,7 +150,7 @@
         {@const path = `/bots/${encodeURIComponent(bot.bot_id)}`}
         {@const active = currentBot(bot.bot_id)}
         {@const stream = active && !page.url.searchParams.has('topic') && page.url.searchParams.get('view') !== 'topics'}
-        {@const expanded = expansion.current[bot.bot_id] ?? active}
+        {@const expanded = active && (!stream || expandedBotId === bot.bot_id)}
         {@const href = scope ? scope + path : dashboardPath(path)}
         <Sidebar.MenuItem class={dragging === bot.bot_id ? 'opacity-50' : undefined}>
           {#if dropTarget?.id === bot.bot_id}
@@ -165,6 +163,7 @@
                   class="group-has-data-[sidebar=menu-action]/menu-item:pr-3.5 touch-target:pr-12! h-auto min-h-12 gap-2.5 px-2 py-1.5 max-md:min-h-15 max-md:gap-3 max-md:px-2.5 max-md:py-2 [&_svg]:size-7 max-md:[&_svg]:size-9 group-data-[collapsible=icon]:min-h-0 group-data-[collapsible=icon]:p-1! group-data-[collapsible=icon]:[&_svg]:size-6">
                   {#snippet child({ props })}
                     <a {...props} {href} aria-current={stream ? 'page' : undefined}
+                      aria-expanded={!rail && !column.visible ? expanded : undefined}
                       aria-haspopup={rail && !column.visible ? 'dialog' : undefined}
                       onpointerenter={event => {if (rail && !column.visible && event.pointerType === 'mouse') showFlyout(bot, href, event.currentTarget)}}
                       draggable={(directory.bots?.length ?? 0) > 1}
@@ -196,6 +195,11 @@
                           showFlyout(bot, href, event.currentTarget)
                           return
                         }
+                        if (!rail && !column.visible && stream) {
+                          expandedBotId = expanded ? undefined : bot.bot_id
+                          return
+                        }
+                        if (active) expandedBotId = bot.bot_id
                         flyoutOpen = false
                         void navigate(path, undefined, { scope, preserveSidePanel: true })
                       }}>
@@ -221,12 +225,8 @@
               {@render botMenuItems(ContextMenu.Item, ContextMenu.Separator, bot)}
             </ContextMenu.Content>
           </ContextMenu.Root>
-          {#if !rail && !column.visible}
-            <Sidebar.MenuAction showOnHover={!active && !expanded} class="top-3.5 touch-target:right-11" aria-label={$t('botTopics.namedTopics', {name:bot.name})} aria-expanded={expanded}
-              onclick={() => expansion.current = {...expansion.current, [bot.bot_id]:!expanded}}>
-              <CaretRightIcon class={`motion-safe:transition-transform motion-safe:duration-200 ${expanded ? 'rotate-90' : ''}`} />
-            </Sidebar.MenuAction>
-            {#if expanded}<BotTopicTree botId={bot.bot_id} {active} {scope} {href}/>{/if}
+          {#if !rail && !column.visible && expanded}
+            <BotTopicTree botId={bot.bot_id} {active} {scope} {href}/>
           {/if}
           <Sidebar.MenuAction class="hidden touch-target:flex touch-target:size-11 touch-target:right-0 touch-target:after:hidden"
             aria-label={`${bot.name} · ${$t('bots.actions')}`} aria-haspopup="menu" aria-expanded={menuOpen && menu?.bot.bot_id === bot.bot_id}

@@ -1,3 +1,5 @@
+import { tick } from "svelte";
+import { fromStore, writable } from "svelte/store";
 import { page } from "$app/state";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -518,6 +520,34 @@ function sidebarBots(...ids: string[]) {
     reasoning_effort: null,
   }));
 }
+
+test("only the selected Bot expands and its main chat row toggles the topic tree", async () => {
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("first", "second"));
+  const route = writable<string | undefined>("first");
+  const botId = fromStore(route);
+  vi.spyOn(page, "params", "get").mockImplementation(() => ({ botId: botId.current }));
+  try {
+    render(AppSidebarHost);
+    const first = await screen.findByRole("link", { name: "first" });
+    const second = screen.getByRole("link", { name: "second" });
+    expect(first).toHaveAttribute("aria-expanded", "true");
+    expect(second).toHaveAttribute("aria-expanded", "false");
+    await fireEvent.click(first);
+    expect(first).toHaveAttribute("aria-expanded", "false");
+    await fireEvent.click(first);
+    expect(first).toHaveAttribute("aria-expanded", "true");
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    route.set("second");
+    await tick();
+    expect(first).toHaveAttribute("aria-expanded", "false");
+    expect(second).toHaveAttribute("aria-expanded", "true");
+    route.set(undefined);
+    await tick();
+    expect(second).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
 
 test("dragging a Bot above a sibling reorders the links without navigating", async () => {
   const bots = sidebarBots("first", "second", "third");
