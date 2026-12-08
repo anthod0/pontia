@@ -3,27 +3,29 @@
   <h1>Pontia</h1>
 </div>
 
-Pontia（桥）让你从电脑或手机浏览器给 Lead Bot 派任务，由它协调开发机上的编程助手一起完成。
+Pontia（桥）在你的本机常驻运行一个或多个 Bot，让你从电脑或手机浏览器委派和协调编程任务。无需同时紧盯大量终端标签页与工作树，也不必把并行任务全挤进同一个聊天框：交给本机 Bot 在后台调度多个并行 Helper，用话题隔离各自上下文，再通过消息面板异步处理待办与决策。
 
-🌐 [主页](https://pontia.dev) · 🖥️ [Dashboard](https://app.pontia.dev) · 🌍 [English](README.md)
+🌐 [主页](https://pontia.dev/zh) · ▶️ [在线演示](https://pontia.dev/zh) · 🖥️ [控制台](https://app.pontia.dev) · 📖 [文档](https://pontia.dev/zh/docs) · 🌍 [English](README.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/hero-window-dark-4751a33b9b34.png">
   <img src="https://files.pontia.dev/cloud/hero-window-light-8788f35a3a21.png" alt="Juniper 汇报野外指南的发布进展，右侧待办面板列出两个待确认的问题">
 </picture>
 
-## 复用现有订阅（BYOS）
+## 复用现有订阅
 
-Pontia 直接在本机运行受支持的官方 CLI 和 Claude Agent SDK，复用你已有的订阅、API Key 或自定义端点，不提取或转发 OAuth Token。
+Pontia 直接在本机运行受支持的官方 CLI 与 Claude Agent SDK，复用你已有的订阅、API Key 或自定义端点，凭据始终留在本地设备。
 
 ## 主要功能
 
-- **需要的时候才提醒你**：Lead Bot 只把需要你决定或确认的事项放进待办。
-- **随时介入原生会话**：打开任一 Helper 正在运行的原生 CLI 会话，查看进展或直接接管。
-- **轻松访问本机**：在电脑或手机浏览器中安全预览本机文件、HTML 原型和 localhost 开发服务。
-- **使用最合适的模型**：通过 Agent Profile 为每个角色选择合适的模型，并从七种受支持的 CLI 中选用一种。
-- **记住你的事情**：同一台设备上的 Bot 能跨会话回顾以往的决定，并遵循你写在 `USER.md` 里的偏好。
-- **每台设备都能加密直连**：无论身在何处，都能从浏览器通过端到端加密连接直达任一已注册的开发机。
+- **多 Bot 与并行 Helper**：在同一台设备上运行一个或多个常驻 Bot 分别负责不同方向，每个 Bot 在后台调度多个并行 Helper 推进子任务。
+- **话题**：将并行任务拆入独立话题，各任务的对话上下文、关联文件与 Helper 进展彼此隔离，保持主对话清晰。
+- **消息面板（待办与收藏）**：异步处理决策与信息沉淀——Bot 会把需要确认的问题与审批放进待办列表，你也可以收藏关键回复与结果以便随时查阅。
+- **团队频道**：支持共享频道、论坛话题与私信协作；在对话中 `@` 队友的 Bot 即可发起委派，经设备主人审核确认后在其本机执行并返回结果。
+- **原生会话介入与本地预览**：随时打开任一 Helper 正在运行的原生 CLI 会话查看细节或直接接管，并在对话侧栏预览本机文件、HTML 原型、本地开发服务与 Git 变更。
+- **工作流与定时任务**：编排带依赖关系与并行节点的多阶段工作流，或配置按计划自动运行的定时任务，由设备按期执行会话或工作流并向对应 Bot 汇报结果。
+- **角色配置与跨会话共享记忆**：通过角色配置为不同分工选定合适的 CLI、模型与系统指令；同一台设备上的所有 Bot 共用跨会话记忆，并遵循你保存在 `USER.md` 中的个人偏好。
+- **端到端加密设备直连**：通过公共或自托管 Edge，在电脑或手机浏览器中以端到端加密方式直连你名下的任一已注册设备。
 
 ## 支持的客户端
 
@@ -39,14 +41,24 @@ Pontia 直接在本机运行受支持的官方 CLI 和 Claude Agent SDK，复用
 
 ## 快速开始
 
-1. 准备一台启用了 systemd 用户服务的 Linux 机器，或一台运行 macOS 13.5 及以上版本的 Mac。安装 Node.js LTS、npm 和要使用的编程 CLI。
-2. 在这台机器上运行以下命令，按提示登录 Pontia 并注册设备。
+1. 在启用了 systemd 用户服务的 Linux 或 macOS 13.5+ 设备上安装 Pontia，并运行初始化向导完成登录与设备注册：
+
+   使用 Node.js：
 
    ```sh
    npx @pontia/cli init
    ```
 
-3. 打开[控制台](https://app.pontia.dev)，选中刚注册的设备，给 Lead Bot 派发第一个任务。
+   或使用安装脚本：
+
+   ```sh
+   curl -fsSL https://get.pontia.dev/install.sh | sh
+   "$HOME/.local/bin/pontia" init
+   ```
+
+2. 打开[控制台](https://app.pontia.dev)，选中已注册的设备，创建你的第一个 Bot。
+
+想先体验界面？直接打开[在线演示](https://pontia.dev/zh)。
 
 ## 界面截图
 
