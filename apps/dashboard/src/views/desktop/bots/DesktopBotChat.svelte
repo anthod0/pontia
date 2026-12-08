@@ -63,11 +63,11 @@
 {#if timeline.bot}
   <DesktopBotPanel bind:this={panel} bot={timeline.bot} count={timeline.openTodoCount} fileLinkSession={timeline.fileLinkSession} onjump={chat.jumpTo} onquote={chat.addQuote} onworkflowquote={chat.addWorkflowReference} onreply={chat.replyTodo} ontodochange={chat.changeTodo} />
   <!-- The feed scrolls beneath the transparent top bar, like the Session chat page. -->
-  <section class={['mx-auto -mt-12 h-dvh', chat.view.topic ? 'grid max-w-6xl grid-cols-[minmax(0,1fr)_clamp(11rem,23%,260px)] grid-rows-[3rem_auto_minmax(0,1fr)_auto]' : 'flex max-w-3xl flex-col']} aria-label={timeline.bot.name}>
+  <section class="mx-auto -mt-12 flex h-dvh max-w-3xl flex-col" aria-label={timeline.bot.name}>
     {#if chat.view.mode !== "stream"}<div class="h-12 shrink-0"></div>{/if}
     {#if chat.view.mode === "list"}<BotTopicList {chat}/>{:else}
     <BotConversation {chat} oncontext={id=>panel?.viewContext(id)} onworkflowopen={id=>panel?.viewWorkflow(id)} ontodos={()=>panel?.viewTodos()} />
-    <div class:px-1={!chat.view.topic} class:px-8={!!chat.view.topic} class:max-w-[760px]={!!chat.view.topic} class="bot-chat-dock col-start-1 row-start-4 min-w-0 relative shrink-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div class:px-1={!chat.view.topic} class:px-6={!!chat.view.topic} class="bot-chat-dock min-w-0 relative shrink-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
       {#if chat.detail.topic?.status==='archived'}<BotArchivedTopicBar {chat} topic={chat.detail.topic}/>{:else if !chat.view.topic || chat.detail.topic}
       {#if !chat.view.topic && (chat.workStatus.kind === 'processing' || chat.workStatus.kind === 'busy')}
         {#if !chat.typing}

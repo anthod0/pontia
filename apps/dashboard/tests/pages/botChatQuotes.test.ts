@@ -1092,7 +1092,10 @@ test("a failed topic send preserves its own draft and cannot retry the stream dr
   await fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(toast.error).toHaveBeenCalled());
   const retry = toast.error.mock.lastCall![1].action.onClick;
-  await userEvent.click(screen.getByRole("button", { name: "Show in message stream" }));
+  await fireEvent.keyDown(screen.getByRole("button", { name: "Topic actions" }), {
+    key: "ArrowDown",
+  });
+  await fireEvent.click(await screen.findByRole("menuitem", { name: "Show in message stream" }));
   await screen.findByRole("log");
   await typeReply("stream draft");
   retry(new MouseEvent("click"));

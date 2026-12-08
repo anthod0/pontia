@@ -15,7 +15,8 @@
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import type { BotMessage } from '../../api/types'
   import { openBotView } from '../../features/bots/topicRoute'
-  import BotTopicStatus from './BotTopicStatus.svelte'
+  import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
+  import SlidersHorizontalIcon from 'phosphor-svelte/lib/SlidersHorizontalIcon'
   let {
     chat,
     row,
@@ -86,46 +87,31 @@
 </script>
 
 {#if !mobile}
-  <header class="col-start-1 row-start-2 min-w-0 px-8 pt-3">
+  <header class="min-w-0 px-6 pt-3">
     <nav class="flex items-center gap-1.5 text-xs text-muted-foreground" aria-label={$t('botTopics.topics')}>
       <button class="shrink-0 hover:underline" onclick={() => openBotView(chat.botId, { view: 'topics' })}>{$t('botTopics.topics')}</button>
       {#if topic}<CaretRightIcon class="size-3 shrink-0" /><span aria-current="page" class="truncate font-medium text-heading">{topic.title}</span>{/if}
     </nav>
-    {#if topic}<h2 class="mt-3 break-words text-2xl font-semibold tracking-tight text-heading">
-      <span class="text-muted-foreground">#</span> {topic.title}
-    </h2>{/if}
-  </header>
-{/if}
-{#if topic}
-  {#if mobile}
-    <div class="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-xs text-muted-foreground">
-      <BotTopicStatus {topic} /> · {$t('botTopics.messages', { n: topic.message_count })} ·
-      <button class="hover:underline" onclick={ontodos}>{$t('botTopics.todos', { n: topic.open_todo_count })}</button>
-      · <MessageTime value={topic.archived_at ?? topic.last_activity_at} />
+    <div class="mt-2.5 flex items-center justify-between gap-4">
+      {#if topic}
+        <h1 class="min-w-0 break-words text-2xl font-semibold tracking-tight text-heading">
+          <span class="text-muted-foreground">#</span> {topic.title}
+          {#if topic.pinned}<PushPinIcon class="inline size-3.5 align-middle text-muted-foreground" aria-label={$t('botTopics.pinned')} />{/if}
+          {#if topic.status === 'archived'}<span class="rounded-chip bg-muted px-2 py-1 align-middle text-xs font-medium">{$t('botTopics.archived')}</span>{/if}
+        </h1>
+        <BotTopicActions {chat} {topic} {ontodos} />
+      {:else}
+        <Button class="ml-auto bg-muted" variant="outline" size="icon" disabled aria-label={$t('botTopics.actions')}><SlidersHorizontalIcon /></Button>
+      {/if}
     </div>
-  {:else}
-    <aside class="col-start-2 row-start-2 row-end-5 min-h-0 overflow-auto border-l bg-card px-[18px] py-[18px] text-sm" aria-label={$t('botTopics.properties')}>
-      <h3 class="mb-4 text-xs font-semibold text-muted-foreground">{$t('botTopics.properties')}</h3>
-      <dl class="grid auto-rows-8 grid-cols-[70px_1fr] items-center text-xs">
-        <dt class="text-muted-foreground">{$t('common.status')}</dt><dd><BotTopicStatus {topic} /></dd>
-        <dt class="text-muted-foreground">{$t('botTopics.todoShort')}</dt><dd><button class="hover:underline" onclick={ontodos}>{$t('botTopics.todos', { n: topic.open_todo_count })}</button></dd>
-        <dt class="text-muted-foreground">{$t('botTopics.messageCount')}</dt><dd>{$t('botTopics.messages', { n: topic.message_count })}</dd>
-        <dt class="text-muted-foreground">{$t(topic.archived_at ? 'botTopics.archivedAt' : 'common.updated')}</dt><dd><MessageTime value={topic.archived_at ?? topic.last_activity_at} /></dd>
-        <dt class="text-muted-foreground">{$t('botTopics.createdAt')}</dt><dd><MessageTime value={topic.created_at} /></dd>
-      </dl>
-      <div class="mt-3.5 border-t pt-3.5">
-        <h3 class="mb-2 text-xs font-semibold text-muted-foreground">{$t('botTopics.actions')}</h3>
-        <BotTopicActions {chat} {topic} detail />
-      </div>
-    </aside>
-  {/if}
+  </header>
 {/if}
 <div
   bind:this={root}
   onscroll={() => {
     if (root) pinned = root.scrollHeight - root.clientHeight - root.scrollTop < 64
   }}
-  class="col-start-1 row-start-3 min-h-0 min-w-0 flex-1 space-y-3.5 overflow-auto px-3 py-4 md:max-w-[760px] md:px-8"
+  class="min-h-0 min-w-0 flex-1 space-y-3.5 overflow-auto px-3 py-4 md:px-6"
   style:padding-bottom={mobile ? `${bottomInset + 16}px` : undefined}
 >
   {#if detail.query.error}<p role="alert">
@@ -173,10 +159,10 @@
 </div>
 {#snippet reference(entry: BotMessage, label: string)}
   <details class="group/entry rounded-item border border-border/60 bg-muted/50" data-bot-entry-id={entry.id} data-highlighted={marked === entry.id ? '' : undefined}>
-    <summary class="flex cursor-pointer list-none items-baseline gap-x-3 rounded-item px-3.5 py-2.5 text-sm hover:bg-muted group-data-highlighted/entry:ring-2 group-data-highlighted/entry:ring-primary/50">
+    <summary class="flex cursor-pointer list-none items-center gap-x-2 rounded-item px-3 py-2 text-sm hover:bg-muted group-data-highlighted/entry:ring-2 group-data-highlighted/entry:ring-primary/50">
       <span class="shrink-0 text-xs text-muted-foreground">{label}</span>
-      <span class="line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]">{withoutLinks(entry, entryText(entry))}</span>
-      <span class="text-right text-xs text-muted-foreground">{entry.kind === 'user_input' ? $t('bots.you') : chat.timeline.bot?.name} · <MessageTime value={entry.created_at} class="px-0" /></span>
+      <span class="min-w-0 flex-1 truncate">{withoutLinks(entry, entryText(entry))}</span>
+      <span class="shrink-0 text-xs text-muted-foreground"> <MessageTime value={entry.created_at} class="px-0" /></span>
     </summary>
     <div class="p-3">{@render row(entry)}</div>
   </details>

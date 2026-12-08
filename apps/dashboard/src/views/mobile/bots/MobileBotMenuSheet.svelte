@@ -1,5 +1,4 @@
 <script lang="ts">
-  import BotTopicActions from '../../../components/bots/BotTopicActions.svelte'
   import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
@@ -20,13 +19,11 @@
     bot,
     open = $bindable(false),
     onselect,
-    chat,
 
     onsaved,
   }: {
     bot: Bot
     open: boolean
-    chat?: import("../../../features/bots/botChat.svelte").BotChatController
     onselect?: (tab: 'todos' | 'search' | 'files' | 'git' | 'workflows') => void
     onsaved?: () => void
   } = $props()
@@ -49,8 +46,6 @@
   <p class="flex items-center gap-2 pb-3 text-muted-foreground">
     <BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-9" />{bot.client_key} · {bot.model}
   </p>
-  {#if chat?.detail.topic}<BotTopicActions {chat} topic={chat.detail.topic} detail mobile/>
-  {/if}
   {#if onselect}
     <MobileDeviceMenuItems />
     {#each [

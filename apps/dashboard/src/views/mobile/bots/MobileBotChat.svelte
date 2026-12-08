@@ -1,4 +1,7 @@
 <script lang="ts">
+  import BotTopicActions from '../../../components/bots/BotTopicActions.svelte'
+  import MobileBotSheet from './MobileBotSheet.svelte'
+  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import BotTopicList from '../../../components/bots/BotTopicList.svelte'
   import BotViewToggle from '../../../components/bots/BotViewToggle.svelte'
   import MobilePanelEntry from '../../../shell/mobile/MobilePanelEntry.svelte'
@@ -56,6 +59,11 @@
   let imageOpen = $state(false)
   let dockHeight = $state(0)
   let menu = $state(false)
+  let topicMenu = $state(false)
+  function openMenu() {
+    if (chat.view.topic) topicMenu = true
+    else menu = true
+  }
   let todos = $state(false)
   let context = $state(false)
   let contextId = $state('')
@@ -145,7 +153,7 @@
 {#snippet title()}
   {#if timeline.bot}<button
       class="mobile-glass flex min-h-11 min-w-0 items-center gap-2 rounded-chip px-3"
-      onclick={() => chat.detail.topic ? chat.rename(chat.detail.topic) : (menu = true)}
+      disabled={!!chat.view.topic && !chat.detail.topic} onclick={openMenu}
     >
       <BotAvatar class="size-6" shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} />
       <strong class="truncate">{chat.view.topic ? '# '+(chat.detail.topic?.title ?? $t('botTopics.topics')) : timeline.bot.name}</strong>
@@ -164,7 +172,7 @@
         <span class="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-chip bg-primary-solid px-1 text-11 font-semibold tabular-nums text-primary-foreground ring-2 ring-surface">{timeline.openTodoCount}</span>
       </button>
     {/if}
-    <button class="mobile-icon mobile-glass" aria-label={$t('chat.actions')} onclick={() => (menu = true)}>
+    <button class="mobile-icon mobile-glass" aria-label={$t(chat.view.topic ? 'botTopics.actions' : 'chat.actions')} disabled={!!chat.view.topic && !chat.detail.topic} onclick={openMenu}>
       <DotsThreeVerticalIcon />
     </button>
   </div>
@@ -247,7 +255,18 @@
       />{/key}{/if}
     </div>
     {/if}
-    <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} {chat} onselect={select} onsaved={() => timeline.refresh(true)} />
+    {#if chat.detail.topic}
+      <MobileBotSheet bind:open={topicMenu} title={'# ' + chat.detail.topic.title}>
+        <BotTopicActions {chat} topic={chat.detail.topic} mobile ontodos={() => (todos = true)} />
+        <div class="my-2 h-px bg-border"></div>
+        <button class="mobile-row w-full" onclick={() => stack.back(() => (menu = true))}>
+          <BotAvatar class="size-5" shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} />
+          <span class="min-w-0 flex-1 truncate text-left">{timeline.bot.name}</span>
+          <span class="text-xs text-muted-foreground">{$t('botTopics.tools')}</span><CaretRightIcon class="size-4" />
+        </button>
+      </MobileBotSheet>
+    {/if}
+    <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} onselect={select} onsaved={() => timeline.refresh(true)} />
     <MobileBotTodoSheet bind:open={todos} {chat} oncontext={viewContext} onjump={jump} />
     <MobileBotContextSheet bind:open={context} bot={timeline.bot} id={contextId} fileLinkSession={timeline.fileLinkSession} onjump={jump} />
   {:else if !timeline.refreshError}<MobileBotChatSkeleton />{/if}
