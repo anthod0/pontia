@@ -10,8 +10,18 @@ import SettingsShellHost from "./components/settings/SettingsShellHost.svelte";
 import { downloads } from "../src/lib/downloads/manager";
 import { testDevice } from "./deviceFixture";
 
-import type { BotMessagePage, BotTopicSummary, BotWorkStatus } from "../src/api/types";
+import type {
+  BotMessagePage,
+  BotTopicListPage,
+  BotTopicSummary,
+  BotWorkStatus,
+} from "../src/api/types";
 import type { BotUpdate } from "../src/services/botChatStream";
+
+vi.mock("svelte/motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("svelte/motion")>()),
+  prefersReducedMotion: { current: true },
+}));
 
 const botStreams = vi.hoisted(() => new Map<string, (update: BotUpdate) => void>());
 vi.mock("../src/services/botChatStream", () => ({
@@ -543,6 +553,36 @@ function sidebarTopic(botId: string): BotTopicSummary {
   };
 }
 
+test.each([true, false])(
+  "a slow topic request opens immediately, then settles (has topics: %s)",
+  async (hasTopics) => {
+    vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("selected", "untouched"));
+    const request = Promise.withResolvers<BotTopicListPage>();
+    const list = vi.spyOn(testDevice.api, "listBotTopics").mockReturnValue(request.promise);
+    try {
+      render(AppSidebarHost);
+      const row = await screen.findByRole("link", { name: "selected" });
+      const item = within(row.closest("li")!);
+      expect(list).not.toHaveBeenCalled();
+      await fireEvent.click(row);
+      expect(row).toHaveAttribute("aria-expanded", "true");
+      expect(item.getByRole("status")).toBeVisible();
+      expect(list.mock.calls.map(([id]) => id)).toEqual(["selected"]);
+
+      request.resolve({ topics: hasTopics ? [sidebarTopic("selected")] : [], next_before: null });
+      await waitFor(() => expect(item.queryByRole("status")).toBeNull());
+      if (hasTopics) {
+        expect(item.getByRole("link", { name: /Release notes/ })).toBeVisible();
+      } else {
+        expect(item.queryByRole("list")).toBeNull();
+      }
+      expect(row).toHaveAttribute("aria-expanded", String(hasTopics));
+    } finally {
+      vi.restoreAllMocks();
+    }
+  },
+);
+
 test("an empty Bot stays collapsed on click and expands when its first topic is created", async () => {
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("empty"));
   vi.spyOn(page, "params", "get").mockReturnValue({ botId: "empty" });
@@ -558,12 +598,12 @@ test("an empty Bot stays collapsed on click and expands when its first topic is 
     render(AppSidebarHost);
     const row = await screen.findByRole("link", { name: "empty" });
     const item = within(row.closest("li")!);
-    await waitFor(() => expect(list).toHaveBeenCalled());
-    expect(row).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => expect(row).toHaveAttribute("aria-expanded", "false"));
     expect(item.queryByRole("list")).toBeNull();
     await fireEvent.click(row);
     expect(row).toHaveAttribute("aria-expanded", "false");
     expect(item.queryByRole("list")).toBeNull();
+    expect(item.queryByRole("status")).toBeNull();
 
     await fireEvent.click(screen.getByRole("button", { name: "Create Bot or topic" }));
     await fireEvent.click(screen.getByRole("menuitem", { name: "Create topic" }));
@@ -585,6 +625,10 @@ test("only the selected Bot expands and its main chat row toggles the topic tree
     topics: [sidebarTopic(id)],
     next_before: null,
   }));
+  testDevice.queryClient.setQueryData(["bot-topics", "second", "list", "open"], {
+    pages: [{ topics: [sidebarTopic("second")], next_before: null }],
+    pageParams: [undefined],
+  });
   const route = writable<string | undefined>("first");
   const botId = fromStore(route);
   vi.spyOn(page, "params", "get").mockImplementation(() => ({ botId: botId.current }));

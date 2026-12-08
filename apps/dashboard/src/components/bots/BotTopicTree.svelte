@@ -1,5 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state'
+  import { slide } from 'svelte/transition'
+  import { prefersReducedMotion } from 'svelte/motion'
+  import { Skeleton } from '$lib/components/ui/skeleton'
   import { untrack } from 'svelte'
   import { createInfiniteQuery } from '@tanstack/svelte-query'
   import { formatRelativeTime } from '$lib/format'
@@ -30,7 +33,7 @@
   } = $props()
   const device = useDeviceRuntime()
   const view = $derived(active ? botTopicView(page.url.searchParams) : null)
-  const topics = createInfiniteQuery(() => topicListOptions(device, botId, 'open'), () => device.queryClient)
+  const topics = createInfiniteQuery(() => ({ ...topicListOptions(device, botId, 'open'), enabled: expanded }), () => device.queryClient)
   const first = $derived(topics.data?.pages[0])
   const detail = createBotTopicDetail(device, untrack(() => botId), () => !columnBot && view?.topic && !first?.topics.some(t => t.id === view.topic) ? view.topic : null)
   $effect(() => {
@@ -39,8 +42,11 @@
   const rows = $derived(columnBot
     ? topics.data?.pages.flatMap(page => page.topics) ?? []
     : navigationTopics(first?.topics ?? [], 4, first?.topics.find(t => t.id === view?.topic) ?? detail.topic))
-  export function hasTopics() {
+  function hasTopics() {
     return rows.length > 0
+  }
+  export function canExpand() {
+    return topics.isPending || hasTopics()
   }
   export function isEmpty() {
     return topics.isSuccess && !topics.hasNextPage && !hasTopics()
@@ -113,18 +119,26 @@
   {/if}
 {:else if flyout}
   {@render topicList()}
-{:else if hasTopics()}
-  <div class="topic-tree grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none"
-    class:open={expanded} inert={!expanded} aria-hidden={!expanded}>
-    <div class="min-h-0 overflow-hidden">{@render topicList()}</div>
+{:else if expanded && canExpand()}
+  <div out:slide={{ duration: prefersReducedMotion.current ? 0 : 180 }}>
+    {#if topics.isPending && !hasTopics()}
+      <div role="status" aria-label={$t('common.loading')} class="ml-5 border-l border-sidebar-border py-0.5 pl-4">
+        {#each ['w-2/3', 'w-1/2'] as width}
+          <div class="flex h-[30px] items-center" aria-hidden="true">
+            <Skeleton class={width + ' h-2 bg-sidebar-foreground/10 motion-reduce:animate-none'}/>
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <div class="topic-list">{@render topicList()}</div>
+    {/if}
   </div>
 {/if}
 {#if commands.renaming}<BotRenameTopicDialog chat={commands} topic={commands.renaming}/>{/if}
 
 <style>
-  .topic-tree { grid-template-rows: 0fr; }
-  .topic-tree.open { grid-template-rows: 1fr; transition-delay: -8ms; }
-  @starting-style {
-    .topic-tree.open { grid-template-rows: 0fr; }
+  @media (prefers-reduced-motion: no-preference) {
+    .topic-list { transition: opacity 120ms ease-out; }
+    @starting-style { .topic-list { opacity: 0.4; } }
   }
 </style>

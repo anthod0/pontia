@@ -151,7 +151,8 @@
         {@const path = `/bots/${encodeURIComponent(bot.bot_id)}`}
         {@const active = currentBot(bot.bot_id)}
         {@const stream = active && !page.url.searchParams.has('topic') && page.url.searchParams.get('view') !== 'topics'}
-        {@const expanded = selection.botId === bot.bot_id && !!inlineTrees[bot.bot_id]?.hasTopics() && (!stream || !selection.collapsed)}
+        {@const selected = selection.botId === bot.bot_id && (!stream || !selection.collapsed)}
+        {@const expanded = selected && !!inlineTrees[bot.bot_id]?.canExpand()}
         {@const href = scope ? scope + path : dashboardPath(path)}
         <Sidebar.MenuItem class={dragging === bot.bot_id ? 'opacity-50' : undefined}>
           {#if dropTarget?.id === bot.bot_id}
@@ -227,7 +228,7 @@
             </ContextMenu.Content>
           </ContextMenu.Root>
           {#if !rail && !column.visible}
-            <BotTopicTree bind:this={inlineTrees[bot.bot_id]} {expanded} botId={bot.bot_id} {active} {scope} {href}/>
+            <BotTopicTree bind:this={inlineTrees[bot.bot_id]} expanded={selected} botId={bot.bot_id} {active} {scope} {href}/>
           {/if}
           <Sidebar.MenuAction class="hidden touch-target:flex touch-target:size-11 touch-target:right-0 touch-target:after:hidden"
             aria-label={`${bot.name} · ${$t('bots.actions')}`} aria-haspopup="menu" aria-expanded={menuOpen && menu?.bot.bot_id === bot.bot_id}
