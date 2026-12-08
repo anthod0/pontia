@@ -763,12 +763,12 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         &topic.id,
         "Release",
         &latest.message.created_at,
-        "open todos: 1",
+        "open todos: 1 | latest: `release note 25`",
     ] {
         assert!(topics.contains(field), "{field}");
     }
     assert!(main.contains("main private history"));
-    assert!(!main.contains("release note") && !main.contains("current topic input"));
+    assert!(!main.contains("release note 24") && !main.contains("current topic input"));
 }
 
 #[tokio::test]

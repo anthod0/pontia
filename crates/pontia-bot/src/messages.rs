@@ -122,9 +122,8 @@ pub(crate) fn summary(kind: MessageKind, mut content: &str, limit: usize) -> Str
         content
     };
     body.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
+        .flat_map(|word| std::iter::once(' ').chain(word.chars()))
+        .skip(1)
         .take(limit)
         .collect()
 }

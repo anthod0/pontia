@@ -228,20 +228,31 @@ fn topic_role(topic: &str, title: &str) -> String {
 
 pub(super) fn active_topics(
     output: &mut String,
-    topics: &[crate::conversation::topics::ActiveTopic],
+    topics: &[crate::conversation::topics::HandoffTopic],
 ) {
     output.push_str("## Active Topics\n\n");
     if topics.is_empty() {
         output.push_str(NONE);
     }
-    for topic in topics {
+    for entry in topics {
+        let topic = &entry.topic;
         output.push_str(&format!(
-            "- {} {} | last active {} | open todos: {}\n",
+            "- {} {} | last active {} | open todos: {}",
             inline_data(&topic.id),
             inline_data(&topic.title),
             topic.last_activity_at,
             topic.open_todo_count
         ));
+        if let (Some(kind), Some(body)) = (entry.latest_kind, &entry.latest_content) {
+            const LIMIT: usize = 110;
+            let mut snippet = crate::messages::summary(kind, body, LIMIT + 1);
+            if let Some((end, _)) = snippet.char_indices().nth(LIMIT) {
+                snippet.replace_range(end.., "…");
+            }
+            output.push_str(" | latest: ");
+            output.push_str(&inline_data(&snippet));
+        }
+        output.push('\n');
     }
     output.push('\n');
 }

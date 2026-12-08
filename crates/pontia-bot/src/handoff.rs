@@ -298,7 +298,7 @@ impl HandoffService {
             &messages,
             &todos,
         );
-        let topics = crate::conversation::topics::list_active_topics(&self.pool, bot_id).await?;
+        let topics = crate::conversation::topics::handoff_topics(&self.pool, bot_id).await?;
         render::active_topics(&mut text, &topics);
         render::peer_context(&mut text, &peers, &recent);
         Ok((text, included))

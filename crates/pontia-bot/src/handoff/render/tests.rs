@@ -390,3 +390,53 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
     assert!(topic.contains("#Release") && topic.contains("btop_42"));
     assert!(!topic.contains("pontia bot peer send"));
 }
+
+#[tokio::test]
+async fn active_topic_snippets_prefer_bot_replies_then_latest_user_input() {
+    use crate::conversation::topics::handoff_topics;
+    use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+
+    let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+    run_migrations(&pool).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES('b','Bot','generic','a','m');
+         INSERT INTO bot_topics(id,bot_id,title) VALUES ('mixed','b','Mixed'),('user','b','User'),('empty','b','Empty');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let long_reply = format!("  进展\r\n\t {}  ", "好".repeat(108));
+    let exact_input = "文".repeat(110);
+    for (topic, ms, kind, content) in [
+        ("mixed", 1, "bot_reply", "older reply"),
+        ("mixed", 2, "bot_reply", long_reply.as_str()),
+        ("mixed", 3, "user_input", "newer question"),
+        ("user", 4, "user_input", "first question"),
+        ("user", 5, "user_input", exact_input.as_str()),
+    ] {
+        let id = format!("msg-{ms}");
+        sqlx::query("INSERT INTO bot_messages(id,bot_id,kind,content) VALUES(?,'b',?,?)")
+            .bind(&id)
+            .bind(kind)
+            .bind(content)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms) VALUES(?,?,'reply',?)")
+            .bind(topic).bind(id).bind(ms).execute(&pool).await.unwrap();
+    }
+    let topics = handoff_topics(&pool, "b").await.unwrap();
+    let mut output = String::new();
+    active_topics(&mut output, &topics);
+    for (id, suffix) in [
+        ("mixed", format!(" | latest: `进展 {}…`", "好".repeat(107))),
+        ("user", format!(" | latest: `{exact_input}`")),
+        ("empty", String::new()),
+    ] {
+        let line = output
+            .lines()
+            .find(|line| line.starts_with(&format!("- `{id}` ")))
+            .unwrap();
+        assert_eq!(line.split_once("open todos: 0").unwrap().1, suffix);
+    }
+}

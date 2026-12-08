@@ -15,21 +15,48 @@ pub struct ActiveTopic {
     pub open_todo_count: i64,
 }
 
-pub(crate) async fn list_active_topics(
+const ACTIVE_TOPICS: &str = "SELECT t.id,t.title,t.status,t.last_activity_at,t.last_activity_ms,
+    (SELECT count(*) FROM bot_topic_messages tm JOIN bot_todos d ON d.message_id=tm.message_id
+     WHERE tm.topic_id=t.id AND d.state='open') AS open_todo_count
+    FROM bot_topics t WHERE t.bot_id=? AND t.status='open'";
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct HandoffTopic {
+    #[sqlx(flatten)]
+    pub topic: ActiveTopic,
+    pub latest_kind: Option<crate::messages::MessageKind>,
+    pub latest_content: Option<String>,
+}
+
+pub(crate) async fn handoff_topics(
     pool: &sqlx::SqlitePool,
     bot_id: &str,
-) -> sqlx::Result<Vec<ActiveTopic>> {
-    sqlx::query_as("SELECT t.id,t.title,t.status,t.last_activity_at,
-            (SELECT count(*) FROM bot_topic_messages tm JOIN bot_todos d ON d.message_id=tm.message_id
-             WHERE tm.topic_id=t.id AND d.state='open') AS open_todo_count
-            FROM bot_topics t WHERE t.bot_id=? AND t.status='open' ORDER BY t.last_activity_ms DESC,t.id DESC")
-            .bind(bot_id).fetch_all(pool).await
+) -> sqlx::Result<Vec<HandoffTopic>> {
+    sqlx::query_as(&format!(
+        "SELECT t.*, latest.kind AS latest_kind, latest.content AS latest_content
+         FROM ({ACTIVE_TOPICS}) t
+         LEFT JOIN bot_messages latest ON latest.id = coalesce(
+             (SELECT tm.message_id FROM bot_topic_messages tm JOIN bot_messages m ON m.id=tm.message_id
+              WHERE tm.topic_id=t.id AND m.kind='bot_reply'
+              ORDER BY tm.message_timeline_ms DESC, tm.message_id DESC LIMIT 1),
+             (SELECT tm.message_id FROM bot_topic_messages tm WHERE tm.topic_id=t.id
+              ORDER BY tm.message_timeline_ms DESC, tm.message_id DESC LIMIT 1))
+         ORDER BY t.last_activity_ms DESC,t.id DESC"
+    ))
+    .bind(bot_id)
+    .fetch_all(pool)
+    .await
 }
 
 impl ConversationService {
     pub async fn active_topics(&self, session: &str) -> Result<Vec<ActiveTopic>> {
         let bot = self.require_bot(session).await?;
-        Ok(list_active_topics(&self.control.db(), &bot.bot_id).await?)
+        Ok(sqlx::query_as(&format!(
+            "{ACTIVE_TOPICS} ORDER BY t.last_activity_ms DESC,t.id DESC"
+        ))
+        .bind(&bot.bot_id)
+        .fetch_all(&self.control.db())
+        .await?)
     }
 
     pub(super) fn topics(&self) -> TopicService {
