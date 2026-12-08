@@ -7,6 +7,7 @@
   import { t, currentLocale } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
   import ScrollToBottomButton from '../chat/ScrollToBottomButton.svelte'
+  import BotNoReplyNotice from './BotNoReplyNotice.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import type { BotMessage } from '../../api/types'
@@ -206,6 +207,13 @@
           <div class="absolute top-0 left-0 w-full" style:transform={`translateY(${item.start - topInset}px)`} data-index={item.index} use:measure>
             {#if current.kind === 'message'}
               {@render message(current.entry)}
+              {#if detail.noReply?.message_id === current.entry.id && detail.noReply}
+                <div class="mt-3">
+                  <BotNoReplyNotice createdAt={detail.noReply.created_at} active historical={false}
+                    idle={topic.work_status.kind === 'idle'} retrying={chat.reloading} retried={chat.noReplyRetried}
+                    retryable={current.entry.kind === 'user_input'} {mobile} retry={chat.retryNoReply} />
+                </div>
+              {/if}
             {:else if current.kind === 'contextEnd'}
               <div role="separator" aria-label={$t('botTopics.contextAbove')} class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70">
                 {$t('botTopics.contextAbove')}

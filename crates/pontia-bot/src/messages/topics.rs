@@ -228,8 +228,17 @@ pub struct TopicMessageEntry {
     message_timeline_ms: i64,
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+pub struct TopicNoReply {
+    pub id: String,
+    pub message_id: String,
+    pub created_at: String,
+    pub reloaded: bool,
+}
+
 #[derive(Serialize)]
 pub struct TopicMessagesPage {
+    pub no_reply: Option<TopicNoReply>,
     pub topic: BotTopicSummary,
     pub root_message: Option<BotMessage>,
     pub entries: Vec<TopicMessageEntry>,

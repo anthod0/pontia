@@ -142,6 +142,14 @@ export function createBotTopicDetail(
         },
       );
     },
+    get noReply() {
+      const notice = pages[0]?.no_reply;
+      return notice &&
+        pages[0].topic.status === "open" &&
+        entries.findLast((entry) => entry.membership === "reply")?.id === notice.message_id
+        ? notice
+        : null;
+    },
     get topic() {
       return pages[0]?.topic;
     },

@@ -87,7 +87,7 @@
         prefix={chat.quote ? chip : undefined}
         onRemovePrefix={() => chat.setQuote(null)}
         submitDisabled={chat.quote !== null && !chat.draft.trim()}
-        busy={chat.reloading} commands={chat.view.topic ? [] : [{ name: '/reload', description: $t('bots.reload'), run: chat.reload }]}
+        busy={chat.reloading} commands={[{ name: '/reload', description: $t('bots.reload'), run: chat.reload }]}
         onSubmit={chat.send} />{/key}{/if}
     </div>
     {/if}

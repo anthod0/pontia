@@ -187,7 +187,6 @@ impl ConversationService {
         // The generation worker skips the Bot while delivery owns the gate. Catch
         // a client that finished before acknowledging input; the worker retries on error.
         if result.is_ok()
-            && activity.topic_id.is_none()
             && let Err(error) = self.settle_reply_checks(bot_id, activity).await
         {
             tracing::warn!(%bot_id, %error, "Could not settle Bot reply checks after delivery");
@@ -510,10 +509,14 @@ impl ConversationService {
             } else {
                 input.into()
             };
-            if activity.topic_id.is_none() {
-                self.track_user_delivery(bot_id, session_id, id, position)
-                    .await?;
-            }
+            self.track_user_delivery(
+                bot_id,
+                activity.topic_id.as_deref(),
+                session_id,
+                id,
+                position,
+            )
+            .await?;
             InputPayload::from(format!("Source: User\nMessage: {id}\n\n{content}"))
                 .with_metadata(serde_json::json!({"correlation_id": id}))
         } else {
@@ -523,7 +526,6 @@ impl ConversationService {
             .await?;
         let result = send_input(&self.control, session_id, payload, send_mode).await;
         if result.is_err()
-            && activity.topic_id.is_none()
             && let Some(id) = user_message
         {
             self.drop_reply_check(id).await?;

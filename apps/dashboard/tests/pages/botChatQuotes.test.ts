@@ -1515,3 +1515,65 @@ test.each([
     await waitFor(() => expect(status).not.toBeInTheDocument());
   },
 );
+
+test.each([false, true])(
+  "reloads the unanswered topic and resends its original input (mobile=%s)",
+  async (mobile) => {
+    await goto("/dashboard/bots/quotes?topic=btop_1");
+    serve([reply]);
+    const input = message(
+      3,
+      "user_input",
+      `<user_quote message_id="${reply.id}" speaker="Bot">Review this</user_quote>\n<user_uploads>\n<user_upload path="/work/report.txt">report.txt</user_upload>\n</user_uploads>\nPlease review`,
+    );
+    vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+      topic: renewalTopic,
+      root_message: reply,
+      entries: [{ ...input, membership: "reply" }],
+      no_reply: {
+        id: "notice",
+        message_id: input.id,
+        created_at: input.created_at,
+        reloaded: false,
+      },
+      next_before: null,
+    });
+    const pending = Promise.withResolvers<void>();
+    const reload = vi.spyOn(testDevice.api, "reloadBotTopic").mockReturnValue(pending.promise);
+    const main = vi.spyOn(testDevice.api, "reloadBot");
+    const send = sent();
+    render(mobile ? MobileBotChatHarness : BotChatPage, { botId: bot.bot_id });
+    await screen.findByRole("button", { name: "Retry" });
+    const update = vi.mocked(openBotChatStream).mock.lastCall![2];
+    update({ type: "topic_activity", topic_id: renewalTopic.id, work_status: { kind: "busy" } });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Retry" })).toBeNull());
+    update({ type: "topic_activity", topic_id: renewalTopic.id, work_status: { kind: "idle" } });
+    await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(reload).toHaveBeenCalledExactlyOnceWith(bot.bot_id, renewalTopic.id);
+    expect(send).not.toHaveBeenCalled();
+    pending.resolve();
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledExactlyOnceWith(bot.bot_id, input.content, renewalTopic.id),
+    );
+    expect(main).not.toHaveBeenCalled();
+  },
+);
+
+test("the slash reload command targets the open topic", async () => {
+  await goto("/dashboard/bots/quotes?topic=btop_1");
+  serve([reply]);
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+    topic: renewalTopic,
+    root_message: reply,
+    entries: [],
+    next_before: null,
+  });
+  const reload = vi.spyOn(testDevice.api, "reloadBotTopic").mockResolvedValue();
+  const send = sent();
+  render(BotChatPage, { botId: bot.bot_id });
+  await screen.findByRole("textbox");
+  await typeReply("/reload");
+  await userEvent.keyboard("{Enter}");
+  await waitFor(() => expect(reload).toHaveBeenCalledExactlyOnceWith(bot.bot_id, renewalTopic.id));
+  expect(send).not.toHaveBeenCalled();
+});

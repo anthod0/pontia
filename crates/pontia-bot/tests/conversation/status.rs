@@ -744,3 +744,84 @@ async fn steering_user_input_into_background_turn_requires_a_reply_after_steerin
     assert_eq!(notices[0].kind, "bot.no_reply");
     stop_generation_worker(shutdown, runner).await;
 }
+
+#[tokio::test]
+async fn reload_unanswered_topic_preserves_main_session() {
+    use pontia_bot::messages::topics::CreateTopicInput;
+    let (_root, pool, _, control, service) = fixture().await;
+    let _exits = report_exits(&control);
+    let (bot, main) = bot(&service).await;
+    let root = service.chat(&bot).await.unwrap().messages.remove(0);
+    let topic = service
+        .create_topic(
+            &bot,
+            CreateTopicInput {
+                root_message_id: Some(root.id),
+                first_message: None,
+                title: "Review".into(),
+                include_context: false,
+            },
+        )
+        .await
+        .unwrap()
+        .topic
+        .id;
+    let message = service
+        .send_in_topic(&bot, "Review this", Some(&topic))
+        .await
+        .unwrap()
+        .message
+        .id;
+    let session: String =
+        sqlx::query_scalar("SELECT session_id FROM bot_reply_checks WHERE message_id=?")
+            .bind(&message)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    start(&control, &session).await;
+    let message = service
+        .send_in_topic(&bot, "Review the latest draft", Some(&topic))
+        .await
+        .unwrap()
+        .message
+        .id;
+    finish(&control, &session, EventType::TurnCompleted).await;
+    let recovered = test_conversation(control).await;
+    let mut updates = recovered.subscribe(&bot);
+    let (shutdown, runner) = run_generation_worker(&recovered);
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if matches!(updates.recv().await.unwrap(), ConversationUpdate::TopicChanged { topic_id } if topic_id == topic) {
+                break;
+            }
+        }
+    }).await.unwrap();
+    stop_generation_worker(shutdown, runner).await;
+    let details = || recovered.topic_messages_page(&bot, &topic, None, None, 10);
+    let notice = details().await.unwrap().no_reply.unwrap();
+    assert_eq!(notice.message_id, message);
+    assert!(!notice.reloaded);
+    recovered.reload_topic(&bot, &topic).await.unwrap();
+    assert!(details().await.unwrap().no_reply.unwrap().reloaded);
+    let sent = recovered
+        .send_in_topic(&bot, "Review the latest draft", Some(&topic))
+        .await
+        .unwrap();
+    assert_ne!(sent.message.id, message);
+    assert_eq!(sent.message.topics[0].id, topic);
+    assert!(details().await.unwrap().no_reply.is_none());
+    let replacement: String =
+        sqlx::query_scalar("SELECT session_id FROM bot_reply_checks WHERE message_id=?")
+            .bind(sent.message.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_ne!(replacement, session);
+    let current: String = sqlx::query_scalar("SELECT current_session_id FROM bots WHERE bot_id=?")
+        .bind(&bot)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(current, main);
+    assert!(recovered.chat(&bot).await.unwrap().notices.is_empty());
+}

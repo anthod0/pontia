@@ -263,6 +263,13 @@ export function createApi(device: DeviceRuntime) {
     await request(`${botPath(id)}/reload`, { method: "POST", retryNetworkErrors: false });
   }
 
+  async function reloadBotTopic(id: string, topic: string): Promise<void> {
+    await request(`${botPath(id)}/topics/${encodeURIComponent(topic)}/reload`, {
+      method: "POST",
+      retryNetworkErrors: false,
+    });
+  }
+
   type SentBotMessage = BotMessage & { delivery?: "accepted" | "queued" };
 
   async function sendBotMessage(
@@ -1364,6 +1371,7 @@ export function createApi(device: DeviceRuntime) {
     getBotDeletionBlockers,
     deleteBot,
     reloadBot,
+    reloadBotTopic,
     sendBotMessage,
     retryBotMessage,
     listAgentClients,

@@ -278,7 +278,7 @@
         draftId={chat.draftId} topicReply={!!chat.view.topic}
         onWorkflowOpen={openWorkflow}
         busy={chat.reloading}
-        commands={online && !chat.view.topic ? [{ name: '/reload', description: $t('bots.reload'), run: chat.reload }] : []}
+        commands={online ? [{ name: '/reload', description: $t('bots.reload'), run: chat.reload }] : []}
         prefix={chat.quote ? chip : undefined}
         onRemovePrefix={() => chat.setQuote(null)}
         submitDisabled={!online || (!!chat.quote && !chat.draft.trim())}

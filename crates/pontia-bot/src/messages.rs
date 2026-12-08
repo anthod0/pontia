@@ -306,6 +306,11 @@ impl MessageService {
                     .fetch_one(&mut *tx)
                     .await?;
             topics::attach_reply(&mut tx, &message, &topic).await?;
+            sqlx::query("DELETE FROM bot_no_reply_notices WHERE bot_id=? AND topic_id=?")
+                .bind(bot_id)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
             message.topics.push(topic);
         }
         let mut resolved = Vec::new();
@@ -352,20 +357,18 @@ impl MessageService {
                 at,
             });
         }
-        if topic_id.is_none() {
-            // The reply insert holds the SQLite write lock, so terminal and dispatch facts
-            // cannot move across this watermark before the reply commits.
-            let position = pontia_agent_control::EventDeliveryService::head_in(&mut tx).await?;
-            sqlx::query(
-                "INSERT INTO bot_reply_check_replies(check_id,reply_id,event_position)
-                SELECT message_id, ?, ? FROM bot_reply_checks WHERE bot_id=? AND topic_id IS NULL AND session_id=?",
-            )
-            .bind(&message.id)
-            .bind(position)
-            .bind(bot_id).bind(session_id)
-            .execute(&mut *tx)
-            .await?;
-        }
+        // The reply insert holds the SQLite write lock, so terminal and dispatch facts
+        // cannot move across this watermark before the reply commits.
+        let position = pontia_agent_control::EventDeliveryService::head_in(&mut tx).await?;
+        sqlx::query(
+            "INSERT INTO bot_reply_check_replies(check_id,reply_id,event_position)
+            SELECT message_id, ?, ? FROM bot_reply_checks WHERE bot_id=? AND topic_id IS ? AND session_id=?",
+        )
+        .bind(&message.id)
+        .bind(position)
+        .bind(bot_id).bind(topic_id).bind(session_id)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         Ok(SentReply {
             message,

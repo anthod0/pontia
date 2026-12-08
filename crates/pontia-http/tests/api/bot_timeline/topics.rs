@@ -686,3 +686,25 @@ async fn workflow_lifecycle_updates_only_its_target_topic() {
     );
     assert_topic_snapshots(&router, &topic, &sibling, idle).await;
 }
+
+#[tokio::test]
+async fn reload_marks_only_the_open_topic_notice() {
+    let app = fixture().await;
+    sqlx::raw_sql("INSERT INTO bot_topics(id,bot_id,title) VALUES ('review','a','Review');
+        INSERT INTO bot_no_reply_notices(id,bot_id,topic_id,turn_id,created_at,timeline_ms)
+        VALUES ('main','a',NULL,'first','2026-12-01',1),('topic','a','review','second','2026-12-01',2)")
+        .execute(&app.db).await.unwrap();
+    let router = crate::common::http::router(app.state.clone());
+    let path = format!("{TOPICS}/review/reload");
+    let (status, _) = post(&router, "/api/v1/bots/b/topics/review/reload", Value::Null).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, body) = post(&router, &path, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["topic_id"], "review");
+    let flags: Vec<bool> =
+        sqlx::query_scalar("SELECT reloaded FROM bot_no_reply_notices ORDER BY id")
+            .fetch_all(&app.db)
+            .await
+            .unwrap();
+    assert_eq!(flags, [false, true]);
+}

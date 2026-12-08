@@ -236,7 +236,7 @@ export function createBotChat(botId: string) {
       else toast.info(translate("bots.queuedAfterTurn"));
     }
   }
-  let exclusiveOperation: Promise<void> | null = null;
+  const reloadOperations = $state<Record<string, Promise<void> | undefined>>({});
   async function deliver(content: string, sentQuote: BotQuote | null, topicId?: string) {
     feed?.followSend();
     const body = sentQuote ? quotedMessage(sentQuote, content) : content;
@@ -255,7 +255,7 @@ export function createBotChat(botId: string) {
     toast.dismiss(actionToastId);
     actionError = null;
     const topic = detail.topic?.status === "archived" ? null : view.topic;
-    if (!topic) await exclusiveOperation?.catch(() => undefined);
+    await reloadOperations[scope]?.catch(() => undefined);
     await deliver(content, sentQuote, topic ?? undefined);
   }
 
@@ -281,45 +281,61 @@ export function createBotChat(botId: string) {
     return { message: userMessage, retried };
   });
   let retriedNoticeId = $state<string | null>(null);
-  let reloading = $state(false);
+  const reloading = $derived(!!reloadOperations[scope]);
   function showReloadError(error: unknown) {
     toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 });
   }
+  function reloadSession(topic: string | null) {
+    return topic ? device.api.reloadBotTopic(botId, topic) : device.api.reloadBot(botId);
+  }
+
   async function reload() {
     if (reloading) return;
-    reloading = true;
-    const operation = device.api.reloadBot(botId);
-    exclusiveOperation = operation;
+    const draftScope = scope;
+    const operation = reloadSession(view.topic);
+    reloadOperations[draftScope] = operation;
     try {
       await operation;
-      if (drafts[scope]?.trim() === "/reload") drafts[scope] = "";
+      if (drafts[draftScope]?.trim() === "/reload") drafts[draftScope] = "";
       toast.success(translate("bots.reloadReady"));
     } catch (error) {
       showReloadError(error);
     } finally {
-      if (exclusiveOperation === operation) exclusiveOperation = null;
-      reloading = false;
+      delete reloadOperations[draftScope];
     }
   }
 
   async function retryNoReply() {
-    const { message, retried } = noReplyRetry;
-    const noticeId = activeNoReplyId;
+    const draftScope = scope;
+    const topic = view.topic;
+    const notice = detail.noReply;
+    const message = topic
+      ? detail.entries.find(
+          (entry) => entry.id === notice?.message_id && entry.kind === "user_input",
+        )
+      : noReplyRetry.message;
+    const retried = topic ? retriedNoticeId === notice?.id : noReplyRetry.retried;
+    const noticeId = topic ? notice?.id : activeNoReplyId;
+    if (
+      topic &&
+      (detail.topic?.id !== topic ||
+        detail.topic.status !== "open" ||
+        detail.topic.work_status.kind !== "idle")
+    )
+      return;
     if (reloading || retried || !message || !noticeId) return;
-    reloading = true;
     const operation = (async () => {
-      await device.api.reloadBot(botId);
-      await deliver(message.content, null);
+      await reloadSession(topic);
+      await deliver(message.content, null, topic ?? undefined);
       retriedNoticeId = noticeId;
     })();
-    exclusiveOperation = operation;
+    reloadOperations[draftScope] = operation;
     try {
       await operation;
     } catch (error) {
       showReloadError(error);
     } finally {
-      if (exclusiveOperation === operation) exclusiveOperation = null;
-      reloading = false;
+      delete reloadOperations[draftScope];
     }
   }
 
@@ -465,10 +481,12 @@ export function createBotChat(botId: string) {
       return latestReply;
     },
     get noReplyRetried() {
-      return noReplyRetry.retried || retriedNoticeId === activeNoReplyId;
+      return view.topic
+        ? retriedNoticeId === detail.noReply?.id
+        : noReplyRetry.retried || retriedNoticeId === activeNoReplyId;
     },
     get reloading() {
-      return !view.topic && reloading;
+      return reloading;
     },
     get canRetryNoReply() {
       return noReplyRetry.message !== undefined && !noReplyRetry.retried;

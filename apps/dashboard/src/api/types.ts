@@ -160,6 +160,7 @@ export interface BotTopicMessageEntry extends BotMessage {
   membership: "root" | "context" | "reply";
 }
 export interface BotTopicMessagesPage {
+  no_reply?: { id: string; message_id: string; created_at: string; reloaded: boolean } | null;
   topic: BotTopicSummary;
   root_message: BotMessage | null;
   entries: BotTopicMessageEntry[];

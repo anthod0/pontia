@@ -24,14 +24,15 @@ impl ConversationService {
     pub(super) async fn track_user_delivery(
         &self,
         bot: &str,
+        topic: Option<&str>,
         session: &str,
         message: &str,
         position: i64,
     ) -> Result<()> {
         // Capture before calling the client: a fast reply may commit before delivery returns.
-        sqlx::query("INSERT INTO bot_reply_checks(message_id,bot_id,session_id,event_position,reply_watermark)
-            SELECT ?, ?, ?, ?, coalesce(max(rowid),0) FROM bot_messages WHERE bot_id=? AND kind='bot_reply'")
-            .bind(message).bind(bot).bind(session).bind(position).bind(bot).execute(&self.control.db()).await?;
+        sqlx::query("INSERT INTO bot_reply_checks(message_id,bot_id,topic_id,session_id,event_position,reply_watermark)
+            SELECT ?, ?, ?, ?, ?, coalesce(max(rowid),0) FROM bot_messages WHERE bot_id=? AND kind='bot_reply'")
+            .bind(message).bind(bot).bind(topic).bind(session).bind(position).bind(bot).execute(&self.control.db()).await?;
         Ok(())
     }
 
@@ -46,8 +47,9 @@ impl ConversationService {
     // Replay committed events under the delivery gate, including events missed during restart.
     pub(super) async fn settle_reply_checks(&self, bot: &str, activity: &Activity) -> Result<()> {
         let checks: Vec<ReplyCheck> =
-            sqlx::query_as("SELECT * FROM bot_reply_checks WHERE bot_id=? AND topic_id IS NULL")
+            sqlx::query_as("SELECT * FROM bot_reply_checks WHERE bot_id=? AND topic_id IS ?")
                 .bind(bot)
+                .bind(activity.topic_id.as_deref())
                 .fetch_all(&self.control.db())
                 .await?;
         if checks.is_empty() {
@@ -108,18 +110,24 @@ impl ConversationService {
                     }
                 }
                 "turn.completed" if check.turn_id.is_some() && check.turn_id == event.turn_id => {
-                    let inserted = sqlx::query("INSERT INTO bot_no_reply_notices(id,bot_id,turn_id,created_at,timeline_ms)
-                        SELECT ?, ?, ?, ?, CAST(round(unixepoch(?, 'subsec') * 1000) AS INTEGER)
+                    let inserted = sqlx::query("INSERT INTO bot_no_reply_notices(id,bot_id,topic_id,message_id,turn_id,created_at,timeline_ms)
+                        SELECT ?, ?, ?, ?, ?, ?, CAST(round(unixepoch(?, 'subsec') * 1000) AS INTEGER)
                         WHERE NOT EXISTS (SELECT 1 FROM bot_reply_check_replies r
                           JOIN bot_messages m ON m.id=r.reply_id JOIN bot_reply_checks c ON c.message_id=r.check_id
                           WHERE r.check_id=? AND m.rowid > c.reply_watermark
                             AND r.event_position >= ? AND r.event_position < ?)
-                        ON CONFLICT(turn_id) DO NOTHING")
-                        .bind(&event.event_id).bind(bot).bind(&check.turn_id).bind(&event.created_at).bind(&event.created_at)
+                        ON CONFLICT(turn_id) DO UPDATE SET message_id=excluded.message_id
+                        WHERE excluded.message_id > bot_no_reply_notices.message_id")
+                        .bind(&event.event_id).bind(bot).bind(activity.topic_id.as_deref()).bind(activity.topic_id.as_ref().map(|_| &check.message_id)).bind(&check.turn_id).bind(&event.created_at).bind(&event.created_at)
                         .bind(&check.message_id).bind(check.dispatch_after).bind(event.position)
                         .execute(&self.control.db()).await?;
                     if inserted.rows_affected() != 0 {
-                        activity.notify(ConversationUpdate::Changed);
+                        activity.notify(match &activity.topic_id {
+                            Some(topic_id) => ConversationUpdate::TopicChanged {
+                                topic_id: topic_id.clone(),
+                            },
+                            None => ConversationUpdate::Changed,
+                        });
                     }
                     return self.drop_reply_check(&check.message_id).await;
                 }

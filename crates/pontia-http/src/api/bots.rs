@@ -117,6 +117,14 @@ fn validate_client(state: &BotState, request: &BotConfiguration) -> Result<(), A
     Ok(())
 }
 
+pub async fn reload_topic(
+    State(state): State<BotState>,
+    Path((bot_id, topic_id)): Path<(String, String)>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    state.bots().reload_topic(&bot_id, &topic_id).await?;
+    Ok(ok(json!({"topic_id": topic_id})))
+}
+
 pub async fn reload(
     State(state): State<BotState>,
     Path(bot_id): Path<String>,
