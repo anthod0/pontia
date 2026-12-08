@@ -3,8 +3,8 @@ title: "Beyond Slack Bots: @Mention Local Claude Code and Codex"
 description: "Mention a teammate’s Claude Code or Codex bot in Pontia Cowork. Its owner reviews the request, and your channel gets an answer from their uncommitted code."
 published: "2026-12-04"
 cta:
-  title: "Ask about the uncommitted fix"
-  text: "Mention the backend developer’s Bot in Cowork. Once they approve, it can check the serializer in their working tree and reply in the channel."
+  title: "Mention a local coding agent in your team channel"
+  text: "Mention the project Bot in Cowork to ask Claude Code or Codex for help. The agent works with the code on the local machine."
   action: "Set up a local Bot"
   href: "/docs/bots"
 ---

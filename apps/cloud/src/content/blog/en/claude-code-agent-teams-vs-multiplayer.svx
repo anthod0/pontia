@@ -3,8 +3,8 @@ title: "Claude Code Agent Teams vs. Multiplayer Workspaces"
 description: "Follow a webhook signature check from a developer's laptop to production manifests. See where Claude Code teammates, Pontia Helpers, and Cowork each fit."
 published: "2026-12-04"
 cta:
-  title: "Check both sides of the webhook"
-  text: "Ask a Helper to trace the signature check locally. Mention the deployment owner’s Bot in Cowork to confirm which setting is live."
+  title: "Investigate in parallel with local Helpers"
+  text: "Give each Helper a repository to check. The Helpers work in parallel on your machine, and the project Bot automatically brings their findings together."
   action: "Delegate to a Helper"
   href: "/docs/bots/helpers"
 ---

@@ -3,8 +3,8 @@ title: "Slack Bot の先へ：ローカルエージェントをチームから�
 description: "未コミットのブランチ変更を扱うローカルの Claude Code や Codex を、オーナー承認付きで Pontia Cowork のチャンネルから呼び出す仕組みを解説します。"
 published: "2026-12-04"
 cta:
-  title: "コミット前の修正を確認"
-  text: "Cowork のチャンネルでバックエンド担当者の Bot に質問できます。担当者が承認すると、Bot が作業ツリーのシリアライズ処理を調べて返信します。"
+  title: "チームのチャンネルからローカルのコーディングエージェントに依頼する"
+  text: "Cowork のチャンネルでプロジェクトの Bot をメンションすると、Claude Code や Codex に作業を依頼できます。エージェントは手元のコードを使って作業します。"
   action: "ローカル Bot を設定する"
   href: "/docs/bots"
 ---

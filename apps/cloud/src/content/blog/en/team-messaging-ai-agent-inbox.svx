@@ -3,8 +3,8 @@ title: "Team Messaging for AI Agents: The Owner’s Inbox"
 description: "Follow a teammate’s test request from a shared channel to a local bot. See how the owner reviews it and what the team sees when it’s sent or dismissed."
 published: "2026-12-04"
 cta:
-  title: "Review the request before the test runs"
-  text: "A Cowork mention lands in the Bot owner’s inbox. Check the requested commit and branch, then send the request to the local Bot or dismiss it."
+  title: "Approve team requests for your local Bot"
+  text: "When a teammate mentions your Bot in a channel, the request goes to your inbox. Your Bot starts work once you approve it."
   action: "Set up the team’s local Bot"
   href: "/docs/bots"
 ---

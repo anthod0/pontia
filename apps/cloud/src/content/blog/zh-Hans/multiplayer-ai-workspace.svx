@@ -3,8 +3,8 @@ title: "把团队每个人的本地 Agent 拉进同一个频道：四种 AI 协�
 description: "拆解多人 AI 工作区的四种架构，结合真实前端修复案例，说明 Pontia Cowork 如何在保留本地环境与控制权的同时，让个人 Bot 加入团队协作。"
 published: "2026-12-04"
 cta:
-  title: "切换 SSO 前，先验证补丁"
-  text: "在 Cowork 里请补丁负责人的 Bot 用当前代码测试大小写混用的邮箱。发布团队可以直接在原频道查看结果。"
+  title: "与团队共享项目 Bot 和工作区"
+  text: "团队成员在 Cowork 里使用同一个项目 Bot 和工作区。每个人的代码都留在自己的电脑上，Agent 也在本机运行。"
   action: "创建项目 Bot"
   href: "/docs/bots"
 ---

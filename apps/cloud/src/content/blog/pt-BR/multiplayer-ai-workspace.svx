@@ -3,8 +3,8 @@ title: "Workspaces de IA multiplayer: quatro modelos para times"
 description: "Compare quatro formas de compartilhar trabalho com IA, de chats de equipe a agentes locais. Veja uma checagem de SAML SSO no Pontia Cowork."
 published: "2026-12-04"
 cta:
-  title: "Teste o patch antes da virada do SSO"
-  text: "Peça no Cowork que o Bot de quem fez o patch teste um login com maiúsculas e minúsculas na cópia local. A equipe de release acompanha a resposta no mesmo canal."
+  title: "Compartilhe o Bot e o espaço de trabalho do projeto com a equipe"
+  text: "No Cowork, a equipe usa o mesmo Bot e o mesmo espaço de trabalho. Cada pessoa mantém o código e executa o agente na própria máquina."
   action: "Crie um Bot para o projeto"
   href: "/docs/bots"
 ---

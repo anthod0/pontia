@@ -3,8 +3,8 @@ title: "Além de bots do Slack: mencione Claude Code e Codex locais"
 description: "Mencione o Bot local de Claude Code ou Codex de um colega no Pontia Cowork. O dono revisa o pedido e o canal recebe a resposta do código local."
 published: "2026-12-04"
 cta:
-  title: "Confira a correção antes do commit"
-  text: "Mencione o Bot de quem mantém o backend no canal do Cowork. Com a aprovação dessa pessoa, o Bot pode conferir o serializador na árvore de trabalho e responder no canal."
+  title: "Mencione um agente de programação local no canal da equipe"
+  text: "Mencione o Bot do projeto no Cowork para pedir ajuda ao Claude Code ou ao Codex. O agente trabalha com o código na máquina local."
   action: "Configure um Bot local"
   href: "/docs/bots"
 ---

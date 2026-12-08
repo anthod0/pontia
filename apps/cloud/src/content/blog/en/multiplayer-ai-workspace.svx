@@ -3,8 +3,8 @@ title: "Multiplayer AI Workspaces: Four Models for Teams"
 description: "Compare four ways to share AI work, from team chats to local coding agents. Follow a pre-cutover SAML SSO check in Pontia Cowork."
 published: "2026-12-04"
 cta:
-  title: "Check the SSO patch before cutover"
-  text: "Ask the patch owner’s Bot in Cowork to test the mixed-case login against their checkout. The release team can follow the answer in the same channel."
+  title: "Share a project Bot and workspace with your team"
+  text: "Teammates can use the same project Bot and workspace in Cowork. Each person keeps their code and runs their agent on their own machine."
   action: "Create a project Bot"
   href: "/docs/bots"
 ---

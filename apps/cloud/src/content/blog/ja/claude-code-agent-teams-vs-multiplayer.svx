@@ -3,8 +3,8 @@ title: "Claude Code Agent Teams とチーム協調の境界"
 description: "Webhook 署名検証の事例から、Claude Code Agent Teams と Pontia の Helper・Workflow・Cowork の使い分けを整理します。"
 published: "2026-12-04"
 cta:
-  title: "Webhook の実装と設定を照合"
-  text: "手元の署名検証は Helper に調査を任せられます。稼働中の設定は Cowork でデプロイ担当者の Bot に確認できます。"
+  title: "複数のローカル Helper で並行して調査する"
+  text: "リポジトリごとに調査を Helper に割り振れます。各 Helper が手元のマシンでコードを調べ、プロジェクトの Bot が結果を自動でまとめます。"
   action: "Helper に作業を依頼する"
   href: "/docs/bots/helpers"
 ---

@@ -3,8 +3,8 @@ title: "告别云端 Bot：在群聊里直接 @ 同事的本地 Claude Code 和 
 description: "对比云端仓库 Bot 与本地协作方案，拆解 Pontia Cowork 如何借助 My Bots、主人审阅与可验证回信，让源码和凭据留在本地完成跨机联调。"
 published: "2026-12-04"
 cta:
-  title: "问问还没提交的修复"
-  text: "在 Cowork 频道里提及后端同事的 Bot。对方确认后，Bot 就能检查工作树里的序列化代码，把结果发回频道。"
+  title: "在团队频道里 @ 本地编程 Agent"
+  text: "在 Cowork 频道里 @ 项目 Bot，就能请 Claude Code 或 Codex 处理任务。Agent 直接使用本机上的代码。"
   action: "配置本地 Bot"
   href: "/docs/bots"
 ---

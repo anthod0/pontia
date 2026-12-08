@@ -3,8 +3,8 @@ title: "Claude Code Agent Teams 对比多人工作区：团队协作的边界在
 description: "拆解 Claude Code Agent Teams 的机制与单人边界，结合发版核验场景，说明 Pontia 如何通过 Helper、Workflow 与 Cowork 接力完成跨权限协作。"
 published: "2026-12-04"
 cta:
-  title: "核对 webhook 的代码和部署配置"
-  text: "让 Helper 在本机梳理签名校验逻辑，再到 Cowork 里请部署负责人的 Bot 确认线上启用的配置。"
+  title: "让多个本地 Helper 并行排查"
+  text: "把不同仓库的排查任务分给多个 Helper。它们各自在本机检查代码，项目 Bot 会自动汇总结果。"
   action: "给 Helper 分派任务"
   href: "/docs/bots/helpers"
 ---
