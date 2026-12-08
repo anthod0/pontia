@@ -38,7 +38,7 @@
 {#snippet topicList()}
   <Sidebar.MenuSub class={flyout ? 'ml-0 mr-px border-0 px-0' : 'mr-px ml-5 pr-0 pl-2'} onkeydown={focusAdjacentTopic}>
     {#if flyout}
-      <Sidebar.MenuSubItem><Sidebar.MenuSubButton {href} class="relative h-[30px] gap-1.5 text-13 data-active:font-semibold" isActive={view?.mode === 'stream'} onclick={event => {event.preventDefault(); void openStream()}}>{$t('botTopics.stream')}</Sidebar.MenuSubButton></Sidebar.MenuSubItem>
+      <Sidebar.MenuSubItem><Sidebar.MenuSubButton {href} class="relative h-[30px] gap-1.5 text-13" isActive={view?.mode === 'stream'} onclick={event => {event.preventDefault(); void openStream()}}>{$t('botTopics.stream')}</Sidebar.MenuSubButton></Sidebar.MenuSubItem>
     {/if}
     {#each rows as topic (topic.id)}
       <BotTopicNavRow {topic} {href} {scope} active={view?.topic === topic.id} {onselect}/>

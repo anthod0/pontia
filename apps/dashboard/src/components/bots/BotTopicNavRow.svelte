@@ -34,7 +34,7 @@
 <Sidebar.MenuSubItem class="group/topic relative">
   <BotTopicActions sidebar chat={actions} {topic}>
     {#snippet children(trigger)}
-      <Sidebar.MenuSubButton href={href + '?' + new URLSearchParams({topic:topic.id})} class={'relative h-[30px] gap-1.5 text-13 data-active:font-semibold peer/menu-button touch-target:min-h-11 touch-target:pr-11' + (bot ? '' : ' pr-7')} isActive={active}
+      <Sidebar.MenuSubButton href={href + '?' + new URLSearchParams({topic:topic.id})} class={'relative h-[30px] gap-1.5 text-13 peer/menu-button touch-target:min-h-11 touch-target:pr-11' + (bot ? '' : ' pr-7')} isActive={active}
         aria-current={active ? 'page' : undefined} onclick={event => {event.preventDefault(); void select({topic:topic.id})}}>
         {#if bot}
           <span role="img" aria-label={bot.name} title={bot.name} class="shrink-0"><BotAvatar class="size-5" shape={bot.avatar_shape} color={bot.avatar_color} working={!!workStatus}/></span>

@@ -62,7 +62,7 @@
   <Tabs.Root value={filter} onValueChange={value => select(value as BotTopicFilter)} class="gap-0">
     <Tabs.List class={['gap-1 bg-transparent p-0', onselect && 'ml-2 h-11']} aria-label={$t('botTopics.topics')}>
       {#each ['open', 'todo', 'archived'] as const as tab}
-        <Tabs.Trigger value={tab} class={['h-7 rounded-full px-3 text-[length:var(--text-13)] font-normal text-muted-foreground hover:bg-muted/60 hover:text-heading aria-selected:bg-muted aria-selected:font-medium aria-selected:text-heading', onselect && 'h-[30px] min-h-0! before:absolute before:inset-x-0 before:-inset-y-[7px]']}>
+        <Tabs.Trigger value={tab} class={['h-7 rounded-full px-3 text-[length:var(--text-13)] font-normal text-muted-foreground hover:bg-muted/60 hover:text-heading aria-selected:bg-muted aria-selected:text-heading', onselect && 'h-[30px] min-h-0! before:absolute before:inset-x-0 before:-inset-y-[7px]']}>
           {$t(tab === 'open' ? 'botTopics.active' : tab === 'todo' ? 'botTopics.todoShort' : 'botTopics.archived')}
         </Tabs.Trigger>
       {/each}
@@ -71,7 +71,7 @@
       {#if onselect}
         <button class={['mt-2 flex w-full flex-col gap-1 rounded-item px-2 py-2.5 text-left active:bg-muted/60', !chat.view.topic && 'bg-muted']} aria-current={!chat.view.topic ? 'page' : undefined} onclick={() => onselect?.()}>
           <span class="flex w-full items-center gap-1.5"><ChatCircleIcon class="size-3.5 text-muted-foreground"/>
-            <span class={['min-w-0 flex-1 text-[15px] text-heading', chat.view.topic ? 'font-medium' : 'font-semibold']}>{$t('botTopics.stream')}</span>
+            <span class="min-w-0 flex-1 text-[15px] font-medium text-heading">{$t('botTopics.stream')}</span>
             {#if latest}<time class="text-xs tabular-nums text-muted-foreground" datetime={latest.created_at}>{formatRelativeTime(latest.created_at, $currentLocale)}</time>{/if}
           </span>
           {#if latest}<span class="w-full truncate pl-5 text-[13.5px] text-muted-foreground">{preview}</span>{/if}
@@ -94,7 +94,7 @@
                     ? ['gap-1 rounded-item px-2 py-2.5 active:bg-muted/60', chat.view.topic === topic.id && 'bg-muted']
                     : 'gap-[3px] rounded-item px-3 py-2.5 hover:bg-muted/60 focus-within:bg-muted/60']}>
                     <div class="flex items-center gap-1.5">
-                      <button class={['flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium text-heading after:absolute after:inset-0', onselect ? 'min-h-0! text-[15px]' : 'text-sm', onselect && chat.view.topic === topic.id && 'font-semibold']} aria-current={onselect && chat.view.topic === topic.id ? 'page' : undefined} onclick={() => open(topic.id)}>
+                      <button class={['flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium text-heading after:absolute after:inset-0', onselect ? 'min-h-0! text-[15px]' : 'text-sm']} aria-current={onselect && chat.view.topic === topic.id ? 'page' : undefined} onclick={() => open(topic.id)}>
                         <span class={['shrink-0 text-muted-foreground', onselect ? 'w-3.5' : 'w-2.5']}>#</span><span class="truncate">{topic.title}</span>{#if onselect && topic.pinned}<PushPinIcon class="size-3 shrink-0 text-muted-foreground"/>{/if}
                       </button>
                       {#if topic.open_todo_count}
