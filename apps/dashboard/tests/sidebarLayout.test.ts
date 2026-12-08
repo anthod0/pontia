@@ -582,7 +582,7 @@ function sidebarTopic(botId: string): BotTopicSummary {
 }
 
 test.each([true, false])(
-  "a slow topic request opens immediately, then settles (has topics: %s)",
+  "the sidebar waits for topics before expanding (has topics: %s)",
   async (hasTopics) => {
     vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("selected", "untouched"));
     const request = Promise.withResolvers<BotTopicListPage>();
@@ -593,14 +593,17 @@ test.each([true, false])(
       const item = within(row.closest("li")!);
       expect(list).not.toHaveBeenCalled();
       await fireEvent.click(row);
-      expect(row).toHaveAttribute("aria-expanded", "true");
-      expect(item.getByRole("status")).toBeVisible();
+      expect(row).toHaveAttribute("aria-expanded", "false");
+      expect(item.queryByRole("status")).toBeNull();
+      expect(item.queryByRole("list")).toBeNull();
       expect(list.mock.calls.map(([id]) => id)).toEqual(["selected"]);
 
       request.resolve({ topics: hasTopics ? [sidebarTopic("selected")] : [], next_before: null });
-      await waitFor(() => expect(item.queryByRole("status")).toBeNull());
+      await waitFor(() =>
+        expect(testDevice.queryClient.isFetching({ queryKey: ["bot-topics", "selected"] })).toBe(0),
+      );
       if (hasTopics) {
-        expect(item.getByRole("link", { name: /Release notes/ })).toBeVisible();
+        expect(await item.findByRole("link", { name: /Release notes/ })).toBeVisible();
       } else {
         expect(item.queryByRole("list")).toBeNull();
       }

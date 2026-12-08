@@ -2,7 +2,6 @@
   import { page } from '$app/state'
   import { slide } from 'svelte/transition'
   import { prefersReducedMotion } from 'svelte/motion'
-  import { Skeleton } from '$lib/components/ui/skeleton'
   import { untrack } from 'svelte'
   import { createInfiniteQuery } from '@tanstack/svelte-query'
   import { t } from '$lib/i18n'
@@ -28,11 +27,8 @@
   const first = $derived(topics.data?.pages[0])
   const detail = createBotTopicDetail(device, untrack(() => botId), () => view?.topic && !first?.topics.some(t => t.id === view.topic) ? view.topic : null)
   const rows = $derived(navigationTopics(first?.topics ?? [], 4, first?.topics.find(t => t.id === view?.topic) ?? detail.topic))
-  function hasTopics() {
-    return rows.length > 0
-  }
   export function canExpand() {
-    return topics.isPending || hasTopics()
+    return rows.length > 0
   }
   function openStream() {
     onselect?.()
@@ -53,17 +49,7 @@
   {@render topicList()}
 {:else if expanded && canExpand()}
   <div out:slide={{ duration: prefersReducedMotion.current ? 0 : 180 }}>
-    {#if topics.isPending && !hasTopics()}
-      <div role="status" aria-label={$t('common.loading')} class="ml-5 border-l border-sidebar-border py-0.5 pl-4">
-        {#each ['w-2/3', 'w-1/2'] as width}
-          <div class="flex h-[30px] items-center" aria-hidden="true">
-            <Skeleton class={width + ' h-2 bg-sidebar-foreground/10 motion-reduce:animate-none'}/>
-          </div>
-        {/each}
-      </div>
-    {:else}
-      <div class="topic-list">{@render topicList()}</div>
-    {/if}
+    <div class="topic-list">{@render topicList()}</div>
   </div>
 {/if}
 <style>
