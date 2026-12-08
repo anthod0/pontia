@@ -12,10 +12,11 @@
   import { todoSummary } from '$lib/botQuote'
   import type { Bot, BotMessage } from '../../api/types'
 
-  let { count, groups, pending, heading, status, showBot = false, onjump, oncontext, onreopen }: {
+  let { count, groups, pending, heading, scope, status, showBot = false, onjump, oncontext, onreopen }: {
     count: number
     groups: { bot: Bot; items: BotMessage[] }[]
     heading?: Snippet
+    scope?: Snippet
     pending: Snippet
     status?: Snippet
     showBot?: boolean
@@ -55,9 +56,12 @@
 {/snippet}
 
 <Tabs.Root value="pending" class="min-w-0 gap-3">
-  {#if heading}
-    <div class="sticky top-0 z-10 flex flex-wrap items-center gap-3 mr-11 bg-popover py-2">
-      {@render heading()}
+  {#if heading || scope}
+    <div class={['flex flex-wrap items-center gap-2', heading && 'sticky top-0 z-10 bg-popover py-2', heading && !scope && 'mr-11 gap-3']}>
+      {#if heading}
+        <div class={scope && 'w-full pr-11'}>{@render heading()}</div>
+      {/if}
+      {@render scope?.()}
       {@render segments()}
     </div>
   {:else}

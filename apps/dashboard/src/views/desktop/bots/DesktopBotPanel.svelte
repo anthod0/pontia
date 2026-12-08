@@ -370,12 +370,13 @@
     </Tabs.Content>
     <Tabs.Content value="todo" class="flex min-h-0 flex-col">
       <div class="min-h-0 flex-1 overflow-auto overscroll-contain p-3">
-        {#if topicId}<BotTodoScope {topicId} bind:scope={todoScope}/>{/if}
+        {#snippet scope()}{#if topicId}<BotTodoScope {topicId} bind:scope={todoScope}/>{/if}{/snippet}
+        {#if todos.isError || !todos.data}{@render scope()}{/if}
         {#if todos.isError}
           <div role="alert" class="text-sm">{todos.error.message} <Button variant="ghost" size="xs" onclick={() => todos.refetch()}>{$t('common.retry')}</Button></div>
         {:else if todos.data}
           {@const data = todos.data}
-          <TodoViews count={data.open.length} groups={[{ bot, items: data.recently_resolved }]}
+          <TodoViews scope={topicId ? scope : undefined} count={data.open.length} groups={[{ bot, items: data.recently_resolved }]}
             onjump={(_, item) => jumpTodo(item)} oncontext={(_, item) => viewContext(item.id)}
             onreopen={(_, item) => ontodochange(item.id, true)}>
             {#snippet pending()}

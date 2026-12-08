@@ -46,14 +46,16 @@
   let replying = $state(false)
 </script>
 
+{#snippet scope()}{#if chat.view.topic}<BotTodoScope topicId={chat.view.topic} onPopover bind:scope={todoScope}/>{/if}{/snippet}
+
 <MobileBotSheet bind:open title={todos.data && bot && !todos.error ? undefined : $t('bots.todos')}>
-  {#if chat.view.topic}<BotTodoScope topicId={chat.view.topic} bind:scope={todoScope}/>{/if}
+  {#if todos.error || !todos.data || !bot}{@render scope()}{/if}
   {#if todos.error}<p role="alert">
       {todos.error.message} <button onclick={() => todos.refetch()}>{$t('common.retry')}</button>
     </p>
   {:else if todos.data && bot}
     {@const data = todos.data}
-    <TodoViews count={data.open.length} groups={[{ bot, items: data.recently_resolved }]}
+    <TodoViews scope={chat.view.topic ? scope : undefined} count={data.open.length} groups={[{ bot, items: data.recently_resolved }]}
       onjump={(_, item) => jumpTodo(item)} oncontext={(_, item) => oncontext(item.id)}
       onreopen={(_, item) => chat.changeTodo(item.id, true)}>
       {#snippet heading()}<Sheet.Title class="text-lg font-semibold">{$t('bots.todos')}</Sheet.Title>{/snippet}

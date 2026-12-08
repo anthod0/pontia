@@ -1,19 +1,17 @@
 <script lang="ts">
-  import { Button } from '$lib/components/ui/button'
+  import * as Tabs from '$lib/components/ui/tabs'
+  import CountedTabsList from '$lib/components/CountedTabsList.svelte'
   import { t } from '$lib/i18n'
-  let { topicId, scope = $bindable() }: { topicId: string; scope: string | null } = $props()
+  let { topicId, scope = $bindable(), onPopover = false }: {
+    topicId: string
+    scope: string | null
+    onPopover?: boolean
+  } = $props()
 </script>
 
-<div class="mb-3 flex w-fit gap-1 rounded-chip bg-muted p-1" role="group" aria-label={$t('bots.todos')}>
-  {#each [topicId, null] as option}
-    <Button
-      size="xs"
-      variant="ghost"
-      class={['rounded-chip', scope === option && 'bg-popover shadow-sm']}
-      aria-pressed={scope === option}
-      onclick={() => (scope = option)}
-    >
-      {$t(option ? 'botTopics.scope' : 'common.all')}
-    </Button>
-  {/each}
-</div>
+<Tabs.Root value={scope === topicId ? 'topic' : 'all'} onValueChange={value => (scope = value === 'topic' ? topicId : null)}>
+  <CountedTabsList label={$t('botTopics.scope')} {onPopover} tabs={[
+    { value: 'topic', label: $t('botTopics.scope') },
+    { value: 'all', label: $t('common.all') },
+  ]} />
+</Tabs.Root>
