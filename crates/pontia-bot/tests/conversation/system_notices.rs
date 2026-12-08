@@ -515,6 +515,18 @@ async fn topic_status_notifies_the_owner_once_per_transition() {
         .unwrap()
         .topic;
     let notices = service.system_notices();
+    let session = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    service
+        .set_topic_summary(&session, "Ready to ship")
+        .await
+        .unwrap();
     for (status, title) in [
         (TopicStatus::Open, "Release"),
         (TopicStatus::Archived, "First archive"),
@@ -560,6 +572,10 @@ async fn topic_status_notifies_the_owner_once_per_transition() {
         ("reopened", "Reopened"),
         ("archived", "Final archive"),
     ]) {
+        assert_eq!(
+            entry.contains("Final summary: \"Ready to ship\""),
+            action == "archived"
+        );
         assert!(
             entry.contains(action) && entry.contains(&topic.id) && entry.contains(title),
             "{entry}"

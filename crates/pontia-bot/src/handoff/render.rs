@@ -229,33 +229,27 @@ fn topic_role(topic: &str, title: &str) -> String {
 
 pub(super) fn active_topics(
     output: &mut String,
-    topics: &[crate::conversation::topics::HandoffTopic],
+    topics: &[crate::conversation::topics::ActiveTopic],
 ) {
-    output.push_str("## Active Topics\n\n");
-    if topics.is_empty() {
-        output.push_str(NONE);
-    }
-    for entry in topics {
-        let topic = &entry.topic;
-        output.push_str(&format!(
-            "- {} {} | last active {} | open todos: {}",
-            inline_data(&topic.id),
-            inline_data(&topic.title),
-            topic.last_activity_at,
-            topic.open_todo_count
-        ));
-        if let (Some(kind), Some(body)) = (entry.latest_kind, &entry.latest_content) {
-            const LIMIT: usize = 110;
-            let mut snippet = crate::messages::summary(kind, body, LIMIT + 1);
-            if let Some((end, _)) = snippet.char_indices().nth(LIMIT) {
-                snippet.replace_range(end.., "…");
+    output.push_str(&bounded_section(
+        "## Active Topics\n\n",
+        2_500,
+        topics.iter().map(|topic| {
+            let metadata = format!(
+                "{} {} | last active {}",
+                inline_data(&topic.id),
+                inline_data(&topic.title),
+                inline_data(&topic.last_activity_at),
+            );
+            let mut entry = format!("- {metadata}");
+            if let Some(summary) = topic.summary.as_ref().or(topic.latest_snippet.as_ref()) {
+                entry.push_str(&format!(" | summary: {}", inline_data(summary)));
             }
-            output.push_str(" | latest: ");
-            output.push_str(&inline_data(&snippet));
-        }
-        output.push('\n');
-    }
-    output.push('\n');
+            entry.push_str("\n\n");
+            (entry, metadata)
+        }),
+        false,
+    ));
 }
 
 #[allow(clippy::too_many_arguments)]

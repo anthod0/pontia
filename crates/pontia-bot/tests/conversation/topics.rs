@@ -828,7 +828,7 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         &topic.id,
         "Release",
         &latest.message.created_at,
-        "open todos: 0 | latest: `release note 25`",
+        "| summary: `release note 25`",
     ] {
         assert!(topics.contains(field), "{field}");
     }

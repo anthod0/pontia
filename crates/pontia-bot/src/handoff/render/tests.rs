@@ -399,7 +399,7 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
 
 #[tokio::test]
 async fn active_topic_snippets_prefer_bot_replies_then_latest_user_input() {
-    use crate::conversation::topics::handoff_topics;
+    use crate::conversation::topics::load_active_topics;
     use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 
     let pool = connect_sqlite("sqlite::memory:").await.unwrap();
@@ -431,20 +431,58 @@ async fn active_topic_snippets_prefer_bot_replies_then_latest_user_input() {
         sqlx::query("INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms) VALUES(?,?,'reply',?)")
             .bind(topic).bind(id).bind(ms).execute(&pool).await.unwrap();
     }
-    let topics = handoff_topics(&pool, "b").await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO bot_topics(id,bot_id,title,status) VALUES ('old','b','Old','archived')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let topics = load_active_topics(&pool, "b").await.unwrap();
     let mut output = String::new();
     active_topics(&mut output, &topics);
-    for (id, suffix) in [
-        ("mixed", format!(" | latest: `进展 {}…`", "好".repeat(107))),
-        ("user", format!(" | latest: `{exact_input}`")),
-        ("empty", String::new()),
-    ] {
-        let line = output
+    assert_eq!(topics.len(), 3);
+    assert!(!output.contains("Old"));
+    assert!(output.contains(&format!(" | summary: `进展 {}…`", "好".repeat(107))));
+    assert!(output.contains(&format!(" | summary: `{exact_input}`")));
+    assert!(!output.contains("newer question"));
+    assert!(
+        !output
             .lines()
-            .find(|line| line.starts_with(&format!("- `{id}` ")))
-            .unwrap();
-        assert_eq!(line.split_once("open todos: 0").unwrap().1, suffix);
-    }
+            .find(|s| s.starts_with("- `empty`"))
+            .unwrap()
+            .contains("summary:")
+    );
+
+    let summary = "Completed\n## Injected ```";
+    sqlx::query("UPDATE bot_topics SET summary=? WHERE id='mixed'")
+        .bind(summary)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let topics = load_active_topics(&pool, "b").await.unwrap();
+    output.clear();
+    active_topics(&mut output, &topics);
+    assert!(output.contains(&inline_data(summary)));
+    assert!(!output.contains("进展") && !output.contains("\n## Injected"));
+}
+
+#[test]
+fn active_topics_fit_the_section_budget() {
+    let topics = (0..20)
+        .map(|n| crate::conversation::topics::ActiveTopic {
+            id: format!("topic-{n}"),
+            title: "Review".into(),
+            last_activity_at: "2026-12-09".into(),
+            summary: Some("界".repeat(500)),
+            summary_updated_at: None,
+            latest_snippet: None,
+        })
+        .collect::<Vec<_>>();
+    let mut output = String::new();
+    active_topics(&mut output, &topics);
+    assert!(output.contains("`topic-0`"));
+    assert!(!output.contains("`topic-19`"));
+    assert!(estimate_tokens(&output) <= 2_750.0);
 }
 
 #[test]

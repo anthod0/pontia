@@ -751,12 +751,17 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
     let topics = body["data"]["topics"].as_array().unwrap();
     assert_eq!(topics.len(), 2);
     let cold = topics.iter().find(|row| row["id"] == "cold").unwrap();
-    assert_eq!(cold["open_todo_count"], 1);
+    assert_eq!(cold["latest_snippet"], "Deploy again");
     assert_eq!(cold["title"], "Cold");
-    assert_eq!(cold["status"], "open");
+    for row in topics {
+        for removed in ["status", "work_status", "open_todo_count"] {
+            assert!(row.get(removed).is_none());
+        }
+    }
     assert!(cold["last_activity_at"].is_string());
     assert!(cold["summary"].is_null());
     let live = topics.iter().find(|row| row["id"] == "live").unwrap();
+    assert!(live.get("latest_snippet").is_none());
     assert_eq!(live["summary"], "Ready");
     assert!(live["summary_updated_at"].as_str().unwrap().ends_with('Z'));
     for (endpoint, caller, token, input, expected) in [

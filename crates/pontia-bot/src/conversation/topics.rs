@@ -10,55 +10,63 @@ use pontia_core::Result;
 pub struct ActiveTopic {
     pub id: String,
     pub title: String,
-    pub status: crate::messages::topics::TopicStatus,
     pub last_activity_at: String,
     pub summary: Option<String>,
     pub summary_updated_at: Option<String>,
-    pub open_todo_count: i64,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latest_snippet: Option<String>,
 }
-
-const ACTIVE_TOPICS: &str = "SELECT t.id,t.title,t.status,t.summary,t.summary_updated_at,t.last_activity_at,t.last_activity_ms,
-    (SELECT count(*) FROM bot_topic_messages tm JOIN bot_todos d ON d.message_id=tm.message_id
-     WHERE tm.topic_id=t.id AND d.state='open') AS open_todo_count
-    FROM bot_topics t WHERE t.bot_id=? AND t.status='open'";
 
 #[derive(sqlx::FromRow)]
-pub(crate) struct HandoffTopic {
+struct ActiveTopicRow {
     #[sqlx(flatten)]
-    pub topic: ActiveTopic,
-    pub latest_kind: Option<crate::messages::MessageKind>,
-    pub latest_content: Option<String>,
+    topic: ActiveTopic,
+    latest_kind: Option<crate::messages::MessageKind>,
+    latest_content: Option<String>,
 }
 
-pub(crate) async fn handoff_topics(
+pub(crate) async fn load_active_topics(
     pool: &sqlx::SqlitePool,
     bot_id: &str,
-) -> sqlx::Result<Vec<HandoffTopic>> {
-    sqlx::query_as(&format!(
-        "SELECT t.*, latest.kind AS latest_kind, latest.content AS latest_content
-         FROM ({ACTIVE_TOPICS}) t
-         LEFT JOIN bot_messages latest ON latest.id = coalesce(
+) -> sqlx::Result<Vec<ActiveTopic>> {
+    let rows = sqlx::query_as::<_, ActiveTopicRow>(
+        "SELECT t.id, t.title, t.last_activity_at, t.summary,
+                t.summary_updated_at, latest.kind AS latest_kind, latest.content AS latest_content
+         FROM bot_topics t
+         LEFT JOIN bot_messages latest ON latest.id = CASE WHEN t.summary IS NULL THEN coalesce(
              (SELECT tm.message_id FROM bot_topic_messages tm JOIN bot_messages m ON m.id=tm.message_id
               WHERE tm.topic_id=t.id AND m.kind='bot_reply'
               ORDER BY tm.message_timeline_ms DESC, tm.message_id DESC LIMIT 1),
              (SELECT tm.message_id FROM bot_topic_messages tm WHERE tm.topic_id=t.id
-              ORDER BY tm.message_timeline_ms DESC, tm.message_id DESC LIMIT 1))
-         ORDER BY t.last_activity_ms DESC,t.id DESC"
-    ))
+              ORDER BY tm.message_timeline_ms DESC, tm.message_id DESC LIMIT 1)) END
+         WHERE t.bot_id=? AND t.status='open'
+         ORDER BY t.last_activity_ms DESC,t.id DESC",
+    )
     .bind(bot_id)
     .fetch_all(pool)
-    .await
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let mut topic = row.topic;
+            if let (Some(kind), Some(body)) = (row.latest_kind, row.latest_content) {
+                const LIMIT: usize = 110;
+                let mut snippet = crate::messages::summary(kind, &body, LIMIT + 1);
+                if let Some((end, _)) = snippet.char_indices().nth(LIMIT) {
+                    snippet.replace_range(end.., "…");
+                }
+                topic.latest_snippet = Some(snippet);
+            }
+            topic
+        })
+        .collect())
 }
 
 impl ConversationService {
     pub async fn active_topics(&self, session: &str) -> Result<Vec<ActiveTopic>> {
         let bot = self.require_bot(session).await?;
-        Ok(sqlx::query_as(&format!(
-            "{ACTIVE_TOPICS} ORDER BY t.last_activity_ms DESC,t.id DESC"
-        ))
-        .bind(&bot.bot_id)
-        .fetch_all(&self.control.db())
-        .await?)
+        Ok(load_active_topics(&self.control.db(), &bot.bot_id).await?)
     }
 
     pub async fn set_topic_summary(&self, session: &str, summary: &str) -> Result<()> {
@@ -227,10 +235,14 @@ impl ConversationService {
                 TopicStatus::Archived => "archived",
                 TopicStatus::Open => "reopened",
             };
+            let mut notice = format!("Topic {action}: {id}\nTitle: {:?}", topic.title);
+            if archiving && let Some(summary) = &topic.summary {
+                notice.push_str(&format!("\nFinal summary: {summary:?}"));
+            }
             self.notify_system(
                 bot,
                 &format!("topic-{action}:{id}:{}", uuid::Uuid::now_v7()),
-                format!("Topic {action}: {id}\nTitle: {:?}", topic.title),
+                notice,
             );
         }
         Ok(topic)
