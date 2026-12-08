@@ -44,6 +44,18 @@ O comando contém um ticket de implantação de curta duração vinculado ao end
 
 Um Edge implantado com sucesso aparece em **Seus Edges** nas [configurações de Edges](/settings/edges) com status saudável.
 
+## Executar o Edge no mesmo servidor que o pontiad
+
+Se você executa o `pontiad` em um VPS ou servidor de nuvem com IP público, implante um `pontia-edge` privado no mesmo servidor para acessá-lo diretamente pelo [Public Dashboard](https://app.pontia.dev). O Edge pode obter automaticamente um certificado HTTPS para seu domínio ou endereço IP público. Se você não precisar de prévias de portas remotas, acrescente `--preview-ports off` ao comando de implantação.
+
+No servidor, execute `pontia remote edges` para consultar o ID do seu Edge privado. Use esse ID no comando abaixo para habilitar o acesso remoto e vincular o dispositivo a esse Edge.
+
+```sh
+pontia remote enable --edge <EDGE_ID> --name "VPS"
+```
+
+O `pontiad` dá preferência automaticamente à conexão de loopback com o Edge no mesmo servidor. Assim, o tráfego entre os dois permanece no servidor sem configuração adicional.
+
 ## Retomar uma implantação incompleta
 
 Depois de corrigir o problema relatado, retome a inicialização no mesmo servidor:

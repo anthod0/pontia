@@ -44,6 +44,18 @@ The command contains a short-lived deployment ticket bound to the address. Keep 
 
 A successful Edge appears under **Your edges** in [Edge settings](/settings/edges) with a healthy status.
 
+## Run the Edge on the same server as pontiad
+
+If you run `pontiad` on a VPS or cloud server with a public IP address, deploy a private `pontia-edge` on that server to connect directly from the [Public Dashboard](https://app.pontia.dev). The Edge can obtain an HTTPS certificate automatically for your domain or public IP address. If you don’t need remote port previews, append `--preview-ports off` to the deployment command.
+
+On the server, run `pontia remote edges` to find your private Edge ID. Use that ID in the following command to enable remote access and pin the device to this Edge.
+
+```sh
+pontia remote enable --edge <EDGE_ID> --name "VPS"
+```
+
+`pontiad` automatically prefers a loopback connection to the Edge on the same server, keeping traffic between them local without extra configuration.
+
 ## Resume an incomplete deployment
 
 After fixing the reported problem, resume initialization on the same server:

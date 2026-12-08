@@ -44,6 +44,18 @@ Edge は選択したポートで HTTPS と WSS を提供します。ホストと
 
 成功した Edge は、[Edge 設定](/settings/edges) の **自分の Edge** に正常なステータスで表示されます。
 
+## pontiad と同じサーバーに Edge をデプロイする
+
+パブリック IP アドレスを持つ VPS やクラウドサーバーで `pontiad` を実行している場合は、同じサーバーにプライベートな `pontia-edge` をデプロイすると、[Public Dashboard](https://app.pontia.dev) から直接アクセスできます。Edge は独自ドメインまたはパブリック IP アドレス用の HTTPS 証明書を自動取得できます。リモートポートのプレビューが不要な場合は、デプロイコマンドの末尾に `--preview-ports off` を追加してください。
+
+サーバーで `pontia remote edges` を実行し、プライベート Edge の ID を確認します。次のコマンドにその ID を指定してリモートアクセスを有効にし、デバイスの接続先をこの Edge に固定します。
+
+```sh
+pontia remote enable --edge <EDGE_ID> --name "VPS"
+```
+
+`pontiad` は同じサーバー上の Edge に接続するとき、自動的にループバック接続を優先します。追加の設定は不要で、両者の通信はサーバー内で完結します。
+
 ## 未完了のデプロイを再開する
 
 報告された問題を修正した後、同じサーバー上で初期化を再開します。

@@ -44,6 +44,18 @@ Edge 在所选端口上提供 HTTPS 和 WSS。请在主机和服务商的防火�
 
 部署成功的 Edge 会出现在 [Edge 设置](/settings/edges)的**你的 Edge** 下，并显示为正常状态。
 
+## 在运行 pontiad 的服务器上部署 Edge
+
+如果你的 VPS 或云主机有公网 IP，并且已经运行了 `pontiad`，可以在同一台服务器上部署私有 `pontia-edge`，通过 [Public Dashboard](https://app.pontia.dev) 直接访问。Edge 可以为自有域名或公网 IP 自动申请 HTTPS 证书。如果不需要远程端口预览，可以在部署命令末尾加上 `--preview-ports off`。
+
+在服务器上运行 `pontia remote edges` 查看私有 Edge 的 ID。将该 ID 填入以下命令，即可启用远程访问，并将设备固定到这台 Edge。
+
+```sh
+pontia remote enable --edge <EDGE_ID> --name "VPS"
+```
+
+`pontiad` 会自动优先通过本机回环连接同机的 Edge。两者之间的流量留在服务器内，无需额外配置。
+
 ## 继续未完成的部署
 
 修复报告的问题后，在同一台服务器上继续初始化：
