@@ -8,8 +8,8 @@ Pontia（桥）让你从电脑或手机浏览器给 Lead Bot 派任务，由它�
 🌐 [主页](https://pontia.dev) · 🖥️ [Dashboard](https://app.pontia.dev) · 🌍 [English](README.md)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/hero-window-dark-676bf36f6898.png">
-  <img src="https://files.pontia.dev/cloud/hero-window-light-25250a18ba8f.png" alt="Lead Bot 向 12 名 Helper 分派任务，对话右侧显示设置页预览">
+  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/hero-window-dark-4751a33b9b34.png">
+  <img src="https://files.pontia.dev/cloud/hero-window-light-8788f35a3a21.png" alt="Juniper 汇报野外指南的发布进展，右侧待办面板列出两个待确认的问题">
 </picture>
 
 ## 复用现有订阅（BYOS）

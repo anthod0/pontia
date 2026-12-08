@@ -8,8 +8,8 @@ Pontia gives you a Lead Bot that coordinates coding agents on your own machines 
 🌐 [Website](https://pontia.dev) · 🖥️ [Dashboard](https://app.pontia.dev) · 🌍 [简体中文](README.zh-CN.md)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/hero-window-dark-676bf36f6898.png">
-  <img src="https://files.pontia.dev/cloud/hero-window-light-25250a18ba8f.png" alt="The Lead Bot assigns work to 12 helpers, with a preview of the settings page beside the chat">
+  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/hero-window-dark-4751a33b9b34.png">
+  <img src="https://files.pontia.dev/cloud/hero-window-light-8788f35a3a21.png" alt="Juniper reports on the field guide release, with two open questions in the Todo panel">
 </picture>
 
 ## Bring your own subscription
