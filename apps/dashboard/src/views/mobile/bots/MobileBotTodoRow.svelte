@@ -10,6 +10,7 @@
   import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   let {
     item,
+    showTopics,
     bot,
     onjump,
     oncontext,
@@ -17,6 +18,7 @@
     onquote,
     onignore,
   }: {
+    showTopics: boolean
     bot: Bot
     item: BotMessage
     onjump: () => void
@@ -28,7 +30,7 @@
 </script>
 
 <li class="px-1 pt-2">
-  {#each item.topics ?? [] as topic}<BotTopicTag {topic} botId={bot.bot_id} message={item.id}/>{/each}
+  {#if showTopics}{#each item.topics ?? [] as topic}<BotTopicTag {topic} botId={bot.bot_id} message={item.id}/>{/each}{/if}
   <button class="block min-h-11 w-full text-left" onclick={onjump}>
     <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
       {#if item.kind === 'user_input'}<CheckCircleIcon size={16} />

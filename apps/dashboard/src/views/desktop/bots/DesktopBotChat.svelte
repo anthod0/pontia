@@ -55,7 +55,7 @@
 {/snippet}
 
 {#if timeline.bot}
-  <DesktopBotPanel bind:this={panel} bot={timeline.bot} count={timeline.openTodoCount} fileLinkSession={timeline.fileLinkSession} onjump={chat.jumpTo} onquote={chat.addQuote} onworkflowquote={chat.addWorkflowReference} onreply={chat.replyTodo} onbookmarkchange={chat.changeBookmark} ontodochange={chat.changeTodo} />
+  <DesktopBotPanel bind:this={panel} topicTitle={chat.detail.topic?.title} bot={timeline.bot} count={timeline.openTodoCount} fileLinkSession={timeline.fileLinkSession} onjump={chat.jumpTo} onquote={chat.addQuote} onworkflowquote={chat.addWorkflowReference} onreply={chat.replyTodo} bookmarkOrderTime={chat.bookmarkOrderTime} onbookmarkchange={chat.changeBookmark} ontodochange={chat.changeTodo} />
   <!-- The feed scrolls beneath the transparent top bar, like the Session chat page. -->
   <section class="mx-auto -mt-12 flex h-dvh max-w-3xl flex-col" aria-label={timeline.bot.name}>
     {#if chat.view.mode !== "stream"}<div class="h-12 shrink-0"></div>{/if}

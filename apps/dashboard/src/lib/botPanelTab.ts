@@ -3,7 +3,6 @@ export const botPanelTabs = [
   "preview",
   "context",
   "todo",
-  "bookmarks",
   "workflows",
   "search",
   "git",

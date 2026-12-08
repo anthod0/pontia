@@ -688,8 +688,8 @@ test("dates a todo and its closing time in the todo panel", async () => {
   const panel = within(screen.getByRole("complementary"));
   const [open] = await panel.findAllByRole("listitem");
   expect(open.querySelector("time")).toHaveAttribute("datetime", todo.created_at);
-  await fireEvent.click(panel.getByRole("tab", { name: "Resolved 1" }));
-  const done = await panel.findByRole("listitem");
+  await fireEvent.click(panel.getByRole("button", { name: "Resolved 1" }));
+  const done = panel.getByRole("button", { name: "Reopen" }).closest("li")!;
   expect(done.querySelector("time")).toHaveAttribute("datetime", at);
   expect(panel.getByRole("heading", { name: /Nov 21/ })).toBeVisible();
   const mark = vi.spyOn(testDevice.api, "setBotTodo").mockResolvedValue(todo);
@@ -779,8 +779,8 @@ test("moves a replied-to todo from pending to resolved on its message update", a
   const [, , update] = vi.mocked(openBotChatStream).mock.lastCall!;
   update({ type: "message", message: done });
   const panel = within(screen.getByRole("complementary"));
-  expect(await panel.findByRole("tab", { name: "Pending 0" })).toBeVisible();
-  await fireEvent.click(panel.getByRole("tab", { name: "Resolved 1" }));
+  expect(await panel.findByRole("tab", { name: "Todo 0" })).toBeVisible();
+  await fireEvent.click(panel.getByRole("button", { name: "Resolved 1" }));
   expect(await panel.findByText(/Resolved by you/)).toBeVisible();
 });
 

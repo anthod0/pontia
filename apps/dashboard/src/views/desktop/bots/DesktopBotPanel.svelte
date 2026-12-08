@@ -14,12 +14,10 @@
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { onMount, untrack, tick, type Snippet } from 'svelte'
-  import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon'
-  import BotBookmarks from '../../../components/bots/BotBookmarks.svelte'
-  import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
+  import ChatTeardropDotsIcon from 'phosphor-svelte/lib/ChatTeardropDotsIcon'
+  import BotMessagesPanel from '../../../components/bots/BotMessagesPanel.svelte'
   import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
   import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon'
-  import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
   import { Badge } from '$lib/components/ui/badge/index.js'
   import { useTopBarAction } from '../../../components/layout/topBarAction'
   import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon'
@@ -45,11 +43,8 @@
   import LocalhostPreviewPanel from '../../../components/chat/LocalhostPreviewPanel.svelte'
   import FilePreviewPanel from '../../../components/chat/FilePreviewPanel.svelte'
   import FilePreviewResizer from '../../../components/chat/FilePreviewResizer.svelte'
-  import {botTodosQuery} from '../../../features/bots/botTodos.svelte'
-  import BotTodoScope from '../../../components/bots/BotTodoScope.svelte'
   import {openBotView} from '../../../features/bots/topicRoute'
   import BotTopicTag from '../../../components/bots/BotTopicTag.svelte'
-  import TodoViews from '../../../components/bots/TodoViews.svelte'
   import BotAvatar from '../../../components/bots/BotAvatar.svelte'
   import BotMessageSearch from '../../../components/bots/BotMessageSearch.svelte'
   import BotGitTab from '../../../components/bots/BotGitTab.svelte'
@@ -69,12 +64,14 @@
   import { activeWorkflowCount } from '../../../features/workflows/model'
   import { botWorkflowsQuery } from '../../../features/workflows/queries'
 
-  let { bot, count, fileLinkSession, onjump, onquote, onworkflowquote, onreply, onbookmarkchange, ontodochange }: {
+  let { bot, count, topicTitle, fileLinkSession, onjump, onquote, onworkflowquote, onreply, bookmarkOrderTime, onbookmarkchange, ontodochange }: {
     bot: Bot
+    topicTitle?: string
     count: number
     /** The Session that reads the Bot's shared files and resolves their relative links. */
     fileLinkSession: { session_id: string; workspace: string | null } | null
-    onbookmarkchange: (id: string, marked: boolean, undo?: boolean) => Promise<void>
+    bookmarkOrderTime: (item: BotMessage) => string
+    onbookmarkchange: (id: string, marked: boolean, undo: boolean) => Promise<void>
     ontodochange: (id: string, open: boolean) => void
     /** Scrolls to a message; `path` names its shared file to highlight. */
     onjump: (id: string, path?: string | null) => Promise<void>
@@ -93,8 +90,9 @@
   const savedWorkspace = createGitWorkspace(device.id, untrack(() => bot.bot_id))
   let workspace = $state<string | null>(savedWorkspace.current)
   // The Bot chat page's URL says whether the panel is open and on which tab.
+  let list = $state('todo')
   const panel = new SidePanelRoute<PanelTab>(botPanelTabs, 'todo', () => ({
-    file: file.current?.path, fileSession: file.current?.sessionId, preview: preview?.rawHref, workflow: selectedWorkflowId, workspace, context: selected,
+    list: list === 'bookmarks' ? list : null, file: file.current?.path, fileSession: file.current?.sessionId, preview: preview?.rawHref, workflow: selectedWorkflowId, workspace, context: selected,
   }))
   const cowork = tryUseCowork()
   const showTeam = $derived(cowork?.enabled && cowork.summary.hasTeams)
@@ -124,18 +122,16 @@
     enabled: panel.open && panel.tab === 'context' && selected !== null,
   }), () => device.queryClient)
   const topicId=$derived(page.url.searchParams.get('topic'))
-  let todoScope=$derived(topicId)
+  const panelOpen = $derived(panel.open)
+  let scope = $derived(panelOpen ? topicId : null)
+  let expanded = $state(false)
+  $effect(() => { if (!panel.open) expanded = false })
   async function jumpTodo(item:BotMessage){
     if(topicId && item.topics?.some(topic=>topic.id===topicId)){
       await closeOverlay()
       await openBotView(bot.bot_id,{topic:topicId,message:item.id})
     }else await jump(item.id)
   }
-  const todos = createQuery(() => ({
-    ...botTodosQuery(device,bot.bot_id,todoScope),
-    enabled: panel.open && activeTab === 'todo',
-    staleTime: 0,
-  }), () => device.queryClient)
   const workflows = createQuery(() => ({
     ...botWorkflowsQuery(device, bot.bot_id),
   }), () => device.queryClient)
@@ -161,6 +157,7 @@
   }
 
   export function viewTodos() {
+    list = 'todo'
     void panel.show('todo')
   }
 
@@ -249,7 +246,8 @@
     else submitReply(current)
   }
   panel.sync((tab, params) => {
-    if (tab === 'files') {
+    if (tab === 'todo') list = params.get('list') === 'bookmarks' ? 'bookmarks' : 'todo'
+    else if (tab === 'files') {
       file.restore(device, params.get('file'), params.get('fileSession'))
     } else if (tab === 'preview') preview = linkedPreview(params, preview)
     else if (tab === 'context') selected = params.get('context')
@@ -262,8 +260,11 @@
 
 {#snippet sidebarButton()}
   <Button variant="ghost" size="icon-circle" class={['pointer-events-auto mr-3 relative size-8 p-0 ring-1 ring-foreground/10', panel.open ? 'bg-muted text-heading' : 'bg-popover']}
-    aria-label={activeWorkflows > 0 ? $t('workflows.sidebarWithActiveItems', { count: sidebarBadgeCount }) : count > 0 ? $t('bots.sidebarWithTodos', { count }) : $t('nav.sidebar')} title={$t('nav.sidebar')} aria-pressed={panel.open} onclick={() => { void (panel.open ? panel.close() : panel.show()) }}>
-    {#if panel.open}<CaretRightIcon class="size-4" />{:else}<CaretLeftIcon class="size-4" />{/if}{#if sidebarBadgeCount > 0}<Badge class="pointer-events-none absolute -top-1 -right-1 h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{sidebarBadgeCount > 99 ? '99+' : sidebarBadgeCount}</Badge>{/if}
+    aria-label={activeWorkflows > 0 ? $t('workflows.sidebarWithActiveItems', { count: sidebarBadgeCount }) : count > 0 ? $t('bots.sidebarWithTodos', { count }) : $t('nav.sidebar')} title={$t('nav.sidebar')} aria-pressed={panel.open} onclick={event => {
+      if (count > 0 && event.target instanceof Element && event.target.closest('[data-slot=badge]')) viewTodos()
+      else void (panel.open ? panel.close() : panel.show())
+    }}>
+    {#if panel.open}<CaretRightIcon class="size-4" />{:else}<CaretLeftIcon class="size-4" />{/if}{#if sidebarBadgeCount > 0}<Badge class="absolute -top-1 -right-1 h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{sidebarBadgeCount > 99 ? '99+' : sidebarBadgeCount}</Badge>{/if}
   </Button>
 {/snippet}
 
@@ -279,9 +280,9 @@
   </Empty.Root>
 {/snippet}
 
-{#snippet todoCard(message: BotMessage)}
+{#snippet todoCard(message: BotMessage, showTopics: boolean)}
   <li class="rounded-item border bg-background p-3">
-    {#each message.topics ?? [] as topic}<BotTopicTag {topic} botId={bot.bot_id} message={message.id}/>{/each}
+    {#if showTopics}{#each message.topics ?? [] as topic}<BotTopicTag {topic} botId={bot.bot_id} message={message.id}/>{/each}{/if}
     <button type="button" class="block w-full rounded-item text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={() => jumpTodo(message)}>
       <span class="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
         {#if message.kind === 'user_input'}{$t('bots.you')}{:else}<BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-4" />{bot.name}{/if}
@@ -315,8 +316,7 @@
       <SidePanelTab value="files" icon={FileTextIcon} label={$t('files.title')} />
       <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
       <SidePanelTab value="context" icon={TreeStructureIcon} label={$t('bots.context')} />
-      <SidePanelTab value="todo" icon={ListChecksIcon} label={$t('bots.todos')} {count} detail={$t('interaction.count', { n: count })} />
-      <SidePanelTab value="bookmarks" icon={BookmarkSimpleIcon} label={$t('bots.bookmarks')} />
+      <SidePanelTab value="todo" icon={ChatTeardropDotsIcon} onbadgeclick={viewTodos} label={$t('bots.messagesPanel')} {count} detail={$t('interaction.count', { n: count })} />
       <SidePanelTab value="workflows" icon={FlowArrowIcon} label={$t('workflows.title')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'workflows') selectedWorkflowId = null }} />
       <SidePanelTab value="search" icon={MagnifyingGlassIcon} label={$t('bots.searchTab')} />
       <SidePanelTab value="git" icon={GitBranchIcon} label={$t('git.title')} />
@@ -372,39 +372,12 @@
     <Tabs.Content value="workflows" class="flex min-h-0 flex-col">
       <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} bind:selectedId={selectedWorkflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} onquote={quoteWorkflow} />
     </Tabs.Content>
-    <Tabs.Content value="bookmarks" class="min-h-0 overflow-auto p-3">
-      <BotBookmarks {bot} {topicId} onjump={jumpTodo} onchange={onbookmarkchange} />
-    </Tabs.Content>
-    <Tabs.Content value="todo" class="flex min-h-0 flex-col">
-      <div class="min-h-0 flex-1 overflow-auto overscroll-contain p-3">
-        {#snippet scope()}{#if topicId}<BotTodoScope {topicId} bind:scope={todoScope}/>{/if}{/snippet}
-        {#if todos.isError || !todos.data}{@render scope()}{/if}
-        {#if todos.isError}
-          <div role="alert" class="text-sm">{todos.error.message} <Button variant="ghost" size="xs" onclick={() => todos.refetch()}>{$t('common.retry')}</Button></div>
-        {:else if todos.data}
-          {@const data = todos.data}
-          <TodoViews scope={topicId ? scope : undefined} count={data.open.length} groups={[{ bot, items: data.recently_resolved }]}
-            onjump={(_, item) => jumpTodo(item)} oncontext={(_, item) => viewContext(item.id)}
-            onreopen={(_, item) => ontodochange(item.id, true)}>
-            {#snippet pending()}
-              {#if data.open.length}
-                <ul class="space-y-2">
-                  {#each data.open as message (message.id)}
-                    {@render todoCard(message)}
-                  {/each}
-                </ul>
-              {:else}
-                <Empty.Root class="min-h-0 p-6"><Empty.Header>
-                  <Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground"><CheckCircleIcon class="size-6" /></Empty.Media>
-                  <Empty.Title>{$t('bots.noTodos')}</Empty.Title>
-                </Empty.Header></Empty.Root>
-              {/if}
-            {/snippet}
-          </TodoViews>
-        {:else}
-          <p role="status" class="text-sm text-muted-foreground">{$t('common.loading')}</p>
-        {/if}
-      </div>
+    <Tabs.Content value="todo" class="min-h-0 overflow-auto overscroll-contain p-3">
+      <BotMessagesPanel {bot} {topicId} {topicTitle} {bookmarkOrderTime} active={panel.open && activeTab === 'todo'} bind:scope bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} onreopen={id => ontodochange(id, true)} {onbookmarkchange}>
+        {#snippet pending(items, showTopics)}
+          <ul class="space-y-2">{#each items as message (message.id)}{@render todoCard(message, showTopics)}{/each}</ul>
+        {/snippet}
+      </BotMessagesPanel>
     </Tabs.Content>
     {#if showTeam}
       <Tabs.Content value="team" class="flex min-h-0 flex-col">

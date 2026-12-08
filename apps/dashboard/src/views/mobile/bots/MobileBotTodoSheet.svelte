@@ -1,79 +1,58 @@
 <script lang="ts">
-  import { createQuery } from '@tanstack/svelte-query'
   import { t } from '$lib/i18n'
   import * as Sheet from '$lib/components/ui/sheet'
   import { entryQuote } from '$lib/botQuote'
   import type { BotChatController } from '../../../features/bots/botChat.svelte'
   import type { BotMessage } from '../../../api/types'
-  import { useDeviceRuntime } from '../../../device/context'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
-  import {botTodosQuery} from '../../../features/bots/botTodos.svelte'
-  import BotTodoScope from '../../../components/bots/BotTodoScope.svelte'
-  import TodoViews from '../../../components/bots/TodoViews.svelte'
+  import BotMessagesPanel from '../../../components/bots/BotMessagesPanel.svelte'
   import MobileBotSheet from './MobileBotSheet.svelte'
   import MobileBotTodoRow from './MobileBotTodoRow.svelte'
   import MobileBotReplySheet from './MobileBotReplySheet.svelte'
   let {
     chat,
+    list = $bindable(),
     open = $bindable(false),
     oncontext,
     onjump,
   }: {
+    list: string
     chat: BotChatController
     open: boolean
     oncontext: (id: string) => void
-    onjump: (item: BotMessage) => void
+    onjump: (item: BotMessage, bookmark?: boolean) => void
   } = $props()
-  const device = useDeviceRuntime()
   const stack = useMobileStack()!
-  let todoScope=$derived(chat.view.topic)
-  const todos = createQuery(
-    () => ({
-      ...botTodosQuery(device,chat.botId,todoScope),
-      enabled: open,
-      staleTime: 0,
-    }),
-    () => device.queryClient,
-  )
   const bot = $derived(chat.timeline.bot)
+  const topicId = $derived(chat.view.topic)
+  let scope = $derived(open ? topicId : null)
   let reply = $state<BotMessage>()
   let replying = $state(false)
 </script>
 
-{#snippet scope()}{#if chat.view.topic}<BotTodoScope topicId={chat.view.topic} onPopover bind:scope={todoScope}/>{/if}{/snippet}
-
-<MobileBotSheet bind:open title={todos.data && bot && !todos.error ? undefined : $t('bots.todos')}>
-  {#if todos.error || !todos.data || !bot}{@render scope()}{/if}
-  {#if todos.error}<p role="alert">
-      {todos.error.message} <button onclick={() => todos.refetch()}>{$t('common.retry')}</button>
-    </p>
-  {:else if todos.data && bot}
-    {@const data = todos.data}
-    <TodoViews scope={chat.view.topic ? scope : undefined} count={data.open.length} groups={[{ bot, items: data.recently_resolved }]}
-      onjump={(_, item) => onjump(item)} oncontext={(_, item) => oncontext(item.id)}
-      onreopen={(_, item) => chat.changeTodo(item.id, true)}>
-      {#snippet heading()}<Sheet.Title class="text-lg font-semibold">{$t('bots.todos')}</Sheet.Title>{/snippet}
-      {#snippet pending()}
-        {#if data.open.length}
-          <ul class="divide-y divide-border rounded-item border bg-card px-2">
-            {#each data.open as item (item.id)}
-              <MobileBotTodoRow
-                {item} {bot}
-                onjump={() => onjump(item)}
-                oncontext={() => oncontext(item.id)}
-                onreply={() => {
-                  reply = item
-                  replying = true
-                }}
-                onquote={() => stack.back(() => chat.addQuote(entryQuote(item)!))}
-                onignore={() => chat.changeTodo(item.id, false)}
-              />
-            {/each}
-          </ul>
-        {:else}<p role="status" class="px-1 py-6 text-sm text-muted-foreground">{$t('bots.noTodos')}</p>{/if}
+<MobileBotSheet bind:open class="[&>[data-slot=sheet-close]]:top-[30px]">
+  <Sheet.Title class="sr-only">{$t('bots.messagesPanel')}</Sheet.Title>
+  {#if bot}
+    <BotMessagesPanel {bot} {topicId} topicTitle={chat.detail.topic?.title} mobile active={open} bind:scope bind:list bookmarkOrderTime={chat.bookmarkOrderTime} {onjump} {oncontext} onreopen={id => chat.changeTodo(id, true)} onbookmarkchange={chat.changeBookmark}>
+      {#snippet pending(items, showTopics)}
+        <ul class="divide-y divide-border rounded-item border bg-card px-2">
+          {#each items as item (item.id)}
+            <MobileBotTodoRow
+              {item} {bot} {showTopics}
+              onjump={() => onjump(item)}
+              oncontext={() => oncontext(item.id)}
+              onreply={() => {
+                reply = item
+                replying = true
+              }}
+              onquote={() => stack.back(() => chat.addQuote(entryQuote(item)!))}
+              onignore={() => chat.changeTodo(item.id, false)}
+            />
+          {/each}
+        </ul>
       {/snippet}
-    </TodoViews>
-  {:else}<p role="status">{$t('common.loading')}</p>{/if}
+    </BotMessagesPanel>
+  {/if}
 </MobileBotSheet>
 {#if replying && reply}<MobileBotReplySheet
     bind:open={replying}

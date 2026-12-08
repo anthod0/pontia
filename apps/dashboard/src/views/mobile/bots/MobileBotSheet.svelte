@@ -2,13 +2,13 @@
   import type { Snippet } from 'svelte'
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
-  let { open = $bindable(false), title, subtitle, header, height, children }: { open: boolean; title?: string; subtitle?: string; header?: Snippet; height?: '85dvh' | '92dvh'; children: Snippet } = $props()
+  let { open = $bindable(false), title, subtitle, header, height, class: className, children }: { open: boolean; title?: string; subtitle?: string; header?: Snippet; height?: '85dvh' | '92dvh'; class?: string; children: Snippet } = $props()
 </script>
 
 <Sheet.Root bind:open>
   <BottomSheet
     data-mobile-bot-sheet
-    class={[height && 'px-0', header && '[&>[data-slot=sheet-close]]:top-[30px]']}
+    class={[className, height && 'px-0', header && '[&>[data-slot=sheet-close]]:top-[30px]']}
     style={height ? 'height:' + height : undefined}
     onInteractOutside={(event) => {
       if (event.target instanceof Element && event.target.closest('[data-sonner-toast]')) event.preventDefault()

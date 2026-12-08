@@ -204,7 +204,7 @@ test("focuses the search field when switching to it from another tab", async () 
   const search = vi.spyOn(testDevice.api, "searchBotMessages");
   render(BotChatPreviewHarness, { botId: bot.bot_id });
   await fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
-  await fireEvent.click(screen.getByRole("tab", { name: "Todo" }));
+  await fireEvent.click(screen.getByRole("tab", { name: "Messages" }));
   await screen.findByText("No todos");
   await fireEvent.click(screen.getByRole("tab", { name: "Search" }));
   await waitFor(() =>
@@ -299,7 +299,7 @@ test("lists every file without search text and keeps the type while text and tab
   expect(panel.getByRole("radio", { name: "Files" })).toHaveAttribute("aria-checked", "true");
   await waitFor(() => expect(panel.getByRole("list").querySelectorAll("li")).toHaveLength(2));
 
-  await fireEvent.click(screen.getByRole("tab", { name: "Todo" }));
+  await fireEvent.click(screen.getByRole("tab", { name: "Messages" }));
   await screen.findByText("No todos");
   await fireEvent.click(screen.getByRole("tab", { name: "Search" }));
   expect(panel.getByRole("radio", { name: "Files" })).toHaveAttribute("aria-checked", "true");

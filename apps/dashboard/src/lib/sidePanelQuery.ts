@@ -3,6 +3,7 @@ import { botPanelTabs } from "./botPanelTab";
 import { sessionPanelTabs } from "./sessionPanelTab";
 
 export type PanelItems = {
+  list?: string | null;
   file?: string | null;
   fileSession?: string | null;
   workspace?: string | null;
@@ -12,6 +13,7 @@ export type PanelItems = {
 };
 
 const itemKeys = new Map<string, readonly (keyof PanelItems)[]>([
+  ["todo", ["list"]],
   ["files", ["file", "fileSession"]],
   ["git", ["workspace"]],
   ["workflows", ["workflow"]],

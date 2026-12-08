@@ -34,7 +34,6 @@
   import type { BotChatController } from '../../../features/bots/botChat.svelte'
   import MobileMessageComposer from '../chat/MobileMessageComposer.svelte'
   import MobileBotMenuSheet from './MobileBotMenuSheet.svelte'
-  import BotBookmarks from '../../../components/bots/BotBookmarks.svelte'
   import MobileBotTodoSheet from './MobileBotTodoSheet.svelte'
   import MobileBotContextSheet from './MobileBotContextSheet.svelte'
   import RecentFileList from '../../../components/chat/files/RecentFileList.svelte'
@@ -87,7 +86,7 @@
     if (chat.view.topic) topicMenu = true
     else menu = true
   }
-  let bookmarks = $state(false)
+  let list = $state('todo')
   let todos = $state(false)
   let context = $state(false)
   let contextId = $state('')
@@ -124,8 +123,11 @@
     stack.open({ content: preview, title: target.path.split('/').at(-1) })
   }
   provideFilePreviewNavigator({ open: openFile, allSharedFiles: true, rememberImage: remember })
-  function select(key: 'todos' | 'bookmarks' | 'search' | 'files' | 'git' | 'workflows') {
-    if (key === 'bookmarks') {bookmarks = true; return}
+  function viewTodos() {
+    list = 'todo'
+    todos = true
+  }
+  function select(key: 'todos' | 'search' | 'files' | 'git' | 'workflows') {
     if (key === 'todos') {
       todos = true
       return
@@ -172,8 +174,10 @@
       if (id) openWorkflow(id)
       else select('workflows')
     } else if (tab === 'context') viewContext(params.get('context') ?? '')
-    else if (tab === 'bookmarks') select('bookmarks')
-    else if (tab === 'todo') select('todos')
+    else if (tab === 'todo') {
+      list = params.get('list') === 'bookmarks' ? 'bookmarks' : 'todo'
+      select('todos')
+    }
     else if (tab === 'search') select('search')
   }
 </script>
@@ -207,7 +211,7 @@
       <button
         class="mobile-icon mobile-glass relative"
         aria-label={`${$t('bots.todos')} · ${timeline.openTodoCount}`}
-        onclick={() => (todos = true)}
+        onclick={viewTodos}
       >
         <ListChecksIcon size={20} />
         <span class="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-chip bg-primary-solid px-1 text-11 font-semibold tabular-nums text-primary-foreground ring-2 ring-surface">{timeline.openTodoCount}</span>
@@ -246,7 +250,7 @@
 {#snippet search()}{#if timeline.bot}<MobileBotSearchScreen bot={timeline.bot} fileSessionId={timeline.fileLinkSession?.session_id ?? null} onselect={jump} />{/if}{/snippet}
 <section class="mobile-bot-chat relative flex h-full min-h-0 flex-col">
   {#if timeline.bot}
-    <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={() => (todos = true)} />
+    <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={viewTodos} />
     <MobileBotSheet bind:open={switcher} height="85dvh">
       {#snippet header()}
         <BotAvatar class="size-5 shrink-0" shape={timeline.bot!.avatar_shape} color={timeline.bot!.avatar_color} />
@@ -306,12 +310,8 @@
         </button>
       </MobileBotSheet>
     {/if}
-    <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} onselect={select} onsaved={() => timeline.refresh(true)} />
-    <MobileBotSheet bind:open={bookmarks} title={$t('bots.bookmarks')}>
-      <BotBookmarks bot={timeline.bot} topicId={chat.view.topic} mobile onchange={chat.changeBookmark}
-        onjump={item => jumpFromList(item, true)} />
-    </MobileBotSheet>
-    <MobileBotTodoSheet bind:open={todos} {chat} oncontext={viewContext} onjump={jumpFromList} />
+    <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} count={timeline.openTodoCount} onselect={select} onsaved={() => timeline.refresh(true)} />
+    <MobileBotTodoSheet bind:list bind:open={todos} {chat} oncontext={viewContext} onjump={jumpFromList} />
     <MobileBotContextSheet bind:open={context} bot={timeline.bot} id={contextId} fileLinkSession={timeline.fileLinkSession} onjump={jump} />
   {:else if timeline.refreshError}
     <div role="alert">

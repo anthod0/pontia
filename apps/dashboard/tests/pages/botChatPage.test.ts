@@ -505,7 +505,7 @@ test("the sidebar button shows the open todo count and reopens the tab last used
 
   await fireEvent.click(button);
   expect(button).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("tab", { name: /Todo/ })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: /Messages/ })).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByText("No todos")).toBeVisible();
   await fireEvent.click(screen.getByRole("tab", { name: "Files" }));
   await fireEvent.click(button);
@@ -519,7 +519,7 @@ test("the sidebar button shows the open todo count and reopens the tab last used
   first.unmount();
   render(BotChatPreviewHarness, { botId: bot.bot_id });
   await fireEvent.click(await screen.findByRole("button", { name: "Sidebar, 3 todos" }));
-  expect(screen.getByRole("tab", { name: /Todo/ })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: /Messages/ })).toHaveAttribute("aria-selected", "true");
 });
 
 test("a switched Bot chat consumes the message jump and preserves other query parameters", async () => {
@@ -564,6 +564,31 @@ test("Bot shortcuts move between Bots in directory order and wrap", async () => 
   expect(location.search).toBe("?panel=search");
 });
 
+test("opens bookmarked messages from a link and remembers the list across panel tabs", async () => {
+  emptyBotChat();
+  vi.spyOn(testDevice.api, "getBotTodos").mockResolvedValue({ open: [], recently_resolved: [] });
+  vi.spyOn(testDevice.api, "getBotBookmarks").mockResolvedValue([
+    {
+      id: "saved",
+      kind: "user_input",
+      content: "Review the release notes",
+      status: "normal",
+      created_at: "2026-12-09T08:00:00Z",
+      bookmarked_at: "2026-12-09T09:00:00Z",
+    },
+  ]);
+  history.replaceState({}, "", "/bots/a?panel=todo&list=bookmarks");
+  render(BotChatPage, { botId: bot.bot_id });
+  expect(await screen.findByRole("button", { name: /Review the release notes/ })).toBeVisible();
+  await fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+  await waitFor(() => expect(location.search).toBe("?panel=files"));
+  await fireEvent.click(screen.getByRole("tab", { name: "Messages" }));
+  expect(await screen.findByRole("button", { name: /Review the release notes/ })).toBeVisible();
+  expect(location.search).toBe("?panel=todo&list=bookmarks");
+  await fireEvent.click(screen.getByRole("tab", { name: "Todo 0" }));
+  await waitFor(() => expect(location.search).toBe("?panel=todo"));
+});
+
 test("Bot panel shortcut opens the panel and cycles its tabs in both directions", async () => {
   vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue({
     bot,
@@ -583,11 +608,11 @@ test("Bot panel shortcut opens the panel and cycles its tabs in both directions"
 
   await fireEvent.keyDown(window, { code: "KeyP", altKey: true });
   await waitFor(() =>
-    expect(screen.getByRole("tab", { name: "Bookmarks" })).toHaveAttribute("aria-selected", "true"),
+    expect(screen.getByRole("tab", { name: "Workflows" })).toHaveAttribute("aria-selected", "true"),
   );
   await fireEvent.keyDown(window, { code: "KeyP", altKey: true, shiftKey: true });
   await waitFor(() =>
-    expect(screen.getByRole("tab", { name: /Todo/ })).toHaveAttribute("aria-selected", "true"),
+    expect(screen.getByRole("tab", { name: /Messages/ })).toHaveAttribute("aria-selected", "true"),
   );
 });
 

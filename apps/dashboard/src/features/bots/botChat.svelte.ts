@@ -16,7 +16,7 @@ import { isImagePath } from "$lib/downloads/localFilePath";
 import { createQuoteDraft } from "$lib/botQuoteDraft";
 import { translate, type Translator } from "$lib/i18n";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
-import type { WorkflowListItemView } from "../../api/types";
+import type { BotMessage, WorkflowListItemView } from "../../api/types";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
 export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
@@ -427,13 +427,29 @@ export function createBotChat(botId: string) {
       : (timeline.bot?.name ?? "");
   }
 
-  async function changeBookmark(id: string, marked: boolean, undo = false) {
+  // Undo re-bookmarks on the server. Preserve its previous sort time in this chat.
+  let restoredBookmarks = $state<Record<string, { saved: string; original: string }>>({});
+  function bookmarkOrderTime(item: BotMessage) {
+    const prior = restoredBookmarks[item.id];
+    return prior && prior.saved === item.bookmarked_at
+      ? prior.original
+      : (item.bookmarked_at ?? "");
+  }
+
+  async function changeBookmark(id: string, marked: boolean, undo = false, restoreTime?: string) {
+    const key = ["bot-bookmarks", botId];
+    const previous = undo
+      ? device.queryClient.getQueryData<BotMessage[]>(key)?.find((item) => item.id === id)
+      : undefined;
+    const original = previous && bookmarkOrderTime(previous);
     try {
       const message = await device.api.setBotBookmark(botId, id, marked);
       timeline.message(message);
       if (view.topic && message.topics?.some((topic) => topic.id === view.topic))
         detail.received(view.topic, message);
-      const key = ["bot-bookmarks", botId];
+      if (restoreTime && message.bookmarked_at)
+        restoredBookmarks[id] = { saved: message.bookmarked_at, original: restoreTime };
+      else delete restoredBookmarks[id];
       if (!marked) {
         device.queryClient.setQueryData<(typeof message)[]>(key, (items) =>
           items?.filter((item) => item.id !== id),
@@ -443,7 +459,7 @@ export function createBotChat(botId: string) {
             duration: 6000,
             action: {
               label: translate("common.undo"),
-              onClick: () => void changeBookmark(id, true),
+              onClick: () => void changeBookmark(id, true, false, original),
             },
           });
       }
@@ -600,6 +616,7 @@ export function createBotChat(botId: string) {
     retry,
     quoteImage,
     quoteSpeaker,
+    bookmarkOrderTime,
     changeBookmark,
     changeTodo,
     post,
