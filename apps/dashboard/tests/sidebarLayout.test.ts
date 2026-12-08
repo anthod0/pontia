@@ -1,4 +1,5 @@
 import { tick } from "svelte";
+import { prefersReducedMotion } from "svelte/motion";
 import { fromStore, writable } from "svelte/store";
 import { page } from "$app/state";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
@@ -10,7 +11,7 @@ import SettingsShellHost from "./components/settings/SettingsShellHost.svelte";
 import { downloads } from "../src/lib/downloads/manager";
 import { testDevice } from "./deviceFixture";
 
-import type { BotMessagePage, BotWorkStatus } from "../src/api/types";
+import type { BotMessagePage, BotTopicSummary, BotWorkStatus } from "../src/api/types";
 import type { BotUpdate } from "../src/services/botChatStream";
 
 const botStreams = vi.hoisted(() => new Map<string, (update: BotUpdate) => void>());
@@ -521,8 +522,72 @@ function sidebarBots(...ids: string[]) {
   }));
 }
 
+function sidebarTopic(botId: string): BotTopicSummary {
+  return {
+    id: "release",
+    title: "Release notes",
+    bot_id: botId,
+    color: "blue",
+    status: "open",
+    work_status: { kind: "idle" },
+    pinned: false,
+    archived_at: null,
+    created_at: "2026-12-08",
+    last_activity_at: "2026-12-08",
+    message_count: 0,
+    reply_count: 0,
+    open_todo_count: 0,
+    no_reply_message_id: null,
+    root_message_id: null,
+    root_summary: null,
+    latest_reply: null,
+  };
+}
+
+test("an empty Bot stays collapsed on click and expands when its first topic is created", async () => {
+  vi.spyOn(prefersReducedMotion, "current", "get").mockReturnValue(true);
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("empty"));
+  vi.spyOn(page, "params", "get").mockReturnValue({ botId: "empty" });
+  const list = vi
+    .spyOn(testDevice.api, "listBotTopics")
+    .mockResolvedValue({ topics: [], next_before: null });
+  const topic = sidebarTopic("empty");
+  vi.spyOn(testDevice.api, "createBotTopic").mockImplementation(async () => {
+    list.mockResolvedValue({ topics: [topic], next_before: null });
+    return { topic, imported_count: 0 };
+  });
+  try {
+    render(AppSidebarHost);
+    const row = await screen.findByRole("link", { name: "empty" });
+    const item = within(row.closest("li")!);
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(item.queryByRole("list")).toBeNull();
+    await fireEvent.click(row);
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(item.queryByRole("list")).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Create Bot or topic" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Create topic" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "New topic" }));
+    await fireEvent.input(dialog.getByRole("textbox", { name: "Topic title" }), {
+      target: { value: topic.title },
+    });
+    await fireEvent.click(dialog.getByRole("button", { name: "Create and open" }));
+    expect(await item.findByRole("link", { name: /Release notes/ })).toBeInTheDocument();
+    expect(row).toHaveAttribute("aria-expanded", "true");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
 test("only the selected Bot expands and its main chat row toggles the topic tree", async () => {
+  vi.spyOn(prefersReducedMotion, "current", "get").mockReturnValue(true);
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("first", "second"));
+  vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async (id) => ({
+    topics: [sidebarTopic(id)],
+    next_before: null,
+  }));
   const route = writable<string | undefined>("first");
   const botId = fromStore(route);
   vi.spyOn(page, "params", "get").mockImplementation(() => ({ botId: botId.current }));
@@ -530,7 +595,7 @@ test("only the selected Bot expands and its main chat row toggles the topic tree
     render(AppSidebarHost);
     const first = await screen.findByRole("link", { name: "first" });
     const second = screen.getByRole("link", { name: "second" });
-    expect(first).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(first).toHaveAttribute("aria-expanded", "true"));
     expect(second).toHaveAttribute("aria-expanded", "false");
     await fireEvent.click(first);
     expect(first).toHaveAttribute("aria-expanded", "false");
@@ -540,7 +605,7 @@ test("only the selected Bot expands and its main chat row toggles the topic tree
     route.set("second");
     await tick();
     expect(first).toHaveAttribute("aria-expanded", "false");
-    expect(second).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(second).toHaveAttribute("aria-expanded", "true"));
     route.set(undefined);
     await tick();
     expect(second).toHaveAttribute("aria-expanded", "false");

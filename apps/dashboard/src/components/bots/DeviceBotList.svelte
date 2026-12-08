@@ -28,7 +28,9 @@
   const column = useTopicColumn()
   const device = useDeviceRuntime()
   const activeBotId = $derived(handle === undefined || handle === page.params.handle ? page.params.botId : undefined)
-  let expandedBotId = $derived(activeBotId)
+  let inlineTree = $state<BotTopicTree>()
+  const expandableBotId = $derived(inlineTree?.hasTopics() ? activeBotId : undefined)
+  let expandedBotId = $derived(expandableBotId)
   let flyout = $state<{bot: Bot; anchor: HTMLElement; href: string} | null>(null)
   let flyoutOpen = $state(false)
   function showFlyout(bot: Bot, href: string, anchor: HTMLElement) {
@@ -150,7 +152,7 @@
         {@const path = `/bots/${encodeURIComponent(bot.bot_id)}`}
         {@const active = currentBot(bot.bot_id)}
         {@const stream = active && !page.url.searchParams.has('topic') && page.url.searchParams.get('view') !== 'topics'}
-        {@const expanded = active && (!stream || expandedBotId === bot.bot_id)}
+        {@const expanded = expandableBotId === bot.bot_id && (!stream || expandedBotId === bot.bot_id)}
         {@const href = scope ? scope + path : dashboardPath(path)}
         <Sidebar.MenuItem class={dragging === bot.bot_id ? 'opacity-50' : undefined}>
           {#if dropTarget?.id === bot.bot_id}
@@ -196,7 +198,7 @@
                           return
                         }
                         if (!rail && !column.visible && stream) {
-                          expandedBotId = expanded ? undefined : bot.bot_id
+                          if (expandableBotId) expandedBotId = expanded ? undefined : bot.bot_id
                           return
                         }
                         if (active) expandedBotId = bot.bot_id
@@ -225,8 +227,8 @@
               {@render botMenuItems(ContextMenu.Item, ContextMenu.Separator, bot)}
             </ContextMenu.Content>
           </ContextMenu.Root>
-          {#if !rail && !column.visible && expanded}
-            <BotTopicTree botId={bot.bot_id} {active} {scope} {href}/>
+          {#if !rail && !column.visible && active}
+            <BotTopicTree bind:this={inlineTree} {expanded} botId={bot.bot_id} {active} {scope} {href}/>
           {/if}
           <Sidebar.MenuAction class="hidden touch-target:flex touch-target:size-11 touch-target:right-0 touch-target:after:hidden"
             aria-label={`${bot.name} · ${$t('bots.actions')}`} aria-haspopup="menu" aria-expanded={menuOpen && menu?.bot.bot_id === bot.bot_id}

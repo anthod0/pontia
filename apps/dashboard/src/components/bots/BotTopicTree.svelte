@@ -21,12 +21,13 @@
   import BotRenameTopicDialog from './BotRenameTopicDialog.svelte'
   import BotTopicActions from './BotTopicActions.svelte'
   import TopicActivity from './TopicActivity.svelte'
-  let { botId, href, scope, active, columnBot, flyout = false, onselect }: {
+  let { botId, href, scope, active, columnBot, expanded = true, flyout = false, onselect }: {
     botId: string
     href: string
     scope?: string
     active: boolean
     columnBot?: Bot
+    expanded?: boolean
     flyout?: boolean
     onselect?: () => void
   } = $props()
@@ -34,7 +35,6 @@
   const view = $derived(active ? botTopicView(page.url.searchParams) : null)
   const topics = createInfiniteQuery(() => topicListOptions(device, botId, 'open'), () => device.queryClient)
   const first = $derived(topics.data?.pages[0])
-  const showAllTopics = $derived(first && (!columnBot || first.topics.length > 0))
   const detail = createBotTopicDetail(device, untrack(() => botId), () => !columnBot && view?.topic && !first?.topics.some(t => t.id === view.topic) ? view.topic : null)
   $effect(() => {
     if (columnBot && topics.hasNextPage && !topics.isFetching && !topics.isError) void topics.fetchNextPage()
@@ -42,6 +42,9 @@
   const rows = $derived(columnBot
     ? topics.data?.pages.flatMap(page => page.topics) ?? []
     : navigationTopics(first?.topics ?? [], 4, first?.topics.find(t => t.id === view?.topic) ?? detail.topic))
+  export function hasTopics() {
+    return rows.length > 0
+  }
   function select(params: Record<string,string>) {
     onselect?.()
     return navigate('/bots/' + encodeURIComponent(botId), params, {scope, preserveSidePanel:true})
@@ -97,7 +100,7 @@
         </BotTopicActions>
       </Sidebar.MenuSubItem>
     {/each}
-    {#if showAllTopics}
+    {#if first}
       <Sidebar.MenuSubItem>
         <Sidebar.MenuSubButton href={href + '?view=topics'} class={rowClass + ' data-[size=md]:text-13 font-normal text-muted-foreground hover:text-heading data-active:text-heading'} isActive={view?.mode === 'list'} aria-current={view?.mode === 'list' ? 'page' : undefined}
         onclick={event => {event.preventDefault(); void select({view:'topics'})}}>
@@ -107,7 +110,7 @@
     {/if}
   </Sidebar.MenuSub>
 {/snippet}
-{#if showAllTopics || rows.length || flyout}
+{#if expanded && (hasTopics() || flyout)}
   {#if flyout || columnBot}
     {@render topicList()}
   {:else}
