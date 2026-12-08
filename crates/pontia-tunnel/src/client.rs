@@ -23,7 +23,7 @@ use tokio_tungstenite::{
     Connector, connect_async_tls_with_config,
     tungstenite::{client::IntoClientRequest, http::HeaderValue, protocol::WebSocketConfig},
 };
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 use url::Url;
 use uuid::Uuid;
 
@@ -31,6 +31,8 @@ use crate::{
     DeviceRequestHandler, Error, Result, endpoint, protocol,
     transport::{DeviceSocket, serve_device},
 };
+
+mod loopback;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -241,7 +243,7 @@ impl RemoteClient {
             TicketReply::Candidates { candidates } => candidates,
         };
         let mut reachable: Vec<_> = stream::iter(candidates)
-            .map(|candidate| probe_latency(&self.http, candidate, self.public_endpoints_only))
+            .map(|candidate| probe_latency(self, candidate))
             .buffer_unordered(8)
             .filter_map(std::future::ready)
             .collect()
@@ -327,17 +329,23 @@ impl RemoteClient {
             "sec-websocket-protocol",
             HeaderValue::from_static(protocol::SUBPROTOCOL),
         );
+        let config = WebSocketConfig::default()
+            .max_message_size(Some(protocol::MAX_WEBSOCKET_MESSAGE_BYTES))
+            .max_frame_size(Some(protocol::MAX_WEBSOCKET_MESSAGE_BYTES))
+            .write_buffer_size(protocol::ADAPTER_BUFFER_BYTES)
+            .max_write_buffer_size(protocol::MAX_WRITER_BUFFER_BYTES);
+        if let Some(socket) =
+            loopback::websocket(tunnel_url, &self.connector, &request, config).await
+        {
+            info!(host = ?tunnel_url.host_str(), "edge tunnel connected over loopback");
+            return Ok(socket);
+        }
+        debug!(host = ?tunnel_url.host_str(), "dialing original edge address");
         let (socket, response) = timeout(
             CONNECT_TIMEOUT,
             connect_async_tls_with_config(
                 request,
-                Some(
-                    WebSocketConfig::default()
-                        .max_message_size(Some(protocol::MAX_WEBSOCKET_MESSAGE_BYTES))
-                        .max_frame_size(Some(protocol::MAX_WEBSOCKET_MESSAGE_BYTES))
-                        .write_buffer_size(protocol::ADAPTER_BUFFER_BYTES)
-                        .max_write_buffer_size(protocol::MAX_WRITER_BUFFER_BYTES),
-                ),
+                Some(config),
                 false,
                 Some(self.connector.clone()),
             ),
@@ -355,6 +363,7 @@ impl RemoteClient {
                 "edge selected an invalid tunnel protocol",
             ));
         }
+        info!(host = ?tunnel_url.host_str(), "edge tunnel connected via original address");
         Ok(socket)
     }
 }
@@ -380,16 +389,17 @@ fn docker_e2e_roots() -> Result<Vec<rustls::pki_types::CertificateDer<'static>>>
     Ok(Vec::new())
 }
 
-async fn probe_latency(
-    http: &Client,
-    candidate: Candidate,
-    public_endpoints_only: bool,
-) -> Option<(Duration, Uuid)> {
-    let mut url = validate_tunnel_url(&candidate.tunnel_url, public_endpoints_only).ok()?;
+async fn probe_latency(client: &RemoteClient, candidate: Candidate) -> Option<(Duration, Uuid)> {
+    let mut url = validate_tunnel_url(&candidate.tunnel_url, client.public_endpoints_only).ok()?;
     url.set_scheme("https").ok()?;
     url.set_path("/healthz");
     let started = Instant::now();
-    let mut response = http
+    if loopback::health(&url, &client.connector).await {
+        return Some((started.elapsed(), candidate.id));
+    }
+    let started = Instant::now();
+    let mut response = client
+        .http
         .get(url)
         .timeout(Duration::from_secs(5))
         .send()
@@ -595,3 +605,6 @@ mod tests {
             .unwrap();
     }
 }
+
+#[cfg(test)]
+mod dial_tests;

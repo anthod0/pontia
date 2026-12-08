@@ -16,7 +16,7 @@ futures-util = { version = "0.3", features = ["sink"] }
 getrandom = { version = "0.3", features = ["std"] }
 jsonwebtoken = { version = "9", default-features = false }
 http-body = "1"
-hyper = { version = "1", features = ["client", "server", "http2"] }
+hyper = { version = "1", features = ["client", "http1", "server", "http2"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rustls = { version = "0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
@@ -26,6 +26,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 time = { version = "0.3", features = ["parsing"] }
 tokio = { version = "1", features = ["net", "sync", "time", "macros"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 tracing = "0.1"
 url = "2"
@@ -33,6 +34,7 @@ uuid = { workspace = true, features = ["v4", "serde"] }
 webpki-roots = "1"
 
 [dev-dependencies]
+rcgen = "0.14"
 ed25519-dalek = "2"
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread"] }
