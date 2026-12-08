@@ -5,8 +5,6 @@ published: "2026-11-12"
 cta:
   title: "Encaminhe sessões pelo seu próprio Edge"
   text: "Implante o Pontia Edge no seu host e registre um dispositivo nele. As chaves que protegem o tráfego da sessão ficam no navegador e no dispositivo."
-  action: "Implante um Edge"
-  href: "/docs/self-hosted-edge"
 ---
 
 As ferramentas de controle remoto para agentes de programação mantêm o agente e o seu repositório na sua própria máquina, e a maioria delas diz que o tráfego é criptografado de ponta a ponta e que o relay pode ser auto-hospedado. As duas coisas são úteis, mas cada uma remove um risco específico e deixa outros no lugar. Este artigo explica quais partes da cadeia podem ver o quê, para que você decida se vale a pena rodar um relay auto-hospedado.

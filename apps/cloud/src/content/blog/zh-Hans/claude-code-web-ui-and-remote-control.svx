@@ -5,8 +5,6 @@ published: "2026-11-27"
 cta:
   title: "从浏览器接着用本机 Claude Code"
   text: "把 Claude Code 接入 Pontia，就能在浏览器里跟进会话，继续使用工作站上的工具和文件。"
-  action: "接入 Claude Code"
-  href: "/docs/agent-clients/claude"
 ---
 
 下班路上，或者刚离开工位去倒杯水，你突然想起电脑上跑着的 Claude Code 还没验收完。

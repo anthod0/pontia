@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "Mention a local coding agent in your team channel"
   text: "Mention the project Bot in Cowork to ask Claude Code or Codex for help. The agent works with the code on the local machine."
-  action: "Set up a local Bot"
-  href: "/docs/bots"
 ---
 
 The orders page passes every frontend unit test, yet in the browser it keeps firing `GET /orders` after the final order renders. The frontend fixture ends with `"nextCursor": null`, and the pagination hook stops only when that field equals `null`. Meanwhile, the backend engineer reworking the orders serializer still has those edits in an uncommitted local Git worktree alongside local seed records.

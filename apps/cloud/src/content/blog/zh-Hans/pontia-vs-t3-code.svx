@@ -5,8 +5,6 @@ published: "2026-11-27"
 cta:
   title: "用两个 Helper 试一次开发和审查"
   text: "让一个 Helper 实现改动，再让另一个审查。你可以在同一段 Bot 对话里跟进两边的进度。"
-  action: "试用并行 Helper"
-  href: "/docs/bots/helpers"
 ---
 
 如果代码、本地工具链和已经买好的 CLI 订阅都想留在自己电脑上，又希望换一套顺手的界面去管多个编程 Agent、并在手机上随时查看进度，目前开源社区里最容易拿来比较的两个项目，是 [Pontia](https://github.com/anthod0/pontia) 和 [T3 Code](https://github.com/pingdotgg/t3code)。

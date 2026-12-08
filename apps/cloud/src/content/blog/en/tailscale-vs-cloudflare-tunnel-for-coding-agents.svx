@@ -5,8 +5,6 @@ published: "2026-11-12"
 cta:
   title: "Reach your agents with your VPN active"
   text: "Connect your workstation to Pontia Edge and open its Dashboard in your phone browser. Your phone can keep its existing VPN connection."
-  action: "Set up remote access"
-  href: "/docs/remote-access"
 ---
 
 To check on a coding agent from a phone, you first need a way to reach the machine it runs on. Opening SSH to the internet works, but it invites constant login attempts and depends on a public IP, which a home machine behind carrier NAT may not have. Tailscale and Cloudflare Tunnel avoid both problems: the server connects out, and nothing listens on a public port.

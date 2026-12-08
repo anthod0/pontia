@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "Investigue em paralelo com vários Helpers locais"
   text: "Distribua a investigação por repositório entre os Helpers. Eles verificam o código em paralelo na sua máquina, e o Bot do projeto reúne os resultados automaticamente."
-  action: "Delegue a um Helper"
-  href: "/docs/bots/helpers"
 ---
 
 Um engenheiro de segurança pergunta no canal `#release` se produção já está rejeitando webhooks de parceiros sem assinatura ou se ainda apenas registra um alerta e deixa passar. Responder com precisão exige dois fatos separados que raramente estão no mesmo notebook.

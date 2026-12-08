@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "Compartilhe o Bot e o espaço de trabalho do projeto com a equipe"
   text: "No Cowork, a equipe usa o mesmo Bot e o mesmo espaço de trabalho. Cada pessoa mantém o código e executa o agente na própria máquina."
-  action: "Crie um Bot para o projeto"
-  href: "/docs/bots"
 ---
 
 Uma hora antes de uma migração agendada de SSO corporativo, o líder de release levanta um último bloqueio no `#sso-cutover`: quando o provedor de identidade de um cliente envia um e-mail com maiúsculas mistas como `Alice@acme.com` para uma conta já existente `alice@acme.com`, o callback SAML corrigido vincula o usuário existente ou cria uma workspace vazia duplicada?

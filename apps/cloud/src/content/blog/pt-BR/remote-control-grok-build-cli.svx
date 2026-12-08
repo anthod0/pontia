@@ -5,8 +5,6 @@ published: "2026-11-27"
 cta:
   title: "Conecte o Grok Build via ACP"
   text: "Use o login local do Grok Build para iniciar uma sessão no Pontia. Acompanhe o trabalho pelo celular enquanto a CLI roda no seu repositório."
-  action: "Configure o Grok Build"
-  href: "/docs/agent-clients/grok"
 ---
 
 ## O Grok Build tem controle remoto?

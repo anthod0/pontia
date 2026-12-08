@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "Investigate in parallel with local Helpers"
   text: "Give each Helper a repository to check. The Helpers work in parallel on your machine, and the project Bot automatically brings their findings together."
-  action: "Delegate to a Helper"
-  href: "/docs/bots/helpers"
 ---
 
 A security engineer asks in `#release` whether production is already rejecting unsigned partner webhooks, or still logging warnings and letting them through. Answering accurately requires two separate facts that rarely sit on the same laptop.

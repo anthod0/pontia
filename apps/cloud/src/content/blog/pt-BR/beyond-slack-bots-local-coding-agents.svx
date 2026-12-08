@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "Mencione um agente de programação local no canal da equipe"
   text: "Mencione o Bot do projeto no Cowork para pedir ajuda ao Claude Code ou ao Codex. O agente trabalha com o código na máquina local."
-  action: "Configure um Bot local"
-  href: "/docs/bots"
 ---
 
 A página de pedidos passa em todos os testes unitários do frontend, mas no navegador continua disparando `GET /orders` depois de renderizar o último pedido. A fixture do frontend termina com `"nextCursor": null`, e o hook de paginação só para quando esse campo é igual a `null`. Enquanto isso, o engenheiro de backend que está refatorando o serializador de pedidos ainda mantém essas alterações em um worktree Git local sem commit, junto de dados seed locais.

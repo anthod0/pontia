@@ -5,8 +5,6 @@ published: "2026-11-12"
 cta:
   title: "Try remote access on your own host"
   text: "Register the machine where your agents run, then open one of its sessions from your phone’s browser."
-  action: "Connect your device"
-  href: "/docs/remote-access"
 ---
 
 Every tool in this comparison leaves the coding agent on a machine you control and gives you a remote for it. They differ in which agents they run, which machines can be the host, how the phone reaches the host, and what the service in the middle can see.

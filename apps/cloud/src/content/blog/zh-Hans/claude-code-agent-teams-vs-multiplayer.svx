@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "让多个本地 Helper 并行排查"
   text: "把不同仓库的排查任务分给多个 Helper。它们各自在本机检查代码，项目 Bot 会自动汇总结果。"
-  action: "给 Helper 分派任务"
-  href: "/docs/bots/helpers"
 ---
 
 发版夜最常见、也最容易答错的问题，往往只有一句话：

@@ -5,8 +5,6 @@ published: "2026-11-11"
 cta:
   title: "在手机上接着聊 Pi"
   text: "在已激活的工作区启动 Pi，从终端发送第一条消息。之后就能在手机上打开同一段对话，继续发指令。"
-  action: "接入 Pi"
-  href: "/docs/agent-clients/pi"
 ---
 
 用过 [Pi](https://pi.dev) 的开发者，通常喜欢它的克制：它就是一个极简的本地终端编程 Agent，打开终端就能干活，没有什么花哨的界面负担。

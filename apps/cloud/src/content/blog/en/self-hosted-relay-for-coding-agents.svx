@@ -5,8 +5,6 @@ published: "2026-11-12"
 cta:
   title: "Route sessions through your own Edge"
   text: "Deploy Pontia Edge on your host and register a device with it. The browser and device hold the keys for session traffic."
-  action: "Deploy an Edge"
-  href: "/docs/self-hosted-edge"
 ---
 
 Remote control tools for coding agents keep the agent and your repository on your own machine, and most of them say that traffic is end-to-end encrypted and the relay is self-hostable. Both are useful, but each removes a specific risk and leaves others in place. This article explains which parts of the chain can see what, so you can decide whether a self-hosted relay is worth running.

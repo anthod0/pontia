@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "Approve team requests for your local Bot"
   text: "When a teammate mentions your Bot in a channel, the request goes to your inbox. Your Bot starts work once you approve it."
-  action: "Set up the team’s local Bot"
-  href: "/docs/bots"
 ---
 
 Someone posts in `#release`: *"@BuildBot, checkout failed again. Can you rerun the test on your branch?"* The Bot runs on a teammate's laptop, where the working tree currently holds a half-finished patch for an unrelated race condition. A green test run on that checkout would say nothing about the commit that broke CI. The Bot's owner knows what is sitting on disk; the colleague asking in the channel has no way to see it.

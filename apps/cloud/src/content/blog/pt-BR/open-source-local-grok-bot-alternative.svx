@@ -5,8 +5,6 @@ published: "2026-11-27"
 cta:
   title: "Execute um Bot no seu checkout"
   text: "Escolha um cliente local para o Bot e indique o workspace ativo. Ele pode usar o repositório e as ferramentas que você já tem nessa máquina."
-  action: "Crie um Bot local"
-  href: "/docs/bots"
 ---
 
 Desde agosto de 2026, "Grok Bot" normalmente se refere ao colega persistente na nuvem da xAI (`Grok Bot` e `Team Bots`), distinto tanto dos modelos de pesos abertos da xAI quanto do Grok Build (a CLI local de programação da xAI). Se você procura uma alternativa open source, a decisão principal é onde o agente roda: em VMs de nuvem auto-hospedadas ou por orquestração local de CLIs na sua máquina ou VPS.

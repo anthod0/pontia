@@ -5,8 +5,6 @@ published: "2026-11-27"
 cta:
   title: "Try a change with two Helpers"
   text: "Give one Helper the implementation and another the review. Follow both sessions from the same Bot chat to see how delegation fits your workflow."
-  action: "Try parallel Helpers"
-  href: "/docs/bots/helpers"
 ---
 
 Both [Pontia](https://github.com/anthod0/pontia) (Apache-2.0) and [T3 Code](https://github.com/pingdotgg/t3code) (`t3code`, MIT source with [trademark terms](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md)) are open-source control planes for local coding agents. Neither replaces your CLI tools. Both launch the agents already installed on your machine, keeping source code, local tooling, and provider credentials on the host.

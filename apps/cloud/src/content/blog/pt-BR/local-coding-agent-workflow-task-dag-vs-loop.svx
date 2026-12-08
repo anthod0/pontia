@@ -5,8 +5,6 @@ published: "2026-12-01"
 cta:
   title: "Execute módulos em paralelo"
   text: "Defina um nó do fluxo de trabalho para cada módulo. Use as dependências para iniciar a integração assim que os módulos necessários estiverem prontos."
-  action: "Defina um fluxo de trabalho"
-  href: "/docs/workflows"
 ---
 
 Quando um único agente de código já funciona bem no seu terminal, o próximo passo é rodar vários ao mesmo tempo. A primeira tentativa costuma ser desenhar um grafo grande: um nó planejador, um nó de código, um nó de testes, um nó de correção, com arestas ligando todos eles. Parece boa engenharia de grafos, mas muitas vezes rende menos do que um agente trabalhando sozinho.

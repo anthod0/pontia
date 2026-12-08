@@ -5,8 +5,6 @@ published: "2026-11-27"
 cta:
   title: "Um worktree para cada Helper"
   text: "Peça ao Bot que distribua alterações independentes entre Helpers, cada um em seu próprio worktree e branch. Acompanhe os resultados no chat do Bot."
-  action: "Execute Helpers em paralelo"
-  href: "/docs/bots/helpers"
 ---
 
 Rodar um agente de código no terminal é simples. Rodar três ou quatro em paralelo no mesmo repositório quebra rápido: checkouts compartilhados colidem, sessões longas acumulam contexto vencido e uma única pergunta bloqueada trava tarefas que não têm relação com ela.

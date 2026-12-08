@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "Aprove os pedidos da equipe para o seu Bot local"
   text: "Quando alguém da equipe menciona seu Bot no canal, o pedido chega à sua caixa de entrada. O Bot começa a trabalhar depois que você aprova o pedido."
-  action: "Configure um Bot para a equipe"
-  href: "/docs/bots"
 ---
 
 Alguém escreve no `#release`: *"@BuildBot, o checkout falhou de novo. Pode rodar o teste outra vez na sua branch?"* O Bot roda no notebook de um colega, cuja árvore de trabalho agora guarda um patch pela metade para uma condição de corrida sem relação com aquilo. Um teste verde nesse checkout não diz nada sobre o commit que quebrou a CI. O dono do Bot sabe o que está no disco; o colega perguntando no canal não tem como ver.

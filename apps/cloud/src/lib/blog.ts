@@ -4,8 +4,6 @@ import { getLocale, localizeHref } from "$lib/paraglide/runtime";
 interface BlogCta {
   title?: string;
   text?: string;
-  action?: string;
-  href?: string;
 }
 
 export interface BlogPostMetadata {
@@ -23,12 +21,11 @@ export interface BlogPost extends BlogPostMetadata {
 }
 
 export function blogRailCta(cta?: BlogCta) {
-  const href = cta?.href ?? "/docs/getting-started";
   return {
     title: cta?.title ?? m.blog_rail_title(),
     text: cta?.text ?? m.blog_rail_text(),
-    action: cta?.action ?? m.blog_rail_action(),
-    href: href.startsWith("/") && !href.startsWith("//") ? localizeHref(href) : href,
+    action: m.blog_rail_action(),
+    href: localizeHref("/docs/getting-started"),
   };
 }
 

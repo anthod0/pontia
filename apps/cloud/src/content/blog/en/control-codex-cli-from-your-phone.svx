@@ -5,8 +5,6 @@ published: "2026-11-11"
 cta:
   title: "Unblock a Codex run from your phone"
   text: "Connect your local Codex CLI to Pontia. When a command needs approval, review it in the browser and let the session continue on the host."
-  action: "Set up Codex CLI"
-  href: "/docs/agent-clients/codex"
 ---
 
 Codex CLI runs on the machine that has your repositories, toolchains, and credentials. Long tasks often stop on an approval prompt while you are away from that terminal. This article compares the ways to reach a running Codex session from a phone and which one fits which setup.

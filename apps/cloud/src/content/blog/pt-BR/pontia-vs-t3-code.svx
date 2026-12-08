@@ -5,8 +5,6 @@ published: "2026-11-27"
 cta:
   title: "Experimente uma mudança com dois Helpers"
   text: "Peça a um Helper que implemente a mudança e a outro que revise o código. Acompanhe as duas sessões no mesmo chat do Bot."
-  action: "Trabalhe com dois Helpers"
-  href: "/docs/bots/helpers"
 ---
 
 Tanto o [Pontia](https://github.com/anthod0/pontia) (Apache-2.0) quanto o [T3 Code](https://github.com/pingdotgg/t3code) (`t3code`, código MIT com [termos de marca](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md)) são planos de controle open source para agentes de código locais. Nenhum dos dois substitui suas ferramentas de linha de comando. Ambos executam os agentes já instalados na sua máquina, mantendo código-fonte, ferramentas locais e credenciais dos provedores no próprio host.

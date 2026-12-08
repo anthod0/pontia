@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "Keep investigation logs private and share the findings"
   text: "Review the full log in your local Bot chat, then send a summary back to the team’s Cowork channel."
-  action: "See where messages are stored"
-  href: "/docs/security"
 ---
 
 "Can we ship the worker today? A retried job posted the same invoice twice."

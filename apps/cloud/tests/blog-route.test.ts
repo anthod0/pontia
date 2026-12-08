@@ -28,7 +28,6 @@ test("the numbered route loads the requested page in the URL locale and rejects 
     expect(japanese.posts[0].slug).toBe(english.posts[0].slug);
     expect(japanese.posts[0].title).not.toBe(english.posts[0].title);
     expect(japanese.posts[0].cta.title).not.toBe(english.posts[0].cta.title);
-    expect(japanese.posts[0].cta.href).toBe(english.posts[0].cta.href);
     expect(() => load({ url: en, params: { page: "1" } })).toThrow();
     expect(() => load({ url: en, params: { page: "99999" } })).toThrow();
   } finally {

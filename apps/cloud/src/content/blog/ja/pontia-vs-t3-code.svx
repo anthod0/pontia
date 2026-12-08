@@ -5,8 +5,6 @@ published: "2026-11-27"
 cta:
   title: "実装とレビューを別々の Helper に依頼"
   text: "一方の Helper に実装を、もう一方にレビューを依頼できます。両方の進捗を同じ Bot チャットで確認できます。"
-  action: "複数の Helper を使う"
-  href: "/docs/bots/helpers"
 ---
 
 [Pontia](https://github.com/anthod0/pontia)（Apache-2.0）と [T3 Code](https://github.com/pingdotgg/t3code)（`t3code`、MIT ソース・[商標規約あり](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md)）は、どちらもローカルのコーディングエージェント向けオープンソースのコントロールプレーンです。既存の CLI を置き換えるのではなく、手元のマシンに導入済みのエージェントを起動し、ソースコード・ローカルツール・認証情報をホスト側に留めたまま操作します。

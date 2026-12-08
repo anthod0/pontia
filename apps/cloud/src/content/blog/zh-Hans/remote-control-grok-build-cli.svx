@@ -5,8 +5,6 @@ published: "2026-11-27"
 cta:
   title: "通过 ACP 接入 Grok Build"
   text: "用本机已登录的 Grok Build 在 Pontia 里启动会话。CLI 在仓库里运行，你可以在手机上跟进。"
-  action: "配置 Grok Build"
-  href: "/docs/agent-clients/grok"
 ---
 
 最近几个月，越来越多的开发者手里同时有好几个命令行编程 Agent：主力写代码可能用 Claude Code 或 Codex CLI，又顺手装了 xAI 的 Grok Build CLI 来对比效果，或者把不同账号的额度混着用。

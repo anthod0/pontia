@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "在团队频道里 @ 本地编程 Agent"
   text: "在 Cowork 频道里 @ 项目 Bot，就能请 Claude Code 或 Codex 处理任务。Agent 直接使用本机上的代码。"
-  action: "配置本地 Bot"
-  href: "/docs/bots"
 ---
 
 前后端联调，经常卡在一个很尴尬的时间点：后端代码已经写完，但还没提交到远程仓库。

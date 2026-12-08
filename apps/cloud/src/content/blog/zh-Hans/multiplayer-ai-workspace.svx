@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "与团队共享项目 Bot 和工作区"
   text: "团队成员在 Cowork 里使用同一个项目 Bot 和工作区。每个人的代码都留在自己的电脑上，Agent 也在本机运行。"
-  action: "创建项目 Bot"
-  href: "/docs/bots"
 ---
 
 前几天，我们修了一个博客页面上的小问题（[提交记录](https://github.com/anthod0/pontia/commit/ad7a3e821fc9e74fa829965b2aade24a524fe94f)）。

@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "Share a project Bot and workspace with your team"
   text: "Teammates can use the same project Bot and workspace in Cowork. Each person keeps their code and runs their agent on their own machine."
-  action: "Create a project Bot"
-  href: "/docs/bots"
 ---
 
 An hour before a scheduled enterprise SSO migration, a release lead raises one last blocker in `#sso-cutover`: when a customer's identity provider sends a mixed-case email like `Alice@acme.com` for an existing `alice@acme.com` account, does the patched SAML callback link the existing user or create a duplicate empty workspace?

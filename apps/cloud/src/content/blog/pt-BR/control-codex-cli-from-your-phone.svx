@@ -5,8 +5,6 @@ published: "2026-11-11"
 cta:
   title: "Libere um comando do Codex pelo celular"
   text: "Conecte o Codex CLI local ao Pontia. Quando um comando precisar de aprovação, revise o pedido no navegador para a sessão continuar na máquina de origem."
-  action: "Configure o Codex CLI"
-  href: "/docs/agent-clients/codex"
 ---
 
 O Codex CLI roda na máquina que tem seus repositórios, toolchains e credenciais. Tarefas longas muitas vezes param em um pedido de aprovação enquanto você está longe desse terminal. Este artigo compara as formas de acessar uma Session do Codex em execução pelo celular e qual delas combina com cada configuração.

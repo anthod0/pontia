@@ -5,8 +5,6 @@ published: "2026-11-11"
 cta:
   title: "在手机上处理 Codex 审批"
   text: "把本机 Codex CLI 接入 Pontia。命令等待审批时，在浏览器里核对并放行，会话就能继续在原机器上运行。"
-  action: "配置 Codex CLI"
-  href: "/docs/agent-clients/codex"
 ---
 
 下午给电脑上的 Codex CLI 派了一个跨模块的重构任务，刚起身去开会，或者已经在下班回家的地铁上，突然想起它可能正卡在某条命令的权限确认上。

@@ -5,8 +5,6 @@ published: "2026-12-04"
 cta:
   title: "由你确认团队发来的 Bot 请求"
   text: "队友在频道里 @ 你的本地 Bot 时，请求会先进入你的收件箱。你确认后，Bot 才开始执行。"
-  action: "配置团队使用的本地 Bot"
-  href: "/docs/bots"
 ---
 
 先看一个很常见的研发日常。
