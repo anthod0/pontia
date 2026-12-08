@@ -43,6 +43,8 @@
   "botTopics.noTodos": "No topics with pending todos",
   "botTopics.locate": "Show in message stream",
   "botTopics.copy": "Copy topic link",
+  "botTopics.actionsNamed": "Topic actions: {title}",
+  "botTopics.returnToChat": "Return to {name} main chat",
   "botTopics.actions": "Topic actions",
   "botTopics.tools": "Tools and settings",
   "botTopics.contextAbove": "End of imported context",

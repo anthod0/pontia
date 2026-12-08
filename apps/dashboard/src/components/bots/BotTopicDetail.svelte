@@ -6,15 +6,10 @@
   import { createVirtualizer } from '@tanstack/svelte-virtual'
   import { t, currentLocale } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
-  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import ScrollToBottomButton from '../chat/ScrollToBottomButton.svelte'
   import BotAvatar from './BotAvatar.svelte'
-  import BotTopicActions from './BotTopicActions.svelte'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import type { BotMessage } from '../../api/types'
-  import { openBotView } from '../../features/bots/topicRoute'
-  import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
-  import SlidersHorizontalIcon from 'phosphor-svelte/lib/SlidersHorizontalIcon'
   let {
     chat,
     row,
@@ -185,26 +180,6 @@
   })
 </script>
 
-{#if !mobile}
-  <header class="min-w-0 px-6 pt-3">
-    <nav class="flex items-center gap-1.5 text-xs text-muted-foreground" aria-label={$t('botTopics.topics')}>
-      <button class="shrink-0 hover:underline" onclick={() => openBotView(chat.botId, { view: 'topics' })}>{$t('botTopics.topics')}</button>
-      {#if topic}<CaretRightIcon class="size-3 shrink-0" /><span aria-current="page" class="truncate font-medium text-heading">{topic.title}</span>{/if}
-    </nav>
-    <div class="mt-2.5 flex items-center justify-between gap-4">
-      {#if topic}
-        <h1 class="min-w-0 break-words text-2xl font-semibold tracking-tight text-heading">
-          <span class="text-muted-foreground">#</span> {topic.title}
-          {#if topic.pinned}<PushPinIcon class="inline size-3.5 align-middle text-muted-foreground" aria-label={$t('botTopics.pinned')} />{/if}
-          {#if topic.status === 'archived'}<span class="rounded-chip bg-muted px-2 py-1 align-middle text-xs font-medium">{$t('botTopics.archived')}</span>{/if}
-        </h1>
-        <BotTopicActions {chat} {topic} />
-      {:else}
-        <Button class="ml-auto" variant="ghost" size="icon" disabled aria-label={$t('botTopics.actions')}><SlidersHorizontalIcon /></Button>
-      {/if}
-    </div>
-  </header>
-{/if}
 <div class="relative flex min-h-0 flex-1 flex-col">
   <div bind:this={root} bind:clientHeight={height} onscrollcapture={scroll} role="log" aria-label={$t('bots.messages')}
     class="no-scrollbar min-h-0 min-w-0 flex-1 overflow-auto px-3 [overflow-anchor:none] md:px-6">

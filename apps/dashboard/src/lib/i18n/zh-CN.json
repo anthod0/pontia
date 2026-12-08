@@ -43,6 +43,8 @@
   "botTopics.noTodos": "没有待处理的 Todo",
   "botTopics.locate": "在消息流中定位",
   "botTopics.copy": "复制话题链接",
+  "botTopics.actionsNamed": "话题操作：{title}",
+  "botTopics.returnToChat": "返回 {name} 主聊天",
   "botTopics.actions": "话题操作",
   "botTopics.tools": "工具与设置",
   "botTopics.contextAbove": "以上为带入上下文",

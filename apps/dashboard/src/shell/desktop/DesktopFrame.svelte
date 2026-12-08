@@ -8,7 +8,7 @@
   import { fitsTopicColumn, provideTopicColumn, TopicColumn, TOPIC_COLUMN_WIDTH } from '../../features/bots/topicColumn.svelte'
   import type { Snippet } from 'svelte'
   import * as Sidebar from '$lib/components/ui/sidebar/index.js'
-  import { provideTopBarAction } from '../../components/layout/topBarAction'
+  import { provideTopBarAction, provideTopBarTopic } from '../../components/layout/topBarAction'
   import DownloadCenter from '../../components/layout/DownloadCenter.svelte'
   import SettingsShell from '../../components/settings/SettingsShell.svelte'
   import { isSettingsPath } from '../../components/settings/sections'
@@ -34,6 +34,7 @@
     () => fitsTopicColumn(availableWidth, docked.current && panelOpen),
     () => !!page.params.botId,
   ))
+  provideTopBarTopic()
   const topBarAction = provideTopBarAction()
   const sessionPanel = useSessionPanel()!
   // Local file links open in the session side panel. The Bot chat page opens them in its own panel.
@@ -98,7 +99,7 @@
         <FileDropZone>
           <!-- On chat pages only the top bar buttons take pointer input, so the feed beneath still scrolls. -->
           <div class={['sticky z-10 flex items-center', chatPath ? 'pointer-events-none' : 'bg-surface']} style="top: var(--visual-viewport-top, 0px)">
-            <div class="min-w-0 flex-1">
+            <div class="@container min-w-0 flex-1">
               {@render topbar()}
             </div>
             {@render $topBarAction?.()}

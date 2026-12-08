@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useTopBarTopic } from './topBarAction'
   import { t } from "$lib/i18n"
   import { createQuery } from '@tanstack/svelte-query'
   import { useDeviceRuntime } from '../../device/context';
@@ -10,6 +11,7 @@
   import BotSettingsDialog from '../bots/BotSettingsDialog.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
   import { snapshotSessionOverview } from "../../queries/sessionOverview";
+  const topicCapsule = useTopBarTopic()
   const device = useDeviceRuntime();
   const { sessionDetail, sessionDetailError, updateSessionTitle } = device.sessions;
   const { createSessionOverviewQuery } = device.sessionOverview;
@@ -84,18 +86,19 @@
   {#if settingsPath}
     <h1 class="px-6 text-base font-semibold text-heading">{settingsTitle}</h1>
   {:else if title || currentBot}
-    <div class={['flex min-w-0 items-center gap-1', chatPath && 'pointer-events-auto h-8 rounded-chip bg-popover px-1 border border-border']}>
+    <div class={['flex min-w-0 items-center gap-1', $topicCapsule && 'shrink-0', chatPath && 'pointer-events-auto h-8 rounded-chip bg-popover px-1 border border-border']}>
       {#if botId && currentBot}
         <h1 class="mx-1 min-w-0 max-w-80">
           <button
             type="button"
             class="flex w-full min-w-0 items-center gap-1.5 rounded-chip px-2 text-left text-sm font-normal text-heading focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none py-0.5"
-            title={$t('bots.edit')}
+            title={$topicCapsule ? currentBot.name : $t('bots.edit')}
+            aria-label={$topicCapsule ? currentBot.name : undefined}
             aria-haspopup="dialog"
             onclick={() => { botSettingsOpen = true }}
           >
             <BotAvatar shape={currentBot.avatar_shape} color={currentBot.avatar_color} class="size-5" />
-            <span class="min-w-0 truncate">{currentBot.name}</span>
+            <span class={['min-w-0 truncate', $topicCapsule && '@max-[30rem]:hidden']}>{currentBot.name}</span>
           </button>
         </h1>
       {:else if title}
@@ -112,6 +115,7 @@
         </h1>
       {/if}
     </div>
+    {#if currentBot}{@render $topicCapsule?.(currentBot.name)}{/if}
   {/if}
 </header>
 

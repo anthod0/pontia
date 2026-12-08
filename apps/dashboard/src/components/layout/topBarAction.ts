@@ -10,3 +10,13 @@ export function provideTopBarAction() {
 export function useTopBarAction() {
   return getContext<Writable<Snippet | null> | undefined>(key);
 }
+
+const topicKey = Symbol("top bar topic");
+
+export function provideTopBarTopic() {
+  return setContext(topicKey, writable<Snippet<[string]> | null>(null));
+}
+
+export function useTopBarTopic() {
+  return getContext<Writable<Snippet<[string]> | null> | undefined>(topicKey);
+}

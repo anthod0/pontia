@@ -43,6 +43,8 @@
   "botTopics.noTodos": "未処理の Todo はありません",
   "botTopics.locate": "メッセージ一覧で表示",
   "botTopics.copy": "トピックのリンクをコピー",
+  "botTopics.actionsNamed": "トピックの操作：{title}",
+  "botTopics.returnToChat": "{name} のメインチャットに戻る",
   "botTopics.actions": "トピックの操作",
   "botTopics.tools": "ツールと設定",
   "botTopics.contextAbove": "ここまでが引き継いだコンテキストです",

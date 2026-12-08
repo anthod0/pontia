@@ -7,7 +7,6 @@
   import { Button } from '$lib/components/ui/button'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { t, type MessageKey } from '$lib/i18n'
-  import SlidersHorizontalIcon from 'phosphor-svelte/lib/SlidersHorizontalIcon'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon'
@@ -19,9 +18,10 @@
     chat,
     topic,
     children,
+    capsuleTrigger,
     sidebar = false,
     mobile = false,
-  }: { children?: Snippet<[Snippet]>; chat: Pick<BotChatController, 'jumpTo' | 'updateTopic' | 'rename' | 'copyTopicLink'>; topic: BotTopicSummary; mobile?: boolean; sidebar?: boolean } = $props()
+  }: { capsuleTrigger?: Snippet; children?: Snippet<[Snippet]>; chat: Pick<BotChatController, 'jumpTo' | 'updateTopic' | 'rename' | 'copyTopicLink'>; topic: BotTopicSummary; mobile?: boolean; sidebar?: boolean } = $props()
   let contextOpen = $state(false)
   const stack = useMobileStack()
   const items = $derived<Array<{ icon: typeof LinkIcon; label: MessageKey; run: () => unknown }>>([
@@ -51,7 +51,9 @@
   {@render mobileItems()}
 {:else}
   <Menu.Root>
-    {#if sidebar}
+    {#if capsuleTrigger}
+      {@render capsuleTrigger()}
+    {:else if sidebar}
       <Sidebar.MenuAction class="opacity-0 peer-data-active/menu-button:text-sidebar-accent-foreground group-hover/topic:opacity-100 group-has-[:focus-visible]/topic:opacity-100 aria-expanded:opacity-100 touch-target:opacity-100 touch-target:top-0 touch-target:right-0 touch-target:size-11 touch-target:after:hidden"
         aria-label={$t('chat.actions')} title={$t('chat.actions')}>
         {#snippet child({ props })}
@@ -61,16 +63,16 @@
     {:else}
       <Menu.Trigger>
         {#snippet child({ props })}
-          <Button {...props} variant="ghost" size={!children ? 'icon' : 'icon-xs'}
-            title={!children ? $t('botTopics.actions') : undefined} aria-label={$t(!children ? 'botTopics.actions' : 'chat.actions')}>
-            {#if !children}<SlidersHorizontalIcon />{:else}<DotsThreeVerticalIcon />{/if}
+          <Button {...props} variant="ghost" size="icon-xs"
+            aria-label={$t('chat.actions')}>
+            <DotsThreeVerticalIcon />
           </Button>
         {/snippet}
       </Menu.Trigger>
     {/if}
-    <Menu.Content align="end" class={children ? undefined : 'w-max'}>
+    <Menu.Content align={capsuleTrigger ? 'start' : 'end'} class={capsuleTrigger && 'w-max'}>
       {#each items as item, i (item.label)}
-        {#if !children && i === items.length - 1}<Menu.Separator />{/if}
+        {#if capsuleTrigger && i === items.length - 1}<Menu.Separator />{/if}
         <Menu.Item onSelect={item.run}><item.icon />{$t(item.label)}</Menu.Item>
       {/each}
     </Menu.Content>

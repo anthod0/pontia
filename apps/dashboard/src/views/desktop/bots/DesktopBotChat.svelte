@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BotTopicCapsule from '../../../components/bots/BotTopicCapsule.svelte'
+  import { useTopBarTopic } from '../../../components/layout/topBarAction'
   import { toast } from 'svelte-sonner'
   import { t } from '$lib/i18n'
   import BotComposerStatus from '../../../components/bots/BotComposerStatus.svelte'
@@ -26,6 +28,11 @@
     queryFn: ({ signal }) => device.api.listBots(signal),
   }), () => device.queryClient)
   const timeline = $derived(chat.timeline)
+  const topBarTopic = useTopBarTopic()
+  $effect(() => {
+    topBarTopic?.set(chat.view.topic ? topicCapsule : null)
+    return () => topBarTopic?.set(null)
+  })
   let panel = $state<DesktopBotPanel>()
   provideLocalhostPreview(target => panel?.openPreview(target))
   provideFilePreviewNavigator({open: file => panel?.openFile(file)})
@@ -49,6 +56,9 @@
   })
 
 </script>
+{#snippet topicCapsule(botName: string)}
+  <BotTopicCapsule {chat} {botName} />
+{/snippet}
 {#snippet chip()}
   {#if chat.quote}<BotQuoteChip quote={chat.quote} speaker={chat.quoteSpeaker(chat.quote)} image={chat.quoteImage(chat.quote)} onremove={() => chat.setQuote(null)} />{/if}
 {/snippet}
