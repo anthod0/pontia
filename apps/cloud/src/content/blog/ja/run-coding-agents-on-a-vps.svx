@@ -1,6 +1,6 @@
 ---
-title: "VPS で Codex と Pi を実行する: 常時稼働のコーディングエージェントのためのセットアップチェックリスト"
-description: Codex や Pi のような長時間動くコーディングエージェント向けに Linux VPS をセットアップし、スマートフォンからアクセスする方法です。ユーザーアカウント、systemd の lingering、ヘッドレスでのサインイン、Session の永続化、ポートを開かないリモートアクセスを扱います。
+title: "VPS で Codex と Pi を常時稼働させる手順"
+description: "Linux VPS で Codex CLI や Pi を常時稼働させ、スマホから操作するためのチェックリストです。専用ユーザー、lingering、ヘッドレス認証、リモート接続を解説します。"
 published: "2026-11-11"
 ---
 
@@ -171,8 +171,8 @@ sshd をリロードする前に、`sudo sshd -T | grep -E 'passwordauthenticati
 
 ## 関連記事
 
-- [コーディングエージェントのサーバーにアクセスするための Tailscale と Cloudflare Tunnel の比較](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)
-- [Codex や Pi が対応を必要としたときにスマートフォンに通知を受け取る](/blog/coding-agent-phone-notifications)
-- [スマートフォンから Codex CLI を使う方法](/blog/control-codex-cli-from-your-phone)
-- [スマートフォンから Pi コーディングエージェントを使う方法](/blog/pi-coding-agent-remote-control)
+- [Tailscale と Cloudflare Tunnel の接続比較](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)
+- [Codex と Pi の承認待ちをスマホに通知する設定](/blog/coding-agent-phone-notifications)
+- [スマホから Codex CLI を操作する 4 つの方法](/blog/control-codex-cli-from-your-phone)
+- [スマホから Pi コーディングエージェントを操作する方法](/blog/pi-coding-agent-remote-control)
 - [Linux プラットフォームに関する注意事項](/docs/platforms/linux)と[セキュリティ](/docs/security)

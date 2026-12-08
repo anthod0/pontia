@@ -69,7 +69,7 @@ published: "2026-11-27"
 1. **一任务一全新 Helper，用完即关**：设备上的常驻 [Bot](/docs/bots) 只当长期协调者，每来一项独立任务，就新开一个上下文完全干净的 [Helper](/docs/bots/helpers)。任务完成或取消后由 Bot 立刻关闭 Helper 释放运行态资源，同时完整保留 Session 历史记录供随时回看。
 2. **按完整模块端到端闭环交付**：把工作横向切分成可独立验收的完整模块。单个 Helper 在同一个上下文内走完“调研 → 实现 → 跑测试与检查（测试、类型检查、lint、构建）→ 自审 → 本地提交”，把跨上下文折损压到最低。
 3. **独立 Git worktree 隔离**：Helper 从项目已注册激活的 [Workspace](/docs/workspaces) 启动，按指令自建独立 Git worktree 和临时分支，同时保持 Workspace 列表整洁。
-4. **透明原生 CLI 与可复用 Agent Profiles**：Pontia 原生驱动本机安装的 6 种 CLI——Claude Code、Codex、Grok Build、[Pi](/docs/agent-clients/pi)、Kiro 与 Google Antigravity，沿用各自凭据、本地工具与原生会话记录。任意 Helper Session 都能在 Dashboard 里点开看实时工具输出或直接接管。通过 [Agent Profiles](/docs/agent-profiles)，可以把 Client、模型、思考深度、权限模式与系统提示词按专长固化下来。
+4. **透明原生 CLI 与可复用 Agent Profiles**：Pontia 原生驱动本机安装的 7 种 CLI——Claude Code、Codex、OpenCode、Grok Build、[Pi](/docs/agent-clients/pi)、Kiro 与 Google Antigravity，沿用各自凭据、本地工具与原生会话记录。任意 Helper Session 都能在 Dashboard 里点开看实时工具输出或直接接管。通过 [Agent Profiles](/docs/agent-profiles)，可以把 Client、模型、思考深度、权限模式与系统提示词按专长固化下来。
 5. **异步 Todo 决策与共享记忆**：需要人拍板的问题，会在 [Bot 对话](/docs/bots/chat)里收束成聚焦的 **Todo** 卡片（桌面和手机都能按条处理），引用回复即自动关闭；设备上所有 Bot 共享 `USER.md` 与[共享记忆](/docs/memory)，长期习惯和项目规范不用每次重复交代。
 
 ## 三、决定编排到底省不省时的 4 个硬核工程问题

@@ -24,7 +24,7 @@ published: "2026-11-27"
 | 主机与客户端 | 本地服务支持 macOS、Windows、Linux 及远程服务器；提供 Electron 桌面端、`app.t3.codes` Web 端、原生 iOS 与 Android 应用 | `pontiad` 守护进程支持 Linux（`systemd` 用户服务，`x86_64`/`ARM64`，含无头 VPS）与 macOS 13.5+（`LaunchAgent`）；桌面与手机统一使用 `app.pontia.dev` 浏览器 Dashboard（可安装为 PWA） |
 | 快速启动 | 桌面安装包或 CLI 服务启动 | `npx @pontia/cli init` |
 | 编排模型 | 多线程工作台（每线程独立 Git worktree 与分支，支持多仓库项目与测试版 Workflows） | 常驻领域 Lead Bot 分派并行 Helper 会话（修改同仓库时自动建独立 Git worktree 与分支，每个 Helper 都是可随时查看接管的原生 CLI 会话） |
-| Agent 覆盖 | 10 款内置供应商 + 任意 ACP Registry 或本地 ACP 命令，支持线程内切换与交接 | 6 款深度集成的 Agent Client（截至 2026-11-27）+ 可复用角色化 Agent Profiles |
+| Agent 覆盖 | 10 款内置供应商 + 任意 ACP Registry 或本地 ACP 命令，支持线程内切换与交接 | 7 款深度集成的 Agent Client + 可复用角色化 Agent Profiles |
 | 远程连接与信任边界 | 局域网配对、Tailscale HTTPS、桌面托管 SSH、T3 Connect（Clerk + `cloudflared` + DPoP） | Pontia Cloud 鉴权 + 浏览器与 `pontiad` 之间应用层端到端加密（`X25519 HPKE + ChaCha20-Poly1305`），走标准出站 HTTPS/WSS，可选官方或自托管 Edge |
 | 协作、Git 与预览侧重 | 6 大代码托管平台 PR 管理、PR 跟踪、堆叠分支、审查指引、宿主浏览器标签流式预览 | 跨 Bot 手机 Todo 队列、引用与上下文链、侧边栏多格式文件与 `localhost` 预览、设备共享记忆与 `Dreaming` |
 
@@ -61,7 +61,7 @@ Pontia 的做法是把**身份授权**和**加密数据面**彻底拆开（详�
 
 **T3 Code 追求覆盖面广。** 它内置了 10 款供应商（`Claude Code`、`Codex`、`Cursor`、`OpenCode`、`Grok Build`、`Antigravity`、`Kiro`、`Pi`、`Muse Code`、`fx`），并且兼容任意 ACP Registry 或本地 ACP 命令。加上线程中途可以随时切模型、换 Agent，很适合喜欢频繁尝鲜不同工具的开发者。
 
-**Pontia 侧重深度集成与角色固化。** 截至 2026 年 11 月 27 日，它深度集成了 6 款 [Agent Client](/docs/agent-clients)（`Claude Code`、`Codex`、`Pi`、`Grok Build`、`Kiro`、`Google Antigravity`），支持通过 `pontia client install` 一步安装，并为 Codex、Grok Build 和 Kiro 提供浏览器端设备码远程登录（Device Code），省去在无头服务器上倒腾本地浏览器的麻烦。
+**Pontia 侧重深度集成与角色固化。** 它深度集成了 7 款 [Agent Client](/docs/agent-clients)（`Claude Code`、`Codex`、`OpenCode`、`Pi`、`Grok Build`、`Kiro`、`Google Antigravity`），支持通过 `pontia client install` 一步安装，并为 Codex、Grok Build 和 Kiro 提供浏览器端设备码远程登录（Device Code），省去在无头服务器上倒腾本地浏览器的麻烦。
 
 在此之上，Pontia 引入了可复用的 [Agent Profiles](/docs/agent-profiles)：你可以把“哪个 Client + 哪个模型 + 多高推理强度 + 什么权限模式 + 哪段系统提示词”打包成一个固定角色，比如 Researcher、Architect、Coder、Reviewer。之后 Bot 在派活时，就会按任务性质自动挑最合适的 Profile 去跑，不用每次手动切换参数。
 

@@ -1,6 +1,6 @@
 ---
-title: "コーディングエージェントのリモート操作はエンドツーエンド暗号化されているか? リレー、鍵サービス、アプリから見えるもの"
-description: "スマートフォンから Claude Code、Codex、Pi を操作するとき、Anthropic、OpenAI、T3 Connect、Cloudflare、Happy、Tailscale、Pontia から何が見えるのかを解説します。エンドツーエンド暗号化が何を守るのか、誰が鍵を配布するのか、リレーのセルフホストがどんな場合に役立つのかを説明します。"
+title: "エージェント遠隔操作の E2E 暗号化とリレー自前運用"
+description: "スマホからコーディングエージェントを操作する際の信頼モデルを分解し、各ツールでリレーや鍵サービスから何が見えるか、リレーをセルフホストする意義を解説します。"
 published: "2026-11-12"
 ---
 
@@ -112,6 +112,6 @@ systemd を備えた公開 Linux サーバー、パブリック IPv4 または I
 
 ## 関連記事
 
-- [Codex、Claude Code、Pi のリモート操作: 選択肢の比較](/blog/coding-agent-remote-control-alternatives)
-- [Tailscale と Cloudflare Tunnel の比較](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)
+- [コーディングエージェント遠隔操作ツール 7 方式の比較](/blog/coding-agent-remote-control-alternatives)
+- [Tailscale と Cloudflare Tunnel の接続比較](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)
 - [セキュリティ](/docs/security) と [Edge のセルフホスト](/docs/self-hosted-edge)

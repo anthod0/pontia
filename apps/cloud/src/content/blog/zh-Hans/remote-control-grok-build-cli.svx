@@ -125,10 +125,15 @@ pontia remote enable
 
 第二步，交给常驻 [Bot](/docs/bots) 来统筹拆分任务。常驻 Bot 可以绑定任意已启用的 Client（包括 Grok Build 本身）。为了保证日常巡检顺畅，Bot 会话、记忆检索与 Dreaming 运行在 Pontia 的受限 Profile 下，免审批提供文件读取和终端命令能力。
 
-需要并行推进几个子任务时，Bot 会根据指定的 Agent Profile 拉起多个 [Helper](/docs/bots/helpers)。在最新设计中，每个 Helper 都必须基于明确的 Profile 启动，例如派发一次代码审查：
+在 Bot 对话中派发多步骤任务时，Lead Bot 会在自身的会话环境内部调用 `pontia bot helper create` 拉起按指定 [Agent Profile](/docs/agent-profiles) 运行的 [Helper](/docs/bots/helpers)（该命令由 Lead Bot 内部触发，并非粘贴到普通终端中手动执行）：
 
 ```sh
-pontia bot helper create --profile-id grok-reviewer
+pontia bot helper create \
+  --workspace-id <workspace-id> \
+  --profile-id grok-reviewer \
+  --title "Review webhook diff" \
+  --description "Check edge cases and error paths on the current branch" \
+  --message "Inspect the diff against main and report any regressions."
 ```
 
 当多个 Helper 同时改动同一个仓库时，Bot 会从当前活动 Workspace 启动，并要求每个 Helper 创建独立的 Git worktree 和分支，各自干活互不覆盖。更有意思的是，这些 Helper 本身就是标准的原生 CLI 会话——哪怕你正在外面，也可以随时在手机上点开某一个 Helper 的会话，盯着它的实时输出、补发几句新要求，或者切到 Git 面板扫一眼它刚改的 Diff。

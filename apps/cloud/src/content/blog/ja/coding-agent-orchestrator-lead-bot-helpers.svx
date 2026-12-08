@@ -1,112 +1,78 @@
 ---
-title: "Agent Harness から Coding Agent Orchestrator へ：Lead Bot + Helper と役割分割パイプラインの設計トレードオフ"
-description: "マルチエージェント開発で実際に突き当たるコンテキスト汚染・worktree 競合・承認ボトルネックを分解。tmux オーケストレーター、役割分割パイプライン、Claude Code の Subagents / Agent Teams、Pontia の Lead Bot + 隔離 Helper を比較します。"
+title: "並列コーディングエージェントのオーケストレーション設計"
+description: "エージェントハーネスとオーケストレーターの責務を分け、tmux・役割分割・Agent Teams・Lead Bot と Helper の 4 方式と失敗パターンを比較します。"
 published: "2026-11-27"
 ---
 
-ターミナルで 1 つのコーディングエージェントを動かすのは簡単です。しかし同じリポジトリ上で 3 つ、4 つを並列に動かした途端、現場の課題が一気に噴き出します。共有チェックアウト上でのファイル競合、長期セッションに溜まる古いトレースによる品質低下、そして 1 件の未回答な確認が並行作業全体を止めてしまう問題です。
+ターミナルで 1 つのコーディングエージェントを動かすのは単純です。しかし同じリポジトリ上で 3〜4 つを並列に動かした途端、問題が噴出します。共有チェックアウトでのファイル衝突、古いトレースによる長時間セッションの劣化、1 つの承認待ちによる他作業の停滞です。
 
-この記事では、まず **agent harness**（**AI harness**）と **coding agent orchestrator** の責務の境界を整理し、現場で使われている 4 つの **multi-agent orchestration** パターンを比較したうえで、並列コーディングエージェントが本当に開発時間を短縮できるかを左右する 4 つの技術課題を掘り下げます。
+こうした制約を踏まえて私たちが開発したのが、ローカル向けコーディングエージェントオーケストレーターの [Pontia](https://github.com/anthod0/pontia) です。本稿では、エージェントハーネスとオーケストレーターの層を整理したうえで、現場で使われる 4 つのオーケストレーション方式と、並列化が実際に時間短縮につながるかを左右する 4 つの失敗パターンを比較します。
 
-## Agent Harness と Coding Agent Orchestrator の違い
+## エージェントハーネスとオーケストレーターの違い
 
-マルチエージェント開発の議論では、単一のモデルループを包む「ハーネス」と、複数の独立したコーディング作業を束ねる「オーケストレーター」が混同されがちです。
+マルチエージェントの議論では、「単一モデルループを包むハーネス」と「複数の独立した実行を束ねるオーケストレーター」の 2 層が混同されがちです。
 
-**Agent harness** は、1 つのモデル推論ループの外側にあるエンジニアリング層です。ツール実行と権限管理、実行環境の境界、セッション状態の永続化、コンテキストの圧縮（compaction）、人間の割り込み制御を担います。一次情報として次の 3 つがこの層の設計原則をよく示しています。
+エージェントハーネスは 1 つのモデルループを担当します。ツール実行、権限、シェルとファイルシステムの境界、セッション永続化、コンテキスト圧縮、人による割り込みを扱います。代表的な一次資料でも、この層の輪郭は収束しつつあります。
 
-- **[Pi](https://pi.dev)**（[GitHub リポジトリ](https://github.com/earendil-works/pi)）は、意図的にミニマルな **Pi agent harness** です。極小のシステムプロンプト、`AGENTS.md` / `SYSTEM.md` の読み込み、差し替え可能な compaction、オンデマンドの skills、拡張フックに絞り、subagent やプランモード、Todo 管理はユーザー自身のワークフローに合わせて組み合わせる設計になっています。
-- **Anthropic の [Managed Agents アーキテクチャ](https://www.anthropic.com/research/managed-agents)** は、結合しがちな 3 要素を差し替え可能なインターフェースに分離しています。追記専用のイベントログである **session**、モデル呼び出しとツールルーティングを担う **harness**、実行環境である **sandbox** です。この分離により、永続的な session とコンテキストウィンドウが別物であることが明確になります。
-- **Anthropic の [Effective Context Engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)** は、トークンが増えるにつれてモデルの注意予算（attention budget）が劣化するため、信頼できるエージェントループには compaction、構造化ノート、隔離されたサブタスク用コンテキストが不可欠だと説明しています。
+- [Pi](https://pi.dev)（[GitHub](https://github.com/earendil-works/pi)）はコアを最小限に保ち、小さなプロンプト、`AGENTS.md` / `SYSTEM.md`、差し替え可能な圧縮、オンデマンドスキル、拡張フックだけを備えます。サブエージェントや計画モード、Todo 管理はあえてコアの外に置いています。
+- Anthropic の [Managed Agents architecture](https://www.anthropic.com/research/managed-agents) は、セッション（追記専用イベントログ）、ハーネス（モデルとツールループ）、サンドボックス（実行環境）を分離し、永続セッションが単一コンテキストウィンドウと同一ではないことを明確にしています。
+- Anthropic の [Effective Context Engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) は、トークン蓄積に伴う注意劣化を解説し、安定したループには圧縮・外部メモ・分離されたサブタスクコンテキストが必要だと示しています。
 
-**Coding agent orchestrator** は、このハーネスの上に位置する層です。LangGraph や CrewAI のような汎用アプリケーション向けオーケストレーション SDK は、コード上で独自の LLM グラフや業務パイプラインを組み立てるためのもので、対象とする課題が異なります。一方、coding agent orchestrator が扱うのは、実際のシェル、コンパイラ、テストスイート、Git ブランチを直接操作するコーディングエージェント（Claude Code、Codex、Grok Build、Pi、Kiro、Google Antigravity）の並列協調です。
+コーディングエージェントオーケストレーターは、このハーネスの上位に位置します。LangGraph や CrewAI のような LLM ワークフロー SDK と異なり、リポジトリに紐付いた実稼働 CLI（Claude Code、Codex、OpenCode、Grok Build、Pi、Kiro、Antigravity）を、実際のシェル・コンパイラ・テスト・Git ブランチ上で協調させます。ここで解くべき運用課題は「実行隔離」「コンテキスト衛生」「非同期な人の判断」の 3 点です。
 
-したがって優れた coding agent orchestrator は、「チャット上のキャラクターを増やすこと」ではありません。信頼できるハーネスの上で、次の 3 つを解く仕組みです。
+## 4 つのオーケストレーション方式を比較する
 
-1. **実行環境の隔離**：並列エージェントが互いのファイルや Git 状態を壊さないこと。
-2. **コンテキストの衛生管理**：各タスクが前のタスクのノイズを引きずらず、きれいな注意予算で始められること。
-3. **非同期な人間の意思決定**：1 件の判断待ちが、依存関係のない別タスクの進行を止めないこと。
-
-## 4 つのマルチエージェント・オーケストレーションパターンの比較
-
-現場で採用されているパターンは大きく 4 つに分かれます。それぞれ適した作業領域と設計上の境界があります。
-
-| パターン | 中核メカニズム | 最も向いている場面 | 主なエンジニアリング境界 |
+| 方式 | 仕組み | 向いている場面 | 破綻するポイント |
 | --- | --- | --- | --- |
-| **手動マルチターミナル / tmux** | 1 エージェントごとに 1 tmux ウィンドウ（例：AWS CLI Agent Orchestrator） | ネイティブ端末の直接視認、最小限の抽象化、別リポジトリの並列作業 | 端末分離は Git worktree 分離ではない。同一チェックアウトの同時編集は衝突し、承認確認も手動巡回になりやすい |
-| **役割・フェーズ分割パイプライン** | 工程ごとの専任エージェント（Planner → Coder → Reviewer） | 仕様を事前に凍結でき、明示的な成果物と独立した受け入れゲートが必要な作業 | 探索的なコード変更では引き継ぎ時に暗黙の文脈が落ち、修正とレビューの往復でトークンと待機ターンが膨らむ |
-| **単一 CLI の Subagents / Agent Teams** | 1 つの純正 CLI に組み込まれた子エージェントや並列チーム（例：Claude Code） | 検索や調査のノイズを親セッションから隔離したい場合、または単一 CLI 内の並列探索 | Subagents は短命な局所タスク向け。Agent Teams は複数フルインスタンスによりトークン消費が増え、単一ベンダー内に閉じる |
-| **Lead Bot + 隔離 Helper** | 司令塔 Bot がモジュール単位で新規 Helper を起動して完結させる（Pontia） | 複数ネイティブ CLI を使ったオープンエンドな並列開発 | 並列 Helper ごとに明確なモジュール境界と検証コマンドを用意する必要がある |
+| 手動ターミナル / tmux | tmux ペインごとに 1 CLI（例：AWS CLI Agent Orchestrator） | ネイティブ TUI への直接アクセス、抽象化ゼロ、別リポジトリ作業 | 隔離されるのは端末出力だけで作業ツリーは共有。編集衝突や複数ペインの承認監視が発生 |
+| 役割・工程分割パイプライン | 工程ごとに専任エージェント（Planner / Coder / Reviewer） | 仕様凍結済み、明確な工程成果物、独立した受入検証 | 反復修正の引き継ぎで暗黙文脈が欠落し、Coder–Reviewer 間の往復とトークン消費が増大 |
+| 単一 CLI の Subagents / Agent Teams | 単一 CLI 内の組み込みサブエージェントやピア連携（例：Claude Code） | 単一ベンダー内でのノイズの多い調査や並列探索 | Subagents は短命・局所的。Agent Teams は人数比例でトークン消費が増え単一 CLI に固定 |
+| Lead Bot と隔離 Helper | 1 つの調整役がモジュールごとに新規 Helper を完結実行（Pontia） | 分離可能なモジュール群での複数ネイティブ CLI 並列作業 | 明確なモジュール境界と検証手段が必要。密結合ファイルの同時編集では競合を先送りするだけ |
 
-### 1. 手動マルチターミナルと tmux オーケストレーター
+### 1. マルチターミナル・tmux オーケストレーター
 
-最も身近な方法は、tmux のウィンドウやペインを複数開いてエージェントを並走させるやり方です。[AWS CLI Agent Orchestrator](https://github.com/awslabs/cli-agent-orchestrator) のようなツールは、この **Claude Code tmux orchestrator** パターンを整理し、各エージェントに専用の tmux ウィンドウを割り当てつつ `tmux attach` でネイティブ CLI にそのまま入れる透明性を保ちます。
+tmux のペインやウィンドウごとに CLI を 1 つ起動する最も古い方式です。[AWS CLI Agent Orchestrator](https://github.com/awslabs/cli-agent-orchestrator) のように、1 ウィンドウ 1 エージェントとネイティブ `tmux attach` で形式化する実装もあります。
 
-純正 TUI を最小の抽象化で使いたいときや、タスクが別々のリポジトリに分かれているときには軽快に機能します。
+別々のリポジトリを触る場合や、ネイティブ TUI の上に層を重ねたくない場合には有効です。ただし 2 つのエージェントが同じチェックアウトを編集し始めた瞬間に破綻します。tmux が分けるのは端末出力であり、ファイル・ビルドキャッシュ・`git status` ではないからです。6 ペインに散らばった承認プロンプトを見回る作業も人間側のポーリング負荷になります。
 
-境界が見えてくるのは、複数エージェントが同じリポジトリを触るときです。tmux が分離するのは端末セッションであって、ファイルシステムや Git 作業ツリーではありません。同じチェックアウトを共有したまま動かすと、編集の衝突やビルドキャッシュの破損、`git status` の混線が起きます。複数のペインにまたがる権限確認や質問を人の目で巡回する負荷も増えます。
+### 2. 役割・工程分割パイプライン
 
-### 2. 役割・フェーズ分割パイプライン（Planner → Coder → Reviewer）
+計画・実装・レビューを別エージェントに分ける垂直分割です。Anthropic の [effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) や [harness design for long-running apps](https://www.anthropic.com/research/harness-design-long-running-apps) は進捗ファイルと独立評価器による多段ループを検証しており、[oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) のように Claude Code へ工程別ロールを持ち込む構成もあります。
 
-2 つ目は工程ごとにエージェントを分けるパターンです。Anthropic の [長時間動作エージェント向けハーネス設計](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) や [長時間アプリ構築のためのハーネス設計](https://www.anthropic.com/research/harness-design-long-running-apps) では、明示的な進捗ファイルと独立した評価ハーネスで長いタスクを安定させる設計が論じられています。コミュニティでも [oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) などが **Claude Code orchestrator** として役割分担パイプラインを実装しています。
+仕様が事前に凍結され、実装者の思い込みを排した独立評価が必要な場面では機能します。一方、既存コードの反復修正では、新規の Reviewer は Coder がすでに却下した案や、フィクスチャを触らなかった理由、シグネチャを縛ったコンパイラ制約を知りません。結果として文脈の再説明にターンとトークンを浪費します。
 
-仕様を先に固定し、各工程で明確な成果物を残し、実装者とは独立した評価ゲートを通したい作業（大規模な新規構築や厳格な契約検証など）では強力なパターンです。
+### 3. 単一 CLI の Subagents と Agent Teams
 
-一方、既存コードに対する探索的な改修では引き継ぎコストが表面化します。Coder が試して棄却したアプローチや、特定テストに触れなかった理由、コンパイラ制約による設計判断は、別コンテキストの Reviewer には伝わりません。結果として指摘と再説明の往復（ピンポン）が起き、トークン消費と完了までのターン数が跳ね上がります。
+Claude Code には [Subagents](https://code.claude.com/docs/en/sub-agents) と実験的な [Agent Teams](https://code.claude.com/docs/en/agent-teams) の 2 つが組み込まれています。Subagents はコードベース検索やログ切り分けのようなノイズの多い調査を短いコンテキストに閉じ込め、要約だけを返します。Agent Teams は共有タスクリストとメッセージングで複数のフル Claude Code インスタンスを連携させます。Claude Code 内の並列探索には向きますが、トークン消費がチームメイト数に比例し、実験的機能であり、全メンバーが Claude Code に限定されます。
 
-### 3. 単一 CLI 組み込みの Subagents と Agent Teams
+### 4. Lead Bot と隔離 Helper
 
-主要 CLI 自体もオーケストレーション機能を備えつつあります。Claude Code は [Subagents](https://code.claude.com/docs/en/sub-agents) と実験的機能の [Agent Teams](https://code.claude.com/docs/en/agent-teams) という 2 つの仕組みを提供しています。
+Pontia では、常駐の Lead Bot が使い捨ての新規 Helper を束ねます。
 
-- **Subagents** は、コードベース検索やログ調査などのノイズが多い局所作業を短命コンテキストに閉じ込め、要約だけを親セッションへ返します。親セッションの注意予算を守る用途に適しています。
-- **Agent Teams** は複数のフル Claude Code インスタンスを立ち上げ、共有タスクリストとメールボックスで連携させます。Claude Code だけで完結させたい並列調査や、完全に重ならないモジュール分割に向きます。フルインスタンスを並べる構造上、トークン消費はチーム規模に応じて増え、現時点では実験的機能であり単一 CLI 内に閉じた構成になります。
+- **1 タスク 1 新規 Helper、完了時に終了**：[Bot](/docs/bots) は独立タスクごとに新しい [Helper](/docs/bots/helpers) を起動し、完了またはキャンセル時に閉じます。会話ログは閲覧可能に保ちつつランタイムを解放するため、古いトレースが溜まったワーカーを再利用しません。
+- **モジュール単位の一貫所有**：1 つの変更を実装担当とレビュー担当に縦割りせず、Bot がモジュール単位で横割りします。各 Helper がコード調査・編集・テスト実行・自己差分レビュー・ローカルコミットまで完結させるため、テスト失敗を書いた本人のコンテキスト内で修正できます。
+- **Helper ごとの Git worktree**：Helper はプロジェクトの [Workspace](/docs/workspaces) を起点とし、同じリポジトリへの並行編集が発生するたびに専用の Git worktree とブランチを作成します。
+- **ネイティブ CLI・Profile・非同期 Todo**：Helper はネイティブの CLI セッション（Claude Code、Codex、OpenCode、Grok Build、[Pi](/docs/agent-clients/pi)、Kiro、Antigravity）として動作し、直接開いて介入できます。[Agent Profile](/docs/agent-profiles) で役割ごとに Client・モデル・承認モードを紐付け、[Bot チャット](/docs/bots/chat)で未決の質問を Todo 化し、[共有メモリ](/docs/memory)で常設ルールを Bot 間で引き継ぎます。
 
-### 4. Pontia のモデル：Lead Bot + 隔離 Helper
+前提はシンプルです。横割り委任が機能するのは、検証可能なチェックを持つモジュールへ分割できる場合です。密結合した同一ファイルを 2 つの Helper が同時編集する構成では、worktree を分けてもマージ競合を後回しにするだけに終わります。
 
-Pontia では、長期稼働する Lead Bot がタスクごとの隔離 Helper を統括する構成を採っています。
+## 設計時に押さえる 4 つの失敗パターン
 
-1. **1 タスク 1 新規 Helper、完了時に即クローズして再利用しない。** デバイス上の長期アシスタントである [Bot](/docs/bots) が、独立タスクごとに新しいコンテキストの [Helper](/docs/bots/helpers) を作成します。作業完了またはキャンセル時に Bot は Helper を即座にクローズし、Session 履歴を残したままランタイムを解放します。別タスクの残骸を抱えたワーカーを再利用しない設計です。
-2. **モジュール単位のエンドツーエンド完結。** 1 つの変更を「書く人」と「レビューする人」に割らず、独立検証できるモジュール単位で Helper に任せます。調査 → 実装 → テスト実行 → セルフレビュー → ローカルコミットまでを同一コンテキストで完結させるため、テスト失敗の原因をその場で直せます。
-3. **独立した Git worktree による並列隔離。** 同一リポジトリへの並列編集では、Helper がプロジェクト元のアクティブな [Workspace](/docs/workspaces) から独自の Git worktree とブランチを作成して作業します。ディスク上の競合をブランチ統合という制御可能な工程へ変えます。
-4. **透明なネイティブ CLI と再利用可能な Agent Profile。** Helper は Claude Code、Codex、Grok Build、[Pi](/docs/agent-clients/pi)、Kiro、Google Antigravity のネイティブ CLI をそのまま動かします。実行中の Helper Session は Dashboard からいつでも開いて出力を確認したり直接指示を出したりできます。[Agent Profile](/docs/agent-profiles) を使えば、Client・モデル・reasoning effort・権限モード・システムプロンプトを専門用途ごとに再利用できます。
-5. **Todo による非同期な意思決定と共有メモリ。** 人間の判断が必要な場面では、Bot が [Bot チャット](/docs/bots/chat) に焦点を絞った Todo カードを出し、ブロックされていない他の Helper は並列で進み続けます。Todo に引用返信するだけで自動的に完了扱いになります。デバイス内の全 Bot が `USER.md` と [共有メモリ](/docs/memory) を共有するため、開発規約を毎回伝え直す手間も省けます。
+**1. ワーカー再利用によるコンテキスト汚染**
+トークン上限に達するずっと前から、古いスタックトレースやボツにしたリファクタリング、無関係なファイル読み込みが後続の編集精度を落とします。調整役は意図・進行中タスク・決定事項だけに薄く保ち、実行単位ごとに新しいコンテキストを渡します。
 
-## オーケストレーションの成否を分ける 4 つの技術課題
+**2. 引き継ぎ損失とセルフレビューの使い分け**
+コンテキスト境界をまたぐたびに、書き出し忘れた暗黙知は失われます。まとまりのあるバグ修正や機能追加では、実装・テスト・差分確認を 1 つの Helper 内で完結させます。独立したレビュアーコンテキストは、凍結済み API 契約の確認やセキュリティ監査など「独立性そのもの」が目的の場面に絞ります。
 
-どのパターンを選ぶにしても、実運用で差が出るのは次の 4 点です。
+**3. worktree とマージのタイミング**
+同一ディレクトリ内の並列書き込みは、触るファイルが異なってもパッケージマネージャー・ビルド成果物・生成ファイル・`git add` が状態を共有するため衝突します。書き込みを行うワーカーには必ず専用の Git worktree とブランチを割り当て、ブランチ寿命を短く保ち、マージ前に `main` 同期とチェック再実行を行い、取り込み後すぐ worktree を削除します。
 
-### 1. コンテキスト汚染と注意予算
+**4. 承認ブロッキングと全面自動化の二極化**
+見落としやすい承認プロンプト 1 件で全体が止まる設計も、苛立ちからガードレールを全面解除する運用も破綻します。プロダクトやアーキテクチャの判断（[Bot チャットの Todo](/docs/bots/chat) のような非同期キューへ逃がす）と定型ツール実行を切り分け、無人実行（[Agent Profile](/docs/agent-profiles) の **Use YOLO mode**）は隔離された worktree やサンドボックスに限定します。
 
-1 つのワーカーセッションを複数タスクで使い回すと、トークン上限に達するはるか手前から精度が落ちます。古いスタックトレースや没にした設計案、関係ないファイル内容が注意予算を削るためです。
+## 関連リンク
 
-対策はシンプルで、司令塔と実行者を分離することです。Lead Bot は意図の把握・タスク管理・判断事項の整理に徹し、実装や調査はタスク単位で新規起動した Helper に委任して完了と同時に閉じます。単一 CLI 内で作業する場合でも、検索ノイズを短命な Subagent に逃がすのが同じ原則です。
-
-### 2. 工程引き継ぎの損失とエンドツーエンド・セルフレビュー
-
-コンテキスト境界をまたぐたび、明示ファイルに書き出されなかった前提知識は失われます。
-
-まとまりのあるモジュール改修やバグ修正では、検証コマンド（テスト、型チェック、lint、ビルド）を含めて 1 つの Helper がエンドツーエンドで完結させるほうが、往復が少なく品質も安定します。独立したレビュー用コンテキストは、凍結された API 契約に対する破壊的変更チェックやセキュリティ監査など、「実装者の思い込みから切り離すこと自体に価値がある場面」に絞るのが合理的です。
-
-### 3. Git worktree による並列編集とマージのタイミング
-
-同じ作業ディレクトリを共有したまま複数エージェントを走らせると、担当ファイルを分けていてもロックファイル、ビルド成果物、コード生成、`git add` が衝突します。
-
-書き込みを伴う並列タスクには、必ず専用の Git worktree とブランチを割り当てます。Pontia では元のプロジェクト [Workspace](/docs/workspaces) から Helper を起動し、その中で専用 worktree を作らせるため、worktree ごとに Workspace を増やす必要がありません。ブランチは短命に保ち、マージ前に最新 `main` と同期して再検証し、統合後は即座に worktree と一時ブランチを削除します。
-
-### 4. 人間の承認で並列パイプライン全体を止めない設計
-
-Human-in-the-loop が破綻する典型は 2 つあります。1 つは端末ペインに埋もれた承認待ちで全体が止まる「同期ボトルネック」、もう 1 つは煩わしさから全タスクのガードレールを一律に外してしまう「無差別な自動許可」です。
-
-解決策は、**設計・仕様の意思決定**と**定型的なツール実行権限**を分けることです。
-
-- 人が判断すべき選択は非同期のキュー（Pontia では [Bot チャットの Todo](/docs/bots/chat)）に集約し、PC でもスマートフォンでも手が空いたタイミングで返答できるようにしつつ、他の Helper は止めずに走らせます。
-- ツール実行の許可レベルは [Agent Profile](/docs/agent-profiles) 単位で切り替えます。通常の確認フローを維持したい用途と、隔離 worktree やサンドボックス内で **Use YOLO mode** を明示的に有効にする用途を分離します。
-
-## 関連ドキュメント・記事
-
-- [Bots](/docs/bots) — 長期運用する Bot の作成と役割分担
-- [Helper の並列実行](/docs/bots/helpers) — 独立した Git worktree で複数モジュールを並列処理する
-- [Agent Profiles](/docs/agent-profiles) — Client・モデル・reasoning effort・YOLO モード・指示の組み合わせ
-- [共有メモリと USER.md](/docs/memory) — デバイス上の全 Bot で開発規約と好みを共有する
-- [Pi Agent Client](/docs/agent-clients/pi) — ネイティブ Pi セッションを Pontia に接続する
-- [スマートフォンから Pi コーディングエージェントを使う方法](/blog/pi-coding-agent-remote-control)
-- [Codex、Claude Code、Pi のリモート操作ツール比較](/blog/coding-agent-remote-control-alternatives)
+- [Bots](/docs/bots)／[Helper の並列実行](/docs/bots/helpers)
+- [Agent Profiles](/docs/agent-profiles)／[共有メモリと USER.md](/docs/memory)
+- [Pi Agent Client](/docs/agent-clients/pi)／[スマホから Pi コーディングエージェントを操作する方法](/blog/pi-coding-agent-remote-control)
+- [コーディングエージェント遠隔操作ツール 7 方式の比較](/blog/coding-agent-remote-control-alternatives)

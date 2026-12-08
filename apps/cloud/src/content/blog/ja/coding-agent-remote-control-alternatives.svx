@@ -1,6 +1,6 @@
 ---
-title: "Codex、Claude Code、Pi のリモートコントロール: Happy、T3 Code、Pontia などを比較"
-description: "スマートフォンからコーディングエージェントを操作するための Claude Code Remote Control、ChatGPT アプリの Codex、Happy、T3 Code、Conductor、Pontia、SSH と tmux を比較します。対応エージェント、ホストマシン、セットアップ、Clash や sing-box、社内 VPN 経由の接続、アナリティクス、費用を取り上げます。"
+title: "コーディングエージェント遠隔操作ツール 7 方式の比較"
+description: "Claude Code・Codex・Pi をスマホから操作する 7 方式を比較します。対応ホスト、VPN・Clash・sing-box との併用、プライバシー、費用を整理します。"
 published: "2026-11-12"
 ---
 
@@ -62,7 +62,7 @@ Pontia は私たちが開発しているツールです。他のツールに関�
 
 Mac または Windows PC の ChatGPT デスクトップアプリは、QR コードで ChatGPT のスマートフォンアプリとペアリングします。スマートフォンからチャットを開始して指示を出し、コマンドを承認し、差分やターミナルの出力を確認できます。
 
-OpenAI のガイドによると、セットアップはデスクトップアプリから始める必要があり、Codex CLI や IDE 拡張機能からは始められません。デスクトップアプリは SSH ホスト上のプロジェクトを開けるため、Linux サーバーは、起動し続けている Mac または Windows のホスト経由でのみ使えます。[スマートフォンから Codex CLI を使う方法](/blog/control-codex-cli-from-your-phone)では、これを Codex にアクセスする他の方法と比較しています。
+OpenAI のガイドによると、セットアップはデスクトップアプリから始める必要があり、Codex CLI や IDE 拡張機能からは始められません。デスクトップアプリは SSH ホスト上のプロジェクトを開けるため、Linux サーバーは、起動し続けている Mac または Windows のホスト経由でのみ使えます。[スマホから Codex CLI を操作する 4 つの方法](/blog/control-codex-cli-from-your-phone)では、これを Codex にアクセスする他の方法と比較しています。
 
 ## Happy
 
@@ -105,8 +105,8 @@ Pontia はプッシュ通知を送りません。[Codex と Pi のスマート�
 
 エージェントを tmux で実行し、ホストとスマートフォンを Tailscale などのプライベートネットワークに参加させ、SSH アプリからアタッチします。間には何も入らず、ターミナルで動くあらゆるエージェントが使えます。その代わり、小さな画面で tmux の履歴をスクロールし、スマートフォンのキーボードでプロンプトに答え、通知は自分で設定することになります。
 
-- [Tailscale と Cloudflare Tunnel の比較](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)では、ポートを開けずにホストに到達する方法を説明しています。
-- [VPS で Codex と Pi を実行する](/blog/run-coding-agents-on-a-vps)では、ログアウト後もエージェントを動かし続ける方法を説明しています。
+- [Tailscale と Cloudflare Tunnel の接続比較](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)では、ポートを開けずにホストに到達する方法を説明しています。
+- [VPS で Codex と Pi を常時稼働させる手順](/blog/run-coding-agents-on-a-vps)では、ログアウト後もエージェントを動かし続ける方法を説明しています。
 
 ## Clash、sing-box、社内 VPN 経由の接続
 
@@ -160,7 +160,7 @@ sing-box では、TUN inbound でスニッフィングを有効にしたうえ�
 
 ## 関連記事
 
-- [コーディングエージェントのリモートはエンドツーエンドで暗号化されていますか？](/blog/self-hosted-relay-for-coding-agents)
-- [スマートフォンから Codex CLI を使う方法](/blog/control-codex-cli-from-your-phone)
-- [スマートフォンから Pi コーディングエージェントを使う方法](/blog/pi-coding-agent-remote-control)
+- [エージェント遠隔操作の E2E 暗号化とリレー自前運用](/blog/self-hosted-relay-for-coding-agents)
+- [スマホから Codex CLI を操作する 4 つの方法](/blog/control-codex-cli-from-your-phone)
+- [スマホから Pi コーディングエージェントを操作する方法](/blog/pi-coding-agent-remote-control)
 - [Pontia の仕組み](/docs/how-it-works)

@@ -78,7 +78,7 @@ published: "2026-11-27"
 
 在 Pontia 里，一个常驻的 [Bot](/docs/bots) 负责接需求、拆任务，并把互相独立的工作分派给多个隔离的 [Helper 会话](/docs/bots/helpers)。当几个 Helper 需要同时改同一个仓库时，系统会从原始 Workspace 出发，为每个 Helper 创建独立的 `git worktree` 和分支，避免互相覆盖。
 
-更重要的是，每一个 Helper 底层都是真实、持久的原生 CLI 会话。你随时可以从 Bot 的状态栏或消息链接点进去，查看原始终端执行过程，必要时直接接管引导。针对不同分工，你可以预先配好可复用的 [Agent Profiles](/docs/agent-profiles)，组合所支持的 6 款 Agent Client（截至 2026 年 11 月 27 日，支持 Claude Code、Codex、Pi、[Grok Build](/docs/agent-clients/grok)、Kiro 和 Google Antigravity）、具体模型、推理强度、权限模式和角色提示词。
+更重要的是，每一个 Helper 底层都是真实、持久的原生 CLI 会话。你随时可以从 Bot 的状态栏或消息链接点进去，查看原始终端执行过程，必要时直接接管引导。针对不同分工，你可以预先配好可复用的 [Agent Profiles](/docs/agent-profiles)，组合所支持的 7 款 Agent Client（支持 Claude Code、Codex、OpenCode、Pi、[Grok Build](/docs/agent-clients/grok)、Kiro 和 Google Antigravity）、具体模型、推理强度、权限模式和角色提示词。
 
 在跨小时、跨天的异步协作上，Pontia 的 [Bot 聊天](/docs/bots/chat) 内置了待办项（Todo）、引用回复和关联消息上下文链；整台设备共享[设备级记忆与 `USER.md`](/docs/memory)，后台的 `Dreaming` 机制会定期整理长期记忆，遇到模糊点时主动通过 Bot 向你确认。远程通信上，浏览器与本地设备之间建立应用层端到端加密（`X25519 HPKE + ChaCha20-Poly1305`），密钥由目标设备校验，默认经由官方 Edge 转发密文，也可以部署[自托管 Edge 中继](/docs/self-hosted-edge)，详细边界见[安全文档](/docs/security)。同时，Dashboard 侧边栏内置[实时预览（Previews）](/docs/previews)，可以直接查看本地文件和本机 `localhost` 开发服务，远程访问时通过你选定的 Edge 节点转发。
 

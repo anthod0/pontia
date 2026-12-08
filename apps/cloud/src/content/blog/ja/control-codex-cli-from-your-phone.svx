@@ -1,6 +1,6 @@
 ---
-title: "スマートフォンから Codex CLI を使う方法"
-description: Linux や macOS で動く Codex CLI の Session を、スマートフォンから確認、指示、承認する方法です。Pontia、OpenAI の ChatGPT リモートコントロールと Codex Cloud、SSH と tmux を使った自作構成を比較します。
+title: "スマホから Codex CLI を操作する 4 つの方法"
+description: "Linux や macOS の Codex CLI をスマホから確認・承認する方法を整理します。Pontia、ChatGPT リモート、Codex Cloud、SSH + tmux 自作を比較します。"
 published: "2026-11-11"
 ---
 
@@ -184,7 +184,7 @@ writable_roots = ["/home/agent/.cache/pnpm"]
 
 ## 関連記事
 
-- [Codex や Pi が対応を必要としたときにスマートフォンに通知を受け取る](/blog/coding-agent-phone-notifications)
-- [VPS でコーディングエージェントを実行する](/blog/run-coding-agents-on-a-vps)（常時稼働の Linux ホスト向け）
-- [スマートフォンから Pi コーディングエージェントを使う方法](/blog/pi-coding-agent-remote-control)
+- [Codex と Pi の承認待ちをスマホに通知する設定](/blog/coding-agent-phone-notifications)
+- [VPS で Codex と Pi を常時稼働させる手順](/blog/run-coding-agents-on-a-vps)（常時稼働の Linux ホスト向け）
+- [スマホから Pi コーディングエージェントを操作する方法](/blog/pi-coding-agent-remote-control)
 - [Pontia の仕組み](/docs/how-it-works)と[セキュリティ](/docs/security)

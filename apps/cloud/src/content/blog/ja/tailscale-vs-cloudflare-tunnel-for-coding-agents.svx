@@ -1,6 +1,6 @@
 ---
-title: "Tailscale と Cloudflare Tunnel の比較: スマートフォンからコーディングエージェントのサーバーに接続する"
-description: ポートを開けずに、自宅サーバーや VPS 上の Codex や Pi へスマートフォンから接続する方法です。Tailscale、cloudflared を使う Cloudflare Tunnel、Cloudflare のブラウザー SSH ターミナルを、セットアップ手順と落とし穴 (他の VPN やプロキシとの競合を含む) とともに比較します。
+title: "Tailscale と Cloudflare Tunnel の接続比較"
+description: "ポートを開けずに VPS や自宅サーバーの Codex・Pi へスマホから接続する方法を比較します。Tailscale と Cloudflare Tunnel の手順と VPN 競合の対処を解説します。"
 published: "2026-11-12"
 ---
 
@@ -138,6 +138,6 @@ Cloudflare は同じ SSH アプリケーションをブラウザー内のター�
 
 ## 関連記事
 
-- [VPS で Codex と Pi を動かす](/blog/run-coding-agents-on-a-vps)
-- [スマートフォンから Codex CLI を使う方法](/blog/control-codex-cli-from-your-phone)
-- [スマートフォンから Pi コーディングエージェントを使う方法](/blog/pi-coding-agent-remote-control)
+- [VPS で Codex と Pi を常時稼働させる手順](/blog/run-coding-agents-on-a-vps)
+- [スマホから Codex CLI を操作する 4 つの方法](/blog/control-codex-cli-from-your-phone)
+- [スマホから Pi コーディングエージェントを操作する方法](/blog/pi-coding-agent-remote-control)

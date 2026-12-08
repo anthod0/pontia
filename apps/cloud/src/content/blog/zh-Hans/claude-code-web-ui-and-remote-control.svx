@@ -92,7 +92,7 @@ Pontia 以你本机的系统用户身份，运行在已激活的 [Workspace](/do
 
 除了远程单会话操作，Pontia 在同一套界面里把多任务也接上了：你可以用常驻领域 [Bot](/docs/bots) 调度多个并行 [Helper](/docs/bots/helpers)（各自运行在独立 Git worktree 与分支里，且始终保持可观察、可接管的原生 Session）；遇到需要人工拍板的问题，[Bot 对话](/docs/bots/chat)会把它收进异步 **Todo** 卡片，在手机 **Todos** 标签页里逐条引用回复即自动关闭（更多架构拆解见[从 Agent Harness 到 Coding Agent Orchestrator](/blog/coding-agent-orchestrator-lead-bot-helpers)）。
 
-如果你的日常工作不止用 Claude Code，Pontia 也在同一个工作台里原生集成了 6 个 [Agent Client](/docs/agent-clients)（Claude Code、Codex、Pi、Grok Build、Kiro、Google Antigravity），可以通过 [Agent Profiles](/docs/agent-profiles) 按角色自由搭配模型和权限。
+如果你的日常工作不止用 Claude Code，Pontia 也在同一个工作台里原生集成了 7 个 [Agent Client](/docs/agent-clients)（Claude Code、Codex、OpenCode、Pi、Grok Build、Kiro、Google Antigravity），可以通过 [Agent Profiles](/docs/agent-profiles) 按角色自由搭配模型和权限。
 
 ### 快速上手命令
 
@@ -131,7 +131,7 @@ pontia remote enable
 | **本机 DB / Docker / 内网与 `localhost` 预览** | 作用域限于云端 VM 内 | 直接访问本机 DB/Docker/内网；界面聚焦代码对话 | 直接访问宿主机环境；预览需自行配端口转发 | 直接访问本机 DB/Docker/内网；内置 `localhost` 实时预览（含 WebSocket 热更新与 `375 px` 切换） |
 | **Git diff 与文件浏览** | 云端网页代码与 PR 视图 | 内置 diff 面板与远程权限确认（部分对话框 5 分钟超时） | 纯终端 TUI，小屏浏览大 diff 较吃力 | 结构化 **Git** 面板（`[` / `]` 切文件、**History**）+ 多格式 **Files** 预览 |
 | **多任务编排** | 按云端会话并行 | 单会话远程操控为主 | 手动维护多窗口 `tmux` | Lead Bot + 独立 worktree Helper + 异步 **Todo** |
-| **适用账号 / 凭据与客户端** | claude.ai 套餐 + GitHub 仓库（或 `CCR_FORCE_BUNDLE=1`） | claude.ai Pro / Max / Ultra / Team / Enterprise 订阅 | 任意 API key、Bedrock/Vertex、自定义网关与任意 CLI | 复用本机全部登录/网关/自定义配置，统一支持 6 个原生 Agent Client |
+| **适用账号 / 凭据与客户端** | claude.ai 套餐 + GitHub 仓库（或 `CCR_FORCE_BUNDLE=1`） | claude.ai Pro / Max / Ultra / Team / Enterprise 订阅 | 任意 API key、Bedrock/Vertex、自定义网关与任意 CLI | 复用本机全部登录/网关/自定义配置，统一支持 7 个原生 Agent Client |
 
 ## 五、怎么选：按你的真实运行环境对号入座
 

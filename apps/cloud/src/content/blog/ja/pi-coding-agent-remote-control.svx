@@ -1,6 +1,6 @@
 ---
-title: "スマートフォンから Pi コーディングエージェントを使う方法"
-description: "ネイティブの Pi TUI を維持したまま、スマートフォンから Pi コーディングエージェントの Session を追いかけ、指示を出す方法を紹介します。Pontia、自分で組む SSH と tmux、Termux 上の Pi を比較し、tmux のキー設定と安全上の注意も扱います。"
+title: "スマホから Pi コーディングエージェントを操作する方法"
+description: "ネイティブの Pi TUI を保ったままスマホからセッションを追跡・操作する方法を解説します。Pontia、SSH + tmux、Termux を比較し、キー設定と安全策も紹介します。"
 published: "2026-11-11"
 ---
 
@@ -158,7 +158,7 @@ Pi を無人で作業させる場合は、Pi が到達できる範囲を制限�
 
 ## 関連記事
 
-- [Codex や Pi に呼ばれたときにスマートフォンで通知を受け取る](/blog/coding-agent-phone-notifications)
-- [VPS でコーディングエージェントを動かす](/blog/run-coding-agents-on-a-vps): Pi を常時稼働のサーバーで動かし続ける
-- [スマートフォンから Codex CLI を使う方法](/blog/control-codex-cli-from-your-phone)
+- [Codex と Pi の承認待ちをスマホに通知する設定](/blog/coding-agent-phone-notifications)
+- [VPS で Codex と Pi を常時稼働させる手順](/blog/run-coding-agents-on-a-vps)：Pi を常時稼働のサーバーで動かし続ける
+- [スマホから Codex CLI を操作する 4 つの方法](/blog/control-codex-cli-from-your-phone)
 - [Pontia の仕組み](/docs/how-it-works)

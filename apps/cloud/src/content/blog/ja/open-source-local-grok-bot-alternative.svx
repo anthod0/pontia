@@ -1,101 +1,68 @@
 ---
-title: "オープンソースの Grok Bot 代替を比較: セルフホスト VM か、ローカル CLI オーケストレーションか"
-description: "xAI Grok Bot、Claude Code、Codex と、OpenBot・rakazo・OpenMausBot・Orca・Suparagent・PiBot・Pontia などのオープンソース Grok Bot 代替をアーキテクチャ視点で比較します。"
+title: "Grok Bot のオープンソース代替：クラウド VM かローカルか"
+description: "xAI Grok Bot の仕組みを整理し、セルフホスト VM 型とローカル CLI オーケストレーション型の OSS 代替を隔離・課金・認証の観点で比較します。"
 published: "2026-11-27"
 ---
 
-2026 年 8 月以降、開発者が **Grok Bot** を検索するとき、多くの場合はオープンウェイトのモデルではなく、またローカル端末向けのコーディングエージェント CLI である **Grok Build** でもなく、xAI の永続クラウド AI 同僚（`Grok Bot` / `Team Bots`）を指しています。オープンソースの **Grok Bot 代替**（Grok Bot alternative）を選ぶとき、最も重要なのはチャット画面の見た目ではなく、エージェントがどこで実行され、どの単位で作業を分離するかというアーキテクチャです。
+2026 年 8 月以降、「Grok Bot」は一般に xAI の常駐クラウドワーカー（`Grok Bot` および `Team Bots`）を指します。オープンウェイトモデル群や、ローカル端末向けコーディング CLI である Grok Build とは別の製品です。オープンソースの代替を選ぶ際の最大の分岐点は、エージェントをどこで動かすか――セルフホストのクラウド VM にするか、自分のマシンや VPS 上でローカル CLI をオーケストレーションするか――にあります。
 
-Pontia は私たちが開発しているツールです。xAI Grok Bot および各オープンソースプロジェクトに関する記述は、2026 年 11 月 27 日時点で公式ドキュメントと公開 GitHub リポジトリから直接確認した内容に基づいています。いずれも更新が速いため、最新仕様は一次リンク先で確認してください。
+Pontia は私たちが開発しているツールです。以下の xAI Grok Bot および各オープンソースプロジェクトに関する仕様は、2026 年 11 月 27 日時点で公式ドキュメントと GitHub リポジトリを確認したものです。
 
-## xAI 公式 Grok Bot の実態
+## xAI Grok Bot の仕組み
 
-xAI の公式ドキュメント（[Get started](https://docs.x.ai/grok-bot/get-started)、[Computer and apps](https://docs.x.ai/grok-bot/computer-and-apps)、[Security](https://docs.x.ai/grok-bot/security)、[Security FAQ](https://docs.x.ai/grok-bot/security-faq)、[Teams and enterprises](https://docs.x.ai/grok-bot/teams-and-enterprises)、[x.ai pricing](https://x.ai/pricing)）によると、Grok Bot はローカルの端末プロセスではなく、永続的なクラウドコンピューターを中核に設計されています。
+xAI の公式ドキュメント（[Get started](https://docs.x.ai/grok-bot/get-started)、[Computer and apps](https://docs.x.ai/grok-bot/computer-and-apps)、[Security](https://docs.x.ai/grok-bot/security)、[Security FAQ](https://docs.x.ai/grok-bot/security-faq)、[Teams and enterprises](https://docs.x.ai/grok-bot/teams-and-enterprises)、[x.ai/pricing](https://x.ai/pricing)）によると、Grok Bot は常駐クラウドコンピューターを中核としています。
 
-- **実行形態:** ユーザーごとに米国リージョン上の永続 Firecracker microVM が 1 台割り当てられます。同じユーザーの複数 Bot は、そのコンピューターのブラウザーのログイン状態、ファイルシステム、CLI 認証情報を共有し、分離されるのは各 Bot のペルソナと画面です。デスクトップとモバイルのアプリはシンクライアントとして動作するため、ローカル PC がスリープまたはシャットダウンしてもクラウド側の作業は継続します。さらに、オプションのローカル実行モード（デフォルトはコマンドごとの承認）や、独立した Cursor Cloud Agent コンピューターへの委任も備えています。
-- **料金と利用経路:** xAI の 2 つの公式ページで記述の切り口が異なるため、並記して確認するのが確実です。[x.ai/pricing](https://x.ai/pricing) には Free（$0）、Plus（$8）、Premium（$30）、Super（$100）、Ultra（$200）が並び、Grok Bot は Premium 以上に含まれ、Chat・Imagine・Voice・Cursor と週間利用枠を共有します。一方、[Teams and enterprises](https://docs.x.ai/grok-bot/teams-and-enterprises) のドキュメントでは、個人アクセスは有料の Cursor プラン、連携済みの SuperGrok アカウント、またはセルフサーブの Grok Business シートに含まれると説明されています。
-- **モデル選択:** 公式ドキュメントに、ユーザー向けのモデルセレクターは存在しないと明記されています。Grok Bot が自動でモデルを選択し、背後のモデル構成は変わり得るうえ、チームのモデル allowlist は Grok Bot には適用されません。
-- **チームと承認:** 個人用 Bot と共有 Team Bot に対応し、機密操作に対する独立した Auto Review チェックを備えます。Enterprise プランではポリシー強制や OpenTelemetry のアクションログが利用できます。
+- **ランタイム**：ユーザーごとに米国ホストの Firecracker microVM が 1 台割り当てられます。同一ユーザーの複数 Bot はその VM 内のブラウザログイン・ファイルシステム・CLI 認証情報を共有しつつ、ペルソナと画面は分離されます。PC・モバイルのシンクライアント経由で操作するため、ノート PC がスリープしてもクラウド側の作業は止まりません。任意のローカル実行モード（デフォルトはコマンドごとの承認）や、Cursor Cloud Agent コンピューターへのコーディング委任も備えます。
+- **プラン体系**：xAI の 2 ページで表現に若干の違いがあります。[x.ai/pricing](https://x.ai/pricing) では Free（$0）から Ultra（$200）までを並べ、Grok Bot を Premium（$30）以上に含め、Chat・Imagine・Voice・Cursor と共有する週次利用枠としています。[Teams and enterprises](https://docs.x.ai/grok-bot/teams-and-enterprises) では、有料 Cursor プラン、連携済み SuperGrok アカウント、または Grok Business シートによる個人利用が記載されています。
+- **モデルと統制**：ユーザー側のモデル選択機能はなく、xAI が自動ルーティングし、チームのモデル許可リストは適用されません。個人 Bot・Team Bots ともに機密性の高い操作へ独立した Auto Review チェックが入り、Enterprise プランではポリシー強制と OpenTelemetry ログが追加されます。
 
-## Grok Bot vs Claude / Grok Bot vs Codex の本質
+Grok Bot と Claude Code・Codex の比較は、実質的に「専用ブラウザ付きのマネージドクラウド VM」と「自分のチェックアウト・Docker・既存サブスクリプション上で動くローカル CLI」の対比です。オープンソースの代替ツールも同じ 2 路線に分かれます。
 
-**Grok Bot vs Claude** や **Grok Bot vs Codex** を検索する開発者の関心は、単発プロンプトのベンチマーク比較ではありません。比較しているのは 2 つの異なる製品形態です。
+## 2 つのオープンソース路線
 
-- **永続クラウドコンピューター型の同僚（Grok Bot）:** ブラウザーとデスクトップ環境を備えた常時稼働のリモート VM を、デスクトップ・モバイルのシンクライアントから操作します。ローカルマシンがオフラインでもクラウド上で動かし続けたい用途に向きます。
-- **ローカル端末のコーディング CLI（Claude Code、Codex、Grok Build）:** 手元のリポジトリ、コンパイラ、Docker、ローカル DB、既存のサブスクリプションの上でそのまま動作します。
-
-日々のソフトウェア開発では、Bot 型の継続的なタスク調整・並列実行・スマートフォンからの確認を取り入れつつ、実行環境と認証情報は自分のマシンや VPS に残したいケースが多くあります。オープンソースの Grok Bot 代替は、この要求に対して大きく 2 つのアーキテクチャ路線に分かれています。
-
-## オープンソース Grok Bot 代替の 2 つの路線
-
-現在のオープンソース実装は、**路線 A（セルフホスト型クラウド / コンテナー VM）**と、**路線 B（ローカル CLI オーケストレーション）**の 2 つに整理できます。
-
-| プロジェクト | 路線 | 実行と分離の単位 | モデルと認証情報 | リモート / モバイル | ライセンス |
+| プロジェクト | 路線 | 実行と隔離 | 認証情報 | モバイル / リモート | ライセンス |
 | --- | --- | --- | --- | --- | --- |
-| [xAI Grok Bot](https://docs.x.ai/grok-bot/get-started) | マネージドクラウド VM | ユーザーごとに米国 Firecracker microVM。ローカルモードや Cursor Cloud Agent 委任あり | 自動モデルルーティング。xAI / Cursor プランに付属 | デスクトップ・モバイルのシンクライアント | プロプライエタリ |
-| [CopilotKit/OpenBot](https://github.com/CopilotKit/OpenBot) | セルフホスト VM | Bot ごとのコンピューター（K8s サンドボックス、Daytona / E2B / Modal） | OpenAI / Claude / Gemini の API キー | セルフホスト Web ワークスペース | テンプレートは MIT、Intelligence は別ライセンス |
-| [elie222/rakazo](https://github.com/elie222/rakazo) | セルフホスト VM | Docker Compose。Bot ごとのコンピューター（Docker または E2B / Daytona） | 自分の API キー | セルフホスト Web UI | オープンソース（リポジトリ参照） |
-| [milind-soni/OpenMausBot](https://github.com/milind-soni/OpenMausBot) | ローカル + クラウド混合 | ローカルの Claude / Codex と Bot ごとのクラウドコンピューターを統合 | ローカル CLI + クラウドコンピューター | チャットアプリ | Apache-2.0 |
-| [stablyai/orca](https://github.com/stablyai/orca) | ローカル CLI オーケストレーション | ローカル / SSH / リモートサーバー / クラウド VM の worktree | 既存の CLI サブスクリプションを再利用 | スマートフォンとのペアリング承認 | MIT |
-| [Anil-matcha/suparagent](https://github.com/Anil-matcha/suparagent) | ローカル CLI + 任意 Docker | ローカルエンジン（Claude / Codex / Cursor CLI または API）+ 任意の Docker コンピューター | CLI サブスクリプションまたは API キー | スマートフォンとのペアリング承認 | オープンソース（リポジトリ参照） |
-| [w01fb0ss/PiBot](https://github.com/w01fb0ss/PiBot) | ローカルファースト Electron | Pi ベース + Anthropic `sandbox-runtime` | Pi プロバイダー認証情報 | Android クライアント + セルフホスト可能なリレー | Apache-2.0 |
-| [Pontia](https://github.com/anthod0/pontia) | ローカル CLI オーケストレーション | ローカルデーモン（`pontiad`）+ 元 Workspace 内のタスク別 git worktree | Claude Code・Codex・Pi・Grok Build・Kiro・Antigravity を再利用 | E2E 暗号化された公式 / セルフホスト Edge 経由のブラウザー PWA | Apache-2.0 |
+| [xAI Grok Bot](https://docs.x.ai/grok-bot/get-started) | ホスト型 VM | ユーザー別 米国 Firecracker microVM（任意ローカルモード・Cursor Cloud Agent 対応） | 自動ルーティング（xAI / Cursor プラン） | デスクトップ・モバイル シンクライアント | プロプライエタリ |
+| [CopilotKit/OpenBot](https://github.com/CopilotKit/OpenBot) | セルフホスト VM | Bot 別 K8s サンドボックス、Daytona、E2B、Modal | OpenAI・Claude・Gemini API キー | セルフホスト Web UI | テンプレート MIT（Intelligence 層は別ライセンス） |
+| [elie222/rakazo](https://github.com/elie222/rakazo) | セルフホスト VM | Docker Compose（Bot 別 Docker、E2B、Daytona） | 自前 API キー | セルフホスト Web UI | OSS（リポジトリ参照） |
+| [milind-soni/OpenMausBot](https://github.com/milind-soni/OpenMausBot) | ハイブリッド | ローカル Claude / Codex＋Bot 別クラウドコンピューター | ローカル CLI＋クラウド設定 | チャットアプリ | Apache-2.0 |
+| [stablyai/orca](https://github.com/stablyai/orca) | ローカル CLI | ローカル・SSH・リモートサーバー・クラウド VM の worktree | CLI サブスクリプション | スマホペアリング承認 | MIT |
+| [Anil-matcha/suparagent](https://github.com/Anil-matcha/suparagent) | ローカル CLI＋Docker | ローカル Claude / Codex / Cursor エンジン＋任意 Docker | CLI サブスクリプションまたは API キー | スマホペアリング承認 | OSS（リポジトリ参照） |
+| [w01fb0ss/PiBot](https://github.com/w01fb0ss/PiBot) | ローカル優先 Electron | Anthropic `sandbox-runtime` 上のローカル Pi | Pi プロバイダー認証情報 | Android アプリ＋セルフホスト可能リレー | Apache-2.0 |
+| [Pontia](https://github.com/anthod0/pontia) | ローカル CLI | `pontiad` デーモン＋タスク別並列 Git worktree | ローカルの Claude Code・Codex・OpenCode・Pi・Grok Build・Kiro・Antigravity | E2E Edge リレー越しのブラウザ Dashboard | Apache-2.0 |
 
-### 路線 A: セルフホスト型クラウド / コンテナー VM
+### 路線 A：セルフホストのクラウド・コンテナ VM
 
-「Bot ごとに専用コンピューターを持たせる」設計を自前のインフラに移し、多くは自分の API キーで動かす路線です。
+路線 A は「Bot ごとにコンピューターを持たせる」モデルを自社インフラ上で再現し、モデル API キーで課金する方式です。[OpenBot](https://github.com/CopilotKit/OpenBot) は Kubernetes・Daytona・E2B・Modal 上に Bot 別環境をプロビジョニングします（ライセンス分離に注意が必要で、アプリテンプレートは MIT ですが Kubernetes 本番向けの Intelligence 層には商用ライセンスが必要です）。[rakazo](https://github.com/elie222/rakazo) は Docker Compose で Docker・E2B・Daytona を使う構成を採ります。[OpenMausBot](https://github.com/milind-soni/OpenMausBot) はローカルの Claude / Codex 実行と Bot 別クラウドコンピューターを 1 つのチャットアプリで束ねます。
 
-- **[OpenBot](https://github.com/CopilotKit/OpenBot)（`CopilotKit/OpenBot`）:** Kubernetes サンドボックスや Daytona・E2B・Modal を使って Bot ごとのコンピューターを立ち上げるセルフホストワークスペースで、OpenAI・Claude・Gemini の API キーを利用します。導入前にライセンス構成を確認してください。アプリテンプレートは MIT ですが、Intelligence 層は別ライセンス（個人ローカル利用は無料、Kubernetes の本番運用には商用ライセンスが必要）です。
-- **[rakazo](https://github.com/elie222/rakazo)（`elie222/rakazo`）:** Docker Compose でセルフホストでき、Docker や E2B・Daytona などのサンドボックス上に Bot ごとの独立したコンピューターを用意し、自分の API キーで動作します。
-- **[OpenMausBot](https://github.com/milind-soni/OpenMausBot)（`milind-soni/OpenMausBot`）:** ローカルの Claude / Codex と Bot ごとのクラウドコンピューターを 1 つのチャットアプリに統合した Apache-2.0 プロジェクトです。
+自社クラスター上でブラウザ自動化を含む使い捨てコンテナ環境が本当に必要で、トークン単位の API 課金とサンドボックス計算コストの両方を許容できるなら路線 A が合います。
 
-自社クラスターやクラウドサンドボックス上に Bot ごとの分離コンテナーとブラウザー環境を用意し、API キー課金で運用したいチームに適合します。
+### 路線 B：ローカル CLI オーケストレーション
 
-### 路線 B: ローカル CLI オーケストレーション
+路線 B は Linux・macOS マシン（または VPS）上で実行を維持し、契約済みのコーディング CLI を協調させます。[Orca](https://github.com/stablyai/orca) は worktree 管理、スマホ承認、チャットと生 CLI の切り替えを備えたデスクトップ IDE です。[Suparagent](https://github.com/Anil-matcha/suparagent) は Claude・Codex・Cursor をローカルで動かし、任意の Docker 隔離とスマホ承認に対応します。[PiBot](https://github.com/w01fb0ss/PiBot) は Anthropic の `sandbox-runtime` 上の Pi を Electron アプリで包み、Android クライアントとセルフホスト可能なリレーを提供します。
 
-自分の Linux / macOS マシンや VPS 上で直接動かし、すでに契約・ログイン済みの Claude Code、Codex、Grok Build などの CLI をそのまま活用する路線です。
+私たちが開発する [Pontia](https://github.com/anthod0/pontia) は、ローカルデーモン（`pontiad`）とブラウザ Dashboard（`app.pontia.dev`）の組み合わせです。常駐 [Bot](/docs/bots) が独立した Git worktree で並列タスクを [Helper](/docs/bots/helpers) に委任し、どの Helper も [Grok Build](/docs/agent-clients/grok)・Claude Code・Codex・OpenCode・Pi・Kiro・Antigravity の観測可能なネイティブ CLI セッションとして維持します。[Agent Profile](/docs/agent-profiles) で役割にモデルとプロンプトを紐付け、[Bot チャット](/docs/bots/chat)が未決の判断を Todo として積み上げ、共有[メモリ](/docs/memory)が規約を Bot 間で引き継ぎます。リモート通信は公式または[セルフホスト Edge](/docs/self-hosted-edge) 上でエンドツーエンド暗号化されます。なお、セルフホストの境界として `pontiad` とセルフホスト Edge は自分のハードウェア上で動きますが、サインインとリモート認可は引き続き Pontia Cloud が担います（Cloud を外したい場合は Local Dashboard を SSH トンネルで利用します）。
 
-- **[Orca](https://github.com/stablyai/orca)（`stablyai/orca`）:** 既存の CLI サブスクリプションを再利用する MIT ライセンスのデスクトップ IDE です。ローカル・SSH・リモートサーバー・クラウド VM の worktree に対応し、スマートフォンとのペアリング承認や、チャット UI と生の CLI の切り替えができます。
-- **[Suparagent](https://github.com/Anil-matcha/suparagent)（`Anil-matcha/suparagent`）:** 両路線の中間に位置します。エンジンはローカルで動き（Claude / Codex / Cursor CLI または API）、隔離用 Docker コンピューターは任意で追加でき、スマートフォンでのペアリング承認に対応します。
-- **[PiBot](https://github.com/w01fb0ss/PiBot)（`w01fb0ss/PiBot`）:** Pi を基盤とする Apache-2.0 のローカルファースト Electron アプリで、Anthropic の `sandbox-runtime`、Android クライアント、セルフホスト可能なリレーを組み合わせています。
-- **[Pontia](https://github.com/anthod0/pontia)（Apache-2.0）:** ローカルのコントロールプレーンデーモン（`pontiad`）と、デスクトップ・モバイルの両ブラウザーで使える Dashboard（`app.pontia.dev`、アプリとしてインストール可能）を組み合わせ、手元のコーディング CLI を永続的なマルチエージェント環境へ拡張します。
-  - **常駐 Bot と並列 git worktree の Helper:** 常駐する [Bot](/docs/bots) が独立した作業を 1 タスク 1 分離の [Helper](/docs/bots/helpers) に切り出します。同一リポジトリを並列編集するときは、元の Workspace から開始し、各 Helper に専用の git worktree とブランチを作らせて衝突なく進めます。
-  - **ネイティブ CLI Session の直接閲覧と引き継ぎ:** 各 Helper はネイティブ CLI 会話に紐づいた永続 Session です。Bot のステータスやリンクから任意の Helper Session をいつでも開き、リアルタイムの作業を確認したり、直接追加指示を出して引き継いだりできます。
-  - **6 つの CLI を役割別に組み合わせる Agent Profile:** 再利用可能な [Agent Profiles](/docs/agent-profiles) により、対応する 6 つの Agent Client（Claude Code、Codex、Pi、[Grok Build](/docs/agent-clients/grok)、Kiro、Google Antigravity）ごとにモデル、reasoning effort、権限モード、役割プロンプトを定義し、Bot や Helper に割り当てられます。
-  - **非同期の判断ループとデバイス内共有メモリ:** [Bot チャット](/docs/bots/chat)の Todo、引用返信、関連メッセージのコンテキストで複数の並列タスクの判断事項を整理します。同じデバイスの全 Bot は[メモリと `USER.md`](/docs/memory) を共有し、定期的な Dreaming が長期コンテキストを整理しつつ、曖昧な点は Bot を通して確認します。
-  - **E2E 暗号化されたリモートアクセスとリアルタイムプレビュー:** リモート通信はブラウザーとデバイス間でアプリケーション層のエンドツーエンド暗号化（X25519 HPKE + ChaCha20-Poly1305）を行い、デバイス自身が認可を検証します（[セキュリティ](/docs/security)）。公式 Edge に加え[セルフホスト Edge](/docs/self-hosted-edge) も運用でき、サイドパネルの[プレビュー](/docs/previews)からローカルファイルや `localhost` の開発サーバーをそのまま表示できます。
+## 選定を決める 5 つの問い
 
-## 選定を決める 5 つのアーキテクチャ上の問い
+**1. 隔離の単位**
+Grok Bot はユーザーごとに 1 台の Firecracker microVM を使うため、同一ユーザーの Bot 間でログイン状態とファイルを共有します。OpenBot や rakazo は Bot 単位でコンテナ隔離します。Pontia や Orca はホスト上の Git worktree で並列コーディングを分離し、クラウドイメージで環境を作り直す代わりにネイティブのコンパイラキャッシュ・Docker・ローカルテスト DB をそのまま活かします。
 
-ツールの見た目よりも、次の 5 つの技術的な問いに答えるほうが選定は速く正確になります。
+**2. 課金モデル**
+ローカル CLI オーケストレーションは、所有ハードウェア上で既存の Claude Code・Codex・Grok Build サブスクリプションを再利用します。ホスト型 Grok Bot はバンドルされた週次利用枠から消費し、セルフホスト VM 基盤はトークン単位の API 費用に加えてサンドボックスの計算資源コストがかかります。
 
-### 1. 分離の単位をどこに置くか
+**3. モデル制御**
+Grok Bot はモデル選択を自動ルーティングの裏に隠し、許可リストも効きません。アーキテクチャレビューと [Grok Build](/docs/agent-clients/grok) によるピンポイント修正のように作業ごとに CLI とモデルを明示的に使い分けたい場合は、[Agent Profile](/docs/agent-profiles) を持つローカルオーケストレーターが適します。
 
-xAI Grok Bot の分離単位はユーザーごとの米国 Firecracker microVM です。ローカル PC からは分離されますが、同じユーザーの複数 Bot はその VM 内のブラウザーログイン状態、ファイル、CLI 認証情報を共有します。OpenBot や rakazo などのセルフホスト VM は Bot ごとのコンテナー / サンドボックス単位で分離します。
+**4. 観測性**
+クラウド Bot はリモートデスクトップやブラウザ画面が中心です。ローカルオーケストレーターは CLI を第一級に扱い、Orca は生 CLI へ切り替えられ、Pontia は任意の Helper のネイティブセッションをローカルファイル・差分・`localhost` のサイドパネル[プレビュー](/docs/previews)と並べて開けます。
 
-Pontia や Orca のようなローカル CLI オーケストレーションでは、並列コーディングの分離単位は手元のマシンや VPS 上の **git worktree** です。各 Helper が専用のブランチと作業ツリーを持ちながら、ローカルのコンパイラキャッシュ、Docker、テスト DB、開発サーバーをそのまま使えるため、クラウドイメージ上に開発環境を作り直す手間がありません。
+**5. コードと認証情報の保管場所**
+Grok Bot はファイル・ブラウザセッション・CLI ログインを米国のクラウド VM に置きます。ローカルデーモンはホスト側に留めます。E2E リレーにおいてリレーと鍵サービスの間で信頼がどう分かれるかは、[エージェント遠隔操作の E2E 暗号化とリレー自前運用](/blog/self-hosted-relay-for-coding-agents)と[セキュリティ](/docs/security)を参照してください。
 
-### 2. サブスクリプションとコスト構造をどう設計するか
+## どの路線を選ぶか
 
-すでに Claude Code、Codex、Grok Build のサブスクリプションを契約しているなら、ローカル CLI オーケストレーションはそのログイン状態を自分の開発機や手頃な Linux VPS 上でそのまま活かせます。一方、公式 Grok Bot はバンドルされた週間利用枠で課金され、OpenBot や rakazo のようなセルフホスト VM 路線ではトークンごとの API キー費用とクラスター / サンドボックスの計算コストを組み合わせる形になります。
-
-### 3. モデル選定を自動任せにするか、役割別に指定するか
-
-xAI の公式ドキュメントには、Grok Bot にモデルセレクターはなく自動でモデルを選ぶこと、チーム allowlist は適用されないことが明記されています。設定項目を最小限にしたい場合には分かりやすい設計です。
-
-調査・設計・実装・レビューで得意なクライアントやモデルを使い分けたい開発フローでは、Pontia の [Agent Profiles](/docs/agent-profiles) を使い、[Grok Build](/docs/agent-clients/grok)、Claude Code、Codex など 6 つの CLI それぞれにモデル・reasoning effort・指示を割り当てて使い分けられます。
-
-### 4. リモート画面か、中身を見て引き継げるネイティブ CLI Session か
-
-クラウドコンピューター型はリモートデスクトップやブラウザー画面の見やすさが強みです。ローカル CLI オーケストレーション型はネイティブ CLI をそのまま扱えます。Orca はチャット UI と生の CLI を切り替えられ、Pontia はすべての Helper のネイティブ CLI Session を直接開いてツール呼び出し・差分・履歴を確認・引き継ぎでき、サイドパネルの[プレビュー](/docs/previews)でローカルファイルや `localhost` サーバーも確認できます。
-
-### 5. モバイル承認とデータの経路をどこに通すか
-
-xAI Grok Bot ではコード、ブラウザーセッション、CLI 認証情報が米国リージョンのクラウド VM に置かれます。Pontia のようなローカルデーモンと暗号化リレーの構成では、コードと CLI 認証情報を自分のデバイスや VPS に置いたまま、ブラウザーとデバイス間をアプリケーション層で E2E 暗号化し（[セキュリティ](/docs/security)）、必要に応じて[セルフホスト Edge](/docs/self-hosted-edge) で中継経路まで自社・個人管理できます。
-
-## 開発者のユースケース別おすすめ
-
-- **ローカル PC を閉じたあとも動き続けるマネージドなクラウドコンピューターと、Team Bots・エンタープライズ監査をそのまま使いたい場合:** xAI Grok Bot がそのまま合致する構成です。
-- **自社の Kubernetes クラスターや Docker ホスト上に Bot ごとのサンドボックスを立て、API キーで運用したい場合:** 路線 A の [OpenBot](https://github.com/CopilotKit/OpenBot)（Kubernetes 本番利用時は Intelligence ライセンスを確認）や [rakazo](https://github.com/elie222/rakazo)、ローカル CLI とクラウドコンピューターを併用したい場合は [OpenMausBot](https://github.com/milind-soni/OpenMausBot) を検討してください。
-- **デスクトップ IDE 中心で worktree とモバイル承認を扱いたい場合:** [Orca](https://github.com/stablyai/orca) や、ローカルエンジンに任意の Docker 分離を組み合わせられる [Suparagent](https://github.com/Anil-matcha/suparagent) が候補になります。
-- **既存の Claude Code・Codex・Pi・Grok Build・Kiro・Antigravity をそのまま活かし、自分のマシンや VPS 上でオープンソースかつローカルファーストに複数エージェントを並列運用したい場合:** [Pontia](/docs/bots) から始めてみてください。独立した git worktree で動く [Helper](/docs/bots/helpers)、役割別の [Agent Profiles](/docs/agent-profiles)、[Grok Build](/docs/agent-clients/grok) を含む 6 クライアント連携、[E2E 暗号化](/docs/security)と[セルフホスト Edge](/docs/self-hosted-edge) をまとめて利用できます。
+- **xAI Grok Bot**：ノート PC のスリープ後も常駐ブラウザセッションを動かせるマネージドクラウドコンピューター、Team Bots、Enterprise ポリシーが必要な場合。
+- **路線 A**（[OpenBot](https://github.com/CopilotKit/OpenBot)、[rakazo](https://github.com/elie222/rakazo)、[OpenMausBot](https://github.com/milind-soni/OpenMausBot)）：API キーを使い、自社 Kubernetes / Docker クラスター上で Bot 別コンテナサンドボックスを運用したい場合。
+- **[Orca](https://github.com/stablyai/orca)** または **[Suparagent](https://github.com/Anil-matcha/suparagent)**：スマホ承認付きのローカルデスクトップ IDE や軽量エンジンを求める場合。
+- **[Pontia](/docs/bots)**：Apache-2.0 の Linux / macOS デーモンで、Grok Build・Claude Code・Codex などのローカル CLI を Git worktree 並列の Helper としてブラウザ Dashboard から統括したい場合。
