@@ -76,10 +76,11 @@
     filter = chat.detail.topic?.status === 'archived' ? 'archived' : 'open'
     switcher = true
   }
+  function openTopic(id?: string) {
+    if ((id ?? null) !== chat.view.topic) void openBotView(chat.botId, {topic: id}, !!chat.view.topic)
+  }
   function selectTopic(id?: string) {
-    stack.back(() => {
-      if ((id ?? null) !== chat.view.topic) void openBotView(chat.botId, id ? {topic:id} : {}, !!chat.view.topic)
-    })
+    stack.back(() => openTopic(id))
   }
   function openMenu() {
     if (chat.view.topic) topicMenu = true
@@ -271,7 +272,8 @@
       {#key chat.draftId}<MobileMessageComposer
         bind:this={chat.composer}
         bind:value={chat.draft}
-        draftId={chat.draftId} topicTitle={chat.detail.topic?.title}
+        draftId={chat.draftId} topicTitle={chat.detail.topic?.title} topics={chat.composerTopics}
+        onSelectTopic={openTopic}
         onWorkflowOpen={openWorkflow}
         busy={chat.reloading}
         commands={online ? [{ name: '/reload', description: $t('bots.reload'), run: chat.reload }] : []}

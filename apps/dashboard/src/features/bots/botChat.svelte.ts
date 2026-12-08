@@ -3,7 +3,8 @@ import { ApiError } from "../../api/errors";
 import { createTopicCommands } from "./topicCommands.svelte";
 import { page } from "$app/state";
 import { botTopicView, openBotView } from "./topicRoute";
-import { createBotTopicDetail } from "./botTopicDetail.svelte";
+import { createInfiniteQuery } from "@tanstack/svelte-query";
+import { createBotTopicDetail, topicListOptions } from "./botTopicDetail.svelte";
 import { setBotTodo } from "./botTodos.svelte";
 import { onDestroy, onMount, tick } from "svelte";
 import { toast } from "svelte-sonner";
@@ -21,6 +22,20 @@ export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
   const view = $derived(botTopicView(page.url.searchParams));
   const detail = createBotTopicDetail(device, botId, () => view.topic);
+  const openTopics = createInfiniteQuery(
+    () => ({ ...topicListOptions(device, botId, "open"), enabled: view.mode === "stream" }),
+    () => device.queryClient,
+  );
+  $effect(() => {
+    if (
+      view.mode === "stream" &&
+      openTopics.isSuccess &&
+      openTopics.hasNextPage &&
+      !openTopics.isFetching
+    )
+      void openTopics.fetchNextPage();
+  });
+  const topics = $derived(openTopics.data?.pages.flatMap((page) => page.topics) ?? []);
   const scope = $derived(view.topic ? `${botId}:topic:${view.topic}` : botId);
   const draftId = $derived(`bot:${scope}`);
   const workflowDraft = $derived(createWorkflowReferenceDraft(device.id, draftId));
@@ -443,6 +458,9 @@ export function createBotChat(botId: string) {
       return commands.renaming;
     },
     detail,
+    get composerTopics() {
+      return view.mode === "stream" ? topics : undefined;
+    },
     get view() {
       return view;
     },

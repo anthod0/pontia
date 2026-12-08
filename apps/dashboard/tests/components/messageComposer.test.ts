@@ -90,6 +90,33 @@ test("selects slash commands with arrow keys, completes with Tab, and executes w
   expect(onSubmit).not.toHaveBeenCalled();
 });
 
+test.each(["Enter", "Tab"])(
+  "opens a filtered topic with %s and keeps surrounding draft text",
+  async (key) => {
+    const onSelectTopic = vi.fn();
+    const onSubmit = vi.fn();
+    render(MessageComposer, {
+      value: "",
+      topics: [
+        { id: "one", title: "Design review", color: "blue" },
+        { id: "two", title: "Release review", color: "green" },
+        { id: "three", title: "Other", color: "blue" },
+      ],
+      onSelectTopic,
+      onSubmit,
+    });
+    const editor = screen.getByRole("textbox");
+    await userEvent.type(editor, "draft #REVIEW");
+    await screen.findByRole("option", { name: "Design review" });
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    await fireEvent.keyDown(editor, { key: "ArrowDown" });
+    await fireEvent.keyDown(editor, { key });
+    expect(onSelectTopic).toHaveBeenCalledExactlyOnceWith("two");
+    expect(editor.textContent).toBe("draft ");
+    expect(onSubmit).not.toHaveBeenCalled();
+  },
+);
+
 test("discovers and executes concrete reasoning effort commands", async () => {
   const runLow = vi.fn();
   const runHigh = vi.fn();

@@ -19,6 +19,7 @@
   import { useDeviceRuntime } from '../../../device/context'
   import { registerShortcut } from '$lib/shortcuts/dispatch'
   import { adjacentValue } from '$lib/shortcuts/sessionNavigation'
+  import { openBotView } from '../../../features/bots/topicRoute'
   import { navigate } from '$lib/navigation'
   let {chat}: {chat:BotChatController} = $props()
   const device = useDeviceRuntime()
@@ -66,7 +67,8 @@
         <BotComposerStatus bot={timeline.bot} status={chat.workStatus} />
       {/if}
       <ProfileHint {chat} name={timeline.bot.name} />
-      {#key chat.draftId}<MessageComposer bind:this={chat.composer} draftId={chat.draftId} bind:value={chat.draft} topicTitle={chat.detail.topic?.title} placeholder={$t(chat.view.topic?'botTopics.reply':'bots.message')} fullscreen
+      {#key chat.draftId}<MessageComposer bind:this={chat.composer} draftId={chat.draftId} bind:value={chat.draft} topicTitle={chat.detail.topic?.title} topics={chat.composerTopics}
+        onSelectTopic={id => void openBotView(chat.botId, { topic: id })} placeholder={$t(chat.view.topic?'botTopics.reply':'bots.message')} fullscreen
         onWorkflowOpen={(workflowId) => panel?.viewWorkflow(workflowId)}
         prefix={chat.quote ? chip : undefined}
         onRemovePrefix={() => chat.setQuote(null)}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import type { FilePickerFileView } from '../../../api/types'
+  import type { BotTopicRef, FilePickerFileView } from '../../../api/types'
   import TopicComposerCaption from '../../../components/chat/TopicComposerCaption.svelte'
   import ChatCommandInput from '../../../components/chat/ChatCommandInput.svelte'
   import { t } from '$lib/i18n'
@@ -23,6 +23,8 @@
     onWorkflowOpen,
     draftId,
     workspaceId,
+    topics,
+    onSelectTopic,
     topicTitle,
     autofocus = false,
     commands,
@@ -33,6 +35,8 @@
   }: {
     value: string
     autofocus?: boolean
+    topics?: BotTopicRef[]
+    onSelectTopic?: (id?: string) => void
     topicTitle?: string
     workspaceId?: string
     tray?: Snippet
@@ -95,6 +99,10 @@
     event.preventDefault()
     void controller.uploads?.add(Array.from(data.files))
   }
+  function selectTopic(id?: string) {
+    if (expanded) stack.back(() => onSelectTopic?.(id))
+    else onSelectTopic?.(id)
+  }
   function holdFocus(event: MouseEvent) {
     event.preventDefault()
   }
@@ -128,13 +136,13 @@
   <div class="flex h-full flex-col gap-2">
     {#if topicTitle || hasPrefix}
       <div class="mx-3 mt-1.5 flex min-w-0 flex-col gap-0.5">
-        {#if topicTitle}<TopicComposerCaption title={topicTitle} id={captionId + "-expanded"} />{/if}
+        {#if topicTitle}<TopicComposerCaption onclose={() => selectTopic()} title={topicTitle} id={captionId + "-expanded"} />{/if}
         {@render composerPrefix()}
       </div>
     {/if}
     {#if topicTitle}{@render attachments()}{/if}
     <div class="min-h-0 flex-1 overflow-auto [&_[role=listbox]]:static" onpastecapture={paste}>
-      <ChatCommandInput
+      <ChatCommandInput {topics} onSelectTopic={selectTopic}
         history={controller.history}
         bind:this={expandedInput}
         describedBy={topicTitle ? captionId + "-expanded" : undefined}
@@ -173,14 +181,14 @@
 <div class={['mobile-glass flex flex-col rounded-composer p-1', tray && 'relative z-1']}>
   {#if topicTitle || hasPrefix}
     <div class="ml-12 mr-1.5 mt-1.5 flex min-w-0 flex-col gap-0.5">
-      {#if topicTitle}<TopicComposerCaption title={topicTitle} id={captionId} />{/if}
+      {#if topicTitle}<TopicComposerCaption onclose={() => selectTopic()} title={topicTitle} id={captionId} />{/if}
       {@render composerPrefix()}
     </div>
   {/if}
   <div class="flex items-end [&>.mobile-icon]:mb-0.5">
     <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={({value,label}) => controller.uploads?.addSecret(value,label)} onClose={focusInput}/>
   <div class="min-w-0 flex-1 [&_[role=listbox]]:max-w-full" bind:clientHeight={height} onpastecapture={paste}>
-    <ChatCommandInput
+    <ChatCommandInput {topics} onSelectTopic={selectTopic}
       history={controller.history}
       bind:this={inlineInput}
       describedBy={topicTitle ? captionId : undefined}
