@@ -1,6 +1,6 @@
 ---
-title: "Tailscale vs Cloudflare Tunnel: como acessar um servidor de agente de programação pelo celular"
-description: "Como acessar o Codex ou o Pi em um servidor doméstico ou VPS pelo celular sem abrir portas. Compara Tailscale, Cloudflare Tunnel com cloudflared e o terminal SSH no navegador da Cloudflare, com passos de configuração e armadilhas, incluindo conflitos com outras VPNs e proxies."
+title: "Tailscale vs Cloudflare Tunnel para agentes no celular"
+description: "Acesse Codex ou Pi em uma VPS ou servidor doméstico sem abrir portas. Compare Tailscale, Cloudflare Tunnel, SSH no navegador e conflitos de VPN."
 published: "2026-11-12"
 ---
 
@@ -33,7 +33,7 @@ codex            # or: pi
 # detach with Ctrl-b d
 ```
 
-Se o servidor encerra sua sessão e o tmux morre junto, a causa geralmente é o systemd. [Executando Codex e Pi em uma VPS](/blog/run-coding-agents-on-a-vps) aborda o lingering e o `KillUserProcesses`.
+Se o servidor encerra sua sessão e o tmux morre junto, a causa geralmente é o systemd. [Rodar Codex e Pi em uma VPS para programar 24/7](/blog/run-coding-agents-on-a-vps) aborda o lingering e o `KillUserProcesses`.
 
 ## Opção 1: Tailscale
 
@@ -138,6 +138,6 @@ O [Pontia](/docs/how-it-works) segue outra abordagem. O `pontiad` no servidor ab
 
 ## Relacionados
 
-- [Executando Codex e Pi em uma VPS](/blog/run-coding-agents-on-a-vps)
-- [Como usar o Codex CLI pelo celular](/blog/control-codex-cli-from-your-phone)
-- [Como usar o agente de programação Pi pelo celular](/blog/pi-coding-agent-remote-control)
+- [Rodar Codex e Pi em uma VPS para programar 24/7](/blog/run-coding-agents-on-a-vps)
+- [Codex CLI pelo celular: sessões e aprovações](/blog/control-codex-cli-from-your-phone)
+- [Como usar o agente de código Pi pelo celular](/blog/pi-coding-agent-remote-control)

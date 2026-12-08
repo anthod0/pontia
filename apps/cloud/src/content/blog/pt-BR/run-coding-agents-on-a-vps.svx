@@ -1,6 +1,6 @@
 ---
-title: "Rodando Codex e Pi em uma VPS: checklist de configuração para agentes de programação sempre ligados"
-description: "Como configurar uma VPS Linux para agentes de programação de longa duração, como Codex e Pi, e acessá-los pelo celular, abordando contas de usuário, lingering do systemd, login headless, persistência de sessões e acesso remoto sem portas abertas."
+title: "Rodar Codex e Pi em uma VPS para programar 24/7"
+description: "Configure uma VPS Linux para Codex e Pi sempre ligados: usuário dedicado, lingering do systemd, login headless, persistência e acesso móvel."
 published: "2026-11-11"
 ---
 
@@ -171,8 +171,8 @@ Você mantém cada uma dessas peças por conta própria e, no celular, opera uma
 
 ## Relacionados
 
-- [Tailscale vs Cloudflare Tunnel para acessar um servidor de agentes de programação](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)
-- [Receba uma notificação no celular quando o Codex ou o Pi precisar de você](/blog/coding-agent-phone-notifications)
-- [Como usar o Codex CLI pelo celular](/blog/control-codex-cli-from-your-phone)
-- [Como usar o agente de programação Pi pelo celular](/blog/pi-coding-agent-remote-control)
+- [Tailscale vs Cloudflare Tunnel para agentes no celular](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)
+- [Notificações no celular para Codex e Pi com ntfy](/blog/coding-agent-phone-notifications)
+- [Codex CLI pelo celular: sessões e aprovações](/blog/control-codex-cli-from-your-phone)
+- [Como usar o agente de código Pi pelo celular](/blog/pi-coding-agent-remote-control)
 - [Notas da plataforma Linux](/docs/platforms/linux) e [Segurança](/docs/security)

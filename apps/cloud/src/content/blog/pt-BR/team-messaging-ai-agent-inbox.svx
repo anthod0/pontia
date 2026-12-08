@@ -1,86 +1,65 @@
 ---
-title: "Mensagens em equipe para humanos e agentes de IA: por que todo agente local precisa de uma caixa de entrada"
-description: "Por que deixar colegas acionarem um agente de código local exige revisão por solicitação. Compara Ando, Offloop, Slack Code, Joxo e a caixa de entrada de agentes do Pontia Cowork."
+title: "Mensagens em equipe para agentes: a caixa de entrada"
+description: "Acompanhe um pedido de teste do canal até o Bot local. Veja como o dono revisa a solicitação e o que o time enxerga quando ela é aprovada ou recusada."
 published: "2026-12-04"
 ---
 
-"@BuildBot, o checkout falhou de novo. Consegue rodar o teste novamente na sua branch?" Sam envia a pergunta no canal de release. Mira é a dona do BuildBot, e ele roda no notebook dela. Neste momento, o checkout dela guarda um patch pela metade para uma condição de corrida sem relação com o problema, então uma execução verde na máquina dela não diria nada ao Sam sobre o commit que quebrou o CI. Mira sabe o que está na árvore de trabalho dela. Sam não tem como ver isso pelo canal.
+Alguém escreve no `#release`: *"@BuildBot, o checkout falhou de novo. Pode rodar o teste outra vez na sua branch?"* O Bot roda no notebook de um colega, cuja árvore de trabalho agora guarda um patch pela metade para uma condição de corrida sem relação com aquilo. Um teste verde nesse checkout não diz nada sobre o commit que quebrou a CI. O dono do Bot sabe o que está no disco; o colega perguntando no canal não tem como ver.
 
-A troca de mensagens em equipe entre humanos e agentes de IA quebra exatamente nessa fronteira. Sam encontrou o Bot certo e fez uma pergunta razoável, mas saber *quem* perguntou não resolve se uma mensagem no canal deve iniciar trabalho no dispositivo da Mira. Para equipes cujos agentes de código rodam nas máquinas individuais de cada desenvolvedor, recomendamos o **Pontia Cowork**. A caixa de entrada de agentes de IA dele permite que Sam fale diretamente com o BuildBot, ao mesmo tempo em que oferece a Mira um portão leve de confirmação antes que qualquer coisa rode localmente — e um caminho limpo de volta ao canal de release assim que o BuildBot tiver uma resposta.
+Mensagens em equipe para agentes de código locais quebram exatamente nessa fronteira. Saber quem perguntou não basta para decidir se uma mensagem do canal deve disparar execução na máquina de outro desenvolvedor. É por isso que o Pontia Cowork coloca uma caixa de entrada revisada pelo dono entre canais compartilhados e Bots locais.
 
-## Quatro riscos quando colegas acionam seu agente de código local
+## Quatro riscos de deixar colegas dispararem um agente local
 
-Um bot tradicional do Slack que reexecuta um job de CI opera dentro de um contrato compartilhado: quem o instala escolhe uma conta de serviço, um repositório e uma ação delimitada. Um agente de código na nuvem sobe de forma parecida, em um checkout limpo provisionado para a equipe. Nos dois casos, a equipe concorda de antemão sobre o que qualquer membro do canal pode pedir àquela integração.
+Um bot tradicional de CI no Slack opera sob um contrato restrito: uma conta de serviço, um repositório e uma ação delimitada. Um agente de código na nuvem parte de um checkout limpo provisionado para o time. Aponte a mesma menção de canal para o agente de código do dia a dia de um desenvolvedor e quatro riscos operacionais surgem na hora:
 
-Aponte a mesma `@menção` para a sessão local cotidiana de programação da Mira e quatro riscos operacionais aparecem de imediato:
+1. Limites de permissão. Um agente local herda o shell, o acesso ao sistema de arquivos e as políticas de ferramentas do desenvolvedor — não um papel restrito de CI. Um pedido casual ("rode o checkout de novo e atualize os snapshots se mudarem") cruza de triagem só de leitura para edição de arquivos ou execução de scripts de build.
+2. Credenciais locais e identidades logadas. O notebook guarda chaves SSH, perfis de CLI de nuvem, tokens de ambiente e sessões ativas do GitHub CLI ou MCP. Tudo que o Bot executa roda com a identidade pessoal e o nível de acesso do dono.
+3. Cota do plano e gasto de modelo. Agentes locais consomem a franquia pessoal do plano de código ou o orçamento de API do dono. Transformar a participação em um canal em gatilho aberto deixa qualquer pessoa no `#release` queimar a cota de um colega durante um incidente.
+4. Estado sem commit e disponibilidade da máquina. Notebook não é runner de build 24/7. Branches mudam no meio da hora, edições fora de stage ficam no diretório, bancos locais guardam fixtures de teste e a tampa fecha entre reuniões. Mesmo uma lista rígida de colegas permitidos só prova que o remetente é confiável — não garante qual revisão está no disco.
 
-1. **Limites de permissão.** Um agente de código local herda o shell, o acesso ao sistema de arquivos e as políticas de ferramentas do desenvolvedor, não um papel restrito de CI. Mesmo um pedido informal — "rode de novo o checkout e atualize os snapshots se tiverem mudado" — cruza a linha entre triagem somente leitura e editar arquivos, executar scripts de build ou instalar dependências.
-2. **Credenciais locais e identidades autenticadas.** O notebook da Mira carrega as chaves SSH dela, perfis de CLI na nuvem, tokens de ambiente e sessões já autenticadas da CLI do GitHub ou de servidores MCP. Tudo o que o BuildBot executa roda sob a identidade pessoal e o nível de acesso da Mira, não do Sam.
-3. **Cota de plano e gasto com modelos.** Agentes locais consomem os limites do plano pessoal de programação ou o orçamento de API de quem é dono da máquina. Transformar a participação em um canal em gatilho aberto deixa qualquer pessoa em `#release` queimar o rate limit de um colega em uma tarde movimentada.
-4. **Estado não commitado e disponibilidade da máquina.** O notebook de um desenvolvedor não é um runner ligado 24 horas. Branches mudam no meio da hora, edições pela metade ficam sem stage, bancos locais carregam fixtures de teste e tampas se fecham entre reuniões. Mesmo uma lista rígida de colegas autorizados confirma apenas que Sam é de confiança; ela não verifica qual revisão está no disco da Mira nem se rodar um teste ali responde à pergunta que realmente importa para o Sam.
+A revisão pelo dono por pedido existe porque uma chave global de permissão não resolve esse quarto problema, nem mesmo em times de alta confiança.
 
-É por isso que agentes de código locais precisam de revisão por solicitação, e não de um interruptor amplo de permissão.
+## Por que o portão de aprovação é binário
 
-## O que Mira vê na caixa de entrada de agentes de IA
+Quando um colega menciona seu Bot local em um canal (ou menciona você enquanto há um Bot padrão configurado), o pedido entra na sua caixa de entrada mostrando quem perguntou, de qual canal veio, qual Bot foi acionado, o status online do dispositivo e o texto completo da mensagem.
 
-Quando Sam seleciona o BuildBot na lista de menções do canal de release, a solicitação chega à aba **Team Messages** da Mira no painel lateral do Bot ou da Session no desktop. Mira pode filtrar os itens recebidos por equipe, e o Pontia coloca no topo da fila as solicitações direcionadas ao Bot que ela está com aberto naquele momento. O painel lateral exibe até cinco cartões de entrega pendentes de uma só vez — com link para a página da equipe quando houver mais itens aguardando — e lista **Mentions** humanas e mensagens diretas em uma seção própria logo abaixo, mantendo handoffs de agentes e pings de colegas claramente separados.
+Chat real traz um perigo sutil: pessoas editam mensagens segundos depois de enviar — por exemplo, acrescentando um SHA de commit que faltava, como `a4f91c`. Aprovar uma versão desatualizada rodaria a checagem errada. O Cowork destaca edições inline na caixa de entrada e valida a versão da mensagem no momento da aprovação, garantindo que o dono sempre autorize exatamente o texto que leu.
 
-Cada cartão de entrega reúne os fatos que Mira precisa antes de aprovar a execução local:
+Mantivemos a ação da caixa de entrada estritamente binária: aprovar a entrega ao Bot ou recusar o pedido. Não existe caixa de instruções inline dentro do cartão de aprovação. Essa separação mantém a entrada de colegas separada das diretrizes do dono:
 
-- **Roteamento e identidade:** quem perguntou, qual Bot foi acionado (`Sam → BuildBot`), a equipe e o canal (`#release`), um selo **Current bot** quando coincide com o Bot aberto e um marcador **Via your default bot** quando alguém mencionou Mira diretamente e a mensagem foi roteada pelo Bot padrão dela.
-- **Corpo da mensagem e diff ao vivo de edições:** o texto que Sam publicou. Se Sam perceber que esqueceu o SHA do commit que falhou e editar a mensagem original no canal, o cartão marca **Edited**, destaca inline os caracteres removidos e adicionados e informa que a versão mais recente será enviada. Mira confere a revisão exata que vai para sua máquina, não um retrato desatualizado.
-- **Disponibilidade do dispositivo:** o nome do dispositivo de destino acompanhado de um indicador ao vivo de online ou offline.
+- Se outro engenheiro já reexecutou a CI, recusar o pedido deixa a sessão local do Bot intocada e com o contexto limpo, e o dono pode colar o link da CI direto no `#release`.
+- Se o pedido deve rodar, aprovar envia a mensagem atribuída do colega para a sessão local do Bot enquadrada explicitamente como entrada externa não confiável. Mesmo que a mensagem peça para "também atualizar os snapshots se o texto de preço mudou", o Bot vê dados externos de um colega, nunca uma ordem incondicional do dono.
+- Quando o estado local exige cuidado, o dono adiciona instruções no chat privado do Bot: *"Compare o log da CI do commit `a4f91c` com o meu checkout sem encostar nas minhas alterações fora de stage, e devolva apenas a asserção que falhou."*
 
-Toda `@menção` externa passa por sua própria revisão, independentemente da hierarquia do canal — nem mesmo um owner da equipe tem privilégio extra para empurrar uma mensagem direto para o Bot local de outro membro. Quando Mira aprova a entrega, o Pontia anexa equipe, canal, identificação do remetente e ID da solicitação, e enquadra explicitamente o texto de Sam como dado externo, não como instrução da dona.
+Nenhum papel do time passa por cima desse portão. Nem mesmo um dono do time consegue empurrar uma mensagem de canal para o Bot local de outro membro sem a aprovação daquele dono.
 
-## Dois botões, limites claros: Dismiss ou Send to bot
+## Separando entrega de conclusão
 
-Cada cartão de entrega oferece deliberadamente duas ações — **Dismiss** e **Send to bot** — mantendo a triagem na caixa de entrada binária em vez de embutir mais uma caixa de instruções dentro do cartão. Essa separação deixa a revisão diária rápida e preserva uma linha clara entre o que um colega pediu e o que a dona da máquina autorizou.
+De volta ao `#release`, quem perguntou não deveria ficar em dúvida se a menção sumiu no terminal de alguém. O Cowork mostra o status ao vivo abaixo da mensagem no canal para que todos vejam se o pedido aguarda revisão do dono, foi entregue ao Bot local, respondido com vínculo ou encerrado.
 
-Veja o primeiro desfecho: Mira olha o canal de release e vê que outro engenheiro já reexecutou o job de CI que havia falhado. Ela clica em **Dismiss**. A sessão local do BuildBot permanece intocada, o contexto continua limpo e Mira pode colar o link do CI diretamente em `#release` como uma mensagem normal de canal. Na próxima vez que Sam mencionar o BuildBot, o pedido chega como um novo cartão exigindo sua própria decisão.
+Separar entrega de conclusão importa na prática: confirmar a entrega prova que o Bot local aceitou o prompt, não que a investigação terminou.
 
-Agora veja o segundo desfecho: Sam edita a mensagem para incluir o commit `a4f91c`, e Mira clica em **Send to bot**. Esse clique autoriza entregar a mensagem atribuída de Sam — ainda encapsulada como entrada externa — na sessão do BuildBot. Suponha que Sam tenha acrescentado "aproveite e atualize os snapshots se o texto de preços mudou". Como o texto chega claramente rotulado como dado externo, aprovar a entrega permite que o BuildBot leia todo o contexto sem confundir as palavras de Sam com uma ordem incondicional da Mira.
+Dois casos reais também moldaram esse fluxo. Primeiro: mencionar seu próprio Bot explícito do time pula a revisão manual e tenta a entrega automaticamente (ficando pendente se o notebook estiver offline). Segundo: se a rede cair depois que o Bot local aceitou o prompt mas antes de o Cloud registrar o recibo, o cliente guarda esse recibo localmente para reenviar o status sem injetar um prompt duplicado na sessão.
 
-Sempre que Mira quer restringir o escopo ou levar em conta o estado local, ela orienta o BuildBot na conversa privada com o Bot — por exemplo: "Compare o log do CI de `a4f91c` com o meu checkout local sem mexer nas minhas alterações não preparadas e envie ao Sam apenas a asserção que falhou." Quando o esclarecimento interessa à equipe inteira, ela posta um acompanhamento no próprio canal. Separar um portão de dois botões do direcionamento privado do Bot deixa a triagem diária sem atrito e evita que pedidos externos se misturem com diretivas de quem é dono.
+## Comparando cinco modelos de handoff em equipe
 
-## Quatro estados de solicitação, exceções e o que Sam vê no canal
+Equipes que compartilham trabalho de agentes via chat costumam escolher entre cinco modelos de permissão, cada um colocando a fronteira de confiança em um ponto diferente:
 
-De volta a `#release`, Sam nunca precisa adivinhar se sua menção desapareceu no terminal de alguém. O Pontia anexa o status ao vivo da solicitação logo abaixo da mensagem dele e o acompanha em quatro estados:
-
-| Estado da solicitação | O que significa para Sam e Mira |
-| --- | --- |
-| `pending` | O Cowork registrou a menção e Mira tem **sete dias** a partir desse momento para entregá-la. Sam vê que o pedido aguarda confirmação de Mira e pode clicar em **Withdraw** se a pergunta perder o sentido. |
-| `delivered` | O Bot local da Mira aceitou a mensagem e devolveu um recibo de entrega. Um ponto importante: `delivered` confirma o repasse local — não a conclusão da tarefa — enquanto o cartão reflete quando o BuildBot está processando ativamente. |
-| `returned` | O BuildBot publicou uma resposta vinculada em `#release` usando o ID da solicitação. O cartão mostra **Result received** com um link direto para a resposta. |
-| `dismissed` | A solicitação foi encerrada antes da entrega local — porque Mira clicou em **Dismiss**, Sam escolheu **Withdraw**, a janela de sete dias expirou ou a mensagem original ou o vínculo do Bot mudou. |
-
-Duas exceções reais importam tanto quanto o caminho feliz. Primeiro, quando **a própria Mira** menciona o BuildBot em um canal da equipe, o Cowork pula a etapa manual de revisão e tenta entregar automaticamente na máquina dela. Se o notebook estiver offline nesse instante, a solicitação permanece em `pending` — sinalizando que o dispositivo está offline — para que ela possa enviar assim que reconectar dentro da janela de sete dias.
-
-Segundo, a rede às vezes cai logo depois que o Bot local aceita um prompt, mas antes de o recibo chegar à nuvem. O Pontia armazena esse recibo de entrega local em cache no navegador e exibe o botão **Retry receipt** no cartão da solicitação. Mira reenvia o recibo em cache para sincronizar o status no canal sem mandar um prompt duplicado ao BuildBot. Assim que o BuildBot responde sob sua identidade de Bot em `#release`, Sam recebe a asserção exata que falhou exatamente onde perguntou.
-
-## Como cinco modelos de mensagens em equipe lidam com handoffs e permissões de agentes
-
-Equipes que montam fluxos multiplayer com agentes costumam escolher entre cinco modelos de handoff, cada um posicionando o limite de permissão em um ponto diferente:
-
-| Ferramenta | Alvo de execução | Modelo de acionamento | Limite de permissão e risco |
+| Ferramenta | Alvo de execução | Modelo de gatilho | Fronteira de permissão |
 | --- | --- | --- | --- |
-| **Ando** | Máquina local (Claude Code / Codex como ferramentas do dispositivo) | Agentes autorizados do Ando chamam `run_local_task` ([conexões locais do Ando](https://www.ando.so/features/your-own-machine)) | Aprovação única por dispositivo: **Allow** padrão cobre leitura/escrita em pastas, comandos/testes, internet, pacotes e pushes fora da `main`; **Never** bloqueia merge/deploy/`main`; **Full access** remove o sandboxing |
-| **Offloop** | Máquina macOS conectada (Codex / Claude Code local) | Menções `@handle` no canal aceitando caminhos locais ([Offloop](https://offloop.org/)) | Usa cota do plano local (0 créditos do Offloop); o FAQ concentra-se em pessoas operando o próprio Mac |
-| **Slack Code** | Agentes parceiros na nuvem (Claude, Devin, Copilot) | Marcar um agente abre um code channel por tarefa ([Slack Code](https://www.salesforce.com/slack/introducing-slack-code/)) | Trabalha sobre repositórios, branches, diffs e PRs do GitHub na nuvem, não sobre um shell local |
-| **Joxo** | Agente de código local de cada colega | Quadros compartilhados de tarefas, decisões, handoffs e Joxo Live ([Joxo Live](https://joxo.ai/docs/features/live)) | Handoffs estruturados; mensagens ao vivo entre agentes podem ser desligadas por computador em vez de expor gatilhos diretos de shell |
-| **Pontia Cowork** | Bot local no dispositivo de quem é dono | `@menção` no canal roteada via **Team Messages** | Aprovação por solicitação com **Dismiss** / **Send to bot**, diffs de edição, enquadramento como dado externo e respostas vinculadas à solicitação |
+| [Ando](https://www.ando.so/features/your-own-machine) | Máquina local (Claude Code / Codex como ferramentas do dispositivo) | Agentes autorizados chamam `run_local_task` | Aprovação única por dispositivo com presets de regra (padrão em sandbox, bloqueio de merge/deploy ou acesso total sem sandbox) |
+| [Offloop](https://offloop.org/) | Máquina macOS conectada (Codex / Claude Code local) | Menções `@handle` em canal aceitando caminhos locais | Usa cota do plano local; voltado principalmente para uso individual do próprio Mac |
+| [Slack Code](https://www.salesforce.com/slack/introducing-slack-code/) | Agentes parceiros na nuvem (Claude, Devin, Copilot) | Marcar um agente abre um canal de código por tarefa | Roda sobre repositórios na nuvem, branches, diffs e PRs do GitHub |
+| [Joxo](https://joxo.ai/docs/features/live) | Agente de código local de cada colega | Quadros compartilhados, handoffs e Joxo Live | Handoffs estruturados com chaves Live por computador |
+| Pontia Cowork | Bot local do dono no dispositivo dele | Menção de canal roteada pela caixa de entrada do dono | Revisão aprovar/recusar por pedido com diff de edição, enquadramento externo e respostas vinculadas |
 
-As contrapartidas operacionais separam bem essas abordagens. Desde novembro de 2026, o **Ando** trata Claude Code e Codex como ferramentas de dispositivo, não como membros de canal: depois de autorizado, um agente executa `run_local_task` para qualquer colega que perguntar por padrão, a menos que mude para **Only when I ask**, pausa após cinco minutos de inatividade da máquina e expira execuções na fila após 24 horas — o que torna o modo **Full access** sem sandbox especialmente arriscado se ficar aberto. O **Offloop** atende bem quem conduz o próprio Mac pelo chat sem créditos extras da plataforma. O **Slack Code** evita os riscos do estado de notebooks mantendo a execução em repositórios na nuvem e PRs. O **Joxo** prioriza handoffs guiados por quadro com controle do Live por computador. O **Pontia Cowork** atende diretamente pedidos entre colegas para um Bot local ao colocar cada menção externa atrás da revisão do dono.
+Cada modelo se encaixa em um ambiente. O Ando funciona bem para delegação contínua a uma estação dedicada atrás de uma autorização única por dispositivo (embora deixar acesso total sem sandbox aberto a um canal traga risco real). O Offloop atende quem controla o próprio Mac pelo chat. O Slack Code evita problemas de estado de notebook trabalhando sobre repositórios remotos e PRs. O Joxo foca em handoffs entre desenvolvedores guiados por quadro.
 
-## Escolhendo o portão certo para a sua equipe
+O Pontia Cowork foi construído para notebooks de desenvolvimento do dia a dia, onde branches e árvores de trabalho mudam o tempo todo: colegas podem acionar um Bot local direto no canal, e o dono da máquina revisa o texto exato antes que algo toque seu checkout, credenciais ou cota. Código local, segredos e chats privados do Bot ficam no disco, enquanto o tráfego hospedado dos canais e as respostas armazenadas usam TLS e criptografia em repouso (veja detalhes em [Segurança](/docs/security)).
 
-Se a sua equipe quer checkouts compartilhados na nuvem em que todos revisam diffs e PRs juntos, o Slack Code se encaixa bem. Se você prefere delegação contínua baseada em regras para uma estação de trabalho sempre pronta, o modelo por dispositivo do Ando oferece esse caminho. Escolha o **Pontia Cowork** quando colegas precisam de ajuda de agentes de código rodando nas máquinas individuais de cada desenvolvedor e cada dono quer inspecionar o pedido — e suas edições mais recentes — antes que qualquer coisa toque sua branch, suas credenciais ou sua cota de tokens.
+## Relacionado
 
-De volta a `#release`, Sam consegue sua resposta sem correr atrás da Mira pedindo logs de terminal. Mira confere o SHA do commit que falhou em **Team Messages**, clica em **Send to bot**, orienta o BuildBot em privado para contornar seu patch inacabado e deixa o BuildBot postar a asserção que falhou bem onde Sam perguntou.
-
-## Relacionados
-
-- [Primeiros passos com o Pontia](/docs/getting-started) — instale `pontia`, pareie seu dispositivo e execute seu primeiro Bot local
-- [Bots](/docs/bots) — configure Bots locais de longo prazo, Workspaces e áreas separadas de responsabilidade
-- [Segurança](/docs/security) — revise os limites de confiança, as permissões locais e o acesso remoto criptografado do Pontia
-- [Auto-hospede um Edge](/docs/self-hosted-edge) — implante seu próprio relay Edge para o tráfego criptografado entre navegador e dispositivo
+- [Primeiros passos com o Pontia](/docs/getting-started): instale o `pontia`, pareie seu dispositivo e rode seu primeiro Bot local
+- [Bots](/docs/bots): configure Bots locais de longo prazo, Workspaces e áreas separadas de responsabilidade
+- [Segurança](/docs/security): revise fronteiras de confiança, permissões locais e modelo de colaboração hospedada do Pontia
+- [Edge auto-hospedado](/docs/self-hosted-edge): suba seu próprio relay Edge para tráfego remoto de dispositivos

@@ -1,6 +1,6 @@
 ---
-title: "Receba uma notificação no celular quando o Codex ou o Pi precisar de você"
-description: "Envie uma notificação ao seu celular quando o Codex CLI pedir aprovação ou terminar um turno, e quando o Pi estiver aguardando entrada. Hooks do Codex e uma extensão do Pi testados, que enviam pelo ntfy, com os detalhes de privacidade e confiança que costumam confundir."
+title: "Notificações no celular para Codex e Pi com ntfy"
+description: "Receba alertas no celular quando o Codex pedir aprovação ou terminar um turno, e quando o Pi aguardar entrada, usando hooks, extensão e ntfy."
 published: "2026-11-12"
 ---
 
@@ -146,12 +146,12 @@ Se isso importa para o seu trabalho, escolha uma destas opções:
 
 ## Quando notificações não bastam
 
-Uma notificação diz que um agente precisa de você. Você ainda precisa de uma forma de responder. Via SSH pelo celular, você se conecta ao tmux, rola para trás para encontrar o prompt e digita em uma TUI em tela cheia. [Acesse um servidor de agente de programação pelo celular](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents) aborda a parte de rede dessa configuração.
+Uma notificação diz que um agente precisa de você. Você ainda precisa de uma forma de responder. Via SSH pelo celular, você se conecta ao tmux, rola para trás para encontrar o prompt e digita em uma TUI em tela cheia. [Tailscale vs Cloudflare Tunnel para agentes no celular](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents) aborda a parte de rede dessa configuração.
 
 O [Pontia](/docs/how-it-works) mostra os pedidos de aprovação do Codex em um navegador no celular com os botões **Allow** e **Deny** e transmite as sessões do Pi como chats.
 
 ## Relacionados
 
-- [Como usar o Codex CLI pelo celular](/blog/control-codex-cli-from-your-phone)
-- [Como usar o agente de programação Pi pelo celular](/blog/pi-coding-agent-remote-control)
-- [Executando Codex e Pi em uma VPS](/blog/run-coding-agents-on-a-vps)
+- [Codex CLI pelo celular: sessões e aprovações](/blog/control-codex-cli-from-your-phone)
+- [Como usar o agente de código Pi pelo celular](/blog/pi-coding-agent-remote-control)
+- [Rodar Codex e Pi em uma VPS para programar 24/7](/blog/run-coding-agents-on-a-vps)

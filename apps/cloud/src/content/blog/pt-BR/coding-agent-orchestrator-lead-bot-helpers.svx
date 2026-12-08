@@ -1,115 +1,74 @@
 ---
-title: "Do Agent Harness ao Coding Agent Orchestrator: Lead Bot + Helpers vs. pipelines por papéis"
-description: "Por que a orquestração multiagente de código falha sem isolamento de tarefas e higiene de contexto. Compara orquestradores em tmux, pipelines por estágio, Subagents e Agent Teams do Claude Code, e o modelo do Pontia com Lead Bot + Helpers isolados."
+title: "Orquestração de agentes de código: Lead Bot e Helpers"
+description: "Compare tmux, pipelines por papéis, Agent Teams e Helpers do Pontia. Veja como cada modelo lida com edições paralelas, isolamento e contexto."
 published: "2026-11-27"
 ---
 
-Rodar um único agente de código no terminal é simples. Rodar três ou quatro em paralelo no mesmo repositório começa a quebrar rápido: checkouts compartilhados colidem, sessões longas acumulam rastros obsoletos e uma única pergunta sem resposta trava tarefas que poderiam continuar avançando.
+Rodar um agente de código no terminal é simples. Rodar três ou quatro em paralelo no mesmo repositório quebra rápido: checkouts compartilhados colidem, sessões longas acumulam contexto vencido e uma única pergunta bloqueada trava tarefas que não têm relação com ela.
 
-Este artigo separa com clareza o papel de um **agent harness** do papel de um **coding agent orchestrator**, compara os quatro padrões de **multi-agent orchestration** usados na prática e analisa os quatro problemas de engenharia que decidem se agentes em paralelo realmente economizam tempo.
+Foram essas restrições que moldaram o [Pontia](https://github.com/anthod0/pontia), nosso orquestrador local de agentes de código. A seguir, separamos o que é agent harness do que é orquestrador, comparamos os quatro padrões de orquestração usados na prática e analisamos os quatro modos de falha que definem se agentes paralelos realmente economizam tempo.
 
-## Agent harness vs. coding agent orchestrator
+## Agent harness vs. orquestrador de agentes de código
 
-Discussões sobre orquestração de agentes de código costumam misturar duas camadas distintas: o harness que envolve um único loop de modelo e o orquestrador que coordena várias execuções independentes no código.
+Discussões sobre multiagente costumam misturar duas camadas: o harness que envolve um único loop de modelo e o orquestrador que coordena várias execuções independentes.
 
-Um **agent harness** (ou **AI harness**) é a camada de engenharia em volta de um loop de modelo. Ele cuida de execução e permissões de ferramentas, isolamento de ambiente, persistência de sessão, compactação de contexto e interrupção humana. Três referências técnicas primárias mostram para onde essa camada está convergindo:
+Um agent harness envolve um único loop de modelo. Ele controla execução de ferramentas, permissões, limites de shell e sistema de arquivos, persistência de sessão, compactação e interrupção humana. Três referências primárias mostram para onde essa camada está convergindo:
 
-- O **[Pi](https://pi.dev)** ([código no GitHub](https://github.com/earendil-works/pi)) é um **Pi agent harness** deliberadamente minimalista. Ele traz um prompt de sistema enxuto, lê arquivos do projeto como `AGENTS.md` e `SYSTEM.md`, permite substituir a compactação, carrega skills sob demanda e expõe hooks de extensão—deixando subagentes, modos de plano e listas de tarefas fora do núcleo para que cada engenheiro monte o próprio fluxo.
-- A arquitetura de **[Managed Agents da Anthropic](https://www.anthropic.com/research/managed-agents)** desacopla três interfaces que costumam nascer misturadas: a **session** (um log append-only de eventos), o **harness** (o loop que chama o modelo e roteia ferramentas) e o **sandbox** (o ambiente de execução). Essa separação torna explícito um princípio central: uma sessão durável não é a mesma coisa que uma janela de contexto.
-- O guia **[Effective Context Engineering da Anthropic](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)** explica por que higiene de contexto é requisito de engenharia: o orçamento de atenção do modelo se degrada conforme o contexto cresce, exigindo compactação, anotações estruturadas fora do prompt e contextos isolados para subtarefas.
+- O [Pi](https://pi.dev) ([GitHub](https://github.com/earendil-works/pi)) mantém o núcleo mínimo: prompt enxuto, `AGENTS.md` e `SYSTEM.md`, compactação substituível, skills sob demanda e hooks de extensão — deixando de propósito subagentes, modos de plano e listas de tarefas fora do núcleo.
+- A arquitetura [Managed Agents da Anthropic](https://www.anthropic.com/research/managed-agents) desacopla sessão (log de eventos append-only), harness (loop de modelo e ferramentas) e sandbox (ambiente de execução), deixando explícito que uma sessão durável não é uma única janela de contexto.
+- O artigo [Effective Context Engineering da Anthropic](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) explica por que a atenção se degrada conforme os tokens se acumulam, motivo pelo qual loops confiáveis dependem de compactação, notas externas e contextos isolados por subtarefa.
 
-Um **coding agent orchestrator** opera uma camada acima do harness. SDKs genéricos de orquestração de aplicações com LLM, como LangGraph ou CrewAI, resolvem outro tipo de problema: montar grafos e pipelines customizados de aplicação em código. Já um coding agent orchestrator coordena agentes de código vivos—Claude Code, Codex, Grok Build, Pi, Kiro ou Google Antigravity—agindo diretamente sobre repositórios, shells, compiladores, suítes de testes e branches Git.
+O orquestrador de agentes de código fica acima do harness. Diferente de SDKs de fluxo LLM como LangGraph ou CrewAI, ele coordena CLIs vivas ligadas a repositórios reais (Claude Code, Codex, OpenCode, Grok Build, Pi, Kiro ou Antigravity) rodando contra shells, compiladores, testes e branches Git de verdade. Ele resolve três problemas operacionais: isolamento de execução, higiene de contexto e decisões humanas assíncronas.
 
-Por isso, um bom coding agent orchestrator não é "colocar mais personas conversando na mesma sala". Ele se apoia em harnesses confiáveis para resolver três problemas práticos:
+## Quatro padrões de orquestração comparados
 
-1. **Isolamento de execução**, para que agentes em paralelo não sobrescrevam arquivos nem corrompam o estado do Git uns dos outros.
-2. **Higiene de contexto**, para que cada tarefa comece com um orçamento de atenção limpo, sem herdar ruído de tarefas anteriores.
-3. **Decisões humanas assíncronas**, para que uma dúvida ou aprovação não congele frentes independentes.
-
-## Quatro padrões de orquestração de agentes de código comparados
-
-Equipes de engenharia que rodam múltiplos agentes de código costumam adotar um destes quatro padrões, cada um com seu ponto forte e seu limite operacional.
-
-| Padrão | Mecanismo central | Onde funciona melhor | Principal limite de engenharia |
+| Padrão | Mecanismo | Melhor encaixe | Onde quebra |
 | --- | --- | --- | --- |
-| **Terminais manuais / tmux** | Um CLI de agente por painel ou janela do tmux (ex.: AWS CLI Agent Orchestrator) | Visibilidade direta do terminal, abstração mínima, experimentos rápidos ou repositórios separados | Isolamento de terminal não é isolamento de Git worktree; checkouts compartilhados colidem e aprovações exigem checar janelas manualmente |
-| **Pipelines por papel/estágio** | Agentes dedicados por etapa: Planner → Coder → Reviewer | Especificações congeladas, artefatos formais entre etapas e portões independentes de aceite | Em alterações exploratórias no mesmo código, a passagem de bastão perde contexto implícito e gera ping-pong entre código e revisão |
-| **Subagents e Agent Teams em um único CLI** | Subagentes ou instâncias paralelas dentro de um mesmo CLI (ex.: Claude Code) | Manter buscas ruidosas fora da sessão principal ou explorar módulos sem sobreposição no mesmo CLI | Subagents focam subtarefas curtas; equipes com múltiplas instâncias multiplicam tokens e permanecem restritas a um único fornecedor |
-| **Lead Bot + Helpers isolados** | Coordenador que cria Helpers novos de ponta a ponta por módulo (Pontia) | Tarefas abertas em paralelo com vários CLIs nativos | Exige fatiar módulos com fronteiras claras e comandos de verificação para cada Helper entregar com autonomia |
+| Terminais manuais / tmux | Uma CLI por painel tmux (ex.: AWS CLI Agent Orchestrator) | Acesso direto à TUI, zero abstração, repositórios separados | Isola a saída do terminal, não a árvore de trabalho; checkouts compartilhados colidem e aprovações exigem vigiar painéis |
+| Pipelines por papel / etapa | Agentes dedicados por fase (Planner, Coder, Reviewer) | Especificações congeladas, artefatos explícitos por etapa, aceite independente | Passagens de bastão perdem contexto implícito em edições iterativas, gerando vai-e-vem e gasto extra de tokens |
+| Subagentes e Agent Teams de CLI única | Subagentes internos ou pares na mesma CLI (ex.: Claude Code) | Buscas ruidosas ou exploração paralela dentro de um único fornecedor | Subagentes têm escopo curto; Agent Teams escalam custo de tokens linearmente e prendem você a uma CLI |
+| Lead Bot e Helpers isolados | Um coordenador despachando Helpers novos de ponta a ponta por módulo (Pontia) | Trabalho paralelo entre CLIs nativas em módulos separáveis | Exige fronteiras claras de módulo e verificações; edições muito acopladas continuam gerando conflitos de merge |
 
-### 1. Múltiplos terminais manuais e orquestradores em tmux
+### 1. Múltiplos terminais e orquestradores em tmux
 
-O padrão mais direto é abrir várias janelas do tmux com um agente em cada uma. Ferramentas como o [AWS CLI Agent Orchestrator](https://github.com/awslabs/cli-agent-orchestrator) estruturam esse modelo de **Claude Code tmux orchestrator**: cada agente ganha sua janela do tmux mantendo a transparência total do CLI original via `tmux attach`.
+Rodar uma CLI por painel ou janela do tmux é a abordagem mais antiga. Projetos como o [AWS CLI Agent Orchestrator](https://github.com/awslabs/cli-agent-orchestrator) formalizam esse modelo com uma janela por agente e `tmux attach` nativo.
 
-Funciona bem quando você quer abstração quase zero sobre a TUI nativa ou quando cada agente atua em um repositório diferente.
+Funciona bem em repositórios separados ou quando você não quer nenhuma camada acima da TUI nativa. Quebra no momento em que dois agentes modificam o mesmo checkout: o tmux isola a saída do terminal, mas não arquivos, caches de build nem `git status`. Conferir aprovações travadas em seis painéis também transforma você em um loop de polling.
 
-O limite aparece assim que dois agentes alteram o mesmo repositório. Uma janela do tmux isola o processo de terminal, não a árvore de arquivos. Dois agentes no mesmo checkout sobrescrevem arquivos simultaneamente, disputam caches de build e misturam alterações no `git status` se você não preparar worktrees separados por fora. Além disso, acompanhar aprovações e perguntas em meia dúzia de janelas vira monitoramento manual constante.
+### 2. Pipelines divididos por papel ou etapa
 
-### 2. Pipelines divididos por papel e estágio (Planner → Coder → Reviewer)
+Pipelines verticais colocam agentes separados para planejar, codar e revisar. Os textos da Anthropic sobre [harnesses eficazes para agentes de longa duração](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) e [design de harness para apps de longa duração](https://www.anthropic.com/research/harness-design-long-running-apps) exploram loops em várias etapas com arquivos de progresso e avaliadores separados, e projetos como [oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) levam papéis em etapas para o Claude Code.
 
-O segundo padrão divide o trabalho verticalmente: um agente planeja, outro implementa e um terceiro revisa ou testa. Os relatos técnicos da Anthropic sobre [harnesses eficazes para agentes de longa duração](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) e [design de harness para aplicações de longa duração](https://www.anthropic.com/research/harness-design-long-running-apps) detalham loops em fases com arquivos explícitos de progresso e avaliadores separados; na comunidade, projetos como o [oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) levam esse modelo de papéis para um fluxo de **Claude Code orchestrator**.
+Dividir por papel compensa quando a especificação está congelada de antemão e um avaliador independente precisa conferir critérios de aceite sem carregar as premissas de quem implementou. Em mudanças iterativas sobre código existente, porém, um revisor novo não sabe quais caminhos o implementador já descartou, por que uma fixture ficou intocada ou qual restrição do compilador ditou uma assinatura. Os dois agentes gastam turnos e tokens extras reexplicando contexto.
 
-Essa abordagem brilha quando os requisitos podem ser congelados antes da implementação, cada fase entrega um artefato claro e a validação independente importa—como construções greenfield longas ou auditorias rígidas de contrato.
+### 3. Subagentes e Agent Teams de CLI única
 
-Em mudanças iterativas em código existente, porém, o custo de handoff pesa rápido. Quando o agente A implementa e o agente B revisa em um contexto separado, B não sabe quais alternativas A já testou e descartou, por que uma fixture de teste foi mantida ou qual restrição do compilador levou àquela assinatura. Isso gera perda de contexto implícito, ping-pong entre codificação e revisão, mais rodadas de espera e consumo multiplicado de tokens.
+O Claude Code traz duas primitivas internas: [Subagents](https://code.claude.com/docs/en/sub-agents) e o recurso experimental [Agent Teams](https://code.claude.com/docs/en/agent-teams). Subagentes isolam investigações ruidosas — como busca no código ou triagem de logs — em um contexto curto e devolvem um resumo. Agent Teams sobem múltiplas instâncias completas do Claude Code coordenadas por lista de tarefas compartilhada e troca de mensagens. Teams funcionam bem para exploração paralela dentro do Claude Code, mas o consumo de tokens cresce linearmente com o número de participantes, o recurso ainda é experimental e todos os participantes precisam ser Claude Code.
 
-### 3. Subagents e Agent Teams nativos de um único CLI
+### 4. Lead Bot e Helpers isolados
 
-CLIs de agentes também passaram a oferecer primitivas próprias de coordenação. O Claude Code documenta dois mecanismos distintos: [Subagents](https://code.claude.com/docs/en/sub-agents) e o recurso experimental [Agent Teams](https://code.claude.com/docs/en/agent-teams).
+No Pontia, um Lead Bot de longo prazo coordena Helpers novos e descartáveis:
 
-- **Subagents** isolam trabalho local barulhento—buscas amplas no repositório, triagem de logs, leitura de documentação—em um contexto efêmero e devolvem apenas o resumo para a sessão principal, preservando o orçamento de atenção dela.
-- **Agent Teams** sobem múltiplas instâncias completas do Claude Code coordenadas por lista compartilhada de tarefas e troca de mensagens. São úteis para investigação paralela ou módulos sem sobreposição dentro do próprio Claude Code. Como cada membro mantém uma instância completa, o uso de tokens cresce proporcionalmente ao número de agentes, e o recurso segue experimental e restrito ao ecossistema do Claude Code.
+- **Um Helper novo por tarefa, encerrado ao concluir.** Um [Bot](/docs/bots) cria um [Helper](/docs/bots/helpers) para cada tarefa independente e o encerra na conclusão ou cancelamento. A transcrição continua legível, mas o processo é liberado em vez de reciclar um worker cheio de rastros antigos.
+- **Responsabilidade de ponta a ponta por módulo.** Em vez de fatiar uma mesma alteração entre agente implementador e agente revisor, o Bot divide o trabalho horizontalmente por módulo. Cada Helper lê o código, edita, roda testes, revisa o próprio diff e faz commit local, corrigindo falhas de teste dentro do mesmo contexto que escreveu o código.
+- **Worktrees Git por Helper.** Os Helpers partem da [Workspace](/docs/workspaces) do projeto e criam worktrees Git e branches dedicados sempre que edições concorrentes atingem o mesmo repositório.
+- **CLIs nativas, Profiles e Todos assíncronos.** Helpers rodam sessões CLI nativas (Claude Code, Codex, OpenCode, Grok Build, [Pi](/docs/agent-clients/pi), Kiro ou Antigravity) que você pode abrir e guiar diretamente. [Agent Profiles](/docs/agent-profiles) associam papéis a clients, modelos e modos de aprovação; o [chat do Bot](/docs/bots/chat) transforma perguntas pendentes em Todos; e a [memória compartilhada](/docs/memory) leva regras duradouras entre Bots.
 
-### 4. O modelo do Pontia: Lead Bot + Helpers isolados
+A restrição é direta: delegação horizontal pressupõe que você consegue quebrar o trabalho em módulos com checagens verificáveis. Se dois Helpers precisam editar juntos os mesmos arquivos acoplados, worktrees separados só adiam o conflito de merge.
 
-No Pontia, a orquestração multiagente gira em torno de um Lead Bot persistente coordenando Helpers novos e isolados:
+## Quatro modos de falha para evitar no desenho
 
-1. **Um Helper novo e isolado por tarefa, fechado ao concluir.** Um [Bot](/docs/bots) atua como coordenador de longo prazo na sua máquina e cria um [Helper](/docs/bots/helpers) dedicado com contexto limpo para cada tarefa independente. Quando a tarefa termina ou é cancelada, o Bot fecha o Helper imediatamente—liberando o runtime e preservando o histórico da Session—em vez de reutilizar um worker ocioso carregado de contexto antigo.
-2. **Responsabilidade de ponta a ponta por módulo.** Em vez de dividir a mesma alteração entre um agente que escreve e outro que revisa, o Lead Bot fatia o trabalho horizontalmente em módulos verificáveis. Cada Helper investiga o código, implementa, executa testes e checagens, faz a própria revisão e gera um commit local limpo. Se um teste falhar, o mesmo contexto que escreveu o código corrige o problema direto na fonte.
-3. **Isolamento concorrente com Git worktrees.** Quando várias tarefas modificam o mesmo repositório, cada Helper inicia na [Workspace](/docs/workspaces) ativa do projeto e cria seu próprio Git worktree e branch. As mudanças ficam isoladas em disco até passarem na verificação e seguirem para um merge controlado.
-4. **CLIs nativos transparentes e Agent Profiles reutilizáveis.** Os Helpers executam os CLIs nativos instalados na máquina—Claude Code, Codex, Grok Build, [Pi](/docs/agent-clients/pi), Kiro e Google Antigravity—com suas próprias credenciais e histórico. Você pode abrir qualquer Helper Session no Dashboard para acompanhar comandos ou assumir o controle direto, além de configurar [Agent Profiles](/docs/agent-profiles) combinando Client, modelo, esforço de raciocínio, modo de permissões e prompt de sistema para cada especialidade.
-5. **Decisões assíncronas via Todo e memória compartilhada.** Quando precisa de uma decisão sua, o Bot destaca a pergunta como um Todo no [chat do Bot](/docs/bots/chat), enquanto Helpers não bloqueados continuam rodando. Responder citando o Todo fecha o item automaticamente. Entre todos os Bots do dispositivo, `USER.md` e a [memória compartilhada](/docs/memory) preservam regras e preferências duradouras sem repetição.
+**1. Poluição de contexto em workers reutilizados.** Muito antes de bater no limite de tokens, stack traces antigos, refatorações abandonadas e leituras irrelevantes enviesam as edições seguintes. Mantenha o coordenador enxuto (intenção, tarefas ativas, decisões) e dê contexto limpo a cada unidade de execução.
 
-## Quatro problemas de engenharia que definem se a orquestração funciona
+**2. Perda na passagem de bastão vs. autorrevisão.** Toda fronteira de contexto perde aquilo que você esqueceu de serializar. Para correções de bug e features coesas, mantenha implementação, testes e revisão de diff dentro de um único Helper. Reserve revisores separados para contratos de API congelados, revisões de segurança ou auditorias finais em que independência é o objetivo.
 
-Independentemente da ferramenta, os mesmos quatro pontos determinam se múltiplos agentes aceleram a entrega ou geram retrabalho.
+**3. Worktrees e momento do merge.** Escritores paralelos no mesmo diretório colidem até em arquivos disjuntos, porque gerenciadores de pacotes, saídas de build, artefatos gerados e `git add` compartilham estado. Dê a cada escritor seu próprio worktree Git e branch, mantenha branches curtas, sincronize com a `main` e rode os testes novamente antes do merge, removendo o worktree logo depois de integrar.
 
-### 1. Poluição de contexto e orçamento de atenção
+**4. Prompts bloqueantes vs. autonomia irrestrita.** Aprovações falham quando um prompt escondido congela um lote inteiro — ou quando a frustração leva a desligar proteções globalmente. Separe decisões de produto e arquitetura (encaminhadas para uma fila assíncrona como os [Todos do chat do Bot](/docs/bots/chat)) de chamadas rotineiras de ferramentas, e restrinja a execução sem supervisão (**Usar modo YOLO** em [Agent Profiles](/docs/agent-profiles)) especificamente a worktrees ou sandboxes isolados.
 
-Reaproveitar um mesmo worker para tarefas desconexas parece economizar tempo de partida, mas a qualidade cai bem antes de atingir o limite físico da janela de tokens. Stack traces antigos, refatorações descartadas e leituras de arquivos irrelevantes consomem atenção e induzem regressões.
+## Relacionado
 
-A regra prática é separar coordenação de execução: manter o Lead Bot leve (entendendo intenção, distribuindo tarefas, consolidando decisões) e abrir um Helper limpo por tarefa, fechando-o assim que termina. Mesmo dentro de um único CLI, jogar buscas barulhentas para subagentes efêmeros segue o mesmo princípio.
-
-### 2. Perda de contexto em handoffs vs. autorrevisão de ponta a ponta
-
-Toda fronteira entre contextos cobra um imposto de serialização: tudo o que não foi registrado no artefato de handoff desaparece para o próximo agente.
-
-Em features e correções dentro de um módulo coeso, manter o ciclo completo em um único Helper—com comandos claros de teste, checagem de tipos, lint e build—elimina retrabalho porque o agente enxerga o diff completo e as falhas reais no mesmo contexto antes de concluir. Vale reservar um agente revisor separado quando a independência de perspectiva é o objetivo central, como conferir compatibilidade contra um contrato de API congelado ou fazer uma auditoria de segurança após a entrega.
-
-### 3. Edições concorrentes com Git worktrees e momento do merge
-
-Agentes em paralelo no mesmo repositório falham assim que dividem o mesmo diretório de trabalho. Mesmo tocando arquivos diferentes, gerenciadores de pacotes, diretórios de build, arquivos gerados e comandos `git add` entram em rota de colisão.
-
-Dê a todo agente que escreve código seu próprio Git worktree e sua branch a partir da base atual. No Pontia, o Bot inicia o Helper na [Workspace](/docs/workspaces) original do projeto e pede que ele crie seu worktree dedicado, evitando poluir a lista de Workspaces. Mantenha branches curtas, sincronize com a `main` e reexecute a validação antes do merge, removendo o worktree e a branch temporária logo em seguida.
-
-### 4. Como evitar que aprovações humanas travem toda a linha paralela
-
-A supervisão humana costuma falhar de duas formas em fluxos multiagente:
-
-- **Gargalo síncrono:** toda a fila para porque um prompt de permissão ficou escondido em uma janela de terminal, ou o engenheiro é interrompido a cada minuto.
-- **Autonomia irrestrita:** desligar todas as proteções globalmente apenas para parar de clicar em confirmações.
-
-A separação mais saudável divide **decisões de produto e arquitetura** de **execução rotineira de ferramentas**:
-
-- Direcione decisões reais para uma fila assíncrona—no Pontia, os [Todos do chat do Bot](/docs/bots/chat)—onde cada dúvida vira um cartão objetivo que você responde no computador ou no celular enquanto os outros Helpers continuam produzindo.
-- Ajuste permissões de ferramenta por especialidade usando [Agent Profiles](/docs/agent-profiles): mantenha o modo padrão onde faz sentido e ative **Usar modo YOLO** explicitamente apenas em Profiles pensados para execução autônoma em worktrees isolados ou sandboxes.
-
-## Relacionados
-
-- [Bots](/docs/bots) — crie Bots de longo prazo e divida frentes de trabalho
-- [Execute Helpers em paralelo](/docs/bots/helpers) — delegue módulos independentes com Git worktrees isolados
-- [Agent Profiles](/docs/agent-profiles) — combine Client, modelo, esforço de raciocínio, modo YOLO e instruções
-- [Memória compartilhada e USER.md](/docs/memory) — mantenha preferências consistentes entre todos os Bots
-- [Agent Client Pi](/docs/agent-clients/pi) — conecte sessões nativas do Pi ao Pontia
-- [Como usar o Pi coding agent pelo celular](/blog/pi-coding-agent-remote-control)
-- [Comparativo de controle remoto para Codex, Claude Code e Pi](/blog/coding-agent-remote-control-alternatives)
+- [Bots](/docs/bots) e [Execute Helpers em paralelo](/docs/bots/helpers)
+- [Agent Profiles](/docs/agent-profiles) e [Memória compartilhada e USER.md](/docs/memory)
+- [Agent Client Pi](/docs/agent-clients/pi) e [Como usar o agente de código Pi pelo celular](/blog/pi-coding-agent-remote-control)
+- [Alternativas de controle remoto para Codex, Claude Code e Pi](/blog/coding-agent-remote-control-alternatives)

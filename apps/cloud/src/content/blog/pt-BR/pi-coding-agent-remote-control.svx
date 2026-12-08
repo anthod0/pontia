@@ -1,6 +1,6 @@
 ---
-title: "Como usar o Pi coding agent pelo celular"
-description: "Acompanhe e direcione sessões do Pi coding agent pelo celular mantendo a TUI nativa do Pi. Compara o Pontia com a alternativa faça-você-mesmo de SSH e tmux e com o Pi no Termux, além da configuração de teclas do tmux e notas de segurança."
+title: "Como usar o agente de código Pi pelo celular"
+description: "Acompanhe e conduza sessões do Pi pelo celular mantendo a TUI nativa. Compare Pontia, SSH com tmux e Termux, com dicas de teclas e segurança."
 published: "2026-11-11"
 ---
 
@@ -158,7 +158,7 @@ Se você deixar o Pi trabalhando sem supervisão, limite o que ele pode alcança
 
 ## Relacionados
 
-- [Receba uma notificação no celular quando o Codex ou o Pi precisar de você](/blog/coding-agent-phone-notifications)
-- [Rode agentes de programação em uma VPS](/blog/run-coding-agents-on-a-vps) para manter o Pi em um servidor sempre ligado
-- [Como usar o Codex CLI pelo celular](/blog/control-codex-cli-from-your-phone)
+- [Notificações no celular para Codex e Pi com ntfy](/blog/coding-agent-phone-notifications)
+- [Rodar Codex e Pi em uma VPS para programar 24/7](/blog/run-coding-agents-on-a-vps) para manter o Pi em um servidor sempre ligado
+- [Codex CLI pelo celular: sessões e aprovações](/blog/control-codex-cli-from-your-phone)
 - [Como o Pontia funciona](/docs/how-it-works)

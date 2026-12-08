@@ -1,6 +1,6 @@
 ---
-title: "Controle remoto para Codex, Claude Code e Pi: Happy, T3 Code, Pontia e outros comparados"
-description: Compare Claude Code Remote Control, Codex no app do ChatGPT, Happy, T3 Code, Conductor, Pontia e SSH com tmux para controlar agentes de programação pelo celular. Aborda agentes suportados, máquinas host, configuração, conexão através de Clash, sing-box ou uma VPN corporativa, analytics e custo.
+title: "Alternativas de controle remoto para Codex, Claude e Pi"
+description: "Compare Claude Code Remote Control, Codex no ChatGPT, Happy, T3 Code, Conductor, Pontia e SSH com tmux para controlar agentes pelo celular."
 published: "2026-11-12"
 ---
 
@@ -62,7 +62,7 @@ O processo `claude` precisa continuar rodando. Em um servidor, execute-o dentro 
 
 O app de desktop do ChatGPT em um Mac ou PC com Windows é pareado com o app do ChatGPT no celular por um QR code. Pelo celular, você pode iniciar e direcionar chats, aprovar comandos e revisar diffs e a saída do terminal.
 
-O guia da OpenAI informa que a configuração começa no app de desktop e não pode começar pelo Codex CLI nem pela extensão de IDE. O app de desktop pode abrir projetos em um host SSH, então um servidor Linux só funciona por meio de um host Mac ou Windows que fique ligado. [Como usar o Codex CLI pelo celular](/blog/control-codex-cli-from-your-phone) compara isso com as outras formas de acessar o Codex.
+O guia da OpenAI informa que a configuração começa no app de desktop e não pode começar pelo Codex CLI nem pela extensão de IDE. O app de desktop pode abrir projetos em um host SSH, então um servidor Linux só funciona por meio de um host Mac ou Windows que fique ligado. [Codex CLI pelo celular: sessões e aprovações](/blog/control-codex-cli-from-your-phone) compara isso com as outras formas de acessar o Codex.
 
 ## Happy
 
@@ -106,7 +106,7 @@ O Pontia não envia notificações push. [Notificações no celular para Codex e
 Rode o agente no tmux, coloque o host e o celular em uma rede privada como o Tailscale e conecte-se por um app de SSH. Não há nada no meio, e qualquer agente de terminal funciona. Em troca, você rola o histórico do tmux em uma tela pequena, responde pedidos em um teclado de celular e configura as notificações por conta própria.
 
 - [Tailscale vs Cloudflare Tunnel](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents) mostra como acessar o host sem portas abertas.
-- [Rodando Codex e Pi em uma VPS](/blog/run-coding-agents-on-a-vps) mostra como manter os agentes vivos depois do logout.
+- [Rodar Codex e Pi em uma VPS para programar 24/7](/blog/run-coding-agents-on-a-vps) mostra como manter os agentes vivos depois do logout.
 
 ## Conectando através de Clash, sing-box ou uma VPN corporativa
 
@@ -160,7 +160,7 @@ Use a saída do seu proxy em vez de `DIRECT` se for mais fácil alcançar o Edge
 
 ## Relacionados
 
-- [O controle remoto do seu agente de programação é criptografado de ponta a ponta?](/blog/self-hosted-relay-for-coding-agents)
-- [Como usar o Codex CLI pelo celular](/blog/control-codex-cli-from-your-phone)
-- [Como usar o agente de programação Pi pelo celular](/blog/pi-coding-agent-remote-control)
+- [Relay auto-hospedado com criptografia E2E para agentes](/blog/self-hosted-relay-for-coding-agents)
+- [Codex CLI pelo celular: sessões e aprovações](/blog/control-codex-cli-from-your-phone)
+- [Como usar o agente de código Pi pelo celular](/blog/pi-coding-agent-remote-control)
 - [Como o Pontia funciona](/docs/how-it-works)

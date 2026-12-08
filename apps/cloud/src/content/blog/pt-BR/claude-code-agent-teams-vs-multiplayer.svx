@@ -1,133 +1,70 @@
 ---
-title: "Claude Code Agent Teams vs. equipes multiplayer: quem decide o próximo passo?"
-description: "A correção entrou na branch, mas foi para produção? Compare os limites para um único desenvolvedor do Claude Code Agent Teams com Helpers, Workflows e verificação explícita no Pontia Cowork."
+title: "Claude Code Agent Teams vs. Workspaces multiplayer"
+description: "Acompanhe a checagem de um webhook do notebook ao manifesto de produção e veja onde entram Claude Code, Helpers do Pontia e Cowork."
 published: "2026-12-04"
 ---
 
-Um cliente pergunta ao Suporte se o deploy desta noite inclui a correção para faturas duplicadas. Responder com precisão exige dois fatos independentes, e eles raramente estão no mesmo notebook.
+Um engenheiro de segurança pergunta no canal `#release` se produção já está rejeitando webhooks de parceiros sem assinatura ou se ainda apenas registra um alerta e deixa passar. Responder com precisão exige dois fatos separados que raramente estão no mesmo notebook.
 
-Primeiro: **qual commit corrigiu o bug?** Como pessoa que desenvolve o serviço, essa metade é sua. Você consegue apontar para o commit `b73f214`, rodar de novo o teste de regressão que prova que as faturas duplicadas não ocorrem mais e confirmar quais branches de release do serviço já contêm o patch. Segundo: **qual commit a tag de produção desta noite realmente colocou no ar?** Essa metade pertence a quem cuida de release, cuja equipe mantém um repositório privado de deploy onde cada tag de produção fixa a revisão exata do serviço rodando em produção. O Suporte é dono da terceira decisão: informar ao cliente o que está em produção agora sem chutar.
+Primeiro: o que o código do serviço realmente aplica? Essa metade é do desenvolvedor da API — confirmar que o commit `4d8e291` liga `WEBHOOK_ENFORCE_SIGNATURE` no middleware de entrada (com fallback para log-only quando não definida), rodar novamente `webhook_signature_enforce_test` e conferir em quais branches de release do serviço a mudança entrou. Segundo: o que está ligado em produção agora? Isso pertence ao engenheiro de release, cuja equipe mantém um repositório privado de deploy fixando a revisão da imagem em produção e as variáveis de ambiente. Só com as duas respostas o time de segurança libera a virada do parceiro.
 
-Ferramentas multiagente costumam tratar isso como um problema de vazão — subir mais agentes para terminar mais rápido. Na prática, o gargalo é uma fronteira de responsabilidade. Agentes paralelos em uma única máquina reúnem as suas evidências depressa, mas param no instante em que o próximo fato pertence ao repositório, às credenciais e ao julgamento de um colega.
+Ferramentas multiagente costumam tratar esse cenário como um problema de vazão: suba mais agentes e termine mais rápido. Na entrega real, o bloqueio é uma fronteira de responsabilidade. Agentes paralelos na sua máquina levantam rápido a sua metade da evidência, mas param no instante em que o próximo dado depende do repositório, das credenciais e do julgamento de um colega.
 
-## O que o Claude Code Agent Teams executa — e onde ele para
+## O que o Claude Code Agent Teams faz — e onde ele para
 
-O [Claude Code Agent Teams](https://code.claude.com/docs/en/agent-teams) foi feito para um único desenvolvedor coordenar múltiplas sessões paralelas do Claude Code dentro de um mesmo ambiente. É um recurso experimental, desligado por padrão e ativado com `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`. Ele funciona apenas em sessões interativas: chamadas headless com `-p` e o Agent SDK não criam teammates.
+O [Claude Code Agent Teams](https://code.claude.com/docs/en/agent-teams) foi feito para um desenvolvedor coordenar sessões paralelas do Claude Code dentro de um único ambiente. Habilitado com `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, ele roda em sessões interativas nas quais um lead coordena vários teammates, cada um com sua própria janela de contexto, compartilhando uma lista local de tarefas e uma caixa de mensagens no sistema de arquivos.
 
-Por baixo dos panos, um **team lead** coordena vários **teammates**, cada um rodando em sua própria janela de contexto independente. Os teammates assumem tarefas de uma lista compartilhada protegida por travamento de arquivo (file locking) e trocam mensagens por uma caixa postal local em `~/.claude/teams/{team-name}/inboxes/{agent-name}.json`. A Anthropic recomenda começar com 3 a 5 teammates — cerca de 5 a 6 tarefas por teammate — e alerta que o consumo de tokens cresce linearmente com o tamanho da equipe, ficando bem acima de uma sessão única. Como os teammates compartilham o sistema de arquivos, dois deles editando o mesmo arquivo sobrescrevem o trabalho um do outro se as tarefas não mantiverem a posse de arquivos separada.
+Como todos os teammates compartilham o mesmo sistema de arquivos sob as permissões herdadas do lead, as tarefas precisam atuar em arquivos disjuntos para evitar sobrescritas. Cada teammate usa sua própria janela de contexto, então o consumo de tokens escala com o número de teammates ativos. Como a própria documentação do Agent Teams observa, times fazem sentido quando trabalhadores paralelos precisam se coordenar diretamente e questionar achados uns dos outros, enquanto subagentes focados saem mais baratos quando só precisam devolver resumos à sessão principal.
 
-Vários limites documentados moldam o uso no dia a dia:
+Na checagem do webhook, teammates conseguem rastrear o commit `4d8e291` e seu fallback padrão, rodar a suíte de rejeição de assinatura e auditar branches do serviço em paralelo. Mesmo assim, todos continuam rodando no seu notebook, gastando sua cota e enxergando apenas seus checkouts locais. Nenhum deles alcança o repositório privado de deploy do engenheiro de release nem o manifesto de produção desta noite.
 
-- `/resume` e `/rewind` não restauram teammates em processo (in-process).
-- Uma sessão gerencia no máximo um team; teams não podem ser compartilhados entre sessões nem aninhados.
-- A liderança é fixa durante todo o ciclo de vida do team; o lead não pode transferir seu papel a um teammate.
-- Os teammates herdam as permissões do lead e não podem receber modos de permissão individuais.
+## Paralelismo local no Pontia: Helpers vs. Workflows
 
-Em um teste da comunidade publicado em 3 de dezembro de 2026, Steve Kinney observou que o Agent Teams compensa principalmente quando os workers realmente precisam contestar e alterar o rumo uns dos outros no meio do caminho; fora disso, subagents cortam o uso de tokens mais ou menos pela metade, enquanto uma execução com três teammates consome cerca de 3 a 4 vezes os tokens de uma sessão única.
+Na sua própria máquina, o Pontia separa trabalho paralelo conforme o estágio da tarefa: investigação aberta ou checklist repetitivo.
 
-No caso das faturas duplicadas, os teammates conseguem rastrear `b73f214`, rodar a suíte de regressão e auditar as branches de release em paralelo. Ainda assim, cada teammate roda na sua máquina, consome a cota da sua conta e enxerga apenas os seus diretórios locais — nunca o repositório privado de deploy nem a tag de produção da equipe de release.
+No começo de uma checagem pré-virada, raramente você lembra de cabeça qual commit adicionou a flag estrita ou como o middleware se comporta quando a variável não existe. Um [Bot](/docs/bots) de longo prazo delega verificações abertas para [Helpers](/docs/bots/helpers) novos, cada um com sua janela de contexto e, quando há código ou checkouts envolvidos, seu próprio worktree Git:
 
-## Quando o caminho da investigação ainda está aberto: explore com Lead Bot e Helpers
+1. Um Helper verifica o histórico Git e o middleware de webhook para confirmar que `4d8e291` aplica `WEBHOOK_ENFORCE_SIGNATURE` e cai para log-only quando ausente.
+2. Um segundo Helper roda `webhook_signature_enforce_test` em cima de `4d8e291` em um worktree isolado, sem mexer na sua árvore de trabalho nem no cache de build.
+3. Um terceiro Helper verifica quais branches de release do serviço incluem `4d8e291`.
 
-No começo de um incidente, raramente você já tem um checklist pronto. Talvez ainda não saiba se a correção das faturas duplicadas entrou em um único commit ou diluída em uma refatoração, qual teste realmente exercita a janela de retentativa ou se o patch recebeu cherry-pick na branch de release.
+Você pode abrir qualquer sessão de Helper para inspecionar a saída das ferramentas ou enviar instruções extras, e combinar cada tarefa com um [Agent Profile](/docs/agent-profiles) para que leituras fiquem conservadoras enquanto a validação roda com permissões de teste.
 
-No Pontia, investigações abertas na sua própria máquina começam com um [Bot](/docs/bots) de longo prazo delegando tarefas focadas para [Helpers](/docs/bots/helpers) novos. Em vez de esticar uma conversa lotada por três verificações sem relação entre si, o Lead Bot divide a investigação horizontalmente:
+Quando a pergunta "a flag X está ativa em produção?" passa a se repetir antes de toda virada, o prompt avulso vira retrabalho. Um [Workflow](/docs/workflows) do Pontia substitui isso por um DAG de tarefas enxuto: `locate-change` roda primeiro, `verify-tests` e `branches` executam em paralelo assim que ele termina, e `handoff-note` consolida as saídas diretas anteriores em um resumo pronto para release. Tudo roda na sua Workspace local e os logs detalhados continuam no seu disco.
 
-1. **Rastrear o commit da correção.** Um Helper inspeciona o histórico do Git e o código de cobrança em uma janela de contexto limpa para confirmar que `b73f214` é exatamente o commit que resolve as faturas duplicadas.
-2. **Verificar o teste de regressão.** Um segundo Helper cria um Git worktree independente a partir da Workspace do projeto, executa a suíte de regressão de cobrança sobre `b73f214` e registra o resultado sem perturbar sua árvore de trabalho nem o cache de build.
-3. **Auditar as branches de release do serviço.** Um terceiro Helper verifica quais branches de release contêm `b73f214` e aponta qualquer branch em que o patch ainda esteja faltando.
+## Cruzando a fronteira de responsabilidade no Cowork
 
-Cada Helper recebe sua própria janela de contexto e, sempre que envolve edições ou troca de branch, seu próprio Git worktree. Diferente de scripts em segundo plano que rodam e desaparecem, você pode abrir qualquer Helper Session para inspecionar a saída das ferramentas ou enviar instruções adicionais — diretamente ou pelo Lead Bot — se alguma checagem revelar um caso inesperado. Quando cada Helper termina, o Bot o fecha para liberar o runtime ativo mantendo a transcrição disponível para revisão.
+Quando `handoff-note` termina, você tem prova do seu lado: o commit `4d8e291` aplica `WEBHOOK_ENFORCE_SIGNATURE`, cai para log-only quando omitida, passa em `webhook_signature_enforce_test` e está na branch de release ativa. O que ainda falta verificar é se o manifesto de produção desta noite, no repositório privado do time de release, aponta para uma revisão com `4d8e291` e define a flag como `true`.
 
-Helpers também combinam naturalmente com [Agent Profiles](/docs/agent-profiles): um Profile de pesquisa somente leitura pode inspecionar histórico e branches com permissões conservadoras, enquanto um Profile focado em testes executa comandos de verificação em um worktree isolado usando o Client e o modelo mais adequados para a tarefa.
+No Pontia, passar da máquina e das permissões de uma pessoa para as de outra nunca é uma aresta automática de Workflow. É uma passagem de bastão explícita no Cowork, baseada em menção no canal e confirmação do dono.
 
-## Quando as checagens se repetem com dependências conhecidas: passe para um Workflow
+O desenvolvedor publica a evidência portável no `#release` mencionando o Bot do engenheiro de release: *"O commit `4d8e291` liga `WEBHOOK_ENFORCE_SIGNATURE` (padrão log-only quando não definida) e passa em `webhook_signature_enforce_test`. O manifesto de produção de hoje fixa uma revisão com `4d8e291` e `WEBHOOK_ENFORCE_SIGNATURE=true`?"*
 
-Assim que a equipe passa a responder "a correção X entrou na release Y?" em toda noite de deploy, reescrever prompts exploratórios vira retrabalho. Você já sabe as etapas, quais checagens podem rodar em paralelo e quais evidências o resumo final precisa trazer.
+Essa menção cai na caixa de entrada do engenheiro de release mostrando quem perguntou, de qual canal veio e o texto exato. Sabendo qual repositório de deploy é o oficial e se há algum rollout pausado, o engenheiro aprova a entrega e informa ao seu Bot, em privado, qual repositório local e overlay de produção inspecionar. Rodando no dispositivo do engenheiro de release com as permissões dele, o Bot lê o manifesto na tag de produção da noite e publica um veredito vinculado de volta no `#release`.
 
-É aí que um [Workflow](/docs/workflows) do Pontia substitui a delegação avulsa. Você descreve o checklist como uma definição JSON com `nodes`, arestas `depends_on` e um `execution_profile_id` referenciando um [Agent Profile](/docs/agent-profiles) para cada nó:
+Nenhum dos dois compartilha credenciais de repositório, os checkouts locais continuam na máquina de cada dono e o trabalho entre pessoas só roda depois da aprovação de quem detém o Bot acionado. Veja [Segurança](/docs/security) para detalhes de como execução local e roteamento de canais hospedados ficam separados.
 
-```json
-{
-  "title": "Preparar evidências de checagem de release para correção de cobrança",
-  "cwd": ".",
-  "nodes": [
-    {
-      "id": "locate-fix",
-      "phase": "Inspect",
-      "title": "Confirmar commit da correção",
-      "instructions": "Identifique o commit que corrige faturas duplicadas. Responda com JSON contendo commit_sha e um resumo.",
-      "execution_profile_id": "researcher"
-    },
-    {
-      "id": "regression",
-      "phase": "Verify",
-      "title": "Executar teste de regressão",
-      "depends_on": ["locate-fix"],
-      "instructions": "Em um worktree isolado, execute invoice_dedup_regression sobre commit_sha. Responda com commit_sha, nome do teste e status de aprovação ou falha.",
-      "execution_profile_id": "coder"
-    },
-    {
-      "id": "branches",
-      "phase": "Verify",
-      "title": "Verificar branches de release",
-      "depends_on": ["locate-fix"],
-      "instructions": "Liste as branches de release do serviço que contêm commit_sha.",
-      "execution_profile_id": "researcher"
-    },
-    {
-      "id": "handoff-note",
-      "phase": "Summary",
-      "title": "Montar resumo de release",
-      "depends_on": ["regression", "branches"],
-      "instructions": "Combine commit_sha, status do teste e cobertura das branches em uma nota concisa para o canal de release.",
-      "execution_profile_id": "researcher"
-    }
-  ]
-}
-```
+## Devolvendo o veredito e escolhendo a camada certa
 
-O Pontia inicia todo nó pronto cujas dependências já terminaram, então `regression` e `branches` rodam em paralelo logo após `locate-fix`. Ao iniciar um novo nó, o Pontia injeta automaticamente o texto da resposta final de cada dependência **direta** a montante, identificado com `id`, `title` e `phase` desse nó. Como a injeção cobre apenas dependências diretas, em uma cadeia linear `A → B → C`, o nó `C` lê a resposta final de `B` por padrão — portanto, `B` deve repetir qualquer SHA ou resultado de teste de que `C` precise.
+Suponha que a tag de hoje, `prod-2026-12-04.2`, aponte para uma revisão do serviço que contém `4d8e291`, mas o overlay de produção ainda deixe `WEBHOOK_ENFORCE_SIGNATURE` sem definição — mantendo o middleware em log-only. Essa única resposta no `#release` destrava os três papéis de uma vez. Segurança sabe na hora que deve segurar a aprovação até a variável entrar. O engenheiro de release vê exatamente a flag que falta sem precisar redescobrir o comportamento padrão do serviço. E o desenvolvedor da API mantém logs brutos de teste e diffs de worktree na sessão privada do seu Bot, fora do chat da equipe.
 
-Os nós podem incluir SHAs de commit, resultados de teste, JSON compacto ou caminhos locais na Workspace para relatórios detalhados no texto da resposta. Como o Workflow roda estritamente dentro da Workspace da sua própria máquina, esses arquivos locais permanecem no seu disco em vez de serem enviados automaticamente ao computador de um colega.
+Escolher a camada certa depende de quem detém a evidência e se o próximo passo cruza uma fronteira humana:
 
-## Cruzando a fronteira de responsabilidade: verificação explícita no Cowork
-
-Quando `handoff-note` termina, você tem a prova completa do que corrigiu o bug do seu lado — o commit `b73f214`, a execução verde da regressão e a lista das branches de release com o patch. O que você ainda não consegue conferir é a tag de produção desta noite no repositório privado de deploy da equipe de release.
-
-No Pontia, atravessar da máquina e das permissões de uma pessoa para as de outra propositalmente **não** é uma aresta automática entre máquinas em um Workflow. É uma passagem explícita no **Cowork**, construída em torno de uma menção `@` e da confirmação de quem é dono do Bot:
-
-1. **Publicar a evidência portátil no canal da equipe.** Quem desenvolve o serviço menciona o Bot de release no canal de release com o SHA do commit e a pergunta: *"O commit `b73f214` corrige faturas duplicadas e passa em `invoice_dedup_regression`. A tag de produção desta noite fixa uma revisão do serviço que o inclui?"*
-2. **Revisar e confirmar em Team Messages.** Quem cuida de release abre **Team Messages**, confere quem perguntou, de qual canal o pedido veio e o que ele pede para o Bot verificar. Sabendo qual repositório de deploy é o oficial — e se algum rollout está pausado no momento —, escolhe **Send to bot**. Na conversa privada com o Bot, indica o repositório local de deploy e a tag de produção exata a inspecionar.
-3. **Verificar localmente e devolver uma resposta vinculada.** Rodando no dispositivo de quem cuida de release, com as permissões locais dessa pessoa, o Bot lê o manifesto da tag de produção desta noite, verifica se a revisão fixada do serviço contém `b73f214` e publica uma resposta vinculada à solicitação de volta no canal de release trazendo a tag de produção, a revisão fixada e um veredito direto de sim ou não sobre a correção.
-
-Isso preserva limites de confiança claros ([Segurança](/docs/security)). Ninguém compartilha credenciais de repositório, os checkouts locais continuam na máquina de cada dono e toda ação entre pessoas só roda depois que a pessoa dona do Bot receptor aprova explicitamente a entrega.
-
-## Levando o veredito ao Suporte — e escolhendo a fronteira certa
-
-Suponha que o Bot de release inspecione a tag desta noite, `prod-2026-12-04.2`, e descubra que o manifesto fixa a revisão `9a4c10e` do serviço — um commit anterior a `b73f214`. Essa resposta vinculada cai direto no canal de release, destravando todas as pessoas que precisam decidir de uma vez:
-
-- **O Suporte** consegue dar uma resposta verificada ao cliente na hora: o deploy em produção desta noite (`prod-2026-12-04.2`) ainda não inclui a correção de faturas duplicadas, e o patch verificado (`b73f214`) está pronto para o próximo rollout.
-- **Quem cuida de release** enxerga a distância exata entre `9a4c10e` e `b73f214` e pode agendar o próximo corte de tag sem precisar descobrir de novo qual commit traz a correção.
-- **Quem desenvolve o serviço** mantém diffs barulhentos de worktree e logs brutos de teste na conversa privada com o Bot em vez de transformar o canal da equipe em um histórico de terminal.
-
-Escolher o padrão certo de orquestração se resume a quem é dono da evidência e se o próximo passo cruza ou não uma fronteira entre pessoas:
-
-| Mecanismo | Escopo | Melhor uso | Fronteira de handoff |
+| Mecanismo | Escopo | Melhor uso | Fronteira de passagem |
 | --- | --- | --- | --- |
-| **Claude Code Agent Teams** | Um desenvolvedor, uma sessão de CLI | Tarefas paralelas que precisam de debate entre pares no meio da execução em arquivos disjuntos | Lista de tarefas e caixa postal locais; fica em uma única máquina, cota e checkout |
-| **Pontia Lead Bot + Helpers** | Um desenvolvedor, um dispositivo | Exploração aberta com contextos limpos, Git worktrees e Profiles por tarefa | O Lead Bot acompanha os Helpers e leva acompanhamentos em privado |
-| **Pontia Workflow** | Um desenvolvedor, um dispositivo | Checagens repetíveis com arestas `depends_on` conhecidas e ramos paralelos | Respostas diretas a montante injetadas por nó; arquivos ficam locais |
-| **Pontia Cowork** | Vários colegas em dispositivos diferentes | Verificação que exige repositório, ambiente ou julgamento de outro responsável | Menção explícita com `@`, aprovação do dono em **Team Messages** (`Send to bot`), resposta vinculada no canal |
+| Claude Code Agent Teams | Um desenvolvedor, uma sessão CLI | Tarefas paralelas que exigem debate entre pares em arquivos disjuntos | Lista de tarefas e caixa de mensagens locais; mesma máquina, cota e checkout |
+| Pontia Lead Bot + Helpers | Um desenvolvedor, um dispositivo | Exploração aberta com contextos limpos, worktrees e Profiles | O Lead Bot acompanha Helpers e traz pendências no chat privado |
+| Pontia Workflow | Um desenvolvedor, um dispositivo | Checagens repetíveis com dependências conhecidas e ramos paralelos | Saídas diretas fluem entre nós; arquivos permanecem locais |
+| Pontia Cowork | Vários colegas em dispositivos distintos | Validação que depende de repo, ambiente ou julgamento de outro dono | Menção explícita, aprovação na caixa de entrada e resposta vinculada no canal |
 
-Agentes de código em paralelo dentro de uma única sessão resolvem a primeira metade da entrega: reunir evidências locais verificadas rapidamente. Colocar código em produção com segurança depende de passar essas evidências através das fronteiras de responsabilidade sem contornar quem responde pelo ambiente produtivo. Quando a pergunta de um cliente cruza o seu commit de correção e a tag de release de um colega, use Helpers ou um Workflow localmente e depois leve o SHA verificado para o Pontia Cowork, para que quem cuida de release confirme o que subiu e coloque o veredito exatamente onde o Suporte precisa.
+Agentes paralelos dentro de uma sessão resolvem a primeira metade da entrega: reunir evidências locais verificadas com rapidez. Colocar em produção com segurança depende de passar essa evidência através das fronteiras de responsabilidade sem passar por cima das pessoas responsáveis pelo ambiente.
 
-## Relacionados
+## Relacionado
 
-- [Bots](/docs/bots) — coordene frentes contínuas no seu dispositivo com Workspaces e memória compartilhadas
-- [Execute Helpers em paralelo](/docs/bots/helpers) — delegue investigações independentes com contextos isolados e Git worktrees
-- [Workflows](/docs/workflows) — execute DAGs repetíveis com vários nós, arestas `depends_on` e injeção de respostas a montante
-- [Agent Profiles](/docs/agent-profiles) — configure Client, modelo, modo de permissões e instruções por tarefa
-- [Segurança](/docs/security) — revise o modelo de execução local, as permissões de dispositivo e os limites de confiança do Pontia
-- [Mensagens em equipe para humanos e agentes de IA: por que todo agente local precisa de uma caixa de entrada](/blog/team-messaging-ai-agent-inbox) — entrega de menções `@` revisada pelo dono em **Team Messages**
-- [Local coding agent workflow: task DAG por fora, agent loop por dentro](/blog/local-coding-agent-workflow-task-dag-vs-loop) — task DAGs vs. loops exploratórios
+- [Bots](/docs/bots): coordene frentes contínuas no seu dispositivo com Workspaces e memória compartilhada
+- [Execute Helpers em paralelo](/docs/bots/helpers): delegue investigações independentes com contextos isolados e worktrees Git
+- [Workflows](/docs/workflows): rode DAGs repetíveis de múltiplos nós com dependências e passagem direta de saídas
+- [Agent Profiles](/docs/agent-profiles): configure Client, modelo, modo de permissões e instruções por tarefa
+- [Segurança](/docs/security): entenda o modelo de execução local, permissões de dispositivo e fronteiras de confiança do Pontia
+- [Mensagens em equipe para agentes: a caixa de entrada](/blog/team-messaging-ai-agent-inbox): aprovação de menções pelo dono no Cowork
+- [Workflows de agentes locais: task DAG e agent loop](/blog/local-coding-agent-workflow-task-dag-vs-loop): quando usar DAG de tarefas ou loops exploratórios
