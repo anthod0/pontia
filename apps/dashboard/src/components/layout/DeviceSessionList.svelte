@@ -25,6 +25,7 @@
   import * as Tooltip from '$lib/components/ui/tooltip/index.js'
   import ShortcutKeys from '$lib/components/shortcuts/ShortcutKeys.svelte'
   import { cn } from '$lib/utils.js'
+  import { recentActiveSessions } from '../../queries/sessionOverview'
   import { createSessionList } from '../../features/sessions/sessionList.svelte'
   import { sessionChatTitle } from '$lib/session-chat/sessionChat'
   import { sessionStateDotClass } from '$lib/sessionState'
@@ -270,7 +271,6 @@
   </Sidebar.MenuItem>
 {/snippet}
 
-<!-- The icon rail has no session list; New Chat follows the Bot avatars instead. -->
 {#if sidebar.state === 'collapsed'}
 <Sidebar.Group class="pt-0">
   <Sidebar.Separator class="mx-auto mb-2 w-5! data-[orientation=horizontal]:w-5" />
@@ -281,6 +281,20 @@
         <span>{$t('nav.newChat')}</span>
       </Sidebar.MenuButton>
     </Sidebar.MenuItem>
+    {#each recentActiveSessions(overview, $selectedWorkspaceId) as session (session.session_id)}
+      {@const title = sessionChatTitle(session, $t)}
+      <Sidebar.MenuItem>
+        <Sidebar.MenuButton class="relative justify-center group-data-[collapsible=icon]:p-1! [&_svg]:size-6"
+          aria-label={title} isActive={isSessionActive(session.session_id)} tooltipContent={title}
+          onclick={() => openSession(session.session_id)}>
+          <ClientIcon clientType={session.client_type} clientKey={sessionClientKey(session)} class="size-6" />
+          {#if session.state !== 'idle'}
+            <span role="img" aria-label={statusLabel(session.state, $t)}
+              class={cn('pointer-events-none absolute right-0.5 bottom-0.5 size-1.5 rounded-full ring-1 ring-sidebar', sessionStateDotClass(session.state))}></span>
+          {/if}
+        </Sidebar.MenuButton>
+      </Sidebar.MenuItem>
+    {/each}
   </Sidebar.Menu>
 </Sidebar.Group>
 {/if}

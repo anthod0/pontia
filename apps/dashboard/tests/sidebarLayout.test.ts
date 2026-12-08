@@ -1099,6 +1099,39 @@ test("the collapsed icon rail keeps New Chat and marks it active on the default 
   expect(mocks.navigate).toHaveBeenCalledWith("/");
 });
 
+test("the collapsed rail shows active client icons and their session titles", async () => {
+  const open = chatSession("open", "busy", "2026-05-14");
+  mocks.sessions.set([
+    { ...open, title: "Review changes" },
+    { ...open, session_id: "second", handle: "fallback" },
+  ]);
+  mocks.sidebarRecentSessions.set([chatSession("closed", "exited", "2026-05-14")]);
+  testDevice.sidebarSessionFilter.sessionScope.set("all");
+  window.history.pushState({}, "", "/dashboard/chat/open");
+  render(AppSidebarHost);
+  const header = document.querySelector<HTMLElement>('[data-slot="sidebar-header"]')!;
+  await fireEvent.click(within(header).getByRole("button", { name: /toggle sidebar/i }));
+  const rail = within(
+    screen
+      .getAllByRole("button", { name: "New Chat" })
+      .find((button) => button.dataset.sidebar === "menu-button")!
+      .closest("ul")!,
+  );
+  const button = rail.getByRole("button", { name: "Review changes" });
+  expect(button.querySelector("svg")).toBeInTheDocument();
+  expect(button).toHaveAttribute("data-active", "true");
+  expect(rail.queryByRole("button", { name: "closed" })).toBeNull();
+  await fireEvent.pointerMove(button, { pointerType: "mouse" });
+  expect(
+    await screen.findByText("Review changes", { selector: "[data-slot=tooltip-content]" }),
+  ).toBeVisible();
+  await fireEvent.click(rail.getByRole("button", { name: "fallback" }));
+  expect(mocks.navigate).toHaveBeenCalledWith("/chat/second", undefined, {
+    scope: undefined,
+    preserveSidePanel: true,
+  });
+});
+
 test("sidebar highlights the matching recent session on chat routes", () => {
   mocks.sessions.set([
     {
