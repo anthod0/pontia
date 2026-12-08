@@ -5,7 +5,6 @@
   import { t } from '$lib/i18n'
   import { buttonVariants } from '$lib/components/ui/button'
   import { MessageResponse } from '$lib/components/ai-elements/message'
-  import MessageTime from '$lib/components/MessageTime.svelte'
   import type { Bot } from '../../api/types'
   import BotAvatar from './BotAvatar.svelte'
   import type { PeerExchange } from './peerExchanges'
@@ -58,10 +57,6 @@
         {beforePeer}{@render identity(peer, exchange.peerId)}{afterPeer}
       {/if}
     </span>
-    <span class="inline-flex items-center gap-1">
-      <MessageTime value={messages[0].created_at} class="px-0" />
-      {#if messages.length > 1}– <MessageTime value={messages[messages.length - 1].created_at} class="px-0" />{/if}
-    </span>
     <span class={buttonVariants({ variant: 'ghost', size: 'xs', class: 'text-primary group-hover:bg-muted group-aria-expanded:bg-muted' })}>
       {#if expanded}{$t('bots.hideExchange')}<CaretUpIcon class="size-3" />
       {:else}{$t('bots.showExchange')}<CaretDownIcon class="size-3" />{/if}
@@ -71,13 +66,12 @@
     <div class="w-full max-w-[84%] space-y-3 rounded-panel bg-muted/50 px-4 py-3">
       {#each messages as message (message.id)}
         <article data-peer-message={message.id} class="space-y-0.5">
-          <header class="flex items-center gap-1.5 text-xs leading-5">
+          <header class="flex items-center text-xs leading-5">
             {#if topic}
               <span class="font-medium">{@render direction(!!message.from_topic_id)}</span>
             {:else}
               {@render identity(message.from_bot_id === exchange.peerId ? peer : bot, message.from_bot_id)}
             {/if}
-            <MessageTime value={message.created_at} class="shrink-0 px-0 text-muted-foreground" />
           </header>
           <div class="pl-[22px]">
             <MessageResponse content={message.content} markdown variant="context"

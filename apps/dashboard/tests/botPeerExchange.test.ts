@@ -54,12 +54,12 @@ test("keeps an exchange mounted as older history and new messages extend it", ()
   ]);
 });
 
-test("opens and closes a transcript with the sender, time and formatted body of each message", async () => {
+test("opens and closes a transcript with the sender and formatted body of each message", async () => {
   const messages = [
     message(1, "orbit", "atlas", "Check `index.sql`"),
     message(2, "atlas", "orbit", "Ready to ship."),
   ];
-  render(BotPeerExchange, {
+  const { container } = render(BotPeerExchange, {
     exchange: { kind: "peer_exchange", id: "1", peerId: "atlas", messages },
     bot: { name: "Orbit", avatar_shape: "classic", avatar_color: "blue" },
     peer: { name: "Atlas", avatar_shape: "mochi", avatar_color: "aqua" },
@@ -72,7 +72,7 @@ test("opens and closes a transcript with the sender, time and formatted body of 
   expect(within(sent).getByText("Orbit")).toBeVisible();
   expect(within(sent).getByText("index.sql", { selector: "code" })).toBeVisible();
   expect(within(received).getByText("Atlas")).toBeVisible();
-  expect(received.querySelector("time")).toHaveAttribute("datetime", messages[1].created_at);
+  expect(container.querySelector("time")).toBeNull();
   expect(within(received).getByText("Ready to ship.")).toBeVisible();
   await fireEvent.click(toggle);
   expect(screen.queryByRole("article")).toBeNull();
