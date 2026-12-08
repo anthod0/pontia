@@ -7,6 +7,8 @@
 
 O Pontia é compatível com o macOS 13.5 e posterior, em Intel e Apple Silicon. O plano de controle local e o daemon do Codex usam LaunchAgents por usuário. Para um Edge auto-hospedado, use um [servidor Linux](/docs/self-hosted-edge).
 
+Baixe o [Pontia.pkg](https://pontia.dev/download/macos), abra o arquivo no Mac e siga as instruções do instalador.
+
 ## Requisitos de instalação
 
 Para a configuração recomendada com `npx @pontia/cli init`, instale o Node.js com npm. Veja [Primeiros passos](/docs/getting-started).

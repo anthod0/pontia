@@ -126,6 +126,7 @@
 				<span class="separator" aria-hidden="true"></span>
 				<a href={localizeHref('/docs/getting-started')} data-analytics-event="get_started_clicked" data-analytics-placement="hero">{m.setup_guide()}<ArrowRightIcon size={12} /></a>
 			</p>
+			<a class="pkg-download" href="/download/macos" download="Pontia.pkg">{m.download_macos_pkg()}<ArrowRightIcon size={14} /></a>
 			<p class="install-links">
 				<span>{m.hero_installed()} <a href="https://app.pontia.dev" data-analytics-event="dashboard_link_clicked">{m.open_dashboard()}<ArrowRightIcon size={14} /></a></span>
 				<span class="divider" aria-hidden="true"></span>
@@ -207,6 +208,8 @@
 	.install-meta .error { color: var(--destructive); }
 	.install-meta a, .install-links a { display: inline-flex; align-items: center; gap: 4px; color: var(--foreground); font-weight: 500; }
 	.install-meta a:hover, .install-links a:hover { color: var(--primary); }
+	.pkg-download { display: inline-flex; align-items: center; gap: 4px; margin-top: 16px; color: var(--primary); font-size: 14px; font-weight: 500; }
+	.pkg-download:hover { text-decoration: underline; }
 	.install-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 22px; margin-top: 26px; font-size: 14px; color: var(--muted-foreground); }
 	.install-links .divider { width: 1px; height: 14px; background: var(--border-strong); }
 	.install-links .github-link { gap: 6px; }

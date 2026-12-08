@@ -170,9 +170,12 @@ export async function generateLlms(root = cloudRoot): Promise<void> {
     const markdown = page.text
       .replace(/<(svelte:head|script|style)\b[^>]*>[\s\S]*?<\/\1>/g, "")
       .replace(/<InstallTabs label="[^"]+" \/>/g, () =>
-        Object.entries(installCommands)
-          .map(([method, command]) => [method, "", "```sh", command, "```"].join("\n"))
-          .join("\n\n"),
+        [
+          "[Download Pontia.pkg for macOS](https://pontia.dev/download/macos)",
+          ...Object.entries(installCommands).map(([method, command]) =>
+            [method, "", "```sh", command, "```"].join("\n"),
+          ),
+        ].join("\n\n"),
       )
       // The diagram's accessible description conveys its meaning without its layout.
       .replace(/<figure\b([^>]*)>[\s\S]*?<\/figure>/g, (figure, attributes: string) => {

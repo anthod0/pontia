@@ -104,6 +104,7 @@
   "hero_copied_hint": "Copied. Paste it into a terminal to install.",
   "hero_copy_failed": "Could not copy. Select the command to copy it.",
   "hero_installed": "Already installed?",
+  "download_macos_pkg": "Download Pontia.pkg for macOS",
   "hero_requirements": "Linux and macOS",
   "open_dashboard": "Open Dashboard",
   "hero_demo_caption": "Interactive Dashboard demo with sample data. Choose a session or switch devices. Open a Markdown file, explore Git changes and commit history, or follow a localhost link to try the Atlas app.",

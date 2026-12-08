@@ -7,6 +7,8 @@
 
 Pontia は、Intel と Apple Silicon の macOS 13.5 以降をサポートします。ローカルのコントロールプレーンと Codex デーモンは、ユーザーごとの LaunchAgent を使います。セルフホストの Edge には [Linux サーバー](/docs/self-hosted-edge) を使ってください。
 
+[Pontia.pkg](https://pontia.dev/download/macos) をダウンロードし、Mac で開いて案内に従ってインストールします。
+
 ## インストール要件
 
 推奨の `npx @pontia/cli init` によるセットアップでは、Node.js と npm をインストールします。[はじめに](/docs/getting-started) を参照してください。

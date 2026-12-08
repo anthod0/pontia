@@ -11,7 +11,7 @@
 
 要求：Linux 或 macOS，以及至少一个[编程 Agent](/docs/agent-clients)，例如 Pi、Codex、OpenCode 或 Claude Code。使用 npx 或 pnpm 时需要 Node.js。
 
-**1.** 选择一种安装方式，然后运行对应的命令。
+**1.** 为你的电脑选择安装方式。
 
 <InstallTabs label="安装方式" />
 

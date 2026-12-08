@@ -80,6 +80,7 @@ period = 60
 binding = "ASSETS"
 directory = ".svelte-kit/cloudflare"
 run_worker_first = [
+  "/download/macos",
   "/",
   "/docs",
   "/docs/*",

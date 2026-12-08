@@ -11,7 +11,7 @@
 
 Requisitos: Linux ou macOS e pelo menos um [agente de programação](/docs/agent-clients) (Pi, Codex, Claude Code etc.). Os comandos com npx e pnpm exigem Node.js.
 
-**1.** Escolha um método de instalação e execute os comandos exibidos.
+**1.** Escolha um método de instalação para o seu computador.
 
 <InstallTabs label="Método de instalação" />
 

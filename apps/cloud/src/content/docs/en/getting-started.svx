@@ -11,7 +11,7 @@
 
 Requirements: Linux or macOS and at least one [coding agent](/docs/agent-clients) such as Pi, Codex, OpenCode, or Claude Code. The npx and pnpm commands require Node.js.
 
-**1.** Choose an installation method and run the commands shown.
+**1.** Choose an installation method for your computer.
 
 <InstallTabs label="Installation method" />
 

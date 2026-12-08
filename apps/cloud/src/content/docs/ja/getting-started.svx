@@ -11,7 +11,7 @@
 
 要件：Linux または macOS、および少なくとも 1 つの[コーディングエージェント](/docs/agent-clients)（Pi、Codex、Claude Code など）。npx と pnpm を使う場合は Node.js が必要です。
 
-**1.** インストール方法を選び、表示されたコマンドを実行します。
+**1.** お使いのコンピューターに合うインストール方法を選びます。
 
 <InstallTabs label="インストール方法" />
 

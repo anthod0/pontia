@@ -104,6 +104,7 @@
   "hero_copied_hint": "コピーしました。ターミナルに貼り付けて実行するとインストールできます。",
   "hero_copy_failed": "コピーできませんでした。コマンドを選択してコピーしてください。",
   "hero_installed": "インストール済みですか？",
+  "download_macos_pkg": "macOS 用の Pontia.pkg をダウンロード",
   "hero_requirements": "Linux と macOS",
   "open_dashboard": "Dashboard を開く",
   "hero_demo_caption": "サンプルデータを使った Dashboard のインタラクティブなデモです。Session を選んだり、デバイスを切り替えたりできます。Markdown ファイルのプレビューや Git の変更とコミット履歴を確認し、localhost リンクから Atlas アプリをお試しください。",

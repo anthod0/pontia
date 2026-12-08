@@ -30,6 +30,10 @@ test("an account without an active CLI session keeps the full setup flow", () =>
     onCheck: vi.fn(async () => false),
   });
 
+  expect(screen.getByRole("link", { name: "Download Pontia.pkg for macOS" })).toHaveAttribute(
+    "href",
+    "https://pontia.dev/download/macos",
+  );
   expect(screen.getByText("npx @pontia/cli init")).toBeInTheDocument();
   expect(screen.queryByText("pontia remote enable")).not.toBeInTheDocument();
 });
