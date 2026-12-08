@@ -5,7 +5,7 @@
 
 Pontia runs persistent Bots on your own machines so you can delegate coding tasks from a desktop or mobile browser. Rather than watching a wall of terminal tabs and worktrees, or mixing parallel work in a single chat, you work with one or more Bots that coordinate background Helpers, isolate task contexts with Topics, and surface decisions in the Messages panel.
 
-🌐 [Website](https://pontia.dev) · ▶️ [Live Demo](https://pontia.dev) · 🖥️ [Dashboard](https://app.pontia.dev) · 📖 [Docs](https://pontia.dev/docs) · 🌍 [简体中文](README.zh-CN.md)
+🌐 [Website](https://pontia.dev) · 🖥️ [Dashboard](https://app.pontia.dev) · 📖 [Docs](https://pontia.dev/docs) · 🌍 [简体中文](README.zh-CN.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/hero-window-dark-4751a33b9b34.png">
@@ -57,8 +57,6 @@ See the [Client setup guide](https://pontia.dev/docs/agent-clients) for setup de
    ```
 
 2. Open the [Dashboard](https://app.pontia.dev), select your device, and create your first Bot.
-
-Want to explore the interface first? Try the [live demo](https://pontia.dev).
 
 ## Screenshots
 
