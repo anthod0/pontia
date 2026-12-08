@@ -14,7 +14,7 @@ import { openBotChatStream } from "../../services/botChatStream";
 import { quotedMessage, type BotQuote } from "$lib/botQuote";
 import { isImagePath } from "$lib/downloads/localFilePath";
 import { createQuoteDraft } from "$lib/botQuoteDraft";
-import { translate } from "$lib/i18n";
+import { translate, type Translator } from "$lib/i18n";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import type { WorkflowListItemView } from "../../api/types";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
@@ -458,6 +458,11 @@ export function createBotChat(botId: string) {
       return commands.renaming;
     },
     detail,
+    composerPlaceholders(t: Translator) {
+      return view.topic
+        ? [t("botTopics.replyPlaceholder"), t("bots.commandHint")]
+        : [t("bots.messagePlaceholder"), t("bots.topicHint"), t("bots.commandHint")];
+    },
     get composerTopics() {
       return view.mode === "stream" ? topics : undefined;
     },

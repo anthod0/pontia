@@ -25,7 +25,7 @@
       <div class="py-1 pl-1">
         <span class="flex size-8 items-center justify-center text-muted-foreground opacity-50"><PlusIcon class="size-4" /></span>
       </div>
-      <div class={['truncate text-muted-foreground', promptLineClass]}>{$t('bots.messageDesktop')}</div>
+      <div class={['truncate text-muted-foreground', promptLineClass]}>{$t('bots.messagePlaceholder')}</div>
       <div class="p-1">
         <span class="inline-flex h-7 items-center gap-1.5 rounded-action bg-primary px-3 text-xs font-semibold text-primary-foreground opacity-50 max-sm:w-7 max-sm:justify-center max-sm:px-0">
           <span class="max-sm:sr-only">{$t('common.send')}</span>

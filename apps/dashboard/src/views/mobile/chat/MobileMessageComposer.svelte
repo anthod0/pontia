@@ -39,7 +39,7 @@
     topics?: BotTopicRef[]
     onSelectTopic?: (id?: string) => void
     topicTitle?: string
-    placeholder?: string
+    placeholder?: string | string[]
     workspaceId?: string
     tray?: Snippet
     prefix?: Snippet

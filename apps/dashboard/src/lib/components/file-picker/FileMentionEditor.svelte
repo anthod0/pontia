@@ -6,6 +6,7 @@
   import Document from '@tiptap/extension-document'
   import HardBreak from '@tiptap/extension-hard-break'
   import Paragraph from '@tiptap/extension-paragraph'
+  import RotatingPlaceholder from './RotatingPlaceholder.svelte'
   import Placeholder from '@tiptap/extension-placeholder'
   import Text from '@tiptap/extension-text'
   import type { EditorView } from '@tiptap/pm/view'
@@ -28,7 +29,7 @@
     history?: InputHistory
     workspaceId?: string | null
     disabled?: boolean
-    placeholder?: string
+    placeholder?: string | string[]
     class?: string
     describedBy?: string
     id?: string
@@ -64,6 +65,9 @@
     onRemovePrefix,
     extensions = [],
   }: Props = $props()
+
+  const firstPlaceholder = $derived(typeof placeholder === 'string' ? placeholder : placeholder[0])
+  let composing = $state(false)
 
   const fileListId = $props.id()
   const suggestionPluginKey = new PluginKey('fileMentionSuggestion')
@@ -228,7 +232,7 @@
         Paragraph,
         Text,
         HardBreak,
-        Placeholder.configure({ placeholder }),
+        Placeholder.configure({ placeholder: () => typeof placeholder === 'string' ? placeholder : '' }),
         ...extensions,
         Extension.create({
           name: 'promptKeyboard',
@@ -274,13 +278,15 @@
           ...(id ? { id } : {}),
           role: 'textbox',
           'aria-multiline': 'true',
-          'aria-placeholder': placeholder,
-          placeholder,
+          'aria-placeholder': firstPlaceholder,
+          placeholder: firstPlaceholder,
           ...(shortcutFocusTarget ? { 'data-chat-shortcut-focus-target': 'true' } : {}),
           class: editorClass(),
         },
         handleKeyDown: handleEditorKeyDown,
         handleDOMEvents: {
+          compositionstart: () => { composing = true; return false },
+          compositionend: () => { composing = false; return false },
           beforeinput: (_view, event) => {
             if (event.inputType !== 'deleteContentBackward' || event.isComposing || !removePrefixAtStart()) return false
             event.preventDefault()
@@ -324,9 +330,9 @@
   $effect(() => {
     const editor = editorState.editor
     if (!editor) return
-    editor.view.dom.setAttribute('aria-label', placeholder)
-    editor.view.dom.setAttribute('aria-placeholder', placeholder)
-    editor.view.dom.setAttribute('placeholder', placeholder)
+    editor.view.dom.setAttribute('aria-label', firstPlaceholder)
+    editor.view.dom.setAttribute('aria-placeholder', firstPlaceholder)
+    editor.view.dom.setAttribute('placeholder', firstPlaceholder)
     editor.view.dispatch(editor.state.tr)
   })
 
@@ -365,7 +371,10 @@
   })
 </script>
 
-<div class="w-full">
+<div class="relative w-full">
+  {#if Array.isArray(placeholder) && !value && !composing && !disabled}
+    <RotatingPlaceholder items={placeholder} class={cn('px-2', promptLineClass, className)} />
+  {/if}
   <div bind:this={editorElement}></div>
 
   <Popover.Root {open} onOpenChange={(next) => { if (!next) dismissPicker() }}>

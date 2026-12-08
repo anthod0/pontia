@@ -40,7 +40,7 @@
     value: string
     disabled?: boolean
     submitDisabled?: boolean
-    placeholder?: string
+    placeholder?: string | string[]
     busy?: boolean
     workspaceId?: string | null
     topics?: BotTopicRef[]

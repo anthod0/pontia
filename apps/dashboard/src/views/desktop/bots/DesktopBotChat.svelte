@@ -68,7 +68,7 @@
       {/if}
       <ProfileHint {chat} name={timeline.bot.name} />
       {#key chat.draftId}<MessageComposer bind:this={chat.composer} draftId={chat.draftId} bind:value={chat.draft} topicTitle={chat.detail.topic?.title} topics={chat.composerTopics}
-        onSelectTopic={id => void openBotView(chat.botId, { topic: id })} placeholder={$t(chat.view.topic?'botTopics.replyDesktop':'bots.messageDesktop')} fullscreen
+        onSelectTopic={id => void openBotView(chat.botId, { topic: id })} placeholder={chat.composerPlaceholders($t)} fullscreen
         onWorkflowOpen={(workflowId) => panel?.viewWorkflow(workflowId)}
         prefix={chat.quote ? chip : undefined}
         onRemovePrefix={() => chat.setQuote(null)}
