@@ -40,7 +40,7 @@
   }
 </script>
 {#snippet topicList()}
-  <Sidebar.MenuSub class={flyout ? 'mx-0 border-0 px-0' : 'mr-0 ml-5 pr-0 pl-2'} onkeydown={focusAdjacentTopic}>
+  <Sidebar.MenuSub class={flyout ? 'ml-0 mr-px border-0 px-0' : 'mr-px ml-5 pr-0 pl-2'} onkeydown={focusAdjacentTopic}>
     {#if flyout}
       <Sidebar.MenuSubItem><Sidebar.MenuSubButton {href} class="relative h-[30px] gap-1.5 text-13 data-active:font-semibold" isActive={view?.mode === 'stream'} onclick={event => {event.preventDefault(); void openStream()}}>{$t('botTopics.stream')}</Sidebar.MenuSubButton></Sidebar.MenuSubItem>
     {/if}
