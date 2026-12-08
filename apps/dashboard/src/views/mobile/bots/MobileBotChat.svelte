@@ -271,7 +271,7 @@
       {#key chat.draftId}<MobileMessageComposer
         bind:this={chat.composer}
         bind:value={chat.draft}
-        draftId={chat.draftId} topicReply={!!chat.view.topic}
+        draftId={chat.draftId} topicTitle={chat.detail.topic?.title}
         onWorkflowOpen={openWorkflow}
         busy={chat.reloading}
         commands={online ? [{ name: '/reload', description: $t('bots.reload'), run: chat.reload }] : []}

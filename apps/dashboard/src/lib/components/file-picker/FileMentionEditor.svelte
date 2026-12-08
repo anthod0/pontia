@@ -30,6 +30,7 @@
     disabled?: boolean
     placeholder?: string
     class?: string
+    describedBy?: string
     id?: string
     onkeydown?: (event: KeyboardEvent) => void
     onfocus?: (event: FocusEvent) => void
@@ -51,6 +52,7 @@
     placeholder = '',
     class: className,
     id,
+    describedBy,
     onkeydown,
     onfocus,
     shortcutFocusTarget = false,
@@ -333,6 +335,7 @@
     if (!editor) return
     const fileOptionId = files[selectedIndex] ? `${fileListId}-${selectedIndex}` : undefined
     for (const [name, value] of [
+      ['aria-describedby', describedBy],
       ['aria-controls', open ? fileListId : suggestionListId],
       ['aria-activedescendant', open ? fileOptionId : activeSuggestionId],
     ] as const) {

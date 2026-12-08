@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { FilePickerFileView } from '../../../api/types'
+  import TopicComposerCaption from '../../../components/chat/TopicComposerCaption.svelte'
   import ChatCommandInput from '../../../components/chat/ChatCommandInput.svelte'
   import { t } from '$lib/i18n'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
@@ -22,7 +23,7 @@
     onWorkflowOpen,
     draftId,
     workspaceId,
-    topicReply = false,
+    topicTitle,
     autofocus = false,
     commands,
     busy,
@@ -32,7 +33,7 @@
   }: {
     value: string
     autofocus?: boolean
-    topicReply?: boolean
+    topicTitle?: string
     workspaceId?: string
     tray?: Snippet
     prefix?: Snippet
@@ -45,6 +46,7 @@
     onInterrupt?: () => void
     onSubmit: (text: string) => Promise<boolean>
   } = $props()
+  const captionId = $props.id()
   const stack = useMobileStack()!
   let expanded = $state(false)
   const controller = createComposer({
@@ -76,7 +78,7 @@
   })
   const mentionIdentities = new Map<string, FilePickerFileView>()
   const hasPrefix = $derived(Boolean(prefix) || controller.workflowReferences.length > 0)
-  const placeholder = $derived(workspaceId !== undefined ? $t('chat.taskPlaceholder') : $t(topicReply ? 'botTopics.reply' : 'bots.message'))
+  const placeholder = $derived(workspaceId !== undefined ? $t('chat.taskPlaceholder') : $t(topicTitle ? 'botTopics.reply' : 'bots.message'))
   let inlineInput = $state<ChatCommandInput>()
   let expandedInput = $state<ChatCommandInput>()
   let picker = $state<UploadAttachments>()
@@ -101,8 +103,20 @@
   }
 </script>
 
+{#snippet attachments()}
+  {#if controller.uploads}<UploadAttachments
+    bind:this={picker}
+    draft={controller.uploads}
+    disabled={busy || controller.sending}
+  />{/if}
+{/snippet}
+
 {#snippet editor()}
   <div class="flex h-full flex-col gap-2">
+    {#if topicTitle}
+      <TopicComposerCaption title={topicTitle} id={captionId + "-expanded"} class="mx-3 mt-1.5" />
+      {@render attachments()}
+    {/if}
     {#if hasPrefix}<div class="mx-3 mt-1">
       <div class="flex min-w-0 flex-col gap-1.5">
         {@render prefix?.()}
@@ -121,6 +135,7 @@
       <ChatCommandInput
         history={controller.history}
         bind:this={expandedInput}
+        describedBy={topicTitle ? captionId + "-expanded" : undefined}
         bind:value
         {hasPrefix}
         onRemovePrefix={removePrefixItem}
@@ -143,11 +158,7 @@
     >
   </div>
 {/snippet}
-{#if controller.uploads}<UploadAttachments
-    bind:this={picker}
-    draft={controller.uploads}
-    disabled={busy || controller.sending}
-  />{/if}
+{#if !topicTitle}{@render attachments()}{/if}
 {#if controller.submissionError}
   <div role="alert" class="mx-4 mb-1 flex items-center gap-2 rounded-item border border-destructive/30 bg-destructive/10 px-3 py-2 text-13 text-destructive">
     <WarningCircleIcon class="size-4 shrink-0" weight="fill" />
@@ -158,6 +169,10 @@
 {/if}
 {@render tray?.()}
 <div class={['mobile-glass flex flex-col rounded-composer p-1', tray && 'relative z-1']}>
+  {#if topicTitle}
+    <TopicComposerCaption title={topicTitle} id={captionId} class="ml-12 mr-3 mt-1.5" />
+    {#if !expanded}{@render attachments()}{/if}
+  {/if}
   {#if hasPrefix}<div class="ml-12 mr-2 mt-1">
     <div class="flex min-w-0 flex-col gap-1.5">
       {@render prefix?.()}
@@ -178,6 +193,7 @@
     <ChatCommandInput
       history={controller.history}
       bind:this={inlineInput}
+      describedBy={topicTitle ? captionId : undefined}
       bind:value
       {hasPrefix}
       onRemovePrefix={removePrefixItem}
