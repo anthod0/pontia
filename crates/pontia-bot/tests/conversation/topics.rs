@@ -1001,11 +1001,11 @@ async fn active_topic_session_can_use_shared_device_tools() {
 }
 
 #[tokio::test]
-async fn direct_topics_stay_empty_or_deliver_the_first_message_as_user_input() {
+async fn direct_topics_deliver_a_greeting_notice_or_the_first_user_message() {
     let (_root, _, client, _, service) = fixture().await;
-    let (bot, _) = bot(&service).await;
-    let before = client.inputs.lock().unwrap().len();
+    let (bot, main) = bot(&service).await;
     for content in [None, Some("Please review the release")] {
+        let before = client.inputs.lock().unwrap().len();
         let topic = service
             .create_topic(
                 &bot,
@@ -1027,6 +1027,11 @@ async fn direct_topics_stay_empty_or_deliver_the_first_message_as_user_input() {
         assert!(topic.root_summary.is_none());
         assert_eq!(topic.reply_count, i64::from(content.is_some()));
         assert_eq!(topic.message_count, topic.reply_count);
+        let inputs = client.inputs.lock().unwrap();
+        let [delivery] = &inputs[before..] else {
+            panic!("expected one Topic Bot input")
+        };
+        assert_ne!(delivery.session_id, main);
         if let Some(content) = content {
             let [TopicEntry::Message(first)] = page.entries.as_slice() else {
                 panic!("expected one message")
@@ -1034,15 +1039,16 @@ async fn direct_topics_stay_empty_or_deliver_the_first_message_as_user_input() {
             assert_eq!(first.membership, TopicMembership::Reply);
             assert_eq!(first.message.kind, MessageKind::UserInput);
             assert_eq!(first.message.content, content);
-            let inputs = client.inputs.lock().unwrap();
-            assert_eq!(inputs.len(), before + 1);
             assert_eq!(
-                inputs.last().unwrap().input,
+                delivery.input,
                 format!("Source: User\nMessage: {}\n\n{content}", first.message.id)
             );
         } else {
             assert!(page.entries.is_empty());
-            assert_eq!(client.inputs.lock().unwrap().len(), before);
+            assert!(delivery.input.starts_with("Source: System Notification"));
+            assert!(delivery.input.contains(&topic.id));
+            assert!(delivery.input.contains("one brief greeting"));
+            assert!(delivery.input.contains("pontia bot send-to-user"));
         }
     }
 }

@@ -121,9 +121,7 @@ impl ConversationService {
             self.deliver_recorded_input(bot_id, &target, message, recording, Some(delivery))
                 .await?;
             created.topic = self.topics().summary(bot_id, &topic.id).await?;
-        } else if topic.root_message_id.is_some()
-            && let Err(error) = self.wake_created_topic(topic, &source, &target).await
-        {
+        } else if let Err(error) = self.wake_created_topic(topic, &source, &target).await {
             tracing::warn!(bot_id, topic_id = %topic.id, %error, "Could not deliver Topic creation notice");
         }
         Ok(created)
@@ -162,7 +160,7 @@ impl ConversationService {
         }
         notice.push_str("\n\n");
         notice.push_str(crate::handoff::TOPIC_CREATION_GREETING);
-        if main_state == "busy" {
+        if main_state == "busy" && topic.root_message_id.is_some() {
             notice.push_str(
                 " In your greeting, you may mention that the main Bot is busy and may be handling \
                  the root message or preparing to assign a helper.",

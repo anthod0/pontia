@@ -450,14 +450,16 @@ async fn direct_topic_creation_notifies_the_main_bot_without_a_root() {
         )
         .await
         .unwrap();
-    wait_for_inputs(&client, before + 1).await;
+    wait_for_inputs(&client, before + 2).await;
     stop.send(true).unwrap();
     notices.await.unwrap();
     let inputs = client.inputs.lock().unwrap();
-    let [notice] = &inputs[before..] else {
-        panic!("expected only the main Bot notice")
-    };
-    assert_eq!(notice.session_id, main);
+    let deliveries = &inputs[before..];
+    assert_eq!(deliveries.len(), 2);
+    let notice = deliveries
+        .iter()
+        .find(|input| input.session_id == main)
+        .unwrap();
     assert!(notice.input.contains(&created.topic.id));
     assert!(notice.input.contains("Release planning"));
     assert!(!notice.input.contains("Root message ID"));
