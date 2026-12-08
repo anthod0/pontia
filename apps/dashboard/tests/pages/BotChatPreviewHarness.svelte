@@ -8,6 +8,7 @@
 </script>
 
 <DesktopFrame>
+  {#snippet topicColumn()}{/snippet}
   {#snippet sidebar()}{/snippet}
   {#snippet topbar()}{/snippet}
   <BotChatPage {botId} />

@@ -1014,6 +1014,41 @@ test("archiving a topic removes its sidebar shortcut without a notification", as
   expect(toast.error).not.toHaveBeenCalled();
 });
 
+test("the detached group opens topics across pages in pinned and recent activity order", async () => {
+  await goto("/dashboard/bots/quotes?topic=archived");
+  const topics = ["Pinned", "Newest", "Recent", "Last", "Old"].map((title, i) => ({
+    ...renewalTopic,
+    id: String(i),
+    title,
+    pinned: i === 0,
+    last_activity_at: new Date([0, 4000, 3000, 2000, 1000][i]).toISOString(),
+  }));
+  vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async (_id, filter, before) => {
+    expect(filter).toBe("open");
+    return {
+      topics: before ? topics.slice(2) : topics.slice(0, 2),
+      open_count: 5,
+      archived_count: 1,
+      todo_topic_count: 0,
+      next_before: before ? null : "older",
+    };
+  });
+  render(BotTopicTree, {
+    botId: bot.bot_id,
+    columnBot: bot,
+    href: "/dashboard/bots/quotes",
+    active: true,
+  });
+  const oldest = await screen.findByRole("link", { name: /Old/ });
+  const links = screen
+    .getAllByRole("link")
+    .map((link) => new URL((link as HTMLAnchorElement).href).searchParams.get("topic"))
+    .filter(Boolean);
+  expect(links).toEqual(["0", "1", "2", "3", "4"]);
+  await fireEvent.click(oldest);
+  expect(new URL(location.href).searchParams.get("topic")).toBe("4");
+});
+
 test("the sidebar keeps a linked archived topic in its four shortcuts until the user leaves it", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");
   const archived = { ...renewalTopic, status: "archived" as const };

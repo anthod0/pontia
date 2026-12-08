@@ -12,7 +12,7 @@
       <WarningCircleIcon class="size-3.5"/><span class={label ? undefined : 'sr-only'}>{$t('botTopics.noReplyShort')}</span>
     </span>
   {:else if topic.work_status.kind !== 'idle'}
-    <span class="inline-flex shrink-0 items-center gap-1">
+    <span title={botWorkStatusLabel(topic.work_status, $t)} class="inline-flex shrink-0 items-center gap-1">
       <span class="size-[7px] rounded-full bg-current"></span><span class={label ? undefined : 'sr-only'}>{botWorkStatusLabel(topic.work_status, $t)}</span>
     </span>
   {/if}

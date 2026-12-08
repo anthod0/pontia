@@ -3,14 +3,18 @@ import type { BotSummary } from "../../api/types";
 import type { DeviceRuntime } from "../../device/runtime";
 import { openBotChatStream } from "../../services/botChatStream";
 
+export function createBotList(device: DeviceRuntime) {
+  return createQuery(
+    () => ({ queryKey: ["bots"], queryFn: ({ signal }) => device.api.listBots(signal) }),
+    () => device.queryClient,
+  );
+}
+
 export function createBotDirectory(
   device: DeviceRuntime,
   previewingTopics?: (botId: string) => boolean,
 ) {
-  const bots = createQuery(
-    () => ({ queryKey: ["bots"], queryFn: ({ signal }) => device.api.listBots(signal) }),
-    () => device.queryClient,
-  );
+  const bots = createBotList(device);
   const ordered = $derived(bots.data && device.botOrder.sorted(bots.data));
   $effect(() => {
     if (bots.data) device.botOrder.prune(bots.data);

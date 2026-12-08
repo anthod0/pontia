@@ -8,6 +8,7 @@
   import DeviceSessionList from '../../components/layout/DeviceSessionList.svelte';
   import SidebarDeviceSwitcher from './SidebarDeviceSwitcher.svelte';
   import AppSidebar from '../../components/layout/AppSidebar.svelte';
+  import BotTopicColumn from '../../components/bots/BotTopicColumn.svelte'
   import DeviceBotList from '../../components/bots/DeviceBotList.svelte';
   import TopBar from '../../components/layout/TopBar.svelte';
   import ChatShortcuts from '../../components/chat/ChatShortcuts.svelte';
@@ -64,6 +65,13 @@
       {#if device}
         {#key device}<DeviceProvider {device}><ChatShortcuts newChatHandle={active?.handle} /></DeviceProvider>{/key}
       {/if}
+    {/if}
+  {/snippet}
+  {#snippet topicColumn()}
+    {#if host.mode === 'local'}
+      <BotTopicColumn />
+    {:else if active?.runtime}
+      {#key active.runtime}<DeviceProvider device={active.runtime}><BotTopicColumn handle={active.handle}/></DeviceProvider>{/key}
     {/if}
   {/snippet}
   {#snippet topbar()}

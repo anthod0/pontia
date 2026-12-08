@@ -9,6 +9,9 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js'
   import * as ContextMenu from '$lib/components/ui/context-menu/index.js'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
+  import ColumnsIcon from 'phosphor-svelte/lib/ColumnsIcon'
+  import { useTopicColumn } from '../../features/bots/topicColumn.svelte'
+  import * as Tooltip from '$lib/components/ui/tooltip'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import { Button } from '$lib/components/ui/button/index.js'
   import * as Popover from '$lib/components/ui/popover'
@@ -25,6 +28,7 @@
   import type { Bot } from '../../api/types'
 
   let { handle }: { handle?: string } = $props()
+  const column = useTopicColumn()
   const device = useDeviceRuntime()
   const expansion = new PersistedState<Record<string, boolean>>(scopedKey('pontia.botTopicsExpanded', device.id), {}, {parse: JSON.parse, stringify: JSON.stringify})
   let flyout = $state<{bot: Bot; anchor: HTMLElement; href: string} | null>(null)
@@ -39,7 +43,7 @@
     return page.params.botId === id && (handle === undefined || handle === page.params.handle)
   }
   const directory = createBotDirectory(device, id => {
-    return !currentBot(id) && (rail ? flyoutOpen && flyout?.bot.bot_id === id : !!expansion.current[id])
+    return !currentBot(id) && (column.visible || (rail ? flyoutOpen && flyout?.bot.bot_id === id : !!expansion.current[id]))
   })
   let creating = $state(false)
   let editing = $state<Bot | null>(null)
@@ -93,6 +97,17 @@
   <Sidebar.GroupLabel class="sticky top-0 z-10 flex h-7 items-center gap-1 bg-sidebar p-0 pr-0.5 pl-2 max-md:h-9 group-data-[collapsible=icon]:hidden">
     <span class="text-13 font-semibold text-heading max-md:text-sm">{$t('bots.title')}</span>
     <span class="flex-1"></span>
+    {#if !column.visible && column.botPage()}
+      {@const fits = column.fits()}
+      {@const label = $t(fits ? 'botTopics.detach' : 'botTopics.detachNarrow')}
+      <Tooltip.Root>
+        <Tooltip.Trigger class="inline-flex size-6 items-center justify-center rounded-item text-muted-foreground hover:bg-sidebar-accent aria-disabled:opacity-50"
+          aria-label={label} aria-disabled={!fits} onclick={() => { if (fits) column.setDetached(true) }}>
+          <ColumnsIcon class="size-4" />
+        </Tooltip.Trigger>
+        <Tooltip.Content>{label}</Tooltip.Content>
+      </Tooltip.Root>
+    {/if}
     <button
       type="button"
       class="inline-flex size-6 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-hidden max-md:size-9 [&>svg]:size-[15px] max-md:[&>svg]:size-[18px]"
@@ -139,12 +154,12 @@
           <ContextMenu.Root>
             <ContextMenu.Trigger>
               {#snippet child({ props: contextProps })}
-                <Sidebar.MenuButton {...contextProps} isActive={rail ? active : stream} tooltipContent={rail ? undefined : bot.name}
+                <Sidebar.MenuButton {...contextProps} isActive={rail || column.visible ? active : stream} tooltipContent={rail ? undefined : bot.name}
                   class="group-has-data-[sidebar=menu-action]/menu-item:pr-3.5 touch-target:pr-12! h-auto min-h-12 gap-2.5 px-2 py-1.5 max-md:min-h-15 max-md:gap-3 max-md:px-2.5 max-md:py-2 [&_svg]:size-7 max-md:[&_svg]:size-9 group-data-[collapsible=icon]:min-h-0 group-data-[collapsible=icon]:p-1! group-data-[collapsible=icon]:[&_svg]:size-6">
                   {#snippet child({ props })}
                     <a {...props} {href} aria-current={stream ? 'page' : undefined}
-                      aria-haspopup={rail ? 'dialog' : undefined}
-                      onpointerenter={event => {if (rail && event.pointerType === 'mouse') showFlyout(bot, href, event.currentTarget)}}
+                      aria-haspopup={rail && !column.visible ? 'dialog' : undefined}
+                      onpointerenter={event => {if (rail && !column.visible && event.pointerType === 'mouse') showFlyout(bot, href, event.currentTarget)}}
                       draggable={(directory.bots?.length ?? 0) > 1}
                       ondragstart={(event) => {
                         if (!event.dataTransfer) return
@@ -170,7 +185,7 @@
                       ondragend={clearDrag}
                       onclick={(event) => {
                         event.preventDefault()
-                        if (rail && active) {
+                        if (rail && !column.visible && active) {
                           showFlyout(bot, href, event.currentTarget)
                           return
                         }
@@ -199,7 +214,7 @@
               {@render botMenuItems(ContextMenu.Item, ContextMenu.Separator, bot)}
             </ContextMenu.Content>
           </ContextMenu.Root>
-          {#if !rail}
+          {#if !rail && !column.visible}
             <Sidebar.MenuAction showOnHover={!active && !expanded} class="top-3.5 touch-target:right-11" aria-label={$t('botTopics.namedTopics', {name:bot.name})} aria-expanded={expanded}
               onclick={() => expansion.current = {...expansion.current, [bot.bot_id]:!expanded}}>
               {#if expanded}<CaretDownIcon/>{:else}<CaretRightIcon/>{/if}
@@ -221,7 +236,7 @@
   </Sidebar.GroupContent>
 </Sidebar.Group>
 
-{#if rail && flyout}
+{#if rail && !column.visible && flyout}
   <Popover.Root bind:open={flyoutOpen}>
     <Popover.Content role="dialog" aria-label={flyout.bot.name} customAnchor={flyout.anchor} side="right" align="start" class="w-[248px]" onOpenAutoFocus={e => e.preventDefault()}>
       <strong class="px-2">{flyout.bot.name}</strong>

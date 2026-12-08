@@ -1,4 +1,9 @@
 {
+  "botTopics.column": "Global topic column",
+  "botTopics.detach": "Detach topic column · All Bots",
+  "botTopics.detachNarrow": "More space is needed to detach the topic column",
+  "botTopics.reattach": "Return topics to sidebar",
+  "botTopics.emptyActive": "No active topics",
   "botTopics.allTopics": "All topics",
   "botTopics.namedTopics": "{name}’s topics",
   "botTopics.noReplyShort": "No reply",

@@ -1,4 +1,9 @@
 {
+  "botTopics.column": "全局话题栏",
+  "botTopics.detach": "钉出话题栏 · 所有 Bot",
+  "botTopics.detachNarrow": "空间不足，无法钉出话题栏",
+  "botTopics.reattach": "收回话题栏",
+  "botTopics.emptyActive": "暂无进行中的话题",
   "botTopics.allTopics": "全部话题",
   "botTopics.namedTopics": "{name} 的话题",
   "botTopics.noReplyShort": "未回复",

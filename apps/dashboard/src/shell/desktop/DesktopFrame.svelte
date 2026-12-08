@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { page } from '$app/state'
+  import { MediaQuery } from 'svelte/reactivity'
+  import { panelTab } from '$lib/sidePanelQuery'
+  import { fitsTopicColumn, provideTopicColumn, TopicColumn, TOPIC_COLUMN_WIDTH } from '../../features/bots/topicColumn.svelte'
   import type { Snippet } from 'svelte'
   import * as Sidebar from '$lib/components/ui/sidebar/index.js'
   import { provideTopBarAction } from '../../components/layout/topBarAction'
@@ -12,12 +16,19 @@
   import SessionSidePanel from '../../components/chat/sessionPanel/SessionSidePanel.svelte'
   import FileDropZone from '../../components/chat/FileDropZone.svelte'
 
-  let { children, sidebar, topbar }: {
+  let { children, sidebar, topbar, topicColumn }: {
     children: Snippet
     sidebar: Snippet
+    topicColumn: Snippet
     topbar: Snippet
   } = $props()
   let currentPath = $state(dashboardRelativePath())
+  let availableWidth = $state(0)
+  const docked = new MediaQuery('(min-width: 1024px)')
+  const column = provideTopicColumn(new TopicColumn(
+    () => fitsTopicColumn(availableWidth, docked.current && panelTab(page.url.searchParams) !== null),
+    () => !!page.params.botId,
+  ))
   const topBarAction = provideTopBarAction()
   const sessionPanel = useSessionPanel()!
   // Local file links open in the session side panel. The Bot chat page opens them in its own panel.
@@ -68,38 +79,41 @@
 
 <Sidebar.Provider class="desktop-shell">
   {@render sidebar()}
-  <div class="file-preview-layout flex min-w-0 flex-1"
-    style:--chat-min-width={`${CHAT_MIN_WIDTH}px`}
-    style:--file-preview-min-width={`${FILE_PREVIEW_MIN_WIDTH}px`}
-    style:--file-preview-saved-width={$filePreviewWidth === null ? undefined : `${$filePreviewWidth}px`}>
-    <Sidebar.Inset bind:ref={contentInset} class="bg-surface lg:mr-[var(--file-preview-width)]">
-      <FileDropZone>
-        <!-- On chat pages only the top bar buttons take pointer input, so the feed beneath still scrolls. -->
-        <div class={['sticky z-10 flex items-center', chatPath ? 'pointer-events-none' : 'bg-surface']} style="top: var(--visual-viewport-top, 0px)">
-          <div class="min-w-0 flex-1">
-            {@render topbar()}
+  <div class="flex min-w-0 flex-1" bind:clientWidth={availableWidth} style:--topic-column-width={`${TOPIC_COLUMN_WIDTH}px`}>
+    {#if column.visible}{@render topicColumn()}{/if}
+    <div class="file-preview-layout flex min-w-0 flex-1"
+      style:--chat-min-width={`${CHAT_MIN_WIDTH}px`}
+      style:--file-preview-min-width={`${FILE_PREVIEW_MIN_WIDTH}px`}
+      style:--file-preview-saved-width={$filePreviewWidth === null ? undefined : `${$filePreviewWidth}px`}>
+      <Sidebar.Inset bind:ref={contentInset} class="bg-surface lg:mr-[var(--file-preview-width)]">
+        <FileDropZone>
+          <!-- On chat pages only the top bar buttons take pointer input, so the feed beneath still scrolls. -->
+          <div class={['sticky z-10 flex items-center', chatPath ? 'pointer-events-none' : 'bg-surface']} style="top: var(--visual-viewport-top, 0px)">
+            <div class="min-w-0 flex-1">
+              {@render topbar()}
+            </div>
+            {@render $topBarAction?.()}
+            <div class="shrink-0 md:pr-4"><DownloadCenter /></div>
           </div>
-          {@render $topBarAction?.()}
-          <div class="shrink-0 md:pr-4"><DownloadCenter /></div>
-        </div>
-        <main class={mainClass}>
-          <div class={contentClass}>
-            {#if settingsPath}
-              <SettingsShell>
+          <main class={mainClass}>
+            <div class={contentClass}>
+              {#if settingsPath}
+                <SettingsShell>
+                  {@render children()}
+                </SettingsShell>
+              {:else}
                 {@render children()}
-              </SettingsShell>
-            {:else}
-              {@render children()}
-            {/if}
-          </div>
-        </main>
-      </FileDropZone>
-    </Sidebar.Inset>
-    {#if sessionPanel.source}
-      {#key sessionPanel.source.device}
-        <SessionSidePanel panel={sessionPanel} source={sessionPanel.source} />
-      {/key}
-    {/if}
+              {/if}
+            </div>
+          </main>
+        </FileDropZone>
+      </Sidebar.Inset>
+      {#if sessionPanel.source}
+        {#key sessionPanel.source.device}
+          <SessionSidePanel panel={sessionPanel} source={sessionPanel.source} />
+        {/key}
+      {/if}
+    </div>
   </div>
 </Sidebar.Provider>
 
