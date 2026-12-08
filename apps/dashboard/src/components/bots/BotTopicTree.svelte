@@ -10,7 +10,6 @@
   import { currentLocale, t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
   import * as Sidebar from '$lib/components/ui/sidebar'
-  import BotNewTopicButton from './BotNewTopicButton.svelte'
   import ListBulletsIcon from 'phosphor-svelte/lib/ListBulletsIcon'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import { useDeviceRuntime } from '../../device/context'
@@ -45,6 +44,9 @@
   export function hasTopics() {
     return rows.length > 0
   }
+  export function isEmpty() {
+    return topics.isSuccess && !topics.hasNextPage && !hasTopics()
+  }
   function select(params: Record<string,string>) {
     onselect?.()
     return navigate('/bots/' + encodeURIComponent(botId), params, {scope, preserveSidePanel:true})
@@ -59,20 +61,6 @@
     if (next) {event.preventDefault(); next.focus()}
   }
 </script>
-{#if columnBot}
-  <div class="sticky top-0 z-10 flex h-9 items-center bg-sidebar">
-    <a {href} class="flex min-w-0 flex-1 items-center gap-2 rounded-item px-2 py-1 text-13 hover:bg-sidebar-accent" onclick={event => {event.preventDefault(); void select({})}}>
-      <BotAvatar class="size-5" shape={columnBot.avatar_shape} color={columnBot.avatar_color}/>
-      <strong class="truncate">{columnBot.name}</strong>
-    </a>
-    {#if first && !first.topics.length}<BotNewTopicButton {botId} onopen={id => select({topic:id})}/>{/if}
-  </div>
-  {#if topics.isError}
-    <button class="px-2 text-xs" onclick={() => topics.isFetchNextPageError ? topics.fetchNextPage() : topics.refetch()}>{$t('common.retry')}</button>
-  {:else if first?.topics.length === 0}
-    <p class="px-2 py-1 text-xs text-muted-foreground">{$t('botTopics.emptyActive')}</p>
-  {/if}
-{/if}
 {#snippet topicList()}
   <Sidebar.MenuSub class={flyout || columnBot ? 'mx-0 gap-0 border-0 px-0' : 'mr-0 ml-5 gap-0 pr-0 pl-2'} onkeydown={arrows}>
     {#if flyout}
@@ -110,8 +98,23 @@
     {/if}
   </Sidebar.MenuSub>
 {/snippet}
-{#if expanded && (hasTopics() || flyout)}
-  {#if flyout || columnBot}
+{#if columnBot}
+  {#if hasTopics() || topics.isError}
+    <section class="border-b border-sidebar-border px-2 pb-2">
+      <div class="sticky top-0 z-10 flex h-9 items-center bg-sidebar">
+        <a {href} class="flex min-w-0 flex-1 items-center gap-2 rounded-item px-2 py-1 text-13 hover:bg-sidebar-accent" onclick={event => {event.preventDefault(); void select({})}}>
+          <BotAvatar class="size-5" shape={columnBot.avatar_shape} color={columnBot.avatar_color}/>
+          <strong class="truncate">{columnBot.name}</strong>
+        </a>
+      </div>
+      {#if topics.isError}
+        <button class="px-2 text-xs" onclick={() => topics.isFetchNextPageError ? topics.fetchNextPage() : topics.refetch()}>{$t('common.retry')}</button>
+      {/if}
+      {#if expanded && hasTopics()}{@render topicList()}{/if}
+    </section>
+  {/if}
+{:else if expanded && (hasTopics() || flyout)}
+  {#if flyout}
     {@render topicList()}
   {:else}
     <div transition:slide|global={{ duration: prefersReducedMotion.current ? 0 : 200 }}>

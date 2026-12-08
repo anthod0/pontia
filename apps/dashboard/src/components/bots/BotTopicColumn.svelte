@@ -17,6 +17,7 @@
   const device = useDeviceRuntime()
   const query = createBotList(device)
   const bots = $derived(device.botOrder.sorted(query.data ?? []))
+  const trees = $state<Record<string, BotTopicTree>>({})
   const scope = $derived(handle ? '/' + handle : undefined)
 </script>
 
@@ -34,11 +35,12 @@
   <div class="min-h-0 overflow-y-auto">
     {#each bots as bot (bot.bot_id)}
       {@const path = '/bots/' + encodeURIComponent(bot.bot_id)}
-      <section class="border-b border-sidebar-border px-2 pb-2">
-        <BotTopicTree botId={bot.bot_id} columnBot={bot} active={page.params.botId === bot.bot_id}
-          href={scope ? scope + path : dashboardPath(path)} {scope}/>
-      </section>
+      <BotTopicTree bind:this={trees[bot.bot_id]} botId={bot.bot_id} columnBot={bot} active={page.params.botId === bot.bot_id}
+        href={scope ? scope + path : dashboardPath(path)} {scope}/>
     {/each}
+    {#if query.isSuccess && bots.every(bot => trees[bot.bot_id]?.isEmpty())}
+      <p role="status" class="px-3 py-4 text-sm text-muted-foreground">{$t('botTopics.emptyActive')}</p>
+    {/if}
   </div>
 </nav>
 
