@@ -9,7 +9,7 @@
   import { useDeviceRuntime } from '../../device/context'
   import { createBotList } from '../../features/bots/botDirectory.svelte'
   import { useTopicColumn } from '../../features/bots/topicColumn.svelte'
-  import BotAllTopicsButton from './BotAllTopicsButton.svelte'
+  import BotAllTopicsButton, { topicHeaderButton } from './BotAllTopicsButton.svelte'
   import BotOpenTopics from './BotOpenTopics.svelte'
   import BotTopicNavRow from './BotTopicNavRow.svelte'
   import * as Sidebar from '$lib/components/ui/sidebar'
@@ -35,11 +35,11 @@
   <header class="flex h-14 shrink-0 items-center gap-2 border-b border-sidebar-border px-3">
     <h2 class="flex-1 text-sm font-semibold">{$t('botTopics.topics')}</h2>
     <BotAllTopicsButton botId={page.params.botId} {scope} />
-    <Button size="icon-sm" variant="outline" class="size-7" aria-label={$t('bots.createTopic')} title={$t('bots.createTopic')}
+    <Button {...topicHeaderButton} aria-label={$t('bots.createTopic')} title={$t('bots.createTopic')}
       disabled={!page.params.botId} onclick={() => topicBotId = page.params.botId}>
       <PlusIcon />
     </Button>
-    <Button size="icon-sm" variant="outline" class="size-7" aria-label={$t('botTopics.reattach')} title={$t('botTopics.reattach')} onclick={() => column.setDetached(false)}>
+    <Button {...topicHeaderButton} aria-label={$t('botTopics.reattach')} title={$t('botTopics.reattach')} onclick={() => column.setDetached(false)}>
       <CaretLeftIcon />
     </Button>
   </header>
