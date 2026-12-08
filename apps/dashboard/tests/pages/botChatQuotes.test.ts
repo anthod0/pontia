@@ -990,6 +990,30 @@ const renewalTopic = {
   latest_reply: null,
 };
 
+test("archiving a topic removes its sidebar shortcut without a notification", async () => {
+  const archived = { ...renewalTopic, status: "archived" as const };
+  const openPage = {
+    topics: [renewalTopic],
+    open_count: 1,
+    archived_count: 0,
+    todo_topic_count: 0,
+    next_before: null,
+  };
+  const list = vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue(openPage);
+  const update = vi.spyOn(testDevice.api, "updateBotTopic").mockImplementation(async () => {
+    list.mockResolvedValue({ ...openPage, topics: [], open_count: 0, archived_count: 1 });
+    return { topic: archived };
+  });
+  render(BotTopicTree, { botId: bot.bot_id, active: true, href: "/dashboard/bots/quotes" });
+  const shortcut = await screen.findByRole("link", { name: /Certificate renewal/ });
+  await fireEvent.contextMenu(shortcut);
+  await fireEvent.click(await screen.findByRole("menuitem", { name: "Archive topic" }));
+  await waitFor(() => expect(shortcut).not.toBeInTheDocument());
+  expect(update).toHaveBeenCalledWith(bot.bot_id, renewalTopic.id, { status: "archived" });
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
 test("the sidebar keeps a linked archived topic in its four shortcuts until the user leaves it", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");
   const archived = { ...renewalTopic, status: "archived" as const };

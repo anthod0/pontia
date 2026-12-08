@@ -28,23 +28,12 @@ export function createTopicCommands(
       const { topic: updated } = await device.api.updateBotTopic(botId, topic.id, patch);
       onUpdated?.(updated);
       await invalidateTopicViews();
-      if (patch.status === "archived")
-        toast.success(translate("botTopics.didArchive", { title: updated.title }), {
-          duration: 5000,
-          description: updated.open_todo_count
-            ? translate("botTopics.remaining", { n: updated.open_todo_count })
-            : undefined,
-          action: {
-            label: translate("botTopics.undo"),
-            onClick: () => void updateTopic(updated, { status: "open" }),
-          },
-        });
-      else if (patch.status === "open") {
+      if (patch.status === "open") {
         toast(translate("botTopics.reopened", { title: updated.title }));
         await tick();
         onReopen?.(topic.id);
       } else if (patch.title) toast(translate("botTopics.renamed", { title: updated.title }));
-      else
+      else if (patch.pinned !== undefined)
         toast(
           translate(
             updated.pinned
