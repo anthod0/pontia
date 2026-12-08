@@ -9,17 +9,16 @@
 	import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
-	import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon';
-	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
+	import DemoWorkflows from './DemoWorkflows.svelte';
 	import FolderIcon from 'phosphor-svelte/lib/FolderIcon';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import DemoMarkdown from './DemoMarkdown.svelte';
 	import DemoInline from './DemoInline.svelte';
 	import BotAvatarMark from '../bot-story/BotAvatarMark.svelte';
-	import { files, previewUrl, workflow, savedMessages, type Conversation, type Panel } from './mockData';
+	import { files, previewUrl, savedMessages, type Conversation, type Panel } from './mockData';
 
-	let { thread, contextIndex, tab = $bindable(), file = $bindable(), saved = $bindable(), workflowDetail = $bindable(), url, onclose }: {
-		thread: Conversation; contextIndex: number; tab: Panel; file: string | null; saved: 'Todo' | 'Bookmarks'; workflowDetail: boolean; url: string; onclose: () => void;
+	let { thread, contextIndex, tab = $bindable(), file = $bindable(), saved = $bindable(), workflowDetail = $bindable(), url, onopensession, onclose }: {
+		thread: Conversation; contextIndex: number; tab: Panel; file: string | null; saved: 'Todo' | 'Bookmarks'; workflowDetail: boolean; url: string; onopensession: (session: Conversation) => void; onclose: () => void;
 	} = $props();
 	const icons = { Context: TreeStructureIcon, Search: MagnifyingGlassIcon, Files: FileTextIcon, Preview: GlobeIcon, Messages: ChatTeardropDotsIcon, Workflows: FlowArrowIcon, Git: GitBranchIcon };
 	const botTabs: Panel[] = ['Files', 'Preview', 'Context', 'Messages', 'Workflows', 'Search', 'Git'];
@@ -36,7 +35,7 @@
 		<Tabs.List variant="line" aria-label="Sidebar panels" class="h-full gap-0 p-0">
 			{#each thread.kind === 'Session' ? sessionTabs : botTabs as name (name)}
 				{@const Icon = icons[name]}
-				<Tabs.Trigger value={name} aria-label={name} title={name} class="relative h-full min-w-9 px-0 after:inset-x-0 after:bottom-0! after:h-0.5 aria-selected:after:opacity-100">
+				<Tabs.Trigger value={name} onclick={() => { if (name === 'Workflows' && tab === name) workflowDetail = false; }} aria-label={name} title={name} class="relative h-full min-w-9 px-0 after:inset-x-0 after:bottom-0! after:h-0.5 aria-selected:after:opacity-100">
 					<Icon />
 					{#if name === 'Workflows' || (name === 'Messages' && todos.length)}
 						<span class="absolute top-1 left-[55%] rounded-full bg-primary px-1 text-[10px] leading-4 text-primary-foreground">{name === 'Workflows' ? 1 : todos.length}</span>
@@ -99,19 +98,8 @@
 			</div>
 		</div>
 	</Tabs.Content>
-	<Tabs.Content value="Workflows" class="min-h-0 overflow-y-auto p-4">
-		{#if workflowDetail}
-			<button class="mb-4 flex items-center gap-2 text-xs text-muted-foreground" onclick={() => workflowDetail = false}><ArrowLeftIcon />Workflows</button>
-			<h3 class="text-base font-semibold">{workflow}</h3><p class="mt-1 text-xs text-muted-foreground">Running · 2 of 3 nodes complete</p>
-			<ol class="mt-3 w-full max-w-[21em] space-y-[0.4em] text-(length:--workflow-font-size) leading-snug">
-				{#each ['Build the directory', 'Check focus restoration', 'Review the walkthrough'] as step, i}
-					<li class="flex items-center gap-[0.6em] rounded-item border border-border bg-background px-[0.75em] py-[0.5em]">{#if i < 2}<CheckCircleIcon class="text-primary" />{:else}<CircleIcon />{/if}{step}</li>
-				{/each}
-			</ol>
-		{:else}
-			<h3 class="mb-3 font-semibold">Workflows</h3>
-			<button class="flex w-full max-w-[21em] items-center gap-[0.6em] rounded-item border border-border bg-background px-[0.75em] py-[0.5em] text-left text-(length:--workflow-font-size) leading-snug hover:bg-muted" onclick={() => workflowDetail = true}><FlowArrowIcon class="size-[1.25em] shrink-0 text-primary" /><span><strong>{workflow}</strong><small class="block text-muted-foreground">Running · 2/3 nodes</small></span><CaretRightIcon class="ml-auto" /></button>
-		{/if}
+	<Tabs.Content value="Workflows" class="min-h-0 overflow-hidden">
+		<DemoWorkflows bind:detail={workflowDetail} {thread} {onopensession} />
 	</Tabs.Content>
 	<Tabs.Content value="Git" class="min-h-0 overflow-y-auto p-4">
 		<div class="flex items-center gap-2 border-b border-border pb-3"><FolderIcon />atlas-studio<span class="ml-auto flex items-center gap-1 font-mono text-xs text-muted-foreground"><GitBranchIcon />main</span></div>

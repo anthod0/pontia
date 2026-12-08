@@ -127,7 +127,7 @@
 	{#if visible}
 		<aside bind:this={panel} tabindex="-1" aria-label="Conversation sidebar" class="panel flex min-w-0 flex-col border-l border-border bg-surface outline-none">
 			{#key thread}
-				<DemoPanel {thread} {contextIndex} bind:tab bind:file bind:saved bind:workflowDetail {url} onclose={closePanel} />
+				<DemoPanel {thread} {contextIndex} bind:tab bind:file bind:saved bind:workflowDetail {url} onopensession={select} onclose={closePanel} />
 			{/key}
 		</aside>
 	{/if}
