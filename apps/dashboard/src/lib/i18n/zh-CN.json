@@ -1,4 +1,7 @@
 {
+  "botTopics.allTopics": "全部话题",
+  "botTopics.namedTopics": "{name} 的话题",
+  "botTopics.noReplyShort": "未回复",
   "botTopics.stream": "消息流",
   "botTopics.topics": "话题",
   "botTopics.all": "全部",
@@ -26,7 +29,6 @@
   "botTopics.viewArchived": "查看已归档的 {n} 个话题",
   "botTopics.backOpen": "返回进行中的话题",
   "botTopics.emptyArchived": "没有已归档的话题。归档的话题会收在这里，可以随时重新打开。",
-  "botTopics.todo": "待处理 Todo",
   "botTopics.recent": "最近活跃",
   "botTopics.messages": "{n} 条消息",
   "botTopics.replies": "{n} 条回复",

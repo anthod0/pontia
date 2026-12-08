@@ -3,7 +3,10 @@ import type { BotSummary } from "../../api/types";
 import type { DeviceRuntime } from "../../device/runtime";
 import { openBotChatStream } from "../../services/botChatStream";
 
-export function createBotDirectory(device: DeviceRuntime) {
+export function createBotDirectory(
+  device: DeviceRuntime,
+  previewingTopics?: (botId: string) => boolean,
+) {
   const bots = createQuery(
     () => ({ queryKey: ["bots"], queryFn: ({ signal }) => device.api.listBots(signal) }),
     () => device.queryClient,
@@ -38,6 +41,9 @@ export function createBotDirectory(device: DeviceRuntime) {
           device,
           id,
           (update) => {
+            if (update.type !== "typing" && previewingTopics?.(id)) {
+              void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", id, "list"] });
+            }
             if (
               update.type === "typing" ||
               update.type === "topic_activity" ||

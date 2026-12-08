@@ -1,7 +1,8 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
+  import * as ContextMenu from '$lib/components/ui/context-menu'
   import * as Menu from '$lib/components/ui/dropdown-menu'
   import { Button } from '$lib/components/ui/button'
-  import MobileBotSheet from '../../views/mobile/bots/MobileBotSheet.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { t, type MessageKey } from '$lib/i18n'
   import BotTopicStatus from './BotTopicStatus.svelte'
@@ -20,14 +21,12 @@
     chat,
     topic,
     ontodos,
+    children,
     mobile = false,
-  }: { chat: BotChatController; topic: BotTopicSummary; ontodos?: () => void; mobile?: boolean } = $props()
+  }: { children?: Snippet<[Snippet]>; chat: Pick<BotChatController, 'jumpTo' | 'updateTopic' | 'rename' | 'copyTopicLink'>; topic: BotTopicSummary; ontodos?: () => void; mobile?: boolean } = $props()
   const stack = useMobileStack()
-  let open = $state(false)
   const items = $derived<Array<{ icon: typeof LinkIcon; label: MessageKey; run: () => unknown }>>([
-    ...(ontodos
-      ? [{ icon: CrosshairIcon, label: 'botTopics.locate' as const, run: () => chat.jumpTo(topic.root_message_id) }]
-      : []),
+    { icon: CrosshairIcon, label: 'botTopics.locate' as const, run: () => chat.jumpTo(topic.root_message_id) },
     {
       icon: PushPinIcon,
       label: topic.pinned ? 'botTopics.unpin' : 'botTopics.pin',
@@ -77,18 +76,10 @@
       <item.icon />{$t(item.label)}
     </button>{/each}
 {/snippet}
+{#snippet trigger()}
 {#if ontodos && mobile}
   {@render metadata()}
   {@render mobileItems()}
-{:else if mobile}
-  <button
-    class="grid size-9 place-items-center rounded-chip hover:bg-muted"
-    aria-label={$t('chat.actions')}
-    onclick={() => (open = true)}
-  >
-    <DotsThreeIcon size={20} />
-  </button>
-  <MobileBotSheet bind:open title={topic.title}>{@render mobileItems()}</MobileBotSheet>
 {:else}
   <Menu.Root>
     <Menu.Trigger>
@@ -114,4 +105,20 @@
       {/each}
     </Menu.Content>
   </Menu.Root>
+{/if}
+{/snippet}
+
+{#if children}
+  <ContextMenu.Root>
+    <ContextMenu.Trigger class="block min-w-0">
+      {@render children(trigger)}
+    </ContextMenu.Trigger>
+    <ContextMenu.Content>
+      {#each items as item (item.label)}
+        <ContextMenu.Item onSelect={() => mobile && item.label === 'botTopics.locate' ? stack?.back(item.run) : item.run()}><item.icon />{$t(item.label)}</ContextMenu.Item>
+      {/each}
+    </ContextMenu.Content>
+  </ContextMenu.Root>
+{:else}
+  {@render trigger()}
 {/if}

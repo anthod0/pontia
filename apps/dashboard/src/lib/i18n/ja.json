@@ -1,4 +1,7 @@
 {
+  "botTopics.allTopics": "すべてのトピック",
+  "botTopics.namedTopics": "{name} のトピック",
+  "botTopics.noReplyShort": "未返信",
   "botTopics.stream": "メッセージ",
   "botTopics.topics": "トピック",
   "botTopics.all": "すべて",
@@ -26,7 +29,6 @@
   "botTopics.viewArchived": "アーカイブ済みの {n} 件を表示",
   "botTopics.backOpen": "進行中のトピックに戻る",
   "botTopics.emptyArchived": "アーカイブ済みのトピックはありません。ここからいつでも再開できます。",
-  "botTopics.todo": "未処理の Todo",
   "botTopics.recent": "最近のアクティビティ",
   "botTopics.messages": "{n} 件のメッセージ",
   "botTopics.replies": "{n} 件の返信",

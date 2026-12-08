@@ -8,6 +8,7 @@ import type { Bot, BotEntry, BotMessage, BotTopicSummary } from "../../src/api/t
 import { openBotChatStream } from "../../src/services/botChatStream";
 import { ApiError } from "../../src/api/errors";
 import MobileBotChatHarness from "./MobileBotChatHarness.svelte";
+import BotTopicTree from "../../src/components/bots/BotTopicTree.svelte";
 import BotChatPage from "../../src/pages/BotChatPage.svelte";
 import { saveUploadRecord } from "../../src/lib/uploads/records";
 import { VisibleObserver, mockFileInfo } from "../components/fileCardFixture";
@@ -988,6 +989,63 @@ const renewalTopic = {
   root_summary: reply.content,
   latest_reply: null,
 };
+
+test("the sidebar keeps a linked archived topic in its four shortcuts until the user leaves it", async () => {
+  await goto("/dashboard/bots/quotes?topic=btop_1");
+  const archived = { ...renewalTopic, status: "archived" as const };
+  const open = ["Pinned", "Backups", "Releases", "Support", "Notes"].map((title, i) => ({
+    ...renewalTopic,
+    id: String(i),
+    title,
+    pinned: i === 0,
+  }));
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
+    topics: open,
+    open_count: 5,
+    archived_count: 1,
+    todo_topic_count: 0,
+    next_before: null,
+  });
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+    topic: archived,
+    root_message: reply,
+    entries: [],
+    next_before: null,
+  });
+  render(BotTopicTree, { botId: bot.bot_id, active: true, href: "/dashboard/bots/quotes" });
+  await screen.findByRole("link", { name: /Certificate renewal/ });
+  await screen.findByRole("link", { name: /Pinned/ });
+  expect(screen.queryByRole("link", { name: /Support/ })).toBeNull();
+  await fireEvent.click(screen.getByRole("link", { name: /All topics/ }));
+  await screen.findByRole("link", { name: /Support/ });
+  expect(new URL(location.href).searchParams.get("view")).toBe("topics");
+  expect(screen.queryByRole("link", { name: /Certificate renewal/ })).toBeNull();
+});
+
+test("mobile topic navigation switches directly from one topic to another and back to the stream", async () => {
+  await goto("/dashboard/bots/quotes?topic=btop_1");
+  serve([reply]);
+  const other = { ...renewalTopic, id: "backups", title: "Backups" };
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
+    topics: [renewalTopic, other],
+    open_count: 2,
+    archived_count: 0,
+    todo_topic_count: 0,
+    next_before: null,
+  });
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockImplementation(async (_botId, topicId) => ({
+    topic: topicId === other.id ? other : renewalTopic,
+    root_message: reply,
+    entries: [],
+    next_before: null,
+  }));
+  render(MobileBotChatHarness, { botId: bot.bot_id });
+  const nav = within(await screen.findByRole("navigation", { name: "Topics" }));
+  await fireEvent.click(await nav.findByRole("button", { name: /Backups/ }));
+  await waitFor(() => expect(new URL(location.href).searchParams.get("topic")).toBe(other.id));
+  await fireEvent.click(nav.getByRole("button", { name: "Message stream" }));
+  await waitFor(() => expect(new URL(location.href).searchParams.has("topic")).toBe(false));
+});
 
 test.each([
   ["desktop", BotChatPage],

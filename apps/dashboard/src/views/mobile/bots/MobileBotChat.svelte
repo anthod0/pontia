@@ -2,8 +2,7 @@
   import BotTopicActions from '../../../components/bots/BotTopicActions.svelte'
   import MobileBotSheet from './MobileBotSheet.svelte'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
-  import BotTopicList from '../../../components/bots/BotTopicList.svelte'
-  import BotViewToggle from '../../../components/bots/BotViewToggle.svelte'
+  import MobileTopicNavigation from './MobileTopicNavigation.svelte'
   import MobilePanelEntry from '../../../shell/mobile/MobilePanelEntry.svelte'
   import { createGitWorkspace } from '$lib/botGitWorkspace'
   import { useMobileHeader } from '../../../shell/mobile/header'
@@ -210,9 +209,8 @@
     </div>{/if}
   {#if timeline.bot}
     <div class="shrink-0 pt-[var(--mobile-header-h,56px)]">
-      {#if !chat.view.topic}<div class="flex justify-center py-1"><BotViewToggle botId={chat.botId}/></div>{/if}
+      <MobileTopicNavigation {chat} name={timeline.bot.name}/>
     </div>
-    {#if chat.view.mode==='list'}<BotTopicList {chat}/>{:else}
     <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={() => (todos = true)} />
     <div
       data-mobile-toast-anchor
@@ -251,7 +249,6 @@
         onSubmit={chat.send}
       />{/key}{/if}
     </div>
-    {/if}
     {#if chat.detail.topic}
       <MobileBotSheet bind:open={topicMenu} title={'# ' + chat.detail.topic.title}>
         <BotTopicActions {chat} topic={chat.detail.topic} mobile ontodos={() => (todos = true)} />

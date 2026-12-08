@@ -6,58 +6,69 @@
   import { openBotView } from '../../features/bots/topicRoute'
   import { currentLocale, t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
-  import { isMobileShell } from '$lib/hooks/shellMode.svelte'
-  import BotTopicNoReply from './BotTopicNoReply.svelte'
+  import TopicActivity from './TopicActivity.svelte'
+  import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon'
+  import CheckSquareIcon from 'phosphor-svelte/lib/CheckSquareIcon'
+  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
+  import type { BotTopicFilter } from '../../api/types'
   import BotTopicActions from './BotTopicActions.svelte'
   import { formatRelativeTime } from '$lib/format'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
-  import BotTopicStatus from './BotTopicStatus.svelte'
-  let { chat }: { chat: BotChatController } = $props()
+  let { chat, onselect, initialFilter = 'open' }: { chat: BotChatController; initialFilter?: BotTopicFilter; onselect?: (id?: string) => void } = $props()
+  let sheetFilter = $derived(initialFilter)
+  const filter = $derived(onselect ? sheetFilter : chat.view.filter)
+  function open(id: string) {
+    if (onselect) onselect(id)
+    else void openBotView(chat.botId, {topic:id})
+  }
   const device = useDeviceRuntime()
   const topics = createInfiniteQuery(
-    () => topicListOptions(device, chat.botId, chat.view.filter),
+    () => topicListOptions(device, chat.botId, filter),
     () => device.queryClient,
   )
   const summary = $derived(topics.data?.pages[0])
   const rows = $derived(topics.data?.pages.flatMap((p) => p.topics) ?? [])
-  const archived = $derived(chat.view.filter === 'archived')
+  const archived = $derived(filter === 'archived')
   const pinned = $derived(rows.filter((t) => t.pinned).length)
   function select(filter: 'open' | 'todo' | 'archived') {
+    if (onselect) { sheetFilter = filter; return }
     return openBotView(chat.botId, { view: 'topics', filter: filter === 'open' ? undefined : filter }, true)
   }
 </script>
 
-<section class="min-h-0 flex-1 overflow-y-auto px-4 py-3 md:px-6">
+<section class="min-h-0 flex-1 overflow-y-auto px-4 py-3 md:px-6 md:pt-10">
+  {#if !onselect}<h2 class="mb-3 text-2xl font-semibold tracking-tight text-heading">{$t('botTopics.allTopics')}</h2>{/if}
   <header class="mb-2 border-b">
     <div class="flex items-center gap-4">
-      {#each ['open', 'todo', 'archived'] as const as filter}
+      {#each ['open', 'todo', 'archived'] as const as tab}
         <Button
           size="xs"
           variant="ghost"
-          aria-pressed={chat.view.filter === filter}
-          class={['rounded-none border-b-2 border-transparent px-1 py-4 text-muted-foreground', chat.view.filter === filter && 'border-heading text-heading']}
-          onclick={() => select(filter)}
+          aria-pressed={filter === tab}
+          class={['rounded-none border-b-2 border-transparent px-1 py-4 text-muted-foreground', filter === tab && 'border-heading text-heading']}
+          onclick={() => select(tab)}
         >
           {$t(
-            filter === 'open'
+            tab === 'open'
               ? 'botTopics.active'
-              : filter === 'archived'
+              : tab === 'archived'
                 ? 'botTopics.archived'
-                : isMobileShell()
-                  ? 'botTopics.todoShort'
-                  : 'botTopics.todo',
+                : 'botTopics.todoShort',
           )}
-          {summary
-            ? filter === 'open'
+          <span class="text-xs text-muted-foreground">{summary
+            ? tab === 'open'
               ? summary.open_count
-              : filter === 'todo'
+              : tab === 'todo'
                 ? summary.todo_topic_count
                 : summary.archived_count
-            : ''}
+            : ''}</span>
         </Button>
       {/each}
     </div>
   </header>
+  {#if onselect}
+    <button class="mobile-row w-full border-b text-left" onclick={() => onselect?.()}><ChatCircleIcon/><span class="flex-1">{$t('botTopics.stream')}</span><CaretRightIcon/></button>
+  {/if}
   {#if topics.error}<p role="alert">
       {topics.error.message}
       <Button variant="ghost" onclick={() => topics.refetch()}>{$t('common.retry')}</Button>
@@ -70,41 +81,51 @@
             {$t('botTopics.archived')}
             {summary.archived_count} · {$t('botTopics.archiveOrder')}
           </h3>
-        {:else if pinned && !archived && (!i || i === pinned)}<h3
+        {:else if !archived && (!i || i === pinned)}<h3
             class="pb-1 pt-4 text-xs font-semibold text-muted-foreground"
           >
-            {$t(!i ? 'botTopics.pinned' : 'botTopics.recent')}
-            {!i
+            {$t(!i && pinned ? 'botTopics.pinned' : 'botTopics.recent')}
+            {!i && pinned
               ? topics.hasNextPage && pinned === rows.length
                 ? ''
                 : pinned
-              : (chat.view.filter === 'todo' ? summary.todo_topic_count : summary.open_count) - pinned}
+              : (filter === 'todo' ? summary.todo_topic_count : summary.open_count) - pinned}
           </h3>{/if}
-        <div class="border-b border-border/70 py-1">
-          <div class="group flex items-center">
-            <button type="button" class="min-w-0 flex-1 space-y-1 rounded-item px-2 py-2.5 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring" onclick={() => openBotView(chat.botId, { topic: topic.id })}>
-              <span class="flex items-baseline gap-2">
-                <strong class="min-w-0 flex-1 truncate text-sm font-semibold text-heading"><span class="text-muted-foreground">#</span> {topic.title}</strong>
-                {#if topic.pinned}<PushPinIcon class="size-3 shrink-0 text-muted-foreground" />{/if}
-                <time datetime={topic.archived_at ?? topic.last_activity_at} class="shrink-0 text-xs text-muted-foreground">
-                  {formatRelativeTime(topic.archived_at ?? topic.last_activity_at, $currentLocale)}
-                </time>
-              </span>
-              <span class="block truncate text-sm text-muted-foreground">{topic.latest_reply?.summary ?? topic.root_summary}</span>
-              <span class="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                <BotTopicStatus {topic} /> · {$t('botTopics.messages', { n: topic.message_count })}
-                {#if topic.open_todo_count} · {$t('botTopics.todos', { n: topic.open_todo_count })}{/if}
-              </span>
-            </button>
-            <div class="shrink-0 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
-              <BotTopicActions {chat} {topic} mobile={isMobileShell()} />
+        <BotTopicActions {chat} {topic} mobile={!!onselect}>
+          {#snippet children(trigger)}
+            <div class="group relative flex min-h-16 flex-col justify-center gap-1 border-b border-border/70 px-2 hover:bg-muted/60 focus-within:bg-muted/60">
+              <div class="flex items-center gap-2">
+                <button class="flex min-w-0 flex-1 items-center gap-1 text-left text-sm font-semibold text-heading after:absolute after:inset-0" onclick={() => open(topic.id)}>
+                  <span class="text-muted-foreground">#</span><span class="truncate">{topic.title}</span>
+                  {#if topic.pinned}<PushPinIcon class="size-3 shrink-0 text-muted-foreground"/>{/if}
+                </button>
+                <span class="flex items-center gap-2 text-xs text-muted-foreground">
+                  {#if topic.open_todo_count}<span class="flex items-center gap-1 text-heading" aria-label={$t('botTopics.todos',{n:topic.open_todo_count})}><CheckSquareIcon/>{topic.open_todo_count}</span>{/if}
+                  <span class="flex items-center gap-1" aria-label={$t('botTopics.replies',{n:topic.reply_count})}><ChatCircleIcon/>{topic.reply_count}</span>
+                </span>
+                <div class="relative flex w-16 shrink-0 justify-end text-xs text-muted-foreground">
+                  <time datetime={topic.archived_at ?? topic.last_activity_at} class={!onselect ? 'group-hover:invisible group-focus-within:invisible' : undefined}>{formatRelativeTime(topic.archived_at ?? topic.last_activity_at, $currentLocale)}</time>
+                  {#if !onselect}<div class="pointer-events-none absolute right-0 top-1/2 flex -translate-y-1/2 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+                    <Button variant="ghost" size="icon-xs" aria-label={$t(topic.pinned ? 'botTopics.unpin' : 'botTopics.pin')} onclick={() => chat.updateTopic(topic,{pinned:!topic.pinned})}><PushPinIcon weight={topic.pinned ? 'fill' : 'regular'}/></Button>
+                    {@render trigger()}
+                  </div>{/if}
+                </div>
+              </div>
+              <div class="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                <TopicActivity {topic} label/>
+                {#if topic.status === 'open' && topic.no_reply_message_id}
+                  {@const id = topic.no_reply_message_id}
+                  <button class="relative shrink-0 underline" disabled={chat.retrying.includes(id) || topic.work_status.kind !== 'idle'} onclick={() => chat.retry(id,topic.id)}>{$t('common.retry')}</button>
+                  {#if chat.retryErrors[id]}<span role="alert">{chat.retryErrors[id]}</span>{/if}
+                {/if}
+                <span class="truncate">{topic.latest_reply?.summary ?? topic.root_summary}</span>
+              </div>
             </div>
-          </div>
-          <BotTopicNoReply {chat} {topic} />
-        </div>
+          {/snippet}
+        </BotTopicActions>
       {:else}<p class="py-8 text-center text-sm text-muted-foreground">
           {$t(
-            chat.view.filter === 'todo'
+            filter === 'todo'
               ? 'botTopics.noTodos'
               : archived
                 ? 'botTopics.emptyArchived'
@@ -119,7 +140,7 @@
       >
         {$t('common.loadMore')}
       </Button>{/if}
-    {#if archived || (chat.view.filter === 'open' && summary.archived_count > 0)}
+    {#if archived || (filter === 'open' && summary.archived_count > 0)}
       <div class="mt-4 text-center">
         <Button variant="ghost" size="sm" onclick={() => select(archived ? 'open' : 'archived')}>
           {archived ? $t('botTopics.backOpen') : $t('botTopics.viewArchived', { n: summary.archived_count })}

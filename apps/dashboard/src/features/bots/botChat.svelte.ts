@@ -1,5 +1,5 @@
 import { ApiError } from "../../api/errors";
-import { copyText } from "$lib/copyText";
+import { createTopicCommands } from "./topicCommands.svelte";
 import { page } from "$app/state";
 import { botTopicView, openBotView } from "./topicRoute";
 import { createBotTopicDetail } from "./botTopicDetail.svelte";
@@ -14,7 +14,7 @@ import { isImagePath } from "$lib/downloads/localFilePath";
 import { createQuoteDraft } from "$lib/botQuoteDraft";
 import { translate } from "$lib/i18n";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
-import type { BotTopicSummary, WorkflowListItemView } from "../../api/types";
+import type { WorkflowListItemView } from "../../api/types";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
 export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
@@ -25,58 +25,21 @@ export function createBotChat(botId: string) {
   const workflowDraft = $derived(createWorkflowReferenceDraft(device.id, draftId));
 
   const timeline = new BotTimeline(device, botId);
-  let renaming = $state.raw<BotTopicSummary | null>(null);
-  function invalidateTopicViews() {
-    return Promise.all(
-      ["bot-topics", "bot-todos", "bot-message-search", "bot-message-context"].map((key) =>
-        device.queryClient.invalidateQueries({ queryKey: [key, botId] }),
-      ),
-    );
-  }
-  async function updateTopic(
-    topic: BotTopicSummary,
-    patch: Partial<Pick<BotTopicSummary, "title" | "status" | "pinned">>,
-  ) {
-    try {
-      const { topic: updated } = await device.api.updateBotTopic(botId, topic.id, patch);
+  const commands = createTopicCommands(
+    device,
+    botId,
+    () => page.url.pathname,
+    (updated) => {
       if (updated.status === "archived") {
-        detail.updateActivity(topic.id, { work_status: updated.work_status });
-        delete queuedMessages[topic.id];
+        detail.updateActivity(updated.id, { work_status: updated.work_status });
+        delete queuedMessages[updated.id];
       }
       timeline.refresh(true);
-      await invalidateTopicViews();
-      if (patch.status === "archived")
-        toast.success(translate("botTopics.didArchive", { title: updated.title }), {
-          duration: 5000,
-          description: updated.open_todo_count
-            ? translate("botTopics.remaining", { n: updated.open_todo_count })
-            : undefined,
-          action: {
-            label: translate("botTopics.undo"),
-            onClick: () => void updateTopic(updated, { status: "open" }),
-          },
-        });
-      else if (patch.status === "open") {
-        toast(translate("botTopics.reopened", { title: updated.title }));
-        await tick();
-        if (view.topic === topic.id) composer?.focusInput();
-      } else if (patch.title) toast(translate("botTopics.renamed", { title: updated.title }));
-      else
-        toast(
-          translate(
-            updated.pinned
-              ? updated.status === "archived"
-                ? "botTopics.pinnedArchived"
-                : "botTopics.pinned"
-              : "botTopics.unpinned",
-          ),
-        );
-      return true;
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
-      return false;
-    }
-  }
+    },
+    (id) => {
+      if (view.topic === id) composer?.focusInput();
+    },
+  );
   let drafts = $state<Record<string, string>>({});
   let typing = $state(false);
   let retrying = $state<string[]>([]);
@@ -225,7 +188,7 @@ export function createBotChat(botId: string) {
           }
         }
         if (update.type === "topic_changed" || update.type === "reset") {
-          void invalidateTopicViews();
+          void commands.invalidateTopicViews();
         } else if (update.type !== "typing") {
           if (
             update.type === "changed" ||
@@ -458,12 +421,10 @@ export function createBotChat(botId: string) {
   return {
     botId,
     timeline,
-    updateTopic,
+    updateTopic: commands.updateTopic,
+    rename: commands.rename,
     get renaming() {
-      return renaming;
-    },
-    rename(topic: BotTopicSummary | null) {
-      renaming = topic;
+      return commands.renaming;
     },
     detail,
     get view() {
@@ -544,13 +505,7 @@ export function createBotChat(botId: string) {
     set composer(value: typeof composer) {
       composer = value;
     },
-    async copyTopicLink(id = view.topic) {
-      if (!id) return;
-      const url = new URL(page.url);
-      url.search = new URLSearchParams({ topic: id }).toString();
-      if (await copyText(url.href)) toast.success(translate("common.copied"));
-      else toast.error(translate("files.copyFailed"));
-    },
+    copyTopicLink: commands.copyTopicLink,
     jumpTo,
     addQuote,
     addWorkflowReference,

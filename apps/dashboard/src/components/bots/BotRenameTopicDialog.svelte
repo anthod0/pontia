@@ -7,7 +7,7 @@
   import { t } from '$lib/i18n'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import type { BotTopicSummary } from '../../api/types'
-  let { chat, topic }: { chat: BotChatController; topic: BotTopicSummary } = $props()
+  let { chat, topic }: { chat: Pick<BotChatController, 'rename' | 'updateTopic'>; topic: BotTopicSummary } = $props()
   let title = $state(untrack(() => topic.title))
   let input = $state<HTMLInputElement | null>(null)
   let busy = $state(false)
