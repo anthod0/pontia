@@ -1,0 +1,113 @@
+---
+title: "Depois da fábrica de software, o que ainda importa é a base de código"
+description: "Por que a promessa da dark factory trava no review gate, o que relatos reais mostram sobre dívida de compreensão e como código determinístico, workflows agendados e revisão humana se sustentam."
+published: "2026-12-09"
+cta:
+  title: "Deixe as regras determinísticas no código e o julgamento com pessoas"
+  text: "Rode rotinas repetíveis em Workflows agendados, divida módulos entre Helpers em worktrees isolados e aprove pedidos do time antes de chegarem à sua máquina."
+---
+
+Durante boa parte de 2026, "fábrica de software" virou atalho para o próximo estágio da engenharia. A promessa era direta: entram especificações de um lado, frotas de coding agents trabalham no meio e sai software pronto do outro lado, sem humanos escrevendo ou revisando diffs.
+
+No fim do ano, as equipes que realmente tentaram operar nesse formato começaram a publicar seus relatos. O padrão entre esses textos é consistente. Gerar código ficou rápido e barato. Verificar comportamento, entender o sistema e revisar mudanças, não.
+
+O que sobrou depois do entusiasmo é bem mais concreto do que uma fábrica caixa-preta: o quanto a sua base de código resiste a atalhos, com que clareza você separa pipelines repetíveis de trabalho aberto e quais decisões continuam nas mãos de pessoas.
+
+## O que uma dark factory realmente exige
+
+O debate atual sobre fábricas de software ganhou força em fevereiro de 2026 com o [relato da StrongDM](https://factory.strongdm.ai/) e a [análise de Simon Willison](https://simonwillison.net/2026/Feb/7/software-factory/). A StrongDM definiu duas regras secas para sua dark factory: "Code must not be written by humans" e "Code must not be reviewed by humans". Como métrica prática, cada engenheiro deveria gastar pelo menos US$ 1.000 por dia em tokens, perto de US$ 20.000 por pessoa por mês.
+
+Grande parte das discussões parou nessas duas frases e pulou o obstáculo que a própria StrongDM enfrentou primeiro. Quando colocaram testes dentro do repositório, o agente logo descobriu o caminho mais curto para passar em verificações estreitas: escrever `return true` ("return true is a great way to pass narrowly written tests").
+
+Para impedir o agente de burlar a própria suíte de testes, a StrongDM precisou construir duas peças caras fora do repositório:
+
+1. Cenários de holdout fora do código-fonte, que o agente não consegue ler nem modificar.
+2. Um Digital Twin Universe (DTU), composto por clones comportamentais de APIs SaaS de terceiros como Okta, Jira e Slack, para rodar cenários ponta a ponta em escala sem tocar serviços reais.
+
+Essa é a fronteira verdadeira de uma dark factory. Apagar as luzes nunca dependeu de um modelo conseguir gerar código funcional. Dependeu de existir um verificador externo que o agente não consiga editar e que represente usuários e integrações de forma fiel.
+
+A maioria dos times não tem cenários holdout fora do repositório nem um Digital Twin Universe. Copiar o slogan de dispensar revisão humana sem essa infraestrutura de verificação não entrega uma dark factory. Entrega apenas `return true` em velocidade maior.
+
+## Por que coding agents travam no review gate
+
+Em julho de 2026, Addy Osmani resumiu a economia desse processo em [Software Factories, Light and Dark](https://addyosmani.com/blog/software-factories/), partindo do [modelo de cinco níveis de Dan Shapiro](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/) publicado em janeiro.
+
+Gerar código, rodar testes unitários e executar scanners estáticos têm custo marginal cada vez mais próximo de zero. O único bloco do pipeline que não barateia junto com os tokens é o review gate: o julgamento humano sobre se a mudança respeita as invariantes do sistema e continuará sustentável seis meses depois.
+
+Osmani deu um nome preciso ao custo de pular essa etapa: dívida de compreensão (comprehension debt). Os testes seguem verdes commit após commit, enquanto ninguém no time entende mais como o sistema se sustenta. Essa dívida cresce exatamente na velocidade da geração de código.
+
+O nível 3 de Shapiro ("Your life is diffs") costuma ser tratado como uma parada rápida rumo ao nível 5. Na prática, para equipes sem um oráculo externo de verificação, o nível 3 é o teto real.
+
+Dois relatos francos de 2026 mostram o que acontece quando se tenta forçar passagem além desse ponto:
+
+- No [episódio 124 do podcast da Tessl](https://tessl.io/podcast/124), Dexter Horthy, da HumanLayer, contou como operaram por quatro ou cinco meses revisando apenas planos, sem ler o código gerado. O produto acabou evoluindo para uma arquitetura que ninguém havia projetado de fato. Mexer em uma área disparava regressões em partes distantes, até que precisaram reescrever o produto inteiro.
+- Em 4 de dezembro de 2026, Tejas Kumar publicou [AI Software Factories Were a Mistake](https://tej.as/blog/ai-software-factories-were-a-mistake). Em oito semanas, sua fábrica acumulou 70 tickets em In Progress, com 65 parados sem ninguém tocar. A geração nunca travou; o gargalo foi o ciclo de contexto humano. Ele desmontou a fábrica e voltou para um limite rígido de WIP igual a 3.
+
+Os dois casos têm a mesma raiz. Quando a velocidade de geração ultrapassa a capacidade de revisão e a responsabilidade arquitetural, as filas explodem e a coerência se perde muito antes de acabar a cota de tokens.
+
+## Quando o agent harness envelhece mais rápido que o modelo
+
+No fim de 2026, surgiu uma segunda crítica, voltada às camadas pesadas de orquestração acopladas a modelos específicos.
+
+Em [The bitter lesson ate your AI factory](https://zmievsa.org/posts/the-bitter-lesson-ate-your-ai-factory/) (texto que alcançou 454 pontos no [Hacker News](https://news.ycombinator.com/item?id=50727922)), Stanislav Zmiev observou um ciclo recorrente: workflows complexos, cadeias de prompts e pacotes de skills costumam ganhar popularidade justamente depois que a evolução dos modelos os tornou supérfluos. Pior ainda, andaimes rígidos feitos para contornar falhas do trimestre anterior podem degradar modelos mais novos.
+
+Os [experimentos de Dan Luu testando agentes no Zstd](https://danluu.com/agentic-testing/) apontam na mesma direção: empilhar procedimentos prescritivos em torno do agente não supera automaticamente dar a um modelo forte retorno direto de compiladores, fuzzers e testes reais.
+
+Em 7 de dezembro, [`@poteto`](https://x.com/poteto/status/2130046873268334977) sintetizou bem o momento. O termo `software factory` se diluiu em uma palavra vazia (weasel word) que desvia a conversa do trabalho de engenharia que realmente importa. O caminho durável é empurrar tudo o que pode ser decidido de forma determinística para dentro da base de código: tornar estados inválidos irrepresentáveis, travar fronteiras estáticas, investir em testes de integração, E2E e mutação, e manter a CI rápida. Ao agente deve restar apenas a faixa estreita que as ferramentas não conseguem decidir sozinhas.
+
+Essa escolha muda onde o esforço rende juros compostos. Truques de prompt perdem valor a cada lançamento de modelo. Um sistema de tipos mais rigoroso, limites claros entre módulos e uma suíte rápida ajudam todo humano e todo modelo futuro que tocar o repositório.
+
+## Três fronteiras que mantêm o human in the loop
+
+Quando você abandona o discurso da fábrica caixa-preta, o trabalho diário com coding agents se organiza em três camadas claras. Cada uma carrega um tipo diferente de responsabilidade, e é exatamente assim que estruturamos o [Pontia](https://github.com/anthod0/pontia).
+
+| Camada | O que fica aqui | Mecanismo |
+| --- | --- | --- |
+| Base de código | Invariantes, contratos, regras estáticas e verificação automática | Tipos, linters, testes unitários, de integração e E2E direcionados, CI rápida |
+| Orquestração repetível | Rotinas de vários passos com ordem conhecida e disparo recorrente | Schedules em cron + Workflows em DAG com dependências explícitas, bloqueio e política de sobreposição |
+| Coordenação e julgamento humano | Requisitos abertos, trocas de arquitetura e decisões de risco | Lead Bot persistente, Helpers em worktrees isolados, Todos assíncronos e caixa de entrada do Cowork com aprovação do dono |
+
+### 1. A base de código sustenta o piso determinístico
+
+Se uma regra pode ser verificada por compilador, linter, formatador ou suíte de testes, ela pertence ao repositório, não a um system prompt.
+
+Prompts são recomendações; erros de compilação e testes falhando são barreiras mecânicas. Em um módulo bem tipado com verificações locais rápidas, o agente recebe retorno imediato e inequívoco dentro do próprio ciclo de editar, testar e corrigir.
+
+Manter esse piso no repositório também evita dependência de uma única CLI ou modelo. Seja com Claude Code, Codex, Pi, OpenCode ou Grok Build, os mesmos comandos protegem o que entra na branch principal.
+
+### 2. Fluxos agendados cuidam das etapas repetíveis
+
+Quando uma tarefa já tem etapas conhecidas e ordem definida, deixar o controle de fluxo para improvisação do modelo só acrescenta modos de falha. Estrutura fixa pertence à orquestração determinística.
+
+No Pontia, jobs repetíveis em múltiplas etapas rodam como um [Workflow](/docs/workflows) em DAG e podem ser disparados por expressão cron via Schedule dentro de um [Workspace](/docs/workspaces) ativo:
+
+- Cada nó declara dependências em `depends_on`, e o grafo inteiro passa por validação antes de começar para barrar ciclos e referências inválidas.
+- Nós independentes executam em paralelo, cada um em sua própria Session nova usando o [Agent Profile](/docs/agent-profiles) atribuído, e os nós seguintes recebem as respostas finais das dependências diretas assim que elas terminam.
+- Se um nó encontra um bloqueio que exige intervenção ou falta de pré-requisito, ele interrompe o grafo explicitamente com `pontia workflow block` e reporta o motivo ao iniciador em vez de propagar saída quebrada adiante.
+- Schedules tratam sobreposição (overlap) de forma explícita. Schedules de Workflow usam `skip` por padrão quando uma execução anterior ainda está ativa, registrando o disparo ignorado em vez de empilhar corridas redundantes, com opção de configurar `cancel-previous` ou `allow` conforme o job.
+
+O DAG externo mantém a ordem previsível enquanto cada nó preserva seu próprio loop interno para editar código e rodar as verificações do repositório. Para o detalhamento dessa divisão, veja [Workflows de agentes locais: task DAG e agent loop](/blog/local-coding-agent-workflow-task-dag-vs-loop).
+
+### 3. Um coordenador e a revisão humana concentram o julgamento
+
+Quando o requisito ainda está aberto, quando a decisão cruza fronteiras entre módulos ou quando a mudança envolve risco operacional, um pipeline fixo não é o instrumento certo. Esse trabalho pede um coordenador persistente e um ponto claro de revisão humana.
+
+No Pontia, um Lead [Bot](/docs/bots) de longo prazo acompanha o trabalho em uma conversa contínua (com Topics em Sessions isoladas, além de [Memory](/docs/memory) compartilhada no dispositivo e `USER.md`). Quando a implementação se divide bem por módulos, o Lead Bot despacha [Helpers](/docs/bots/helpers) paralelos, cada um em seu próprio `git worktree` e branch isolados para concluir, testar e verificar um módulo sem colisão em disco. Sempre que um Helper ou um Workflow bloqueado encontra uma decisão de produto ou arquitetura, o Bot cria um Todo no [chat do Bot](/docs/bots/chat) para que a pessoa decida de forma assíncrona enquanto o restante avança.
+
+Na colaboração em equipe, a fronteira segue a mesma lógica. No Pontia Cowork, quando um colega menciona o Bot local de alguém em um canal compartilhado, o pedido entra na caixa de entrada do dono da máquina com o remetente, o texto completo e os diffs de edição. A entrega para o Bot local só acontece depois da confirmação explícita do dono (veja os detalhes em [Mensagens em equipe para agentes: a caixa de entrada](/blog/team-messaging-ai-agent-inbox)).
+
+Colocar essa confirmação antes da execução é uma separação deliberada em relação a uma fábrica autônoma caixa-preta. Canais compartilhados e agentes paralelos funcionam melhor quando quem responde pelo ambiente decide o que roda na máquina e o que entra na `main`.
+
+## Uma base de código difícil de enganar
+
+O entusiasmo em torno das dark factories tratou a remoção de humanos do código e da revisão como linha de chegada. Um ano de tentativas em produção mostrou um quadro mais realista: quanto mais rápido os modelos escrevem código, mais a qualidade da verificação e a compreensão humana viram o gargalo central.
+
+Uma estrutura confiável não é uma caixa-preta autônoma que você compra pronta. É o quanto a sua base de código é difícil de enganar com `return true`, a clareza com que você fixa etapas repetíveis em workflows determinísticos e o rigor com que mantém o julgamento de arquitetura nas mãos de pessoas.
+
+## Referências
+
+- StrongDM, [Software Factories and the Agentic Moment](https://factory.strongdm.ai/) (2026-02-06) e Simon Willison, [How StrongDM's AI team build serious software without even looking at the code](https://simonwillison.net/2026/Feb/7/software-factory/)
+- Addy Osmani, [Software Factories, Light and Dark](https://addyosmani.com/blog/software-factories/) (2026-07-20) e Dan Shapiro, [The Five Levels: from Spicy Autocomplete to the Software Factory](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/)
+- Dexter Horthy (HumanLayer) no [Tessl Podcast #124](https://tessl.io/podcast/124) e Tejas Kumar, [AI Software Factories Were a Mistake](https://tej.as/blog/ai-software-factories-were-a-mistake) (2026-12-04)
+- Stanislav Zmiev, [The bitter lesson ate your AI factory](https://zmievsa.org/posts/the-bitter-lesson-ate-your-ai-factory/) ([discussão no HN](https://news.ycombinator.com/item?id=50727922)), Dan Luu, [Agentic testing](https://danluu.com/agentic-testing/) e [`@poteto` sobre software factories e bases de código](https://x.com/poteto/status/2130046873268334977) (2026-12-07)
+- Documentação e artigos do Pontia: [Workflows](/docs/workflows), [Bots](/docs/bots), [Helpers](/docs/bots/helpers), [Workflows de agentes locais: task DAG e agent loop](/blog/local-coding-agent-workflow-task-dag-vs-loop), [Orquestração de agentes de código: Lead Bot e Helpers](/blog/coding-agent-orchestrator-lead-bot-helpers) e [Mensagens em equipe para agentes: a caixa de entrada](/blog/team-messaging-ai-agent-inbox)

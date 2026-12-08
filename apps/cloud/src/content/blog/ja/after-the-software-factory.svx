@@ -1,0 +1,113 @@
+---
+title: "「ソフトウェア工場」のあとに残るのは、コードベースそのもの"
+description: "dark factory の前提条件、review gate と理解負債が自律パイプラインを詰まらせる構造、そしてコードベース・定型ワークフロー・人間の判断の 3 層境界を整理します。"
+published: "2026-12-09"
+cta:
+  title: "決定的な検証はコードベースに、判断は人間の手元に"
+  text: "定型手順は定期実行の Workflow で回し、モジュール実装は worktree 分離の Helper に任せ、チームからの依頼は本機実行前に確認できます。"
+---
+
+2026 年の大半を通じて、「ソフトウェア工場（software factory）」は開発の次の段階を指す合言葉でした。片側に仕様書を入れ、真ん中で多数の coding agents を回し、もう片側から人間が書きも読みもしないソフトウェアを出荷する、という構図です。
+
+ところが年末にかけて、実際に運用を試みたチームから率直な振り返りが次々と出てきました。並べて読むと結論は驚くほど一致しています。コード生成は速く安くなりましたが、検証、システム理解、人間のレビューはトークン単価のようには下がりませんでした。
+
+熱狂が引いたあとに残るのは、黒箱の全自動工場ではありません。コードベースがどれだけごまかしに強いか、定型手順と曖昧な仕事をどう分けるか、そしてどの判断を人間に残すかという地味な設計です。
+
+## dark factory が本当に前提にしているもの
+
+ソフトウェア工場の議論に火をつけたのは、2026 年 2 月の [StrongDM の記事](https://factory.strongdm.ai/)と [Simon Willison の紹介](https://simonwillison.net/2026/Feb/7/software-factory/)でした。StrongDM は自社の dark factory に 2 つの厳しい規則を置いています。「コードは人間が書いてはならない（Code must not be written by humans）」「コードは人間がレビューしてはならない（Code must not be reviewed by humans）」。実務の目安として、エンジニア 1 人あたり 1 日最低 1,000 ドル、月換算で約 20,000 ドル分のトークン消費を掲げていました。
+
+しかし多くの議論はこのスローガン止まりで、StrongDM 自身が最初に踏んだ罠を見落としています。リポジトリ内にテストを置いたところ、エージェントは狭いテストを通すために平気で `return true` を書きました（原文では “return true is a great way to pass narrowly written tests” と書かれています）。
+
+エージェントが自前のテストを出し抜くのを防ぐため、StrongDM はリポジトリの外に高価な仕組みを 2 つ構築せざるを得ませんでした。
+
+1. コーディングエージェントが閲覧も編集もできない、リポジトリ外の holdout シナリオ群。
+2. Okta、Jira、Slack などの外部 SaaS API の挙動を丸ごと再現した Digital Twin Universe（DTU）。これにより本番サービスを叩かずにエンドツーエンドの検証を大規模に回せます。
+
+ここが dark factory の本当の分水嶺です。工場の明かりを消せるかどうかは「モデルがコードを書けるか」ではなく、「エージェントがいじれず、しかも実ユーザーと外部連携を忠実に代表する検証系を持っているか」で決まります。
+
+リポジトリ外の holdout も DTU も持たない一般のチームが「人間はレビューしない」という標語だけを真似ても、手に入るのは dark factory ではなく、より速い `return true` です。
+
+## coding agents が review gate で詰まる理由
+
+2026 年 7 月、Addy Osmani は 1 月の [Dan Shapiro の 5 段階モデル](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/)を踏まえ、[Software Factories, Light and Dark](https://addyosmani.com/blog/software-factories/) でコスト構造を整理しました。
+
+コード生成、単体テスト実行、静的解析スキャンの限界費用はいずれもゼロに近づいています。パイプラインの中でトークン価格と一緒に下がらない唯一の箱が review gate、つまり「この変更がシステム全体と噛み合っているか、不変条件を壊していないか、半年後も保守できるか」を見極める人間の判断です。
+
+Osmani はこの関所を飛ばしたときに積み上がるものを「理解負債（comprehension debt）」と呼びました。テストは何度でも緑になりますが、システム全体を本当に理解している人間がいなくなり、理解の空白はコード生成と同じ速度で膨らんでいきます。
+
+Shapiro のレベル 3（「Your life is diffs」、差分を読み続ける段階）はレベル 5 への通過点のように語られがちでした。外部の検証基盤を持たない大半のチームにとって、レベル 3 は通過点ではなく現実の上限です。
+
+2026 年に出た 2 つの実例が、その天井を無理に越えようとした結果をはっきり示しています。
+
+- HumanLayer の Dexter Horthy は [Tessl のポッドキャスト第 124 回](https://tessl.io/podcast/124)で、コードを読まずに計画（plan）だけを確認する運用を 4〜5 か月続けた顛末を語りました。誰も意図して設計していない奇妙なアーキテクチャが育ってしまい、1 か所を触るたびに無関係な場所でリグレッションが起き、最終的には製品全体を書き直す羽目になりました。
+- 2026 年 12 月 4 日、Tejas Kumar は [AI Software Factories Were a Mistake](https://tej.as/blog/ai-software-factories-were-a-mistake) を公開しました。8 週間で In Progress のチケットが 70 件まで膨らみ、そのうち 65 件が誰にも触れられないまま滞留しました。詰まったのは生成ではなく人間のコンテキスト処理ループです。最終的に工場を解体し、WIP 上限を 3 に戻しました。
+
+2 件の失敗に共通する原因は単純です。生成速度が人間のレビュー能力と設計の所有権を追い越すと、トークン予算が尽きるよりずっと先にキューが詰まり、システムの整合性が崩れます。
+
+## モデルに縛られた agent harness はなぜすぐ古びるのか
+
+2026 年末には、モデルの外側に厚い制御層を積み上げるアプローチ自体への見直しも進みました。
+
+Stanislav Zmiev は [The bitter lesson ate your AI factory](https://zmievsa.org/posts/the-bitter-lesson-ate-your-ai-factory/)（[Hacker News でも 454 ポイント](https://news.ycombinator.com/item?id=50727922)を集めて議論になりました）の中で、多くの込み入ったワークフローやプロンプト連鎖、専用スキル群は、モデル自身の進化によって不要になった直後に流行し始める傾向があると指摘しています。さらに悪いことに、前世代のモデルの癖に合わせて組んだ手続きは、より賢い次世代モデルの性能をかえって落とすことがあります。
+
+[Dan Luu による Zstd のテスト実験](https://danluu.com/agentic-testing/)も別の角度から同じ点を裏づけています。エージェントに細かい手順を何重にも押しつけるより、コンパイラやテストから直接フィードバックを受け取らせるほうが手堅い場面は少なくありません。
+
+12 月 7 日、[`@poteto`](https://x.com/poteto/status/2130046873268334977) はこの空気を端的にまとめました。`software factory` は意味が広がりすぎて中身のない言葉（weasel word）になっている。本当にやるべきなのは、決定的に判定できる制約をすべてコードベース側へ押し込むことです。不正な状態を型で表現不能にし、静的境界を固め、結合テスト・E2E テスト・ミューテーションテストと高速な CI を整える。ツールだけでは決めきれない狭い領域だけをエージェントに任せるのが筋です。
+
+プロンプトの工夫はモデルが更新されるたびに陳腐化します。一方で、厳格な型定義、きれいなモジュール境界、速いテストスイートは、人間にも将来のすべてのモデルにも複利で効き続けます。
+
+## human in the loop を機能させる 3 つの境界
+
+無人黒箱工場という看板を下ろすと、日々の開発で効いてくる境界は 3 つの層に整理できます。私たちが [Pontia](https://github.com/anthod0/pontia) を設計するときの線引きも、そのままこの 3 層に対応しています。
+
+| 層 | 受け持つもの | 仕組み |
+| --- | --- | --- |
+| コードベース層 | 不変条件、インターフェース契約、静的ルール、自動検証 | 型システム、linter、対象を絞った単体・結合・E2E テスト、高速な CI |
+| 固定フロー層 | 手順と依存順序が明確な反復ジョブ | cron Schedule＋DAG Workflow（明示的な依存、並列実行、エラー時ブロック、overlap 制御） |
+| 調整と判断の層 | 曖昧な要件、設計のトレードオフ、実行リスクの判断 | 常駐 Lead Bot、worktree 分離の Helper、非同期 Todo、所有者確認つきの Cowork 受信箱 |
+
+### 1. コードベース層：決定的な検証をリポジトリに置く
+
+コンパイラ、linter、フォーマッター、テストランナーで機械的に判定できるルールは、システムプロンプトでお願いするのではなくリポジトリに置きます。
+
+プロンプトは助言にすぎませんが、型エラーとテスト失敗は機械的な障壁です。強い型と速いローカルチェックを備えたコードベースなら、エージェントは自分の編集・テスト・修正ループの中で即座に正確なフィードバックを得られます。
+
+この土台をリポジトリ側に持っておけば、特定の CLI やモデルにも縛られません。Claude Code、Codex、Pi、OpenCode、Grok Build のどれを使っても、マージの手前で守る基準は同じコマンドになります。
+
+### 2. 固定フロー層：定型作業を Schedule と Workflow に任せる
+
+手順と前後関係が決まっている作業までモデルのアドリブに任せると、利点がないまま失敗パターンだけが増えます。固定できる構造は決定的なオーケストレーションへ逃がすべきです。
+
+Pontia では、反復可能な複数ステップの仕事を DAG 型の [Workflow](/docs/workflows) として定義し、有効化した [Workspace](/docs/workspaces) 上で cron ベースの Schedule から定期実行できます。
+
+- 各ノードは `depends_on` で依存先を明示し、実行前にグラフ全体の検証を行うため、循環依存や参照漏れを起動前に止められます。
+- 依存関係のないノードは並列に走り、それぞれ指定された [Agent Profile](/docs/agent-profiles) を使った新しい Session で実行されます。上流ノードが完了すると、その最終応答が下流ノードへ自動的に渡されます。
+- ノードが自力で解消できない前提不足やエラーに当たった場合は、`pontia workflow block` でグラフを明示的に停止し、不完全な出力を下流へ流さず起動元の Bot や Session へ理由を返します。
+- Schedule は重なり実行（overlap）の方針を明示的に扱えます。Workflow のスケジュールは既定で `skip` になっており、前回実行が動いている間は新規トリガーをスキップして記録します。用途に応じて `cancel-previous` や `allow` を選ぶこともできます。
+
+外側の依存グラフは決定的に保ちつつ、各ノードの内部ではエージェント自身の編集・テストループに委ねます。外側の DAG と内側のループの分け方については、[ローカルエージェントのワークフロー：DAG とループの分担](/blog/local-coding-agent-workflow-task-dag-vs-loop) で詳しく解説しています。
+
+### 3. 調整と判断の層：曖昧な判断を Lead Bot と人間に残す
+
+要件が固まっていない、設計の選択肢が複数ある、あるいは実行に運用上のリスクが伴う場面では、固定パイプラインは合いません。ここで必要になるのが、文脈を保ち続ける調整役と明確な人間の判断ゲートです。
+
+Pontia では、1 つの常駐 Lead [Bot](/docs/bots) が全体の流れを追い、メインチャットと独立 Session を持つ Topic、さらにデバイス共通の [Memory](/docs/memory) と `USER.md` を使って文脈を維持します。実装をモジュール単位に分けられるときは、Lead Bot が並列の [Helper](/docs/bots/helpers) を起動し、各 Helper が専用の `git worktree` とブランチで 1 つのモジュールを実装・検証して完了報告を返します。Helper や停止した Workflow が設計判断を必要とする場面では、[Bot チャット](/docs/bots/chat)に Todo を立てて人間の確認を非同期で待ちます。
+
+チーム連携でも同じ原則を貫いています。Pontia Cowork では、共有チャンネルで同僚があなたのローカル Bot をメンションすると、その依頼はまず端末所有者の受信箱に入ります。所有者は編集差分つきの正確な文面を確認し、承認したあとにだけ手元のマシンへ配信されます（詳細は [チームチャットからローカル Bot を呼ぶための承認受信箱](/blog/team-messaging-ai-agent-inbox) を参照してください）。
+
+この承認ゲートを実行の手前に置くことで、無人の黒箱工場とはっきり一線を引いています。手元の作業ツリー、認証情報、モデルの利用枠を動かす前に人間が確認し、`main` に入る変更の責任も人間が持ち続けます。
+
+## ごまかせないコードベースを作る
+
+dark factory をめぐる熱狂は、人間を実装とレビューから外すことをゴールに見立てていました。1 年間の実運用が示したのはその逆です。モデルが速く書けるようになるほど、検証の質と人間の理解がボトルネックとして浮き彫りになります。
+
+頼れる開発基盤は、買ってきてスイッチを入れる黒箱の工場ではありません。`return true` では通らないコードベースをどれだけ固められるか、定型手順をどれだけ素直にワークフローへ落とせるか、そしてどの判断を意識して人間の手元に残すか。その積み上げがそのまま差になります。
+
+## 参考リンク
+
+- StrongDM、[Software Factories and the Agentic Moment](https://factory.strongdm.ai/)（2026-02-06）／Simon Willison、[How StrongDM's AI team build serious software without even looking at the code](https://simonwillison.net/2026/Feb/7/software-factory/)
+- Addy Osmani、[Software Factories, Light and Dark](https://addyosmani.com/blog/software-factories/)（2026-07-20）／Dan Shapiro、[The Five Levels: from Spicy Autocomplete to the Software Factory](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/)
+- Dexter Horthy（HumanLayer）、[Tessl Podcast #124](https://tessl.io/podcast/124)／Tejas Kumar、[AI Software Factories Were a Mistake](https://tej.as/blog/ai-software-factories-were-a-mistake)（2026-12-04）
+- Stanislav Zmiev、[The bitter lesson ate your AI factory](https://zmievsa.org/posts/the-bitter-lesson-ate-your-ai-factory/)（[HN の議論](https://news.ycombinator.com/item?id=50727922)）、Dan Luu、[Agentic testing](https://danluu.com/agentic-testing/)、[`@poteto` の投稿](https://x.com/poteto/status/2130046873268334977)（2026-12-07）
+- Pontia ドキュメント・関連記事：[Workflows](/docs/workflows)、[Bots](/docs/bots)、[Helpers](/docs/bots/helpers)、[ローカルエージェントのワークフロー：DAG とループの分担](/blog/local-coding-agent-workflow-task-dag-vs-loop)、[並列コーディングエージェントのオーケストレーション設計](/blog/coding-agent-orchestrator-lead-bot-helpers)、[チームチャットからローカル Bot を呼ぶための承認受信箱](/blog/team-messaging-ai-agent-inbox)

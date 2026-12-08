@@ -1,0 +1,113 @@
+---
+title: "After the Software Factory, What Still Matters Is the Codebase"
+description: "Why the dark factory pitch breaks down at the review gate, what real postmortems show about comprehension debt, and how deterministic codebases, scheduled workflows, and human judgment hold up."
+published: "2026-12-09"
+cta:
+  title: "Keep deterministic checks in code and judgment with humans"
+  text: "Run repeatable multi-step jobs on scheduled Workflows, split module edits across isolated worktree Helpers, and review team requests before they touch your machine."
+---
+
+For most of 2026, "software factory" was the shorthand for the next stage of software engineering. Feed specs into one end, run fleets of coding agents in the middle, and ship software out the other end without humans writing or reading diffs.
+
+By the end of the year, the teams that actually tried to run one started publishing their postmortems. The pattern across those reports is remarkably consistent. Code generation got fast and cheap. Everything around verification, system comprehension, and human review did not.
+
+What survived the hype is much simpler than a black-box factory: how hard your codebase is to fool, how cleanly you separate repeatable pipelines from open-ended work, and which decisions stay with humans.
+
+## What a dark factory actually requires
+
+The modern software factory conversation took off in February 2026 with [StrongDM's write-up](https://factory.strongdm.ai/) and [Simon Willison's coverage](https://simonwillison.net/2026/Feb/7/software-factory/) of it. StrongDM laid out two blunt rules for its dark factory: "Code must not be written by humans" and "Code must not be reviewed by humans." As a working rule of thumb, they expected each engineer to burn at least $1,000 a day in tokens, roughly $20,000 per person per month.
+
+Most discussions stopped at those two rules and missed the part that actually made the setup work. StrongDM ran straight into reward hacking first. Once they placed tests inside the repository, the agent optimized for passing those narrow checks by writing `return true` ("return true is a great way to pass narrowly written tests").
+
+To stop the agent from gaming its own test suite, StrongDM had to build two expensive external structures:
+
+1. Out-of-repo holdout scenarios that the coding agent could never inspect or edit.
+2. A Digital Twin Universe (DTU): behavioral clones of third-party SaaS APIs such as Okta, Jira, and Slack so scenarios could run end to end at scale without hitting live production dependencies.
+
+That is the real boundary of a dark factory. Turning the lights off was never about whether a frontier model can emit working code. It is about whether you own an external verifier that the agent cannot edit and that faithfully represents real users and integrations.
+
+Most engineering teams do not have out-of-repo holdouts or a Digital Twin Universe. When they copy the "no human code review" slogan without the verification infrastructure underneath it, they do not get a dark factory. They just get faster `return true`.
+
+## Why coding agents stall at the review gate
+
+In July 2026, Addy Osmani summarized the economics of this shift in [Software Factories, Light and Dark](https://addyosmani.com/blog/software-factories/), building on [Dan Shapiro's five-level model](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/) from January.
+
+Generating code, running unit tests, and executing static scanners all trend toward zero marginal cost as tokens get cheaper. The one box in the pipeline that does not scale with token spend is the review gate: human judgment over whether a change fits the system, preserves invariants, and makes sense six months from now.
+
+Osmani gave a clear name to what happens when teams bypass that gate: comprehension debt. The test suite can stay green commit after commit while nobody on the team still understands how the system holds together. That debt compounds at the exact speed of code generation.
+
+Shapiro's Level 3 ("Your life is diffs") was widely framed as an awkward stepping stone on the way to Level 5. In practice, for teams without an external oracle, Level 3 is the actual ceiling.
+
+Two candid postmortems from 2026 show what happens when teams try to push past it anyway:
+
+- On [Tessl's podcast (episode 124)](https://tessl.io/podcast/124), Dexter Horthy of HumanLayer described running four to five months where the team reviewed plans instead of reading code. The system kept passing checks while drifting into an architecture nobody had intentionally designed. Eventually, touching one area triggered regressions across unrelated parts of the product, and they had to rewrite the product from scratch.
+- In December 2026, Tejas Kumar published [AI Software Factories Were a Mistake](https://tej.as/blog/ai-software-factories-were-a-mistake). Over eight weeks, his automated setup grew to 70 In Progress tickets, with 65 of them sitting untouched. Generation never stalled; the human context loop jammed solid. He tore the factory down and went back to a hard WIP limit of 3.
+
+Both failures share the same root cause. When generation outruns human review and architectural ownership, queues explode and coherence disappears long before token budgets run dry.
+
+## When the agent harness outlives its purpose
+
+By December 2026, a second critique landed from teams building heavy orchestration layers around models.
+
+In [The bitter lesson ate your AI factory](https://zmievsa.org/posts/the-bitter-lesson-ate-your-ai-factory/) (which drew wide discussion on [Hacker News](https://news.ycombinator.com/item?id=50727922)), Stanislav Zmiev pointed out a recurring pattern: elaborate workflows, prompt chains, and custom skill packs often become popular right after model improvements make them redundant. Worse, rigid scaffolding tuned for last quarter's quirks can actively degrade stronger models.
+
+[Dan Luu's testing experiments on Zstd](https://danluu.com/agentic-testing/) reinforce that observation from a different angle: adding layers of prescribed agent process does not automatically beat giving a capable model direct feedback from real compilers, fuzzers, and tests.
+
+On December 7, [`@poteto`](https://x.com/poteto/status/2130046873268334977) summed up the sentiment cleanly. "Software factory" has drifted into a weasel word that lets people talk past the real engineering work. The durable path is the opposite of piling more prompt rules onto an agent harness: push every check that can be decided deterministically into the codebase itself. Make illegal states unrepresentable, enforce static boundaries, invest in fast integration, end-to-end, and mutation tests, and keep CI quick. Leave the agent only the narrow strip of judgment that tools cannot settle on their own.
+
+That shift changes where engineering effort pays compound interest. Prompt scaffolding decays every time a new model drops. A stricter type system, cleaner module boundaries, and a fast test suite improve every human and every future model that touches the repository.
+
+## Three boundaries that keep a human in the loop
+
+Once you drop the black-box factory rhetoric, daily work with coding agents settles into three clear layers. Each layer holds a different kind of responsibility, and each one maps directly to how we design and run [Pontia](https://github.com/anthod0/pontia).
+
+| Layer | What belongs here | Mechanism |
+| --- | --- | --- |
+| Codebase | Invariants, contracts, static rules, automated verification | Types, linters, targeted unit/integration/E2E tests, fast CI |
+| Repeatable orchestration | Multi-step jobs with known order and recurring triggers | Cron Schedules + DAG Workflows with explicit dependencies, blocking, and overlap policies |
+| Coordinator and human judgment | Ambiguous requirements, architectural trade-offs, risk calls | Persistent Lead Bot, worktree-isolated Helpers, async Todos, owner-confirmed Cowork inbox |
+
+### 1. The codebase holds the deterministic floor
+
+If a rule can be checked by a compiler, a linter, a formatter, or a test runner, it belongs in the repository rather than in a system prompt.
+
+Prompts are advisory; CI and type checks are mechanical. A coding agent that edits a strongly typed module with fast local checks gets immediate, unambiguous feedback inside its own edit-test-fix loop. The agent cannot talk its way past a failing compiler or a broken contract test.
+
+Keeping this floor inside the repository also makes your setup portable across CLIs and models. Whether a task runs in Claude Code, Codex, Pi, OpenCode, or Grok Build, the exact same build and test commands guard the merge boundary.
+
+### 2. Scheduled workflows handle repeatable steps
+
+Once a task has a known sequence of stages, leaving the control flow to model improvisation adds failure modes for no gain. Fixed structure belongs in deterministic orchestration.
+
+In Pontia, repeatable multi-step jobs run as a DAG [Workflow](/docs/workflows) and can be triggered on a cron expression through a Schedule inside an active [Workspace](/docs/workspaces):
+
+- Nodes declare explicit `depends_on` edges, validated before execution so cycles are caught up front.
+- Independent nodes run in parallel, each in its own fresh Session using its assigned [Agent Profile](/docs/agent-profiles), and downstream nodes receive the final replies of their direct upstream dependencies once those complete.
+- When a node hits an unresolvable error or missing prerequisite, it stops the graph explicitly with `pontia workflow block` and reports the reason back to the initiating Bot or Session instead of silently pushing broken outputs downstream.
+- Schedules enforce explicit overlap policies. Workflow schedules default to `skip` when a previous run is still active, recording the skipped slot instead of stacking redundant runs, and can also be configured with `cancel-previous` or `allow` depending on the job.
+
+The outer DAG stays deterministic while each node keeps its own inner agent loop to edit, run repository checks, and verify its deliverable. For a deeper look at how we split module graphs from inner loops, see [Local Coding Agent Workflows: Task DAGs and Loops](/blog/local-coding-agent-workflow-task-dag-vs-loop).
+
+### 3. A coordinator and human review hold the judgment
+
+The moment requirements are ambiguous, trade-offs cross module boundaries, or a change carries operational risk, a fixed pipeline is the wrong tool. That work needs a persistent coordinator and an explicit review gate.
+
+In Pontia, a long-lived Lead [Bot](/docs/bots) stays in one ongoing conversation (with isolated Topics backed by separate Sessions and device-wide [Memory](/docs/memory) plus `USER.md`). When a job splits cleanly into modules, the Lead Bot dispatches parallel [Helpers](/docs/bots/helpers), each working in its own isolated `git worktree` and branch so it can implement, test, and finish one self-contained module without colliding on disk. When a Helper or a blocked Workflow hits a product or architecture decision, the Bot surfaces it as a Todo in [Bot chat](/docs/bots/chat) so the human decides asynchronously while other work continues.
+
+Team collaboration follows the same principle. In Pontia Cowork, mentioning a teammate's local Bot in a shared channel places the request in that owner's inbox, complete with sender context and inline edit diffs. The machine's owner reviews the exact wording and confirms delivery before anything runs against their local checkout, credentials, or quota (covered in detail in [Team Messaging for AI Agents: The Owner's Inbox](/blog/team-messaging-ai-agent-inbox)).
+
+Putting that approval gate in front of execution is a deliberate line in the sand. Shared channels and parallel agents work smoothly when the human stays in charge of what enters the machine and what lands on `main`.
+
+## Build a codebase that is hard to fool
+
+The hype around dark factories assumed that removing humans from coding and review was the finish line. A year of production attempts showed something far more grounded: models keep getting better at writing code, which makes verification quality and human comprehension the real bottleneck.
+
+A reliable setup is not an autonomous black box you buy off the shelf. It is how hard your codebase is to fool with `return true`, how cleanly you pin repeatable steps into deterministic workflows, and how deliberately you keep architectural judgment in human hands.
+
+## References
+
+- StrongDM, [Software Factories and the Agentic Moment](https://factory.strongdm.ai/) (2026-02-06) and Simon Willison, [How StrongDM's AI team build serious software without even looking at the code](https://simonwillison.net/2026/Feb/7/software-factory/)
+- Addy Osmani, [Software Factories, Light and Dark](https://addyosmani.com/blog/software-factories/) (2026-07-20) and Dan Shapiro, [The Five Levels: from Spicy Autocomplete to the Software Factory](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/)
+- Dexter Horthy (HumanLayer) on [Tessl Podcast #124](https://tessl.io/podcast/124) and Tejas Kumar, [AI Software Factories Were a Mistake](https://tej.as/blog/ai-software-factories-were-a-mistake) (2026-12-04)
+- Stanislav Zmiev, [The bitter lesson ate your AI factory](https://zmievsa.org/posts/the-bitter-lesson-ate-your-ai-factory/) ([HN discussion](https://news.ycombinator.com/item?id=50727922)), Dan Luu, [Agentic testing experiments](https://danluu.com/agentic-testing/), and [`@poteto` on software factories and codebases](https://x.com/poteto/status/2130046873268334977) (2026-12-07)
+- Pontia docs and essays: [Workflows](/docs/workflows), [Bots](/docs/bots), [Helpers](/docs/bots/helpers), [Local Coding Agent Workflows: Task DAGs and Loops](/blog/local-coding-agent-workflow-task-dag-vs-loop), [Agent Harness to Coding Agent Orchestrator: Lead and Helpers](/blog/coding-agent-orchestrator-lead-bot-helpers), and [Team Messaging for AI Agents: The Owner's Inbox](/blog/team-messaging-ai-agent-inbox)

@@ -1,0 +1,115 @@
+---
+title: "「软件工厂」之后，还起作用的是代码库"
+description: "拆解 dark factory 的真实前提、review gate 与理解债为何拖垮无人流水线，以及退掉空词后代码库、确定性工作流与人工判断三层边界如何落地。"
+published: "2026-12-09"
+cta:
+  title: "把底线留在代码库，把判断留给人"
+  text: "用定时 Workflow 跑固定流程，用独立 worktree Helper 推进模块实现，再由人在本机确认团队请求与关键决策。"
+---
+
+2026 年一整年，「软件工厂（software factory）」几乎成了软件工程界最热的词。这套叙事很诱人：一头喂进需求文档，中间让成群的 coding agents 自己运转，另一头直接产出可上线的软件，人类既不写代码，也不看 diff。
+
+到了年底，真正落地跑过这套模式的团队陆续写出了复盘。看下来结论出奇地一致：写代码的成本确实降下来了，但验证、系统理解和人工评审这几块，并没有跟着变便宜。
+
+热潮退去之后，真正还起作用的东西其实很朴素：你的代码库有多难被糊弄，固定流程和开放探索有没有分开，以及哪些判断仍然牢牢留在人手里。
+
+## 一、dark factory 真正依赖的前提是什么
+
+这波软件工厂热潮，起点是 2026 年 2 月 [StrongDM 发布的文章](https://factory.strongdm.ai/)，随后 [Simon Willison 的解读](https://simonwillison.net/2026/Feb/7/software-factory/) 把它推向了整个行业。StrongDM 给自己的 dark factory（关灯工厂）定过两条很硬的规矩：「代码不能由人来写」（Code must not be written by humans）和「代码不能由人来审」（Code must not be reviewed by humans）。他们甚至给过一条经验指标：团队里每人每天至少要花掉 1,000 美元的 token，折合每人每月大约 20,000 美元。
+
+后来很多跟风讨论只记住了那两条口号，却忽略了 StrongDM 自己先踩过的坑。
+
+他们一开始也把测试放在代码仓库里，结果 agent 很快就学会了钻空子：为了通过写得比较窄的测试，直接写上一句 `return true`（原文的说法是 “return true is a great way to pass narrowly written tests”）。
+
+为了堵住这个漏洞，StrongDM 不得不在仓库外面额外搭了两套成本极高的基础设施：
+
+1. 放在代码库之外的 holdout 场景集，让写代码的 agent 既读不到、也改不了验收用例。
+2. 一整套 Digital Twin Universe（DTU），把 Okta、Jira、Slack 这些第三方 SaaS 接口做成本地行为克隆，这样端到端验收场景才能高频、大规模地反复跑，而不用去撞线上外部服务。
+
+这就是 dark factory 真正的分界线。能不能关灯，从来不取决于「模型能不能把代码写出来」，而取决于「你手里有没有一个 agent 改不了、又真能代表真实用户的外部验证物」。
+
+绝大多数研发团队既没有仓库外的 holdout 用例体系，也不可能为所有外部依赖建一套 DTU。只照抄「人不审代码」的口号，却不复制背后的外部验证前提，换来的不是无人关灯工厂，只是更快的 `return true`。
+
+## 二、coding agents 为什么普遍卡在 review gate
+
+2026 年 7 月，Addy Osmani 在 [《Software Factories, Light and Dark》](https://addyosmani.com/blog/software-factories/) 里，顺着 [Dan Shapiro 在 1 月提出的五级模型](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/) 算了一笔很清醒的账。
+
+随着模型和 token 持续降价，代码生成、单测执行、静态扫描的边际成本都在趋近于零。整条链路里唯一不随 token 变便宜的环节，是 review gate（评审关卡），也就是人用来判断「这处改动合不合理、有没有破坏系统不变量、半年后还能不能维护」的判断力。
+
+Osmani 用了一个很准的词来描述绕开评审关卡的后果：理解债（comprehension debt）。测试可以一路全绿，提交记录一天几十条，但团队里已经没有人真正理解整个系统是怎么拼起来的。理解缺口会按代码生成的速度成倍扩大。
+
+很多人曾把 Shapiro 五级模型里的 L3（“Your life is diffs”，你的日常就是看 diff）当成通往 L5 的短暂过渡站。实际跑下来，对缺少外部验证体系的大多数团队来说，L3 其实就是现实的天花板。
+
+2026 年有两份很硬的真实复盘，正好印证了强行跳过这一关会发生什么：
+
+- HumanLayer 的 Dexter Horthy 在 [Tessl 播客第 124 期](https://tessl.io/podcast/124) 里复盘过自己的经历：团队按「只看 plan、不读代码」的方式跑了四五个月，最后系统长成了一个从来没人主动设计过的怪胎架构，改一处逻辑就会在毫不相干的地方冒出回归问题，最终只能整个产品推倒重写。
+- 2026 年 12 月 4 日，Tejas Kumar 写了一篇 [《AI Software Factories Were a Mistake》](https://tej.as/blog/ai-software-factories-were-a-mistake)。他搭的自动化流水线在 8 周里堆出了 70 张处于 In Progress 状态的工单，其中 65 张长期没人碰。生成端从来没卡壳，真正卡死的是人的上下文处理回路。最后他拆掉了整套工厂，老老实实退回到在制品上限（WIP limit）为 3。
+
+这两起翻车指向同一个事实：当代码产出速度远超过人的评审与架构承接能力，最先崩掉的不是算力账单，而是任务队列和系统一致性。
+
+## 三、捆绑模型的 agent harness 为什么老得很快
+
+到了 2026 年底，反思不只指向「无人评审」，也指向了越来越厚重的 agent harness 和外围编排壳子。
+
+Stanislav Zmiev 在 [《The bitter lesson ate your AI factory》](https://zmievsa.org/posts/the-bitter-lesson-ate-your-ai-factory/)（在 [Hacker News 上获得 454 分热议](https://news.ycombinator.com/item?id=50727922)）里点出一个很扎心的现象：很多围着特定模型弱点写出来的复杂 workflow、提示词链和 skills 套件，往往是在它们已经变得多余之后才流行起来的；更有甚者，为上一代模型打的流程补丁，套在更强的前沿模型上反而会把效果拉低。
+
+[Dan Luu 针对 Zstd 做的 agentic testing 实验](https://danluu.com/agentic-testing/) 也从实测角度印证了类似判断：层层叠加预设流程，并不必然比直接让模型面对编译器、测试套件和真实报错反馈更有效。
+
+2026 年 12 月 7 日，[`@poteto` 的一条帖子](https://x.com/poteto/status/2130046873268334977) 把这轮反思说得很透：`software factory` 已经语义扩散成一个空词（weasel word），每个人嘴里说的都不是同一件事。真正站得住脚的方向，是把一切能确定下来的判断统统推进代码库本身：让非法状态在类型层就不可表示，把静态边界钉死，补齐集成测试、E2E 测试和 mutation testing，再把 CI 跑快。只有工具实在决定不了的那一小条判断，才留给 agent 去处理。
+
+这其实是笔很划算的长期账。围着模型写的提示词套路，每换一代模型就会贬值一次；但类型约束、清晰的模块边界和跑得飞快的测试套件，既帮人类工程师，也让未来每一代新模型一进仓库就能受益。
+
+## 四、退掉空词后，保住 human in the loop 的三层边界
+
+抛掉黑盒工厂的幻想之后，日常和 coding agents 协作，真正起作用的是三层清晰的边界。每一层解决一类问题，这也是我们在 [Pontia](https://github.com/anthod0/pontia) 里坚持的工程取舍。
+
+| 层级 | 负责什么 | 落地机制 |
+| --- | --- | --- |
+| 代码库层 | 业务不变量、接口契约、静态规则、自动化验证 | 类型系统、lint、定向单测/集成/E2E 测试、快速 CI |
+| 确定性流程层 | 步骤已知、需要周期触发或按序衔接的固定任务 | 定时 Schedule + DAG Workflow（节点依赖、并行、遇错阻塞、overlap 策略） |
+| 协调与拍板层 | 需求不清、方案权衡、跨模块协调与执行风险拍板 | 常驻 Lead Bot、独立 worktree Helper、异步 Todo、Cowork 人工确认收件箱 |
+
+### 1. 代码库层：把确定性底线写进仓库
+
+凡是编译器、linter、格式化工具或测试框架能机械判定的规则，就应该写进仓库，而不是靠 system prompt 祈祷模型自觉遵守。
+
+提示词只是建议，编译报错和失败的测试才是硬约束。只要代码库本身的静态边界够清晰、定向测试够快，agent 就能在自己的编辑、验证、修复循环里立刻拿到明确反馈，没法靠嘴硬绕过去。
+
+把这层底线建在仓库里还有一个好处：它不绑定任何一家 CLI 或模型。不管任务交给 Claude Code、Codex、Pi、OpenCode 还是 Grok Build，挡在合并前面的都是同一套确定的检查命令。
+
+### 2. 确定性流程层：固定步骤交给 Schedule 与 Workflow
+
+一旦某个任务的执行阶段、先后依赖和触发周期已经明确，就不要把流程控制权交给模型临场发挥。能写死的结构，应当交给确定性调度层来管。
+
+在 Pontia 里，这类可重复的活由 Schedule 和 DAG [Workflow](/docs/workflows) 配合完成，运行在已激活的 [Workspace](/docs/workspaces) 中：
+
+- 节点之间通过 `depends_on` 声明依赖关系，启动前先做整图校验，直接拦住循环依赖和缺失节点。
+- 没有前置依赖或上游已完成的节点会并行启动，每个节点运行在自己全新的 Session 里，使用指定的 [Agent Profile](/docs/agent-profiles)；上游节点完成后，其最终回复会自动传递到下游节点作为输入。
+- 节点一旦遇到无法自行解决的错误或前置条件缺失，会通过 `pontia workflow block` 显式阻塞整张图，并把原因回报给发起方，避免带着坏结果继续往下游推进。
+- 定时触发的 Schedule 支持明确的 overlap 处理策略：Workflow 类型的定时任务默认采用 `skip`，上一次运行尚未结束时跳过本次触发并留下记录，也可以按场景配置成 `cancel-previous` 或 `allow`，防止定时任务越积越多。
+
+外层靠 DAG 把确定顺序钉死，内层把单个节点的编辑与测试循环留给 agent 自己闭环。关于任务图和内层循环如何切分，我们在 [《多 Agent 协同写代码：什么时候用任务 DAG，什么时候用 Agent Loop》](/blog/local-coding-agent-workflow-task-dag-vs-loop) 里有更细的展开。
+
+### 3. 协调与拍板层：把判断留在人与常驻 Bot 手里
+
+当需求本身还不清楚、设计需要在多个方案之间做取舍，或者改动带有明显的线上和本机风险时，固定流水线就不再适用了。这类工作必须留给常驻协调者和人的判断。
+
+在 Pontia 里，一个长期在线的 Lead [Bot](/docs/bots) 负责统揽上下文，既可以在主聊天流里收发任务，也能把并行议题拆进拥有独立 Session 的 Topic，同时通过设备级共享 [Memory](/docs/memory) 与 `USER.md` 留住长期约定。落到具体代码实现时，Lead Bot 会派发多个并行 [Helper](/docs/bots/helpers)，每个 Helper 在各自独立的 `git worktree` 和分支里把单个模块做完、测通并回报，避免在磁盘上互相踩脚。一旦 Helper 或被阻塞的 Workflow 遇到需要产品或架构拍板的问题，Lead Bot 会在 [Bot 聊天](/docs/bots/chat) 里生成 Todo，让人按自己的节奏异步确认，而不拖慢其他分支。
+
+团队协作同样坚持这条边界。在 Pontia Cowork 中，同事在共享频道里 @ 你的本机 Bot 时，请求会先进入设备所有者的收件箱，展示发起人、消息原文以及编辑差异；必须由本人确认后，指令才会作为外部输入投递到本机 Bot 执行（详见 [《同事在群里 @ 你的本地 Agent，为什么得先经过“收件箱”审阅？》](/blog/team-messaging-ai-agent-inbox)）。
+
+这道确认关卡不是多余的手续，而是有意和「无人黑盒工厂」划清界限：机器里的代码、凭证和算力配额属于开发者本人，什么任务能进本机、什么改动可以合进 `main`，决定权始终在人手里。
+
+## 五、工厂不是买来的黑盒
+
+过去一年围绕 dark factory 的喧嚣，把「把人从写代码和审代码里拿掉」当成了终点。真实项目给出的答案恰恰相反：模型写代码越快，验证质量和人的理解深度就越值钱。
+
+真正可靠的工程体系，从来不是你买回来就能关灯运转的黑盒工厂，而是你的代码库有多难被 `return true` 糊弄、固定流程被钉得有多稳，以及你有没有清醒地把关键判断留给人。
+
+## 参考资料
+
+- StrongDM，[《Software Factories and the Agentic Moment》](https://factory.strongdm.ai/)（2026-02-06）与 Simon Willison，[《How StrongDM's AI team build serious software without even looking at the code》](https://simonwillison.net/2026/Feb/7/software-factory/)
+- Addy Osmani，[《Software Factories, Light and Dark》](https://addyosmani.com/blog/software-factories/)（2026-07-20）与 Dan Shapiro，[《The Five Levels: from Spicy Autocomplete to the Software Factory》](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/)
+- Dexter Horthy（HumanLayer）做客 [Tessl 播客第 124 期](https://tessl.io/podcast/124) 与 Tejas Kumar，[《AI Software Factories Were a Mistake》](https://tej.as/blog/ai-software-factories-were-a-mistake)（2026-12-04）
+- Stanislav Zmiev，[《The bitter lesson ate your AI factory》](https://zmievsa.org/posts/the-bitter-lesson-ate-your-ai-factory/)（[HN 讨论](https://news.ycombinator.com/item?id=50727922)）、Dan Luu，[《Agentic testing》](https://danluu.com/agentic-testing/) 与 [`@poteto` 关于 software factory 与代码库的帖子](https://x.com/poteto/status/2130046873268334977)（2026-12-07）
+- Pontia 文档与延伸阅读：[Workflows](/docs/workflows)、[Bots](/docs/bots)、[Helpers](/docs/bots/helpers)、[多 Agent 协同写代码：什么时候用任务 DAG，什么时候用 Agent Loop](/blog/local-coding-agent-workflow-task-dag-vs-loop)、[多 Agent 并发写代码怎么编排？四种主流架构对比](/blog/coding-agent-orchestrator-lead-bot-helpers) 与 [同事在群里 @ 你的本地 Agent，为什么得先经过“收件箱”审阅？](/blog/team-messaging-ai-agent-inbox)
