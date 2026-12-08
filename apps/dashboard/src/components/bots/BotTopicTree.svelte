@@ -103,7 +103,7 @@
         onclick={event => {event.preventDefault(); void select({view:'topics'})}}>
         <span class="flex-1">{$t('botTopics.allTopics')}</span>{#if !columnBot}<span class="text-xs text-muted-foreground">{first.open_count}</span>{/if}<CaretRightIcon class="size-3!"/>
         </Sidebar.MenuSubButton>
-        <BotNewTopicButton {botId} onopen={id => select({topic:id})}/>
+        {#if columnBot}<BotNewTopicButton {botId} onopen={id => select({topic:id})}/>{/if}
       </Sidebar.MenuSubItem>
     {/if}
   </Sidebar.MenuSub>

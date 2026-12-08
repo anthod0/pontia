@@ -138,6 +138,8 @@
   "workspaces.botHint": "想先聊天，暂时不设置工作区？",
   "workspaces.openBotSetup": "开始使用 Bot",
   "bots.title": "Bot",
+  "bots.createMenu": "创建 Bot 或话题",
+  "bots.createTopic": "创建话题",
   "bots.create": "创建 Bot",
   "bots.edit": "编辑 Bot",
   "bots.delete": "删除 Bot",

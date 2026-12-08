@@ -1,3 +1,4 @@
+import { page } from "$app/state";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { beforeEach, expect, test, vi } from "vitest";
 import AppSidebarHost from "./components/layout/AppSidebarHost.svelte";
@@ -493,7 +494,6 @@ test("sidebar shows each Bot's work status and open todos", async () => {
   expect(await within(row("Writer")).findByText("Still working")).toBeInTheDocument();
   expect(within(row("Reviewer")).queryByLabelText(/open todo/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^bots$/i })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Create Bot" })).toBeInTheDocument();
   vi.restoreAllMocks();
 });
 
@@ -559,14 +559,35 @@ test("switching Bots from the sidebar preserves the side panel", async () => {
   vi.restoreAllMocks();
 });
 
+test("outside a Bot the create menu disables topic creation and opens Bot setup", async () => {
+  render(AppSidebarHost);
+  await fireEvent.click(screen.getByRole("button", { name: "Create Bot or topic" }));
+  expect(screen.getByRole("menuitem", { name: "Create topic" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await fireEvent.click(screen.getByRole("menuitem", { name: "Create Bot", exact: true }));
+  expect(await screen.findByRole("dialog", { name: "Create Bot" })).toBeInTheDocument();
+});
+
+test("opens topic creation from the sidebar on a Bot route", async () => {
+  vi.spyOn(page, "params", "get").mockReturnValue({ botId: "first" });
+  try {
+    render(AppSidebarHost);
+    await fireEvent.click(screen.getByRole("button", { name: "Create Bot or topic" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Create topic" }));
+    expect(await screen.findByRole("dialog", { name: "New topic" })).toBeInTheDocument();
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
 test("sidebar offers a setup card when the device has no Bot", async () => {
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue([]);
   render(AppSidebarHost);
 
   expect(await screen.findByText("Set up your first Bot")).toBeInTheDocument();
-  const buttons = screen.getAllByRole("button", { name: "Create Bot" });
-  expect(buttons).toHaveLength(2);
-  await fireEvent.click(buttons[1]);
+  await fireEvent.click(screen.getByRole("button", { name: "Create Bot" }));
   expect(await screen.findByRole("dialog", { name: "Create Bot" })).toBeInTheDocument();
   vi.restoreAllMocks();
 });

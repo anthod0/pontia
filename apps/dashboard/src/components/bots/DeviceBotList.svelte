@@ -22,6 +22,7 @@
   import BotTopicTree from './BotTopicTree.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import { useDeviceRuntime } from '../../device/context'
+  import BotCreateTopicDialog from './BotCreateTopicDialog.svelte'
   import BotSettingsDialog from './BotSettingsDialog.svelte'
   import BotDeleteDialog from './BotDeleteDialog.svelte'
   import BotActionItems from './BotActionItems.svelte'
@@ -46,6 +47,7 @@
     return !currentBot(id) && (column.visible || (rail ? flyoutOpen && flyout?.bot.bot_id === id : !!expansion.current[id]))
   })
   let creating = $state(false)
+  let topicBotId = $state<string | undefined>()
   let editing = $state<Bot | null>(null)
   let deleting = $state<Bot | null>(null)
   let menu = $state<{ bot: Bot; row: HTMLElement } | null>(null)
@@ -108,15 +110,21 @@
         <Tooltip.Content>{label}</Tooltip.Content>
       </Tooltip.Root>
     {/if}
-    <button
-      type="button"
-      class="inline-flex size-6 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-hidden max-md:size-9 [&>svg]:size-[15px] max-md:[&>svg]:size-[18px]"
-      aria-label={$t('bots.create')}
-      title={$t('bots.create')}
-      onclick={() => { creating = true }}
-    >
-      <PlusIcon />
-    </button>
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger
+        class="inline-flex size-6 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-hidden max-md:size-9 [&>svg]:size-[15px] max-md:[&>svg]:size-[18px]"
+        aria-label={$t('bots.createMenu')}
+        title={$t('bots.createMenu')}
+      >
+        <PlusIcon />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Content align="end">
+        <DropdownMenu.Item onSelect={() => creating = true}>{$t('bots.create')}</DropdownMenu.Item>
+        <DropdownMenu.Item disabled={!page.params.botId} onSelect={() => topicBotId = page.params.botId}>
+          {$t('bots.createTopic')}
+        </DropdownMenu.Item>
+      </DropdownMenu.Content>
+    </DropdownMenu.Root>
   </Sidebar.GroupLabel>
   <Sidebar.GroupContent>
     {#if directory.bots?.length === 0}
@@ -268,4 +276,12 @@
     creating = false
     void navigate(`/bots/${encodeURIComponent(bot.bot_id)}`, undefined, { scope })
   }} />
+{/if}
+
+{#if topicBotId}
+  {@const botId = topicBotId}
+  <BotCreateTopicDialog {botId} onclose={() => topicBotId = undefined} onopen={id => {
+    topicBotId = undefined
+    void navigate('/bots/' + encodeURIComponent(botId), { topic: id }, { scope, preserveSidePanel: true })
+  }}/>
 {/if}

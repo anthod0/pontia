@@ -138,6 +138,8 @@
   "workspaces.botHint": "Want to chat without setting up a workspace?",
   "workspaces.openBotSetup": "Get started with a Bot",
   "bots.title": "Bots",
+  "bots.createMenu": "Create Bot or topic",
+  "bots.createTopic": "Create topic",
   "bots.create": "Create Bot",
   "bots.edit": "Edit Bot",
   "bots.delete": "Delete Bot",

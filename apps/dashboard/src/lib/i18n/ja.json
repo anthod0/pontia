@@ -138,6 +138,8 @@
   "workspaces.botHint": "ワークスペースを設定せずにチャットしますか？",
   "workspaces.openBotSetup": "Bot で始める",
   "bots.title": "Bot",
+  "bots.createMenu": "Bot またはトピックを作成",
+  "bots.createTopic": "トピックを作成",
   "bots.create": "Bot を作成",
   "bots.edit": "Bot を編集",
   "bots.delete": "Bot を削除",

@@ -1075,7 +1075,9 @@ test("the sidebar keeps a linked archived topic in its four shortcuts until the 
   await screen.findByRole("link", { name: /Certificate renewal/ });
   await screen.findByRole("link", { name: /Pinned/ });
   expect(screen.queryByRole("link", { name: /Support/ })).toBeNull();
-  await fireEvent.click(screen.getByRole("link", { name: /All topics/ }));
+  const allTopics = screen.getByRole("link", { name: /All topics/ });
+  expect(within(allTopics.closest("li")!).queryByRole("button")).toBeNull();
+  await fireEvent.click(allTopics);
   await screen.findByRole("link", { name: /Support/ });
   expect(new URL(location.href).searchParams.get("view")).toBe("topics");
   expect(screen.queryByRole("link", { name: /Certificate renewal/ })).toBeNull();
