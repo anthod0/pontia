@@ -37,7 +37,7 @@
   "botTopics.open": "打开话题",
   "botTopics.title": "话题标题",
   "botTopics.context": "同时带入已有上下文（{n} 条）",
-  "botTopics.confirm": "创建并打开",
+  "botTopics.confirm": "创建",
   "botTopics.created": "已创建话题",
   "botTopics.hint": "在消息的 ⋮ 菜单中创建话题。可在「已归档」中查看归档话题。",
   "botTopics.withTodos": "有待办的话题",

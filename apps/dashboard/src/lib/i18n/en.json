@@ -37,7 +37,7 @@
   "botTopics.open": "Open topic",
   "botTopics.title": "Topic title",
   "botTopics.context": "Include existing context ({n} messages)",
-  "botTopics.confirm": "Create and open",
+  "botTopics.confirm": "Create",
   "botTopics.created": "Topic created",
   "botTopics.hint": "Create a topic from a message’s ⋮ menu. You can find archived topics under Archived.",
   "botTopics.withTodos": "Topics with todos",

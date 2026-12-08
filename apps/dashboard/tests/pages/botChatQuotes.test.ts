@@ -1139,7 +1139,7 @@ test("creating from the mobile switcher dismisses the form before history return
   const resumeBack = Promise.withResolvers<void>();
   const back = history.back.bind(history);
   vi.spyOn(history, "back").mockImplementationOnce(() => void resumeBack.promise.then(back));
-  await fireEvent.click(within(form).getByRole("button", { name: "Create and open" }));
+  await fireEvent.click(within(form).getByRole("button", { name: "Create" }));
   await waitFor(() => expect(form).not.toBeInTheDocument());
   resumeBack.resolve();
   await waitFor(() =>
@@ -1386,7 +1386,7 @@ test("creates a topic with context, sends a scoped reply, and refreshes it over 
   const dialog = within(await screen.findByRole("dialog"));
   await fireEvent.input(dialog.getByRole("textbox"), { target: { value: topic.title } });
   await userEvent.click(await dialog.findByRole("switch"));
-  await userEvent.click(dialog.getByRole("button", { name: "Create and open" }));
+  await userEvent.click(dialog.getByRole("button", { name: "Create" }));
   await screen.findByRole("heading", { name: /Certificate renewal/ });
   expect(create).toHaveBeenCalledExactlyOnceWith(bot.bot_id, {
     root_message_id: reply.id,

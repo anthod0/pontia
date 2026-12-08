@@ -67,7 +67,7 @@ test("creates a topic for the route Bot and opens it within the current device",
   await fireEvent.input(dialog.getByRole("textbox", { name: "Topic title" }), {
     target: { value: "Design review" },
   });
-  await fireEvent.click(dialog.getByRole("button", { name: "Create and open" }));
+  await fireEvent.click(dialog.getByRole("button", { name: "Create" }));
   await waitFor(() =>
     expect(navigate).toHaveBeenCalledWith(
       "/bots/design",

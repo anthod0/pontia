@@ -617,7 +617,7 @@ test("an empty Bot stays collapsed on click and expands when its first topic is 
     await fireEvent.input(dialog.getByRole("textbox", { name: "Topic title" }), {
       target: { value: topic.title },
     });
-    await fireEvent.click(dialog.getByRole("button", { name: "Create and open" }));
+    await fireEvent.click(dialog.getByRole("button", { name: "Create" }));
     expect(await item.findByRole("link", { name: /Release notes/ })).toBeInTheDocument();
     expect(row).toHaveAttribute("aria-expanded", "true");
   } finally {

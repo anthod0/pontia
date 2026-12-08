@@ -37,7 +37,7 @@
   "botTopics.open": "トピックを開く",
   "botTopics.title": "トピック名",
   "botTopics.context": "既存のコンテキストも含める（{n} 件）",
-  "botTopics.confirm": "作成して開く",
+  "botTopics.confirm": "作成",
   "botTopics.created": "トピックを作成しました",
   "botTopics.hint": "メッセージの ⋮ メニューからトピックを作成できます。アーカイブしたトピックは「アーカイブ済み」で確認できます。",
   "botTopics.withTodos": "未完了の ToDo があるトピック",
