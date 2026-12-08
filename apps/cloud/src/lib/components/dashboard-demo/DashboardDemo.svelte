@@ -103,9 +103,9 @@
 								<DemoInline text={message.text} onlink={openFile} onpreview={target => { url = target; void reveal('Preview'); }} />
 							</div>
 							{#if message.workflow}
-								<button class="flex w-full items-center gap-3 rounded-panel border border-border bg-background p-3 text-left hover:bg-muted" onclick={() => { workflowDetail = true; void reveal('Workflows'); }}>
-									<span class="grid size-9 shrink-0 place-items-center rounded-item bg-primary/10 text-primary"><FlowArrowIcon class="size-5" /></span>
-									<span><small class="block text-muted-foreground">Running</small><strong>{workflow}</strong><small class="block text-muted-foreground">2/3 nodes</small></span><CaretRightIcon class="ml-auto" />
+								<button class="flex w-full max-w-[21em] items-center gap-[0.6em] rounded-item border border-border bg-background px-[0.75em] py-[0.5em] text-left text-(length:--workflow-font-size) leading-snug hover:bg-muted" onclick={() => { workflowDetail = true; void reveal('Workflows'); }}>
+									<span class="grid size-[2.2em] shrink-0 place-items-center rounded-item bg-primary/10 text-primary"><FlowArrowIcon class="size-[1.25em]" /></span>
+									<span><strong>{workflow}</strong><small class="block text-muted-foreground">Running · 2/3 nodes</small></span><CaretRightIcon class="ml-auto" />
 								</button>
 							{/if}
 							<div class="flex items-center gap-2 px-1 text-xs text-muted-foreground">{message.time}
@@ -134,7 +134,7 @@
 </div>
 
 <style>
-	.dashboard-demo { container-type: inline-size; }
+	.dashboard-demo { container-type: inline-size; --workflow-font-size: clamp(0.75rem, 1.1cqi, 0.875rem); }
 	.nav { width: clamp(168px, 20%, 240px); }
 	.panel { width: clamp(300px, 32%, 448px); }
 	.label { display: flex; align-items: center; justify-content: space-between; height: 32px; padding-inline: 8px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }

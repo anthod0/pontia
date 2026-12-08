@@ -103,14 +103,14 @@
 		{#if workflowDetail}
 			<button class="mb-4 flex items-center gap-2 text-xs text-muted-foreground" onclick={() => workflowDetail = false}><ArrowLeftIcon />Workflows</button>
 			<h3 class="text-base font-semibold">{workflow}</h3><p class="mt-1 text-xs text-muted-foreground">Running · 2 of 3 nodes complete</p>
-			<ol class="mt-4 space-y-2">
+			<ol class="mt-3 w-full max-w-[21em] space-y-[0.4em] text-(length:--workflow-font-size) leading-snug">
 				{#each ['Build the directory', 'Check focus restoration', 'Review the walkthrough'] as step, i}
-					<li class="flex items-center gap-2 rounded-item border border-border bg-background p-3">{#if i < 2}<CheckCircleIcon class="text-primary" />{:else}<CircleIcon />{/if}{step}</li>
+					<li class="flex items-center gap-[0.6em] rounded-item border border-border bg-background px-[0.75em] py-[0.5em]">{#if i < 2}<CheckCircleIcon class="text-primary" />{:else}<CircleIcon />{/if}{step}</li>
 				{/each}
 			</ol>
 		{:else}
 			<h3 class="mb-3 font-semibold">Workflows</h3>
-			<button class="flex w-full items-center gap-3 rounded-panel border border-border bg-background p-3 text-left hover:bg-muted" onclick={() => workflowDetail = true}><FlowArrowIcon class="size-5 text-primary" /><span><strong>{workflow}</strong><small class="block text-muted-foreground">Running · 2/3 nodes</small></span><CaretRightIcon class="ml-auto" /></button>
+			<button class="flex w-full max-w-[21em] items-center gap-[0.6em] rounded-item border border-border bg-background px-[0.75em] py-[0.5em] text-left text-(length:--workflow-font-size) leading-snug hover:bg-muted" onclick={() => workflowDetail = true}><FlowArrowIcon class="size-[1.25em] shrink-0 text-primary" /><span><strong>{workflow}</strong><small class="block text-muted-foreground">Running · 2/3 nodes</small></span><CaretRightIcon class="ml-auto" /></button>
 		{/if}
 	</Tabs.Content>
 	<Tabs.Content value="Git" class="min-h-0 overflow-y-auto p-4">
