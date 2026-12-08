@@ -76,6 +76,16 @@
         style:width={viewportWidth + 'px'} style:height={100 / scale + '%'} style:transform={'scale(' + scale + ')'} referrerpolicy="no-referrer"></iframe>
     {/key}
   </div>
+  <button
+    type="button"
+    class="group z-20 flex h-7 w-full shrink-0 items-center justify-between gap-3 border-t px-3 text-xs text-muted-foreground transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/50 pointer-coarse:h-10"
+    onclick={() => openTab(current)}
+  >
+    <span class="truncate">{$t('preview.notShowing')}</span>
+    <span class="inline-flex shrink-0 items-center gap-1 font-medium text-primary underline-offset-4 group-hover:underline">
+      {$t('preview.newTab')}<ArrowSquareOutIcon class="size-3" />
+    </span>
+  </button>
 {:else}
   <Empty.Root class="min-h-0 p-8">
     <Empty.Header>

@@ -101,6 +101,7 @@
   "preview.selfPort": "ポート {port} はダッシュボードまたは pontiad が使用しています。アプリのポートへのリンクを選んでプレビューしてください。",
   "preview.address": "プレビューのアドレス",
   "preview.mobile": "モバイル表示",
+  "preview.notShowing": "ページが正しく表示されませんか？",
   "preview.newTab": "新しいタブで開く",
   "preview.loading": "プレビューを開いています…",
   "preview.popupBlocked": "ブラウザーがプレビュータブをブロックしました。",

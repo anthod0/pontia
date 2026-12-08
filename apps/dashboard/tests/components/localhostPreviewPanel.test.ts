@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import LocalhostPreviewPanel from "../../src/components/chat/LocalhostPreviewPanel.svelte";
 import { parseLocalhostPreviewTarget } from "../../src/lib/localhostPreview";
@@ -30,7 +30,7 @@ test.each([
   expect(frame).not.toHaveAttribute("sandbox");
 });
 
-test("opens a remote device preview even when its port matches the Dashboard", () => {
+test("opens a remote device preview even when its port matches the Dashboard", async () => {
   vi.stubGlobal("location", new URL("http://localhost:5173"));
   const target = parseLocalhostPreviewTarget("http://localhost:5173/app");
   const openLocalhostPreview = vi.fn();
@@ -38,4 +38,6 @@ test("opens a remote device preview even when its port matches the Dashboard", (
     props: { access: { ...testDevice.access, openLocalhostPreview }, target },
   });
   expect(openLocalhostPreview).toHaveBeenCalledWith(target, screen.getByTitle("Open preview"));
+  await fireEvent.click(screen.getByRole("button", { name: /Page not showing correctly/ }));
+  expect(openLocalhostPreview).toHaveBeenLastCalledWith(target);
 });
