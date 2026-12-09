@@ -7,7 +7,6 @@
   import { cn } from '$lib/utils.js'
   import ThoughtWebSearchStep from './ThoughtWebSearchStep.svelte'
   import ThoughtCommandStep from './ThoughtCommandStep.svelte'
-  import ThoughtExecution from './ThoughtExecution.svelte'
   import ThoughtFallbackStep from './ThoughtFallbackStep.svelte'
   import ThoughtFileStep from './ThoughtFileStep.svelte'
   import ThoughtPlanStep from './ThoughtPlanStep.svelte'
@@ -17,6 +16,7 @@
   interface Props {
     steps: SessionChatThoughtStep[]
     active?: boolean
+    workspace?: string | null
     class?: string
   }
 
@@ -28,12 +28,12 @@
     operation: FileOperation
     files: string[]
     steps: SessionChatThoughtStep[]
-    results: { file: string; content: string; error: boolean }[]
+
   }
 
   type DisplayStep = SessionChatThoughtStep | GroupedFileSteps
 
-  let { steps, active = false, class: className }: Props = $props()
+  let { steps, active = false, workspace, class: className }: Props = $props()
   let open = $state(false)
 
   const visibleSteps = $derived(groupFileSteps(steps))
@@ -54,16 +54,12 @@
       while (end < source.length && fileOperationFor(source[end]!) === operation) end += 1
       const fileSteps = source.slice(index, end)
       const files = [...new Set(fileSteps.map((item) => filePathFor(item)!))]
-      const results = fileSteps.flatMap((item) => item.result && !item.executionStatus
-        ? [{ file: filePathFor(item)!, content: item.result.content, error: item.result.status === 'error' }]
-        : [])
       grouped.push({
         id: `file-group:${step.id}`,
         kind: 'file_group',
         operation,
         files,
         steps: fileSteps,
-        results,
       })
       index = end
     }
@@ -111,34 +107,17 @@
           {#if step.kind === 'tool_call' && step.managedToolUse?.input.type === 'bash'}
             <ThoughtCommandStep title={stepTitle(step)} {step} connected={hasConnectorAfter(index)} />
           {:else if step.kind === 'tool_call' && step.managedToolUse?.input.type === 'file_changes'}
-            <ThoughtFileStep operation="change" files={[...new Set(step.managedToolUse.input.changes.map((change) => change.path))]} changes={step.managedToolUse.input.changes} results={step.result && !step.executionStatus ? [{ file: '', content: step.result.content, error: step.result.status === 'error' }] : []} connected={hasConnectorAfter(index)}>
-              {#if step.executionStatus}
-                <ThoughtExecution {step} />
-              {/if}
-            </ThoughtFileStep>
+            <ThoughtFileStep operation="change" files={[...new Set(step.managedToolUse.input.changes.map((change) => change.path))]} steps={[step]} {workspace} connected={hasConnectorAfter(index)} />
           {:else if step.kind === 'tool_call' && step.managedToolUse?.input.type === 'web_search'}
             <ThoughtWebSearchStep query={step.managedToolUse.input.query} {step} connected={hasConnectorAfter(index)} />
           {:else if step.kind === 'tool_call' && step.managedToolUse?.input.type === 'plan'}
             <ThoughtPlanStep entries={step.managedToolUse.input.entries} connected={hasConnectorAfter(index)} />
           {:else if step.kind === 'file_group'}
-            <ThoughtFileStep operation={step.operation} files={step.files} results={step.results} connected={hasConnectorAfter(index)}>
-              {#each step.steps as fileStep (fileStep.id)}
-                {#if fileStep.executionStatus}
-                  {#if step.steps.length > 1}
-                    <div class="mb-1 ml-9 break-words text-xs text-muted-foreground">{filePathFor(fileStep)}</div>
-                  {/if}
-                  <ThoughtExecution step={fileStep} />
-                {/if}
-              {/each}
-            </ThoughtFileStep>
+            <ThoughtFileStep operation={step.operation} files={step.files} steps={step.steps} {workspace} connected={hasConnectorAfter(index)} />
           {:else if step.kind === 'tool_call'}
-            <ThoughtFallbackStep title={step.managedToolUse ? managedToolUseTitle(step.managedToolUse, $t) : step.title} content={step.content} result={step.executionStatus ? undefined : step.result?.content} error={step.result?.status === 'error'} connected={hasConnectorAfter(index)}>
-              {#if step.executionStatus}
-                <ThoughtExecution {step} />
-              {/if}
-            </ThoughtFallbackStep>
+            <ThoughtFallbackStep title={step.managedToolUse ? managedToolUseTitle(step.managedToolUse, $t) : step.title} {step} error={step.result?.status === 'error'} connected={hasConnectorAfter(index)} />
           {:else if step.kind === 'tool_result'}
-            <ThoughtFallbackStep title={step.managedToolUse ? managedToolUseTitle(step.managedToolUse, $t) : step.title} content={step.content} detailsLabel="result" error={step.status === 'error'} connected={hasConnectorAfter(index)} />
+            <ThoughtFallbackStep title={step.managedToolUse ? managedToolUseTitle(step.managedToolUse, $t) : step.title} {step} detailsLabel="result" error={step.status === 'error'} connected={hasConnectorAfter(index)} />
           {:else}
             <div class="relative flex min-w-0 gap-3 py-1.5">
               <span

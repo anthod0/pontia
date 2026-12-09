@@ -349,7 +349,7 @@
           {#if stepsCard}
             {@render stepsCard(chatMessage.thoughtSteps, active, turnsById.get(chatMessage.turnId))}
           {:else}
-            <ThoughtSummary steps={chatMessage.thoughtSteps} {active} />
+            <ThoughtSummary {workspace} steps={chatMessage.thoughtSteps} {active} />
           {/if}
         {/if}
         {#each splitAttachments(chatMessage.content, chatMessage.status === 'pending') as part, index (index)}

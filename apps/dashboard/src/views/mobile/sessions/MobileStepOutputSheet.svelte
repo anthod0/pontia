@@ -3,10 +3,8 @@
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import { t } from '$lib/i18n'
   import { managedToolUseTitle, type SessionChatThoughtStep } from '$lib/session-chat/sessionChat'
-  import ThoughtExecution from '$lib/components/session-chat/ThoughtExecution.svelte'
-  import ThoughtCommandDetail from '$lib/components/session-chat/ThoughtCommandDetail.svelte'
-  import ThoughtPlanEntries from '$lib/components/session-chat/ThoughtPlanEntries.svelte'
-  let { step, close }: { step: SessionChatThoughtStep; close: () => void } = $props()
+  import ThoughtToolDetail from '$lib/components/session-chat/ThoughtToolDetail.svelte'
+  let { step, close, workspace }: { step: SessionChatThoughtStep; workspace: string | null; close: () => void } = $props()
 </script>
 
 <Sheet.Root
@@ -17,23 +15,12 @@
 >
   <BottomSheet dismiss={close} aria-describedby={undefined}>
     <Sheet.Title class="truncate py-3 pr-10 font-semibold"
-      >{step.managedToolUse ? managedToolUseTitle(step.managedToolUse, $t) : step.title}</Sheet.Title
+      >{step.managedToolUse?.input.type === 'web_search' ? step.managedToolUse.input.query : step.managedToolUse ? managedToolUseTitle(step.managedToolUse, $t) : step.title}</Sheet.Title
     >
-    {#if step.managedToolUse?.input.type === 'bash'}
-      <ThoughtCommandDetail {step} open />
-    {:else if step.managedToolUse?.input.type === 'plan'}
-      <div class="min-w-0 text-sm leading-5">
-        <ThoughtPlanEntries entries={step.managedToolUse.input.entries} />
-      </div>
+    {#if step.kind === 'thinking'}
+      <div class="overflow-auto rounded-item bg-muted p-3 text-xs"><pre class="whitespace-pre-wrap break-words">{step.content}</pre></div>
     {:else}
-      <div class="overflow-auto rounded-item bg-muted p-3 text-xs">
-        <pre class="whitespace-pre-wrap break-words">{step.managedToolUse?.input.type === 'web_search' ? step.managedToolUse.input.query : step.content}</pre>
-        {#if step.executionStatus}
-          <ThoughtExecution {step} />
-        {:else if step.result}
-          <pre class="mt-3 whitespace-pre-wrap break-words">{step.result.content}</pre>
-        {/if}
-      </div>
+      <ThoughtToolDetail {step} open {workspace}/>
     {/if}
   </BottomSheet>
 </Sheet.Root>

@@ -131,4 +131,4 @@
     </div>
   {/if}
 </div>
-{#if output}<MobileStepOutputSheet step={output} close={() => (outputId = '')} />{/if}
+{#if output}<MobileStepOutputSheet step={output} workspace={session.workspace} close={() => (outputId = '')} />{/if}

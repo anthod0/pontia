@@ -1,32 +1,23 @@
 <script lang="ts">
   import { t } from '$lib/i18n';
-  import type { Snippet } from 'svelte'
+  import type { SessionChatThoughtStep } from '$lib/session-chat/sessionChat'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import WrenchIcon from 'phosphor-svelte/lib/WrenchIcon'
   import * as Collapsible from '$lib/components/ui/collapsible/index.js'
   import { cn } from '$lib/utils.js'
 
+  import ThoughtToolDetail from './ThoughtToolDetail.svelte'
+
   interface Props {
     title: string
-    content: string
+    step: SessionChatThoughtStep
     detailsLabel?: 'parameters' | 'result'
-    result?: string
     error?: boolean
     connected?: boolean
-    children?: Snippet
   }
 
-  let { title, content, detailsLabel = 'parameters', result, error = false, connected = false, children }: Props = $props()
+  let { title, step, detailsLabel = 'parameters', error = false, connected = false }: Props = $props()
   let open = $state(false)
-  const displayedContent = $derived(detailsLabel === 'result' ? content : formatParameters(content))
-
-  function formatParameters(value: string): string {
-    try {
-      return JSON.stringify(JSON.parse(value), null, 2)
-    } catch {
-      return value
-    }
-  }
 </script>
 
 <Collapsible.Root bind:open class="relative min-w-0">
@@ -46,12 +37,8 @@
   {/if}
 
   <Collapsible.Content>
-    <div class="mb-3 ml-9 max-w-[calc(100%_-_2.25rem)] space-y-2 overflow-x-auto">
-      <pre class="whitespace-pre-wrap [overflow-wrap:anywhere] px-2 py-1 font-mono text-sm leading-5 text-muted-foreground">{displayedContent}</pre>
-      {#if result}
-        <pre class={cn('whitespace-pre-wrap [overflow-wrap:anywhere] px-2 py-1 font-mono text-sm leading-5 text-muted-foreground', error && 'text-destructive')}>{result}</pre>
-      {/if}
+    <div class="mb-3 ml-9 max-w-[calc(100%_-_2.25rem)] space-y-3">
+      <ThoughtToolDetail {step} {open}/>
     </div>
-    {@render children?.()}
   </Collapsible.Content>
 </Collapsible.Root>

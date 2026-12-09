@@ -3,9 +3,10 @@
   import type { SessionChatThoughtStep } from '$lib/session-chat/sessionChat'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
-  import ThoughtExecution from './ThoughtExecution.svelte'
   import * as Collapsible from '$lib/components/ui/collapsible/index.js'
   import { cn } from '$lib/utils.js'
+
+  import ThoughtToolDetail from './ThoughtToolDetail.svelte'
 
   interface Props {
     query: string
@@ -34,10 +35,8 @@
   {/if}
 
   <Collapsible.Content>
-    {#if step.executionStatus}
-      <ThoughtExecution {step} />
-    {:else if step.result}
-      <pre class="mb-3 ml-9 max-h-96 overflow-auto whitespace-pre-wrap break-words text-sm" class:text-destructive={step.result.status === 'error'}>{step.result.content}</pre>
-    {/if}
+    <div class="mb-3 ml-9 max-w-[calc(100%_-_2.25rem)] space-y-3">
+      <ThoughtToolDetail {step} {open}/>
+    </div>
   </Collapsible.Content>
 </Collapsible.Root>

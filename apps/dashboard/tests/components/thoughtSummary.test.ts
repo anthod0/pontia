@@ -80,9 +80,6 @@ test.each([
       active: true,
     });
     expect(screen.getByText("native failure")).toBeVisible();
-    if (managedToolUse?.input.type !== "bash") {
-      await user.click(screen.getByRole("button", { name: "Output", exact: true }));
-    }
     expect(screen.getByText("first chunk and second")).toBeVisible();
   },
 );
@@ -118,8 +115,11 @@ test.each(["read", "write", "edit"] as const)(
       "aria-expanded",
       "true",
     );
-    expect(screen.getAllByText("first file result")).toHaveLength(1);
-    expect(screen.getByText("first file result")).toBeVisible();
+    const firstResult = (_: string, element: Element | null) =>
+      element?.textContent === "first file result" &&
+      !Array.from(element.children).some((child) => child.textContent === "first file result");
+    expect(screen.getAllByText(firstResult)).toHaveLength(1);
+    expect(screen.getByText(firstResult)).toBeVisible();
     expect(screen.getAllByRole("status")).toHaveLength(2);
 
     await user.click(screen.getByRole("button", { name: /^Hide .*2 files details$/ }));
@@ -135,7 +135,7 @@ test.each(["read", "write", "edit"] as const)(
       active: false,
     });
     // bits-ui hides closed collapsible content after an animation frame.
-    await waitFor(() => expect(screen.getByText("first file result")).not.toBeVisible());
+    await waitFor(() => expect(screen.getByText(firstResult)).not.toBeVisible());
     expect(screen.getByText("second file failed")).not.toBeVisible();
     expect(screen.queryByRole("status", { name: "" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Show .*2 files details$/ }));
@@ -421,7 +421,7 @@ test("multi-file calls reveal all changes and keep execution output through upda
   await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
   expect(screen.getByText("new content")).not.toBeVisible();
   await user.click(screen.getByRole("button", { name: "Show Change 3 files details" }));
-  for (const content of ["new content", "-before +after", "removed content"]) {
+  for (const content of ["new content", "before", "after", "removed content"]) {
     expect(screen.getByText(content)).toBeVisible();
   }
   expect(screen.getByRole("status")).toBeVisible();
@@ -436,7 +436,7 @@ test("multi-file calls reveal all changes and keep execution output through upda
     active: false,
   });
   expect(screen.getByText("permission denied")).toBeVisible();
-  expect(screen.getByText("-before +after")).toBeVisible();
+  expect(screen.getByText("after")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Hide Change 3 files details" }));
   await waitFor(() => expect(screen.getByText("permission denied")).not.toBeVisible());
 });
@@ -493,4 +493,95 @@ test("managed plans show every entry and its current state", async () => {
   ]) {
     expect(screen.getByRole("listitem", { name: `${entry}: ${status}` })).toBeVisible();
   }
+});
+
+test("expands long fallback parameters and copies the original arguments and unwrapped output", async () => {
+  const user = userEvent.setup();
+  const note = "one\ntwo\nthree\nfour";
+  const args = JSON.stringify({ note, labels: ["bug"] });
+  render(ThoughtSummary, {
+    props: {
+      steps: [
+        step({
+          kind: "tool_call",
+          title: "MCP",
+          content: args,
+          result: {
+            status: null,
+            occurredAt: null,
+            content: JSON.stringify([{ type: "text", text: '{"issue":412}' }]),
+          },
+        }),
+      ],
+    },
+  });
+  await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
+  await user.click(screen.getByRole("button", { name: "Show MCP parameters" }));
+  await user.click(screen.getByRole("button", { name: /Show all/ }));
+  expect(screen.getByText("one two three four")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Copy", exact: true }));
+  expect(await navigator.clipboard.readText()).toBe(args);
+  await user.click(screen.getByRole("button", { name: "Copy output" }));
+  expect(await navigator.clipboard.readText()).toBe('{\n  "issue": 412\n}');
+});
+
+test("search results expose web destinations and retain unrecognized output", async () => {
+  const user = userEvent.setup();
+  const call = step({
+    kind: "tool_call",
+    managedToolUse: { tool_name: "WebSearch", input: { type: "web_search", query: "manual" } },
+    result: {
+      status: null,
+      occurredAt: null,
+      content: 'Links: [{"title":"Manual","url":"https://example.org/docs"}]\n\nSummary',
+    },
+  });
+  const { rerender } = render(ThoughtSummary, { props: { steps: [call] } });
+  await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
+  await user.click(screen.getByRole("button", { name: "Show manual details" }));
+  expect(screen.getByRole("link", { name: /Manual/ })).toHaveAttribute(
+    "href",
+    "https://example.org/docs",
+  );
+  const invalid = 'Links: [{"title":"Manual","url":"javascript:void(0)"}]';
+  await rerender({ steps: [{ ...call, result: { ...call.result!, content: invalid } }] });
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByText(invalid)).toBeVisible();
+});
+
+test("a successful patch exposes workspace-relative names and the diff without its repeated summary", async () => {
+  const user = userEvent.setup();
+  const path = "/work/app/src/a.ts";
+  const outside = "/work/app-copy/src/a.ts";
+  render(ThoughtSummary, {
+    props: {
+      workspace: "/work/app/",
+      steps: [
+        step({
+          kind: "tool_call",
+          managedToolUse: {
+            tool_name: "patch",
+            input: {
+              type: "file_changes",
+              changes: [
+                { operation: "update", path, move_path: outside, diff: "@@ -1 +1 @@\n-old\n+new" },
+              ],
+            },
+          },
+          result: {
+            content: "Success. Updated the following files: a.ts",
+            status: null,
+            occurredAt: null,
+          },
+        }),
+      ],
+    },
+  });
+  await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
+  await user.click(screen.getByRole("button", { name: "Show Change 1 file details" }));
+  expect(screen.getByTitle(path)).toHaveTextContent(/^src\/a\.ts$/);
+  expect(screen.getByTitle(outside)).toHaveTextContent(outside);
+  expect(screen.queryByText(/Success\. Updated/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Copy file path" }));
+  expect(await navigator.clipboard.readText()).toBe(path);
 });

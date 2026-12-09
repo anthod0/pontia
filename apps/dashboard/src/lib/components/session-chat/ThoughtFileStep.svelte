@@ -1,24 +1,24 @@
 <script lang="ts">
   import { t } from '$lib/i18n';
-  import type { Snippet } from 'svelte'
+  import type { SessionChatThoughtStep } from '$lib/session-chat/sessionChat'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import FilePlusIcon from 'phosphor-svelte/lib/FilePlusIcon'
   import FileMagnifyingGlassIcon from 'phosphor-svelte/lib/FileMagnifyingGlassIcon'
   import * as Collapsible from '$lib/components/ui/collapsible/index.js'
   import { cn } from '$lib/utils.js'
-  import type { ManagedFileChange } from '../../../api/types'
+
+  import ThoughtToolDetail from './ThoughtToolDetail.svelte'
 
   interface Props {
     operation: 'read' | 'write' | 'edit' | 'change'
     files: string[]
-    changes?: ManagedFileChange[]
-    results?: { file: string; content: string; error: boolean }[]
+    steps: SessionChatThoughtStep[]
+    workspace?: string | null
     connected?: boolean
-    children?: Snippet
   }
 
-  let { operation, files, changes = [], results = [], connected = false, children }: Props = $props()
+  let { operation, files, steps, workspace, connected = false }: Props = $props()
   let open = $state(false)
 
   const Icon = $derived(operation === 'read' ? FileMagnifyingGlassIcon : operation === 'write' ? FilePlusIcon : FileTextIcon)
@@ -42,30 +42,10 @@
   {/if}
 
   <Collapsible.Content>
-    {#if changes.length}
-      {#each changes as change, index (`${change.path}:${index}`)}
-        <div class="mb-2 ml-9 min-w-0 text-sm text-muted-foreground">
-          <div class="break-words py-1">
-            {change.operation === 'add' ? $t('common.add') : change.operation === 'delete' ? $t('common.delete') : $t('common.update')} {change.path}{change.move_path ? ` → ${change.move_path}` : ''}
-          </div>
-          {#if change.diff}
-            <pre class="max-w-full overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere] px-2 py-1 font-mono text-xs leading-relaxed">{change.diff}</pre>
-          {/if}
-        </div>
+    <div class="mb-3 ml-9 max-w-[calc(100%_-_2.25rem)] space-y-3">
+      {#each steps as step (step.id)}
+        <ThoughtToolDetail {step} {open} {workspace}/>
       {/each}
-    {:else}
-      <ul class="mb-2 ml-9 space-y-1 py-1 text-sm leading-5 text-muted-foreground">
-        {#each files as file (file)}
-          <li class="break-words">{file}</li>
-        {/each}
-      </ul>
-    {/if}
-    {#each results as result, index (`${result.file}:${index}`)}
-      <div class="mb-2 ml-9 max-w-[calc(100%_-_2.25rem)] overflow-x-auto">
-        <div class="px-2 text-xs text-muted-foreground">{result.file}</div>
-        <pre class={cn('whitespace-pre-wrap [overflow-wrap:anywhere] px-2 py-1 font-mono text-xs leading-relaxed text-muted-foreground', result.error && 'text-destructive')}>{result.content}</pre>
-      </div>
-    {/each}
-    {@render children?.()}
+    </div>
   </Collapsible.Content>
 </Collapsible.Root>

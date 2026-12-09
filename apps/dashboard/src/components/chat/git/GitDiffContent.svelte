@@ -80,10 +80,12 @@
   {:else}
     <div class={['shiki font-mono text-xs leading-5', !wrap && 'min-w-max']}>
       {#each diff.hunks as hunk, hunkIndex (hunkIndex)}
-        <div class="diff-hunk flex text-muted-foreground">
-          <span class="sticky left-0 line-numbers shrink-0"></span>
-          <span class="px-3 py-0.5 whitespace-pre">{hunk.header}</span>
-        </div>
+        {#if hunk.header}
+          <div class="diff-hunk flex text-muted-foreground">
+            <span class="sticky left-0 line-numbers shrink-0"></span>
+            <span class="px-3 py-0.5 whitespace-pre">{hunk.header}</span>
+          </div>
+        {/if}
         {#each hunk.lines as line, lineIndex (lineIndex)}
           {@const word = words.get(line)}
           <div class={['flex', lineClass[line.kind]]}>
