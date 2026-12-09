@@ -32,7 +32,8 @@
     host.replaceChildren(mounted)
 
     panzoom?.destroy()
-    panzoom = Panzoom(mounted, {
+    panzoom = Panzoom(host, {
+      canvas: true,
       animate: true,
       duration: 180,
       maxScale: 5,
@@ -123,8 +124,8 @@
       {#if fullscreen}<ArrowsInIcon />{:else}<ArrowsOutIcon />{/if}
     </Button>
   </div>
-  <div class="mermaid-viewport grid min-h-72 flex-1 cursor-grab place-items-center overflow-hidden p-4 active:cursor-grabbing" onwheel={handleWheel}>
-    <div bind:this={host} class="mermaid-host flex max-h-full w-full items-center justify-center"></div>
+  <div class="mermaid-viewport flex min-h-72 flex-1 cursor-grab overflow-hidden p-4 active:cursor-grabbing" onwheel={handleWheel}>
+    <div bind:this={host} class="mermaid-host flex min-w-0 flex-1 items-center justify-center"></div>
   </div>
 </div>
 
