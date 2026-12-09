@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.15] - 2026-12-09
+
+### Added
+
+- Install Pontia on Apple silicon or Intel Macs with a single macOS installer, then sign in through your browser.
+- Send scheduled results to a Bot Topic and follow the Topic Bot’s Workflows in its conversation.
+- Bookmark Bot messages and find them alongside todos in the Dashboard’s Messages panel.
+- Use the chat composer’s `#` menu to switch Topics or create a Topic from the main Bot conversation.
+
+### Changed
+
+- New Bots and empty Topics open with a greeting. Exchanges between the main Bot and a Topic Bot appear in both conversations, and the main Bot can see progress summaries for active Topics.
+- The composer shows the current Topic. Quoted messages use the same caption layout while composing and after sending.
+- The Cloud homepage demo shows independent Topics and Workflow activity. The Cloud blog adds “T3 Code vs OpenClaw” and “After the Software Factory” in four languages.
+
+### Fixed
+
+- Topic submenus stay within their column, the sidebar waits for Topics to load before expanding, and activity dots reflect busy Sessions.
+- Zoomed Mermaid diagrams stay visible as you pan.
+
 ## [0.11.14] - 2026-12-09
 
 ### Added
@@ -1803,6 +1823,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.15]: https://github.com/anthod0/pontia/compare/v0.11.14...v0.11.15
 [0.11.14]: https://github.com/anthod0/pontia/compare/v0.11.13...v0.11.14
 [0.11.13]: https://github.com/anthod0/pontia/compare/v0.11.12...v0.11.13
 [0.11.12]: https://github.com/anthod0/pontia/compare/v0.11.11...v0.11.12
