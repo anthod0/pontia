@@ -6,8 +6,9 @@
 	import * as Empty from '$lib/components/ui/empty';
 	import BotAvatarMark from '../bot-story/BotAvatarMark.svelte';
 	import DemoInline from './DemoInline.svelte';
-	import type { Conversation } from './mockData';
+	import { conversationBot, type Conversation } from './mockData';
 	let { thread, selected, onjump, onlink, onpreview }: { thread: Conversation; selected: number | null; onjump: (thread: Conversation, index: number) => void; onlink: (path: string) => void; onpreview: (url: string) => void } = $props();
+	let owner = $derived(conversationBot(thread));
 	let scroller = $state<HTMLElement>();
 	$effect(() => {
 		const row = scroller?.querySelector<HTMLElement>(`[data-row="${selected}"]`);
@@ -25,9 +26,9 @@
 				<li data-row={index} aria-current={index === selected || undefined} class={['relative px-[22px] py-3.5', index === selected && 'bg-selected before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary']}>
 					{#if index < thread.messages.length - 1}<span class="absolute top-11 -bottom-2 left-[33.5px] w-px bg-border"></span>{/if}
 					<article class="relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-3">
-						<span class="relative grid size-6 place-items-center rounded-full">{#if message.user}<span class="grid size-6 place-items-center rounded-full bg-border text-[11px] font-semibold text-heading">Y</span>{:else}<BotAvatarMark shape="mochi" color="#458588" />{/if}</span>
+						<span class="relative grid size-6 place-items-center rounded-full">{#if message.user}<span class="grid size-6 place-items-center rounded-full bg-border text-[11px] font-semibold text-heading">Y</span>{:else}<BotAvatarMark shape="mochi" color={owner!.color} />{/if}</span>
 						<div class="min-w-0"><header class="flex min-h-6 items-center gap-2 text-sm">
-							<span class="font-semibold text-heading">{message.user ? 'You' : 'Atlas'}</span><time class="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">{message.time}</time>
+							<span class="font-semibold text-heading">{message.user ? 'You' : owner?.title}</span><time class="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">{message.time}</time>
 							{#each [index === selected && 'This message', message.mark === 'Todo' && 'Todo'].filter(Boolean) as badge}
 								<Badge variant="secondary" class="h-5 rounded-item bg-primary/14 px-1.5 text-xs font-medium text-primary">{badge}</Badge>
 							{/each}

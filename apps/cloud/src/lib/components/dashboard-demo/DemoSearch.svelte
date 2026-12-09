@@ -8,17 +8,17 @@
 	import { Input } from '$lib/components/ui/input';
 	import * as Empty from '$lib/components/ui/empty';
 	import BotAvatarMark from '../bot-story/BotAvatarMark.svelte';
-	import { bot, topics, type Conversation, type Message } from './mockData';
+	import type { Bot, Conversation, Message } from './mockData';
 	import { inlineTokens } from './text';
 
-	let { query = $bindable(), filter = $bindable(), selected = $bindable(), onjump }: { query: string; filter: string; selected: Message | null; onjump: (thread: Conversation, index: number) => void } = $props();
+	let { bot, query = $bindable(), filter = $bindable(), selected = $bindable(), onjump }: { bot: Bot; query: string; filter: string; selected: Message | null; onjump: (thread: Conversation, index: number) => void } = $props();
 	let field = $state<HTMLInputElement | null>(null);
 	onMount(() => field?.focus({ preventScroll: true }));
 	const options = ['All', 'Files', 'Images'];
-	const hits = [bot, ...topics].flatMap(thread => thread.messages.map((message, index) => {
+	const hits = $derived([bot, ...bot.topics].flatMap(thread => thread.messages.map((message, index) => {
 		const tokens = inlineTokens(message.text);
 		return { thread, message, index, text: tokens.map(token => token.value).join(''), paths: tokens.flatMap(token => token.kind === 'link' ? [token.path] : []) };
-	})).sort((a,b) => b.message.time.localeCompare(a.message.time));
+	})).sort((a,b) => b.message.time.localeCompare(a.message.time)));
 	const needle = $derived(query.trim().toLowerCase());
 	const results = $derived(hits.flatMap(hit => {
 		if (filter === 'Images') return [];
@@ -66,10 +66,10 @@
 				<li><button class={['flex w-full gap-2.5 rounded-item p-2 text-left hover:bg-muted', hit.path && 'items-center', selected === hit.message && 'bg-muted']} onclick={() => { selected = hit.message; onjump(hit.thread, hit.index); }}>
 					{#if hit.path}<span class="grid size-10 shrink-0 place-items-center rounded-item border bg-muted text-muted-foreground"><FileIcon class="size-5" /></span>
 					{:else if hit.message.user}<span class="grid size-5 shrink-0 place-items-center rounded-full bg-border text-[10px] font-semibold text-heading">Y</span>
-					{:else}<span class="size-5 shrink-0"><BotAvatarMark shape="mochi" color="#458588" /></span>{/if}
+					{:else}<span class="size-5 shrink-0"><BotAvatarMark shape="mochi" color={bot.color} /></span>{/if}
 					<span class="min-w-0 flex-1">
 						{#if hit.path}<span class="block truncate text-[13px] leading-5 font-medium text-heading">{@render marked(hit.path.split('/').at(-1)!)}</span><span class="block truncate text-xs text-muted-foreground">{@render marked(hit.path)}</span>{/if}
-						<span class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class={!hit.path ? 'font-medium text-heading' : ''}>{hit.message.user ? 'You' : 'Atlas'}</span><time class="ml-auto tabular-nums">{hit.message.time}</time></span>
+						<span class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class={!hit.path ? 'font-medium text-heading' : ''}>{hit.message.user ? 'You' : bot.title}</span><time class="ml-auto tabular-nums">{hit.message.time}</time></span>
 						{#if !hit.path}<span class="line-clamp-3 text-[13px] leading-5 [overflow-wrap:anywhere]">{@render marked(hit.text)}</span>{/if}
 					</span>
 				</button>

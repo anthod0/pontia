@@ -18,7 +18,7 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import DemoInline from './DemoInline.svelte';
 	import BotAvatarMark from '../bot-story/BotAvatarMark.svelte';
-	import { type Message, previewUrl, savedMessages, type Conversation, type Panel } from './mockData';
+	import { type Message, conversationBot, previewUrl, savedMessages, type Conversation, type Panel } from './mockData';
 
 	let { query = $bindable(), filter = $bindable(), selected = $bindable(), thread, contextIndex, tab = $bindable(), file = $bindable(), saved = $bindable(), workflowDetail = $bindable(), url, recent, onopenfile, onclearfiles, onpreview, onjump, onopensession, onclose }: {
 		query: string; filter: string; selected: Message | null; thread: Conversation; contextIndex: number | null; recent: string[]; onopenfile: (path: string) => void; onclearfiles: () => void; onpreview: (url: string) => void; onjump: (thread: Conversation, index: number) => void; tab: Panel; file: string | null; saved: 'Todo' | 'Bookmarks'; workflowDetail: boolean; url: string; onopensession: (session: Conversation) => void; onclose: () => void;
@@ -27,6 +27,7 @@
 	const botTabs: Panel[] = ['Files', 'Preview', 'Context', 'Messages', 'Workflows', 'Search', 'Git'];
 	const sessionTabs: Panel[] = ['Files', 'Preview', 'Git', 'Workflows'];
 	const lists = ['Todo', 'Bookmarks'] as const;
+	const owner = $derived(conversationBot(thread));
 	const todos = $derived(savedMessages(thread, 'Todo'));
 	const bookmarks = $derived(savedMessages(thread, 'Bookmarks'));
 </script>
@@ -56,7 +57,7 @@
 				<Tabs.Content value={name}>
 					{#each name === 'Todo' ? todos : bookmarks as item}
 						<article class="mb-2 rounded-item border border-border bg-background p-3">
-							<div class="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-4"><BotAvatarMark shape="mochi" color="#458588" /></span>Atlas <time>{item.message.time}</time></div>
+							<div class="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-4"><BotAvatarMark shape="mochi" color={owner!.color} /></span>{owner!.title} <time>{item.message.time}</time></div>
 							<p class="text-[13px] leading-5"><DemoInline text={item.message.text} /></p>
 							{#if item.thread.kind === 'Topic'}<small class="mt-2 block text-muted-foreground"># {item.thread.title}</small>{/if}
 						</article>
@@ -69,7 +70,7 @@
 		<DemoContext {thread} selected={contextIndex} {onjump} onlink={onopenfile} {onpreview} />
 	</Tabs.Content>
 	<Tabs.Content value="Search" class="flex min-h-0 flex-col">
-		<DemoSearch bind:query bind:filter bind:selected {onjump} />
+		{#if owner}<DemoSearch bot={owner} bind:query bind:filter bind:selected {onjump} />{/if}
 	</Tabs.Content>
 	<Tabs.Content value="Files" class="flex min-h-0 flex-col">
 		<DemoFiles bind:file {recent} onopen={onopenfile} onclear={onclearfiles} />

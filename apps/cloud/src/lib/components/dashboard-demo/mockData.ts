@@ -6,11 +6,20 @@ export type Message = {
   workflow?: boolean;
   mark?: "Todo" | "Bookmarks";
 };
-export type Conversation = {
+type Thread = {
   title: string;
-  kind: "Bot" | "Topic" | "Session";
   messages: Message[];
 };
+
+type Topic = Thread & { kind: "Topic" };
+export type Bot = Thread & { kind: "Bot"; topics: Topic[]; color: string };
+type Session = Thread & {
+  kind: "Session";
+  client: "codex" | "claude-code";
+  workspace: string;
+  status: "Completed" | "Working" | "Waiting for input";
+};
+export type Conversation = Bot | Topic | Session;
 
 export const previewUrl = "http://localhost:5173/projects";
 export const workflow = "Review the project directory";
@@ -35,33 +44,7 @@ export const files: Record<string, string> = {
     "> Focus returns to the project you opened.",
   ].join("\n"),
 };
-export const bot: Conversation = {
-  title: "Atlas",
-  kind: "Bot",
-  messages: [
-    {
-      user: true,
-      time: "9:41 AM",
-      text: "Can you get the project directory ready for Friday’s walkthrough?",
-    },
-    {
-      time: "9:42 AM",
-      text: "I’ve put the layout and keyboard checks into one workflow. The directory is ready for a first look.",
-      workflow: true,
-    },
-    {
-      time: "9:48 AM",
-      text: "Open [localhost:5173/projects](http://localhost:5173/projects) to try it. The [review notes](notes/directory-review.md) cover what changed.",
-      mark: "Bookmarks",
-    },
-    {
-      time: "9:49 AM",
-      text: "Should archived projects stay hidden for the walkthrough?",
-      mark: "Todo",
-    },
-  ],
-};
-export const topics: Conversation[] = [
+const topics: Topic[] = [
   {
     title: "Directory layout",
     kind: "Topic",
@@ -100,9 +83,63 @@ export const topics: Conversation[] = [
     ],
   },
 ];
-export const sessions: Conversation[] = [
+const atlas: Bot = {
+  title: "Atlas",
+  kind: "Bot",
+  topics,
+  color: "#458588",
+  messages: [
+    {
+      user: true,
+      time: "9:41 AM",
+      text: "Can you get the project directory ready for Friday’s walkthrough?",
+    },
+    {
+      time: "9:42 AM",
+      text: "I’ve put the layout and keyboard checks into one workflow. The directory is ready for a first look.",
+      workflow: true,
+    },
+    {
+      time: "9:48 AM",
+      text: "Open [localhost:5173/projects](http://localhost:5173/projects) to try it. The [review notes](notes/directory-review.md) cover what changed.",
+      mark: "Bookmarks",
+    },
+    {
+      time: "9:49 AM",
+      text: "Should archived projects stay hidden for the walkthrough?",
+      mark: "Todo",
+    },
+  ],
+};
+export const bots: Bot[] = [
+  atlas,
+  {
+    title: "Clover",
+    kind: "Bot",
+    color: "#689d6a",
+    topics: [],
+    messages: [
+      { user: true, time: "9:50 AM", text: "Who still needs to sign off on the walkthrough?" },
+      {
+        time: "9:51 AM",
+        text: "Maya approved the design system. Should I ask Noah to confirm the mobile milestone before Friday?",
+        mark: "Todo",
+      },
+    ],
+  },
+];
+
+export function conversationBot(thread: Conversation) {
+  if (thread.kind === "Bot") return thread;
+  if (thread.kind === "Topic") return bots.find((bot) => bot.topics.includes(thread));
+}
+
+export const sessions: Session[] = [
   {
     title: "Build the directory",
+    client: "codex",
+    workspace: "directory",
+    status: "Completed",
     kind: "Session",
     messages: [
       { user: true, time: "9:42 AM", text: "Build the project rows from the directory review." },
@@ -118,6 +155,9 @@ export const sessions: Conversation[] = [
   },
   {
     title: "Check focus restoration",
+    client: "claude-code",
+    workspace: "directory",
+    status: "Completed",
     kind: "Session",
     messages: [
       { user: true, time: "9:45 AM", text: "Trace focus when a project closes." },
@@ -127,10 +167,57 @@ export const sessions: Conversation[] = [
       },
     ],
   },
+  {
+    title: "Audit color contrast",
+    kind: "Session",
+    client: "codex",
+    workspace: "design-system",
+    status: "Working",
+    messages: [
+      { user: true, time: "9:46 AM", text: "Check the milestone badges against the new palette." },
+      {
+        time: "9:50 AM",
+        text: "The active badges pass. I’m checking the muted colors on archived rows now.",
+      },
+    ],
+  },
+  {
+    title: "Confirm the beta date",
+    kind: "Session",
+    client: "claude-code",
+    workspace: "mobile-app",
+    status: "Waiting for input",
+    messages: [
+      { user: true, time: "9:46 AM", text: "Update the release checklist for the mobile beta." },
+      {
+        time: "9:50 AM",
+        text: "The build is ready. Should the checklist use Friday’s internal date or Monday’s public launch?",
+      },
+    ],
+  },
+  {
+    title: "Refresh the API example",
+    kind: "Session",
+    client: "codex",
+    workspace: "developer-portal",
+    status: "Completed",
+    messages: [
+      {
+        user: true,
+        time: "9:46 AM",
+        text: "Bring the quickstart in line with the projects endpoint.",
+      },
+      {
+        time: "9:50 AM",
+        text: "The example now returns the owner and next milestone. I ran it against the sample project.",
+      },
+    ],
+  },
 ];
 
 export function savedMessages(conversation: Conversation, mark: NonNullable<Message["mark"]>) {
-  const scope = conversation === bot ? [bot, ...topics] : [conversation];
+  const scope =
+    conversation.kind === "Bot" ? [conversation, ...conversation.topics] : [conversation];
   return scope.flatMap((thread) =>
     thread.messages
       .filter((message) => message.mark === mark)

@@ -15,9 +15,9 @@
 	import BotAvatarMark from '../bot-story/BotAvatarMark.svelte';
 	import DemoInline from './DemoInline.svelte';
 	import DemoPanel from './DemoPanel.svelte';
-	import { bot, topics, sessions, files, workflow, type Message, type Conversation, type Panel } from './mockData';
+	import { bots, conversationBot, sessions, files, workflow, type Message, type Conversation, type Panel } from './mockData';
 
-	let thread = $state.raw(bot);
+	let thread = $state.raw<Conversation>(bots[0]);
 	let query = $state('');
 	let filter = $state('All');
 	let selected = $state.raw<Message | null>(null);
@@ -34,6 +34,8 @@
 	let visible = $derived(open ?? width >= 900);
 	let panel = $state<HTMLElement>();
 	let toggle: HTMLButtonElement;
+
+	let owner = $derived(conversationBot(thread));
 
 	function select(next: Conversation) {
 		thread = next;
@@ -84,8 +86,8 @@
 	}
 </script>
 
-{#snippet avatar(size: string)}
-	<span class={size}><BotAvatarMark shape="mochi" color="#458588" /></span>
+{#snippet avatar(size: string, color: string)}
+	<span class={size}><BotAvatarMark shape="mochi" {color} /></span>
 {/snippet}
 
 <div class="dashboard-demo relative flex h-full overflow-hidden bg-surface text-left text-sm text-foreground" role="region" aria-labelledby="hero-demo-caption" bind:clientWidth={width}>
@@ -94,17 +96,20 @@
 		<div class="flex h-12 shrink-0 items-center gap-2 px-4 font-medium"><DesktopIcon class="size-4" />Studio Mac<CaretUpDownIcon class="ml-auto size-4 text-muted-foreground" /></div>
 		<nav class="min-h-0 flex-1 overflow-y-auto px-2">
 			<div class="label">Bots <PlusIcon /></div>
-			<button class="row h-12" aria-current={thread === bot ? 'page' : undefined} onclick={() => select(bot)}>{@render avatar('relative size-7')}<strong>Atlas</strong></button>
-			<div class="ml-5 border-l border-border pl-2">
-				<div class="label">Topics</div>
-				{#each topics as item}
-					<button class="row" aria-current={thread === item ? 'page' : undefined} onclick={() => select(item)}><span class="text-muted-foreground">#</span><span class="truncate">{item.title}</span></button>
-				{/each}
-			</div>
+			{#each bots as bot}
+				<button class="row h-12" aria-current={thread === bot ? 'page' : undefined} onclick={() => select(bot)}>{@render avatar('relative size-7 shrink-0', bot.color)}<strong>{bot.title}</strong></button>
+				{#if bot.topics.length}
+					<div class="ml-5 border-l border-border pl-2">
+						{#each bot.topics as item}
+							<button class="row" aria-current={thread === item ? 'page' : undefined} onclick={() => select(item)}><span class="text-muted-foreground">#</span><span class="truncate">{item.title}</span></button>
+						{/each}
+					</div>
+				{/if}
+			{/each}
 			<div class="label mt-5">Sessions <PlusIcon /></div>
-			{#each sessions as item, i}
+			{#each sessions as item}
 				<button class="row" aria-current={thread === item ? 'page' : undefined} onclick={() => select(item)}>
-					<img class="size-4" src={i ? '/client-logos/claude-code.svg' : '/client-logos/codex.svg'} alt="" /><span class="truncate">{item.title}</span>
+					<img class="size-4 shrink-0" src={`/client-logos/${item.client}.svg`} alt="" /><span class="truncate">{item.title}</span>
 				</button>
 			{/each}
 		</nav>
@@ -113,20 +118,21 @@
 	<section class="flex min-w-0 flex-1 flex-col" aria-label={thread.title}>
 		<header class="flex h-12 shrink-0 items-center justify-between gap-2 px-3">
 			<span class="flex h-8 min-w-0 items-center gap-2 rounded-full bg-popover px-3 ring-1 ring-foreground/10">
-				{#if thread.kind === 'Bot'}{@render avatar('size-5 shrink-0')}{/if}<span class="truncate">{thread.kind === 'Topic' ? '# ' : ''}{thread.title}</span>
-				{#if thread.kind === 'Topic'}<button aria-label="Return to Atlas" class="border-l border-border pl-2 text-muted-foreground" onclick={() => select(bot)}><XIcon /></button>{/if}
+				{#if thread.kind === 'Bot'}{@render avatar('size-5 shrink-0', thread.color)}{/if}<span class="truncate">{thread.kind === 'Topic' ? '# ' : ''}{thread.title}</span>
+				{#if thread.kind === 'Topic' && owner}<button aria-label={`Return to ${owner.title}`} class="border-l border-border pl-2 text-muted-foreground" onclick={() => owner && select(owner)}><XIcon /></button>{/if}
 			</span>
 			<button class="grid size-8 shrink-0 place-items-center rounded-full bg-popover ring-1 ring-foreground/10" bind:this={toggle} aria-label="Sidebar" aria-expanded={visible} onclick={() => visible ? closePanel() : reveal(tab)}>
 				{#if visible}<CaretRightIcon />{:else}<CaretLeftIcon />{/if}
 			</button>
 		</header>
+		{#if thread.kind === 'Session'}<p class="truncate px-4 pb-2 text-xs text-muted-foreground">{thread.workspace} · {thread.status}</p>{/if}
 		{#key thread}
 			<div bind:this={feed} role="log" aria-label="Messages" class="min-h-0 flex-1 overflow-y-auto px-4">
 				<ol class="mx-auto flex max-w-3xl flex-col gap-4 py-3">
 					{#each thread.messages as message, index}
 						{#if thread.kind === 'Topic' && index === 1}<li class="text-center text-xs text-muted-foreground">{thread.messages.length - 1} {thread.messages.length === 2 ? 'reply' : 'replies'}</li>{/if}
 						<li data-message={index} tabindex="-1" class={['relative flex max-w-[94%] flex-col gap-1', message.user ? 'items-end self-end' : 'items-start', thread.kind === 'Topic' && !message.user && 'pl-8']}>
-							{#if thread.kind === 'Topic' && !message.user}{@render avatar('absolute top-1 left-0 size-6')}{/if}
+							{#if thread.kind === 'Topic' && !message.user && owner}{@render avatar('absolute top-1 left-0 size-6', owner.color)}{/if}
 							{#if thread.kind === 'Session' && index === 1}<span class="mb-1 text-xs text-muted-foreground">2 steps ›</span>{/if}
 							<div class={['leading-6', (message.user || thread.kind !== 'Session') && 'rounded-panel px-4 py-2.5', message.user ? 'border border-border bg-background' : thread.kind !== 'Session' && 'bg-muted']}>
 								<DemoInline text={message.text} onlink={openFile} onpreview={openPreview} />
