@@ -1,6 +1,5 @@
 <script lang="ts">
-	import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon';
-	import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
+	import HashIcon from 'phosphor-svelte/lib/HashIcon';
 	import ArrowCounterClockwiseIcon from 'phosphor-svelte/lib/ArrowCounterClockwiseIcon';
 	import BotAvatarMark from './BotAvatarMark.svelte';
 	import type { Story } from '$lib/bot-stories';
@@ -25,7 +24,7 @@
 				<ul>
 					{#each topics.slice(0, step === 0 ? 1 : 2) as item, i (item)}
 						<li class={['row enter', i === index && 'selected']}>
-							{#if i === 1 && archived}<ArchiveIcon size={16} />{:else}<ChatCircleIcon size={16} />{/if}
+							<HashIcon size={16} />
 							<span>{item.title()}</span>
 							{#if i === 1 && archived}<small>{m.story_topics_archived()}</small>{/if}
 						</li>
