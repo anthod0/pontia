@@ -6,7 +6,7 @@
   import BotTopicTag from '../../../components/bots/BotTopicTag.svelte'
   import BotAvatar from '../../../components/bots/BotAvatar.svelte'
   import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
-  import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
+  import ChatsTeardropIcon from 'phosphor-svelte/lib/ChatsTeardropIcon'
   import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   let {
     item,
@@ -40,7 +40,7 @@
     <span class="mt-1 line-clamp-2 text-sm leading-5 [overflow-wrap:anywhere]">{todoSummary(item)}</span>
   </button>
   <div class="flex items-center justify-end gap-1 text-sm text-muted-foreground [&>button]:min-h-11 [&>button]:min-w-11">
-    <button class="grid place-items-center" aria-label={$t('bots.context')} onclick={oncontext}><TreeStructureIcon size={18} /></button>
+    <button class="grid place-items-center" aria-label={$t('bots.context')} onclick={oncontext}><ChatsTeardropIcon size={18} /></button>
     <button class="grid place-items-center" aria-label={$t('bots.quote')} onclick={onquote}><QuotesIcon size={18} /></button>
     <button class="px-1.5" onclick={onignore}>{$t('bots.cancelTodo')}</button>
     <button class="px-1.5 font-medium text-primary" onclick={onreply}>{$t('bots.reply')}</button>

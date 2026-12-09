@@ -1,6 +1,6 @@
 <script lang="ts">
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
-  import FlowArrowIcon from 'phosphor-svelte/lib/FlowArrowIcon'
+  import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
   import { t } from '$lib/i18n'
   import type { WorkflowListItemView } from '../../api/types'
 
@@ -20,7 +20,7 @@
   aria-label={$t('workflows.openReference', { title: currentTitle })}
   onclick={() => onopen(workflowId)}
 >
-  <span class="grid size-9 shrink-0 place-items-center rounded-item bg-primary/10 text-primary"><FlowArrowIcon class="size-5" /></span>
+  <span class="grid size-9 shrink-0 place-items-center rounded-item bg-primary/10 text-primary"><TreeStructureIcon class="size-5" /></span>
   <span class="min-w-0 flex-1">
     <span class="block text-xs font-medium text-muted-foreground">
       {workflow ? $t(`workflows.state.${workflow.state}` as 'workflows.state.running') : $t('workflows.reference')}

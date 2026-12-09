@@ -6,7 +6,7 @@
   import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
   import CrosshairSimpleIcon from 'phosphor-svelte/lib/CrosshairSimpleIcon'
   import InfoIcon from 'phosphor-svelte/lib/InfoIcon'
-  import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
+  import ChatsTeardropIcon from 'phosphor-svelte/lib/ChatsTeardropIcon'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import type { Bot, BotMessage } from '../../api/types'
   import { splitAttachments } from '$lib/attachmentBlocks'
@@ -224,7 +224,7 @@
     <div class={['mx-auto pb-8', fullscreen && 'max-w-[848px] pb-16']}>
       <div class={['sticky top-0 z-20 bg-surface px-2.5', mobile && 'hidden bg-background', fullscreen && 'px-6']} data-context-summary>
         <div class={['flex items-center gap-2 px-3 pt-3 pb-2 text-13 text-muted-foreground', fullscreen && 'text-sm']}>
-          <TreeStructureIcon class="size-4" />
+          <ChatsTeardropIcon class="size-4" />
           <span>{$t('bots.contextCount', { count: messages.length })}{#if range} · {range}{/if}</span>
         </div>
         {#if truncated}

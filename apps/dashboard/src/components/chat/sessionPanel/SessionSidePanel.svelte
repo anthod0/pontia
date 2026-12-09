@@ -13,7 +13,7 @@
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
-  import FlowArrowIcon from 'phosphor-svelte/lib/FlowArrowIcon'
+  import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import { Button } from '$lib/components/ui/button/index.js'
   import * as Empty from '$lib/components/ui/empty/index.js'
@@ -97,7 +97,7 @@
       <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
       <SidePanelTab value="git" icon={GitBranchIcon} label={$t('git.title')} />
       {#if showWorkflows}
-        <SidePanelTab value="workflows" icon={FlowArrowIcon} label={$t('workflows.title')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'workflows') panel.workflowId = null }} />
+        <SidePanelTab value="workflows" icon={TreeStructureIcon} label={$t('workflows.title')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'workflows') panel.workflowId = null }} />
       {/if}
       {#if cowork && showTeam}
         <SidePanelTab value="team" icon={UsersThreeIcon} label={$t('nav.teamMessages')} bind:ref={teamTrigger} count={cowork.summary.totalPendingCount} detail={$t('nav.pendingMessagesCount', { count: cowork.summary.totalPendingCount })} />

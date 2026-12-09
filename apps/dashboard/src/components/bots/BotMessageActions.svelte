@@ -9,7 +9,7 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js'
   import { Separator } from '$lib/components/ui/separator/index.js'
   import * as Sheet from '$lib/components/ui/sheet/index.js'
-  import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
+  import ChatsTeardropIcon from 'phosphor-svelte/lib/ChatsTeardropIcon'
   import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
   import HashIcon from 'phosphor-svelte/lib/HashIcon'
@@ -291,7 +291,7 @@
       {/if}
       {#if isMessage}
         <DropdownMenu.Item onSelect={() => void copyMessage(current)}><CopyIcon />{$t('common.copy')}</DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => viewContext(current)}><TreeStructureIcon />{$t('bots.viewContext')}</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={() => viewContext(current)}><ChatsTeardropIcon />{$t('bots.viewContext')}</DropdownMenu.Item>
         {#if current.element.hasAttribute('data-cowork-request')}
           <DropdownMenu.Item onSelect={() => viewRaw(current)}><BracketsAngleIcon />{$t('bots.coworkRequest.viewRaw')}</DropdownMenu.Item>
         {/if}
@@ -330,7 +330,7 @@
         {/if}
         {#if isMessage}
           <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => void copyMessage(current)}><CopyIcon class="size-5" />{$t('common.copy')}</button>
-          <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => viewContext(current)}><TreeStructureIcon class="size-5" />{$t('bots.viewContext')}</button>
+          <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => viewContext(current)}><ChatsTeardropIcon class="size-5" />{$t('bots.viewContext')}</button>
           {#if current.element.hasAttribute('data-cowork-request')}
             <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => viewRaw(current)}><BracketsAngleIcon class="size-5" />{$t('bots.coworkRequest.viewRaw')}</button>
           {/if}

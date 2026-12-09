@@ -3,7 +3,7 @@
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
-  import FlowArrowIcon from 'phosphor-svelte/lib/FlowArrowIcon'
+  import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
   import MobileDeviceMenuItems from '../../../shell/mobile/MobileDeviceMenuItems.svelte'
   import type { Bot } from '../../../api/types'
   import { useDeviceRuntime } from '../../../device/context'
@@ -55,7 +55,7 @@
       ['search', 'bots.search', MagnifyingGlassIcon],
       ['files', 'files.title', FileTextIcon],
       ['git', 'git.title', GitBranchIcon],
-      ['workflows', 'workflows.title', FlowArrowIcon],
+      ['workflows', 'workflows.title', TreeStructureIcon],
     ] as const as [key, label, Icon]}
       <button class="mobile-row" onclick={() => stack.back(() => onselect?.(key))}>
         <Icon class="size-5 shrink-0" />{$t(label)}{#if key === 'todos'}<span class="ml-auto text-muted-foreground tabular-nums">{count}</span>{/if}

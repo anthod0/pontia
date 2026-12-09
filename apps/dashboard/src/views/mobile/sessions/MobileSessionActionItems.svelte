@@ -1,7 +1,7 @@
 <script lang="ts">
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
-  import FlowArrowIcon from 'phosphor-svelte/lib/FlowArrowIcon'
+  import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
   import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon'
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import PushPinSlashIcon from 'phosphor-svelte/lib/PushPinSlashIcon'
@@ -64,7 +64,7 @@
   <GitBranchIcon class="size-5 shrink-0" />{$t('git.title')}<span class="ml-auto">{gitSummary}</span>
 {/snippet}
 {#snippet workflowsContent()}
-  <FlowArrowIcon class="size-5 shrink-0" />{$t('workflows.title')}
+  <TreeStructureIcon class="size-5 shrink-0" />{$t('workflows.title')}
 {/snippet}
 {#snippet newContent()}
   <NotePencilIcon class="size-5 shrink-0" />{$t('chat.newInWorkspace')}

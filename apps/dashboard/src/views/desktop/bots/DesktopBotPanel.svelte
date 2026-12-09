@@ -24,8 +24,8 @@
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
   import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
+  import ChatsTeardropIcon from 'phosphor-svelte/lib/ChatsTeardropIcon'
   import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
-  import FlowArrowIcon from 'phosphor-svelte/lib/FlowArrowIcon'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
@@ -272,7 +272,7 @@
   <Empty.Root class="min-h-0 p-8">
     <Empty.Header>
       <Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground">
-        {#if files}<FileTextIcon class="size-6" />{:else}<TreeStructureIcon class="size-6" />{/if}
+        {#if files}<FileTextIcon class="size-6" />{:else}<ChatsTeardropIcon class="size-6" />{/if}
       </Empty.Media>
       <Empty.Title>{$t(files ? 'files.noneOpen' : 'bots.noSelection')}</Empty.Title>
       {#if !files}<Empty.Description>{$t('bots.noSelectionHint')}</Empty.Description>{/if}
@@ -291,7 +291,7 @@
       <span class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere]">{todoSummary(message)}</span>
     </button>
     <div class="mt-2 flex items-center gap-1 touch-target:flex-wrap touch-target:gap-2 touch-target:[&>button]:min-h-11 touch-target:[&>button]:min-w-11">
-      <Button variant="ghost" size="xs" onclick={() => viewContext(message.id)}><TreeStructureIcon />{$t('bots.context')}</Button>
+      <Button variant="ghost" size="xs" onclick={() => viewContext(message.id)}><ChatsTeardropIcon />{$t('bots.context')}</Button>
       <Button variant="ghost" size="xs" class="ml-auto" onclick={() => ontodochange(message.id, false)}><EyeSlashIcon />{$t('bots.cancelTodo')}</Button>
       <Button variant="ghost" size="xs" onclick={() => quoteTodo(message)}><QuotesIcon />{$t('bots.quote')}</Button>
       <Button id="bot-todo-reply-{message.id}" variant="outline" size="xs" aria-expanded={reply?.message.id === message.id} aria-controls="bot-todo-reply-box-{message.id}" onclick={() => toggleReply(message)}><ArrowBendUpLeftIcon />{$t('bots.reply')}</Button>
@@ -315,9 +315,9 @@
     <SidePanelHeader>
       <SidePanelTab value="files" icon={FileTextIcon} label={$t('files.title')} />
       <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
-      <SidePanelTab value="context" icon={TreeStructureIcon} label={$t('bots.context')} />
+      <SidePanelTab value="context" icon={ChatsTeardropIcon} label={$t('bots.context')} />
       <SidePanelTab value="todo" icon={ChatTeardropDotsIcon} onbadgeclick={viewTodos} label={$t('bots.messagesPanel')} {count} detail={$t('interaction.count', { n: count })} />
-      <SidePanelTab value="workflows" icon={FlowArrowIcon} label={$t('workflows.title')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'workflows') selectedWorkflowId = null }} />
+      <SidePanelTab value="workflows" icon={TreeStructureIcon} label={$t('workflows.title')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'workflows') selectedWorkflowId = null }} />
       <SidePanelTab value="search" icon={MagnifyingGlassIcon} label={$t('bots.searchTab')} />
       <SidePanelTab value="git" icon={GitBranchIcon} label={$t('git.title')} />
       {#if cowork && showTeam}

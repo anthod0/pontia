@@ -1,10 +1,10 @@
 <script lang="ts">
-	import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon';
+	import ChatsTeardropIcon from 'phosphor-svelte/lib/ChatsTeardropIcon';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
 	import CornersOutIcon from 'phosphor-svelte/lib/CornersOutIcon';
 	import ChatTeardropDotsIcon from 'phosphor-svelte/lib/ChatTeardropDotsIcon';
 	import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon';
-	import FlowArrowIcon from 'phosphor-svelte/lib/FlowArrowIcon';
+	import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
 	import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
@@ -23,7 +23,7 @@
 	let { query = $bindable(), filter = $bindable(), selected = $bindable(), thread, contextIndex, tab = $bindable(), file = $bindable(), saved = $bindable(), workflowDetail = $bindable(), url, recent, onopenfile, onclearfiles, onpreview, onjump, onopensession, onclose }: {
 		query: string; filter: string; selected: Message | null; thread: Conversation; contextIndex: number | null; recent: string[]; onopenfile: (path: string) => void; onclearfiles: () => void; onpreview: (url: string) => void; onjump: (thread: Conversation, index: number) => void; tab: Panel; file: string | null; saved: 'Todo' | 'Bookmarks'; workflowDetail: boolean; url: string; onopensession: (session: Conversation) => void; onclose: () => void;
 	} = $props();
-	const icons = { Context: TreeStructureIcon, Search: MagnifyingGlassIcon, Files: FileTextIcon, Preview: GlobeIcon, Messages: ChatTeardropDotsIcon, Workflows: FlowArrowIcon, Git: GitBranchIcon };
+	const icons = { Context: ChatsTeardropIcon, Search: MagnifyingGlassIcon, Files: FileTextIcon, Preview: GlobeIcon, Messages: ChatTeardropDotsIcon, Workflows: TreeStructureIcon, Git: GitBranchIcon };
 	const botTabs: Panel[] = ['Files', 'Preview', 'Context', 'Messages', 'Workflows', 'Search', 'Git'];
 	const sessionTabs: Panel[] = ['Files', 'Preview', 'Git', 'Workflows'];
 	const lists = ['Todo', 'Bookmarks'] as const;

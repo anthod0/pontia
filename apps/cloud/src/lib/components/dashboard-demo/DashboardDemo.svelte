@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon';
+	import ChatsTeardropIcon from 'phosphor-svelte/lib/ChatsTeardropIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
 	import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
 	import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon';
@@ -8,7 +8,7 @@
 	import CaretUpDownIcon from 'phosphor-svelte/lib/CaretUpDownIcon';
 	import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
-	import FlowArrowIcon from 'phosphor-svelte/lib/FlowArrowIcon';
+	import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon';
 	import GearIcon from 'phosphor-svelte/lib/GearIcon';
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
@@ -139,13 +139,13 @@
 							</div>
 							{#if message.workflow}
 								<button class="flex w-full max-w-[21em] items-center gap-[0.6em] rounded-item border border-border bg-background px-[0.75em] py-[0.5em] text-left text-(length:--workflow-font-size) leading-snug hover:bg-muted" onclick={() => { workflowDetail = true; void reveal('Workflows'); }}>
-									<span class="grid size-[2.2em] shrink-0 place-items-center rounded-item bg-primary/10 text-primary"><FlowArrowIcon class="size-[1.25em]" /></span>
+									<span class="grid size-[2.2em] shrink-0 place-items-center rounded-item bg-primary/10 text-primary"><TreeStructureIcon class="size-[1.25em]" /></span>
 									<span><strong>{workflow}</strong><small class="block text-muted-foreground">Running · 2/3 nodes</small></span><CaretRightIcon class="ml-auto" />
 								</button>
 							{/if}
 							<div class="flex items-center gap-2 px-1 text-xs text-muted-foreground">{message.time}
 								{#if !message.user && thread.kind !== 'Session'}
-									<button aria-label="View message context" title="View context" onclick={() => { contextIndex = index; void reveal('Context'); }}><TreeStructureIcon class="size-3.5" /></button>
+									<button aria-label="View message context" title="View context" onclick={() => { contextIndex = index; void reveal('Context'); }}><ChatsTeardropIcon class="size-3.5" /></button>
 								{/if}
 								{#if message.mark === 'Todo'}<button class="text-primary" aria-label="Open todo" onclick={() => { saved = 'Todo'; void reveal('Messages'); }}>● Todo</button>{/if}
 							</div>
