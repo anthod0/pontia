@@ -197,7 +197,16 @@ jobs:
           scripts/build-macos-pkg.sh artifacts Pontia.pkg
           installer -pkg Pontia.pkg -target / -showChoicesXML > /dev/null
           pkgutil --expand-full Pontia.pkg "$RUNNER_TEMP/expanded-pontia"
-          component="$RUNNER_TEMP/expanded-pontia/component.pkg"
+          expanded="$RUNNER_TEMP/expanded-pontia"
+          for element in background background-darkAqua; do
+            image=$(xmllint --xpath "string(/installer-gui-script/$element/@file)" "$expanded/Distribution")
+            test "$image" = pontia.png
+          done
+          background="$expanded/Resources/pontia.png"
+          file -b "$background" | grep -F 'PNG image data, 288 x 288, 8-bit/color RGBA'
+          sips -g dpiWidth -g dpiHeight "$background" |
+            awk '/dpiWidth:|dpiHeight:/ && int($2 + 0.5) == 144 { matched++ } END { exit matched != 2 }'
+          component="$expanded/component.pkg"
           plutil -lint "$component/Payload/Library/Pontia/activate.plist"
           bin=$(mktemp -d)
           perl "$component/Scripts/install-binaries.pl" "$bin" < "$component/Scripts/binaries.tar"

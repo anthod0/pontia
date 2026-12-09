@@ -33,7 +33,15 @@ echo /Library/Pontia/bin > "$stage/root/private/etc/paths.d/pontia"
 
 pkgbuild --root "$stage/root" --ownership recommended --install-location / \
     --identifier dev.pontia.cli --version "$version" --scripts "$stage/scripts" "$stage/component.pkg"
-set -- --distribution "$source_dir/distribution.xml" --resources "$source_dir/resources" --package-path "$stage"
+cp -R "$source_dir/resources" "$stage/resources"
+{
+    echo '<svg xmlns="http://www.w3.org/2000/svg" width="288" height="288">'
+    echo '<svg x="48" y="48" width="192" height="192">'
+    cat "$source_dir/../../assets/brand/logo.svg"
+    echo '</svg></svg>'
+} > "$stage/background.svg"
+sips -s format png -s dpiWidth 144 -s dpiHeight 144 "$stage/background.svg" --out "$stage/resources/pontia.png"
+set -- --distribution "$source_dir/distribution.xml" --resources "$stage/resources" --package-path "$stage"
 if [[ -n ${MACOS_INSTALLER_IDENTITY:-} ]]; then
     set -- "$@" --sign "$MACOS_INSTALLER_IDENTITY" --timestamp
 fi
