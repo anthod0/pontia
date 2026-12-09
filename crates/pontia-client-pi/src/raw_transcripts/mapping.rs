@@ -337,7 +337,7 @@ fn truncate_preview(text: &str) -> String {
 mod tests {
     use super::pi_entry_to_items;
     use pontia_agent_control::client_contract::raw_transcripts::ManagedToolUseInput;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     #[test]
     fn bash_execution_pairs_command_and_output_by_entry() {
@@ -373,29 +373,19 @@ mod tests {
     }
 
     #[test]
-    fn edit_calls_count_array_and_single_replacements() {
-        let edit = json!({"oldText": "a", "newText": ""});
-        for (arguments, expected) in [
-            (json!({"path":"f", "edits":[edit, edit]}), Some(2)),
-            (json!({"path":"f", "oldText":"a", "newText":""}), Some(1)),
-            (
-                json!({"path":"f", "edits":[edit], "oldText":"b", "newText":"c"}),
-                Some(2),
-            ),
-            (json!({"path":"f"}), None),
-        ] {
+    fn edit_calls_match_live_output() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../../../clients/pi/test/edit-cases.json"))
+                .unwrap();
+        for case in cases {
             let entry = json!({"type":"message", "id":"assistant", "message":{
-                "role":"assistant", "content":[{"type":"toolCall", "name":"edit", "arguments":arguments}]
+                "role":"assistant", "content":[{"type":"toolCall", "name":"edit", "arguments":case["arguments"]}]
             }});
             let items = pi_entry_to_items(&entry, 0);
             assert_eq!(
-                items[0].managed_tool_use.as_ref().map(|tool| &tool.input),
-                expected
-                    .map(|edits_count| ManagedToolUseInput::Edit {
-                        path: "f".into(),
-                        edits_count
-                    })
-                    .as_ref()
+                serde_json::to_value(items[0].managed_tool_use.as_ref().map(|tool| &tool.input))
+                    .unwrap(),
+                case["input"]
             );
         }
     }

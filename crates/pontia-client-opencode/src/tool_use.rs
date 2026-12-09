@@ -21,10 +21,12 @@ pub(crate) fn from_call(tool_name: &str, arguments: &Value) -> Option<ManagedToo
                 end_line,
             }
         }
-        "edit" => ManagedToolUseInput::Edit {
-            path: string_field(arguments, "path")?,
-            edits_count: 1,
-        },
+        "edit" => ManagedToolUseInput::from_replacements(
+            string_field(arguments, "path")?,
+            [arguments["oldString"]
+                .as_str()
+                .zip(arguments["newString"].as_str())],
+        ),
         "write" => ManagedToolUseInput::Write {
             path: string_field(arguments, "path")?,
         },
@@ -96,4 +98,29 @@ fn string_field(value: &Value, key: &str) -> Option<String> {
 
 fn u64_field(value: &Value, key: &str) -> Option<u64> {
     value.get(key).and_then(Value::as_u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn edit_uses_the_replacement_when_available() {
+        for (args, expected) in [
+            (
+                json!({"path":"f","oldString":"one","newString":"two"}),
+                json!({"type":"file_changes","changes":[{"path":"f","operation":"update","diff":"@@\n-one\n+two\n"}]}),
+            ),
+            (
+                json!({"path":"f","newString":"two"}),
+                json!({"type":"edit","path":"f","edits_count":1}),
+            ),
+        ] {
+            assert_eq!(
+                serde_json::to_value(from_call("edit", &args).unwrap().input).unwrap(),
+                expected
+            );
+        }
+    }
 }

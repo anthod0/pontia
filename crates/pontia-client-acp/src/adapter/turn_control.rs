@@ -134,7 +134,7 @@ pub(super) fn start_turn<'a>(
                 started: false,
                 sequence: 0,
                 raw_results: Default::default(),
-                tool_kinds: Default::default(),
+                tool_states: Default::default(),
                 thought: None,
                 cancelled: false,
                 prompt_index,

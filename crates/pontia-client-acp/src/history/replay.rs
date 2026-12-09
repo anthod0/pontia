@@ -11,7 +11,7 @@ pub(crate) struct Message {
     pub display: Option<String>,
     pub prompt: Option<usize>,
     pub(crate) tool_name: Option<String>,
-    pub(crate) tool_kind: Option<crate::tool_use::ToolKind>,
+    pub(crate) tool_state: crate::tool_use::ToolState,
     pub(crate) raw_input: Option<Value>,
     pub(crate) raw_result: bool,
     pub(crate) tool: Option<(String, Option<String>)>,
@@ -150,17 +150,15 @@ fn collect_tool(messages: &mut Vec<Message>, update: &Value) {
             }
             merged_status.clone_from(current);
         }
-        call.tool_kind = crate::tool_use::ToolKind::from_update(update, call.tool_kind);
         if let Some(input) = update.get("rawInput") {
             call.raw_input = Some(input.clone());
         }
         if name.is_some() {
             call.tool_name = update["name"].as_str().map(str::to_owned);
         }
-        call.managed_tool_use = crate::tool_use::from_update(
+        call.managed_tool_use = call.tool_state.apply_update(
             call.tool_name.as_deref().unwrap_or(&call.text),
             update,
-            call.tool_kind,
             call.raw_input.as_ref().unwrap_or(&Value::Null),
             call.managed_tool_use.as_ref(),
         );

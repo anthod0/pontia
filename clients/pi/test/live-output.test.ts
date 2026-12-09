@@ -1,3 +1,4 @@
+import editCases from "./edit-cases.json" with { type: "json" };
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { RpcError } from "../shared/control-socket.js";
 import type { TurnContext } from "../src/context.js";
@@ -123,11 +124,6 @@ describe("LiveOutputPublisher", () => {
       arguments: { path: "src/app.ts", start_line: 4 },
     });
     publisher.appendToolCall({
-      callId: "edit_1",
-      toolName: "edit",
-      arguments: { path: "src/app.ts", edits: [{ oldText: "a", newText: "b" }] },
-    });
-    publisher.appendToolCall({
       callId: "write_1",
       toolName: "write",
       arguments: { path: "out.txt", content: "done" },
@@ -142,26 +138,21 @@ describe("LiveOutputPublisher", () => {
       toolName: "custom",
       arguments: { value: true },
     });
-    publisher.appendToolCall({
-      callId: "single",
-      toolName: "edit",
-      arguments: { path: "single.ts", oldText: "remove", newText: "" },
-    });
-    publisher.appendToolCall({
-      callId: "edit_2",
-      toolName: "edit",
-      arguments: { path: "broken.ts" },
-    });
+    for (const [index, item] of editCases.entries()) {
+      publisher.appendToolCall({
+        callId: `edit_${index}`,
+        toolName: "edit",
+        arguments: item.arguments,
+      });
+    }
     await vi.advanceTimersByTimeAsync(75);
 
     expect(bodies[0].items.map((item: any) => item.managed_tool_use)).toEqual([
       { tool_name: "read", input: { type: "read", path: "src/app.ts", start_line: 4 } },
-      { tool_name: "edit", input: { type: "edit", path: "src/app.ts", edits_count: 1 } },
       { tool_name: "write", input: { type: "write", path: "out.txt" } },
       { tool_name: "bash", input: { type: "bash", command: "pnpm test", timeout: 30 } },
       undefined,
-      { tool_name: "edit", input: { type: "edit", path: "single.ts", edits_count: 1 } },
-      undefined,
+      ...editCases.map(({ input }) => (input ? { tool_name: "edit", input } : undefined)),
     ]);
   });
 

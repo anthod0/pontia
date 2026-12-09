@@ -219,6 +219,16 @@ fn replay_maps_native_tool_arguments_across_updates() {
             json!({"type":"edit","path":"k.rs","edits_count":1}),
         ),
         (
+            "fs_write",
+            json!({"path":"k.rs","command":"strReplace","oldStr":"old","newStr":"new"}),
+            json!({"type":"file_changes","changes":[{"path":"k.rs","operation":"update","diff":"@@\n-old\n+new\n"}]}),
+        ),
+        (
+            "multi_replace_file_content",
+            json!({"TargetFile":"k.rs","ReplacementChunks":[{"TargetContent":"a","ReplacementContent":""},{"TargetContent":"b","ReplacementContent":"c"}]}),
+            json!({"type":"file_changes","changes":[{"path":"k.rs","operation":"update","diff":"@@\n-a\n@@\n-b\n+c\n"}]}),
+        ),
+        (
             "write_to_file",
             json!({"TargetFile":"a.rs"}),
             json!({"type":"write","path":"a.rs"}),
@@ -233,7 +243,7 @@ fn replay_maps_native_tool_arguments_across_updates() {
         append(&mut messages, "user", "go");
         collect(
             &mut messages,
-            &json!({"sessionUpdate":"tool_call","toolCallId":"call","name":name,"title":"Tool"}),
+            &json!({"sessionUpdate":"tool_call","toolCallId":"call","name":name,"title":"Tool","rawInput":{"path":"first.rs","oldText":"before","newText":"after"}}),
             None,
         )
         .unwrap();
@@ -256,9 +266,10 @@ fn replay_preserves_diff_calls_and_the_latest_plan() {
     let mut messages = Vec::new();
     append(&mut messages, "user", "go");
     for update in [
-        json!({"sessionUpdate":"tool_call","toolCallId":"edit","name":"edit_file","title":"Edit file","kind":"execute","rawInput":{"cmd":"patch main.rs"},"content":[
+        json!({"sessionUpdate":"tool_call","toolCallId":"edit","name":"edit_file","title":"Edit file","kind":"execute","rawInput":{"path":"other.rs","oldText":"ignored","newText":"ignored"},"content":[
             {"type":"diff","path":"/workspace/main.rs","oldText":"old\n","newText":"new\n"}
         ]}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"edit","rawInput":{"path":"later.rs","oldText":"a","newText":"b"}}),
         json!({"sessionUpdate":"plan","entries":[
             {"content":"Inspect","priority":"high","status":"pending"}
         ]}),

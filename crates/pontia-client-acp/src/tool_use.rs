@@ -12,7 +12,7 @@ fn title_command(update: &Value) -> Option<&str> {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum ToolKind {
+enum ToolKind {
     WebSearch,
     Shell,
     Read,
@@ -37,6 +37,7 @@ impl ToolKind {
                 "read" | "read_file" | "view_file" | "fs_read" => return Some(Self::Read),
                 "edit"
                 | "edit_file"
+                | "strreplace"
                 | "str_replace"
                 | "search_replace"
                 | "replace_file_content"
@@ -122,59 +123,86 @@ fn read_input(arguments: &Value) -> Option<ManagedToolUseInput> {
     })
 }
 
-pub(crate) fn from_update(
-    name: &str,
-    update: &Value,
+fn edit_input(arguments: &Value) -> Option<ManagedToolUseInput> {
+    let edits = arguments["edits"]
+        .as_array()
+        .or_else(|| arguments["ReplacementChunks"].as_array());
+    let replacements = edits.map_or_else(|| std::slice::from_ref(arguments), Vec::as_slice);
+    Some(ManagedToolUseInput::from_replacements(
+        file_path(arguments)?,
+        replacements.iter().map(|edit| {
+            [
+                ("oldText", "newText"),
+                ("old_string", "new_string"),
+                ("oldString", "newString"),
+                ("old_str", "new_str"),
+                ("oldStr", "newStr"),
+                ("TargetContent", "ReplacementContent"),
+            ]
+            .into_iter()
+            .find_map(|(old, new)| edit[old].as_str().zip(edit[new].as_str()))
+        }),
+    ))
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ToolState {
     kind: Option<ToolKind>,
-    arguments: &Value,
-    previous: Option<&ManagedToolUse>,
-) -> Option<ManagedToolUse> {
-    let input = if let Some(changes) = file_changes(update) {
-        changes
-    } else if update.get("content").is_none()
-        && let Some(tool) = previous
-        && matches!(tool.input, ManagedToolUseInput::FileChanges { .. })
-    {
-        tool.input.clone()
-    } else {
-        match kind? {
-            ToolKind::Shell => command_input(arguments)
-                .or_else(|| title_input(update))
-                .or_else(|| {
-                    previous
-                        .filter(|tool| {
-                            update.get("rawInput").is_none()
-                                && matches!(tool.input, ManagedToolUseInput::Bash { .. })
-                        })
-                        .map(|tool| tool.input.clone())
-                })?,
-            ToolKind::WebSearch => ManagedToolUseInput::WebSearch {
-                query: arguments["query"]
-                    .as_str()
-                    .or_else(|| arguments["Query"].as_str())?
-                    .into(),
-            },
-            ToolKind::Read => read_input(arguments)?,
-            ToolKind::Write
-                if !matches!(arguments["command"].as_str(), Some("strReplace" | "insert")) =>
-            {
-                ManagedToolUseInput::Write {
-                    path: file_path(arguments)?,
+    has_content_diff: bool,
+}
+
+impl ToolState {
+    pub(crate) fn apply_update(
+        &mut self,
+        name: &str,
+        update: &Value,
+        arguments: &Value,
+        previous: Option<&ManagedToolUse>,
+    ) -> Option<ManagedToolUse> {
+        self.kind = ToolKind::from_update(update, self.kind);
+        let input = if let Some(changes) = file_changes(update) {
+            self.has_content_diff = true;
+            changes
+        } else if update.get("content").is_none()
+            && self.has_content_diff
+            && let Some(tool) = previous
+        {
+            tool.input.clone()
+        } else {
+            self.has_content_diff = false;
+            match self.kind? {
+                ToolKind::Shell => command_input(arguments)
+                    .or_else(|| title_input(update))
+                    .or_else(|| {
+                        previous
+                            .filter(|tool| {
+                                update.get("rawInput").is_none()
+                                    && matches!(tool.input, ManagedToolUseInput::Bash { .. })
+                            })
+                            .map(|tool| tool.input.clone())
+                    })?,
+                ToolKind::WebSearch => ManagedToolUseInput::WebSearch {
+                    query: arguments["query"]
+                        .as_str()
+                        .or_else(|| arguments["Query"].as_str())?
+                        .into(),
+                },
+                ToolKind::Read => read_input(arguments)?,
+                ToolKind::Write
+                    if !matches!(arguments["command"].as_str(), Some("strReplace" | "insert")) =>
+                {
+                    ManagedToolUseInput::Write {
+                        path: file_path(arguments)?,
+                    }
                 }
+                ToolKind::Edit | ToolKind::Write => edit_input(arguments)?,
             }
-            ToolKind::Edit | ToolKind::Write => ManagedToolUseInput::Edit {
-                path: file_path(arguments)?,
-                edits_count: arguments["edits"]
-                    .as_array()
-                    .or_else(|| arguments["ReplacementChunks"].as_array())
-                    .map_or(1, |edits| edits.len() as u64),
-            },
-        }
-    };
-    Some(ManagedToolUse {
-        tool_name: name.into(),
-        input,
-    })
+        };
+        Some(ManagedToolUse {
+            tool_name: name.into(),
+            input,
+        })
+    }
 }
 
 pub(crate) fn result_text(value: &Value) -> Option<String> {

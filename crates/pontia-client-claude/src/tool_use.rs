@@ -21,10 +21,12 @@ pub(crate) fn from_call(tool_name: &str, arguments: &Value) -> Option<ManagedToo
                 end_line,
             }
         }
-        "Edit" => ManagedToolUseInput::Edit {
-            path: string_field(arguments, "file_path")?,
-            edits_count: 1,
-        },
+        "Edit" => ManagedToolUseInput::from_replacements(
+            string_field(arguments, "file_path")?,
+            [arguments["old_string"]
+                .as_str()
+                .zip(arguments["new_string"].as_str())],
+        ),
         "NotebookEdit" => ManagedToolUseInput::Edit {
             path: string_field(arguments, "notebook_path")?,
             edits_count: 1,
@@ -157,6 +159,11 @@ mod tests {
             (
                 "Edit",
                 json!({"file_path":"src/main.rs","old_string":"old","new_string":"new"}),
+                json!({"tool_name":"Edit","input":{"type":"file_changes","changes":[{"path":"src/main.rs","operation":"update","diff":"@@\n-old\n+new\n"}]}}),
+            ),
+            (
+                "Edit",
+                json!({"file_path":"src/main.rs","new_string":"new"}),
                 json!({"tool_name":"Edit","input":{"type":"edit","path":"src/main.rs","edits_count":1}}),
             ),
             (

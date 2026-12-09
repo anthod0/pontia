@@ -40,7 +40,7 @@ pub(crate) struct Prompt {
     // Only IDs of accepted calls; bounded by the shared stream item limit.
     pub raw_results: std::collections::HashSet<String>,
     #[serde(skip)]
-    pub tool_kinds: HashMap<String, crate::tool_use::ToolKind>,
+    pub tool_states: HashMap<String, crate::tool_use::ToolState>,
     // Live item extended by consecutive thought chunks; any other agent output ends it.
     pub thought: Option<String>,
     pub cancelled: bool,

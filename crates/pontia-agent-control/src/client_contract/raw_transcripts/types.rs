@@ -167,6 +167,47 @@ pub enum ManagedToolUseInput {
     },
 }
 
+impl ManagedToolUseInput {
+    /// Replacement snippets lack file offsets, so each pair gets an unnumbered patch hunk.
+    pub fn from_replacements<'a>(
+        path: String,
+        replacements: impl IntoIterator<Item = Option<(&'a str, &'a str)>>,
+    ) -> Self {
+        let mut diff = String::new();
+        let mut replacements = replacements.into_iter().enumerate();
+        while let Some((index, replacement)) = replacements.next() {
+            let Some((old, new)) = replacement else {
+                return Self::Edit {
+                    path,
+                    edits_count: (index + 1 + replacements.count()) as u64,
+                };
+            };
+            diff.push_str("@@\n");
+            for (prefix, text) in [('-', old), ('+', new)] {
+                for line in text.split_terminator('\n') {
+                    diff.push(prefix);
+                    diff.push_str(line);
+                    diff.push('\n');
+                }
+            }
+        }
+        if diff.is_empty() {
+            return Self::Edit {
+                path,
+                edits_count: 0,
+            };
+        }
+        Self::FileChanges {
+            changes: vec![ManagedFileChange {
+                path,
+                operation: ManagedFileOperation::Update,
+                move_path: None,
+                diff,
+            }],
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManagedPlanEntry {
@@ -191,4 +232,21 @@ pub enum ManagedFileOperation {
     Add,
     Update,
     Delete,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replacement_hunks_preserve_blank_lines_and_diff_prefixes_in_source_text() {
+        let input = ManagedToolUseInput::from_replacements(
+            "notes".into(),
+            [Some(("-old\r\n\r\n", "+new\r\n")), Some(("", "@@"))],
+        );
+        let ManagedToolUseInput::FileChanges { changes } = input else {
+            panic!("expected file changes");
+        };
+        assert_eq!(changes[0].diff, "@@\n--old\r\n-\r\n++new\r\n@@\n+@@\n");
+    }
 }

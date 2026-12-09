@@ -12,6 +12,7 @@ export type ManagedToolUse = {
   input:
     | { type: "read"; path: string; start_line?: number; end_line?: number }
     | { type: "edit"; path: string; edits_count: number }
+    | { type: "file_changes"; changes: { operation: "update"; path: string; diff: string }[] }
     | { type: "write"; path: string }
     | { type: "bash"; command: string; timeout?: number };
 };
@@ -594,16 +595,25 @@ function managedToolUseFor(toolCall: CompleteToolCall): ManagedToolUse | undefin
     }
     case "edit": {
       const path = optionalString(input.path);
-      const edits = Array.isArray(input.edits) ? input.edits : undefined;
-      const single = typeof input.oldText === "string" && typeof input.newText === "string";
-      if (!path || (!edits && !single)) return undefined;
+      if (!path) return undefined;
+      const edits: unknown[] = Array.isArray(input.edits) ? [...input.edits] : [];
+      if (!Array.isArray(input.edits) || "oldText" in input || "newText" in input)
+        edits.push(input);
+      const hunks = [];
+      for (const value of edits) {
+        const edit = asRecord(value);
+        if (typeof edit?.oldText !== "string" || typeof edit.newText !== "string") break;
+        hunks.push("@@\n" + diffLines("-", edit.oldText) + diffLines("+", edit.newText));
+      }
       return {
         tool_name: toolCall.toolName,
-        input: {
-          type: "edit",
-          path,
-          edits_count: (edits?.length ?? 0) + Number(single),
-        },
+        input:
+          edits.length && hunks.length === edits.length
+            ? {
+                type: "file_changes",
+                changes: [{ path, operation: "update", diff: hunks.join("") }],
+              }
+            : { type: "edit", path, edits_count: edits.length },
       };
     }
     case "write": {
@@ -626,6 +636,12 @@ function managedToolUseFor(toolCall: CompleteToolCall): ManagedToolUse | undefin
     default:
       return undefined;
   }
+}
+
+function diffLines(prefix: string, text: string): string {
+  const lines = text.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  return lines.map((line) => prefix + line + "\n").join("");
 }
 
 function optionalNonNegativeInteger(value: unknown): number | undefined {

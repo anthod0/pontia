@@ -1,0 +1,83 @@
+[
+  {
+    "arguments": {
+      "path": "f",
+      "oldText": "one\ntwo\n",
+      "newText": ""
+    },
+    "input": {
+      "type": "file_changes",
+      "changes": [
+        {
+          "operation": "update",
+          "path": "f",
+          "diff": "@@\n-one\n-two\n"
+        }
+      ]
+    }
+  },
+  {
+    "arguments": {
+      "path": "f",
+      "edits": [
+        {
+          "oldText": "",
+          "newText": "a\n\nb"
+        },
+        {
+          "oldText": "c",
+          "newText": "d"
+        }
+      ],
+      "oldText": "e",
+      "newText": "f"
+    },
+    "input": {
+      "type": "file_changes",
+      "changes": [
+        {
+          "operation": "update",
+          "path": "f",
+          "diff": "@@\n+a\n+\n+b\n@@\n-c\n+d\n@@\n-e\n+f\n"
+        }
+      ]
+    }
+  },
+  {
+    "arguments": {
+      "path": "f",
+      "edits": [
+        {
+          "oldText": "a",
+          "newText": "b"
+        },
+        {
+          "newText": "c"
+        }
+      ]
+    },
+    "input": {
+      "type": "edit",
+      "path": "f",
+      "edits_count": 2
+    }
+  },
+  {
+    "arguments": {
+      "path": "f"
+    },
+    "input": {
+      "type": "edit",
+      "path": "f",
+      "edits_count": 1
+    }
+  },
+  {
+    "arguments": {
+      "path": " ",
+      "oldText": "a",
+      "newText": "b"
+    },
+    "input": null
+  }
+]

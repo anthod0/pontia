@@ -187,10 +187,12 @@ impl Publisher<'_> {
             matches!(item,
             LiveOutputItem::ToolCall { call_id: id, .. } if id == call_id)
         });
-        let kind = crate::tool_use::ToolKind::from_update(
-            update,
-            self.prompt.tool_kinds.get(call_id).copied(),
-        );
+        let mut state = self
+            .prompt
+            .tool_states
+            .get(call_id)
+            .copied()
+            .unwrap_or_default();
         if let Some(index) = existing {
             let mut items = self.items.clone();
             let LiveOutputItem::ToolCall {
@@ -208,14 +210,9 @@ impl Publisher<'_> {
             if let Some(input) = update.get("rawInput") {
                 *arguments = input.clone();
             }
-            *managed_tool_use = crate::tool_use::from_update(
-                tool_name,
-                update,
-                kind,
-                arguments,
-                managed_tool_use.as_deref(),
-            )
-            .map(Box::new);
+            *managed_tool_use = state
+                .apply_update(tool_name, update, arguments, managed_tool_use.as_deref())
+                .map(Box::new);
             if items != self.items {
                 // There is deliberately no public call-update event. Preserve
                 // all other entries and confirmed execution facts in the snapshot.
@@ -224,8 +221,7 @@ impl Publisher<'_> {
         } else {
             let Some(name) = name else { return Ok(()) };
             let arguments = update.get("rawInput").cloned().unwrap_or(Value::Null);
-            let managed_tool_use =
-                crate::tool_use::from_update(name, update, kind, &arguments, None);
+            let managed_tool_use = state.apply_update(name, update, &arguments, None);
             // Local item IDs cannot collide with arbitrary native call IDs or text.
             let item_id = format!("tool-{}", self.prompt.sequence);
             self.send(LiveOutputUpdate::ToolCall {
@@ -241,9 +237,7 @@ impl Publisher<'_> {
             }
         }
 
-        if let Some(kind) = kind {
-            self.prompt.tool_kinds.insert(call_id.into(), kind);
-        }
+        self.prompt.tool_states.insert(call_id.into(), state);
 
         let status = match update["status"].as_str() {
             Some("in_progress") => Some(LiveToolStatus {
@@ -405,7 +399,7 @@ impl Publisher<'_> {
             self.snapshot(items).await?;
             if let Some(LiveOutputItem::ToolCall { call_id, .. }) = evicted {
                 self.prompt.raw_results.remove(&call_id);
-                self.prompt.tool_kinds.remove(&call_id);
+                self.prompt.tool_states.remove(&call_id);
             }
             return Ok(());
         }
