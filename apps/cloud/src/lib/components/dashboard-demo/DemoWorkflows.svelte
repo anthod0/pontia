@@ -72,7 +72,7 @@
 					<div class="px-[0.55em] pb-1">
 						{#each stage.nodes as node}
 							<div class={['rounded-item', expanded === node.id ? 'bg-selected' : 'hover:bg-muted']}>
-								<button class="grid w-full grid-cols-[1em_minmax(0,1fr)_1em] items-start gap-[0.65em] p-[0.6em] text-left" aria-expanded={expanded === node.id} onclick={() => expanded = expanded === node.id ? null : node.id}>
+								<button class="grid w-full grid-cols-[1.15em_minmax(0,1fr)_1em] items-start gap-[0.65em] p-[0.6em] text-left" aria-expanded={expanded === node.id} onclick={() => expanded = expanded === node.id ? null : node.id}>
 									<span class="grid h-[1.4em] place-items-center">{#if node.done}<CheckCircleIcon weight="fill" class="size-[1.15em] text-success" />{:else}<span class="size-[0.6em] rounded-full bg-busy ring-2 ring-busy/25"></span>{/if}</span>
 									<span class="min-w-0">
 										<span class="flex items-baseline gap-1"><span class="flex-1 truncate font-medium text-heading">{node.title}</span><span class={['text-[0.87em] font-medium', node.done ? 'text-success' : 'text-busy']}>{node.done ? 'Done' : 'Running'}</span></span>
@@ -104,18 +104,18 @@
 			{/each}
 		</div>
 	{:else}
-		<Tabs.Root value="active" class="gap-2 p-[0.85em]">
+		<Tabs.Root value="active" class="min-w-0 flex-col gap-2 p-[0.85em]">
 			<Tabs.List aria-label="Workflows" class="h-[2.25em] self-start rounded-action p-0.5">
 				<Tabs.Trigger value="active" class="rounded-chip px-2">Active <span class="text-muted-foreground">1</span></Tabs.Trigger>
 				<Tabs.Trigger value="finished" class="rounded-chip px-2">Finished <span class="text-muted-foreground">0</span></Tabs.Trigger>
 			</Tabs.List>
-			<Tabs.Content value="active" class="flex items-center rounded-item hover:bg-muted">
-				<button class="min-w-0 flex-1 space-y-1.5 rounded-item p-1.5 text-left" onclick={() => { expanded = null; detail = true; }}>
-					<span class="flex items-center justify-between gap-1"><strong class="truncate font-medium text-heading">{workflow}</strong>{@render status()}</span>
+			<Tabs.Content value="active" class="grid grid-cols-[minmax(0,1fr)_2.25em] items-center rounded-item hover:bg-muted">
+				<button class="min-w-0 space-y-1.5 rounded-item p-1.5 text-left" onclick={() => { expanded = null; detail = true; }}>
+					<span class="flex items-center gap-1"><strong class="min-w-0 flex-1 truncate font-medium text-heading">{workflow}</strong>{@render status()}</span>
 					{@render progress()}
 					<span class="block text-muted-foreground">{completed}/{nodes.length} done · 1 active · Review · 8m</span>
 				</button>
-				<QuotesIcon class="mx-2 shrink-0" />
+				<QuotesIcon class="justify-self-center" />
 			</Tabs.Content>
 			<Tabs.Content value="finished" class="px-1 text-muted-foreground">last 7 days</Tabs.Content>
 		</Tabs.Root>
