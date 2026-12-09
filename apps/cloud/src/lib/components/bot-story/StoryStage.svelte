@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Story } from '$lib/bot-stories';
 	import StoryChat from './StoryChat.svelte';
+	import TopicsVisual from './TopicsVisual.svelte';
 	import SessionsVisual from './SessionsVisual.svelte';
 	import ModelsVisual from './ModelsVisual.svelte';
 	import LocalVisual from './LocalVisual.svelte';
@@ -9,6 +10,7 @@
 
 	let { story, step }: { story: Story; step: number } = $props();
 	const visuals = {
+		topics: TopicsVisual,
 		sessions: SessionsVisual,
 		models: ModelsVisual,
 		local: LocalVisual,

@@ -2,6 +2,8 @@ import { m } from "$lib/paraglide/messages";
 
 // Avatar shapes and colours mirror apps/dashboard/src/components/bots/avatar.ts.
 export const shapes = {
+  cloud:
+    "M18 72C8 62 12 46 22 42C22 30 36 26 44 32C48 24 62 24 66 32C74 26 88 32 84 44C94 50 92 66 82 74C68 86 32 86 18 72Z",
   mochi: "M51 30C72 30 84 44 88 62C91 74 92 84 80 84H22C10 84 11 74 14 62C18 44 30 30 51 30Z",
   drop: "M51 18C60 32 87 42 87 64C87 81 70 84 51 84C32 84 15 81 15 64C15 42 42 32 51 18Z",
   ghost: "M18 50C18 32 32 24 51 24C70 24 84 32 84 50V76Q73 90 62 79Q51 90 40 79Q29 90 18 76Z",
@@ -42,7 +44,7 @@ export type Chat = {
   todoClosedAt?: number;
 };
 
-export type Visual = "sessions" | "models" | "local" | "memory" | "devices";
+export type Visual = "topics" | "sessions" | "models" | "local" | "memory" | "devices";
 
 /** One Bot tab. Its demo plays steps 0..steps-1 and the last step is the complete picture. */
 export type Story = {
@@ -95,6 +97,15 @@ export const stories: Story[] = [
       todoClosedAt: 4,
     },
   }),
+  {
+    name: "Sora",
+    shape: "cloud",
+    color: "#5f6fa3",
+    label: m.story_topics_label,
+    caption: m.story_topics_caption,
+    visual: "topics",
+    steps: 5,
+  },
   {
     name: "Juno",
     shape: "drop",

@@ -27,6 +27,22 @@ function morph(values: string[], keyTimes: number[], dur: string): AvatarMorph {
   };
 }
 
+// cloud: the three pleats are pinched one after another.
+function cloudMorph() {
+  const pleat = (p1: string, p2: string, p3: string) =>
+    `M18 72C8 62 12 46 22 42C${p1}44 32C${p2}66 32C${p3}84 44C94 50 92 66 82 74C68 86 32 86 18 72Z`;
+  const flat = ["22 30 36 26 ", "48 24 62 24 ", "74 26 88 32 "];
+  const pinched = ["24 25 34 20 ", "50 17 60 17 ", "74 20 86 26 "];
+  const pinch = (i: number) =>
+    pleat(...(flat.map((f, j) => (j === i ? pinched[j] : f)) as [string, string, string]));
+  const still = shapes.cloud;
+  return morph(
+    [still, pinch(0), still, pinch(1), still, pinch(2), still, still],
+    [0, 0.1, 0.22, 0.3, 0.42, 0.5, 0.62, 1],
+    "2.4s",
+  );
+}
+
 // drop: the tip sits at (x, y); (51, 18) is the still shape.
 function dropMorph() {
   const tip = (x: number, y: number) =>
@@ -89,6 +105,7 @@ function blobMorphs() {
 const blob = blobMorphs();
 
 export const avatarMotions = {
+  cloud: { period: 2400, rest: [[0.66, 1]], shape: cloudMorph() },
   mochi: { period: 1800, rest: [[0.86, 1]] },
   drop: {
     period: 2400,
