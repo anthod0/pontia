@@ -8,6 +8,7 @@ import { testDevice } from "../deviceFixture";
 import type { Bot, BotEntry, BotMessage } from "../../src/api/types";
 import { openBotChatStream } from "../../src/services/botChatStream";
 import { ApiError } from "../../src/api/errors";
+import DesktopBotChatHarness from "./DesktopBotChatHarness.svelte";
 import MobileBotChatHarness from "./MobileBotChatHarness.svelte";
 import BotTopicTree from "../../src/components/bots/BotTopicTree.svelte";
 import BotChatPage from "../../src/pages/BotChatPage.svelte";
@@ -92,7 +93,7 @@ async function quoteFromMenu(row: HTMLElement) {
 
 // jsdom cannot reliably place the caret in the editable paragraph by clicking it.
 async function typeReply(text: string) {
-  const editor = screen.getByRole("textbox");
+  const editor = await screen.findByRole("textbox");
   editor.focus();
   const paragraph = editor.querySelector("p")!;
   document.getSelection()!.collapse(paragraph, paragraph.childNodes.length);
@@ -1394,6 +1395,11 @@ test("opens a quoted topic reply in its topic and highlights the target", async 
   await waitFor(() => expect(screen.queryByText("Renewed", { exact: true })).toBeNull());
 });
 
+function renderDesktopChatWithTopBar() {
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue([bot]);
+  render(DesktopBotChatHarness, { botId: bot.bot_id });
+}
+
 test("creates a topic with context, sends a scoped reply, and refreshes it over the original stream", async () => {
   await goto("/dashboard/bots/quotes");
   const topic = renewalTopic;
@@ -1415,7 +1421,7 @@ test("creates a topic with context, sends a scoped reply, and refreshes it over 
   const send = sent();
   const stream = vi.mocked(openBotChatStream);
   stream.mockClear();
-  render(BotChatPage, { botId: bot.bot_id });
+  renderDesktopChatWithTopBar();
   await screen.findByText("certificate");
   await fireEvent.contextMenu(rows()[0]);
   await userEvent.click(await screen.findByRole("menuitem", { name: /Create topic/ }));
@@ -1423,7 +1429,7 @@ test("creates a topic with context, sends a scoped reply, and refreshes it over 
   await fireEvent.input(dialog.getByRole("textbox"), { target: { value: topic.title } });
   await userEvent.click(await dialog.findByRole("switch"));
   await userEvent.click(dialog.getByRole("button", { name: "Create" }));
-  await screen.findByRole("heading", { name: /Certificate renewal/ });
+  await screen.findByRole("button", { name: "Topic actions: Certificate renewal" });
   expect(create).toHaveBeenCalledExactlyOnceWith(bot.bot_id, {
     root_message_id: reply.id,
     title: topic.title,
@@ -1457,9 +1463,11 @@ test("the detail menu offers only topic actions and can pin the topic", async ()
   const update = vi.spyOn(testDevice.api, "updateBotTopic").mockResolvedValue({
     topic: { ...renewalTopic, pinned: true },
   });
-  render(BotChatPage, { botId: bot.bot_id });
-  await screen.findByRole("heading", { name: /Certificate renewal/ });
-  await fireEvent.keyDown(screen.getByRole("button", { name: "Topic actions" }), {
+  renderDesktopChatWithTopBar();
+  const topicActions = await screen.findByRole("button", {
+    name: "Topic actions: Certificate renewal",
+  });
+  await fireEvent.keyDown(topicActions, {
     key: "ArrowDown",
   });
   const menu = await screen.findByRole("menu");
@@ -1484,13 +1492,15 @@ test("a failed topic send preserves its own draft and cannot retry the stream dr
     next_before: null,
   });
   const send = sent().mockRejectedValueOnce(new Error("topic send failed"));
-  render(BotChatPage, { botId: bot.bot_id });
-  await screen.findByRole("heading", { name: /Certificate renewal/ });
+  renderDesktopChatWithTopBar();
+  const topicActions = await screen.findByRole("button", {
+    name: "Topic actions: Certificate renewal",
+  });
   await typeReply("topic draft");
   await fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(toast.error).toHaveBeenCalled());
   const retry = toast.error.mock.lastCall![1].action.onClick;
-  await fireEvent.keyDown(screen.getByRole("button", { name: "Topic actions" }), {
+  await fireEvent.keyDown(topicActions, {
     key: "ArrowDown",
   });
   await fireEvent.click(await screen.findByRole("menuitem", { name: "Show in message stream" }));

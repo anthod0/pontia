@@ -52,6 +52,7 @@ async function fixture(
     }
   }
   await writeFile(join(releases, "pontia-dashboard.tar.gz"), "dashboard fixture");
+  await writeFile(join(releases, "Pontia.pkg"), "macOS package fixture");
   const signingEnvironment = {
     ...process.env,
     RELEASE_PUBLIC_KEY: keys.publicKey,
