@@ -31,7 +31,8 @@ use tokio::{
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream,
     tungstenite::{
-        Message as TungsteniteMessage,
+        Error as WebSocketError, Message as TungsteniteMessage,
+        error::ProtocolError,
         protocol::frame::{CloseFrame as TungsteniteCloseFrame, coding::CloseCode},
     },
 };
@@ -380,16 +381,45 @@ pub async fn serve_device(
     let connection = builder.serve_connection(TokioIo::new(io), service);
     tokio::pin!(connection);
     let result = tokio::select! {
-        result = &mut connection => result.map_err(|_| TunnelError::Failure),
+        result = &mut connection => result.map_err(device_h2_error),
         _ = wait_for_shutdown(&mut shutdown) => {
             connection.as_mut().graceful_shutdown();
-            timeout(DRAIN_TIMEOUT, &mut connection).await
-                .map_err(|_| TunnelError::Timeout)?
-                .map_err(|_| TunnelError::Failure)
+            match timeout(DRAIN_TIMEOUT, &mut connection).await {
+                Ok(result) => result.map_err(device_h2_error),
+                Err(_) => {
+                    tracing::warn!(drain_timeout_secs = DRAIN_TIMEOUT.as_secs(), "device tunnel shutdown timed out");
+                    Err(TunnelError::Timeout)
+                }
+            }
         }
     };
     bridge.abort();
     result
+}
+
+fn device_h2_error(error: hyper::Error) -> TunnelError {
+    if error.is_timeout() {
+        tracing::warn!(
+            keep_alive_interval_secs = KEEP_ALIVE_INTERVAL.as_secs(),
+            keep_alive_timeout_secs = KEEP_ALIVE_TIMEOUT.as_secs(),
+            "device tunnel H2 keep-alive timed out"
+        );
+    } else {
+        let h2 = error
+            .source()
+            .and_then(|cause| cause.downcast_ref::<h2::Error>());
+        let io = error
+            .source()
+            .and_then(|cause| cause.downcast_ref::<io::Error>());
+        tracing::warn!(
+            error = %error,
+            h2_reason = h2.and_then(h2::Error::reason).map(tracing::field::debug),
+            peer_initiated = h2.map(h2::Error::is_remote),
+            io_kind = io.map(|cause| tracing::field::debug(cause.kind())),
+            "device tunnel H2 connection failed"
+        );
+    }
+    TunnelError::Failure
 }
 
 async fn handle_device_request(
@@ -661,17 +691,28 @@ async fn bridge_tungstenite(
     let protocol_error = {
         let inbound = async {
             while let Some(message) = stream.next().await {
-                match message.map_err(io::Error::other)? {
+                match message
+                    .inspect_err(|error| log_websocket_error("read", error))
+                    .map_err(io::Error::other)?
+                {
                     TungsteniteMessage::Binary(bytes)
                         if bytes.len() <= protocol::MAX_WEBSOCKET_MESSAGE_BYTES =>
                     {
                         writer.write_all(&bytes).await?
                     }
                     TungsteniteMessage::Ping(_) | TungsteniteMessage::Pong(_) => {}
-                    TungsteniteMessage::Close(_) => return Ok::<bool, io::Error>(false),
+                    TungsteniteMessage::Close(frame) => {
+                        tracing::info!(
+                            close_code = frame.as_ref().map(|frame| u16::from(frame.code)),
+                            close_reason = frame.as_ref().map(|frame| close_reason(&frame.reason)),
+                            "edge closed device WebSocket"
+                        );
+                        return Ok::<bool, io::Error>(false);
+                    }
                     _ => return Ok::<bool, io::Error>(true),
                 }
             }
+            tracing::info!("device WebSocket stream ended");
             Ok(false)
         };
         let outbound = async {
@@ -685,6 +726,7 @@ async fn bridge_tungstenite(
                     &bytes[..count],
                 )))
                 .await
+                .inspect_err(|error| log_websocket_error("write", error))
                 .map_err(io::Error::other)?;
             }
         };
@@ -694,12 +736,62 @@ async fn bridge_tungstenite(
         }
     };
     if protocol_error {
+        tracing::warn!("device received invalid tunnel WebSocket message");
         sink.send(TungsteniteMessage::Close(Some(TungsteniteCloseFrame {
             code: CloseCode::Protocol,
             reason: "protocol error".into(),
         })))
         .await
+        .inspect_err(|error| log_websocket_error("write", error))
         .map_err(io::Error::other)?;
     }
     Ok(())
+}
+
+fn close_reason(reason: &str) -> &'static str {
+    match reason {
+        "" => "empty",
+        "protocol error" => "protocol error",
+        "going away" => "going away",
+        "service restart" => "service restart",
+        _ => "redacted",
+    }
+}
+
+pub(super) fn log_websocket_error(operation: &str, error: &WebSocketError) {
+    let (error_type, io_kind) = match error {
+        WebSocketError::Io(cause) => ("io", Some(cause.kind())),
+        WebSocketError::Protocol(ProtocolError::ResetWithoutClosingHandshake) => {
+            ("reset_without_close", None)
+        }
+        WebSocketError::Protocol(_) => ("protocol", None),
+        WebSocketError::Http(_) => ("http", None),
+        WebSocketError::Tls(_) => ("tls", None),
+        WebSocketError::Capacity(_) => ("capacity", None),
+        WebSocketError::ConnectionClosed | WebSocketError::AlreadyClosed => ("closed", None),
+        _ => ("websocket", None),
+    };
+    tracing::warn!(
+        operation,
+        error_type,
+        http_status = match error {
+            WebSocketError::Http(response) => Some(response.status().as_u16()),
+            _ => None,
+        },
+        io_kind = io_kind.map(tracing::field::debug),
+        "device WebSocket transport failed"
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::close_reason;
+
+    #[test]
+    fn only_known_websocket_close_reasons_reach_logs() {
+        assert_eq!(close_reason("protocol error"), "protocol error");
+        assert_eq!(close_reason(""), "empty");
+        assert_eq!(close_reason("protocol error: Bearer private"), "redacted");
+        assert_eq!(close_reason("session=private"), "redacted");
+    }
 }

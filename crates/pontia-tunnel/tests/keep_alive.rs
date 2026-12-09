@@ -1,10 +1,13 @@
 use std::{
+    io::{Read, Seek},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
+
+use tracing::instrument::WithSubscriber;
 
 use axum::{
     Router,
@@ -104,7 +107,12 @@ async fn device_detects_a_silent_tunnel_without_a_tcp_disconnect() {
         .unwrap();
     let (_stop, shutdown) = watch::channel(false);
     let handler = DeviceRequestHandler::new(|_| async { Response::new(Body::empty()) });
-    let device = serve_device(socket, handler, shutdown);
+    let mut diagnostics = tempfile::tempfile().unwrap();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(Arc::new(diagnostics.try_clone().unwrap()))
+        .finish();
+    let device = serve_device(socket, handler, shutdown).with_subscriber(subscriber);
     tokio::pin!(device);
     let scenario = async {
         let connection = timeout(Duration::from_secs(5), connected.recv())
@@ -130,4 +138,8 @@ async fn device_detects_a_silent_tunnel_without_a_tcp_disconnect() {
         "the proxy must retain its sockets throughout the outage"
     );
     assert!(result.is_err());
+    diagnostics.rewind().unwrap();
+    let mut log = String::new();
+    diagnostics.read_to_string(&mut log).unwrap();
+    assert!(log.contains("keep_alive_timeout_secs=10"), "{log}");
 }

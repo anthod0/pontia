@@ -15,7 +15,7 @@ use tokio_tungstenite::{
 };
 use url::{Position, Url};
 
-use crate::transport::DeviceSocket;
+use crate::transport::{DeviceSocket, log_websocket_error};
 
 const PROBE_TIMEOUT: Duration = Duration::from_millis(200);
 
@@ -56,6 +56,7 @@ pub(super) async fn websocket(
     )
     .await
     .ok()?
+    .inspect_err(|error| log_websocket_error("loopback_upgrade", error))
     .ok()?;
     Some(socket)
 }

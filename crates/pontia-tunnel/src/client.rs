@@ -29,7 +29,7 @@ use uuid::Uuid;
 
 use crate::{
     DeviceRequestHandler, Error, Result, endpoint, protocol,
-    transport::{DeviceSocket, serve_device},
+    transport::{DeviceSocket, log_websocket_error, serve_device},
 };
 
 mod loopback;
@@ -183,7 +183,7 @@ impl RemoteClient {
                 return;
             }
             let connected_for = started.elapsed();
-            let delay = match outcome {
+            match outcome {
                 AttemptError::AuthenticationPaused(fingerprint) => {
                     warn!(device_id = %self.device_id, "remote connection paused; login or device registration needs attention");
                     tokio::select! {
@@ -195,20 +195,16 @@ impl RemoteClient {
                 }
                 AttemptError::Temporary(reason) => {
                     warn!(device_id = %self.device_id, reason, "remote connection attempt failed");
-                    let delay = jittered(backoff);
-                    backoff = (backoff * 2).min(Duration::from_secs(30));
-                    delay
                 }
                 AttemptError::ConnectionEnded => {
-                    info!(device_id = %self.device_id, "remote connection ended");
                     if connected_for >= STABLE_CONNECTION {
                         backoff = Duration::from_secs(1);
                     }
-                    let delay = jittered(backoff);
-                    backoff = (backoff * 2).min(Duration::from_secs(30));
-                    delay
                 }
-            };
+            }
+            let delay = jittered(backoff);
+            backoff = (backoff * 2).min(Duration::from_secs(30));
+            info!(device_id = %self.device_id, retry_delay_ms = delay.as_millis() as u64, "remote reconnect scheduled");
             tokio::select! {
                 biased;
                 _ = shutdown.wait_for(|stop| *stop) => return,
@@ -228,8 +224,16 @@ impl RemoteClient {
         };
         info!(device_id = %self.device_id, "remote device connected");
         self.connected.send_replace(true);
-        let _ = serve_device(socket, self.handler.clone(), shutdown).await;
+        let started = Instant::now();
+        let result = serve_device(socket, self.handler.clone(), shutdown.clone()).await;
         self.connected.send_replace(false);
+        info!(
+            device_id = %self.device_id,
+            connected_ms = started.elapsed().as_millis() as u64,
+            shutdown = *shutdown.borrow(),
+            error = result.err().map(tracing::field::display),
+            "remote connection ended"
+        );
         AttemptError::ConnectionEnded
     }
 
@@ -285,13 +289,26 @@ impl RemoteClient {
             .bearer_auth(credential)
             .send()
             .await
-            .map_err(|_| AttemptError::Temporary("ticket service unavailable"))?;
-        match response.status() {
-            StatusCode::OK => {}
-            StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND => {
-                return Err(AttemptError::AuthenticationPaused(fingerprint));
-            }
-            _ => return Err(AttemptError::Temporary("ticket request rejected")),
+            .map_err(|error| {
+                let reason = if error.is_timeout() {
+                    "ticket request timed out"
+                } else if error.is_connect() {
+                    "ticket service connection failed"
+                } else {
+                    "ticket service unavailable"
+                };
+                AttemptError::Temporary(reason)
+            })?;
+        let status = response.status();
+        if status != StatusCode::OK {
+            let error_type = ticket_error_type(response).await;
+            warn!(device_id = %self.device_id, edge_id = selection, http_status = status.as_u16(), error_type, "ticket request rejected");
+            return Err(match status {
+                StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND => {
+                    AttemptError::AuthenticationPaused(fingerprint)
+                }
+                _ => AttemptError::Temporary("ticket request rejected"),
+            });
         }
         response
             .json()
@@ -352,6 +369,7 @@ impl RemoteClient {
         )
         .await
         .map_err(|_| AttemptError::Temporary("edge connection timed out"))?
+        .inspect_err(|error| log_websocket_error("connect", error))
         .map_err(|_| AttemptError::Temporary("edge connection failed"))?;
         if response
             .headers()
@@ -416,6 +434,31 @@ async fn probe_latency(client: &RemoteClient, candidate: Candidate) -> Option<(D
         received += chunk.len();
     }
     (received == 2).then(|| (started.elapsed(), candidate.id))
+}
+
+async fn ticket_error_type(mut response: reqwest::Response) -> &'static str {
+    // Only the Cloud endpoint's fixed error codes may reach logs.
+    let mut body = Vec::new();
+    loop {
+        match response.chunk().await {
+            Ok(Some(chunk)) if chunk.len() <= 4096 - body.len() => body.extend_from_slice(&chunk),
+            Ok(Some(_)) => return "oversized_response",
+            Err(_) => return "unreadable_response",
+            Ok(None) => break,
+        }
+    }
+    #[derive(Deserialize)]
+    struct Rejection<'a> {
+        error: &'a str,
+    }
+    match serde_json::from_slice::<Rejection>(&body).map(|reply| reply.error) {
+        Ok("invalid_credentials") => "invalid_credentials",
+        Ok("invalid_request") => "invalid_request",
+        Ok("selection_conflict") => "selection_conflict",
+        Ok("device_not_found") => "device_not_found",
+        Ok("service_unavailable") => "service_unavailable",
+        _ => "unknown_response",
+    }
 }
 
 fn read_credential(
@@ -513,6 +556,29 @@ mod tests {
         credential_fingerprint, valid_credential, valid_ticket, validate_tunnel_url,
         wait_for_credential_change,
     };
+
+    #[tokio::test]
+    async fn ticket_rejections_only_expose_known_cloud_errors() {
+        for (body, expected) in [
+            (
+                r#"{"error":"selection_conflict","ticket":"private"}"#.to_owned(),
+                "selection_conflict",
+            ),
+            (
+                r#"{"error":"service_unavailable"}"#.to_owned(),
+                "service_unavailable",
+            ),
+            (
+                r#"{"error":"Bearer private"}"#.to_owned(),
+                "unknown_response",
+            ),
+            ("<html>private</html>".to_owned(), "unknown_response"),
+            ("x".repeat(4097), "oversized_response"),
+        ] {
+            let response = axum::http::Response::new(body).into();
+            assert_eq!(super::ticket_error_type(response).await, expected);
+        }
+    }
 
     #[test]
     fn credentials_and_tickets_use_distinct_strict_formats() {
