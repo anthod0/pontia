@@ -14,7 +14,8 @@
   import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
   import HashIcon from 'phosphor-svelte/lib/HashIcon'
   import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon'
-  import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
+  import CircleIcon from 'phosphor-svelte/lib/CircleIcon'
+  import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
   import BracketsAngleIcon from 'phosphor-svelte/lib/BracketsAngleIcon'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
   import DownloadSimpleIcon from 'phosphor-svelte/lib/DownloadSimpleIcon'
@@ -257,6 +258,7 @@
     else {menuOpen=sheetOpen=false; ontopic?.(message)}
   }
   const openTodo = $derived(todoMessage?.todo?.state === 'open')
+  const TodoActionIcon = $derived(openTodo ? CheckCircleIcon : CircleIcon)
   const isMessage = $derived(target !== null && !target.file && 'status' in target.entry)
   // A whole message is quoted as a reply; a file keeps its quote label.
   const quoteLabel = $derived(target?.file ? (isImagePath(target.file.path) ? $t('bots.quoteImage') : $t('bots.quoteFile')) : $t('bots.reply'))
@@ -295,7 +297,7 @@
         {/if}
         {#if todoMessage}
           <DropdownMenu.Separator />
-          <DropdownMenu.Item disabled={pending.includes(current.entry.id)} onSelect={() => toggleTodo(current)}><ListChecksIcon />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</DropdownMenu.Item>
+          <DropdownMenu.Item disabled={pending.includes(current.entry.id)} onSelect={() => toggleTodo(current)}><TodoActionIcon />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</DropdownMenu.Item>
           <DropdownMenu.Item disabled={pending.includes(current.entry.id)} onSelect={() => todoMessage && toggleBookmark(todoMessage)}><BookmarkSimpleIcon weight={todoMessage.bookmarked_at ? 'fill' : 'regular'} />{$t(todoMessage.bookmarked_at ? 'bots.removeBookmark' : 'bots.bookmark')}</DropdownMenu.Item>
           {#if ontopic}<DropdownMenu.Item onSelect={topicAction}><HashIcon />{topicLabel}</DropdownMenu.Item>{/if}
         {/if}
@@ -334,7 +336,7 @@
           {/if}
           {#if todoMessage}
             <Separator class="mx-2 my-1 data-[orientation=horizontal]:w-auto" />
-            <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" disabled={pending.includes(current.entry.id)} onclick={() => toggleTodo(current)}><ListChecksIcon class="size-5" />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</button>
+            <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" disabled={pending.includes(current.entry.id)} onclick={() => toggleTodo(current)}><TodoActionIcon class="size-5" />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</button>
             <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" disabled={pending.includes(current.entry.id)} onclick={() => todoMessage && toggleBookmark(todoMessage)}><BookmarkSimpleIcon weight={todoMessage.bookmarked_at ? 'fill' : 'regular'} class="size-5" />{$t(todoMessage.bookmarked_at ? 'bots.removeBookmark' : 'bots.bookmark')}</button>
             {#if ontopic}<button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={topicAction}><HashIcon class="size-5" />{topicLabel}</button>{/if}
           {/if}

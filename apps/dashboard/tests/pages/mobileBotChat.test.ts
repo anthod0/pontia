@@ -89,6 +89,24 @@ test("selecting /reload from the mobile command menu reloads the Bot and clears 
   await waitFor(() => expect(input.textContent).toBe(""));
 });
 
+test("completes and reopens a todo from the mobile message menu", async () => {
+  const change = vi
+    .spyOn(testDevice.api, "setBotTodo")
+    .mockImplementation(async (_bot, _id, open) => ({
+      ...message,
+      todo: { ...message.todo, state: open ? "open" : "done" },
+    }));
+  openChat();
+  const actions = await screen.findByRole("button", { name: "Message actions" });
+  await userEvent.click(actions);
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Mark done" }));
+  expect(change).toHaveBeenCalledWith("review", id, false);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await userEvent.click(actions);
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Mark as todo" }));
+  expect(change).toHaveBeenCalledWith("review", id, true);
+});
+
 test("quoting a todo returns to the current Bot draft and sends both together", async () => {
   vi.spyOn(testDevice.api, "getBotTodos").mockResolvedValue({
     open: [message],
