@@ -23,14 +23,14 @@
 <button
   type="button"
   data-bot-quote-jump
-  class="mb-1.5 flex h-5 w-full max-w-sm min-w-0 items-center gap-1.5 rounded-tooltip text-left text-13 leading-5 text-muted-foreground outline-none enabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default [.mobile-shell_&]:relative [.mobile-shell_&]:mb-1 [.mobile-shell_&]:h-6 [.mobile-shell_&]:before:absolute [.mobile-shell_&]:before:-inset-y-2.5 [.mobile-shell_&]:before:inset-x-0"
+  class="group/quote mb-1.5 flex h-5 w-full max-w-sm min-w-0 items-center gap-1.5 rounded-tooltip text-left text-13 leading-5 text-muted-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default [.mobile-shell_&]:relative [.mobile-shell_&]:mb-1 [.mobile-shell_&]:h-6 [.mobile-shell_&]:before:absolute [.mobile-shell_&]:before:-inset-y-2.5 [.mobile-shell_&]:before:inset-x-0"
   aria-label={label}
   title={`${speaker}: ${text}`}
   aria-busy={busy}
   disabled={missing}
   onclick={onjump}
 >
-  <span class="inline-grid w-3 shrink-0 place-items-center opacity-70" aria-hidden="true"><ArrowElbowDownRightIcon weight="bold" class="size-3" /></span>
+  <span class="inline-grid w-3 shrink-0 place-items-center group-[:enabled:hover]/quote:text-primary" aria-hidden="true"><ArrowElbowDownRightIcon weight="bold" class="size-3" /></span>
   <span class="max-w-[40%] shrink-0 truncate font-medium text-foreground">{speaker}</span>
   {#if image}
     <QuoteThumbnail sessionId={image.sessionId} path={image.path} class="size-5 rounded-tooltip ring-1 ring-inset ring-black/7 dark:ring-white/9" />
