@@ -575,6 +575,27 @@ pub(super) fn bot_tool_error(error: pontia_core::Error) -> ApiError {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReplySession {
+    session_id: String,
+}
+
+pub async fn acknowledge_reply(
+    State(state): State<BotState>,
+    headers: HeaderMap,
+    request: Result<Json<ReplySession>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    super::bot_context::authorize_tool(&state, &headers, &request.session_id).await?;
+    state
+        .bots()
+        .acknowledge_reply(&request.session_id)
+        .await
+        .map_err(bot_tool_error)?;
+    Ok(ok(json!({})))
+}
+
 pub async fn reply(
     State(state): State<BotState>,
     headers: HeaderMap,

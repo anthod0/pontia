@@ -299,8 +299,8 @@ async fn bot_replies_and_their_links_are_all_or_nothing() {
         .await
         .unwrap()
         .bot_id;
-    let first = service.send(&a, "First").await.unwrap().message;
-    let second = service.send(&a, "Second").await.unwrap().message;
+    let mut first = service.send(&a, "First").await.unwrap().message;
+    let mut second = service.send(&a, "Second").await.unwrap().message;
     let foreign = service.send(&b, "Other chat").await.unwrap().message;
     let session = service
         .records()
@@ -339,6 +339,8 @@ async fn bot_replies_and_their_links_are_all_or_nothing() {
         .await
         .unwrap()
         .message;
+    first.no_reply = false;
+    second.no_reply = false;
     let followup = service
         .send_to_user(reply(vec![response.id.clone()]))
         .await

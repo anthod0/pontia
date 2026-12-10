@@ -101,7 +101,25 @@ pub(crate) async fn run(
     };
     let client = CloudClient::load(&config.pontia_home, vars)?
         .ok_or("run `pontia login` before replying")?;
-    post_reply(&client, request_id, &body, files).await
+    post_reply(&client, request_id, &body, files, vars).await
+}
+
+async fn acknowledge_local_reply(client: &CloudClient, vars: &HashMap<String, String>) {
+    if let (Some(session), Some(token), Some(addr)) = (
+        vars.get("PONTIA_SESSION_ID"),
+        vars.get(pontia_runtime::SESSION_TOKEN_ENV),
+        vars.get(pontia_bot::identity::TOOL_ADDR_ENV)
+            .and_then(|addr| addr.parse::<std::net::SocketAddr>().ok()),
+    ) {
+        let _ = client
+            .http()
+            .post(format!("http://{addr}/local/bot/acknowledge-reply"))
+            .timeout(std::time::Duration::from_secs(2))
+            .bearer_auth(token)
+            .json(&serde_json::json!({ "session_id": session }))
+            .send()
+            .await;
+    }
 }
 
 async fn read_context(
@@ -192,6 +210,7 @@ async fn post_reply(
     request_id: Uuid,
     body: &str,
     files: Vec<attachments::Attachment>,
+    vars: &HashMap<String, String>,
 ) -> Result<String, String> {
     let attachment_ids = if files.is_empty() {
         Vec::new()
@@ -217,6 +236,7 @@ async fn post_reply(
             if reply.sender_left {
                 receipt.push_str(" The original requester is no longer on the team.");
             }
+            acknowledge_local_reply(client, vars).await;
             return Ok(receipt);
         }
         Err(error) => error,
@@ -475,7 +495,7 @@ mod tests {
                 .route("/api/remote/cowork/reply", publish),
         )
         .await;
-        let result = post_reply(&client, request_id(ID).unwrap(), "", files)
+        let result = post_reply(&client, request_id(ID).unwrap(), "", files, &HashMap::new())
             .await
             .unwrap();
         assert!(result.contains("Attachments: 2"));
@@ -492,7 +512,7 @@ mod tests {
             post(|| async { Json(json!({"uploads": []})) }),
         ))
         .await;
-        let error = post_reply(&client, request_id(ID).unwrap(), "", files)
+        let error = post_reply(&client, request_id(ID).unwrap(), "", files, &HashMap::new())
             .await
             .unwrap_err();
         assert!(error.contains("grant count"));
@@ -523,10 +543,60 @@ mod tests {
             ),
         ))
         .await;
-        let output = post_reply(&client, request_id(ID).unwrap(), "first\nsecond", vec![])
-            .await
-            .unwrap();
+        let output = post_reply(
+            &client,
+            request_id(ID).unwrap(),
+            "first\nsecond",
+            vec![],
+            &HashMap::new(),
+        )
+        .await
+        .unwrap();
         assert!(output.contains(&message_id.to_string()) && output.contains("17"));
+    }
+
+    #[tokio::test]
+    async fn repeated_cloud_receipts_acknowledge_the_session_even_when_local_ack_fails() {
+        let message = Uuid::now_v7();
+        let (acks, mut received) = tokio::sync::mpsc::unbounded_channel();
+        let client = server(
+            Router::new()
+                .route(
+                    "/api/remote/cowork/reply",
+                    post(move || async move { Json(json!({"id":message,"seq":1})) }),
+                )
+                .route(
+                    "/local/bot/acknowledge-reply",
+                    post(move |headers: HeaderMap, Json(body): Json<Value>| {
+                        let acks = acks.clone();
+                        async move {
+                            acks.send((headers["authorization"].clone(), body)).unwrap();
+                            StatusCode::SERVICE_UNAVAILABLE
+                        }
+                    }),
+                ),
+        )
+        .await;
+        let vars = HashMap::from([
+            ("PONTIA_SESSION_ID".into(), "session".into()),
+            (
+                pontia_runtime::SESSION_TOKEN_ENV.into(),
+                "local-token".into(),
+            ),
+            (
+                pontia_bot::identity::TOOL_ADDR_ENV.into(),
+                client.origin().authority().to_string(),
+            ),
+        ]);
+        for _ in 0..2 {
+            let receipt = post_reply(&client, request_id(ID).unwrap(), "reply", vec![], &vars)
+                .await
+                .unwrap();
+            assert!(receipt.contains(&message.to_string()));
+            let (authorization, body) = received.try_recv().unwrap();
+            assert_eq!(authorization, "Bearer local-token");
+            assert_eq!(body, json!({"session_id":"session"}));
+        }
     }
 
     #[tokio::test]
@@ -540,9 +610,15 @@ mod tests {
                 }),
             ))
             .await;
-        let output = post_reply(&client, request_id(ID).unwrap(), "reply", vec![])
-            .await
-            .unwrap();
+        let output = post_reply(
+            &client,
+            request_id(ID).unwrap(),
+            "reply",
+            vec![],
+            &HashMap::new(),
+        )
+        .await
+        .unwrap();
         assert!(output.contains(&message_id.to_string()) && output.contains("channel sequence 17"));
         assert!(output.contains("original requester is no longer on the team"));
     }
@@ -580,9 +656,15 @@ mod tests {
                 post(move || async move { (status, Json(json!({"error": code}))) }),
             ))
             .await;
-            let error = post_reply(&client, request_id(ID).unwrap(), "reply", vec![])
-                .await
-                .unwrap_err();
+            let error = post_reply(
+                &client,
+                request_id(ID).unwrap(),
+                "reply",
+                vec![],
+                &HashMap::new(),
+            )
+            .await
+            .unwrap_err();
             assert!(
                 error.contains(status.as_str())
                     && error.contains(code)

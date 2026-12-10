@@ -733,12 +733,54 @@ async fn workflow_lifecycle_updates_only_its_target_topic() {
 }
 
 #[tokio::test]
-async fn reload_marks_only_the_open_topic_notice() {
+async fn local_acknowledgement_requires_the_bound_topic_token_and_preserves_main_inputs() {
+    let (app, router, topic, _) = topics_with_context().await;
+    bind_topic_session(&app, &topic, "topic-session").await;
+    sqlx::raw_sql(
+        "UPDATE sessions SET session_token='pst_v1_topic' WHERE session_id='topic-session';
+        UPDATE bot_messages SET no_reply=1 WHERE id IN ('root','outside');",
+    )
+    .execute(&app.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms)
+        SELECT ?,id,'reply',timeline_ms FROM bot_messages WHERE id='outside'",
+    )
+    .bind(&topic)
+    .execute(&app.db)
+    .await
+    .unwrap();
+    let flags = || {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT no_reply FROM bot_messages WHERE id IN ('outside','root') ORDER BY id",
+        )
+        .fetch_all(&app.db)
+    };
+    for (session, status) in [
+        ("other", StatusCode::FORBIDDEN),
+        ("topic-session", StatusCode::OK),
+    ] {
+        let request = Request::post("/local/bot/acknowledge-reply")
+            .header("Authorization", "Bearer pst_v1_topic")
+            .header("Content-Type", "application/json")
+            .body(Body::from(json!({"session_id":session}).to_string()))
+            .unwrap();
+        assert_eq!(
+            router.clone().oneshot(request).await.unwrap().status(),
+            status
+        );
+        assert_eq!(flags().await.unwrap(), [status != StatusCode::OK, true]);
+    }
+}
+
+#[tokio::test]
+async fn reload_requires_a_topic_owned_by_the_bot() {
     let app = fixture().await;
-    sqlx::raw_sql("INSERT INTO bot_topics(id,bot_id,title) VALUES ('review','a','Review');
-        INSERT INTO bot_no_reply_notices(id,bot_id,topic_id,turn_id,created_at,timeline_ms)
-        VALUES ('main','a',NULL,'first','2026-12-01',1),('topic','a','review','second','2026-12-01',2)")
-        .execute(&app.db).await.unwrap();
+    sqlx::query("INSERT INTO bot_topics(id,bot_id,title) VALUES ('review','a','Review')")
+        .execute(&app.db)
+        .await
+        .unwrap();
     let router = crate::common::http::router(app.state.clone());
     let path = format!("{TOPICS}/review/reload");
     let (status, _) = post(&router, "/api/v1/bots/b/topics/review/reload", Value::Null).await;
@@ -746,12 +788,6 @@ async fn reload_marks_only_the_open_topic_notice() {
     let (status, body) = post(&router, &path, Value::Null).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["data"]["topic_id"], "review");
-    let flags: Vec<bool> =
-        sqlx::query_scalar("SELECT reloaded FROM bot_no_reply_notices ORDER BY id")
-            .fetch_all(&app.db)
-            .await
-            .unwrap();
-    assert_eq!(flags, [false, true]);
 }
 
 #[tokio::test]

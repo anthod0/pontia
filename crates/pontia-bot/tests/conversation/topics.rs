@@ -626,9 +626,14 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
     };
     let sent = service.send_to_user(reply).await.unwrap();
     assert_eq!(sent.message.topics[0].id, topics[1].id);
-    let checks: Vec<Option<String>> = sqlx::query_scalar("SELECT topic_id FROM bot_reply_check_replies r JOIN bot_reply_checks c ON c.message_id=r.check_id WHERE r.reply_id=?")
-        .bind(&sent.message.id).fetch_all(&pool).await.unwrap();
-    assert_eq!(checks, vec![Some(topics[1].id.clone())]);
+    let pending = |id: String| {
+        sqlx::query_scalar::<_, bool>("SELECT no_reply FROM bot_messages WHERE id=?")
+            .bind(id)
+            .fetch_one(&pool)
+    };
+    assert!(pending(quoted.message.id.clone()).await.unwrap());
+    assert!(!pending(second.message.id.clone()).await.unwrap());
+    assert!(!sent.message.no_reply);
     let states: (bool,bool,bool) = sqlx::query_as("SELECT (SELECT awaiting_reply FROM bots WHERE bot_id=?),
         (SELECT awaiting_reply FROM bot_topics WHERE id=?),(SELECT awaiting_reply FROM bot_topics WHERE id=?)")
         .bind(&bot).bind(&topics[0].id).bind(&topics[1].id).fetch_one(&pool).await.unwrap();

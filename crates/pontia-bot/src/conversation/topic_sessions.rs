@@ -134,9 +134,6 @@ impl ConversationService {
                 .await?;
         }
         self.clear_topic_session(bot, topic).await?;
-        self.settle_reply_checks(bot, &activity).await?;
-        sqlx::query("UPDATE bot_no_reply_notices SET reloaded=1 WHERE id=(SELECT id FROM bot_no_reply_notices WHERE bot_id=? AND topic_id=? ORDER BY timeline_ms DESC,id DESC LIMIT 1)")
-            .bind(bot).bind(topic).execute(&self.control.db()).await?;
         activity.notify(super::ConversationUpdate::TopicChanged {
             topic_id: topic.into(),
         });

@@ -26,6 +26,7 @@ function message(n: number, content = String(n)): BotMessage {
   return {
     id: String(n),
     kind: "user_input",
+    no_reply: true,
     content,
     status: "normal",
     created_at: new Date(n).toISOString(),
@@ -70,12 +71,14 @@ test("shows cached entries before the network answers, then replaces them with t
   const timeline = new BotTimeline(testDevice, "first-paint");
   timeline.refresh();
   await waitFor(() => expect(timeline.entries.map((row) => row.id)).toEqual(["1", "2", "3"]));
+  expect(timeline.hasLiveStatus).toBe(false);
   expect(timeline.bot?.name).toBe("Cached");
   // Row 3 was removed and row 2 edited on the server since the cache was written.
   answer(page("first-paint", [message(1), message(2, "new text"), message(4)], "1"));
   await waitFor(() => expect(timeline.entries.map((row) => row.id)).toEqual(["1", "2", "4"]));
   expect(timeline.entries[1]).toMatchObject({ content: "new text" });
   expect(timeline.bot?.name).toBe("Bot");
+  expect(timeline.hasLiveStatus).toBe(true);
   expect(timeline.before).toBe("1");
   await waitFor(async () => expect(await cachedIds("first-paint")).toEqual(["1", "2", "4"]));
   timeline.destroy();
@@ -158,7 +161,7 @@ test("discards a snapshot written by another cache version", async () => {
   });
   const transaction = database.transaction("bot-timelines", "readwrite");
   const store = transaction.objectStore("bot-timelines");
-  store.put({ ...snapshot, version: 5 });
+  store.put({ ...snapshot, version: 6 });
   await new Promise((resolve) => (transaction.oncomplete = resolve));
   database.close();
   expect(await readCachedBotTimeline(testDevice.id, "versioned")).toBeNull();

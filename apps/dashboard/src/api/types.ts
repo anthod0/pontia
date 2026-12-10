@@ -162,7 +162,6 @@ export interface BotTopicMessageEntry extends BotMessage {
   membership: "root" | "context" | "reply";
 }
 export interface BotTopicMessagesPage {
-  no_reply?: { id: string; message_id: string; created_at: string; reloaded: boolean } | null;
   topic: BotTopicSummary;
   root_message: BotMessage | null;
   entries: (
@@ -172,6 +171,7 @@ export interface BotTopicMessagesPage {
   next_before: string | null;
 }
 export interface BotMessage {
+  no_reply: boolean;
   topics?: BotTopicRef[];
   root_topic?: BotTopicSummary;
   id: string;
@@ -213,8 +213,7 @@ export interface BotMessageSearchPage {
 
 export interface BotNotice {
   id: string;
-  kind: "turn.failed" | "session.error" | "session.exited" | "bot.no_reply";
-  reloaded?: boolean;
+  kind: "turn.failed" | "session.error" | "session.exited";
   created_at: string;
 }
 

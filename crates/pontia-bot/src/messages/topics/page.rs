@@ -238,14 +238,8 @@ impl TopicService {
                 .collect(),
         )
         .await?;
-        let no_reply = sqlx::query_as("SELECT id,message_id,created_at,reloaded FROM bot_no_reply_notices
-            WHERE bot_id=? AND topic_id=? AND message_id=(SELECT message_id FROM bot_topic_messages
-                WHERE topic_id=? AND membership='reply' ORDER BY message_timeline_ms DESC,message_id DESC LIMIT 1)
-            ORDER BY timeline_ms DESC,id DESC LIMIT 1")
-            .bind(bot).bind(id).bind(id).fetch_optional(&mut *tx).await?;
         tx.commit().await?;
         Ok(TopicMessagesPage {
-            no_reply,
             topic,
             root_message,
             entries,

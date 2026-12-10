@@ -5,7 +5,6 @@
   import BotTopicDetail from './BotTopicDetail.svelte'
   import BotMessageRow from './BotMessageRow.svelte'
   import BotCreateTopicDialog from './BotCreateTopicDialog.svelte'
-  import { compareBotEntries } from '$lib/botTimeline.svelte'
   import BotNoReplyNotice from './BotNoReplyNotice.svelte'
   import BotPeerExchange from './BotPeerExchange.svelte'
   import BotMessageFeed from './BotMessageFeed.svelte'
@@ -44,6 +43,9 @@
 {/snippet}
 {#snippet messageRow(entry: BotMessage)}
   <BotMessageRow workflows={workflows.data} {entry} {chat} {mobile} {rawId} onhideraw={()=>rawId=null} {ontodos} {onworkflowopen} onmenu={(id,event)=>actions?.openMenu(id,event)}/>
+  {#if chat.unansweredId === entry.id}
+    <div class="mt-3"><BotNoReplyNotice retrying={chat.reloading} {mobile} retry={chat.retryNoReply} /></div>
+  {/if}
 {/snippet}
 {#if creating}
   <BotCreateTopicDialog botId={chat.botId} message={creating} onclose={()=>creating=null} onopen={async id=>{
@@ -66,10 +68,6 @@
           {@render messageRow(entry)}
         {:else if entry.kind === 'workflow'}
           {@render workflowRow(entry)}
-        {:else if entry.kind === 'bot.no_reply'}
-          <BotNoReplyNotice createdAt={entry.created_at} active={entry.id === chat.activeNoReplyId}
-            historical={!!chat.latestReply && compareBotEntries(entry, chat.latestReply) < 0} idle={timeline.status.kind === 'idle'} retrying={chat.reloading}
-            retried={entry.id === chat.activeNoReplyId && chat.noReplyRetried} retryable={chat.canRetryNoReply} {mobile} retry={chat.retryNoReply} />
         {:else}
           <p class="flex items-center justify-center gap-2 text-center text-xs text-muted-foreground">
             <WarningCircleIcon class="size-4 shrink-0" />

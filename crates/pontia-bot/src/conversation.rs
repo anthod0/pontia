@@ -29,7 +29,6 @@ mod deletion;
 mod delivery;
 pub use deletion::DeletionBlockers;
 mod generation;
-mod no_reply;
 pub use generation::GenerationLimits;
 mod bookmarks;
 mod sessions;
@@ -184,8 +183,6 @@ pub struct Conversation {
 
 #[derive(Clone, Serialize, sqlx::FromRow)]
 pub struct Notice {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reloaded: Option<bool>,
     pub id: String,
     pub kind: String,
     pub created_at: String,
@@ -378,7 +375,6 @@ impl ConversationService {
                     "turn.failed" | "session.error" | "session.exited"
                 ) {
                     notices.push(Notice {
-                        reloaded: None,
                         id: event.event_id,
                         kind: event.event_type,
                         created_at: event.time,
@@ -386,17 +382,6 @@ impl ConversationService {
                 }
             }
         }
-        notices.extend(
-            self.no_reply_notices(
-                bot_id,
-                pontia_agent_control::queries::TimePage::Latest,
-                i64::MAX,
-                None,
-            )
-            .await?
-            .into_iter()
-            .map(|row| row.notice),
-        );
         let status = self.work_status(&bot, &activity).await?;
         Ok(Conversation {
             bot,
@@ -506,6 +491,21 @@ impl ConversationService {
         self.messages.replace_links(&bot.bot_id, links).await?;
         self.activity(&bot.bot_id)
             .notify(ConversationUpdate::Changed);
+        Ok(())
+    }
+
+    pub async fn acknowledge_reply(&self, session: &str) -> Result<()> {
+        let (bot, topic) = self.require_conversation_session(session).await?;
+        let changed =
+            crate::messages::clear_no_reply(&self.control.db(), &bot, topic.as_deref(), session)
+                .await?;
+        if changed {
+            let update = match topic {
+                Some(topic_id) => ConversationUpdate::TopicChanged { topic_id },
+                None => ConversationUpdate::Changed,
+            };
+            self.activity(&bot).notify(update);
+        }
         Ok(())
     }
 

@@ -282,28 +282,33 @@ export function createBotChat(botId: string) {
     await deliver(content, sentQuote, topic ?? undefined);
   }
 
-  const latestReply = $derived(timeline.entries.findLast((row) => row.kind === "bot_reply"));
-  const latestOutcome = $derived(
-    timeline.entries.findLast((row) => row.kind === "bot_reply" || row.kind === "bot.no_reply"),
-  );
-  const activeNoReplyId = $derived(
-    latestOutcome?.kind === "bot.no_reply" ? latestOutcome.id : null,
-  );
-  const noReplyRetry = $derived.by(() => {
-    const noticeIndex = timeline.entries.findIndex((row) => row.id === activeNoReplyId);
-    if (noticeIndex < 0) return { message: undefined, retried: false };
-    const message = timeline.entries
-      .slice(0, noticeIndex)
-      .findLast((row) => row.kind === "user_input");
-    const userMessage = message?.kind === "user_input" ? message : undefined;
-    const retried =
-      userMessage !== undefined &&
-      timeline.entries
-        .slice(noticeIndex + 1)
-        .some((row) => row.kind === "user_input" && row.content === userMessage.content);
-    return { message: userMessage, retried };
+  const unanswered = $derived.by(() => {
+    let last;
+    if (view.topic) {
+      if (
+        detail.topic?.id !== view.topic ||
+        detail.topic.status !== "open" ||
+        detail.topic.work_status.kind !== "idle" ||
+        detail.query.error
+      )
+        return;
+      last = detail.entries.findLast((entry) => entry.membership === "reply");
+      if (detail.focused && detail.topic.latest_reply?.id !== last?.id) return;
+    } else {
+      if (
+        !timeline.hasLiveStatus ||
+        timeline.status.kind !== "idle" ||
+        timeline.historyError ||
+        timeline.refreshError ||
+        timeline.generationNotice
+      )
+        return;
+      last = timeline.entries.findLast(
+        (entry) => entry.kind !== "workflow" && entry.kind !== "peer_message",
+      );
+    }
+    if (last?.kind === "user_input" && last.status === "normal" && last.no_reply) return last;
   });
-  let retriedNoticeId = $state<string | null>(null);
   const reloading = $derived(!!reloadOperations[scope]);
   function showReloadError(error: unknown) {
     if (isAbortError(error)) return;
@@ -332,26 +337,11 @@ export function createBotChat(botId: string) {
   async function retryNoReply() {
     const draftScope = scope;
     const topic = view.topic;
-    const notice = detail.noReply;
-    const message = topic
-      ? detail.entries.find(
-          (entry) => entry.id === notice?.message_id && entry.kind === "user_input",
-        )
-      : noReplyRetry.message;
-    const retried = topic ? retriedNoticeId === notice?.id : noReplyRetry.retried;
-    const noticeId = topic ? notice?.id : activeNoReplyId;
-    if (
-      topic &&
-      (detail.topic?.id !== topic ||
-        detail.topic.status !== "open" ||
-        detail.topic.work_status.kind !== "idle")
-    )
-      return;
-    if (reloading || retried || message?.kind !== "user_input" || !noticeId) return;
+    const message = unanswered;
+    if (reloading || !message) return;
     const operation = (async () => {
       await reloadSession(topic);
       await deliver(message.content, null, topic ?? undefined);
-      retriedNoticeId = noticeId;
     })();
     reloadOperations[draftScope] = operation;
     try {
@@ -540,22 +530,11 @@ export function createBotChat(botId: string) {
     get missingQuotes() {
       return missingQuotes;
     },
-    get activeNoReplyId() {
-      return activeNoReplyId;
-    },
-    get latestReply() {
-      return latestReply;
-    },
-    get noReplyRetried() {
-      return view.topic
-        ? retriedNoticeId === detail.noReply?.id
-        : noReplyRetry.retried || retriedNoticeId === activeNoReplyId;
+    get unansweredId() {
+      return unanswered?.id;
     },
     get reloading() {
       return reloading;
-    },
-    get canRetryNoReply() {
-      return noReplyRetry.message !== undefined && !noReplyRetry.retried;
     },
     get queued() {
       return !!queuedMessages[view.topic ?? botId];

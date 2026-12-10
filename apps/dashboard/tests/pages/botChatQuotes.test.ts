@@ -1614,13 +1614,7 @@ test.each([false, true])(
     vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
       topic: renewalTopic,
       root_message: reply,
-      entries: [{ ...input, membership: "reply" }],
-      no_reply: {
-        id: "notice",
-        message_id: input.id,
-        created_at: input.created_at,
-        reloaded: false,
-      },
+      entries: [{ ...input, no_reply: true, membership: "reply" }],
       next_before: null,
     });
     const pending = Promise.withResolvers<void>();

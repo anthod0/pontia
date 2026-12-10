@@ -23,7 +23,7 @@ function message(n: number, from: string, to: string, content = ""): BotPeerMess
 
 test("groups both directions across threads until another peer or timeline entry intervenes", () => {
   const notice = {
-    kind: "bot.no_reply" as const,
+    kind: "turn.failed" as const,
     id: "notice",
     created_at: new Date().toISOString(),
   };

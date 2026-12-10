@@ -189,7 +189,6 @@
   "bots.hideExchange": "Hide",
   "bots.noReplyRetry": "Retry",
   "bots.noReplyRetryHint": "Reload the session and resend your previous message",
-  "bots.noReplyRetried": "Retried",
   "bots.reloadReady": "The next message will start a new session with the latest settings.",
   "bots.queuedAfterTurn": "Message queued for the next turn",
   "bots.sendFailed": "Message failed to send",

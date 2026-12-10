@@ -84,12 +84,6 @@ async fn peer_delivery_wakes_the_target_and_replies_share_a_timeline_thread() {
                 && i.input.contains(&first.id)
                 && i.input.ends_with("peer content"))
     );
-    let checks: i64 = sqlx::query_scalar("SELECT count(*) FROM bot_reply_checks WHERE bot_id=?")
-        .bind(&b)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(checks, 0);
     for bot in [&a, &b] {
         let timeline = serde_json::to_value(
             service

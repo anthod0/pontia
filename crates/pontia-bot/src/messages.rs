@@ -145,6 +145,7 @@ pub struct BotMessage {
     pub content: String,
     pub created_at: String,
     pub status: MessageStatus,
+    pub no_reply: bool,
     pub bookmarked_at: Option<String>,
     #[sqlx(default, json(nullable))]
     pub todo: Option<Todo>,
@@ -311,11 +312,6 @@ impl MessageService {
                     .fetch_one(&mut *tx)
                     .await?;
             topics::attach_reply(&mut tx, &message, &topic).await?;
-            sqlx::query("DELETE FROM bot_no_reply_notices WHERE bot_id=? AND topic_id=?")
-                .bind(bot_id)
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
             message.topics.push(topic);
         }
         let mut resolved = Vec::new();
@@ -362,18 +358,7 @@ impl MessageService {
                 at,
             });
         }
-        // The reply insert holds the SQLite write lock, so terminal and dispatch facts
-        // cannot move across this watermark before the reply commits.
-        let position = pontia_agent_control::EventDeliveryService::head_in(&mut tx).await?;
-        sqlx::query(
-            "INSERT INTO bot_reply_check_replies(check_id,reply_id,event_position)
-            SELECT message_id, ?, ? FROM bot_reply_checks WHERE bot_id=? AND topic_id IS ? AND session_id=?",
-        )
-        .bind(&message.id)
-        .bind(position)
-        .bind(bot_id).bind(topic_id).bind(session_id)
-        .execute(&mut *tx)
-        .await?;
+        clear_no_reply(&mut *tx, bot_id, topic_id, session_id).await?;
         tx.commit().await?;
         Ok(SentReply {
             message,
@@ -521,7 +506,7 @@ impl MessageService {
     pub(crate) async fn retry(&self, bot_id: &str, id: &str) -> Result<BotMessage> {
         let mut tx = self.pool.begin().await?;
         let mut message = sqlx::query_as(
-            "UPDATE bot_messages SET status = 'normal'
+            "UPDATE bot_messages SET status = 'normal', no_reply=1
              WHERE bot_id = ? AND id = ? AND status = 'failed' RETURNING *",
         )
         .bind(bot_id)
@@ -556,6 +541,32 @@ impl MessageService {
     }
 }
 
+pub(crate) async fn clear_no_reply<'a>(
+    executor: impl sqlx::SqliteExecutor<'a>,
+    bot: &str,
+    topic: Option<&str>,
+    session: &str,
+) -> Result<bool> {
+    let result = sqlx::query(
+        "UPDATE bot_messages SET no_reply=0 WHERE bot_id=?1 AND no_reply=1
+         AND (SELECT topic_id FROM bot_topic_messages
+              WHERE message_id=bot_messages.id AND membership='reply') IS ?2
+         AND CASE WHEN ?2 IS NULL THEN EXISTS (
+             SELECT 1 FROM bots WHERE bot_id=?1 AND current_session_id=?3
+         ) ELSE EXISTS (
+             SELECT 1 FROM bot_topics t JOIN sessions s ON s.application_ref=t.session_ref
+             WHERE t.bot_id=?1 AND t.id=?2 AND t.status='open' AND s.session_id=?3
+               AND s.application_id='bot' AND s.state NOT IN ('exited','error')
+         ) END",
+    )
+    .bind(bot)
+    .bind(topic)
+    .bind(session)
+    .execute(executor)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 async fn link_message(
     tx: &mut sqlx::SqliteConnection,
     message: &BotMessage,
@@ -585,13 +596,14 @@ async fn append_message<'a>(
         return Err(Error::Domain("message content cannot be empty".into()));
     }
     sqlx::query_as(
-        "INSERT INTO bot_messages (id, bot_id, kind, content, link_source)
-             SELECT ?, bot_id, ?, ?, ? FROM bots WHERE bot_id = ? RETURNING *",
+        "INSERT INTO bot_messages (id, bot_id, kind, content, link_source, no_reply)
+             SELECT ?, bot_id, ?, ?, ?, ? FROM bots WHERE bot_id = ? RETURNING *",
     )
     .bind(format!("bmsg_{}", uuid::Uuid::now_v7()))
     .bind(kind)
     .bind(content)
     .bind(link_source)
+    .bind(kind == MessageKind::UserInput)
     .bind(bot_id)
     .fetch_optional(executor)
     .await?

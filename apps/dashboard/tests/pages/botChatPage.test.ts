@@ -805,15 +805,11 @@ function unansweredPage(entries: BotMessagePage["entries"]): BotMessagePage {
 const firstUnanswered = [
   {
     id: "first-input",
+    no_reply: true,
     kind: "user_input" as const,
     content: "Earlier message",
     status: "normal" as const,
     created_at: "2026-11-20T00:00:00Z",
-  },
-  {
-    id: "first",
-    kind: "bot.no_reply" as const,
-    created_at: "2026-11-20T00:00:01Z",
   },
 ];
 
@@ -822,18 +818,21 @@ test("offers retry only for the latest unanswered turn while the Bot is idle", a
     ...firstUnanswered,
     {
       id: "second-input",
+      no_reply: true,
       kind: "user_input",
       content: "Latest message",
       status: "normal",
       created_at: "2026-11-20T00:00:02Z",
     },
-    { id: "second", kind: "bot.no_reply", created_at: "2026-11-20T00:00:03Z" },
   ]);
   vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () => structuredClone(page));
   render(BotChatPage, { botId: bot.bot_id });
   const log = within(await screen.findByRole("log"));
   const action = await log.findByRole("button", { name: "Retry" });
-  expect(action.closest("[data-bot-entry-id]")).toHaveAttribute("data-bot-entry-id", "second");
+  expect(action.closest("[data-bot-entry-id]")).toHaveAttribute(
+    "data-bot-entry-id",
+    "second-input",
+  );
 
   page.status = { kind: "processing" };
   stream.push({ type: "changed" });
@@ -841,6 +840,9 @@ test("offers retry only for the latest unanswered turn while the Bot is idle", a
   page.status = { kind: "idle" };
   stream.push({ type: "changed" });
   await log.findByRole("button", { name: "Retry" });
+  page.entries.push({ id: "failed", kind: "turn.failed", created_at: "2026-11-20T00:00:03Z" });
+  stream.push({ type: "changed" });
+  await waitFor(() => expect(log.queryByRole("button", { name: "Retry" })).toBeNull());
   page.entries.push({
     id: "reply",
     kind: "bot_reply",
@@ -848,6 +850,18 @@ test("offers retry only for the latest unanswered turn while the Bot is idle", a
     content: "Done",
     created_at: "2026-11-20T00:00:04Z",
   });
+  stream.push({ type: "changed" });
+  await waitFor(() => expect(log.queryByRole("button", { name: "Retry" })).toBeNull());
+});
+
+test("an external reply removes retry without adding a chat message", async () => {
+  const input = { ...firstUnanswered[0] };
+  const page = unansweredPage([input]);
+  vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () => structuredClone(page));
+  render(BotChatPage, { botId: bot.bot_id });
+  const log = within(await screen.findByRole("log"));
+  await log.findByRole("button", { name: "Retry" });
+  input.no_reply = false;
   stream.push({ type: "changed" });
   await waitFor(() => expect(log.queryByRole("button", { name: "Retry" })).toBeNull());
 });
@@ -863,10 +877,10 @@ test("reloads before visibly resending the unanswered input with its quote and a
       id: "input",
       kind: "user_input",
       content: input,
+      no_reply: true,
       status: "normal",
       created_at: "2026-11-20T00:00:00Z",
     },
-    { id: "notice", kind: "bot.no_reply", created_at: "2026-11-20T00:00:01Z" },
   ]);
   vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () => structuredClone(page));
   const reload = vi.spyOn(testDevice.api, "reloadBot").mockResolvedValue();

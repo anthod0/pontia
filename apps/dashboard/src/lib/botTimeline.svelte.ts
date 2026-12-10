@@ -27,7 +27,6 @@ function equalEntry(a: BotEntry, b: BotEntry): boolean {
     a.kind === b.kind &&
     a.created_at === b.created_at &&
     (a.kind !== "workflow" || (b.kind === "workflow" && a.title === b.title)) &&
-    (a.kind !== "bot.no_reply" || (b.kind === "bot.no_reply" && a.reloaded === b.reloaded)) &&
     (a.kind !== "peer_message" ||
       (b.kind === "peer_message" &&
         a.delivery_status === b.delivery_status &&
@@ -37,6 +36,7 @@ function equalEntry(a: BotEntry, b: BotEntry): boolean {
       ("status" in b &&
         a.content === b.content &&
         a.status === b.status &&
+        a.no_reply === b.no_reply &&
         a.bookmarked_at === b.bookmarked_at &&
         JSON.stringify(a.root_topic) === JSON.stringify(b.root_topic) &&
         JSON.stringify(a.topics) === JSON.stringify(b.topics) &&
@@ -74,7 +74,11 @@ export class BotTimeline {
   private stale = new Set<string>();
   private noticeSession: string | null = null;
   // Entries restored from the device cache, shown until the first latest page replaces them.
-  private cached = false;
+  private cached = $state(false);
+
+  get hasLiveStatus() {
+    return this.bot !== null && !this.cached;
+  }
   private deleted = false;
   private rebaseHistory = false;
   private pending: "changed" | "reset" | null = null;
@@ -333,9 +337,7 @@ export class BotTimeline {
       this.before = latest.next_before;
     }
     if (rotated) {
-      this.entries = this.entries.filter(
-        (row) => "content" in row || row.kind === "bot.no_reply" || row.kind === "workflow",
-      );
+      this.entries = this.entries.filter((row) => "content" in row || row.kind === "workflow");
       this.known.clear();
       for (const row of this.entries) this.known.set(row.id, row);
       this.rebaseHistory = this.before !== null;

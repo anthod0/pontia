@@ -9,7 +9,6 @@
   import { t, currentLocale } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
   import ScrollToBottomButton from '../chat/ScrollToBottomButton.svelte'
-  import BotNoReplyNotice from './BotNoReplyNotice.svelte'
   import BotPeerExchange from './BotPeerExchange.svelte'
   import { groupPeerExchanges, type PeerExchange } from './peerExchanges'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
@@ -217,13 +216,6 @@
               <div class="group/entry" data-bot-entry-id={current.entry.id} data-highlighted={marked === current.entry.id ? '' : undefined}>
                 {@render row(current.entry)}
               </div>
-              {#if detail.noReply?.message_id === current.entry.id && detail.noReply}
-                <div class="mt-3">
-                  <BotNoReplyNotice createdAt={detail.noReply.created_at} active historical={false}
-                    idle={topic.work_status.kind === 'idle'} retrying={chat.reloading} retried={chat.noReplyRetried}
-                    retryable={current.entry.kind === 'user_input'} {mobile} retry={chat.retryNoReply} />
-                </div>
-              {/if}
             {:else if current.kind === 'workflow'}
               {@render workflowRow(current.entry)}
             {:else if current.kind === 'peer_exchange'}

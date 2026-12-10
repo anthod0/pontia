@@ -54,15 +54,6 @@ impl TimedEntry {
     }
 }
 
-impl From<super::no_reply::TimedNotice> for TimedEntry {
-    fn from(row: super::no_reply::TimedNotice) -> Self {
-        Self {
-            ms: row.timeline_ms,
-            entry: TimelineEntry::Notice(row.notice),
-        }
-    }
-}
-
 impl From<super::peer::PeerMessage> for TimedEntry {
     fn from(message: super::peer::PeerMessage) -> Self {
         Self {
@@ -86,7 +77,6 @@ impl From<SessionEventSummary> for TimedEntry {
         Self {
             ms: row.timeline_ms,
             entry: TimelineEntry::Notice(Notice {
-                reloaded: None,
                 id: row.event_id,
                 kind: row.event_type,
                 created_at: row.occurred_at,
@@ -227,12 +217,6 @@ impl ConversationService {
         .pop()
         {
             Some(TimedEntry::from(peer))
-        } else if let Some(notice) = self
-            .no_reply_notices(&bot.bot_id, TimePage::Latest, 1, Some(id))
-            .await?
-            .pop()
-        {
-            Some(TimedEntry::from(notice))
         } else if let Some(session) = &bot.current_session_id {
             self.control
                 .queries()
@@ -307,12 +291,6 @@ impl ConversationService {
                 .await?;
             rows.extend(notices.into_iter().map(TimedEntry::from));
         }
-        rows.extend(
-            self.no_reply_notices(&bot.bot_id, page, i64::from(limit), None)
-                .await?
-                .into_iter()
-                .map(TimedEntry::from),
-        );
         if let Some(workflows) = &self.workflows {
             rows.extend(
                 workflows
