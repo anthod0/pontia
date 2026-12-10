@@ -4,7 +4,10 @@ use super::{
 };
 use crate::{adoption, api, shared::Shared};
 use pontia_agent_control::{EventIngestService, ReportedFact};
-use pontia_core::{Error, Result, domain::EventType};
+use pontia_core::{
+    Error, Result,
+    domain::{EventType, FailureCategory, FailureInfo},
+};
 use serde_json::json;
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -90,17 +93,28 @@ impl Bus {
                         session_id: item.session_id.clone(),
                         turn_id: Some(turn_id),
                         report_key: Some(format!(
-                            "opencode:{}:service-restarted",
-                            binding.client_session_key
+                            "opencode:{}:{}:service-restarted",
+                            binding.client_session_key, service.instance_id
                         )),
-                        fact_type: EventType::TurnInterrupted,
+                        fact_type: EventType::TurnFailed,
                         data: json!({
                             "native_turn_id":payload["native_turn_id"],
-                            "failure":{"message":"opencode_service_restarted"},
+                            "failure":FailureInfo {
+                                category: FailureCategory::ClientProcess,
+                                summary: "OpenCode service restarted during the turn".into(),
+                                code: Some("opencode_service_restarted".into()),
+                                detail: None,
+                                retryable: true,
+                            },
                         }),
                     })
                     .await
                     .map_err(report_error)?;
+                self.shared
+                    .executions
+                    .lock()
+                    .await
+                    .remove(&binding.client_session_key);
             }
             events
                 .store()

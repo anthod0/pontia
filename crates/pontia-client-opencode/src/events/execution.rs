@@ -1,9 +1,14 @@
 use super::{cursor::advance_cursor, report_error};
 use crate::{
-    api, live_output,
+    api,
+    failure::failure_info,
+    live_output,
     shared::{Execution, Shared},
 };
-use pontia_agent_control::{EventIngestService, ReportedFact, turns::NativeTurnObservation};
+use pontia_agent_control::{
+    EventIngestService, PontiaEvent, PontiaEventSource, PontiaEventType, ReportedFact,
+    turns::NativeTurnObservation,
+};
 use pontia_core::{Result, domain::EventType};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -35,7 +40,6 @@ pub(super) async fn delivered(
         let Some(execution) = executions.get_mut(native) else {
             return Ok(());
         };
-        execution.input_summary = summary.clone();
         execution.input_delivered = true;
         execution.input_message_id = Some(message.into());
         execution.clone()
@@ -109,85 +113,113 @@ pub(super) async fn terminal(
     event: &Value,
 ) -> Result<()> {
     rehydrate_execution(events, shared, session, native).await?;
-    let Some(execution) = shared.executions.lock().await.remove(native) else {
-        return Ok(());
-    };
+    let execution = shared.executions.lock().await.get(native).cloned();
+    let failed = kind == "session.execution.failed";
+    let report_key = format!("opencode:{native}:{}", seq.unwrap_or(0));
     shared
         .tool_names
         .lock()
         .await
         .retain(|(session, _), _| session != native);
-    if !execution.input_delivered {
+    let Some(execution) = execution.filter(|execution| execution.input_delivered) else {
+        // A reconnect can replay a terminal fact committed just before the cursor advanced.
+        if failed
+            && events
+                .store()
+                .queries()
+                .find_by_report_key(session, EventType::TurnFailed, &report_key)
+                .await?
+                .is_none()
+        {
+            report_session_error(events, session, &data["error"], seq).await?;
+        }
+        shared.executions.lock().await.remove(native);
         return Ok(());
-    }
+    };
     let terminal = match kind {
         "session.execution.succeeded" => EventType::TurnCompleted,
         "session.execution.failed" => EventType::TurnFailed,
         _ => EventType::TurnInterrupted,
     };
-    let messages = client.messages(native).await?;
+    let messages = match client.messages(native).await {
+        Ok(messages) => messages,
+        Err(error) if failed => {
+            tracing::warn!(native, %error, "OpenCode failed turn history unavailable");
+            Vec::new()
+        }
+        Err(error) => return Err(error),
+    };
     let output = last_assistant_text(&messages);
     let history_anchor = execution
         .input_message_id
         .as_deref()
         .and_then(|input| terminal_history_anchor(&messages, input));
-    let failure = if kind == "session.execution.failed" {
-        data["error"]["message"]
-            .as_str()
-            .map(str::to_owned)
-            .or_else(|| Some(data["error"].to_string()))
+    let failure = if failed {
+        json!(failure_info(&data["error"]))
     } else {
-        data["reason"].as_str().map(str::to_owned)
+        json!({"message":data["reason"].as_str()})
     };
-    if let Some(turn_id) = execution.turn_id {
-        let report_key = format!("opencode:{native}:{}", seq.unwrap_or(0));
-        if let Some(output) = output {
-            events
-                .report_fact(ReportedFact {
-                    session_id: session.into(),
-                    turn_id: Some(turn_id.clone()),
-                    report_key: Some(report_key.clone()),
-                    fact_type: EventType::TurnOutput,
-                    data: json!({"native_turn_id":execution.native_turn_id,"output":{"summary":output}}),
-                })
-                .await
-                .map_err(report_error)?;
-        }
+    if let Some(output) = output {
         events
             .report_fact(ReportedFact {
                 session_id: session.into(),
-                turn_id: Some(turn_id),
-                report_key: Some(report_key),
-                fact_type: terminal,
+                turn_id: execution.turn_id.clone(),
+                report_key: Some(report_key.clone()),
+                fact_type: EventType::TurnOutput,
                 data: json!({
                     "native_turn_id":execution.native_turn_id,
-                    "opencode_history_anchor":history_anchor,
-                    "native_completed_at":event["created"],
-                    "observation":"opencode",
-                    "failure":{"message":failure},
+                    "output":{"summary":output},
                 }),
             })
             .await
             .map_err(report_error)?;
-    } else {
-        events
-            .native_turns()
-            .observe_turn(
-                session,
-                None,
-                NativeTurnObservation {
-                    native_turn_id: execution.native_turn_id,
-                    input_summary: execution.input_summary,
-                    output_summary: output,
-                    terminal: Ok(Some(terminal)),
-                    started_at: execution.started_at,
-                    completed_at: event["created"].clone(),
-                    failure,
-                    origin: "opencode".into(),
-                },
-            )
-            .await?;
     }
+    events
+        .report_fact(ReportedFact {
+            session_id: session.into(),
+            turn_id: execution.turn_id,
+            report_key: Some(report_key),
+            fact_type: terminal,
+            data: json!({
+                "native_turn_id":execution.native_turn_id,
+                "opencode_history_anchor":history_anchor,
+                "native_completed_at":event["created"],
+                "observation":"opencode",
+                "failure":failure,
+            }),
+        })
+        .await
+        .map_err(report_error)?;
+    shared.executions.lock().await.remove(native);
+    Ok(())
+}
+
+pub(super) async fn report_session_error(
+    events: &EventIngestService,
+    session: &str,
+    error: &Value,
+    seq: Option<u64>,
+) -> Result<()> {
+    if let Some(seq) = seq
+        && events
+            .store()
+            .queries()
+            .latest_event(session, EventType::SessionError)
+            .await?
+            .is_some_and(|payload| payload["opencode_log_seq"].as_u64() == Some(seq))
+    {
+        return Ok(());
+    }
+    events
+        .ingest_pontia_event(PontiaEvent::new(
+            session,
+            None,
+            PontiaEventSource::SystemMonitor,
+            "opencode",
+            PontiaEventType::SessionError,
+            json!({"failure":failure_info(error), "opencode_log_seq":seq}),
+        ))
+        .await?;
     Ok(())
 }
 
@@ -223,7 +255,6 @@ pub(super) async fn rehydrate_execution(
             native_turn_id: native_turn_id.into(),
             stream_id: format!("{native}:{native_turn_id}"),
             turn_id: Some(turn_id),
-            input_summary: payload["input"]["summary"].as_str().map(str::to_owned),
             input_delivered: true,
             input_message_id,
             started_at: payload["metadata"]["native_started_at"].clone(),

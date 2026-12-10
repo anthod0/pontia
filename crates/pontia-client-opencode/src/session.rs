@@ -689,21 +689,70 @@ async fn replay_fork_turns(
                     .join("\n")
             })
             .filter(|text| !text.is_empty());
+        let idle = &messages[end];
+        let terminal = match idle["outcome"].as_str() {
+            Some("failed") => EventType::TurnFailed,
+            Some("interrupted") => EventType::TurnInterrupted,
+            Some("succeeded") => EventType::TurnCompleted,
+            _ => return Err(Error::Domain("Invalid OpenCode idle outcome".into())),
+        };
+        let native_turn_id = format!("history:{head}");
         events
             .native_turns()
             .observe_turn(
                 session,
                 None,
                 NativeTurnObservation {
-                    native_turn_id: format!("history:{head}"),
+                    native_turn_id: native_turn_id.clone(),
                     input_summary,
-                    output_summary,
-                    terminal: Ok(Some(EventType::TurnCompleted)),
+                    output_summary: None,
+                    terminal: Ok(None),
                     started_at: slice[0]["time"]["created"].clone(),
-                    completed_at: slice[slice.len() - 1]["time"]["created"].clone(),
+                    completed_at: serde_json::Value::Null,
                     failure: None,
                     origin: "opencode".into(),
                 },
+            )
+            .await?;
+        if events
+            .native_turns()
+            .running_turn_id(session, &native_turn_id)
+            .await?
+            .is_none()
+        {
+            continue;
+        }
+        if let Some(output) = output_summary {
+            events
+                .report_client_fact(
+                    session,
+                    None,
+                    EventType::TurnOutput,
+                    json!({"native_turn_id":native_turn_id, "output":{"summary":output}}),
+                )
+                .await?;
+        }
+        let failure = (terminal == EventType::TurnFailed).then(|| {
+            let error = idle.get("error").or_else(|| {
+                slice
+                    .iter()
+                    .rev()
+                    .filter(|message| message["type"] == "assistant")
+                    .find_map(|message| message.get("error"))
+            });
+            crate::failure::failure_info(error.unwrap_or(&serde_json::Value::Null))
+        });
+        events
+            .report_client_fact(
+                session,
+                None,
+                terminal,
+                json!({
+                    "native_turn_id":native_turn_id,
+                    "native_completed_at":idle["time"]["created"],
+                    "failure":failure,
+                    "observation":"opencode",
+                }),
             )
             .await?;
     }

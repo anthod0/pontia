@@ -212,7 +212,7 @@ async fn finalize_fork(
     Ok(())
 }
 
-pub(crate) async fn resume_exited(
+pub(crate) async fn resume_terminal_session(
     events: &EventIngestService,
     session: &str,
     native: &str,
@@ -222,7 +222,7 @@ pub(crate) async fn resume_exited(
     let Some(view) = events.store().queries().get_session(session).await? else {
         return Ok(());
     };
-    if view.state != "exited" {
+    if !matches!(view.state.as_str(), "exited" | "error") {
         return Ok(());
     }
     events.store().require_active_workspace(cwd).await?;

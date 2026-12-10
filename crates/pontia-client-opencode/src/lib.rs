@@ -3,6 +3,7 @@ pub mod api;
 mod auth;
 pub mod configuration;
 mod events;
+mod failure;
 mod history;
 mod ids;
 pub mod install;

@@ -1,6 +1,6 @@
 use super::{
     cursor::advance_cursor,
-    execution::{delivered, terminal},
+    execution::{delivered, report_session_error, terminal},
     report_error,
 };
 use crate::{
@@ -105,7 +105,7 @@ pub(super) async fn process_event(
                 if let Some(session) = session {
                     if kind == "session.execution.started" {
                         let info = client.session(native).await?.unwrap_or_default();
-                        adoption::resume_exited(
+                        adoption::resume_terminal_session(
                             events,
                             &session,
                             native,
@@ -120,7 +120,6 @@ pub(super) async fn process_event(
                                 native_turn_id,
                                 stream_id: format!("{native}:{}", seq.unwrap_or(0)),
                                 turn_id: None,
-                                input_summary: None,
                                 input_delivered: false,
                                 input_message_id: None,
                                 started_at: event["created"].clone(),
@@ -155,6 +154,33 @@ pub(super) async fn process_event(
                 )
                 .await?;
             }
+        }
+        "error" | "session.error" => {
+            let error = data.get("error").unwrap_or(data);
+            if let Some(native) = native {
+                if let Some(binding) = events
+                    .store()
+                    .bindings()
+                    .binding_for_client_session("opencode", native)
+                    .await?
+                {
+                    report_session_error(events, &binding.session_id, error, seq).await?;
+                }
+            } else {
+                return Err(Error::Unavailable(
+                    crate::failure::failure_info(error).summary,
+                ));
+            }
+        }
+        "session.step.failed" | "session.retry.scheduled" => {
+            let failure = crate::failure::failure_info(&data["error"]);
+            tracing::warn!(
+                kind,
+                native,
+                code = failure.code,
+                message = failure.summary,
+                "OpenCode execution diagnostic"
+            );
         }
         "session.deleted" => {
             if let Some(native) = native

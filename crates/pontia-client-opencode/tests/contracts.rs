@@ -857,7 +857,12 @@ async fn global_events(State(state): State<FakeState>) -> Response {
     state.inner.lock().await.subscribers.push(sender.clone());
     let _ = sender.send(json!({"type":"server.connected","data":{"streamID":"test"}}));
     let stream = UnboundedReceiverStream::new(receiver).flat_map(|value| {
-        let frame = format!("data: {value}\n\n").into_bytes();
+        let frame = if value["type"] == "error" {
+            format!("event: error\ndata: {}\n\n", value["data"])
+        } else {
+            format!("data: {value}\n\n")
+        }
+        .into_bytes();
         let chunks = if let Some(at) = frame.iter().position(|byte| !byte.is_ascii()) {
             vec![
                 Ok::<_, Infallible>(Bytes::copy_from_slice(&frame[..at + 1])),
@@ -1621,6 +1626,161 @@ async fn stale_cursor_replay_deduplicates_durable_turn_facts() {
 }
 
 #[tokio::test]
+async fn failure_before_delivery_is_reported_without_a_phantom_turn() {
+    let harness = Harness::new().await;
+    let native = "ses_early_failure";
+    harness
+        .fake
+        .create_tui(native, &harness.workspace, None, false)
+        .await;
+    let session = harness.wait_binding(native).await.unwrap().session_id;
+    harness
+        .fake
+        .emit(native, "session.execution.started", json!({}))
+        .await;
+    let error = json!({"name":"APIError","code":"expired_token","statusCode":401,"message":"Sign in again"});
+    harness
+        .fake
+        .emit(native, "session.execution.failed", json!({"error":error}))
+        .await;
+    harness.wait_state(&session, "error").await;
+    let view = harness
+        .app
+        .queries()
+        .get_session(&session)
+        .await
+        .unwrap()
+        .unwrap();
+    let failure = view.failure.unwrap();
+    assert_eq!(failure.category, pontia_core::domain::FailureCategory::Auth);
+    assert_eq!(failure.code.as_deref(), Some("expired_token"));
+    assert_eq!(
+        serde_json::from_str::<Value>(&failure.detail.unwrap()).unwrap(),
+        error
+    );
+    assert!(
+        harness
+            .app
+            .queries()
+            .list_turns(&session)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    harness.fake.tui_turn(native, "msg_retry", "retry").await;
+    harness.wait_state(&session, "busy").await;
+    assert!(
+        harness
+            .app
+            .queries()
+            .get_session(&session)
+            .await
+            .unwrap()
+            .unwrap()
+            .failure
+            .is_none()
+    );
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn session_scoped_sse_error_preserves_the_provider_diagnostic() {
+    let harness = Harness::new().await;
+    let native = "ses_sse_error";
+    harness
+        .fake
+        .create_tui(native, &harness.workspace, None, false)
+        .await;
+    let session = harness.wait_binding(native).await.unwrap().session_id;
+    harness
+        .fake
+        .emit_ephemeral(
+            native,
+            "error",
+            json!({"error":{"type":"provider.transport","message":"Connection lost"}}),
+        )
+        .await;
+    harness.wait_state(&session, "error").await;
+    let failure = harness
+        .app
+        .queries()
+        .get_session(&session)
+        .await
+        .unwrap()
+        .unwrap()
+        .failure
+        .unwrap();
+    assert_eq!(
+        failure.category,
+        pontia_core::domain::FailureCategory::Network
+    );
+    assert_eq!(failure.code.as_deref(), Some("provider.transport"));
+    assert!(failure.retryable);
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn fork_replays_failure_and_interruption() {
+    let harness = Harness::new().await;
+    let native = "ses_fork_failure";
+    harness
+        .fake
+        .create_tui(native, &harness.workspace, None, false)
+        .await;
+    let session = harness.wait_binding(native).await.unwrap().session_id;
+    harness.fake.tui_turn(native, "msg_first", "first").await;
+    harness.fake.interrupt_tui(native).await;
+    harness.wait_state(&session, "interrupted").await;
+    harness.fake.tui_turn(native, "msg_second", "second").await;
+    let error = json!({"type":"provider.rate-limit","message":"Limit reached","status":429});
+    harness
+        .fake
+        .inner
+        .lock()
+        .await
+        .messages
+        .get_mut(native)
+        .unwrap()
+        .push(json!({
+            "id":"msg_failed","type":"idle","outcome":"failed","error":error,"time":{"created":3}
+        }));
+    harness
+        .fake
+        .emit(native, "session.execution.failed", json!({"error":error}))
+        .await;
+    harness.wait_state(&session, "idle").await;
+    let turns = harness.app.queries().list_turns(&session).await.unwrap();
+    let failure = turns[1].failure.as_ref().unwrap();
+    assert_eq!(
+        failure.category,
+        pontia_core::domain::FailureCategory::Quota
+    );
+    assert_eq!(failure.code.as_deref(), Some("provider.rate-limit"));
+    let outcome = harness
+        .app
+        .session_commands()
+        .fork_session(
+            &session,
+            pontia_agent_control::sessions::ForkSessionRequest {
+                operation_id: "fork-failure".into(),
+                turn_id: turns[1].turn_id.clone(),
+            },
+        )
+        .await
+        .unwrap();
+    let copied = harness
+        .app
+        .queries()
+        .list_turns(&outcome.session_id.unwrap())
+        .await
+        .unwrap();
+    assert_eq!(copied[0].state, "interrupted");
+    assert_eq!(copied[1].state, "failed");
+    assert_eq!(copied[1].failure.as_ref(), Some(failure));
+    harness.stop().await;
+}
+
+#[tokio::test]
 async fn inputless_execution_does_not_create_a_turn() {
     let harness = Harness::new().await;
     let native = "ses_compaction";
@@ -2082,7 +2242,7 @@ async fn conditional_exit_refuses_busy_and_unconditional_exit_unsubscribes() {
 }
 
 #[tokio::test]
-async fn replacement_service_interrupts_an_unfinished_turn_missing_from_active_sessions() {
+async fn replacement_service_fails_an_unfinished_turn_missing_from_active_sessions() {
     let harness = Harness::new().await;
     harness
         .fake
@@ -2127,7 +2287,7 @@ async fn replacement_service_interrupts_an_unfinished_turn_missing_from_active_s
             .queries()
             .list_turn_payloads_by_type(
                 &binding.session_id,
-                pontia_core::domain::EventType::TurnInterrupted,
+                pontia_core::domain::EventType::TurnFailed,
             )
             .await
             .unwrap()
@@ -2139,11 +2299,13 @@ async fn replacement_service_interrupts_an_unfinished_turn_missing_from_active_s
         .queries()
         .list_turn_payloads_by_type(
             &binding.session_id,
-            pontia_core::domain::EventType::TurnInterrupted,
+            pontia_core::domain::EventType::TurnFailed,
         )
         .await
         .unwrap();
     assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].1["failure"]["category"], "client_process");
+    assert_eq!(turns[0].1["failure"]["code"], "opencode_service_restarted");
     assert_eq!(
         harness
             .app
@@ -2153,7 +2315,7 @@ async fn replacement_service_interrupts_an_unfinished_turn_missing_from_active_s
             .unwrap()
             .unwrap()
             .state,
-        "interrupted"
+        "idle"
     );
     replacement.kill().await.unwrap();
     harness.stop().await;

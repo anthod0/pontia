@@ -33,7 +33,6 @@ pub struct Execution {
     pub native_turn_id: String,
     pub stream_id: String,
     pub turn_id: Option<String>,
-    pub input_summary: Option<String>,
     pub input_delivered: bool,
     pub input_message_id: Option<String>,
     pub started_at: Value,

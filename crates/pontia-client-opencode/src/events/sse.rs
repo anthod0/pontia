@@ -17,17 +17,9 @@ pub(super) async fn pump_sse(
         let chunk = chunk.map_err(|error| Error::Unavailable(error.to_string()))?;
         buffer.extend_from_slice(&chunk);
         while let Some(frame) = take_sse_frame(&mut buffer)? {
-            let data = frame
-                .lines()
-                .filter_map(|line| line.strip_prefix("data:"))
-                .map(str::trim_start)
-                .collect::<Vec<_>>()
-                .join("\n");
-            if data.is_empty() {
+            let Some(event) = decode_event(&frame)? else {
                 continue;
-            }
-            let event: Value = serde_json::from_str(&data)
-                .map_err(|error| Error::Domain(format!("invalid OpenCode SSE event: {error}")))?;
+            };
             sender
                 .try_send(event)
                 .map_err(|_| Error::Unavailable("OpenCode event consumer fell behind".into()))?;
@@ -53,17 +45,9 @@ pub(super) async fn pump_event_sse(
         let chunk = chunk.map_err(|error| Error::Unavailable(error.to_string()))?;
         buffer.extend_from_slice(&chunk);
         while let Some(frame) = take_sse_frame(&mut buffer)? {
-            let data = frame
-                .lines()
-                .filter_map(|line| line.strip_prefix("data:"))
-                .map(str::trim_start)
-                .collect::<Vec<_>>()
-                .join("\n");
-            if data.is_empty() {
+            let Some(event) = decode_event(&frame)? else {
                 continue;
-            }
-            let event: Value = serde_json::from_str(&data)
-                .map_err(|error| Error::Domain(format!("invalid OpenCode SSE event: {error}")))?;
+            };
             let deleted = event["type"] == "session.deleted";
             let session = event["data"]["sessionID"]
                 .as_str()
@@ -121,6 +105,33 @@ pub(super) async fn pump_event_sse(
         result.map_err(|error| Error::Unavailable(error.to_string()))?;
     }
     Ok(())
+}
+
+fn decode_event(frame: &str) -> Result<Option<Value>> {
+    let data = frame
+        .lines()
+        .filter_map(|line| line.strip_prefix("data:"))
+        .map(str::trim_start)
+        .collect::<Vec<_>>()
+        .join("\n");
+    if frame.lines().any(|line| {
+        line.strip_prefix("event:")
+            .is_some_and(|name| name.trim() == "error")
+    }) {
+        let data: Value = serde_json::from_str(&data).unwrap_or(Value::String(data));
+        if matches!(data["type"].as_str(), Some("error" | "session.error"))
+            && data.get("data").is_some()
+        {
+            return Ok(Some(data));
+        }
+        return Ok(Some(serde_json::json!({"type":"error","data":data})));
+    }
+    if data.is_empty() {
+        return Ok(None);
+    }
+    serde_json::from_str(&data)
+        .map(Some)
+        .map_err(|error| Error::Domain(format!("invalid OpenCode SSE event: {error}")))
 }
 
 fn take_sse_frame(buffer: &mut Vec<u8>) -> Result<Option<String>> {
