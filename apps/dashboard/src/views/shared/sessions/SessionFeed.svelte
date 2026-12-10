@@ -2,7 +2,7 @@
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { workflowListQuery } from '../../../features/workflows/queries'
-  import FailureNotice from '$lib/components/FailureNotice.svelte'
+  import FailureNotice, { type FailureDiagnostic } from '$lib/components/FailureNotice.svelte'
   import AgentClientLoginDialog from '../../../components/settings/AgentClientLoginDialog.svelte'
   import { clientSessionLabel, sessionClientKey } from '../../../clients'
   import { useDeviceRuntime } from '../../../device/context'
@@ -91,15 +91,30 @@
     !hasFailure && (chat.initialChatScrollPending || chat.transcriptResolving) &&
     !chat.hasProvisionalInput && revealedSessionId !== chat.selectedSessionId
   )
+  function diagnostic(turn: TurnView | null): FailureDiagnostic {
+    const session = selectedSession!
+    const event = chat.failureEvents.findLast(e => turn
+      ? e.turn_id === turn.turn_id && ['turn.failed','turn.dispatch_failed','turn.interrupted'].includes(e.type)
+      : ['session.error','session.exited'].includes(e.type))
+    return {
+      ...(turn ? turn.failure! : session.failure!),
+      session_id: session.session_id,
+      turn_id: turn?.turn_id,
+      event_type: event?.type,
+      time: event?.time ?? turn?.completed_at ?? session.updated_at,
+    }
+  }
 </script>
 
-{#snippet failureCard(turn?: TurnView)}
-  {@const failure = turn ? turn.failure : selectedSession?.failure}
-  {#if selectedSession && failure}
-    {@const event = chat.failureEvents.findLast(e => turn ? e.turn_id === turn.turn_id && ['turn.failed','turn.dispatch_failed','turn.interrupted'].includes(e.type) : ['session.error','session.exited'].includes(e.type))}
-    <FailureNotice {failure} sessionId={selectedSession.session_id} turnId={turn?.turn_id} client={clientSessionLabel(selectedSession)}
-      eventType={event?.type} time={event?.time ?? turn?.completed_at ?? selectedSession.updated_at}
-      startup={!turn && chat.selectedTurns.length <= 1} expanded={chat.selectedTurns.length <= 1} onretry={() => chat.retryFailure(turn?.turn_id)} onlogin={openLogin} onmodel={() => chat.openNewChat()} />
+{#snippet failureRow(group: (TurnView | null)[])}
+  {@const turn = group[group.length - 1]}
+  {@const latest = diagnostic(turn)}
+  {#if selectedSession}
+    <FailureNotice failure={latest} earlier={group.slice(0, -1).map(diagnostic)} sessionId={latest.session_id}
+      turnId={turn?.turn_id} client={clientSessionLabel(selectedSession)} clientType={selectedSession.client_type}
+      clientKey={sessionClientKey(selectedSession)} eventType={latest.event_type} time={latest.time}
+      startup={!turn && chat.selectedTurns.length <= 1} expanded={group.length === 1 && !turn && chat.selectedTurns.length <= 1}
+      onretry={() => chat.retryFailure(turn?.turn_id)} onlogin={openLogin} onmodel={() => chat.openNewChat()} />
   {/if}
 {/snippet}
 {#if login}<AgentClientLoginDialog bind:open={loginOpen} client={login.client} auth={login.auth} onSignedIn={() => loginOpen = false}/>{/if}
@@ -257,7 +272,7 @@
               {#key chat.selectedSessionId}
                 <SessionConversation
                   {stepsCard}
-                  {failureCard}
+                  {failureRow}
                   hasSessionFailure={!!selectedSession.failure}
                   messages={chat.messages}
                   timelineItems={chat.conversationTimelineItems}
@@ -287,7 +302,6 @@
                 />
               {/key}
             {/if}
-            {#if selectedSession.failure}{#key selectedSession.session_id}{@render failureCard()}{/key}{/if}
           </div>
         </div>
         {#each $pendingHistoryForks.filter((operation) => operation.sourceSessionId === chat.selectedSessionId || operation.sessionId === chat.selectedSessionId) as operation (operation.operationId)}

@@ -32,7 +32,7 @@
 
   interface Props {
     workflows?: WorkflowListItemView[]
-    failureCard?: Snippet<[TurnView]>
+    failureRow?: Snippet<[(TurnView | null)[]]>
     hasSessionFailure?: boolean
     stepsCard?: Snippet<[NonNullable<SessionChatMessage['thoughtSteps']>, boolean, TurnView | undefined]>
     messages: SessionChatMessage[]
@@ -58,7 +58,7 @@
   }
 
   let {
-    workflows, failureCard, hasSessionFailure = false, stepsCard,
+    workflows, failureRow, hasSessionFailure = false, stepsCard,
     messages,
     timelineItems = [],
     compactionBusy = false,
@@ -94,6 +94,34 @@
     sessionState !== 'created' && sessionState !== 'starting' && !isExecutingSessionState(sessionState ?? undefined)
   )
   const displayTurns = $derived(conversationDisplayTurns(displayItems))
+  // Attach notices to the preceding conversation row. A turn without native messages
+  // still has a completion time, so it can join the same run as a visible turn.
+  const failuresAfter = $derived.by(() => {
+    const groups = new Map<number, (TurnView | null)[]>()
+    const lastReply = displayTurns.findLastIndex(row => row.reply && turnsById.get(row.turnId ?? '')?.state === 'completed')
+    const failures = turns.filter(turn => turn.failure).sort((a, b) =>
+      Date.parse(a.completed_at ?? a.created_at) - Date.parse(b.completed_at ?? b.created_at))
+    for (const turn of failures) {
+      let index = displayTurns.findLastIndex(row => row.turnId === turn.turn_id)
+      if (index < 0) {
+        const time = Date.parse(turn.completed_at ?? turn.created_at)
+        index = displayTurns.findLastIndex(row => row.items.some(item =>
+          item.kind === 'message' && Date.parse(item.message.createdAt) <= time))
+        if (lastReply >= 0 && time <= Date.parse(displayTurns[lastReply].repliedAt)) continue
+      }
+      if (index < lastReply) continue
+      const group = groups.get(index)
+      if (group) group.push(turn)
+      else groups.set(index, [turn])
+    }
+    if (hasSessionFailure) {
+      const index = displayTurns.length - 1
+      const group = groups.get(index)
+      if (group) group.push(null)
+      else groups.set(index, [null])
+    }
+    return groups
+  })
   const busy = $derived(sessionState === 'busy')
   const showBottomStatus = $derived(sessionState === 'starting' || sessionState === 'exited' || sessionState === 'interrupted')
   // The Turn whose footer shows live progress: the active Turn, else the latest one.
@@ -444,11 +472,7 @@
   {@const running = showProgress && busy}
   {@const showDuration = running || turn?.state === 'completed'}
   {@const status = showProgress && !busy && !showBottomStatus && sessionState !== 'idle' ? sessionState : null}
-  {#if turn?.failure && failureCard}
-    {#if !displayTurns.slice(displayTurns.indexOf(displayTurn) + 1).some(later => !!later.reply && turnsById.get(later.turnId ?? '')?.state === 'completed')}
-      {@render failureCard(turn)}
-    {/if}
-  {:else if showDuration || displayTurn.reply || status}
+  {#if !(turn?.failure && failureRow) && (showDuration || displayTurn.reply || status)}
     <div class="not-prose flex min-w-0 flex-wrap items-center gap-x-1 text-sm text-muted-foreground" data-chat-turn-footer>
       {#if status}
         <AgentStatus state={status} class="pt-0" />
@@ -487,6 +511,7 @@
           {topHistoryPullDistance >= TOP_HISTORY_PULL_THRESHOLD_PX ? $t('chat.releaseToLoad') : $t('chat.scrollToLoad')}
         </div>
       {/if}
+      {#if failuresAfter.has(-1)}{@render failureRow?.(failuresAfter.get(-1)!)}{/if}
       {#each displayTurns as displayTurn, index (displayTurn.id)}
         {@const showProgress = displayTurn.id === progressTurnId}
         {@const liveMessageId = showProgress ? lastMessageId(displayTurn) : null}
@@ -500,13 +525,11 @@
             {@render conversationItem(displayItem, displayItem.id === liveMessageId)}
           {/each}
           {@render turnFooter(displayTurn, showProgress)}
+          {#if failuresAfter.has(index)}{@render failureRow?.(failuresAfter.get(index)!)}{/if}
           {#if showBottomStatus && index === displayTurns.length - 1}
             <AgentBottomStatus state={sessionState} class="py-0" />
           {/if}
         </div>
-      {/each}
-      {#each turns.filter(turn => turn.failure && !displayTurns.some(display => display.turnId === turn.turn_id)) as turn (turn.turn_id)}
-        {@render failureCard?.(turn)}
       {/each}
     </Conversation.Content>
   {/if}

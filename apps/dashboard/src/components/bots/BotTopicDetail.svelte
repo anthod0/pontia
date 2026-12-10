@@ -10,7 +10,7 @@
   import { Button } from '$lib/components/ui/button'
   import ScrollToBottomButton from '../chat/ScrollToBottomButton.svelte'
   import BotPeerExchange from './BotPeerExchange.svelte'
-  import { groupPeerExchanges, type PeerExchange } from './peerExchanges'
+  import { groupBotFeedRows, type PeerExchange } from './botFeedRows'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import type { BotMessage, BotNotice, BotTopicMessageEntry, BotWorkflowEntry } from '../../api/types'
   let {
@@ -24,7 +24,7 @@
   }: {
     chat: BotChatController
     row: Snippet<[BotMessage]>
-    noticeRow: Snippet<[BotNotice]>
+    noticeRow: Snippet<[BotNotice[]]>
     workflowRow: Snippet<[BotWorkflowEntry]>
     mobile: boolean
     bottomInset: number
@@ -44,14 +44,14 @@
   const laterContext = $derived(context.slice(earlierContext.length))
   const replies = $derived(detail.entries.filter((entry) => (entry.membership === 'reply' || entry.membership === undefined) && chat.isEntryVisible(entry)))
   type TopicRow =
-    | { kind: 'notice'; key: string; entry: BotNotice }
+    | { kind: 'notice'; key: string; notices: BotNotice[] }
     | { kind: 'workflow'; key: string; entry: BotWorkflowEntry }
     | { kind: 'message'; key: string; entry: BotMessage }
     | { kind: 'peer_exchange'; key: string; exchange: PeerExchange }
     | { kind: 'date'; key: string; date: Date }
     | { kind: 'contextEnd' | 'heading'; key: string }
 
-  let exchangeKeys = new Set<string>()
+  let groupKeys = new Set<string>()
   const rows = $derived.by(() => {
     const result: TopicRow[] = []
     if (!topic) return result
@@ -62,16 +62,16 @@
       result.push({ kind: 'contextEnd', key: 'contextEnd' }, { kind: 'heading', key: 'heading' })
     }
     let previousDate: string | undefined
-    for (const entry of groupPeerExchanges<BotTopicMessageEntry | BotWorkflowEntry | BotNotice>(replies, chat.botId, exchangeKeys)) {
-      const date = new Date(entry.kind === 'peer_exchange' ? entry.messages[0].created_at : entry.created_at)
+    for (const entry of groupBotFeedRows<BotTopicMessageEntry | BotWorkflowEntry>(replies, chat.botId, groupKeys)) {
+      const date = new Date(entry.kind === 'peer_exchange' ? entry.messages[0].created_at : entry.kind === 'notice_group' ? entry.notices[0].created_at : entry.created_at)
       if (previousDate && previousDate !== date.toDateString()) {
         result.push({ kind: 'date', key: 'date-' + date.toDateString(), date })
       }
       previousDate = date.toDateString()
       if (entry.kind === 'peer_exchange') result.push({ kind: 'peer_exchange', key: entry.id, exchange: entry })
       else if (entry.kind === 'workflow') result.push({ kind: 'workflow', key: entry.id, entry })
-      else if ('membership' in entry) result.push({ kind: 'message', key: entry.id, entry })
-      else result.push({ kind: 'notice', key: entry.id, entry })
+      else if (entry.kind !== 'notice_group') result.push({ kind: 'message', key: entry.id, entry })
+      else result.push({ kind: 'notice', key: entry.id, notices: entry.notices })
     }
     return result
   })
@@ -96,7 +96,7 @@
 
   $effect.pre(() => {
     const list = rows
-    exchangeKeys = new Set(list.filter(row => row.kind === 'peer_exchange').map(row => row.key))
+    groupKeys = new Set(list.filter(row => row.kind === 'peer_exchange' || row.kind === 'notice').map(row => row.key))
     const scrollMargin = topInset
     const paddingStart = 16 + (detail.query.hasNextPage ? headerHeight + 14 : 0)
     const paddingEnd = 16 + (mobile ? bottomInset : 0)
@@ -176,7 +176,7 @@
       return
     }
     if (!root || !topic || detail.query.isFetching || detail.query.error || id === located) return
-    const index = rows.findIndex(item => item.key === id || (item.kind === 'peer_exchange' && item.exchange.messages.some(m => m.id === id)))
+    const index = rows.findIndex(item => item.key === id || (item.kind === 'peer_exchange' && item.exchange.messages.some(m => m.id === id)) || (item.kind === 'notice' && item.notices.some(n => n.id === id)))
     if (index < 0) {
       untrack(() => detail.locate(id))
       return
@@ -221,7 +221,7 @@
                 {@render row(current.entry)}
               </div>
             {:else if current.kind === 'notice'}
-              {@render noticeRow(current.entry)}
+              {@render noticeRow(current.notices)}
             {:else if current.kind === 'workflow'}
               {@render workflowRow(current.entry)}
             {:else if current.kind === 'peer_exchange'}

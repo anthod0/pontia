@@ -53,3 +53,36 @@ test("offers model selection for a quota failure and keeps Retry first for start
   await rerender({ startup: true });
   expect(screen.getAllByRole("button")[0]).toHaveTextContent("Retry");
 });
+
+test("keeps adjacent duplicates together and copies every original diagnostic in order", async () => {
+  const first = {
+    category: "network" as const,
+    summary: "Timeout",
+    code: "E1",
+    detail: "endpoint A",
+    retryable: true,
+  };
+  const earlier = [first, { ...first, code: "E2" }, { ...first, turn_id: "t3" }];
+  const latest = { ...first, detail: "endpoint B" };
+  const copy = vi.spyOn(clipboard, "copyText").mockResolvedValue(true);
+  try {
+    const { rerender } = render(FailureNotice, { failure: first, client: "Pi" });
+    await rerender({ earlier, failure: latest, turnId: "t4" });
+    expect(screen.getByText("×2")).toBeVisible();
+    expect(screen.queryByText("E1")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "3 more", expanded: false }));
+    const rows = screen.getAllByRole("button", { name: /Timeout/ });
+    expect(rows).toHaveLength(3);
+    await fireEvent.click(rows[0]);
+    await fireEvent.click(rows[2]);
+    expect(rows[0]).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("endpoint B")).toBeVisible();
+    await fireEvent.click(screen.getByRole("button", { name: "Copy all diagnostics" }));
+    expect(JSON.parse(copy.mock.calls[0][0])).toEqual(
+      [...earlier, { ...latest, turn_id: "t4" }].map((item) => ({ ...item, client: "Pi" })),
+    );
+    expect(screen.getByRole("button", { name: "Copied" })).toBeVisible();
+  } finally {
+    copy.mockRestore();
+  }
+});

@@ -8,7 +8,7 @@
   import { t } from '$lib/i18n'
   import type { BotEntry } from '../../api/types'
   import type { BotTimeline } from '$lib/botTimeline.svelte'
-  import { groupPeerExchanges, type BotFeedRow } from './peerExchanges'
+  import { groupBotFeedRows, type BotFeedRow } from './botFeedRows'
   import { mobileToastLayout } from '$lib/components/ui/sonner/mobileToastLayout.svelte'
 
   let { timeline, entries: visibleEntries, botId, typing, bottomInset=0, highlighted = null, root = $bindable(), row }: {
@@ -24,9 +24,9 @@
   let feed = $state<HTMLDivElement>()
   let bottom = $state<HTMLDivElement>()
   $effect(() => { root = feed })
-  // Keep an already mounted exchange keyed to the same message when history is prepended.
-  let exchangeKeys = new Set<string>()
-  const entries = $derived(groupPeerExchanges(visibleEntries, botId, exchangeKeys))
+  // Keep mounted groups keyed to the same entry when history is prepended.
+  let groupKeys = new Set<string>()
+  const entries = $derived(groupBotFeedRows(visibleEntries, botId, groupKeys))
   let headerHeight = $state(0)
   let topInset = $state(0)
   const count = $derived(entries.length + Number(typing))
@@ -59,7 +59,7 @@
     const paddingEnd = 20 + bottomInset + (pinned && mobileToastLayout.visible ? mobileToastLayout.height + 8 : 0)
     const length = count
     if (!element) return
-    exchangeKeys = new Set(rows.filter(row => row.kind === 'peer_exchange').map(row => row.id))
+    groupKeys = new Set(rows.filter(row => row.kind === 'peer_exchange' || row.kind === 'notice_group').map(row => row.id))
     const previousFirst = firstId
     firstId = visibleEntries[0]?.id
     // Dynamic rows above the old first page are measured after Svelte commits
@@ -95,7 +95,7 @@
     const middle = (visible.length - 1) / 2
     const ids = visible.map((entry, index) => ({ entry, distance: Math.abs(index - middle) }))
       .sort((a, b) => a.distance - b.distance)
-      .flatMap(({ entry }) => entry.kind === 'peer_exchange' ? entry.messages.map(message => message.id) : [entry.id])
+      .flatMap(({ entry }) => entry.kind === 'peer_exchange' ? entry.messages.map(message => message.id) : entry.kind === 'notice_group' ? entry.notices.map(notice => notice.id) : [entry.id])
     untrack(() => timeline.setVisible(ids))
   })
 
@@ -106,6 +106,10 @@
       void tick().then(() => { if (feed?.isConnected && pinned) get(virtualizer).scrollToEnd() })
     }
   })
+
+  function indexOfEntry(id: string) {
+    return entries.findIndex(row => row.id === id || (row.kind === 'notice_group' && row.notices.some(notice => notice.id === id)))
+  }
 
   async function restoreAnchor(id: string, offset: number, version: number, messageId?: string) {
     await tick()
@@ -123,7 +127,7 @@
           if (before === feed.scrollTop) return
         }
       } else {
-        const index = entries.findIndex(row => row.id === id)
+        const index = indexOfEntry(id)
         if (index === -1) return
         get(virtualizer).scrollToIndex(index, { align: 'start' })
       }
@@ -139,7 +143,7 @@
 
   /** Scrolls a loaded entry to the middle of the feed. */
   export function scrollToEntry(id: string) {
-    const index = entries.findIndex(row => row.id === id)
+    const index = indexOfEntry(id)
     intent++
     pinned = false
     get(virtualizer).scrollToIndex(index, { align: 'center' })

@@ -1687,11 +1687,19 @@ test("a topic dispatch failure replaces no_reply and retries the original topic 
       { ...input, membership: "reply" },
       { ...message(4, "user_input", "Queued next"), no_reply: true, membership: "reply" },
       {
+        id: "first-notice",
+        kind: "turn.failed",
+        session_id: "s",
+        turn_id: "previous",
+        created_at: message(5, "bot_reply", "").created_at,
+        failure: { category: "auth", summary: "Sign-in expired", retryable: false },
+      },
+      {
         id: "notice",
         kind: "turn.dispatch_failed",
         session_id: "s",
         turn_id: "t",
-        created_at: message(5, "bot_reply", "").created_at,
+        created_at: message(6, "bot_reply", "").created_at,
         failure: { category: "network", summary: "Connection lost", retryable: true },
       },
     ],
@@ -1700,11 +1708,12 @@ test("a topic dispatch failure replaces no_reply and retries the original topic 
   const send = sent();
   render(BotChatPage, { botId: bot.bot_id });
   const log = within(await screen.findByRole("log"));
-  const card = within(await log.findByRole("alert"));
+  const group = within(await log.findByRole("group"));
+  expect(group.getByRole("button", { name: "1 more", expanded: false })).toBeVisible();
   expect(log.getByRole("button", { name: "Retry" })).toBe(
-    card.getByRole("button", { name: "Retry" }),
+    group.getByRole("button", { name: "Retry" }),
   );
-  await fireEvent.click(card.getByRole("button", { name: "Retry" }));
+  await fireEvent.click(group.getByRole("button", { name: "Retry" }));
   expect(reload).toHaveBeenCalledExactlyOnceWith(bot.bot_id, renewalTopic.id);
   await waitFor(() =>
     expect(send).toHaveBeenCalledExactlyOnceWith(bot.bot_id, input.content, renewalTopic.id),

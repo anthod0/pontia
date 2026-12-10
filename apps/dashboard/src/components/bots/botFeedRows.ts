@@ -1,0 +1,52 @@
+import type { BotEntry, BotNotice, BotPeerMessage } from "../../api/types";
+
+export interface PeerExchange {
+  kind: "peer_exchange";
+  id: string;
+  peerId: string;
+  messages: BotPeerMessage[];
+}
+
+export interface NoticeGroup {
+  kind: "notice_group";
+  id: string;
+  notices: BotNotice[];
+}
+
+export type BotFeedRow = Exclude<BotEntry, BotPeerMessage | BotNotice> | PeerExchange | NoticeGroup;
+
+export function groupBotFeedRows<T extends Exclude<BotEntry, BotPeerMessage | BotNotice>>(
+  entries: (T | BotNotice | BotPeerMessage)[],
+  botId: string,
+  previousKeys: ReadonlySet<string>,
+): (T | PeerExchange | NoticeGroup)[] {
+  const rows: (T | PeerExchange | NoticeGroup)[] = [];
+  for (const entry of entries) {
+    if ("session_id" in entry) {
+      const previous = rows.at(-1);
+      if (previous?.kind === "notice_group") {
+        previous.notices.push(entry);
+        if (previousKeys.has(entry.id)) previous.id = entry.id;
+      } else {
+        rows.push({ kind: "notice_group", id: entry.id, notices: [entry] });
+      }
+      continue;
+    }
+    if (entry.kind !== "peer_message") {
+      rows.push(entry);
+      continue;
+    }
+    const peerId =
+      entry.from_topic_id ??
+      entry.to_topic_id ??
+      (entry.from_bot_id === botId ? entry.to_bot_id : entry.from_bot_id);
+    const previous = rows.at(-1);
+    if (previous?.kind === "peer_exchange" && previous.peerId === peerId) {
+      previous.messages.push(entry);
+      if (previousKeys.has(entry.id)) previous.id = entry.id;
+    } else {
+      rows.push({ kind: "peer_exchange", id: entry.id, peerId, messages: [entry] });
+    }
+  }
+  return rows;
+}

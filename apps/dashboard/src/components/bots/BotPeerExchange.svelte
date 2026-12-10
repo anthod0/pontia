@@ -7,7 +7,7 @@
   import { MessageResponse } from '$lib/components/ai-elements/message'
   import type { Bot } from '../../api/types'
   import BotAvatar from './BotAvatar.svelte'
-  import type { PeerExchange } from './peerExchanges'
+  import type { PeerExchange } from './botFeedRows'
 
   type Identity = Pick<Bot, 'name' | 'avatar_shape' | 'avatar_color'>
   let { exchange, bot, peer, inTopic = false, mobile = false }: {

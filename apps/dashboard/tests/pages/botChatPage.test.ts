@@ -857,23 +857,59 @@ test("offers retry only for the latest unanswered turn while the Bot is idle", a
     created_at: "2026-11-20T00:00:03Z",
   });
   stream.push({ type: "changed" });
-  const card = await log.findByRole("alert");
-  expect(within(card).getByRole("button", { name: "Retry" })).toBe(
+  const notice = await log.findByRole("status");
+  expect(within(notice).getByRole("button", { name: "Retry" })).toBe(
     log.getByRole("button", { name: "Retry" }),
   );
+  await fireEvent.click(within(notice).getByRole("button", { name: "Details" }));
+  page.entries.push({
+    id: "second-failure",
+    kind: "session.error",
+    session_id: "s",
+    turn_id: null,
+    failure: { category: "auth", summary: "Sign-in expired", retryable: false },
+    created_at: "2026-11-20T00:00:04Z",
+  });
+  stream.push({ type: "changed" });
+  const group = within(await log.findByRole("group"));
+  expect(group.getByRole("button", { name: "Collapse", expanded: true })).toBeVisible();
+  expect(group.getByRole("button", { name: /sign in/i })).toBeVisible();
+  expect(group.getByRole("button", { name: /Connection lost/ })).toBeVisible();
   page.entries.push({
     no_reply: false,
     id: "reply",
     kind: "bot_reply",
     status: "normal",
     content: "Done",
-    created_at: "2026-11-20T00:00:04Z",
+    created_at: "2026-11-20T00:00:05Z",
   });
   stream.push({ type: "changed" });
   await log.findByText("Done");
   expect(log.queryByText(/Connection lost/)).toBeNull();
   expect(document.querySelector('[data-bot-entry-id="failed"]')).toBeNull();
   expect(log.queryByRole("button", { name: "Retry" })).toBeNull();
+});
+
+test("retries the single outstanding input behind consecutive Session failures", async () => {
+  const input = firstUnanswered[0];
+  const notices = [1, 2].map((index) => ({
+    kind: "session.error" as const,
+    id: "failure-" + index,
+    session_id: "s",
+    turn_id: null,
+    failure: { category: "network" as const, summary: "Disconnected", retryable: true },
+    created_at: `2026-11-20T00:00:0${index}Z`,
+  }));
+  vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue(unansweredPage([input, ...notices]));
+  const reload = vi.spyOn(testDevice.api, "reloadBot").mockResolvedValue();
+  const send = vi
+    .spyOn(testDevice.api, "sendBotMessage")
+    .mockResolvedValue({ ...input, id: "new" });
+  render(BotChatPage, { botId: bot.bot_id });
+  const group = within(await screen.findByRole("group", { name: "2 errors · Oldest first" }));
+  await fireEvent.click(group.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith(bot.bot_id, input.content));
+  expect(reload).toHaveBeenCalledExactlyOnceWith(bot.bot_id);
 });
 
 test.each(["auth", "quota"] as const)("opens the recovery dialog for %s", async (category) => {
@@ -913,13 +949,13 @@ test.each(["auth", "quota"] as const)("opens the recovery dialog for %s", async 
     ],
   });
   render(BotChatPage, { botId: bot.bot_id });
-  const card = within(await screen.findByRole("alert"));
+  const notice = within(await within(await screen.findByRole("log")).findByRole("status"));
   if (category === "auth") {
-    await fireEvent.click(card.getByRole("button", { name: /sign in/i }));
+    await fireEvent.click(notice.getByRole("button", { name: /sign in/i }));
     expect(auth).toHaveBeenCalledExactlyOnceWith(client);
   } else {
-    expect(card.queryByRole("button", { name: "Retry" })).toBeNull();
-    await fireEvent.click(card.getByRole("button", { name: "Choose model" }));
+    expect(notice.queryByRole("button", { name: "Retry" })).toBeNull();
+    await fireEvent.click(notice.getByRole("button", { name: "Choose model" }));
   }
   expect(await screen.findByRole("dialog")).toBeVisible();
 });

@@ -3231,6 +3231,34 @@ test("shows received live output without native history and keeps it after a con
   expect(screen.getByText("Received live answer")).toBeVisible();
 });
 
+test("a Session groups its failure with the last failed Turn after a user message", async () => {
+  const failure = { category: "network" as const, summary: "Unreachable", retryable: true };
+  prepareBranchChat(
+    [
+      turn({
+        turn_id: "first",
+        state: "failed",
+        failure: { ...failure, summary: "Earlier failure" },
+      }),
+      turn({ turn_id: "last", state: "failed", failure, input: { summary: "Try again" } }),
+    ],
+    { failure: { ...failure, summary: "Session exited", detail: "Exit 1" } },
+  );
+  render(SessionChatPage);
+  expect(await screen.findByText("Earlier failure")).toBeVisible();
+  expect(screen.getByText("Try again")).toBeVisible();
+  const group = within(screen.getByRole("group", { name: "2 errors · Oldest first" }));
+  await fireEvent.click(group.getByRole("button", { name: "1 more", expanded: false }));
+  expect(group.queryByText("Earlier failure")).toBeNull();
+  const rows = group.getAllByRole("button", { name: /Unreachable|Session exited/ });
+  expect(rows.map((row) => row.textContent?.trim())).toEqual([
+    expect.stringContaining("Unreachable"),
+    expect.stringContaining("Session exited"),
+  ]);
+  await fireEvent.click(rows[1]);
+  expect(group.getByText("Exit 1")).toBeVisible();
+});
+
 test("keeps startup diagnostics and Retry visible without a timeline or a Turn", async () => {
   const selected = session({
     session_id: "startup-failure",
@@ -3248,7 +3276,7 @@ test("keeps startup diagnostics and Retry visible without a timeline or a Turn",
   mocks.sessions.set([selected]);
   mocks.sessionDetail.set({ session: selected, turns: [], queuedMessages: [], events: [] });
   render(SessionChatPage);
-  const notice = (await screen.findByText("Startup failed")).closest('[role="alert"]')!;
+  const notice = (await screen.findByText("Startup failed")).closest('[role="status"]')!;
   expect(within(notice as HTMLElement).getByText("Connection refused")).toBeVisible();
   expect(within(notice as HTMLElement).getByRole("button", { name: "Retry" })).toBeVisible();
   expect(screen.queryByText("No messages yet")).not.toBeInTheDocument();

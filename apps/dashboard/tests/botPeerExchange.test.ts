@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import type { BotPeerMessage } from "../src/api/types";
 import BotPeerExchange from "../src/components/bots/BotPeerExchange.svelte";
-import { groupPeerExchanges } from "../src/components/bots/peerExchanges";
+import { groupBotFeedRows } from "../src/components/bots/botFeedRows";
 
 function message(n: number, from: string, to: string, content = ""): BotPeerMessage {
   return {
@@ -39,7 +39,7 @@ test("groups both directions across threads until another peer or timeline entry
     message(5, "atlas", "orbit"),
   ];
   expect(
-    groupPeerExchanges(entries, "orbit", new Set()).map((row) =>
+    groupBotFeedRows(entries, "orbit", new Set()).map((row) =>
       row.kind === "peer_exchange" ? [row.peerId, ...row.messages.map((m) => m.id)] : row.id,
     ),
   ).toEqual([["atlas", "1", "2"], ["scout", "3"], ["atlas", "4"], "notice", ["atlas", "5"]]);
@@ -51,8 +51,8 @@ test("keeps an exchange mounted as older history and new messages extend it", ()
     message(2, "atlas", "orbit"),
     message(3, "orbit", "atlas"),
   ];
-  const [existing] = groupPeerExchanges([messages[1]], "orbit", new Set());
-  expect(groupPeerExchanges(messages, "orbit", new Set([existing.id]))).toMatchObject([
+  const [existing] = groupBotFeedRows([messages[1]], "orbit", new Set());
+  expect(groupBotFeedRows(messages, "orbit", new Set([existing.id]))).toMatchObject([
     { id: existing.id, messages },
   ]);
 });
@@ -93,7 +93,7 @@ test("keeps each topic exchange separate in the main conversation", () => {
     { ...peer, id: "2", from_topic_id: "design" },
     { ...peer, id: "3", from_topic_id: "review" },
   ];
-  expect(groupPeerExchanges(entries, "orbit", new Set())).toMatchObject([
+  expect(groupBotFeedRows(entries, "orbit", new Set())).toMatchObject([
     { peerId: "design", messages: entries.slice(0, 2) },
     { peerId: "review", messages: entries.slice(2) },
   ]);

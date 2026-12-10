@@ -326,7 +326,7 @@ export function createBotChat(botId: string) {
   const pendingInput = $derived.by(() => {
     let input: BotMessage | null = null;
     for (const row of conversation.toReversed()) {
-      if (row === last) continue;
+      if (!input && "session_id" in row) continue;
       if (row.kind !== "user_input") return input;
       if (input) return null;
       input = row;

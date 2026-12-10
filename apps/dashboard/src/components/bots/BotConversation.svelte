@@ -32,8 +32,8 @@
   const workflows = createQuery(() => botWorkflowsQuery(device, chat.botId, chat.view.topic), () => device.queryClient)
 
 </script>
-{#snippet noticeRow(entry: BotNotice)}
-  <BotFailureNotice {chat} {entry} />
+{#snippet noticeRow(notices: BotNotice[])}
+  <BotFailureNotice {chat} {notices} />
 {/snippet}
 {#snippet workflowRow(entry: BotWorkflowEntry)}
   <div class="flex justify-start">
@@ -71,7 +71,7 @@
         {:else if entry.kind === 'workflow'}
           {@render workflowRow(entry)}
         {:else}
-          {@render noticeRow(entry)}
+          {@render noticeRow(entry.notices)}
         {/if}
       {/snippet}
     </BotMessageFeed>
