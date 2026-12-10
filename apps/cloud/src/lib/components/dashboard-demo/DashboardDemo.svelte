@@ -53,8 +53,9 @@
 		if (feed && view.messages.length > thread.messages.length) feed.scrollTop = feed.scrollHeight;
 	});
 
-	function send(event: SubmitEvent) {
+	function send(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		event.preventDefault();
+		event.currentTarget.focus({ preventScroll: true });
 		void flow.send(thread, () => new Promise(resolve => setTimeout(resolve, 650)));
 	}
 	let badgeCount = $derived(1 + (owner ? savedMessages(owner, 'Todo').length : 0));
@@ -191,17 +192,18 @@
 					<img class="size-3.5" src={`/client-logos/${thread.client}.svg`} alt="" />{thread.client === 'codex' ? 'Codex' : 'Claude Code'}<FolderIcon />{thread.workspace}<GitBranchIcon />main <span class="text-success">+1</span><span class="text-busy">~1</span><span class="truncate">{thread.client === 'codex' ? 'GPT-5' : 'Claude Sonnet'}</span><DotsThreeVerticalIcon class="ml-auto shrink-0" />
 				</div>
 			{/if}
-			<form onsubmit={send} class={['border border-border bg-background p-1.5 text-muted-foreground focus-within:border-primary', thread.kind === 'Topic' ? 'rounded-panel' : 'rounded-3xl']}>
+			<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Enter sends the next prompt while focus stays on the composer between turns.) -->
+			<form tabindex="-1" onsubmit={send} onkeydown={(event) => {
+				if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
+					event.preventDefault();
+					if (!event.repeat) event.currentTarget.requestSubmit();
+				}
+			}} class={['border border-border bg-background p-1.5 text-muted-foreground outline-none', thread.kind === 'Topic' ? 'rounded-panel' : 'rounded-3xl']}>
 				{#if thread.kind === 'Topic'}
 					<div class="flex items-center gap-1.5 px-2 pt-1 text-[13px]"><HashIcon class="text-primary" />{thread.title}</div>
 				{/if}
 				<div class={['flex min-h-9 items-center gap-2 pl-2', thread.kind === 'Topic' && 'flex-wrap']}><PlusIcon class="size-5 shrink-0" />
-					<textarea aria-label="Next message" readonly rows="1" value={view.prompt} disabled={!view.pending && !view.prompt} placeholder={view.pending ? 'Waiting for reply…' : 'Conversation complete'} class={['min-w-0 flex-1 resize-none bg-transparent text-base text-foreground [field-sizing:content] focus-visible:outline-primary', thread.kind === 'Topic' && 'order-first basis-full py-2']} onkeydown={(event) => {
-						if (event.key === 'Enter') {
-							event.preventDefault();
-							if (!event.repeat) event.currentTarget.form?.requestSubmit();
-						}
-					}}></textarea>
+					<textarea aria-label="Next message" readonly rows="1" value={view.prompt} disabled={!view.pending && !view.prompt} placeholder={view.pending ? 'Waiting for reply…' : 'Conversation complete'} class={['min-w-0 flex-1 resize-none bg-transparent text-base text-foreground [field-sizing:content] focus-visible:outline-primary', thread.kind === 'Topic' && 'order-first basis-full py-2']}></textarea>
 					<button type="submit" disabled={!view.prompt} class="ml-auto flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary-solid px-3 font-medium text-white disabled:bg-muted disabled:text-muted-foreground">Send <ArrowUpIcon /></button>
 				</div>
 			</form>

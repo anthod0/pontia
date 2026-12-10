@@ -39,7 +39,10 @@ async function verifyConversationFlow(page, capture = async () => {}) {
       const prompt = await field.inputValue();
       if (!prompt || !(await field.isEnabled())) throw new Error("Missing prefill in " + name);
       if (step === 0) await field.press("Enter");
+      else if (kind === "topic") await page.keyboard.press("Enter");
       else await send.click();
+      if (!(await frame.evaluate((node) => node.contains(document.activeElement))))
+        throw new Error("Sending a message moved focus outside the demo");
       const sentIndex = initial + step * 2;
       await rows.nth(sentIndex).getByText(prompt, { exact: true }).waitFor();
       if (step === 0 && kind === "bot") {
@@ -52,6 +55,8 @@ async function verifyConversationFlow(page, capture = async () => {}) {
         !(await feed.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop < 2))
       )
         throw new Error("New reply is below the visible log");
+      if (!(await frame.evaluate((node) => node.contains(document.activeElement))))
+        throw new Error("Receiving a reply moved focus outside the demo");
       if (step === 0) {
         if ((await field.inputValue()) === prompt) throw new Error("Prefill did not advance");
         await capture(kind + "-reply", frame);

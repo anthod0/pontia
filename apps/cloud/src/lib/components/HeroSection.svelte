@@ -206,7 +206,7 @@
 	.dashboard-preview { margin: 88px auto 0; padding-bottom: 96px; }
 	.dashboard-preview.demo-expanded { animation: none; }
 	.window { position: relative; overflow: hidden; outline: none; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 0 var(--inset-highlight) inset, 0 40px 80px -40px rgb(40 60 60 / 35%), 0 12px 24px -12px rgb(60 56 54 / 12%); transition: border-color 140ms ease, box-shadow 140ms ease; }
-	.window.demo-active { border-color: color-mix(in srgb, var(--primary) 45%, var(--border-strong)); box-shadow: 0 1px 0 var(--inset-highlight) inset, 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent), 0 40px 80px -40px rgb(40 60 60 / 35%), 0 12px 24px -12px rgb(60 56 54 / 12%); }
+	.window.demo-active { overscroll-behavior: contain; border-color: color-mix(in srgb, var(--primary) 45%, var(--border-strong)); box-shadow: 0 1px 0 var(--inset-highlight) inset, 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent), 0 40px 80px -40px rgb(40 60 60 / 35%), 0 12px 24px -12px rgb(60 56 54 / 12%); }
 	.window.fullscreen { --fullscreen-controls-height: 56px; position: fixed; z-index: 50; inset: 0; padding-top: var(--fullscreen-controls-height); border: 0; border-radius: 0; background: var(--muted); box-shadow: none; }
 	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .demo-scroll),
 	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .overflow-auto),

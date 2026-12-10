@@ -25,9 +25,35 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
 
   await content("Messages").waitFor();
   await frame.scrollIntoViewIfNeeded();
+  async function wheelOverFeed() {
+    await feed.hover();
+    const before = await page.evaluate(() => scrollY);
+    await page.mouse.wheel(0, 160);
+    return before;
+  }
+
+  const inactiveY = await wheelOverFeed();
+  await page.waitForFunction((y) => scrollY > y, inactiveY);
+  if (await feed.evaluate((node) => node.scrollTop !== 0))
+    throw new Error("Inactive demo scrolled its messages");
+  await capture("inactive", frame);
+
+  await frame.locator(".window-bar").click();
+  const activeY = await wheelOverFeed();
+  await page.waitForFunction(
+    () => document.querySelector(".dashboard-demo [role=log]").scrollTop > 0,
+  );
+  await feed.evaluate((node) => (node.scrollTop = node.scrollHeight));
+  await wheelOverFeed();
+  await page.waitForTimeout(150);
+  if ((await page.evaluate(() => scrollY)) !== activeY)
+    throw new Error("Active demo scrolled the page at the message boundary");
+  await capture("active", frame);
+  await page.keyboard.press("Escape");
+  const escapedY = await wheelOverFeed();
+  await page.waitForFunction((y) => scrollY > y, escapedY);
+  await feed.evaluate((node) => (node.scrollTop = 0));
   await capture("01-bot-messages", frame);
-  if ((await feed.evaluate((node) => getComputedStyle(node).overflowY)) !== "hidden")
-    throw new Error("Inactive demo captured page scrolling");
   await panel.getByRole("tab", { name: /Bookmarks/ }).click();
   await content("Messages")
     .getByText(/# Keyboard navigation/)
