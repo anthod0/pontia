@@ -229,7 +229,7 @@
   {@render fields()}
   <section class="mt-7">{@render archiveSection()}</section>
 {:else}
-  <aside aria-label="Channel settings" class="flex w-[380px] shrink-0 flex-col border-l bg-card">
+  <aside aria-label="Channel settings" class="flex w-full shrink-0 md:w-[380px] flex-col border-l bg-card">
     <header class="flex h-12 shrink-0 items-center justify-between border-b pl-5 pr-3">
       <h2 class="text-sm font-semibold">Channel settings</h2>
       <Button variant="ghost" size="icon-sm" aria-label="Close channel settings" onclick={onClose}>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import { toast } from 'svelte-sonner'
@@ -49,7 +50,7 @@
       <Input id="topic-title" bind:value={name} required maxlength={100} />
       {#if from}<Button type="submit" disabled={busy || !name.trim()}>Create topic</Button>{/if}
     </form>
-    {#if !from}<Composer channelId={channel.kind === 'forum' ? snapshot.channels.find(c => c.is_default)!.id : channel.id}
+    {#if !from}<Composer mobile={isMobileShell()} channelId={channel.kind === 'forum' ? snapshot.channels.find(c => c.is_default)!.id : channel.id}
       teamId={team.id} members={snapshot} onlineUserIds={snapshot.online_user_ids} label="opening post" submitLabel="Create topic" onSubmit={create}/>{/if}
   </div>
 </main>

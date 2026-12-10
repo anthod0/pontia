@@ -84,7 +84,11 @@
   const visibleFinished = $derived(showOlderFinished ? groups.finished : recentFinished)
   const workflow = $derived(detail.data)
   const stages = $derived(workflow ? workflowStages(workflow.nodes) : [])
-  const currentNodeId = $derived(workflow?.nodes.find(node => currentSessionNodeId ? node.node_id === currentSessionNodeId : node.session_id === currentSessionId)?.id ?? null)
+  const currentNodeId = $derived(workflow?.nodes.find(node =>
+    currentSessionNodeId
+      ? node.node_id === currentSessionNodeId
+      : currentSessionId !== null && node.session_id === currentSessionId
+  )?.id ?? null)
   const activeCount = $derived(workflow?.nodes.filter(node => activeNode(node.status)).length ?? 0)
   const segment = 'h-full min-h-0! flex-none rounded-chip px-2.5 text-xs aria-selected:bg-card group-data-[variant=default]/tabs-list:aria-selected:shadow-sm dark:aria-selected:bg-[#45403d]'
 
@@ -295,10 +299,9 @@
         <ClockIcon class="size-4" />{$t('schedule.source')} · {scheduleId}
       </a>
     {/if}
-    <div class="flex h-11 shrink-0 items-center gap-1 px-2 max-lg:h-14">
+    <div class="flex min-h-11 shrink-0 flex-wrap items-center gap-1 px-2 max-lg:min-h-14">
       <Button variant="ghost" size="sm" class="h-7 pl-2 pr-3 text-13 text-heading touch-target:h-11" onclick={showWorkflowList}><ArrowLeftIcon class="size-4 touch-target:size-5" />{$t('workflows.back')}</Button>
-      <span class="flex-1"></span>
-      <div class="flex items-center gap-1">
+      <div class="ml-auto flex flex-wrap items-center gap-1">
         <Button variant="ghost" size="sm" class="touch-target:h-11" onclick={() => onquote(workflow)}><QuotesIcon />{$t('bots.quote')}</Button>
         {#if workflow.state === 'running'}
           <Tooltip.Root><Tooltip.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" size="sm" class="touch-target:h-11" disabled={pendingAction !== null} onclick={() => void control('pause')}>{#if pendingAction === 'pause'}<SpinnerGapIcon class="animate-spin" />{:else}<PauseIcon weight="fill" />{/if}{$t('workflows.pause')}</Button>{/snippet}</Tooltip.Trigger><Tooltip.Content>{$t('workflows.pauseHint')}</Tooltip.Content></Tooltip.Root>

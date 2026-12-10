@@ -38,8 +38,13 @@
     gap: 0.75rem;
     padding-block: 1rem;
   }
-  .mobile-common :global(button),
+  .mobile-common :global(button:not([data-slot='switch'])),
   .mobile-common :global(a) {
     min-height: 44px;
+  }
+  .mobile-common :global([data-slot='switch']::after) {
+    inset-block: 50% auto;
+    height: 44px;
+    transform: translateY(-50%);
   }
 </style>

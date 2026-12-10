@@ -22,6 +22,7 @@
   import { slide } from 'svelte/transition'
   import { linear } from 'svelte/easing'
   import { prefersReducedMotion } from 'svelte/motion'
+  import { IsMobile } from '$lib/hooks/is-mobile.svelte'
   import MembersPanel, { humanAvatar } from './MembersPanel.svelte'
   import Composer from './Composer.svelte'
   import MyBotsDialog from './MyBotsDialog.svelte'
@@ -62,9 +63,10 @@
   let inviteOpen = $state(false)
   let botsOpen = $state(false)
   let busy = $state(false)
+  const narrow = new IsMobile()
   const panel = $derived(page.url.searchParams.get('members'))
   const showSettings = $derived(panel === 'settings' && team?.role === 'owner' && channel?.kind === 'channel')
-  const showMembers = $derived(!showSettings && panel !== '0')
+  const showMembers = $derived(!showSettings && (panel === '1' || (!narrow.current && panel !== '0')))
   let feed: HTMLElement
   const lifetime = new AbortController()
   const channelFeed = untrack(() => {
@@ -115,7 +117,7 @@
 </script>
 
 <svelte:document onvisibilitychange={() => viewport?.markVisible()} />
-<main class="flex min-w-0 flex-1 flex-col bg-surface">
+<main class:hidden={narrow.current && (showMembers || showSettings)} class="flex min-w-0 flex-1 flex-col bg-surface">
   <header class="flex h-14 shrink-0 items-center gap-3 border-b bg-card px-5">
     {#if channel && snapshot}
       {#if channel.kind === 'dm'}{@render humanAvatar(
@@ -123,7 +125,7 @@
           'size-6',
           snapshot.online_user_ids.includes(peer?.user_id ?? ''),
         )}{/if}
-      <h1 class="shrink-0 font-semibold">{title}</h1>
+      <h1 class="min-w-0 truncate font-semibold">{title}</h1>
       <span class="flex-1 truncate text-sm text-muted-foreground">{channel.topic}</span>
       {#if channel.kind === 'channel' && team}
         {@const path = '/teams/' + team.slug + '/c/' + channel.id + '/t/'}
@@ -216,9 +218,10 @@
   />
 {:else if showMembers}
     <div
-      class="flex shrink-0 overflow-clip"
+      class="flex shrink-0 overflow-clip max-md:w-full max-md:flex-col max-md:[&>aside]:w-full max-md:[&>aside]:min-h-0 max-md:[&>aside]:flex-1"
       transition:slide={{ axis: 'x', duration: prefersReducedMotion.current ? 0 : 200, easing: linear }}
     >
+      {#if narrow.current}<div class="border-b px-4 py-2"><Button variant="ghost" onclick={() => setMembers(false)}>Back to chat</Button></div>{/if}
       {#if team && channel && snapshot && presence}
         <MembersPanel
           {presence}

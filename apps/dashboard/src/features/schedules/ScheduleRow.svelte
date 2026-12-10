@@ -143,7 +143,7 @@
     </div>
   {/if}
   {#if task.delivery_topic_id}
-    <p class="mt-1 text-13 text-muted-foreground">
+    <p class="mt-1 wrap-anywhere text-13 text-muted-foreground">
       {#if topicPath}
         <a class="text-primary hover:underline" href={dashboardPath(topicPath)}>#{task.topic_title}</a>
         {#if task.topic_status === 'archived'} · {$t('botTopics.archived')}{/if}

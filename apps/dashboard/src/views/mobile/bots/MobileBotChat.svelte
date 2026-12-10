@@ -300,7 +300,7 @@
       />{/key}{/if}
     </div>
     {#if chat.detail.topic}
-      <MobileBotSheet bind:open={topicMenu} title={'# ' + chat.detail.topic.title}>
+      <MobileBotSheet bind:open={topicMenu} title={'#\u00a0' + chat.detail.topic.title}>
         <BotTopicActions {chat} topic={chat.detail.topic} mobile />
         <div class="my-2 h-px bg-border"></div>
         <button class="mobile-row w-full" onclick={() => stack.back(() => (menu = true))}>

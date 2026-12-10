@@ -17,7 +17,7 @@
     aria-describedby={undefined}
   >
     {#if header}<div class="flex min-h-14 shrink-0 items-center gap-2 pl-4 pr-16">{@render header()}</div>
-    {:else if title}<div class={['flex shrink-0 items-center gap-2 py-3 pr-14', height ? 'border-b px-4' : 'px-0']}><Sheet.Title class="text-lg font-semibold">{title}</Sheet.Title>{#if subtitle}<span class="truncate text-13 text-muted-foreground">{subtitle}</span>{/if}</div>{/if}
+    {:else if title}<div class={['flex shrink-0 items-center gap-2 py-3 pr-14', height ? 'border-b px-4' : 'px-0']}><Sheet.Title class="min-w-0 wrap-anywhere text-lg font-semibold">{title}</Sheet.Title>{#if subtitle}<span class="truncate text-13 text-muted-foreground">{subtitle}</span>{/if}</div>{/if}
     <div class={['min-h-0 overflow-auto overscroll-contain pb-3', height && 'flex flex-1 flex-col pb-0']}>{@render children()}</div>
   </BottomSheet>
 </Sheet.Root>

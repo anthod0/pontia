@@ -14,7 +14,7 @@
   import { provideMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { createBotDirectory } from '../../features/bots/botDirectory.svelte'
   import { provideMobileDirectory } from '../../features/bots/mobileDirectory'
-  import { settingsSections } from '../../components/settings/sections'
+  import { isSettingsSectionActive, settingsSections } from '../../components/settings/sections'
   import type { DeviceRuntime } from '../../device/runtime'
   import { useDashboardHost } from '../../device/hostContext'
   import MobileDeviceSheet from './MobileDeviceSheet.svelte'
@@ -39,7 +39,7 @@
   const newChat = $derived(path === '/chat' || path === '/new')
   const tab = $derived(tabs.find(tab => tab.path === path))
   const hasTabs = $derived(!!tab && !$keyboardOpen && !stack.layers.length)
-  const section = $derived(settingsSections.find(section => section.path === path))
+  const section = $derived(settingsSections.find(section => isSettingsSectionActive(section, path)))
   const bot = $derived(directory?.bots?.find(bot => bot.bot_id === page.params.botId))
   // The entry page usually reopens a Bot chat, so while loading it and a Bot chat hold the Bot title's place.
   const titlePending = $derived(((path === '/' && !directory?.bots) || (page.params.botId !== undefined && !bot))
