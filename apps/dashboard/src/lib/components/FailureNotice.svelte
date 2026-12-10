@@ -17,7 +17,7 @@
   import SpinnerGapIcon from 'phosphor-svelte/lib/SpinnerGapIcon'
   import { copyText } from '$lib/copyText'
 
-  let { failure, sessionId, turnId, eventType, time, client, expanded = false, startup = false, recovered = false, onretry, onlogin, onmodel }: {
+  let { failure, sessionId, turnId, eventType, time, client, expanded = false, startup = false, recovered = false, onretry, onlogin, onmodel, modelActionLabel, onopensession }: {
     failure: FailureInfo
     sessionId?: string | null
     turnId?: string
@@ -30,6 +30,8 @@
     onretry?: () => Promise<void>
     onlogin?: () => Promise<void>
     onmodel?: () => void
+    modelActionLabel?: string
+    onopensession?: () => void
   } = $props()
   const icons = { auth: KeyIcon, quota: CoinsIcon, model: CpuIcon, network: WifiSlashIcon, client_process: TerminalIcon, protocol: PlugsIcon, unknown: WarningCircleIcon }
   const Icon = $derived(icons[failure.category])
@@ -74,12 +76,15 @@
             </Button>
           {/if}
           {#if modelFailure && onmodel}
-            <Button size="sm" variant={startup ? 'outline' : 'default'} onclick={onmodel}>{$t('failure.modelAction')}</Button>
+            <Button size="sm" variant={startup ? 'outline' : 'default'} onclick={onmodel}>{modelActionLabel ?? $t('failure.modelAction')}</Button>
           {/if}
           {#if !startup && onretry && (failure.retryable || !modelFailure)}
             <Button size="sm" variant={modelFailure || failure.category === 'auth' ? 'outline' : 'default'} disabled={pending} onclick={() => run(onretry)}>
               {#if pending}<SpinnerGapIcon class="animate-spin"/>{/if}{$t('common.retry')}
             </Button>
+          {/if}
+          {#if onopensession && !modelFailure && failure.category !== 'auth'}
+            <Button size="sm" variant="outline" onclick={onopensession}>{$t('workflows.openSession')}</Button>
           {/if}
           <Collapsible.Trigger class="text-xs underline">{$t('failure.details')}</Collapsible.Trigger>
         </div>

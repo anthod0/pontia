@@ -6,7 +6,7 @@
   import { Button } from '$lib/components/ui/button/index.js'
   import ScrollToBottomButton from '../chat/ScrollToBottomButton.svelte'
   import { t } from '$lib/i18n'
-  import { compareBotEntries, type BotTimeline } from '$lib/botTimeline.svelte'
+  import type { BotTimeline } from '$lib/botTimeline.svelte'
   import { groupPeerExchanges, type BotFeedRow } from './peerExchanges'
   import { mobileToastLayout } from '$lib/components/ui/sonner/mobileToastLayout.svelte'
 
@@ -22,17 +22,9 @@
   let feed = $state<HTMLDivElement>()
   let bottom = $state<HTMLDivElement>()
   $effect(() => { root = feed })
-  const chronological = $derived.by(() => {
-    const notice = timeline.generationNotice
-    if (!notice) return timeline.entries
-    const rows = timeline.entries.slice()
-    const i = rows.findIndex(item => compareBotEntries(item, notice) > 0)
-    rows.splice(i === -1 ? rows.length : i, 0, notice)
-    return rows
-  })
   // Keep an already mounted exchange keyed to the same message when history is prepended.
   let exchangeKeys = new Set<string>()
-  const entries = $derived(groupPeerExchanges(chronological, botId, exchangeKeys))
+  const entries = $derived(groupPeerExchanges(timeline.entries, botId, exchangeKeys))
   let headerHeight = $state(0)
   let topInset = $state(0)
   const count = $derived(entries.length + Number(typing))
@@ -67,10 +59,10 @@
     if (!element) return
     exchangeKeys = new Set(rows.filter(row => row.kind === 'peer_exchange').map(row => row.id))
     const previousFirst = firstId
-    firstId = chronological[0]?.id
+    firstId = timeline.entries[0]?.id
     // Dynamic rows above the old first page are measured after Svelte commits
     // the virtualizer's estimated prepend. Keep the reader's actual pixel offset.
-    if (previousFirst && firstId !== previousFirst && chronological.some(row => row.id === previousFirst)) {
+    if (previousFirst && firstId !== previousFirst && timeline.entries.some(row => row.id === previousFirst)) {
       const top = element.getBoundingClientRect().top
       const anchor = [...element.querySelectorAll<HTMLElement>('[data-bot-entry-id]')]
         .find(node => node.getBoundingClientRect().bottom > top)
@@ -101,7 +93,6 @@
     const middle = (visible.length - 1) / 2
     const ids = visible.map((entry, index) => ({ entry, distance: Math.abs(index - middle) }))
       .sort((a, b) => a.distance - b.distance)
-      .filter(({ entry }) => entry.id !== timeline.generationNotice?.id)
       .flatMap(({ entry }) => entry.kind === 'peer_exchange' ? entry.messages.map(message => message.id) : [entry.id])
     untrack(() => timeline.setVisible(ids))
   })

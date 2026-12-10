@@ -62,6 +62,12 @@
     {:else}
     <BotConversation {chat} oncontext={id=>panel?.viewContext(id)} onworkflowopen={id=>panel?.viewWorkflow(id)} ontodos={()=>panel?.viewTodos()} />
     <div class:px-1={!chat.view.topic} class:px-6={!!chat.view.topic} class="bot-chat-dock min-w-0 relative shrink-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {#if timeline.refreshError}
+        <div class="flex items-center justify-center gap-2 text-xs text-muted-foreground" role="alert">
+          {timeline.refreshError}
+          <Button size="xs" variant="ghost" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</Button>
+        </div>
+      {/if}
       {#if chat.detail.topic?.status==='archived'}<BotArchivedTopicBar {chat} topic={chat.detail.topic}/>{:else if !chat.view.topic || chat.detail.topic}
       {#if !chat.typing || chat.workStatus.kind === 'working'}
         <BotComposerStatus bot={timeline.bot} status={chat.workStatus} />

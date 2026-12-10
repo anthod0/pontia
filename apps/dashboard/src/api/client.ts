@@ -1133,6 +1133,14 @@ export function createApi(device: DeviceRuntime) {
     ).session;
   }
 
+  async function getTurn(sessionId: string, turnId: string, options: ReadRequestOptions = {}) {
+    const { turn } = await boundedReadRequest<{ turn: TurnView }>(
+      `/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}`,
+      options,
+    );
+    return turn;
+  }
+
   async function listTurns(
     sessionId: string,
     options: ReadRequestOptions = {},
@@ -1466,6 +1474,7 @@ export function createApi(device: DeviceRuntime) {
     unarchiveSession,
     getSession,
     listTurns,
+    getTurn,
     listQueue,
     sendMessage,
     submitBranchReplay,

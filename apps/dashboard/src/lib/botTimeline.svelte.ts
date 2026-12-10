@@ -3,7 +3,6 @@ import type {
   BotEntry,
   BotMessage,
   BotMessagePage,
-  BotNotice,
   BotSummary,
   BotWorkStatus,
 } from "../api/types";
@@ -16,7 +15,10 @@ import {
   writeCachedBotTimeline,
 } from "./botTimelineCache";
 
-export function compareBotEntries(a: BotEntry, b: BotEntry): number {
+export function compareBotEntries(
+  a: Pick<BotEntry, "id" | "created_at">,
+  b: Pick<BotEntry, "id" | "created_at">,
+): number {
   return (
     Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   );
@@ -26,6 +28,7 @@ function equalEntry(a: BotEntry, b: BotEntry): boolean {
   return (
     a.kind === b.kind &&
     a.created_at === b.created_at &&
+    JSON.stringify(a.failure) === JSON.stringify(b.failure) &&
     (a.kind !== "workflow" || (b.kind === "workflow" && a.title === b.title)) &&
     (a.kind !== "peer_message" ||
       (b.kind === "peer_message" &&
@@ -63,7 +66,6 @@ export class BotTimeline {
   fileLinkSession = $state.raw<BotMessagePage["file_link_session"]>(null);
   status = $state.raw<BotWorkStatus>({ kind: "idle" });
   openTodoCount = $state(0);
-  generationNotice = $state.raw<BotNotice | null>(null);
   before = $state<string | null>(null);
   loadingOlder = $state(false);
   historyError = $state("");
@@ -284,8 +286,7 @@ export class BotTimeline {
   }
 
   private async verifyVisible() {
-    // The feed supplies visible rows nearest its centre first. An expired notice
-    // can disappear on rotation; the adjacent durable message is still usable.
+    // The feed supplies visible rows nearest its centre first.
     const anchor = this.visible.find((id) => this.stale.has(id));
     if (!anchor) return;
     try {
@@ -337,9 +338,6 @@ export class BotTimeline {
       this.before = latest.next_before;
     }
     if (rotated) {
-      this.entries = this.entries.filter((row) => "content" in row || row.kind === "workflow");
-      this.known.clear();
-      for (const row of this.entries) this.known.set(row.id, row);
       this.rebaseHistory = this.before !== null;
       this.before = null;
     }
@@ -352,7 +350,6 @@ export class BotTimeline {
       status: latest.status,
       open_todo_count: latest.open_todo_count,
     });
-    this.generationNotice = latest.generation_notice;
     this.device.queryClient.setQueryData<Bot[]>(["bots"], (bots) =>
       bots?.map((bot) => (bot.bot_id === this.id ? latest.bot : bot)),
     );

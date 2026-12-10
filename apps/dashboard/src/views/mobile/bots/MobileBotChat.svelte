@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from '$lib/components/ui/button'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import BotTopicActions from '../../../components/bots/BotTopicActions.svelte'
   import * as Sheet from '$lib/components/ui/sheet'
@@ -264,6 +265,12 @@
       use:chromeMetrics={'--mobile-footer-h'}
       class="bot-chat-dock pointer-events-none absolute inset-x-0 bottom-0 z-10 [&>div]:pointer-events-auto"
     >
+      {#if timeline.refreshError}
+        <div class="flex items-center justify-center gap-2 text-xs text-muted-foreground" role="alert">
+          {timeline.refreshError}
+          <Button size="xs" variant="ghost" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</Button>
+        </div>
+      {/if}
       {#if chat.detail.topic?.status==='archived'}<BotArchivedTopicBar {chat} topic={chat.detail.topic}/>{:else if !chat.view.topic || chat.detail.topic}
       {#if chat.queued}
         <p class="flex min-w-0 items-center gap-2 px-3 py-1 text-13 leading-5 text-muted-foreground" role="status">

@@ -25,6 +25,9 @@ test("groups both directions across threads until another peer or timeline entry
   const notice = {
     kind: "turn.failed" as const,
     id: "notice",
+    session_id: "s",
+    turn_id: null,
+    failure: { category: "network" as const, summary: "Connection lost", retryable: true },
     created_at: new Date().toISOString(),
   };
   const entries = [
@@ -56,7 +59,11 @@ test("keeps an exchange mounted as older history and new messages extend it", ()
 
 test("opens and closes a transcript with the sender and formatted body of each message", async () => {
   const messages = [
-    message(1, "orbit", "atlas", "Check `index.sql`"),
+    {
+      ...message(1, "orbit", "atlas", "Check `index.sql`"),
+      delivery_status: "failed" as const,
+      failure: { category: "network" as const, summary: "Peer offline", retryable: true },
+    },
     message(2, "atlas", "orbit", "Ready to ship."),
   ];
   const { container } = render(BotPeerExchange, {
@@ -69,6 +76,7 @@ test("opens and closes a transcript with the sender and formatted body of each m
   await fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "true");
   const [sent, received] = screen.getAllByRole("article");
+  expect(within(sent).getByText("Peer offline")).toBeVisible();
   expect(within(sent).getByText("Orbit")).toBeVisible();
   expect(within(sent).getByText("index.sql", { selector: "code" })).toBeVisible();
   expect(within(received).getByText("Atlas")).toBeVisible();

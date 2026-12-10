@@ -12,17 +12,19 @@
   import BotPeerExchange from './BotPeerExchange.svelte'
   import { groupPeerExchanges, type PeerExchange } from './peerExchanges'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
-  import type { BotMessage, BotTopicMessageEntry, BotWorkflowEntry } from '../../api/types'
+  import type { BotMessage, BotNotice, BotTopicMessageEntry, BotWorkflowEntry } from '../../api/types'
   let {
     chat,
     row,
     workflowRow,
+    noticeRow,
     mobile,
     bottomInset,
     root = $bindable(),
   }: {
     chat: BotChatController
     row: Snippet<[BotMessage]>
+    noticeRow: Snippet<[BotNotice]>
     workflowRow: Snippet<[BotWorkflowEntry]>
     mobile: boolean
     bottomInset: number
@@ -40,8 +42,9 @@
     ),
   )
   const laterContext = $derived(context.slice(earlierContext.length))
-  const replies = $derived(detail.entries.filter((entry) => entry.membership === 'reply' || entry.kind === 'peer_message' || entry.kind === 'workflow'))
+  const replies = $derived(detail.entries.filter((entry) => entry.membership === 'reply' || entry.membership === undefined))
   type TopicRow =
+    | { kind: 'notice'; key: string; entry: BotNotice }
     | { kind: 'workflow'; key: string; entry: BotWorkflowEntry }
     | { kind: 'message'; key: string; entry: BotMessage }
     | { kind: 'peer_exchange'; key: string; exchange: PeerExchange }
@@ -59,7 +62,7 @@
       result.push({ kind: 'contextEnd', key: 'contextEnd' }, { kind: 'heading', key: 'heading' })
     }
     let previousDate: string | undefined
-    for (const entry of groupPeerExchanges<BotTopicMessageEntry | BotWorkflowEntry>(replies, chat.botId, exchangeKeys)) {
+    for (const entry of groupPeerExchanges<BotTopicMessageEntry | BotWorkflowEntry | BotNotice>(replies, chat.botId, exchangeKeys)) {
       const date = new Date(entry.kind === 'peer_exchange' ? entry.messages[0].created_at : entry.created_at)
       if (previousDate && previousDate !== date.toDateString()) {
         result.push({ kind: 'date', key: 'date-' + date.toDateString(), date })
@@ -67,7 +70,8 @@
       previousDate = date.toDateString()
       if (entry.kind === 'peer_exchange') result.push({ kind: 'peer_exchange', key: entry.id, exchange: entry })
       else if (entry.kind === 'workflow') result.push({ kind: 'workflow', key: entry.id, entry })
-      else result.push({ kind: 'message', key: entry.id, entry })
+      else if ('membership' in entry) result.push({ kind: 'message', key: entry.id, entry })
+      else result.push({ kind: 'notice', key: entry.id, entry })
     }
     return result
   })
@@ -216,6 +220,8 @@
               <div class="group/entry" data-bot-entry-id={current.entry.id} data-highlighted={marked === current.entry.id ? '' : undefined}>
                 {@render row(current.entry)}
               </div>
+            {:else if current.kind === 'notice'}
+              {@render noticeRow(current.entry)}
             {:else if current.kind === 'workflow'}
               {@render workflowRow(current.entry)}
             {:else if current.kind === 'peer_exchange'}

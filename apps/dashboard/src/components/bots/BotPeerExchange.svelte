@@ -57,6 +57,9 @@
         {beforePeer}{@render identity(peer, exchange.peerId)}{afterPeer}
       {/if}
     </span>
+    {#if messages.some(message => message.delivery_status === 'failed')}
+      <span class="text-destructive">{$t('bots.sendFailed')}</span>
+    {/if}
     <span class={buttonVariants({ variant: 'ghost', size: 'xs', class: 'text-primary group-hover:bg-muted group-aria-expanded:bg-muted' })}>
       {#if expanded}{$t('bots.hideExchange')}<CaretUpIcon class="size-3" />
       {:else}{$t('bots.showExchange')}<CaretDownIcon class="size-3" />{/if}
@@ -76,6 +79,9 @@
           <div class="pl-[22px]">
             <MessageResponse content={message.content} markdown variant="context"
               class="size-auto text-[length:var(--text-13)] leading-[1.7] text-foreground/80 [overflow-wrap:anywhere] [&_p]:my-1.5 [&_code]:bg-background [&_code]:text-foreground dark:[&_code]:bg-surface [&_[data-code-block]]:bg-background dark:[&_[data-code-block]]:bg-surface" />
+            {#if message.delivery_status === 'failed'}
+              <p class="break-words text-xs text-destructive">{message.failure?.summary ?? $t('bots.sendFailed')}</p>
+            {/if}
           </div>
         </article>
       {/each}

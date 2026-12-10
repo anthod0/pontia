@@ -9,7 +9,7 @@ import { createBotTopicDetail, topicListOptions } from "./botTopicDetail.svelte"
 import { setBotTodo } from "./botTodos.svelte";
 import { onDestroy, onMount, tick } from "svelte";
 import { toast } from "svelte-sonner";
-import { BotTimeline } from "$lib/botTimeline.svelte";
+import { BotTimeline, compareBotEntries } from "$lib/botTimeline.svelte";
 import { useDeviceRuntime } from "../../device/context";
 import { openBotChatStream } from "../../services/botChatStream";
 import { quotedMessage, type BotQuote } from "$lib/botQuote";
@@ -18,7 +18,7 @@ import { createQuoteDraft } from "$lib/botQuoteDraft";
 import { translate, type Translator } from "$lib/i18n";
 import { showErrorToast } from "$lib/errorToast";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
-import type { BotMessage, WorkflowListItemView } from "../../api/types";
+import type { BotMessage, BotNotice, WorkflowListItemView } from "../../api/types";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
 export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
@@ -272,43 +272,92 @@ export function createBotChat(botId: string) {
       detail.received(topicId, message);
       void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
     }
-    if (sentQuote && message.status === "failed") throw new Error(translate("bots.sendFailed"));
+    return message;
   }
   // The composer and a todo's reply box both send through here, so a reply matches quoting first and sending from the composer.
   async function post(content: string, sentQuote: BotQuote | null) {
     toast.dismiss(actionToastId);
     const topic = detail.topic?.status === "archived" ? null : view.topic;
     await reloadOperations[scope]?.catch(() => undefined);
-    await deliver(content, sentQuote, topic ?? undefined);
+    return deliver(content, sentQuote, topic ?? undefined);
   }
 
-  const unanswered = $derived.by(() => {
-    let last;
-    if (view.topic) {
-      if (
-        detail.topic?.id !== view.topic ||
-        detail.topic.status !== "open" ||
-        detail.topic.work_status.kind !== "idle" ||
-        detail.query.error
-      )
-        return;
-      last = detail.entries.findLast((entry) => entry.membership === "reply");
-      if (detail.focused && detail.topic.latest_reply?.id !== last?.id) return;
-    } else {
-      if (
-        !timeline.hasLiveStatus ||
-        timeline.status.kind !== "idle" ||
-        timeline.historyError ||
-        timeline.refreshError ||
-        timeline.generationNotice
-      )
-        return;
-      last = timeline.entries.findLast(
-        (entry) => entry.kind !== "workflow" && entry.kind !== "peer_message",
-      );
+  const conversation = $derived(
+    view.topic
+      ? detail.entries.filter((entry) => entry.membership === "reply" || "session_id" in entry)
+      : timeline.entries.filter(
+          (entry) => entry.kind !== "workflow" && entry.kind !== "peer_message",
+        ),
+  );
+  const last = $derived(conversation.at(-1));
+  const latestSuccessfulReply = $derived(
+    (view.topic && detail.laterSuccessfulReply) ||
+      conversation.findLast(
+        (row) => row.kind === "bot_reply" && row.status === "normal" && !row.failure,
+      ),
+  );
+  const idle = $derived(
+    view.topic
+      ? detail.topic?.id === view.topic &&
+          detail.topic.status === "open" &&
+          detail.topic.work_status.kind === "idle" &&
+          !detail.query.error
+      : timeline.hasLiveStatus &&
+          timeline.status.kind === "idle" &&
+          !timeline.historyError &&
+          !timeline.refreshError,
+  );
+  const unanswered = $derived(
+    idle &&
+      last?.kind === "user_input" &&
+      !last.failure &&
+      last.status === "normal" &&
+      last.no_reply &&
+      (!view.topic || !detail.focused || detail.topic?.latest_reply?.id === last.id)
+      ? last
+      : null,
+  );
+
+  function canRetryNotice(entry: BotNotice) {
+    return idle && !timeline.signal.aborted && !detail.focused && last?.id === entry.id;
+  }
+
+  // Session-level failures have no turn ID. Resend only an unambiguous outstanding input.
+  const pendingInput = $derived.by(() => {
+    let input: BotMessage | null = null;
+    for (const row of conversation.toReversed()) {
+      if (row === last) continue;
+      if (row.kind !== "user_input") return input;
+      if (input) return null;
+      input = row;
     }
-    if (last?.kind === "user_input" && last.status === "normal" && last.no_reply) return last;
+    return (view.topic ? detail.query.hasNextPage : timeline.before) ? null : input;
   });
+
+  async function retryNotice(entry: BotNotice) {
+    if (reloading || !canRetryNotice(entry)) return;
+    let message = pendingInput;
+    if (entry.session_id && entry.turn_id) {
+      const turn = await device.api.getTurn(entry.session_id, entry.turn_id, {
+        signal: timeline.signal,
+      });
+      const id = /^Source: User\n(?:Reminder: [^\n]*\n)?Message: ([^\s]+)(?:\n|$)/.exec(
+        turn.input?.summary ?? "",
+      )?.[1];
+      if (!id) throw new Error(translate("failure.enterPrompt"));
+      const local = conversation.find((row) => row.id === id);
+      message =
+        local?.kind === "user_input"
+          ? local
+          : ((await device.api.getBotMessageContext(botId, id, timeline.signal)).messages.find(
+              (row) => row.id === id && row.kind === "user_input",
+            ) ?? null);
+    }
+    if (!message) throw new Error(translate("failure.enterPrompt"));
+    if (reloading || !canRetryNotice(entry)) return;
+    if (message.status === "failed") await retry(message.id, view.topic ?? undefined);
+    else await reloadAndResend(message);
+  }
   const reloading = $derived(!!reloadOperations[scope]);
   function showReloadError(error: unknown) {
     if (isAbortError(error)) return;
@@ -334,11 +383,10 @@ export function createBotChat(botId: string) {
     }
   }
 
-  async function retryNoReply() {
+  async function reloadAndResend(message: BotMessage) {
     const draftScope = scope;
     const topic = view.topic;
-    const message = unanswered;
-    if (reloading || !message) return;
+    if (reloading) return;
     const operation = (async () => {
       await reloadSession(topic);
       await deliver(message.content, null, topic ?? undefined);
@@ -346,8 +394,6 @@ export function createBotChat(botId: string) {
     reloadOperations[draftScope] = operation;
     try {
       await operation;
-    } catch (error) {
-      showReloadError(error);
     } finally {
       delete reloadOperations[draftScope];
     }
@@ -360,7 +406,11 @@ export function createBotChat(botId: string) {
     const sentQuote = quote;
     drafts[sentScope] = "";
     try {
-      await post(content, sentQuote);
+      const message = await post(content, sentQuote);
+      if (sentQuote && message.status === "failed") {
+        drafts[sentScope] = [text, drafts[sentScope]].filter(Boolean).join("\n\n");
+        return false;
+      }
       if (sentQuoteDraft.current === sentQuote) sentQuoteDraft.current = null;
       return true;
     } catch (failure) {
@@ -380,8 +430,8 @@ export function createBotChat(botId: string) {
   async function replyTodo(todo: BotQuote, text: string, retry: () => boolean): Promise<boolean> {
     const origin = scope;
     try {
-      await post(text, todo);
-      return true;
+      const message = await post(text, todo);
+      return message.status !== "failed";
     } catch (failure) {
       showActionError(
         failure,
@@ -569,7 +619,16 @@ export function createBotChat(botId: string) {
     replyTodo,
     send,
     reload,
-    retryNoReply,
+    noticeRecovered(entry: BotNotice) {
+      return !!latestSuccessfulReply && compareBotEntries(latestSuccessfulReply, entry) > 0;
+    },
+    canRetryNotice(entry: BotNotice) {
+      return canRetryNotice(entry) && (!!(entry.turn_id && entry.session_id) || !!pendingInput);
+    },
+    retryNotice,
+    async retryNoReply() {
+      if (unanswered) await reloadAndResend(unanswered).catch(showReloadError);
+    },
   };
 }
 export type BotChatController = ReturnType<typeof createBotChat>;

@@ -94,12 +94,15 @@ test("loads overlapping history once and catches up across a missed tail while r
 test("retries a failed history page at its original cursor, and refreshes a rotated generation", async () => {
   const notice = {
     id: "notice",
+    session_id: "s",
+    turn_id: null,
+    failure: { category: "network" as const, summary: "Connection lost", retryable: true },
     kind: "session.exited" as const,
     created_at: message(3).created_at,
   };
   const fetch = vi
     .spyOn(testDevice.api, "getBotMessages")
-    .mockResolvedValueOnce({ ...page([message(2), notice], "old"), generation_notice: notice })
+    .mockResolvedValueOnce(page([message(2), notice], "old"))
     .mockRejectedValueOnce(new Error("offline"))
     .mockRejectedValueOnce(new ApiError("rotated", "bot_timeline_reset", 409))
     .mockResolvedValueOnce(page([message(2), message(4)], "new", "s2"))
@@ -112,9 +115,8 @@ test("retries a failed history page at its original cursor, and refreshes a rota
   expect(timeline.before).toBe("old");
   expect(timeline.entries[1]).toEqual(notice);
   timeline.loadOlder();
-  await waitFor(() => expect(timeline.entries.map((e) => e.id)).toEqual(["1", "2", "4"]));
+  await waitFor(() => expect(timeline.entries.map((e) => e.id)).toEqual(["1", "2", "notice", "4"]));
   expect(timeline.before).toBeNull();
-  expect(timeline.generationNotice).toBeNull();
   expect(fetch.mock.calls.filter(([, p]) => p.before === "old")).toHaveLength(2);
   timeline.destroy();
 });

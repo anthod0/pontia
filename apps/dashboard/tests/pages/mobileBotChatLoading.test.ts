@@ -65,6 +65,34 @@ test("a connecting device shows the saved Bot chat read-only", async () => {
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 });
 
+test("a cached chat exposes the failed refresh and can retry", async () => {
+  await writeCachedBotTimeline({
+    deviceId: testDevice.id,
+    botId: bot.bot_id,
+    bot,
+    fileLinkSession: null,
+    entries: [],
+  });
+  const fetch = vi
+    .spyOn(testDevice.api, "getBotMessages")
+    .mockRejectedValue(new Error("Device unavailable"));
+  render(MobileBotChatHarness, { botId: bot.bot_id });
+  expect(await screen.findByRole("button", { name: bot.name })).toBeInTheDocument();
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  fetch.mockResolvedValue({
+    bot,
+    entries: [],
+    open_todo_count: 0,
+    file_link_session: null,
+    status: { kind: "idle" },
+    next_before: null,
+    notice_session_id: null,
+    generation_notice: null,
+  });
+  await userEvent.click(retry);
+  await waitFor(() => expect(retry).not.toBeInTheDocument());
+});
+
 test("without saved messages the mobile Bot chat skeleton holds the header and composer places", () => {
   vi.spyOn(testDevice.api, "getBotMessages").mockReturnValue(new Promise(() => {}));
   render(MobileBotChatHarness, { botId: "review" });

@@ -168,11 +168,12 @@ export interface BotTopicMessagesPage {
   root_message: BotMessage | null;
   entries: (
     | BotTopicMessageEntry
-    | ((BotPeerMessage | BotWorkflowEntry) & { membership?: never })
+    | ((BotPeerMessage | BotWorkflowEntry | BotNotice) & { membership?: never })
   )[];
   next_before: string | null;
 }
 export interface BotMessage {
+  failure?: FailureInfo | null;
   no_reply: boolean;
   topics?: BotTopicRef[];
   root_topic?: BotTopicSummary;
@@ -215,7 +216,15 @@ export interface BotMessageSearchPage {
 
 export interface BotNotice {
   id: string;
-  kind: "turn.failed" | "session.error" | "session.exited";
+  kind:
+    | "turn.failed"
+    | "turn.dispatch_failed"
+    | "session.error"
+    | "session.exited"
+    | "bot.generation_failed";
+  failure: FailureInfo;
+  session_id: string | null;
+  turn_id: string | null;
   created_at: string;
 }
 
@@ -230,6 +239,7 @@ export interface BotWorkflowEntry {
 }
 
 export interface BotPeerMessage {
+  failure?: FailureInfo | null;
   id: string;
   kind: "peer_message";
   thread_id: string;
@@ -252,7 +262,7 @@ export interface BotMessagePage {
   open_todo_count: number;
   bot: Bot;
   status: BotWorkStatus;
-  generation_notice: BotNotice | null;
+  generation_notice: null;
   notice_session_id: string | null;
   file_link_session: { session_id: string; workspace: string | null } | null;
   entries: BotEntry[];

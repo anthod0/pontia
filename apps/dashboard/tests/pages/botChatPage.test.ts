@@ -2,6 +2,7 @@ import "../shallowRouting";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
+import { createSampleData } from "../../mock/data";
 import type { Bot, BotMessagePage } from "../../src/api/types";
 import { VisibleObserver, mockFileInfo } from "../components/fileCardFixture";
 import BotChatPage from "../../src/pages/BotChatPage.svelte";
@@ -112,7 +113,14 @@ test("shows the send time of every message and notice in the feed", async () => 
     entries: [
       { id: "u", kind: "user_input", content: "Hi", status: "failed", created_at: times[0] },
       { id: "r", kind: "bot_reply", content: "Hello", status: "normal", created_at: times[1] },
-      { id: "n", kind: "session.exited", created_at: times[2] },
+      {
+        id: "n",
+        kind: "session.exited",
+        session_id: "s",
+        turn_id: null,
+        failure: { category: "network" as const, summary: "Connection lost", retryable: true },
+        created_at: times[2],
+      },
     ],
     next_before: null,
     file_link_session: null,
@@ -840,10 +848,21 @@ test("offers retry only for the latest unanswered turn while the Bot is idle", a
   page.status = { kind: "idle" };
   stream.push({ type: "changed" });
   await log.findByRole("button", { name: "Retry" });
-  page.entries.push({ id: "failed", kind: "turn.failed", created_at: "2026-11-20T00:00:03Z" });
-  stream.push({ type: "changed" });
-  await waitFor(() => expect(log.queryByRole("button", { name: "Retry" })).toBeNull());
   page.entries.push({
+    id: "failed",
+    kind: "turn.failed",
+    session_id: "s",
+    turn_id: "t",
+    failure: { category: "network" as const, summary: "Connection lost", retryable: true },
+    created_at: "2026-11-20T00:00:03Z",
+  });
+  stream.push({ type: "changed" });
+  const card = await log.findByRole("alert");
+  expect(within(card).getByRole("button", { name: "Retry" })).toBe(
+    log.getByRole("button", { name: "Retry" }),
+  );
+  page.entries.push({
+    no_reply: false,
     id: "reply",
     kind: "bot_reply",
     status: "normal",
@@ -852,6 +871,78 @@ test("offers retry only for the latest unanswered turn while the Bot is idle", a
   });
   stream.push({ type: "changed" });
   await waitFor(() => expect(log.queryByRole("button", { name: "Retry" })).toBeNull());
+});
+
+test.each(["auth", "quota"] as const)("opens the recovery dialog for %s", async (category) => {
+  const page = unansweredPage([
+    ...firstUnanswered,
+    {
+      id: "failure",
+      kind: "turn.failed",
+      session_id: "s",
+      turn_id: "t",
+      created_at: "2026-11-20T00:00:01Z",
+      failure: { category, summary: "Provider rejected request", retryable: false },
+    },
+  ]);
+  vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue(page);
+  const client = {
+    ...createSampleData().agentClients[0],
+    client_type: bot.client_type,
+    client_key: bot.client_key,
+    auth_supported: true,
+  };
+  vi.spyOn(testDevice.api, "listAgentClients").mockResolvedValue([client]);
+  vi.spyOn(testDevice.api, "listBotClients").mockResolvedValue([client]);
+  const auth = vi.spyOn(testDevice.api, "getAgentClientAuth").mockResolvedValue({
+    state: "unauthenticated",
+    checked_at: "2026-11-20T00:00:01Z",
+    supports_logout: false,
+    methods: [
+      {
+        id: "account",
+        label: "Account",
+        kind: "device_code",
+        recommended: true,
+        remote_compatible: true,
+        start_fields: [],
+      },
+    ],
+  });
+  render(BotChatPage, { botId: bot.bot_id });
+  const card = within(await screen.findByRole("alert"));
+  if (category === "auth") {
+    await fireEvent.click(card.getByRole("button", { name: /sign in/i }));
+    expect(auth).toHaveBeenCalledExactlyOnceWith(client);
+  } else {
+    expect(card.queryByRole("button", { name: "Retry" })).toBeNull();
+    await fireEvent.click(card.getByRole("button", { name: "Choose model" }));
+  }
+  expect(await screen.findByRole("dialog")).toBeVisible();
+});
+
+test("a recorded delivery failure suppresses no_reply even before the status updates", async () => {
+  const failure = {
+    category: "network" as const,
+    summary: "Delivery unavailable",
+    retryable: true,
+  };
+  const input = { ...firstUnanswered[0], failure };
+  const page = unansweredPage([input]);
+  vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () => structuredClone(page));
+  render(BotChatPage, { botId: bot.bot_id });
+  const log = within(await screen.findByRole("log"));
+  await log.findByText(input.content);
+  expect(log.queryByRole("button", { name: "Retry" })).toBeNull();
+  page.entries = [{ ...input, status: "failed" }];
+  stream.push({ type: "changed" });
+  const resend = await log.findByRole("button", { name: "Click to resend" });
+  expect(log.getByText(failure.summary)).toBeVisible();
+  const retry = vi
+    .spyOn(testDevice.api, "retryBotMessage")
+    .mockResolvedValue({ ...input, status: "normal" });
+  await fireEvent.click(resend);
+  expect(retry).toHaveBeenCalledExactlyOnceWith(bot.bot_id, input.id);
 });
 
 test("an external reply removes retry without adding a chat message", async () => {

@@ -5,7 +5,8 @@ import type {
   BotTopicSummary,
   BotTopicMessagesPage,
 } from "../../api/types";
-import { createInfiniteQuery, type InfiniteData } from "@tanstack/svelte-query";
+import { compareBotEntries } from "$lib/botTimeline.svelte";
+import { createQuery, createInfiniteQuery, type InfiniteData } from "@tanstack/svelte-query";
 import type { DeviceRuntime } from "../../device/runtime";
 
 export function topicListOptions(device: DeviceRuntime, botId: string, filter: BotTopicFilter) {
@@ -59,6 +60,42 @@ export function createBotTopicDetail(
       .flatMap((page) => page.entries)
       .filter((entry) => entry.membership !== "root"),
   );
+  // An around page can end before the reply that recovered an older failure.
+  const windowEnd = $derived(
+    focus && entries.some((row) => "session_id" in row) ? entries.at(-1) : undefined,
+  );
+  const laterReply = createQuery(
+    () => {
+      const end = windowEnd;
+      const topic = active();
+      return {
+        queryKey: ["bot-topics", botId, "later-reply", topic, end?.id],
+        enabled:
+          !!topic &&
+          !!end &&
+          !!pages[0]?.topic.latest_reply &&
+          compareBotEntries(pages[0].topic.latest_reply, end) > 0,
+        queryFn: async ({ signal }) => {
+          let before: string | undefined;
+          do {
+            const page = await device.api.getBotTopicMessages(botId, topic!, { before }, signal);
+            const reply = page.entries.findLast(
+              (row) =>
+                row.membership === "reply" &&
+                row.kind === "bot_reply" &&
+                row.status === "normal" &&
+                !row.failure,
+            );
+            if (reply && compareBotEntries(reply, end!) > 0) return reply;
+            if (!page.entries.length || compareBotEntries(page.entries[0], end!) <= 0) break;
+            before = page.next_before ?? undefined;
+          } while (before);
+          return null;
+        },
+      };
+    },
+    () => device.queryClient,
+  );
   function updateActivity(topicId: string, patch: Pick<BotTopicSummary, "work_status">) {
     const client = device.queryClient;
     const detailKey = ["bot-topics", botId, "detail", topicId];
@@ -110,6 +147,9 @@ export function createBotTopicDetail(
     },
     showLatest() {
       focus = null;
+    },
+    get laterSuccessfulReply() {
+      return windowEnd ? laterReply.data : null;
     },
     get focused() {
       return !!focus;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import {tick} from 'svelte'
-  import type {BotMessage, BotWorkflowEntry} from '../../api/types'
+  import type {BotMessage, BotNotice, BotWorkflowEntry} from '../../api/types'
   import {openBotView} from '../../features/bots/topicRoute'
   import BotTopicDetail from './BotTopicDetail.svelte'
   import BotMessageRow from './BotMessageRow.svelte'
@@ -8,8 +8,7 @@
   import BotNoReplyNotice from './BotNoReplyNotice.svelte'
   import BotPeerExchange from './BotPeerExchange.svelte'
   import BotMessageFeed from './BotMessageFeed.svelte'
-  import { t } from '$lib/i18n'
-  import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
+  import BotFailureNotice from './BotFailureNotice.svelte'
   import BotMessageActions from './BotMessageActions.svelte'
   import MessageTime from '$lib/components/MessageTime.svelte'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
@@ -33,6 +32,9 @@
   const workflows = createQuery(() => botWorkflowsQuery(device, chat.botId, chat.view.topic), () => device.queryClient)
 
 </script>
+{#snippet noticeRow(entry: BotNotice)}
+  <BotFailureNotice {chat} {entry} />
+{/snippet}
 {#snippet workflowRow(entry: BotWorkflowEntry)}
   <div class="flex justify-start">
     <div class="w-full max-w-sm space-y-1">
@@ -58,7 +60,7 @@
     <BotMessageActions onraw={id => rawId = id} root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} ontopic={chat.view.mode==='stream'?topicAction:undefined}
       entry={id => chat.view.topic ? (chat.detail.root?.id===id ? chat.detail.root : chat.detail.entries.find(row=>row.id===id)) : timeline.entries.find(row => row.id === id)} bind:this={actions} onbookmark={chat.changeBookmark} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={chat.detail.topic?.status==='archived' ? undefined : chat.addQuote} />
     {#if chat.view.topic}
-      {#key chat.view.topic}<BotTopicDetail bind:this={chat.feed} {chat} {mobile} {bottomInset} bind:root={feedRoot} row={messageRow} {workflowRow}/>{/key}
+      {#key chat.view.topic}<BotTopicDetail bind:this={chat.feed} {chat} {mobile} {bottomInset} bind:root={feedRoot} row={messageRow} {workflowRow} {noticeRow}/>{/key}
     {:else}
     <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} botId={chat.botId} {bottomInset} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
       {#snippet row(entry)}
@@ -69,11 +71,7 @@
         {:else if entry.kind === 'workflow'}
           {@render workflowRow(entry)}
         {:else}
-          <p class="flex items-center justify-center gap-2 text-center text-xs text-muted-foreground">
-            <WarningCircleIcon class="size-4 shrink-0" />
-            {entry.kind === 'session.exited' ? $t('bots.sessionExited') : $t('bots.executionFailed')}
-            <MessageTime value={entry.created_at} class="px-0" />
-          </p>
+          {@render noticeRow(entry)}
         {/if}
       {/snippet}
     </BotMessageFeed>

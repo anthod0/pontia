@@ -826,7 +826,8 @@ test("keeps the reply text after a failed send, retries it from the toast, and c
   ]);
   await waitFor(() => expect(box).not.toHaveAttribute("readonly"));
 
-  expect(toast.error).toHaveBeenCalledWith("Message failed to send", expect.anything());
+  expect(toast.error).toHaveBeenCalledTimes(1);
+  expect(box).toHaveValue("Approved");
   box.focus();
   await userEvent.keyboard("{Escape}");
   expect(item.queryByRole("textbox")).not.toBeInTheDocument();
@@ -1367,6 +1368,37 @@ test("sending from a located topic reply restores the latest messages before del
   delivery.resolve(message(99, "user_input", "Follow up"));
 });
 
+test("a located failure stays recovered when its successful reply is outside the window", async () => {
+  const earlier = message(2, "user_input", "Earlier request");
+  const latest = message(42, "bot_reply", "Completed later");
+  const notice = {
+    id: "notice",
+    kind: "turn.failed" as const,
+    session_id: "s",
+    turn_id: "t",
+    created_at: message(3, "bot_reply", "").created_at,
+    failure: { category: "network" as const, summary: "Disconnected", retryable: true },
+  };
+  await goto(`/dashboard/bots/quotes?topic=btop_1&message=${earlier.id}`);
+  serve([reply]);
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockImplementation(
+    async (_bot, _topic, page) => ({
+      topic: { ...renewalTopic, latest_reply: { ...latest, summary: latest.content } },
+      root_message: reply,
+      entries: page.around
+        ? [{ ...earlier, membership: "reply" }, notice]
+        : [{ ...latest, membership: "reply" }],
+      next_before: null,
+    }),
+  );
+  render(BotChatPage, { botId: bot.bot_id });
+  const log = within(await screen.findByRole("log"));
+  await log.findByText(earlier.content);
+  await waitFor(() => expect(log.getByText(/Disconnected/)).toBeVisible());
+  await waitFor(() => expect(log.queryByRole("alert")).toBeNull());
+  expect(log.queryByRole("button", { name: "Retry" })).toBeNull();
+});
+
 test("opens a quoted topic reply in its topic and highlights the target", async () => {
   await goto("/dashboard/bots/quotes");
   const target = { ...message(2, "bot_reply", "Renewed"), topics: [renewalTopic] };
@@ -1637,6 +1669,47 @@ test.each([false, true])(
     expect(main).not.toHaveBeenCalled();
   },
 );
+
+test("a topic dispatch failure replaces no_reply and retries the original topic input", async () => {
+  await goto("/dashboard/bots/quotes?topic=btop_1");
+  serve([reply]);
+  const input = message(3, "user_input", "Check the renewal");
+  vi.spyOn(testDevice.api, "getTurn").mockResolvedValue({
+    turn_id: "t",
+    session_id: "s",
+    input: { summary: `Source: User\nMessage: ${input.id}\n\nCheck the renewal` },
+  } as Awaited<ReturnType<typeof testDevice.api.getTurn>>);
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+    topic: renewalTopic,
+    root_message: reply,
+    next_before: null,
+    entries: [
+      { ...input, membership: "reply" },
+      { ...message(4, "user_input", "Queued next"), no_reply: true, membership: "reply" },
+      {
+        id: "notice",
+        kind: "turn.dispatch_failed",
+        session_id: "s",
+        turn_id: "t",
+        created_at: message(5, "bot_reply", "").created_at,
+        failure: { category: "network", summary: "Connection lost", retryable: true },
+      },
+    ],
+  });
+  const reload = vi.spyOn(testDevice.api, "reloadBotTopic").mockResolvedValue();
+  const send = sent();
+  render(BotChatPage, { botId: bot.bot_id });
+  const log = within(await screen.findByRole("log"));
+  const card = within(await log.findByRole("alert"));
+  expect(log.getByRole("button", { name: "Retry" })).toBe(
+    card.getByRole("button", { name: "Retry" }),
+  );
+  await fireEvent.click(card.getByRole("button", { name: "Retry" }));
+  expect(reload).toHaveBeenCalledExactlyOnceWith(bot.bot_id, renewalTopic.id);
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledExactlyOnceWith(bot.bot_id, input.content, renewalTopic.id),
+  );
+});
 
 test("the slash reload command targets the open topic", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");

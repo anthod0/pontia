@@ -119,7 +119,7 @@
     )}{#if entry.todo?.state === 'open'}{@render todoButton()}{/if}{/if}
   {#if entry.status === 'failed' && entry.kind === 'user_input'}
     <div class="mt-1.5 self-start max-md:mt-0">
-      <RetryMessageButton disabled={chat.retrying.includes(entry.id)} onclick={() => void chat.retry(entry.id)} />
+      <RetryMessageButton reason={entry.failure?.summary} disabled={chat.retrying.includes(entry.id)} onclick={() => void chat.retry(entry.id)} />
     </div>
   {/if}
   <div class="max-w-[90%] [.mobile-shell_&]:max-w-[86%] min-w-0 space-y-2">
@@ -216,6 +216,16 @@
         {/if}
       </div>
     {/if}
+    {#if entry.status === 'failed' && entry.failure}
+      {#if entry.failure.detail}
+        <details class="break-words text-xs text-destructive">
+          <summary class="cursor-pointer">{entry.failure.summary} · {$t('failure.details')}</summary>
+          <pre class="max-h-48 overflow-auto whitespace-pre-wrap py-2">{entry.failure.detail}</pre>
+        </details>
+      {:else}
+        <p class="break-words text-xs text-destructive">{entry.failure.summary}</p>
+      {/if}
+    {/if}
     <div
       class={[
         '-mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground',
@@ -241,7 +251,7 @@
   </div>
   {#if entry.status === 'failed' && entry.kind === 'bot_reply'}
     <div class="mt-1.5 self-start max-md:mt-0">
-      <RetryMessageButton disabled={chat.retrying.includes(entry.id)} onclick={() => void chat.retry(entry.id)} />
+      <RetryMessageButton reason={entry.failure?.summary} disabled={chat.retrying.includes(entry.id)} onclick={() => void chat.retry(entry.id)} />
     </div>
   {/if}
   {#if !mobile && entry.kind === 'bot_reply' && entry.todo?.state === 'open'}
