@@ -227,7 +227,7 @@ fn timeline_item(
     role: &str,
     title: Option<String>,
     status: Option<String>,
-    preview: String,
+    content_preview: String,
     managed_tool_use: Option<ManagedToolUse>,
 ) -> TimelineItem {
     let item_id = timeline_item_id(entry, block_index)
@@ -244,7 +244,7 @@ fn timeline_item(
             .get("timestamp")
             .and_then(Value::as_str)
             .map(ToString::to_string),
-        content_preview: timeline_content_preview(kind, preview),
+        content_preview,
         call_id: pi_call_id(entry, block_index, raw_kind),
         managed_tool_use,
     }
@@ -315,24 +315,6 @@ fn model_change_title(entry: &Value) -> Option<String> {
     }
 }
 
-fn timeline_content_preview(kind: &str, text: String) -> String {
-    match kind {
-        "user" | "assistant" => text,
-        _ => truncate_preview(&text),
-    }
-}
-
-fn truncate_preview(text: &str) -> String {
-    const MAX_CHARS: usize = 240;
-    let mut chars = text.chars();
-    let preview: String = chars.by_ref().take(MAX_CHARS).collect();
-    if chars.next().is_some() {
-        format!("{preview}…")
-    } else {
-        preview
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::pi_entry_to_items;
@@ -369,6 +351,20 @@ mod tests {
             assert_eq!(result.kind, "tool_result");
             assert_eq!(result.status.as_deref(), Some(status));
             assert_eq!(result.content_preview, "/tmp\n");
+        }
+    }
+
+    #[test]
+    fn preserves_full_thinking_and_tool_result_content() {
+        let text = "界".repeat(241);
+        let messages = [
+            json!({"role": "assistant", "content": [{"type": "thinking", "thinking": text}]}),
+            json!({"role": "toolResult", "content": [{"type": "text", "text": text}]}),
+        ];
+        for message in messages {
+            let entry = json!({"type": "message", "id": "long", "message": message});
+            let items = pi_entry_to_items(&entry, 0);
+            assert_eq!(items[0].content_preview, text);
         }
     }
 

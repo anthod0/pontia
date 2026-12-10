@@ -36,7 +36,7 @@ struct PiData;
 impl ClientData for PiData {
     fn timeline_cache_policy(&self) -> Option<TimelineCachePolicy> {
         Some(TimelineCachePolicy {
-            render_version: 1,
+            render_version: 2,
             read_while_online: false,
             backfill_all_turns_on_miss: false,
             supports_session_checkpoints: true,
