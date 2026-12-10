@@ -23,6 +23,19 @@ Pontia runs supported official CLIs and the Claude Agent SDK directly on your ma
 
 Grok Build, Antigravity, and Kiro can run ordinary Sessions, Bots, helpers, memory tasks, and Workflow nodes. Their individual guides cover models, remote controls, and execution modes.
 
+## CLI compatibility
+
+| Client | Local sign-in reused | Local history source | Resume | Pontia host OS |
+| --- | --- | --- | --- | --- |
+| Claude Code | Claude Code account or configured provider | Claude Agent SDK conversation | Continue the same SDK session | Linux or macOS |
+| Codex | Account in the service user's Codex home | Codex thread and local rollout log | Resume the thread | Linux or macOS |
+| OpenCode v2 | Provider connection in OpenCode | Messages from the local OpenCode service | Reopen the same session in the Dashboard or TUI | Linux or macOS |
+| Google Antigravity | Local `agy` Google sign-in | Native history loaded by `agy acp` | Reload the same ACP session | Linux or macOS |
+
+The Pontia host requires Linux with systemd user services or macOS 13.5 or later.
+
+[Local authentication and privacy](/docs/local-authentication-and-privacy) explains which data reaches your browser and model provider.
+
 ## Install and enable a Client
 
 Open **Settings → Agent Clients** in the Dashboard, choose a Client, and select **Install**. Pontia shows the planned source, destination, and prerequisites, runs the installer on the device, applies its local integration setup, and enables the Client for new Sessions.
@@ -37,7 +50,7 @@ Use `pontia client install --list` to inspect the registered installers and prer
 
 ## Sign in from any browser
 
-The Dashboard can start remote-compatible login on the selected device for Codex, OpenCode, Grok Build, and Kiro.
+The Dashboard can start remote-compatible login on the selected device for Claude Code, Codex, OpenCode, Antigravity, Grok Build, and Kiro.
 
 1. Open **Settings → Agent Clients** and select the Client.
 2. Choose **Sign in**. For Codex, Grok Build, or Kiro, open the displayed verification page in any browser and enter the one-time device code. For Kiro, first select Free with AWS Builder ID or Pro with IAM Identity Center; the Pro flow also asks for the identity-provider URL and region.
@@ -45,7 +58,7 @@ The Dashboard can start remote-compatible login on the selected device for Codex
 
 For OpenCode, choose a provider method in the same account area. API-key methods collect the key and any provider fields in the Dashboard. OAuth authorization-code methods open the provider page and accept the returned code in the dialog. After OpenCode reports the connected account, enable the Client.
 
-Pi and Claude Code use credentials configured on the device, and Antigravity uses its local sign-in. Their Dashboard cards show the detected authentication state and relevant terminal command.
+Pi uses credentials configured on the device. For Claude Code and Antigravity, you can also open the provider sign-in page from the Dashboard and submit the returned authorization code.
 
 ## Choose Clients during initialization
 

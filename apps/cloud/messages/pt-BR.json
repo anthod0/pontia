@@ -428,6 +428,8 @@
   "docs_group_reference": "Referência",
   "docs_getting_started": "Primeiros passos",
   "docs_initialization": "Inicialização",
+  "docs_mobile_approvals": "Controle remoto e aprovações pelo celular",
+  "docs_local_privacy": "Autenticação local e privacidade",
   "docs_remote_access": "Acesso remoto",
   "docs_device_management": "Gerenciamento de dispositivos",
   "docs_self_hosted_edge": "Auto-hospedar um Edge",

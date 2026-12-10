@@ -428,6 +428,8 @@
   "docs_group_reference": "参考",
   "docs_getting_started": "快速开始",
   "docs_initialization": "初始化",
+  "docs_mobile_approvals": "在手机上远程查看会话与审批权限",
+  "docs_local_privacy": "本地认证与隐私",
   "docs_remote_access": "远程访问",
   "docs_device_management": "设备管理",
   "docs_self_hosted_edge": "自托管 Edge",

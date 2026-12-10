@@ -1,0 +1,21 @@
+<svelte:head>
+	<title>Local authentication and privacy — Pontia</title>
+	<meta name="description" content="How CLI accounts, workspace files and session traffic are handled by your device, browser and the Edge." />
+</svelte:head>
+
+# Local authentication and privacy
+
+Sign in to the coding client on the computer where Pontia runs, using the same operating-system account as the Pontia service. A session uses that client's existing login or configured provider. Signing in to Pontia authorizes access to your device. The model provider authenticates the coding client separately.
+
+## Signing in from the Dashboard
+
+In **Settings → Agent Clients**, Codex can display a ChatGPT device code. Claude Code and Antigravity can open the provider's sign-in page and accept the returned code. OpenCode offers the methods supplied by the selected provider, including API keys and authorization codes. When you enter a key or code in the Remote Dashboard, the browser sends it over the encrypted connection to your device. The local client completes the provider login and manages the resulting credentials. Pontia Cloud does not proxy the provider's OAuth login.
+
+## Where session data goes
+
+- **Your computer** holds the workspace, native conversation history and Pontia's local session records. The client reads files and runs tools with the permissions of the local process. It sends prompts and relevant context to its configured model endpoint.
+- **Your browser** receives the output, command details or file contents you request. Replies and approval decisions travel back to the device over the same end-to-end encrypted connection.
+- **Pontia Cloud** manages the Pontia account, device registration and connection authorization. The **Edge** forwards encrypted traffic and can observe routing information, timing and sizes. The browser and device decrypt the session content.
+- **Cowork** stores messages and files shared with the team. A result posted to a channel becomes part of the hosted conversation.
+
+See the [security model](/docs/security) and the [hosted services privacy policy](/privacy).

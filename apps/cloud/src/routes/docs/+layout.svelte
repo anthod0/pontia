@@ -26,6 +26,8 @@
 			title: m.docs_group_remote_access,
 			links: [
 				{ href: '/docs/remote-access', title: m.docs_remote_access },
+				{ href: '/docs/mobile-remote-control-and-approvals', title: m.docs_mobile_approvals },
+				{ href: '/docs/local-authentication-and-privacy', title: m.docs_local_privacy },
 				{ href: '/docs/device-management', title: m.docs_device_management },
 				{ href: '/docs/self-hosted-edge', title: m.docs_self_hosted_edge },
 				{ href: '/docs/security', title: m.docs_security }

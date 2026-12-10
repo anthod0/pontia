@@ -1,0 +1,14 @@
+<svelte:head>
+	<title>Autenticação local e privacidade — Pontia</title>
+	<meta name="description" content="Veja como o dispositivo, o navegador e o Edge tratam contas de CLI, arquivos e tráfego de sessão." />
+</svelte:head>
+
+# Autenticação local e privacidade
+
+Entre no cliente oficial com o mesmo usuário do sistema que executa o serviço Pontia. A sessão reutiliza o login ou a configuração de provedor desse cliente. A conta Pontia autoriza o acesso ao dispositivo.
+
+Em **Settings → Agent Clients**, o Codex oferece um código de dispositivo. Claude Code e Antigravity aceitam o código devolvido pelo provedor. O OpenCode oferece os métodos do provedor, inclusive chave de API ou código de autorização. O navegador envia os valores digitados no Dashboard remoto ao dispositivo pela conexão criptografada. Você se autentica na página do provedor, e o cliente local conclui o login e gerencia as credenciais.
+
+O workspace, o histórico nativo e a execução dos comandos ficam no computador. O cliente envia os prompts e o contexto relevante ao endpoint de modelo configurado. O navegador recebe os arquivos e resultados solicitados e envia as decisões de aprovação ao computador. A Pontia Cloud gerencia contas, registros de dispositivos e autorizações de conexão. O Edge encaminha tráfego criptografado de ponta a ponta e pode observar rotas, horários e tamanhos. O Cowork armazena as mensagens e os arquivos compartilhados com a equipe.
+
+Consulte o [modelo de segurança](/docs/security) e a [política de privacidade dos serviços hospedados](/privacy).

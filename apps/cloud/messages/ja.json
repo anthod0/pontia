@@ -428,6 +428,8 @@
   "docs_group_reference": "リファレンス",
   "docs_getting_started": "はじめに",
   "docs_initialization": "初期化",
+  "docs_mobile_approvals": "スマートフォンでの遠隔操作と権限の承認",
+  "docs_local_privacy": "ローカル認証とプライバシー",
   "docs_remote_access": "リモートアクセス",
   "docs_device_management": "デバイス管理",
   "docs_self_hosted_edge": "Edge をセルフホスト",

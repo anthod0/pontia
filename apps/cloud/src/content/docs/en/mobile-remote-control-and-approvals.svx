@@ -1,0 +1,20 @@
+<svelte:head>
+	<title>Remote control and approvals from your phone — Pontia</title>
+	<meta name="description" content="Follow local coding sessions on your phone, set up Codex alerts and review tool permissions." />
+</svelte:head>
+
+# Remote control and approvals from your phone
+
+Keep the computer running Pontia online. You can follow Claude Code, Codex, OpenCode and Antigravity sessions from a mobile browser or the Dashboard installed on your home screen.
+
+1. On the computer, run `pontia init` and enable remote access. For an existing installation, run `pontia login` and `pontia remote enable`. Sign in to the agent client as the user who runs Pontia.
+2. On your phone, sign in to the [Dashboard](https://app.pontia.dev) with the same Pontia account and select the computer. Open **Sessions** and select the conversation to read its replies and tool activity. To start one, activate the project under **Workspaces**, then select the workspace and client in **New chat**.
+3. When the client pauses for permission, open the request in the conversation. Read the proposed command, file change or tool details supplied by the client. Choose the one-time allow option to authorize that action, or the deny option to refuse it. The choices and their scope depend on the client. The client receives your decision on the computer and applies its local permission policy.
+
+For Claude Code and Antigravity, start the session from Pontia. In an active workspace you can also connect a terminal session using the [Codex launcher](/docs/agent-clients/codex) or the [OpenCode v2 TUI](/docs/agent-clients/opencode).
+
+## Get a Codex alert while your phone is locked
+
+Subscribe to a long, randomly named topic in the ntfy phone app. On the computer, register a Codex `PermissionRequest` hook that posts to that topic, then review and trust the hook in `/hooks`. Use a short message such as “Codex needs approval” to keep command text out of the notification service and lock screen. Open the session in Pontia to review the actual request. The [phone notification guide](/blog/coding-agent-phone-notifications) includes the hook, configuration and a delivery test.
+
+The workspace and command execution stay on the selected computer. Your phone receives the conversation, command details and any files you open over an encrypted browser-to-device connection. See [local authentication and privacy](/docs/local-authentication-and-privacy).

@@ -1,0 +1,20 @@
+<svelte:head>
+	<title>在手机上远程查看会话与审批权限 — Pontia</title>
+	<meta name="description" content="在手机查看本机编程会话，配置 Codex 提醒并审批工具权限。" />
+</svelte:head>
+
+# 在手机上远程查看会话与审批权限
+
+让运行 Pontia 的电脑保持在线。你可以用手机浏览器或添加到主屏幕的控制台查看 Claude Code、Codex、OpenCode 和 Antigravity 的会话。
+
+1. 在电脑上运行 `pontia init` 并启用远程访问。已有安装可依次运行 `pontia login` 和 `pontia remote enable`。使用运行 Pontia 的系统用户登录编程客户端。
+2. 在手机上用同一个 Pontia 账户登录[控制台](https://app.pontia.dev)，选中这台电脑。打开**会话**，点进正在运行的对话即可查看回复和工具执行进度。要新建会话，先在**工作区**中激活项目目录，再到**新建聊天**选择工作区和客户端。
+3. 客户端暂停并请求权限时，在对话中打开请求，查看客户端给出的待执行命令、文件变更或工具说明。只授权本次操作时选择单次允许，也可以选择拒绝。具体选项和授权范围由客户端决定。决定传回电脑后，客户端按本机权限设置处理。
+
+Claude Code 和 Antigravity 会话可从 Pontia 发起。在已激活的工作区，也可以通过 [Codex 启动器](/docs/agent-clients/codex)或 [OpenCode v2 终端界面](/docs/agent-clients/opencode)接入终端会话。
+
+## 手机锁屏时接收 Codex 提醒
+
+在手机 ntfy 应用中订阅一个随机、难猜的主题。在电脑上配置 Codex 的 `PermissionRequest` hook，让它向该主题发送提醒，再通过 `/hooks` 审核并信任这个 hook。通知正文可固定为“Codex 等待审批”，将命令详情留在会话里，避免通知服务或锁屏显示命令内容。收到提醒后，在 Pontia 中进入对应会话审批。[手机通知指南](/blog/coding-agent-phone-notifications)提供 hook 脚本、配置和送达测试。
+
+工作区和命令执行都在所选电脑上。手机通过与设备之间的加密连接读取对话、命令详情以及你主动打开的文件。详见[本地认证与隐私](/docs/local-authentication-and-privacy)。

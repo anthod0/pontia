@@ -29,15 +29,18 @@ Pontia 直接在本机运行受支持的官方 CLI 与 Claude Agent SDK，复用
 
 ## 支持的客户端
 
-- **Claude Code**
-- **Codex**
-- **OpenCode**
-- **Grok Build**
-- **Kiro**
-- **Google Antigravity**
-- **Pi**
+| 客户端 | 复用的本地登录态 | 本机历史来源 | 会话恢复 | Pontia 主机系统 |
+| --- | --- | --- | --- | --- |
+| Claude Code | Claude Code 账户或已配置的模型提供商 | Claude Agent SDK 对话 | 继续同一 SDK 会话 | Linux 或 macOS |
+| Codex | 服务用户的 Codex 主目录中的账户 | Codex 线程及本机 rollout 日志 | 恢复同一线程 | Linux 或 macOS |
+| OpenCode v2 | OpenCode 中已连接的提供商 | 本机 OpenCode 服务中的消息 | 从控制台或终端界面重新打开同一会话 | Linux 或 macOS |
+| Google Antigravity | 本机 `agy` 的 Google 登录态 | `agy acp` 加载的原生历史 | 重新加载同一 ACP 会话 | Linux 或 macOS |
 
-配置方法见[客户端配置指南](https://pontia.dev/zh/docs/agent-clients)。
+Pontia 主机需运行支持 systemd 用户服务的 Linux，或 macOS 13.5 及以上版本。
+
+Pontia 还支持 Grok Build、Kiro 和 Pi。
+
+[客户端配置](https://pontia.dev/zh/docs/agent-clients) · [仓库隐私说明](PRIVACY.md) · [本地认证与隐私](https://pontia.dev/zh/docs/local-authentication-and-privacy)
 
 ## 快速开始
 

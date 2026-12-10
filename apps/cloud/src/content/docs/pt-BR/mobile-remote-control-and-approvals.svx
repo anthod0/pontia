@@ -1,0 +1,14 @@
+<svelte:head>
+	<title>Controle remoto e aprovações pelo celular — Pontia</title>
+	<meta name="description" content="Acompanhe sessões locais, configure alertas do Codex e revise permissões no celular." />
+</svelte:head>
+
+# Controle remoto e aprovações pelo celular
+
+Acompanhe sessões do Claude Code, Codex, OpenCode e Antigravity pelo navegador do celular ou pelo Dashboard adicionado à tela inicial. Mantenha o computador conectado.
+
+1. Execute `pontia init` no computador e ative o acesso remoto. Em uma instalação existente, execute `pontia login` e `pontia remote enable`. Entre no cliente com o usuário do sistema que executa o Pontia.
+2. No celular, entre no [Dashboard](https://app.pontia.dev) com a mesma conta Pontia e selecione o computador. Abra a conversa em **Sessions** para acompanhar respostas e ferramentas. Para iniciar outra, ative o diretório do projeto em **Workspaces** e escolha o workspace e o cliente em **New chat**.
+3. Quando o cliente pedir permissão, confira na conversa o comando, o arquivo ou a ferramenta em questão. Escolha permitir uma vez ou recusar. As opções dependem do cliente. O computador recebe a decisão e executa as ações autorizadas no workspace local.
+
+Para receber alertas do Codex com a tela bloqueada, assine um tópico difícil de adivinhar no app ntfy. No computador, configure um hook `PermissionRequest` para publicar no tópico e autorize o hook em `/hooks`. Use uma mensagem fixa como “Aguardando aprovação” e abra o Dashboard para ler o comando e decidir. Consulte o [guia de notificações](/blog/coding-agent-phone-notifications) e o [fluxo de dados do acesso remoto](/docs/local-authentication-and-privacy).

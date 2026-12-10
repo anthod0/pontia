@@ -1,0 +1,14 @@
+<svelte:head>
+	<title>スマートフォンでの遠隔操作と権限の承認 — Pontia</title>
+	<meta name="description" content="スマートフォンでセッションを確認し、Codex の通知を設定して権限要求に応答します。" />
+</svelte:head>
+
+# スマートフォンでの遠隔操作と権限の承認
+
+Claude Code、Codex、OpenCode、Antigravity のセッションをスマートフォンのブラウザーやホーム画面に追加した Dashboard から操作できます。ホストはオンラインにしておきます。
+
+1. ホストで `pontia init` を実行してリモートアクセスを有効にします。既存環境では `pontia login`、`pontia remote enable` を順に実行します。Pontia を実行するユーザーでクライアントにログインします。
+2. スマートフォンの [Dashboard](https://app.pontia.dev) に同じ Pontia アカウントでログインし、ホストを選びます。**Sessions** で会話を開くと返信やツールの進捗が表示されます。新規の場合はワークスペースを有効にし、**New chat** でクライアントを選びます。
+3. 権限の要求が届いたら、会話でコマンドや対象ファイルを確認し、今回の許可または拒否を選びます。選択肢はクライアントによって異なります。操作はホストのワークスペースで実行されます。
+
+ロック中のスマートフォンで Codex の通知を受けるには、ntfy アプリで推測しにくいトピックを購読し、ホストの Codex に `PermissionRequest` フックを登録して `/hooks` で信頼します。通知本文を「承認待ち」などに固定し、コマンドの確認と承認は Dashboard で行います。[通知の設定例](/blog/coding-agent-phone-notifications)と[接続時のデータの流れ](/docs/local-authentication-and-privacy)を参照してください。

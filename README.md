@@ -29,15 +29,18 @@ Pontia runs supported official CLIs and the Claude Agent SDK directly on your ma
 
 ## Supported clients
 
-- **Claude Code**
-- **Codex**
-- **OpenCode**
-- **Grok Build**
-- **Kiro**
-- **Google Antigravity**
-- **Pi**
+| Client | Local sign-in reused | Local history source | Resume | Pontia host OS |
+| --- | --- | --- | --- | --- |
+| Claude Code | Claude Code account or configured provider | Claude Agent SDK conversation | Continue the same SDK session | Linux or macOS |
+| Codex | Account in the service user's Codex home | Codex thread and local rollout log | Resume the thread | Linux or macOS |
+| OpenCode v2 | Provider connection in OpenCode | Messages from the local OpenCode service | Reopen the same session in the Dashboard or TUI | Linux or macOS |
+| Google Antigravity | Local `agy` Google sign-in | Native history loaded by `agy acp` | Reload the same ACP session | Linux or macOS |
 
-See the [Client setup guide](https://pontia.dev/docs/agent-clients) for setup details.
+The Pontia host requires Linux with systemd user services or macOS 13.5 or later.
+
+Also supported: Grok Build, Kiro and Pi.
+
+[Client setup](https://pontia.dev/docs/agent-clients) · [Local authentication and privacy](PRIVACY.md)
 
 ## Quick start
 
