@@ -19,43 +19,83 @@ use std::{
 use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
+#[derive(Debug, PartialEq)]
+enum Command {
+    Serve,
+    Shutdown,
+    StdioRelay,
+    ExecAccountShell,
+    PrintEnv(String),
+    Version,
+    Help,
+}
+
+fn parse_command(
+    mut args: impl Iterator<Item = std::ffi::OsString>,
+) -> std::result::Result<Command, String> {
+    let Some(arg) = args.next() else {
+        return Ok(Command::Serve);
+    };
+    let command = match arg.to_str() {
+        Some("--exec-account-shell") => return Ok(Command::ExecAccountShell),
+        Some("--print-env") => Command::PrintEnv(
+            args.next()
+                .and_then(|arg| arg.into_string().ok())
+                .ok_or("expected a UTF-8 probe marker after --print-env")?,
+        ),
+        Some("--stdio-relay") => Command::StdioRelay,
+        Some("shutdown") => Command::Shutdown,
+        Some("--version" | "-V") => Command::Version,
+        Some("--help" | "-h") => Command::Help,
+        _ => return Err(format!("unknown argument {arg:?}")),
+    };
+    if let Some(extra) = args.next() {
+        return Err(format!("unexpected argument {extra:?} after {arg:?}"));
+    }
+    Ok(command)
+}
+
 fn main() -> Result<()> {
-    let mut args = std::env::args().skip(1);
-    let command = args.next();
-    match command.as_deref() {
-        Some("--exec-account-shell") => return Ok(shell_env::exec_account_shell()?),
-        Some("--print-env") => {
-            let marker = args
-                .next()
-                .ok_or_else(|| std::io::Error::other("missing probe marker"))?;
-            return Ok(shell_env::print(&marker)?);
-        }
-        Some("--stdio-relay" | "shutdown") => {}
-        _ => {
+    let command = parse_command(std::env::args_os().skip(1)).unwrap_or_else(|message| {
+        eprintln!("pontiad: {message}. See 'pontiad --help'.");
+        std::process::exit(2);
+    });
+    match command {
+        Command::Version => println!("pontiad {}", pontia_version::version()),
+        Command::Help => println!(
+            "Usage: pontiad [shutdown | -h | --help | -V | --version]\n\nRun without arguments to start the daemon."
+        ),
+        Command::ExecAccountShell => shell_env::exec_account_shell()?,
+        Command::PrintEnv(marker) => shell_env::print(&marker)?,
+        Command::Serve => {
             let delta = shell_env::probe();
             for (key, value) in &delta {
                 // SAFETY: startup is single-threaded until run creates the Tokio runtime.
                 unsafe { std::env::set_var(key, value) };
             }
             let _ = pontia_runtime::SHELL_ENVIRONMENT.set(delta);
+            return run(serve_daemon());
+        }
+        Command::StdioRelay => return run(pontia_clients::run_stdio_relay()),
+        Command::Shutdown => {
+            return run(async {
+                if let Err(error) = shutdown::run().await {
+                    eprintln!("{error}");
+                    std::process::exit(1);
+                }
+                Ok(())
+            });
         }
     }
-    run(command.as_deref())
+    Ok(())
 }
 
 #[tokio::main]
-async fn run(command: Option<&str>) -> Result<()> {
-    match command {
-        Some("--stdio-relay") => return pontia_clients::run_stdio_relay().await,
-        Some("shutdown") => {
-            if let Err(error) = shutdown::run().await {
-                eprintln!("{error}");
-                std::process::exit(1);
-            }
-            return Ok(());
-        }
-        _ => {}
-    }
+async fn run(command: impl Future<Output = Result<()>>) -> Result<()> {
+    command.await
+}
+
+async fn serve_daemon() -> Result<()> {
     let config = pontia_config::AppConfig::from_env()?;
     init_tracing();
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
@@ -349,8 +389,41 @@ async fn shutdown_signal() {
 
 #[cfg(test)]
 mod tests {
-    use super::dashboard_url;
+    use super::{Command, dashboard_url, parse_command};
     use std::net::SocketAddr;
+
+    #[test]
+    fn only_empty_arguments_select_daemon_startup() {
+        let parse = |args: &[&str]| parse_command(args.iter().copied().map(Into::into));
+        assert_eq!(parse(&[]), Ok(Command::Serve));
+        for unknown in ["start", "--unknown"] {
+            assert!(parse(&[unknown]).unwrap_err().contains(unknown));
+        }
+        for flag in ["--version", "-V"] {
+            assert_eq!(parse(&[flag]), Ok(Command::Version));
+        }
+        for flag in ["--help", "-h"] {
+            assert_eq!(parse(&[flag]), Ok(Command::Help));
+        }
+    }
+
+    #[test]
+    fn validates_trailing_arguments_except_for_shell_passthrough() {
+        let parse = |args: &[&str]| parse_command(args.iter().copied().map(Into::into));
+        for flag in ["shutdown", "--stdio-relay", "--help", "--version"] {
+            assert!(parse(&[flag, "extra"]).unwrap_err().contains("extra"));
+        }
+        assert!(parse(&["--print-env"]).is_err());
+        assert_eq!(
+            parse(&["--print-env", "marker"]),
+            Ok(Command::PrintEnv("marker".into()))
+        );
+        assert!(parse(&["--print-env", "marker", "extra"]).is_err());
+        assert_eq!(
+            parse(&["--exec-account-shell", "-l", "-c", "true"]),
+            Ok(Command::ExecAccountShell)
+        );
+    }
 
     #[test]
     fn dashboard_url_uses_loopback_for_unspecified_bind_address() {

@@ -3174,6 +3174,7 @@ dependencies = [
  "pontia-schedule",
  "pontia-storage-sqlite",
  "pontia-tunnel",
+ "pontia-version",
  "pontia-workflow",
  "serde",
  "serde_json",
