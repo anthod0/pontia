@@ -2,7 +2,7 @@
 
 use std::{fs, os::unix::fs::symlink, path::PathBuf};
 
-use pontia_core::bot_write_guard::WriteGuardRoot;
+use pontia_core::write_guard::WriteGuardRoot;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -36,8 +36,7 @@ fn shared_write_guard_cases() {
     ] {
         symlink(target, root.join(name)).unwrap();
     }
-    let cases: Vec<Case> =
-        serde_json::from_str(include_str!("fixtures/bot-write-guard.json")).unwrap();
+    let cases: Vec<Case> = serde_json::from_str(include_str!("fixtures/write-guard.json")).unwrap();
     for case in cases {
         let base = root.join(case.base.as_deref().unwrap_or(""));
         let targets: Vec<PathBuf> = case

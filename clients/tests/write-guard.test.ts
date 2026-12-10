@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkAllBotWriteTargets, checkBotWriteTarget } from "../shared/bot-write-guard.ts";
-import cases from "../../crates/pontia-core/tests/fixtures/bot-write-guard.json" with { type: "json" };
+import { checkAllWriteTargets, checkWriteTarget } from "../shared/write-guard.ts";
+import cases from "../../crates/pontia-core/tests/fixtures/write-guard.json" with { type: "json" };
 
-const parent = realpathSync(mkdtempSync(join(tmpdir(), "bot-write-")));
+const parent = realpathSync(mkdtempSync(join(tmpdir(), "write-guard-")));
 after(() => rmSync(parent, { recursive: true, force: true }));
 const root = join(parent, "alice");
 for (const dir of ["alice/sub", "bob/sub", "alice-backup"])
@@ -25,7 +25,7 @@ for (const [name, target] of Object.entries({
 
 for (const entry of cases) {
   test(entry.name, () => {
-    const result = checkAllBotWriteTargets(
+    const result = checkAllWriteTargets(
       join(parent, entry.root ?? "alice"),
       join(root, entry.base ?? ""),
       entry.paths.map((p) => p.replace("$root", root)),
@@ -41,7 +41,7 @@ for (const entry of cases) {
 
 test("tool-specific normalization precedes checking", () => {
   assert.deepEqual(
-    checkBotWriteTarget(root, root, "@file-link", { normalizePath: (p) => p.slice(1) }),
+    checkWriteTarget(root, root, "@file-link", { normalizePath: (p) => p.slice(1) }),
     { ok: false, reason: "OutsideRoot" },
   );
 });

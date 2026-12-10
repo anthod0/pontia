@@ -27,13 +27,13 @@ function inside(root: string, path: string): boolean {
   return suffix !== ".." && !suffix.startsWith(".." + sep) && !isAbsolute(suffix);
 }
 
-export function checkBotWriteTarget(
-  botRoot: string,
+export function checkWriteTarget(
+  rootPath: string,
   baseDir: string,
   rawPath: string,
   options?: Options,
 ): Result<string> {
-  const root = directory(botRoot);
+  const root = directory(rootPath);
   if (!root) return { ok: false, reason: "RootUnavailable" };
   if (!rawPath) return { ok: false, reason: "EmptyPath" };
   const base = directory(baseDir);
@@ -83,8 +83,8 @@ export function checkBotWriteTarget(
   }
 }
 
-export function checkAllBotWriteTargets(
-  botRoot: string,
+export function checkAllWriteTargets(
+  rootPath: string,
   baseDir: string,
   targets: readonly string[],
   options?: Options,
@@ -92,7 +92,7 @@ export function checkAllBotWriteTargets(
   if (!targets.length) return { ok: false, reason: "EmptyPath" };
   const paths: string[] = [];
   for (const target of targets) {
-    const result = checkBotWriteTarget(botRoot, baseDir, target, options);
+    const result = checkWriteTarget(rootPath, baseDir, target, options);
     if (!result.ok) return result;
     paths.push(result.value);
   }

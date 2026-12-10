@@ -1,4 +1,3 @@
-pub mod bot_write_guard;
 pub mod delivery;
 pub mod domain;
 pub mod error;
@@ -6,6 +5,7 @@ pub mod ids;
 pub mod private_fs;
 pub mod secret_scan;
 pub mod time;
+pub mod write_guard;
 
 pub use error::{Error, Result};
 
