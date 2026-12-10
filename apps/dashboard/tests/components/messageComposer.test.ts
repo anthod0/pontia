@@ -285,6 +285,22 @@ test("does not execute a command while confirming IME input or inserting a newli
   expect(onSubmit).not.toHaveBeenCalled();
 });
 
+test("a topic draft offers expansion only after the input wraps", async () => {
+  const wrap = stubWrappedComposer();
+  render(MessageComposer, {
+    value: "Review the release notes",
+    topicTitle: "December release",
+    fullscreen: true,
+    onSubmit: vi.fn(),
+  });
+
+  const expand = { name: "Expand message composer" };
+  expect(screen.queryByRole("button", expand)).not.toBeInTheDocument();
+  wrap();
+  await fireEvent.click(await screen.findByRole("button", expand));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+});
+
 test("executes a selected command in the fullscreen composer and closes the dialog", async () => {
   const items = commands();
   const onSubmit = vi.fn();

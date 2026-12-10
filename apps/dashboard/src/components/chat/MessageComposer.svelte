@@ -129,7 +129,7 @@
   let inlineInput = $state<HTMLDivElement | null>(null)
   // Sticky until the draft is cleared, so a line that only wraps in the narrow compact row cannot flip layouts back and forth.
   let multiline = $state(false)
-  const compact = $derived(fullscreen && !topicTitle && !multiline)
+  const compact = $derived(fullscreen && !multiline)
   let uploadPicker = $state<{ choose: () => void } | null>(null)
   let fullscreenUploadPicker = $state<{ choose: () => void } | null>(null)
   function commandActionFor(item: ChatCommand): { label: string; icon: typeof NotePencilIcon } {
@@ -396,6 +396,15 @@
   {/if}
 {/snippet}
 
+{#snippet composerContext(id: string)}
+  {#if topicTitle || hasPrefix}
+    <div class="col-span-3 row-start-1 mx-4 mt-3 flex min-w-0 flex-col gap-1">
+      {#if topicTitle}<TopicComposerCaption onclose={() => onSelectTopic?.()} title={topicTitle} {id} />{/if}
+      {@render composerPrefix()}
+    </div>
+  {/if}
+{/snippet}
+
 {#if header || visibleMenuGroups.length > 0}
   <div class="mb-1 flex min-w-0 items-center justify-end gap-2">
     {@render header?.()}
@@ -406,18 +415,13 @@
 {@render tray?.()}
 
 <PromptInput.Root bind:ref={composerForm} class={cn(tray && 'relative z-1', compact ? 'grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center' : 'w-full', dropHighlighted && 'border-primary ring-3 ring-primary/20')} onSubmit={() => submit()}>
-  {#if topicTitle}<TopicComposerCaption onclose={() => onSelectTopic?.()} title={topicTitle} id={captionId} class="mx-4 mt-3" />{/if}
-  {#if hasPrefix}
-    <div class={cn('mx-4 flex min-w-0 flex-col gap-1', topicTitle ? 'mt-1' : 'mt-3', compact && 'col-span-3 row-start-1')}>
-      {@render composerPrefix()}
-    </div>
-  {/if}
+  {@render composerContext(captionId)}
   {#if controller.uploads}
-    <div class={compact ? `col-span-3 ${hasPrefix ? 'row-start-2' : 'row-start-1'}` : 'contents'}>
+    <div class={compact ? 'col-span-3 row-start-2' : 'contents'}>
       <UploadAttachments bind:this={uploadPicker} draft={controller.uploads} disabled={disabled || busy || controller.sending} />
     </div>
   {/if}
-  <PromptInput.Body class={compact ? `col-start-2 ${hasPrefix ? 'row-start-3' : 'row-start-2'}` : undefined} onpastecapture={pasteFiles}>
+  <PromptInput.Body class={compact ? 'col-start-2 row-start-3' : undefined} onpastecapture={pasteFiles}>
     <div bind:this={inlineInput} class="relative">
       <ChatCommandInput {topics} topicCreation={controller.topicCreation} {onSelectTopic} history={controller.history} bind:this={editor} id={inputId} describedBy={topicTitle ? captionId : undefined} bind:value {hasPrefix} onRemovePrefix={removePrefixItem} {commands} onCommand={controller.executeCommand} {workspaceId} {placeholder} {disabled} {mentionIdentities} shortcutFocusTarget {autofocus} onkeydown={handleKeydown} onfocus={onFocus} class={fullscreen ? (compact ? 'pl-1.5 pr-0' : 'px-4') : 'min-h-14 px-4 py-4'} />
       {#if fullscreen && !compact}
@@ -427,14 +431,14 @@
       {/if}
     </div>
   </PromptInput.Body>
-  <div class={compact ? 'col-span-3' : 'contents'}>
+  <div class={compact ? 'col-span-3 row-start-4' : 'contents'}>
     {#if command?.disabledReason}<p role="status" class="px-4 pb-2 text-xs text-muted-foreground">{command.disabledReason}</p>{/if}
   </div>
   <PromptInput.Toolbar class={compact ? 'contents' : cn(fullscreen && 'px-1.5 pb-1.5', controller.uploads ? 'pt-0' : 'justify-end pt-0')}>
-    <div class={compact ? `col-start-1 ${hasPrefix ? 'row-start-3' : 'row-start-2'} py-1.5 pl-1.5` : 'contents'}>
+    <div class={compact ? 'col-start-1 row-start-3 py-1.5 pl-1.5' : 'contents'}>
       {@render uploadButton(uploadPicker)}
     </div>
-    <div class={compact ? `col-start-3 ${hasPrefix ? 'row-start-3' : 'row-start-2'} p-1.5` : 'contents'}>
+    <div class={compact ? 'col-start-3 row-start-3 p-1.5' : 'contents'}>
       {@render primaryAction()}
     </div>
   </PromptInput.Toolbar>
@@ -457,12 +461,7 @@
       </Dialog.Header>
 
       <PromptInput.Root class="mt-2 flex min-h-0 w-full flex-1 flex-col shadow-none" onSubmit={submitAndCloseFullscreen}>
-        {#if topicTitle}<TopicComposerCaption onclose={() => onSelectTopic?.()} title={topicTitle} id={captionId + "-expanded"} class="mx-4 mt-3" />{/if}
-        {#if hasPrefix}
-          <div class={cn('mx-4 flex min-w-0 flex-col gap-1', topicTitle ? 'mt-1' : 'mt-3')}>
-            {@render composerPrefix()}
-          </div>
-        {/if}
+        {@render composerContext(captionId + "-expanded")}
         {#if controller.uploads}<UploadAttachments bind:this={fullscreenUploadPicker} draft={controller.uploads} disabled={disabled || busy || controller.sending} />{/if}
         <PromptInput.Body class="min-h-0 flex-1" onpastecapture={pasteFiles}>
           <ChatCommandInput {topics} topicCreation={controller.topicCreation} {onSelectTopic} history={controller.history} bind:this={fullscreenEditor} describedBy={topicTitle ? captionId + "-expanded" : undefined} bind:value {hasPrefix} onRemovePrefix={removePrefixItem} {commands} commandSide="bottom" onCommand={controller.executeCommand} {workspaceId} {placeholder} {disabled} {mentionIdentities} shortcutFocusTarget autofocus onkeydown={handleKeydown} onfocus={onFocus} class={cn('h-full min-h-[52px] overscroll-contain pr-2', topicTitle && 'pl-4')} />
