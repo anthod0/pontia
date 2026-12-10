@@ -24,6 +24,7 @@ macro_rules! configuration {
                     pontia_core::SessionMode::Default
                         | pontia_core::SessionMode::Restricted
                         | pontia_core::SessionMode::Yolo
+                        | pontia_core::SessionMode::Bot
                 )
             }
 

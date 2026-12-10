@@ -1012,6 +1012,7 @@ impl Harness {
             .await
             .unwrap();
         let app = AgentControl::builder(pool, root.path().into())
+            .managed_private_root(root.path().join("bots"))
             .clients(clients.clone())
             .build();
         let tasks = clients
@@ -2961,6 +2962,91 @@ async fn session_modes_send_default_yolo_and_restricted_permission_rules() {
             {"action":"shell","resource":"*","effect":"allow"},
         ])
     );
+    assert!(!harness.workspace.join("opencode.json").exists());
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn bot_create_and_resume_install_location_permissions_atomically() {
+    let harness = Harness::new().await;
+    let directory = harness.root.path().join("bots/alice");
+    std::fs::create_dir_all(&directory).unwrap();
+    let config = directory.join("opencode.json");
+    let mut request: CreateSessionRequest = serde_json::from_value(json!({
+        "client_type":"opencode", "workspace":directory, "mode":"bot",
+    }))
+    .unwrap();
+    request.ownership = Some(pontia_agent_control::SessionOwnership {
+        application_id: "bot".into(),
+        reference: "alice".into(),
+    });
+    let session = harness
+        .app
+        .session_commands()
+        .create_session(request)
+        .await
+        .unwrap()
+        .session
+        .session_id;
+    harness.wait_state(&session, "idle").await;
+    let requests = harness.fake.inner.lock().await.session_requests.clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["location"]["directory"], json!(directory));
+    assert!(requests[0].get("permissions").is_none());
+
+    let installed = std::fs::read(&config).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&installed).unwrap(),
+        json!({
+            "permissions":[
+                {"action":"*","resource":"*","effect":"deny"},
+                {"action":"read","resource":"*","effect":"allow"},
+                {"action":"glob","resource":"*","effect":"allow"},
+                {"action":"grep","resource":"*","effect":"allow"},
+                {"action":"shell","resource":"*","effect":"allow"},
+                {"action":"external_directory","resource":"*","effect":"allow"},
+                {"action":"edit","resource":"*","effect":"allow"},
+                {"action":"edit","resource":"/*","effect":"deny"},
+                {"action":"edit","resource":"../*","effect":"deny"},
+            ]
+        })
+    );
+
+    harness
+        .app
+        .session_commands()
+        .terminate_session(&session)
+        .await
+        .unwrap();
+    harness.wait_state(&session, "exited").await;
+    let previous = directory.join("previous");
+    std::fs::hard_link(&config, &previous).unwrap();
+    std::fs::write(&config, b"stale").unwrap();
+    harness
+        .app
+        .session_commands()
+        .resume_session(&session, harness.root.path())
+        .await
+        .unwrap();
+    harness.wait_state(&session, "idle").await;
+    assert_eq!(std::fs::read(&config).unwrap(), installed);
+    assert_eq!(std::fs::read(previous).unwrap(), b"stale");
+    assert_eq!(harness.fake.inner.lock().await.session_requests.len(), 1);
+    harness
+        .app
+        .session_commands()
+        .terminate_session(&session)
+        .await
+        .unwrap();
+    harness.wait_state(&session, "exited").await;
+    std::fs::remove_file(&config).unwrap();
+    let native = requests[0]["id"].as_str().unwrap();
+    harness
+        .fake
+        .tui_turn(native, "msg_bot_resume", "wake up")
+        .await;
+    harness.wait_state(&session, "busy").await;
+    assert_eq!(std::fs::read(config).unwrap(), installed);
     harness.stop().await;
 }
 

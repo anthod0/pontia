@@ -225,7 +225,11 @@ pub(crate) async fn resume_terminal_session(
     if !matches!(view.state.as_str(), "exited" | "error") {
         return Ok(());
     }
-    events.store().require_active_workspace(cwd).await?;
+    if events.store().queries().session_mode(session).await? == pontia_core::SessionMode::Bot {
+        crate::session::restore_bot_config(&events.store(), view.workspace.as_deref(), Some(cwd))?;
+    } else {
+        events.store().require_active_workspace(cwd).await?;
+    }
     events
         .ingest_pontia_event(PontiaEvent::new(
             session,

@@ -7,7 +7,7 @@ use pontia_agent_control::{
     client_contract::{
         AgentClientCapabilities, ClientExitMode, ClientExitOutcome, ClientOperation, ClientSession,
         ClientSessionDetails, DeliveryError, DeliveryOperation, InputPayload, NativeSessionFork,
-        SessionCapabilityState,
+        SessionCapabilityState, install_launch_file,
     },
     control::InputReceipt,
     runtime::ControlTarget,
@@ -104,6 +104,31 @@ impl OpenCodeSession {
             runtime_id: None,
         })
     }
+}
+
+// OpenCode V2 matches edit resources by path. A symlink can create a missing
+// target within the Location. Cross-directory file and directory symlinks
+// are outside the guarantees of this static policy.
+fn install_bot_config(store: &ClientControlStore, directory: &Path) -> Result<()> {
+    store.require_managed_launch_directory(directory)?;
+    install_launch_file(
+        directory,
+        "opencode.json",
+        include_bytes!("../assets/bot/opencode.json"),
+    )
+}
+
+pub(crate) fn restore_bot_config(
+    store: &ClientControlStore,
+    bound: Option<&str>,
+    location: Option<&str>,
+) -> Result<()> {
+    let directory = bound
+        .filter(|directory| Some(*directory) == location)
+        .ok_or_else(|| {
+            Error::StateConflict("OpenCode Location differs from the bound Bot directory".into())
+        })?;
+    install_bot_config(store, Path::new(directory))
 }
 
 impl ClientSession for OpenCodeSession {
@@ -240,7 +265,11 @@ impl ClientSession for OpenCodeSession {
             if !Path::new(workspace).is_absolute() {
                 return Err(Error::Domain("OpenCode Workspace must be absolute".into()));
             }
-            events.store().require_active_workspace(workspace).await?;
+            if request.mode == SessionMode::Bot {
+                install_bot_config(&events.store(), Path::new(workspace))?;
+            } else {
+                events.store().require_active_workspace(workspace).await?;
+            }
             let native = ids::session();
             let _operation = self.shared.lock_session(&native).await;
             let service = self.shared.manager_at(Some(root))?.ensure().await?;
@@ -252,12 +281,7 @@ impl ClientSession for OpenCodeSession {
                 "metadata":{"pontia_session_id":request.session_id},
             });
             match request.mode {
-                SessionMode::Bot => {
-                    return Err(Error::Unsupported(
-                        "OpenCode cannot start in Bot mode".into(),
-                    ));
-                }
-                SessionMode::Default => {}
+                SessionMode::Default | SessionMode::Bot => {}
                 SessionMode::Yolo => {
                     body["permissions"] = json!([{"action":"*","resource":"*","effect":"allow"}]);
                 }
@@ -457,6 +481,19 @@ impl ClientSession for OpenCodeSession {
                 .session(&binding.client_session_key)
                 .await?
                 .ok_or_else(|| Error::Unavailable("OpenCode Session was deleted".into()))?;
+            if events
+                .store()
+                .queries()
+                .session_mode(&target.session_id)
+                .await?
+                == SessionMode::Bot
+            {
+                restore_bot_config(
+                    &events.store(),
+                    Some(&binding.launch_cwd),
+                    native["location"]["directory"].as_str(),
+                )?;
+            }
             replay_environment(
                 &events.store(),
                 &target.session_id,
