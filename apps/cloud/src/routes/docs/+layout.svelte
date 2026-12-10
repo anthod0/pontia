@@ -86,7 +86,7 @@
 	afterNavigate(async () => {
 		menuOpen = false;
 		await tick();
-		addCodeCopyButtons(document.querySelector('.docs-content')!);
+		addCodeCopyButtons(document.querySelector('.docs-content')!, 'docs_code');
 	});
 </script>
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
 	import TranslateIcon from 'phosphor-svelte/lib/TranslateIcon';
+	import { capturePublicEvent } from '$lib/analytics';
 	import { page } from '$app/state';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
 	import { languageCookie, localeInfo } from '$lib/locales';
@@ -23,6 +24,8 @@
 						{...props}
 						href={localizeHref(path, { locale })}
 						onclick={() => {
+							const from = getLocale();
+							if (from !== locale) void capturePublicEvent("locale_switched", { from, to: locale });
 							document.cookie = `${languageCookie.name}=${locale}; Path=/; Max-Age=${languageCookie.maxAge}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
 						}}
 						hreflang={locale}

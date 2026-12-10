@@ -126,8 +126,9 @@
   <h2>5. Cookies and analytics</h2>
   <p>
     Pontia uses cookies only for authentication, account linking, security, and session continuity. On
-    public pages only, Pontia uses PostHog for anonymous, cookie-free pageview and key click analytics,
-    with session recording and automatic capture disabled. Signed-in pages and local workspaces do not
+    public pages, Pontia uses PostHog to measure page visits, reading engagement, and selected interactions.
+    When the sign-in page opens, Pontia records the visit and its source. These anonymous analytics use
+    tab-scoped session storage, with session recording and automatic interaction capture disabled. Signed-in pages and local workspaces do not
     use third-party analytics. Your browser may let you block cookies, but doing so can prevent sign-in
     and account features from working.
   </p>

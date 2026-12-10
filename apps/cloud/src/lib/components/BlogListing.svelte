@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { capturePublicEvent } from "$lib/analytics";
   import { onMount } from "svelte";
   import "$lib/styles/article.css";
   import { siteOrigin } from "$lib/site";
@@ -62,7 +63,7 @@
     <ul bind:this={list}>
       {#each data.posts as post (post.slug)}
         <li id={post.slug}>
-          <a href={localizeHref(`/blog/${post.slug}`)}>
+          <a href={localizeHref(`/blog/${post.slug}`)} onclick={() => void capturePublicEvent("blog_post_clicked", { slug: post.slug })}>
             <time datetime={post.published}>{formatDate(post.published)}</time>
             <h2>{post.title}</h2>
             <p>{post.description}</p>

@@ -1,5 +1,38 @@
+import type { CaptureResult } from "posthog-js/dist/module.slim.no-external";
+
+export function analyticsPrivacyConfig(sessionStorageAvailable: boolean) {
+  return {
+    persistence: sessionStorageAvailable ? "sessionStorage" : "memory",
+    save_referrer: false,
+    save_campaign_params: false,
+    person_profiles: "never",
+    autocapture: false,
+    capture_pageview: false,
+    capture_pageleave: true,
+    capture_dead_clicks: false,
+    capture_exceptions: false,
+    capture_heatmaps: false,
+    capture_performance: false,
+    disable_session_recording: true,
+    disable_surveys: true,
+    disable_surveys_automatic_display: true,
+    disable_product_tours: true,
+    disable_conversations: true,
+    disable_web_experiments: true,
+    disable_external_dependency_loading: true,
+    advanced_disable_flags: true,
+    advanced_disable_feature_flags: true,
+  } as const;
+}
+
 export const analyticsEvents = [
   "$pageview",
+  "$pageleave",
+  "content_engaged",
+  "page_not_found",
+  "locale_switched",
+  "blog_post_clicked",
+  "signup_page_viewed",
   "github_link_clicked",
   "install_command_copied",
   "dashboard_link_clicked",
@@ -14,6 +47,7 @@ export const analyticsPlacements = [
   "blog_rail",
   "blog_strip",
   "blog_code",
+  "docs_code",
   "blog_body",
   "hero",
   "wherever",
@@ -33,7 +67,11 @@ export function parseAnalyticsPlacement(value?: string): AnalyticsPlacement | un
 }
 
 export interface AnalyticsCapture {
-  event: Exclude<AnalyticsEvent, "$pageview">;
+  event:
+    | "install_command_copied"
+    | "github_link_clicked"
+    | "dashboard_link_clicked"
+    | "get_started_clicked";
   properties?: { placement: AnalyticsPlacement };
 }
 
@@ -41,7 +79,11 @@ export function installCommandAnalytics(
   code: string,
   placement?: AnalyticsPlacement,
 ): AnalyticsCapture | undefined {
-  if (!placement || !code.includes("@pontia/cli")) return;
+  if (
+    !placement ||
+    !(code.includes("@pontia/cli") || code.includes("https://get.pontia.dev/install.sh"))
+  )
+    return;
   return {
     event: "install_command_copied",
     properties: { placement },
@@ -53,7 +95,11 @@ export function linkAnalytics(
   explicitEvent?: string,
   placement?: AnalyticsPlacement,
 ): AnalyticsCapture | undefined {
-  if (explicitEvent && isAnalyticsEvent(explicitEvent) && explicitEvent !== "$pageview") {
+  if (
+    explicitEvent === "get_started_clicked" ||
+    explicitEvent === "dashboard_link_clicked" ||
+    explicitEvent === "github_link_clicked"
+  ) {
     return {
       event: explicitEvent,
       properties: placement ? { placement } : undefined,
@@ -89,4 +135,99 @@ export function isPublicAnalyticsPath(pathname: string): boolean {
     pathname === "/docs" ||
     pathname.startsWith("/docs/")
   );
+}
+
+/** Unknown and private path segments can contain identifiers, even without a query string. */
+export function attributionPath(path: string, published: ReadonlySet<string>): string {
+  if (
+    published.has(path) ||
+    ["/", "/login", "/privacy", "/terms", "/blog", "/docs", "/changelog"].includes(path)
+  )
+    return path;
+  if (/^\/(blog\/page|changelog)\/[1-9]\d{0,3}$/.test(path)) return path;
+  return "/[other]";
+}
+
+export function missingPagePath(path: string): string | undefined {
+  if (/^\/(api|auth|settings|device|login|download)(\/|$)/.test(path)) return;
+  if (path.startsWith("/docs/")) return "/docs/[not-found]";
+  if (path.startsWith("/blog/")) return "/blog/[not-found]";
+  return "/[not-found]";
+}
+
+export function visitAttribution(path: string, landing: string | undefined, from: string | null) {
+  return { path, landing_path: landing ?? path, from_path: from };
+}
+
+export function contentEngaged(scrollDepth: number | undefined, elapsed: boolean): boolean {
+  return scrollDepth !== undefined && (scrollDepth >= 0.75 || elapsed);
+}
+
+// The SDK adds URL, referrer, title and campaign fields after capture(), even for custom events.
+const safeProperties = new Set([
+  "token",
+  "distinct_id",
+  "$device_id",
+  "$session_id",
+  "$window_id",
+  "$lib",
+  "$lib_version",
+  "$process_person_profile",
+  "$is_identified",
+  "$browser",
+  "$browser_version",
+  "$os",
+  "$device_type",
+  "$screen_height",
+  "$screen_width",
+  "$viewport_height",
+  "$viewport_width",
+  "$pageview_id",
+  "$prev_pageview_id",
+  "$prev_pageview_duration",
+  "$prev_pageview_max_scroll_percentage",
+  "placement",
+  "content_type",
+  "path",
+  "locale",
+  "from",
+  "to",
+  "slug",
+  "referrer",
+  "landing_path",
+  "from_path",
+]);
+
+export function filterAnalyticsEvent(
+  event: CaptureResult,
+  kind: "public" | "missing" | "signup",
+  origin: string,
+  path: string,
+): CaptureResult | null {
+  if (!isAnalyticsEvent(event.event)) return null;
+  if (kind === "signup" && event.event !== "$pageview" && event.event !== "signup_page_viewed")
+    return null;
+  if (event.event === "signup_page_viewed" && kind !== "signup") return null;
+  if ((event.event === "page_not_found") !== (kind === "missing")) return null;
+  const properties = Object.fromEntries(
+    Object.entries(event.properties).filter(([key]) => safeProperties.has(key)),
+  );
+  if (
+    kind === "public" &&
+    event.event === "$pageview" &&
+    typeof event.properties.$referrer === "string"
+  ) {
+    // Keep acquisition reporting, but only use a web origin from the SDK referrer.
+    const referrer = URL.parse(event.properties.$referrer);
+    if (referrer && (referrer.protocol === "https:" || referrer.protocol === "http:")) {
+      properties.$referrer = referrer.origin;
+      properties.$referring_domain = referrer.hostname;
+    }
+  }
+  return {
+    uuid: event.uuid,
+    timestamp: event.timestamp,
+    event: event.event,
+    properties: { ...properties, $current_url: origin + path, $pathname: path },
+  };
 }

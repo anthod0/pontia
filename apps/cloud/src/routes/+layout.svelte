@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import './layout.css';
-	import { capturePageview, capturePublicLinkClick } from '$lib/analytics';
+	import { captureNavigation, capturePublicLinkClick } from '$lib/analytics';
 	import { applyTheme, resolvedTheme } from '$lib/theme';
 	import { onMount } from 'svelte';
 
@@ -9,8 +10,13 @@
 
 	$effect(() => applyTheme($resolvedTheme));
 
-	afterNavigate(({ to }) => {
-		if (to) void capturePageview(to.url);
+	let previousStatus: number;
+	let stopEngagement: (() => void) | undefined;
+	afterNavigate(({ to, from }) => {
+		if (!to || (from?.url.pathname === to.url.pathname && previousStatus === page.status)) return;
+		previousStatus = page.status;
+		stopEngagement?.();
+		stopEngagement = captureNavigation(to.url, page.status, from?.url ?? null);
 	});
 
 	onMount(() => {

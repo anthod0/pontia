@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
 	import * as Tabs from '$lib/components/ui/tabs';
+	import { addCodeCopyButtons } from '$lib/code-copy';
 	import { installCommands } from '$lib/install-commands';
 
 	let { label }: { label: string } = $props();
@@ -17,7 +18,7 @@
 	</Tabs.Content>
 	{#each Object.entries(installCommands) as [method, command] (method)}
 		<Tabs.Content value={method}>
-			<pre><code>{command}</code></pre>
+			<div {@attach (root) => addCodeCopyButtons(root, "docs_code")}><pre><code>{command}</code></pre></div>
 		</Tabs.Content>
 	{/each}
 </Tabs.Root>
