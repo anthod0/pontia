@@ -1,5 +1,8 @@
 use crate::EventIngestService;
-use pontia_core::{Error, Result, domain::EventType};
+use pontia_core::{
+    Error, Result,
+    domain::{EventType, FailureInfo},
+};
 use pontia_storage_sqlite::repositories::native_turn_bindings::SqliteNativeTurnBindingRepository;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -17,7 +20,7 @@ pub struct NativeTurnObservation {
     pub terminal: Result<Option<EventType>>,
     pub started_at: Value,
     pub completed_at: Value,
-    pub failure: Option<String>,
+    pub failure: Option<FailureInfo>,
     pub origin: String,
 }
 
@@ -66,7 +69,7 @@ impl NativeTurnService {
                     )
                     .await?;
             }
-            self.events.report_client_fact(session, runtime_id, kind, json!({"native_turn_id":native,"native_completed_at":turn.completed_at,"observation":turn.origin,"failure":{"message":turn.failure}})).await?;
+            self.events.report_client_fact(session, runtime_id, kind, json!({"native_turn_id":native,"native_completed_at":turn.completed_at,"observation":turn.origin,"failure":turn.failure})).await?;
         }
         Ok(())
     }

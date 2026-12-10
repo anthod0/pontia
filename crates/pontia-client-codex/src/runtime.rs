@@ -290,6 +290,14 @@ impl CodexRuntime {
         self.subscriptions.lock().await.remove(session);
     }
 
+    pub(crate) fn process_exit(&self) -> Option<pontia_runtime::ProcessExit> {
+        pontia_runtime::process_exit(&self.connection.identity.process)
+    }
+
+    pub(crate) async fn subscribed_sessions(&self) -> Vec<String> {
+        self.subscriptions.lock().await.keys().cloned().collect()
+    }
+
     pub(crate) async fn clear_subscriptions(&self) {
         self.subscriptions.lock().await.clear();
     }

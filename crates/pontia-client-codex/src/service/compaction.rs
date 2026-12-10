@@ -267,21 +267,6 @@ impl CodexService {
         .await
     }
 
-    pub(super) async fn compaction_error(
-        &self,
-        runtime: &CodexRuntime,
-        session: &str,
-        params: &Value,
-    ) -> Result<()> {
-        if params["willRetry"].as_bool() != Some(false) {
-            return Ok(());
-        }
-        let _operation = runtime.lock_session(session).await;
-        let _current = runtime.current_guard().await?;
-        self.fail_compactions(session, string(params, "turnId")?, false, &params["error"])
-            .await
-    }
-
     async fn fail_compactions(
         &self,
         session: &str,

@@ -1,7 +1,12 @@
 use super::{CodexService, string};
 use crate::runtime::CodexRuntime;
-use pontia_agent_control::turns::NativeTurnObservation;
-use pontia_core::{Error, Result, domain::EventType};
+use pontia_agent_control::{
+    PontiaEvent, PontiaEventSource, PontiaEventType, turns::NativeTurnObservation,
+};
+use pontia_core::{
+    Error, Result,
+    domain::{EventType, FailureCategory, FailureInfo, SessionState},
+};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -53,10 +58,16 @@ impl CodexService {
         thread: &Value,
     ) -> Result<()> {
         runtime.current_guard().await?;
+        if thread["status"]["type"] == "systemError" {
+            self.system_error(session).await?;
+            return Err(Error::Unavailable(
+                "Codex thread reported a system error".into(),
+            ));
+        }
         if thread["canAcceptDirectInput"].as_bool() != Some(true)
             || !matches!(
                 thread.pointer("/status/type").and_then(Value::as_str),
-                Some("idle" | "active" | "systemError")
+                Some("idle" | "active")
             )
         {
             return Err(Error::Unavailable(
@@ -70,6 +81,39 @@ impl CodexService {
         if let Some(title) = thread.get("name") {
             self.title_fact(session, title).await?;
         }
+        Ok(())
+    }
+
+    pub(super) async fn system_error(&self, session: &str) -> Result<()> {
+        let failure = FailureInfo {
+            code: Some("systemError".into()),
+            ..FailureInfo::from_message("Codex thread reported a system error")
+        };
+        self.session_error(session, "systemError", &failure).await
+    }
+
+    pub(super) async fn session_error(
+        &self,
+        session: &str,
+        reason: &str,
+        failure: &FailureInfo,
+    ) -> Result<()> {
+        if matches!(
+            self.queries().session_state(session).await?,
+            Some(SessionState::Error | SessionState::Exited)
+        ) {
+            return Ok(());
+        }
+        self.event_ingest
+            .ingest_pontia_event(PontiaEvent::new(
+                session,
+                None,
+                PontiaEventSource::SystemMonitor,
+                "codex",
+                PontiaEventType::SessionError,
+                json!({"reason":reason,"failure":failure}),
+            ))
+            .await?;
         Ok(())
     }
 
@@ -138,13 +182,40 @@ impl CodexService {
         Ok(())
     }
 
+    pub(super) async fn turn_error_notification(
+        &self,
+        session: &str,
+        runtime: &CodexRuntime,
+        thread: &str,
+        params: &Value,
+    ) -> Result<()> {
+        let native = string(params, "turnId")?;
+        // The error can precede turn/completed. Preserve any native items and timestamps
+        // already available before committing the Turn's single terminal fact.
+        let connection = runtime.connection().await?;
+        let mut turn = match self.turns(&connection, thread).await {
+            Ok(turns) => turns.unwrap_or_default().into_iter().find(|turn| turn["id"] == native),
+            Err(error) => {
+                tracing::warn!(%session, %error, "Could not read Codex turn for error notification");
+                None
+            }
+        }.unwrap_or_else(|| json!({"id":native}));
+        turn["status"] = json!("failed");
+        turn["error"] = params["error"].clone();
+        let _current = runtime.current_guard().await?;
+        self.turn_fact(session, &turn, "notification").await
+    }
+
     pub(super) async fn turn_fact(&self, session: &str, turn: &Value, origin: &str) -> Result<()> {
         let native_id = string(turn, "id")?;
         if self.reconcile_compaction_turn(session, turn).await? {
             return Ok(());
         }
         let items = turn["items"].as_array().cloned().unwrap_or_default();
-        if items.is_empty() && !self.native_turns().is_bound(session, native_id).await? {
+        if turn["status"] != "failed"
+            && items.is_empty()
+            && !self.native_turns().is_bound(session, native_id).await?
+        {
             return Ok(());
         }
         let user_message = items.iter().find(|item| item["type"] == "userMessage");
@@ -185,7 +256,7 @@ impl CodexService {
                     terminal,
                     started_at: turn["startedAt"].clone(),
                     completed_at: turn["completedAt"].clone(),
-                    failure: bounded(turn.pointer("/error/message").and_then(Value::as_str)),
+                    failure: (!turn["error"].is_null()).then(|| turn_failure(&turn["error"])),
                     origin: origin.into(),
                 },
             )
@@ -195,4 +266,72 @@ impl CodexService {
 
 fn bounded(text: Option<&str>) -> Option<String> {
     text.map(|text| text.chars().take(200).collect())
+}
+
+fn turn_failure(error: &Value) -> FailureInfo {
+    use FailureCategory::*;
+    let message = error["message"].as_str().unwrap_or("Codex turn failed");
+    let mut failure = FailureInfo::from_message(message);
+    let info = &error["codexErrorInfo"];
+    let code = info
+        .as_str()
+        .or_else(|| info.as_object()?.keys().next().map(String::as_str));
+    let status = code
+        .and_then(|code| info.get(code))
+        .and_then(|data| data["httpStatusCode"].as_u64());
+    failure.category = match (status, code.unwrap_or_default()) {
+        (Some(401 | 403), _) | (_, "unauthorized") => Auth,
+        (Some(429), _)
+        | (
+            _,
+            "sessionBudgetExceeded"
+            | "usageLimitExceeded"
+            | "apiKeySpendLimitExceeded"
+            | "projectSpendLimitExceeded"
+            | "organizationSpendLimitExceeded"
+            | "rateLimitExceeded",
+        ) => Quota,
+        (Some(500..=599), _)
+        | (
+            _,
+            "serverOverloaded"
+            | "internalServerError"
+            | "flexUnavailable"
+            | "policyCapacityUnavailable"
+            | "httpConnectionFailed"
+            | "responseStreamConnectionFailed"
+            | "responseStreamDisconnected"
+            | "responseTooManyFailedAttempts",
+        ) => Network,
+        (
+            _,
+            "contextWindowExceeded"
+            | "modelNotFound"
+            | "badRequest"
+            | "inferenceHookDenied"
+            | "cyberPolicy"
+            | "bioPolicy"
+            | "misalignmentPolicyViolation"
+            | "tooManyDenials",
+        ) => Model,
+        (_, "activeTurnNotSteerable" | "threadRollbackFailed" | "sandboxError") => Protocol,
+        _ => failure.category,
+    };
+    failure.retryable =
+        failure.category == Network || code == Some("rateLimitExceeded") || status == Some(429);
+    failure.code = code.map(str::to_owned);
+    let mut detail = Vec::new();
+    if let Some(text) = failure.detail.take() {
+        detail.push(text);
+    }
+    if let Some(details) = error["additionalDetails"].as_str() {
+        detail.push(details.to_owned());
+    }
+    if info.is_object() {
+        detail.push(info.to_string());
+    }
+    if !detail.is_empty() {
+        failure.detail = Some(detail.join("\n"));
+    }
+    failure
 }

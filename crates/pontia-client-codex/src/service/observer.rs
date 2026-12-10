@@ -2,7 +2,7 @@ use super::{CodexService, live_output::CodexLiveOutput};
 use crate::runtime::{CodexRuntime, CodexServerTarget, SubscriptionState};
 use pontia_core::{
     Error, Result,
-    domain::{DomainEvent, EventType},
+    domain::{DomainEvent, EventType, FailureCategory, FailureInfo},
 };
 use serde_json::Value;
 use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
@@ -68,7 +68,10 @@ impl CodexObserver {
                 Ok(active) => active,
                 Err(error) => {
                     tracing::error!(%error, "Codex observation could not read Sessions");
-                    return;
+                    tokio::select! {
+                        _ = shutdown.changed() => break,
+                        _ = tokio::time::sleep(Duration::from_secs(1)) => continue,
+                    }
                 }
             };
             if !active {
@@ -84,21 +87,90 @@ impl CodexObserver {
                 }
                 continue;
             }
-            match CodexRuntime::ensure(&self.root, self.target).await {
+            let observed = match CodexRuntime::ensure(&self.root, self.target).await {
                 Ok(runtime) => {
-                    if let Err(error) = self.observe(runtime.clone(), &mut shutdown).await {
-                        tracing::warn!(%error, "Codex observation interrupted");
-                        if runtime.connection().await.is_ok() {
-                            return;
+                    match self.observe(runtime.clone(), &mut shutdown).await {
+                        Ok(()) => {
+                            runtime.clear_subscriptions().await;
+                            break;
                         }
+                        Err(error) => tracing::warn!(%error, "Codex observation interrupted"),
                     }
-                    runtime.clear_subscriptions().await;
+                    Some(runtime)
                 }
-                Err(error) => tracing::warn!(%error, "Codex app-server unavailable"),
+                Err(error) => {
+                    tracing::warn!(%error, "Codex app-server unavailable");
+                    None
+                }
+            };
+            if *shutdown.borrow() {
+                break;
             }
             tokio::select! {
                 _ = shutdown.changed() => break,
                 _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+            }
+            if let Some(runtime) = observed {
+                // The socket can close before the reaper publishes the exit diagnostics.
+                if runtime.target == CodexServerTarget::Background
+                    && runtime.connection().await.is_err()
+                    && let Some(exit) = runtime.process_exit()
+                    && !exit.status.success()
+                {
+                    self.report_crash(&runtime, exit).await;
+                }
+                runtime.clear_subscriptions().await;
+            }
+        }
+    }
+
+    pub(super) async fn report_crash(
+        &self,
+        runtime: &CodexRuntime,
+        exit: pontia_runtime::ProcessExit,
+    ) {
+        use std::os::unix::process::ExitStatusExt;
+        // Management shutdown holds the exclusive lock while deliberately terminating servers.
+        let _launch = match pontia_runtime::launch_lock::launch(&runtime.root) {
+            Ok(lock) => lock,
+            Err(Error::StateConflict(_)) => return,
+            Err(error) => {
+                tracing::warn!(%error, "Could not check Codex shutdown state");
+                return;
+            }
+        };
+        let failure = FailureInfo {
+            category: FailureCategory::ClientProcess,
+            summary: format!("Codex app-server exited unexpectedly ({})", exit.status),
+            code: exit
+                .status
+                .code()
+                .map(|n| format!("exit_code:{n}"))
+                .or_else(|| exit.status.signal().map(|n| format!("signal:{n}"))),
+            detail: (!exit.stderr_tail.is_empty())
+                .then(|| String::from_utf8_lossy(&exit.stderr_tail).into_owned()),
+            retryable: false,
+        };
+        for session in runtime.subscribed_sessions().await {
+            let _operation = runtime.lock_session(&session).await;
+            let result: Result<()> = async {
+                if !self.observes(runtime, &session).await? {
+                    return Ok(());
+                }
+                if let Some(current) =
+                    CodexRuntime::for_session(&self.service.store, &session).await?
+                    && !std::ptr::eq(current.as_ref(), runtime)
+                    && current.subscription(&session).await.is_some()
+                {
+                    return Ok(());
+                }
+                self.service
+                    .session_error(&session, "app_server_crashed", &failure)
+                    .await
+            }
+            .await;
+            if let Err(error) = result {
+                tracing::warn!(%session, %error, "Could not report Codex app-server crash");
             }
         }
     }
@@ -217,6 +289,12 @@ impl CodexObserver {
         if unloaded {
             self.service.suspend_reload(session).await?;
         }
+        if state == pontia_core::domain::SessionState::Error
+            && runtime.target == CodexServerTarget::Background
+        {
+            runtime.clear_subscription(session).await;
+            return Ok(());
+        }
         if state == pontia_core::domain::SessionState::Exited
             || CodexService::has_confirmed_exit(session).await
             || runtime.subscription(session).await == Some(SubscriptionState::ExitPending)
@@ -280,6 +358,10 @@ impl CodexObserver {
                         )
                         .await?;
                     let _current = runtime.current_guard().await?;
+                    if snapshot["thread"]["status"]["type"] == "systemError" {
+                        self.service.system_error(session).await?;
+                        return Ok(());
+                    }
                     if let Some(title) = snapshot["thread"].get("name") {
                         self.service.title_fact(session, title).await?;
                         observation
@@ -342,6 +424,9 @@ impl CodexObserver {
             .instructions_service
             .get_or_init(|| self.service.instructions());
         let mut events = connection.events.subscribe();
+        if !connection.is_connected() {
+            return Err(Error::Unavailable("Codex disconnected".into()));
+        }
         let mut observation = Observation {
             threads: HashMap::new(),
             output: CodexLiveOutput::new(self.live_output.clone()),
@@ -509,7 +594,20 @@ impl CodexObserver {
                             }
                         }
                         Some("error") => {
-                            self.service.compaction_error(&runtime, &session, &event["params"]).await?;
+                            let params = &event["params"];
+                            if params["willRetry"].as_bool() != Some(false) {
+                                tracing::warn!(%session, error = %params["error"]["message"], "Codex turn error without terminal confirmation");
+                                return Ok(());
+                            }
+                            let _operation = runtime.lock_session(&session).await;
+                            if !self.observes(&runtime, &session).await? { return Ok(()); }
+                            self.service.turn_error_notification(&session, &runtime, thread, params).await?;
+                        }
+                        Some("thread/status/changed") if event["params"]["status"]["type"] == "systemError" => {
+                            let _operation = runtime.lock_session(&session).await;
+                            if !self.observes(&runtime, &session).await? { return Ok(()); }
+                            let _current = runtime.current_guard().await?;
+                            self.service.system_error(&session).await?;
                         }
                         Some("item/commandExecution/outputDelta") => {
                             if let Err(error) = observation.output.tool_output(&self.service, &runtime, &session, &event).await {

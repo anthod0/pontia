@@ -40,7 +40,7 @@ impl Endpoint {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DaemonIdentity {
     pub instance_id: String,
-    process: pontia_runtime::ProcessFingerprint,
+    pub(super) process: pontia_runtime::ProcessFingerprint,
 }
 
 impl DaemonIdentity {
