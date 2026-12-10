@@ -119,12 +119,39 @@ export function captureNavigation(url: URL, status: number, from: URL | null) {
   if (!isPublicAnalyticsPath(path) || safe === "/[other]") return;
   currentPage = { pathname: url.pathname, path: url.pathname, kind: "public" };
   void send("$pageview", source ? { $referrer: source } : undefined);
+  const stopErrors = watchPublicErrors();
+  let stopEngagement: (() => void) | undefined;
   if (published.has(path) || path === "/docs") {
     const content_type = path.startsWith("/blog/") ? "blog" : "docs";
-    return watchContentEngagement(() => {
+    stopEngagement = watchContentEngagement(() => {
       void send("content_engaged", { content_type, path, locale: pageLocale(url) });
     });
   }
+  return () => {
+    stopErrors();
+    stopEngagement?.();
+  };
+}
+
+function watchPublicErrors() {
+  function report(error: unknown, mechanism: "onerror" | "onunhandledrejection") {
+    void send("$exception", {
+      error_type: error instanceof Error ? error.name : "Error",
+      mechanism,
+    });
+  }
+  function onError(event: ErrorEvent) {
+    report(event.error, "onerror");
+  }
+  function onRejection(event: PromiseRejectionEvent) {
+    report(event.reason, "onunhandledrejection");
+  }
+  window.addEventListener("error", onError);
+  window.addEventListener("unhandledrejection", onRejection);
+  return () => {
+    window.removeEventListener("error", onError);
+    window.removeEventListener("unhandledrejection", onRejection);
+  };
 }
 
 function watchContentEngagement(onEngaged: () => void) {

@@ -11,17 +11,20 @@
 	$effect(() => applyTheme($resolvedTheme));
 
 	let previousStatus: number;
-	let stopEngagement: (() => void) | undefined;
+	let stopPageAnalytics: (() => void) | undefined;
 	afterNavigate(({ to, from }) => {
 		if (!to || (from?.url.pathname === to.url.pathname && previousStatus === page.status)) return;
 		previousStatus = page.status;
-		stopEngagement?.();
-		stopEngagement = captureNavigation(to.url, page.status, from?.url ?? null);
+		stopPageAnalytics?.();
+		stopPageAnalytics = captureNavigation(to.url, page.status, from?.url ?? null);
 	});
 
 	onMount(() => {
 		document.addEventListener('click', capturePublicLinkClick);
-		return () => document.removeEventListener('click', capturePublicLinkClick);
+		return () => {
+			stopPageAnalytics?.();
+			document.removeEventListener('click', capturePublicLinkClick);
+		};
 	});
 </script>
 

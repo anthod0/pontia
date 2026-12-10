@@ -10,6 +10,7 @@ export function analyticsPrivacyConfig(sessionStorageAvailable: boolean) {
     capture_pageview: false,
     capture_pageleave: true,
     capture_dead_clicks: false,
+    // Public routes attach their own error listeners so private errors never enter the SDK.
     capture_exceptions: false,
     capture_heatmaps: false,
     capture_performance: false,
@@ -28,6 +29,7 @@ export function analyticsPrivacyConfig(sessionStorageAvailable: boolean) {
 export const analyticsEvents = [
   "$pageview",
   "$pageleave",
+  "$exception",
   "content_engaged",
   "page_not_found",
   "locale_switched",
@@ -198,6 +200,17 @@ const safeProperties = new Set([
   "from_path",
 ]);
 
+const standardErrorTypes = new Set([
+  "Error",
+  "TypeError",
+  "ReferenceError",
+  "RangeError",
+  "SyntaxError",
+  "URIError",
+  "EvalError",
+  "AggregateError",
+]);
+
 export function filterAnalyticsEvent(
   event: CaptureResult,
   kind: "public" | "missing" | "signup",
@@ -212,6 +225,17 @@ export function filterAnalyticsEvent(
   const properties = Object.fromEntries(
     Object.entries(event.properties).filter(([key]) => safeProperties.has(key)),
   );
+  if (event.event === "$exception") {
+    const { error_type, mechanism } = event.properties;
+    if (mechanism !== "onerror" && mechanism !== "onunhandledrejection") return null;
+    properties.$exception_list = [
+      {
+        type: standardErrorTypes.has(error_type) ? error_type : "Error",
+        value: mechanism === "onerror" ? "Uncaught error" : "Unhandled promise rejection",
+        mechanism: { type: mechanism, handled: false },
+      },
+    ];
+  }
   if (
     kind === "public" &&
     event.event === "$pageview" &&

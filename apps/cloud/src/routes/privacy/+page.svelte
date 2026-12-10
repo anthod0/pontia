@@ -7,7 +7,7 @@
   description="How Pontia collects, uses, and protects information when you use its website and hosted services."
 >
   <h1>Privacy Policy</h1>
-  <p class="effective-date">Effective December 4, 2026</p>
+  <p class="effective-date">Effective December 10, 2026</p>
 
   <p>
     This Privacy Policy explains how Pontia ("Pontia," "we," "us," or "our") handles information
@@ -127,6 +127,8 @@
   <p>
     Pontia uses cookies only for authentication, account linking, security, and session continuity. On
     public pages, Pontia uses PostHog to measure page visits, reading engagement, and selected interactions.
+    On these pages it also records the category of uncaught browser errors and unhandled promise
+    rejections. Error messages and stack traces are excluded.
     When the sign-in page opens, Pontia records the visit and its source. These anonymous analytics use
     tab-scoped session storage, with session recording and automatic interaction capture disabled. Signed-in pages and local workspaces do not
     use third-party analytics. Your browser may let you block cookies, but doing so can prevent sign-in

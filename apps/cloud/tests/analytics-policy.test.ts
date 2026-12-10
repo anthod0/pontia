@@ -41,6 +41,7 @@ test("allows only the intended PostHog events", () => {
   expect(analyticsEvents).toEqual([
     "$pageview",
     "$pageleave",
+    "$exception",
     "content_engaged",
     "page_not_found",
     "locale_switched",
@@ -216,4 +217,27 @@ test("keeps identity tab-scoped and limits automatic capture to pageleave", () =
     capture_exceptions: false,
   });
   expect(analyticsPrivacyConfig(false).persistence).toBe("memory");
+});
+
+test.each([
+  ["TypeError", "onerror", "TypeError", "Uncaught error"],
+  ["user@example.com", "onunhandledrejection", "Error", "Unhandled promise rejection"],
+])("reports only safe public exception details for %s", (error_type, mechanism, type, value) => {
+  const raw = {
+    uuid: "id",
+    event: "$exception",
+    properties: {
+      error_type,
+      mechanism,
+      $exception_list: [{ value: "secret" }],
+      $exception_steps: ["secret"],
+      $current_url: "secret",
+    },
+  };
+  expect(filterAnalyticsEvent(raw, "public", "https://pontia.dev", "/docs")?.properties).toEqual({
+    $exception_list: [{ type, value, mechanism: { type: mechanism, handled: false } }],
+    $current_url: "https://pontia.dev/docs",
+    $pathname: "/docs",
+  });
+  expect(filterAnalyticsEvent(raw, "missing", "https://pontia.dev", "/[not-found]")).toBeNull();
 });
