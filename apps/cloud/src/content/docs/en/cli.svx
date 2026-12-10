@@ -65,7 +65,8 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot set-description` | Fill the current Bot's empty description |
 | `pontia bot chat-history --query TEXT` | Search this Bot's chat for literal text, files, or images |
 | `pontia bot chat-history context --message-id ID` | Read a matched chat message with its chronological neighbors |
-| `pontia bot session-messages` | Read a target Session's paginated messages by Turn and category |
+| `pontia bot session-messages --session-id ID` | Read five matching items by default. Use --before or --after to page and --include-tools to include tools |
+| `pontia bot session-messages item --session-id ID --item-id ID` | Read full item content in UTF-8 chunks |
 | `pontia bot helper create` | Start a general or Profile-based helper in an active or temporary Workspace |
 | `pontia bot helper list` | List the current Bot's open helper Sessions |
 | `pontia bot helper send` | Send additional instructions to a helper |
@@ -90,6 +91,8 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot dreaming clarify` | Ask a Bot to clarify ambiguous memories |
 
 Memory writes performed by Dreaming use the global `--reason` option to record their evidence. Paginated `session-messages`, `helper check`, `memory pending`, and `memory neighbors` results print the next command to run. `helper check` also reports context usage and manual-compaction availability.
+
+`session-messages` starts at the newest item and returns each page in chronological order. Set `--limit` to 1–100 items (default 5) and `--max-bytes` to 1024–131072 bytes (default 24576). Conversation and system items are shown by default. Use `--include-tools` (or `--all`) to add tools, or repeat `--category` to select specific categories. For a shortened preview, pass its `item_id` to the `item` subcommand and follow `Next chunk` to read the full text.
 
 ## Shell completion
 

@@ -1,7 +1,6 @@
 use crate::{APPLICATION_ID, RESULTS_SUBSCRIBER_ID, RunReference, ScheduleService};
 use pontia_agent_control::{
-    DurableSubscription, EventScope, MessageCategory, PositionedEvent, SessionMessagesQuery,
-    SubscriptionConfig, TurnTimelineDirection, TurnTimelineItem, TurnTimelineService,
+    DurableSubscription, EventScope, PositionedEvent, SubscriptionConfig, TurnTimelineService,
     TurnTimelineServiceError,
 };
 use pontia_core::{
@@ -107,19 +106,12 @@ impl<D: TargetDispatcher> ResultHandler<D> {
                 )
                 .await;
         };
-        let page = TurnTimelineService::new(self.service.control.event_ingest_service())
-            .messages(SessionMessagesQuery {
-                session_id: event.session_id.clone(),
-                turn_id: Some(last.turn_id.clone()),
-                direction: TurnTimelineDirection::Backward,
-                limit: 1,
-                categories: vec![MessageCategory::Assistant],
-                history_source: None,
-            })
+        let reply = TurnTimelineService::new(self.service.control.event_ingest_service())
+            .final_assistant_reply(&event.session_id, &last.turn_id)
             .await;
         use TurnTimelineServiceError as Timeline;
-        let page = match page {
-            Ok(page) => page,
+        let reply = match reply {
+            Ok(reply) => reply,
             Err(Timeline::Inner(error)) => return Err(error),
             Err(
                 error @ (Timeline::Pending(_)
@@ -138,7 +130,7 @@ impl<D: TargetDispatcher> ResultHandler<D> {
                 return Ok(());
             }
         };
-        let Some(reply) = final_reply(&page.items, &last.turn_id) else {
+        let Some(reply) = reply.as_deref() else {
             tracing::info!(run_id=%run.run_id, session=%event.session_id, turn=%last.turn_id, "Schedule result is empty");
             return Ok(());
         };
@@ -183,17 +175,4 @@ impl<D: TargetDispatcher> ResultHandler<D> {
         retries.1 += 1;
         Err(Error::Unavailable(reason))
     }
-}
-
-fn final_reply<'a>(items: &'a [TurnTimelineItem], turn: &str) -> Option<&'a str> {
-    items
-        .iter()
-        .rev()
-        .find(|item| {
-            item.turn_id.as_deref() == Some(turn)
-                && item.item.role == "assistant"
-                && item.item.kind == "assistant"
-                && !item.item.content_preview.trim().is_empty()
-        })
-        .map(|item| item.item.content_preview.as_str())
 }

@@ -2,7 +2,10 @@ mod cache;
 mod history_recovery;
 mod messages;
 mod page;
-pub use messages::{MessageCategory, SessionMessagesPage, SessionMessagesQuery};
+pub use messages::{
+    MessageCategory, SessionItemChunk, SessionItemQuery, SessionMessagesPage, SessionMessagesQuery,
+    SessionMessagesRead, SessionMessagesResult,
+};
 mod recovery;
 mod session;
 mod source;
@@ -71,6 +74,7 @@ pub enum TurnTimelineServiceError {
     InvalidQuery(String),
     SessionNotFound,
     TurnNotFound,
+    ItemNotFound,
     CapabilityUnavailable,
     TurnUnavailable { turn_id: String },
     NativeAssociationUnavailable { turn_id: String },

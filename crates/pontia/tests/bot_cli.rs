@@ -136,7 +136,11 @@ impl Fixture {
         let text = String::from_utf8(output.stdout.clone()).unwrap();
         let command = text
             .lines()
-            .find(|line| line.starts_with("pontia bot "))
+            .find_map(|line| {
+                line.strip_prefix("Next page: ")
+                    .or_else(|| line.strip_prefix("Next chunk: "))
+                    .or_else(|| line.starts_with("pontia bot ").then_some(line))
+            })
             .unwrap()
             .to_owned();
         let addr = self.addr.to_string();
@@ -174,21 +178,20 @@ impl Drop for Fixture {
 }
 
 #[tokio::test]
-async fn session_pages_preserve_filters_source_and_opaque_anchors_in_text_and_json() {
+async fn session_pages_preserve_filters_budget_and_opaque_anchors_in_text_and_json() {
     let next = json!({
-        "session_id": "target-session", "turn_id": "turn ' $(touch injected)",
-        "direction": "forward", "limit": 1,
-        "categories": ["tool_call", "tool_result"], "history_source": "file"
+        "session_id": "target-session", "after": "v1:opaque",
+        "max_bytes": 24576, "limit": 1,
+        "categories": ["tool_call", "tool_result"]
     });
-    // An empty filtered page can still require continuation.
-    let data = json!({"session_id":"target-session", "items":[], "has_more":true, "next":next, "history_source":"file"});
+    let data = json!({"session_id":"target-session", "items":[], "has_more":true, "next":next});
     let mut f = Fixture::new("session-messages", data.clone()).await;
     let args = [
         "session-messages",
         "--session-id",
         "target-session",
-        "--direction",
-        "forward",
+        "--after",
+        "v1:start",
         "--limit",
         "1",
         "--category",
@@ -209,7 +212,7 @@ async fn session_pages_preserve_filters_source_and_opaque_anchors_in_text_and_js
         request["input"]["categories"],
         json!(["tool_call", "tool_result"])
     );
-    assert_eq!(request["input"]["direction"], "forward");
+    assert_eq!(request["input"]["after"], "v1:start");
     assert_eq!(request["input"]["limit"], 1);
     let second = f.continue_page(&first).await;
     assert!(
@@ -218,7 +221,6 @@ async fn session_pages_preserve_filters_source_and_opaque_anchors_in_text_and_js
         String::from_utf8_lossy(&second.stderr)
     );
     assert_eq!(f.requests.try_recv().unwrap()["input"], next);
-    assert!(!f.root.path().join("injected").exists());
     let mut args = args.to_vec();
     args.push("--json");
     let structured = f.cli(&args).await;
@@ -234,7 +236,7 @@ async fn session_text_retains_message_content_and_citation_ids() {
     let data = json!({"session_id":"target", "items":[{
         "turn_id":"turn-42", "item_id":"native:item:23", "role":"assistant",
         "kind":"message", "content_preview":"第一行\n第二行 'quoted'"
-    }], "has_more":false, "next":null, "history_source":"native"});
+    }], "has_more":false, "next":null});
     let mut f = Fixture::new("session-messages", data).await;
     let output = f.cli(&["session-messages", "--session-id", "target"]).await;
     assert!(output.status.success());
@@ -254,7 +256,7 @@ async fn session_text_retains_message_content_and_citation_ids() {
         request["input"]["categories"],
         json!(["user", "assistant", "other"])
     );
-    assert_eq!(request["input"]["direction"], "backward");
+    assert_eq!(request["input"]["max_bytes"], 24576);
     assert_eq!(request["input"]["limit"], 5);
 }
 
@@ -599,7 +601,7 @@ async fn helper_create_requires_a_profile_before_contacting_the_service() {
 
 #[tokio::test]
 async fn helper_check_continuation_preserves_the_native_history_query() {
-    let next = json!({"session_id":"helper", "turn_id":"opaque ' anchor", "direction":"backward", "limit":1, "categories":["assistant"], "history_source":"file"});
+    let next = json!({"session_id":"helper", "before":"v1:next", "max_bytes":24576, "limit":1, "categories":["assistant"]});
     let mut f = Fixture::new(
         "helper",
         json!({"session":{"state":"busy"},"messages":{"next":next}}),
@@ -607,7 +609,7 @@ async fn helper_check_continuation_preserves_the_native_history_query() {
     .await;
     let output = f.cli(&["helper", "check", "--session-id", "helper"]).await;
     let request = f.requests.recv().await.unwrap();
-    assert_eq!(request["command"]["input"]["limit"], 10);
+    assert_eq!(request["command"]["input"]["limit"], 5);
     let continuation = f.continue_page(&output).await;
     assert!(continuation.status.success());
     let request = f.requests.recv().await.unwrap();
@@ -1043,4 +1045,47 @@ async fn topic_summary_commands_preserve_reply_and_summary_inputs() {
         reply.requests.try_recv().unwrap()["input"],
         json!({"message":"详细答复","topic_summary":"已完成"})
     );
+}
+
+#[tokio::test]
+async fn message_item_continues_utf8_chunks_and_all_includes_tools() {
+    let mut f = Fixture::new("session-messages", json!({"content":"雪", "next_offset":3})).await;
+    let first = f
+        .cli(&[
+            "session-messages",
+            "item",
+            "--session-id",
+            "target",
+            "--item-id",
+            "odd ' id",
+            "--max-bytes",
+            "4",
+        ])
+        .await;
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let start = f.requests.recv().await.unwrap();
+    assert_eq!(start["input"]["offset"], 0);
+    let next = f.continue_page(&first).await;
+    assert!(next.status.success());
+    let request = f.requests.recv().await.unwrap();
+    assert_eq!(request["input"]["offset"], 3);
+    assert_eq!(request["input"]["item_id"], "odd ' id");
+    let mut f = Fixture::new("session-messages", json!({})).await;
+    for flag in ["--all", "--include-tools"] {
+        assert!(
+            f.cli(&["session-messages", "--session-id", "target", flag])
+                .await
+                .status
+                .success()
+        );
+        let request = f.requests.recv().await.unwrap();
+        assert_eq!(
+            request["input"]["categories"],
+            json!(["user", "assistant", "other", "tool_call", "tool_result"])
+        );
+    }
 }

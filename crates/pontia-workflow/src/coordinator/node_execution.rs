@@ -10,35 +10,6 @@ impl<S> WorkflowRuntime<S>
 where
     S: SessionCreator + Send + Sync + 'static,
 {
-    async fn final_reply(
-        &self,
-        session_id: &str,
-        turn_id: &str,
-    ) -> std::result::Result<Option<String>, TimelineError> {
-        use pontia_agent_control::{MessageCategory, SessionMessagesQuery, TurnTimelineDirection};
-        let page = self
-            .timeline
-            .messages(SessionMessagesQuery {
-                session_id: session_id.into(),
-                turn_id: Some(turn_id.into()),
-                direction: TurnTimelineDirection::Backward,
-                limit: 1,
-                categories: vec![MessageCategory::Assistant],
-                history_source: None,
-            })
-            .await?;
-        Ok(page
-            .items
-            .into_iter()
-            .rev()
-            .find(|entry| {
-                entry.turn_id.as_deref() == Some(turn_id)
-                    && entry.item.kind == "assistant"
-                    && !entry.item.content_preview.trim().is_empty()
-            })
-            .map(|entry| entry.item.content_preview))
-    }
-
     async fn complete_node_turn(
         &self,
         workflow_id: &str,
@@ -49,7 +20,11 @@ where
         completed_turn: Option<&str>,
     ) -> Result<Option<String>> {
         let failure = if let Some(turn_id) = completed_turn {
-            match self.final_reply(session_id, turn_id).await {
+            match self
+                .timeline
+                .final_assistant_reply(session_id, turn_id)
+                .await
+            {
                 Ok(Some(reply)) => {
                     self.repository.record_reply(node_id, &reply).await?;
                     return Ok(Some(reply));

@@ -58,7 +58,8 @@ Bot 工具在 Pontia Bot、helper、检索或 Dreaming Session 中运行。添�
 | `pontia bot todo mark` / `todo resolve` | 将现有消息标为开放 todo，或解决其 todo |
 | `pontia bot set-description` | 填写当前 Bot 的空白描述 |
 | `pontia bot chat-history --query TEXT` / `context` | 搜索当前 Bot 对话，或读取匹配消息及相邻消息 |
-| `pontia bot session-messages` | 按 Turn 和类别分页读取目标 Session 消息 |
+| `pontia bot session-messages --session-id ID` | 默认读取五条匹配消息，用 --before 或 --after 翻页，用 --include-tools 包含工具消息 |
+| `pontia bot session-messages item --session-id ID --item-id ID` | 按 UTF-8 字节分片读取条目全文 |
 | `pontia bot helper create` / `list` / `send` / `reply` | 创建、列出和协调 helper，并向 Bot 汇报结果 |
 | `pontia bot helper check` / `compact` / `close` | 查看 helper、请求上下文压缩或结束 helper Session |
 | `pontia bot workspace register` / `describe` | 注册并激活目录，或设置、清除 Workspace 描述 |
@@ -70,6 +71,8 @@ Bot 工具在 Pontia Bot、helper、检索或 Dreaming Session 中运行。添�
 | `pontia bot dreaming clarify` | 请 Bot 澄清有歧义的记忆 |
 
 Dreaming 执行记忆写入时使用全局 `--reason` 记录依据。分页的 `session-messages`、`helper check`、`memory pending` 和 `memory neighbors` 会打印下一页命令；`helper check` 也会显示上下文用量与手动压缩能力。
+
+`session-messages` 默认从最新条目向前读取，页内按时间正序排列。`--limit` 可设为 1–100 条，默认 5 条；`--max-bytes` 可设为 1024–131072 字节，默认 24576 字节。默认显示对话和系统标记，用 `--include-tools`（或 `--all`）加入工具消息，也可重复使用 `--category` 选择类别。预览被截断时，将 `item_id` 传给 `item` 子命令，再执行 `Next chunk` 给出的命令续读全文。
 
 ## Shell 补全
 

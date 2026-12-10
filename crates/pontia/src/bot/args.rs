@@ -374,28 +374,74 @@ impl SendToUser {
     }
 }
 
-#[derive(Debug, Args, Serialize)]
-#[command(
-    after_help = "Pages are chronological. Tools are excluded by default; repeat --category to select categories.\nUse the continuation command in the result to read the next page, even when no messages matched.\nSession execution status is queried separately."
-)]
+#[derive(Debug, Args)]
+#[command(args_conflicts_with_subcommands = true)]
 pub(super) struct SessionMessages {
-    /// Target Session, distinct from the caller in PONTIA_SESSION_ID
+    #[command(subcommand)]
+    command: Option<SessionMessageCommand>,
+    #[command(flatten)]
+    page: MessagePageArgs,
+}
+
+#[derive(Debug, Subcommand, Serialize)]
+#[serde(untagged)]
+enum SessionMessageCommand {
+    /// Read a UTF-8 chunk of an item's full content
+    Item {
+        #[arg(long)]
+        session_id: String,
+        #[arg(long)]
+        item_id: String,
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+        #[arg(long, default_value_t = 32768, value_parser = clap::value_parser!(u64).range(1..))]
+        max_bytes: u64,
+    },
+}
+
+impl SessionMessages {
+    pub(super) fn query(self) -> serde_json::Value {
+        match self.command {
+            Some(item) => serde_json::json!(item),
+            None => self.page.query(),
+        }
+    }
+}
+
+#[derive(Debug, Args, Serialize)]
+pub(super) struct MessagePageArgs {
+    /// Target Session
+    #[arg(long, required = true)]
+    session_id: Option<String>,
+    /// Read older items, excluding the cursor item
+    #[arg(long, conflicts_with = "after")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    before: Option<String>,
+    /// Read newer items, excluding the cursor item
     #[arg(long)]
-    session_id: String,
-    /// Inclusive Turn anchor; omit to start from the newest/oldest Turn
-    #[arg(long)]
-    turn_id: Option<String>,
-    #[arg(long, default_value = "backward", value_parser = ["backward", "forward"])]
-    direction: String,
-    /// Number of Turns scanned per page (1–100)
-    #[arg(long, default_value_t = pontia_bot::session_messages::DEFAULT_LIMIT, value_parser = clap::value_parser!(u32).range(1..=100))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    after: Option<String>,
+    /// Maximum matching items per page
+    #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u32).range(1..=100))]
     limit: u32,
-    /// Message category; repeat to select more than one
+    #[arg(long, default_value_t = 24576, value_parser = clap::value_parser!(u32).range(1024..=131072))]
+    max_bytes: u32,
     #[arg(long = "category", default_values = ["user", "assistant", "other"], value_parser = ["user", "assistant", "other", "tool_call", "tool_result"])]
     categories: Vec<String>,
-    /// Keep the history source returned by the previous page
-    #[arg(long, value_parser = ["native", "file"])]
-    history_source: Option<String>,
+    /// Include tool calls and results in the default view
+    #[arg(long, visible_alias = "all", conflicts_with = "categories")]
+    #[serde(skip)]
+    include_tools: bool,
+}
+
+impl MessagePageArgs {
+    fn query(mut self) -> serde_json::Value {
+        if self.include_tools {
+            self.categories
+                .extend(["tool_call".into(), "tool_result".into()]);
+        }
+        serde_json::json!(self)
+    }
 }
 
 #[derive(Debug, Subcommand, Serialize)]
@@ -609,8 +655,7 @@ pub(super) enum HelperCommand {
         message: String,
     },
     /// Read status and paginated messages without affecting execution
-    #[command(mut_arg("limit", |arg| arg.default_value("10")))]
-    Check(SessionMessages),
+    Check(MessagePageArgs),
     /// Start context compaction for one of your idle or interrupted helpers
     #[command(
         after_help = "Requires a client with manual compaction available. Wait for a working helper to become idle.\nAn accepted result and operation ID mean compaction was requested, not completed."
@@ -634,6 +679,9 @@ impl HelperCommand {
             *message = Some(read_message_from_stdin(
                 "Provide --message or pipe a message through stdin",
             )?);
+        }
+        if let Self::Check(page) = self {
+            return Ok(serde_json::json!({"action":"check", "input":page.query()}));
         }
         Ok(serde_json::json!(self))
     }

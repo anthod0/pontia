@@ -52,9 +52,10 @@ pub use live_output::{
 };
 pub use queries::{ControlQueryService, SessionOwnership, SessionSnapshot};
 pub use raw_transcripts::{
-    MessageCategory, SessionMessagesPage, SessionMessagesQuery, TurnTimelineDirection,
-    TurnTimelineGroup, TurnTimelineItem, TurnTimelinePage, TurnTimelineService,
-    TurnTimelineServiceError, TurnTreeHistoryPage, TurnTreeUpdatesPage,
+    MessageCategory, SessionItemChunk, SessionItemQuery, SessionMessagesPage, SessionMessagesQuery,
+    SessionMessagesRead, SessionMessagesResult, TurnTimelineDirection, TurnTimelineGroup,
+    TurnTimelineItem, TurnTimelinePage, TurnTimelineService, TurnTimelineServiceError,
+    TurnTreeHistoryPage, TurnTreeUpdatesPage,
 };
 pub use runtime::{RuntimeBindingUpsertRequest, RuntimeBindingUpsertService};
 pub use runtime::{RuntimeObservationService, RuntimeReadinessService};

@@ -1,3 +1,4 @@
+use pontia_storage_sqlite::models::turns::TurnRow;
 use pontia_storage_sqlite::repositories::turns::SqliteTurnRepository;
 
 use super::{
@@ -13,66 +14,9 @@ impl TurnTimelineService {
         anchor_turn_id: Option<String>,
         limit: usize,
     ) -> Result<TurnTimelinePage, TurnTimelineServiceError> {
-        let mut scoped = self.request_scope();
-        let service = &mut scoped;
-        let session = ControlQueryService::new(service.pool.clone())
-            .get_session(&session_id)
-            .await?
-            .ok_or(TurnTimelineServiceError::SessionNotFound)?;
-
-        service.try_recover_history(&session_id).await;
-        let mut turns = SqliteTurnRepository::new(service.pool.clone())
-            .list_turns(&session_id)
-            .await?;
-        let mut history_source = None;
-        let binding = crate::AgentBindingService::new(service.pool.clone())
-            .binding_for_session(&session_id)
-            .await?;
-        if binding.is_none()
-            && service
-                .clients
-                .data(&session.client_type)
-                .is_some_and(|data| data.timeline_uses_lifecycle_anchors())
-            && matches!(session.state.as_str(), "starting" | "created")
-        {
-            return Err(TurnTimelineServiceError::Pending(
-                "Waiting for native session binding".into(),
-            ));
-        }
-        if service.require_source && binding.is_none() {
-            return Err(TurnTimelineServiceError::SourceUnavailable);
-        }
-        if let Some(binding) = binding
-            && let Some(history) = service.native_history(&binding).await
-            && let Some(selection) = history
-                .select_timeline(
-                    turns
-                        .iter()
-                        .map(
-                            |turn| crate::client_contract::raw_transcripts::SessionTimelineTurn {
-                                turn_id: turn.turn_id.clone(),
-                                head_cursor: turn.head_cursor.clone(),
-                                tail_cursor: turn.tail_cursor.clone(),
-                            },
-                        )
-                        .collect(),
-                    service.history_source,
-                )
-                .await
-                .map_err(super::source::classify_adapter_error)?
-        {
-            history_source = Some(selection.source);
-            let mut by_id: std::collections::HashMap<_, _> = turns
-                .into_iter()
-                .map(|turn| (turn.turn_id.clone(), turn))
-                .collect();
-            turns = selection
-                .turn_ids
-                .into_iter()
-                .filter_map(|id| by_id.remove(&id))
-                .collect();
-        }
-        service.history_source = history_source;
+        let mut service = self.request_scope();
+        let turns = service.prepare_turns(&session_id).await?;
+        let history_source = service.history_source;
         if turns.is_empty() {
             if anchor_turn_id.is_some() {
                 return Err(TurnTimelineServiceError::TurnNotFound);
@@ -112,17 +56,94 @@ impl TurnTimelineService {
         if direction == TurnTimelineDirection::Backward {
             selected.reverse();
         }
+        let items = service.read_batch(&session_id, &turns, selected).await?;
+        Ok(TurnTimelinePage {
+            session_id,
+            direction,
+            items,
+            next_turn_id,
+            history_source,
+        })
+    }
+
+    pub(super) async fn prepare_turns(
+        &mut self,
+        session_id: &str,
+    ) -> Result<Vec<TurnRow>, TurnTimelineServiceError> {
+        let session = ControlQueryService::new(self.pool.clone())
+            .get_session(session_id)
+            .await?
+            .ok_or(TurnTimelineServiceError::SessionNotFound)?;
+
+        self.try_recover_history(session_id).await;
+        let mut turns = SqliteTurnRepository::new(self.pool.clone())
+            .list_turns(session_id)
+            .await?;
+        let mut history_source = None;
+        let binding = crate::AgentBindingService::new(self.pool.clone())
+            .binding_for_session(session_id)
+            .await?;
+        if binding.is_none()
+            && self
+                .clients
+                .data(&session.client_type)
+                .is_some_and(|data| data.timeline_uses_lifecycle_anchors())
+            && matches!(session.state.as_str(), "starting" | "created")
+        {
+            return Err(TurnTimelineServiceError::Pending(
+                "Waiting for native session binding".into(),
+            ));
+        }
+        if self.require_source && binding.is_none() {
+            return Err(TurnTimelineServiceError::SourceUnavailable);
+        }
+        if let Some(binding) = binding
+            && let Some(history) = self.native_history(&binding).await
+            && let Some(selection) = history
+                .select_timeline(
+                    turns
+                        .iter()
+                        .map(
+                            |turn| crate::client_contract::raw_transcripts::SessionTimelineTurn {
+                                turn_id: turn.turn_id.clone(),
+                                head_cursor: turn.head_cursor.clone(),
+                                tail_cursor: turn.tail_cursor.clone(),
+                            },
+                        )
+                        .collect(),
+                    self.history_source,
+                )
+                .await
+                .map_err(super::source::classify_adapter_error)?
+        {
+            history_source = Some(selection.source);
+            let mut by_id: std::collections::HashMap<_, _> = turns
+                .into_iter()
+                .map(|turn| (turn.turn_id.clone(), turn))
+                .collect();
+            turns = selection
+                .turn_ids
+                .into_iter()
+                .filter_map(|id| by_id.remove(&id))
+                .collect();
+        }
+        self.history_source = history_source;
+        Ok(turns)
+    }
+
+    pub(super) async fn read_batch(
+        &self,
+        session_id: &str,
+        turns: &[TurnRow],
+        selected: Vec<&TurnRow>,
+    ) -> Result<Vec<crate::TurnTimelineItem>, TurnTimelineServiceError> {
         let mut readable = selected;
         let mut session_page = true;
         let items = loop {
             let result = if session_page {
-                service
-                    .read_session_page(&session_id, &turns, &readable)
-                    .await
+                self.read_session_page(session_id, turns, &readable).await
             } else {
-                service
-                    .read_selected_turns(&session_id, &turns, &readable)
-                    .await
+                self.read_selected_turns(session_id, turns, &readable).await
             };
             match result {
                 Ok(items) => break items,
@@ -141,12 +162,6 @@ impl TurnTimelineService {
             }
         };
 
-        Ok(TurnTimelinePage {
-            session_id,
-            direction,
-            items,
-            next_turn_id,
-            history_source,
-        })
+        Ok(items)
     }
 }

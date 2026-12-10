@@ -38,7 +38,7 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
         }
         BotTool::Workspace(input) => ("workspace", json!(input), true),
         BotTool::ChatHistory(input) => ("chat-history", json!(input.into_query()), false),
-        BotTool::SessionMessages(input) => ("session-messages", json!(input), false),
+        BotTool::SessionMessages(input) => ("session-messages", input.query(), false),
         BotTool::SetDescription { description } => {
             ("description", json!({ "description": description }), false)
         }
@@ -78,7 +78,15 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
     if !command.json
         && let Some(next) = output::continuation(endpoint, &input, &data)
     {
-        println!("Next page:\n{next}");
+        if endpoint == "session-messages" && input.get("item_id").is_some() {
+            println!("Next chunk: {next}");
+        } else if endpoint == "session-messages"
+            || (endpoint == "helper" && input["action"] == "check")
+        {
+            println!("Next page: {next}");
+        } else {
+            println!("Next page:\n{next}");
+        }
     }
     Ok(())
 }

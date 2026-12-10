@@ -107,6 +107,11 @@ pub(super) fn turn_timeline_service_error(error: TurnTimelineServiceError) -> Ap
             "session_not_found",
             "session not found",
         ),
+        TurnTimelineServiceError::ItemNotFound => ApiError::custom(
+            StatusCode::NOT_FOUND,
+            "item_not_found",
+            "Session message item not found",
+        ),
         TurnTimelineServiceError::TurnNotFound => ApiError::custom(
             StatusCode::NOT_FOUND,
             "turn_not_found",
@@ -164,13 +169,13 @@ pub(super) fn turn_timeline_service_error(error: TurnTimelineServiceError) -> Ap
 pub async fn read_session_messages(
     State(state): State<AppState>,
     request: Result<
-        Json<pontia_agent_control::SessionMessagesQuery>,
+        Json<pontia_agent_control::SessionMessagesRead>,
         axum::extract::rejection::JsonRejection,
     >,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(query) = request.map_err(|error| invalid_timeline_query(error.body_text()))?;
     let page = TurnTimelineService::new(state.control().event_ingest_service())
-        .messages(query)
+        .read_messages(query)
         .await
         .map_err(turn_timeline_service_error)?;
     Ok(ok(json!(page)))

@@ -21,7 +21,7 @@ async fn fixture() -> Fixture {
         json!({"type":"message", "id":"call", "parentId":"a1", "message":{"role":"assistant", "content":[{"type":"toolCall", "id":"read1", "name":"read", "arguments":{"path":"file.txt"}}]}}),
         json!({"type":"message", "id":"result", "parentId":"call", "message":{"role":"toolResult", "toolCallId":"read1", "toolName":"read", "content":[{"type":"text", "text":"file contents"}], "isError":false}}),
         json!({"type":"message", "id":"u3", "parentId":"result", "message":{"role":"user", "content":"latest question"}}),
-        json!({"type":"message", "id":"a3", "parentId":"u3", "message":{"role":"assistant", "content":[{"type":"text", "text":"latest answer"}]}}),
+        json!({"type":"message", "id":"a3", "parentId":"u3", "message":{"role":"assistant", "content":[{"type":"text", "text":"latest answer"},{"type":"thinking","thinking":"private thought"}]}}),
     ];
     for entry in &mut entries {
         entry["timestamp"] = json!("2026-11-18T00:00:00Z");
@@ -117,23 +117,22 @@ async fn recent_pages_continue_through_filtered_turns_and_preserve_execution_sta
     let (status, before) = get_json(f.state.clone(), "/api/v1/sessions/sess_messages").await;
     assert_eq!(status, StatusCode::OK, "{before}");
     let recent = read(&f.state, json!({"session_id":"sess_messages", "limit":1})).await;
-    assert_eq!(recent["items"][0]["content_preview"], "latest question");
-    assert_eq!(recent["items"][1]["item_id"], "pi:entry:a3:block:0");
-    assert_eq!(recent["next"]["turn_id"], "turn_2");
-    assert_eq!(
-        recent["next"]["categories"],
-        json!(["user", "assistant", "other"])
+    assert_eq!(recent["items"].as_array().unwrap().len(), 1);
+    assert_eq!(recent["items"][0]["item_id"], "pi:entry:a3:block:0");
+    assert!(
+        recent["next"]["before"]
+            .as_str()
+            .unwrap()
+            .starts_with("v1:")
     );
-    assert_eq!(recent["has_more"], true);
     let middle = read(&f.state, recent["next"].clone()).await;
-    assert_eq!(middle["items"], json!([]));
-    assert_eq!(middle["has_more"], true);
-    assert_eq!(middle["next"]["turn_id"], "turn_1");
-    let oldest = read(&f.state, middle["next"].clone()).await;
+    assert_eq!(middle["items"][0]["content_preview"], "latest question");
+    let mut next = middle["next"].clone();
+    next["limit"] = json!(5);
+    let oldest = read(&f.state, next).await;
     assert_eq!(oldest["items"][0]["content_preview"], "first question");
     assert_eq!(oldest["items"].as_array().unwrap().len(), 2);
     assert_eq!(oldest["has_more"], false);
-    assert!(oldest["next"].is_null());
     let (status, after) = get_json(f.state.clone(), "/api/v1/sessions/sess_messages").await;
     assert_eq!(status, StatusCode::OK, "{after}");
     assert_eq!(before, after);
@@ -149,20 +148,19 @@ async fn recent_pages_continue_through_filtered_turns_and_preserve_execution_sta
 #[tokio::test]
 async fn anchored_fragments_include_explicit_categories_and_page_forward() {
     let f = fixture().await;
-    let fragment = read(&f.state, json!({"session_id":"sess_messages", "turn_id":"turn_2", "direction":"forward", "limit":1, "categories":["tool_call","tool_result"]})).await;
+    let oldest = read(
+        &f.state,
+        json!({"session_id":"sess_messages", "categories":["user"]}),
+    )
+    .await;
+    let fragment = read(&f.state, json!({"session_id":"sess_messages", "after":oldest["first_cursor"], "limit":2, "categories":["tool_call","tool_result"]})).await;
     let items = fragment["items"].as_array().unwrap();
     assert_eq!(items.len(), 2);
     assert_eq!(items[0]["kind"], "tool_call");
     assert_eq!(items[1]["kind"], "tool_result");
     assert_eq!(items[0]["call_id"], items[1]["call_id"]);
     assert_eq!(items[1]["content_preview"], "file contents");
-    assert_eq!(
-        fragment["next"]["categories"],
-        json!(["tool_call", "tool_result"])
-    );
-    let last = read(&f.state, fragment["next"].clone()).await;
-    assert_eq!(last["items"], json!([]));
-    assert_eq!(last["has_more"], false);
+    assert_eq!(fragment["has_more"], false);
     let users = read(
         &f.state,
         json!({"session_id":"sess_messages", "categories":["user"]}),
@@ -179,6 +177,66 @@ async fn anchored_fragments_include_explicit_categories_and_page_forward() {
 }
 
 #[tokio::test]
+async fn list_budget_and_utf8_item_chunks_preserve_full_content() {
+    let f = fixture().await;
+    let text = "字🌱".repeat(900);
+    let tool = format!("BEGIN{}END", "x".repeat(4000));
+    let transcript = fs::read_to_string(&f.transcript)
+        .unwrap()
+        .replace("latest answer", &text)
+        .replace("file contents", &tool);
+    fs::write(&f.transcript, transcript).unwrap();
+    let page = read(
+        &f.state,
+        json!({"session_id":"sess_messages","max_bytes":1024}),
+    )
+    .await;
+    assert_eq!(page["items"].as_array().unwrap().len(), 1);
+    let item = &page["items"][0];
+    let preview = item["content_preview"].as_str().unwrap();
+    assert!(preview.len() <= 4096 && preview.ends_with('…'));
+    let second = read(&f.state, page["next"].clone()).await;
+    assert_eq!(
+        second["items"].as_array().unwrap().last().unwrap()["content_preview"],
+        "latest question"
+    );
+    let query =
+        json!({"session_id":"sess_messages","item_id":item["item_id"],"offset":1,"max_bytes":5});
+    let chunk = read(&f.state, query.clone()).await;
+    assert_eq!(chunk["offset"], 0);
+    assert_eq!(chunk["content"], "字");
+    let mut query = query;
+    query["offset"] = chunk["next_offset"].clone();
+    query["max_bytes"] = json!(32768);
+    let rest = read(&f.state, query).await;
+    assert_eq!(format!("字{}", rest["content"].as_str().unwrap()), text);
+    assert!(rest["next_offset"].is_null());
+    let tools = read(
+        &f.state,
+        json!({"session_id":"sess_messages","categories":["tool_call","tool_result"]}),
+    )
+    .await;
+    assert!(tools["items"][0].get("managed_tool_use").is_none());
+    let preview = tools["items"][1]["content_preview"].as_str().unwrap();
+    assert_eq!(preview.len(), 2048);
+    assert!(preview.starts_with("BEGIN") && preview.ends_with("END"));
+    assert_eq!(preview.find('…'), Some(818));
+    let (_, body) = post(
+        f.state.clone(),
+        "/api/v1/sessions/messages/read",
+        json!({"session_id":"sess_messages","item_id":"pi:entry:a3:block:1"}),
+    )
+    .await;
+    assert_eq!(body["error"]["code"], "item_not_found");
+    let reply =
+        pontia_agent_control::TurnTimelineService::new(f.state.control().event_ingest_service())
+            .final_assistant_reply("sess_messages", "turn_3")
+            .await
+            .unwrap();
+    assert_eq!(reply, Some(text));
+}
+
+#[tokio::test]
 async fn missing_failed_sources_and_invalid_queries_do_not_look_like_empty_history() {
     let f = fixture().await;
     for query in [
@@ -186,25 +244,28 @@ async fn missing_failed_sources_and_invalid_queries_do_not_look_like_empty_histo
         json!({"limit":101}),
         json!({"categories":[]}),
         json!({"categories":["unknown"]}),
-        json!({"direction":"sideways"}),
+        json!({"direction":"forward"}),
+        json!({"turn_id":"turn_1"}),
+        json!({"history_source":"file"}),
+        json!({"categories":["thinking"]}),
+        json!({"before":"garbage"}),
+        json!({"after":"v1:???"}),
+        json!({"before":"v1:e30", "after":"v1:e30"}),
+        json!({"max_bytes":1023}),
+        json!({"max_bytes":131073}),
     ] {
         let mut input = query;
         input["session_id"] = json!("sess_messages");
         let (status, _) = post(f.state.clone(), "/api/v1/sessions/messages/read", input).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }
-    for (session, anchor, code) in [
-        ("missing", None, "session_not_found"),
-        ("sess_messages", Some("missing"), "turn_not_found"),
-    ] {
-        let (_, body) = post(
-            f.state.clone(),
-            "/api/v1/sessions/messages/read",
-            json!({"session_id":session, "turn_id":anchor}),
-        )
-        .await;
-        assert_eq!(body["error"]["code"], code);
-    }
+    let (_, body) = post(
+        f.state.clone(),
+        "/api/v1/sessions/messages/read",
+        json!({"session_id":"missing"}),
+    )
+    .await;
+    assert_eq!(body["error"]["code"], "session_not_found");
     seed_session(&f.state, "unbound").await;
     let (status, body) = post(
         f.state.clone(),
@@ -376,11 +437,17 @@ async fn helper_check_reads_paginated_native_history_without_changing_execution(
         assert_eq!(helper["session_id"], "sess_messages");
     }
     assert_eq!(recent["session"]["state"], before.state);
-    assert_eq!(recent["messages"]["items"].as_array().unwrap().len(), 2);
+    assert_eq!(recent["messages"]["items"].as_array().unwrap().len(), 1);
     let middle = send(request(recent["messages"]["next"].clone())).await;
-    assert_eq!(middle["messages"]["items"], json!([]));
+    assert_eq!(
+        middle["messages"]["items"][0]["content_preview"],
+        "latest question"
+    );
     assert_eq!(middle["messages"]["has_more"], true);
-    let details = send(request(json!({"session_id":"sess_messages", "turn_id":"turn_2", "limit":1, "categories":["tool_call","tool_result"]}))).await;
+    let details = send(request(
+        json!({"session_id":"sess_messages", "limit":2, "categories":["tool_call","tool_result"]}),
+    ))
+    .await;
     assert_eq!(details["messages"]["items"].as_array().unwrap().len(), 2);
     let after = f
         .state

@@ -53,7 +53,7 @@ fn anchor(binding: &AgentBindingResolveRequest, value: &str) -> Result<String> {
 impl ClientData for OpenCodeData {
     fn timeline_cache_policy(&self) -> Option<TimelineCachePolicy> {
         Some(TimelineCachePolicy {
-            render_version: 1,
+            render_version: 2,
             read_while_online: true,
             backfill_all_turns_on_miss: true,
             supports_session_checkpoints: true,
@@ -484,7 +484,7 @@ fn render(
             {
                 match part["type"].as_str() {
                     Some("text") => push(
-                        index,
+                        index * 2,
                         "assistant",
                         "assistant",
                         "text",
@@ -495,7 +495,7 @@ fn render(
                         None,
                     ),
                     Some("reasoning") => push(
-                        index,
+                        index * 2,
                         "thinking",
                         "assistant",
                         "reasoning",
@@ -623,6 +623,24 @@ fn timestamp(value: Option<&Value>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completed_tool_and_following_text_have_distinct_ids() {
+        let message = json!({"id":"msg_a","type":"assistant","content":[
+            {"type":"tool","state":{"status":"completed"}},{"type":"text","text":"done"}
+        ]});
+        let mut items = Vec::new();
+        render(&message, 1, None, &mut items).unwrap();
+        assert_eq!(items.len(), 3);
+        assert_eq!(
+            items
+                .iter()
+                .map(|i| &i.item.item_id)
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            3
+        );
+    }
 
     #[test]
     fn turn_segments_start_at_first_user_and_end_at_idle() {

@@ -58,7 +58,8 @@ Bot ツールは Pontia の Bot、helper、検索、Dreaming Session 内で実�
 | `pontia bot todo mark` / `todo resolve` | 既存メッセージの todo を開始または解決します |
 | `pontia bot set-description` | 現在の Bot の空の説明を記入します |
 | `pontia bot chat-history --query TEXT` / `context` | Bot チャットを検索し、該当メッセージと前後を読みます |
-| `pontia bot session-messages` | 対象 Session のメッセージを Turn とカテゴリ別にページングして読みます |
+| `pontia bot session-messages --session-id ID` | 既定では該当する項目を5件表示。--before または --after でページ移動し、--include-tools でツールを含める |
+| `pontia bot session-messages item --session-id ID --item-id ID` | 項目の全文を UTF-8 のチャンクで読み取る |
 | `pontia bot helper create` / `list` / `send` / `reply` | helper の作成、一覧、連絡、Bot への結果報告を行います |
 | `pontia bot helper check` / `compact` / `close` | helper の確認、コンテキスト圧縮の依頼、Session の終了を行います |
 | `pontia bot workspace register` / `describe` | ディレクトリを登録・有効化し、Workspace の説明を設定・消去します |
@@ -70,6 +71,8 @@ Bot ツールは Pontia の Bot、helper、検索、Dreaming Session 内で実�
 | `pontia bot dreaming clarify` | あいまいなメモリの確認を Bot に依頼します |
 
 Dreaming によるメモリ書き込みでは、グローバルの `--reason` で根拠を記録します。ページングされる `session-messages`、`helper check`、`memory pending`、`memory neighbors` は次ページのコマンドを表示し、`helper check` はコンテキスト使用量と手動圧縮機能も表示します。
+
+`session-messages` は最新の項目から読み取り、各ページを時系列順に表示します。`--limit` は1～100件（既定値5）、`--max-bytes` は1024～131072バイト（既定値24576）です。既定では会話とシステム項目を表示します。`--include-tools`（または `--all`）でツールを含め、`--category` を繰り返してカテゴリを選択できます。省略された項目の全文を読むには、`item` サブコマンドに `item_id` を渡し、`Next chunk` のコマンドで続きを取得します。
 
 ## シェル補完
 

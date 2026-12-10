@@ -2,7 +2,12 @@ use serde_json::Value;
 use std::fmt::Write;
 
 pub(super) fn continuation(endpoint: &str, input: &Value, data: &Value) -> Option<String> {
-    let (mut command, query) = if endpoint == "session-messages" {
+    let (mut command, query) = if endpoint == "session-messages" && input.get("item_id").is_some() {
+        let offset = data.get("next_offset")?.as_u64()?;
+        let mut query = input.clone();
+        query["offset"] = offset.into();
+        ("pontia bot session-messages item".to_owned(), query)
+    } else if endpoint == "session-messages" {
         let next = data.get("next").filter(|next| !next.is_null())?;
         ("pontia bot session-messages".to_owned(), next.clone())
     } else if endpoint == "helper" && input["action"] == "check" {

@@ -58,7 +58,8 @@ As ferramentas de Bot rodam dentro de uma Session de Bot, helper, recuperação 
 | `pontia bot todo mark` / `todo resolve` | Abrir ou resolver um todo em uma mensagem existente |
 | `pontia bot set-description` | Preencher a descrição vazia do Bot atual |
 | `pontia bot chat-history --query TEXT` / `context` | Pesquisar o chat do Bot ou ler uma mensagem encontrada e suas vizinhas |
-| `pontia bot session-messages` | Ler mensagens paginadas de uma Session por Turn e categoria |
+| `pontia bot session-messages --session-id ID` | Ler cinco itens por padrão. Usar --before ou --after para paginar e --include-tools para incluir ferramentas |
+| `pontia bot session-messages item --session-id ID --item-id ID` | Ler o conteúdo completo de um item em blocos UTF-8 |
 | `pontia bot helper create` / `list` / `send` / `reply` | Criar, listar e coordenar helpers e relatar resultados ao Bot |
 | `pontia bot helper check` / `compact` / `close` | Inspecionar um helper, pedir compactação ou encerrar sua Session |
 | `pontia bot workspace register` / `describe` | Registrar e ativar um diretório ou definir e limpar a descrição da Workspace |
@@ -70,6 +71,8 @@ As ferramentas de Bot rodam dentro de uma Session de Bot, helper, recuperação 
 | `pontia bot dreaming clarify` | Pedir ao Bot que esclareça memórias ambíguas |
 
 Gravações de memória pelo Dreaming usam a opção global `--reason` para registrar as evidências. Resultados paginados de `session-messages`, `helper check`, `memory pending` e `memory neighbors` imprimem o próximo comando; `helper check` também mostra uso de contexto e compactação manual.
+
+`session-messages` começa no item mais recente e retorna cada página em ordem cronológica. Use `--limit` de 1 a 100 itens (padrão 5) e `--max-bytes` de 1024 a 131072 bytes (padrão 24576). A visualização padrão inclui a conversa e os registros do sistema. Use `--include-tools` (ou `--all`) para incluir ferramentas ou repita `--category` para escolher categorias. Para ler uma prévia abreviada na íntegra, passe o `item_id` ao subcomando `item` e siga o comando em `Next chunk`.
 
 ## Autocompletar no shell
 

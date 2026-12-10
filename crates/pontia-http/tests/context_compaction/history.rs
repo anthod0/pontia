@@ -415,14 +415,24 @@ async fn online_cache_preserves_page_and_tree_contracts_and_checks_the_native_so
     assert_eq!(first, second);
     let messages = service
         .messages(
-            serde_json::from_value(
-                serde_json::json!({"session_id":"session","turn_id":"turn_b","limit":1}),
-            )
-            .unwrap(),
+            serde_json::from_value(serde_json::json!({"session_id":"session","limit":4})).unwrap(),
         )
         .await
         .unwrap();
     assert_eq!(messages.items, first.items);
+    let before_gap = service.messages(messages.next.unwrap()).await.unwrap();
+    assert_eq!(before_gap.items.len(), 1);
+    assert_eq!(before_gap.items[0].item.item_id, "a");
+    let after_gap = service
+        .messages(
+            serde_json::from_value(serde_json::json!({
+                "session_id":"session", "after":messages.first_cursor
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(after_gap.items, first.items[1..]);
     assert_eq!(reads(), after_fill);
     let tree = service
         .tree_history("session".into(), Some("turn_b".into()), 1)
