@@ -838,6 +838,63 @@ const firstUnanswered = [
   },
 ];
 
+test.each([0, 600, 2000])(
+  "uses the send time for the no-reply grace period (age %i ms)",
+  async (age) => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      const input = { ...firstUnanswered[0], created_at: new Date(Date.now() - age).toISOString() };
+      vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue(unansweredPage([input]));
+      render(BotChatPage, { botId: bot.bot_id });
+      await screen.findByText(input.content);
+      const retry = () => screen.queryByRole("button", { name: "Retry" });
+      if (age < 1500) {
+        expect(retry()).toBeNull();
+        await vi.advanceTimersByTimeAsync(1499 - age);
+        expect(retry()).toBeNull();
+        await vi.advanceTimersByTimeAsync(1);
+      }
+      expect(retry()).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+test.each(["busy", "reply", "cleared"] as const)(
+  "cancels the no-reply grace period on %s",
+  async (update) => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      const input = { ...firstUnanswered[0], created_at: new Date().toISOString() };
+      const page = unansweredPage([input]);
+      vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () =>
+        structuredClone(page),
+      );
+      render(BotChatPage, { botId: bot.bot_id });
+      await screen.findByText(input.content);
+      await vi.advanceTimersByTimeAsync(1000);
+      const retry = () => screen.queryByRole("button", { name: "Retry" });
+      expect(retry()).toBeNull();
+      if (update === "busy") page.status = { kind: "processing" };
+      if (update === "cleared") input.no_reply = false;
+      if (update === "reply")
+        page.entries.push({
+          ...input,
+          kind: "bot_reply",
+          id: "reply",
+          content: "Done",
+          created_at: new Date().toISOString(),
+        });
+      stream.push({ type: "changed" });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(retry()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
 test("offers retry only for the latest unanswered turn while the Bot is idle", async () => {
   const page = unansweredPage([
     ...firstUnanswered,

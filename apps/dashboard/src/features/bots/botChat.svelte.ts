@@ -21,6 +21,9 @@ import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import type { BotEntry, BotMessage, BotNotice, WorkflowListItemView } from "../../api/types";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
 import { BotOutbox } from "./botOutbox.svelte";
+
+const NO_REPLY_GRACE_MS = 1500;
+
 export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
   const view = $derived(botTopicView(page.url.searchParams));
@@ -353,6 +356,18 @@ export function createBotChat(botId: string) {
       : null,
   );
 
+  let unansweredId = $state<string>();
+  $effect.pre(() => {
+    const message = unanswered;
+    const remaining = message ? Date.parse(message.created_at) + NO_REPLY_GRACE_MS - Date.now() : 0;
+    if (message && remaining > 0) {
+      unansweredId = undefined;
+      const timer = setTimeout(() => (unansweredId = message.id), remaining);
+      return () => clearTimeout(timer);
+    }
+    unansweredId = message?.id;
+  });
+
   function canRetryNotice(entry: BotNotice) {
     return idle && !timeline.signal.aborted && !detail.focused && last?.id === entry.id;
   }
@@ -595,7 +610,7 @@ export function createBotChat(botId: string) {
       return missingQuotes;
     },
     get unansweredId() {
-      return unanswered?.id;
+      return unansweredId;
     },
     get reloading() {
       return reloading;
