@@ -40,7 +40,7 @@
   import BotGitTab from '../../../components/bots/BotGitTab.svelte'
   import MobileBotSearchScreen from './MobileBotSearchScreen.svelte'
   import MobileWorkflowScreen from '../../../features/workflows/MobileWorkflowScreen.svelte'
-  import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon'
+  import ChatTeardropDotsIcon from 'phosphor-svelte/lib/ChatTeardropDotsIcon'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
@@ -213,7 +213,7 @@
         aria-label={`${$t('bots.todos')} · ${timeline.openTodoCount}`}
         onclick={viewTodos}
       >
-        <ListChecksIcon size={20} />
+        <ChatTeardropDotsIcon size={20} />
         <span class="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-chip bg-primary-solid px-1 text-11 font-semibold tabular-nums text-primary-foreground ring-2 ring-surface">{timeline.openTodoCount}</span>
       </button>
     {/if}
