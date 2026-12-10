@@ -36,22 +36,10 @@ install -m 644 "$source_dir/activate.plist" "$support/"
 echo /Library/Pontia/bin > "$stage/root/private/etc/paths.d/pontia"
 
 app="$stage/root/Applications/Pontia.app"
-iconset="$stage/Pontia.iconset"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$iconset"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 sed "s/@VERSION@/$version/g" "$source_dir/Info.plist" > "$app/Contents/Info.plist"
 clang -arch arm64 -arch x86_64 -mmacosx-version-min=13.5 "$source_dir/launcher.c" -o "$app/Contents/MacOS/Pontia"
-{
-    echo '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">'
-    cat "$source_dir/../../assets/brand/logo.svg"
-    echo '</svg>'
-} > "$stage/icon.svg"
-sips -s format png "$stage/icon.svg" --out "$stage/icon.png"
-for size in 16 32 128 256 512; do
-    sips -z "$size" "$size" "$stage/icon.png" --out "$iconset/icon_${size}x${size}.png"
-    retina=$((size * 2))
-    sips -z "$retina" "$retina" "$stage/icon.png" --out "$iconset/icon_${size}x${size}@2x.png"
-done
-iconutil -c icns "$iconset" -o "$app/Contents/Resources/Pontia.icns"
+install -m 644 "$source_dir/Pontia.icns" "$app/Contents/Resources/"
 sign_code "$app"
 
 pkgbuild --analyze --root "$stage/root" "$stage/bundles.plist"

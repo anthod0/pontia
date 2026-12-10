@@ -214,7 +214,9 @@ jobs:
           component="$expanded/component.pkg"
           app="$component/Payload/Applications/Pontia.app"
           plutil -lint "$app/Contents/Info.plist"
-          test -s "$app/Contents/Resources/Pontia.icns"
+          icon=$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")
+          cmp scripts/macos-pkg/Pontia.icns "$app/Contents/Resources/$icon"
+          iconutil -c iconset "$app/Contents/Resources/$icon" -o "$RUNNER_TEMP/Pontia.iconset"
           lipo "$app/Contents/MacOS/Pontia" -verify_arch arm64 x86_64
           codesign --verify --strict --all-architectures "$app"
           plutil -lint "$component/Payload/Library/Pontia/activate.plist"
