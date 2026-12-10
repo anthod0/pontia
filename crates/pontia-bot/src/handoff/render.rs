@@ -93,15 +93,17 @@ pub(super) fn shared_document(
     memories: &[Memory],
     profiles: &[LaunchableAgentProfile],
 ) -> String {
-    let instructions = match role {
-        Role::Main { .. } => include_str!("main-role.md").trim_end().to_owned(),
-        Role::Topic { id, title, .. } => topic_role(id, title),
+    let shared = include_str!("instructions.md").trim_end();
+    let mut output = match role {
+        Role::Main { .. } => format!(include_str!("main-role.md"), shared = shared),
+        Role::Topic { id, title, .. } => format!(
+            include_str!("topic-role.md"),
+            title = inline_data(&format!("#{title}")),
+            id = inline_data(id),
+            shared = shared,
+        ),
     };
-    let mut output = format!(
-        "{instructions}\n\n{}",
-        include_str!("instructions.md").trim_end()
-    );
-    output.push_str("\n\n# Handoff context\n\n");
+    output.push_str("\n# Handoff context\n\n");
     let description = match role {
         Role::Main { description } | Role::Topic { description, .. } => description,
     };
@@ -177,7 +179,7 @@ pub(super) fn shared_document(
             }),
         false,
     ));
-    output.push_str("## Agent Profiles\n\nThese Profiles were available when this Session started. Run `pontia profile list` for current Profiles.\n\n");
+    output.push_str("## Agent Profiles\n\nProfiles available at Session start.\n\n");
     if profiles.is_empty() {
         output.push_str("No Agent Profiles are available.\n\n");
     }
@@ -202,14 +204,6 @@ pub(super) fn shared_document(
         output.push('\n');
     }
     output
-}
-
-fn topic_role(topic: &str, title: &str) -> String {
-    format!(
-        "## Role\n\nYou are the Topic Bot for {} (ID {}). Focus on this single topic through completion. For earlier messages, use `pontia bot chat-history --topic-id` with your topic ID. Answer its users directly with `pontia bot send-to-user`. When you settle a plan, assign key work, obtain a result, encounter a blocker, or finish a phase, replace the topic summary with 1–3 plain-text sentences describing the current state (up to 500 characters). Use `pontia bot send-to-user --topic-summary TEXT` when replying or `pontia bot topic set-summary --summary TEXT` for internal progress. Keep the current conclusion and outstanding work instead of a running log. Use `pontia bot topic send --to-main` only for conclusions affecting the whole Bot, cross-topic conflicts, or decisions requiring the main Bot. Manage Schedules for this topic with `pontia schedule`. Leave global configuration, including the Bot description and Profiles, to the main Bot. Never change them or contact another Topic directly. Search the main chat with `pontia bot chat-history --query`. For a truncated quote, read the full message with `pontia bot chat-history context --message-id ID --radius 0`.",
-        inline_data(&format!("#{title}")),
-        inline_data(topic)
-    )
 }
 
 pub(super) fn active_topics(

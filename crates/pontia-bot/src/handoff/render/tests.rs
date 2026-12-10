@@ -268,7 +268,8 @@ fn helper_instruction_summaries_are_escaped_and_deduplicated() {
         &[],
         &[],
     );
-    let helpers = doc.split_once("## Helpers\n").unwrap().1;
+    let (_, context) = doc.split_once("# Handoff context\n").unwrap();
+    let helpers = context.split_once("## Helpers\n").unwrap().1;
 
     assert!(!helpers.contains("Initial instruction summary: Plan the release"));
     assert!(helpers.contains(
@@ -375,25 +376,36 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
         &[],
     );
     for doc in [&main, &topic] {
+        let (instructions, _) = doc.split_once("# Handoff context").unwrap();
+        let (body, reference) = instructions.split_once("## Command reference").unwrap();
+        assert!(!body.contains("--"));
+        assert!(reference.contains("`-h`") && reference.contains("`--help`"));
         for command in [
-            "Your `AGENTS.md`",
-            "`user` memory",
-            "Regular memory",
-            "helper create",
-            "pontia workflow run",
-            "memory create/list/update/archive/search/retrieve/read/neighbors/use",
             "pontia bot send-to-user",
+            "pontia bot chat-history",
+            "pontia bot todo",
+            "pontia bot workspace",
+            "pontia bot session-messages",
+            "pontia bot helper",
+            "pontia bot memory",
+            "pontia workflow",
+            "pontia schedule",
+            "pontia profile",
+            "pontia bot topic",
         ] {
-            assert!(doc.contains(command), "{command}");
+            assert!(reference.contains(command), "{command}");
         }
     }
-    assert!(main.contains("pontia bot chat-history --topic-id"));
-    assert!(main.contains("pontia bot topic send --topic-id"));
-    assert!(topic.contains("pontia bot topic send --to-main"));
+    for command in [
+        "pontia bot link-message",
+        "pontia bot peer",
+        "pontia bot set-description",
+    ] {
+        assert!(main.contains(command), "{command}");
+        assert!(!topic.contains(command), "{command}");
+    }
     assert!(topic.contains("#Release") && topic.contains("btop_42"));
-    assert!(!topic.contains("pontia bot peer send"));
     assert!(topic.contains("## Your Bot identity\n\nRelease manager"));
-    assert!(topic.contains("schedule create --cron"));
     assert!(!topic.contains(super::super::TOPIC_CREATION_GREETING));
 }
 

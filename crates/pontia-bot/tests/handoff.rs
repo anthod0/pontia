@@ -71,6 +71,7 @@ impl Fixture {
 }
 
 fn section<'a>(document: &'a str, name: &str) -> &'a str {
+    let (_, document) = document.split_once("# Handoff context\n").unwrap();
     let heading = format!("## {name}\n");
     let start = document
         .match_indices(&heading)
