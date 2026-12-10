@@ -7,7 +7,6 @@
   import { currentLocale, t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
   import * as Sidebar from '$lib/components/ui/sidebar'
-  import CheckSquareIcon from 'phosphor-svelte/lib/CheckSquareIcon'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import { useDeviceRuntime } from '../../device/context'
   import { createTopicCommands } from '../../features/bots/topicCommands.svelte'
@@ -23,6 +22,7 @@
     onselect?: () => void
   } = $props()
   const workStatus = $derived(topic.status === 'open' && topic.work_status.kind !== 'idle' ? topic.work_status : null)
+  const showStatusSlot = $derived(!bot || (!workStatus && topic.open_todo_count > 0))
   const device = useDeviceRuntime()
   function select(params: Record<string,string>) {
     onselect?.()
@@ -35,7 +35,7 @@
 <Sidebar.MenuSubItem class="group/topic relative">
   <BotTopicActions sidebar chat={actions} {topic}>
     {#snippet children(trigger)}
-      <Sidebar.MenuSubButton href={href + '?' + new URLSearchParams({topic:topic.id})} class={'relative h-[30px] gap-1.5 text-13 peer/menu-button touch-target:min-h-11 touch-target:pr-11' + (bot ? '' : ' pr-7')} isActive={active}
+      <Sidebar.MenuSubButton href={href + '?' + new URLSearchParams({topic:topic.id})} class={'relative h-[30px] gap-1.5 text-13 peer/menu-button touch-target:min-h-11 touch-target:pr-11' + (showStatusSlot ? ' pr-1' : '')} isActive={active}
         aria-current={active ? 'page' : undefined} onclick={event => {event.preventDefault(); void select({topic:topic.id})}}>
         {#if bot}
           <span role="img" aria-label={bot.name} title={bot.name} class="shrink-0"><BotAvatar class="size-5" shape={bot.avatar_shape} color={bot.avatar_color} working={!!workStatus}/></span>
@@ -43,20 +43,22 @@
           <span class="text-muted-foreground">#</span>
         {/if}
         <span class="truncate">{topic.title}</span>
-        {#if topic.open_todo_count}
-          <span role="img" aria-label={$t('botTopics.todos', { n: topic.open_todo_count })} class="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums text-primary">
-            <CheckSquareIcon class="size-3!" />{topic.open_todo_count}
-          </span>
-        {/if}
         {#if topic.pinned}<PushPinIcon class="size-3! text-muted-foreground"/>{/if}
-        {#if bot}
-          <span class="ml-auto flex shrink-0 items-center gap-2">
+        <span class="ml-auto flex shrink-0 items-center gap-2 transition-opacity group-hover/topic:opacity-0 group-has-[:focus-visible]/topic:opacity-0 group-has-[[aria-expanded=true]]/topic:opacity-0">
+          {#if bot}
             {#if workStatus}<span class="sr-only">{botWorkStatusLabel(workStatus, $t)}</span>{/if}
-            <time class="text-xs text-muted-foreground transition-opacity group-hover/topic:opacity-0 group-has-[:focus-visible]/topic:opacity-0 group-has-[[aria-expanded=true]]/topic:opacity-0" datetime={topic.last_activity_at}>{formatRelativeTime(topic.last_activity_at, $currentLocale)}</time>
-          </span>
-        {:else}
-          <span class="absolute right-1 touch-target:right-11 flex w-5 justify-center text-busy transition-opacity group-hover/topic:opacity-0 group-has-[:focus-visible]/topic:opacity-0 group-has-[[aria-expanded=true]]/topic:opacity-0"><TopicActivity {topic}/></span>
-        {/if}
+            <time class="text-xs text-muted-foreground" datetime={topic.last_activity_at}>{formatRelativeTime(topic.last_activity_at, $currentLocale)}</time>
+          {/if}
+          {#if showStatusSlot}
+            <span class="flex w-5 justify-center text-busy">
+              {#if workStatus}
+                <TopicActivity {topic}/>
+              {:else if topic.open_todo_count > 0}
+                <span role="img" aria-label={$t('botTopics.todos', { n: topic.open_todo_count })} class="size-2 rounded-full bg-primary max-md:size-2.5"></span>
+              {/if}
+            </span>
+          {/if}
+        </span>
       </Sidebar.MenuSubButton>
       {@render trigger()}
     {/snippet}

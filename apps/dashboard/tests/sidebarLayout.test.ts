@@ -590,6 +590,37 @@ function sidebarTopic(botId: string): BotTopicSummary {
   };
 }
 
+test("sidebar topics give work status priority over open todos", async () => {
+  const topic = sidebarTopic("selected");
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("selected"));
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
+    topics: [
+      { ...topic, open_todo_count: 2 },
+      {
+        ...topic,
+        id: "busy",
+        title: "Busy topic",
+        work_status: { kind: "busy" },
+        open_todo_count: 3,
+      },
+      { ...topic, id: "empty", title: "Empty topic" },
+    ],
+    next_before: null,
+  });
+  try {
+    render(AppSidebarHost);
+    await fireEvent.click(await screen.findByRole("link", { name: "selected" }));
+    const idle = within(await screen.findByRole("link", { name: /Release notes/ }));
+    expect(idle.getByRole("img", { name: "2 open todos" })).toBeEmptyDOMElement();
+    const busy = within(screen.getByRole("link", { name: /Busy topic/ }));
+    expect(busy.getByTitle("Still working")).toBeVisible();
+    expect(busy.queryByRole("img")).toBeNull();
+    expect(within(screen.getByRole("link", { name: /Empty topic/ })).queryByRole("img")).toBeNull();
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
 test.each([true, false])(
   "the sidebar waits for topics before expanding (has topics: %s)",
   async (hasTopics) => {

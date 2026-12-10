@@ -98,7 +98,12 @@ test("creates a topic for the route Bot and opens it within the current device",
 test("merges pages across Bots by pin and activity, with the owning avatar and link on each row", async () => {
   const docs = { ...bot, bot_id: "docs", name: "Docs", avatar_color: "green" } as const;
   vi.mocked(testDevice.api.listBots).mockResolvedValue([bot, docs]);
-  const newest = { ...topic, id: "latest", last_activity_at: "2026-05-16T00:00:00Z" };
+  const newest = {
+    ...topic,
+    id: "latest",
+    open_todo_count: 2,
+    last_activity_at: "2026-05-16T00:00:00Z",
+  };
   const middle = {
     ...topic,
     id: "guide",
@@ -108,6 +113,7 @@ test("merges pages across Bots by pin and activity, with the owning avatar and l
   const pinned = {
     ...middle,
     id: "pinned",
+    open_todo_count: 3,
     work_status: { kind: "processing" } as const,
     pinned: true,
     last_activity_at: "2026-05-01T00:00:00Z",
@@ -134,7 +140,9 @@ test("merges pages across Bots by pin and activity, with the owning avatar and l
   }
   expect(links[0].querySelector("svg.bot")).not.toHaveClass("idle");
   expect(links[0].querySelector('span[class*="size-[7px]"]')).toBeNull();
+  expect(within(links[0]).queryByLabelText(/open todos/)).toBeNull();
   expect(links[1].querySelector("svg.bot")).toHaveClass("idle");
+  expect(within(links[1]).getByRole("img", { name: "2 open todos" })).toBeEmptyDOMElement();
   await fireEvent.click(links[2]);
   expect(navigate).toHaveBeenCalledWith(
     "/bots/docs",
