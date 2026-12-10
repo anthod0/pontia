@@ -12,5 +12,4 @@ pub mod records;
 pub mod session_messages;
 mod session_reference;
 pub mod system_notices;
-pub mod user;
 pub mod workspaces;

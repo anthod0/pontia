@@ -72,8 +72,6 @@ import type {
   MemoryPage,
   MemoryGraph,
   MemoryEdit,
-  UserFileView,
-  ReplaceUserFileInput,
   WorkflowListItemView,
   WorkflowDetailView,
   WorkflowCancelResult,
@@ -783,15 +781,6 @@ export function createApi(device: DeviceRuntime) {
     return request<T>(path, { ...options, signal });
   }
 
-  async function getUserFile(options: ReadRequestOptions = {}): Promise<UserFileView> {
-    return (await boundedReadRequest<{ user: UserFileView }>("/memory/user", options)).user;
-  }
-
-  async function replaceUserFile(input: ReplaceUserFileInput): Promise<UserFileView> {
-    return (await request<{ user: UserFileView }>("/memory/user", { method: "PUT", body: input }))
-      .user;
-  }
-
   async function listMemories(
     query: MemoryListQuery,
     options: ReadRequestOptions = {},
@@ -1449,8 +1438,6 @@ export function createApi(device: DeviceRuntime) {
     respondInteraction,
     validateExternalApiToken,
     listAgentProfiles,
-    getUserFile,
-    replaceUserFile,
     listMemories,
     getMemoryGraph: (options: ReadRequestOptions = {}) =>
       boundedReadRequest<MemoryGraph>("/memories/graph", options),

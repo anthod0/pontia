@@ -1,8 +1,6 @@
 import type { MemoryGraph, MemoryEdit, MemoryView } from "../src/api/types.ts";
 
-export interface MockMemoryData extends MemoryGraph {
-  user: { text: string; updated_at: string | null };
-}
+export interface MockMemoryData extends MemoryGraph {}
 
 export function editMockMemory(data: MockMemoryData, edit: MemoryEdit) {
   const full = data.memories.filter((m) => !m.archived && m.kind === "user").length >= 30;
@@ -45,25 +43,6 @@ function ago(minutes: number): string {
 }
 
 const DAY = 60 * 24;
-
-const userText = `# 关于我
-
-- 称呼：安东（Anthod），独立开发者，主要在 Linux（niri / Wayland）上工作。
-- 语言：日常交流用中文；代码、提交信息和英文文档用英文。
-- 时区：Asia/Shanghai。
-
-## 偏好
-
-- 回复简洁，先给结论，再给必要细节。
-- TypeScript 项目默认用 bun；Rust 用 stable 工具链。
-- 设计类任务先出原型和截图，确认后再实现。
-- 临时任务放在 \`~/Pontia/YYYY-MM-DD_主题\` 目录。
-
-## 约定
-
-- 涉及删除数据、推送或部署的操作先问我。
-- 产品文案描述 Pontia 能做什么，少写“不支持什么”。
-`;
 
 type Seed = Omit<
   MemoryView,
@@ -207,9 +186,8 @@ export function createSampleMemoryData(): MockMemoryData {
     memory({
       id: "mem_019a7c1e-10",
       kind: "fact",
-      content:
-        "Bot 的 USER.md 最多 2,000 个字符，由所有 Bot 共享；记忆条目同样在本设备的所有 Bot 之间共享。",
-      keywords: ["user.md", "记忆", "共享"],
+      content: "本设备的所有 Bot 共享记忆，每个 Bot 在自己的 AGENTS.md 中维护工作约定。",
+      keywords: ["记忆", "共享"],
       importance: "normal",
       created_at: ago(30 * DAY),
       updated_at: ago(30 * DAY),
@@ -240,7 +218,6 @@ export function createSampleMemoryData(): MockMemoryData {
     }),
   ];
   return {
-    user: { text: userText, updated_at: ago(3 * DAY) },
     edges: [
       [1, 2],
       [1, 3],
@@ -256,5 +233,5 @@ export function createSampleMemoryData(): MockMemoryData {
 }
 
 export function createEmptyMemoryData(): MockMemoryData {
-  return { user: { text: "", updated_at: null }, memories: [], edges: [] };
+  return { memories: [], edges: [] };
 }

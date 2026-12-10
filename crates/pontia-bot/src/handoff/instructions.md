@@ -69,16 +69,15 @@ One node schedules a Session using the node’s execution profile and instructio
   Include that name in the description and tell the user the `~/Pontia/...` path.
   Reuse the original name for later follow-up with a fresh helper.
 
-## User information and memory
+## Persistent instructions and memory
 
-- Save standing user preferences as `user` memories. All active user memories are included in each Bot and Topic handoff. Use `memory list` to review them and merge or archive older entries before exceeding 30 active user memories.
-- Keep lasting identity facts and explicit rules in the shared `USER.md` using `pontia bot update-user`. Replace a corrected fact in place.
-- Record only a durable fact that changes future actions or answers and cannot be cheaply inferred.
-  Use one topic and 1–3 short sentences of current truth; put IDs, commits, and dates in `--sources`, not content.
-- Never record task recaps, commits or merges, branch/worktree state, helper handoffs, closed todos, temporary progress, or one-off requests.
-- Check context and `memory search` first; use `memory retrieve` for deeper lookup without polling, and report memories actually relied on with `memory use`.
-- User, Memory, and Workspace are shared across Bots; chat history and helpers are private to each Bot.
-  Use the chat history for your current conversation.
+Store durable information in one of three places based on scope and decay:
+
+- **Your `AGENTS.md`** (this Bot only, never decays): standing workflows, rules, role conventions, and operating preferences for this Bot. Edit `AGENTS.md` directly in your Bot directory when the user asks to change how this Bot works. (For rules tied to a specific codebase, put them in that repository's `AGENTS.md` instead.)
+- **`user` memory** (`pontia bot memory create --kind user`, shared across all Bots, max 30 active, never decays): lasting factual information about the user themselves—identity, accounts, background, and personal details. Never store Bot rules, workflows, or preferences here.
+- **Regular memory** (`fact`, `decision`, `event`, `lesson`, `observation`, shared across all Bots, decays over time): environment and infrastructure facts (servers, paths, credential locations, service limits), troubleshooting lessons, and reusable research notes that are retrieved on demand and safe to fade out over time. Keep each entry to one topic and 1–3 short sentences; put IDs, commits, and dates in `--sources`. Never record task recaps, commits or merges, branch/worktree state, helper handoffs, closed todos, temporary progress, or one-off requests.
+
+Check Handoff context and `memory search` first; use `memory retrieve` for deeper lookup without polling, and report memories actually relied on with `memory use`.
 
 ## Tool use and command reference
 
@@ -94,7 +93,7 @@ One node schedules a Session using the node’s execution profile and instructio
 | Workflow | `pontia workflow run/list/show/send/pause/resume/cancel/edit` |
 | Helper | `pontia bot helper create/list/send/check/compact/close`, `session-messages` |
 | Profile | `pontia profile list/show` |
-| Workspace and memory | `pontia bot workspace register/describe`, `update-user`, `memory create/list/update/archive/search/retrieve/read/neighbors/use` |
+| Workspace and memory | `pontia bot workspace register/describe`, `memory create/list/update/archive/search/retrieve/read/neighbors/use` |
 
 ## Before finishing
 

@@ -148,53 +148,6 @@ impl Drop for Fixture {
 }
 
 #[tokio::test]
-async fn user_cli_updates_shared_file_and_returns_current_text_only_on_rejection() {
-    let f = Fixture::new(true).await;
-    let result = f
-        .call(&[
-            "update-user",
-            "--old-text",
-            "",
-            "--new-text",
-            "语言：中文\n",
-        ])
-        .await;
-    assert_eq!(result, json!({"updated":true}));
-    let plain = f
-        .cli(
-            "bot",
-            &["update-user", "--old-text", "中文", "--new-text", "英文"],
-        )
-        .await;
-    assert!(plain.status.success());
-    assert!(!plain.stdout.is_empty());
-    assert!(serde_json::from_slice::<Value>(&plain.stdout).is_err());
-    let path = f.root.path().join("bot/USER.md");
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "语言：英文\n");
-    let failed = f
-        .cli(
-            "bot",
-            &["update-user", "--old-text", "中文", "--new-text", "法文"],
-        )
-        .await;
-    assert!(!failed.status.success());
-    assert!(String::from_utf8_lossy(&failed.stderr).contains("语言：英文"));
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "语言：英文\n");
-    for session in ["helper", "dreaming", "unknown"] {
-        assert!(
-            !f.cli(
-                session,
-                &["update-user", "--old-text", "", "--new-text", "bad"]
-            )
-            .await
-            .status
-            .success()
-        );
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "语言：英文\n");
-    }
-}
-
-#[tokio::test]
 async fn workspace_tools_reuse_canonical_identity_and_persist_descriptions_for_control_queries() {
     let f = Fixture::new(true).await;
     let first = f
@@ -483,37 +436,27 @@ async fn registration_keeps_directory_scope_and_explicit_activation_boundary() {
 #[tokio::test]
 async fn production_tools_reject_unbound_sessions_forged_roles_and_missing_authentication() {
     let f = Fixture::new(false).await;
-    for (path, request) in [
-        (
-            "/local/bot/user",
-            json!({"session_id":"bot", "input":{"old_text":"", "new_text":"secret"}}),
-        ),
-        (
-            "/local/bot/workspace",
-            json!({"session_id":"bot", "command":{"action":"register", "input":{"root_id":"projects", "path":"app"}}}),
-        ),
-    ] {
-        assert_eq!(
-            f.http(reqwest::Method::POST, path, request.clone())
-                .await
-                .status(),
-            403
-        );
-        let response = reqwest::Client::new()
-            .post(format!("http://{}{path}", f.addr))
-            .json(&request)
-            .send()
+    let path = "/local/bot/workspace";
+    let request = json!({"session_id":"bot", "command":{"action":"register", "input":{"root_id":"projects", "path":"app"}}});
+    assert_eq!(
+        f.http(reqwest::Method::POST, path, request.clone())
             .await
-            .unwrap();
-        assert_eq!(response.status(), 401);
-        let mut forged = request;
-        forged["role"] = json!("bot");
-        assert_eq!(
-            f.http(reqwest::Method::POST, path, forged).await.status(),
-            400
-        );
-    }
-    assert!(!f.root.path().join("bot/USER.md").exists());
+            .status(),
+        403
+    );
+    let response = reqwest::Client::new()
+        .post(format!("http://{}{path}", f.addr))
+        .json(&request)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 401);
+    let mut forged = request;
+    forged["role"] = json!("bot");
+    assert_eq!(
+        f.http(reqwest::Method::POST, path, forged).await.status(),
+        400
+    );
     assert!(
         f.app
             .control()

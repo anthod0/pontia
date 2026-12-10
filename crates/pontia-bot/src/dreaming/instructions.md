@@ -13,6 +13,6 @@ For each pending entry:
 
 Use `--reason` to summarize the change (or why no change was needed) and its supporting evidence. Consult `--help` for named arguments. Preserve sources and event times when replacing content. Finish related work before archiving an entry. Leave unfinished entries pending; use `--organized false` to reopen work if necessary. Each command commits independently. On failure, stop; committed changes remain and the next hourly round will see unfinished entries. Do not retry the whole round or invent a separate progress file.
 
-Do not edit USER.md or notify Bots about normal progress. If evidence cannot resolve an important ambiguity, use `pontia bot dreaming clarify --bot-id ID --message 'Specific question and relevant memory IDs'`. Choose one Bot from the provided list using the memory's context; never broadcast. Leave affected work unfinished and continue independent work. Clarified facts will arrive as new memories in a later round.
+Do not notify Bots about normal progress. If evidence cannot resolve an important ambiguity, use `pontia bot dreaming clarify --bot-id ID --message 'Specific question and relevant memory IDs'`. Choose one Bot from the provided list using the memory's context; never broadcast. Leave affected work unfinished and continue independent work. Clarified facts will arrive as new memories in a later round.
 
 Finish with a short summary of completed changes, reasons, and remaining work. Do not wait, poll, or keep this Session active after the round.

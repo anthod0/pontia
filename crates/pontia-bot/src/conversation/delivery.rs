@@ -6,7 +6,6 @@ use crate::{
     delivery::{BotInputDelivery, send_input},
     messages::MessageKind,
     records::Bot,
-    user::{ReplaceUser, UserFile, UserService},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -50,29 +49,10 @@ impl ConversationService {
     pub fn notify_system(&self, bot_id: &str, key: &str, text: String) {
         let _ = self.notices.send(crate::system_notices::BotNotice {
             topics: vec![],
-            bot_id: Some(bot_id.into()),
+            bot_id: bot_id.into(),
             key: key.into(),
             text,
         });
-    }
-
-    /// Saves a Dashboard edit of USER.md and tells every live Bot about the new
-    /// text, so none keeps working from the copy in its handoff context.
-    pub async fn replace_user_file(
-        &self,
-        user: &UserService,
-        input: ReplaceUser,
-    ) -> std::result::Result<UserFile, crate::user::Error> {
-        let (file, changed) = user.replace(input).await?;
-        if changed {
-            let _ = self.notices.send(crate::system_notices::BotNotice {
-                topics: vec![],
-                bot_id: None,
-                key: "user".into(),
-                text: crate::handoff::user_edited_notice(&file.text),
-            });
-        }
-        Ok(file)
     }
 
     pub async fn send(&self, bot_id: &str, content: &str) -> Result<SentBotMessage> {

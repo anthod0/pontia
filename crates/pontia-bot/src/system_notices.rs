@@ -11,8 +11,7 @@ const WINDOW: Duration = Duration::from_secs(3);
 
 #[derive(Clone)]
 pub(crate) struct BotNotice {
-    /// `None` addresses every Bot with a live Session.
-    pub bot_id: Option<String>,
+    pub bot_id: String,
     pub topics: Vec<String>,
     pub key: String,
     pub text: String,
@@ -222,15 +221,11 @@ impl SystemNoticeService {
                     Err(RecvError::Closed) => break,
                 },
                 notice = self.notices.recv() => match notice {
-                    Ok(BotNotice { bot_id: Some(bot), topics, key, text }) => {
+                    Ok(BotNotice { bot_id: bot, topics, key, text }) => {
                         if !topics.is_empty() {
                             self.topic_notice(&mut windows, &key, &text, |owner, topic, _| owner == bot && topics.iter().any(|id| id == topic)).await;
                         }
                         Batch::add(windows.individual(&bot), &key, &text, Instant::now());
-                    }
-                    Ok(BotNotice { bot_id: None, key, text, .. }) => {
-                        self.topic_notice(&mut windows, &key, &text, |_,_,_| true).await;
-                        windows.broadcast(&key, &text, None);
                     }
                     Err(RecvError::Lagged(skipped)) => tracing::warn!(skipped, "Missed Bot notices"),
                     Err(RecvError::Closed) => break,

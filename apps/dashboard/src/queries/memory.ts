@@ -4,14 +4,13 @@ import {
   createQuery,
   keepPreviousData,
 } from "@tanstack/svelte-query";
-import type { MemoryEdit, MemoryKind, ReplaceUserFileInput } from "../api/types";
+import type { MemoryEdit, MemoryKind } from "../api/types";
 import type { DeviceRuntime } from "../device/runtime";
 
 export function createMemoryQueries(device: DeviceRuntime) {
   const memoryKeys = {
     all: [device.id, "memory"] as const,
     list: (query: string, kind?: MemoryKind) => [...memoryKeys.all, "list", query, kind] as const,
-    user: () => [...memoryKeys.all, "user"] as const,
   };
 
   function createMemoriesQuery(query: () => string, kind: () => MemoryKind | undefined) {
@@ -26,26 +25,6 @@ export function createMemoryQueries(device: DeviceRuntime) {
         initialPageParam: undefined as string | undefined,
         getNextPageParam: (page) => page.next_cursor ?? undefined,
         placeholderData: keepPreviousData,
-      }),
-      () => device.queryClient,
-    );
-  }
-
-  function createUserFileQuery() {
-    return createQuery(
-      () => ({
-        queryKey: memoryKeys.user(),
-        queryFn: ({ signal }) => device.api.getUserFile({ signal }),
-      }),
-      () => device.queryClient,
-    );
-  }
-
-  function createReplaceUserFileMutation() {
-    return createMutation(
-      () => ({
-        mutationFn: (input: ReplaceUserFileInput) => device.api.replaceUserFile(input),
-        onSuccess: (user) => device.queryClient.setQueryData(memoryKeys.user(), user),
       }),
       () => device.queryClient,
     );
@@ -76,7 +55,5 @@ export function createMemoryQueries(device: DeviceRuntime) {
     createEditMutation,
     memoryKeys,
     createMemoriesQuery,
-    createUserFileQuery,
-    createReplaceUserFileMutation,
   };
 }

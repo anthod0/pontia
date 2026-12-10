@@ -5,7 +5,7 @@
 
 # Bots
 
-Bot 是一台 Pontia 设备上的长期助手。每个 Bot 有自己的对话并管理 Agent Client Session，同时与设备上的其他 Bot 共享 [Workspace](/docs/workspaces)、[Agent 配置](/docs/agent-profiles)、记忆和 `USER.md`。你可以用多个 Bot 分别负责不同工作流，避免把对话混在一起。
+Bot 是一台 Pontia 设备上的长期助手。每个 Bot 有自己的对话并管理 Agent Client Session，同时与设备上的其他 Bot 共享 [Workspace](/docs/workspaces)、[Agent 配置](/docs/agent-profiles)、记忆。你可以用多个 Bot 分别负责不同工作流，避免把对话混在一起。
 
 ## 创建第一个 Bot
 
@@ -40,7 +40,7 @@ Bot 列表和对话标题栏会显示当前活动。**正在处理你的消息**
 
 ## 用多个 Bot 分工
 
-可以给每个 Bot 一个稳定职责，例如产品规划、代码实现或客户研究。它们的对话和 helper 彼此独立，但都能使用设备上相同的活跃 Workspace、Agent 配置、记忆和 `USER.md`。这样可以完成多 agent 编排，又不用重复配置项目和长期偏好。
+可以给每个 Bot 一个稳定职责，例如产品规划、代码实现或客户研究。它们的对话和 helper 彼此独立，但都能使用设备上相同的活跃 Workspace、Agent 配置、记忆。这样可以完成多 agent 编排，又不用重复配置项目。
 
 在一段 Bot 对话内，可以用 [Helper](/docs/bots/helpers) 并行处理多个边界清晰的任务。
 
@@ -50,6 +50,6 @@ Bot 列表和对话标题栏会显示当前活动。**正在处理你的消息**
 
 先关闭所有 helper，并等待 Bot 完成当前工作。确认弹窗会列出仍需处理的 helper。
 
-删除会永久移除该 Bot 及其聊天记录，且无法撤销。共享记忆、`USER.md`、Workspace 和 helper Session 历史会保留。如果删除最后一个 Bot，共享记忆整理会在新建 Bot 后恢复。
+删除会永久移除该 Bot 及其聊天记录，且无法撤销。共享记忆、Workspace 和 helper Session 历史会保留。如果删除最后一个 Bot，共享记忆整理会在新建 Bot 后恢复。
 
 接下来可以[并行运行 Helper](/docs/bots/helpers)、[使用 Bot 对话](/docs/bots/chat)或[设置 Agent 配置](/docs/agent-profiles)。

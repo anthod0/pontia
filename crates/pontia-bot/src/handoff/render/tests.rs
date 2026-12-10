@@ -93,7 +93,6 @@ fn message(id: &str, kind: MessageKind, content: &str, status: MessageStatus) ->
 fn untrusted_markdown_stays_inside_its_record_or_field() {
     let malicious = "literal | `tick`\n# injected heading\n```\n- injected item\n\n</code><script>bad()</script>\r## another heading\r\n~~~\n```";
     let (doc, _) = document(
-        "",
         None,
         &[workspace(
             "wks-project",
@@ -128,7 +127,6 @@ fn untrusted_markdown_stays_inside_its_record_or_field() {
             .filter(|line| line.starts_with('#'))
             .collect::<Vec<_>>(),
         [
-            "## User",
             "## Your Bot identity",
             "## Workspace",
             "### Workspace Roots",
@@ -168,7 +166,6 @@ fn untrusted_markdown_stays_inside_its_record_or_field() {
 #[test]
 fn example_covers_project_temporary_retrieval_and_failed_delivery() {
     let (doc, _) = document(
-        "Investigate before planning. Commit completed repository work locally without pushing.",
         Some("Coordinate project releases."),
         &[
             workspace(
@@ -259,7 +256,6 @@ fn helper_instruction_summaries_are_escaped_and_deduplicated() {
     unchanged.last_instruction_summary = Some("Trace the failing request".into());
 
     let (doc, _) = document(
-        "",
         None,
         &[],
         "wks-temporary",
@@ -365,14 +361,13 @@ fn recent_chat_shortens_quotes_only_when_the_target_body_is_included() {
 
 #[test]
 fn role_selects_coordination_commands_and_shares_operating_instructions() {
-    let main = shared_document(Role::Main { description: None }, "", &[], "", &[], &[], &[]);
+    let main = shared_document(Role::Main { description: None }, &[], "", &[], &[], &[]);
     let topic = shared_document(
         Role::Topic {
             id: "btop_42",
             title: "Release",
             description: Some("Release manager"),
         },
-        "",
         &[],
         "",
         &[],
@@ -381,6 +376,9 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
     );
     for doc in [&main, &topic] {
         for command in [
+            "Your `AGENTS.md`",
+            "--kind user",
+            "Regular memory",
             "helper create",
             "pontia workflow run",
             "memory search",

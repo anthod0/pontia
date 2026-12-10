@@ -21,7 +21,6 @@ const BOT_TOOLS: &[&str] = &[
     "session-messages",
     "chat-history",
     "memory",
-    "user",
     "workspace",
     "description",
     "link-message",
@@ -71,6 +70,16 @@ pub(super) fn local_routes() -> Vec<(Method, String)> {
 
 pub(super) fn removed_routes() -> Vec<(Method, String, StatusCode)> {
     let mut routes = vec![
+        (
+            Method::GET,
+            "/api/v1/memory/user".into(),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            Method::PUT,
+            "/api/v1/memory/user".into(),
+            StatusCode::NOT_FOUND,
+        ),
         (
             Method::POST,
             "/api/v1/shutdown".into(),
@@ -136,7 +145,13 @@ async fn former_local_routes_are_unavailable_over_loopback() {
         .build()
         .await;
     let router = app.router();
-    for (method, path, expected) in removed_routes() {
+    let mut routes = removed_routes();
+    routes.push((
+        Method::POST,
+        "/local/bot/user".into(),
+        StatusCode::NOT_FOUND,
+    ));
+    for (method, path, expected) in routes {
         let request = Request::builder()
             .method(method.clone())
             .uri(&path)

@@ -1208,15 +1208,3 @@ export interface MemoryPage {
   total: number;
   next_cursor: string | null;
 }
-
-export interface UserFileView {
-  text: string;
-  character_limit: number;
-  updated_at: string | null;
-}
-
-export interface ReplaceUserFileInput {
-  text: string;
-  /** The text the edit started from; the save fails if USER.md has changed since. */
-  previous_text: string;
-}

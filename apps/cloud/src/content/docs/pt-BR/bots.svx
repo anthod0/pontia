@@ -5,7 +5,7 @@
 
 # Bots
 
-Um Bot é um assistente de longo prazo em um dispositivo Pontia. Cada Bot mantém seu próprio chat e coordena Sessions de Agent Clients, enquanto compartilha [Workspaces](/docs/workspaces), [Agent Profiles](/docs/agent-profiles), memórias e o `USER.md` com os outros Bots do dispositivo. Use vários Bots para delegar frentes de trabalho sem misturar as conversas.
+Um Bot é um assistente de longo prazo em um dispositivo Pontia. Cada Bot mantém seu próprio chat e coordena Sessions de Agent Clients, enquanto compartilha [Workspaces](/docs/workspaces), [Agent Profiles](/docs/agent-profiles) e memórias com os outros Bots do dispositivo. Use vários Bots para delegar frentes de trabalho sem misturar as conversas.
 
 ## Crie seu primeiro Bot
 
@@ -40,7 +40,7 @@ O trabalho em andamento continua com as configurações atuais. Quando o Bot est
 
 ## Divida o trabalho entre Bots
 
-Dê a cada Bot uma área contínua, como planejamento de produto, implementação ou pesquisa de clientes. Seus chats e helpers ficam separados, mas todos usam as mesmas Workspaces ativas, Agent Profiles, memórias e o `USER.md` do dispositivo. Assim, você coordena vários agentes sem duplicar a preparação do projeto nem preferências duradouras.
+Dê a cada Bot uma área contínua, como planejamento de produto, implementação ou pesquisa de clientes. Seus chats e helpers ficam separados, mas todos usam as mesmas Workspaces ativas, Agent Profiles e memórias do dispositivo. Assim, você coordena vários agentes sem duplicar a preparação do projeto.
 
 Em uma conversa com um Bot, use [Helpers](/docs/bots/helpers) para executar várias tarefas bem delimitadas em paralelo.
 
@@ -50,6 +50,6 @@ Abra as configurações do Bot e selecione **Excluir Bot**. No celular, use **Ex
 
 Primeiro, feche todos os helpers abertos e aguarde o Bot terminar o trabalho atual. A confirmação lista os helpers que ainda exigem atenção.
 
-A exclusão remove permanentemente o Bot e seu histórico de chat e não pode ser desfeita. Memórias compartilhadas, `USER.md`, Workspaces e o histórico das Sessions dos helpers são mantidos. Se você excluir o último Bot, a organização da memória compartilhada será retomada quando outro Bot for criado.
+A exclusão remove permanentemente o Bot e seu histórico de chat e não pode ser desfeita. Memórias compartilhadas, Workspaces e o histórico das Sessions dos helpers são mantidos. Se você excluir o último Bot, a organização da memória compartilhada será retomada quando outro Bot for criado.
 
 Em seguida, [execute Helpers em paralelo](/docs/bots/helpers), [trabalhe no chat do Bot](/docs/bots/chat) ou [configure Agent Profiles](/docs/agent-profiles).

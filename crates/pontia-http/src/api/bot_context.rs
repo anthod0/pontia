@@ -5,40 +5,8 @@ use axum::{
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
-use pontia_bot::{
-    user::{self, UserRequest},
-    workspaces::{self, WorkspaceRequest},
-};
+use pontia_bot::workspaces::{self, WorkspaceRequest};
 use serde_json::{Value, json};
-
-pub async fn update_user(
-    State(state): State<BotState>,
-    headers: HeaderMap,
-    request: Result<Json<UserRequest>, JsonRejection>,
-) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
-    authorize_tool(&state, &headers, &request.session_id).await?;
-    state
-        .user_commands()
-        .execute(request)
-        .await
-        .map_err(|error| match error {
-            user::Error::Forbidden(_) => {
-                ApiError::custom(StatusCode::FORBIDDEN, "forbidden", error.to_string())
-            }
-            user::Error::Rejected { .. } => ApiError::custom(
-                StatusCode::CONFLICT,
-                "user_update_rejected",
-                error.to_string(),
-            ),
-            _ => ApiError::custom(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "internal_error",
-                error.to_string(),
-            ),
-        })?;
-    Ok(ok(json!({"updated": true})))
-}
 
 pub async fn workspace_command(
     State(state): State<BotState>,

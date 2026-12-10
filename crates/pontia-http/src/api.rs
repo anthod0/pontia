@@ -1,11 +1,7 @@
 mod bot_context;
-pub use bot_context::{
-    dreaming_command, helper_command, session_messages, update_user, workspace_command,
-};
+pub use bot_context::{dreaming_command, helper_command, session_messages, workspace_command};
 mod bot_memory;
-pub use bot_memory::{
-    edit_memory, get_user_file, list_memories, memory_command, memory_graph, replace_user_file,
-};
+pub use bot_memory::{edit_memory, list_memories, memory_command, memory_graph};
 mod agent_clients;
 pub mod bots;
 pub use agent_clients::{

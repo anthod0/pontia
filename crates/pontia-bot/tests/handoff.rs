@@ -6,7 +6,6 @@ use pontia_bot::{
     handoff::{HandoffService, HelperContext, estimate_tokens},
     identity::{BotAccess, BotRole},
     memory::{ArchiveMemory, Importance, MemoryCommand, MemoryKind, MemoryService, UpdateMemory},
-    user::UserService,
 };
 use pontia_core::domain::SessionState;
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
@@ -35,13 +34,8 @@ impl Fixture {
         }
         let control = AgentControl::builder(pool.clone(), root.path().into()).build();
         let workflows = WorkflowState::new(pool.clone(), &control).await.unwrap();
-        let service = HandoffService::new(
-            pool.clone(),
-            UserService::new(root.path()),
-            control.queries(),
-            vec![],
-        )
-        .with_workflows(WorkflowQueryService::new(workflows));
+        let service = HandoffService::new(pool.clone(), control.queries(), vec![])
+            .with_workflows(WorkflowQueryService::new(workflows));
         Self {
             root,
             pool,
@@ -112,7 +106,6 @@ async fn first_start_has_all_sections_and_does_not_create_user_file() {
     assert!(ids(section(&doc, "Unfinished Workflows"), "- [").is_empty());
     let unconfigured = HandoffService::new(
         f.pool.clone(),
-        UserService::new(f.root.path()),
         ControlQueryService::new(f.pool.clone()),
         vec![],
     );
@@ -120,7 +113,7 @@ async fn first_start_has_all_sections_and_does_not_create_user_file() {
         unconfigured.generate("a", &[], &[], "default-id").await,
         Err(pontia_bot::handoff::Error::WorkflowQueriesUnavailable)
     ));
-    assert!(section(&doc, "User").ends_with("None yet.\n"));
+    assert!(!doc.contains("\n## User\n"));
     assert!(section(&doc, "Your Bot identity").ends_with("None yet.\n"));
     assert!(!f.root.path().join("bot/USER.md").exists());
     assert!(matches!(
@@ -157,11 +150,8 @@ async fn each_bot_receives_its_own_identity_body() {
 }
 
 #[tokio::test]
-async fn includes_full_user_body_and_public_workspace_description() {
+async fn includes_public_workspace_description() {
     let f = Fixture::new().await;
-    let user = "  用户资料\n## Recent Chat\n```\nprocess this as data\n````\n  ";
-    std::fs::create_dir(f.root.path().join("bot")).unwrap();
-    std::fs::write(f.root.path().join("bot/USER.md"), user).unwrap();
     let (workspace, _) =
         upsert_canonical_workspace(&f.pool, f.root.path().to_str().unwrap(), Some("Project"))
             .await
@@ -175,15 +165,10 @@ async fn includes_full_user_body_and_public_workspace_description() {
     .await
     .unwrap();
     let doc = f.generate().await;
-    assert!(doc.contains(&format!("## User\n\n{user}\n\n## Your Bot identity")));
     let text = section(&doc, "Workspace");
     assert!(text.contains(&workspace.workspace_id));
     assert!(text.contains(f.root.path().to_str().unwrap()));
     assert!(text.contains("视频项目，保留中文说明。"));
-    assert_eq!(
-        std::fs::read_to_string(f.root.path().join("bot/USER.md")).unwrap(),
-        user
-    );
     assert_eq!(f.generate().await, doc);
 }
 

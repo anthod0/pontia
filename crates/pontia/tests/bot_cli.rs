@@ -367,7 +367,6 @@ async fn named_arguments_reject_incomplete_or_invalid_operations_before_sending_
             "--temporary",
             "task",
         ],
-        vec!["update-user", "--old-text", ""],
         vec!["workspace", "describe", "--workspace-id", "project"],
         vec![
             "workspace",

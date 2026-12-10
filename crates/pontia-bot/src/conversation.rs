@@ -16,7 +16,6 @@ use crate::{
     messages::{BotMessage, MessageService},
     records::{Bot, BotConfiguration, BotService, CreateError},
     session_reference::BotSessionRef,
-    user::UserService,
 };
 
 pub mod peer;
@@ -255,13 +254,12 @@ impl ConversationService {
     ) -> Self {
         let pool = control.db();
         let records = BotService::new(pool.clone(), control.pontia_home(), control.clients());
-        let user = UserService::new(control.pontia_home());
         Self {
             schedules: None,
             notices: broadcast::channel(1024).0,
             records,
             messages: MessageService::new(pool.clone()),
-            handoff: HandoffService::new(pool, user, control.queries(), roots),
+            handoff: HandoffService::new(pool, control.queries(), roots),
             workflows: None,
             default_workspace: user_home.map(|path| path.join("Pontia")),
             control,

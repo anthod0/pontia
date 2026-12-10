@@ -698,15 +698,10 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
 async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
     let (_root, pool, client, control, service) = fixture().await;
     let (bot, main) = bot(&service).await;
-    std::fs::write(
-        control.pontia_home().join("bot/USER.md"),
-        "shared preference",
-    )
-    .unwrap();
     sqlx::query(
         "INSERT INTO bot_memories (id, content, kind, keywords, created_by)
          VALUES ('release-memory', 'shared release fact', 'fact', json_array('release'), 'bot'),
-                ('style', 'Use short release notes', 'user', json_array('style'), 'user')",
+                ('account', 'My GitHub handle is release-engineer', 'user', json_array('account'), 'user')",
     )
     .execute(&pool)
     .await
@@ -782,16 +777,14 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         "Bot (sendToUser)",
         "## Open todos",
         "## Recent Topic Coordination",
-        "## User\n\nshared preference",
         "## Helpers",
         "## Recent Helper Replies",
         "release scope",
         "imported parent",
         "release note 25",
         "`release-reviewer`",
-        "shared preference",
         "shared release fact",
-        "Use short release notes",
+        "My GitHub handle is release-engineer",
         &workspace.workspace_id,
     ] {
         assert!(handoff.contains(body), "{body}");
@@ -967,7 +960,6 @@ async fn active_topic_session_can_use_shared_device_tools() {
     use pontia_bot::{
         memory::{MemoryCommands, MemoryService},
         session_messages::{SessionMessages, SessionMessagesRequest},
-        user::{UpdateUser, UserCommands, UserRequest, UserService},
         workspaces::{DescribeWorkspace, WorkspaceCommand, WorkspaceCommands, WorkspaceRequest},
     };
     let (root, pool, client, control, service) = fixture().await;
@@ -1008,18 +1000,6 @@ async fn active_topic_session_can_use_shared_device_tools() {
         );
     }
     let identity = Arc::new(service);
-    let user = UserService::new(root.path());
-    UserCommands::new(user.clone(), identity.clone())
-        .execute(UserRequest {
-            session_id: session.clone(),
-            input: UpdateUser {
-                old_text: String::new(),
-                new_text: "Use English".into(),
-            },
-        })
-        .await
-        .unwrap();
-    assert_eq!(user.read_for_handoff().await.unwrap(), "Use English");
     let workspace = WorkspaceCommands::new(
         system_notices::workspaces(root.path(), &control),
         identity.clone(),

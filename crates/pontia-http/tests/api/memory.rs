@@ -31,8 +31,8 @@ async fn get(state: AppState, uri: &str, token: Option<&str>) -> (StatusCode, Va
 }
 
 #[tokio::test]
-async fn dashboard_reads_memories_and_user_file_with_the_external_api_token() {
-    let (state, pontia_home) = TestApp::builder()
+async fn dashboard_reads_memories_with_the_external_api_token() {
+    let (state, _pontia_home) = TestApp::builder()
         .database_name("memory.db")
         .external_api_token(Some(TOKEN.to_string()))
         .build_state()
@@ -47,12 +47,10 @@ async fn dashboard_reads_memories_and_user_file_with_the_external_api_token() {
             .execute(&state.db()).await.unwrap();
     }
 
-    for uri in ["/api/v1/memories", "/api/v1/memory/user"] {
-        assert_eq!(
-            get(state.clone(), uri, None).await.0,
-            StatusCode::UNAUTHORIZED
-        );
-    }
+    assert_eq!(
+        get(state.clone(), "/api/v1/memories", None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
 
     let (status, body) = get(state.clone(), "/api/v1/memories", Some(TOKEN)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -77,19 +75,6 @@ async fn dashboard_reads_memories_and_user_file_with_the_external_api_token() {
 
     let (status, _) = get(state.clone(), "/api/v1/memories?cursor=bad", Some(TOKEN)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-
-    let (status, body) = get(state.clone(), "/api/v1/memory/user", Some(TOKEN)).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(
-        body["data"]["user"],
-        json!({"text": "", "character_limit": 2000, "updated_at": null})
-    );
-
-    std::fs::create_dir_all(pontia_home.path().join("bot")).unwrap();
-    std::fs::write(pontia_home.path().join("bot/USER.md"), "# 关于我\n").unwrap();
-    let (_, body) = get(state, "/api/v1/memory/user", Some(TOKEN)).await;
-    assert_eq!(body["data"]["user"]["text"], "# 关于我\n");
-    assert!(body["data"]["user"]["updated_at"].is_string());
 }
 
 async fn write(
@@ -118,10 +103,6 @@ async fn write(
         .expect("body")
         .to_bytes();
     (status, serde_json::from_slice(&body).expect("json body"))
-}
-
-async fn put_user(state: AppState, body: Value, token: Option<&str>) -> (StatusCode, Value) {
-    write(state, "PUT", "/api/v1/memory/user", body, token).await
 }
 
 #[tokio::test]
@@ -177,45 +158,6 @@ async fn dashboard_graph_tracks_links_edits_and_archive() {
     assert_eq!(edited["content"], "new text");
     assert_eq!(edited["organized"], false);
     assert_eq!(graph["data"]["edges"], json!([edge]));
-}
-
-#[tokio::test]
-async fn dashboard_replaces_user_file_only_when_it_saw_the_current_text() {
-    let (state, pontia_home) = TestApp::builder()
-        .database_name("memory.db")
-        .external_api_token(Some(TOKEN.to_string()))
-        .build_state()
-        .await;
-    let edit = json!({"text": "名字：林\n", "previous_text": ""});
-    assert_eq!(
-        put_user(state.clone(), edit.clone(), None).await.0,
-        StatusCode::UNAUTHORIZED
-    );
-    let (status, body) = put_user(state.clone(), edit, Some(TOKEN)).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["data"]["user"]["text"], "名字：林\n");
-    assert!(body["data"]["user"]["updated_at"].is_string());
-    let path = pontia_home.path().join("bot/USER.md");
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "名字：林\n");
-
-    let (status, body) = put_user(
-        state.clone(),
-        json!({"text": "名字：陈\n", "previous_text": "旧内容"}),
-        Some(TOKEN),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["error"]["code"], "state_conflict");
-    let (status, body) = put_user(
-        state.clone(),
-        json!({"text": "字".repeat(2_001), "previous_text": "名字：林\n"}),
-        Some(TOKEN),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    let (status, _) = put_user(state, json!({"text": "x"}), Some(TOKEN)).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "名字：林\n");
 }
 
 #[tokio::test]

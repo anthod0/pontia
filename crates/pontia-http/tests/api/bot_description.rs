@@ -100,11 +100,15 @@ async fn only_the_current_bot_can_fill_its_empty_description() {
     let long = "文".repeat(2001);
     let mut config = configuration();
     config["description"] = json!(&long);
-    let (status, body) = post_json(app.state.clone(), "/api/v1/bots", config.clone()).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let bot = &body["data"]["bot"];
-    assert_eq!(bot["description"], long);
-    let id = bot["bot_id"].as_str().unwrap();
+    // This test assigns its own current Session. Creating a Bot through HTTP
+    // would also start a greeting Session in the background.
+    let bot = crate::common::http::conversations(&app.state)
+        .records()
+        .create(serde_json::from_value(config.clone()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(bot.description.as_deref(), Some(long.as_str()));
+    let id = bot.bot_id.as_str();
     for (session, owner) in [
         ("current", BotRole::Bot.new_session_reference(id)),
         ("old", BotRole::Bot.new_session_reference(id)),

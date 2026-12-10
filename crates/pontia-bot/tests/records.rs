@@ -230,26 +230,79 @@ async fn bots_have_independent_configuration_directories_and_current_sessions() 
 }
 
 #[tokio::test]
-async fn bot_lifecycle_preserves_user_information_and_writes_no_agent_profiles() {
+async fn migration_resumes_after_partial_failure_and_preserves_both_files_verbatim() {
     let f = Fixture::new().await;
-    std::fs::create_dir_all(f.root.path().join("bot")).unwrap();
-    let user = f.root.path().join("bot/USER.md");
-    std::fs::write(&user, "existing user information").unwrap();
+    let root = f.root.path().join("bot");
+    let source = root.join("USER.md");
+    let first = f
+        .bots
+        .create(configuration("A", "a", "model-a"))
+        .await
+        .unwrap();
+    let second = f
+        .bots
+        .create(configuration("B", "b", "model-b"))
+        .await
+        .unwrap();
+    let first_file = root.join(first.bot_id).join("AGENTS.md");
+    let second_file = root.join(second.bot_id).join("AGENTS.md");
+    std::fs::write(&first_file, "Original rule").unwrap();
+    std::fs::create_dir(&second_file).unwrap();
+    let text = "  迁移资料\n\n- Preserve whitespace  \n";
+    std::fs::write(&source, text).unwrap();
+
+    assert!(f.bots.migrate_shared_instructions().await.is_err());
+    assert_eq!(std::fs::read_to_string(&source).unwrap(), text);
+    let section = format!("## Migrated shared instructions\n\n{text}");
+    let combined = format!("Original rule\n\n{section}");
+    assert_eq!(std::fs::read_to_string(&first_file).unwrap(), combined);
+    std::fs::remove_dir(&second_file).unwrap();
+    f.bots.migrate_shared_instructions().await.unwrap();
+    f.bots.migrate_shared_instructions().await.unwrap();
+    assert!(!source.exists());
+    assert_eq!(std::fs::read_to_string(first_file).unwrap(), combined);
+    assert_eq!(std::fs::read_to_string(second_file).unwrap(), section);
+    assert!(f.profiles.list().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn shared_instructions_survive_until_the_first_bot_exists() {
+    let f = Fixture::new().await;
+    let root = f.root.path().join("bot");
+    std::fs::create_dir_all(&root).unwrap();
+    let source = root.join("USER.md");
+    std::fs::write(&source, "Keep me").unwrap();
+    f.bots.migrate_shared_instructions().await.unwrap();
+    assert!(source.exists());
     let bot = f
         .bots
         .create(configuration("A", "a", "model-a"))
         .await
         .unwrap();
-    f.bots
-        .update(&bot.bot_id, configuration("Changed", "b", "model-new"))
+    assert!(!source.exists());
+    assert!(
+        std::fs::read_to_string(root.join(bot.bot_id).join("AGENTS.md"))
+            .unwrap()
+            .ends_with("Keep me")
+    );
+}
+
+#[tokio::test]
+async fn empty_shared_instructions_leave_no_bot_file() {
+    let f = Fixture::new().await;
+    let bot = f
+        .bots
+        .create(configuration("A", "a", "model-a"))
         .await
         .unwrap();
-    f.bots.initialize(&bot.bot_id).await.unwrap();
-    assert!(f.profiles.list().await.unwrap().is_empty());
-    assert_eq!(
-        std::fs::read_to_string(user).unwrap(),
-        "existing user information"
-    );
+    let root = f.root.path().join("bot");
+    let source = root.join("USER.md");
+    for text in ["", " \n\t"] {
+        std::fs::write(&source, text).unwrap();
+        f.bots.initialize(&bot.bot_id).await.unwrap();
+        assert!(!source.exists());
+        assert!(!root.join(&bot.bot_id).join("AGENTS.md").exists());
+    }
 }
 
 #[tokio::test]
@@ -308,17 +361,9 @@ async fn filesystem_initialization_failure_can_be_retried_with_the_saved_bot_id(
     assert!(f.messages.list(&bot_id).await.unwrap().is_empty());
     std::fs::remove_dir(&user).unwrap();
     f.bots.initialize(&bot_id).await.unwrap();
-    assert_eq!(std::fs::read_to_string(&user).unwrap(), "");
-    #[cfg(unix)]
-    assert_eq!(
-        std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&user).unwrap().permissions())
-            & 0o777,
-        0o600
-    );
-    std::fs::write(&user, "user edited this").unwrap();
+    assert!(!user.exists());
     let reopened = BotService::new(f.pool.clone(), f.root.path(), f.registry.clone());
     reopened.initialize(&bot_id).await.unwrap();
-    assert_eq!(std::fs::read_to_string(user).unwrap(), "user edited this");
     assert!(f.messages.list(&bot_id).await.unwrap().is_empty());
     assert_eq!(reopened.list().await.unwrap().len(), 1);
     assert!(f.profiles.list().await.unwrap().is_empty());

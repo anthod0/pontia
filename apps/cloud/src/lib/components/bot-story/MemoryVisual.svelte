@@ -8,7 +8,6 @@
 	import { m } from '$lib/paraglide/messages';
 
 	let { story, step }: { story: Story; step: number } = $props();
-	// The other Bots on the same device read the same USER.md and memory. They match the MacBook in DevicesVisual.
 	const others = ['Juno', 'Kai', 'Ivy'].map(storyByName);
 </script>
 
@@ -25,7 +24,7 @@
 		<span class="device-label mono"><DesktopIcon size={13} />{m.story_memory_device()}</span>
 		<div class="stores">
 			<div class={['store card', step >= 1 && 'lit']}>
-				<span class="store-title"><FileTextIcon size={14} />USER.md</span>
+				<span class="store-title"><FileTextIcon size={14} />AGENTS.md</span>
 				<ul>
 					{#if step >= 1}
 						<li class="enter"><CheckIcon size={11} weight="bold" />{m.story_memory_pref_pnpm()}</li>
@@ -66,7 +65,6 @@
 	.store li { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; line-height: 1.45; color: var(--foreground); }
 	.store li :global(svg) { flex-shrink: 0; color: var(--coverage-supported); }
 
-	/* All Bots on the device share the stores; the others light up once Remy has written to them. */
 	.bots { display: flex; justify-content: center; gap: 18px; }
 	.bot { width: 40px; height: 40px; transition: opacity 160ms, filter 160ms, translate 160ms; }
 	.bot.other { opacity: 0.35; filter: saturate(0.3); }

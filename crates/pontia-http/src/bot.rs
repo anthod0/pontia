@@ -9,10 +9,7 @@ use pontia_bot::conversation::ConversationService;
 use pontia_bot::identity::BotIdentity;
 use pontia_bot::memory::{MemoryCommands, MemoryService};
 use pontia_bot::session_messages::SessionMessages;
-use pontia_bot::{
-    user::{UserCommands, UserService},
-    workspaces::WorkspaceCommands,
-};
+use pontia_bot::workspaces::WorkspaceCommands;
 use std::sync::Arc;
 
 use pontia_application::AppState;
@@ -22,8 +19,6 @@ pub struct BotState {
     app: AppState,
     memory_commands: MemoryCommands,
     memories: MemoryService,
-    user_service: UserService,
-    user_commands: UserCommands,
     workspace_commands: WorkspaceCommands,
     session_messages: SessionMessages,
     bots: ConversationService,
@@ -47,8 +42,6 @@ impl BotState {
             pontia_bot::dreaming::DreamingService::new(app.control().clone(), bots.clone());
         let memories = MemoryService::new(app.db());
         let memory_commands = MemoryCommands::new(memories.clone(), identity.clone());
-        let user_service = UserService::new(app.pontia_home());
-        let user_commands = UserCommands::new(user_service.clone(), identity.clone());
         let workspace_commands = WorkspaceCommands::new(
             WorkspaceService::new(
                 app.db(),
@@ -63,8 +56,6 @@ impl BotState {
         );
         Self {
             session_messages,
-            user_service,
-            user_commands,
             workspace_commands,
             app,
             memory_commands,
@@ -83,10 +74,6 @@ impl BotState {
         &self.memories
     }
 
-    pub fn user_service(&self) -> &UserService {
-        &self.user_service
-    }
-
     pub fn helpers(&self) -> &pontia_bot::helpers::HelperService {
         &self.helpers
     }
@@ -101,10 +88,6 @@ impl BotState {
 
     pub fn bots(&self) -> &ConversationService {
         &self.bots
-    }
-
-    pub fn user_commands(&self) -> &UserCommands {
-        &self.user_commands
     }
 
     pub fn session_messages(&self) -> &SessionMessages {
@@ -184,10 +167,6 @@ pub fn bot_router(state: BotState) -> Router {
             "/api/v1/memories/graph",
             get(api::memory_graph).post(api::edit_memory),
         )
-        .route(
-            "/api/v1/memory/user",
-            get(api::get_user_file).put(api::replace_user_file),
-        )
         .route_layer(middleware::from_fn_with_state(
             state.app().clone(),
             api::authenticate,
@@ -200,7 +179,6 @@ pub fn bot_local_router(state: BotState) -> Router {
         .route("/bot/session-messages", post(api::session_messages))
         .route("/bot/chat-history", post(api::bots::chat_history))
         .route("/bot/memory", post(api::memory_command))
-        .route("/bot/user", post(api::update_user))
         .route("/bot/workspace", post(api::workspace_command))
         .route("/bot/description", post(api::bots::set_description))
         .route("/bot/link-message", post(api::bots::link_message))

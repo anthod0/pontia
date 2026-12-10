@@ -29,8 +29,6 @@ pub(super) enum BotTool {
     ChatHistory(ChatHistory),
     /// Read Session messages without changing execution state
     SessionMessages(SessionMessages),
-    /// Update shared USER.md (at most 2,000 characters)
-    UpdateUser(UpdateUser),
     /// Set this Bot's description while it is empty (at most 2,000 characters)
     SetDescription {
         #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
@@ -398,16 +396,6 @@ pub(super) struct SessionMessages {
     /// Keep the history source returned by the previous page
     #[arg(long, value_parser = ["native", "file"])]
     history_source: Option<String>,
-}
-
-#[derive(Debug, Args, Serialize)]
-pub(super) struct UpdateUser {
-    /// Text to replace exactly once; an empty value appends
-    #[arg(long, allow_hyphen_values = true)]
-    old_text: String,
-    /// Replacement text; an empty value deletes the match
-    #[arg(long, allow_hyphen_values = true)]
-    new_text: String,
 }
 
 #[derive(Debug, Subcommand, Serialize)]

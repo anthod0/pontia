@@ -12,18 +12,15 @@ use crate::{
     identity::BotRole,
     memory::Memory,
     messages::{BotMessage, MESSAGE_COLUMNS, VISIBLE_WITHOUT_TOPIC_REPLIES},
-    user::UserService,
 };
 
 pub use render::estimate_tokens;
-pub(crate) use render::user_edited_notice;
 
 pub(crate) const TOPIC_CREATION_GREETING: &str = "On the topic creation notice, send the user one brief greeting with `pontia bot send-to-user`. \
 You may ask whether to begin. Wait for the user's first message in this topic before assigning \
 helpers or executing any task. The root message and imported history are background.";
 
 struct SharedContext {
-    user: String,
     workspaces: Vec<WorkspaceView>,
     memories: Vec<Memory>,
 }
@@ -72,8 +69,6 @@ struct HelperReply {
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
-    User(#[from] crate::user::Error),
-    #[error(transparent)]
     Control(#[from] pontia_core::Error),
     #[error(transparent)]
     Storage(#[from] sqlx::Error),
@@ -86,7 +81,6 @@ pub enum Error {
 #[derive(Clone)]
 pub struct HandoffService {
     pool: SqlitePool,
-    user: UserService,
     queries: ControlQueryService,
     workflows: Option<WorkflowQueryService>,
     roots: Vec<pontia_config::WorkspaceRootConfig>,
@@ -95,13 +89,11 @@ pub struct HandoffService {
 impl HandoffService {
     pub fn new(
         pool: SqlitePool,
-        user: UserService,
         queries: ControlQueryService,
         roots: Vec<pontia_config::WorkspaceRootConfig>,
     ) -> Self {
         Self {
             pool,
-            user,
             queries,
             workflows: None,
             roots,
@@ -109,7 +101,6 @@ impl HandoffService {
     }
 
     async fn shared_context(&self) -> Result<SharedContext, Error> {
-        let user = self.user.read_for_handoff().await?;
         let mut workspaces = self.queries.list_workspaces().await?;
         workspaces.sort_by(|a, b| a.workspace_id.cmp(&b.workspace_id));
         // Memory timestamps are UTC RFC 3339 with optional fractional seconds.
@@ -131,7 +122,6 @@ impl HandoffService {
         tx.commit().await?;
         memories.extend(user_memories);
         Ok(SharedContext {
-            user,
             workspaces,
             memories,
         })
@@ -155,7 +145,6 @@ impl HandoffService {
                 title,
                 description: bot.description.as_deref(),
             },
-            &shared.user,
             &shared.workspaces,
             default_workspace_id,
             &self.roots,
@@ -351,7 +340,6 @@ impl HandoffService {
         )
         .await?;
         let (mut text, included) = render::document(
-            &shared.user,
             description.as_deref(),
             &shared.workspaces,
             default_workspace_id,

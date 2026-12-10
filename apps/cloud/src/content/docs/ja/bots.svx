@@ -5,7 +5,7 @@
 
 # Bots
 
-Bot は、1 台の Pontia デバイスで長期的に使うアシスタントです。各 Bot は独自のチャットを持ち、Agent Client Session を管理します。同じデバイスの Bot は [Workspace](/docs/workspaces)、[Agent Profile](/docs/agent-profiles)、メモリ、`USER.md` を共有します。複数の Bot に別々の仕事を委任すれば、会話を混ぜずに進められます。
+Bot は、1 台の Pontia デバイスで長期的に使うアシスタントです。各 Bot は独自のチャットを持ち、Agent Client Session を管理します。同じデバイスの Bot は [Workspace](/docs/workspaces)、[Agent Profile](/docs/agent-profiles)、メモリ を共有します。複数の Bot に別々の仕事を委任すれば、会話を混ぜずに進められます。
 
 ## 最初の Bot を作成する
 
@@ -40,7 +40,7 @@ Bot チャットを開くと、進捗、結果、判断事項を確認できま�
 
 ## 複数の Bot で分担する
 
-製品計画、実装、顧客調査など、Bot ごとに継続する担当を決めます。チャットと helper は別々ですが、有効な Workspace、Agent Profile、メモリ、`USER.md` はデバイス内で共有されます。プロジェクト設定や長期的な好みを重複させず、複数の agent を連携できます。
+製品計画、実装、顧客調査など、Bot ごとに継続する担当を決めます。チャットと helper は別々ですが、有効な Workspace、Agent Profile、メモリ はデバイス内で共有されます。プロジェクト設定を重複させず、複数の agent を連携できます。
 
 1 つの Bot 会話内では、[Helper](/docs/bots/helpers)を使って複数の明確なタスクを並列実行できます。
 
@@ -50,6 +50,6 @@ Bot 設定を開き、**Bot を削除**を選びます。スマートフォン�
 
 まず開いている helper をすべて閉じ、Bot の現在の作業が終わるのを待ちます。確認ダイアログには対応が必要な helper が表示されます。
 
-削除すると Bot とチャット履歴は完全に消去され、元に戻せません。共有メモリ、`USER.md`、Workspace、Helper Session の履歴は保持されます。最後の Bot を削除した場合、別の Bot を作成すると共有メモリの整理が再開します。
+削除すると Bot とチャット履歴は完全に消去され、元に戻せません。共有メモリ、Workspace、Helper Session の履歴は保持されます。最後の Bot を削除した場合、別の Bot を作成すると共有メモリの整理が再開します。
 
 次は [Helper を並列実行](/docs/bots/helpers)、[Bot チャットを活用](/docs/bots/chat)、または [Agent Profile を設定](/docs/agent-profiles)してください。

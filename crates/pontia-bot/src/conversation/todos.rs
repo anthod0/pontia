@@ -37,7 +37,7 @@ impl ConversationService {
             let summary = crate::messages::summary(message.kind, &message.content, 80);
             let _ = self.notices.send(crate::system_notices::BotNotice {
                 topics: message.topics.iter().map(|t| t.id.clone()).collect(),
-                bot_id: Some(bot_id.into()),
+                bot_id: bot_id.into(),
                 key: format!("todo:{id}"),
                 text: format!("{description}: {summary:?}"),
             });
