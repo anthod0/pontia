@@ -62,7 +62,7 @@ pub(super) async fn load(
     {
         crate::kiro::bot::install(store, cwd)?;
     }
-    let policy = SessionPolicy::resolve(definition.restricted_execution, mode)?;
+    let policy = SessionPolicy::resolve(&agent, definition.restricted_execution, mode)?;
     let mut meta = policy.meta;
     let mut launch = crate::peer::resolve_command(&definition.launch, cwd)?;
     if matches!(
@@ -80,7 +80,9 @@ pub(super) async fn load(
     launch
         .env
         .extend(queries.runtime_environment(&source.session_id).await?);
-    if let Some(profile) = policy.profile {
+    if agent == "grok" && mode == pontia_core::SessionMode::Bot {
+        crate::grok::configure_bot(store, cwd, &mut launch).await?;
+    } else if let Some(profile) = policy.profile {
         profile.configure_launch(&mut launch);
     }
     let mut load = LoadSessionRequest::new(SessionId::new(native), cwd.to_owned());

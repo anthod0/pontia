@@ -76,7 +76,15 @@ fn install_bot_files(cwd: &Path) -> pontia_core::Result<()> {
     );
     let hooks = include_str!("antigravity/bot-hooks.json")
         .replace("\"PONTIA_HOOK_COMMAND\"", &serde_json::to_string(&command)?);
-    install_launch_file(cwd, SCRIPT, include_bytes!("antigravity/check-files.py"))?;
+    install_launch_file(
+        cwd,
+        SCRIPT,
+        concat!(
+            include_str!("bot-write-path.py"),
+            include_str!("antigravity/check-files.py")
+        )
+        .as_bytes(),
+    )?;
     install_launch_file(cwd, ".agents/hooks.json", hooks.as_bytes())?;
     install_launch_file(
         cwd,

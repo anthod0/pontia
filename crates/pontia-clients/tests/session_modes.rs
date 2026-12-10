@@ -1,7 +1,7 @@
 use pontia_agent_control::SessionMode;
 
 #[test]
-fn builtin_bot_clients_offer_restricted_fallback_until_their_write_guard_is_installed() {
+fn all_builtin_clients_support_bot_and_restricted_modes() {
     let registry = pontia_clients::registration();
     for (client, key) in [
         ("pi", "default"),
@@ -18,10 +18,8 @@ fn builtin_bot_clients_offer_restricted_fallback_until_their_write_guard_is_inst
             .configuration
             .as_ref()
             .unwrap();
-        assert_eq!(
+        assert!(
             config.supports_mode(key, SessionMode::Bot),
-            matches!(client, "pi" | "claude-agent" | "codex" | "opencode")
-                || matches!((client, key), ("acp", "kiro" | "antigravity")),
             "{client}/{key}"
         );
         assert!(

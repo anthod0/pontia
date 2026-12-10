@@ -106,19 +106,25 @@ pub(crate) struct SessionPolicy {
 
 impl SessionPolicy {
     pub fn resolve(
+        key: &str,
         recipe: Option<&'static RestrictedExecution>,
         mode: SessionMode,
     ) -> Result<Self> {
         let mut policy = Self::default();
         match (recipe, mode) {
-            (
-                Some(RestrictedExecution::AgentProfile(recipe)),
-                SessionMode::Default | SessionMode::Yolo | SessionMode::Restricted,
-            ) => {
-                policy
-                    .meta
-                    .insert(recipe.yolo_key.into(), json!(mode.bypasses_approvals()));
-                if mode == SessionMode::Restricted {
+            (Some(RestrictedExecution::AgentProfile(recipe)), mode)
+                if mode != SessionMode::Bot || key == "grok" =>
+            {
+                let recipe = if mode == SessionMode::Bot {
+                    &crate::agents::GROK_BOT
+                } else {
+                    recipe
+                };
+                policy.meta.insert(
+                    recipe.yolo_key.into(),
+                    json!(mode == SessionMode::Bot || mode.bypasses_approvals()),
+                );
+                if matches!(mode, SessionMode::Restricted | SessionMode::Bot) {
                     policy.profile = Some(recipe);
                     policy.meta.insert(
                         recipe.profile_key.into(),

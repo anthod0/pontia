@@ -1,0 +1,2 @@
+[permission]
+allow = ["Read", "Bash"]

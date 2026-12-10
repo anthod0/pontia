@@ -44,7 +44,7 @@ pub(crate) enum ObservedEvent {
 }
 
 enum PendingRequest {
-    Open(ThreadOperation, Value, Option<open::Prepared>),
+    Open(ThreadOperation, Value, Option<Box<open::Prepared>>),
     Unsubscribe(String),
 }
 
@@ -215,7 +215,7 @@ async fn relay(
                             let state = state.clone();
                             preparation.spawn(async move {
                                 let prepared = open::prepare(&state, operation, &mut value["params"]).await?;
-                                let pending = PendingRequest::Open(operation, value["params"].clone(), prepared);
+                                let pending = PendingRequest::Open(operation, value["params"].clone(), prepared.map(Box::new));
                                 Ok(PreparedFrame::Request(Message::text(value.to_string()), id.to_string(), Box::new(pending)))
                             });
                             continue;

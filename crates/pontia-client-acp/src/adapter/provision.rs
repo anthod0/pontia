@@ -171,6 +171,20 @@ pub(super) fn provision<'a>(
             profile.configure_launch(&mut config);
         }
         drop(peers);
+        if selected == "grok"
+            && request.mode == pontia_core::SessionMode::Bot
+            && let Err(error) = crate::grok::configure_bot(&store, &cwd, &mut config).await
+        {
+            peer::runtime_event(
+                &events,
+                &request.session_id,
+                &runtime,
+                PontiaEventType::RuntimeExited,
+                json!({"reason":"bot_guard_unavailable","failure":{"message":error.to_string()}}),
+            )
+            .await?;
+            return Err(error);
+        }
         let model_windows = if definition.compaction == Some(crate::CompactionProtocol::Kiro) {
             crate::kiro::model_windows(&config, &cwd)
                 .await

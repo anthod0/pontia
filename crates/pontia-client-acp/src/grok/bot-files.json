@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      { "hooks": [{ "type": "command", "failClosed": true, "command": "PONTIA_HOOK_COMMAND" }] }
+    ]
+  }
+}

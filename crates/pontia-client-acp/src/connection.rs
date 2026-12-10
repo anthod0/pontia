@@ -239,8 +239,11 @@ impl AcpAdapter {
             };
             let definition = self.config.definition(&agent_key)?;
             let mode = app.queries().session_mode(&identity.session_id).await?;
-            let policy =
-                crate::restrictions::SessionPolicy::resolve(definition.restricted_execution, mode)?;
+            let policy = crate::restrictions::SessionPolicy::resolve(
+                &agent_key,
+                definition.restricted_execution,
+                mode,
+            )?;
             let peer = Peer::connect(
                 &app,
                 PeerIdentity {

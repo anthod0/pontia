@@ -166,3 +166,10 @@ const GROK_RESTRICTED: AgentProfile = AgentProfile {
     profile_path: "/result/agentName",
     model_path: "/result/model",
 };
+
+pub(crate) const GROK_BOT: AgentProfile = AgentProfile {
+    profile_name: ("name", "pontia-bot"),
+    profile_description: ("description", "Pontia Bot Session"),
+    allowed_tools: &["read_file", "run_terminal_cmd", "search_replace"],
+    ..GROK_RESTRICTED
+};

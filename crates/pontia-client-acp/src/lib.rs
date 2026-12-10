@@ -11,6 +11,7 @@ pub use agents::{
     AcpAgentDefinition, AcpAgents, AcpLaunch, CompactionProtocol, InterjectionProtocol,
 };
 mod failure;
+mod grok;
 mod history;
 pub mod identity;
 mod instructions;
