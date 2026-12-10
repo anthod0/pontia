@@ -77,6 +77,17 @@ fn session_mode_is_applied_on_initial_launch_and_resume_without_accumulating_fla
     std::fs::write(&native, "{\"type\":\"session\",\"id\":\"native-policy\"}\n").unwrap();
     for (mode, expected) in [
         (SessionMode::Default, vec![]),
+        (
+            SessionMode::Bot,
+            vec![
+                "--tools",
+                "read,bash,write,edit",
+                "--no-mcp",
+                "--no-skills",
+                "--pontia-bot-write-root",
+                root.path().to_str().unwrap(),
+            ],
+        ),
         (SessionMode::Yolo, vec![]),
         (
             SessionMode::Restricted,

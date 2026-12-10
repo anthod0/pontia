@@ -18,8 +18,9 @@ fn builtin_bot_clients_offer_restricted_fallback_until_their_write_guard_is_inst
             .configuration
             .as_ref()
             .unwrap();
-        assert!(
-            !config.supports_mode(key, SessionMode::Bot),
+        assert_eq!(
+            config.supports_mode(key, SessionMode::Bot),
+            client == "pi",
             "{client}/{key}"
         );
         assert!(

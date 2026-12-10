@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { HistoryContext } from "./history.js";
+import { registerBotWriteGuard } from "./bot-write-guard.js";
 import { PiCompaction } from "./compaction.js";
 import { connectPi, type ControlInput, type PiControlBinding } from "./control-socket.js";
 import {
@@ -1100,6 +1101,7 @@ export default function pontiaPiExtension(pi: ExtensionAPI): void {
     if (extensionState.owner === owner) delete extensionState.owner;
   };
   try {
+    registerBotWriteGuard(pi);
     createPontiaPiExtension(pi);
     pi.on("session_shutdown", release);
   } catch (error) {

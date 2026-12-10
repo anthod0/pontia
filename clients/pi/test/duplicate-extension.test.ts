@@ -27,6 +27,7 @@ function fakePi() {
       handlers.set(name, [...(handlers.get(name) ?? []), handler]);
     },
     registerCommand: vi.fn(),
+    registerFlag: vi.fn(),
   };
   const extension = {
     pi: pi as unknown as ExtensionAPI,

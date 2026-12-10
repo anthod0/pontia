@@ -58,10 +58,22 @@ impl PiSession {
         // Pi runs tools without approval or sandboxing. --approve trusts project resources.
         let tool_flags = match runtime.mode {
             pontia_core::SessionMode::Bot => {
-                return Err(Error::Unsupported("Pi cannot start in Bot mode".into()));
+                let root = runtime
+                    .workspace
+                    .as_deref()
+                    .filter(|dir| Path::new(dir).is_absolute())
+                    .ok_or_else(|| {
+                        Error::Domain("Pi Bot mode requires an absolute Session directory".into())
+                    })?;
+                format!(
+                    " --tools 'read,bash,write,edit' --no-mcp --no-skills --pontia-bot-write-root {}",
+                    quote(root)
+                )
             }
-            pontia_core::SessionMode::Restricted => " --tools 'read,bash' --no-mcp --no-skills",
-            pontia_core::SessionMode::Default | pontia_core::SessionMode::Yolo => "",
+            pontia_core::SessionMode::Restricted => {
+                " --tools 'read,bash' --no-mcp --no-skills".into()
+            }
+            pontia_core::SessionMode::Default | pontia_core::SessionMode::Yolo => String::new(),
         };
         let mut session_args = match request.native_session_key {
             Some(key) => {
