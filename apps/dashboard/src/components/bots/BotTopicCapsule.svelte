@@ -1,7 +1,7 @@
 <script lang="ts">
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
-  import XIcon from 'phosphor-svelte/lib/XIcon'
+  import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon'
   import { Button } from '$lib/components/ui/button'
   import * as Menu from '$lib/components/ui/dropdown-menu'
   import { t } from '$lib/i18n'
@@ -44,6 +44,6 @@
   <span class="h-4 w-px shrink-0 bg-border"></span>
   <Button variant="ghost" size="icon-circle-xs" class="text-muted-foreground hover:text-heading"
     title={closeLabel} aria-label={closeLabel} onclick={() => openBotView(chat.botId)}>
-    <XIcon class="size-3.5" />
+    <ArrowLeftIcon class="size-3.5" />
   </Button>
 </div>
