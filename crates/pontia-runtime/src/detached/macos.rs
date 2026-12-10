@@ -10,7 +10,15 @@ use pontia_core::{Error, Result};
 // so direct children need no task inspection privileges, including on macOS 13.5.
 static CHILDREN: LazyLock<Mutex<HashSet<libc::pid_t>>> = LazyLock::new(Default::default);
 
-pub(super) fn reap(mut child: Child) {
+pub(super) fn reap(
+    mut child: Child,
+    on_exit: impl FnOnce(std::io::Result<std::process::ExitStatus>) + Send + 'static,
+) {
+    // Startup probes may already have reaped this child and released its PID.
+    if let Ok(Some(status)) = child.try_wait() {
+        on_exit(Ok(status));
+        return;
+    }
     let pid = child.id() as libc::pid_t;
     CHILDREN.lock().unwrap().insert(pid);
     std::thread::spawn(move || {
@@ -34,7 +42,7 @@ pub(super) fn reap(mut child: Child) {
         children.remove(&pid);
         // No termination can acquire the old PID after it is removed from the set.
         drop(children);
-        let _ = child.wait();
+        on_exit(child.wait());
     });
 }
 

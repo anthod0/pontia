@@ -7,6 +7,7 @@ use std::{
     process::{Command, Stdio},
 };
 
+pub(crate) mod diagnostics;
 #[cfg(target_os = "macos")]
 mod macos;
 
@@ -82,12 +83,19 @@ pub fn detached_command(program: &Path, description: &str) -> io::Result<Command
 
 /// Release the caller's child handle while retaining the OS ownership needed to reap it.
 pub fn reap_detached_child(child: std::process::Child) {
+    reap_with(child, |_| {});
+}
+
+fn reap_with(
+    child: std::process::Child,
+    on_exit: impl FnOnce(io::Result<std::process::ExitStatus>) + Send + 'static,
+) {
     #[cfg(target_os = "macos")]
-    macos::reap(child);
+    macos::reap(child, on_exit);
     #[cfg(not(target_os = "macos"))]
     std::thread::spawn(move || {
         let mut child = child;
-        child.wait()
+        on_exit(child.wait())
     });
 }
 
@@ -112,25 +120,32 @@ impl GenericRuntimeManager {
             .arg(command)
             .current_dir(&workspace)
             .stdin(stdin_fifo(&logs.log_dir)?)
-            .stdout(Stdio::null())
-            .stderr(stderr);
+            .stdout(Stdio::null());
         for name in crate::SESSION_ENVIRONMENT_VARIABLES {
             child.env_remove(name);
         }
         crate::script::validate_runtime_environment(&request)?;
         child.env("PONTIA_HOME", root).envs(&request.environment);
-        let mut child = child.spawn()?;
-        let Some(fingerprint) = ProcessFingerprint::capture(child.id()) else {
+        let mut child = diagnostics::DiagnosedChild::spawn(child, stderr)?;
+        let runtime_id = request
+            .runtime_id
+            .unwrap_or_else(|| new_runtime_id().to_string());
+        if child.try_wait()?.is_some() {
+            let exit = child.wait()?;
+            return Err(Error::Unavailable(format!(
+                "detached process exited during startup ({}): {}",
+                exit.status,
+                String::from_utf8_lossy(&exit.stderr_tail)
+            )));
+        }
+        let Some(fingerprint) = child.fingerprint.clone() else {
             let _ = child.kill();
-            let _ = child.wait();
+            child.wait()?;
             return Err(Error::Unavailable(
                 "cannot identify detached process".into(),
             ));
         };
-        reap_detached_child(child);
-        let runtime_id = request
-            .runtime_id
-            .unwrap_or_else(|| new_runtime_id().to_string());
+        child.reap();
         Ok(RuntimeStartResult {
             runtime_kind: "process".into(),
             runtime_handle: runtime_id.clone(),

@@ -121,7 +121,7 @@ pub(crate) async fn wait_for_control_socket(home: &Path, timeout: Duration) -> R
 // Keep the startup lock until this process completes initialize. On cancellation
 // or handshake failure, reap the unpublished child before releasing the lock.
 pub(super) struct StartingServer {
-    child: Option<std::process::Child>,
+    child: Option<pontia_runtime::DiagnosedChild>,
     _lock: std::fs::File,
 }
 
@@ -168,14 +168,14 @@ impl StartingServer {
         temp.persist(socket.with_extension("owner"))
             .map_err(|error| error.error)?;
 
-        pontia_runtime::reap_detached_child(self.child.take().unwrap());
+        self.child.take().unwrap().reap_for(peer.clone());
         Ok(())
     }
 }
 
 impl Drop for StartingServer {
     fn drop(&mut self) {
-        if let Some(child) = &mut self.child {
+        if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -272,23 +272,31 @@ pub(super) async fn connect_background(
         .arg(format!("unix://{}", socket.display()))
         .env("CODEX_HOME", &endpoint.home)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(log);
+        .stdout(Stdio::null());
     let mut starting = StartingServer {
-        child: Some(command.spawn().map_err(protocol_error)?),
+        child: Some(pontia_runtime::DiagnosedChild::spawn(command, log).map_err(protocol_error)?),
         _lock: lock,
     };
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        if let Some(status) = starting
+        if starting
             .child
             .as_mut()
             .unwrap()
             .try_wait()
             .map_err(protocol_error)?
+            .is_some()
         {
+            let exit = starting
+                .child
+                .take()
+                .unwrap()
+                .wait()
+                .map_err(protocol_error)?;
             return Err(protocol_error(format!(
-                "background app-server exited during startup: {status}"
+                "background app-server exited during startup: {} {}",
+                exit.status,
+                String::from_utf8_lossy(&exit.stderr_tail)
             )));
         }
         if let Some(stream) = probe(socket).await? {
@@ -342,10 +350,10 @@ mod tests {
         let path = root.path().join("startup.lock");
         let lock = std::fs::File::create(&path).unwrap();
         lock.lock().unwrap();
-        let child = std::process::Command::new("sleep")
-            .arg("10")
-            .spawn()
-            .unwrap();
+        let mut command = std::process::Command::new("sleep");
+        command.arg("10");
+        let child =
+            pontia_runtime::DiagnosedChild::spawn(command, tempfile::tempfile().unwrap()).unwrap();
         let pid = child.id();
         let pending = StartingServer {
             child: Some(child),

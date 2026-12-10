@@ -136,6 +136,22 @@ impl ProcessSnapshot {
 }
 
 impl ProcessFingerprint {
+    // An owned child that has never been waited on pins its PID, even if it
+    // exited before the first process snapshot.
+    pub(crate) fn capture_unreaped(child: &std::process::Child) -> Option<Self> {
+        let snapshot = ProcessSnapshot::capture();
+        let pid = child.id();
+        let start_time_seconds = snapshot.table.get(pid)?.start_time_seconds;
+        if start_time_seconds == 0 {
+            return None;
+        }
+        Some(Self {
+            boot_time_seconds: snapshot.boot_time?,
+            pid,
+            start_time_seconds,
+        })
+    }
+
     pub fn capture(pid: u32) -> Option<Self> {
         let boot_time_seconds = system_boot_time_seconds()?;
         let identity = process_identity(pid)?;

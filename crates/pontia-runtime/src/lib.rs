@@ -20,6 +20,7 @@ mod session_identifier;
 mod tmux;
 mod types;
 
+pub use detached::diagnostics::{DiagnosedChild, ProcessExit, process_exit};
 pub use detached::{detached_command, reap_detached_child};
 pub use manager::GenericRuntimeManager;
 pub use process::{ProcessFingerprint, ProcessObservation};

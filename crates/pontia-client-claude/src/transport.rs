@@ -64,7 +64,7 @@ pub(crate) async fn launch(
     let log = pontia_core::private_fs::append_log(&root.join("state/claude-host.log"))?;
     let mut command =
         pontia_runtime::detached_command(Path::new(&crate::setup::node()), "Pontia Claude host")?;
-    let mut child = command
+    command
         .arg(script)
         .current_dir(&peer.cwd)
         .envs(environment)
@@ -73,15 +73,14 @@ pub(crate) async fn launch(
         .env("PONTIA_RUNTIME_INSTANCE_ID", &peer.runtime)
         .env("CLAUDE_CONFIG_DIR", &peer.config_dir)
         .stdin(input)
-        .stdout(Stdio::null())
-        .stderr(log)
-        .spawn()?;
+        .stdout(Stdio::null());
+    let mut host = pontia_runtime::DiagnosedChild::spawn(command, log)?;
     let ready = tokio::time::timeout(CONTROL_TIMEOUT, async {
         loop {
             if peer.connection().is_ok() {
                 return Ok(());
             }
-            if child.try_wait()?.is_some() {
+            if host.try_wait()?.is_some() {
                 return Err(Error::Unavailable(
                     "Claude Code host did not start (HOST_START_FAILED)".into(),
                 ));
@@ -96,11 +95,11 @@ pub(crate) async fn launch(
         ))
     });
     if ready.is_err()
-        && let Some(process) = ProcessFingerprint::capture(child.id())
+        && let Some(process) = ProcessFingerprint::capture(host.id())
     {
         let _ = pontia_runtime::GenericRuntimeManager.terminate_process(&process);
     }
-    pontia_runtime::reap_detached_child(child);
+    host.reap();
     ready
 }
 

@@ -339,18 +339,17 @@ impl AcpAdapter {
         std::fs::create_dir_all(root.join("state"))?;
         let log = pontia_core::private_fs::append_log(&root.join("state/acp-relay.log"))?;
         let mut command = pontia_runtime::detached_command(&executable, "Pontia stdio relay")?;
-        let mut child = command
+        command
             .arg("--stdio-relay")
             .stdin(input)
-            .stdout(std::process::Stdio::null())
-            .stderr(log)
-            .spawn()?;
+            .stdout(std::process::Stdio::null());
+        let mut host = pontia_runtime::DiagnosedChild::spawn(command, log)?;
         let started = tokio::time::timeout(Duration::from_secs(30), async {
             loop {
                 if let Some(peer) = self.peers.lock().await.get(session).cloned() {
                     return Ok(peer);
                 }
-                if child.try_wait()?.is_some() {
+                if host.try_wait()?.is_some() {
                     return Err(Error::Unavailable("ACP relay startup failed".into()));
                 }
                 tokio::time::sleep(Duration::from_millis(10)).await;
@@ -359,11 +358,11 @@ impl AcpAdapter {
         .await
         .unwrap_or_else(|_| Err(Error::Unavailable("ACP relay startup timed out".into())));
         if started.is_err()
-            && let Some(process) = ProcessFingerprint::capture(child.id())
+            && let Some(process) = ProcessFingerprint::capture(host.id())
         {
             let _ = pontia_runtime::GenericRuntimeManager.terminate_process(&process);
         }
-        pontia_runtime::reap_detached_child(child);
+        host.reap();
         started
     }
 }
