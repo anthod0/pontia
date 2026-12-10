@@ -101,6 +101,7 @@ impl TurnTimelineService {
         Ok(selected
             .iter()
             .map(|turn| TurnTimelineGroup {
+                failure: turn.failure.clone(),
                 turn_id: turn.turn_id.clone(),
                 parent_turn_id: turn.parent_turn_id.clone(),
                 state: turn.state.clone(),

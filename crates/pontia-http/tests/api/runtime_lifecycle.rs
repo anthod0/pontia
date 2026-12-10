@@ -463,7 +463,7 @@ async fn resume_rejects_non_exited_session() {
 }
 
 #[tokio::test]
-async fn resume_rejects_error_session() {
+async fn error_session_requires_an_agent_binding_to_resume() {
     let _scope = GenericClientTestScope::new().await;
     let (state, _workspace, _pontia_home) = test_state().await;
     let session_id = create_session(state.clone()).await;
@@ -482,7 +482,7 @@ async fn resume_rejects_error_session() {
         .expect("ingest session error");
 
     let (status, body) = request(
-        state,
+        state.clone(),
         "POST",
         &format!("/api/v1/sessions/{session_id}/resume"),
         Some(TOKEN),
@@ -493,6 +493,21 @@ async fn resume_rejects_error_session() {
 
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["error"]["code"], "state_conflict");
+    sqlx::query("INSERT INTO agent_bindings(id, session_id, client_type, launch_cwd, client_session_key, metadata)
+                 SELECT 'bound', session_id, client_type, workspace_ref, 'native', '{}' FROM sessions WHERE session_id=?")
+        .bind(&session_id).execute(&state.db()).await.unwrap();
+    let (status, body) = request(
+        state,
+        "POST",
+        &format!("/api/v1/sessions/{session_id}/resume"),
+        Some(TOKEN),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["session"]["state"], "idle");
+    assert!(body["data"]["session"]["failure"].is_null());
 }
 
 #[tokio::test]

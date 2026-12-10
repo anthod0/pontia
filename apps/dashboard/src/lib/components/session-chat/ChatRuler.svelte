@@ -48,13 +48,7 @@
   function summaryFor(turn: TurnView, role: ChatMessageRole): string {
     const value = role === 'user' ? turn.input?.summary : turn.output?.summary
     if (typeof value === 'string' && value.trim()) return value.trim()
-    if (role === 'assistant' && turn.failure) {
-      if (typeof turn.failure === 'string' && turn.failure.trim()) return turn.failure.trim()
-      if (typeof turn.failure === 'object') {
-        const message = (turn.failure as { message?: unknown }).message
-        if (typeof message === 'string' && message.trim()) return message.trim()
-      }
-    }
+    if (role === 'assistant' && turn.failure?.summary) return turn.failure.summary
     return role === 'user' ? $t('chat.noUserSummary') : $t('chat.noAssistantSummary')
   }
 

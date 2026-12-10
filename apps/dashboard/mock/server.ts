@@ -249,6 +249,7 @@ function interrupt(device: MockDevice, session: MockSession): void {
 
 function turnGroup(session: MockSession, turn: TurnView): TurnTimelineGroup {
   return {
+    failure: turn.failure,
     turn_id: turn.turn_id,
     parent_turn_id: turn.parent_turn_id,
     state: turn.state,
@@ -1026,6 +1027,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
       const session: MockSession = {
         view: {
           session_id: device.data.nextId("sess"),
+          failure: null,
           client_type: String(body.client_type),
           title: (body.title as string | null) ?? initialTask?.input.slice(0, 60) ?? null,
           handle: null,

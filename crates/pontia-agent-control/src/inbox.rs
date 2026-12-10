@@ -228,16 +228,35 @@ impl InboxCommandService {
         actor.set_phase(scheduling::SessionPhase::StartingTurn);
         let delivery = match self
             .turns
-            .submit_start_turn(session_id, input.into(), metadata, None, prepared_turn_id)
+            .submit_start_turn(
+                session_id,
+                input.into(),
+                metadata,
+                Some(&message_id),
+                prepared_turn_id,
+            )
             .await
         {
-            Ok((turn_id, result)) => result
-                .into_delivery_result()
-                .map(|receipt| (turn_id, receipt)),
-            Err(error) => Err(crate::DeliveryError::from(error)),
+            Ok((_, result)) => result.into_delivery_result(),
+            Err(error) => {
+                let error = crate::DeliveryError::from(error);
+                if matches!(
+                    &error,
+                    crate::DeliveryError::Rejected(_)
+                        | crate::DeliveryError::Unsupported(_)
+                        | crate::DeliveryError::Uncertain(_)
+                ) {
+                    actor.cancel_start();
+                    self.turns.fail_dispatch(
+                        session_id, &session.client_type, prepared_turn_id,
+                        json!({"message_id": message_id, "failure": {"message": error.to_string()}}),
+                    ).await?;
+                }
+                Err(error)
+            }
         };
         match delivery {
-            Ok((_turn_id, _receipt)) => {
+            Ok(_) => {
                 actor.finish_start();
                 inbox_repository.remove(session_id, &message_id).await?;
                 self.notify_available(session_id);
@@ -250,7 +269,6 @@ impl InboxCommandService {
             }
             Err(error) => {
                 actor.cancel_start();
-                inbox_repository.remove(session_id, &message_id).await?;
                 self.notify_available(session_id);
                 return Err(error.into());
             }

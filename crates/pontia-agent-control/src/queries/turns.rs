@@ -90,8 +90,12 @@ impl ControlQueryService {
                         break;
                     }
                 }
-                "turn.failed" | "turn.interrupted" => {
-                    let expected_state = event_type.strip_prefix("turn.").unwrap_or_default();
+                "turn.failed" | "turn.dispatch_failed" | "turn.interrupted" => {
+                    let expected_state = if event_type == "turn.interrupted" {
+                        "interrupted"
+                    } else {
+                        "failed"
+                    };
                     if turn.state != expected_state {
                         continue;
                     }
@@ -100,10 +104,6 @@ impl ControlQueryService {
                     } else {
                         Some(occurred_at)
                     };
-                    if turn.failure.is_none() {
-                        turn.failure = nested_string(&payload, &["failure", "message"])
-                            .or_else(|| nested_string(&payload, &["message"]));
-                    }
                     break;
                 }
                 _ => {}

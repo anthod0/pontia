@@ -315,7 +315,13 @@ impl SessionCommandService {
             .get_session_control(session_id)
             .await?
             .ok_or_else(|| Error::NotFound(format!("session {session_id} not found")))?;
-        if session.state != "exited" {
+        if !(session.state == "exited"
+            || session.state == "error"
+                && crate::AgentBindingService::new(self.pool.clone())
+                    .binding_for_session(session_id)
+                    .await?
+                    .is_some())
+        {
             return Err(Error::StateConflict(format!(
                 "session {session_id} in state {} cannot be resumed",
                 session.state

@@ -144,6 +144,8 @@ impl EventIngestService {
                 &mut reported_event.payload,
             );
         }
+        super::commit::normalize_failure(reported_event.event_type, &mut reported_event.payload)
+            .map_err(|error| invalid_fact(error.to_string()))?;
         let event = DomainEvent::from(reported_event.clone());
         if let Some(result) = self.committed_report(&event).await? {
             return Ok(result);

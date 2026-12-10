@@ -34,6 +34,7 @@ pub struct TurnTimelinePage {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TurnTimelineGroup {
+    pub failure: Option<pontia_core::domain::FailureInfo>,
     pub turn_id: String,
     pub parent_turn_id: Option<String>,
     pub state: String,

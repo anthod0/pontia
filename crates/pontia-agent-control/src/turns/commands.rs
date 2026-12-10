@@ -77,7 +77,7 @@ impl TurnCommandService {
         session_id: &str,
         payload: InputPayload,
         metadata: Value,
-        required_runtime_id: Option<&str>,
+        queued_message_id: Option<&str>,
         prepared_turn_id: Option<&str>,
     ) -> Result<(Option<String>, ControlResult<InputReceipt>)> {
         if payload.text.trim().is_empty() {
@@ -126,13 +126,8 @@ impl TurnCommandService {
             });
         }
         session.require_capability(|caps| caps.accept_task, "accept task")?;
-        let target = ControlTarget::resolve(
-            &self.pool,
-            self.clients.registry(),
-            session_id,
-            required_runtime_id,
-        )
-        .await?;
+        let target =
+            ControlTarget::resolve(&self.pool, self.clients.registry(), session_id, None).await?;
         let turn_id = match prepared_turn_id {
             Some(turn_id) => Some(turn_id.to_owned()),
             None => self
@@ -152,21 +147,56 @@ impl TurnCommandService {
             &receipt,
         )
         .await;
-        if let Some(turn_id) = &turn_id
-            && let ControlResult::Rejected(error) = &receipt
-        {
-            self.event_ingest
-                .ingest_pontia_event(PontiaEvent::new(
-                    session_id,
-                    Some(turn_id.clone()),
-                    PontiaEventSource::RuntimeManager,
-                    &session.client_type,
-                    PontiaEventType::TurnDispatchFailed,
-                    json!({"failure":{"message":error.to_string()}}),
-                ))
-                .await?;
+        let failure = match &receipt {
+            ControlResult::Rejected(
+                Error::Unavailable(_) | Error::StateConflict(_) | Error::Conflict { .. },
+            ) if queued_message_id.is_some() || turn_id.is_none() => None,
+            ControlResult::Rejected(error) => Some(("delivery_rejected", error.to_string())),
+            ControlResult::Unsupported(message) => Some(("delivery_unsupported", message.clone())),
+            ControlResult::Unknown(message) => Some(("delivery_uncertain", message.clone())),
+            _ => None,
+        };
+        if let Some((reason, message)) = failure {
+            self.fail_dispatch(
+                session_id,
+                &session.client_type,
+                turn_id.as_deref(),
+                json!({
+                    "reason": reason,
+                    "runtime_id": target.runtime_id,
+                    "correlation_id": metadata["correlation_id"],
+                    "message_id": queued_message_id,
+                    "failure": {"message": message}
+                }),
+            )
+            .await?;
         }
         Ok((turn_id, receipt))
+    }
+
+    pub(crate) async fn fail_dispatch(
+        &self,
+        session: &str,
+        client: &str,
+        turn: Option<&str>,
+        data: Value,
+    ) -> Result<()> {
+        let kind = if turn.is_some() {
+            PontiaEventType::TurnDispatchFailed
+        } else {
+            PontiaEventType::InboxMessageFailed
+        };
+        self.event_ingest
+            .ingest_pontia_event(PontiaEvent::new(
+                session,
+                turn.map(str::to_owned),
+                PontiaEventSource::RuntimeManager,
+                client,
+                kind,
+                data,
+            ))
+            .await?;
+        Ok(())
     }
 
     pub(crate) async fn submit_steer(

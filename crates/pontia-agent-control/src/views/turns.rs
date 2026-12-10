@@ -1,3 +1,4 @@
+use pontia_core::domain::FailureInfo;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -23,7 +24,7 @@ pub struct TurnView {
     pub state: String,
     pub input: TurnInputView,
     pub output: TurnOutputView,
-    pub failure: Option<String>,
+    pub failure: Option<FailureInfo>,
     pub created_at: String,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
@@ -45,7 +46,7 @@ pub(crate) fn row_to_view(row: TurnRow) -> Result<TurnView> {
         output: TurnOutputView {
             summary: row.output_summary,
         },
-        failure: None,
+        failure: row.failure,
         created_at: row.created_at,
         started_at: None,
         completed_at: None,

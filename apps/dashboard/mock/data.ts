@@ -267,7 +267,14 @@ function buildSession(nextId: (prefix: string) => string, spec: SessionSpec): Mo
       state,
       input: { summary: turnSpec.user },
       output: turnSpec.reply ? { summary: turnSpec.reply.slice(0, 200) } : null,
-      failure: state === "failed" ? { message: "Agent process exited with status 1." } : null,
+      failure:
+        state === "failed"
+          ? {
+              category: "client_process",
+              summary: "Agent process exited with status 1.",
+              retryable: false,
+            }
+          : null,
       created_at: startedAt,
       started_at: startedAt,
       completed_at: completedAt,
@@ -295,6 +302,7 @@ function buildSession(nextId: (prefix: string) => string, spec: SessionSpec): Mo
   const currentTurn = turns.at(-1);
   const model = spec.client === "codex" ? models[2].id : models[0].id;
   const view: SessionView = {
+    failure: null,
     session_id: sessionId,
     client_type: spec.client,
     title: spec.title,

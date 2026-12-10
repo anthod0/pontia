@@ -369,6 +369,19 @@ async fn claude_http_host_loss_expires_callbacks_without_turn_result() {
     let h = Harness::new().await;
     let (session, turn, paths) = h.approvals().await;
     h.gate(&session, "lost");
+    assert_eq!(wait_turn(&h.app, &session, "interrupted").await, turn);
+    let (status, body) = call(
+        &h.app,
+        "GET",
+        &format!("/api/v1/sessions/{session}"),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["data"]["session"]["failure"]["category"],
+        "client_process"
+    );
     assert_expired(&h, &session, &turn, &paths, "interrupted").await;
     h.stop().await;
 }

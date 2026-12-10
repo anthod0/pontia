@@ -9,6 +9,8 @@ pub struct TurnRow {
     pub state: String,
     pub input_summary: Option<String>,
     pub output_summary: Option<String>,
+    #[sqlx(json(nullable))]
+    pub failure: Option<pontia_core::domain::FailureInfo>,
     pub metadata: String,
     pub created_at: String,
     pub updated_at: String,

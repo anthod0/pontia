@@ -246,7 +246,7 @@ CREATE TABLE sessions (
     metadata TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-, workspace_id TEXT REFERENCES workspaces(workspace_id), handle TEXT, description TEXT, title TEXT, pinned_at TEXT, archived_at TEXT, application_id TEXT, application_ref TEXT, runtime_environment TEXT NOT NULL DEFAULT '{}', exit_when_done INTEGER NOT NULL DEFAULT 0 CHECK (exit_when_done IN (0, 1)), session_token TEXT NOT NULL DEFAULT '');
+, workspace_id TEXT REFERENCES workspaces(workspace_id), handle TEXT, description TEXT, title TEXT, pinned_at TEXT, archived_at TEXT, application_id TEXT, application_ref TEXT, runtime_environment TEXT NOT NULL DEFAULT '{}', exit_when_done INTEGER NOT NULL DEFAULT 0 CHECK (exit_when_done IN (0, 1)), session_token TEXT NOT NULL DEFAULT '', failure TEXT NULL);
 
 CREATE TABLE turns (
   turn_id TEXT PRIMARY KEY NOT NULL,
@@ -263,6 +263,7 @@ CREATE TABLE turns (
   parent_turn_id TEXT,
   topology_status TEXT NOT NULL DEFAULT 'unknown',
   continuation_queued INTEGER NOT NULL DEFAULT 0 CHECK (continuation_queued IN (0, 1)),
+  failure TEXT NULL,
   FOREIGN KEY (session_id) REFERENCES sessions (session_id)
 );
 

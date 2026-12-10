@@ -627,3 +627,81 @@ async fn external_api_returns_clear_not_found_errors() {
     assert_eq!(session.1["data"], Value::Null);
     assert_eq!(session.1["error"]["code"], "not_found");
 }
+
+#[tokio::test]
+async fn failures_are_projected_and_session_recovery_clears_the_current_failure() {
+    let (state, _root) = test_state().await;
+    let ingest = EventIngestService::for_projection_tests(state.db());
+    let sid = "session_failed";
+    let diagnostic = json!({"category":"quota","summary":"Account quota exhausted","detail":"Provider detail","code":"quota_exceeded","retryable":false});
+    for (id, kind, turn, data) in [
+        ("create", EventType::SessionCreated, None, json!({})),
+        ("queued", EventType::TurnQueued, Some("t"), json!({})),
+        (
+            "dispatch",
+            EventType::TurnDispatchFailed,
+            Some("t"),
+            json!({"runtime_id":"r","failure":diagnostic}),
+        ),
+    ] {
+        let mut fact = event(id, kind, sid, turn, data);
+        fact.source = EventSource::RuntimeManager;
+        ingest.ingest_reported_event(fact).await.unwrap();
+    }
+    bind_session_to_active_workspace(&state, sid).await;
+    let queries = pontia_agent_control::ControlQueryService::new(state.db());
+    let last = queries
+        .latest_terminal_event(sid, Some("r"), Some("t"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(serde_json::to_value(last.failure).unwrap(), diagnostic);
+    let (status, body) = get(
+        state.clone(),
+        "/api/v1/sessions/session_failed/turns/t",
+        Some(TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["data"]["turn"]["failure"], diagnostic);
+    assert!(body["data"]["turn"]["completed_at"].is_string());
+
+    ingest
+        .ingest_reported_event(event(
+            "error",
+            EventType::SessionError,
+            sid,
+            None,
+            json!({"failure":{"message":"HTTP 401 Unauthorized"}}),
+        ))
+        .await
+        .unwrap();
+    let last = queries
+        .latest_terminal_event(sid, None, None)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(last.event_type, "session.error");
+    let (status, body) = get(
+        state.clone(),
+        "/api/v1/sessions/session_failed",
+        Some(TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["data"]["session"]["failure"]["category"], "auth");
+
+    ingest
+        .ingest_reported_event(event(
+            "resume",
+            EventType::SessionResuming,
+            sid,
+            None,
+            json!({}),
+        ))
+        .await
+        .unwrap();
+    let session = queries.get_session(sid).await.unwrap().unwrap();
+    assert_eq!(session.state, "starting");
+    assert_eq!(session.failure, None);
+}

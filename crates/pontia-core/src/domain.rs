@@ -3,6 +3,8 @@
 //! This module is intentionally free of HTTP transport and persistence types.
 
 mod event;
+mod failure;
+pub use failure::{FailureCategory, FailureInfo};
 mod projection;
 mod state;
 

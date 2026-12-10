@@ -662,7 +662,16 @@ export type Schedule = {
   | { kind: "workflow"; prompt: null; profile_id: null; workflow: ScheduleWorkflow }
 );
 
+export interface FailureInfo {
+  category: "auth" | "quota" | "network" | "model" | "client_process" | "protocol" | "unknown";
+  summary: string;
+  detail?: string;
+  code?: string;
+  retryable: boolean;
+}
+
 export interface SessionView {
+  failure: FailureInfo | null;
   ownership?: SessionOwnership | null;
   [clientDetail: string]: unknown;
   session_id: string;
@@ -908,7 +917,7 @@ export interface TurnView {
   state: TurnState | string;
   input: { summary?: string; [key: string]: unknown } | null;
   output: { summary?: string; [key: string]: unknown } | null;
-  failure: unknown | null;
+  failure: FailureInfo | null;
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
@@ -997,6 +1006,7 @@ export interface TurnTimelinePage {
 }
 
 export interface TurnTimelineGroup {
+  failure: FailureInfo | null;
   history_issue?: "topology_unknown" | "range_unavailable" | "range_invalid";
   turn_id: string;
   parent_turn_id: string | null;

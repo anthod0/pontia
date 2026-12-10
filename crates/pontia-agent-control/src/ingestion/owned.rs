@@ -35,6 +35,7 @@ pub enum PontiaEventType {
     TurnQueued,
     TurnDispatchFailed,
     TurnInterruptRequested,
+    InboxMessageFailed,
     InboxMessageDispatched,
 }
 
@@ -54,6 +55,7 @@ impl PontiaEventType {
         Self::TurnQueued,
         Self::TurnDispatchFailed,
         Self::TurnInterruptRequested,
+        Self::InboxMessageFailed,
         Self::InboxMessageDispatched,
     ];
 }
@@ -74,6 +76,7 @@ impl From<PontiaEventType> for EventType {
             PontiaEventType::TurnCreated => Self::TurnCreated,
             PontiaEventType::TurnQueued => Self::TurnQueued,
             PontiaEventType::TurnDispatchFailed => Self::TurnDispatchFailed,
+            PontiaEventType::InboxMessageFailed => Self::InboxMessageFailed,
             PontiaEventType::InboxMessageDispatched => Self::InboxMessageDispatched,
             PontiaEventType::TurnInterruptRequested => Self::TurnInterruptRequested,
         }

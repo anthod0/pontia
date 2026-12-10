@@ -1,5 +1,5 @@
 use pontia_core::{
-    domain::{DomainEvent, ProjectionState, TurnProjection},
+    domain::{DomainEvent, EventType, ProjectionState, TurnProjection},
     error::{Error, Result},
 };
 use pontia_storage_sqlite::repositories::{
@@ -94,5 +94,59 @@ pub(super) async fn persist_projections_in_tx(
         .await?;
     }
 
+    Ok(())
+}
+
+pub(super) async fn project_failure_in_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    event: &DomainEvent,
+) -> Result<()> {
+    if matches!(
+        event.event_type,
+        EventType::InboxMessageFailed | EventType::TurnDispatchFailed
+    ) && let Some(id) = event.payload["message_id"].as_str()
+    {
+        sqlx::query("DELETE FROM inbox_messages WHERE session_id=? AND message_id=?")
+            .bind(&event.session_id)
+            .bind(id)
+            .execute(&mut **tx)
+            .await?;
+    }
+    let failure = event
+        .payload
+        .get("failure")
+        .filter(|v| v.get("category").is_some())
+        .map(serde_json::to_string)
+        .transpose()?;
+    match event.event_type {
+        EventType::SessionError | EventType::SessionExited if failure.is_some() => {
+            sqlx::query("UPDATE sessions SET failure=? WHERE session_id=? AND state=?")
+                .bind(failure)
+                .bind(&event.session_id)
+                .bind(if event.event_type == EventType::SessionError {
+                    "error"
+                } else {
+                    "exited"
+                })
+                .execute(&mut **tx)
+                .await?;
+        }
+        EventType::SessionReady | EventType::SessionResuming => {
+            sqlx::query("UPDATE sessions SET failure=NULL WHERE session_id=? AND state NOT IN ('exited','error')")
+                    .bind(&event.session_id).execute(&mut **tx).await?;
+        }
+        EventType::TurnFailed | EventType::TurnDispatchFailed | EventType::TurnInterrupted
+            if failure.is_some() =>
+        {
+            sqlx::query(
+                "UPDATE turns SET failure=? WHERE turn_id=? AND state IN ('failed','interrupted')",
+            )
+            .bind(failure)
+            .bind(&event.turn_id)
+            .execute(&mut **tx)
+            .await?;
+        }
+        _ => {}
+    }
     Ok(())
 }

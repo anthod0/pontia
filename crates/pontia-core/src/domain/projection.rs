@@ -130,8 +130,7 @@ impl ProjectionState {
 
         if let Some(session) = self.sessions.get(&event.session_id)
             && session.state.is_terminal()
-            && !(session.state == SessionState::Exited
-                && event.event_type == EventType::SessionResuming)
+            && event.event_type != EventType::SessionResuming
             && !(session.state == SessionState::Error
                 && event.event_type == EventType::SessionExited)
             && event.event_type != EventType::SessionTitleUpdated

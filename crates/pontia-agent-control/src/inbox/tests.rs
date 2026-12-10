@@ -496,3 +496,102 @@ async fn complete_first_turn(events: &crate::EventIngestService) {
             .turn_id;
     }
 }
+
+#[tokio::test]
+async fn queued_dispatch_failures_leave_one_diagnostic_per_discarded_message() {
+    let (_root, state, channel) = connected_inbox().await;
+    let inbox = state.inbox_commands();
+    for error in [
+        Error::Domain("rejected".into()),
+        Error::Unsupported("unsupported".into()),
+        Error::ControlUnknown("receipt lost".into()),
+    ] {
+        *channel.next_error.lock().unwrap() = Some(error);
+        inbox
+            .send(
+                "session",
+                InputPayload::from("input").force_queue(),
+                SendMode::Queue,
+            )
+            .await
+            .unwrap_err();
+    }
+    assert!(inbox.list_messages("session").await.unwrap().is_empty());
+    let failures: Vec<(String,String)> = sqlx::query_as("SELECT payload ->> '$.message_id', payload ->> '$.failure.category' FROM events WHERE event_type='inbox.message_failed'")
+        .fetch_all(&inbox.pool).await.unwrap();
+    assert_eq!(failures.len(), 3);
+    assert!(
+        failures
+            .iter()
+            .all(|(id, category)| !id.is_empty() && category == "protocol")
+    );
+}
+
+#[tokio::test]
+async fn malformed_structured_failure_is_a_permanent_report_error() {
+    let (_root, state, _) = connected_inbox().await;
+    let error = state
+        .event_ingest_service()
+        .report_fact(crate::ReportedFact {
+            session_id: "session".into(),
+            turn_id: None,
+            report_key: None,
+            fact_type: EventType::SessionExited,
+            data: json!({"runtime_id":"runtime","failure":{"category":"quota"}}),
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(error, crate::EventReportError::InvalidFact(_)));
+}
+
+#[tokio::test]
+async fn late_failed_receipt_settles_queued_input_after_the_client_completed_the_turn() {
+    let (_root, state, _) = connected_inbox().await;
+    let inbox = state.inbox_commands();
+    inbox
+        .queue_input_locked("queued", "session", &"task".into())
+        .await
+        .unwrap();
+    let events = state.event_ingest_service();
+    let started = events
+        .report_fact(crate::ReportedFact {
+            session_id: "session".into(),
+            turn_id: None,
+            report_key: None,
+            fact_type: EventType::TurnStarted,
+            data: json!({"runtime_id":"runtime"}),
+        })
+        .await
+        .unwrap();
+    let turn = started.turn_id.unwrap();
+    events
+        .report_fact(crate::ReportedFact {
+            session_id: "session".into(),
+            turn_id: Some(turn.clone()),
+            report_key: None,
+            fact_type: EventType::TurnCompleted,
+            data: json!({"runtime_id":"runtime"}),
+        })
+        .await
+        .unwrap();
+    events
+        .ingest_pontia_event(crate::PontiaEvent::new(
+            "session",
+            Some(turn.clone()),
+            crate::PontiaEventSource::RuntimeManager,
+            "test-channel",
+            crate::PontiaEventType::TurnDispatchFailed,
+            json!({"message_id":"queued","failure":{"message":"lost receipt"}}),
+        ))
+        .await
+        .unwrap();
+    assert!(inbox.list_messages("session").await.unwrap().is_empty());
+    let view = inbox
+        .queries
+        .get_turn("session", &turn)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(view.state, "completed");
+    assert!(view.failure.is_none());
+}

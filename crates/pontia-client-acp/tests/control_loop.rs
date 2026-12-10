@@ -665,7 +665,7 @@ async fn confirmed_prompt_failure_releases_the_session_and_history() {
     assert!(view.client_details["acp"]["connection_error"].is_null());
     assert_eq!(h.events(&session, "runtime.exited").await, 0);
     let failure: String = sqlx::query_scalar(
-        "SELECT json_extract(payload,'$.failure.message') FROM events WHERE session_id=? AND event_type='turn.failed'",
+        "SELECT json_extract(payload,'$.failure.summary') FROM events WHERE session_id=? AND event_type='turn.failed'",
     )
     .bind(&session)
     .fetch_one(&h.app.db())
@@ -865,7 +865,7 @@ async fn successful_close_response_remains_authoritative_after_immediate_eof() {
 }
 
 #[tokio::test]
-async fn partial_prompt_write_returns_unknown_without_retry_or_dispatch_failed_fact() {
+async fn partial_prompt_write_returns_unknown_and_closes_the_queued_turn_without_retry() {
     let h = Harness::new(&[("ACP_BREAK_INPUT", "1")]).await;
     let session = h.create("first").await.unwrap();
     let result = tokio::time::timeout(
@@ -881,12 +881,12 @@ async fn partial_prompt_write_returns_unknown_without_retry_or_dispatch_failed_f
         "{result:?}"
     );
     h.wait_runtime_exited(&session).await;
-    for event in [
-        "turn.started",
-        "turn.dispatch_failed",
-        "turn.failed",
-        "turn.completed",
-    ] {
+    assert_eq!(h.events(&session, "turn.dispatch_failed").await, 1);
+    let turns = h.app.queries().list_turns(&session).await.unwrap();
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].state, "failed");
+    assert!(turns[0].completed_at.is_some());
+    for event in ["turn.started", "turn.failed", "turn.completed"] {
         assert_eq!(h.events(&session, event).await, 0);
     }
     assert_eq!(h.requests("session/new"), 1);

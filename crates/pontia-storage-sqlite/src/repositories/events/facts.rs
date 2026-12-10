@@ -106,9 +106,9 @@ impl SqliteEventRepository {
         failures: &[EventType],
     ) -> Result<Option<String>> {
         Ok(sqlx::query_scalar(
-            "SELECT payload ->> '$.failure.message' FROM events
+            "SELECT COALESCE(payload ->> '$.failure.summary', payload ->> '$.failure.message') FROM events
              WHERE session_id=?1 AND rowid>COALESCE((SELECT MAX(rowid) FROM events WHERE session_id=?1 AND event_type=?2),0)
-             AND event_type IN (SELECT value FROM json_each(?3)) AND payload ->> '$.failure.message' IS NOT NULL
+             AND event_type IN (SELECT value FROM json_each(?3)) AND COALESCE(payload ->> '$.failure.summary', payload ->> '$.failure.message') IS NOT NULL
              ORDER BY rowid DESC LIMIT 1",
         )
             .bind(session)
@@ -138,7 +138,7 @@ impl SqliteEventRepository {
     ) -> Result<Vec<CompletedTurnWithBoundaries>> {
         Ok(sqlx::query_as(
             "SELECT t.turn_id,t.input_summary,t.output_summary,t.state,
-                (SELECT e.payload ->> '$.failure.message' FROM events e
+                (SELECT COALESCE(e.payload ->> '$.failure.summary', e.payload ->> '$.failure.message') FROM events e
                  WHERE e.session_id=t.session_id AND e.turn_id=t.turn_id
                    AND e.event_type IN ('turn.completed','turn.failed','turn.interrupted')
                  ORDER BY e.rowid DESC LIMIT 1) AS failure_message,

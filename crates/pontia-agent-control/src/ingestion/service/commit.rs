@@ -58,6 +58,7 @@ impl EventCommitter {
         interaction: Option<crate::interactions::InteractionWrite<'_>>,
     ) -> Result<CommitOutcome> {
         event.validate_runtime_shape()?;
+        normalize_failure(event.event_type, &mut event.payload)?;
         // Launch settings belong to the Session, not its durable or broadcast events.
         let runtime_environment = if event.event_type == EventType::SessionCreated
             && let Some(payload) = event.payload.as_object_mut()
@@ -294,15 +295,23 @@ impl EventCommitter {
             .into_iter()
             .map(turn_from_row)
             .collect::<Result<Vec<_>>>()?;
-        if matches!(
+        let terminal_turn = turns
+            .iter()
+            .find(|turn| Some(&turn.turn_id) == event.turn_id.as_ref() && turn.state.is_terminal());
+        if event.event_type == EventType::TurnDispatchFailed
+            && terminal_turn.is_some()
+            && event.payload["message_id"].is_string()
+        {
+            // The client finished the Turn before its dispatch receipt arrived.
+            // Keep that terminal fact and settle the queued input in this transaction.
+            event.event_type = EventType::InboxMessageFailed;
+        } else if matches!(
             event.event_type,
             EventType::TurnCompleted
                 | EventType::TurnFailed
                 | EventType::TurnInterrupted
                 | EventType::TurnDispatchFailed
-        ) && let Some(turn) = turns
-            .iter()
-            .find(|turn| Some(&turn.turn_id) == event.turn_id.as_ref() && turn.state.is_terminal())
+        ) && let Some(turn) = terminal_turn
         {
             let existing: String = if let Some(id) = turn
                 .metadata
@@ -403,6 +412,7 @@ impl EventCommitter {
             SqliteEventRepository::session_event_count_in_tx(&mut tx, &event.session_id).await?;
 
         persist_projections_in_tx(&mut tx, &projection, changed_turns, state_version).await?;
+        super::persistence::project_failure_in_tx(&mut tx, &event).await?;
         if event.event_type == EventType::SessionCreated {
             let token = match &condition {
                 Some(CommitCondition::NativeSessionUnbound(token)) => token.as_deref(),
@@ -535,6 +545,13 @@ async fn project_runtime_in_tx(
     Ok(())
 }
 
+pub(super) fn normalize_failure(kind: EventType, payload: &mut serde_json::Value) -> Result<()> {
+    if let Some(failure) = pontia_core::domain::FailureInfo::from_event(kind, payload)? {
+        payload["failure"] = serde_json::to_value(failure)?;
+    }
+    Ok(())
+}
+
 pub(super) async fn duplicate_report(
     connection: &mut sqlx::SqliteConnection,
     event: &DomainEvent,
@@ -559,7 +576,8 @@ pub(super) async fn duplicate_report(
     let Some((event_id, turn_id, payload, state_version)) = existing else {
         return Ok(None);
     };
-    let existing_payload: serde_json::Value = serde_json::from_str(&payload)?;
+    let mut existing_payload: serde_json::Value = serde_json::from_str(&payload)?;
+    normalize_failure(event.event_type, &mut existing_payload)?;
     if existing_payload != event.payload
         || ((event.event_type != EventType::TurnStarted || reported_turn_id.is_some())
             && turn_id.as_deref() != reported_turn_id)

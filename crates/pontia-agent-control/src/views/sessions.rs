@@ -1,3 +1,4 @@
+use pontia_core::domain::FailureInfo;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -41,6 +42,7 @@ pub struct SessionView {
     pub handle: Option<String>,
     pub description: Option<String>,
     pub state: String,
+    pub failure: Option<FailureInfo>,
     pub current_turn_id: Option<String>,
     pub workspace_id: Option<String>,
     pub workspace: Option<String>,
@@ -82,6 +84,7 @@ pub(crate) fn row_to_view(row: SessionRow) -> Result<SessionView> {
         handle: row.handle,
         description: row.description,
         state: row.state,
+        failure: row.failure,
         current_turn_id: row.current_turn_id,
         workspace_id: row.workspace_id,
         workspace: row.workspace_ref,
