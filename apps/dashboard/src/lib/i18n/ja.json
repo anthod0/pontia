@@ -110,7 +110,6 @@
   "mobile.navigation": "メインナビゲーション",
   "mobile.messagesWithTodos": "メッセージ、未完了のタスクあり",
   "mobile.back": "戻る",
-  "mobile.switched": "{name} に切り替えました",
   "preview.title": "プレビュー",
   "preview.noneOpen": "チャット内の localhost リンクを開くと、ここにプレビューが表示されます。",
   "preview.recent": "最近開いたプレビュー",

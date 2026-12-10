@@ -6,8 +6,6 @@
   import { onMount, type Snippet } from 'svelte';
   import { writable } from 'svelte/store';
   import { dashboardRelativePath, navigate } from '$lib/navigation';
-  import { toast } from 'svelte-sonner'
-  import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import { tabs } from '../../shell/mobile/tabs'
   import { rememberLastPageSearch, returnToLastPage } from '$lib/lastPage';
   import { PersistedState, textSerializer } from '$lib/storage';
@@ -157,9 +155,7 @@
     const path = dashboardRelativePath();
     const navigation = { scope: `/${target}`, deviceSwitch: true };
     if (options?.keepMobileTab && tabs.some(tab => tab.path === path)) {
-      void navigate(path, undefined, navigation).then(() => {
-        if (!isMobileShell()) toast.success($t('mobile.switched', {name: hostDevices.find(device => device.handle === target)?.name ?? target}))
-      })
+      void navigate(path, undefined, navigation);
       return
     }
     if (handle && path.startsWith('/settings/')) {

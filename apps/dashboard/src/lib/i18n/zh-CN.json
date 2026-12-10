@@ -110,7 +110,6 @@
   "mobile.navigation": "主导航",
   "mobile.messagesWithTodos": "消息，有待办",
   "mobile.back": "返回",
-  "mobile.switched": "已切换到 {name}",
   "preview.title": "预览",
   "preview.noneOpen": "点击对话中的本地链接，即可在此预览。",
   "preview.recent": "最近打开",

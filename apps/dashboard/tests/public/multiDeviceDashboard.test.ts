@@ -465,7 +465,7 @@ test("the new chat composer device selector opens new chat on the chosen device"
 const switchBack = (name: string) =>
   screen.findByRole("button", { name: `Switch back to ${name}` });
 
-test("the sidebar switch-back button and Alt+M return to the previous device", async () => {
+test("the sidebar switch-back button and Alt+M return to the previous device without a success toast", async () => {
   window.history.replaceState({}, "", "/office-mac/chat");
   render(MultiDeviceDashboardHarness);
   const composer = await screen.findByRole("textbox");
@@ -489,6 +489,7 @@ test("the sidebar switch-back button and Alt+M return to the previous device", a
   });
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop"));
   expect(await switchBack("Office Mac")).toBeInTheDocument();
+  expect(toast.getActiveToasts().some((notice) => notice.type === "success")).toBe(false);
 });
 
 test("the previous device survives a reload and is hidden once it is no longer listed", async () => {

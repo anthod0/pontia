@@ -110,7 +110,6 @@
   "mobile.navigation": "Main navigation",
   "mobile.messagesWithTodos": "Messages, open todos",
   "mobile.back": "Back",
-  "mobile.switched": "Switched to {name}",
   "preview.title": "Preview",
   "preview.noneOpen": "Open a localhost link in the chat to preview it here.",
   "preview.recent": "Recently opened",

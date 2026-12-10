@@ -18,17 +18,13 @@
   import { registerShortcut } from '$lib/shortcuts/dispatch'
   import { SidebarLayout } from './sidebarLayout.svelte'
   import MultiDeviceGroups from './MultiDeviceGroups.svelte'
-  import { toast } from 'svelte-sonner'
-  import { t } from '$lib/i18n'
   let { children }: { children: Snippet } = $props()
   const cowork = tryUseCowork()
   const host = useDashboardHost()
   const layout = new SidebarLayout(host)
   if (host.mode === 'public') registerShortcut('previousDevice', event => {
     if (!event.repeat && host.previousDevice) {
-      const previous = host.previousDevice
-      host.selectDevice(previous.handle)
-      toast.success($t('mobile.switched', {name: previous.name}))
+      host.selectDevice(host.previousDevice.handle)
     }
   })
   const active = $derived(host.activeDevice)
