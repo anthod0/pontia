@@ -12,7 +12,7 @@ export function validateDashboardRoute({
   // These bare paths already identify devices with these handles in public mode.
   if (!handle && routeId === rootRouteId + "/bots") return "bots";
   if (!handle && routeId === rootRouteId + "/schedules") return "schedules";
-  if (!handle && routeId === rootRouteId + "/todos") return "todos";
+  if (!handle && routeId === rootRouteId + "/messages") return "messages";
   if (
     !handle &&
     routeId !== rootRouteId &&

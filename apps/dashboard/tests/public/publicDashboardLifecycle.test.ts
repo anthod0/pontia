@@ -204,12 +204,12 @@ test("central login expiry redirects to sign-in and prevents UI or focus retries
   expect([...fixture.signals.values()].flat().every((signal) => signal.aborted)).toBe(true);
 });
 
-test.each(["bots", "todos"])("preserves the public device entry for handle %s", (handle) => {
+test.each(["bots", "messages"])("preserves the public device entry for handle %s", (handle) => {
   expect(load({ params: {}, route: { id: "/[[handle=handle]]/" + handle } })).toEqual({
     handle,
     deviceEntry: true,
   });
-  expect(load({ params: { handle }, route: { id: "/[[handle=handle]]/todos" } })).toEqual({
+  expect(load({ params: { handle }, route: { id: "/[[handle=handle]]/messages" } })).toEqual({
     handle,
   });
 });

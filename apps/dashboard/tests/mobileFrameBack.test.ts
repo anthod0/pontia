@@ -8,10 +8,10 @@ import MobileSettingsHost from "./components/layout/MobileSettingsHost.svelte";
 
 test.each([
   ["/bots/review", "/bots"],
-  ["/chat/session-1", "/todos"],
-  ["/settings/clients", "/todos"],
-])("back from %s after entering from Todos goes to %s", async (path, destination) => {
-  pushState(base + "/todos", {});
+  ["/chat/session-1", "/messages"],
+  ["/settings/clients", "/messages"],
+])("back from %s after entering from Messages goes to %s", async (path, destination) => {
+  pushState(base + "/messages", {});
   pushState(base + path, { mobileBack: true });
   render(MobileSettingsHost, { page: MobileBotTitlePlaceholder });
 
@@ -23,7 +23,7 @@ test.each([
 test.each([true, false])(
   "topic back opens the Bot stream with mobileBack=%s",
   async (mobileBack) => {
-    pushState(base + "/todos", {});
+    pushState(base + "/messages", {});
     pushState(base + "/bots/review?topic=notes", { mobileBack });
     render(MobileSettingsHost, { page: MobileBotTitlePlaceholder });
     await fireEvent.click(screen.getByRole("button", { name: "Back" }));

@@ -1,12 +1,12 @@
 import ChatCircleIcon from "phosphor-svelte/lib/ChatCircleIcon";
 import StackIcon from "phosphor-svelte/lib/StackIcon";
-import CheckSquareIcon from "phosphor-svelte/lib/CheckSquareIcon";
+import ChatTeardropDotsIcon from "phosphor-svelte/lib/ChatTeardropDotsIcon";
 import DesktopIcon from "phosphor-svelte/lib/DesktopIcon";
 
 export const tabs = [
   { path: "/bots", label: "mobile.chats", icon: ChatCircleIcon },
   { path: "/sessions", label: "sessions.title", icon: StackIcon },
-  { path: "/todos", label: "bots.todos", icon: CheckSquareIcon },
+  { path: "/messages", label: "bots.messagesPanel", icon: ChatTeardropDotsIcon },
   { path: "/settings", label: "devices.device", icon: DesktopIcon },
 ] as const;
 export function parentTab(path: string) {

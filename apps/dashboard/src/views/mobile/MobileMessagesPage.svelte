@@ -1,7 +1,7 @@
 <script lang="ts">
-  import BotTodoDirectory from '../../components/bots/BotTodoDirectory.svelte'
+  import BotMessageDirectory from '../../components/bots/BotMessageDirectory.svelte'
   import { useMobileDirectory } from '../../features/bots/mobileDirectory'
   const directory = useMobileDirectory()!
 </script>
 
-<BotTodoDirectory {directory} />
+<BotMessageDirectory {directory} mobile />

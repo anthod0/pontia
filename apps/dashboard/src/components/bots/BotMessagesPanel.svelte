@@ -2,17 +2,17 @@
   import type { Snippet } from 'svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon'
-  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
-  import CountedTabsList from '$lib/components/CountedTabsList.svelte'
+  import BotMessageTabs from './BotMessageTabs.svelte'
   import { Button } from '$lib/components/ui/button'
-  import * as Collapsible from '$lib/components/ui/collapsible'
+  import ResolvedTodoSection from './ResolvedTodoSection.svelte'
   import * as Empty from '$lib/components/ui/empty'
   import * as Tabs from '$lib/components/ui/tabs'
   import { t } from '$lib/i18n'
   import type { Bot, BotMessage } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
   import { botTodosQuery } from '../../features/bots/botTodos.svelte'
+  import { botBookmarksQuery } from '../../features/bots/botBookmarks'
   import BotBookmarks from './BotBookmarks.svelte'
   import BotTodoScope from './BotTodoScope.svelte'
   import ResolvedTodos from './ResolvedTodos.svelte'
@@ -37,8 +37,7 @@
   const todos = createQuery(() => ({ ...botTodosQuery(device, bot.bot_id, scope), enabled: active, staleTime: 0 }), () => device.queryClient)
   const bookmarks = createQuery(() => ({
     enabled: active,
-    queryKey: ['bot-bookmarks', bot.bot_id],
-    queryFn: ({ signal }) => device.api.getBotBookmarks(bot.bot_id, signal),
+    ...botBookmarksQuery(device, bot.bot_id),
   }), () => device.queryClient)
   let removing = $state<string[]>([])
   const all = $derived(bookmarks.data?.filter(item => !removing.includes(item.id))
@@ -53,10 +52,7 @@
 
 <Tabs.Root bind:value={list} class="min-w-0 gap-3">
   <div class={['flex flex-wrap items-center gap-1', mobile && 'sticky top-0 z-10 bg-popover py-2 mr-10']}>
-    <CountedTabsList label={$t('bots.messagesPanel')} onPopover={mobile} tabs={[
-      { value: 'todo', label: $t('bots.todos'), count: todos.data?.open.length },
-      { value: 'bookmarks', label: $t('bots.bookmarks'), count: items?.length },
-    ]} />
+    <BotMessageTabs todos={todos.data?.open.length} bookmarks={items?.length} onPopover={mobile} />
     {#if topicId}<BotTodoScope {topicId} {topicTitle} botName={bot.name} bind:scope />{/if}
   </div>
   <Tabs.Content value="todo">
@@ -69,14 +65,9 @@
         <Empty.Title>{$t('bots.noTodos')}</Empty.Title>
       </Empty.Header></Empty.Root>{/if}
       {#if todos.data.recently_resolved.length}
-        <Collapsible.Root bind:open={expanded} class="mt-3 border-t pt-2">
-          <Collapsible.Trigger class="flex w-full items-center gap-1 rounded-item py-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted">
-            <CaretRightIcon class={expanded ? 'rotate-90' : undefined} /> {$t('bots.resolved')} {todos.data.recently_resolved.length}
-          </Collapsible.Trigger>
-          <Collapsible.Content>
-            <ResolvedTodos groups={[{bot, items: todos.data.recently_resolved}]} onjump={(_, item) => onjump(item)} oncontext={(_, item) => oncontext(item.id)} onreopen={(_, item) => onreopen(item.id)} />
-          </Collapsible.Content>
-        </Collapsible.Root>
+        <ResolvedTodoSection bind:expanded count={todos.data.recently_resolved.length}>
+          <ResolvedTodos groups={[{bot, items: todos.data.recently_resolved}]} onjump={(_, item) => onjump(item)} oncontext={(_, item) => oncontext(item.id)} onreopen={(_, item) => onreopen(item.id)} />
+        </ResolvedTodoSection>
       {/if}
     {:else}<p role="status">{$t('common.loading')}</p>{/if}
   </Tabs.Content>

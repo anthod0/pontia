@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
   import BotTopicTag from './BotTopicTag.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
@@ -10,9 +9,8 @@
   import { todoSummary } from '$lib/botQuote'
   import type { Bot, BotMessage } from '../../api/types'
 
-  let { groups, status, showBot = false, onjump, oncontext, onreopen }: {
+  let { groups, showBot = false, onjump, oncontext, onreopen }: {
     groups: { bot: Bot; items: BotMessage[] }[]
-    status?: Snippet
     showBot?: boolean
     onjump: (bot: Bot, item: BotMessage) => void
     oncontext: (bot: Bot, item: BotMessage) => void
@@ -42,7 +40,6 @@
   }
 </script>
 
-{@render status?.()}
 {#each days as [day, entries] (day)}
   <section class="mb-4">
     <h3 class="px-1 py-1.5 text-xs font-medium text-muted-foreground">{dayLabel(entries[0].date, $currentLocale)}</h3>
@@ -68,6 +65,4 @@
       {/each}
     </ul>
   </section>
-{:else}
-  {#if !status}<p role="status" class="px-1 py-6 text-sm text-muted-foreground">{$t('bots.noResolved')}</p>{/if}
 {/each}

@@ -1,3 +1,4 @@
+import { setBotBookmark } from "./botBookmarks";
 import { isAbortError } from "../../api/client";
 import { ApiError } from "../../api/errors";
 import { createTopicCommands } from "./topicCommands.svelte";
@@ -443,28 +444,21 @@ export function createBotChat(botId: string) {
       : undefined;
     const original = previous && bookmarkOrderTime(previous);
     try {
-      const message = await device.api.setBotBookmark(botId, id, marked);
+      const message = await setBotBookmark(device, botId, id, marked);
       timeline.message(message);
       if (view.topic && message.topics?.some((topic) => topic.id === view.topic))
         detail.received(view.topic, message);
       if (restoreTime && message.bookmarked_at)
         restoredBookmarks[id] = { saved: message.bookmarked_at, original: restoreTime };
       else delete restoredBookmarks[id];
-      if (!marked) {
-        device.queryClient.setQueryData<(typeof message)[]>(key, (items) =>
-          items?.filter((item) => item.id !== id),
-        );
-        if (undo)
-          toast.success(translate("bots.bookmarkRemoved"), {
-            duration: 6000,
-            action: {
-              label: translate("common.undo"),
-              onClick: () => void changeBookmark(id, true, false, original),
-            },
-          });
-      }
-      void device.queryClient.invalidateQueries({ queryKey: key });
-      void device.queryClient.invalidateQueries({ queryKey: ["bot-message-context", botId] });
+      if (!marked && undo)
+        toast.success(translate("bots.bookmarkRemoved"), {
+          duration: 6000,
+          action: {
+            label: translate("common.undo"),
+            onClick: () => void changeBookmark(id, true, false, original),
+          },
+        });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 });
     }
