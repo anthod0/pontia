@@ -74,11 +74,13 @@ describe("event builders", () => {
       data: { terminal_leaf_id: null },
     });
     expect(buildTurnCompletedEvent(context).data.runtime_id).toBe(context.runtimeId);
-    expect(buildTurnFailedEvent(context, "boom")).toMatchObject({
+    expect(buildTurnFailedEvent(context, { code: "error", message: "boom" })).toMatchObject({
       type: "turn.failed",
       data: { failure_message: "boom" },
     });
-    expect(buildTurnFailedEvent(context, "boom").data.runtime_id).toBe(context.runtimeId);
+    expect(buildTurnFailedEvent(context, { code: "error", message: "boom" }).data.runtime_id).toBe(
+      context.runtimeId,
+    );
   });
 
   test("truncates turn.output summaries to 200 Unicode characters", () => {
@@ -94,7 +96,7 @@ describe("event builders", () => {
       buildTurnOutputEvent(context, "a"),
       buildTurnCompletedEvent(context),
       buildTurnInterruptedEvent(context),
-      buildTurnFailedEvent(context, "failure"),
+      buildTurnFailedEvent(context, { code: "error", message: "failure" }),
     ];
     for (const event of events) {
       expect(event.report_key).toMatch(/\S/);

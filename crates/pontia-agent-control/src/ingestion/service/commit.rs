@@ -205,11 +205,19 @@ impl EventCommitter {
         }
         if matches!(
             event.event_type,
-            EventType::RuntimeExited | EventType::SessionExited
+            EventType::RuntimeExited | EventType::SessionExited | EventType::SessionError
         ) && let Some(fingerprint) = event.payload["process_fingerprint"].as_str()
         {
-            let current: Option<String> = sqlx::query_scalar("SELECT process_fingerprint FROM session_runtimes WHERE runtime_id = ? AND session_id = ?")
-                .bind(event.payload["runtime_id"].as_str()).bind(&event.session_id).fetch_optional(&mut *tx).await?.flatten();
+            let current: Option<String> = sqlx::query_scalar(
+                "SELECT process_fingerprint FROM session_runtimes
+                 WHERE runtime_id = ? AND session_id = ? AND (? OR state IN ('starting','running'))",
+            )
+            .bind(event.payload["runtime_id"].as_str())
+            .bind(&event.session_id)
+            .bind(event.event_type != EventType::SessionError)
+            .fetch_optional(&mut *tx)
+            .await?
+            .flatten();
             if current.as_deref() != Some(fingerprint) {
                 return Err(Error::StateConflict(
                     "Process observation has been replaced".into(),

@@ -14,7 +14,8 @@ impl ClientEventInterpreter for PiEventInterpreter {
             EventType::SessionExited => EventType::RuntimeExited,
             EventType::SessionError
                 if event.payload["reason"] == "startup_timeout"
-                    || event.payload["reason"] == "startup_failed" =>
+                    || event.payload["reason"] == "startup_failed"
+                    || event.payload["reason"] == "agent_process_exited" =>
             {
                 EventType::RuntimeExited
             }

@@ -36,9 +36,9 @@ pub const SPEC: AgentClientSpec = AgentClientSpec {
             process_observation: Some(
                 pontia_agent_control::client_contract::ProcessObservationBehavior {
                     role: CONTROL_RUNTIME_ROLE,
-                    observe_starting: false,
-                    exit_event: pontia_agent_control::PontiaEventType::SessionExited,
-                    exit_reason: "agent_process_fingerprint_missing",
+                    observe_starting: true,
+                    exit_event: pontia_agent_control::PontiaEventType::SessionError,
+                    exit_reason: "agent_process_exited",
                 },
             ),
             ..pontia_agent_control::client_contract::SessionLifecycleBehavior::DEFAULT

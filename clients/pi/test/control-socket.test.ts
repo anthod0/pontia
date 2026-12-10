@@ -749,7 +749,7 @@ test("extension reload retains the socket and FIFO while a ready receipt is outs
   install();
   await handlers.session_start({ reason: "reload" }, context);
   await handlers.agent_start({}, context);
-  await handlers.agent_end({ messages: [] }, context);
+  await handlers.agent_end({ messages: [{ role: "assistant", stopReason: "stop" }] }, context);
   expect(facts).toEqual(["session.ready"]);
   acknowledge!();
   await vi.waitFor(() =>

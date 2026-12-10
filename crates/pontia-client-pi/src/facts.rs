@@ -1,4 +1,7 @@
-use pontia_core::{Error, Result, domain::EventType};
+use pontia_core::{
+    Error, Result,
+    domain::{EventType, FailureCategory, FailureInfo},
+};
 use serde_json::{Value, json};
 
 pub fn normalize_payload(event_type: EventType, data: Value) -> Result<Value> {
@@ -49,7 +52,7 @@ pub fn normalize_payload(event_type: EventType, data: Value) -> Result<Value> {
                     .unwrap_or(Value::Null),
             }
         }),
-        EventType::TurnCompleted | EventType::TurnInterrupted => json!({
+        EventType::TurnCompleted | EventType::TurnInterrupted | EventType::TurnFailed => json!({
             "timeline_anchor": {
                 "terminal_leaf_id": object
                     .get("terminal_leaf_id")
@@ -58,24 +61,29 @@ pub fn normalize_payload(event_type: EventType, data: Value) -> Result<Value> {
                     .unwrap_or(Value::Null),
             }
         }),
-        EventType::TurnFailed => json!({
-            "failure": {
-                "message": object
-                    .get("failure_message")
-                    .or_else(|| data.pointer("/failure/message"))
-                    .cloned()
-                    .unwrap_or(Value::Null),
-            },
-            "timeline_anchor": {
-                "terminal_leaf_id": object
-                    .get("terminal_leaf_id")
-                    .or_else(|| data.pointer("/timeline_anchor/terminal_leaf_id"))
-                    .cloned()
-                    .unwrap_or(Value::Null),
-            }
-        }),
-        _ => data,
+        _ => return Ok(data),
     };
+    if event_type == EventType::TurnFailed {
+        let message = object
+            .get("failure_message")
+            .or_else(|| data.pointer("/failure/message"))
+            .and_then(Value::as_str)
+            .unwrap_or("Pi turn failed");
+        let mut failure = FailureInfo::from_message(message);
+        failure.code = object
+            .get("failure_code")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        match failure.code.as_deref() {
+            Some("length") => {
+                failure.category = FailureCategory::Model;
+                failure.retryable = false;
+            }
+            Some("missing_assistant_message") => failure.category = FailureCategory::Protocol,
+            _ => {}
+        }
+        payload["failure"] = json!(failure);
+    }
     if let Some(runtime_id) = runtime_id {
         payload["runtime_id"] = runtime_id;
     }

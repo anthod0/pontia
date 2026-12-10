@@ -177,20 +177,26 @@ impl SqliteSessionRuntimeRepository {
         &self,
         client_type: &str,
         role: &str,
-        observe_starting: bool,
+        startup_grace_seconds: Option<i64>,
+        session_id: Option<&str>,
     ) -> Result<Vec<ActiveProcessBindingRow>> {
         Ok(sqlx::query_as(
             r#"SELECT s.session_id, s.client_type, r.runtime_id, r.role,
             r.process_fingerprint
             FROM sessions s
             JOIN session_runtimes r ON r.session_id = s.session_id
-            WHERE s.client_type = ? AND r.role = ?
-              AND (r.state = 'running' OR (? AND r.state = 'starting'))
+            WHERE s.client_type = ?2 AND r.role = ?3
+              AND (?1 IS NULL OR s.session_id = ?1)
+              AND (r.state = 'running' OR (r.state = 'starting' AND
+                unixepoch('now','subsec') - (SELECT unixepoch(e.created_at,'subsec') FROM events e
+                    WHERE e.session_id=s.session_id AND e.event_type IN ('session.starting','session.resuming')
+                    ORDER BY e.rowid DESC LIMIT 1) >= ?4))
 "#,
         )
+        .bind(session_id)
         .bind(client_type)
         .bind(role)
-        .bind(observe_starting)
+        .bind(startup_grace_seconds)
         .fetch_all(&self.pool)
         .await?)
     }

@@ -646,3 +646,43 @@ async fn failed_transaction_is_not_a_permanent_rejection_or_a_committed_event() 
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn failed_turns_persist_pi_codes_and_provider_diagnostics() {
+    for (code, message, category, retryable) in [
+        ("length", "output limit reached", "model", false),
+        ("error", "HTTP 503\nprovider detail", "network", true),
+        (
+            "missing_assistant_message",
+            "no assistant message",
+            "protocol",
+            false,
+        ),
+    ] {
+        let fixture = Fixture::new("pi").await;
+        let turn = fixture.start().await;
+        fixture
+            .report(
+                EventType::TurnFailed,
+                Some(&turn),
+                json!({
+                    "runtime_id":"runtime", "failure_code":code, "failure_message":message,
+                }),
+            )
+            .await
+            .unwrap();
+        let raw: String = sqlx::query_scalar("SELECT failure FROM turns WHERE turn_id=?")
+            .bind(turn)
+            .fetch_one(&fixture.state.db())
+            .await
+            .unwrap();
+        let failure: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(failure["category"], category);
+        assert_eq!(failure["summary"], message.lines().next().unwrap());
+        assert_eq!(failure["retryable"], retryable);
+        assert_eq!(failure["code"], code);
+        if code == "error" {
+            assert_eq!(failure["detail"], message);
+        }
+    }
+}

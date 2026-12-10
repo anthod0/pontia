@@ -283,7 +283,7 @@ test("the default extension streams over its registered connection and closes th
     await vi.waitFor(() =>
       expect(calls.filter((call) => call.method === "liveOutput.publish")).toHaveLength(1),
     );
-    await handlers.agent_end({ messages: [] }, context);
+    await handlers.agent_end({ messages: [{ role: "assistant", stopReason: "stop" }] }, context);
     await vi.waitFor(() =>
       expect(calls.some((call) => call.params.type === "stream_closed")).toBe(true),
     );

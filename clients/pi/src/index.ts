@@ -37,7 +37,7 @@ import {
   agentEndWasInterrupted,
   assistantDeltaFromEvent,
   assistantTextFromMessage,
-  errorMessageFromAgentEnd,
+  failureFromAgentEnd,
   lastAssistantTextFromMessages,
   thinkingDeltaFromEvent,
   userTextFromMessage,
@@ -1062,7 +1062,7 @@ export function createPontiaPiExtension(
     if (agentEndWasInterrupted(event, ctx?.signal)) {
       report(buildTurnInterruptedEvent(state.context, terminalLeafId));
     } else {
-      const failure = errorMessageFromAgentEnd(event);
+      const failure = failureFromAgentEnd(event);
       if (failure) {
         report(buildTurnFailedEvent(state.context, failure, terminalLeafId));
       } else {

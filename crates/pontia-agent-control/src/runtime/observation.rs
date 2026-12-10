@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{os::unix::process::ExitStatusExt, time::Duration};
 
 use serde_json::json;
 use sqlx::SqlitePool;
@@ -19,6 +19,7 @@ use crate::{
 
 const PROCESS_OBSERVATION_INTERVAL: Duration = Duration::from_secs(10);
 const PROCESS_OBSERVATION_RETRY_DELAY: Duration = Duration::from_secs(1);
+const STARTUP_GRACE_SECONDS: i64 = 3;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 const STARTUP_TIMEOUT_SWEEP_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -145,7 +146,10 @@ impl RuntimeObservationService {
                 .active_process_bindings(
                     client.spec.client_type,
                     observation.role,
-                    observation.observe_starting,
+                    observation
+                        .observe_starting
+                        .then_some(STARTUP_GRACE_SECONDS),
+                    None,
                 )
                 .await?;
             for binding in bindings {
@@ -170,26 +174,21 @@ impl RuntimeObservationService {
         let Some(client_spec) = self.clients.spec(&session.client_type) else {
             return Ok(());
         };
-        if client_spec.adapter.lifecycle.process_observation.is_some() {
-            let repository = SqliteSessionRuntimeRepository::new(self.pool.clone());
-            let Some(runtime_id) = repository
-                .runtime_id(session_id, client_spec.adapter.control_runtime_role)
-                .await?
-            else {
-                return Ok(());
-            };
-            let Some(record) = repository.get(&runtime_id).await? else {
-                return Ok(());
-            };
-            return self
-                .observe_process(ActiveProcessBindingRow {
-                    session_id: session_id.into(),
-                    client_type: session.client_type,
-                    runtime_id,
-                    role: record.role,
-                    process_fingerprint: record.process_fingerprint,
-                })
-                .await;
+        if let Some(observation) = client_spec.adapter.lifecycle.process_observation {
+            let bindings = SqliteSessionRuntimeRepository::new(self.pool.clone())
+                .active_process_bindings(
+                    &session.client_type,
+                    observation.role,
+                    observation
+                        .observe_starting
+                        .then_some(STARTUP_GRACE_SECONDS),
+                    Some(session_id),
+                )
+                .await?;
+            for binding in bindings {
+                self.observe_process(binding).await?;
+            }
+            return Ok(());
         }
         match client_spec.adapter.runtime {
             RuntimeBehavior::Tmux(_) => return Ok(()),
@@ -234,15 +233,48 @@ impl RuntimeObservationService {
         else {
             return Ok(());
         };
-        self.record_process_exit(binding, observation).await
+        self.record_process_exit(binding, observation, &fingerprint)
+            .await
     }
 
     async fn record_process_exit(
         &self,
         binding: ActiveProcessBindingRow,
         observation: crate::client_contract::ProcessObservationBehavior,
+        fingerprint: &ProcessFingerprint,
     ) -> Result<()> {
         let event_type = observation.exit_event;
+        let mut payload = json!({
+            "runtime_id": binding.runtime_id,
+            "role": binding.role,
+            "reason": observation.exit_reason,
+            "process_fingerprint": binding.process_fingerprint,
+        });
+        if event_type == PontiaEventType::SessionError {
+            use pontia_core::domain::{FailureCategory, FailureInfo};
+            let exit = pontia_runtime::process_exit(fingerprint);
+            let code = exit.as_ref().and_then(|exit| {
+                exit.status
+                    .code()
+                    .map(|code| format!("exit_code:{code}"))
+                    .or_else(|| {
+                        exit.status
+                            .signal()
+                            .map(|signal| format!("signal:{signal}"))
+                    })
+            });
+            let detail = exit
+                .as_ref()
+                .filter(|exit| !exit.stderr_tail.is_empty())
+                .map(|exit| String::from_utf8_lossy(&exit.stderr_tail).into_owned());
+            payload["failure"] = json!(FailureInfo {
+                category: FailureCategory::ClientProcess,
+                summary: format!("{} process exited unexpectedly", binding.client_type),
+                detail,
+                code,
+                retryable: true,
+            });
+        }
         self.ingest_service()
             .ingest_runtime_observation_event(PontiaEvent::new(
                 binding.session_id,
@@ -250,12 +282,7 @@ impl RuntimeObservationService {
                 PontiaEventSource::RuntimeManager,
                 binding.client_type,
                 event_type,
-                json!({
-                    "runtime_id": binding.runtime_id,
-                    "role": binding.role,
-                    "reason": observation.exit_reason,
-                    "process_fingerprint": binding.process_fingerprint,
-                }),
+                payload,
             ))
             .await?;
         Ok(())

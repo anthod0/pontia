@@ -325,7 +325,7 @@ async fn old_process_observation_cannot_exit_restarted_runtime() {
         ))
         .await
         .unwrap();
-    assert!(app.event_ingest_service().ingest_runtime_observation_event(PontiaEvent::new("session",None,PontiaEventSource::RuntimeManager,"pi",PontiaEventType::SessionExited,json!({"runtime_id":"runtime","process_fingerprint":"old-process","reason":"process_exit"}))).await.is_err());
+    assert!(app.event_ingest_service().ingest_runtime_observation_event(PontiaEvent::new("session",None,PontiaEventSource::RuntimeManager,"pi",PontiaEventType::SessionError,json!({"runtime_id":"runtime","process_fingerprint":"old-process","reason":"agent_process_exited"}))).await.is_err());
     assert_eq!(states(&app).await, ("starting".into(), "starting".into()));
 }
 
@@ -436,4 +436,54 @@ async fn timeout_and_error_exit_terminate_the_recorded_headless_process() {
             Some(15)
         );
     }
+}
+
+#[tokio::test]
+async fn startup_crash_reports_exit_status_and_stderr_after_grace_period() {
+    let (app, root) = fixture().await;
+    let mut command = std::process::Command::new("sh");
+    command.args(["-c", "echo 'provider unavailable' >&2; exit 23"]);
+    let child = pontia_runtime::DiagnosedChild::spawn(
+        command,
+        std::fs::File::create(root.path().join("stderr.log")).unwrap(),
+    )
+    .unwrap();
+    let process = child.fingerprint.clone().unwrap();
+    child.reap();
+    sqlx::query("UPDATE session_runtimes SET process_fingerprint=?")
+        .bind(serde_json::to_string(&process).unwrap())
+        .execute(&app.db())
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE events SET created_at='2099-01-01T00:00:00Z' WHERE event_type='session.starting'",
+    )
+    .execute(&app.db())
+    .await
+    .unwrap();
+    app.runtime_observer()
+        .observe_session("session")
+        .await
+        .unwrap();
+    assert_eq!(states(&app).await, ("starting".into(), "starting".into()));
+    sqlx::query(
+        "UPDATE events SET created_at='2000-01-01T00:00:00Z' WHERE event_type='session.starting'",
+    )
+    .execute(&app.db())
+    .await
+    .unwrap();
+    app.runtime_observer()
+        .sweep_active_processes()
+        .await
+        .unwrap();
+    assert_eq!(states(&app).await, ("error".into(), "exited".into()));
+    let payload: String =
+        sqlx::query_scalar("SELECT payload FROM events WHERE event_type='session.error'")
+            .fetch_one(&app.db())
+            .await
+            .unwrap();
+    let failure = &serde_json::from_str::<Value>(&payload).unwrap()["failure"];
+    assert_eq!(failure["category"], "client_process");
+    assert_eq!(failure["code"], "exit_code:23");
+    assert_eq!(failure["detail"], "provider unavailable\n");
 }

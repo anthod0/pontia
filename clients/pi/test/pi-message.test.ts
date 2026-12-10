@@ -3,7 +3,7 @@ import {
   agentEndWasInterrupted,
   assistantDeltaFromEvent,
   assistantTextFromMessage,
-  errorMessageFromAgentEnd,
+  failureFromAgentEnd,
   lastAssistantTextFromMessages,
 } from "../src/pi-message.js";
 
@@ -39,15 +39,15 @@ describe("pi message helpers", () => {
       ]),
     ).toBe("last");
     expect(
-      errorMessageFromAgentEnd({
+      failureFromAgentEnd({
         messages: [{ role: "assistant", stopReason: "error", errorMessage: "boom" }],
       }),
-    ).toBe("boom");
+    ).toEqual({ code: "error", message: "boom" });
     expect(
-      errorMessageFromAgentEnd({
+      failureFromAgentEnd({
         messages: [{ role: "assistant", stopReason: "error" }],
       }),
-    ).toBe("pi agent reported an error");
+    ).toMatchObject({ code: "error" });
     expect(
       agentEndWasInterrupted({
         messages: [{ role: "assistant", stopReason: "aborted" }],

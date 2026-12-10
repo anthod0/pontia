@@ -1760,7 +1760,7 @@ describe("pontia pi extension lifecycle", () => {
     await handlers.agent_start({}, {});
     await handlers.message_update({ assistantMessageEvent: { text_delta: "hello " } }, {});
     await handlers.message_update({ assistantMessageEvent: { text_delta: "world" } }, {});
-    await handlers.agent_end({ messages: [] }, {});
+    await handlers.agent_end({ messages: [{ role: "assistant", stopReason: "stop" }] }, {});
 
     expect(reported.map((event) => event.type)).toEqual([
       "turn.started",
@@ -1825,7 +1825,10 @@ describe("pontia pi extension lifecycle", () => {
     await starting;
 
     leafId = "entry_after_turn";
-    await handlers.agent_end({ messages: [] }, hookContext);
+    await handlers.agent_end(
+      { messages: [{ role: "assistant", stopReason: "stop" }] },
+      hookContext,
+    );
 
     releaseStarted();
     const completed = report.mock.calls.find(([, event]) => event.type === "turn.completed")?.[1];
@@ -1909,7 +1912,7 @@ describe("pontia pi extension lifecycle", () => {
       { message: { role: "assistant", content: [{ type: "text", text: "final answer" }] } },
       {},
     );
-    await handlers.agent_end({ messages: [] }, {});
+    await handlers.agent_end({ messages: [{ role: "assistant", stopReason: "stop" }] }, {});
 
     expect(reported.map((event) => event.type)).toEqual([
       "turn.started",
@@ -2041,7 +2044,7 @@ describe("pontia pi extension lifecycle", () => {
       { type: "text_delta", contentIndex: 1, delta: "answer" },
     ])
       await handlers.message_update({ assistantMessageEvent }, {});
-    await handlers.agent_end({ messages: [] }, {});
+    await handlers.agent_end({ messages: [{ role: "assistant", stopReason: "stop" }] }, {});
 
     expect(appendReasoning.mock.calls).toEqual([["Reading"]]);
     expect(appendText.mock.calls).toEqual([["answer"]]);
@@ -2100,7 +2103,7 @@ describe("pontia pi extension lifecycle", () => {
       { assistantMessageEvent: { type: "text_delta", delta: "continuing" } },
       {},
     );
-    await handlers.agent_end({ messages: [] }, {});
+    await handlers.agent_end({ messages: [{ role: "assistant", stopReason: "stop" }] }, {});
     expect(reported.map((event) => event.type)).toEqual([
       "turn.started",
       "turn.output",
@@ -2172,7 +2175,7 @@ describe("pontia pi extension lifecycle", () => {
         ctx,
       );
       leafId = "replacement_answer";
-      await handlers.agent_end({ messages: [] }, ctx);
+      await handlers.agent_end({ messages: [{ role: "assistant", stopReason: "stop" }] }, ctx);
 
       const started = reported.filter((event) => event.type === "turn.started");
       expect(started).toHaveLength(2);
@@ -2217,7 +2220,7 @@ describe("pontia pi extension lifecycle", () => {
 
     await handlers.agent_start({}, {});
     await handlers.message_update({ assistantMessageEvent: { text_delta: "hello" } }, {});
-    await handlers.agent_end({ messages: [] }, {});
+    await handlers.agent_end({ messages: [{ role: "assistant", stopReason: "stop" }] }, {});
     await handlers.agent_end({ messages: [] }, {});
 
     expect(reported.map((event) => event.type)).toEqual([
@@ -2273,6 +2276,17 @@ describe("pontia pi extension lifecycle", () => {
     expect(reported[1].data).toEqual({ runtime_id: "rtinst_1", terminal_leaf_id: null });
   });
 
+  test.each([
+    { messages: [], code: "missing_assistant_message" },
+    { messages: [{ role: "assistant", stopReason: "length" }], code: "length" },
+  ])("reports turn.failed for $code", async ({ messages, code }) => {
+    const { handlers, reported } = await installBound();
+    await handlers.agent_start({}, {});
+    await handlers.agent_end({ messages }, {});
+    expect(reported.map((event) => event.type)).toEqual(["turn.started", "turn.failed"]);
+    expect(reported[1].data.failure_code).toBe(code);
+  });
+
   test("reports turn.failed when Pi ends with an errored assistant message", async () => {
     const { handlers, reported } = await installBound();
 
@@ -2295,6 +2309,7 @@ describe("pontia pi extension lifecycle", () => {
     expect(reported[1].data).toEqual({
       runtime_id: "rtinst_1",
       failure_message: "model failed",
+      failure_code: "error",
       terminal_leaf_id: null,
     });
   });

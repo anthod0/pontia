@@ -3,6 +3,7 @@ use std::{
     io::{BufRead, BufReader},
     path::Path,
     sync::Arc,
+    time::Duration,
 };
 
 use pontia_agent_control::ClientControlStore;
@@ -301,7 +302,7 @@ impl ClientSession for PiSession {
             match control.shutdown(&target.session_id, runtime).await {
                 Ok(()) => Ok(ClientExitOutcome::Requested),
                 Err(error @ Error::Unavailable(_)) => {
-                    let _guard = control.lock_identity().await;
+                    let identity_guard = control.lock_identity().await;
                     events.store().validate_target(target).await?;
                     if control.connected_to(&target.session_id, runtime).await? {
                         return Err(error);
@@ -316,9 +317,25 @@ impl ClientSession for PiSession {
                     let Some(fingerprint) = fingerprint else {
                         return Err(error);
                     };
-                    pontia_runtime::GenericRuntimeManager
-                        .terminate_process(&serde_json::from_str(&fingerprint)?)?;
-                    Ok(ClientExitOutcome::Requested)
+                    let process: pontia_runtime::ProcessFingerprint =
+                        serde_json::from_str(&fingerprint)?;
+                    if process.observe() != pontia_runtime::ProcessObservation::Alive {
+                        return Err(error);
+                    }
+                    pontia_runtime::GenericRuntimeManager.terminate_process(&process)?;
+                    drop(identity_guard);
+                    tokio::time::timeout(Duration::from_secs(30), async {
+                        while process.observe() != pontia_runtime::ProcessObservation::Exited {
+                            tokio::time::sleep(Duration::from_millis(50)).await;
+                        }
+                    })
+                    .await
+                    .map_err(|_| {
+                        Error::ControlUnknown("Pi process exit has not been confirmed".into())
+                    })?;
+                    Ok(ClientExitOutcome::Confirmed {
+                        reason: "management_exit".into(),
+                    })
                 }
                 Err(error) => Err(error),
             }

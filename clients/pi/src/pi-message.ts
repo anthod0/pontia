@@ -78,12 +78,28 @@ export function agentEndWasInterrupted(event: PiAgentEndEventLike, signal?: Abor
   );
 }
 
-export function errorMessageFromAgentEnd(event: PiAgentEndEventLike): string | undefined {
+export interface PiTurnFailure {
+  code: "length" | "missing_assistant_message" | "error";
+  message: string;
+}
+
+export function failureFromAgentEnd(event: PiAgentEndEventLike): PiTurnFailure | undefined {
   const assistant = lastAssistantMessageFromAgentEnd(event);
-  if (assistant?.stopReason !== "error") return undefined;
-  return typeof assistant.errorMessage === "string" && assistant.errorMessage.length > 0
-    ? assistant.errorMessage
-    : "pi agent reported an error";
+  if (!assistant) {
+    return {
+      code: "missing_assistant_message",
+      message: "Pi ended the turn without an assistant message",
+    };
+  }
+  const code = assistant.stopReason;
+  if (code !== "error" && code !== "length") return undefined;
+  const message =
+    typeof assistant.errorMessage === "string" && assistant.errorMessage.trim()
+      ? assistant.errorMessage
+      : code === "length"
+        ? "Pi reached the model output limit"
+        : "pi agent reported an error";
+  return { code, message };
 }
 
 export function lastAssistantTextFromMessages(messages: unknown): string | undefined {

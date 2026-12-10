@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { PiTurnFailure } from "./pi-message.js";
 import type { TurnContext } from "./context.js";
 import type { SessionContext } from "./session.js";
 
@@ -371,11 +372,12 @@ export function buildTurnCompletedEvent(
 
 export function buildTurnFailedEvent(
   context: TurnContext,
-  message: string,
+  failure: PiTurnFailure,
   terminalLeafId: string | null = null,
 ): InternalEvent {
   return turnFact(context, "turn.failed", {
-    failure_message: message,
+    failure_message: failure.message,
+    failure_code: failure.code,
     terminal_leaf_id: terminalLeafId,
   });
 }
