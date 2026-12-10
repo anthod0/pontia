@@ -238,7 +238,7 @@
   "bots.messagesPanel": "消息",
   "bots.noTopicBookmarks": "本话题还没有收藏",
   "bots.viewAllBookmarks": "查看全部收藏 · {n}",
-  "bots.allMessagesHint": "{name} 的全部消息，含主聊天",
+  "bots.allMessagesHint": "主聊天和所有话题",
   "bots.bookmarkHint": "在消息菜单中选择收藏",
   "bots.markTodo": "标记为待办",
   "bots.noRelated": "这条消息没有引用或关联的其他消息",

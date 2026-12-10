@@ -238,7 +238,7 @@
   "bots.messagesPanel": "メッセージ",
   "bots.noTopicBookmarks": "このトピックにはブックマークがありません",
   "bots.viewAllBookmarks": "すべてのブックマークを見る · {n}",
-  "bots.allMessagesHint": "メインチャットを含む {name} の全メッセージ",
+  "bots.allMessagesHint": "メインチャットと全トピック",
   "bots.bookmarkHint": "メッセージメニューで「ブックマーク」を選択してください。",
   "bots.markTodo": "タスクにする",
   "bots.noRelated": "このメッセージに引用やリンクはありません",

@@ -238,7 +238,7 @@
   "bots.messagesPanel": "Messages",
   "bots.noTopicBookmarks": "No bookmarks in this topic",
   "bots.viewAllBookmarks": "View all bookmarks · {n}",
-  "bots.allMessagesHint": "All messages from {name}, including the main chat",
+  "bots.allMessagesHint": "Main chat and all topics",
   "bots.bookmarkHint": "Choose Bookmark in the message menu.",
   "bots.markTodo": "Mark as todo",
   "bots.noRelated": "This message has no quoted or linked messages",

@@ -33,6 +33,7 @@
     bookmarkOrderTime: (item: BotMessage) => string
     onbookmarkchange: (id: string, marked: boolean, undo: boolean) => Promise<void>
   } = $props()
+  let controlsWidth = $state(0)
   const device = useDeviceRuntime()
   const todos = createQuery(() => ({ ...botTodosQuery(device, bot.bot_id, scope), enabled: active, staleTime: 0 }), () => device.queryClient)
   const bookmarks = createQuery(() => ({
@@ -51,9 +52,9 @@
 </script>
 
 <Tabs.Root bind:value={list} class="min-w-0 gap-3">
-  <div class={['flex flex-wrap items-center gap-1', mobile && 'sticky top-0 z-10 bg-popover py-2 mr-10']}>
+  <div bind:clientWidth={controlsWidth} class={['flex flex-wrap items-center gap-1', mobile && 'sticky top-0 z-10 bg-popover py-2 mr-10']}>
     <BotMessageTabs todos={todos.data?.open.length} bookmarks={items?.length} onPopover={mobile} />
-    {#if topicId}<BotTodoScope {topicId} {topicTitle} botName={bot.name} bind:scope />{/if}
+    {#if topicId}<BotTodoScope {topicId} {topicTitle} {controlsWidth} bind:scope />{/if}
   </div>
   <Tabs.Content value="todo">
     {#if todos.error}
