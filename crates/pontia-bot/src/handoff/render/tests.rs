@@ -377,11 +377,11 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
     for doc in [&main, &topic] {
         for command in [
             "Your `AGENTS.md`",
-            "--kind user",
+            "`user` memory",
             "Regular memory",
             "helper create",
             "pontia workflow run",
-            "memory search",
+            "memory create/list/update/archive/search/retrieve/read/neighbors/use",
             "pontia bot send-to-user",
         ] {
             assert!(doc.contains(command), "{command}");
