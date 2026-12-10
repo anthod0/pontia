@@ -70,7 +70,9 @@ pub(super) async fn load(
         Some(crate::RestrictedExecution::Antigravity)
     ) {
         crate::antigravity::configure_launch(
+            store,
             adapter.root.get().ok_or_else(unavailable)?,
+            cwd,
             mode,
             &mut launch,
         )?;

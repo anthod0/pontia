@@ -1,0 +1,11 @@
+{
+  "bot-files": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "PONTIA_HOOK_COMMAND" }]
+      }
+    ]
+  }
+}

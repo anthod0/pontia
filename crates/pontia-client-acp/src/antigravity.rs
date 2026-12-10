@@ -1,7 +1,12 @@
+#[cfg(test)]
+mod bot_tests;
 pub(crate) mod quota;
 
 use crate::AcpLaunch;
-use pontia_agent_control::client_contract::LaunchFile;
+use pontia_agent_control::{
+    ClientControlStore,
+    client_contract::{LaunchFile, install_launch_file},
+};
 use pontia_core::SessionMode;
 use std::{fs, io, os::unix::fs::symlink, path::Path};
 
@@ -20,11 +25,17 @@ subagent: false
 }];
 
 pub(crate) fn configure_launch(
+    store: &ClientControlStore,
     home: &Path,
+    cwd: &Path,
     mode: SessionMode,
     launch: &mut AcpLaunch,
-) -> io::Result<()> {
-    if mode == SessionMode::Restricted {
+) -> pontia_core::Result<()> {
+    if mode == SessionMode::Bot {
+        store.require_managed_launch_directory(cwd)?;
+        install_bot_files(cwd)?;
+    }
+    if matches!(mode, SessionMode::Restricted | SessionMode::Bot) {
         let data = home.join("clients/antigravity");
         fs::create_dir_all(&data)?;
         if let Some(user_home) = std::env::home_dir() {
@@ -34,14 +45,44 @@ pub(crate) fn configure_launch(
             "--gemini-dir".into(),
             data.to_string_lossy().into_owned(),
             "--agent".into(),
-            "pontia-restricted".into(),
-            "--include-default-customizations=false".into(),
+            if mode == SessionMode::Bot {
+                "pontia-bot"
+            } else {
+                "pontia-restricted"
+            }
+            .into(),
         ]);
+        if mode == SessionMode::Restricted {
+            launch
+                .args
+                .push("--include-default-customizations=false".into());
+        }
     }
     if mode.bypasses_approvals() {
         launch.args.push("--dangerously-skip-permissions".into());
     }
     Ok(())
+}
+
+fn install_bot_files(cwd: &Path) -> pontia_core::Result<()> {
+    const SCRIPT: &str = ".agents/pontia-check-files.py";
+    let path = cwd.canonicalize()?.join(SCRIPT);
+    let path = path
+        .to_str()
+        .ok_or_else(|| pontia_core::Error::Domain("Bot hook path must be UTF-8".into()))?;
+    let command = format!(
+        "python3 -I '{}' || printf '%s\\n' '{{\"decision\":\"deny\",\"reason\":\"Bot hook unavailable\"}}'",
+        path.replace('\'', "'\\''")
+    );
+    let hooks = include_str!("antigravity/bot-hooks.json")
+        .replace("\"PONTIA_HOOK_COMMAND\"", &serde_json::to_string(&command)?);
+    install_launch_file(cwd, SCRIPT, include_bytes!("antigravity/check-files.py"))?;
+    install_launch_file(cwd, ".agents/hooks.json", hooks.as_bytes())?;
+    install_launch_file(
+        cwd,
+        ".agents/agents/pontia-bot.md",
+        include_bytes!("antigravity/pontia-bot.md"),
+    )
 }
 
 fn link_default_token(data: &Path, user_home: &Path) -> io::Result<()> {

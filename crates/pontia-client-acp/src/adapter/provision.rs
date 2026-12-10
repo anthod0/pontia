@@ -139,7 +139,7 @@ pub(super) fn provision<'a>(
             definition.restricted_execution,
             Some(crate::RestrictedExecution::Antigravity)
         ) {
-            crate::antigravity::configure_launch(&root, request.mode, &mut launch)?;
+            crate::antigravity::configure_launch(&store, &root, &cwd, request.mode, &mut launch)?;
         }
         peer::runtime_event(
             &events,

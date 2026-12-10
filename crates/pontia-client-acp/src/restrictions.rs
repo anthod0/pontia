@@ -150,7 +150,7 @@ impl SessionPolicy {
             }
             (
                 Some(RestrictedExecution::Antigravity),
-                SessionMode::Restricted | SessionMode::Yolo,
+                SessionMode::Restricted | SessionMode::Yolo | SessionMode::Bot,
             )
             | (_, SessionMode::Default) => {}
             _ => {

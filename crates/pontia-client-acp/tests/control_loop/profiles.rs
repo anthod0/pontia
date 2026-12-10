@@ -334,6 +334,95 @@ async fn antigravity_prepares_its_workspace_agent_again_on_process_recovery() {
     h.stop().await;
 }
 
+#[tokio::test]
+async fn antigravity_bot_restores_project_hooks_and_agent_before_load() {
+    let h = Harness::new(&[("ACP_ANTIGRAVITY", "1")]).await;
+    let cwd = h.root.path().join("bot/alice");
+    std::fs::create_dir_all(&cwd).unwrap();
+    let request = CreateSessionRequest {
+        ownership: Some(pontia_agent_control::SessionOwnership {
+            application_id: "bot".into(),
+            reference: "alice".into(),
+        }),
+        ..serde_json::from_value(json!({
+            "client_type":"acp", "metadata":{"acp_agent_id":"antigravity"},
+            "mode":"bot", "workspace":cwd
+        }))
+        .unwrap()
+    };
+    let session = h
+        .app
+        .session_commands()
+        .create_session(request)
+        .await
+        .unwrap()
+        .session
+        .session_id;
+    let files = [
+        ".agents/agents/pontia-bot.md",
+        ".agents/hooks.json",
+        ".agents/pontia-check-files.py",
+    ]
+    .map(|name| {
+        let path = cwd.join(name);
+        let original = std::fs::read_to_string(&path).unwrap();
+        (path, original)
+    });
+    assert!(
+        files[0]
+            .1
+            .contains("tools: [read_file, run_command, write_file, edit_file]")
+    );
+    assert!(files[0].1.contains("inheritCustomizations: true"));
+    let make_stale = || {
+        for (path, _) in &files {
+            std::fs::write(path, "stale").unwrap();
+        }
+    };
+    let assert_restored = || {
+        for (path, original) in &files {
+            assert_eq!(&std::fs::read_to_string(path).unwrap(), original);
+        }
+    };
+    make_stale();
+    h.crash_agent(&session);
+    h.wait_ready(&session, 2).await;
+    assert_restored();
+
+    h.app
+        .session_commands()
+        .terminate_session(&session)
+        .await
+        .unwrap();
+    h.evict_history_cache(&session).await;
+    make_stale();
+    h.history(&session).await.unwrap();
+    assert_restored();
+
+    make_stale();
+    h.app
+        .session_commands()
+        .resume_session(&session, h.root.path())
+        .await
+        .unwrap();
+    h.wait_ready(&session, 3).await;
+    assert_restored();
+    assert_eq!(h.requests("session/new"), 1);
+    assert!(h.requests("session/load") >= 3);
+    for launch in h.wire().iter().filter_map(|frame| frame.get("startup")) {
+        assert_eq!(
+            launch["argv"].as_array().unwrap()[1..],
+            [
+                json!("--gemini-dir"),
+                json!(h.root.path().join("clients/antigravity")),
+                json!("--agent"),
+                json!("pontia-bot")
+            ]
+        );
+    }
+    h.stop().await;
+}
+
 /// Creates a yolo Session in an ordinary workspace, then crashes, terminates,
 /// reads exited history, and resumes it.
 async fn exercise_yolo_session(h: &Harness, agent: &str) {
