@@ -114,6 +114,14 @@ pub(super) fn provision<'a>(
             .map(Ok)
             .unwrap_or_else(std::env::current_dir)?;
         let mut launch = definition.launch.clone();
+        if request.mode == pontia_core::SessionMode::Bot
+            && matches!(
+                definition.restricted_execution,
+                Some(crate::RestrictedExecution::Kiro)
+            )
+        {
+            crate::kiro::bot::install(&store, &cwd)?;
+        }
         if request.mode == pontia_core::SessionMode::Restricted {
             let files = match definition.restricted_execution {
                 Some(crate::RestrictedExecution::Antigravity) => crate::antigravity::FILES,

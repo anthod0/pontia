@@ -132,6 +132,11 @@ impl SessionPolicy {
                     );
                 }
             }
+            (Some(RestrictedExecution::Kiro), SessionMode::Bot) => {
+                policy
+                    .meta
+                    .insert("kiro".into(), json!({"modeId":"pontia-bot"}));
+            }
             (Some(RestrictedExecution::Kiro), SessionMode::Restricted) => {
                 policy
                     .meta

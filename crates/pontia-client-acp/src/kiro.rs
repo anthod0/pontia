@@ -1,3 +1,4 @@
+pub(crate) mod bot;
 pub(crate) mod quota;
 pub(crate) mod restricted;
 mod steering;

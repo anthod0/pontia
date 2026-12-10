@@ -40,7 +40,7 @@ fn acp_validates_fixture_execution_modes() {
         ),
         ("fixture-default".into(), other),
     ]));
-    use pontia_core::SessionMode::{Default, Restricted, Yolo};
+    use pontia_core::SessionMode::{Bot, Default, Restricted, Yolo};
     for mode in [Default, Restricted, Yolo] {
         assert!(configuration.supports_mode("fixture-restricted", mode));
         assert_eq!(
@@ -48,7 +48,9 @@ fn acp_validates_fixture_execution_modes() {
             mode == Default
         );
     }
+    assert!(!configuration.supports_mode("fixture-default", Bot));
     let builtin = AcpConfiguration::new(AcpAgents::builtin());
+    assert!(builtin.supports_mode("kiro", Bot));
     for key in builtin.keys() {
         for mode in [Default, Restricted, Yolo] {
             assert!(builtin.supports_mode(&key, mode));

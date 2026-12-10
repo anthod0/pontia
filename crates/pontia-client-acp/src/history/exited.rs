@@ -54,6 +54,14 @@ pub(super) async fn load(
         });
     }
     let mode = queries.session_mode(&source.session_id).await?;
+    if mode == pontia_core::SessionMode::Bot
+        && matches!(
+            definition.restricted_execution,
+            Some(crate::RestrictedExecution::Kiro)
+        )
+    {
+        crate::kiro::bot::install(store, cwd)?;
+    }
     let policy = SessionPolicy::resolve(definition.restricted_execution, mode)?;
     let mut meta = policy.meta;
     let mut launch = crate::peer::resolve_command(&definition.launch, cwd)?;

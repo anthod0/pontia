@@ -454,6 +454,79 @@ async fn kiro_selects_its_workspace_agent_on_creation_and_recovery() {
 }
 
 #[tokio::test]
+async fn kiro_bot_restores_its_bound_agent_on_recovery_history_and_resume() {
+    use pontia_agent_control::{CreateSessionRequest, SessionOwnership};
+
+    let h = Harness::new(&[("ACP_KIRO", "1")]).await;
+    let cwd = h.root.path().join("bot/alice");
+    std::fs::create_dir_all(&cwd).unwrap();
+    let cwd = cwd.canonicalize().unwrap();
+    let mut request: CreateSessionRequest = serde_json::from_value(json!({
+        "client_type":"acp", "metadata":{"acp_agent_id":"kiro"}, "mode":"bot", "workspace":cwd
+    }))
+    .unwrap();
+    request.ownership = Some(SessionOwnership {
+        application_id: "bot".into(),
+        reference: "alice".into(),
+    });
+    let commands = h.app.session_commands();
+    let session = commands
+        .create_session(request)
+        .await
+        .unwrap()
+        .session
+        .session_id;
+    let agent = cwd.join(".kiro/agents/pontia-bot.json");
+    let original = std::fs::read(&agent).unwrap();
+    let definition: Value = serde_json::from_slice(&original).unwrap();
+    let tree = format!("{}/**", cwd.display());
+    assert_eq!(
+        definition["permissions"]["rules"][4]["match"],
+        json!([tree])
+    );
+    let settings = cwd.join(".kiro/settings/cli.json");
+    assert_eq!(
+        std::fs::read_to_string(&settings).unwrap(),
+        r#"{"chat.disableInheritingDefaultResources":true}"#
+    );
+
+    std::fs::write(&agent, "{}").unwrap();
+    h.crash_agent(&session);
+    h.wait_ready(&session, 2).await;
+    assert_eq!(std::fs::read(&agent).unwrap(), original);
+
+    commands.terminate_session(&session).await.unwrap();
+    h.evict_history_cache(&session).await;
+    std::fs::write(&agent, "{}").unwrap();
+    let loads = h.requests("session/load");
+    h.history(&session).await.unwrap();
+    assert!(h.requests("session/load") > loads);
+    assert_eq!(std::fs::read(&agent).unwrap(), original);
+
+    std::fs::remove_file(&agent).unwrap();
+    commands
+        .resume_session(&session, h.root.path())
+        .await
+        .unwrap();
+    h.wait_ready(&session, 3).await;
+    assert_eq!(std::fs::read(&agent).unwrap(), original);
+    assert_eq!(h.requests("session/new"), 1);
+    for frame in h.wire() {
+        if matches!(
+            frame["method"].as_str(),
+            Some("session/new" | "session/load")
+        ) {
+            assert_eq!(
+                frame["params"]["_meta"]["kiro"],
+                json!({"modeId":"pontia-bot"})
+            );
+            assert_eq!(frame["params"]["cwd"], json!(cwd));
+        }
+    }
+    h.stop().await;
+}
+
+#[tokio::test]
 async fn kiro_prompts_include_bound_instructions_once_per_context_and_replay_user_text() {
     let mut h = Harness::new(&[("ACP_KIRO", "1"), ("ACP_STOP_REASON", "end_turn")]).await;
     let session = create(
