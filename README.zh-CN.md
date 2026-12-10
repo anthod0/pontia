@@ -29,18 +29,15 @@ Pontia 直接在本机运行受支持的官方 CLI 与 Claude Agent SDK，复用
 
 ## 支持的客户端
 
-| 客户端 | 复用的本地登录态 | 本机历史来源 | 会话恢复 | Pontia 主机系统 |
-| --- | --- | --- | --- | --- |
-| Claude Code | Claude Code 账户或已配置的模型提供商 | Claude Agent SDK 对话 | 继续同一 SDK 会话 | Linux 或 macOS |
-| Codex | 服务用户的 Codex 主目录中的账户 | Codex 线程及本机 rollout 日志 | 恢复同一线程 | Linux 或 macOS |
-| OpenCode v2 | OpenCode 中已连接的提供商 | 本机 OpenCode 服务中的消息 | 从控制台或终端界面重新打开同一会话 | Linux 或 macOS |
-| Google Antigravity | 本机 `agy` 的 Google 登录态 | `agy acp` 加载的原生历史 | 重新加载同一 ACP 会话 | Linux 或 macOS |
-
-Pontia 主机需运行支持 systemd 用户服务的 Linux，或 macOS 13.5 及以上版本。
-
-Pontia 还支持 Grok Build、Kiro 和 Pi。
-
-[客户端配置](https://pontia.dev/zh/docs/agent-clients) · [仓库隐私说明](PRIVACY.md) · [本地认证与隐私](https://pontia.dev/zh/docs/local-authentication-and-privacy)
+- **Claude Code** 复用 Claude Code 账户或已配置的模型提供商。历史记录来自 Claude Agent SDK 对话，可继续同一 SDK 会话。
+- **Codex** 复用服务用户的 Codex 主目录中的账户。历史记录来自 Codex 线程及本机 rollout 日志，可恢复同一线程。
+- **OpenCode v2** 复用 OpenCode 中已连接的提供商。本机 OpenCode 服务提供消息历史，可从控制台或终端界面重新打开同一会话。
+- **Google Antigravity** 复用本机 `agy` 的 Google 登录态。通过 `agy acp` 可加载原生历史记录并重新加载同一 ACP 会话。
+- **Grok Build**
+- **Kiro**
+- **Pi**
+- **主机要求**：支持 systemd 用户服务的 Linux，或 macOS 13.5 及以上版本。
+- [客户端配置](https://pontia.dev/zh/docs/agent-clients) · [仓库隐私说明](PRIVACY.md) · [本地认证与隐私](https://pontia.dev/zh/docs/local-authentication-and-privacy)
 
 ## 快速开始
 

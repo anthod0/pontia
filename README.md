@@ -29,18 +29,15 @@ Pontia runs supported official CLIs and the Claude Agent SDK directly on your ma
 
 ## Supported clients
 
-| Client | Local sign-in reused | Local history source | Resume | Pontia host OS |
-| --- | --- | --- | --- | --- |
-| Claude Code | Claude Code account or configured provider | Claude Agent SDK conversation | Continue the same SDK session | Linux or macOS |
-| Codex | Account in the service user's Codex home | Codex thread and local rollout log | Resume the thread | Linux or macOS |
-| OpenCode v2 | Provider connection in OpenCode | Messages from the local OpenCode service | Reopen the same session in the Dashboard or TUI | Linux or macOS |
-| Google Antigravity | Local `agy` Google sign-in | Native history loaded by `agy acp` | Reload the same ACP session | Linux or macOS |
-
-The Pontia host requires Linux with systemd user services or macOS 13.5 or later.
-
-Also supported: Grok Build, Kiro and Pi.
-
-[Client setup](https://pontia.dev/docs/agent-clients) · [Local authentication and privacy](PRIVACY.md)
+- **Claude Code** uses your Claude Code account or configured provider. History comes from the Claude Agent SDK conversation, and you can continue the same SDK session.
+- **Codex** uses the account in the service user's Codex home. History comes from the Codex thread and local rollout log, and you can resume the same thread.
+- **OpenCode v2** uses your connected provider in OpenCode. The local OpenCode service supplies message history, and you can reopen the same session in the Dashboard or TUI.
+- **Google Antigravity** uses your local Google sign-in for `agy`. The `agy acp` command loads native history and can reload the same ACP session.
+- **Grok Build**
+- **Kiro**
+- **Pi**
+- **Host requirements.** Linux with systemd user services or macOS 13.5 or later.
+- [Client setup](https://pontia.dev/docs/agent-clients) · [Local authentication and privacy](PRIVACY.md)
 
 ## Quick start
 
