@@ -1,6 +1,5 @@
 import { githubStar } from "$lib/githubStar.svelte";
 import type { ChatCommand } from "$lib/chatCommands";
-import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import { t } from "$lib/i18n";
 import { useDeviceRuntime } from "../../device/context";
 import { clientControlDetails, clientResumeWaitsForIdle } from "../../clients";
@@ -860,7 +859,7 @@ export function createSessionChat(routeSessionId: () => string | null) {
     actionError = null;
     clearChatDraft();
     resetTimelineState();
-    navigate(isMobileShell() ? "/new" : "/", { workspace: selectedSession?.workspace_id });
+    navigate("/chat", { workspace: selectedSession?.workspace_id });
   }
 
   async function selectSessionFromLocation(): Promise<void> {

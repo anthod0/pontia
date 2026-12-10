@@ -110,7 +110,7 @@ test.each([undefined, "/office-mac"])(
     const link = await screen.findByRole("link", {
       name: "Set up a workspace and start a Session",
     });
-    const target = routeScope ?? "/dashboard";
+    const target = `${routeScope ?? "/dashboard"}/chat`;
     expect(link).toHaveAttribute("href", target);
     await fireEvent.click(link);
     await waitFor(() => expect(goto).toHaveBeenCalledWith(target, {}));

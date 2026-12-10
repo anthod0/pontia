@@ -35,7 +35,7 @@
   }
 
   function isChatPath(path: string): boolean {
-    return path === '/new' || path === '/' || path === '/bot' || path.startsWith('/chat/') || path.startsWith('/bots/')
+    return path === '/chat' || path === '/new' || path === '/bots' || path === '/' || path === '/bot' || path.startsWith('/chat/') || path.startsWith('/bots/')
   }
 
   const sessionId = $derived(currentPath.startsWith('/chat/') ? decodeURIComponent(currentPath.split('/')[2] ?? '') : '')

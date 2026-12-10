@@ -61,7 +61,7 @@ test("the unscoped Bot entry opens setup for the active device", async () => {
   await screen.findByLabelText("Model");
   expect(
     screen.getByRole("link", { name: "Set up a workspace and start a Session" }),
-  ).toHaveAttribute("href", "/office-mac");
+  ).toHaveAttribute("href", "/office-mac/chat");
 });
 
 test("retries a failed device list request", async () => {

@@ -131,6 +131,7 @@
 
 <Sidebar.Provider class="h-svh overflow-hidden">
   <AppSidebar
+    settingsScope={host.routeScope ?? ''}
     showBackToChat
     showSchedule={false}
     onNewChat={host.openNewChat}

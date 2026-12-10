@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { t } from '$lib/i18n'
-  import { dashboardRelativePath } from '$lib/navigation'
+  import { dashboardRelativePath, navigate } from '$lib/navigation'
   import { useDashboardHost } from '../../device/hostContext'
   import ComposerDeviceSelect from './ComposerDeviceSelect.svelte';
   import SpinnerGapIcon from 'phosphor-svelte/lib/SpinnerGapIcon';
@@ -30,7 +30,7 @@
 
 {#snippet deviceSelector(disabled: boolean)}
   {#if host.canSwitchDevice}
-    <ComposerDeviceSelect devices={host.devices} selected={host.activeDevice} onSelect={host.selectDevice} {disabled} />
+    <ComposerDeviceSelect devices={host.devices} selected={host.activeDevice} onSelect={handle => void navigate('/chat', undefined, { scope: '/' + handle, deviceSwitch: true })} {disabled} />
   {/if}
 {/snippet}
 
@@ -52,22 +52,22 @@
 {:else if device}
   {#key device}
     <DeviceProvider {device} onboarding>
-      {#if handle && currentPath === '/new' && !isMobileShell()}
+      {#if handle && (currentPath === '/chat' || currentPath === '/new')}
         <NewChatPage routeScope={host.routeScope} {deviceSelector} />
       {:else if handle}
         {@render children()}
       {:else if currentPath === '/bot'}
         <BotEntryPage routeScope={host.routeScope} />
       {:else}
-        <DashboardEntryPage routeScope={host.routeScope} {deviceSelector} />
+        <DashboardEntryPage routeScope={host.routeScope} />
       {/if}
     </DeviceProvider>
   {/key}
-{:else if currentPath.startsWith('/bots/') || (currentPath === '/' && isMobileShell())}
+{:else if currentPath.startsWith('/bots/') || ['/', '/bot', '/bots'].includes(currentPath)}
   {#if isMobileShell()}<MobileBotChatSkeleton />{:else}<BotChatSkeleton />{/if}
 {:else if currentPath.startsWith('/chat/')}
   <SessionConversationSkeleton />
-{:else if currentPath === '/' || currentPath === '/new'}
+{:else if currentPath === '/chat' || currentPath === '/new'}
   <div class="mx-auto flex h-full max-w-3xl flex-col items-center justify-center gap-4" aria-busy="true">
     <Skeleton class="size-20 rounded-full" /><Skeleton class="h-6 w-56" />
   </div>

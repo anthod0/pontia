@@ -48,12 +48,12 @@
   {/if}
 {/snippet}
 {#if target?.state === 'online' && target.runtime}
-  {#key target.runtime}<DeviceProvider device={target.runtime}><DeviceSessionList bind:sessionsOpen={() => sessionsOpen, setSessionsOpen} handle={target.handle} {picker} {hint} onNewChat={() => go('/')}/></DeviceProvider>{/key}
+  {#key target.runtime}<DeviceProvider device={target.runtime}><DeviceSessionList bind:sessionsOpen={() => sessionsOpen, setSessionsOpen} handle={target.handle} {picker} {hint} onNewChat={() => go('/chat')}/></DeviceProvider>{/key}
 {:else if target}
   <Sidebar.Group>
     {#if sidebar.state === 'collapsed'}{@render picker(true)}
     {:else}
-      <SessionListHeading bind:sessionsOpen={() => sessionsOpen, setSessionsOpen} {picker} onAll={() => go('/sessions')} onNewChat={() => go('/')}>
+      <SessionListHeading bind:sessionsOpen={() => sessionsOpen, setSessionsOpen} {picker} onAll={() => go('/sessions')} onNewChat={() => go('/chat')}>
         {#snippet filter()}
           {#if target.runtime}
             {#key target.runtime}<DeviceProvider device={target.runtime}><SessionFilter/></DeviceProvider>{/key}

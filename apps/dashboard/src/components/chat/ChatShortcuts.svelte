@@ -36,8 +36,8 @@
           .find((session) => session.session_id === currentSessionId)
       : null
     const workspaceId = currentSession?.workspace_id?.trim()
-    if (workspaceId) openChat('/', { workspace: workspaceId })
-    else openChat('/')
+    if (workspaceId) openChat('/chat', { workspace: workspaceId })
+    else openChat('/chat')
   }
 
   function focusChatInput(): void {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page as route } from '$app/state'
-  import { onMount, untrack, type Snippet } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { dashboardRelativePath, navigate } from '$lib/navigation'
   import { endReturnToLastPage, lastPagePath, takeLastPage } from '$lib/lastPage'
   import SessionConversationSkeleton from '$lib/components/session-chat/SessionConversationSkeleton.svelte'
@@ -8,19 +8,13 @@
   import MobileBotChatSkeleton from '../views/mobile/bots/MobileBotChatSkeleton.svelte'
   import { useDeviceRuntime } from '../device/context'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
-  import NewChatPage from './NewChatPage.svelte'
+  import BotEntryPage from './BotEntryPage.svelte'
 
-  // A newly opened Dashboard and "Back to chat" reopen the last Session chat or Bot chat; otherwise this is New Chat.
-  let { routeScope, deviceSelector }: { routeScope?: string; deviceSelector?: Snippet<[boolean]> } = $props()
+  let { routeScope }: { routeScope?: string } = $props()
   const device = useDeviceRuntime()
   let restoring = $state(takeLastPage(device.id))
   const deviceSwitch = untrack(() => route.state.deviceSwitch)
   const navigation = $derived({ scope: routeScope, replaceState: true, deviceSwitch })
-
-  $effect(() => {
-    if (restoring) return
-    if (isMobileShell()) void navigate('/bots', undefined, navigation)
-  })
 
   onMount(() => {
     if (!restoring) return
@@ -50,6 +44,6 @@
   <div class="mx-auto w-full max-w-[760px]"><SessionConversationSkeleton class="min-h-80" /></div>
 {:else if restoring?.kind === 'bot'}
   {#if isMobileShell()}<MobileBotChatSkeleton />{:else}<BotChatSkeleton />{/if}
-{:else if !isMobileShell()}
-  <NewChatPage {routeScope} {deviceSelector} />
+{:else}
+  <BotEntryPage {routeScope} {deviceSwitch} />
 {/if}

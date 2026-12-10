@@ -73,6 +73,29 @@ const session = (handle: string, id = "same") => ({
 });
 const response = (data: unknown) => new Response(JSON.stringify({ data }));
 
+const botFixture = (id: string, name: string) => ({
+  bot_id: id,
+  name,
+  avatar_shape: "classic",
+  avatar_color: "blue",
+  client_type: "pi",
+  client_key: "default",
+  model: "test",
+  description: null,
+  reasoning_effort: null,
+});
+const emptyBotConversation = (bot: ReturnType<typeof botFixture>) =>
+  response({
+    bot,
+    entries: [],
+    next_before: null,
+    open_todo_count: 0,
+    file_link_session: null,
+    notice_session_id: null,
+    generation_notice: null,
+    status: { kind: "idle" },
+  });
+
 beforeEach(async () => {
   redirectToSignIn.mockClear();
   for (const handle of ["office-mac", "travel-laptop"]) {
@@ -89,6 +112,8 @@ beforeEach(async () => {
   const baseRequest = fixture.request.getMockImplementation()!;
   fixture.request.mockImplementation(async (handle, path, init) => {
     const url = new URL(path, "http://device");
+    if (url.pathname.endsWith("/bots/clients")) return response({ clients: [] });
+    if (url.pathname.endsWith("/bots")) return response({ bots: [] });
     if (url.pathname.endsWith("/workspaces"))
       return response({ workspaces: [workspace("shared"), workspace("other")] });
     if (url.pathname.endsWith("/sessions/overview")) {
@@ -243,7 +268,7 @@ test("switching devices restores each device's last opened chat after a reload",
   await userEvent.click(await sidebar().findByRole("button", { name: "travel-laptop chat" }));
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat/same"));
   await userEvent.click(sidebar().getByRole("button", { name: /New Chat/ }));
-  await waitFor(() => expect(location.pathname).toBe("/travel-laptop"));
+  await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat"));
   cleanup();
   render(MultiDeviceDashboardHarness);
   await sidebar().findByRole("button", { name: "travel-laptop chat" });
@@ -265,30 +290,11 @@ test("switching between Bot chats loads the destination conversation before enab
   });
   const request = fixture.request.getMockImplementation()!;
   fixture.request.mockImplementation(async (handle, path, init) => {
-    const bot = {
-      bot_id: handle === destination ? "travel" : "office",
-      name: handle,
-      avatar_shape: "classic",
-      avatar_color: "blue",
-      client_type: "pi",
-      client_key: "default",
-      model: "test",
-      description: null,
-      reasoning_effort: null,
-    };
+    const bot = botFixture(handle === destination ? "travel" : "office", handle);
     if (path.endsWith("/bots")) return response({ bots: [bot] });
     if (path.includes("/messages?")) {
       if (handle === destination) await pending;
-      return response({
-        bot,
-        entries: [],
-        next_before: null,
-        open_todo_count: 0,
-        file_link_session: null,
-        notice_session_id: null,
-        generation_notice: null,
-        status: { kind: "idle" },
-      });
+      return emptyBotConversation(bot);
     }
     return request(handle, path, init);
   });
@@ -327,6 +333,13 @@ test("switching between devices restores each Session with its own query", async
 });
 
 test("switching back from a Bot with a saved query restores a Session without a query", async () => {
+  const request = fixture.request.getMockImplementation()!;
+  const bot = botFixture("pontia", "Pontia");
+  fixture.request.mockImplementation(async (handle, path, init) => {
+    if (handle === "travel-laptop" && path.endsWith("/bots")) return response({ bots: [bot] });
+    if (path.includes("/bots/pontia/messages?")) return emptyBotConversation(bot);
+    return request(handle, path, init);
+  });
   localStorage.setItem(
     "pontia.lastPage:travel-laptop",
     JSON.stringify({ kind: "bot", id: "pontia", search: "?panel=git" }),
@@ -372,6 +385,7 @@ test("root uses the last routed device, with the first listed device as fallback
     "Travel Laptop",
   );
   await sidebar().findByRole("button", { name: "travel-laptop chat" });
+  await userEvent.click(sidebar().getByRole("button", { name: /New Chat/ }));
   await userEvent.type(await screen.findByRole("textbox"), "Travel task");
   await userEvent.click(screen.getByRole("button", { name: "Start session" }));
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat/created"));
@@ -388,7 +402,8 @@ test("root uses the last routed device, with the first listed device as fallback
   });
 });
 
-test("root workspace selector lists only the active device workspaces", async () => {
+test("new chat workspace selector lists only the active device workspaces", async () => {
+  window.history.replaceState({}, "", "/office-mac/chat");
   render(MultiDeviceDashboardHarness);
   await userEvent.click(await screen.findByLabelText("Workspace", { exact: true }));
   const options = await screen.findAllByRole("option", { hidden: true });
@@ -407,6 +422,7 @@ test("a single device hides the sidebar and composer device selectors", async ()
       { handle: "office-mac", deviceId: "office-mac", edgeId: "edge-one", name: "Office Mac" },
     ],
   });
+  window.history.replaceState({}, "", "/office-mac/chat");
   render(MultiDeviceDashboardHarness);
   await screen.findByRole("textbox");
   expect(await sidebar().findByRole("button", { name: "office-mac chat" })).toBeInTheDocument();
@@ -416,18 +432,19 @@ test("a single device hides the sidebar and composer device selectors", async ()
 
 test("choosing a sidebar device on the root opens that device", async () => {
   render(MultiDeviceDashboardHarness);
-  await screen.findByRole("textbox");
+  await screen.findByRole("heading", { name: "Set up your first Bot" });
   await chooseSidebarDevice("Travel Laptop");
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop"));
   window.history.pushState({}, "", "/travel-laptop/chat/same");
   window.dispatchEvent(new PopStateEvent("popstate"));
   await userEvent.click(sidebar().getByRole("button", { name: /New Chat/ }));
-  await waitFor(() => expect(location.pathname).toBe("/travel-laptop"));
+  await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat"));
   expect(screen.getByRole("button", { name: "Sidebar device" })).toHaveTextContent("Travel Laptop");
   expect(fixture.connect).toHaveBeenCalledTimes(2);
 });
 
-test("the root composer device selector switches devices like the sidebar", async () => {
+test("the new chat composer device selector opens new chat on the chosen device", async () => {
+  window.history.replaceState({}, "", "/office-mac/chat");
   render(MultiDeviceDashboardHarness);
   await screen.findByRole("textbox");
   const select = screen.getByLabelText("Device", { exact: true });
@@ -436,8 +453,10 @@ test("the root composer device selector switches devices like the sidebar", asyn
   const options = await screen.findAllByRole("option", { hidden: true });
   await userEvent.click(options.find((option) => option.textContent?.includes("Travel Laptop"))!);
   document.body.style.pointerEvents = "";
-  await waitFor(() => expect(location.pathname).toBe("/travel-laptop"));
-  expect(screen.queryByLabelText("Device", { exact: true })).not.toBeInTheDocument();
+  await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat"));
+  expect(await screen.findByLabelText("Device", { exact: true })).toHaveTextContent(
+    "Travel Laptop",
+  );
   expect(screen.getByRole("button", { name: "Sidebar device" })).toHaveTextContent("Travel Laptop");
 });
 
@@ -445,6 +464,7 @@ const switchBack = (name: string) =>
   screen.findByRole("button", { name: `Switch back to ${name}` });
 
 test("the sidebar switch-back button and Alt+M return to the previous device", async () => {
+  window.history.replaceState({}, "", "/office-mac/chat");
   render(MultiDeviceDashboardHarness);
   const composer = await screen.findByRole("textbox");
   expect(screen.queryByRole("button", { name: /^Switch back to/ })).not.toBeInTheDocument();
@@ -460,7 +480,7 @@ test("the sidebar switch-back button and Alt+M return to the previous device", a
   await waitFor(() => expect(location.pathname).toBe("/office-mac"));
   expect(screen.getByRole("button", { name: "Sidebar device" })).toHaveTextContent("Office Mac");
 
-  await fireEvent.keyDown(await screen.findByRole("textbox"), {
+  await fireEvent.keyDown(window, {
     key: "m",
     code: "KeyM",
     altKey: true,
@@ -504,7 +524,7 @@ test("the previous device survives a reload and is hidden once it is no longer l
   expect(await screen.findByRole("button", { name: "Sidebar device" })).toHaveTextContent(
     "Travel Laptop",
   );
-  await screen.findByRole("textbox");
+  await screen.findByRole("heading", { name: "Set up your first Bot" });
   expect(screen.queryByRole("button", { name: /^Switch back to/ })).not.toBeInTheDocument();
   goto.mockClear();
   await fireEvent.keyDown(window, { key: "m", code: "KeyM", altKey: true });
@@ -538,6 +558,7 @@ test.each(["handshake", "workspaces"])(
       });
     }
 
+    window.history.replaceState({}, "", "/office-mac/chat");
     render(MultiDeviceDashboardHarness);
     if (pending === "workspaces") await sidebar().findByRole("button", { name: "office-mac chat" });
     await userEvent.click(await screen.findByLabelText("Device", { exact: true }));
@@ -556,9 +577,9 @@ test.each(["handshake", "workspaces"])(
   },
 );
 
-test("root honors the workspace query parameter for the active device", async () => {
+test("new chat honors the workspace query parameter for the active device", async () => {
   localStorage.setItem("pontia.lastDeviceHandle", "travel-laptop");
-  window.history.replaceState({}, "", "/?workspace=other");
+  window.history.replaceState({}, "", "/travel-laptop/chat?workspace=other");
   render(MultiDeviceDashboardHarness);
   await userEvent.type(await screen.findByRole("textbox"), "Use query workspace");
   await userEvent.click(await screen.findByRole("button", { name: "Start session" }));
@@ -646,13 +667,13 @@ test("an offline active device on the root can retry", async () => {
   const retry = await screen.findByRole("button", { name: "Retry" });
   fixture.connect.mockImplementation(async (handle) => fixture.target(handle));
   await fireEvent.click(retry);
-  await screen.findByRole("textbox");
+  await screen.findByRole("heading", { name: "Set up your first Bot" });
 });
 
 test("session shortcuts on the root use the active device", async () => {
   localStorage.setItem("pontia.lastDeviceHandle", "travel-laptop");
   render(MultiDeviceDashboardHarness);
-  await screen.findByRole("textbox");
+  await screen.findByRole("heading", { name: "Set up your first Bot" });
   await sidebar().findByRole("button", { name: "travel-laptop chat" });
   await fireEvent.keyDown(window, { key: "1", code: "Digit1", altKey: true });
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat/same"));
@@ -684,6 +705,7 @@ test("an attachment still hashing survives device switches and uploads only to i
       );
     return request(handle, path, init);
   });
+  window.history.replaceState({}, "", "/office-mac/chat");
   render(MultiDeviceDashboardHarness);
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Add", exact: true })).toBeEnabled(),
@@ -694,12 +716,14 @@ test("an attachment still hashing survives device switches and uploads only to i
   await screen.findByRole("button", { name: "Remove attachment pending.txt" });
   await chooseSidebarDevice("Travel Laptop");
   await waitFor(() => expect(location.pathname).toBe("/travel-laptop"));
+  await userEvent.click(sidebar().getByRole("button", { name: /New Chat/ }));
   await screen.findByRole("textbox");
   expect(
     screen.queryByRole("button", { name: "Remove attachment pending.txt" }),
   ).not.toBeInTheDocument();
   await chooseSidebarDevice("Office Mac");
   await waitFor(() => expect(location.pathname).toBe("/office-mac"));
+  await userEvent.click(sidebar().getByRole("button", { name: /New Chat/ }));
   await screen.findByRole("button", { name: "Remove attachment pending.txt" });
   finishHash(new TextEncoder().encode("abc").buffer);
   await waitFor(() => expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled());

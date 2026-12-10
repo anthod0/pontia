@@ -272,7 +272,7 @@
   <Sidebar.Menu>
     {#if picker}<Sidebar.MenuItem>{@render picker(true)}</Sidebar.MenuItem>{/if}
     <Sidebar.MenuItem class={picker ? 'order-last' : undefined}>
-      <Sidebar.MenuButton isActive={dashboardRelativePath(currentPath) === '/'} tooltipContent={$t('nav.newChat')} onclick={onNewChat}>
+      <Sidebar.MenuButton isActive={dashboardRelativePath(currentPath) === '/chat'} tooltipContent={$t('nav.newChat')} onclick={onNewChat}>
         <NotePencilIcon />
         <span>{$t('nav.newChat')}</span>
       </Sidebar.MenuButton>

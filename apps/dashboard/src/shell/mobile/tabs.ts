@@ -12,6 +12,6 @@ export const tabs = [
 export function parentTab(path: string) {
   if (path.startsWith("/settings/") || path === "/workspaces" || path === "/schedules")
     return "/settings";
-  if (path === "/new" || path.startsWith("/chat/")) return "/sessions";
+  if (path === "/chat" || path === "/new" || path.startsWith("/chat/")) return "/sessions";
   return "/bots";
 }

@@ -171,7 +171,7 @@
         openFiles={() => openWorkspace('files')}
         openGit={() => openWorkspace('git')}
         openWorkflows={sessionWorkflow.data?.has_related_workflows ? openWorkflows : undefined}
-        newSession={() => void navigate('/new', { workspace: session.workspace_id })}
+        newSession={() => void navigate('/chat', { workspace: session.workspace_id })}
         {rename}
         {pin}
         {archive}

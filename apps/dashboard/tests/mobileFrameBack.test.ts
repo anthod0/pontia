@@ -7,7 +7,7 @@ import MobileBotTitlePlaceholder from "../src/views/mobile/bots/MobileBotTitlePl
 import MobileSettingsHost from "./components/layout/MobileSettingsHost.svelte";
 
 test.each([
-  ["/bots/review", "/bots"],
+  ["/bots/review", "/bots?view=list"],
   ["/chat/session-1", "/messages"],
   ["/settings/clients", "/messages"],
 ])("back from %s after entering from Messages goes to %s", async (path, destination) => {
@@ -17,7 +17,7 @@ test.each([
 
   await fireEvent.click(screen.getByRole("button", { name: "Back" }));
 
-  await waitFor(() => expect(location.pathname).toBe(base + destination));
+  await waitFor(() => expect(location.pathname + location.search).toBe(base + destination));
 });
 
 test.each([true, false])(

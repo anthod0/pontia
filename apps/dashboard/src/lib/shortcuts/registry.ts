@@ -86,8 +86,9 @@ export function shortcutActionLabel(id: ShortcutId, t: Translator): string {
 }
 
 export function activeOnPath(id: ShortcutId, path: string): boolean {
+  if (registry[id].scope === "chat" && ["/", "/bot", "/bots"].includes(path)) return true;
   const page =
-    path === "/" || path === "/new"
+    path === "/chat" || path === "/new"
       ? pages.newChat
       : path.startsWith("/chat/")
         ? pages.session

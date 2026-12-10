@@ -18,7 +18,7 @@
   import DeviceBotList from '../bots/DeviceBotList.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
 
-  let { teamEntry, groups, deviceSwitcher, deviceName, multi = false, onNewChat = () => void navigate('/'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true, showBackToChat = false }: {
+  let { teamEntry, groups, deviceSwitcher, deviceName, multi = false, onNewChat = () => void navigate('/chat'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true, showBackToChat = false }: {
     teamEntry?: Snippet
     groups?: Snippet
     multi?: boolean
@@ -53,10 +53,9 @@
     })
   })
 
-  // Opens the Bot chat or Session chat last viewed on this device, else New Chat.
   function backToChat(): void {
     returnToLastPage()
-    onNewChat()
+    void navigate('/', undefined, { scope: settingsScope })
   }
 
   function openSection(event: MouseEvent, path: string): void {

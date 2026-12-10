@@ -60,7 +60,7 @@
       run: () => {
         prompt = ''
         clearChatDraft()
-        void navigate('/', { workspace: workspaceId })
+        void navigate('/chat', { workspace: workspaceId })
       },
     },
     { name: '/rename', description: $t('chat.renameCurrent'), disabledReason: $t('chat.noCurrent'), run: () => {} },

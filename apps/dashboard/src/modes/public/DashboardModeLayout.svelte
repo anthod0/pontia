@@ -167,7 +167,7 @@
   }
 
   function openNewChat(): void {
-    void navigate('/', undefined, { scope: activeHandle ? `/${activeHandle}` : '' });
+    void navigate(activeHandle ? '/chat' : '/', undefined, { scope: activeHandle ? `/${activeHandle}` : '' });
   }
 
   async function start(): Promise<void> {

@@ -11,7 +11,7 @@
   import MobileBotChatSkeleton from '../views/mobile/bots/MobileBotChatSkeleton.svelte'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
 
-  let { routeScope }: { routeScope?: string } = $props()
+  let { routeScope, deviceSwitch }: { routeScope?: string; deviceSwitch?: boolean } = $props()
   const device = useDeviceRuntime()
   const bots = createQuery(
     () => ({ queryKey: ['bots'], queryFn: ({ signal }) => device.api.listBots(signal) }),
@@ -20,7 +20,7 @@
 
   $effect(() => {
     const first = bots.data?.[0]
-    if (first) void navigate(`/bots/${encodeURIComponent(first.bot_id)}`, undefined, { scope: routeScope, replaceState: true })
+    if (first) void navigate(`/bots/${encodeURIComponent(first.bot_id)}`, undefined, { scope: routeScope, replaceState: true, deviceSwitch })
   })
 </script>
 
@@ -38,13 +38,13 @@
       <h1 class="text-xl font-medium leading-snug">{$t('bots.setupFirst')}</h1>
     </div>
     <p class="text-sm text-muted-foreground">{$t('bots.setupDescription')}</p>
-    <BotSettingsForm onboarding="desktop" onsaved={(bot) => {
+    <BotSettingsForm onboarding={isMobileShell() ? 'mobile' : 'desktop'} onsaved={(bot) => {
       device.queryClient.setQueryData(['bots'], [bot])
     }} />
     <p class="text-sm text-muted-foreground">
       {$t('bots.workspaceHint')}
-      <a class="text-primary underline underline-offset-4" href={routeScope === undefined ? dashboardPath('/') : routeScope || '/'}
-        onclick={(event) => { event.preventDefault(); void navigate('/', undefined, { scope: routeScope }) }}>
+      <a class="text-primary underline underline-offset-4" href={routeScope === undefined ? dashboardPath('/chat') : `${routeScope}/chat`}
+        onclick={(event) => { event.preventDefault(); void navigate('/chat', undefined, { scope: routeScope }) }}>
         {$t('bots.openWorkspaceSetup')}
       </a>
     </p>

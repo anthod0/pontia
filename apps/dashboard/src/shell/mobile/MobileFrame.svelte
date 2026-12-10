@@ -36,14 +36,15 @@
   let scrolled = $state(false)
   let switchOpen = $state(false)
   const path = $derived(dashboardRelativePath(page.url.pathname))
+  const newChat = $derived(path === '/chat' || path === '/new')
   const tab = $derived(tabs.find(tab => tab.path === path))
   const hasTabs = $derived(!!tab && !$keyboardOpen && !stack.layers.length)
   const section = $derived(settingsSections.find(section => section.path === path))
   const bot = $derived(directory?.bots?.find(bot => bot.bot_id === page.params.botId))
   // The entry page usually reopens a Bot chat, so while loading it and a Bot chat hold the Bot title's place.
-  const titlePending = $derived((path === '/' || (page.params.botId !== undefined && !bot))
+  const titlePending = $derived(((path === '/' && !directory?.bots) || (page.params.botId !== undefined && !bot))
     && host.activeDevice?.state !== 'offline' && !host.loadError && !host.onboarding)
-  const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/schedules' ? 'schedule.title' : path === '/new' ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
+  const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/schedules' ? 'schedule.title' : newChat ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
   afterNavigate(() => {
     scroller?.scrollTo({top: 0})
   })
@@ -52,7 +53,10 @@
     else if (path.startsWith('/bots/') && page.url.searchParams.has('topic')) {
       void navigate(path, undefined, {replaceState:true})
     } else if (page.state.mobileBack && !path.startsWith('/bots/')) history.back()
-    else void navigate(parentTab(path), undefined, {scope: host.routeScope, replaceState: true})
+    else {
+      const parent = parentTab(path)
+      void navigate(parent, parent === '/bots' ? { view: 'list' } : undefined, {scope: host.routeScope, replaceState: true})
+    }
   }
   $effect(() => {
     const id = page.state.mobileLayer
@@ -63,10 +67,10 @@
 {#snippet pendingTitle()}<MobileBotTitlePlaceholder />{/snippet}
 
 <div class="mobile-shell" data-tabs={hasTabs} data-keyboard={$keyboardOpen}>
-  <div inert={stack.layers.some(layer => layer.content)} class="relative isolate flex h-full flex-col" use:edgeSwipeBack={!tab && path !== '/new' && !stack.layers.length ? back : undefined}>
+  <div inert={stack.layers.some(layer => layer.content)} class="relative isolate flex h-full flex-col" use:edgeSwipeBack={!tab && !newChat && !stack.layers.length ? back : undefined}>
     <div class="mobile-chrome" data-scrolled={scrolled} use:chromeMetrics={'--mobile-header-h'}>
       <MobileHeader customTitle={$heading ?? (titlePending ? pendingTitle : null)} {title} device={tab ? host.activeDevice : null} back={tab ? undefined : back}
-        modal={path === '/new'}
+        modal={newChat}
         switchDevice={tab && host.canSwitchDevice ? () => switchOpen = true : undefined} action={$action} />
     </div>
     <main bind:this={scroller} onscroll={() => scrolled = scroller.scrollTop > 0} class="mobile-body" class:mobile-root={!!tab}>{@render children()}</main>

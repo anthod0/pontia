@@ -2,15 +2,15 @@ import { ApiError } from "../api/errors";
 import type { DeviceRuntime } from "../device/runtime";
 import { readStored, readStoredWith, scopedKey, writeStored } from "./storage";
 
-// A newly opened tab or app window that lands on a device's New Chat page returns
+// A newly opened tab or app window that lands on a device's entry page returns
 // to the last Session chat or Bot chat viewed on that device, and so does "Back to chat".
 // Reloads and links do not.
 export type LastPage = { kind: "chat" | "bot"; id: string; search?: string };
 
 const tabKey = "pontia.tabOpened";
 let entryPath: string | null = null;
-// A "Back to chat" request waits for the next navigation and then belongs to the New Chat path it reached.
-// It ends once a mounted New Chat page has resolved it, or when the user moves to another path.
+// A "Back to chat" request waits for the next navigation and then belongs to the entry path it reached.
+// It ends once a mounted entry page has resolved it, or when the user moves to another path.
 let returnPending = false;
 let returnPath: string | null = null;
 
@@ -68,18 +68,18 @@ export function forgetLastPage(deviceId: string, page: LastPage): void {
   if (saved?.kind === page.kind && saved.id === page.id) forget(deviceId);
 }
 
-/** Makes the New Chat page that the next navigation opens reopen its device's last page. */
+/** Makes the entry page that the next navigation opens reopen its device's last page. */
 export function returnToLastPage(): void {
   returnPending = true;
   returnPath = null;
 }
 
-/** Ends the "Back to chat" request once a New Chat page has opened its target or stayed on New Chat. */
+/** Ends the "Back to chat" request once an entry page has opened its target or shown the Bot entry. */
 export function endReturnToLastPage(): void {
   returnPath = null;
 }
 
-/** The page to reopen after "Back to chat", or once per tab when the tab opened on this New Chat page without a query. */
+/** The page to reopen after "Back to chat", or once per tab when the tab opened on this entry page without a query. */
 export function takeLastPage(deviceId: string): LastPage | null {
   const path = trimSlash(location.pathname);
   arriveAt(path);

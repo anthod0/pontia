@@ -35,7 +35,7 @@ test.each(["idle", "error", "exited"])(
   async (state) => {
     renderChat("/new", { state, capabilities: { accept_task: false } });
     await fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
-    expect(mocks.navigate).toHaveBeenCalledWith("/", { workspace: "workspace-1" });
+    expect(mocks.navigate).toHaveBeenCalledWith("/chat", { workspace: "workspace-1" });
     expect(get(chatDraft)).toBe("");
     expect(mocks.createSession).not.toHaveBeenCalled();
     expect(mocks.terminateSession).not.toHaveBeenCalled();
@@ -223,7 +223,7 @@ test.each([
     chatDraft.set("/new");
     await fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
     expect(get(chatDraft)).toBe("");
-    expect(mocks.navigate).toHaveBeenCalledWith("/", { workspace: "workspace-1" });
+    expect(mocks.navigate).toHaveBeenCalledWith("/chat", { workspace: "workspace-1" });
     expect(mocks.createSession).not.toHaveBeenCalled();
   },
 );
@@ -259,7 +259,7 @@ test("new chat hides chat actions while keeping slash commands available", async
   expect(screen.queryByRole("button", { name: "Chat actions" })).not.toBeInTheDocument();
   chatDraft.set("/new");
   await fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
-  expect(mocks.navigate).toHaveBeenCalledWith("/", { workspace: "workspace-1" });
+  expect(mocks.navigate).toHaveBeenCalledWith("/chat", { workspace: "workspace-1" });
   expect(mocks.createSession).not.toHaveBeenCalled();
 });
 
@@ -307,7 +307,7 @@ test.each([{ state: "exited" }, { state: "error" }])(
     const menu = within(await screen.findByRole("menu", { hidden: true }));
     if (overrides.state) expect(menu.queryByText("Exit")).not.toBeInTheDocument();
     await fireEvent.click(menu.getByText("New chat"));
-    expect(mocks.navigate).toHaveBeenCalledWith("/", { workspace: "workspace-1" });
+    expect(mocks.navigate).toHaveBeenCalledWith("/chat", { workspace: "workspace-1" });
     expect(mocks.terminateSession).not.toHaveBeenCalled();
     expect(mocks.sendMessage).not.toHaveBeenCalled();
   },

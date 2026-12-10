@@ -67,7 +67,7 @@ export function createLocalHost(getRuntime: () => DeviceRuntime): DashboardHost 
       reconnect();
       return true;
     },
-    openNewChat: () => void navigate("/"),
+    openNewChat: () => void navigate("/chat"),
     openSettings: () => void navigate("/settings/common"),
   };
 }

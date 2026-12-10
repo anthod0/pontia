@@ -182,7 +182,7 @@ vi.mock("../src/queries/sessionOverview", async (importOriginal) => {
   };
 });
 beforeEach(() => {
-  window.history.pushState({}, "", "/dashboard");
+  window.history.pushState({}, "", "/dashboard/chat");
   mocks.sessions.set([]);
   mocks.sidebarPinnedSessions.set([]);
   mocks.sidebarRecentSessions.set([]);
@@ -1108,11 +1108,11 @@ test("the Sessions header opens New Chat and shows its shortcut on hover", async
   expect(within(tooltip).getByText("Alt+N")).toBeInTheDocument();
   await fireEvent.click(button);
 
-  expect(mocks.navigate).toHaveBeenCalledWith("/");
+  expect(mocks.navigate).toHaveBeenCalledWith("/chat");
 });
 
-test("the collapsed icon rail keeps New Chat and marks it active on the default route", async () => {
-  window.history.pushState({}, "", "/dashboard");
+test("the collapsed icon rail keeps New Chat and marks it active on the new chat route", async () => {
+  window.history.pushState({}, "", "/dashboard/chat");
   render(AppSidebarHost);
   const header = document.querySelector<HTMLElement>('[data-slot="sidebar-header"]')!;
   expect(document.querySelector('[data-sidebar="menu-button"][data-active]')).toBeNull();
@@ -1123,7 +1123,7 @@ test("the collapsed icon rail keeps New Chat and marks it active on the default 
     .find((button) => button.dataset.sidebar === "menu-button")!;
   expect(chat).toHaveAttribute("data-active", "true");
   await fireEvent.click(chat);
-  expect(mocks.navigate).toHaveBeenCalledWith("/");
+  expect(mocks.navigate).toHaveBeenCalledWith("/chat");
 });
 
 test("the collapsed rail opens both active sessions from one workspace button", async () => {
@@ -1288,7 +1288,7 @@ test("chat shortcuts move down and up the active sessions in sidebar order", asy
   });
 });
 
-test.each(["/dashboard", "/dashboard/bots/test-bot", "/dashboard/settings/common"])(
+test.each(["/dashboard/chat", "/dashboard/bots/test-bot", "/dashboard/settings/common"])(
   "chat help shortcut opens a kbd shortcut reference dialog on %s",
   async (path) => {
     window.history.pushState({}, "", path);
@@ -1347,7 +1347,7 @@ test("chat shortcuts are scoped to chat routes and work while typing", async () 
   await fireEvent.keyDown(window, { key: "1", code: "Digit1", altKey: true });
   expect(mocks.navigate).not.toHaveBeenCalled();
 
-  window.history.pushState({}, "", "/dashboard");
+  window.history.pushState({}, "", "/dashboard/chat");
   const input = document.createElement("textarea");
   document.body.appendChild(input);
   input.focus();
@@ -1358,7 +1358,7 @@ test("chat shortcuts are scoped to chat routes and work while typing", async () 
   input.remove();
 });
 
-test.each(["/dashboard", "/dashboard/bots/test-bot"])(
+test.each(["/dashboard/chat", "/dashboard/bots/test-bot"])(
   "Alt+L moves focus from another control to the chat input on %s",
   async (path) => {
     window.history.pushState({}, "", path);
@@ -1387,12 +1387,16 @@ test("bot chat leaves session navigation shortcuts unhandled", async () => {
   expect(mocks.navigate).not.toHaveBeenCalled();
 });
 
-test("chat new shortcut opens a new chat", async () => {
-  render(AppShellHost);
+test.each(["/dashboard", "/dashboard/chat"])(
+  "chat new shortcut opens a new chat from %s",
+  async (path) => {
+    window.history.pushState({}, "", path);
+    render(AppShellHost);
 
-  await fireEvent.keyDown(window, { key: "n", code: "KeyN", altKey: true });
-  expect(mocks.navigate).toHaveBeenLastCalledWith("/");
-});
+    await fireEvent.keyDown(window, { key: "n", code: "KeyN", altKey: true });
+    expect(mocks.navigate).toHaveBeenLastCalledWith("/chat");
+  },
+);
 
 test("chat new shortcut on a session route preserves the current session workspace", async () => {
   window.history.pushState({}, "", "/dashboard/chat/session-current");
@@ -1407,7 +1411,7 @@ test("chat new shortcut on a session route preserves the current session workspa
 
   await fireEvent.keyDown(window, { key: "n", code: "KeyN", altKey: true });
 
-  expect(mocks.navigate).toHaveBeenLastCalledWith("/", { workspace: "workspace-current" });
+  expect(mocks.navigate).toHaveBeenLastCalledWith("/chat", { workspace: "workspace-current" });
 });
 
 test("the sidebar lists settings sections instead of sessions on settings pages", async () => {
@@ -1436,7 +1440,7 @@ test("the sidebar lists settings sections instead of sessions on settings pages"
   expect(mocks.navigate).toHaveBeenLastCalledWith("/settings/workspaces");
 
   await fireEvent.click(screen.getByRole("button", { name: /Back to chat/ }));
-  expect(mocks.navigate).toHaveBeenLastCalledWith("/");
+  expect(mocks.navigate).toHaveBeenLastCalledWith("/", undefined, { scope: undefined });
 });
 
 test("the top bar titles the current settings section", () => {
@@ -1592,7 +1596,7 @@ test("sidebar refreshes every Bot status and todo count from live updates withou
 });
 
 test.each([
-  ["/dashboard", "KeyG"],
+  ["/dashboard/chat", "KeyG"],
   ["/dashboard/chat/current", "KeyC"],
   ["/dashboard/chat/current", "KeyW"],
 ])("consumes unused chat control keys on %s for %s", async (path, code) => {

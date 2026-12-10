@@ -120,7 +120,7 @@ test("focuses the prompt only on the first entry to the new chat page", async ()
 });
 
 test("prefers the new chat workspace query parameter over the remembered workspace", async () => {
-  window.history.pushState({}, "", "/dashboard?workspace=workspace-2");
+  window.history.pushState({}, "", "/dashboard/chat?workspace=workspace-2");
   window.localStorage.setItem("pontia.chat.lastWorkspaceId:local", "workspace-1");
   mocks.workspaces.set([
     workspace({ workspace_id: "workspace-1", name: "pontia" }),
@@ -156,7 +156,7 @@ test("updates the selected workspace when the mounted page query changes", async
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(screen.getByLabelText(/^Workspace$/i)).toHaveTextContent("pontia");
 
-  window.history.pushState({}, "", "/dashboard?workspace=workspace-2");
+  window.history.pushState({}, "", "/dashboard/chat?workspace=workspace-2");
   window.dispatchEvent(new PopStateEvent("popstate"));
 
   await waitFor(() => expect(screen.getByLabelText(/^Workspace$/i)).toHaveTextContent("sandbox"));
