@@ -7,7 +7,7 @@ use pontia_agent_control::{
 };
 use pontia_core::{
     Error, Result,
-    domain::{DomainEvent, EventSource, EventType},
+    domain::{DomainEvent, EventSource, EventType, FailureCategory, FailureInfo},
 };
 use serde_json::{Value, json};
 
@@ -172,6 +172,16 @@ impl Peer {
             ));
         }
 
+        if kind == EventType::TurnFailed {
+            let mut failure: FailureInfo =
+                serde_json::from_value(event["failure"].clone()).map_err(|_| invalid())?;
+            if failure.category == FailureCategory::Unknown {
+                let classified = FailureInfo::from_message(&failure.summary);
+                failure.category = classified.category;
+                failure.retryable = classified.retryable;
+            }
+            data["failure"] = json!(failure);
+        }
         data["runtime_id"] = json!(self.runtime);
         let ack = events
             .report_fact(ReportedFact {

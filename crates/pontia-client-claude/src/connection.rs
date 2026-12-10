@@ -7,8 +7,11 @@ use pontia_agent_control::{
     },
     runtime::{AttachmentBinding, AttachmentProcess, ControlTarget},
 };
-use pontia_core::{Error, Result};
-use pontia_runtime::{ProcessFingerprint, ProcessObservation};
+use pontia_core::{
+    Error, Result,
+    domain::{FailureCategory, FailureInfo},
+};
+use pontia_runtime::{ProcessExit, ProcessFingerprint, ProcessObservation};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 
@@ -108,27 +111,49 @@ impl Adapter {
         let mut shutdown = app.shutdown().subscribe();
         loop {
             if connection.process.observe() == ProcessObservation::Exited {
+                if !peer
+                    .connection()
+                    .is_ok_and(|current| Arc::ptr_eq(&current, &connection))
+                {
+                    break;
+                }
                 peer.unavailable(&connection, "host_unavailable").await;
-                app.event_ingest_service()
-                    .ingest_runtime_observation_event(pontia_agent_control::PontiaEvent::new(
-                        &peer.session,
-                        None,
-                        pontia_agent_control::PontiaEventSource::RuntimeManager,
-                        "claude-agent",
-                        PontiaEventType::SessionExited,
-                        json!({
-                            "reason":"host_exited",
-                            "runtime_id":peer.runtime,
-                            "role":"claude_sdk_host"
-                        }),
-                    ))
-                    .await?;
+                let closed = peer.state.lock().await.closed;
+                let exit = connection.exit_diagnostics().await;
+                let (kind, mut payload) =
+                    if closed && exit.as_ref().is_none_or(|exit| exit.status.success()) {
+                        (
+                            PontiaEventType::SessionExited,
+                            json!({"reason":"claude_sdk_closed"}),
+                        )
+                    } else {
+                        let failure = host_exit_failure(exit);
+                        (
+                            PontiaEventType::SessionError,
+                            json!({"reason":"host_exited","failure":failure}),
+                        )
+                    };
+                payload["runtime_id"] = json!(peer.runtime);
+                payload["role"] = json!("claude_sdk_host");
                 peer.runtime_event(
                     &app.event_ingest_service(),
                     PontiaEventType::RuntimeExited,
                     json!({"reason":"host_exited"}),
                 )
                 .await?;
+                app.event_ingest_service()
+                    .ingest_runtime_observation_event(pontia_agent_control::PontiaEvent::new(
+                        &peer.session,
+                        None,
+                        pontia_agent_control::PontiaEventSource::RuntimeManager,
+                        "claude-agent",
+                        kind,
+                        payload,
+                    ))
+                    .await?;
+                connection
+                    .exit_confirmed
+                    .send_replace(Some(kind == PontiaEventType::SessionExited));
                 break;
             }
             tokio::select! {
@@ -156,6 +181,7 @@ impl Adapter {
         let connection = Arc::new(Connection {
             rpc: rpc.clone(),
             host_id: field(&status, "host_id")?.into(),
+            exit_confirmed: Default::default(),
             process: process_id
                 .and_then(ProcessFingerprint::capture)
                 .ok_or_else(crate::unavailable)?,
@@ -346,4 +372,23 @@ async fn validate_runtime(app: &ClientServiceContext, session: &str, runtime: &s
             control_runtime_role: Some("claude_sdk_host"),
         })
         .await
+}
+
+fn host_exit_failure(exit: Option<ProcessExit>) -> FailureInfo {
+    FailureInfo {
+        category: FailureCategory::ClientProcess,
+        summary: exit.as_ref().map_or_else(
+            || "Claude Code host exited unexpectedly".into(),
+            |exit| format!("Claude Code host exited unexpectedly ({})", exit.status),
+        ),
+        detail: exit
+            .as_ref()
+            .filter(|exit| !exit.stderr_tail.is_empty())
+            .map(|exit| String::from_utf8_lossy(&exit.stderr_tail).into_owned()),
+        code: exit
+            .and_then(|exit| exit.status.code())
+            .map(|code| format!("exit_code:{code}"))
+            .or_else(|| Some("host_exited".into())),
+        retryable: true,
+    }
 }

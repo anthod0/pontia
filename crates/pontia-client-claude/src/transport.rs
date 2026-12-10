@@ -4,7 +4,7 @@ use pontia_agent_control::{
     ipc::rpc::{MAX_FRAME_BYTES, RpcPeer},
 };
 use pontia_core::{Error, Result};
-use pontia_runtime::{ProcessFingerprint, ProcessObservation};
+use pontia_runtime::{ProcessExit, ProcessFingerprint};
 use serde_json::{Value, json};
 use std::{
     io::{Seek, Write},
@@ -19,6 +19,7 @@ pub(crate) struct Connection {
     pub rpc: Arc<RpcPeer>,
     pub host_id: String,
     pub process: ProcessFingerprint,
+    pub exit_confirmed: tokio::sync::watch::Sender<Option<bool>>,
 }
 
 pub(crate) async fn launch(
@@ -80,10 +81,10 @@ pub(crate) async fn launch(
             if peer.connection().is_ok() {
                 return Ok(());
             }
-            if host.try_wait()?.is_some() {
-                return Err(Error::Unavailable(
-                    "Claude Code host did not start (HOST_START_FAILED)".into(),
-                ));
+            if let Some(status) = host.try_wait()? {
+                return Err(Error::Unavailable(format!(
+                    "Claude Code host did not start (HOST_START_FAILED, {status})"
+                )));
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -147,14 +148,35 @@ impl Connection {
         delivery_response(&response["result"])
     }
 
-    pub async fn wait_exit(&self) -> Result<()> {
-        tokio::time::timeout(CONTROL_TIMEOUT, async {
-            while self.process.observe() != ProcessObservation::Exited {
-                tokio::time::sleep(Duration::from_millis(20)).await;
+    pub async fn exit_diagnostics(&self) -> Option<ProcessExit> {
+        // The process can disappear before the reaper drains stderr. A host
+        // inherited after a daemon restart has no local reaper.
+        tokio::time::timeout(Duration::from_secs(1), async {
+            loop {
+                if let Some(exit) = pontia_runtime::process_exit(&self.process) {
+                    return exit;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
         .await
-        .map_err(|_| Error::ControlUnknown("Claude Code host exit unconfirmed".into()))
+        .ok()
+    }
+
+    pub async fn wait_exit(&self) -> Result<()> {
+        let mut exit = self.exit_confirmed.subscribe();
+        let confirmed = tokio::time::timeout(CONTROL_TIMEOUT, exit.wait_for(Option::is_some))
+            .await
+            .ok()
+            .and_then(|result| result.ok())
+            .is_some_and(|value| *value == Some(true));
+        if confirmed {
+            Ok(())
+        } else {
+            Err(Error::ControlUnknown(
+                "Claude Code host closure unconfirmed".into(),
+            ))
+        }
     }
     pub fn stop(&self) {
         self.rpc.close();
@@ -200,6 +222,7 @@ mod tests {
         let connection = Connection {
             rpc,
             host_id: "test-host".into(),
+            exit_confirmed: Default::default(),
             process: ProcessFingerprint::capture(std::process::id()).unwrap(),
         };
         let result = connection.deliver(json!({"method":"interrupt"})).await;

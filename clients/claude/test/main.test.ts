@@ -44,7 +44,7 @@ for (const invalidToken of [false, true]) {
       const [code] = await closed;
       assert.equal(code, 1);
       assert.equal(stdout, "");
-      assert.notEqual(stderr, "");
+      assert.match(stderr, invalidToken ? /invalid_request/ : /ENOENT/);
       assert.doesNotMatch(stderr, /private-/);
     },
   );

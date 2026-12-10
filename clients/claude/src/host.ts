@@ -146,8 +146,7 @@ export class Host {
             return Promise.resolve({ action: "cancel" });
           return this.interactions.elicit(request, context);
         },
-        // Raw stderr may include credentials or tool arguments. It is not a control fact.
-        stderr: () => {},
+        stderr: (chunk) => process.stderr.write(chunk),
       };
       try {
         const launch: Options = restricted
@@ -166,7 +165,8 @@ export class Host {
           options: { ...options, ...launch },
         });
         this.reader = this.consume(this.execution);
-      } catch {
+      } catch (error) {
+        console.error("Claude SDK start failed", error);
         this.fail("sdk_start_failed");
         throw new ControlError("unknown", "sdk_start_failed");
       }
@@ -186,6 +186,7 @@ export class Host {
         )
       )
         throw new ControlError("rejected", error.message);
+      console.error("Claude fork failed", error);
       throw new ControlError("unknown", "fork_unconfirmed");
     }
   }
@@ -222,6 +223,7 @@ export class Host {
       this.emit({ kind: "reasoning_effort", reasoning_effort: applied });
     } catch (error) {
       if (error instanceof ControlError) throw error;
+      console.error("Claude reasoning effort change failed", error);
       throw new ControlError("unknown", "reasoning_effort_change_unconfirmed");
     } finally {
       this.changingReasoningEffort = false;
@@ -266,7 +268,8 @@ export class Host {
       throw new ControlError("rejected", "no_matching_execution");
     try {
       await this.execution.interrupt();
-    } catch {
+    } catch (error) {
+      console.error("Claude interrupt failed", error);
       throw new ControlError("unknown", "interrupt_unconfirmed");
     }
     // The result, not this acknowledgement, decides whether interruption won.
@@ -292,7 +295,8 @@ export class Host {
     if (this.execution) {
       try {
         this.execution.close();
-      } catch {
+      } catch (error) {
+        console.error("Claude close failed", error);
         throw new ControlError("unknown", "close_unconfirmed");
       }
       await this.reader;
@@ -330,6 +334,7 @@ export class Host {
         try {
           await this.message(message);
         } catch (error) {
+          console.error("Claude SDK message failed", error);
           this.fail(
             error instanceof Error ? error.message : "sdk_message_invalid",
             error instanceof FactError ? error.result : undefined,
@@ -343,7 +348,8 @@ export class Host {
       } else {
         this.fail("sdk_ended_without_close");
       }
-    } catch {
+    } catch (error) {
+      console.error("Claude SDK reader failed", error);
       this.fail("sdk_reader_failed");
     }
   }
@@ -381,10 +387,10 @@ export class Host {
             : { confidence: "estimated" }),
         },
       });
-    } catch {
+    } catch (error) {
       if (revision !== this.usageRevision) return;
       this.contextSummary = undefined;
-      if (!this.closing) console.error("Claude context usage query failed");
+      if (!this.closing) console.error("Claude context usage query failed", error);
     }
   }
 
@@ -446,8 +452,8 @@ export class Host {
       try {
         const effort = await this.appliedReasoningEffort();
         this.emit({ kind: "reasoning_effort", reasoning_effort: effort });
-      } catch {
-        if (!this.closing) console.error("Claude reasoning effort query failed");
+      } catch (error) {
+        if (!this.closing) console.error("Claude reasoning effort query failed", error);
       }
       return;
     }

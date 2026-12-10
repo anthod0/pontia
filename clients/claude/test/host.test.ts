@@ -518,7 +518,10 @@ test("a correlated API error assistant can start and fail a task without a text 
   t.after(() => host.close());
   host.submit(first, "task");
   fixture.messages.push(init());
-  fixture.messages.push(assistant(first, [{ type: "text", text: "API unavailable" }]));
+  fixture.messages.push({
+    ...assistant(first, [{ type: "text", text: "API unavailable" }]),
+    error: "authentication_failed",
+  });
   fixture.messages.push(
     result(first, { is_error: true, stop_reason: "stop_sequence", terminal_reason: "api_error" }),
   );
@@ -527,7 +530,11 @@ test("a correlated API error assistant can start and fail a task without a text 
     events.filter((e) => e.kind === "started" || e.kind === "finished").map((e) => e.kind),
     ["started", "finished"],
   );
-  assert.equal(events.filter((e) => e.kind === "finished" && e.outcome === "failed").length, 1);
+  const ended = events.find((e) => e.kind === "finished");
+  assert.equal(ended?.outcome, "failed");
+  assert.equal(ended.failure?.category, "auth");
+  assert.equal(ended.failure.code, "authentication_failed");
+  assert.match(ended.failure.detail, /API unavailable/);
 });
 
 const terminalOutcomes: Record<TerminalReason, "completed" | "failed" | "interrupted"> = {
@@ -619,9 +626,34 @@ for (const subtype of [
   });
 }
 
+for (const [code, reply, terminal] of [
+  ["result_without_start", undefined, result(first, { errors: ["initialization failed"] })],
+  ["unsupported_result", assistant(), result(first, { terminal_reason: "future_reason" })],
+] as const) {
+  test(`${code} fails the associated input`, async (t) => {
+    const { fixture, events, host } = setup();
+    t.after(() => host.close());
+    host.submit(first, "task");
+    fixture.messages.push(init());
+    if (reply) fixture.messages.push(reply);
+    fixture.messages.push(terminal);
+    await settle();
+    assert.deepEqual(
+      events.filter((e) => e.kind === "started").map((e) => e.input_id),
+      [first],
+    );
+    const ended = events.find((e) => e.kind === "finished");
+    assert.equal(ended?.outcome, "failed");
+    assert.equal(ended.failure?.code, code);
+    assert.equal(host.status().unavailable, code);
+    assert.match(
+      ended.failure.detail,
+      code === "unsupported_result" ? /future_reason/ : /initialization failed/,
+    );
+  });
+}
+
 for (const [label, reply, terminal] of [
-  ["result without a start", undefined, result()],
-  ["unknown terminal reason", assistant(), result(first, { terminal_reason: "future_reason" })],
   ["conflicting UUIDs", assistant(), result(first, { user_message_uuids: [first, second] })],
   [
     "conflicting scalar and array UUID",
@@ -640,21 +672,6 @@ for (const [label, reply, terminal] of [
     await settle();
     assert.equal(events.filter((e) => e.kind === "finished").length, 0);
     assert.ok(host.status().unavailable);
-    if (label === "unknown terminal reason") {
-      assert.deepEqual(
-        events.find((e) => e.kind === "unavailable"),
-        {
-          kind: "unavailable",
-          reason: "unsupported_result",
-          result: {
-            subtype: "success",
-            is_error: false,
-            stop_reason: "end_turn",
-            terminal_reason: "future_reason",
-          },
-        },
-      );
-    }
     assert.throws(() => host.submit(second, "next"), rejects("execution_unavailable"));
   });
 }

@@ -476,14 +476,7 @@ impl ClientSession for Adapter {
             peer.state.lock().await.closing = true;
             connection.request(json!({"method":"close"})).await?;
             connection.wait_exit().await?;
-            if !peer.state.lock().await.closed {
-                return Err(Error::ControlUnknown(
-                    "Claude Code execution closure not confirmed".into(),
-                ));
-            }
-            Ok(ClientExitOutcome::Confirmed {
-                reason: "claude_sdk_closed".into(),
-            })
+            Ok(ClientExitOutcome::Requested)
         })
     }
     fn capability_state<'a>(

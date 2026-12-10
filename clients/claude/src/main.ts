@@ -24,7 +24,12 @@ async function main(): Promise<void> {
     if (input.length > 64 * 1024) throw new Error("bootstrap_too_large");
     const newline = input.indexOf(10);
     if (newline < 0) continue;
-    const data = JSON.parse(input.subarray(0, newline).toString("utf8"));
+    let data;
+    try {
+      data = JSON.parse(input.subarray(0, newline).toString("utf8"));
+    } catch {
+      throw new Error("invalid_bootstrap_json");
+    }
     if (process.argv[2] === "history" || process.argv[2] === "history-info") {
       if (typeof data.session_id !== "string" || typeof data.cwd !== "string")
         throw new Error("invalid_history_request");
@@ -43,7 +48,11 @@ async function main(): Promise<void> {
   throw new Error("bootstrap_missing");
 }
 
-main().catch(() => {
-  process.stderr.write("Claude Code host could not start.\n");
+main().catch((error: NodeJS.ErrnoException) => {
+  // Filesystem errors can include private bootstrap paths.
+  console.error(
+    "Claude Code host could not start.",
+    error?.syscall ? `${error.syscall}: ${error.code}` : error,
+  );
   process.exitCode = 1;
 });

@@ -1062,104 +1062,71 @@ async fn missing_history_is_an_error_and_never_starts_a_replacement_conversation
 }
 
 #[tokio::test]
-async fn host_loss_allows_manual_and_input_driven_resume_after_process_exit() {
-    for input_driven in [false, true] {
-        let h = Harness::new().await;
-        let session = h.create("unfinished").await;
-        h.gate(&session, 1, "start");
-        h.wait_states(&session, &["running"]).await;
-        assert!(
-            h.app
-                .session_commands()
-                .resume_session(&session, h.root.path())
-                .await
-                .is_err()
-        );
-        h.gate(&session, 1, "lost");
-        h.wait_session(&session, "exited").await;
-        h.wait_states(&session, &["interrupted"]).await;
-        assert!(
-            h.app
-                .queries()
-                .get_session(&session)
-                .await
-                .unwrap()
-                .unwrap()
-                .capabilities
-                .accept_task
-        );
-        if input_driven {
-            let result = h.resume_input(&session, "automatic recovery").await;
-            assert_eq!(result, SendOutcome::Delivered);
-        } else {
-            h.app
-                .session_commands()
-                .resume_session(&session, h.root.path())
-                .await
-                .unwrap();
-            h.submit(&session, "manual recovery").await;
-        }
-        h.wait_inputs(&session, 2).await;
-        assert_eq!(
-            h.wire(&session)
-                .iter()
-                .filter(|value| value["method"] == "spawn")
-                .count(),
-            2
-        );
-        h.stop().await;
-    }
-}
-
-#[tokio::test]
-async fn host_loss_does_not_resume_when_native_history_is_unreadable() {
+async fn host_crashing_after_close_acknowledgement_is_a_session_error() {
     let h = Harness::new().await;
-    let session = h.create("unreadable after loss").await;
+    let session = h.create("crash during close").await;
     h.gate(&session, 1, "start");
     h.wait_states(&session, &["running"]).await;
-    let binding = pontia_agent_control::AgentBindingService::new(h.app.db())
-        .binding_for_session(&session)
-        .await
-        .unwrap()
-        .unwrap();
-    h.gate(&session, 1, "lost");
-    h.wait_session(&session, "exited").await;
-    std::fs::remove_file(
-        h.root
-            .path()
-            .join(format!("history-{}.jsonl", binding.client_session_key)),
-    )
-    .unwrap();
     assert!(
         h.app
             .session_commands()
-            .resume_session(&session, h.root.path())
+            .terminate_session(&session)
             .await
             .is_err()
     );
-    assert_eq!(
-        h.wire(&session)
-            .iter()
-            .filter(|value| value["method"] == "spawn")
-            .count(),
-        1
-    );
+    h.wait_session(&session, "error").await;
+    let event = h
+        .app
+        .queries()
+        .latest_event(&session, pontia_core::domain::EventType::SessionError)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(event["failure"]["code"], "exit_code:17");
     h.stop().await;
 }
 
 #[tokio::test]
-async fn host_exit_after_the_control_socket_closes_still_allows_resume() {
-    let h = Harness::new().await;
-    let session = h.create("delayed loss").await;
-    h.gate(&session, 1, "start");
-    h.wait_states(&session, &["running"]).await;
-    h.gate(&session, 1, "lost");
-    h.wait_session(&session, "exited").await;
-    h.wait_states(&session, &["interrupted"]).await;
-    let result = h.resume_input(&session, "after delayed exit").await;
-    assert_eq!(result, SendOutcome::Delivered);
-    h.wait_inputs(&session, 2).await;
-    h.stop().await;
+async fn unexpected_host_exit_records_process_diagnostics_even_after_socket_loss() {
+    for (input, code) in [
+        ("unfinished", "exit_code:23"),
+        ("delayed loss", "exit_code:0"),
+    ] {
+        let h = Harness::new().await;
+        let session = h.create(input).await;
+        h.gate(&session, 1, "start");
+        h.wait_states(&session, &["running"]).await;
+        h.gate(&session, 1, "lost");
+        h.wait_session(&session, "error").await;
+        h.wait_states(&session, &["interrupted"]).await;
+        let failure = h
+            .app
+            .queries()
+            .latest_event(&session, pontia_core::domain::EventType::SessionError)
+            .await
+            .unwrap()
+            .unwrap()["failure"]
+            .clone();
+        assert_eq!(failure["category"], "client_process");
+        assert_eq!(failure["code"], code);
+        if input == "unfinished" {
+            assert!(
+                failure["detail"]
+                    .as_str()
+                    .unwrap()
+                    .contains("fixture host crash")
+            );
+        }
+        assert!(
+            h.app
+                .queries()
+                .latest_event(&session, pontia_core::domain::EventType::SessionExited)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        h.stop().await;
+    }
 }
 
 #[tokio::test]
@@ -1693,8 +1660,9 @@ async fn lost_input_receipt_is_unknown_and_never_replayed() {
         1
     );
     assert!(h.turns(&session).await.is_empty());
+    h.wait_session(&session, "error").await;
     assert!(
-        h.app
+        !h.app
             .queries()
             .get_session(&session)
             .await
@@ -1967,35 +1935,24 @@ async fn service_shutdown_is_not_a_session_or_turn_result() {
 }
 
 #[tokio::test]
-async fn unsupported_result_disables_input_without_inventing_a_terminal_turn() {
+async fn unsupported_result_persists_turn_failure() {
     let h = Harness::new().await;
     let session = h.create("unsupported").await;
     h.gate(&session, 1, "start");
     h.wait_states(&session, &["running"]).await;
     h.gate(&session, 1, "finish");
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while h
-            .app
-            .queries()
-            .get_session(&session)
-            .await
-            .unwrap()
-            .unwrap()
-            .capabilities
-            .accept_task
-        {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .unwrap();
-    assert_eq!(h.turns(&session).await[0].1, "running");
-    h.app
-        .session_commands()
-        .terminate_session(&session)
+    h.wait_states(&session, &["failed"]).await;
+    let event = h
+        .app
+        .queries()
+        .latest_event(&session, pontia_core::domain::EventType::TurnFailed)
         .await
+        .unwrap()
         .unwrap();
-    h.wait_states(&session, &["interrupted"]).await;
+    assert_eq!(
+        event["failure"],
+        json!({"category":"protocol","summary":"Invalid result","detail":"fixture result details","code":"unsupported_result","retryable":false})
+    );
     h.stop().await;
 }
 

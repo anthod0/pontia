@@ -26,13 +26,15 @@ export type HostEvent =
   | { kind: "tool"; input_id: string; call_id: string; name: string; arguments: unknown }
   | { kind: "tool_progress"; input_id: string; call_id: string }
   | { kind: "tool_result"; input_id: string; call_id: string; failed: boolean; content: unknown }
-  | {
+  | ({
       kind: "finished";
       input_id: string;
       result_id: string;
       history_anchor: string;
-      outcome: "completed" | "failed" | "interrupted";
-    }
+    } & (
+      | { outcome: "failed"; failure: TurnFailure }
+      | { outcome: "completed" | "interrupted"; failure?: never }
+    ))
   | { kind: "unavailable"; reason: string; result?: ResultDiagnostic }
   | { kind: "retry"; reason: "authentication_failed_retrying" | "api_request_retrying" | null }
   | {
@@ -104,6 +106,94 @@ export class FactError extends Error {
 
 type Outcome = "completed" | "failed" | "interrupted";
 
+type TurnFailure = {
+  summary: string;
+  detail: string;
+  code: string;
+  category: "auth" | "quota" | "model" | "network" | "unknown" | "protocol";
+  retryable: boolean;
+};
+
+function failureCategory(code: string): TurnFailure["category"] {
+  switch (code) {
+    case "authentication_failed":
+    case "verification_required":
+    case "oauth_org_not_allowed":
+    case "cloud_credential_error":
+      return "auth";
+    case "billing_error":
+    case "rate_limit":
+    case "account_on_hold":
+    case "budget_exhausted":
+    case "blocking_limit":
+    case "rapid_refill_breaker":
+    case "error_max_budget_usd":
+      return "quota";
+    case "max_tokens":
+    case "max_output_tokens":
+    case "prompt_too_long":
+    case "model_error":
+    case "model_not_found":
+    case "invalid_request":
+    case "refusal":
+    case "image_error":
+      return "model";
+    case "overloaded":
+    case "server_error":
+      return "network";
+    case "result_without_start":
+    case "unsupported_result":
+      return "protocol";
+    default:
+      return "unknown";
+  }
+}
+
+function boundedText(text: string, bytes: number): string {
+  return new TextDecoder().decode(Buffer.from(text).subarray(0, bytes), { stream: true });
+}
+
+function resultFailure(
+  message: SDKResultMessage,
+  assistant: { code: string; text: string } | undefined,
+  anomaly?: string,
+): TurnFailure {
+  const { subtype, terminal_reason, stop_reason, is_error } = message;
+  const errors = "errors" in message ? message.errors : undefined;
+  const result = "result" in message ? message.result : undefined;
+  const code =
+    assistant?.code ??
+    anomaly ??
+    (["max_tokens", "refusal"].includes(stop_reason ?? "")
+      ? stop_reason!
+      : (terminal_reason ?? subtype));
+  const cause =
+    errors?.find((text) => text.trim()) ||
+    result?.trim() ||
+    assistant?.text.trim() ||
+    `Claude execution failed (${code})`;
+  const category = failureCategory(code);
+  return {
+    category,
+    summary: boundedText(cause.trim().split("\n", 1)[0]!, 512),
+    detail: boundedText(
+      JSON.stringify({
+        subtype,
+        is_error,
+        terminal_reason,
+        stop_reason,
+        anomaly,
+        assistant,
+        errors,
+        result,
+      }),
+      8192,
+    ),
+    code,
+    retryable: category === "network" || code === "rate_limit",
+  };
+}
+
 const terminalOutcomes = {
   blocking_limit: "failed",
   rapid_refill_breaker: "failed",
@@ -152,6 +242,7 @@ function association(
 export class InputFacts {
   started = false;
   finished = false;
+  private assistantError?: { code: string; text: string };
   private inputs: Set<string>;
   private pending: Set<string>;
   // Steering text until a native frame proves which reply consumed it.
@@ -212,22 +303,37 @@ export class InputFacts {
         throw new FactError("input_association_conflict", message);
       }
       if (this.finished) return;
-      if (!this.started) throw new FactError("result_without_start", message);
-      this.consumed(message);
       const terminal = outcome(message);
-      if (!terminal) throw new FactError("unsupported_result", message);
+      const anomaly = !this.started
+        ? "result_without_start"
+        : !terminal
+          ? "unsupported_result"
+          : undefined;
+      this.start();
+      this.consumed(message);
+
       const ids = message.user_message_uuids ?? [message.user_message_uuid!];
       for (const id of ids) this.pending.delete(id);
       // A native result may finish only the round displaced by steering.
-      if (this.pending.size) return;
+      if (this.pending.size && !anomaly) {
+        this.assistantError = undefined;
+        return;
+      }
+      const finalOutcome =
+        anomaly || (terminal === "completed" && (this.assistantError || message.is_error))
+          ? "failed"
+          : (terminal ?? "failed");
       this.finished = true;
       this.emit({
         kind: "finished",
         input_id: this.id,
         result_id: message.uuid,
         history_anchor: this.historyAnchor,
-        outcome: terminal,
+        ...(finalOutcome === "failed"
+          ? { outcome: finalOutcome, failure: resultFailure(message, this.assistantError, anomaly) }
+          : { outcome: finalOutcome }),
       });
+      if (anomaly) throw new FactError(anomaly, message);
       return;
     }
     if (this.finished) return;
@@ -236,10 +342,7 @@ export class InputFacts {
       if (match === "conflict") throw new Error("input_association_conflict");
       if (match === "matched") {
         this.ownsReplies = true;
-        if (!this.started) {
-          this.started = true;
-          this.emit({ kind: "started", input_id: this.id });
-        }
+        this.start();
         this.consumed(message);
       }
       if (!this.ownsReplies) return;
@@ -268,6 +371,14 @@ export class InputFacts {
       } else {
         this.historyAnchor = message.uuid;
         const reply = message.message;
+        this.assistantError = message.error
+          ? {
+              code: message.error,
+              text: reply.content
+                .flatMap((block) => (block.type === "text" ? [block.text] : []))
+                .join("\n"),
+            }
+          : undefined;
         // The SDK emits distinct block envelopes sharing the API message ID.
         if (this.complete.has(message.uuid)) return;
         this.complete.add(message.uuid);
@@ -304,6 +415,12 @@ export class InputFacts {
         }
       }
     }
+  }
+
+  private start(): void {
+    if (this.started) return;
+    this.started = true;
+    this.emit({ kind: "started", input_id: this.id });
   }
 
   private text(item_id: string, delta: string): void {

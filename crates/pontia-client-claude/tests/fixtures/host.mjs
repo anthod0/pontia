@@ -181,9 +181,10 @@ if (process.argv[2] === "history-info") {
           } catch (error) {
             record({method: "result_conflict", code: error.code});
           }
-          const changedOutcome = await connection.request("host.event", {...finished, event: {...finished.event, outcome: "failed"}});
+          const failure = {category:"protocol",summary:"Invalid result",code:"unsupported_result",retryable:false};
+          const changedOutcome = await connection.request("host.event", {...finished, event: {...finished.event, failure, outcome: "failed"}});
           const lateParams = hostObservation(host, ++sequence, {
-            ...finished.event, outcome: "failed", result_id: randomUUID(),
+            ...finished.event, failure, outcome: "failed", result_id: randomUUID(),
           });
           const late = await connection.request("host.event", lateParams);
           const repeated = await connection.request("host.event", lateParams);
@@ -295,6 +296,7 @@ if (process.argv[2] === "history-info") {
         clearInterval(timer);
         expire();
         closed = true;
+        if (active?.text === "crash during close") process.exitCode = 17;
         event({ kind: "closed", history_anchor: active?.reply ?? active?.id });
         await Promise.allSettled(reports);
         reply({ result: {status: "accepted"} }, () => { void connection.close(); });
@@ -429,25 +431,24 @@ if (process.argv[2] === "history-info") {
         void connection.close();
         setTimeout(() => process.exit(0), 750);
       } else if (!delayedLoss) {
-        process.exit(0);
+        process.stderr.write("fixture host crash\n");
+        process.exit(23);
       }
     }
     if (active.started && gate("finish")) {
-      if (active.text === "unsupported")
-        event({ kind: "unavailable", reason: "unsupported_result" });
-      else
-        event({
-          kind: "finished",
-          input_id: active.id,
-          result_id: randomUUID(),
-          history_anchor: active.reply,
-          outcome:
-            active.text === "fail"
-              ? "failed"
-              : active.interrupt && active.text !== "completion-wins"
-                ? "interrupted"
-                : "completed",
-        });
+      const failed = active.text === "fail" || active.text === "unsupported";
+      event({
+        kind: "finished",
+        input_id: active.id,
+        result_id: randomUUID(),
+        history_anchor: active.reply,
+        outcome: failed ? "failed" : active.interrupt && active.text !== "completion-wins" ? "interrupted" : "completed",
+        ...(failed ? { failure: {
+          summary: "Invalid result", detail: "fixture result details",
+          category: "protocol", code: "unsupported_result", retryable: false,
+        } } : {}),
+      });
+      if (active.text === "unsupported") event({kind:"unavailable", reason:"unsupported_result"});
       active = undefined;
     }
   }, 5);
