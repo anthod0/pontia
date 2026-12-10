@@ -5,7 +5,7 @@
   import * as Sidebar from '$lib/components/ui/sidebar'
   import { t } from '$lib/i18n'
   import { navigate, dashboardRelativePath } from '$lib/navigation'
-  let { mobile = false, handle }: { mobile?: boolean; handle?: string } = $props()
+  let { mobile = false, handle, deviceName }: { deviceName?:string; mobile?: boolean; handle?: string } = $props()
   const open = () => navigate('/schedules', undefined, { scope: handle ? '/' + handle : undefined })
 </script>
 
@@ -18,7 +18,7 @@
   <Sidebar.MenuItem>
     <Sidebar.MenuButton
       class="h-9 px-3 text-13"
-      tooltipContent={$t('schedule.title')}
+      tooltipContent={deviceName ? $t('devices.schedulesOf', {name:deviceName}) : $t('schedule.title')}
       isActive={dashboardRelativePath(page.url.pathname) === '/schedules'}
       onclick={open}
     >

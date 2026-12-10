@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { navigate } from "$lib/navigation";
 import type { Bot, BotTopicSummary } from "../../src/api/types";
 import BotTopicColumn from "../../src/components/bots/BotTopicColumn.svelte";
+import { DeviceRuntime } from "../../src/device/runtime";
 import { testDevice } from "../deviceFixture";
 
 vi.mock("../../src/features/bots/topicColumn.svelte", () => ({
@@ -157,4 +158,56 @@ test("shows the empty state when the last open topic closes", async () => {
   await testDevice.queryClient.invalidateQueries({ queryKey: ["bot-topics", "design", "list"] });
   expect(await column.findByRole("status")).toHaveTextContent(/\S/);
   expect(column.queryAllByRole("link")).toHaveLength(0);
+});
+
+test("opens an identically named topic on its owning device and omits offline topics", async ({
+  onTestFinished,
+}) => {
+  const laptopRuntime = new DeviceRuntime("laptop", testDevice.access);
+  onTestFinished(() => laptopRuntime.dispose());
+  vi.spyOn(laptopRuntime.api, "listBots").mockResolvedValue([bot]);
+  vi.spyOn(laptopRuntime.api, "listBotTopics").mockResolvedValue({
+    topics: [{ ...topic, id: "laptop-review" }],
+    next_before: null,
+  });
+  const online = {
+    id: "studio",
+    handle: "studio",
+    name: "Studio",
+    state: "online" as const,
+    runtime: testDevice,
+  };
+  const laptop = {
+    ...online,
+    id: "laptop",
+    handle: "laptop",
+    name: "Laptop",
+    runtime: laptopRuntime,
+  };
+  const nas = {
+    ...online,
+    id: "nas-box",
+    handle: "nas-box",
+    name: "NAS",
+    state: "offline" as const,
+  };
+  vi.spyOn(page, "params", "get").mockReturnValue({ handle: "studio", botId: bot.bot_id });
+  vi.mocked(testDevice.api.listBots).mockResolvedValue([bot]);
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
+    topics: [topic],
+    next_before: null,
+  });
+  render(BotTopicColumn, { handle: "studio", devices: [online, laptop, nas] });
+  const first = await within(screen.getByRole("region", { name: "Studio" })).findByRole("link");
+  const second = await within(screen.getByRole("region", { name: "Laptop" })).findByRole("link");
+  expect(within(screen.getByRole("region", { name: "NAS" })).queryByRole("link")).toBeNull();
+  first.focus();
+  await fireEvent.keyDown(first, { key: "ArrowDown" });
+  expect(second).toHaveFocus();
+  await fireEvent.click(second);
+  expect(navigate).toHaveBeenCalledWith(
+    "/bots/design",
+    { topic: "laptop-review" },
+    { scope: "/laptop", preserveSidePanel: true },
+  );
 });

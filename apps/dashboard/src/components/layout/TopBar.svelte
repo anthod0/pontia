@@ -11,6 +11,8 @@
   import BotSettingsDialog from '../bots/BotSettingsDialog.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
   import { snapshotSessionOverview } from "../../queries/sessionOverview";
+  import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon'
+  let {deviceName}: {deviceName?: string} = $props()
   const topicCapsule = useTopBarTopic()
   const device = useDeviceRuntime();
   const { sessionDetail, sessionDetailError, updateSessionTitle } = device.sessions;
@@ -85,8 +87,11 @@
 <header class={['flex items-center', chatPath ? 'pointer-events-none h-12 gap-2 px-4' : settingsPath ? 'bg-surface h-12' : 'bg-surface h-8 px-4']}>
   {#if settingsPath}
     <h1 class="px-6 text-base font-semibold text-heading">{settingsTitle}</h1>
-  {:else if title || currentBot}
+  {:else if title || currentBot || (chatPath && deviceName)}
     <div class={['flex min-w-0 items-center gap-1', $topicCapsule && 'shrink-0', chatPath && 'pointer-events-auto h-8 rounded-chip bg-popover px-1 border border-border']}>
+      {#if deviceName}
+        <span class="ml-2 flex min-w-0 items-center gap-1.5 text-13 text-muted-foreground @max-[30rem]:hidden"><DesktopIcon size={14}/><span class="max-w-36 truncate">{deviceName}</span>{#if title || currentBot}<span aria-hidden="true">/</span>{/if}</span>
+      {/if}
       {#if botId && currentBot}
         <h1 class="mx-1 min-w-0 max-w-80">
           <button

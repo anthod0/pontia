@@ -4,14 +4,11 @@
   import { t } from '$lib/i18n';
   import { useDeviceRuntime } from '../../device/context';
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
-  import ArrowUpRightIcon from 'phosphor-svelte/lib/ArrowUpRightIcon'
-  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import ClockCounterClockwiseIcon from 'phosphor-svelte/lib/ClockCounterClockwiseIcon'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import CircleNotchIcon from 'phosphor-svelte/lib/CircleNotchIcon'
   import { Button } from '$lib/components/ui/button'
-  import FunnelIcon from 'phosphor-svelte/lib/FunnelIcon'
   import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon'
   import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon'
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
@@ -23,7 +20,6 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js'
   import * as ContextMenu from '$lib/components/ui/context-menu/index.js'
   import * as Tooltip from '$lib/components/ui/tooltip/index.js'
-  import ShortcutKeys from '$lib/components/shortcuts/ShortcutKeys.svelte'
   import { cn } from '$lib/utils.js'
   import { recentActiveSessions } from '../../queries/sessionOverview'
   import { createSessionList } from '../../features/sessions/sessionList.svelte'
@@ -39,7 +35,7 @@
   const sidebar = Sidebar.useSidebar();
   const { createWorkspacesQuery } = device.workspaceQueries;
 
-  let { handle, onNewChat }: { handle?: string; onNewChat: () => void } = $props()
+  let { handle, onNewChat, picker, hint, sessionsOpen = $bindable(true) }: { sessionsOpen?: boolean; picker?: Snippet<[boolean]>; hint?: Snippet; handle?: string; onNewChat: () => void } = $props()
 
   let currentPath = $state(window.location.pathname)
   let renamingSessionId = $state<string | null>(null)
@@ -47,10 +43,8 @@
   let renameDialogOpen = $state(false)
   let renameError = $state<string | null>(null)
   let sessionActionMenuOpenKey = $state<string | null>(null)
-  let sessionsOpen = $state(true)
   const { selectedWorkspaceId, sessionScope } = device.sidebarSessionFilter
   const workspacesQuery = createWorkspacesQuery()
-  const selectedWorkspace = $derived(workspacesQuery.data?.find((workspace) => workspace.workspace_id === $selectedWorkspaceId))
   const sessions = createSessionList(device, false, () => $selectedWorkspaceId, () => $sessionScope)
   const overviewQuery = sessions.query
   const overview = $derived(sessions.overview)
@@ -60,12 +54,10 @@
     (overviewQuery.isPending && retryingEmpty?.workspace === $selectedWorkspaceId ? retryingEmpty.error : null))
   const emptyFailure = $derived(refreshError && !overview.pinned.length && !sidebarRecentSessions.length)
   const hasClosedSessions = $derived(sessions.hasClosed)
-  const headerButtonClass = 'inline-flex size-6 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-hidden [&>svg]:size-[15px]'
-  const filterApplied = $derived(Boolean($selectedWorkspaceId) || $sessionScope === 'all')
-  const filterTitle = $derived([
-    $sessionScope === 'active' ? $t('sessions.activeOnly') : $t('sessions.all'),
-    $selectedWorkspaceId ? selectedWorkspace?.name || selectedWorkspace?.display_path || $selectedWorkspaceId : $t('workspaces.all'),
-  ].join(' · '))
+  import SessionFilter from './SessionFilter.svelte'
+  import SessionListHeading from './SessionListHeading.svelte'
+  import type { Snippet } from 'svelte'
+
 
   $effect(() => {
     if (!renameDialogOpen && renamingSession && renamingSessionId === null) cancelRenameSession()
@@ -278,7 +270,8 @@
 <Sidebar.Group class="pt-0">
   <Sidebar.Separator class="mx-auto mb-2 w-5! data-[orientation=horizontal]:w-5" />
   <Sidebar.Menu>
-    <Sidebar.MenuItem>
+    {#if picker}<Sidebar.MenuItem>{@render picker(true)}</Sidebar.MenuItem>{/if}
+    <Sidebar.MenuItem class={picker ? 'order-last' : undefined}>
       <Sidebar.MenuButton isActive={dashboardRelativePath(currentPath) === '/'} tooltipContent={$t('nav.newChat')} onclick={onNewChat}>
         <NotePencilIcon />
         <span>{$t('nav.newChat')}</span>
@@ -296,82 +289,13 @@
 
 <div class="group-data-[collapsible=icon]:hidden">
   <Sidebar.Group class="pt-3.5">
-    <Sidebar.GroupLabel class="sticky top-0 z-10 flex h-8 items-center gap-1 bg-sidebar p-0 pr-0.5 pl-2">
-      <button
-        type="button"
-        class="flex min-w-0 items-center gap-1 rounded-tooltip text-left font-medium hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-hidden"
-        aria-expanded={sessionsOpen}
-        onclick={() => (sessionsOpen = !sessionsOpen)}
-      >
-        <span>{$t('sessions.title')}</span>
-        <CaretRightIcon class={cn('size-3 transition-transform', sessionsOpen && 'rotate-90')} />
-      </button>
-      <span class="flex-1"></span>
-      <span class="flex items-center gap-0.5">
-        <Tooltip.Root>
-          <Tooltip.Trigger>
-            {#snippet child({ props })}
-              <button {...props} type="button" class={headerButtonClass} aria-label={$t('nav.newChat')} onclick={onNewChat}>
-                <NotePencilIcon />
-              </button>
-            {/snippet}
-          </Tooltip.Trigger>
-          <Tooltip.Content side="bottom">
-            {$t('nav.newChat')}
-            <ShortcutKeys shortcutId="newChat" aria-hidden="true" />
-          </Tooltip.Content>
-        </Tooltip.Root>
-        <button
-          type="button"
-          class={headerButtonClass}
-          aria-label={$t('sessions.openAll')}
-          title={$t('sessions.all')}
-          onclick={() => go('/sessions')}
-        >
-          <ArrowUpRightIcon />
-        </button>
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger
-            class={cn(headerButtonClass, filterApplied && 'text-primary')}
-            aria-label={$t('sessions.filter')}
-            title={filterTitle}
-          >
-            <FunnelIcon weight={filterApplied ? 'fill' : 'regular'} />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content aria-label={$t('sessions.filter')} side="bottom" align="start" class="max-h-96 w-72 overflow-y-auto">
-            <DropdownMenu.Label>{$t('sessions.filterStatus')}</DropdownMenu.Label>
-            <DropdownMenu.RadioGroup bind:value={$sessionScope}>
-              <DropdownMenu.RadioItem value="active">{$t('sessions.activeOnly')}</DropdownMenu.RadioItem>
-              <DropdownMenu.RadioItem value="all">{$t('sessions.all')}</DropdownMenu.RadioItem>
-            </DropdownMenu.RadioGroup>
-            <DropdownMenu.Separator />
-            <DropdownMenu.Label>{$t('workspace.title')}</DropdownMenu.Label>
-            <DropdownMenu.RadioGroup bind:value={$selectedWorkspaceId}>
-              <DropdownMenu.RadioItem value="">{$t('workspaces.all')}</DropdownMenu.RadioItem>
-              <DropdownMenu.Separator />
-              {#each workspacesQuery.data ?? [] as workspace (workspace.workspace_id)}
-                <DropdownMenu.RadioItem value={workspace.workspace_id}>
-                  <span class="min-w-0" title={workspace.canonical_path}>
-                    <span class="block truncate">{workspace.name || workspace.display_path}</span>
-                    {#if workspace.name}
-                      <span class="block truncate text-xs text-muted-foreground">{workspace.display_path}</span>
-                    {/if}
-                  </span>
-                </DropdownMenu.RadioItem>
-              {/each}
-            </DropdownMenu.RadioGroup>
-            {#if workspacesQuery.error}
-              <p role="alert" class="px-2 py-1 text-xs text-destructive">{$t('workspaces.loadFailedMessage')}</p>
-              <DropdownMenu.Item onclick={() => void workspacesQuery.refetch()}>{$t('common.retry')}</DropdownMenu.Item>
-            {:else if workspacesQuery.isPending}
-              <p role="status" class="px-2 py-1 text-xs text-muted-foreground">{$t('workspaces.loading')}</p>
-            {:else if !workspacesQuery.data?.length}
-              <p class="px-2 py-1 text-xs text-muted-foreground">{$t('workspaces.empty')}</p>
-            {/if}
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-      </span>
-    </Sidebar.GroupLabel>
+    <SessionListHeading bind:sessionsOpen {picker} {onNewChat} onAll={() => go('/sessions')}>
+      {#snippet filter()}
+        <SessionFilter/>
+      {/snippet}
+    </SessionListHeading>
+    {@render hint?.()}
+
   {#if sessionsOpen}
     <Sidebar.GroupContent class="pr-1">
       <Sidebar.Menu>

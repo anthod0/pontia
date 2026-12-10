@@ -71,6 +71,7 @@ test("retries a failed device list request", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Sidebar device" }));
   const devices = await screen.findAllByRole("menuitemradio", { hidden: true });
   expect(devices.map((device) => device.textContent)).toEqual([
+    expect.stringContaining("All devices"),
     expect.stringContaining("Office Mac"),
     expect.stringContaining("Travel Laptop"),
   ]);

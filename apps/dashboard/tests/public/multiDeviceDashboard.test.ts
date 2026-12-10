@@ -196,6 +196,43 @@ test("sidebar device switcher scopes the session list, actions, filters, and hig
   expect(fixture.connect).toHaveBeenCalledTimes(2);
 });
 
+test("all-device sessions can browse another device and open its chat without leaving the layout", async () => {
+  window.history.replaceState({}, "", "/office-mac/chat/same");
+  render(MultiDeviceDashboardHarness);
+  await sidebar().findByRole("button", { name: "office-mac chat" });
+  await chooseSidebarDevice("All devices");
+  await userEvent.click(
+    await sidebar().findByRole("button", { name: "Session device: Office Mac" }),
+  );
+  const items = await screen.findAllByRole("menuitemradio", { hidden: true });
+  await userEvent.click(items.find((item) => item.textContent?.includes("Travel Laptop"))!);
+  document.body.style.pointerEvents = "";
+  const target = await sidebar().findByRole("button", { name: "travel-laptop chat" });
+  expect(location.pathname).toBe("/office-mac/chat/same");
+  await userEvent.click(target);
+  await waitFor(() => expect(location.pathname).toBe("/travel-laptop/chat/same"));
+  expect(
+    await sidebar().findByRole("button", { name: "Session device: Travel Laptop" }),
+  ).toBeInTheDocument();
+  expect(sidebar().queryByRole("button", { name: /^Switch back to/ })).toBeNull();
+  cleanup();
+  render(MultiDeviceDashboardHarness);
+  expect(await sidebar().findByRole("button", { name: "All devices" })).toBeInTheDocument();
+});
+
+test("an offline device group retries its own connection without changing the page", async () => {
+  window.history.replaceState({}, "", "/office-mac/chat/same");
+  localStorage.setItem("pontia.sidebarDeviceLayout", "multi");
+  render(MultiDeviceDashboardHarness);
+  await sidebar().findByRole("button", { name: "office-mac chat" });
+  fixture.connectionFailures.get("travel-laptop")!(new Error("offline"));
+  const group = within(await sidebar().findByRole("region", { name: "Travel Laptop" }));
+  await userEvent.click(await group.findByRole("button", { name: "Retry connection" }));
+  await waitFor(() => expect(group.queryByRole("button", { name: "Retry connection" })).toBeNull());
+  expect(fixture.connect.mock.calls.at(-1)?.[0]).toBe("travel-laptop");
+  expect(location.pathname).toBe("/office-mac/chat/same");
+});
+
 test("switching devices restores each device's last opened chat after a reload", async () => {
   window.history.replaceState({}, "", "/office-mac/chat/older");
   render(MultiDeviceDashboardHarness);

@@ -11,7 +11,8 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js'
   import * as ContextMenu from '$lib/components/ui/context-menu/index.js'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
-  import HashIcon from 'phosphor-svelte/lib/HashIcon'
+  import BotListHeading from './BotListHeading.svelte'
+  import { PersistedState, textSerializer, scopedKey } from '$lib/storage'
   import { useTopicColumn } from '../../features/bots/topicColumn.svelte'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -27,13 +28,16 @@
   import BotActionItems from './BotActionItems.svelte'
   import type { Bot } from '../../api/types'
 
-  let { handle }: { handle?: string } = $props()
+  let { handle, grouped = false, collapsedBot = $bindable() }: { collapsedBot?: string; handle?: string; grouped?: boolean } = $props()
   const column = useTopicColumn()
   const device = useDeviceRuntime()
   const activeBotId = $derived(handle === undefined || handle === page.params.handle ? page.params.botId : undefined)
   const view = $derived(botTopicView(page.url.searchParams))
   const inlineTrees = $state<Record<string, BotTopicTree | undefined>>({})
-  let selection = $derived({ botId: activeBotId, collapsed: false })
+  const remembered = new PersistedState(scopedKey('pontia.sidebarBot', device.id), null, textSerializer)
+  $effect(() => { if (activeBotId) remembered.current = activeBotId })
+  let selectedBotId = $derived(activeBotId ?? (grouped ? remembered.current : undefined))
+  export function createBot() { creating = true }
   let flyout = $state<{bot: Bot; anchor: HTMLElement; href: string} | null>(null)
   let flyoutOpen = $state(false)
   const railFlyout = useRailFlyout()
@@ -105,41 +109,9 @@
   </BotActionItems>
 {/snippet}
 
-<Sidebar.Group>
-  <Sidebar.GroupLabel class="sticky top-0 z-10 flex h-7 items-center gap-1 bg-sidebar p-0 pr-0.5 pl-2 max-md:h-9 group-data-[collapsible=icon]:hidden">
-    <span class="text-13 font-semibold text-heading max-md:text-sm">{$t('bots.title')}</span>
-    <span class="flex-1"></span>
-    {#if !rail && !column.visible}
-      <BotAllTopicsButton botId={activeBotId} {scope} />
-    {/if}
-    {#if !column.visible && column.botPage()}
-      {@const fits = column.fits()}
-      <button
-        type="button"
-        class="inline-flex size-6 items-center justify-center rounded-item text-muted-foreground hover:bg-sidebar-accent aria-disabled:opacity-50"
-        aria-label={$t('botTopics.detach')}
-        aria-disabled={!fits}
-        onclick={() => { if (fits) column.setDetached(true) }}
-      >
-        <HashIcon class="size-4" />
-      </button>
-    {/if}
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger
-        class="inline-flex size-6 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-hidden max-md:size-9 [&>svg]:size-[15px] max-md:[&>svg]:size-[18px]"
-        aria-label={$t('bots.createMenu')}
-        title={$t('bots.createMenu')}
-      >
-        <PlusIcon />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="end">
-        <DropdownMenu.Item onSelect={() => creating = true}>{$t('bots.create')}</DropdownMenu.Item>
-        <DropdownMenu.Item disabled={!page.params.botId} onSelect={() => topicBotId = page.params.botId}>
-          {$t('bots.createTopic')}
-        </DropdownMenu.Item>
-      </DropdownMenu.Content>
-    </DropdownMenu.Root>
-  </Sidebar.GroupLabel>
+<Sidebar.Group class={grouped ? 'py-0' : undefined}>
+  {#if !grouped}<BotListHeading {activeBotId} {scope} oncreate={createBot} oncreateTopic={(id) => topicBotId = id}/>{/if}
+
   <Sidebar.GroupContent>
     {#if directory.bots?.length === 0}
       {#if rail}
@@ -150,6 +122,8 @@
             </Sidebar.MenuButton>
           </Sidebar.MenuItem>
         </Sidebar.Menu>
+      {:else if grouped}
+        <p class="px-2 py-1 text-xs text-muted-foreground">{$t('devices.noBots')} · <button onclick={createBot} class="text-primary">{$t('bots.create')}</button></p>
       {:else}
         <div class="mt-1 flex flex-col gap-2.5 rounded-item border border-dashed p-3.5">
           <p class="text-sm font-semibold text-heading">{$t('bots.setupFirst')}</p>
@@ -167,7 +141,7 @@
         {@const path = `/bots/${encodeURIComponent(bot.bot_id)}`}
         {@const active = currentBot(bot.bot_id)}
         {@const stream = active && view.mode === 'stream'}
-        {@const selected = selection.botId === bot.bot_id && (!stream || !selection.collapsed)}
+        {@const selected = selectedBotId === bot.bot_id && (active && !stream || collapsedBot !== bot.bot_id)}
         {@const expanded = selected && !!inlineTrees[bot.bot_id]?.canExpand()}
         {@const href = scope ? scope + path : dashboardPath(path)}
         <Sidebar.MenuItem class={dragging === bot.bot_id ? 'opacity-50' : undefined}>
@@ -177,7 +151,7 @@
           <ContextMenu.Root>
             <ContextMenu.Trigger>
               {#snippet child({ props: contextProps })}
-                <Sidebar.MenuButton {...contextProps} isActive={active && (rail || column.visible || view.mode !== 'detail')} tooltipContent={rail ? undefined : bot.name}
+                <Sidebar.MenuButton {...contextProps} isActive={active && (rail || (!grouped && column.visible) || view.mode !== 'detail')} tooltipContent={rail ? undefined : bot.name}
                   class="group-has-data-[sidebar=menu-action]/menu-item:pr-3.5 touch-target:pr-12! h-auto min-h-12 gap-2.5 px-2 py-1.5 max-md:min-h-15 max-md:gap-3 max-md:px-2.5 max-md:py-2 [&_svg]:size-7 max-md:[&_svg]:size-9 group-data-[collapsible=icon]:min-h-0 group-data-[collapsible=icon]:p-1! group-data-[collapsible=icon]:[&_svg]:size-6">
                   {#snippet child({ props })}
                     <a {...props} {href} aria-current={stream ? 'page' : undefined}
@@ -217,10 +191,11 @@
                           return
                         }
                         if (!rail && !column.visible && stream) {
-                          selection = { botId: bot.bot_id, collapsed: expanded }
+                          collapsedBot = expanded ? bot.bot_id : undefined
                           return
                         }
-                        selection = { botId: bot.bot_id, collapsed: false }
+                        selectedBotId = bot.bot_id
+                        collapsedBot = undefined
                         flyoutOpen = false
                         void navigate(path, undefined, { scope, preserveSidePanel: true })
                       }}>

@@ -3,7 +3,7 @@
   import { githubStar } from '$lib/githubStar.svelte'
   import StarPrompt from './StarPrompt.svelte'
   import { useTranslator } from '$lib/i18n/context';
-  import type { Snippet } from 'svelte'
+  import { tick, untrack, type Snippet } from 'svelte'
   import { base } from '$app/paths'
   import GearIcon from 'phosphor-svelte/lib/GearIcon'
   import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon'
@@ -18,10 +18,12 @@
   import DeviceBotList from '../bots/DeviceBotList.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
 
-  let { teamEntry, groups, deviceSwitcher, onNewChat = () => void navigate('/'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true, showBackToChat = false }: {
+  let { teamEntry, groups, deviceSwitcher, deviceName, multi = false, onNewChat = () => void navigate('/'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true, showBackToChat = false }: {
     teamEntry?: Snippet
     groups?: Snippet
-    deviceSwitcher?: Snippet
+    multi?: boolean
+    deviceName?: string
+    deviceSwitcher?: Snippet<[boolean]>
     onNewChat?: () => void
     onSettings?: () => void
     settingsScope?: string
@@ -34,6 +36,22 @@
   const sidebar = Sidebar.useSidebar()
   let currentPath = $state(dashboardRelativePath())
   const settingsPath = $derived(isSettingsPath(currentPath))
+
+  let content = $state<HTMLElement | null>(null)
+  let previousMode = untrack(() => multi)
+  $effect(() => {
+    if (previousMode === multi) return
+    previousMode = multi
+    void tick().then(() => {
+      if (!content?.isConnected) return
+      content.scrollTop = 0
+      const selected = content.querySelector<HTMLElement>(
+        multi ? '[data-current-device]' : '[data-active="true"]'
+      )
+      if (selected && selected.getBoundingClientRect().top > content.getBoundingClientRect().bottom - 32)
+        content.scrollTop = selected.getBoundingClientRect().top - content.getBoundingClientRect().top - 32
+    })
+  })
 
   // Opens the Bot chat or Session chat last viewed on this device, else New Chat.
   function backToChat(): void {
@@ -79,9 +97,9 @@
         </Sidebar.GroupContent>
       </Sidebar.Group>
     {/if}
-    {@render deviceSwitcher?.()}
+    {@render deviceSwitcher?.(settingsPath)}
   </div>
-  <Sidebar.Content class="overflow-x-hidden overflow-y-auto group-data-[collapsible=icon]:overflow-y-auto">
+  <Sidebar.Content bind:ref={content} class="overflow-x-hidden overflow-y-auto group-data-[collapsible=icon]:overflow-y-auto">
     {#if settingsPath}
       <Sidebar.Group>
         <Sidebar.GroupLabel class="h-8 px-2">{$t('settings.title')}</Sidebar.GroupLabel>
@@ -113,12 +131,12 @@
   <Sidebar.Footer>
     {#if (githubStar.pending || githubStar.thanks) && sidebar.open && !settingsPath}<StarPrompt />{/if}
     <Sidebar.Menu>
-      {#if showSchedule}<ScheduleEntry handle={scheduleHandle} />{/if}
+      {#if showSchedule}<ScheduleEntry {deviceName} handle={scheduleHandle} />{/if}
       {@render teamEntry?.()}
       <Sidebar.MenuItem>
         <Sidebar.MenuButton
           class="h-9 px-3 text-13"
-          tooltipContent={$t('settings.title')}
+          tooltipContent={deviceName ? $t('devices.settingsOf', {name:deviceName}) : $t('settings.title')}
           disabled={settingsDisabled}
           onclick={onSettings}
         >

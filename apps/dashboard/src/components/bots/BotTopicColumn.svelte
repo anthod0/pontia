@@ -4,30 +4,24 @@
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import BotRouteTopicDialog from './BotRouteTopicDialog.svelte'
   import { Button } from '$lib/components/ui/button'
-  import { dashboardPath } from '$lib/navigation'
   import { t } from '$lib/i18n'
-  import { useDeviceRuntime } from '../../device/context'
-  import { createBotList } from '../../features/bots/botDirectory.svelte'
   import { useTopicColumn } from '../../features/bots/topicColumn.svelte'
   import BotAllTopicsButton, { topicHeaderButton } from './BotAllTopicsButton.svelte'
-  import BotOpenTopics from './BotOpenTopics.svelte'
-  import BotTopicNavRow from './BotTopicNavRow.svelte'
   import * as Sidebar from '$lib/components/ui/sidebar'
-  import { botTopicView } from '../../features/bots/topicRoute'
   import { focusAdjacentTopic } from '../../features/bots/topicNavigation'
 
-  let { handle }: { handle?: string } = $props()
+  import DeviceTopicRows from './DeviceTopicRows.svelte'
+  import DeviceProvider from '../../device/DeviceProvider.svelte'
+  import type { HostDevice } from '../../device/hostContext'
+  import DeviceSectionLabel from '../../shell/desktop/DeviceSectionLabel.svelte'
+  let { handle, devices }: { handle?: string; devices?: HostDevice[] } = $props()
   let topicBotId = $state<string>()
   const column = useTopicColumn()
-  const device = useDeviceRuntime()
-  const query = createBotList(device)
-  const bots = $derived(query.data ?? [])
-  const sources = $state<Record<string, BotOpenTopics | undefined>>({})
-  const rows = $derived(bots.flatMap(bot =>
-    (sources[bot.bot_id]?.topics() ?? []).map(topic => ({ bot, topic }))
-  ).sort((a, b) => Number(b.topic.pinned) - Number(a.topic.pinned)
-    || Date.parse(b.topic.last_activity_at) - Date.parse(a.topic.last_activity_at)))
-  const view = $derived(botTopicView(page.url.searchParams))
+  function keyboardNavigation(element: HTMLElement) {
+    element.addEventListener('keydown', focusAdjacentTopic)
+    return {destroy: () => element.removeEventListener('keydown', focusAdjacentTopic)}
+  }
+  const active = $derived(devices?.find(device => device.handle === handle))
   const scope = $derived(handle ? '/' + handle : undefined)
 </script>
 
@@ -36,29 +30,29 @@
     <h2 class="flex-1 text-sm font-semibold">{$t('botTopics.topics')}</h2>
     <BotAllTopicsButton botId={page.params.botId} {scope} />
     <Button {...topicHeaderButton} aria-label={$t('bots.createTopic')} title={$t('bots.createTopic')}
-      disabled={!page.params.botId} onclick={() => topicBotId = page.params.botId}>
+      disabled={!page.params.botId || (!!devices && active?.state !== 'online')} onclick={() => topicBotId = page.params.botId}>
       <PlusIcon />
     </Button>
     <Button {...topicHeaderButton} aria-label={$t('botTopics.reattach')} title={$t('botTopics.reattach')} onclick={() => column.setDetached(false)}>
       <CaretLeftIcon />
     </Button>
   </header>
-  <div class="min-h-0 overflow-y-auto">
-    {#each bots as bot (bot.bot_id)}
-      <BotOpenTopics {bot} bind:this={sources[bot.bot_id]}/>
-    {/each}
-    {#if rows.length}
-      <Sidebar.MenuSub class="ml-0 mr-px border-0 px-2 py-1" onkeydown={focusAdjacentTopic}>
-        {#each rows as { bot, topic } (topic.id)}
-          {@const path = '/bots/' + encodeURIComponent(bot.bot_id)}
-          <BotTopicNavRow {topic} {bot} {scope} href={scope ? scope + path : dashboardPath(path)}
-            active={page.params.botId === bot.bot_id && view.topic === topic.id}/>
-        {/each}
-      </Sidebar.MenuSub>
-    {:else if query.isSuccess && bots.every(bot => sources[bot.bot_id]?.loaded())}
-      <p role="status" class="px-3 py-4 text-sm text-muted-foreground">{$t('botTopics.emptyActive')}</p>
-    {/if}
+  <div use:keyboardNavigation class="min-h-0 overflow-y-auto">
+    {#if devices}
+      {#each devices as target (target.handle)}
+        <section aria-label={target.name}>
+          <DeviceSectionLabel device={target} current={target.handle === handle} column />
+          {#if target.state === 'online' && target.runtime}
+            {#key target.runtime}<DeviceProvider device={target.runtime}><DeviceTopicRows handle={target.handle}/></DeviceProvider>{/key}
+          {:else if target.state === 'connecting'}<Sidebar.MenuSkeleton />{/if}
+        </section>
+      {/each}
+    {:else}<DeviceTopicRows {handle}/>{/if}
   </div>
 </nav>
 
-<BotRouteTopicDialog bind:topicBotId {scope} />
+{#if devices}
+  {#if active?.runtime}
+    {#key active.runtime}<DeviceProvider device={active.runtime}><BotRouteTopicDialog bind:topicBotId {scope}/></DeviceProvider>{/key}
+  {/if}
+{:else}<BotRouteTopicDialog bind:topicBotId {scope}/>{/if}
