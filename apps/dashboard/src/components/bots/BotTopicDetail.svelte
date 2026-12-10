@@ -197,9 +197,7 @@
 <div class="relative flex min-h-0 flex-1 flex-col">
   <div bind:this={root} bind:clientHeight={height} onscrollcapture={scroll} role="log" aria-label={$t('bots.messages')}
     class="no-scrollbar min-h-0 min-w-0 flex-1 overflow-auto px-3 [overflow-anchor:none] md:px-6">
-    {#if mobile}
-      <div aria-hidden="true" class="h-[var(--mobile-header-h,60px)]" bind:clientHeight={topInset}></div>
-    {/if}
+    <div aria-hidden="true" class={mobile ? 'h-[var(--mobile-header-h,60px)]' : 'h-12'} bind:clientHeight={topInset}></div>
     {#if detail.query.error}<ErrorToast message={detail.query.error.message} retry={() => detail.query.refetch()} />{/if}
     {#if topic && rows.length === 0}
       <p class="py-8 text-center text-sm text-muted-foreground">{$t('botTopics.emptyDetail')}</p>
