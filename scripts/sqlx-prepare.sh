@@ -14,7 +14,7 @@ cleanup() {
 trap cleanup EXIT
 
 for migration_file in crates/pontia-storage-sqlite/migrations/*.sql; do
-  sqlite3 "$SQLX_PREPARE_DB" < "$migration_file"
+  sqlite3 -cmd ".dbconfig defensive off" "$SQLX_PREPARE_DB" < "$migration_file"
 done
 
 DATABASE_URL="sqlite://$SQLX_PREPARE_DB" \
