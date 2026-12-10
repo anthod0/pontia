@@ -1,0 +1,23 @@
+<svelte:head>
+	<title>Background sessions and multi-machine recovery — Pontia</title>
+	<meta name="description" content="Follow parallel coding sessions after closing your browser and start or resume work on a specific Mac or Linux machine." />
+</svelte:head>
+
+# Background sessions and multi-machine recovery
+
+## Return to a running session after closing the browser
+
+You can close the Dashboard while an agent works. On the computer where you started the session, the Pontia service and agent client keep running. Leave that computer awake and online. Project files, command execution and client history stay on that machine.
+
+On your phone or another computer, sign in to the [Dashboard](https://app.pontia.dev) with the same account. Select the original machine and open the conversation in **Sessions**. The chat loads the history available from the client, including replies and recorded tool activity while you were away, then shows new activity as it arrives. Scroll up to load earlier turns.
+
+## See which parallel tasks need attention
+
+Give each task its own session. The desktop sidebar and the phone’s **Sessions** list show the session title, client icon and a status indicator that updates as the agent works. A busy session is working on a turn. An idle session is ready for another message. A session waiting for interaction has a pending request: open the conversation to review the proposed action or answer the client’s question. For work delegated by a Bot, follow the [Helper’s session link](/docs/bots/helpers) to inspect that task.
+
+## Start or resume work on a specific Mac or Linux machine
+
+1. On each host, run `pontia init`, enable remote access and sign in with the same Pontia account. For an existing installation, run `pontia login` and `pontia remote enable`. Enable the agent client you want to use on that host.
+2. Open the Dashboard on your phone or computer. Check the connection state for each registered device and select the online machine that holds the project.
+3. **Start a new task.** In **Workspaces**, activate the existing project directory if needed. Open **New chat**, choose that workspace and an enabled client, then send the first prompt.
+4. **Continue an existing task.** Open its original session on that machine. Use **All sessions** to find an exited session. If the chat shows “send a message to resume”, send your next instruction there. For a resumable conversation, the client continues with its saved history in the original workspace.

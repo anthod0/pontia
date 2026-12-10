@@ -1,0 +1,23 @@
+<svelte:head>
+	<title>Sessões em segundo plano e retomada em várias máquinas — Pontia</title>
+	<meta name="description" content="Acompanhe sessões em paralelo depois de fechar o navegador e inicie ou retome uma tarefa em um Mac ou computador Linux específico." />
+</svelte:head>
+
+# Sessões em segundo plano e retomada em várias máquinas
+
+## Voltar a uma sessão depois de fechar o navegador
+
+Você pode fechar o Dashboard enquanto o agente trabalha. O serviço do Pontia e o cliente continuam em execução no computador em que você iniciou a sessão. Mantenha esse computador ligado, conectado e fora do modo de suspensão. Os arquivos do projeto e o histórico do cliente ficam nessa máquina, onde os comandos também são executados.
+
+No celular ou em outro computador, entre no [Dashboard](https://app.pontia.dev) com a mesma conta. Selecione a máquina original e abra a conversa em **Sessions**. O chat carrega o histórico disponível no cliente, incluindo respostas e atividades de ferramentas registradas na sua ausência. As novas atividades aparecem à medida que acontecem. Role para cima para carregar as mensagens anteriores.
+
+## Identificar tarefas paralelas que precisam de atenção
+
+Abra uma sessão para cada tarefa. A barra lateral no computador e a lista **Sessions** no celular mostram o título, o ícone do cliente e um indicador de estado que se atualiza conforme o agente trabalha. Uma sessão ocupada está processando o turno atual. Uma sessão ociosa está pronta para a próxima mensagem. Se estiver aguardando interação, abra a conversa para revisar um pedido de permissão ou responder à pergunta do cliente. Para tarefas delegadas por um Bot, acompanhe cada uma pelo [link da sessão do Helper](/docs/bots/helpers).
+
+## Iniciar ou retomar uma tarefa em um Mac ou computador Linux específico
+
+1. Execute `pontia init` em cada máquina, habilite o acesso remoto e entre com a mesma conta Pontia. Em uma instalação existente, execute `pontia login` e depois `pontia remote enable`. Habilite o cliente desejado em cada máquina.
+2. Abra o Dashboard no celular ou no computador. Confira o estado da conexão de cada dispositivo registrado e selecione a máquina online onde está o projeto.
+3. **Para iniciar uma tarefa**, abra **Workspaces** e ative o diretório existente do projeto, caso ainda esteja inativo. Em **New chat**, selecione esse workspace e um cliente habilitado e envie a primeira instrução.
+4. **Para continuar uma tarefa**, abra a sessão original nessa máquina. Use **All sessions** para encontrar uma sessão encerrada. Se o chat indicar que você pode enviar uma mensagem para retomar a sessão, envie ali a próxima instrução. Em conversas que permitem retomada, o cliente continua no workspace original com o histórico salvo.

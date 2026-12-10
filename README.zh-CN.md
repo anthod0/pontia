@@ -83,7 +83,7 @@ Pontia 还支持 Grok Build、Kiro 和 Pi。
 
 ## 文档
 
-[安装指南](https://pontia.dev/zh/docs/getting-started) · [CLI 命令参考](https://pontia.dev/zh/docs/cli) · [安全模型](https://pontia.dev/zh/docs/security) · [自托管 Edge](https://pontia.dev/zh/docs/self-hosted-edge)
+[安装指南](https://pontia.dev/zh/docs/getting-started) · [CLI 命令参考](https://pontia.dev/zh/docs/cli) · [安全模型](https://pontia.dev/zh/docs/security) · [自托管 Edge](https://pontia.dev/zh/docs/self-hosted-edge) · [后台会话与多机恢复](https://pontia.dev/zh/docs/background-sessions-and-multi-machine-recovery)
 
 ## 许可证
 

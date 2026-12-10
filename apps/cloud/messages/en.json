@@ -428,6 +428,7 @@
   "docs_group_reference": "Reference",
   "docs_getting_started": "Getting started",
   "docs_initialization": "Initialization",
+  "docs_background_sessions": "Background sessions and multi-machine recovery",
   "docs_mobile_approvals": "Remote control and approvals from your phone",
   "docs_local_privacy": "Local authentication and privacy",
   "docs_remote_access": "Remote access",

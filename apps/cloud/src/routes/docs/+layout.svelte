@@ -26,6 +26,7 @@
 			title: m.docs_group_remote_access,
 			links: [
 				{ href: '/docs/remote-access', title: m.docs_remote_access },
+				{ href: '/docs/background-sessions-and-multi-machine-recovery', title: m.docs_background_sessions },
 				{ href: '/docs/mobile-remote-control-and-approvals', title: m.docs_mobile_approvals },
 				{ href: '/docs/local-authentication-and-privacy', title: m.docs_local_privacy },
 				{ href: '/docs/device-management', title: m.docs_device_management },

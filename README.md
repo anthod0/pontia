@@ -83,7 +83,7 @@ Follow a task in its own topic and check each workflow stage alongside the conve
 
 ## Documentation
 
-[Installation guide](https://pontia.dev/docs/getting-started) · [CLI reference](https://pontia.dev/docs/cli) · [Security model](https://pontia.dev/docs/security) · [Self-host an Edge](https://pontia.dev/docs/self-hosted-edge)
+[Installation guide](https://pontia.dev/docs/getting-started) · [CLI reference](https://pontia.dev/docs/cli) · [Security model](https://pontia.dev/docs/security) · [Self-host an Edge](https://pontia.dev/docs/self-hosted-edge) · [Background sessions and multi-machine recovery](https://pontia.dev/docs/background-sessions-and-multi-machine-recovery)
 
 ## License
 
