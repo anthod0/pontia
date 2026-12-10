@@ -1005,6 +1005,28 @@ const renewalTopic = {
   latest_reply: null,
 };
 
+test.each([
+  ["desktop", DesktopBotChatHarness],
+  ["mobile", MobileBotChatHarness],
+] as const)("%s keeps the Bot's todo color when opening a topic", async (_, component) => {
+  const topic = { ...renewalTopic, open_todo_count: 1 };
+  serve([{ ...todo, root_topic: topic }]);
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+    topic,
+    root_message: todo,
+    entries: [],
+    next_before: null,
+  });
+  render(component, { botId: bot.bot_id });
+  const streamTodo = await screen.findByRole("button", { name: "Todo" });
+  expect(streamTodo).toHaveClass("text-primary");
+  const card = screen.getByRole("button", { name: /Certificate renewal.*1 open todos/ });
+  expect(within(card).getByText("1").parentElement).toHaveClass("text-primary");
+  await fireEvent.click(card);
+  await waitFor(() => expect(card).not.toBeInTheDocument());
+  expect(await screen.findByRole("button", { name: "Todo" })).toHaveClass("text-primary");
+});
+
 test("a new topic workflow appears live and opens its detail from the conversation", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");
   serve([reply]);
@@ -1126,7 +1148,7 @@ test("the sidebar keeps a linked archived topic in its four shortcuts until the 
 test("the mobile title switches topics and returns to the message stream", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");
   serve([reply]);
-  const other = { ...renewalTopic, id: "backups", title: "Backups" };
+  const other = { ...renewalTopic, id: "backups", title: "Backups", open_todo_count: 2 };
   const list = Promise.withResolvers<BotTopicListPage>();
   vi.spyOn(testDevice.api, "listBotTopics").mockReturnValue(list.promise);
   const messages = Promise.withResolvers<BotTopicMessagesPage>();
@@ -1154,6 +1176,7 @@ test("the mobile title switches topics and returns to the message stream", async
     "aria-current",
     "page",
   );
+  expect(sheet.getByLabelText("2 open todos")).toHaveClass("text-primary", "bg-primary/14");
   expect(loading).not.toBeInTheDocument();
   await fireEvent.click(sheet.getByRole("button", { name: /Backups/ }));
   await waitFor(() => expect(new URL(location.href).searchParams.get("topic")).toBe(other.id));

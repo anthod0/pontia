@@ -18,7 +18,7 @@
   <strong class="min-w-0 truncate font-medium text-heading"># {topic.title}</strong>
   <span class="border-l border-border pl-2">{$t('botTopics.replies', { n: topic.reply_count })}</span>
   {#if topic.open_todo_count}
-    <span class="inline-flex items-center gap-1 border-l border-border pl-2">
+    <span class="inline-flex items-center gap-1 border-l border-border pl-2 text-primary">
       <CheckSquareIcon class="size-3.5" /><span aria-hidden="true">{topic.open_todo_count}</span><span class="sr-only">{$t('botTopics.todos', { n: topic.open_todo_count })}</span>
     </span>
   {/if}

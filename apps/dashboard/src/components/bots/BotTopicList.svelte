@@ -111,7 +111,7 @@
                         <span class={['shrink-0 text-muted-foreground', onselect ? 'w-3.5' : 'w-2.5']}>#</span><span class="truncate">{topic.title}</span>{#if onselect && topic.pinned}<PushPinIcon class="size-3 shrink-0 text-muted-foreground"/>{/if}
                       </button>
                       {#if topic.open_todo_count}
-                        <span class="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 text-xs tabular-nums text-heading" aria-label={$t('botTopics.todos',{n:topic.open_todo_count})}><CheckSquareIcon class="size-3"/>{topic.open_todo_count}</span>
+                        <span class="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-primary/14 px-1.5 text-xs tabular-nums text-primary" aria-label={$t('botTopics.todos',{n:topic.open_todo_count})}><CheckSquareIcon class="size-3"/>{topic.open_todo_count}</span>
                       {/if}
                       <div class="relative flex min-w-[52px] shrink-0 justify-end text-xs tabular-nums text-muted-foreground">
                         <time datetime={topic.archived_at ?? topic.last_activity_at} class={!onselect ? 'group-hover:invisible group-focus-within:invisible group-has-[[aria-expanded=true]]:invisible' : undefined}>{formatRelativeTime(topic.archived_at ?? topic.last_activity_at, $currentLocale)}</time>

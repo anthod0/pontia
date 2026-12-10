@@ -80,9 +80,8 @@
   <button
     type="button"
     class={[
-      'inline-flex shrink-0 items-center justify-center self-end rounded-item outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
+      'inline-flex shrink-0 items-center justify-center self-end rounded-item text-primary outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
       mobile ? 'min-h-11 min-w-11 gap-1 text-xs font-medium' : 'size-7',
-      chat.view.topic ? 'text-muted-foreground' : 'text-primary',
     ]}
     aria-label={$t('bots.todos')}
     title={$t('bots.todos')}
