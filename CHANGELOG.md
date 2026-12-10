@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.17] - 2026-12-10
+
+### Added
+
+- In Messages, review todos and bookmarks across Bots. On multi-device Dashboards, the desktop sidebar can show all devices together.
+  在 Messages 中可以集中查看各个 Bot 的待办和书签。连接多台设备时，桌面侧边栏可以同时显示所有设备。
+- Move a schedule to another Bot chat or Topic. Future runs use the new destination, and earlier runs remain in its history.
+  定时任务可以移到另一个 Bot 对话或 Topic。后续运行使用新位置，已有运行记录也会保留。
+- Open the Dashboard from Pontia.app in the macOS Applications folder. The installer includes completion instructions in English, Japanese, and Simplified Chinese.
+  在 macOS 的“应用程序”中打开 Pontia.app 即可进入 Dashboard。安装完成页提供英文、日文和简体中文说明。
+
+### Changed
+
+- The Dashboard opens to Bots. Start a new Session at `/chat`. Bot, Topic, and Team views show a preview of their layout while loading.
+  Dashboard 首页现在进入 Bot 对话，新建 Session 的入口是 `/chat`。加载 Bot、Topic 和 Team 视图时，可以先看到对应的页面布局。
+- Try guided conversations in the Cloud homepage demo. The guides now cover mobile approvals, background Sessions, and recovery across machines.
+  Cloud 首页演示新增引导式对话。使用指南补充了移动端审批、后台 Session 和多机恢复说明。
+- The Cloud blog has a new article in English, Japanese, Brazilian Portuguese, and Simplified Chinese about managing multiple Claude Code Sessions.
+  Cloud 博客新增一篇关于管理多个 Claude Code Session 的文章，提供英语、日语、巴西葡萄牙语和简体中文版本。
+- Cloud’s privacy notice explains how public pages measure reading engagement and which pages lead visitors to sign in.
+  Cloud 隐私说明更新了公开页面的阅读互动统计，以及登录页访问来源的记录方式。
+
+### Fixed
+
+- Topics created with only a title open while their Session wakes up. Topic suggestions appear when a draft starts with `#`, and short Topic drafts stay on one line.
+  只填写标题即可打开新 Topic，无需等待 Session 唤醒。草稿以 `#` 开头时才显示 Topic 建议，简短的 Topic 草稿会保留在单行输入框中。
+- Mobile panels and actions stay within the viewport. On desktop, Topic messages scroll beneath the top bar.
+  移动端面板和操作按钮保持在屏幕范围内。桌面端的 Topic 消息可以滚动到顶栏下方。
+
 ## [0.11.16] - 2026-12-10
 
 ### Changed
@@ -1833,6 +1862,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.17]: https://github.com/anthod0/pontia/compare/v0.11.16...v0.11.17
 [0.11.16]: https://github.com/anthod0/pontia/compare/v0.11.15...v0.11.16
 [0.11.15]: https://github.com/anthod0/pontia/compare/v0.11.14...v0.11.15
 [0.11.14]: https://github.com/anthod0/pontia/compare/v0.11.13...v0.11.14
