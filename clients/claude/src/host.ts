@@ -8,6 +8,7 @@ import {
   type SDKAssistantMessage,
   type SDKPartialAssistantMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import { botOptions } from "./bot.js";
 import { restrictedOptions, restrictedTools } from "./restricted.js";
 import { Compaction } from "./compaction.js";
 import { Input } from "./input.js";
@@ -15,7 +16,7 @@ import { Interactions } from "./interactions.js";
 import { FactError, InputFacts, type Emit, type ResultDiagnostic } from "./facts.js";
 import { forkHistory, type HistoryForkResult } from "./fork.js";
 
-export type SessionMode = "default" | "yolo" | "restricted";
+export type SessionMode = "default" | "yolo" | "restricted" | "bot";
 
 export type QueryFactory = (args: Parameters<typeof query>[0]) => Pick<
   Query,
@@ -68,7 +69,7 @@ export class Host {
       resume?: string;
       native_session_id?: string;
       system_prompt?: string;
-    } & ({ mode: "restricted"; pontia_home: string } | { mode?: "default" | "yolo" }),
+    } & ({ mode: "restricted"; pontia_home: string } | { mode?: "default" | "yolo" | "bot" }),
     private readonly emit: Emit,
     private readonly createQuery: QueryFactory = query,
   ) {
@@ -151,15 +152,17 @@ export class Host {
       try {
         const launch: Options = restricted
           ? restrictedOptions(this.options.pontia_home, this.options.cwd, this.options.session_id)
-          : {
-              settingSources: ["user", "project", "local"],
-              settings: { env: { PONTIA_SESSION_ID: this.options.session_id } },
-              permissionMode: bypass ? "bypassPermissions" : "default",
-              ...(bypass
-                ? { allowDangerouslySkipPermissions: true, sandbox: { enabled: false } }
-                : {}),
-              disallowedTools: bypass ? ["AskUserQuestion"] : [],
-            };
+          : this.options.mode === "bot"
+            ? botOptions(this.options.cwd, this.options.session_id)
+            : {
+                settingSources: ["user", "project", "local"],
+                settings: { env: { PONTIA_SESSION_ID: this.options.session_id } },
+                permissionMode: bypass ? "bypassPermissions" : "default",
+                ...(bypass
+                  ? { allowDangerouslySkipPermissions: true, sandbox: { enabled: false } }
+                  : {}),
+                disallowedTools: bypass ? ["AskUserQuestion"] : [],
+              };
         this.execution = this.createQuery({
           prompt: this.input,
           options: { ...options, ...launch },

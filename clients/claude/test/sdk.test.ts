@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtempDisposable, writeFile, readFile, access, readdir } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtempDisposable,
+  writeFile,
+  readFile,
+  access,
+  readdir,
+} from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -94,8 +102,31 @@ test(
           type: "message",
           role: "assistant",
           model: body.model,
-          content:
-            requests.length === 1
+          content: [17, 19].includes(requests.length)
+            ? [
+                ...[cwd, testRoot].map((dir, i) => ({
+                  type: "tool_use",
+                  id: `bot-write-${requests.length}-${i}`,
+                  name: "Write",
+                  input: {
+                    file_path: join(dir, `bot-${requests.length}.txt`),
+                    content: "bot write",
+                  },
+                })),
+                {
+                  type: "tool_use",
+                  id: `bot-bash-${requests.length}`,
+                  name: "Bash",
+                  input: { command: `echo ok > ../bash-${requests.length}.txt` },
+                },
+                {
+                  type: "tool_use",
+                  id: `bot-read-${requests.length}`,
+                  name: "Read",
+                  input: { file_path: join(testRoot, "outside.txt") },
+                },
+              ]
+            : requests.length === 1
               ? [
                   { type: "text", text: "reading" },
                   {
@@ -167,7 +198,7 @@ test(
                         },
                       ]
                     : [{ type: "text", text: "fixture answer" }],
-          stop_reason: [1, 3, 5, 7, 9, 11, 13, 15].includes(requests.length)
+          stop_reason: [1, 3, 5, 7, 9, 11, 13, 15, 17, 19].includes(requests.length)
             ? "tool_use"
             : "end_turn",
           stop_sequence: null,
@@ -256,7 +287,12 @@ test(
         ...args,
         options: {
           ...args.options,
-          env,
+          env: {
+            ...env,
+            ...Object.fromEntries(
+              Object.entries(args.options?.env ?? {}).filter(([key]) => key.startsWith("PONTIA_")),
+            ),
+          },
           plugins: [],
           model: args.options?.model ?? "claude-sonnet-4-6",
           maxTurns: 4,
@@ -490,6 +526,43 @@ test(
       assert.ok(reply && !reply.is_error);
       assert.match(JSON.stringify(reply.content), /Conversational prose/);
       assert.doesNotMatch(JSON.stringify(reply.content), /Formal/);
+
+      const assets = new URL(
+        "../../../../crates/pontia-client-claude/assets/bot/",
+        import.meta.url,
+      );
+      for (const name of ["settings.json", "check-write.mjs"])
+        await copyFile(new URL(name, assets), join(cwd, ".claude", name));
+      const marker = randomUUID();
+      await writeFile(join(cwd, "AGENTS.md"), marker);
+      await writeFile(join(testRoot, "outside.txt"), "outside read marker");
+      let previous: string | undefined;
+      for (const index of [17, 19]) {
+        const bot = create(previous, "bot");
+        await finish(bot, randomUUID(), "Run Bot tools");
+        previous = bot.status().native_session_id!;
+        await bot.close();
+        assert.deepEqual(requests[index - 1]!.tools.map((t) => t.name).sort(), [
+          "Bash",
+          "Edit",
+          "Read",
+          "Write",
+        ]);
+        assert.ok(JSON.stringify(requests[index - 1]).includes(marker), "Bot instructions missing");
+        assert.equal(await readFile(join(cwd, `bot-${index}.txt`), "utf8"), "bot write");
+        await assert.rejects(access(join(testRoot, `bot-${index}.txt`)), { code: "ENOENT" });
+        const denied = events.find(
+          (e) => e.kind === "tool_result" && e.call_id === `bot-write-${index}-1`,
+        );
+        assert.ok(denied?.kind === "tool_result" && denied.failed);
+        assert.match(JSON.stringify(denied.content), /must resolve inside this Bot directory/);
+        assert.equal(await readFile(join(testRoot, `bash-${index}.txt`), "utf8"), "ok\n");
+        const read = events.find(
+          (e) => e.kind === "tool_result" && e.call_id === `bot-read-${index}`,
+        );
+        assert.ok(read?.kind === "tool_result" && !read.failed);
+        assert.match(JSON.stringify(read.content), /outside read marker/);
+      }
     } finally {
       try {
         await Promise.all(hosts.map((host) => host.close()));

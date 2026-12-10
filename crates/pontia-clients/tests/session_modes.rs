@@ -20,7 +20,7 @@ fn builtin_bot_clients_offer_restricted_fallback_until_their_write_guard_is_inst
             .unwrap();
         assert_eq!(
             config.supports_mode(key, SessionMode::Bot),
-            client == "pi",
+            matches!(client, "pi" | "claude-agent"),
             "{client}/{key}"
         );
         assert!(

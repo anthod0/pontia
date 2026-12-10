@@ -22,6 +22,21 @@ pub(crate) struct Connection {
     pub exit_confirmed: tokio::sync::watch::Sender<Option<bool>>,
 }
 
+fn install_bot_files(bot: &Path) -> Result<()> {
+    use pontia_agent_control::client_contract::install_launch_file;
+
+    install_launch_file(
+        bot,
+        ".claude/check-write.mjs",
+        include_bytes!("../assets/bot/check-write.mjs"),
+    )?;
+    install_launch_file(
+        bot,
+        ".claude/settings.json",
+        include_bytes!("../assets/bot/settings.json"),
+    )
+}
+
 pub(crate) async fn launch(
     peer: &Peer,
     root: &Path,
@@ -31,6 +46,10 @@ pub(crate) async fn launch(
     events: &EventIngestService,
 ) -> Result<()> {
     let mode = events.store().queries().session_mode(&peer.session).await?;
+    if mode == pontia_core::SessionMode::Bot {
+        events.store().require_managed_launch_directory(&peer.cwd)?;
+        install_bot_files(&peer.cwd)?;
+    }
     let mut bootstrap = json!({
         "session_id": peer.session,
         "runtime_id": peer.runtime,

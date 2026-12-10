@@ -129,14 +129,14 @@ async function setup(t: TestContext, rejectKind?: string, transient = false) {
   };
 }
 
-test("bootstrap accepts the three session modes and rejects unknown modes", () => {
+test("bootstrap accepts the session modes and rejects unknown modes", () => {
   const config = {
     session_id: "session",
     runtime_id: "runtime",
     pontia_home: "/unused",
     cwd: "/unused",
   };
-  for (const mode of ["default", "yolo", "restricted"]) {
+  for (const mode of ["default", "yolo", "restricted", "bot"]) {
     assert.equal(bootstrap({ ...config, launch: { cwd: "/unused", mode } }).mode, mode);
   }
   assert.throws(() => bootstrap(config));

@@ -36,7 +36,12 @@ function string(value: unknown): string {
 export function bootstrap(value: unknown): Bootstrap {
   const data = object(value);
   const launch = object(data.launch);
-  if (launch.mode !== "default" && launch.mode !== "yolo" && launch.mode !== "restricted")
+  if (
+    launch.mode !== "default" &&
+    launch.mode !== "yolo" &&
+    launch.mode !== "restricted" &&
+    launch.mode !== "bot"
+  )
     throw new ControlError("rejected", "invalid_session_mode");
   const result: Bootstrap = {
     session_id: string(data.session_id),

@@ -1,0 +1,28 @@
+{
+  "sandbox": { "enabled": false },
+  "env": { "ENABLE_TOOL_SEARCH": "false" },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f \"$PONTIA_CLAUDE_BOT_ROOT/AGENTS.md\" ]; then cat \"$PONTIA_CLAUDE_BOT_ROOT/AGENTS.md\"; fi"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(Write|Edit|MultiEdit|NotebookEdit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$PONTIA_CLAUDE_NODE\" \"$PONTIA_CLAUDE_BOT_ROOT/.claude/check-write.mjs\"",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

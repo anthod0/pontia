@@ -484,6 +484,7 @@ impl Harness {
             format!("{}/tests/fixtures/host.mjs", env!("CARGO_MANIFEST_DIR")).into(),
         )));
         let app = AgentControl::builder(pool, root.path().into())
+            .managed_private_root(root.path().join("bot"))
             .clients(clients.clone())
             .build();
         pontia_agent_control::agent_clients::AgentClientService::new(app.db(), clients.clone())
@@ -2708,4 +2709,55 @@ async fn unconfirmed_first_ready_requires_the_original_unbound_launch() {
             .unwrap();
         h.stop().await;
     }
+}
+
+#[tokio::test]
+async fn bot_files_are_installed_on_start_and_restored_on_resume() {
+    let h = Harness::new().await;
+    let bot = h.root.path().join("bot/alice");
+    std::fs::create_dir_all(&bot).unwrap();
+    let mut request: CreateSessionRequest = serde_json::from_value(json!({
+        "client_type": "claude-agent", "mode": "bot", "workspace": bot,
+        "initial_task": {"input":"first"}
+    }))
+    .unwrap();
+    request.ownership = Some(pontia_agent_control::SessionOwnership {
+        application_id: "bot".into(),
+        reference: "alice".into(),
+    });
+    let session = h
+        .app
+        .session_commands()
+        .create_session(request)
+        .await
+        .unwrap()
+        .session
+        .session_id;
+    let settings = bot.join(".claude/settings.json");
+    let hook = bot.join(".claude/check-write.mjs");
+    for attempt in 1..=2 {
+        assert_eq!(
+            std::fs::read(&settings).unwrap(),
+            include_bytes!("../assets/bot/settings.json")
+        );
+        assert_eq!(
+            std::fs::read(&hook).unwrap(),
+            include_bytes!("../assets/bot/check-write.mjs")
+        );
+        for gate in ["start", "finish"] {
+            std::fs::write(bot.join(format!("{gate}-{session}-{attempt}")), "").unwrap();
+        }
+        h.wait_states(&session, &vec!["completed"; attempt]).await;
+        if attempt == 1 {
+            h.app
+                .session_commands()
+                .terminate_session(&session)
+                .await
+                .unwrap();
+            std::fs::write(&settings, "{}").unwrap();
+            std::fs::write(&hook, "").unwrap();
+            h.resume_input(&session, "resumed").await;
+        }
+    }
+    h.stop().await;
 }
