@@ -1,0 +1,105 @@
+---
+title: "From one Claude Code session to an ADE: TUI, desktop app, and what still breaks"
+description: "Why a single coding agent needs only tmux and git worktrees, where parallel sessions and official desktop or remote apps hit their ceiling, and what an agentic development environment solves."
+published: "2026-12-10"
+cta:
+  title: "Run parallel coding CLIs from one asynchronous inbox"
+  text: "Coordinate Claude Code, Codex, OpenCode, and Pi through a persistent Lead Bot, isolated Topic Sessions, worktree Helpers, and deterministic Workflows."
+---
+
+One coding agent in a terminal is straightforward. You open a shell, start Claude Code or Codex, watch a diff take shape, and approve commands as they appear. Nothing in that loop calls for an agentic development environment (ADE), or what earlier tools called an agent development environment.
+
+The trouble begins at three to five tasks running at once across branches, CLIs, and machines. Terminals turn you into a pane switcher. Official desktop apps and remote bridges remove a lot of that friction, yet they stop at clear boundaries: one vendor, one billing path, one awake host, and flat session lists that still leave cross-task coordination in your head.
+
+Here is where the native TUI stays unbeatable, where parallel work actually breaks down, what separates an ADE from an IDE, and how we built [Pontia](https://github.com/anthod0/pontia) for the layer official clients leave open.
+
+## Single session: the TUI is still the fastest tool
+
+If you run one agent at your desk, stay in the terminal. A native CLI starts in milliseconds, uses minimal memory, and inherits the shell environment you already trust. When you need a second branch for a quick bug fix while a refactor runs, `git worktree` and two tmux panes are plenty.
+
+That holds even more strongly over SSH, inside containers, or on headless remote machines. As [Alan West documented](https://blog.authon.dev/claude-code-tmux-parallel-agents-setup-and-ceiling) in October 2026, tmux handles two or three parallel agents reliably over SSH while staying vendor-agnostic. You can run Claude Code in one pane, Codex in the next, and tests in a third without adding a GUI or changing how your repository builds.
+
+Putting an orchestration layer in front of one interactive session is pure overhead. When you are already at the keyboard steering a single task, the TUI is still the fastest tool.
+
+## Where parallel work starts breaking down
+
+The ceiling shows up around four or five concurrent tasks. The bottleneck is no longer terminal layout; it is human attention and cross-session state.
+
+In raw tmux with `git worktree`, four concrete failure modes show up quickly:
+
+- Pane polling replaces coding. Engineers running multiple Claude Code sessions in tmux hit the same snag: you cannot tell whether an agent finished or stopped on a permission prompt without flipping through panes ([HN](https://news.ycombinator.com/item?id=47022633)). At five or more sessions, switching panes just to find who is waiting for approval gets old fast ([HN](https://news.ycombinator.com/item?id=47217461)).
+- Task tracking slips out of memory. With four or five active sessions, people routinely forget which pane owns which job ([HN](https://news.ycombinator.com/item?id=49469723)).
+- Streaming text invites babysitting. Terminals optimize for live watching, not asynchronous review. With several runs in flight, you want to open a session when it is waiting rather than watch a flood of rolling text ([HN](https://news.ycombinator.com/item?id=50774367)).
+- Shared facts drift across runs. As [Arbituro wrote](https://arbituro.com/blog/running-several-coding-agents) in December 2026, isolated agents lack shared ground truth. Two agents pick up the same ticket, one works from a stale brief, and each carries a different meaning of "done."
+
+Anthropic's [Agent Teams documentation](https://code.claude.com/docs/en/agent-teams) points to the same ceiling: start with three to five teammates, because three focused teammates often outperform five scattered ones.
+
+### What Claude Code Desktop and Remote Control already solve
+
+Before reaching for another tool, look at what Anthropic's official surfaces already solve in the Claude Code desktop vs CLI trade-off.
+
+[Claude Code Desktop](https://code.claude.com/docs/en/desktop) clears away most tmux bookkeeping: a sidebar for parallel sessions, optional `git worktree` isolation, graphical diffs, and side-by-side panes.
+
+[Claude Code Remote Control](https://code.claude.com/docs/en/remote-control) extends local sessions to your phone or browser over outbound-only HTTPS while files stay on your machine. Its server mode supports multiple sessions (`--capacity` defaults to 32) and isolated checkouts via `--spawn worktree`.
+
+For single-vendor Claude Code workflows, those tools cover real ground. Their boundaries are also stated clearly in Anthropic's docs:
+
+- Single vendor. Both surfaces only control Claude Code, not Codex, OpenCode, or Pi.
+- Subscription-only auth for Remote Control. It requires a Pro, Max, Ultra, Team, or Enterprise plan; API keys, Amazon Bedrock, and custom `ANTHROPIC_BASE_URL` endpoints are not supported.
+- Awake process and network window. The local process must stay alive on an awake machine, and server mode drops after roughly 10 minutes offline while awake.
+- Coarse focus and alert rules. Typing in the connected terminal suppresses mobile push alerts, and push notifications rely on a single global toggle rather than per-task routing.
+
+Even with Desktop and Remote Control, each session remains an isolated row in a sidebar. Nothing coordinates work across sessions, carries shared decisions between them, or unifies different CLIs.
+
+## What an ADE actually is (and why it is not an IDE)
+
+The term "ADE" has two roots worth separating.
+
+In January 2025, [Letta introduced](https://www.letta.com/blog/introducing-the-agent-development-environment/) the Agent Development Environment as a workbench for inspecting an agent's internal context, memory, and tools. Five months later, in June 2025, [Warp 2.0](https://www.warp.dev/blog/reimagining-coding-agentic-development-environment) popularized "Agentic Development Environment" for coding workflows built around supervising multiple agents.
+
+That lineage clarifies ADE vs IDE. AI editors like Cursor and Windsurf are still IDEs with agent sidebars. As [Continuum frames it](https://continuumcode.ai/guides/agentic-development-environment), an AI IDE is buffer-first: files, tabs, and the cursor are the primary objects. An ADE is run-first: isolated agent runs, their artifacts, and human decision gates are the primary objects. [Nimbalyst reduces it](https://nimbalyst.com/blog/what-is-an-agentic-development-environment/) to one question: is running six agents the default assumption of the interface?
+
+| Tool shape | Primary object | Multi-CLI | Cross-task state | Best fit |
+| --- | --- | --- | --- | --- |
+| CLI / TUI + tmux | Terminal pane | Manual | Files and git only | 1 to 3 sessions, SSH, containers |
+| AI IDE | File buffer and cursor | Editor-bound | Per-editor chats | Direct editing and debugging |
+| Official desktop & remote | Vendor session list | One vendor | Separate sidebar rows | Multi-session work in one vendor |
+| ADE | Isolated runs and inbox | Multi-CLI / ACP | Coordinator, topics, DAGs | 4+ parallel tasks, mixed CLIs, async review |
+
+ADEs do not replace editors or shells. You still open an IDE for tricky code and a terminal for quick commands. The ADE owns the control plane across concurrent runs.
+
+## The layer official clients stop short of (how we built Pontia)
+
+We built [Pontia](https://github.com/anthod0/pontia) for the layer above individual terminals and vendor apps: coordinating local coding CLIs asynchronously from one inbox without turning the engineer into a foreman.
+
+Four engineering choices define how it works:
+
+1. One local control plane across existing CLIs. Pontia runs official CLIs and ACP agents directly on your machine with the subscriptions, API keys, or custom endpoints you already have. That covers Claude Code, Codex, OpenCode, and Pi natively, plus Grok Build, Kiro, and Google Antigravity over ACP ([Agent Clients](/docs/agent-clients)).
+2. A persistent Lead Bot with isolated Topics. Instead of choosing between one bloated thread where context rots and twenty disconnected tabs, Pontia pairs a long-lived Lead [Bot](/docs/bots) with Zulip-style Topics. Each Topic runs in its own isolated Session, while standing rules and project facts stay explicit through device-wide [Memory](/docs/memory) and `USER.md` ([T3 Code vs OpenClaw](/blog/t3-code-vs-openclaw)).
+3. Worktree-isolated Helpers for parallel edits. When a task splits cleanly by module, the Lead Bot dispatches parallel [Helpers](/docs/bots/helpers), each running a native CLI session in its own `git worktree` and branch. Helpers edit, test, and report back to the Bot while you stay in one thread, and you can inspect any Helper's live session whenever needed ([Lead Bot and Helpers](/blog/coding-agent-orchestrator-lead-bot-helpers)).
+4. Deterministic DAG Workflows and Schedules. Open-ended work belongs in conversation; repeatable pipelines belong in a graph. Pontia [Workflows](/docs/workflows) declare explicit `depends_on` edges so independent nodes run in parallel and feed outputs downstream, halting explicitly with `pontia workflow block` when prerequisites fail. Recurring jobs run on cron Schedules with explicit overlap policies (`skip`, `cancel-previous`, or `allow`) ([Task DAGs and Loops](/blog/local-coding-agent-workflow-task-dag-vs-loop)).
+
+Away from your desk, [Remote Access](/docs/remote-access) keeps the same control plane reachable from a phone or browser over an end-to-end encrypted session relayed through an official or [self-hosted Edge](/docs/self-hosted-edge). Code and credentials stay on your machine, and you work through an asynchronous queue: open [Todos](/docs/bots/chat) awaiting decisions, pending tool and permission Interactions, Git diffs, file previews, and owner-confirmed team requests in Cowork.
+
+## When to use what
+
+### When is tmux enough?
+
+Stick with tmux and `git worktree` for one to three sessions, active keyboard work, or SSH sessions on remote hosts. If you still remember what every pane is doing and do not mind switching windows to approve commands, tmux stays lighter and faster than any ADE.
+
+### ADE vs IDE vs TUI: how do they fit together?
+
+Each owns a different layer. Use a TUI for a fast single-thread shell task. Use an IDE for direct editing, debugging, and reading unfamiliar code. Use an ADE when several agent runs operate in parallel and you need worktree isolation, cross-task coordination, repeatable workflows, and an asynchronous decision queue.
+
+### How is an ADE different from Claude Code Remote Control?
+
+Claude Code Remote Control gives you mobile and web access to local Claude Code sessions over outbound HTTPS, including multi-session server mode and worktrees, scoped to Claude Code and a supported Anthropic subscription. An ADE coordinates multiple agent CLIs under one control plane, tracks cross-task state through persistent coordinators, isolated topics, and DAG workflows, and turns scattered terminal prompts into a single review queue across devices. See [Claude Code Web UI, Remote Control, and Cloud Compared](/blog/claude-code-web-ui-and-remote-control) for a side-by-side breakdown.
+
+## References
+
+- Alan West, [Claude Code + tmux parallel agents: setup and ceiling](https://blog.authon.dev/claude-code-tmux-parallel-agents-setup-and-ceiling) (2026-10-20)
+- Arbituro, [Running several coding agents](https://arbituro.com/blog/running-several-coding-agents) (2026-12-01)
+- Hacker News threads on multi-session tmux friction: [permission prompt visibility](https://news.ycombinator.com/item?id=47022633), [pane switching across 5+ Claude Code sessions](https://news.ycombinator.com/item?id=47217461), [tracking 4-5 active sessions](https://news.ycombinator.com/item?id=49469723), and [opening sessions only when waiting](https://news.ycombinator.com/item?id=50774367)
+- Anthropic docs: [Claude Code Desktop](https://code.claude.com/docs/en/desktop), [Claude Code Remote Control](https://code.claude.com/docs/en/remote-control), and [Claude Code Agent Teams](https://code.claude.com/docs/en/agent-teams)
+- ADE framing: [Letta](https://www.letta.com/blog/introducing-the-agent-development-environment/) (2025-01-15), [Warp 2.0](https://www.warp.dev/blog/reimagining-coding-agentic-development-environment) (2025-06-24), [Continuum](https://continuumcode.ai/guides/agentic-development-environment), and [Nimbalyst](https://nimbalyst.com/blog/what-is-an-agentic-development-environment/)
+- Pontia docs and essays: [Agent Clients](/docs/agent-clients), [Bots](/docs/bots), [Helpers](/docs/bots/helpers), [Workflows](/docs/workflows), [Remote Access](/docs/remote-access), [T3 Code vs OpenClaw](/blog/t3-code-vs-openclaw), and [Claude Code Web UI, Remote Control, and Cloud Compared](/blog/claude-code-web-ui-and-remote-control)
