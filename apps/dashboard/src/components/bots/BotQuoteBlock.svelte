@@ -30,7 +30,11 @@
   disabled={missing}
   onclick={onjump}
 >
-  <span class="inline-grid w-3 shrink-0 place-items-center group-[:enabled:hover]/quote:text-primary" aria-hidden="true"><ArrowElbowDownRightIcon weight="bold" class="size-3" /></span>
+  <ArrowElbowDownRightIcon
+    weight="bold"
+    aria-hidden="true"
+    class="size-3 shrink-0 group-[:enabled:hover]/quote:text-primary group-[:enabled:hover]/quote:[&_path]:stroke-current [&_path]:stroke-[24]"
+  />
   <span class="max-w-[40%] shrink-0 truncate font-medium text-foreground">{speaker}</span>
   {#if image}
     <QuoteThumbnail sessionId={image.sessionId} path={image.path} class="size-5 rounded-tooltip ring-1 ring-inset ring-black/7 dark:ring-white/9" />
