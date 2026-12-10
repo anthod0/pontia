@@ -52,6 +52,8 @@ pub struct PeerMessage {
     pub content: String,
     pub hop: i64,
     pub delivery_status: String,
+    #[sqlx(json(nullable))]
+    pub failure: Option<pontia_core::domain::FailureInfo>,
     pub created_at: String,
     #[serde(skip)]
     pub(crate) timeline_ms: i64,
@@ -152,6 +154,7 @@ impl ConversationService {
         let service = self.clone();
         let id = message.id.clone();
         let target = message.to_bot_id.clone();
+        let changed_topic = from_topic.or(to_topic).map(str::to_owned);
         let target_topic = message.to_topic_id.clone();
         tokio::spawn(async move {
             service
@@ -163,6 +166,11 @@ impl ConversationService {
                     &prompt,
                 )
                 .await;
+            if let Some(topic_id) = changed_topic {
+                service
+                    .activity(&sender.bot_id)
+                    .notify(ConversationUpdate::TopicChanged { topic_id });
+            }
         });
         Ok(message)
     }
@@ -322,26 +330,33 @@ impl ConversationService {
         topic: Option<&str>,
         prompt: &str,
     ) {
-        let status = match self
+        let (status, failure) = match self
             .deliver_input_with_mode(target, topic, prompt, SendMode::Queue)
             .await
         {
-            Ok(BotInputDelivery::Accepted) => "accepted",
-            Ok(BotInputDelivery::Queued) => "queued",
+            Ok(BotInputDelivery::Accepted) => ("accepted", None),
+            Ok(BotInputDelivery::Queued) => ("queued", None),
             Err(Error::ControlUnknown(reason)) => {
                 tracing::warn!(%id, %reason, "Peer delivery unconfirmed");
-                "unknown"
+                ("unknown", None)
             }
             Err(error) => {
                 tracing::warn!(%id, %error, "Peer delivery failed");
-                "failed"
+                (
+                    "failed",
+                    Some(pontia_core::domain::FailureInfo::from_message(
+                        &error.to_string(),
+                    )),
+                )
             }
         };
-        if let Err(error) = sqlx::query("UPDATE bot_peer_messages SET delivery_status=? WHERE id=?")
-            .bind(status)
-            .bind(id)
-            .execute(&self.control.db())
-            .await
+        if let Err(error) =
+            sqlx::query("UPDATE bot_peer_messages SET delivery_status=?, failure=? WHERE id=?")
+                .bind(status)
+                .bind(failure.map(sqlx::types::Json))
+                .bind(id)
+                .execute(&self.control.db())
+                .await
         {
             tracing::error!(%id, %error, "Cannot record peer delivery status");
         }

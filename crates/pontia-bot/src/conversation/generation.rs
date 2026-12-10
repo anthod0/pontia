@@ -151,16 +151,19 @@ impl ConversationService {
         let activity = self.activity(bot_id);
         let _delivery = activity.delivery.lock().await;
         if let Some(session) = self.records.get(bot_id).await?.current_session_id {
-            let switch_failed =
-                |error: &Error| self.record_switch_failure(bot_id, &activity, error);
-            self.control
-                .session_commands()
-                .abort_session(&session)
-                .await
-                .inspect_err(switch_failed)?;
-            self.switch_generation(bot_id, &activity, None)
-                .await
-                .inspect_err(switch_failed)?;
+            let result = async {
+                self.control
+                    .session_commands()
+                    .abort_session(&session)
+                    .await?;
+                self.switch_generation(bot_id, &activity, None).await
+            }
+            .await;
+            if let Err(error) = result {
+                self.record_switch_failure(bot_id, &activity, &error)
+                    .await?;
+                return Err(error);
+            }
             self.retire_obsolete(bot_id, &activity).await?;
         }
         Ok(())
@@ -407,10 +410,13 @@ impl ConversationService {
             return Ok(());
         };
         // rotate exposes failures through the conversation notice and log.
-        let _ = self
+        if let Err(error) = self
             .rotate_inner(bot_id, &activity, now, idle_timeout)
             .await
-            .inspect_err(|error| self.record_switch_failure(bot_id, &activity, error));
+        {
+            self.record_switch_failure(bot_id, &activity, &error)
+                .await?;
+        }
         Ok(())
     }
 
@@ -420,34 +426,59 @@ impl ConversationService {
         activity: &Activity,
         now: OffsetDateTime,
     ) -> Result<()> {
-        self.rotate_inner(bot_id, activity, now, IdleTimeoutCheck::Apply)
-            .await
-            .inspect_err(|error| self.record_switch_failure(bot_id, activity, error))
-    }
-
-    fn record_switch_failure(&self, bot_id: &str, activity: &Activity, error: &Error) {
-        let mut failure = activity.switch_failure.lock().unwrap();
-        failure.0 += 1;
-        failure.1 = Some(match error {
-            Error::ControlUnknown(reason) => SwitchFailure::Unknown(reason.clone()),
-            error => SwitchFailure::Failed(error.to_string()),
-        });
-        self.generation_error(bot_id, activity, error);
-    }
-
-    pub(super) fn generation_error(&self, bot_id: &str, activity: &Activity, error: &Error) {
-        tracing::warn!(%bot_id, %error, "Bot generation operation failed");
-        let mut notice = activity.generation_notice.lock().unwrap();
-        if notice.is_none() {
-            *notice = Some(Notice {
-                id: uuid::Uuid::now_v7().to_string(),
-                kind: "bot.generation_failed".into(),
-                created_at: pontia_core::time::utc_now()
-                    .format(&Rfc3339)
-                    .expect("UTC timestamp"),
-            });
-            activity.notify(ConversationUpdate::Changed);
+        let result = self
+            .rotate_inner(bot_id, activity, now, IdleTimeoutCheck::Apply)
+            .await;
+        if let Err(error) = &result {
+            self.record_switch_failure(bot_id, activity, error).await?;
         }
+        result
+    }
+
+    async fn record_switch_failure(
+        &self,
+        bot_id: &str,
+        activity: &Activity,
+        error: &Error,
+    ) -> Result<()> {
+        {
+            let mut failure = activity.switch_failure.lock().unwrap();
+            failure.0 += 1;
+            failure.1 = Some(match error {
+                Error::ControlUnknown(reason) => SwitchFailure::Unknown(reason.clone()),
+                error => SwitchFailure::Failed(error.to_string()),
+            });
+        }
+        self.generation_error(bot_id, activity, error).await
+    }
+
+    pub(super) async fn generation_error(
+        &self,
+        bot_id: &str,
+        activity: &Activity,
+        error: &Error,
+    ) -> Result<()> {
+        tracing::warn!(%bot_id, %error, "Bot generation operation failed");
+        let failure = pontia_core::domain::FailureInfo::from_message(&error.to_string());
+        if activity.generation_failure.lock().unwrap().as_ref() != Some(&failure) {
+            let now = pontia_core::time::utc_now();
+            self.persist_notice(
+                bot_id,
+                activity.topic_id.as_deref(),
+                Notice {
+                    id: uuid::Uuid::now_v7().to_string(),
+                    kind: "bot.generation_failed".into(),
+                    created_at: now.format(&Rfc3339).expect("UTC timestamp"),
+                    timeline_ms: (now.unix_timestamp_nanos() / 1_000_000) as i64,
+                    session_id: None,
+                    turn_id: None,
+                    failure: failure.clone(),
+                },
+            )
+            .await?;
+            *activity.generation_failure.lock().unwrap() = Some(failure);
+        }
+        Ok(())
     }
 
     async fn rotate_inner(
@@ -616,7 +647,7 @@ impl ConversationService {
         next: Option<&str>,
     ) -> Result<()> {
         self.records.set_current_session(bot_id, next).await?;
-        activity.generation_notice.lock().unwrap().take();
+        activity.generation_failure.lock().unwrap().take();
         activity.notify(ConversationUpdate::Reset);
         Ok(())
     }
@@ -654,7 +685,7 @@ impl ConversationService {
                 sleep(RETIRE_RETRY_INTERVAL * 2_u32.pow(attempt)).await;
             }
             if let Err(error) = result {
-                self.generation_error(bot_id, activity, &error);
+                self.generation_error(bot_id, activity, &error).await?;
             }
         }
         Ok(())

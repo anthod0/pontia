@@ -163,7 +163,7 @@ impl ConversationService {
         self.records
             .set_current_session(&bot.bot_id, Some(&session))
             .await?;
-        activity.generation_notice.lock().unwrap().take();
+        activity.generation_failure.lock().unwrap().take();
         activity.notify(ConversationUpdate::Reset);
         Ok(session)
     }

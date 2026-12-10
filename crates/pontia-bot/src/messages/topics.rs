@@ -241,12 +241,15 @@ pub enum TopicEntry {
     PeerMessage(crate::conversation::peer::PeerMessage),
     #[serde(untagged)]
     Message(TopicMessageEntry),
+    #[serde(untagged)]
+    Notice(crate::conversation::Notice),
 }
 
 impl TopicEntry {
     fn key(&self) -> (i64, &str) {
         match self {
             Self::Message(entry) => (entry.message_timeline_ms, &entry.message.id),
+            Self::Notice(n) => (n.timeline_ms, &n.id),
             Self::Workflow(w) => (w.timeline_ms, &w.id),
             Self::PeerMessage(peer) => (peer.timeline_ms, &peer.id),
         }

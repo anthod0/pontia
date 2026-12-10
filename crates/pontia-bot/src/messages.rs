@@ -146,6 +146,8 @@ pub struct BotMessage {
     pub created_at: String,
     pub status: MessageStatus,
     pub no_reply: bool,
+    #[sqlx(json(nullable))]
+    pub failure: Option<Box<pontia_core::domain::FailureInfo>>,
     pub bookmarked_at: Option<String>,
     #[sqlx(default, json(nullable))]
     pub todo: Option<Todo>,
@@ -506,7 +508,7 @@ impl MessageService {
     pub(crate) async fn retry(&self, bot_id: &str, id: &str) -> Result<BotMessage> {
         let mut tx = self.pool.begin().await?;
         let mut message = sqlx::query_as(
-            "UPDATE bot_messages SET status = 'normal', no_reply=1
+            "UPDATE bot_messages SET status = 'normal', no_reply=1, failure=NULL
              WHERE bot_id = ? AND id = ? AND status = 'failed' RETURNING *",
         )
         .bind(bot_id)
@@ -521,15 +523,32 @@ impl MessageService {
         Ok(message)
     }
 
-    pub(crate) async fn fail(&self, message: &BotMessage) -> Result<BotMessage> {
+    pub(crate) async fn fail(
+        &self,
+        message: &BotMessage,
+        topic: Option<&str>,
+        error: &Error,
+    ) -> Result<BotMessage> {
         let mut tx = self.pool.begin().await?;
         let mut failed = sqlx::query_as(
-            "UPDATE bot_messages SET status = 'failed'
+            "UPDATE bot_messages SET status = 'failed', no_reply=0, failure=?
              WHERE bot_id = ? AND id = ? RETURNING *",
         )
+        .bind(sqlx::types::Json(
+            pontia_core::domain::FailureInfo::from_message(&error.to_string()),
+        ))
         .bind(&message.bot_id)
         .bind(&message.id)
         .fetch_one(&mut *tx)
+        .await?;
+        clear_failed_inputs(
+            &mut tx,
+            &message.bot_id,
+            topic,
+            pontia_core::time::utc_now()
+                .unix_timestamp_nanos()
+                .div_euclid(1_000_000) as i64,
+        )
         .await?;
         sqlx::query("DELETE FROM bot_todos WHERE message_id = ?")
             .bind(&message.id)
@@ -539,6 +558,26 @@ impl MessageService {
         tx.commit().await?;
         Ok(failed)
     }
+}
+
+pub(crate) async fn clear_failed_inputs(
+    conn: &mut sqlx::SqliteConnection,
+    bot: &str,
+    topic: Option<&str>,
+    through_ms: i64,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE bot_messages SET no_reply=0
+         WHERE bot_id=? AND kind='user_input' AND no_reply=1 AND timeline_ms<=?
+           AND (SELECT topic_id FROM bot_topic_messages
+                WHERE message_id=bot_messages.id AND membership='reply') IS ?",
+    )
+    .bind(bot)
+    .bind(through_ms)
+    .bind(topic)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 pub(crate) async fn clear_no_reply<'a>(

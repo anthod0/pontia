@@ -480,10 +480,12 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
     for content in ["reject once", "uncertain once"] {
         let failed = service.send(a, content).await.unwrap().message;
         assert_eq!(failed.status, MessageStatus::Failed);
+        assert!(!failed.no_reply && failed.failure.is_some());
         assert!(service.retry(b, &failed.id).await.is_err());
         let retried = service.retry(a, &failed.id).await.unwrap().message;
         assert_eq!(retried.id, failed.id);
         assert_eq!(retried.status, MessageStatus::Normal);
+        assert!(retried.failure.is_none());
     }
     assert_eq!(
         control
@@ -505,9 +507,26 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
     );
 
     report(&ingest, &a_session, runtime, turn, EventType::TurnFailed).await;
+    service
+        .register_failures()
+        .await
+        .unwrap()
+        .catch_up()
+        .await
+        .unwrap();
     let chat = service.chat(a).await.unwrap();
-    assert_eq!(chat.notices.len(), 1);
-    assert_eq!(chat.notices[0].kind, "turn.failed");
+    assert!(chat.messages.iter().all(|m| !m.no_reply));
+    assert!(
+        chat.notices
+            .iter()
+            .any(|n| n.kind == "bot.generation_failed")
+    );
+    let notice = chat
+        .notices
+        .iter()
+        .find(|n| n.kind == "turn.failed")
+        .unwrap();
+    assert_eq!(notice.turn_id.as_deref(), Some(turn.as_str()));
     assert_eq!(
         chat.messages
             .iter()
@@ -1626,6 +1645,11 @@ async fn helper_subscription_filters_application_and_event_type() {
         ))
         .await
         .unwrap();
+    sqlx::query("INSERT INTO events(event_id,session_id,event_type,source,client_type,payload,occurred_at)
+        VALUES('helper-dispatch',?,'turn.dispatch_failed','pontia','generic',?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))")
+        .bind(&owned)
+        .bind(json!({"failure":{"category":"protocol","summary":"Dispatch rejected","code":"rpc_error"}}).to_string())
+        .execute(&pool).await.unwrap();
     let events = helpers.register_events().await.unwrap();
     events.catch_up().await.unwrap();
     let notices: Vec<(String, String)> =
@@ -1633,9 +1657,34 @@ async fn helper_subscription_filters_application_and_event_type() {
             .fetch_all(&pool)
             .await
             .unwrap();
-    assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0].0, owned);
-    assert!(notices[0].1.contains("session.error"));
+    assert_eq!(notices.len(), 2);
+    assert!(notices.iter().all(|(session, _)| session == &owned));
+    assert!(
+        notices
+            .iter()
+            .any(|(_, content)| content.contains("session.error"))
+    );
+    assert!(
+        notices
+            .iter()
+            .any(|(_, content)| content.contains("Dispatch rejected")
+                && content.contains("rpc_error"))
+    );
+    conversation
+        .register_failures()
+        .await
+        .unwrap()
+        .catch_up()
+        .await
+        .unwrap();
+    assert!(
+        conversation
+            .chat(&conversation.require_bot(&session).await.unwrap().bot_id)
+            .await
+            .unwrap()
+            .notices
+            .is_empty()
+    );
     assert_eq!(
         helper_cursor(&pool).await,
         control.events().current_head_position().await.unwrap()

@@ -42,8 +42,24 @@ CREATE TABLE bot_messages (
     link_source TEXT
         CHECK (link_source IS NULL OR (kind = 'user_input' AND link_source IN ('quote', 'bot'))),
     bookmarked_at TEXT,
-    no_reply INTEGER NOT NULL DEFAULT 0
+    no_reply INTEGER NOT NULL DEFAULT 0,
+    failure TEXT
 );
+
+CREATE TABLE bot_notices (
+    id TEXT PRIMARY KEY NOT NULL,
+    bot_id TEXT NOT NULL REFERENCES bots(bot_id) ON DELETE CASCADE,
+    topic_id TEXT REFERENCES bot_topics(id) ON DELETE CASCADE,
+    session_id TEXT,
+    turn_id TEXT,
+    message_id TEXT,
+    kind TEXT NOT NULL,
+    failure TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    timeline_ms INTEGER NOT NULL
+);
+
+CREATE INDEX idx_bot_notices_scope_time ON bot_notices(bot_id, topic_id, timeline_ms, id);
 
 CREATE INDEX idx_bot_messages_bookmarked ON bot_messages(bot_id, bookmarked_at DESC, id DESC)
     WHERE bookmarked_at IS NOT NULL;
@@ -66,6 +82,7 @@ CREATE TABLE bot_peer_messages (
     endpoint_pair TEXT GENERATED ALWAYS AS (
         json_array(min(from_bot_id, to_bot_id), max(from_bot_id, to_bot_id), coalesce(from_topic_id, to_topic_id))
     ) VIRTUAL,
+    failure TEXT,
     UNIQUE (id, thread_id, endpoint_pair),
     FOREIGN KEY (reply_to_id, thread_id, endpoint_pair) REFERENCES bot_peer_messages(id, thread_id, endpoint_pair),
     FOREIGN KEY (from_bot_id, from_topic_id) REFERENCES bot_topics(bot_id, id) ON DELETE CASCADE,

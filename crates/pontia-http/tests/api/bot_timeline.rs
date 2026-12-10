@@ -33,13 +33,14 @@ async fn message(app: &TestApp, bot: &str, id: &str, time: &str, status: &str) {
 
 async fn event(app: &TestApp, session: &str, id: &str, time: &str, kind: &str) {
     sqlx::query(
-        "INSERT INTO events(session_id,event_id,source,client_type,event_type,occurred_at)
-        VALUES (?,?,'agent_adapter','generic',?,?)",
+        "INSERT INTO events(session_id,event_id,source,client_type,event_type,occurred_at,payload)
+        VALUES (?,?,'agent_adapter','generic',?,?,?)",
     )
     .bind(session)
     .bind(id)
     .bind(kind)
     .bind(time)
+    .bind(json!({"reason":"host_exited"}).to_string())
     .execute(&app.db)
     .await
     .unwrap();
@@ -106,6 +107,9 @@ fn ids(page: &Value) -> Vec<&str> {
 #[tokio::test]
 async fn pages_and_anchors_use_the_same_millisecond_and_binary_id_order() {
     let app = fixture().await;
+    for (session, bot) in [("s", "a"), ("t", "b")] {
+        sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES (?,'generic','error','bot',?)").bind(session).bind(BotRole::Bot.new_session_reference(bot)).execute(&app.db).await.unwrap();
+    }
     // These four rows tie in UTC milliseconds. Fractional precision and time zone differ.
     event(
         &app,
@@ -152,6 +156,13 @@ async fn pages_and_anchors_use_the_same_millisecond_and_binary_id_order() {
     )
     .await;
 
+    crate::common::http::conversations(&app.state)
+        .register_failures()
+        .await
+        .unwrap()
+        .catch_up()
+        .await
+        .unwrap();
     let expected = ["early", "B", "C", "D", "a", "last"];
     let latest = page(&app, &[]).await;
     assert_eq!(ids(&latest), expected);
@@ -214,10 +225,7 @@ async fn pages_and_anchors_use_the_same_millisecond_and_binary_id_order() {
     let (status, body) = get(&app, "a", &[("before", cursor)]).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["error"]["code"], "bot_timeline_reset");
-    assert_eq!(
-        get(&app, "a", &[("around", "D")]).await.0,
-        StatusCode::NOT_FOUND
-    );
+    assert_eq!(get(&app, "a", &[("around", "D")]).await.0, StatusCode::OK);
     assert_eq!(
         ids(&page(&app, &[("around", "C"), ("limit", "1")]).await),
         ["C"]
@@ -500,7 +508,8 @@ async fn streaming_resets_for_current_session_notices_and_missed_updates() {
         conversations.clone(),
     ));
     let events = app.state.control().event_ingest_service();
-    for session in ["s", "t"] {
+    let subscription = conversations.register_failures().await.unwrap();
+    for (session, bot) in [("s", "a"), ("t", "b")] {
         events
             .ingest_reported_event(ReportedEvent::new(
                 format!("created-{session}"),
@@ -513,6 +522,14 @@ async fn streaming_resets_for_current_session_notices_and_missed_updates() {
             ))
             .await
             .unwrap();
+        sqlx::query(
+            "UPDATE sessions SET application_id='bot',application_ref=? WHERE session_id=?",
+        )
+        .bind(BotRole::Bot.new_session_reference(bot))
+        .bind(session)
+        .execute(&app.db)
+        .await
+        .unwrap();
     }
     let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
     assert_eq!(next_update(&mut live).await, json!({"type":"reset"}));
@@ -525,12 +542,15 @@ async fn streaming_resets_for_current_session_notices_and_missed_updates() {
                 EventSource::AgentAdapter,
                 "generic".into(),
                 EventType::SessionExited,
-                json!({}),
+                json!({"reason":if session=="s" {"host_exited"}else{"management_exit"}}),
             ))
             .await
             .unwrap();
     }
     assert_eq!(next_update(&mut live).await, json!({"type":"reset"}));
+    subscription.catch_up().await.unwrap();
+    assert_eq!(next_update(&mut live).await, json!({"type":"reset"}));
+    assert_eq!(get(&app, "b", &[]).await.1["data"]["entries"], json!([]));
     let notices = page(&app, &[]).await;
     assert_eq!(ids(&notices), ["exit-s"]);
 

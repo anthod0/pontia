@@ -31,6 +31,7 @@ pub use deletion::DeletionBlockers;
 mod generation;
 pub use generation::GenerationLimits;
 mod bookmarks;
+pub(crate) mod failures;
 mod sessions;
 mod timeline;
 mod todos;
@@ -114,7 +115,7 @@ struct Activity {
     handoff_messages: Mutex<Option<(String, HashSet<String>)>>,
     updates: broadcast::Sender<ConversationUpdate>,
     switch_failure: Mutex<(u64, Option<generation::SwitchFailure>)>,
-    generation_notice: Mutex<Option<Notice>>,
+    generation_failure: Mutex<Option<pontia_core::domain::FailureInfo>>,
 }
 
 impl Default for Activity {
@@ -130,7 +131,7 @@ impl Default for Activity {
             handoff_messages: Mutex::default(),
             updates: broadcast::channel(64).0,
             switch_failure: Mutex::default(),
-            generation_notice: Mutex::default(),
+            generation_failure: Mutex::default(),
         }
     }
 }
@@ -183,6 +184,12 @@ pub struct Conversation {
 
 #[derive(Clone, Serialize, sqlx::FromRow)]
 pub struct Notice {
+    #[serde(skip)]
+    pub(crate) timeline_ms: i64,
+    pub session_id: Option<String>,
+    pub turn_id: Option<String>,
+    #[sqlx(json)]
+    pub failure: pontia_core::domain::FailureInfo,
     pub id: String,
     pub kind: String,
     pub created_at: String,
@@ -356,32 +363,15 @@ impl ConversationService {
         let _guard = activity.reply.lock().await;
         let bot = self.records.get(bot_id).await?;
         let messages = self.messages.list(bot_id).await?;
-        let mut notices: Vec<_> = activity
-            .generation_notice
-            .lock()
-            .unwrap()
-            .clone()
-            .into_iter()
-            .collect();
-        if let Some(session_id) = &bot.current_session_id {
-            for event in self
-                .control
-                .queries()
-                .list_session_events(session_id)
-                .await?
-            {
-                if matches!(
-                    event.event_type.as_str(),
-                    "turn.failed" | "session.error" | "session.exited"
-                ) {
-                    notices.push(Notice {
-                        id: event.event_id,
-                        kind: event.event_type,
-                        created_at: event.time,
-                    });
-                }
-            }
-        }
+        let notices = failures::page(
+            &self.control.db(),
+            bot_id,
+            None,
+            pontia_agent_control::queries::TimePage::Latest,
+            u32::MAX,
+            None,
+        )
+        .await?;
         let status = self.work_status(&bot, &activity).await?;
         Ok(Conversation {
             bot,

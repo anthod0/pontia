@@ -214,7 +214,7 @@ async fn only_delivered_quotes_resolve_the_target_todo_and_publish_it() {
         .unwrap();
     let id = &bot.bot_id;
     let target = service.send(id, "Approve?").await.unwrap().message;
-    let open = service.change_todo(id, &target.id, Mark).await.unwrap();
+    let mut open = service.change_todo(id, &target.id, Mark).await.unwrap();
     let quote = format!(
         "<user_quote message_id=\"{}\" speaker=\"User\">Approve?</user_quote>",
         target.id
@@ -235,6 +235,7 @@ async fn only_delivered_quotes_resolve_the_target_todo_and_publish_it() {
         .unwrap()
         .message;
     assert_eq!(failed.status, MessageStatus::Failed);
+    open.no_reply = false;
     assert_eq!(service.todos(id).await.unwrap().open, [open]);
     let mut updates = service.subscribe(id);
     let retried = service.retry(id, &failed.id).await.unwrap().message;

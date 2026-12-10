@@ -198,7 +198,10 @@ impl ConversationService {
             }
             Err(error) => {
                 tracing::warn!(%bot_id, message_id = %message.id, %error, "Bot input delivery failed");
-                let failed = self.messages.fail(&message).await?;
+                let failed = self
+                    .messages
+                    .fail(&message, activity.topic_id.as_deref(), &error)
+                    .await?;
                 activity.notify(ConversationUpdate::Message {
                     message: failed.clone(),
                 });
@@ -444,10 +447,11 @@ impl ConversationService {
             return Ok(bot.current_session_id);
         }
         let bot_id = bot.bot_id.clone();
-        self.current_session(bot, activity)
-            .await
-            .map(Some)
-            .inspect_err(|error| self.generation_error(&bot_id, activity, error))
+        let result = self.current_session(bot, activity).await.map(Some);
+        if let Err(error) = &result {
+            self.generation_error(&bot_id, activity, error).await?;
+        }
+        result
     }
 
     async fn quote_in_context(

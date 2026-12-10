@@ -1,4 +1,4 @@
-use pontia_agent_control::queries::{OwnedSession, SessionEventSummary, TimePage};
+use pontia_agent_control::queries::{OwnedSession, TimePage};
 use pontia_core::delivery::DeliveryTarget;
 use pontia_core::{Error, Result, domain::EventType};
 use serde::{Deserialize, Serialize};
@@ -12,6 +12,7 @@ use crate::{
 
 pub const NOTICE_EVENTS: &[EventType] = &[
     EventType::TurnFailed,
+    EventType::TurnDispatchFailed,
     EventType::SessionError,
     EventType::SessionExited,
 ];
@@ -79,15 +80,11 @@ impl From<TimedMessage> for TimedEntry {
     }
 }
 
-impl From<SessionEventSummary> for TimedEntry {
-    fn from(row: SessionEventSummary) -> Self {
+impl From<Notice> for TimedEntry {
+    fn from(notice: Notice) -> Self {
         Self {
-            ms: row.timeline_ms,
-            entry: TimelineEntry::Notice(Notice {
-                id: row.event_id,
-                kind: row.event_type,
-                created_at: row.occurred_at,
-            }),
+            ms: notice.timeline_ms,
+            entry: TimelineEntry::Notice(notice),
         }
     }
 }
@@ -128,9 +125,9 @@ struct Cursor {
 
 #[derive(Serialize)]
 pub struct TimelinePage {
+    generation_notice: Option<Notice>,
     bot: Bot,
     status: super::WorkStatus,
-    generation_notice: Option<Notice>,
     notice_session_id: Option<String>,
     file_link_session: Option<OwnedSession>,
     entries: Vec<TimelineEntry>,
@@ -196,8 +193,8 @@ impl ConversationService {
             None
         };
         let status = self.work_status(&bot, &activity).await?;
-        let generation_notice = activity.generation_notice.lock().unwrap().clone();
         Ok(TimelinePage {
+            generation_notice: None,
             open_todo_count: self.messages.open_todo_count(bot_id).await?,
             notice_session_id: bot.current_session_id.clone(),
             file_link_session: self
@@ -207,7 +204,6 @@ impl ConversationService {
                 .await?,
             bot,
             status,
-            generation_notice,
             entries: rows.into_iter().map(|row| row.entry).collect(),
             next_before,
         })
@@ -228,14 +224,18 @@ impl ConversationService {
         .pop()
         {
             Some(TimedEntry::from(peer))
-        } else if let Some(session) = &bot.current_session_id {
-            self.control
-                .queries()
-                .session_event_summary(session, NOTICE_EVENTS, id)
-                .await?
-                .map(TimedEntry::from)
         } else {
-            None
+            super::failures::page(
+                &self.control.db(),
+                &bot.bot_id,
+                None,
+                TimePage::Latest,
+                1,
+                Some(id),
+            )
+            .await?
+            .pop()
+            .map(TimedEntry::from)
         };
         let anchor = match (anchor, &self.workflows) {
             (Some(anchor), _) => Some(anchor),
@@ -294,14 +294,12 @@ impl ConversationService {
             .into_iter()
             .map(TimedEntry::from),
         );
-        if let Some(session) = &bot.current_session_id {
-            let notices = self
-                .control
-                .queries()
-                .session_event_page(session, NOTICE_EVENTS, page, limit)
-                .await?;
-            rows.extend(notices.into_iter().map(TimedEntry::from));
-        }
+        rows.extend(
+            super::failures::page(&self.control.db(), &bot.bot_id, None, page, limit, None)
+                .await?
+                .into_iter()
+                .map(TimedEntry::from),
+        );
         if let Some(workflows) = &self.workflows {
             rows.extend(
                 workflows

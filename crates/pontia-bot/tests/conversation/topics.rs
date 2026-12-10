@@ -1250,3 +1250,60 @@ async fn topic_summary_reminder_follows_three_topic_replies_and_resets_on_update
         .unwrap();
     assert_eq!(client.inputs.lock().unwrap().last().unwrap().input, "next");
 }
+
+#[tokio::test]
+async fn topic_dispatch_failure_survives_reload_and_only_clears_its_own_inputs() {
+    let (_root, pool, _, control, service) = fixture().await;
+    let (bot, _) = bot(&service).await;
+    let root = service.chat(&bot).await.unwrap().messages.remove(0);
+    let topic = service
+        .create_topic(&bot, create(&root.id, "Review", false))
+        .await
+        .unwrap()
+        .topic;
+    let input = service
+        .send_in_topic(&bot, "Review this", Some(&topic.id))
+        .await
+        .unwrap()
+        .message;
+    let session:String=sqlx::query_scalar("SELECT session_id FROM sessions s JOIN bot_topics t ON s.application_ref=t.session_ref WHERE t.id=?").bind(&topic.id).fetch_one(&pool).await.unwrap();
+    let failure = json!({"category":"quota","summary":"Quota exhausted","code":"rate_limit","retryable":false});
+    sqlx::query("INSERT INTO events(event_id,session_id,event_type,source,client_type,payload,occurred_at) VALUES('dispatch',?,'turn.dispatch_failed','agent_adapter','generic',?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))").bind(&session).bind(json!({"failure":failure}).to_string()).execute(&pool).await.unwrap();
+    let mut updates = service.subscribe(&bot);
+    service
+        .register_failures()
+        .await
+        .unwrap()
+        .catch_up()
+        .await
+        .unwrap();
+    assert!(
+        matches!(updates.try_recv(),Ok(ConversationUpdate::TopicChanged {topic_id}) if topic_id==topic.id)
+    );
+    let recovered = test_conversation(control).await;
+    let page = serde_json::to_value(
+        recovered
+            .topic_messages_page(&bot, &topic.id, None, Some("dispatch"), 1)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(page["entries"][0]["failure"], failure);
+    assert_eq!(page["entries"][0]["session_id"], session);
+    let main = recovered.chat(&bot).await.unwrap();
+    assert!(main.notices.is_empty());
+    assert!(
+        main.messages
+            .iter()
+            .find(|m| m.id == root.id)
+            .unwrap()
+            .no_reply
+    );
+    assert!(
+        !sqlx::query_scalar::<_, bool>("SELECT no_reply FROM bot_messages WHERE id=?")
+            .bind(input.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    );
+}

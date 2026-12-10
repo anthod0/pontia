@@ -74,6 +74,7 @@ fn message(id: &str, kind: MessageKind, content: &str, status: MessageStatus) ->
         related_to: vec![],
         message: crate::messages::BotMessage {
             no_reply: false,
+            failure: None,
             id: id.into(),
             bot_id: "bot-example".into(),
             kind,

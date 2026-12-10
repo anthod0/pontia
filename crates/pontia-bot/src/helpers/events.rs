@@ -33,6 +33,7 @@ impl HelperService {
         config.scope = EventScope::Application("bot".into());
         config.event_types = [
             EventType::TurnFailed,
+            EventType::TurnDispatchFailed,
             EventType::SessionError,
             EventType::SessionExited,
             EventType::SessionCompactionCompleted,
@@ -78,7 +79,23 @@ impl HelperEventHandler {
         let content = match event.event_type.as_str() {
             "session.compaction_completed" => compaction_completed(&payload),
             "session.compaction_failed" => compaction_failed(&payload),
-            _ => lifecycle_notice(&event, &payload),
+            _ => match pontia_core::domain::FailureInfo::from_event(
+                event.event_type.parse()?,
+                &payload,
+            )? {
+                Some(failure) => format!(
+                    "Observed {} at {} (event {}).\n{}{}",
+                    event.event_type,
+                    event.occurred_at,
+                    event.event_id,
+                    failure.summary,
+                    failure
+                        .code
+                        .map(|code| format!("\nCode: {code}"))
+                        .unwrap_or_default()
+                ),
+                None => lifecycle_notice(&event, &payload),
+            },
         };
         self.queue
             .enqueue(

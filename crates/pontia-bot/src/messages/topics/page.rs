@@ -233,7 +233,9 @@ impl TopicService {
                 .iter_mut()
                 .chain(entries.iter_mut().filter_map(|e| match e {
                     TopicEntry::Message(entry) => Some(&mut entry.message),
-                    TopicEntry::PeerMessage(_) | TopicEntry::Workflow(_) => None,
+                    TopicEntry::Notice(_)
+                    | TopicEntry::PeerMessage(_)
+                    | TopicEntry::Workflow(_) => None,
                 }))
                 .collect(),
         )
@@ -293,6 +295,19 @@ async fn entries(
     if !include_timeline_items {
         return Ok(rows);
     }
+    rows.extend(
+        crate::conversation::failures::page(
+            &mut *conn,
+            &topic.bot_id,
+            Some(&topic.id),
+            page,
+            limit,
+            anchor,
+        )
+        .await?
+        .into_iter()
+        .map(TopicEntry::Notice),
+    );
     rows.extend(
         peer_page(
             &mut *conn,

@@ -190,6 +190,9 @@ async fn serve(
 
     background.spawn(bot.bots().clone().run_generations(shutdown.subscribe()));
     background.spawn(bot.system_notices().run(shutdown.subscribe()));
+    let failures = bot.bots().register_failures().await?;
+    let failure_shutdown = shutdown.subscribe();
+    background.spawn_service(async move { failures.run(failure_shutdown).await });
     let helper_events = bot.helpers().register_events().await?;
     let helper_shutdown = shutdown.subscribe();
     background.spawn_service(async move { helper_events.run(helper_shutdown).await });
