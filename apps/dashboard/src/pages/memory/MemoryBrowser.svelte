@@ -11,13 +11,16 @@
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
   import XIcon from 'phosphor-svelte/lib/XIcon'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
-  import { memoryKindLabel } from './kinds'
+  import * as Select from '$lib/components/ui/select'
+  import { Textarea } from '$lib/components/ui/textarea'
+  import { memoryKinds, memoryKindLabel } from './kinds'
 
   import MemoryDetail from './MemoryDetail.svelte'
   import * as Collapsible from '$lib/components/ui/collapsible'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import { toast } from 'svelte-sonner'
-  import type { MemoryEdit } from '../../api/types'
+  import { ApiError } from '../../api/errors'
+  import type { MemoryEdit, MemoryKind } from '../../api/types'
   import MemoryGraph from './MemoryGraph.svelte'
   import ListBulletsIcon from 'phosphor-svelte/lib/ListBulletsIcon'
   import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
@@ -31,7 +34,27 @@
   let query = $state('')
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  const memories = device.memoryQueries.createMemoriesQuery(() => view === 'list' ? query : '')
+  let kind = $state<MemoryKind | 'all'>('all')
+  let creating = $state(false)
+  let content = $state('')
+  let keywords = $state('')
+
+  function closeForm() {
+    creating = false
+    content = ''
+    keywords = ''
+  }
+
+  async function createPreference() {
+    const words = keywords.split(/[,，]/).map(word => word.trim()).filter(Boolean)
+    if (await write({ action: 'create', input: { kind: 'preference', content, keywords: words } })) {
+      closeForm()
+    }
+  }
+  const memories = device.memoryQueries.createMemoriesQuery(
+    () => view === 'list' ? query : '',
+    () => view === 'list' && kind !== 'all' ? kind : undefined,
+  )
   const items = $derived(memories.data?.pages.flatMap((page) => page.memories) ?? [])
   const total = $derived(memories.data?.pages[0]?.total ?? 0)
 
@@ -84,17 +107,29 @@
       }
       return true
     } catch (error) {
-      toast.error((error as Error).message)
+      toast.error(error instanceof ApiError && error.code === 'preference_limit' ? $t('memory.preferenceLimit') : (error as Error).message)
       return false
     }
   }
 </script>
 
+{#if creating}
+  <form class="mb-4 space-y-2" onsubmit={(event) => { event.preventDefault(); void createPreference() }}>
+    <label class="block text-sm">{$t('graph.content')}<Textarea bind:value={content} required /></label>
+    <label class="block text-sm">{$t('graph.keywords')}<Input bind:value={keywords} required /></label>
+    <p class="text-sm text-muted-foreground">{$t('memory.preferenceLimit')}</p>
+    <Button type="submit" disabled={edit.isPending}>{$t('common.save')}</Button>
+    <Button type="button" variant="ghost" onclick={closeForm} disabled={edit.isPending}>{$t('common.cancel')}</Button>
+  </form>
+{:else}
+  <Button class="mb-3" variant="outline" onclick={() => creating = true}>{$t('memory.addPreference')}</Button>
+{/if}
+
 {#if memories.isError}
   <Alert.Root variant="destructive"><WarningCircleIcon class="size-4" /><Alert.Description>{memories.error.message}</Alert.Description></Alert.Root>
 {:else if memories.isPending}
   <div class="space-y-3" role="status" aria-label={$t('common.loading')}><Skeleton class="h-9 w-full" /><Skeleton class="h-12 w-full" /><Skeleton class="h-12 w-full" /></div>
-{:else if !items.length && !query}
+{:else if !items.length && !query && kind === 'all'}
   <Empty.Root class="min-h-72">
     <Empty.Header>
       <Empty.Media variant="icon"><BrainIcon /></Empty.Media>
@@ -104,6 +139,15 @@
   </Empty.Root>
 {:else}
   <div class="space-y-2">
+    {#if view === 'list'}
+      <Select.Root type="single" bind:value={kind}>
+        <Select.Trigger aria-label={$t('graph.kind')}>{kind === 'all' ? $t('common.all') : $t(memoryKindLabel(kind))}</Select.Trigger>
+        <Select.Content>
+          <Select.Item value="all" label={$t('common.all')} />
+          {#each memoryKinds as k}<Select.Item value={k} label={$t(memoryKindLabel(k))} />{/each}
+        </Select.Content>
+      </Select.Root>
+    {/if}
     <div class="flex items-center gap-3">
       <div class="relative flex-1">
         <MagnifyingGlassIcon class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -130,7 +174,7 @@
           <Empty.Title>{$t('memory.noMatchTitle')}</Empty.Title>
           <Empty.Description>{$t('memory.noMatchDescription')}</Empty.Description>
         </Empty.Header>
-        <Empty.Content><Button size="sm" variant="outline" onclick={clearSearch}>{$t('memory.clearSearch')}</Button></Empty.Content>
+        <Empty.Content><Button size="sm" variant="outline" onclick={() => { clearSearch(); kind = 'all' }}>{kind === 'all' ? $t('memory.clearSearch') : $t('common.clear')}</Button></Empty.Content>
       </Empty.Root>
     {:else}
       <ul class="divide-y" aria-label={$t('memory.entries')}>

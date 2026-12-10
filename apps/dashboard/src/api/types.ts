@@ -1153,7 +1153,7 @@ export interface ForkSessionOutcome {
   error: string | null;
 }
 
-export type MemoryKind = "fact" | "decision" | "event" | "lesson" | "observation";
+export type MemoryKind = "fact" | "decision" | "event" | "lesson" | "observation" | "preference";
 export type MemoryImportance = "low" | "normal" | "high";
 
 export interface MemoryView {
@@ -1168,7 +1168,7 @@ export interface MemoryView {
   importance: MemoryImportance;
   occurred_at: string | null;
   sources: string | null;
-  created_by: "bot" | "dreaming";
+  created_by: "bot" | "dreaming" | "user";
   created_at: string;
   updated_at: string;
   last_read_at: string | null;
@@ -1185,6 +1185,7 @@ export interface MemoryGraph {
 }
 
 export type MemoryEdit =
+  | { action: "create"; input: { kind: "preference"; content: string; keywords: string[] } }
   | {
       action: "update";
       input: Pick<
@@ -1197,6 +1198,7 @@ export type MemoryEdit =
   | { action: "unlink"; input: MemoryEdge };
 
 export interface MemoryListQuery {
+  kind?: MemoryKind;
   q?: string;
   cursor?: string;
 }

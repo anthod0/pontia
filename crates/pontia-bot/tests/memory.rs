@@ -23,6 +23,7 @@ impl BotIdentity for TestIdentity {
         Box::pin(async move {
             let (role, workspace) = match session {
                 "bot" => (BotRole::Bot, None),
+                "topic" => (BotRole::Topic, None),
                 "dreaming" => (BotRole::Dreaming, None),
                 "reader" => (BotRole::Retrieval, None),
                 "reader-a" => (BotRole::Retrieval, Some("a")),
@@ -825,7 +826,12 @@ async fn dashboard_list_pages_active_memories_by_update_time_and_matches_literal
         async move {
             serde_json::to_value(
                 service
-                    .list(ListMemories { q, cursor, limit })
+                    .list(ListMemories {
+                        q,
+                        cursor,
+                        limit,
+                        kind: None,
+                    })
                     .await
                     .unwrap(),
             )
@@ -879,4 +885,121 @@ async fn dashboard_list_pages_active_memories_by_update_time_and_matches_literal
             Err(Error::InvalidInput(_))
         ));
     }
+}
+
+#[tokio::test]
+async fn preferences_are_managed_by_bots_and_hidden_from_background_roles() {
+    let f = Fixture::new().await;
+    let input = json!({"kind":"preference","content":"Use short replies","keywords":["style"],"workspace_id":"a"});
+    let pref = f.call("topic", "create", input.clone()).await.unwrap()["memory"].clone();
+    let id = &pref["id"];
+    let fact = f.create(Some("b"), &["style"]).await;
+    let edge = json!({"memory_a_id":id,"memory_b_id":fact["id"]});
+    f.service
+        .edit_from_dashboard(serde_json::from_value(json!({"action":"link","input":edge})).unwrap())
+        .await
+        .unwrap();
+    let update = json!({"id":id,"kind":"preference","content":"Use brief replies","keywords":["style"],"importance":"normal"});
+    f.call("bot-a", "update", update.clone()).await.unwrap();
+    assert_eq!(
+        f.call("topic", "list", json!({})).await.unwrap()["memories"][0]["content"],
+        "Use brief replies"
+    );
+    assert_eq!(
+        f.search(&["style"], None, None).await["results"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    for session in ["dreaming", "reader"] {
+        assert_eq!(
+            f.call(session, "read", json!({"ids":[id]})).await.unwrap()["memories"],
+            json!([])
+        );
+        assert_eq!(
+            f.neighbors(session, &fact["id"], None).await["memories"],
+            json!([])
+        );
+        assert_eq!(f.neighbors(session, id, None).await["memories"], json!([]));
+        assert!(matches!(
+            f.call(session, "list", json!({})).await,
+            Err(Error::Forbidden)
+        ));
+    }
+    let pending = f.call("dreaming", "pending", json!({})).await.unwrap();
+    assert_eq!(pending["memories"].as_array().unwrap().len(), 1);
+    assert_eq!(pending["memories"][0]["id"], fact["id"]);
+    for (action, payload) in [
+        ("create", input),
+        ("update", update.clone()),
+        ("archive", json!({"id":id,"archived":true})),
+        ("organize", json!({"id":id,"organized":false})),
+        ("link", edge.clone()),
+        ("unlink", edge),
+        (
+            "update",
+            json!({"id":id,"kind":"lesson","content":"changed","keywords":["style"],"importance":"normal"}),
+        ),
+    ] {
+        assert!(matches!(
+            f.call("dreaming", action, payload).await,
+            Err(Error::Forbidden | Error::NotFound)
+        ));
+    }
+    let mut ordinary = update;
+    ordinary["id"] = fact["id"].clone();
+    assert!(matches!(
+        f.call("bot", "update", ordinary).await,
+        Err(Error::Forbidden)
+    ));
+    f.call("topic", "archive", json!({"id":id,"archived":true}))
+        .await
+        .unwrap();
+    assert_eq!(
+        f.call("bot", "list", json!({})).await.unwrap()["memories"],
+        json!([])
+    );
+}
+
+#[tokio::test]
+async fn preference_limit_is_atomic_across_create_conversion_and_restore() {
+    let f = Fixture::new().await;
+    let input = json!({"kind":"preference","content":"Style","keywords":["style"]});
+    let archived = f.call("bot", "create", input.clone()).await.unwrap()["memory"]["id"].clone();
+    f.call("bot", "archive", json!({"id":archived,"archived":true}))
+        .await
+        .unwrap();
+    for _ in 0..29 {
+        f.call("bot", "create", input.clone()).await.unwrap();
+    }
+    let (a, b) = tokio::join!(
+        f.call("bot", "create", input.clone()),
+        f.call("topic", "create", input)
+    );
+    let winner = match (a, b) {
+        (Ok(value), Err(Error::PreferenceLimit)) | (Err(Error::PreferenceLimit), Ok(value)) => {
+            value["memory"]["id"].clone()
+        }
+        result => panic!("unexpected result: {result:?}"),
+    };
+    assert!(matches!(
+        f.call("bot", "archive", json!({"id":archived,"archived":false}))
+            .await,
+        Err(Error::PreferenceLimit)
+    ));
+    let fact = f.create(None, &["fact"]).await;
+    let mut update = json!({"id":winner,"kind":"preference","content":"edited","importance":"high","keywords":["edited"]});
+    f.call("bot", "update", update.clone()).await.unwrap();
+    update["id"] = fact["id"].clone();
+    let convert = || serde_json::from_value(json!({"action":"update","input":update})).unwrap();
+    assert!(matches!(
+        f.service.edit_from_dashboard(convert()).await,
+        Err(Error::PreferenceLimit)
+    ));
+    f.call("bot", "archive", json!({"id":winner,"archived":true}))
+        .await
+        .unwrap();
+    f.service.edit_from_dashboard(convert()).await.unwrap();
+    assert_eq!(f.search(&["fact"], None, None).await["results"], json!([]));
 }

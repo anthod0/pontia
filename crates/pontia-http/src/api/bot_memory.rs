@@ -30,6 +30,9 @@ pub async fn memory_command(
 fn memory_error(error: Error) -> ApiError {
     match error {
         Error::InvalidInput(message) => ApiError::invalid_request(message),
+        Error::PreferenceLimit => {
+            ApiError::custom(StatusCode::CONFLICT, "preference_limit", error.to_string())
+        }
         Error::Forbidden => ApiError::custom(StatusCode::FORBIDDEN, "forbidden", error.to_string()),
         Error::NotFound => ApiError::not_found(error.to_string()),
         _ => ApiError::custom(

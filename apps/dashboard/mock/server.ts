@@ -614,6 +614,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
       const q = query.get("q")?.trim().toLowerCase() ?? "";
       const memories = device.data.memory.memories
         .filter((memory) => !memory.archived)
+        .filter((memory) => !query.get("kind") || memory.kind === query.get("kind"))
         .filter((memory) => !q || memory.content.toLowerCase().includes(q))
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
       return { memories, total: memories.length, next_cursor: null };
@@ -635,7 +636,16 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   [
     "POST",
     "/memories/graph",
-    ({ device, body }) => editMockMemory(device.data.memory, body as unknown as MemoryEdit),
+    ({ device, body }) => {
+      const result = editMockMemory(device.data.memory, body as unknown as MemoryEdit);
+      if (!result)
+        throw new HttpError(
+          409,
+          "preference_limit",
+          "Merge or archive an existing preference first.",
+        );
+      return result;
+    },
   ],
   ["GET", "/auth/validate", () => ({ valid: true })],
 

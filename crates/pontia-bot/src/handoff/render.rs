@@ -5,7 +5,7 @@ use pontia_workflow::{WorkflowAgentStatus, WorkflowDetailView};
 
 use super::{HelperContext, HelperReply, HistoryMessage, OpenTodo};
 use crate::{
-    memory::Memory,
+    memory::{Memory, MemoryKind},
     messages::{MessageKind, MessageStatus},
 };
 
@@ -183,13 +183,26 @@ pub(super) fn shared_document(
     if !roots.is_empty() {
         output.push('\n');
     }
+    for (index, preference) in memories
+        .iter()
+        .filter(|m| m.kind == MemoryKind::Preference)
+        .enumerate()
+    {
+        if index == 0 {
+            output.push_str("## Preferences\n\n");
+        }
+        output.push_str(&record(&inline_data(&preference.id), &preference.content));
+    }
     output.push_str(&bounded_section(
         MEMORY,
         4_000,
-        memories.iter().map(|memory| {
-            let metadata = format!("{} ({})", inline_data(&memory.id), memory.created_at);
-            (record(&metadata, &memory.content), metadata)
-        }),
+        memories
+            .iter()
+            .filter(|m| m.kind != MemoryKind::Preference)
+            .map(|memory| {
+                let metadata = format!("{} ({})", inline_data(&memory.id), memory.created_at);
+                (record(&metadata, &memory.content), metadata)
+            }),
         false,
     ));
     output.push_str("## Agent Profiles\n\nThese Profiles were available when this Session started. Run `pontia profile list` for current Profiles.\n\n");

@@ -283,3 +283,25 @@ test("switches the graph and time focus to the selected window", async () => {
   expect(Number(slider.max) - Number(slider.min)).toBe(7 * 86_400_000);
   expect(graph.getByRole("button", { name: older.content })).toBeInTheDocument();
 });
+
+test("creates a preference on a new device and reports a full preference list", async () => {
+  serve(createEmptyData());
+  const user = userEvent.setup();
+  render(MemoryPage);
+  render(Toaster);
+  await user.click(await screen.findByRole("button", { name: "Add preference" }));
+  await user.type(screen.getByRole("textbox", { name: "Content" }), "Use metric units");
+  await user.type(screen.getByRole("textbox", { name: /Keywords/i }), "units");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Use metric units")).toBeInTheDocument();
+  const pref = device.data.memory.memories[0];
+  expect(pref).toMatchObject({ kind: "preference", created_by: "user" });
+  for (let i = 1; i < 30; i++) device.data.memory.memories.push({ ...pref, id: String(i) });
+  await user.click(screen.getByRole("button", { name: "Add preference" }));
+  await user.type(screen.getByRole("textbox", { name: "Content" }), "Preserve my draft");
+  await user.type(screen.getByRole("textbox", { name: /Keywords/i }), "draft");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.getAllByText(/Up to 30 active preferences/)).toHaveLength(2));
+  expect(device.data.memory.memories).toHaveLength(30);
+  expect(screen.getByRole("textbox", { name: "Content" })).toHaveValue("Preserve my draft");
+});

@@ -4,22 +4,25 @@ import {
   createQuery,
   keepPreviousData,
 } from "@tanstack/svelte-query";
-import type { MemoryEdit, ReplaceUserFileInput } from "../api/types";
+import type { MemoryEdit, MemoryKind, ReplaceUserFileInput } from "../api/types";
 import type { DeviceRuntime } from "../device/runtime";
 
 export function createMemoryQueries(device: DeviceRuntime) {
   const memoryKeys = {
     all: [device.id, "memory"] as const,
-    list: (query: string) => [...memoryKeys.all, "list", query] as const,
+    list: (query: string, kind?: MemoryKind) => [...memoryKeys.all, "list", query, kind] as const,
     user: () => [...memoryKeys.all, "user"] as const,
   };
 
-  function createMemoriesQuery(query: () => string) {
+  function createMemoriesQuery(query: () => string, kind: () => MemoryKind | undefined) {
     return createInfiniteQuery(
       () => ({
-        queryKey: memoryKeys.list(query()),
+        queryKey: memoryKeys.list(query(), kind()),
         queryFn: ({ pageParam, signal }) =>
-          device.api.listMemories({ q: query() || undefined, cursor: pageParam }, { signal }),
+          device.api.listMemories(
+            { q: query() || undefined, kind: kind(), cursor: pageParam },
+            { signal },
+          ),
         initialPageParam: undefined as string | undefined,
         getNextPageParam: (page) => page.next_cursor ?? undefined,
         placeholderData: keepPreviousData,

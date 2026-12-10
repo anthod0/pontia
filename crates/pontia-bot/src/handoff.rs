@@ -114,14 +114,22 @@ impl HandoffService {
         workspaces.sort_by(|a, b| a.workspace_id.cmp(&b.workspace_id));
         // Memory timestamps are UTC RFC 3339 with optional fractional seconds.
         // Pad that fraction for ordering without SQLite's millisecond rounding.
-        let memories: Vec<Memory> = sqlx::query_as(
-            "SELECT * FROM bot_memories WHERE archived = 0
+        let mut tx = self.pool.begin().await?;
+        let mut memories: Vec<Memory> = sqlx::query_as(
+            "SELECT * FROM bot_memories WHERE archived = 0 AND kind <> 'preference'
              ORDER BY substr(created_at, 1, 19) DESC,
                  substr(rtrim(substr(created_at, 21), 'Z') || '000000000', 1, 9) DESC,
                  id DESC LIMIT 30",
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await?;
+        let preferences: Vec<Memory> = sqlx::query_as(
+            "SELECT * FROM bot_memories WHERE archived = 0 AND kind = 'preference' ORDER BY id",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        memories.extend(preferences);
         Ok(SharedContext {
             user,
             workspaces,

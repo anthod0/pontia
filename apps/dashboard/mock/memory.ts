@@ -5,10 +5,32 @@ export interface MockMemoryData extends MemoryGraph {
 }
 
 export function editMockMemory(data: MockMemoryData, edit: MemoryEdit) {
-  if (edit.action === "archive" || edit.action === "update") {
+  const full = data.memories.filter((m) => !m.archived && m.kind === "preference").length >= 30;
+  if (edit.action === "create") {
+    if (full) return null;
+    data.memories.push(
+      memory({
+        ...edit.input,
+        id: crypto.randomUUID(),
+        created_by: "user",
+        created_at: new Date().toISOString(),
+      }),
+    );
+  } else if (edit.action === "archive" || edit.action === "update") {
     const memory = data.memories.find((m) => m.id === edit.input.id);
     if (!memory) throw new Error("Unknown memory");
-    Object.assign(memory, edit.input, { organized: false, updated_at: new Date().toISOString() });
+    const next = { ...memory, ...edit.input };
+    if (
+      full &&
+      next.kind === "preference" &&
+      !next.archived &&
+      (memory.kind !== "preference" || memory.archived)
+    )
+      return null;
+    Object.assign(memory, edit.input, {
+      organized: next.kind === "preference",
+      updated_at: new Date().toISOString(),
+    });
   } else {
     const [a, b] = [edit.input.memory_a_id, edit.input.memory_b_id].sort();
     const i = data.edges.findIndex((e) => e.memory_a_id === a && e.memory_b_id === b);

@@ -705,7 +705,8 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
     .unwrap();
     sqlx::query(
         "INSERT INTO bot_memories (id, content, kind, keywords, created_by)
-         VALUES ('release-memory', 'shared release fact', 'fact', json_array('release'), 'bot')",
+         VALUES ('release-memory', 'shared release fact', 'fact', json_array('release'), 'bot'),
+                ('style', 'Use short release notes', 'preference', json_array('style'), 'user')",
     )
     .execute(&pool)
     .await
@@ -790,6 +791,7 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         "`release-reviewer`",
         "shared preference",
         "shared release fact",
+        "Use short release notes",
         &workspace.workspace_id,
     ] {
         assert!(handoff.contains(body), "{body}");

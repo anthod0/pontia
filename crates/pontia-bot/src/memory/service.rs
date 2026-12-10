@@ -33,13 +33,22 @@ impl MemoryService {
         command: MemoryCommand,
     ) -> Result<MemoryResponse> {
         use MemoryCommand::*;
+        let bot = matches!(access.role, BotRole::Bot | BotRole::Topic);
         let allowed = match &command {
-            Create(_) => matches!(
-                access.role,
-                BotRole::Bot | BotRole::Topic | BotRole::Dreaming
-            ),
+            List {} | Delete { .. } => bot,
+            Create(input) => {
+                bot || (access.role == BotRole::Dreaming && input.kind != MemoryKind::Preference)
+            }
+            Update(input) => {
+                if input.kind == MemoryKind::Preference {
+                    bot
+                } else {
+                    access.role == BotRole::Dreaming
+                }
+            }
+            Archive(_) => bot || access.role == BotRole::Dreaming,
             Use(_) => matches!(access.role, BotRole::Bot | BotRole::Topic),
-            Update(_) | Archive(_) | Link(_) | Unlink(_) | Pending { .. } | Organize { .. } => {
+            Link(_) | Unlink(_) | Pending { .. } | Organize { .. } => {
                 access.role == BotRole::Dreaming
             }
             Read(_) | Search(_) | Neighbors(_) => access.role != BotRole::Helper,
@@ -47,8 +56,17 @@ impl MemoryService {
         if !allowed {
             return Err(Error::Forbidden);
         }
+        let editor = if bot {
+            MemoryAuthor::Bot
+        } else {
+            MemoryAuthor::Dreaming
+        };
+        let workspace = access.workspace_id.as_deref();
         let now = (self.clock)().to_offset(time::UtcOffset::UTC);
         match command {
+            List {} => Ok(MemoryResponse::Read {
+                memories: self.store.preferences(workspace).await?,
+            }),
             Pending {
                 after,
                 limit: requested,
@@ -57,7 +75,7 @@ impl MemoryService {
                 let limit = limit(requested, 30, 100)?;
                 let mut memories = self
                     .store
-                    .pending(access.workspace_id.as_deref(), after.as_deref(), limit)
+                    .pending(workspace, after.as_deref(), limit)
                     .await?;
                 let has_more = memories.len() > limit;
                 memories.truncate(limit);
@@ -70,69 +88,46 @@ impl MemoryService {
             Organize { id, organized } => {
                 validate_id(&id)?;
                 self.store
-                    .organize(
-                        &id,
-                        organized,
-                        access.workspace_id.as_deref(),
-                        &now.format(&Rfc3339)?,
-                    )
+                    .organize(&id, organized, workspace, &now.format(&Rfc3339)?)
                     .await?;
                 Ok(MemoryResponse::Changed { affected: 1 })
             }
-            Create(mut input) => {
-                validate_content(&input.content, input.sources.as_deref())?;
-                validate_optional_id(input.workspace_id.as_deref())?;
-                validate_optional_id(input.session_id.as_deref())?;
-                // A scoped writer must explicitly place new memories in its assigned Workspace.
+            Create(input) => {
                 if access.workspace_id.is_some() && access.workspace_id != input.workspace_id {
                     return Err(Error::Forbidden);
                 }
-                input.occurred_at = occurred_at(input.occurred_at)?;
-                let keywords = Keywords::parse(std::mem::take(&mut input.keywords))?;
-                let author = if matches!(access.role, BotRole::Bot | BotRole::Topic) {
-                    MemoryAuthor::Bot
-                } else {
-                    MemoryAuthor::Dreaming
-                };
-                let memory = self
-                    .store
-                    .create(input, keywords, author, &now.format(&Rfc3339)?)
-                    .await?;
-                Ok(MemoryResponse::Created { memory })
+                self.create(input, editor, now).await
             }
             Update(input) => {
+                self.edit(MemoryEdit::Update(input), workspace, editor, now)
+                    .await
+            }
+            Delete { id } => {
                 self.edit(
-                    MemoryEdit::Update(input),
-                    access.workspace_id.as_deref(),
+                    MemoryEdit::Archive(ArchiveMemory { id, archived: true }),
+                    workspace,
+                    editor,
                     now,
                 )
                 .await
             }
             Archive(input) => {
-                self.edit(
-                    MemoryEdit::Archive(input),
-                    access.workspace_id.as_deref(),
-                    now,
-                )
-                .await
+                self.edit(MemoryEdit::Archive(input), workspace, editor, now)
+                    .await
             }
             Link(input) => {
-                self.edit(MemoryEdit::Link(input), access.workspace_id.as_deref(), now)
+                self.edit(MemoryEdit::Link(input), workspace, editor, now)
                     .await
             }
             Unlink(input) => {
-                self.edit(
-                    MemoryEdit::Unlink(input),
-                    access.workspace_id.as_deref(),
-                    now,
-                )
-                .await
+                self.edit(MemoryEdit::Unlink(input), workspace, editor, now)
+                    .await
             }
             Read(input) => {
                 validate_ids(&input.ids)?;
                 let workspace = scope(access, input.workspace_id.as_deref())?;
                 Ok(MemoryResponse::Read {
-                    memories: self.store.read(&input.ids, workspace).await?,
+                    memories: self.store.read(&input.ids, workspace, bot).await?,
                 })
             }
             Use(input) => {
@@ -185,7 +180,7 @@ impl MemoryService {
                 let workspace = scope(access, input.workspace_id.as_deref())?;
                 let mut memories = self
                     .store
-                    .neighbors(&input.id, workspace, input.after.as_deref(), limit)
+                    .neighbors(&input.id, workspace, bot, input.after.as_deref(), limit)
                     .await?;
                 let has_more = memories.len() > limit;
                 memories.truncate(limit);
@@ -202,6 +197,24 @@ impl MemoryService {
         }
     }
 
+    async fn create(
+        &self,
+        mut input: CreateMemory,
+        author: MemoryAuthor,
+        now: OffsetDateTime,
+    ) -> Result<MemoryResponse> {
+        validate_content(&input.content, input.sources.as_deref())?;
+        validate_optional_id(input.workspace_id.as_deref())?;
+        validate_optional_id(input.session_id.as_deref())?;
+        input.occurred_at = occurred_at(input.occurred_at)?;
+        let keywords = Keywords::parse(std::mem::take(&mut input.keywords))?;
+        let memory = self
+            .store
+            .create(input, keywords, author, &now.format(&Rfc3339)?)
+            .await?;
+        Ok(MemoryResponse::Created { memory })
+    }
+
     /// Read-only listing for the Dashboard user. It does not record use.
     pub async fn list(&self, input: ListMemories) -> Result<MemoryPage> {
         let limit = limit(input.limit, 50, 100)?;
@@ -216,7 +229,10 @@ impl MemoryService {
             .as_deref()
             .map(decode_list_cursor)
             .transpose()?;
-        let (mut memories, total) = self.store.list(pattern.as_deref(), cursor, limit).await?;
+        let (mut memories, total) = self
+            .store
+            .list(pattern.as_deref(), input.kind, cursor, limit)
+            .await?;
         let has_more = memories.len() > limit;
         memories.truncate(limit);
         let next_cursor = has_more
@@ -238,37 +254,58 @@ impl MemoryService {
     }
 
     pub async fn edit_from_dashboard(&self, edit: MemoryEdit) -> Result<MemoryResponse> {
-        self.edit(edit, None, (self.clock)().to_offset(time::UtcOffset::UTC))
-            .await
+        self.edit(
+            edit,
+            None,
+            MemoryAuthor::User,
+            (self.clock)().to_offset(time::UtcOffset::UTC),
+        )
+        .await
     }
 
     async fn edit(
         &self,
         edit: MemoryEdit,
         workspace: Option<&str>,
+        editor: MemoryAuthor,
         now: OffsetDateTime,
     ) -> Result<MemoryResponse> {
         use MemoryEdit::*;
         match edit {
+            Create(input) => {
+                if input.kind != MemoryKind::Preference {
+                    return Err(Error::InvalidInput(
+                        "Only preferences can be created from the Dashboard".into(),
+                    ));
+                }
+                self.create(input, MemoryAuthor::User, now).await?;
+                Ok(MemoryResponse::Changed { affected: 1 })
+            }
             Update(mut input) => {
                 validate_id(&input.id)?;
                 validate_content(&input.content, input.sources.as_deref())?;
                 input.occurred_at = occurred_at(input.occurred_at)?;
                 let keywords = Keywords::parse(std::mem::take(&mut input.keywords))?;
                 self.store
-                    .update(input, keywords, workspace, &now.format(&Rfc3339)?)
+                    .update(input, keywords, workspace, editor, &now.format(&Rfc3339)?)
                     .await?;
                 Ok(MemoryResponse::Changed { affected: 1 })
             }
             Archive(input) => {
                 validate_id(&input.id)?;
                 self.store
-                    .archive(input, workspace, &now.format(&Rfc3339)?)
+                    .archive(input, workspace, editor, &now.format(&Rfc3339)?)
                     .await?;
                 Ok(MemoryResponse::Changed { affected: 1 })
             }
-            Link(input) => self.edge(input, true, workspace, now).await,
-            Unlink(input) => self.edge(input, false, workspace, now).await,
+            Link(input) => {
+                self.edge(input, true, workspace, editor == MemoryAuthor::User, now)
+                    .await
+            }
+            Unlink(input) => {
+                self.edge(input, false, workspace, editor == MemoryAuthor::User, now)
+                    .await
+            }
         }
     }
 
@@ -277,6 +314,7 @@ impl MemoryService {
         input: MemoryEdge,
         link: bool,
         workspace: Option<&str>,
+        include_preferences: bool,
         now: OffsetDateTime,
     ) -> Result<MemoryResponse> {
         validate_id(&input.memory_a_id)?;
@@ -291,7 +329,14 @@ impl MemoryService {
         };
         let affected = self
             .store
-            .edge(&a, &b, link, workspace, &now.format(&Rfc3339)?)
+            .edge(
+                &a,
+                &b,
+                link,
+                include_preferences,
+                workspace,
+                &now.format(&Rfc3339)?,
+            )
             .await?;
         Ok(MemoryResponse::Changed { affected })
     }

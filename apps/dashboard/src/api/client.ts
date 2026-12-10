@@ -798,6 +798,7 @@ export function createApi(device: DeviceRuntime) {
   ): Promise<MemoryPage> {
     const params = new URLSearchParams();
     if (query.q) params.set("q", query.q);
+    if (query.kind) params.set("kind", query.kind);
     if (query.cursor) params.set("cursor", query.cursor);
     const search = params.toString();
     return boundedReadRequest<MemoryPage>(`/memories${search ? `?${search}` : ""}`, options);

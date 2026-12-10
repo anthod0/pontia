@@ -217,3 +217,44 @@ async fn dashboard_replaces_user_file_only_when_it_saw_the_current_text() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "名字：林\n");
 }
+
+#[tokio::test]
+async fn dashboard_creates_user_preferences_and_reports_capacity() {
+    let (state, _root) = TestApp::builder()
+        .database_name("preferences.db")
+        .external_api_token(Some(TOKEN.into()))
+        .build_state()
+        .await;
+    let edit = json!({"action":"create","input":{"kind":"preference","content":"Reply briefly","keywords":["style"]}});
+    for _ in 0..30 {
+        let (status, body) = write(
+            state.clone(),
+            "POST",
+            "/api/v1/memories/graph",
+            edit.clone(),
+            Some(TOKEN),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let (status, body) = write(
+        state.clone(),
+        "POST",
+        "/api/v1/memories/graph",
+        edit,
+        Some(TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "preference_limit");
+    let (_, body) = get(
+        state.clone(),
+        "/api/v1/memories?kind=preference&limit=1",
+        Some(TOKEN),
+    )
+    .await;
+    assert_eq!(body["data"]["total"], 30);
+    assert_eq!(body["data"]["memories"][0]["created_by"], "user");
+    let (_, body) = get(state, "/api/v1/memories?kind=fact", Some(TOKEN)).await;
+    assert_eq!(body["data"]["total"], 0);
+}

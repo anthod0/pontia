@@ -139,7 +139,7 @@ impl DreamingService {
 
     async fn pending_count(&self) -> Result<i64> {
         Ok(sqlx::query_scalar(
-            "SELECT count(*) FROM bot_memories WHERE archived = 0 AND organized = 0",
+            "SELECT count(*) FROM bot_memories WHERE archived = 0 AND organized = 0 AND kind <> 'preference'",
         )
         .fetch_one(&self.control.db())
         .await?)

@@ -9,6 +9,7 @@ pub enum MemoryKind {
     Event,
     Lesson,
     Observation,
+    Preference,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, sqlx::Type, PartialEq, Eq)]
@@ -27,6 +28,7 @@ pub enum Importance {
 pub enum MemoryAuthor {
     Bot,
     Dreaming,
+    User,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, sqlx::FromRow)]
@@ -127,6 +129,7 @@ pub struct MemoryGraph {
     deny_unknown_fields
 )]
 pub enum MemoryEdit {
+    Create(CreateMemory),
     Update(UpdateMemory),
     Archive(ArchiveMemory),
     Link(MemoryEdge),
@@ -136,6 +139,7 @@ pub enum MemoryEdit {
 /// A Dashboard read of active memories, newest change first.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct ListMemories {
+    pub kind: Option<MemoryKind>,
     pub q: Option<String>,
     pub cursor: Option<String>,
     pub limit: Option<usize>,
@@ -156,6 +160,10 @@ pub struct MemoryPage {
     deny_unknown_fields
 )]
 pub enum MemoryCommand {
+    List {},
+    Delete {
+        id: String,
+    },
     Create(CreateMemory),
     Update(UpdateMemory),
     Archive(ArchiveMemory),

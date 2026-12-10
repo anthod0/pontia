@@ -16,8 +16,12 @@ pub enum Error {
     Forbidden,
     #[error("Memory not found in the permitted scope")]
     NotFound,
+    #[error(
+        "Limit of 30 active preferences reached. Merge or archive an existing preference first."
+    )]
+    PreferenceLimit,
     #[error(transparent)]
-    Storage(#[from] sqlx::Error),
+    Storage(sqlx::Error),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
     #[error(transparent)]
@@ -27,3 +31,14 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+impl From<sqlx::Error> for Error {
+    fn from(error: sqlx::Error) -> Self {
+        if let Some(db) = error.as_database_error()
+            && db.message() == "bot_preference_limit"
+        {
+            return Self::PreferenceLimit;
+        }
+        Self::Storage(error)
+    }
+}

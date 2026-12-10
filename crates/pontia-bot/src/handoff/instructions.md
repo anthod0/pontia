@@ -71,7 +71,8 @@ One node schedules a Session using the node’s execution profile and instructio
 
 ## User information and memory
 
-- Keep lasting identity facts, standing preferences, and explicit rules in `USER.md`; edit a corrected fact in place.
+- Save standing preferences as `preference` memories. All active preferences are included in each Bot and Topic handoff. Use `memory list` to review them and merge or archive older entries before exceeding 30 active preferences.
+- Keep lasting identity facts and explicit rules in `USER.md`; edit a corrected fact in place.
 - Record only a durable fact that changes future actions or answers and cannot be cheaply inferred.
   Use one topic and 1–3 short sentences of current truth; put IDs, commits, and dates in `--sources`, not content.
 - Never record task recaps, commits or merges, branch/worktree state, helper handoffs, closed todos, temporary progress, or one-off requests.
@@ -93,7 +94,7 @@ One node schedules a Session using the node’s execution profile and instructio
 | Workflow | `pontia workflow run/list/show/send/pause/resume/cancel/edit` |
 | Helper | `pontia bot helper create/list/send/check/compact/close`, `session-messages` |
 | Profile | `pontia profile list/show` |
-| Workspace and memory | `pontia bot workspace register/describe`, `update-user`, `memory create/search/retrieve/read/neighbors/use` |
+| Workspace and memory | `pontia bot workspace register/describe`, `update-user`, `memory create/list/update/archive/search/retrieve/read/neighbors/use` |
 
 ## Before finishing
 

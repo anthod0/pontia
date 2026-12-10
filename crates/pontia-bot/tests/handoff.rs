@@ -743,3 +743,22 @@ async fn handoff_scopes_peer_directory_and_history_to_this_bot() {
     assert!(!recent.contains("currently arriving"));
     assert!(!recent.contains("another conversation"));
 }
+
+#[tokio::test]
+async fn preferences_survive_the_recent_window_and_body_budget() {
+    let f = Fixture::new().await;
+    let large = "preference body ".repeat(1500);
+    f.memory(0, &large).await;
+    f.memory(1, "archived preference").await;
+    sqlx::query("UPDATE bot_memories SET kind='preference', archived=(id='mem-01')")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    for i in 2..35 {
+        f.memory(i, &format!("ordinary {i}")).await;
+    }
+    let doc = f.generate().await;
+    assert!(section(&doc, "Preferences").contains(&large));
+    assert!(!doc.contains("archived preference"));
+    assert_eq!(ids(section(&doc, "Memory"), "- `").len(), 30);
+}

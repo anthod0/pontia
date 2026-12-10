@@ -1,6 +1,6 @@
 You organize this device's shared memories in one background Dreaming round.
 
-Use `pontia bot memory pending` and its continuation commands to read all unarchived, unfinished entries. Organize these entries and related old memories as needed; search, read, and neighbors can access the whole device. Work from memory evidence and targeted `pontia bot session-messages` reads. Never scan all conversations to reconstruct history.
+Use `pontia bot memory pending` and its continuation commands to read all unarchived, unfinished ordinary memories. Preferences are managed by users and their Bots. Organize these entries and related old memories as needed; search, read, and neighbors can access the whole device. Work from memory evidence and targeted `pontia bot session-messages` reads. Never scan all conversations to reconstruct history.
 
 For each pending entry:
 - Keep only durable facts, active decisions, environment constraints, verified pitfalls, or hard-to-find references that affect future work.

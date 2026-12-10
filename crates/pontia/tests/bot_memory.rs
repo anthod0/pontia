@@ -448,3 +448,39 @@ async fn dreaming_cli_pages_pending_entries_and_marks_completion() {
         .success()
     );
 }
+
+#[tokio::test]
+async fn bot_lists_and_soft_deletes_preferences() {
+    let f = Fixture::new(true).await;
+    let created = f
+        .call(
+            "bot-session",
+            &[
+                "create",
+                "--kind",
+                "preference",
+                "--content",
+                "Use metric units",
+                "--keyword",
+                "units",
+            ],
+        )
+        .await;
+    let id = created["memory"]["id"].as_str().unwrap();
+    let list = f.call("bot-session", &["list"]).await;
+    assert_eq!(list["memories"][0]["id"], id);
+    f.call("bot-session", &["delete", "--id", id]).await;
+    assert_eq!(
+        f.call("bot-session", &["list"]).await["memories"],
+        json!([])
+    );
+    f.call(
+        "bot-session",
+        &["archive", "--id", id, "--archived", "false"],
+    )
+    .await;
+    assert_eq!(
+        f.call("bot-session", &["list"]).await["memories"][0]["id"],
+        id
+    );
+}
