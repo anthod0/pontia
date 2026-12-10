@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Skeleton } from '$lib/components/ui/skeleton'
   import { createInfiniteQuery } from '@tanstack/svelte-query'
   import { useDeviceRuntime } from '../../device/context'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
@@ -81,7 +82,21 @@
           {topics.error.message}
           <Button variant="ghost" onclick={() => topics.refetch()}>{$t('common.retry')}</Button>
         </p>
-      {:else if !topics.data}<p role="status">{$t('common.loading')}</p>
+      {:else if !topics.data}
+        <div role="status" aria-label={$t('botTopics.loadingTopics')} class={onselect ? 'mt-[18px] px-2' : 'mt-6'}>
+          <Skeleton class="mb-1.5 h-4 w-16"/>
+          {#each ['w-2/5', 'w-1/2', 'w-1/3', 'w-2/5'] as width}
+            <div class="flex flex-col gap-1 py-2.5" aria-hidden="true">
+              <div class="flex h-5 items-center gap-1.5">
+                <Skeleton class="size-3"/><Skeleton class={['h-3.5', width]}/>
+                <Skeleton class="ml-auto h-3 w-10"/>
+              </div>
+              <div class={['flex h-5 items-center', onselect ? 'pl-5' : 'pl-4']}>
+                <Skeleton class="h-3 w-3/5"/>
+              </div>
+            </div>
+          {/each}
+        </div>
       {:else}
         {#each groups as group, index (group.title)}
           <h3 class={['mb-1.5 text-xs font-medium text-muted-foreground', onselect ? 'mt-[18px] px-2' : index ? 'mt-7' : 'mt-6']}>{$t(group.title)}</h3>

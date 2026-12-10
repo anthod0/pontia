@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BotTopicNavSkeleton from './BotTopicNavSkeleton.svelte'
   import { page } from '$app/state'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
@@ -7,7 +8,6 @@
   import { t } from '$lib/i18n'
   import { useTopicColumn } from '../../features/bots/topicColumn.svelte'
   import BotAllTopicsButton, { topicHeaderButton } from './BotAllTopicsButton.svelte'
-  import * as Sidebar from '$lib/components/ui/sidebar'
   import { focusAdjacentTopic } from '../../features/bots/topicNavigation'
 
   import DeviceTopicRows from './DeviceTopicRows.svelte'
@@ -44,7 +44,7 @@
           <DeviceSectionLabel device={target} current={target.handle === handle} column />
           {#if target.state === 'online' && target.runtime}
             {#key target.runtime}<DeviceProvider device={target.runtime}><DeviceTopicRows handle={target.handle}/></DeviceProvider>{/key}
-          {:else if target.state === 'connecting'}<Sidebar.MenuSkeleton />{/if}
+          {:else if target.state === 'connecting'}<div class="px-2 py-1"><BotTopicNavSkeleton showIcon /></div>{/if}
         </section>
       {/each}
     {:else}<DeviceTopicRows {handle}/>{/if}

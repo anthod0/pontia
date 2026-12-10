@@ -14,6 +14,9 @@
   export function topics() {
     return query.data?.pages.flatMap(page => page.topics) ?? []
   }
+  export function pending() {
+    return query.isPending
+  }
   export function loaded() {
     return query.isSuccess && !query.hasNextPage
   }

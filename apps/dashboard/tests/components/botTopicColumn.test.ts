@@ -2,7 +2,7 @@ import { page } from "$app/state";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { navigate } from "$lib/navigation";
-import type { Bot, BotTopicSummary } from "../../src/api/types";
+import type { Bot, BotTopicListPage, BotTopicSummary } from "../../src/api/types";
 import BotTopicColumn from "../../src/components/bots/BotTopicColumn.svelte";
 import { DeviceRuntime } from "../../src/device/runtime";
 import { testDevice } from "../deviceFixture";
@@ -141,6 +141,22 @@ test("merges pages across Bots by pin and activity, with the owning avatar and l
     { topic: "guide" },
     { scope: "/work", preserveSidePanel: true },
   );
+});
+
+test("replaces the column loading state as soon as one Bot has topics", async () => {
+  const design = Promise.withResolvers<BotTopicListPage>();
+  const docs = Promise.withResolvers<BotTopicListPage>();
+  vi.mocked(testDevice.api.listBots).mockResolvedValue([bot, { ...bot, bot_id: "docs" }]);
+  vi.spyOn(testDevice.api, "listBotTopics").mockImplementation((id) =>
+    id === bot.bot_id ? design.promise : docs.promise,
+  );
+  render(BotTopicColumn);
+  const column = within(screen.getByRole("navigation", { name: "Global topic column" }));
+  await column.findByRole("status", { name: "Loading topics…" });
+  design.resolve({ topics: [topic], next_before: null });
+  await column.findByRole("link", { name: /Design review/ });
+  expect(column.queryByRole("status")).toBeNull();
+  docs.resolve({ topics: [], next_before: null });
 });
 
 test("shows the empty state when the last open topic closes", async () => {

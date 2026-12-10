@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Skeleton } from '$lib/components/ui/skeleton'
   import type { ComposerTopicCreation } from '../../features/chat/composer.svelte'
   import { t } from '$lib/i18n';
   import { tick, type ComponentProps } from 'svelte'
@@ -210,10 +211,12 @@
               onpointerdown={(event) => event.preventDefault()} onclick={chooseCreate}
             >
               <span aria-hidden="true">{createError ? '↻' : '+'}</span>
-              <span class="min-w-0">
-                <span class="block truncate">{createLabel}</span>
+              <div class="min-w-0">
+                {#if topicCreation?.loading && !topicCreation.pending}
+                  <span class="sr-only">{createLabel}</span><Skeleton class="my-1 h-3 w-28"/>
+                {:else}<span class="block truncate">{createLabel}</span>{/if}
                 {#if titleLength > 60}<span class="block text-xs">{$t('botTopics.titleLimit', { count: titleLength })}</span>{/if}
-              </span>
+              </div>
             </Button>
             {#if createError}<div role="alert" class="px-3 pb-2 text-xs text-destructive">{createError}</div>{/if}
           </div>

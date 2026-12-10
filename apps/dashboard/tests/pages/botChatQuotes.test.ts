@@ -5,7 +5,13 @@ import userEventBase from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { workflowDetail, workflowListItem } from "../workflowFixture";
 import { testDevice } from "../deviceFixture";
-import type { Bot, BotEntry, BotMessage, BotTopicMessagesPage } from "../../src/api/types";
+import type {
+  Bot,
+  BotEntry,
+  BotMessage,
+  BotTopicListPage,
+  BotTopicMessagesPage,
+} from "../../src/api/types";
 import { openBotChatStream } from "../../src/services/botChatStream";
 import { ApiError } from "../../src/api/errors";
 import DesktopBotChatHarness from "./DesktopBotChatHarness.svelte";
@@ -1120,25 +1126,34 @@ test("the mobile title switches topics and returns to the message stream", async
   await goto("/dashboard/bots/quotes?topic=btop_1");
   serve([reply]);
   const other = { ...renewalTopic, id: "backups", title: "Backups" };
-  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
-    topics: [renewalTopic, other],
-    next_before: null,
-  });
-  vi.spyOn(testDevice.api, "getBotTopicMessages").mockImplementation(async (_botId, topicId) => ({
-    topic: topicId === other.id ? other : renewalTopic,
-    root_message: reply,
-    entries: [],
-    next_before: null,
-  }));
+  const list = Promise.withResolvers<BotTopicListPage>();
+  vi.spyOn(testDevice.api, "listBotTopics").mockReturnValue(list.promise);
+  const messages = Promise.withResolvers<BotTopicMessagesPage>();
+  vi.spyOn(testDevice.api, "getBotTopicMessages")
+    .mockReturnValueOnce(messages.promise)
+    .mockImplementation(async (_botId, topicId) => ({
+      topic: topicId === other.id ? other : renewalTopic,
+      root_message: reply,
+      entries: [],
+      next_before: null,
+    }));
   render(MobileBotChatHarness, { botId: bot.bot_id });
+  const conversation = await within(
+    await screen.findByRole("log", { name: "Messages" }),
+  ).findByRole("status", { name: "Loading conversation" });
+  messages.resolve({ topic: renewalTopic, root_message: reply, entries: [], next_before: null });
   const title = await screen.findByRole("button", { name: /Certificate renewal.*Helper Bot/ });
   expect(screen.queryByRole("navigation", { name: "Topics" })).toBeNull();
+  expect(conversation).not.toBeInTheDocument();
   await fireEvent.click(title);
   const sheet = within(await screen.findByRole("dialog", { name: "Helper Bot’s topics" }));
-  expect(sheet.getByRole("button", { name: /Certificate renewal/ })).toHaveAttribute(
+  const loading = sheet.getByRole("status", { name: "Loading topics…" });
+  list.resolve({ topics: [renewalTopic, other], next_before: null });
+  expect(await sheet.findByRole("button", { name: /Certificate renewal/ })).toHaveAttribute(
     "aria-current",
     "page",
   );
+  expect(loading).not.toBeInTheDocument();
   await fireEvent.click(sheet.getByRole("button", { name: /Backups/ }));
   await waitFor(() => expect(new URL(location.href).searchParams.get("topic")).toBe(other.id));
   await fireEvent.click(await screen.findByRole("button", { name: /Backups.*Helper Bot/ }));

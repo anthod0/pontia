@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Skeleton } from '$lib/components/ui/skeleton'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import { tick, untrack, type Snippet } from 'svelte'
@@ -248,7 +249,14 @@
           </div>
         {/each}
       </div>
-    {:else if !detail.query.error}<p role="status">{$t('common.loading')}</p>{/if}
+    {:else if !detail.query.error}
+      <div role="status" aria-label={$t('chat.loadingConversation')} class="flex flex-col gap-3.5 py-4">
+        <Skeleton class="h-12 w-2/5 self-end rounded-panel"/>
+        <Skeleton class="h-3 w-20 self-center"/>
+        <Skeleton class="h-20 w-3/4 rounded-panel"/>
+        <Skeleton class="h-12 w-1/3 self-end rounded-panel"/>
+      </div>
+    {/if}
   </div>
   <ScrollToBottomButton show={!pinned || detail.focused} onclick={followSend} class="absolute inset-x-0 bottom-2 z-10 px-1 [.mobile-bot-chat_&]:bottom-[calc(var(--mobile-footer-h)+var(--mobile-scroll-button-gap))]" />
 </div>

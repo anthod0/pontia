@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BotTopicNavSkeleton from './BotTopicNavSkeleton.svelte'
   import { page } from '$app/state'
   import { dashboardPath } from '$lib/navigation'
   import { t } from '$lib/i18n'
@@ -31,6 +32,8 @@
             active={(!handle || handle === page.params.handle) && page.params.botId === bot.bot_id && view.topic === topic.id}/>
         {/each}
       </Sidebar.MenuSub>
+    {:else if query.isPending || bots.some(bot => sources[bot.bot_id]?.pending())}
+      <div class="px-2 py-1"><BotTopicNavSkeleton showIcon /></div>
     {:else if query.isSuccess && bots.every(bot => sources[bot.bot_id]?.loaded())}
       <p role="status" class="px-3 py-4 text-sm text-muted-foreground">{$t('botTopics.emptyActive')}</p>
     {/if}
