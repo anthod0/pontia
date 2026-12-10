@@ -56,7 +56,7 @@ struct Client {
         )>,
     >,
     environments: Mutex<HashMap<String, BTreeMap<String, String>>>,
-    supports_bot_mode: Mutex<bool>,
+    reject_bot_mode: Mutex<bool>,
     reject_restricted: Mutex<bool>,
     launch_directories: Mutex<std::collections::HashMap<String, String>>,
     fail_next_launch: Mutex<bool>,
@@ -80,7 +80,7 @@ impl ClientConfiguration for Client {
     fn supports_mode(&self, key: &str, mode: pontia_core::SessionMode) -> bool {
         match key {
             "default" if mode == pontia_core::SessionMode::Bot => {
-                *self.supports_bot_mode.lock().unwrap()
+                !*self.reject_bot_mode.lock().unwrap()
             }
             "default" => {
                 mode == pontia_core::SessionMode::Default
@@ -738,6 +738,22 @@ async fn unsupported_input_keeps_the_current_bot_session() {
 }
 
 #[tokio::test]
+async fn restricted_support_alone_cannot_start_a_bot_session() {
+    let (_root, _pool, client, _control, service) = fixture().await;
+    *client.reject_bot_mode.lock().unwrap() = true;
+    assert!(client.supports_mode("default", pontia_core::SessionMode::Restricted));
+    assert!(!service.supports_bot_client("generic", "default"));
+    let bot = service
+        .records()
+        .create(bot_configuration("Bot", MODEL))
+        .await
+        .unwrap();
+    let failed = service.send(&bot.bot_id, "wake").await.unwrap().message;
+    assert_eq!(failed.status, MessageStatus::Failed);
+    assert!(client.session_modes.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn unavailable_client_keeps_the_current_session() {
     let (_root, _pool, client, _control, service) = fixture().await;
     let bot = service
@@ -749,7 +765,7 @@ async fn unavailable_client_keeps_the_current_session() {
     service.send(&id, "wake").await.unwrap();
     let session = service.records().get(&id).await.unwrap().current_session_id;
     *client.all_unavailable.lock().unwrap() = true;
-    *client.reject_restricted.lock().unwrap() = true;
+    *client.reject_bot_mode.lock().unwrap() = true;
     let launches = client.launch_modes.lock().unwrap().len();
 
     let failed = service.send(&id, "client removed").await.unwrap().message;

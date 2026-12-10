@@ -1327,6 +1327,41 @@ async fn idle_timer_persists_across_restart_and_resets_after_fast_turn() {
 }
 
 #[tokio::test]
+async fn legacy_bot_resumes_in_its_recorded_mode_and_reloads_in_bot_mode() {
+    let (root, pool, client, control, conversation) = fixture().await;
+    let _exits = report_exits(&control);
+    let (id, old) = bot(&conversation).await;
+    control
+        .session_commands()
+        .abort_session(&old)
+        .await
+        .unwrap();
+    // Model the creation event persisted by a pre-guardrails Bot.
+    sqlx::query("UPDATE events SET payload=json_set(payload, '$.mode', 'restricted') WHERE session_id=? AND event_type='session.created'")
+        .bind(&old)
+        .execute(&pool)
+        .await
+        .unwrap();
+    control
+        .session_commands()
+        .resume_session(&old, root.path())
+        .await
+        .unwrap();
+    assert_eq!(
+        client.session_modes.lock().unwrap()[&old],
+        pontia_core::SessionMode::Restricted
+    );
+    conversation.reload(&id).await.unwrap();
+    conversation.send(&id, "continue").await.unwrap();
+    let next = current(&conversation, &id).await.unwrap();
+    assert_ne!(old, next);
+    assert_eq!(
+        client.session_modes.lock().unwrap()[&next],
+        pontia_core::SessionMode::Bot
+    );
+}
+
+#[tokio::test]
 async fn reload_exits_a_processing_session_and_defers_the_next_generation_until_input() {
     let (_root, _pool, client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);

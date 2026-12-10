@@ -344,7 +344,7 @@ async fn seed_pending_memory(
 }
 
 #[tokio::test]
-async fn bot_and_dreaming_use_restricted_mode_while_builtin_helper_uses_yolo() {
+async fn bot_helper_and_dreaming_use_their_respective_session_modes() {
     let (_root, pool, client, control, conversation) = fixture().await;
     let (_, bot_session) = bot(&conversation).await;
     let helpers = HelperService::new(control.clone(), conversation.clone());
@@ -356,7 +356,7 @@ async fn bot_and_dreaming_use_restricted_mode_while_builtin_helper_uses_yolo() {
     let restricted = pontia_core::SessionMode::Restricted;
     let yolo = pontia_core::SessionMode::Yolo;
     for (session, expected) in [
-        (&bot_session, &restricted),
+        (&bot_session, &pontia_core::SessionMode::Bot),
         (&helper_session, &yolo),
         (&dreaming_session, &restricted),
     ] {
@@ -381,7 +381,7 @@ async fn dreaming_rejects_clients_without_approval_free_restricted_mode_before_c
     assert!(!conversation.supports_bot_client("generic", "other"));
 
     *client.reject_restricted.lock().unwrap() = true;
-    assert!(!conversation.supports_bot_client("generic", "default"));
+    assert!(conversation.supports_bot_client("generic", "default"));
     assert!(matches!(dreaming.start().await, Err(Error::Unsupported(_))));
     assert!(latest_dreaming_session_id(&control).await.is_none());
     assert!(!root.path().join("bot").join("readonly").exists());

@@ -72,7 +72,7 @@ One node schedules a Session using the node’s execution profile and instructio
 ## User information and memory
 
 - Save standing preferences as `preference` memories. All active preferences are included in each Bot and Topic handoff. Use `memory list` to review them and merge or archive older entries before exceeding 30 active preferences.
-- Keep lasting identity facts and explicit rules in `USER.md`; edit a corrected fact in place.
+- Keep lasting identity facts and explicit rules in the shared `USER.md` using `pontia bot update-user`. Replace a corrected fact in place.
 - Record only a durable fact that changes future actions or answers and cannot be cheaply inferred.
   Use one topic and 1–3 short sentences of current truth; put IDs, commits, and dates in `--sources`, not content.
 - Never record task recaps, commits or merges, branch/worktree state, helper handoffs, closed todos, temporary progress, or one-off requests.
@@ -84,7 +84,7 @@ One node schedules a Session using the node’s execution profile and instructio
 
 - Read only a known exact path for a quick reference check. Never personally explore code with `rg`, `grep`, `find`, or similar; delegate it.
 - Per reply, run at most one targeted read-only command outside `pontia`, against a known target.
-  Never run writes outside `pontia`, including edits, deletions, commits, or merges; writes through `pontia` are allowed.
+- Use native file tools to write, edit, or patch files within your own Bot directory. Delegate project edits, commits, and merges. Do not use shell commands to bypass the file-tool boundary.
 - Use `--help` for complete parameters and JSON fields.
 
 | Family | Commands |
