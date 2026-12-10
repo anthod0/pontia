@@ -15,9 +15,33 @@ pub enum TodoAction {
     Mark,
 }
 
+const MAIN_CHAT_MEMBERSHIP_FILTER: &str =
+    "NOT EXISTS (SELECT 1 FROM bot_topic_messages tm WHERE tm.message_id = m.id)";
+
+pub enum TodoScope<'a> {
+    All,
+    Main,
+    Topic(&'a str),
+}
+
 impl MessageService {
-    pub(crate) async fn todos(&self, bot_id: &str, topic: Option<&str>) -> Result<TodoList> {
+    pub(crate) async fn open_todo_counts(&self, bot_id: &str) -> Result<(i64, i64)> {
+        Ok(sqlx::query_as(&format!(
+            "SELECT count(*), count(*) FILTER (WHERE {MAIN_CHAT_MEMBERSHIP_FILTER})
+             FROM bot_todos t JOIN bot_messages m ON m.id = t.message_id
+            WHERE m.bot_id = ? AND t.state = 'open'"
+        ))
+        .bind(bot_id)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub(crate) async fn todos(&self, bot_id: &str, scope: TodoScope<'_>) -> Result<TodoList> {
         let mut tx = self.pool.begin().await?;
+        let topic = match scope {
+            TodoScope::Topic(id) => Some(id),
+            _ => None,
+        };
         if let Some(id) = topic
             && !sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS(SELECT 1 FROM bot_topics WHERE bot_id=? AND id=?)",
@@ -30,14 +54,17 @@ impl MessageService {
             return Err(Error::NotFound(format!("Topic {id} not found")));
         }
         let query = format!(
-            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m
-            JOIN bot_todos t ON t.message_id = m.id WHERE m.bot_id = ? AND (? IS NULL OR m.id IN (SELECT message_id FROM bot_topic_messages WHERE topic_id=?))"
+            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m JOIN bot_todos t ON t.message_id = m.id
+             WHERE m.bot_id = ?1 AND (NOT ?2 OR {MAIN_CHAT_MEMBERSHIP_FILTER})
+             AND (?3 IS NULL OR EXISTS (
+                SELECT 1 FROM bot_topic_messages tm WHERE tm.message_id=m.id AND tm.topic_id=?3
+             ))"
         );
         let mut open: Vec<BotMessage> = sqlx::query_as(&format!(
             "{query} AND t.state = 'open' ORDER BY t.opened_at DESC, m.id DESC"
         ))
         .bind(bot_id)
-        .bind(topic)
+        .bind(matches!(scope, TodoScope::Main))
         .bind(topic)
         .fetch_all(&mut *tx)
         .await?;
@@ -45,7 +72,7 @@ impl MessageService {
             "{query} AND t.state = 'done' ORDER BY t.resolved_at DESC, m.id DESC LIMIT 20"
         ))
         .bind(bot_id)
-        .bind(topic)
+        .bind(matches!(scope, TodoScope::Main))
         .bind(topic)
         .fetch_all(&mut *tx)
         .await?;

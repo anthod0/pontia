@@ -1,15 +1,14 @@
 import { toast } from "svelte-sonner";
 import { translate } from "$lib/i18n";
-import type { BotMessage } from "../../api/types";
+import type { BotMessage, BotTodoFilter } from "../../api/types";
 import { createQueries } from "@tanstack/svelte-query";
 import type { DeviceRuntime } from "../../device/runtime";
 import type { createBotDirectory } from "./botDirectory.svelte";
 
-export function botTodosQuery(device: DeviceRuntime, botId: string, scope?: string | null) {
+export function botTodosQuery(device: DeviceRuntime, botId: string, filter?: BotTodoFilter) {
   return {
-    queryKey: scope ? ["bot-todos", botId, scope] : ["bot-todos", botId],
-    queryFn: ({ signal }: { signal: AbortSignal }) =>
-      scope ? device.api.getBotTodos(botId, signal, scope) : device.api.getBotTodos(botId, signal),
+    queryKey: ["bot-todos", botId, filter],
+    queryFn: ({ signal }: { signal: AbortSignal }) => device.api.getBotTodos(botId, signal, filter),
   };
 }
 

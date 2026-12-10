@@ -13,7 +13,7 @@ use pontia_agent_control::{agent_clients::AgentClientService, client_contract::D
 use pontia_bot::{
     conversation::{ConversationUpdate, Locale, ReplyRequest},
     messages::{
-        TodoAction,
+        TodoAction, TodoScope,
         topics::{CreateTopicInput, TopicListFilter, UpdateTopicInput},
     },
     records::{BotConfiguration, CreateError},
@@ -326,6 +326,8 @@ pub async fn topic_messages(
 
 #[derive(Deserialize)]
 pub struct TodoQuery {
+    #[serde(default)]
+    main_only: bool,
     topic_id: Option<String>,
 }
 
@@ -360,12 +362,17 @@ pub async fn todos(
     query: Result<Query<TodoQuery>, QueryRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Query(query) = query.map_err(|error| ApiError::invalid_request(error.body_text()))?;
-    Ok(ok(json!(
-        state
-            .bots()
-            .todos_in_topic(&bot_id, query.topic_id.as_deref())
-            .await?
-    )))
+    let scope = match (query.main_only, query.topic_id.as_deref()) {
+        (true, None) => TodoScope::Main,
+        (false, Some(id)) => TodoScope::Topic(id),
+        (false, None) => TodoScope::All,
+        (true, Some(_)) => {
+            return Err(ApiError::invalid_request(
+                "Choose either main_only or topic_id",
+            ));
+        }
+    };
+    Ok(ok(json!(state.bots().scoped_todos(&bot_id, scope).await?)))
 }
 
 pub async fn resolve_todo(

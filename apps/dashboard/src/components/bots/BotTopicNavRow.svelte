@@ -7,6 +7,7 @@
   import { currentLocale, t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
   import * as Sidebar from '$lib/components/ui/sidebar'
+  import CheckSquareIcon from 'phosphor-svelte/lib/CheckSquareIcon'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import { useDeviceRuntime } from '../../device/context'
   import { createTopicCommands } from '../../features/bots/topicCommands.svelte'
@@ -42,6 +43,11 @@
           <span class="text-muted-foreground">#</span>
         {/if}
         <span class="truncate">{topic.title}</span>
+        {#if topic.open_todo_count}
+          <span role="img" aria-label={$t('botTopics.todos', { n: topic.open_todo_count })} class="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums text-primary">
+            <CheckSquareIcon class="size-3!" />{topic.open_todo_count}
+          </span>
+        {/if}
         {#if topic.pinned}<PushPinIcon class="size-3! text-muted-foreground"/>{/if}
         {#if bot}
           <span class="ml-auto flex shrink-0 items-center gap-2">

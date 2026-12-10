@@ -1,6 +1,6 @@
 use super::*;
 use pontia_bot::messages::{
-    MessageKind, MessageService, TodoAction,
+    MessageKind, MessageService, TodoAction, TodoScope,
     topics::{
         CreateTopicInput, TopicEntry, TopicListFilter, TopicMembership, TopicService, TopicStatus,
         UpdateTopicInput,
@@ -254,7 +254,7 @@ async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membersh
     assert_eq!(pending.topics[0].id, b.id);
     assert!(
         service
-            .todos_in_topic(&bot, Some(&a.id))
+            .scoped_todos(&bot, TodoScope::Topic(&a.id))
             .await
             .unwrap()
             .open
@@ -269,14 +269,16 @@ async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membersh
     for id in [&a.id, &b.id] {
         assert!(
             service
-                .todos_in_topic(&bot, Some(id))
+                .scoped_todos(&bot, TodoScope::Topic(id))
                 .await
                 .unwrap()
                 .open
                 .is_empty()
         );
     }
-    assert_eq!(service.todos(&bot).await.unwrap().open.len(), 1);
+    let main = service.scoped_todos(&bot, TodoScope::Main).await.unwrap();
+    assert_eq!(main.open, std::slice::from_ref(&shared));
+    assert!(main.recently_resolved.is_empty());
     service
         .change_todo(&bot, &shared.id, TodoAction::Resolve)
         .await

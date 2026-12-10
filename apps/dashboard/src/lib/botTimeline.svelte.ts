@@ -188,7 +188,7 @@ export class BotTimeline {
     if (!snapshot || this.bot !== null || this.deleted || this.controller.signal.aborted) return;
     this.cached = true;
     this.bot = snapshot.bot;
-    this.openTodoCount = snapshot.openTodoCount ?? 0;
+    this.openTodoCount = snapshot.mainOpenTodoCount ?? 0;
     this.fileLinkSession = snapshot.fileLinkSession;
     for (const row of snapshot.entries) this.known.set(row.id, row);
     this.entries = snapshot.entries;
@@ -201,7 +201,7 @@ export class BotTimeline {
       botId: this.id,
       bot: this.bot,
       fileLinkSession: this.fileLinkSession,
-      openTodoCount: this.openTodoCount,
+      mainOpenTodoCount: this.openTodoCount,
       entries: this.entries.filter((entry) => !this.optimistic.has(entry.id)),
     });
   }
@@ -343,12 +343,13 @@ export class BotTimeline {
     }
     if (reset || rotated) this.stale = new Set(this.known.keys());
     this.bot = latest.bot;
-    this.openTodoCount = latest.open_todo_count;
+    this.openTodoCount = latest.main_open_todo_count;
     this.fileLinkSession = latest.file_link_session;
     this.status = latest.status;
     this.device.queryClient.setQueryData<BotSummary>(["bot-summary", this.id], {
       status: latest.status,
       open_todo_count: latest.open_todo_count,
+      main_open_todo_count: latest.main_open_todo_count,
     });
     this.device.queryClient.setQueryData<Bot[]>(["bots"], (bots) =>
       bots?.map((bot) => (bot.bot_id === this.id ? latest.bot : bot)),

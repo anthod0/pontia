@@ -510,11 +510,18 @@ test("sidebar shows each Bot's work status and open todos", async () => {
     model: "provider/model",
     reasoning_effort: null,
   }));
-  const pages: Record<string, Pick<BotMessagePage, "status" | "open_todo_count">> = {
-    "bot-0": { status: { kind: "working", title: "Fix upload retry" }, open_todo_count: 2 },
-    "bot-1": { status: { kind: "processing" }, open_todo_count: 0 },
-    "bot-2": { status: { kind: "idle" }, open_todo_count: 0 },
-    "bot-3": { status: { kind: "busy" }, open_todo_count: 0 },
+  const pages: Record<
+    string,
+    Pick<BotMessagePage, "status" | "open_todo_count" | "main_open_todo_count">
+  > = {
+    "bot-0": {
+      status: { kind: "working", title: "Fix upload retry" },
+      open_todo_count: 2,
+      main_open_todo_count: 2,
+    },
+    "bot-1": { status: { kind: "processing" }, open_todo_count: 3, main_open_todo_count: 0 },
+    "bot-2": { status: { kind: "idle" }, open_todo_count: 0, main_open_todo_count: 0 },
+    "bot-3": { status: { kind: "busy" }, open_todo_count: 0, main_open_todo_count: 0 },
   };
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue(bots);
   vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(
@@ -1561,6 +1568,7 @@ test("sidebar refreshes every Bot status and todo count from live updates withou
         next_before: null,
         generation_notice: null,
         open_todo_count: todos,
+        main_open_todo_count: todos,
         notice_session_id: null,
         file_link_session: null,
       }) satisfies BotMessagePage,
@@ -1581,6 +1589,7 @@ test("sidebar refreshes every Bot status and todo count from live updates withou
       expect(testDevice.queryClient.getQueryData(["bot-summary", "second"])).toEqual({
         status: next,
         open_todo_count: todos,
+        main_open_todo_count: todos,
       }),
     );
     await waitFor(() =>

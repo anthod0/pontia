@@ -1,16 +1,16 @@
 use pontia_core::Result;
 
 use super::{ConversationService, ConversationUpdate};
-use crate::messages::{BotMessage, TodoAction, TodoList};
+use crate::messages::{BotMessage, TodoAction, TodoList, TodoScope};
 
 impl ConversationService {
     pub async fn todos(&self, bot_id: &str) -> Result<TodoList> {
-        self.todos_in_topic(bot_id, None).await
+        self.scoped_todos(bot_id, TodoScope::All).await
     }
 
-    pub async fn todos_in_topic(&self, bot_id: &str, topic: Option<&str>) -> Result<TodoList> {
+    pub async fn scoped_todos(&self, bot_id: &str, scope: TodoScope<'_>) -> Result<TodoList> {
         self.records.get(bot_id).await?;
-        self.messages.todos(bot_id, topic).await
+        self.messages.todos(bot_id, scope).await
     }
 
     pub async fn change_todo(

@@ -18,6 +18,7 @@
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { parseUserInput } from '$lib/botQuote'
   import { splitAttachments } from '$lib/attachmentBlocks'
+  import { openBotView } from '../../features/bots/topicRoute'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import WorkflowReferenceCard from '../../features/workflows/WorkflowReferenceCard.svelte'
   import { parseWorkflowReferences } from '../../features/workflows/reference'
@@ -85,7 +86,11 @@
     ]}
     aria-label={$t('bots.todos')}
     title={$t('bots.todos')}
-    onclick={ontodos}
+    onclick={async () => {
+      const topic = entry.root_topic ?? entry.topics?.[0]
+      if (!chat.view.topic && topic) await openBotView(chat.botId, { topic: topic.id })
+      ontodos()
+    }}
   >
     {#if mobile}<span aria-hidden="true">●</span>{$t('bots.todos')}
     {:else}<span class="size-2 rounded-full bg-current"></span>{/if}

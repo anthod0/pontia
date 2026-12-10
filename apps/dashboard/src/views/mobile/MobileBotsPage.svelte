@@ -94,7 +94,7 @@
 {#if directory.error}<ErrorToast message={directory.error.message} retry={directory.retry} />{/if}
 {#each directory.bots ?? [] as bot, i (bot.bot_id)}
   {@const status = directory.summaries[i]?.status}
-  {@const count = directory.summaries[i]?.open_todo_count ?? 0}
+  {@const count = directory.summaries[i]?.main_open_todo_count ?? 0}
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}

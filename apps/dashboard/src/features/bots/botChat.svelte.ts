@@ -554,6 +554,9 @@ export function createBotChat(botId: string) {
     get draft() {
       return drafts[scope] ?? "";
     },
+    get openTodoCount() {
+      return view.topic ? (detail.topic?.open_todo_count ?? 0) : timeline.openTodoCount;
+    },
     get workStatus() {
       return view.topic
         ? (detail.topic?.work_status ?? { kind: "idle" as const })

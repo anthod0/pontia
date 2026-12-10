@@ -44,6 +44,7 @@ function serve(
         status: { kind: "idle" as const },
         file_link_session: fileLinkSession,
         open_todo_count: 0,
+        main_open_todo_count: 0,
         notice_session_id: null,
         generation_notice: null,
       };

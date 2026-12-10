@@ -207,14 +207,14 @@
 {/snippet}
 {#snippet headerActions()}
   <div class="flex items-center gap-2">
-    {#if timeline.openTodoCount}
+    {#if chat.openTodoCount}
       <button
         class="mobile-icon mobile-glass relative"
-        aria-label={`${$t('bots.todos')} · ${timeline.openTodoCount}`}
+        aria-label={`${$t('bots.todos')} · ${chat.openTodoCount}`}
         onclick={viewTodos}
       >
         <ChatTeardropDotsIcon size={20} />
-        <span class="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-chip bg-primary-solid px-1 text-11 font-semibold tabular-nums text-primary-foreground ring-2 ring-surface">{timeline.openTodoCount}</span>
+        <span class="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-chip bg-primary-solid px-1 text-11 font-semibold tabular-nums text-primary-foreground ring-2 ring-surface">{chat.openTodoCount}</span>
       </button>
     {/if}
     <button class="mobile-icon mobile-glass" aria-label={$t(chat.view.topic ? 'botTopics.actions' : 'chat.actions')} disabled={!!chat.view.topic && !chat.detail.topic} onclick={openMenu}>
@@ -308,7 +308,7 @@
         </button>
       </MobileBotSheet>
     {/if}
-    <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} count={timeline.openTodoCount} onselect={select} onsaved={() => timeline.refresh(true)} />
+    <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} count={chat.openTodoCount} onselect={select} onsaved={() => timeline.refresh(true)} />
     <MobileBotTodoSheet bind:list bind:open={todos} {chat} oncontext={viewContext} onjump={jumpFromList} />
     <MobileBotContextSheet bind:open={context} bot={timeline.bot} id={contextId} fileLinkSession={timeline.fileLinkSession} onjump={jump} />
   {:else if timeline.refreshError}

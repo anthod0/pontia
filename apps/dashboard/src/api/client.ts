@@ -27,6 +27,7 @@ import type {
   BotMessageContext,
   BotMessageSearchPage,
   BotSearchType,
+  BotTodoFilter,
   BotClient,
   BotConfiguration,
   BotDeletionBlockers,
@@ -232,12 +233,11 @@ export function createApi(device: DeviceRuntime) {
   function getBotTodos(
     id: string,
     signal?: AbortSignal,
-    topicId?: string,
+    filter?: BotTodoFilter,
   ): Promise<{ open: BotMessage[]; recently_resolved: BotMessage[] }> {
-    return request(
-      `${botPath(id)}/todos${topicId ? "?" + new URLSearchParams({ topic_id: topicId }) : ""}`,
-      { signal },
-    );
+    return request(`${botPath(id)}/todos${filter ? "?" + new URLSearchParams(filter) : ""}`, {
+      signal,
+    });
   }
 
   async function setBotTodo(id: string, messageId: string, open: boolean): Promise<BotMessage> {

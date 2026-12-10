@@ -44,7 +44,6 @@
   import FilePreviewPanel from '../../../components/chat/FilePreviewPanel.svelte'
   import FilePreviewResizer from '../../../components/chat/FilePreviewResizer.svelte'
   import {openBotView} from '../../../features/bots/topicRoute'
-  import BotTopicTag from '../../../components/bots/BotTopicTag.svelte'
   import BotAvatar from '../../../components/bots/BotAvatar.svelte'
   import BotMessageSearch from '../../../components/bots/BotMessageSearch.svelte'
   import BotGitTab from '../../../components/bots/BotGitTab.svelte'
@@ -64,9 +63,8 @@
   import { activeWorkflowCount } from '../../../features/workflows/model'
   import { botWorkflowsQuery } from '../../../features/workflows/queries'
 
-  let { bot, count, topicTitle, fileLinkSession, onjump, onquote, onworkflowquote, onreply, bookmarkOrderTime, onbookmarkchange, ontodochange }: {
+  let { bot, count, fileLinkSession, onjump, onquote, onworkflowquote, onreply, bookmarkOrderTime, onbookmarkchange, ontodochange }: {
     bot: Bot
-    topicTitle?: string
     count: number
     /** The Session that reads the Bot's shared files and resolves their relative links. */
     fileLinkSession: { session_id: string; workspace: string | null } | null
@@ -122,8 +120,6 @@
     enabled: panel.open && panel.tab === 'context' && selected !== null,
   }), () => device.queryClient)
   const topicId=$derived(page.url.searchParams.get('topic'))
-  const panelOpen = $derived(panel.open)
-  let scope = $derived(panelOpen ? topicId : null)
   let expanded = $state(false)
   $effect(() => { if (!panel.open) expanded = false })
   async function jumpTodo(item:BotMessage){
@@ -280,9 +276,8 @@
   </Empty.Root>
 {/snippet}
 
-{#snippet todoCard(message: BotMessage, showTopics: boolean)}
+{#snippet todoCard(message: BotMessage)}
   <li class="rounded-item border bg-background p-3">
-    {#if showTopics}{#each message.topics ?? [] as topic}<BotTopicTag {topic} botId={bot.bot_id} message={message.id}/>{/each}{/if}
     <button type="button" class="block w-full rounded-item text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={() => jumpTodo(message)}>
       <span class="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
         {#if message.kind === 'user_input'}{$t('bots.you')}{:else}<BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-4" />{bot.name}{/if}
@@ -373,9 +368,9 @@
       <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} bind:selectedId={selectedWorkflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} onquote={quoteWorkflow} />
     </Tabs.Content>
     <Tabs.Content value="todo" class="min-h-0 overflow-auto overscroll-contain p-3">
-      <BotMessagesPanel {bot} {topicId} {topicTitle} {bookmarkOrderTime} active={panel.open && activeTab === 'todo'} bind:scope bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} onreopen={id => ontodochange(id, true)} {onbookmarkchange}>
-        {#snippet pending(items, showTopics)}
-          <ul class="space-y-2">{#each items as message (message.id)}{@render todoCard(message, showTopics)}{/each}</ul>
+      <BotMessagesPanel {bot} {topicId} {bookmarkOrderTime} active={panel.open && activeTab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} onreopen={id => ontodochange(id, true)} {onbookmarkchange}>
+        {#snippet pending(items)}
+          <ul class="space-y-2">{#each items as message (message.id)}{@render todoCard(message)}{/each}</ul>
         {/snippet}
       </BotMessagesPanel>
     </Tabs.Content>

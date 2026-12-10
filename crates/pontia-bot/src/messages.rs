@@ -10,7 +10,7 @@ pub mod topics;
 use topics::{BotTopicSummary, TopicRef, hydrate_messages_topics};
 mod bookmarks;
 mod todos;
-pub use todos::{TodoAction, TodoList};
+pub use todos::{TodoAction, TodoList, TodoScope};
 
 use pontia_agent_control::queries::TimePage;
 use pontia_core::{Error, Result};
@@ -367,16 +367,6 @@ impl MessageService {
             resolved,
             already_resolved,
         })
-    }
-
-    pub(crate) async fn open_todo_count(&self, bot_id: &str) -> Result<i64> {
-        Ok(sqlx::query_scalar(
-            "SELECT count(*) FROM bot_todos t JOIN bot_messages m ON m.id = t.message_id
-            WHERE m.bot_id = ? AND t.state = 'open'",
-        )
-        .bind(bot_id)
-        .fetch_one(&self.pool)
-        .await?)
     }
 
     pub async fn context(&self, bot_id: &str, id: &str) -> Result<MessageContext> {

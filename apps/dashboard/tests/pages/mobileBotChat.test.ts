@@ -43,6 +43,7 @@ const data: BotMessagePage = {
   },
   entries: [message],
   open_todo_count: 1,
+  main_open_todo_count: 1,
   file_link_session: null,
   notice_session_id: null,
   generation_notice: null,

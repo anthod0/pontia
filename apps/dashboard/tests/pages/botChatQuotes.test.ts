@@ -74,6 +74,7 @@ function serve(entries: BotEntry[], options: { older?: BotEntry[]; missing?: str
         status: { kind: "idle" as const },
         file_link_session: { session_id: "s", workspace: "/work" },
         open_todo_count: 0,
+        main_open_todo_count: 0,
         notice_session_id: "s",
         generation_notice: null,
       };
@@ -1027,6 +1028,55 @@ test.each([
   expect(await screen.findByRole("button", { name: "Todo" })).toHaveClass("text-primary");
 });
 
+test("a topic todo shortcut in the main timeline opens its topic list", async () => {
+  serve([{ ...todo, root_topic: renewalTopic }]);
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+    topic: renewalTopic,
+    root_message: todo,
+    entries: [],
+    next_before: null,
+  });
+  const request = vi.spyOn(testDevice.api, "getBotTodos").mockResolvedValue({
+    open: [todo],
+    recently_resolved: [],
+  });
+  render(BotChatPage, { botId: bot.bot_id });
+  await fireEvent.click(await screen.findByRole("button", { name: "Todo" }));
+  const panel = within(await screen.findByRole("complementary"));
+  expect(await panel.findByRole("button", { name: "Mark done" })).toBeVisible();
+  expect(request).toHaveBeenLastCalledWith(bot.bot_id, expect.any(AbortSignal), {
+    topic_id: renewalTopic.id,
+  });
+});
+
+test("the open todo panel follows the selected conversation", async () => {
+  serve([]);
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+    topic: renewalTopic,
+    root_message: reply,
+    entries: [],
+    next_before: null,
+  });
+  const request = vi
+    .spyOn(testDevice.api, "getBotTodos")
+    .mockResolvedValueOnce({ open: [{ ...todo, content: "Main task" }], recently_resolved: [] })
+    .mockResolvedValue({ open: [{ ...todo, content: "Topic task" }], recently_resolved: [] });
+  await goto("/dashboard/bots/quotes?panel=todo");
+  render(BotChatPage, { botId: bot.bot_id });
+  const panel = within(await screen.findByRole("complementary"));
+  expect(await panel.findByText("Main task")).toBeVisible();
+  expect(request).toHaveBeenLastCalledWith(bot.bot_id, expect.any(AbortSignal), {
+    main_only: "true",
+  });
+  await goto("/dashboard/bots/quotes?topic=btop_1&panel=todo");
+  expect(await panel.findByText("Topic task")).toBeVisible();
+  expect(request).toHaveBeenLastCalledWith(bot.bot_id, expect.any(AbortSignal), {
+    topic_id: renewalTopic.id,
+  });
+  expect(panel.queryByText("Main task")).toBeNull();
+  expect(panel.queryByRole("button", { name: /This topic|All/ })).toBeNull();
+});
+
 test("a new topic workflow appears live and opens its detail from the conversation", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");
   serve([reply]);
@@ -1097,7 +1147,7 @@ test("archiving a topic removes its sidebar shortcut without a notification", as
 
 test("the Bot flyout offers the message stream and its topic shortcuts", async () => {
   vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
-    topics: [renewalTopic],
+    topics: [{ ...renewalTopic, open_todo_count: 2 }],
     next_before: null,
   });
   render(BotTopicTree, {
@@ -1107,6 +1157,7 @@ test("the Bot flyout offers the message stream and its topic shortcuts", async (
     flyout: true,
   });
   const shortcut = await screen.findByRole("link", { name: /Certificate renewal/ });
+  expect(within(shortcut).getByRole("img", { name: "2 open todos" })).toBeVisible();
   expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
     "/dashboard/bots/quotes",
     "/dashboard/bots/quotes?topic=btop_1",

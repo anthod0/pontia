@@ -16,28 +16,25 @@
   import { botTodosQuery } from '../../features/bots/botTodos.svelte'
   import { botBookmarksQuery } from '../../features/bots/botBookmarks'
   import BotBookmarks from './BotBookmarks.svelte'
-  import BotTodoScope from './BotTodoScope.svelte'
   import ResolvedTodos from './ResolvedTodos.svelte'
 
-  let { bot, topicId, topicTitle, active = true, scope = $bindable(), expanded = $bindable(false), list = $bindable(), mobile = false, pending, onjump, oncontext, onreopen, bookmarkOrderTime, onbookmarkchange }: {
+  let { bot, topicId, active = true, expanded = $bindable(false), list = $bindable(), mobile = false, pending, onjump, oncontext, onreopen, bookmarkOrderTime, onbookmarkchange }: {
     bot: Bot
     topicId: string | null
-    topicTitle?: string
     list: string
     active?: boolean
     expanded?: boolean
-    scope: string | null
     mobile?: boolean
-    pending: Snippet<[BotMessage[], boolean]>
+    pending: Snippet<[BotMessage[]]>
     onjump: (message: BotMessage, bookmark?: boolean) => void
     oncontext: (id: string) => void
     onreopen: (id: string) => void
     bookmarkOrderTime: (item: BotMessage) => string
     onbookmarkchange: (id: string, marked: boolean, undo: boolean) => Promise<void>
   } = $props()
-  let controlsWidth = $state(0)
+  let bookmarkTopic = $derived(active ? topicId : null)
   const device = useDeviceRuntime()
-  const todos = createQuery(() => ({ ...botTodosQuery(device, bot.bot_id, scope), enabled: active, staleTime: 0 }), () => device.queryClient)
+  const todos = createQuery(() => ({ ...botTodosQuery(device, bot.bot_id, topicId ? { topic_id: topicId } : { main_only: "true" }), enabled: active, staleTime: 0 }), () => device.queryClient)
   const bookmarks = createQuery(() => ({
     enabled: active,
     ...botBookmarksQuery(device, bot.bot_id),
@@ -45,7 +42,7 @@
   let removing = $state<string[]>([])
   const all = $derived(bookmarks.data?.filter(item => !removing.includes(item.id))
     .sort((a, b) => bookmarkOrderTime(b).localeCompare(bookmarkOrderTime(a)) || b.id.localeCompare(a.id)))
-  const items = $derived(scope ? all?.filter(item => item.topics?.some(topic => topic.id === scope)) : all)
+  const items = $derived(bookmarkTopic ? all?.filter(item => item.topics?.some(topic => topic.id === bookmarkTopic)) : all)
   async function remove(id: string) {
     removing.push(id)
     try { await onbookmarkchange(id, false, true) }
@@ -54,15 +51,14 @@
 </script>
 
 <Tabs.Root bind:value={list} class="min-w-0 gap-3">
-  <div bind:clientWidth={controlsWidth} class={['flex flex-wrap items-center gap-1', mobile && 'sticky top-0 z-10 bg-popover py-2 mr-10']}>
+  <div class={['flex flex-wrap items-center gap-1', mobile && 'sticky top-0 z-10 bg-popover py-2 mr-10']}>
     <BotMessageTabs todos={todos.data?.open.length} bookmarks={items?.length} onPopover={mobile} />
-    {#if topicId}<BotTodoScope {topicId} {topicTitle} {controlsWidth} bind:scope />{/if}
   </div>
   <Tabs.Content value="todo">
     {#if todos.error}
       <ErrorToast message={todos.error.message} retry={() => todos.refetch()} />
     {:else if todos.data}
-      {#if todos.data.open.length}{@render pending(todos.data.open, !scope)}
+      {#if todos.data.open.length}{@render pending(todos.data.open)}
       {:else}<Empty.Root class="min-h-0 p-6"><Empty.Header>
         <Empty.Media variant="icon"><CheckCircleIcon /></Empty.Media>
         <Empty.Title>{$t('bots.noTodos')}</Empty.Title>
@@ -79,14 +75,14 @@
       <ErrorToast message={bookmarks.error.message} retry={() => bookmarks.refetch()} />
     {:else if !items}<LoadingRows />
     {:else if items.length}
-      <BotBookmarks {bot} {items} showTopics={!scope} {mobile} onjump={item => onjump(item, true)} onremove={remove} />
+      <BotBookmarks {bot} {items} showTopics={!bookmarkTopic} {mobile} onjump={item => onjump(item, true)} onremove={remove} />
     {:else}
       <Empty.Root class="min-h-0 p-6"><Empty.Header>
         <Empty.Media variant="icon"><BookmarkSimpleIcon /></Empty.Media>
-        {#if scope && all?.length}
+        {#if bookmarkTopic && all?.length}
           <Empty.Title>{$t('bots.noTopicBookmarks')}</Empty.Title>
           <Empty.Description>{$t('bots.bookmarkHint')}</Empty.Description>
-          <Button variant="outline" size="sm" onclick={() => scope = null}>{$t('bots.viewAllBookmarks', { n: all.length })}</Button>
+          <Button variant="outline" size="sm" onclick={() => bookmarkTopic = null}>{$t('bots.viewAllBookmarks', { n: all.length })}</Button>
         {:else}
           <Empty.Title>{$t('bots.noBookmarks')}</Empty.Title>
           <Empty.Description>{$t('bots.bookmarkHint')}</Empty.Description>

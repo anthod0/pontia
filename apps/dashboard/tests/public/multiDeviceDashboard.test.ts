@@ -91,6 +91,7 @@ const emptyBotConversation = (bot: ReturnType<typeof botFixture>) =>
     entries: [],
     next_before: null,
     open_todo_count: 0,
+    main_open_todo_count: 0,
     file_link_session: null,
     notice_session_id: null,
     generation_notice: null,

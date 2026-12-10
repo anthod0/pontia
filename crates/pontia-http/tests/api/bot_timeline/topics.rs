@@ -222,8 +222,8 @@ async fn topic_workflow_cards_page_and_locate_with_messages() {
 }
 
 #[tokio::test]
-async fn todo_query_limits_results_to_the_selected_topic() {
-    let (_app, router, _, topic) = topics_with_context().await;
+async fn todo_lists_and_counts_follow_main_and_topic_membership() {
+    let (app, router, sibling, topic) = topics_with_context().await;
     let todos = "/api/v1/bots/a/todos";
     assert_eq!(
         query(&router, todos, &[]).await["open"]
@@ -231,6 +231,20 @@ async fn todo_query_limits_results_to_the_selected_topic() {
             .unwrap()
             .len(),
         2
+    );
+    let main = query(&router, todos, &[("main_only", "true")]).await;
+    assert_eq!(main["open"].as_array().unwrap().len(), 1);
+    assert_eq!(main["open"][0]["id"], "outside");
+    let timeline = page(&app, &[]).await;
+    assert_eq!(timeline["main_open_todo_count"], 1);
+    assert_eq!(timeline["open_todo_count"], 2);
+    let topics = query(&router, TOPICS, &[]).await;
+    for row in topics["topics"].as_array().unwrap() {
+        assert_eq!(row["open_todo_count"], i64::from(row["id"] == topic));
+    }
+    assert_eq!(
+        query(&router, todos, &[("topic_id", &sibling)]).await["open"],
+        json!([])
     );
     let scoped = query(&router, todos, &[("topic_id", &topic)]).await;
     let open = scoped["open"].as_array().unwrap();
@@ -247,6 +261,13 @@ async fn todo_query_limits_results_to_the_selected_topic() {
         let (status, body) = json_response(router.clone().oneshot(request).await.unwrap()).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["data"]["message"]["topics"][0]["id"], topic);
+        if method == "DELETE" {
+            let scoped = query(&router, todos, &[("topic_id", &topic)]).await;
+            assert_eq!(scoped["open"], json!([]));
+            assert_eq!(scoped["recently_resolved"][0]["id"], "context");
+            let main = query(&router, todos, &[("main_only", "true")]).await;
+            assert_eq!(main["recently_resolved"], json!([]));
+        }
     }
 }
 

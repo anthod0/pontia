@@ -31,6 +31,7 @@ function page(entries: BotEntry[], before: string | null, session = "s"): BotMes
     status: { kind: "idle" },
     file_link_session: null,
     open_todo_count: 0,
+    main_open_todo_count: 0,
     notice_session_id: session,
     generation_notice: null,
     next_before: before,
@@ -241,12 +242,18 @@ test("refreshes the chat and shared sidebar summary through processing, working,
     { kind: "idle" },
   ];
   for (const status of statuses) {
-    fetch.mockResolvedValue({ ...page([], null), status, open_todo_count: 3 });
+    fetch.mockResolvedValue({
+      ...page([], null),
+      status,
+      open_todo_count: 3,
+      main_open_todo_count: 3,
+    });
     timeline.refresh();
     await waitFor(() => expect(timeline.status).toEqual(status));
     expect(testDevice.queryClient.getQueryData(["bot-summary", "bot"])).toEqual({
       status,
       open_todo_count: 3,
+      main_open_todo_count: 3,
     });
   }
   timeline.destroy();
@@ -323,7 +330,7 @@ test.each(["unmarked", "closed"])(
     vi.spyOn(testDevice.api, "getBotMessages")
       .mockResolvedValueOnce(latest)
       .mockResolvedValueOnce(page([closed], null))
-      .mockResolvedValueOnce({ ...latest, open_todo_count: 1 })
+      .mockResolvedValueOnce({ ...latest, open_todo_count: 1, main_open_todo_count: 1 })
       .mockResolvedValueOnce(page([reopened], null));
     const timeline = new BotTimeline(testDevice, "bot");
     timeline.refresh();

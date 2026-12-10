@@ -137,7 +137,7 @@
         {@const summary = directory.summaries[index]}
         {@const status = summary?.status}
         {@const working = !!status && status.kind !== 'idle'}
-        {@const todos = summary?.open_todo_count ?? 0}
+        {@const todos = summary?.main_open_todo_count ?? 0}
         {@const path = `/bots/${encodeURIComponent(bot.bot_id)}`}
         {@const active = currentBot(bot.bot_id)}
         {@const stream = active && view.mode === 'stream'}

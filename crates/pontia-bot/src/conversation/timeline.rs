@@ -132,6 +132,7 @@ pub struct TimelinePage {
     file_link_session: Option<OwnedSession>,
     entries: Vec<TimelineEntry>,
     open_todo_count: i64,
+    main_open_todo_count: i64,
     next_before: Option<String>,
 }
 
@@ -193,9 +194,12 @@ impl ConversationService {
             None
         };
         let status = self.work_status(&bot, &activity).await?;
+        let (open_todo_count, main_open_todo_count) =
+            self.messages.open_todo_counts(bot_id).await?;
         Ok(TimelinePage {
             generation_notice: None,
-            open_todo_count: self.messages.open_todo_count(bot_id).await?,
+            open_todo_count,
+            main_open_todo_count,
             notice_session_id: bot.current_session_id.clone(),
             file_link_session: self
                 .control

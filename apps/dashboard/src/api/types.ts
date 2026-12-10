@@ -125,7 +125,10 @@ export interface WorkflowCancelResult {
 }
 
 // What the sidebar shows for each Bot, taken from its latest message page.
-export type BotSummary = Pick<BotMessagePage, "status" | "open_todo_count">;
+export type BotSummary = Pick<
+  BotMessagePage,
+  "status" | "open_todo_count" | "main_open_todo_count"
+>;
 
 export type BotClient = Pick<
   AgentClientView,
@@ -194,6 +197,7 @@ export interface BotMessageContext {
   truncated: boolean;
 }
 
+export type BotTodoFilter = { topic_id: string } | { main_only: "true" };
 export type BotSearchType = "all" | "file" | "image";
 
 /** A file a Bot chat message refers to, read from the message text. */
@@ -259,6 +263,7 @@ export interface BotPeerMessage {
 export type BotEntry = BotMessage | BotNotice | BotWorkflowEntry | BotPeerMessage;
 
 export interface BotMessagePage {
+  main_open_todo_count: number;
   open_todo_count: number;
   bot: Bot;
   status: BotWorkStatus;
