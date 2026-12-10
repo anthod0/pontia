@@ -75,12 +75,18 @@ impl ScheduleRepository {
     }
 
     pub(crate) async fn update(&self, id: &str, patch: &UpdateSchedule) -> Result<()> {
+        let destination = patch.destination.as_ref();
         let result = sqlx::query(
             "UPDATE schedules
              SET cron_expr = coalesce(?, cron_expr), profile_id = coalesce(?, profile_id),
                  workspace_id = coalesce(?, workspace_id), prompt = coalesce(?, prompt),
-                 overlap_policy = coalesce(?, overlap_policy), workflow_spec = coalesce(?, workflow_spec), updated_at = ?
-             WHERE schedule_id = ?",
+                 overlap_policy = coalesce(?, overlap_policy), workflow_spec = coalesce(?, workflow_spec), updated_at = ?,
+                 delivery_target_id = coalesce(?9, delivery_target_id),
+                 delivery_topic_id = CASE WHEN ?9 IS NULL THEN delivery_topic_id ELSE ?10 END
+             WHERE schedule_id = ?8 AND (?9 IS NULL OR (
+                 delivery_target_kind = 'bot' AND EXISTS (SELECT 1 FROM bots WHERE bot_id = ?9)
+                 AND (?10 IS NULL OR EXISTS (SELECT 1 FROM bot_topics WHERE bot_id = ?9 AND id = ?10 AND status = 'open'))
+             ))",
         )
         .bind(&patch.cron_expr)
         .bind(&patch.profile_id)
@@ -90,8 +96,14 @@ impl ScheduleRepository {
         .bind(patch.workflow_spec.as_ref().map(sqlx::types::Json))
         .bind(utc_millis(Timestamp::now()))
         .bind(id)
+        .bind(destination.map(|d| &d.bot_id))
+        .bind(destination.and_then(|d| d.topic_id.as_ref()))
         .execute(&self.pool)
         .await?;
+        if result.rows_affected() == 0 && destination.is_some() {
+            self.get(id).await?;
+            return Err(Error::Domain("Transfer requires a Bot schedule, an existing Bot and, if selected, an open Topic belonging to that Bot".into()));
+        }
         require_row(id, result)
     }
 

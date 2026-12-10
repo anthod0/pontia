@@ -1356,6 +1356,12 @@ export function createApi(device: DeviceRuntime) {
         method: "POST",
         retryNetworkErrors: false,
       }),
+    transferSchedule: (id: string, botId: string, topicId: string | null) =>
+      request<string>(`${schedulePath(id)}/transfer`, {
+        method: "POST",
+        body: { bot_id: botId, topic_id: topicId },
+        retryNetworkErrors: false,
+      }),
     setScheduleEnabled: (id: string, enabled: boolean) =>
       request<string>(`${schedulePath(id)}/${enabled ? "enable" : "disable"}`, {
         method: "POST",

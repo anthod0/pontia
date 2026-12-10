@@ -168,6 +168,42 @@ async fn workflow_launch_preserves_origin_target_workspace_and_yolo_and_reports_
 }
 
 #[tokio::test]
+async fn transferred_workflow_launches_at_its_new_destination_and_keeps_the_previous_run() {
+    let f = Fixture::new().await;
+    let id = f.service.create(f.workflow()).await.unwrap();
+    let previous = f.slot(&id, 0, false).await;
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('review','Review','acp','kiro','test');
+        INSERT INTO bot_topics(id,bot_id,title) VALUES ('weekly','review','Weekly');")
+        .execute(&f.service.control.db()).await.unwrap();
+    f.service
+        .update(
+            &id,
+            UpdateSchedule {
+                destination: Some(crate::BotDestination {
+                    bot_id: "review".into(),
+                    topic_id: Some("weekly".into()),
+                }),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let next = f.slot(&id, 1, true).await;
+    let workflows = WorkflowQueryService::new(f.service.workflow_state().unwrap().clone());
+    assert_eq!(
+        workflows
+            .delivery_target(next.workflow_id.as_ref().unwrap())
+            .await
+            .unwrap(),
+        Some(DeliveryTarget::bot_topic("review", "weekly"))
+    );
+    assert_eq!(
+        f.service.run_history(&id, 2).await.unwrap(),
+        vec![next, previous]
+    );
+}
+
+#[tokio::test]
 async fn overlap_is_scoped_to_one_schedule_and_force_can_run_a_skipped_slot_once() {
     let f = Fixture::new().await;
     let id = f.service.create(f.workflow()).await.unwrap();

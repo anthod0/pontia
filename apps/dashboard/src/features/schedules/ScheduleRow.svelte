@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TransferScheduleDialog from "./TransferScheduleDialog.svelte"
   import MobileScheduleHeading from './MobileScheduleHeading.svelte'
   import CircleNotch from 'phosphor-svelte/lib/CircleNotchIcon'
   import { createQuery } from '@tanstack/svelte-query'
@@ -22,6 +23,7 @@
   const device = useDeviceRuntime()
   const stack = useMobileStack()
   let limit = $state(20)
+  let transferring = $state(false)
   let confirming = $state(false)
   let returned = $state<ScheduleRun | null>(null)
   const actions = scheduleActions(
@@ -129,6 +131,9 @@
             <Menu.Item disabled={actions.isPending || topicUnavailable} onSelect={() => actions.mutate('run')}>
               {$t('schedule.run')}
             </Menu.Item>
+            {#if task.delivery_target_kind === 'bot'}
+              <Menu.Item onSelect={() => (transferring = true)}>{$t('schedule.transfer')}</Menu.Item>
+            {/if}
             <Menu.Separator />
             <Menu.Item variant="destructive" onSelect={() => (confirming = true)}>
               {$t('schedule.delete')}
@@ -231,6 +236,9 @@
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-4 text-xs">
+        {#if task.delivery_target_kind === 'bot'}
+          <button class="text-primary" onclick={() => (transferring = true)}>{$t('schedule.transfer')}…</button>
+        {/if}
         <button class="text-destructive" onclick={() => (confirming = true)}>{$t('schedule.delete')}…</button>
       </div>
     </div>
@@ -269,4 +277,7 @@
       </Alert.Footer>
     </Alert.Content>
   </Alert.Root>
+{/if}
+{#if transferring}
+  <TransferScheduleDialog {task} onclose={() => (transferring = false)} />
 {/if}

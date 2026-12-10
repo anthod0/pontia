@@ -56,11 +56,15 @@ export function scheduleTopicPath(task: Schedule) {
 }
 
 export function runPath(task: Schedule, run: ScheduleRun) {
-  if (run.workflow_id && run.workflow_progress && task.target_state !== null) {
-    const topic = scheduleTopicPath(task);
-    if (topic) return topic + "&workflow=" + encodeURIComponent(run.workflow_id);
+  if (run.workflow_id && run.workflow_progress) {
+    const destination = run.workflow_bot_destination;
+    const id = destination?.bot_id ?? task.delivery_target_id;
+    if (id === task.delivery_target_id && task.target_state === null) return null;
+    const query = new URLSearchParams({ workflow: run.workflow_id });
+    const topic = destination ? destination.topic_id : task.topic_status && task.delivery_topic_id;
+    if (topic) query.set("topic", topic);
     const page = task.delivery_target_kind === "bot" ? "bots" : "chat";
-    return `/${page}/${encodeURIComponent(task.delivery_target_id)}?workflow=${encodeURIComponent(run.workflow_id)}`;
+    return `/${page}/${encodeURIComponent(id)}?${query}`;
   }
   return run.session_id && run.session_state ? "/chat/" + encodeURIComponent(run.session_id) : null;
 }

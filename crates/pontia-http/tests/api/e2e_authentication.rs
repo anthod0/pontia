@@ -123,6 +123,7 @@ async fn verified_e2e_and_local_token_access_the_same_business_router() {
         (Method::PATCH, "/api/v1/schedules/missing", 405),
         (Method::GET, "/api/v1/schedules/missing", 404),
         (Method::GET, "/api/v1/schedules/missing/runs", 404),
+        (Method::POST, "/api/v1/schedules/missing/transfer", 400),
         (Method::POST, "/api/v1/schedules/missing/run", 404),
         (Method::POST, "/api/v1/schedules/missing/enable", 404),
         (Method::POST, "/api/v1/schedules/missing/disable", 404),

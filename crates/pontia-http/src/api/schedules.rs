@@ -120,11 +120,21 @@ pub(crate) async fn show(State(service): State<ScheduleService>, Path(id): Path<
 }
 
 pub(crate) async fn update(
+    owner: Option<axum::Extension<ScheduleOwner>>,
     State(service): State<ScheduleService>,
     Path(id): Path<String>,
     body: Result<Json<UpdateSchedule>, JsonRejection>,
 ) -> Reply {
     let Json(patch) = body.map_err(|err| ApiError::invalid_request(err.body_text()))?;
+    if let (Some(owner), Some(destination)) = (owner, &patch.destination)
+        && !owner.owns(
+            pontia_schedule::DeliveryTargetKind::Bot,
+            &destination.bot_id,
+            destination.topic_id.as_deref(),
+        )
+    {
+        return Err(super::authentication::forbidden());
+    }
     service.update(&id, patch).await?;
     Ok(ok(json!(id)))
 }

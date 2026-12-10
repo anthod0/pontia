@@ -75,6 +75,12 @@ enum Action {
 #[derive(Debug, Args)]
 #[group(required = true, multiple = true)]
 struct UpdateFields {
+    /// Transfer to this Bot's main chat, or to --topic-id within this Bot
+    #[arg(long)]
+    bot_id: Option<String>,
+    /// Deliver to this open Topic of the selected Bot
+    #[arg(long, requires = "bot_id")]
+    topic_id: Option<String>,
     #[arg(long)]
     cron: Option<String>,
     #[arg(long)]
@@ -304,6 +310,10 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
         }
         Action::Update { id, fields } => {
             let body = UpdateSchedule {
+                destination: fields.bot_id.map(|bot_id| pontia_schedule::BotDestination {
+                    bot_id,
+                    topic_id: fields.topic_id,
+                }),
                 cron_expr: fields.cron,
                 profile_id: fields.profile,
                 workspace_id: fields.workspace,
@@ -404,7 +414,11 @@ mod tests {
         assert!(parse(&["run", "sch", "--force"]).is_ok());
         assert!(parse(&["update", "sch", "--prompt", "task", "--profile", "p"]).is_ok());
         assert!(parse(&["update", "sch"]).is_err());
-        for flag in ["--once", "--target", "--bot-id", "--session-id"] {
+        assert!(parse(&["update", "sch", "--bot-id", "b"]).is_ok());
+        assert!(parse(&["update", "sch", "--bot-id", "b", "--topic-id", "t"]).is_ok());
+        assert!(parse(&["update", "sch", "--topic-id", "t"]).is_err());
+        assert!(parse(&[&create[..], &["--bot-id", "b"]].concat()).is_err());
+        for flag in ["--once", "--target", "--session-id"] {
             assert!(parse(&[&create[..], &[flag, "x"]].concat()).is_err());
             assert!(parse(&["update", "sch", "--prompt", "task", flag, "x"]).is_err());
         }

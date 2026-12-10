@@ -91,9 +91,18 @@ pub struct CreateSchedule {
     pub delivery_topic_id: Option<String>,
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BotDestination {
+    pub bot_id: String,
+    pub topic_id: Option<String>,
+}
+
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateSchedule {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination: Option<BotDestination>,
     pub kind: Option<ScheduleKind>,
     pub overlap_policy: Option<OverlapPolicy>,
     pub workflow_spec: Option<WorkflowSpec>,

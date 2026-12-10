@@ -371,3 +371,61 @@ async fn scheduler_wakes_on_enable_skips_missed_minutes_and_joins_dispatched_wor
 }
 
 mod workflows;
+
+#[tokio::test]
+async fn transfers_between_bot_chats_and_rejects_unavailable_destinations() {
+    let f = Fixture::new().await;
+    let db = f.service.control.db();
+    sqlx::raw_sql(
+        "INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES
+        ('bot_ops','Operations','acp','kiro','test'),('review','Review','acp','kiro','test');
+        INSERT INTO bot_topics(id,bot_id,title,status) VALUES
+        ('first','bot_ops','First','open'),('second','bot_ops','Second','open'),
+        ('third','review','Third','open'),('old','review','Old','archived');",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let id = f.service.create(f.request).await.unwrap();
+    let slot = RunReference::new(&id, "2026-11-30T08:00:00Z".parse().unwrap()).unwrap();
+    let history = f
+        .service
+        .repository
+        .record_run(&slot, "before")
+        .await
+        .unwrap();
+    let transfer = |bot: &str, topic: Option<&str>| UpdateSchedule {
+        destination: Some(crate::BotDestination {
+            bot_id: bot.into(),
+            topic_id: topic.map(str::to_owned),
+        }),
+        ..Default::default()
+    };
+    for (bot, topic) in [
+        ("bot_ops", Some("first")),
+        ("bot_ops", Some("second")),
+        ("bot_ops", None),
+        ("review", Some("third")),
+        ("bot_ops", None),
+    ] {
+        f.service.update(&id, transfer(bot, topic)).await.unwrap();
+        let view = f.service.show(&id).await.unwrap();
+        assert_eq!(view.schedule.delivery_target_id, bot);
+        assert_eq!(view.schedule.delivery_topic_id.as_deref(), topic);
+        assert_eq!(view.last_run.as_ref(), Some(&history));
+    }
+    for (bot, topic) in [
+        ("missing", None),
+        ("bot_ops", Some("third")),
+        ("review", Some("old")),
+        ("review", Some("missing")),
+    ] {
+        assert!(matches!(
+            f.service.update(&id, transfer(bot, topic)).await,
+            Err(Error::Domain(_))
+        ));
+        let row = f.service.show(&id).await.unwrap().schedule;
+        assert_eq!(row.delivery_target_id, "bot_ops");
+        assert_eq!(row.delivery_topic_id, None);
+    }
+}

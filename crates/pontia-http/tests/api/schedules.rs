@@ -194,6 +194,31 @@ async fn lifecycle(base: &str) {
     let view = call("GET", &path, Value::Null, ok).await;
     assert!(view["next_run_at"].is_string());
     assert_eq!(view["last_run"]["run_id"], run_id);
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('ops','Ops','generic','default','test')")
+        .execute(&app.db).await.unwrap();
+    let bot_schedule = call(
+        "POST",
+        BASE,
+        json!({
+            "cron_expr":"* * * * *", "profile_id":"worker", "workspace_id":workspace,
+            "prompt":"Bot report", "delivery_target_kind":"bot", "delivery_target_id":"previous"
+        }),
+        ok,
+    )
+    .await;
+    let bot_path = format!("/{}", bot_schedule.as_str().unwrap());
+    let destination = json!({"bot_id":"ops"});
+    let transferred = if base == BASE {
+        call("PATCH", &bot_path, json!({"destination": destination}), ok).await
+    } else {
+        call("POST", &format!("{bot_path}/transfer"), destination, ok).await
+    };
+    assert_eq!(transferred, bot_schedule);
+    let record = call("GET", &bot_path, Value::Null, ok).await;
+    assert_eq!(
+        record.get("schedule").unwrap_or(&record)["delivery_target_id"],
+        "ops"
+    );
     call("DELETE", &path, Value::Null, ok).await;
     call("GET", &path, Value::Null, StatusCode::NOT_FOUND).await;
     if base == DASHBOARD {
@@ -239,6 +264,7 @@ async fn dashboard_schedule_routes_require_authentication() {
         ("POST", "/id/run"),
         ("POST", "/id/enable"),
         ("POST", "/id/disable"),
+        ("POST", "/id/transfer"),
         ("DELETE", "/id"),
     ] {
         let request = Request::builder()
@@ -343,9 +369,9 @@ async fn dashboard_workflow_schedule_resolves_nodes_and_distinguishes_skipped_sl
     let app = TestApp::new().await;
     sqlx::raw_sql(r#"
         INSERT INTO schedules(schedule_id,kind,overlap_policy,cron_expr,workspace_id,workflow_spec,delivery_target_kind,delivery_target_id,enabled,created_at,updated_at)
-        VALUES ('s','workflow','skip','* * * * *','w','{"title":"Nightly","nodes":[{"id":"build","title":"Build","phase":"CI","instructions":"Run build","execution_profile_id":"pi"}]}','session','parent',0,'a','a');
-        INSERT INTO workflows(workflow_id,title,cwd,state,started_at,completed_at)
-        VALUES ('wf_build','Nightly','/work','completed','2026-01-01T00:00:00Z','2026-01-01T00:00:02Z');
+        VALUES ('s','workflow','skip','* * * * *','w','{"title":"Nightly","nodes":[{"id":"build","title":"Build","phase":"CI","instructions":"Run build","execution_profile_id":"pi"}]}','bot','current',0,'a','a');
+        INSERT INTO workflows(workflow_id,title,cwd,state,target_kind,target_application_id,target_id,started_at,completed_at)
+        VALUES ('wf_build','Nightly','/work','completed','application','bot_topic','old:review','2026-01-01T00:00:00Z','2026-01-01T00:00:02Z');
         INSERT INTO workflow_nodes(node_id,workflow_id,node_key,step_index,title,instructions,phase,completed_at)
         VALUES ('n','wf_build','build',0,'Build','Run build','CI','2026-01-01T00:00:02Z');
         INSERT INTO schedule_runs(run_id,schedule_id,workflow_id,skip_reason,scheduled_for,created_at) VALUES
@@ -371,6 +397,10 @@ async fn dashboard_workflow_schedule_resolves_nodes_and_distinguishes_skipped_sl
     assert_eq!(skipped["skip_reason"], "overlap_active");
     let run = &history["data"][1];
     assert_eq!(run["workflow_id"], "wf_build");
+    assert_eq!(
+        run["workflow_bot_destination"],
+        json!({"bot_id":"old","topic_id":"review"})
+    );
     assert_eq!(run["status"], "completed");
     assert_eq!(
         run["workflow_progress"],
@@ -419,6 +449,23 @@ async fn session_bearers_scope_schedules_and_profile_writes() {
         assert_eq!(status, StatusCode::OK, "{list}");
         assert_eq!(list["data"].as_array().unwrap().len(), 1);
         assert_eq!(list["data"][0]["schedule_id"], "current");
+    }
+    for (session, destination) in [
+        ("topic", json!({"bot_id":"owner"})),
+        ("topic", json!({"bot_id":"owner", "topic_id":"other"})),
+        ("main", json!({"bot_id":"other"})),
+    ] {
+        assert_eq!(
+            call(
+                session,
+                "PATCH",
+                "/local/schedules/current",
+                json!({"destination":destination})
+            )
+            .await
+            .0,
+            StatusCode::FORBIDDEN
+        );
     }
     for path in ["/local/schedules/owned", "/local/schedules/sibling"] {
         assert_eq!(

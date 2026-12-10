@@ -619,6 +619,7 @@ export interface ScheduleRun {
   session_id: string | null;
   workflow_id: string | null;
   skip_reason: string | null;
+  workflow_bot_destination?: { bot_id: string; topic_id: string | null } | null;
   workflow_progress: { state: WorkflowState; completed: number; total: number } | null;
   scheduled_for: string;
   created_at: string;

@@ -1,8 +1,11 @@
 use super::{Reply, RunQuery, TriggerQuery, ok};
 use crate::api::response::ApiError;
 use axum::{
-    Extension,
-    extract::{Path, Query, State, rejection::QueryRejection},
+    Extension, Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
 };
 use jiff::Timestamp;
 use pontia_application::AppState;
@@ -10,7 +13,8 @@ use pontia_bot::conversation::{ConversationService, WorkStatus};
 use pontia_core::Error;
 use pontia_schedule::cron::device_timezone;
 use pontia_schedule::{
-    DeliveryTargetKind, OverlapPolicy, ScheduleKind, ScheduleRunRow, ScheduleService, ScheduleView,
+    BotDestination, DeliveryTargetKind, OverlapPolicy, ScheduleKind, ScheduleRunRow,
+    ScheduleService, ScheduleView, UpdateSchedule,
 };
 use pontia_workflow::{WorkflowNodeDefinition, WorkflowQueryService};
 use serde::Serialize;
@@ -71,6 +75,7 @@ struct DashboardRun {
     device_timezone: String,
     session_state: Option<String>,
     workflow_progress: Option<pontia_schedule::WorkflowProgress>,
+    workflow_bot_destination: Option<BotDestination>,
     status: String,
     duration_ms: Option<i64>,
 }
@@ -101,6 +106,29 @@ async fn run_view(
     let mut duration_ms = workflow
         .as_ref()
         .and_then(|w| w.started_at.as_ref().map(|_| w.elapsed_ms as i64));
+    let workflow_bot_destination = if let Some(view) = &workflow {
+        use pontia_core::delivery::DeliveryTarget;
+        match workflows
+            .delivery_target(&view.workflow_id)
+            .await
+            .map_err(crate::api::workflows::map_workflow_error)?
+        {
+            Some(DeliveryTarget::Application {
+                application_id,
+                target_id,
+            }) if application_id == "bot" => Some(BotDestination {
+                bot_id: target_id,
+                topic_id: None,
+            }),
+            Some(target) => target.as_bot_topic().map(|(bot, topic)| BotDestination {
+                bot_id: bot.into(),
+                topic_id: Some(topic.into()),
+            }),
+            None => None,
+        }
+    } else {
+        None
+    };
     let workflow_progress = workflow.map(|w| pontia_schedule::WorkflowProgress {
         state: w.state,
         completed: w.agent_completed_count,
@@ -143,6 +171,7 @@ async fn run_view(
         run,
         session_state,
         workflow_progress,
+        workflow_bot_destination,
         status,
         duration_ms,
     })
@@ -299,6 +328,24 @@ pub(crate) async fn runs(
         runs.push(run_view(&app, &workflows, row).await?);
     }
     Ok(ok(json!(runs)))
+}
+
+pub(crate) async fn transfer(
+    State(service): State<ScheduleService>,
+    Path(id): Path<String>,
+    body: Result<Json<BotDestination>, JsonRejection>,
+) -> Reply {
+    let Json(destination) = body.map_err(|err| ApiError::invalid_request(err.body_text()))?;
+    service
+        .update(
+            &id,
+            UpdateSchedule {
+                destination: Some(destination),
+                ..Default::default()
+            },
+        )
+        .await?;
+    Ok(ok(json!(id)))
 }
 
 pub(crate) async fn run(
