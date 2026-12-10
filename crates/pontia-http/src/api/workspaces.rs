@@ -28,11 +28,7 @@ pub struct FilePickerQuery {
 pub async fn list_workspaces(
     State(state): State<AppState>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let service = state
-        .control()
-        .queries()
-        .with_workspace_browser(state.workspace_browser());
-    let workspaces = service.list_workspaces().await?;
+    let workspaces = state.control().queries().list_workspaces().await?;
     Ok(ok(json!({ "workspaces": workspaces })))
 }
 

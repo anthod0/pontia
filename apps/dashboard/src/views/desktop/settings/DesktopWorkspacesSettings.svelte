@@ -1,6 +1,5 @@
 <script lang="ts">
   import ErrorToast from '$lib/components/ErrorToast.svelte'
-  import { untrack } from 'svelte'
   import { t } from '$lib/i18n'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon'
@@ -21,8 +20,10 @@
   import type { Component } from 'svelte'
   import RenameWorkspaceDialog from '../../../components/workspaces/RenameWorkspaceDialog.svelte'
   import { createWorkspaceBrowser } from '../../../features/settings/workspaceBrowser.svelte'
-  let { openFirstAvailableRoot = false }: { openFirstAvailableRoot?: boolean } = $props()
-  const browser = createWorkspaceBrowser('directory', untrack(() => openFirstAvailableRoot))
+  const browser = createWorkspaceBrowser()
+  $effect(() => {
+    if (browser.view === 'unavailable' && !browser.unavailableWorkspaces.length) browser.navigate({ view: 'active' })
+  })
   interface ToolbarButton {
     label: string
     tooltip?: string
@@ -87,7 +88,7 @@
         () => void browser.refreshAll(),
       )}
     </div>
-  {:else if browser.workspacesLoading || browser.rootsQuery.isPending}
+  {:else if browser.browserLoading}
     <div class="space-y-3 p-4" aria-label={$t('workspaces.loadingBrowser')}>
       <Skeleton class="h-8 w-full" />
       <Skeleton class="h-72 w-full" />
@@ -250,20 +251,18 @@
           {:else if browser.activeWorkspaces.length}
             <ul class="flex-1 overflow-auto p-1" aria-label={$t('workspaces.active')}>
               {#each browser.activeWorkspaces as workspace (workspace.workspace_id)}
-                {@const location = browser.workspaceLocation(workspace)}
+                {@const canOpen = browser.canOpenWorkspace(workspace)}
                 {@const title = workspace.name ?? workspace.display_path}
                 <li class="group flex items-center gap-2 rounded-item pr-1 hover:bg-muted">
                   <button
                     type="button"
                     class="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-item px-2 py-1 text-left outline-none disabled:cursor-default"
                     aria-label={$t('workspaces.openNamed', { name: title })}
-                    title={location
+                    title={canOpen
                       ? workspace.canonical_path
                       : `${workspace.canonical_path}: ${browser.workspaceAvailabilityLabel(workspace.availability)}`}
-                    disabled={!location}
-                    onclick={() => {
-                      if (location) browser.navigate(location)
-                    }}
+                    disabled={!canOpen}
+                    onclick={() => void browser.openWorkspace(workspace)}
                   >
                     <FolderStarIcon weight="fill" class="size-4.5 shrink-0 text-primary" aria-hidden="true" />
                     <span class="flex min-w-0 flex-col">

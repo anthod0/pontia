@@ -33,8 +33,14 @@ async fn listed_workspace(state: &AppState, id: &str) -> Value {
         .clone()
 }
 
+async fn checked_workspace(state: &AppState, id: &str) -> Value {
+    let (status, body) = get_json(state.clone(), &format!("/api/v1/workspaces/{id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    body["data"]["workspace"].clone()
+}
+
 #[tokio::test]
-async fn availability_is_consistent_across_workspace_responses() {
+async fn listing_defers_the_availability_check() {
     let root = tempfile::tempdir().unwrap();
     fs::create_dir(root.path().join("app")).unwrap();
     let (state, _pontia_home) = test_state(vec![root_config("projects", root.path())]).await;
@@ -44,7 +50,7 @@ async fn availability_is_consistent_across_workspace_responses() {
     assert_eq!(workspace["availability"], available);
     assert_eq!(
         listed_workspace(&state, id).await["availability"],
-        available
+        json!({"status":"unknown","reason":"not_checked"})
     );
     let uri = format!("/api/v1/workspaces/{id}");
     let (status, body) = get_json(state.clone(), &uri).await;
@@ -68,7 +74,11 @@ async fn refresh_distinguishes_missing_directory_file_and_restored_directory() {
     let workspace = register(&state, "app").await;
     let id = workspace["workspace_id"].as_str().unwrap();
     fs::remove_dir(&app).unwrap();
-    let missing = listed_workspace(&state, id).await;
+    assert_eq!(
+        listed_workspace(&state, id).await["availability"],
+        json!({"status":"unknown","reason":"not_checked"})
+    );
+    let missing = checked_workspace(&state, id).await;
     assert_eq!(
         missing["availability"],
         json!({"status": "unavailable", "reason": "missing_directory"})
@@ -76,13 +86,13 @@ async fn refresh_distinguishes_missing_directory_file_and_restored_directory() {
     assert_eq!(missing["state"], "active");
     fs::write(&app, "file").unwrap();
     assert_eq!(
-        listed_workspace(&state, id).await["availability"],
+        checked_workspace(&state, id).await["availability"],
         json!({"status": "unavailable", "reason": "not_directory"})
     );
     fs::remove_file(&app).unwrap();
     fs::create_dir(&app).unwrap();
     assert_eq!(
-        listed_workspace(&state, id).await["availability"],
+        checked_workspace(&state, id).await["availability"],
         workspace["availability"]
     );
 }
@@ -98,12 +108,12 @@ async fn unavailable_root_does_not_mean_outside_root() {
     let id = workspace["workspace_id"].as_str().unwrap();
     fs::rename(&projects, &moved).unwrap();
     assert_eq!(
-        listed_workspace(&state, id).await["availability"],
+        checked_workspace(&state, id).await["availability"],
         json!({"status": "unknown", "reason": "root_unavailable"})
     );
     fs::rename(&moved, &projects).unwrap();
     assert_eq!(
-        listed_workspace(&state, id).await["availability"],
+        checked_workspace(&state, id).await["availability"],
         workspace["availability"]
     );
 }
@@ -134,7 +144,7 @@ async fn uses_deepest_root_and_does_not_match_path_prefix_siblings() {
     .await
     .unwrap();
     assert_eq!(
-        listed_workspace(&state, &outside.workspace_id).await["availability"],
+        checked_workspace(&state, &outside.workspace_id).await["availability"],
         json!({"status": "unavailable", "reason": "outside_root"})
     );
 }
@@ -166,14 +176,20 @@ async fn symlink_escape_and_resolution_failure_are_not_available() {
     let id = workspace["workspace_id"].as_str().unwrap();
     fs::remove_dir(&app).unwrap();
     symlink(&outside, &app).unwrap();
+    let entries = "/api/v1/workspace-roots/projects/entries";
+    let (status, body) = get_json(state.clone(), entries).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["data"]["entries"], json!([]));
+    let (status, _) = get_json(state.clone(), &format!("{entries}?path=app")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(
-        listed_workspace(&state, id).await["availability"],
+        checked_workspace(&state, id).await["availability"],
         json!({"status": "unavailable", "reason": "outside_root"})
     );
     fs::remove_file(&app).unwrap();
     symlink(&app, &app).unwrap();
     assert_eq!(
-        listed_workspace(&state, id).await["availability"],
+        checked_workspace(&state, id).await["availability"],
         json!({"status": "unknown", "reason": "check_failed"})
     );
 }
@@ -190,15 +206,8 @@ async fn unreadable_directory_reports_permission_denied_without_hiding_other_wor
     let readable = register(&state, "").await;
     fs::set_permissions(&app, fs::Permissions::from_mode(0o000)).unwrap();
     let denied = fs::read_dir(&app).is_err();
-    let (status, body) = get_json(state, "/api/v1/workspaces").await;
+    let restricted = checked_workspace(&state, workspace["workspace_id"].as_str().unwrap()).await;
     fs::set_permissions(&app, fs::Permissions::from_mode(0o700)).unwrap();
-    assert_eq!(status, StatusCode::OK);
-    let workspaces = body["data"]["workspaces"].as_array().unwrap();
-    assert_eq!(workspaces.len(), 2);
-    let restricted = workspaces
-        .iter()
-        .find(|item| item["workspace_id"] == workspace["workspace_id"])
-        .unwrap();
     if denied {
         assert_eq!(
             restricted["availability"],
@@ -207,10 +216,7 @@ async fn unreadable_directory_reports_permission_denied_without_hiding_other_wor
     } else {
         assert_eq!(restricted["availability"], workspace["availability"]);
     }
-    let accessible = workspaces
-        .iter()
-        .find(|item| item["workspace_id"] == readable["workspace_id"])
-        .unwrap();
+    let accessible = checked_workspace(&state, readable["workspace_id"].as_str().unwrap()).await;
     assert_eq!(accessible["availability"], readable["availability"]);
 }
 

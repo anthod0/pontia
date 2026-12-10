@@ -31,7 +31,7 @@
   </header>
 
   <div class="min-w-0">
-    <WorkspacesPage openFirstAvailableRoot={!canContinue} />
+    <WorkspacesPage />
   </div>
 
   {#if canContinue}

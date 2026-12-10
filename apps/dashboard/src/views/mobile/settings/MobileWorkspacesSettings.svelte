@@ -2,7 +2,7 @@
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { useMobileHeader } from '../../../shell/mobile/header'
-  import { onDestroy, untrack } from 'svelte'
+  import { onDestroy } from 'svelte'
   import { t } from '$lib/i18n'
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
@@ -18,8 +18,7 @@
   import type { WorkspaceView } from '../../../api/types'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
 
-  let { openFirstAvailableRoot = false }: { openFirstAvailableRoot?: boolean } = $props()
-  const browser = createWorkspaceBrowser('active', untrack(() => openFirstAvailableRoot))
+  const browser = createWorkspaceBrowser()
   const { action } = useMobileHeader()
   const stack = useMobileStack()!
   let revealed = $state<string | null>(null)
@@ -71,7 +70,7 @@
 {#if browser.browserLoadError}
   <ErrorToast message={browser.browserLoadError.message} />
   <Button onclick={() => browser.refreshAll()}>{$t('common.retry')}</Button>
-{:else if browser.workspacesLoading || browser.rootsQuery.isPending}
+{:else if browser.browserLoading}
   <LoadingRows />
 {:else}
   {#if !browser.workspaceRoots.length}<p class="py-3">{$t('workspaces.noRoots')}<br />{$t('workspaces.runPrefix')} <code>pontia init</code> {$t('workspaces.initSuffix')}</p>{/if}
@@ -94,8 +93,7 @@
   </nav>
   {#if browser.actionError}<ErrorToast message={browser.actionError} />{/if}
   {#if browser.view === 'active'}
-    {#each browser.activeWorkspaces.filter((workspace) => workspace.availability.status === 'available') as workspace (workspace.workspace_id)}
-      {@const location = browser.workspaceLocation(workspace)}
+    {#each browser.activeWorkspaces.filter(browser.canOpenWorkspace) as workspace (workspace.workspace_id)}
       <div class="relative overflow-hidden rounded-item">
         <div inert={revealed !== workspace.workspace_id} class="absolute inset-y-0 right-0 flex w-40">
           <button
@@ -128,7 +126,7 @@
             onclick={() => {
               if (!suppressClick) {
                 if (revealed) revealed = null
-                else if (location) browser.navigate(location)
+                else void browser.openWorkspace(workspace)
               }
               suppressClick = false
             }}

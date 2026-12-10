@@ -40,6 +40,7 @@ test("keeps first-time users in workspace setup until they continue explicitly",
   });
 
   render(NewChatPage);
+  await user.click(await screen.findByRole("button", { name: "Projects" }));
   const activate = await screen.findByRole("button", { name: "Activate pontia" });
   expect(screen.queryByRole("button", { name: "Continue to New Chat" })).not.toBeInTheDocument();
 

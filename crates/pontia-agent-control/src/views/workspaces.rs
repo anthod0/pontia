@@ -39,6 +39,7 @@ pub enum WorkspaceUnavailableReason {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkspaceCheckFailure {
+    NotChecked,
     RootUnavailable,
     CheckFailed,
 }

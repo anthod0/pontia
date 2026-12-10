@@ -875,6 +875,15 @@ export function createApi(device: DeviceRuntime) {
       .workspaces;
   }
 
+  async function getWorkspace(workspaceId: string): Promise<WorkspaceView> {
+    return (
+      await boundedReadRequest<{ workspace: WorkspaceView }>(
+        `/workspaces/${encodeURIComponent(workspaceId)}`,
+        {},
+      )
+    ).workspace;
+  }
+
   async function registerWorkspace(input: RegisterWorkspaceInput): Promise<WorkspaceView> {
     return (
       await request<{ workspace: WorkspaceView }>("/workspaces", {
@@ -1452,6 +1461,7 @@ export function createApi(device: DeviceRuntime) {
     updateAgentProfile,
     getSessionOverview,
     listWorkspaces,
+    getWorkspace,
     registerWorkspace,
     renameWorkspace,
     deleteWorkspace,

@@ -51,6 +51,7 @@ const mocks = vi.hoisted(() => {
     roots: [] as WorkspaceRootView[],
     listing: null as WorkspaceDirectoryListingView | null,
     loadWorkspaces: vi.fn(async () => undefined),
+    getWorkspace: vi.fn(async () => workspace()),
     listWorkspaceRoots: vi.fn(async () => mocks.roots),
     listWorkspaceRootEntries: vi.fn(async (_rootId: string, path = "") => {
       if (path === "missing-workspace") throw new Error("directory not found");
@@ -82,6 +83,7 @@ vi.mock("../src/api/client", async (importOriginal) => {
     },
     listWorkspaceRoots: mocks.listWorkspaceRoots,
     listWorkspaceRootEntries: mocks.listWorkspaceRootEntries,
+    getWorkspace: mocks.getWorkspace,
     registerWorkspace: mocks.registerWorkspace,
     renameWorkspace: (workspaceId: string, input: unknown) =>
       mocks.renameWorkspace(workspaceId, input),
@@ -139,7 +141,7 @@ beforeEach(() => {
 test("lists active workspaces across roots from the browser sidebar", async () => {
   const user = userEvent.setup();
   mocks.workspaces.set([
-    workspace(),
+    workspace({ availability: { status: "unknown", reason: "not_checked" } }),
     workspace({
       workspace_id: "other",
       name: "Other project",
@@ -160,7 +162,10 @@ test("lists active workspaces across roots from the browser sidebar", async () =
   expect(within(list).queryByText("Inactive project")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Open workspace Other project" })).toBeDisabled();
 
+  expect(mocks.getWorkspace).not.toHaveBeenCalled();
+  expect(mocks.listWorkspaceRootEntries).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Open workspace pontia" }));
+  expect(mocks.getWorkspace).toHaveBeenCalledWith("workspace-1");
   expect(mocks.listWorkspaceRootEntries).toHaveBeenLastCalledWith(
     "root-1",
     "pontia",
@@ -170,6 +175,7 @@ test("lists active workspaces across roots from the browser sidebar", async () =
 
 test("hides the Unavailable entry when every active workspace is reachable", async () => {
   render(WorkspacesPage);
+  await fireEvent.click(await screen.findByRole("button", { name: "Projects" }));
 
   await screen.findByRole("list", { name: "Directories" });
   expect(mocks.listWorkspaceRootEntries).toHaveBeenCalledTimes(1);
@@ -189,6 +195,7 @@ test("shows an empty active workspace list", async () => {
 test("opens a directory with a single click", async () => {
   const user = userEvent.setup();
   render(WorkspacesPage);
+  await fireEvent.click(await screen.findByRole("button", { name: "Projects" }));
 
   await user.click(await screen.findByRole("button", { name: "Open directory sandbox" }));
   expect(mocks.listWorkspaceRootEntries).toHaveBeenLastCalledWith(
@@ -201,6 +208,7 @@ test("opens a directory with a single click", async () => {
 test("opens the parent directory from the toolbar", async () => {
   const user = userEvent.setup();
   render(WorkspacesPage);
+  await fireEvent.click(await screen.findByRole("button", { name: "Projects" }));
 
   const parent = await screen.findByRole("button", { name: "Open parent directory" });
   expect(parent).toBeDisabled();
@@ -225,6 +233,7 @@ test("opens the parent directory from the toolbar", async () => {
 test("hides dot-directories by default and allows showing them", async () => {
   const user = userEvent.setup();
   render(WorkspacesPage);
+  await fireEvent.click(await screen.findByRole("button", { name: "Projects" }));
 
   await screen.findByRole("list", { name: "Directories" });
   const showHiddenButton = screen.getByRole("button", { name: "Show hidden" });
@@ -276,19 +285,25 @@ test("lists workspaces with missing directories under Unavailable", async () => 
   mocks.roots = [
     { root_id: "root-1", label: "Projects", canonical_path: "/repo/project", state: "available" },
   ];
+  const missing = workspace({
+    workspace_id: "missing",
+    name: "missing-workspace",
+    canonical_path: "/repo/project/missing-workspace",
+    display_path: "/repo/project/missing-workspace",
+    availability: { status: "unavailable", reason: "missing_directory" },
+  });
+  mocks.getWorkspace.mockResolvedValueOnce(missing);
   mocks.workspaces.set([
-    workspace({
-      workspace_id: "missing",
-      name: "missing-workspace",
-      canonical_path: "/repo/project/missing-workspace",
-      display_path: "/repo/project/missing-workspace",
-      availability: { status: "unavailable", reason: "missing_directory" },
-    }),
+    { ...missing, availability: { status: "unknown", reason: "not_checked" } },
   ]);
-
+  render(Toaster);
   render(WorkspacesPage);
 
+  await user.click(await screen.findByRole("button", { name: "Open workspace missing-workspace" }));
+  const alert = await screen.findByRole("alert");
+  await fireEvent.click(within(alert).getByRole("button", { name: "Close notification" }));
   await user.click(await screen.findByRole("button", { name: /^Unavailable/ }));
+  expect(mocks.listWorkspaceRootEntries).not.toHaveBeenCalled();
 
   const list = screen.getByRole("list", { name: "Unavailable workspaces" });
   expect(within(list).getByText("/repo/project/missing-workspace")).toBeInTheDocument();
@@ -302,6 +317,7 @@ test("lists workspaces with missing directories under Unavailable", async () => 
 test("activates a workspace directly and keeps rename dialog for editing names", async () => {
   const user = userEvent.setup();
   render(WorkspacesPage);
+  await fireEvent.click(await screen.findByRole("button", { name: "Projects" }));
 
   const activateButton = await screen.findByRole("button", { name: "Activate sandbox" });
   await vi.waitFor(() => expect(activateButton).toBeEnabled());
@@ -327,6 +343,7 @@ test("shows a directory load error inside the browser and keeps navigation usabl
     return mocks.listing;
   });
   render(WorkspacesPage);
+  await fireEvent.click(await screen.findByRole("button", { name: "Projects" }));
 
   await user.click(await screen.findByRole("button", { name: "Open directory sandbox" }));
 
@@ -357,7 +374,7 @@ test("replaces the browser with a retryable error when roots fail to load", asyn
   expect(within(alert).getByText("Pontia is offline")).toBeInTheDocument();
 
   await user.click(within(alert).getByRole("button", { name: "Retry" }));
-  expect(await screen.findByRole("list", { name: "Directories" })).toBeInTheDocument();
+  expect(await screen.findByRole("list", { name: "Active workspaces" })).toBeInTheDocument();
 });
 
 test("keeps the directory open after an activation failure", async () => {
@@ -365,6 +382,7 @@ test("keeps the directory open after an activation failure", async () => {
   const user = userEvent.setup();
   mocks.registerWorkspace.mockRejectedValueOnce(new Error("Permission denied"));
   render(WorkspacesPage);
+  await fireEvent.click(await screen.findByRole("button", { name: "Projects" }));
 
   const activateButton = await screen.findByRole("button", { name: "Activate sandbox" });
   await vi.waitFor(() => expect(activateButton).toBeEnabled());
@@ -429,6 +447,9 @@ test("onboarding loads only the opened directory when many workspaces are regist
   );
   render(WorkspaceOnboarding, { canContinue: true, onContinue: vi.fn() });
 
+  await screen.findByRole("list", { name: "Active workspaces" });
+  expect(mocks.listWorkspaceRootEntries).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("button", { name: "Projects" }));
   await screen.findByRole("list", { name: "Directories" });
   await vi.waitFor(() => expect(mocks.loadWorkspaces).toHaveBeenCalled());
   expect(mocks.listWorkspaceRootEntries).toHaveBeenCalledTimes(1);
@@ -458,12 +479,14 @@ test("refresh updates availability without changing workspace paths or registrat
   expect(await screen.findByRole("button", { name: "Open workspace pontia" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: /^Unavailable/ })).not.toBeInTheDocument();
   expect(mocks.deleteWorkspace).not.toHaveBeenCalled();
+  expect(mocks.listWorkspaceRootEntries).not.toHaveBeenCalled();
 });
 
 test("a failed directory request does not change workspace availability", async () => {
   const user = userEvent.setup();
   mocks.listWorkspaceRootEntries.mockRejectedValueOnce(new Error("Network error"));
   render(WorkspacesPage);
+  await fireEvent.click(await screen.findByRole("button", { name: "Projects" }));
   await screen.findByRole("alert");
 
   await user.click(screen.getByRole("button", { name: /^Active\b/ }));

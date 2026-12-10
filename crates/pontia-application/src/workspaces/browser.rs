@@ -128,19 +128,12 @@ impl WorkspaceBrowserService {
             if !file_type.is_dir() || file_type.is_symlink() {
                 continue;
             }
-            let canonical = match std::fs::canonicalize(entry.path()) {
-                Ok(path) if path.starts_with(&root_path) => path,
-                Ok(_) => continue,
-                Err(err) => {
-                    warnings.push(format!("failed to resolve {name}: {err}"));
-                    continue;
-                }
-            };
-            let entry_relative = canonical
+            let child = entry.path();
+            let entry_relative = child
                 .strip_prefix(&root_path)
                 .map_err(|_| Error::Domain("directory escaped workspace root".to_string()))?;
             let path = path_to_api_relative(entry_relative);
-            let is_workspace = workspace_paths.contains(&canonical);
+            let is_workspace = workspace_paths.contains(&child);
             entries.push(WorkspaceDirectoryEntryView {
                 name,
                 path,
@@ -181,119 +174,8 @@ impl WorkspaceBrowserService {
     ) -> Result<FilePickerResultView> {
         let root_path =
             super::accessible_workspace_path(&self.pool, &self.config, workspace_id).await?;
-        let config = self.config_file_picker();
-        if !config.enabled || query.chars().count() < config.min_query_chars {
-            return Ok(FilePickerResultView {
-                files: Vec::new(),
-                truncated: false,
-                warnings: Vec::new(),
-            });
-        }
-        let mut override_builder = ignore::overrides::OverrideBuilder::new(&root_path);
-        for glob in &config.ignore_globs {
-            override_builder.add(&format!("!{glob}")).map_err(|err| {
-                Error::Domain(format!("invalid file_picker ignore_glob {glob:?}: {err}"))
-            })?;
-        }
-        let overrides = override_builder
-            .build()
-            .map_err(|err| Error::Domain(format!("invalid file_picker ignore_globs: {err}")))?;
-
-        let mut walker = ignore::WalkBuilder::new(&root_path);
-        walker
-            .hidden(!config.include_hidden)
-            .git_ignore(config.respect_gitignore)
-            .ignore(config.respect_ignore_files)
-            .git_exclude(config.respect_git_exclude)
-            .follow_links(config.follow_symlinks)
-            .overrides(overrides);
-
-        let candidate_limit = config.max_candidates.max(1);
-        let result_limit = limit
-            .unwrap_or(config.max_results)
-            .min(config.max_results)
-            .max(1);
-        let started = std::time::Instant::now();
-        let timeout = std::time::Duration::from_millis(config.timeout_ms);
-        let normalized_query = query.trim().trim_start_matches('@');
-        let mut warnings = Vec::new();
-        let mut candidates = Vec::<FilePickerFileView>::new();
-        let mut truncated = false;
-
-        for entry in walker.build() {
-            if started.elapsed() > timeout {
-                truncated = true;
-                warnings.push(
-                    "file picker search timed out before scanning the whole workspace".to_string(),
-                );
-                break;
-            }
-            let entry = match entry {
-                Ok(entry) => entry,
-                Err(err) => {
-                    warnings.push(err.to_string());
-                    continue;
-                }
-            };
-            let Some(file_type) = entry.file_type() else {
-                continue;
-            };
-            if !file_type.is_file() && !file_type.is_dir() {
-                continue;
-            }
-            let path = entry.path();
-            let relative = match path.strip_prefix(&root_path) {
-                Ok(relative) => path_to_api_relative(relative),
-                Err(_) => continue,
-            };
-            if relative.is_empty() {
-                continue;
-            }
-            let kind = if file_type.is_dir() {
-                "directory"
-            } else {
-                "file"
-            }
-            .to_string();
-            let name = Path::new(&relative)
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or(&relative)
-                .to_string();
-            candidates.push(FilePickerFileView {
-                path: relative,
-                name,
-                kind,
-            });
-            if candidates.len() >= candidate_limit {
-                truncated = true;
-                break;
-            }
-        }
-
-        let pattern = Pattern::new(
-            normalized_query,
-            CaseMatching::Smart,
-            Normalization::Smart,
-            AtomKind::Fuzzy,
-        );
-        let mut matcher = Matcher::new(Config::DEFAULT.match_paths());
-        let files = pattern
-            .match_list(candidates, &mut matcher)
-            .into_iter()
-            .take(result_limit)
-            .map(|(entry, _)| entry)
-            .collect();
-
-        Ok(FilePickerResultView {
-            files,
-            truncated,
-            warnings,
-        })
-    }
-
-    fn config_file_picker(&self) -> FilePickerConfig {
-        self.file_picker.clone()
+        let home = std::env::home_dir().and_then(|path| path.canonicalize().ok());
+        search_files(&root_path, home.as_deref(), &self.file_picker, query, limit)
     }
 
     pub async fn register_workspace(
@@ -311,5 +193,205 @@ impl WorkspaceBrowserService {
             .iter()
             .find(|root| root.root_id == root_id)
             .ok_or_else(|| Error::NotFound(format!("workspace root {root_id} not found")))
+    }
+}
+
+fn search_files(
+    root_path: &Path,
+    home: Option<&Path>,
+    config: &FilePickerConfig,
+    query: &str,
+    limit: Option<usize>,
+) -> Result<FilePickerResultView> {
+    let normalized_query = query.trim().trim_start_matches('@').trim();
+    let included_home = home.filter(|home| home.starts_with(root_path));
+    if (included_home.is_some() && normalized_query.is_empty())
+        || !config.enabled
+        || query.chars().count() < config.min_query_chars
+    {
+        return Ok(FilePickerResultView {
+            files: Vec::new(),
+            truncated: false,
+            warnings: Vec::new(),
+        });
+    }
+    let mut override_builder = ignore::overrides::OverrideBuilder::new(root_path);
+    for glob in &config.ignore_globs {
+        override_builder.add(&format!("!{glob}")).map_err(|err| {
+            Error::Domain(format!("invalid file_picker ignore_glob {glob:?}: {err}"))
+        })?;
+    }
+    let overrides = override_builder
+        .build()
+        .map_err(|err| Error::Domain(format!("invalid file_picker ignore_globs: {err}")))?;
+
+    let mut walker = ignore::WalkBuilder::new(root_path);
+    walker
+        .hidden(!config.include_hidden)
+        .git_ignore(config.respect_gitignore)
+        .ignore(config.respect_ignore_files)
+        .git_exclude(config.respect_git_exclude)
+        .follow_links(config.follow_symlinks)
+        .overrides(overrides);
+
+    let candidate_limit = config.max_candidates.max(1);
+    let result_limit = limit
+        .unwrap_or(config.max_results)
+        .min(config.max_results)
+        .max(1);
+    let started = std::time::Instant::now();
+    let timeout = std::time::Duration::from_millis(config.timeout_ms);
+    let mut warnings = Vec::new();
+    let mut candidates = Vec::<FilePickerFileView>::new();
+    let mut truncated = false;
+
+    let mut visit = |entry: std::result::Result<ignore::DirEntry, ignore::Error>| {
+        if started.elapsed() > timeout {
+            truncated = true;
+            warnings.push(
+                "file picker search timed out before scanning the whole workspace".to_string(),
+            );
+            return ignore::WalkState::Quit;
+        }
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(err) => {
+                warnings.push(err.to_string());
+                return ignore::WalkState::Continue;
+            }
+        };
+        let Some(file_type) = entry.file_type() else {
+            return ignore::WalkState::Continue;
+        };
+        if !file_type.is_file() && !file_type.is_dir() {
+            return ignore::WalkState::Continue;
+        }
+        let path = entry.path();
+        let relative = match path.strip_prefix(root_path) {
+            Ok(relative) => path_to_api_relative(relative),
+            Err(_) => return ignore::WalkState::Continue,
+        };
+        if relative.is_empty() {
+            return ignore::WalkState::Continue;
+        }
+        let kind = if file_type.is_dir() {
+            "directory"
+        } else {
+            "file"
+        }
+        .to_string();
+        let name = Path::new(&relative)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(&relative)
+            .to_string();
+        candidates.push(FilePickerFileView {
+            path: relative,
+            name,
+            kind,
+        });
+        if candidates.len() >= candidate_limit {
+            truncated = true;
+            return ignore::WalkState::Quit;
+        }
+        ignore::WalkState::Continue
+    };
+    if let Some(home) = included_home {
+        let protected = [
+            "Desktop",
+            "Documents",
+            "Downloads",
+            "Movies",
+            "Music",
+            "Pictures",
+            "Library",
+        ]
+        .map(|name| home.join(name));
+        // The parallel walker filters children before opening their directories.
+        // The serial walker's filter runs after read_dir.
+        walker
+            .threads(1)
+            .follow_links(false)
+            .filter_entry(move |entry| !protected.iter().any(|path| entry.path() == path));
+        let visitor = std::sync::Mutex::new(visit);
+        walker
+            .build_parallel()
+            .run(|| Box::new(|entry| visitor.lock().unwrap()(entry)));
+    } else {
+        for entry in walker.build() {
+            if visit(entry) == ignore::WalkState::Quit {
+                break;
+            }
+        }
+    }
+
+    let pattern = Pattern::new(
+        normalized_query,
+        CaseMatching::Smart,
+        Normalization::Smart,
+        AtomKind::Fuzzy,
+    );
+    let mut matcher = Matcher::new(Config::DEFAULT.match_paths());
+    let files = pattern
+        .match_list(candidates, &mut matcher)
+        .into_iter()
+        .take(result_limit)
+        .map(|(entry, _)| entry)
+        .collect();
+
+    Ok(FilePickerResultView {
+        files,
+        truncated,
+        warnings,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn home_search_skips_personal_folders_until_one_is_selected_as_workspace() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home");
+        for folder in [
+            "Desktop",
+            "Documents",
+            "Downloads",
+            "Movies",
+            "Music",
+            "Pictures",
+            "Library",
+            "project/Documents",
+        ] {
+            let path = home.join(folder);
+            std::fs::create_dir_all(&path).unwrap();
+            std::fs::write(path.join("needle.txt"), "").unwrap();
+        }
+        let config = FilePickerConfig {
+            follow_symlinks: true,
+            ..Default::default()
+        };
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(home.join("Music"), home.join("alias")).unwrap();
+        for root in [temp.path(), home.as_path()] {
+            let empty = search_files(root, Some(&home), &config, " @ ", None).unwrap();
+            assert!(empty.files.is_empty());
+            assert!(!empty.truncated);
+            let result = search_files(root, Some(&home), &config, "needle", None).unwrap();
+            assert!(result.warnings.is_empty());
+            assert_eq!(result.files.len(), 1);
+            assert_eq!(
+                result.files[0].path,
+                home.join("project/Documents/needle.txt")
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+            );
+        }
+        let result = search_files(&home.join("Documents"), Some(&home), &config, "", None).unwrap();
+        assert_eq!(result.files.len(), 1);
+        assert_eq!(result.files[0].path, "needle.txt");
     }
 }

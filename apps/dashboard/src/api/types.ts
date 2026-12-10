@@ -738,7 +738,7 @@ export type WorkspaceAvailability =
       status: "unavailable";
       reason: "outside_root" | "missing_directory" | "not_directory" | "permission_denied";
     }
-  | { status: "unknown"; reason: "root_unavailable" | "check_failed" };
+  | { status: "unknown"; reason: "not_checked" | "root_unavailable" | "check_failed" };
 
 export interface WorkspaceView {
   availability: WorkspaceAvailability;

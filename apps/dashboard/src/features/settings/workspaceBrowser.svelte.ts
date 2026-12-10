@@ -6,10 +6,7 @@ import type {
   WorkspaceView,
 } from "../../api/types";
 
-export function createWorkspaceBrowser(
-  initialView: "active" | "directory",
-  openFirstAvailableRoot = false,
-) {
+export function createWorkspaceBrowser() {
   const device = useDeviceRuntime();
   const {
     createDeleteWorkspaceMutation,
@@ -25,6 +22,8 @@ export function createWorkspaceBrowser(
     | { view: "unavailable" }
     | { view: "directory"; rootId: string; path: string };
 
+  let view = $state<BrowserLocation["view"]>("active");
+  let navigationVersion = 0;
   let rootId = $state("");
   let browsePath = $state("");
   let openedPath = $state("");
@@ -33,6 +32,7 @@ export function createWorkspaceBrowser(
   const entriesQuery = createWorkspaceRootEntriesQuery(
     () => rootId,
     () => openedPath,
+    () => view === "directory",
   );
   const registerWorkspaceMutation = createRegisterWorkspaceMutation();
   const renameWorkspaceMutation = createRenameWorkspaceMutation();
@@ -46,11 +46,10 @@ export function createWorkspaceBrowser(
   let renameWorkspaceDialogOpen = $state(false);
   let savingRename = $state(false);
   let showHiddenDirectories = $state(false);
-  let view = $state<BrowserLocation["view"]>(openFirstAvailableRoot ? "directory" : initialView);
   let workspaces = $derived(workspacesQuery.data ?? []);
   let activeWorkspaces = $derived(workspaces.filter((workspace) => workspace.state === "active"));
   let unavailableWorkspaces = $derived(
-    activeWorkspaces.filter((workspace) => workspace.availability.status !== "available"),
+    activeWorkspaces.filter((workspace) => !canOpenWorkspace(workspace)),
   );
   let workspaceRoots = $derived(rootsQuery.data ?? []);
   let listing = $derived(entriesQuery.data ?? null);
@@ -73,21 +72,11 @@ export function createWorkspaceBrowser(
     browsePath ? browsePath.split("/").filter(Boolean).slice(0, -1).join("/") : null,
   );
   let browserLoadError = $derived(rootsQuery.error ?? workspacesQuery.error);
+  let browserLoading = $derived([workspacesQuery.isPending, rootsQuery.isPending].includes(true));
   let workspacesLoading = $derived(workspacesQuery.isPending);
   let actionsDisabled = $derived(
     workspacesLoading || registeringPath !== null || deletingWorkspaceId !== null,
   );
-  $effect(() => {
-    if (!rootId && workspaceRoots.length) {
-      const available =
-        openFirstAvailableRoot && workspaceRoots.find((root) => root.state === "available");
-      rootId = (available || workspaceRoots[0]).root_id;
-    }
-  });
-  $effect(() => {
-    if (initialView === "directory" && view === "unavailable" && !unavailableWorkspaces.length)
-      view = "active";
-  });
   $effect(() => {
     if (listing && listing.root_id === rootId && listing.path !== browsePath)
       browsePath = listing.path;
@@ -105,7 +94,7 @@ export function createWorkspaceBrowser(
 
   async function refreshAll(): Promise<void> {
     await Promise.all([workspacesQuery.refetch(), rootsQuery.refetch()]);
-    if (rootId) await entriesQuery.refetch();
+    if (view === "directory" && rootId) await entriesQuery.refetch();
   }
 
   function pathBreadcrumbs(path: string): { label: string; path: string }[] {
@@ -120,6 +109,7 @@ export function createWorkspaceBrowser(
   }
 
   function navigate(location: BrowserLocation): void {
+    navigationVersion++;
     view = location.view;
     if (location.view !== "directory") return;
     rootId = location.rootId;
@@ -134,11 +124,35 @@ export function createWorkspaceBrowser(
     navigate({ view: "directory", rootId, path });
   }
 
-  function workspaceLocation(workspace: WorkspaceView): BrowserLocation | null {
-    const availability = workspace.availability;
-    return availability.status === "available"
-      ? { view: "directory", rootId: availability.root_id, path: availability.path }
-      : null;
+  function canOpenWorkspace({ availability }: WorkspaceView): boolean {
+    return (
+      availability.status === "available" ||
+      (availability.status === "unknown" && availability.reason === "not_checked")
+    );
+  }
+
+  async function openWorkspace(workspace: WorkspaceView): Promise<void> {
+    const version = ++navigationVersion;
+    actionError = null;
+    try {
+      const checked = await device.api.getWorkspace(workspace.workspace_id);
+      if (version !== navigationVersion) return;
+      const availability = checked.availability;
+      device.queryClient.setQueryData<WorkspaceView[]>(
+        device.workspaceQueries.workspaceKeys.list(),
+        (rows) =>
+          rows?.map((row) =>
+            row.workspace_id === checked.workspace_id ? { ...row, availability } : row,
+          ),
+      );
+      if (availability.status === "available") {
+        navigate({ view: "directory", rootId: availability.root_id, path: availability.path });
+      } else {
+        actionError = workspaceAvailabilityLabel(availability);
+      }
+    } catch (error) {
+      if (version === navigationVersion) actionError = errorMessage(error);
+    }
   }
 
   function workspaceAvailabilityLabel(availability: WorkspaceAvailability): string {
@@ -149,6 +163,7 @@ export function createWorkspaceBrowser(
       not_directory: translate("workspaces.notDirectory"),
       permission_denied: translate("workspaces.permissionDenied"),
       root_unavailable: translate("workspaces.rootUnavailable"),
+      not_checked: translate("workspaces.cannotCheck"),
       check_failed: translate("workspaces.cannotCheck"),
     };
     return labels[availability.reason];
@@ -295,6 +310,9 @@ export function createWorkspaceBrowser(
     get browserLoadError() {
       return browserLoadError;
     },
+    get browserLoading() {
+      return browserLoading;
+    },
     get workspacesLoading() {
       return workspacesLoading;
     },
@@ -334,14 +352,14 @@ export function createWorkspaceBrowser(
     set renameWorkspaceDialogOpen(value: boolean) {
       renameWorkspaceDialogOpen = value;
     },
-    rootsQuery,
     entriesQuery,
     refreshAll,
     retryDirectory,
     openRoot,
     openPath,
     navigate,
-    workspaceLocation,
+    openWorkspace,
+    canOpenWorkspace,
     workspaceAvailabilityLabel,
     workspaceForEntry,
     workspaceName,
