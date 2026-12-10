@@ -1,4 +1,8 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    thread,
+    time::Duration,
+};
 
 use super::{
     CommandOutput, CommandRunner, LaunchdManager, command_failure, diagnostic_output, is_missing,
@@ -7,6 +11,9 @@ use crate::{
     definition::{LAUNCHD_LABEL, render_launchd_with_environment},
     lifecycle::{EnabledState, RunState, ServiceManager, ServiceStatus},
 };
+
+const RELOAD_ATTEMPTS: usize = 51;
+const RELOAD_INTERVAL: Duration = Duration::from_millis(100);
 
 impl<'a, R: CommandRunner> LaunchdManager<'a, R> {
     pub fn new(runner: &'a R, uid: u32) -> Self {
@@ -53,6 +60,46 @@ impl<'a, R: CommandRunner> LaunchdManager<'a, R> {
         } else {
             let refs = args.iter().map(String::as_str).collect::<Vec<_>>();
             Err(command_failure("launchctl", &refs, &output))
+        }
+    }
+
+    fn wait_for_bootout(&self, target: &str) -> Result<(), String> {
+        for attempt in 1..=RELOAD_ATTEMPTS {
+            let output = self.launchctl(vec!["print".into(), target.into()])?;
+            if output.code != 0 {
+                if is_missing(&output) {
+                    return Ok(());
+                }
+                return Err(command_failure("launchctl", &["print", target], &output));
+            }
+            if attempt < RELOAD_ATTEMPTS {
+                thread::sleep(RELOAD_INTERVAL);
+            }
+        }
+        Err(format!(
+            "timed out waiting for launchctl bootout to remove {target}"
+        ))
+    }
+
+    fn bootstrap(&self, path: &str) -> Result<(), String> {
+        let domain = self.domain();
+        let args = ["bootstrap", &domain, path];
+        let mut attempts = 1;
+        loop {
+            let output = self.launchctl(args.iter().map(|arg| arg.to_string()).collect())?;
+            if output.code == 0 {
+                return Ok(());
+            }
+            // launchd can still be finishing teardown after the job disappears from print.
+            let in_progress = [&output.stderr, &output.stdout].iter().any(|text| {
+                text.to_ascii_lowercase()
+                    .contains("operation already in progress")
+            });
+            if !in_progress || attempts == RELOAD_ATTEMPTS {
+                return Err(command_failure("launchctl", &args, &output));
+            }
+            attempts += 1;
+            thread::sleep(RELOAD_INTERVAL);
         }
     }
 
@@ -200,9 +247,6 @@ impl<R: CommandRunner> ServiceManager for LaunchdManager<'_, R> {
         if previous.enabled != EnabledState::Enabled {
             self.require_launchctl(vec!["enable".to_string(), target.clone()])?;
         }
-        if definition_changed && previous.loaded {
-            self.require_launchctl(vec!["bootout".to_string(), target.clone()])?;
-        }
         if definition_changed || !previous.loaded {
             let path = definition_path.to_str().ok_or_else(|| {
                 format!(
@@ -210,11 +254,11 @@ impl<R: CommandRunner> ServiceManager for LaunchdManager<'_, R> {
                     definition_path.display()
                 )
             })?;
-            self.require_launchctl(vec![
-                "bootstrap".to_string(),
-                self.domain(),
-                path.to_string(),
-            ])?;
+            if previous.loaded {
+                self.require_launchctl(vec!["bootout".into(), target.clone()])?;
+                self.wait_for_bootout(&target)?;
+            }
+            self.bootstrap(path)?;
         } else if restart_running || previous.run_state != RunState::Running {
             self.require_launchctl(vec!["kickstart".to_string(), "-k".to_string(), target])?;
         }

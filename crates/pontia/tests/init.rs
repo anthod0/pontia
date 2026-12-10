@@ -119,6 +119,7 @@ struct FakePlatform {
     events: RefCell<Vec<String>>,
     install_error: Option<&'static str>,
     dashboard_ready: bool,
+    service_error: Option<&'static str>,
     enable_error: bool,
     settings_error: bool,
     detected: Vec<&'static str>,
@@ -132,6 +133,7 @@ impl Default for FakePlatform {
             events: RefCell::new(Vec::new()),
             install_error: None,
             dashboard_ready: true,
+            service_error: None,
             enable_error: false,
             settings_error: false,
             detected: vec!["pi"],
@@ -184,7 +186,7 @@ impl pontia::setup::SetupPlatform for FakePlatform {
                 .map(|(_, home)| home.display().to_string())
                 .unwrap_or_else(|| "-".to_string())
         ));
-        Ok(())
+        self.service_error.map_or(Ok(()), |error| Err(error.into()))
     }
 
     fn persisted_environment_paths(&self, _: &Path) -> Result<Vec<(String, PathBuf)>, String> {
@@ -801,6 +803,25 @@ fn setup_applies_and_enables_only_selected_clients_without_consuming_extra_input
         );
         assert!(events.iter().any(|event| event.starts_with("start:")));
     }
+}
+
+#[test]
+fn setup_returns_service_health_failure_before_enabling_client() {
+    let root = tempfile::tempdir().unwrap();
+    let platform = FakePlatform {
+        service_error: Some("health check failed"),
+        ..Default::default()
+    };
+    let error = pontia::setup::run(
+        Some("pi"),
+        &mut Cursor::new(""),
+        &mut Vec::new(),
+        &vars(root.path(), &root.path().join("pontia")),
+        &platform,
+    )
+    .unwrap_err();
+    assert!(error.contains("health check failed"));
+    assert!(platform.enabled.borrow().is_empty());
 }
 
 #[test]

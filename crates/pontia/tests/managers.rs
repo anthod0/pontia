@@ -282,48 +282,106 @@ fn launchd_failure_diagnostic_includes_the_service_status_output() {
 
 #[test]
 fn launchd_replaces_changed_loaded_definition() {
+    let target = "gui/501/dev.pontia.pontiad";
+    let path = "/Users/alice/Library/LaunchAgents/dev.pontia.pontiad.plist";
     let runner = FakeRunner::with_outputs(vec![
         output(0, "", ""),
-        output(0, "", ""),
+        output(0, "state = running", ""),
+        output(113, "", "Could not find service"),
+        output(5, "", "Bootstrap failed: 37: Operation already in progress"),
         output(0, "", ""),
     ]);
-    let manager = LaunchdManager::new(&runner, 501);
-
-    manager
-        .apply(
-            Path::new("/Users/alice/Library/LaunchAgents/dev.pontia.pontiad.plist"),
-            true,
-            true,
-            ServiceStatus {
-                enabled: EnabledState::Enabled,
-                loaded: true,
-                run_state: RunState::Running,
-            },
-        )
-        .expect("apply succeeds");
-
+    LaunchdManager::new(&runner, 501)
+        .apply(Path::new(path), true, true, running_launch_agent())
+        .unwrap();
+    let calls = runner.calls.borrow();
+    let args: Vec<_> = calls.iter().map(|(_, args)| args.as_slice()).collect();
     assert_eq!(
-        runner.calls.into_inner(),
-        vec![
-            (
-                "launchctl".to_string(),
-                vec!["bootout", "gui/501/dev.pontia.pontiad"]
-                    .into_iter()
-                    .map(String::from)
-                    .collect()
-            ),
-            (
-                "launchctl".to_string(),
-                vec![
-                    "bootstrap",
-                    "gui/501",
-                    "/Users/alice/Library/LaunchAgents/dev.pontia.pontiad.plist"
-                ]
-                .into_iter()
-                .map(String::from)
-                .collect()
-            ),
+        args,
+        [
+            vec!["bootout", target],
+            vec!["print", target],
+            vec!["print", target],
+            vec!["bootstrap", "gui/501", path],
+            vec!["bootstrap", "gui/501", path],
         ]
+    );
+}
+
+fn running_launch_agent() -> ServiceStatus {
+    ServiceStatus {
+        enabled: EnabledState::Enabled,
+        loaded: true,
+        run_state: RunState::Running,
+    }
+}
+
+#[test]
+fn launchd_propagates_permanent_reload_errors() {
+    for (outputs, diagnostic) in [
+        (
+            vec![output(0, "", ""), output(1, "", "Permission denied")],
+            "Permission denied",
+        ),
+        (
+            vec![
+                output(0, "", ""),
+                output(113, "", "Could not find service"),
+                output(5, "", "Input/output error"),
+            ],
+            "Input/output error",
+        ),
+    ] {
+        let runner = FakeRunner::with_outputs(outputs);
+        let error = LaunchdManager::new(&runner, 501)
+            .apply(
+                Path::new("/agent.plist"),
+                true,
+                true,
+                running_launch_agent(),
+            )
+            .unwrap_err();
+        assert!(error.contains(diagnostic), "{error}");
+    }
+}
+
+#[test]
+fn launchd_returns_last_bootstrap_error_if_teardown_stays_in_progress() {
+    let mut outputs = vec![output(0, "", ""), output(113, "", "Could not find service")];
+    outputs.extend((0..100).map(|_| output(5, "", "37: Operation already in progress")));
+    let runner = FakeRunner::with_outputs(outputs);
+    let error = LaunchdManager::new(&runner, 501)
+        .apply(
+            Path::new("/agent.plist"),
+            true,
+            true,
+            running_launch_agent(),
+        )
+        .unwrap_err();
+    assert!(
+        error.contains("37: Operation already in progress"),
+        "{error}"
+    );
+}
+
+#[test]
+fn launchd_times_out_if_bootout_leaves_job_loaded() {
+    let runner = FakeRunner::with_outputs((0..100).map(|_| output(0, "", "")).collect());
+    let error = LaunchdManager::new(&runner, 501)
+        .apply(
+            Path::new("/agent.plist"),
+            true,
+            true,
+            running_launch_agent(),
+        )
+        .unwrap_err();
+    assert!(error.contains("timed out"), "{error}");
+    assert!(
+        runner
+            .calls
+            .borrow()
+            .iter()
+            .all(|(_, args)| args[0] != "bootstrap")
     );
 }
 

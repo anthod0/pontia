@@ -191,7 +191,13 @@ where
         .iter()
         .flat_map(|setup| setup.service_environment_paths())
         .collect::<Vec<_>>();
-    platform.start_service(&config, changed, &paths)?;
+    platform.start_service(&config, changed, &paths).map_err(|error| {
+        if mode == SetupMode::Explicit {
+            format!("Service setup failed before client enablement: {error}. Retry `pontia setup` after resolving the service error.")
+        } else {
+            error
+        }
+    })?;
     writeln!(
         output,
         "{}",
