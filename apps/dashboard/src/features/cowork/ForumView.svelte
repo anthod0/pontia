@@ -4,7 +4,7 @@
   import TopicFilter from './TopicFilter.svelte'
   import { Button } from '$lib/components/ui/button'
   import MessageTime from '$lib/components/MessageTime.svelte'
-  import { errorAlert, emptyState, loadingState } from './CoworkPresentation.svelte'
+  import { errorAlert, emptyState, topicsSkeleton } from './CoworkPresentation.svelte'
   import { useCowork } from './context'
   import type { Team, ChannelSummary, TopicPage, TopicStatus, TopicListItem } from './types'
   import type { createTeamSession } from './teamSession.svelte'
@@ -65,7 +65,7 @@
         <span class="col-span-2 truncate text-xs text-muted-foreground">{preview === null ? 'Message deleted' : preview || 'Attachment'}</span>
       </a>
     {/each}
-    {#if loading && !rows.length}{@render loadingState('Loading topics…')}
+    {#if loading && !rows.length}{@render topicsSkeleton()}
     {:else if !rows.length && !error}{@render emptyState(status === 'open' ? 'No open topics' : 'No closed topics')}{/if}
     {#if cursor}<Button variant="ghost" disabled={loading} onclick={() => load(true)}>Load more topics</Button>{/if}
   </div></div>

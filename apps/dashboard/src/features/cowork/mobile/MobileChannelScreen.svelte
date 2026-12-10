@@ -1,7 +1,7 @@
 <script lang="ts">
   import MobileForumScreen from './MobileForumScreen.svelte'
   import MessageTime from '$lib/components/MessageTime.svelte'
-  import { errorAlert, emptyState, loadingState } from '../CoworkPresentation.svelte'
+  import { errorAlert, emptyState, messageSkeleton } from '../CoworkPresentation.svelte'
   import { Badge } from '$lib/components/ui/badge'
   import { Button } from '$lib/components/ui/button'
   import { provideEnglish } from '$lib/i18n/context'
@@ -197,7 +197,7 @@
           {/if}
         </article>
       {:else}{#if !error}{@render emptyState('No messages yet')}{/if}{/each}
-    {:else if !error}{@render loadingState('Loading messages…')}{/if}
+    {:else if !error}{@render messageSkeleton('Loading messages…', channel?.kind === 'dm' ? 'mobile-dm' : 'mobile-channel')}{/if}
   </div>
   {#if snapshot && channel}
     <div class="-mx-1 -mb-4 pb-[max(.5rem,env(safe-area-inset-bottom))]">

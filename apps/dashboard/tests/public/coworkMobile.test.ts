@@ -138,6 +138,24 @@ async function publicMode(enabled = true) {
   return { data, summary, deliver, close, cowork };
 }
 
+test("Team shows pending channel groups until the snapshot supplies navigation", async () => {
+  const { cowork } = await publicMode();
+  const fetch = cowork.getMockImplementation()!;
+  const pending = Promise.withResolvers<void>();
+  cowork.mockImplementation(async (path, body) => {
+    if (path.includes("/snapshot")) await pending.promise;
+    return fetch(path, body);
+  });
+  devicePage();
+  await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
+  expect(await screen.findByRole("status", { name: "Loading channels…" })).toBeVisible();
+  expect(screen.getByRole("status", { name: "Loading direct messages…" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "# general" })).toBeNull();
+  pending.resolve();
+  expect(await screen.findByRole("button", { name: "# general" })).toBeVisible();
+  expect(screen.queryByRole("status", { name: "Loading channels…" })).toBeNull();
+});
+
 test("local Device screen exposes only its existing tabs and settings", () => {
   const required = vi.spyOn(context, "useCowork");
   devicePage();

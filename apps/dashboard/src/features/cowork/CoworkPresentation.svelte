@@ -7,7 +7,7 @@
   import { Skeleton } from '$lib/components/ui/skeleton'
   import { Button } from '$lib/components/ui/button'
   import { Badge } from '$lib/components/ui/badge'
-  export { teamSummary, teamAvatar, countBadge, errorAlert, loadingState, emptyState }
+  export { teamSummary, teamAvatar, countBadge, errorAlert, messageSkeleton, composerSkeleton, topicsSkeleton, emptyState }
 </script>
 
 {#snippet teamAvatar(name: string, image?: string | null, size = 'size-8', profile = false)}
@@ -57,9 +57,36 @@
       </Alert.Action>{/if}
   </Alert.Root>
 {/snippet}
-{#snippet loadingState(label: string)}
-  <div role="status" class="grid w-full gap-2 p-3">
-    <span class="sr-only">{label}</span><Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-48 max-w-full" />
+{#snippet messageSkeleton(label: string, layout: 'channel' | 'dm' | 'mobile-channel' | 'mobile-dm' | 'opening')}
+  {@const mobile = layout === 'mobile-channel' || layout === 'mobile-dm'}
+  <div role="status" aria-label={label} class="grid gap-4">
+    {#each (layout === 'opening' ? [0] : [0, 1, 2]) as row (row)}
+      <div class="flex gap-3">
+        {#if !mobile}<Skeleton class="size-9 shrink-0 rounded-full" />{/if}
+        <div class={['min-w-0 flex-1', mobile && 'grid gap-1']}>
+          <div class={['flex items-center gap-2', layout === 'channel' ? 'h-7' : 'h-5']}><Skeleton class="h-3.5 w-20"/><Skeleton class="h-3 w-12"/></div>
+          <div class="flex items-center text-sm leading-relaxed h-[1lh]"><Skeleton class={row === 1 ? 'h-3.5 w-1/3' : 'h-3.5 w-2/3'}/></div>
+          {#if layout === 'mobile-channel'}<div class="flex h-11 items-center px-2.5"><Skeleton class="h-3 w-16" /></div>{/if}
+        </div>
+      </div>
+    {/each}
+  </div>
+{/snippet}
+{#snippet composerSkeleton(mobile = false)}
+  <div aria-hidden="true" class={['mx-auto flex w-full items-center gap-2 rounded-composer border bg-background', mobile ? 'min-h-[58px] p-1' : 'max-w-[760px] p-1.5']}>
+    <Skeleton class={mobile ? 'mobile-icon mb-0.5 rounded-full' : 'size-8 rounded-full'} />
+    <Skeleton class="h-3 w-28" />
+    <Skeleton class={['ml-auto rounded-full', mobile ? 'mobile-icon mb-0.5' : 'h-9 w-9 sm:w-20']} />
+  </div>
+{/snippet}
+{#snippet topicsSkeleton(mobile = false)}
+  <div role="status" aria-label="Loading topics…">
+    {#each [0, 1, 2] as row (row)}
+      <div class={['grid gap-1 border-b py-2', mobile ? 'min-h-11' : 'px-3']}>
+        <div class="flex h-5 items-center justify-between"><Skeleton class="h-3.5 w-1/3" /><Skeleton class="h-3 w-10" /></div>
+        <Skeleton class="h-3 w-2/3" />
+      </div>
+    {/each}
   </div>
 {/snippet}
 {#snippet emptyState(title: string, description?: string, icon?: Snippet)}

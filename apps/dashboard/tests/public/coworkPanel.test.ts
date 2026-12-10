@@ -257,6 +257,12 @@ test("starts the requested channel feed while its team snapshot is pending", asy
       signal: expect.any(AbortSignal),
     }),
   );
+  expect(screen.getByRole("status", { name: "Loading messages…" })).toBeVisible();
+  expect(screen.getByRole("complementary", { name: "Members" })).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   const signal = request.mock.calls.find(([path]) => path.endsWith("/messages"))![2].signal;
   view.unmount();
   expect(signal.aborted).toBe(true);

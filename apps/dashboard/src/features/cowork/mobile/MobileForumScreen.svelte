@@ -3,7 +3,7 @@
   import TopicFilter from '../TopicFilter.svelte'
   import { Button } from '$lib/components/ui/button'
   import MessageTime from '$lib/components/MessageTime.svelte'
-  import { errorAlert, emptyState, loadingState } from '../CoworkPresentation.svelte'
+  import { errorAlert, emptyState, topicsSkeleton } from '../CoworkPresentation.svelte'
   import { useCowork } from '../context'
   import type { createTeamSession } from '../teamSession.svelte'
   import type { ChannelSummary, Team, TopicPage, TopicStatus, TopicSummary } from '../types'
@@ -64,6 +64,6 @@
     <MessageTime value={topic.last_message_at} class="text-xs text-muted-foreground" />
     {#if topic.latest_reply}<small class="col-span-2 truncate">{topic.latest_reply.body || 'Attachment'}</small>{/if}
   </button>
-{:else}{#if loading}{@render loadingState('Loading topics…')}
+{:else}{#if loading}{@render topicsSkeleton(true)}
 {:else if !error}{@render emptyState(status === 'open' ? 'No open topics' : 'No closed topics')}{/if}{/each}
 {#if cursor}<Button variant="ghost" disabled={loading} onclick={() => load(true)}>Load more topics</Button>{/if}

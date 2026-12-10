@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { Skeleton } from '$lib/components/ui/skeleton'
   import DevTeamEntry from "./DevTeamEntry.svelte"
-  import { teamSummary, teamAvatar, countBadge, errorAlert, loadingState } from './CoworkPresentation.svelte'
+  import { teamSummary, teamAvatar, countBadge, errorAlert, messageSkeleton, topicsSkeleton, composerSkeleton } from './CoworkPresentation.svelte'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import TeamSettings from './TeamSettings.svelte'
   import GearIcon from 'phosphor-svelte/lib/GearIcon'
@@ -35,6 +36,7 @@
   import ChatsIcon from 'phosphor-svelte/lib/ChatsIcon'
   import { CoworkError } from './context'
   import Channel from './Channel.svelte'
+  import { isMobileShell } from '$lib/hooks/shellMode.svelte'
 
   const access = useCowork()
   const { api, summary } = access
@@ -70,7 +72,6 @@
         : (channels.find((c) => c.id === current?.last_channel_id) ?? channels.find((c) => c.is_default)),
   )
   const { calibrate } = session
-  const feedId = $derived(channelId ?? selected?.id)
   $effect(() => {
     if (!slug && !summary.refreshing && !summary.error && teams[0]) {
       void goto('/teams/' + teams[0].slug, { replaceState: true })
@@ -290,21 +291,42 @@
             </Sidebar.Menu>
           </Sidebar.Group>
         {/each}
+      {:else if !summary.error && !session.error && (!summary.ready || current)}
+        {#each ['Channels', 'Direct messages'] as label (label)}
+          <Sidebar.Group><Sidebar.GroupLabel>{label}</Sidebar.GroupLabel>
+            <Sidebar.Menu><Sidebar.MenuItem><div class="flex h-8 items-center gap-2 px-2">
+              {#if label === 'Direct messages'}<Skeleton class="size-5 rounded-full" />{/if}<Skeleton class="h-3 w-20" />
+            </div></Sidebar.MenuItem></Sidebar.Menu>
+          </Sidebar.Group>
+        {/each}
       {/if}
     {/snippet}
   </AppSidebar>
   {#if current && settings && session.snapshot && !session.error}
     <TeamSettings bind:data={session.snapshot} refresh={() => calibrate(true)} onExit={() => void goto('/teams')} />
-  {:else if settings && current}
-    <main class="m-auto">
+  {:else if settings && (current || (!summary.ready && !summary.error))}
+    <main class="flex min-w-0 flex-1 flex-col bg-surface">
       {#if session.error}{@render errorAlert(session.error, () => calibrate(true), 'Reload')}
-      {:else}{@render loadingState('Loading team settings…')}{/if}
+      {:else}
+        <header class="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-5"><Skeleton class="size-6" /><Skeleton class="h-4 w-32" /></header>
+        <div class="px-6 lg:px-10"><div role="status" aria-label="Loading team settings…" class="mx-auto grid max-w-[720px] gap-8 pt-5">
+          {#if current?.role === 'member'}
+            <div class="mt-4 flex items-center gap-4"><Skeleton class="size-16 rounded-panel" /><Skeleton class="h-5 w-32" /></div>
+          {:else}
+            <div class="flex h-10 items-center gap-6 border-b">{#each [0,1,2,3] as tab (tab)}<Skeleton class="h-4 w-12" />{/each}</div>
+            <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-6 max-sm:grid-cols-1">
+              <Skeleton class="size-20 rounded-panel max-sm:justify-self-center" />
+              <div class="grid gap-2"><Skeleton class="h-4 w-12" /><Skeleton class="h-8 w-full" /><Skeleton class="mt-2 h-4 w-20" /><Skeleton class="h-16 w-full" /></div>
+            </div>
+          {/if}
+        </div></div>
+      {/if}
     </main>
   {:else if current || (!summary.error && (!summary.ready || (!slug && teams.length)))}
     <div class="flex min-w-0 flex-1 flex-col">
       {#if session.error}{@render errorAlert(session.error, () => calibrate(true))}{/if}
       <div class="flex min-h-0 flex-1">
-        {#key current?.id + '/' + feedId + '/' + (topicId ?? newTopic)}
+        {#key current?.id + '/' + selected?.id + '/' + (topicId ?? newTopic)}
           <FileDropZone>
             {#if current && snapshot && selected && newTopic && (selected.kind === 'forum' || selected.kind === 'channel')}
               <NewTopicView team={current} channel={selected} {snapshot} />
@@ -315,11 +337,10 @@
               {#if current.role === 'owner' && page.url.searchParams.get('members') === 'settings'}
                 <ChannelSettings team={current} channel={selected} onUpdated={session.updateChannel} onArchived={() => calibrate(true)} onClose={() => goto(page.url.pathname)} />
               {/if}
-            {:else if snapshot && selected && !topicId && !newTopic}
+            {:else if !topicId && !newTopic && (selected || page.url.searchParams.get('topics') !== 'all')}
               <Channel
                 team={current}
                 channel={selected}
-                channelId={feedId}
                 {snapshot}
                 presence={session.presence}
                 takeInitialFeed={session.takeInitialFeed}
@@ -328,7 +349,21 @@
                 onUpdated={session.updateChannel}
                 loadingError={!!session.error}
               />
-            {:else}{@render loadingState('Loading channel…')}{/if}
+            {:else if !session.error}
+              <main class="flex min-w-0 flex-1 flex-col bg-surface" aria-busy="true">
+                <header class="flex h-14 shrink-0 items-center border-b bg-card px-5"><Skeleton class="h-4 w-36" /></header>
+                {#if newTopic}
+                  <div class="mx-auto grid w-full max-w-3xl gap-4 p-5">
+                    <div class="grid gap-2"><Skeleton class="h-4 w-20" /><Skeleton class="h-8 w-full" /></div>
+                    {#if page.url.searchParams.has('from')}<Skeleton class="h-8 w-full" />{:else}{@render composerSkeleton(isMobileShell())}{/if}
+                  </div>
+                {:else}<div class="min-h-0 flex-1 overflow-auto p-5"><div class="mx-auto max-w-3xl">
+                  {#if topicId}<section class="rounded-panel border bg-card p-4">{@render messageSkeleton('Loading topic…', 'opening')}</section>
+                  {:else}{@render topicsSkeleton()}{/if}
+                </div></div>{/if}
+                {#if topicId}<div class="px-8 pb-5">{@render composerSkeleton()}</div>{/if}
+              </main>
+            {/if}
           </FileDropZone>
         {/key}
       </div>

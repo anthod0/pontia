@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { Skeleton } from '$lib/components/ui/skeleton'
   import type { TeamPresence } from './presence.svelte'
   import type { Team, TeamSnapshot, ChannelSummary } from './types'
   import MessageRow from './MessageRow.svelte'
   import * as Popover from '$lib/components/ui/popover'
 
-  import { emptyState, errorAlert, loadingState } from './CoworkPresentation.svelte'
+  import { emptyState, errorAlert, messageSkeleton, composerSkeleton } from './CoworkPresentation.svelte'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import * as Item from '$lib/components/ui/item'
   import * as Avatar from '$lib/components/ui/avatar'
@@ -65,7 +66,7 @@
   let busy = $state(false)
   const narrow = new IsMobile()
   const panel = $derived(page.url.searchParams.get('members'))
-  const showSettings = $derived(panel === 'settings' && team?.role === 'owner' && channel?.kind === 'channel')
+  const showSettings = $derived(panel === 'settings' && team?.role !== 'member' && (!channel || channel.kind === 'channel'))
   const showMembers = $derived(!showSettings && (panel === '1' || (!narrow.current && panel !== '0')))
   let feed: HTMLElement
   const lifetime = new AbortController()
@@ -154,9 +155,9 @@
           <Avatar.GroupCount class="size-6">{snapshot.members.length}</Avatar.GroupCount>
         </Avatar.Group>
       </Button>
-    {/if}
+    {:else}<Skeleton class="h-4 w-28" /><Skeleton class="h-3 w-24" /><Skeleton class="ml-auto h-6 w-16 rounded-full" />{/if}
   </header>
-  {#if team && channel?.is_default && channelFeed && !channelFeed.loading && !team.onboarding_dismissed_at && !dismissed && !(hasBot && invited)}
+  {#if team && channel?.is_default && snapshot && !team.onboarding_dismissed_at && !dismissed && !(hasBot && invited)}
     <Item.Root size="sm" class="rounded-none border-b bg-card px-5" aria-label="Team setup checklist">
       <strong class="inline-flex items-center gap-1">Create team <CheckIcon /></strong>
       {#if team.role === 'owner'}<Button
@@ -184,7 +185,7 @@
   <div class="min-h-0 flex-1 overflow-auto p-5" bind:this={feed} onscroll={() => viewport?.markVisible()}>
     <div class="mx-auto grid max-w-3xl gap-4">
       {#if !team || !channel || !snapshot || !channelFeed || !viewport || channelFeed.loading}
-        {#if !loadingError}{@render loadingState('Loading messages…')}{/if}
+        {#if !loadingError}{@render messageSkeleton('Loading messages…', channel?.kind === 'dm' ? 'dm' : 'channel')}{/if}
       {:else}
       {#if channelFeed.hasOlder}<Button variant="ghost" onclick={viewport.older}>Load earlier messages</Button>{/if}
       {#if !messages.length && !error}{@render emptyState('No messages yet')}{/if}
@@ -205,7 +206,7 @@
         onlineUserIds={snapshot.online_user_ids}
         refresh={viewport.refresh}
       />
-    {/if}
+    {:else if !loadingError}{@render composerSkeleton()}{/if}
   </div>
 </main>
 {#if showSettings && team && channel}
@@ -216,6 +217,11 @@
     onClose={() => setMembers(false)}
     onArchived={() => calibrate(true)}
   />
+{:else if showSettings}
+  <aside aria-label="Channel settings" aria-busy="true" class="flex w-full shrink-0 flex-col border-l bg-card md:w-[380px]">
+    <div class="flex h-12 items-center border-b pl-5 text-sm font-semibold">Channel settings</div>
+    <div class="grid gap-4 px-5 py-6"><Skeleton class="h-4 w-24" /><Skeleton class="h-8 w-full" /><Skeleton class="h-16 w-full" /></div>
+  </aside>
 {:else if showMembers}
     <div
       class="flex shrink-0 overflow-clip max-md:w-full max-md:flex-col max-md:[&>aside]:w-full max-md:[&>aside]:min-h-0 max-md:[&>aside]:flex-1"
@@ -238,7 +244,14 @@
           openBots={() => (botsOpen = true)}
         />
       {:else}
-        <aside aria-hidden="true" class="w-[300px] shrink-0 border-l bg-card"></aside>
+        <aside aria-label="Members" aria-busy="true" class="flex w-[300px] shrink-0 flex-col border-l bg-card">
+          <div class="flex h-12 items-center border-b px-3 text-sm font-medium">Members</div>
+          <div class="p-3"><Skeleton class="h-8 w-full" /></div>
+          <div class="flex-1 px-3">
+            {#each [0, 1, 2] as row (row)}<div class="flex min-h-11 items-center gap-2 px-1"><Skeleton class="size-7 rounded-full" /><Skeleton class="h-3 w-24" /></div>{/each}
+          </div>
+          <div class="grid gap-2 border-t p-3"><Skeleton class="h-8 w-full" />{#if team?.role === 'owner'}<Skeleton class="h-8 w-full" />{/if}</div>
+        </aside>
       {/if}
     </div>
 {/if}

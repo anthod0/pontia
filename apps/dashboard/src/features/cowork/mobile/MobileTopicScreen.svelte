@@ -4,7 +4,7 @@
   import { Button } from '$lib/components/ui/button'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import FileDropZone from '../../../components/chat/FileDropZone.svelte'
-  import { errorAlert, loadingState } from '../CoworkPresentation.svelte'
+  import { errorAlert, messageSkeleton, composerSkeleton } from '../CoworkPresentation.svelte'
   import TopicLayout from '../TopicLayout.svelte'
   import Composer from '../Composer.svelte'
   import MessageRow from '../MessageRow.svelte'
@@ -89,7 +89,7 @@
           {#each channelFeed.messages.filter(m => m.id !== opening.id) as message (message.id)}
             <MessageRow {message} {team} channelId={topicId} {snapshot} {channelFeed} {refresh} />
           {/each}
-        {:else if !error}{@render loadingState('Loading topic…')}{/if}
+        {:else if !error}<section class="rounded-panel border bg-card p-3">{@render messageSkeleton('Loading topic…', 'opening')}</section>{/if}
       </div>
       {#snippet composer()}
         {#if detail}
@@ -98,7 +98,7 @@
               <Composer mobile channelId={topicId} teamId={team.id} members={snapshot} onlineUserIds={snapshot.online_user_ids} label={detail.topic.name} refresh={viewport.refresh} />
             </FileDropZone>
           </div>
-        {/if}
+        {:else if !error}<div class="-mx-1 -mb-4 pb-[max(.5rem,env(safe-area-inset-bottom))]">{@render composerSkeleton(true)}</div>{/if}
       {/snippet}
     </TopicLayout>
   </div>

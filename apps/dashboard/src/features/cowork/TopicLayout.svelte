@@ -126,7 +126,7 @@
     This topic is closed to new replies.
     {#if authorized && !detail.parent_channel.archived_at}<Button size="sm" variant="outline" disabled={saving} onclick={toggleClosed}>Reopen topic</Button>{/if}
   </div>
-{:else if detail}
+{:else}
   {@render composer()}
 {/if}
 <Dialog.Root bind:open={renaming}><Dialog.Content aria-describedby={undefined}>

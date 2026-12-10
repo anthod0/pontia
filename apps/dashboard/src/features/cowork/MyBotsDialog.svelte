@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Skeleton } from '$lib/components/ui/skeleton'
   import type { BotChoice } from './api'
   import { Label } from '$lib/components/ui/label'
   import * as Item from '$lib/components/ui/item'
@@ -8,7 +9,7 @@
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
-  import { errorAlert, loadingState } from './CoworkPresentation.svelte'
+  import { errorAlert } from './CoworkPresentation.svelte'
   import { Checkbox } from '$lib/components/ui/checkbox'
   import { Button } from '$lib/components/ui/button'
   import BotAvatar from '../../components/bots/BotAvatar.svelte'
@@ -176,7 +177,7 @@
         </Dialog.Description>
       </Dialog.Header>
       {#if error}{@render errorAlert(error)}
-      {:else if !ready}{@render loadingState('Loading…')}
+      {:else if !ready}<div role="status" aria-label="Loading…" class="grid w-full gap-2"><Skeleton class="h-6 w-24" /><Skeleton class="h-4 w-2/3" /><div class="flex h-11 items-center gap-2"><Skeleton class="size-4" /><Skeleton class="size-7" /><Skeleton class="h-4 w-20" /></div><Skeleton class="mt-2 h-5 w-32" /><Skeleton class="h-9 w-full" /></div>
       {:else}
         <fieldset disabled={busy} class="grid gap-2">
           <legend class="font-medium">Add to team</legend>

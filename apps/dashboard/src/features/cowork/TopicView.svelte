@@ -3,7 +3,7 @@
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import { Button } from '$lib/components/ui/button'
-  import { errorAlert, loadingState } from './CoworkPresentation.svelte'
+  import { errorAlert, messageSkeleton, composerSkeleton } from './CoworkPresentation.svelte'
   import { createChannelFeed } from './channelFeed.svelte'
   import { channelViewport } from './channelViewport'
   import { useCowork } from './context'
@@ -88,11 +88,11 @@
           {#each channelFeed.messages.filter(m => m.id !== opening.id) as message (message.id)}
             <MessageRow {message} {team} channelId={topicId} {snapshot} {channelFeed} {refresh} />
           {/each}
-        {:else if !error}{@render loadingState('Loading topic…')}{/if}
+        {:else if !error}<section class="rounded-panel border bg-card p-4">{@render messageSkeleton('Loading topic…', 'opening')}</section>{/if}
       </div>
     </div>
     {#snippet composer()}
-      {#if detail}<div class="px-8 pb-5"><Composer channelId={topicId} teamId={team.id} members={snapshot} onlineUserIds={snapshot.online_user_ids} label={detail.topic.name} refresh={viewport.refresh} /></div>{/if}
+      {#if detail}<div class="px-8 pb-5"><Composer channelId={topicId} teamId={team.id} members={snapshot} onlineUserIds={snapshot.online_user_ids} label={detail.topic.name} refresh={viewport.refresh} /></div>{:else if !error}<div class="px-8 pb-5">{@render composerSkeleton()}</div>{/if}
     {/snippet}
   </TopicLayout>
 </main>

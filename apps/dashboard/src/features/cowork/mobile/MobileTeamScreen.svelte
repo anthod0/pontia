@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Skeleton } from '$lib/components/ui/skeleton'
   import DevTeamEntry from "../DevTeamEntry.svelte"
   import { humanAvatar } from '../MembersPanel.svelte'
   import ChannelSettings from '../ChannelSettings.svelte'
@@ -6,7 +7,7 @@
   import InviteDialog from '../InviteDialog.svelte'
   import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon'
   import SignInIcon from 'phosphor-svelte/lib/SignInIcon'
-  import { teamSummary, teamAvatar, errorAlert, countBadge, loadingState } from '../CoworkPresentation.svelte'
+  import { teamSummary, teamAvatar, errorAlert, countBadge } from '../CoworkPresentation.svelte'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import RobotIcon from 'phosphor-svelte/lib/RobotIcon'
   import GearIcon from 'phosphor-svelte/lib/GearIcon'
@@ -121,6 +122,12 @@
   }
 </script>
 
+{#snippet channelListSkeleton(kind: string)}
+  <div class="rounded-panel border bg-card px-3" role="status" aria-label={kind === 'dm' ? 'Loading direct messages…' : 'Loading channels…'}>
+    <div class="flex min-h-[52px] items-center gap-3"><Skeleton class={kind === 'dm' ? 'size-8 rounded-full' : 'size-4'} /><Skeleton class="h-4 w-24" /></div>
+  </div>
+{/snippet}
+
 {#each screens as screen (screen)}
   {@const view = screen.view}
   {@const overlayTeam = access.summary.teams.find(t => t.id === screen.teamId)}
@@ -232,7 +239,7 @@
             {/each}
           {/if}
         {/each}
-      </nav>{/if}
+      </nav>{:else if !snapshot && !error}{@render channelListSkeleton(kind)}{/if}
   {/each}
   <nav class="mt-4 divide-y rounded-panel border bg-card px-3">
     <button class="mobile-row" onclick={() => (bots = true)}>
@@ -244,7 +251,10 @@
 {:else if access.summary.error}{@render errorAlert(String(access.summary.error), () =>
     access.summary.refresh(),
   )}
-{:else if !access.summary.ready}{@render loadingState('Loading teams…')}
+{:else if !access.summary.ready}<div role="status" aria-label="Loading teams…" class="grid gap-2"><Skeleton class="my-1 h-4 w-28" /><Skeleton class="h-5 w-32" /></div>
+  <div class="flex items-center rounded-panel border bg-card px-3"><Skeleton class="my-4 h-5 w-40" /></div>
+  {#each ['channel','dm'] as kind (kind)}<h2 class="mt-5 font-semibold">{kind === 'dm' ? 'Direct messages' : 'Channels'}</h2>{@render channelListSkeleton(kind)}{/each}
+  <div class="mt-4 flex items-center rounded-panel border bg-card px-3"><Skeleton class="my-4 h-5 w-20" /></div>
 {:else}
   <p class="my-4">Chat with your team in channels and send tasks to your bots.</p>
   <button class="mobile-row" onclick={() => show('Create team')}>Create team</button>

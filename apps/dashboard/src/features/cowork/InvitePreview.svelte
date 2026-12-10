@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { Skeleton } from '$lib/components/ui/skeleton'
   import type { InvitePreview } from './api'
-  import { teamAvatar, errorAlert, loadingState } from './CoworkPresentation.svelte'
+  import { teamAvatar, errorAlert } from './CoworkPresentation.svelte'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
   import * as Card from '$lib/components/ui/card'
   import { goto } from '$app/navigation'
@@ -133,7 +134,7 @@
           >
             {host.signInUrl ? 'Sign in and join' : existing ? 'Open team' : 'Join team'}
           </Button><Button variant="link" href="/">Maybe later</Button>
-        {:else if !error}{@render loadingState('Loading invite…')}{/if}
+        {:else if !error}<div role="status" aria-label="Loading invite…" class="grid w-full justify-items-center gap-4"><Skeleton class="h-6 w-44" /><Skeleton class="size-16 rounded-field" /><Skeleton class="h-8 w-36" /><Skeleton class="h-6 w-24" /><Skeleton class="h-5 w-48" /><Skeleton class="h-5 w-36" /><Skeleton class="h-5 w-2/3" /><Skeleton class="h-10 w-full" /><Skeleton class="h-9 w-24" /></div>{/if}
         {#if error || (!host.signInUrl && host.loadError)}{@render errorAlert(
             error || String(host.loadError),
             () => {
