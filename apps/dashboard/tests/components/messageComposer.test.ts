@@ -91,13 +91,12 @@ test("selects slash commands with arrow keys, completes with Tab, and executes w
 });
 
 test.each(["Enter", "Tab"])(
-  "opens a filtered topic with %s and keeps surrounding draft text",
+  "selects a filtered topic with %s and clears the query",
   async (key) => {
     const onSelectTopic = vi.fn();
     const onSubmit = vi.fn();
     render(MessageComposer, {
       value: "",
-      onCreateTopic: vi.fn(),
       topics: [
         { id: "one", title: "Design review", color: "blue" },
         { id: "two", title: "Release review", color: "green" },
@@ -107,14 +106,33 @@ test.each(["Enter", "Tab"])(
       onSubmit,
     });
     const editor = screen.getByRole("textbox");
-    await userEvent.type(editor, "draft #REVIEW");
+    await userEvent.type(editor, "#");
+    expect(await screen.findByRole("option", { name: "Other" })).toBeInTheDocument();
+    await userEvent.keyboard("REVIEW");
     await screen.findByRole("option", { name: "Design review" });
     expect(screen.getAllByRole("option")).toHaveLength(2);
     await fireEvent.keyDown(editor, { key: "ArrowDown" });
     await fireEvent.keyDown(editor, { key });
     expect(onSelectTopic).toHaveBeenCalledExactlyOnceWith("two");
-    expect(editor.textContent).toBe("draft ");
+    expect(editor.textContent).toBe("");
     expect(onSubmit).not.toHaveBeenCalled();
+  },
+);
+
+test.each(["draft", "draft ", " ", "draft{Shift>}{Enter}{/Shift}"])(
+  "keeps a hash after %j in the message body",
+  async (prefix) => {
+    const onSubmit = vi.fn();
+    render(MessageComposer, {
+      value: "",
+      topics: [{ id: "one", title: "Review", color: "blue" }],
+      onSubmit,
+    });
+    const editor = screen.getByRole("textbox");
+    await userEvent.type(editor, prefix + "#Review");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await fireEvent.keyDown(editor, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledOnce();
   },
 );
 
