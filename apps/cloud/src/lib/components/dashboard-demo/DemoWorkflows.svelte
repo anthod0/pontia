@@ -37,7 +37,7 @@
 </script>
 
 {#snippet status()}
-	<span class="inline-flex shrink-0 items-center gap-1 font-medium text-busy"><span class="size-1.5 rounded-full bg-current"></span>Running</span>
+	<span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-busy"><span class="size-1.5 rounded-full bg-current"></span>Running</span>
 {/snippet}
 
 {#snippet progress()}
@@ -46,9 +46,9 @@
 	</div>
 {/snippet}
 
-<div class="flex h-full min-h-0 flex-col text-(length:--workflow-font-size) leading-snug">
+<div class="flex h-full min-h-0 flex-col text-sm leading-snug">
 	{#if detail}
-		<div class="flex min-h-[3.1em] shrink-0 items-center gap-2 px-[0.8em] text-[0.9em] text-heading">
+		<div class="flex min-h-[3.1em] shrink-0 items-center gap-1 px-2 text-xs whitespace-nowrap text-heading">
 			<button class="mr-auto inline-flex items-center gap-1 rounded-action px-1 py-1 hover:bg-muted" onclick={() => { detail = false; expanded = null; }}><ArrowLeftIcon />All workflows</button>
 			<span class="inline-flex items-center gap-1"><QuotesIcon />Quote</span>
 			<span class="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-1"><PauseIcon weight="fill" />Pause</span>
@@ -73,7 +73,7 @@
 						{#each stage.nodes as node}
 							<div class={['rounded-item', expanded === node.id ? 'bg-selected' : 'hover:bg-muted']}>
 								<button class="grid w-full grid-cols-[1.15em_minmax(0,1fr)_1em] items-start gap-[0.65em] p-[0.6em] text-left" aria-expanded={expanded === node.id} onclick={() => expanded = expanded === node.id ? null : node.id}>
-									<span class="grid h-[1.4em] place-items-center">{#if node.done}<CheckCircleIcon weight="fill" class="size-[1.15em] text-success" />{:else}<span class="size-[0.6em] rounded-full bg-busy ring-2 ring-busy/25"></span>{/if}</span>
+									<span class="grid h-[1.4em] place-items-center">{#if node.done}<CheckCircleIcon weight="fill" class="size-[1.15em] text-success" />{:else}<span class="size-3.5 rounded-full bg-busy ring-2 ring-busy/25"></span>{/if}</span>
 									<span class="min-w-0">
 										<span class="flex items-baseline gap-1"><span class="flex-1 truncate font-medium text-heading">{node.title}</span><span class={['text-[0.87em] font-medium', node.done ? 'text-success' : 'text-busy']}>{node.done ? 'Done' : 'Running'}</span></span>
 										<span class="mt-0.5 flex flex-wrap items-center gap-1 text-[0.82em] text-muted-foreground"><code class="text-foreground">{node.id}</code>{#if node.inputs.length} · <ArrowElbowDownRightIcon /><code>{node.inputs.join(', ')}</code>{/if}{#if thread === node.session} · <span class="text-primary">This session</span>{/if}</span>
@@ -81,7 +81,7 @@
 									<span class="grid h-[1.5em] place-items-center text-muted-foreground">{#if expanded === node.id}<CaretUpIcon />{:else}<CaretDownIcon />{/if}</span>
 								</button>
 								{#if expanded === node.id}
-									<dl class="grid grid-cols-[5em_1fr] items-center gap-x-2 gap-y-1.5 pt-1 pr-2 pb-3 pl-[2.6em] text-[0.87em]">
+									<dl class="-mx-1 grid grid-cols-[5em_1fr] items-center gap-x-2 gap-y-1.5 pt-1 pr-2 pb-3 pl-[2.6em] text-[0.87em]">
 										<dt>Session</dt><dd class="flex items-center gap-1.5"><span class={['size-1.5 rounded-full', node.done ? 'bg-inactive' : 'bg-busy']}></span>{node.done ? 'Exited' : 'Working'}</dd>
 										<dt>Client</dt><dd class="flex items-center gap-1.5"><img class="size-[1em]" alt="" src={node.client === 'Codex' ? '/client-logos/codex.svg' : '/client-logos/claude-code.svg'} />{node.client}</dd>
 										<dt>Model</dt><dd>{node.client === 'Codex' ? 'GPT-5' : 'Claude Sonnet'}</dd>
@@ -104,16 +104,16 @@
 			{/each}
 		</div>
 	{:else}
-		<Tabs.Root value="active" class="min-w-0 flex-col gap-2 p-[0.85em]">
-			<Tabs.List aria-label="Workflows" class="h-[2.25em] self-start rounded-action p-0.5">
-				<Tabs.Trigger value="active" class="rounded-chip px-2">Active <span class="text-muted-foreground">1</span></Tabs.Trigger>
-				<Tabs.Trigger value="finished" class="rounded-chip px-2">Finished <span class="text-muted-foreground">0</span></Tabs.Trigger>
+		<Tabs.Root value="active" class="min-w-0 flex-col gap-3 p-3">
+			<Tabs.List aria-label="Workflows" class="h-[30px] self-start rounded-full! p-0.5">
+				<Tabs.Trigger value="active" class="h-full rounded-full! px-2.5 text-xs">Active <span class="text-muted-foreground">1</span></Tabs.Trigger>
+				<Tabs.Trigger value="finished" class="h-full rounded-full! px-2.5 text-xs">Finished <span class="text-muted-foreground">0</span></Tabs.Trigger>
 			</Tabs.List>
-			<Tabs.Content value="active" class="grid grid-cols-[minmax(0,1fr)_2.25em] items-center rounded-item hover:bg-muted">
-				<button class="min-w-0 space-y-1.5 rounded-item p-1.5 text-left" onclick={() => { expanded = null; detail = true; }}>
+			<Tabs.Content value="active" class="-mx-1 grid grid-cols-[minmax(0,1fr)_2.75rem] items-center rounded-item hover:bg-muted">
+				<button class="min-w-0 space-y-1.5 rounded-item px-2 py-2.5 text-left" onclick={() => { expanded = null; detail = true; }}>
 					<span class="flex items-center gap-1"><strong class="min-w-0 flex-1 truncate font-medium text-heading">{workflow}</strong>{@render status()}</span>
 					{@render progress()}
-					<span class="block text-muted-foreground">{completed}/{nodes.length} done · 1 active · Review · 8m</span>
+					<span class="block truncate text-xs text-muted-foreground">{completed}/{nodes.length} done · 1 active · Review · 8m</span>
 				</button>
 				<QuotesIcon class="justify-self-center" />
 			</Tabs.Content>

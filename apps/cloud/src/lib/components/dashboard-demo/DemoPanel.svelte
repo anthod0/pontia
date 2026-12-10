@@ -1,4 +1,14 @@
 <script lang="ts">
+	import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon';
+	import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon';
+	import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon';
+	import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon';
+	import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon';
+	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
+	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
+	import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon';
+	import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
+	import XIcon from 'phosphor-svelte/lib/XIcon';
 	import ChatsTeardropIcon from 'phosphor-svelte/lib/ChatsTeardropIcon';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
 	import CornersOutIcon from 'phosphor-svelte/lib/CornersOutIcon';
@@ -27,6 +37,7 @@
 	const botTabs: Panel[] = ['Files', 'Preview', 'Context', 'Messages', 'Workflows', 'Search', 'Git'];
 	const sessionTabs: Panel[] = ['Files', 'Preview', 'Git', 'Workflows'];
 	const lists = ['Todo', 'Bookmarks'] as const;
+	let previewWidth = $state(0);
 	const owner = $derived(conversationBot(thread));
 	const todos = $derived(savedMessages(thread, 'Todo'));
 	const bookmarks = $derived(savedMessages(thread, 'Bookmarks'));
@@ -49,19 +60,35 @@
 		<button class="grid size-7 shrink-0 place-items-center rounded-full hover:bg-muted" aria-label="Close sidebar" onclick={onclose}><CaretRightIcon class="size-4" /></button>
 	</header>
 	<Tabs.Content value="Messages" class="min-h-0 overflow-y-auto p-3">
-		<Tabs.Root bind:value={saved} class="flex-col">
-			<Tabs.List aria-label="Saved messages" class="h-8 w-fit rounded-full">
-				{#each lists as name}<Tabs.Trigger value={name} class="rounded-full px-3 aria-selected:bg-background aria-selected:text-heading">{name}<span class="text-xs text-muted-foreground">{name === 'Todo' ? todos.length : bookmarks.length}</span></Tabs.Trigger>{/each}
-			</Tabs.List>
+		<Tabs.Root bind:value={saved} class="min-w-0 flex-col gap-3">
+			<div class="flex flex-wrap items-center gap-1"><Tabs.List aria-label="Saved messages" class="h-[30px] w-fit rounded-full! p-0.5">
+				{#each lists as name}<Tabs.Trigger value={name} class="h-full rounded-full! px-2.5 text-xs aria-selected:bg-background aria-selected:text-heading">{name}<span class="text-xs text-muted-foreground">{name === 'Todo' ? todos.length : bookmarks.length}</span></Tabs.Trigger>{/each}
+			</Tabs.List>{#if thread.kind === 'Topic'}<span class="ml-auto flex items-center gap-1 px-1 text-xs text-muted-foreground"># This topic <CaretDownIcon /></span>{/if}</div>
 			{#each lists as name}
 				<Tabs.Content value={name}>
 					{#each name === 'Todo' ? todos : bookmarks as item}
-						<article class="mb-2 rounded-item border border-border bg-background p-3">
-							<div class="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-4"><BotAvatarMark shape="mochi" color={owner!.color} /></span>{owner!.title} <time>{item.message.time}</time></div>
-							<p class="text-[13px] leading-5"><DemoInline text={item.message.text} /></p>
-							{#if item.thread.kind === 'Topic'}<small class="mt-2 block text-muted-foreground"># {item.thread.title}</small>{/if}
+						<article class={name === 'Todo' ? 'mb-2 rounded-item border border-border bg-background p-3' : 'relative border-b border-border py-3 pr-8 last:border-0'}>
+							{#snippet topicTag()}
+								{#if item.thread.kind === 'Topic' && thread.kind === 'Bot'}<span class="my-1 inline-flex rounded-chip bg-muted px-2 py-0.5 text-xs text-muted-foreground"># {item.thread.title}</span>{/if}
+							{/snippet}
+							{#if name === 'Todo'}{@render topicTag()}{/if}
+							<div class="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-4"><BotAvatarMark shape="mochi" color={owner!.color} /></span>{owner!.title} {#if name === 'Bookmarks'}·{/if} <time>{item.message.time}</time></div>
+							<p class={name === 'Todo' ? 'line-clamp-3 text-[13px] leading-5' : 'line-clamp-2 text-sm'}><DemoInline text={item.message.text} /></p>
+							{#if name === 'Todo'}
+								<div aria-hidden="true" class="mt-2 flex flex-wrap items-center gap-1 text-xs font-medium">
+									<span class="action"><ChatsTeardropIcon />Context</span><span class="action ml-auto"><EyeSlashIcon />Mark done</span><span class="action"><QuotesIcon />Quote</span><span class="action rounded-full border border-border"><ArrowBendUpLeftIcon />Reply</span>
+								</div>
+							{:else}
+								<BookmarkSimpleIcon weight="fill" class="absolute top-3 right-1 size-4 text-muted-foreground" />{@render topicTag()}
+							{/if}
 						</article>
-					{:else}<p class="py-8 text-center text-muted-foreground">No open todos</p>{/each}
+					{:else}
+						<div class="flex flex-col items-center gap-2 p-6 text-center">
+							<span class="grid size-10 place-items-center rounded-item bg-muted">{#if name === 'Todo'}<CheckCircleIcon class="size-5" />{:else}<BookmarkSimpleIcon class="size-5" />{/if}</span>
+							<strong class="font-medium">{name === 'Todo' ? 'No todos' : 'No bookmarks yet'}</strong>
+							{#if name === 'Bookmarks'}<p class="text-sm text-muted-foreground">Choose Bookmark in the message menu.</p>{/if}
+						</div>
+					{/each}
 				</Tabs.Content>
 			{/each}
 		</Tabs.Root>
@@ -75,9 +102,13 @@
 	<Tabs.Content value="Files" class="flex min-h-0 flex-col">
 		<DemoFiles bind:file {recent} onopen={onopenfile} onclear={onclearfiles} />
 	</Tabs.Content>
-	<Tabs.Content value="Preview" class="min-h-0 overflow-y-auto">
-		<div class="m-3 flex items-center gap-2 rounded-field border border-border bg-background px-2 py-1.5 font-mono text-xs"><GlobeIcon />{url || previewUrl}</div>
-		<div class="m-3 overflow-hidden rounded-panel border border-border bg-background">
+	<Tabs.Content value="Preview" class="flex min-h-0 flex-col">
+		<div class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2">
+			<span class="min-w-0 flex-1 truncate rounded-field border border-border bg-background px-2 py-1">{url || previewUrl}</span>
+			{#each [ArrowClockwiseIcon, DesktopIcon, ArrowSquareOutIcon, XIcon] as Icon}<span class="grid size-7 shrink-0 place-items-center"><Icon class="size-4" /></span>{/each}
+		</div>
+		<div class="min-h-0 flex-1 overflow-hidden bg-white text-stone-800" bind:clientWidth={previewWidth}>
+		<div class="w-[1024px] origin-top-left" style:transform={`scale(${previewWidth / 1024})`}>
 			<div class="flex items-center gap-2 border-b border-border p-4 font-semibold"><span class="grid size-6 place-items-center rounded-field bg-primary text-primary-foreground">A</span> Atlas Studio</div>
 			<div class="p-4">
 				<p class="mb-1 text-xs text-muted-foreground">Workspace / Directory</p>
@@ -86,7 +117,8 @@
 					<div class="flex items-center gap-3 border-t border-border py-3"><FolderIcon class="size-5 text-primary" /><div><strong>{project}</strong><small class="block text-muted-foreground">{owner} · {milestone}</small></div></div>
 				{/each}
 			</div>
-		</div>
+		</div></div>
+		<div class="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border px-3 text-xs text-muted-foreground"><span>Page not showing correctly?</span><span class="flex items-center gap-1 font-medium text-primary">Open in new tab <ArrowSquareOutIcon /></span></div>
 	</Tabs.Content>
 	<Tabs.Content value="Workflows" class="min-h-0 overflow-hidden">
 		<DemoWorkflows bind:detail={workflowDetail} {thread} {onopensession} />
@@ -95,3 +127,8 @@
 		<DemoGit session={thread.kind === 'Session'} />
 	</Tabs.Content>
 </Tabs.Root>
+
+<style>
+	.action { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; }
+	.action :global(svg) { width: 12px; height: 12px; }
+</style>
