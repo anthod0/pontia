@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.18] - 2026-12-11
+
+### Added
+
+- The Dashboard shows failure details for Codex, Claude Code, Pi, OpenCode, and ACP Sessions. Depending on the failure, you can retry, sign in, or change the model.
+  Dashboard 可以显示 Codex、Claude Code、Pi、OpenCode 和 ACP Session 的失败详情。根据失败原因，可以重试、登录或切换模型。
+- In Bot chats and Topics, you can see which message failed. Workflows and scheduled runs also report the underlying Agent failure.
+  在 Bot 对话和 Topic 中可以看到哪条消息处理失败。Workflow 和定时任务的运行记录也会显示 Agent 的失败原因。
+
+### Changed
+
+- Public Cloud pages report anonymized errors. The privacy notice describes what is collected.
+  Cloud 公开页面会上报匿名化的错误信息，隐私说明列出了收集的内容。
+
+### Fixed
+
+- On macOS, Pontia.app uses a correctly scaled icon, and service reloads wait for launchd to remove the previous service.
+  在 macOS 上，Pontia.app 图标按正确比例显示。重新加载服务时会等待 launchd 移除旧服务。
+- Codex setup waits for its control socket to become ready. Passing an unknown argument to `pontiad` now produces an error before the daemon starts.
+  Codex 初始化时会等待控制套接字就绪。向 `pontiad` 传入未知参数时，会在守护进程启动前报错。
+
 ## [0.11.17] - 2026-12-10
 
 ### Added
@@ -1862,6 +1883,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.18]: https://github.com/anthod0/pontia/compare/v0.11.17...v0.11.18
 [0.11.17]: https://github.com/anthod0/pontia/compare/v0.11.16...v0.11.17
 [0.11.16]: https://github.com/anthod0/pontia/compare/v0.11.15...v0.11.16
 [0.11.15]: https://github.com/anthod0/pontia/compare/v0.11.14...v0.11.15
