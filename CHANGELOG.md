@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.19] - 2026-12-11
+
+### Added
+
+- The main Bot can use the CLI to create, rename, pin, and archive Topics.
+- Antigravity users can sign out directly from Pontia.
+
+### Changed
+
+- Starting a new Bot conversation requires guarded mode. Each Bot has its own `AGENTS.md`, and Bot and Topic Sessions receive the current user preferences at handoff.
+- In Bot chats and Topics, the Dashboard displays messages as soon as you send them. It groups consecutive failures and hides their notices after recovery.
+
+### Fixed
+
+- Each Bot chat and Topic shows its own todos and sidebar indicators. After you send a message, the Dashboard waits longer for a reply before showing a no-reply notice.
+- Pi Session history preserves the full timeline. Device login codes remain available until the login session ends.
+
 ## [0.11.18] - 2026-12-11
 
 ### Added
@@ -1883,6 +1900,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.19]: https://github.com/anthod0/pontia/compare/v0.11.18...v0.11.19
 [0.11.18]: https://github.com/anthod0/pontia/compare/v0.11.17...v0.11.18
 [0.11.17]: https://github.com/anthod0/pontia/compare/v0.11.16...v0.11.17
 [0.11.16]: https://github.com/anthod0/pontia/compare/v0.11.15...v0.11.16
