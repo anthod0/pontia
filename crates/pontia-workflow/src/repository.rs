@@ -85,6 +85,8 @@ impl WorkflowState {
                 "turn.interrupted",
                 "turn.failed",
                 "session.exited",
+                "session.error",
+                "turn.dispatch_failed",
             ]
             .map(String::from)
             .into(),
@@ -269,7 +271,11 @@ mod tests {
         workflows.complete_workflow("complete").await.unwrap();
         assert_eq!(next_change(&mut changes).await.workflow_id, "complete");
         workflows
-            .fail_unfinished_workflow_node("failed", "failed_node", "failure")
+            .fail_unfinished_workflow_node(
+                "failed",
+                "failed_node",
+                &pontia_core::domain::FailureInfo::from_message("failure"),
+            )
             .await
             .unwrap();
         assert_eq!(next_change(&mut changes).await.workflow_id, "failed");

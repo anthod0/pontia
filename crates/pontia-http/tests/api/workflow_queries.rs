@@ -186,7 +186,11 @@ async fn failed_workflow_context_identifies_the_failed_and_cancelled_nodes() {
         .await
         .expect("bind second node");
     app.workflows
-        .fail_unfinished_workflow_node("wf_observe", "node_a", "first branch failed")
+        .fail_unfinished_workflow_node(
+            "wf_observe",
+            "node_a",
+            &pontia_core::domain::FailureInfo::from_message("first branch failed"),
+        )
         .await
         .expect("fail workflow");
 
@@ -204,6 +208,14 @@ async fn failed_workflow_context_identifies_the_failed_and_cancelled_nodes() {
     assert_eq!(
         context["workflow"]["nodes"][0]["failure_message"],
         "first branch failed"
+    );
+    assert_eq!(
+        context["workflow"]["failure"]["summary"],
+        "first branch failed"
+    );
+    assert_eq!(
+        context["workflow"]["nodes"][0]["failure"],
+        context["workflow"]["failure"]
     );
     assert_eq!(context["workflow"]["nodes"][1]["status"], "cancelled");
 }

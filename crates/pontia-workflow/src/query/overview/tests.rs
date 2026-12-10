@@ -21,6 +21,7 @@ fn workflow(state: &str) -> WorkflowRow {
         origin_ref: None,
         session_mode: None,
         failure_message: None,
+        failure: None,
         created_at: "2026-08-14T00:00:00Z".to_string(),
         updated_at: "2026-08-14T00:01:00Z".to_string(),
         started_at: Some("2026-08-14T00:00:00Z".to_string()),
@@ -47,6 +48,7 @@ fn node(session_id: Option<&str>, completed: bool) -> WorkflowNodeRow {
         blocked_reason: None,
         activating: false,
         failure_message: None,
+        failure: None,
         completed_at: completed.then(|| "2026-08-14T00:00:30Z".to_string()),
         created_at: "2026-08-14T00:00:00Z".to_string(),
     }

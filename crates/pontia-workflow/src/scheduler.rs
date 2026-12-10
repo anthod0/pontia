@@ -129,7 +129,9 @@ where
                         .fail_unfinished_workflow_node(
                             workflow_id,
                             &root.node_id,
-                            &failure.failure_message,
+                            &pontia_core::domain::FailureInfo::from_message(
+                                &failure.failure_message,
+                            ),
                         )
                         .await?;
                     self.repository

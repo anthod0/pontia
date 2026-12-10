@@ -8,6 +8,8 @@ use crate::Result;
 pub struct TargetWorkflowTimelineEntry {
     pub workflow_id: String,
     pub title: String,
+    pub state: String,
+    pub failure_message: Option<String>,
     pub created_at: String,
     pub timeline_ms: i64,
 }

@@ -401,7 +401,8 @@ CREATE TABLE workflows (
     initiator_session_id TEXT,
     origin_application_id TEXT,
     origin_ref TEXT CHECK ((origin_application_id IS NULL) = (origin_ref IS NULL)),
-    session_mode TEXT CHECK (session_mode IS NULL OR session_mode IN ('default', 'yolo', 'restricted'))
+    session_mode TEXT CHECK (session_mode IS NULL OR session_mode IN ('default', 'yolo', 'restricted')),
+    failure TEXT
 );
 
 CREATE UNIQUE INDEX workflows_origin ON workflows(origin_application_id, origin_ref)
@@ -424,6 +425,7 @@ CREATE TABLE workflow_nodes (
   activating INTEGER NOT NULL DEFAULT 0 CHECK (activating IN (0, 1)),
   failure_message TEXT,
   pause_turn_id TEXT,
+  failure TEXT,
   FOREIGN KEY (workflow_id) REFERENCES workflows (workflow_id),
   UNIQUE (workflow_id, step_index)
 );

@@ -1,5 +1,6 @@
 use crate::models::WorkflowRow;
 use pontia_agent_control::TurnTimelineServiceError as TimelineError;
+use pontia_core::domain::FailureInfo;
 use std::collections::{HashMap, HashSet};
 
 use super::{AgentTerminal, WorkflowRuntime};
@@ -53,7 +54,9 @@ where
                     self.repository.record_reply(node_id, &reply).await?;
                     return Ok(Some(reply));
                 }
-                Ok(None) => format!("Turn {turn_id} has no final assistant reply"),
+                Ok(None) => FailureInfo::from_message(&format!(
+                    "Turn {turn_id} has no final assistant reply"
+                )),
                 Err(TimelineError::Inner(error)) => return Err(error.into()),
                 Err(error) => {
                     let message = format!("Cannot read final reply for Turn {turn_id}: {error:?}");
@@ -72,19 +75,21 @@ where
                     {
                         return Err(pontia_core::Error::Unavailable(message).into());
                     }
-                    message
+                    FailureInfo::from_message(&message)
                 }
             }
         } else {
-            format!(
-                "Agent Node {node_id} ended with {} without a completed Turn",
-                terminal.event_type()
-            )
+            event.failure.clone().unwrap_or_else(|| {
+                FailureInfo::from_message(&format!(
+                    "Agent Node {node_id} ended with {} without a completed Turn",
+                    event.event_type
+                ))
+            })
         };
         self.repository
             .fail_unfinished_workflow_node(workflow_id, node_id, &failure)
             .await?;
-        if terminal != AgentTerminal::SessionExited
+        if !terminal.is_session_terminal()
             && let Err(error) = self
                 .commands
                 .request_exit(session_id, event.runtime_id.as_deref())
@@ -108,7 +113,7 @@ where
                 && node.failure_message.is_none()
         }) {
             let session_id = node.session_id.as_deref().expect("filtered Session");
-            let Some(event) = self
+            let Some(mut event) = self
                 .repository
                 .queries
                 .latest_terminal_event(session_id, None, None)
@@ -119,7 +124,7 @@ where
             let Some(terminal) = AgentTerminal::from_event_type(&event.event_type) else {
                 continue;
             };
-            if terminal != AgentTerminal::SessionExited
+            if !terminal.is_session_terminal()
                 && node.blocked_reason.is_none()
                 && self
                     .inbox
@@ -130,7 +135,16 @@ where
             }
             let turns = self.repository.queries.list_turns(session_id).await?;
             let last = turns.last();
-            if terminal != AgentTerminal::SessionExited
+            if terminal == AgentTerminal::SessionExited && event.failure.is_none() {
+                event.failure = self
+                    .repository
+                    .queries
+                    .session_outcome(session_id)
+                    .await?
+                    .and_then(|session| session.failure)
+                    .or_else(|| last.and_then(|turn| turn.failure.clone()));
+            }
+            if !terminal.is_session_terminal()
                 && last.is_some_and(|turn| Some(turn.turn_id.as_str()) != event.turn_id.as_deref())
             {
                 continue;
@@ -165,6 +179,7 @@ where
                 let completed_turn = last
                     .filter(|turn| {
                         turn.state == "completed"
+                            && event.failure.is_none()
                             && matches!(
                                 terminal,
                                 AgentTerminal::TurnCompleted | AgentTerminal::SessionExited
@@ -193,7 +208,7 @@ where
                     }
                 }
             }
-            if terminal != AgentTerminal::SessionExited
+            if !terminal.is_session_terminal()
                 && let Err(error) = self.commands.exit_when_done(session_id).await
             {
                 convergence_error = Some(error.into());
@@ -272,7 +287,9 @@ where
                         .fail_unfinished_workflow_node(
                             workflow_id,
                             &node.node_id,
-                            &failure.failure_message,
+                            &pontia_core::domain::FailureInfo::from_message(
+                                &failure.failure_message,
+                            ),
                         )
                         .await?;
                     if let Some(session_id) = failure.session_id.as_deref()

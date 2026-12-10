@@ -73,13 +73,20 @@ impl TestAgentEvents {
     }
 
     pub(super) async fn publish(&self, session_id: &str, event_type: EventType) {
-        let source = if event_type.is_turn_event() {
+        let source = if event_type == EventType::TurnDispatchFailed {
+            EventSource::RuntimeManager
+        } else if event_type.is_turn_event() {
             EventSource::AgentAdapter
         } else {
             EventSource::AgentClient
         };
         let event_id = format!("evt_{session_id}_{event_type}");
         let payload = if matches!(
+            event_type,
+            EventType::TurnFailed | EventType::SessionError | EventType::TurnDispatchFailed
+        ) {
+            json!({"failure":{"category":"quota","summary":"Daily quota exhausted","code":"provider_limit","detail":"Reset at midnight","retryable":true}})
+        } else if matches!(
             event_type,
             EventType::TurnStarted | EventType::SessionExited
         ) {
@@ -92,10 +99,11 @@ impl TestAgentEvents {
         sqlx::query(
             r#"INSERT OR IGNORE INTO events
                (event_id, session_id, turn_id, source, client_type, event_type, occurred_at, payload)
-               VALUES (?, ?, 'turn_root', ?, 'pi', ?, '2026-07-31T00:00:00Z', ?)"#,
+               VALUES (?, ?, ?, ?, 'pi', ?, '2026-07-31T00:00:00Z', ?)"#,
         )
         .bind(&event_id)
         .bind(session_id)
+        .bind(event_type.is_turn_event().then_some("turn_root"))
         .bind(source.to_string())
         .bind(event_type.to_string())
         .bind(payload.to_string())

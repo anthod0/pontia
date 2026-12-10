@@ -10,7 +10,7 @@ mod event_history;
 mod events;
 pub use event_history::{SessionEventSummary, TimePage};
 mod sessions;
-pub use sessions::SessionExecutionDetails;
+pub use sessions::{SessionExecutionDetails, SessionOutcome};
 mod terminal;
 pub use terminal::TerminalSessionEvent;
 mod turns;

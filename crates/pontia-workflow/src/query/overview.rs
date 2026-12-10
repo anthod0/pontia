@@ -15,6 +15,7 @@ pub struct WorkflowListItemView {
     pub initiator_session_id: Option<String>,
     pub origin: Option<WorkflowOrigin>,
     pub failure_message: Option<String>,
+    pub failure: Option<pontia_core::domain::FailureInfo>,
     pub agent_completed_count: usize,
     pub agent_active_count: usize,
     pub agent_total_count: usize,
@@ -45,6 +46,7 @@ pub struct WorkflowDetailView {
     pub initiator_session_id: Option<String>,
     pub origin: Option<WorkflowOrigin>,
     pub failure_message: Option<String>,
+    pub failure: Option<pontia_core::domain::FailureInfo>,
     pub cwd: String,
     pub blocked_reason: Option<String>,
     pub agent_completed_count: usize,
@@ -80,6 +82,7 @@ pub struct WorkflowNodeView {
     pub final_reply: Option<String>,
     pub blocked_reason: Option<String>,
     pub failure_message: Option<String>,
+    pub failure: Option<pontia_core::domain::FailureInfo>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -215,6 +218,7 @@ impl WorkflowQueryService {
                 final_reply: node.final_reply.clone(),
                 blocked_reason: node.blocked_reason.clone(),
                 failure_message: node.failure_message.clone(),
+                failure: node.failure.clone(),
             });
         }
         let completed = nodes
@@ -228,6 +232,7 @@ impl WorkflowQueryService {
             initiator_session_id: workflow.initiator_session_id.clone(),
             origin: workflow.origin(),
             failure_message: workflow.failure_message.clone(),
+            failure: workflow.failure.clone(),
             cwd: workflow.cwd.clone(),
             blocked_reason: nodes.iter().find_map(|node| node.blocked_reason.clone()),
             agent_completed_count: completed,
@@ -292,6 +297,7 @@ fn list_item(
         initiator_session_id: workflow.initiator_session_id.clone(),
         origin: workflow.origin(),
         failure_message: workflow.failure_message.clone(),
+        failure: workflow.failure.clone(),
         agent_completed_count: nodes
             .iter()
             .filter(|node| node.completed_at.is_some())

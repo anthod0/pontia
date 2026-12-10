@@ -266,5 +266,47 @@ async fn startup_error_event_repairs_a_missing_link_and_delivers_failure() {
     assert_eq!(runs[0].session_id, run.session_id);
     let calls = dispatcher.0.lock().unwrap();
     assert_eq!(calls.len(), 1);
-    assert!(calls[0].1.contains("Schedule Session failed"));
+    assert!(calls[0].1.ends_with("\n\ntest"));
+}
+
+#[tokio::test]
+async fn turn_failures_deliver_the_summary_before_session_exit() {
+    for (kind, source) in [
+        ("turn.failed", "agent_adapter"),
+        ("turn.dispatch_failed", "runtime_manager"),
+    ] {
+        let f = Fixture::new().await;
+        let dispatcher = Dispatcher::default();
+        let sub = f.service.register_events(dispatcher.clone()).await.unwrap();
+        let id = f.service.create(f.request.clone()).await.unwrap();
+        let session = f
+            .service
+            .trigger_now(&id, false)
+            .await
+            .unwrap()
+            .session_id
+            .unwrap();
+        let failure =
+            json!({"summary":"Provider rejected input","category":"protocol","code":"bad_request"});
+        let db = f.control.db();
+        let turn: String = sqlx::query_scalar(
+            "UPDATE turns SET state='failed',failure=? WHERE session_id=? RETURNING turn_id",
+        )
+        .bind(failure.to_string())
+        .bind(&session)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO events(event_id,session_id,turn_id,source,client_type,event_type,occurred_at,payload) VALUES ('failure',?,?,?,'acp',?,'2026-01-01T00:00:00Z',?)")
+            .bind(&session).bind(turn).bind(source).bind(kind).bind(json!({"failure":failure}).to_string()).execute(&db).await.unwrap();
+        sub.catch_up().await.unwrap();
+        assert_eq!(
+            dispatcher.0.lock().unwrap()[0].1,
+            format!("Source: Schedule\nSchedule: {id}\n\nProvider rejected input")
+        );
+        sqlx::query("INSERT INTO events(event_id,session_id,source,client_type,event_type,occurred_at) VALUES ('exit',?,'agent_client','acp','session.exited','2026-01-01T00:00:01Z')")
+            .bind(&session).execute(&db).await.unwrap();
+        sub.catch_up().await.unwrap();
+        assert_eq!(dispatcher.0.lock().unwrap().len(), 1);
+    }
 }

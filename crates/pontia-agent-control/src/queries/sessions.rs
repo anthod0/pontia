@@ -12,7 +12,23 @@ pub struct SessionExecutionDetails {
     pub model: Option<String>,
 }
 
+#[derive(sqlx::FromRow)]
+pub struct SessionOutcome {
+    pub state: String,
+    #[sqlx(json(nullable))]
+    pub failure: Option<pontia_core::domain::FailureInfo>,
+}
+
 impl ControlQueryService {
+    pub async fn session_outcome(&self, session_id: &str) -> Result<Option<SessionOutcome>> {
+        Ok(
+            sqlx::query_as("SELECT state, failure FROM sessions WHERE session_id=?")
+                .bind(session_id)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
+    }
+
     fn client_store(&self) -> crate::ClientControlStore {
         crate::ClientControlStore::new(self.pool.clone())
     }

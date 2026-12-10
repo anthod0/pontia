@@ -1,14 +1,16 @@
-use pontia_core::{Error, Result};
+use pontia_core::{Error, Result, domain::FailureInfo};
 
 use super::{CancelWorkflowRecordOutcome, WorkflowState};
 
 impl WorkflowState {
     pub(crate) async fn fail_pending(&self, workflow_id: &str, reason: &str) -> Result<()> {
+        let failure = FailureInfo::from_message(reason);
         let result = sqlx::query(
-            "UPDATE workflows SET state='failed', failure_message=?, report_revision=report_revision+1,
+            "UPDATE workflows SET state='failed', failure_message=?, failure=?, report_revision=report_revision+1,
              updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE workflow_id=? AND state='pending'",
         )
-        .bind(reason)
+        .bind(&failure.summary)
+        .bind(sqlx::types::Json(&failure))
         .bind(workflow_id)
         .execute(&self.pool)
         .await?;
@@ -256,13 +258,14 @@ impl WorkflowState {
         &self,
         workflow_id: &str,
         node_id: &str,
-        failure_message: &str,
+        failure: &FailureInfo,
     ) -> Result<()> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query(
-            "UPDATE workflow_nodes SET failure_message=? WHERE node_id=? AND workflow_id=? AND completed_at IS NULL AND blocked_reason IS NULL",
+            "UPDATE workflow_nodes SET failure_message=?, failure=? WHERE node_id=? AND workflow_id=? AND completed_at IS NULL AND blocked_reason IS NULL",
         )
-        .bind(failure_message)
+        .bind(&failure.summary)
+        .bind(sqlx::types::Json(failure))
         .bind(node_id)
         .bind(workflow_id)
         .execute(&mut *tx)
@@ -270,7 +273,7 @@ impl WorkflowState {
         let result = sqlx::query(
             r#"UPDATE workflows
                SET state = 'failed',
-                   failure_message = ?,
+                   failure_message = ?, failure = ?,
                    report_revision = report_revision + 1,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                WHERE workflow_id = ?
@@ -283,7 +286,8 @@ impl WorkflowState {
                        AND workflow_nodes.blocked_reason IS NULL
                  )"#,
         )
-        .bind(failure_message)
+        .bind(&failure.summary)
+        .bind(sqlx::types::Json(failure))
         .bind(workflow_id)
         .bind(node_id)
         .execute(&mut *tx)

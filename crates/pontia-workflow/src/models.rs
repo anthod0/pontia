@@ -9,6 +9,8 @@ pub struct WorkflowRow {
     pub origin_ref: Option<String>,
     pub session_mode: Option<pontia_core::SessionMode>,
     pub failure_message: Option<String>,
+    #[sqlx(json(nullable))]
+    pub failure: Option<pontia_core::domain::FailureInfo>,
     pub created_at: String,
     pub updated_at: String,
     pub started_at: Option<String>,
@@ -45,6 +47,8 @@ pub struct WorkflowNodeRow {
     pub blocked_reason: Option<String>,
     pub activating: bool,
     pub failure_message: Option<String>,
+    #[sqlx(json(nullable))]
+    pub failure: Option<pontia_core::domain::FailureInfo>,
     pub created_at: String,
 }
 

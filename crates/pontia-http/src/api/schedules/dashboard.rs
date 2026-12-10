@@ -78,6 +78,7 @@ struct DashboardRun {
     workflow_bot_destination: Option<BotDestination>,
     status: String,
     duration_ms: Option<i64>,
+    failure: Option<pontia_core::domain::FailureInfo>,
 }
 
 fn timestamp(value: &str) -> pontia_core::Result<Timestamp> {
@@ -92,10 +93,11 @@ async fn run_view(
     run: ScheduleRunRow,
 ) -> Result<DashboardRun, ApiError> {
     let queries = app.control().queries();
-    let session_state = match &run.session_id {
-        Some(id) => queries.session_state(id).await?.map(|s| s.to_string()),
+    let session = match &run.session_id {
+        Some(id) => queries.session_outcome(id).await?,
         None => None,
     };
+    let (session_state, mut failure) = session.map_or((None, None), |s| (Some(s.state), s.failure));
     let workflow = match &run.workflow_id {
         Some(id) => workflows
             .get_workflow(id)
@@ -129,6 +131,9 @@ async fn run_view(
     } else {
         None
     };
+    if let Some(view) = &workflow {
+        failure = view.failure.clone();
+    }
     let workflow_progress = workflow.map(|w| pontia_schedule::WorkflowProgress {
         state: w.state,
         completed: w.agent_completed_count,
@@ -156,10 +161,13 @@ async fn run_view(
             )
         });
         if let Some(turn) = turn {
-            status = match turn.state.as_str() {
-                "queued" | "running" => "running".to_owned(),
-                _ => turn.state.clone(),
-            };
+            if failure.is_none() {
+                failure = turn.failure.clone();
+                status = match turn.state.as_str() {
+                    "queued" | "running" => "running".to_owned(),
+                    _ => turn.state.clone(),
+                };
+            }
             if let (Some(start), Some(end)) = (&turn.started_at, &turn.completed_at) {
                 duration_ms =
                     Some(timestamp(end)?.as_millisecond() - timestamp(start)?.as_millisecond());
@@ -174,6 +182,7 @@ async fn run_view(
         workflow_bot_destination,
         status,
         duration_ms,
+        failure,
     })
 }
 

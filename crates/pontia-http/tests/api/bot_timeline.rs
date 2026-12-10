@@ -273,6 +273,8 @@ async fn workflow_entries_merge_with_messages_across_pages_and_around_anchors() 
             "id": "wf_build",
             "workflow_id": "wf_build",
             "title": "Build release",
+            "state": "running",
+            "failure": null,
             "created_at": "2026-11-20T00:00:01Z"
         })
     );

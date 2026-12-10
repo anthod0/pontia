@@ -15,7 +15,7 @@ pub async fn target_workflow_timeline_rows<'e>(
 ) -> Result<Vec<crate::TargetWorkflowTimelineEntry>> {
     let (kind, application, id) = super::target_columns(target);
     let mut query = sqlx::QueryBuilder::new(
-        r#"SELECT workflow_id, title, created_at,
+        r#"SELECT workflow_id, title, state, failure_message, created_at,
                 unixepoch(substr(created_at, 1, 19) ||
                     CASE WHEN substr(created_at, -1) = 'Z' THEN 'Z' ELSE substr(created_at, -6) END) * 1000
                 + CASE WHEN substr(created_at, 20, 1) = '.' THEN
@@ -244,7 +244,7 @@ impl WorkflowState {
     pub async fn list_nodes(&self, workflow_id: &str) -> Result<Vec<WorkflowNodeRow>> {
         Ok(sqlx::query_as::<_, WorkflowNodeRow>(
             r#"SELECT node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions,
-                      final_reply, blocked_reason, activating, failure_message, execution_profile_id,
+                      final_reply, blocked_reason, activating, failure_message, failure, execution_profile_id,
                       session_id, pause_turn_id, completed_at,
                       created_at
                FROM workflow_nodes WHERE workflow_id = ? ORDER BY step_index"#,
@@ -257,7 +257,7 @@ impl WorkflowState {
     pub async fn get_node(&self, node_id: &str) -> Result<Option<WorkflowNodeRow>> {
         Ok(sqlx::query_as::<_, WorkflowNodeRow>(
             r#"SELECT node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions,
-                      final_reply, blocked_reason, activating, failure_message, execution_profile_id,
+                      final_reply, blocked_reason, activating, failure_message, failure, execution_profile_id,
                       session_id, pause_turn_id, completed_at,
                       created_at
                FROM workflow_nodes WHERE node_id = ?"#,
@@ -274,7 +274,7 @@ impl WorkflowState {
     ) -> Result<Option<WorkflowNodeRow>> {
         Ok(sqlx::query_as::<_, WorkflowNodeRow>(
             r#"SELECT node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions,
-                      final_reply, blocked_reason, activating, failure_message, execution_profile_id,
+                      final_reply, blocked_reason, activating, failure_message, failure, execution_profile_id,
                       session_id, pause_turn_id, completed_at,
                       created_at
                FROM workflow_nodes WHERE workflow_id = ? AND node_key = ?"#,
@@ -288,7 +288,7 @@ impl WorkflowState {
     pub async fn get_node_by_session(&self, session_id: &str) -> Result<Option<WorkflowNodeRow>> {
         let nodes = sqlx::query_as::<_, WorkflowNodeRow>(
             r#"SELECT node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions,
-                      final_reply, blocked_reason, activating, failure_message, execution_profile_id,
+                      final_reply, blocked_reason, activating, failure_message, failure, execution_profile_id,
                       session_id, pause_turn_id, completed_at,
                       created_at
                FROM workflow_nodes WHERE session_id = ?

@@ -34,7 +34,14 @@ pub struct WorkflowEntry {
     pub id: String,
     pub workflow_id: String,
     pub title: String,
+    pub state: String,
+    pub failure: Option<WorkflowFailureSummary>,
     pub created_at: String,
+}
+
+#[derive(Serialize)]
+pub struct WorkflowFailureSummary {
+    pub summary: String,
 }
 
 struct TimedEntry {
@@ -101,6 +108,10 @@ impl From<pontia_workflow::TargetWorkflowTimelineEntry> for WorkflowEntry {
             id: row.workflow_id.clone(),
             workflow_id: row.workflow_id,
             title: row.title,
+            state: row.state,
+            failure: row
+                .failure_message
+                .map(|summary| WorkflowFailureSummary { summary }),
             created_at: row.created_at,
         }
     }

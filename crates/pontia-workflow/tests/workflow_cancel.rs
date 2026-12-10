@@ -215,9 +215,10 @@ async fn cancel_linearizes_with_terminal_pause_and_resume_transitions() {
 
     seed(&repository, "wf_race_fail", "running").await;
     let service = WorkflowControlService::new(repository.clone(), &control);
+    let failure = pontia_core::domain::FailureInfo::from_message("failed");
     let (cancelled, failed) = tokio::join!(
         service.cancel("wf_race_fail"),
-        repository.fail_unfinished_workflow_node("wf_race_fail", "node_wf_race_fail", "failed")
+        repository.fail_unfinished_workflow_node("wf_race_fail", "node_wf_race_fail", &failure)
     );
     assert_ne!(cancelled.is_ok(), failed.is_ok());
     assert_eq!(

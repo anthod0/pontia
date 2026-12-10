@@ -187,14 +187,14 @@ async fn topic_message_pages_preserve_the_root_and_scope_anchors() {
 #[tokio::test]
 async fn topic_workflow_cards_page_and_locate_with_messages() {
     let (app, router, sibling, topic) = topics_with_context().await;
-    sqlx::query("INSERT INTO workflows(workflow_id,title,cwd,state,target_kind,target_application_id,target_id,created_at)
-        VALUES ('wf_review','Review changes','/work','running','application','bot_topic',?,'2099-01-01T00:00:00Z')")
+    sqlx::query("INSERT INTO workflows(workflow_id,title,cwd,state,target_kind,target_application_id,target_id,created_at,failure_message)
+        VALUES ('wf_review','Review changes','/work','failed','application','bot_topic',?,'2099-01-01T00:00:00Z','Quota exhausted')")
         .bind(format!("a:{topic}")).execute(&app.db).await.unwrap();
     let path = format!("{TOPICS}/{topic}/messages");
     let latest = query(&router, &path, &[("limit", "1")]).await;
     assert_eq!(
         latest["entries"],
-        json!([{"kind":"workflow","id":"wf_review","workflow_id":"wf_review","title":"Review changes","created_at":"2099-01-01T00:00:00Z"}])
+        json!([{"kind":"workflow","id":"wf_review","workflow_id":"wf_review","title":"Review changes","state":"failed","failure":{"summary":"Quota exhausted"},"created_at":"2099-01-01T00:00:00Z"}])
     );
     let earlier = query(
         &router,
@@ -722,7 +722,11 @@ async fn workflow_lifecycle_updates_only_its_target_topic() {
         pontia_bot::conversation::WorkStatus::Idle
     );
     app.workflows
-        .fail_unfinished_workflow_node("wf", "node", "Launch failed")
+        .fail_unfinished_workflow_node(
+            "wf",
+            "node",
+            &pontia_core::domain::FailureInfo::from_message("Launch failed"),
+        )
         .await
         .unwrap();
     assert_eq!(

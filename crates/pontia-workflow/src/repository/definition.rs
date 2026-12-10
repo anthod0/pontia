@@ -164,7 +164,7 @@ impl WorkflowState {
         }
         let nodes = sqlx::query_as::<_, WorkflowNodeRow>(
             r#"SELECT node_id, workflow_id, node_key, depends_on, step_index, phase, title, instructions,
-                      final_reply, blocked_reason, activating, failure_message, execution_profile_id,
+                      final_reply, blocked_reason, activating, failure_message, failure, execution_profile_id,
                       session_id, pause_turn_id, completed_at, created_at
                FROM workflow_nodes WHERE workflow_id=? ORDER BY step_index"#,
         )

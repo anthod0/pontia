@@ -312,6 +312,8 @@ async fn dashboard_bot_target_and_run_history_use_persisted_outcomes() {
         INSERT INTO turns(turn_id,session_id,state) VALUES
             ('r','r','running'), ('old','r','completed'), ('c','c','completed'),
             ('f','f','failed'), ('i','i','interrupted');
+        UPDATE sessions SET state='error', failure=json_object('category','network','summary','Timed out') WHERE session_id='e';
+        UPDATE turns SET failure=json_object('category','quota','summary','Token limit','code','429') WHERE turn_id='f';
         INSERT INTO events(event_id,session_id,turn_id,source,client_type,event_type,occurred_at) VALUES
             ('cs','c','c','test','generic','turn.started','2026-01-01T10:00:00Z'),
             ('ce','c','c','test','generic','turn.completed','2026-01-01T10:00:01.250Z'),
@@ -345,13 +347,16 @@ async fn dashboard_bot_target_and_run_history_use_persisted_outcomes() {
         ("c", "completed", Some(1250)),
         ("f", "failed", Some(2000)),
         ("i", "interrupted", None),
-        ("e", "exited", None),
+        ("e", "error", None),
         ("missing", "session_unavailable", None),
     ]) {
         assert_eq!(row["session_id"], id);
         assert_eq!(row["status"], status);
         assert_eq!(row.get("duration_ms"), Some(&json!(duration)));
     }
+    assert_eq!(rows[4]["failure"]["summary"], "Timed out");
+    assert_eq!(rows[2]["failure"]["code"], "429");
+    assert_eq!(rows[2]["failure"]["summary"], "Token limit");
     assert_eq!(read("/runs?limit=2").await, json!(&rows[..2]));
     sqlx::query("DELETE FROM bots WHERE bot_id='b'")
         .execute(&app.db)
@@ -407,6 +412,15 @@ async fn dashboard_workflow_schedule_resolves_nodes_and_distinguishes_skipped_sl
         json!({"state":"completed","completed":1,"total":1})
     );
     assert_eq!(run["duration_ms"], 2000);
+
+    let failure = json!({"category":"model","summary":"Context limit reached","retryable":false});
+    sqlx::query("UPDATE workflows SET state='failed', failure_message=?, failure=? WHERE workflow_id='wf_build'")
+        .bind("Context limit reached").bind(failure.to_string()).execute(&app.db).await.unwrap();
+    let (status, history) = get_router_json(app.router(), &format!("{DASHBOARD}/s/runs")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(history["data"][1]["failure"], failure);
+    assert_eq!(history["data"][1]["status"], "failed");
+    assert_eq!(history["data"][0].get("failure"), Some(&Value::Null));
 }
 
 #[tokio::test]

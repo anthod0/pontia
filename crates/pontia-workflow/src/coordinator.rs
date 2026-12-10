@@ -15,6 +15,8 @@ enum AgentTerminal {
     TurnFailed,
     TurnInterrupted,
     SessionExited,
+    SessionError,
+    TurnDispatchFailed,
 }
 
 impl AgentTerminal {
@@ -23,18 +25,15 @@ impl AgentTerminal {
             EventType::TurnCompleted => Some(Self::TurnCompleted),
             EventType::TurnFailed => Some(Self::TurnFailed),
             EventType::TurnInterrupted => Some(Self::TurnInterrupted),
+            EventType::SessionError => Some(Self::SessionError),
+            EventType::TurnDispatchFailed => Some(Self::TurnDispatchFailed),
             EventType::SessionExited => Some(Self::SessionExited),
             _ => None,
         }
     }
 
-    fn event_type(self) -> &'static str {
-        match self {
-            Self::TurnCompleted => "turn.completed",
-            Self::TurnFailed => "turn.failed",
-            Self::TurnInterrupted => "turn.interrupted",
-            Self::SessionExited => "session.exited",
-        }
+    fn is_session_terminal(self) -> bool {
+        matches!(self, Self::SessionExited | Self::SessionError)
     }
 }
 

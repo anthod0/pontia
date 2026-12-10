@@ -7,7 +7,7 @@ use pontia_agent_control::{
 use pontia_core::{
     Error, Result,
     delivery::{DeliveryOutcome, TargetDispatcher},
-    domain::EventType,
+    domain::{EventType, FailureInfo},
 };
 use std::sync::{Arc, Mutex};
 
@@ -25,9 +25,14 @@ impl ScheduleService {
         });
         let mut config = SubscriptionConfig::new(RESULTS_SUBSCRIBER_ID);
         config.scope = EventScope::Application(APPLICATION_ID.into());
-        config.event_types = [EventType::SessionExited, EventType::SessionError]
-            .map(|e| e.to_string())
-            .into();
+        config.event_types = [
+            EventType::SessionExited,
+            EventType::SessionError,
+            EventType::TurnFailed,
+            EventType::TurnDispatchFailed,
+        ]
+        .map(|e| e.to_string())
+        .into();
         self.control
             .events()
             .register_durable(config, move |event| {
@@ -63,19 +68,35 @@ impl<D: TargetDispatcher> ResultHandler<D> {
             .repository
             .record_run(&reference, &event.session_id)
             .await?;
-        if event.event_type == EventType::SessionError.to_string() {
-            tracing::warn!(run_id=%run.run_id, session=%event.session_id, "Schedule session failed");
+        if run.session_id.as_deref() != Some(&event.session_id) {
+            return Ok(());
+        }
+        if let Some(failure) = FailureInfo::from_event(
+            event.event_type.parse()?,
+            &serde_json::from_str(&event.payload)?,
+        )? {
             return self
-                .deliver(&event, &run.run_id, &schedule, "Schedule Session failed.")
+                .deliver(&event, &run.run_id, &schedule, &failure.summary)
                 .await;
         }
-        let turns = self
-            .service
-            .control
-            .queries()
-            .list_turns(&event.session_id)
-            .await?;
+        let queries = self.service.control.queries();
+        if queries
+            .session_outcome(&event.session_id)
+            .await?
+            .is_some_and(|s| s.failure.is_some())
+        {
+            // The preceding Session failure already delivered its diagnostic.
+            return Ok(());
+        }
+        let turns = queries.list_turns(&event.session_id).await?;
         let Some(last) = turns.last().filter(|turn| turn.state == "completed") else {
+            // A normal exit follows the failed Turn that already delivered its diagnostic.
+            if turns
+                .last()
+                .is_some_and(|turn| turn.state == "failed" && turn.failure.is_some())
+            {
+                return Ok(());
+            }
             tracing::info!(run_id=%run.run_id, "Schedule session exited without a completed final turn");
             return self
                 .deliver(
