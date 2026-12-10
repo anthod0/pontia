@@ -136,7 +136,7 @@ CREATE TABLE bot_memories (
     id TEXT PRIMARY KEY NOT NULL,
 
     kind TEXT NOT NULL CHECK (kind IN (
-        'fact', 'decision', 'event', 'lesson', 'observation', 'preference'
+        'fact', 'decision', 'event', 'lesson', 'observation', 'user'
     )),
 
     content TEXT NOT NULL CHECK (length(trim(content)) > 0),
@@ -198,21 +198,21 @@ CREATE INDEX idx_bot_memories_session
     ON bot_memories(session_id)
     WHERE session_id IS NOT NULL;
 
-CREATE TRIGGER bot_preference_limit_insert
+CREATE TRIGGER bot_user_memory_limit_insert
 BEFORE INSERT ON bot_memories
-WHEN NEW.kind = 'preference' AND NEW.archived = 0
-    AND (SELECT count(*) FROM bot_memories WHERE kind = 'preference' AND archived = 0) >= 30
+WHEN NEW.kind = 'user' AND NEW.archived = 0
+    AND (SELECT count(*) FROM bot_memories WHERE kind = 'user' AND archived = 0) >= 30
 BEGIN
-    SELECT RAISE(ABORT, 'bot_preference_limit');
+    SELECT RAISE(ABORT, 'bot_user_memory_limit');
 END;
 
-CREATE TRIGGER bot_preference_limit_update
+CREATE TRIGGER bot_user_memory_limit_update
 BEFORE UPDATE OF archived, kind ON bot_memories
-WHEN NEW.kind = 'preference' AND NEW.archived = 0
-    AND (OLD.kind <> 'preference' OR OLD.archived <> 0)
-    AND (SELECT count(*) FROM bot_memories WHERE kind = 'preference' AND archived = 0) >= 30
+WHEN NEW.kind = 'user' AND NEW.archived = 0
+    AND (OLD.kind <> 'user' OR OLD.archived <> 0)
+    AND (SELECT count(*) FROM bot_memories WHERE kind = 'user' AND archived = 0) >= 30
 BEGIN
-    SELECT RAISE(ABORT, 'bot_preference_limit');
+    SELECT RAISE(ABORT, 'bot_user_memory_limit');
 END;
 
 CREATE VIRTUAL TABLE bot_memory_keywords USING fts5(keywords, tokenize = 'ascii');

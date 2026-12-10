@@ -219,13 +219,13 @@ async fn dashboard_replaces_user_file_only_when_it_saw_the_current_text() {
 }
 
 #[tokio::test]
-async fn dashboard_creates_user_preferences_and_reports_capacity() {
+async fn dashboard_creates_user_memories_and_reports_capacity() {
     let (state, _root) = TestApp::builder()
-        .database_name("preferences.db")
+        .database_name("user_memories.db")
         .external_api_token(Some(TOKEN.into()))
         .build_state()
         .await;
-    let edit = json!({"action":"create","input":{"kind":"preference","content":"Reply briefly","keywords":["style"]}});
+    let edit = json!({"action":"create","input":{"kind":"user","content":"Reply briefly","keywords":["style"]}});
     for _ in 0..30 {
         let (status, body) = write(
             state.clone(),
@@ -246,10 +246,10 @@ async fn dashboard_creates_user_preferences_and_reports_capacity() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["error"]["code"], "preference_limit");
+    assert_eq!(body["error"]["code"], "user_memory_limit");
     let (_, body) = get(
         state.clone(),
-        "/api/v1/memories?kind=preference&limit=1",
+        "/api/v1/memories?kind=user&limit=1",
         Some(TOKEN),
     )
     .await;

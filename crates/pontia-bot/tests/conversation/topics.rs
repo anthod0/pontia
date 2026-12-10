@@ -706,7 +706,7 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
     sqlx::query(
         "INSERT INTO bot_memories (id, content, kind, keywords, created_by)
          VALUES ('release-memory', 'shared release fact', 'fact', json_array('release'), 'bot'),
-                ('style', 'Use short release notes', 'preference', json_array('style'), 'user')",
+                ('style', 'Use short release notes', 'user', json_array('style'), 'user')",
     )
     .execute(&pool)
     .await

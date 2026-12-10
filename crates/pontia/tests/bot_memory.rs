@@ -450,7 +450,7 @@ async fn dreaming_cli_pages_pending_entries_and_marks_completion() {
 }
 
 #[tokio::test]
-async fn bot_lists_and_soft_deletes_preferences() {
+async fn bot_lists_and_soft_deletes_user_memories() {
     let f = Fixture::new(true).await;
     let created = f
         .call(
@@ -458,7 +458,7 @@ async fn bot_lists_and_soft_deletes_preferences() {
             &[
                 "create",
                 "--kind",
-                "preference",
+                "user",
                 "--content",
                 "Use metric units",
                 "--keyword",

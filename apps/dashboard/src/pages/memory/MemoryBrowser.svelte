@@ -45,9 +45,9 @@
     keywords = ''
   }
 
-  async function createPreference() {
+  async function createUserMemory() {
     const words = keywords.split(/[,，]/).map(word => word.trim()).filter(Boolean)
-    if (await write({ action: 'create', input: { kind: 'preference', content, keywords: words } })) {
+    if (await write({ action: 'create', input: { kind: 'user', content, keywords: words } })) {
       closeForm()
     }
   }
@@ -107,22 +107,22 @@
       }
       return true
     } catch (error) {
-      toast.error(error instanceof ApiError && error.code === 'preference_limit' ? $t('memory.preferenceLimit') : (error as Error).message)
+      toast.error(error instanceof ApiError && error.code === 'user_memory_limit' ? $t('memory.userMemoryLimit') : (error as Error).message)
       return false
     }
   }
 </script>
 
 {#if creating}
-  <form class="mb-4 space-y-2" onsubmit={(event) => { event.preventDefault(); void createPreference() }}>
+  <form class="mb-4 space-y-2" onsubmit={(event) => { event.preventDefault(); void createUserMemory() }}>
     <label class="block text-sm">{$t('graph.content')}<Textarea bind:value={content} required /></label>
     <label class="block text-sm">{$t('graph.keywords')}<Input bind:value={keywords} required /></label>
-    <p class="text-sm text-muted-foreground">{$t('memory.preferenceLimit')}</p>
+    <p class="text-sm text-muted-foreground">{$t('memory.userMemoryLimit')}</p>
     <Button type="submit" disabled={edit.isPending}>{$t('common.save')}</Button>
     <Button type="button" variant="ghost" onclick={closeForm} disabled={edit.isPending}>{$t('common.cancel')}</Button>
   </form>
 {:else}
-  <Button class="mb-3" variant="outline" onclick={() => creating = true}>{$t('memory.addPreference')}</Button>
+  <Button class="mb-3" variant="outline" onclick={() => creating = true}>{$t('memory.addUserMemory')}</Button>
 {/if}
 
 {#if memories.isError}

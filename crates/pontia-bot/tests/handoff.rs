@@ -745,12 +745,12 @@ async fn handoff_scopes_peer_directory_and_history_to_this_bot() {
 }
 
 #[tokio::test]
-async fn preferences_survive_the_recent_window_and_body_budget() {
+async fn user_memories_survive_the_recent_window_and_body_budget() {
     let f = Fixture::new().await;
-    let large = "preference body ".repeat(1500);
+    let large = "user memory body ".repeat(1500);
     f.memory(0, &large).await;
-    f.memory(1, "archived preference").await;
-    sqlx::query("UPDATE bot_memories SET kind='preference', archived=(id='mem-01')")
+    f.memory(1, "archived user memory").await;
+    sqlx::query("UPDATE bot_memories SET kind='user', archived=(id='mem-01')")
         .execute(&f.pool)
         .await
         .unwrap();
@@ -758,7 +758,7 @@ async fn preferences_survive_the_recent_window_and_body_budget() {
         f.memory(i, &format!("ordinary {i}")).await;
     }
     let doc = f.generate().await;
-    assert!(section(&doc, "Preferences").contains(&large));
-    assert!(!doc.contains("archived preference"));
+    assert!(section(&doc, "User Memories").contains(&large));
+    assert!(!doc.contains("archived user memory"));
     assert_eq!(ids(section(&doc, "Memory"), "- `").len(), 30);
 }

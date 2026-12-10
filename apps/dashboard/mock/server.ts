@@ -641,8 +641,8 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
       if (!result)
         throw new HttpError(
           409,
-          "preference_limit",
-          "Merge or archive an existing preference first.",
+          "user_memory_limit",
+          "Merge or archive an existing user memory first.",
         );
       return result;
     },

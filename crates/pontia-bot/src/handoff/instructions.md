@@ -71,7 +71,7 @@ One node schedules a Session using the node’s execution profile and instructio
 
 ## User information and memory
 
-- Save standing preferences as `preference` memories. All active preferences are included in each Bot and Topic handoff. Use `memory list` to review them and merge or archive older entries before exceeding 30 active preferences.
+- Save standing user preferences as `user` memories. All active user memories are included in each Bot and Topic handoff. Use `memory list` to review them and merge or archive older entries before exceeding 30 active user memories.
 - Keep lasting identity facts and explicit rules in the shared `USER.md` using `pontia bot update-user`. Replace a corrected fact in place.
 - Record only a durable fact that changes future actions or answers and cannot be cheaply inferred.
   Use one topic and 1–3 short sentences of current truth; put IDs, commits, and dates in `--sources`, not content.

@@ -9,8 +9,8 @@ use super::{
 pub(super) struct Store(pub SqlitePool);
 
 impl Store {
-    pub async fn preferences(&self, workspace: Option<&str>) -> Result<Vec<Memory>> {
-        Ok(sqlx::query_as("SELECT * FROM bot_memories WHERE archived = 0 AND kind = 'preference' AND (?1 IS NULL OR workspace_id = ?1) ORDER BY id")
+    pub async fn user_memories(&self, workspace: Option<&str>) -> Result<Vec<Memory>> {
+        Ok(sqlx::query_as("SELECT * FROM bot_memories WHERE archived = 0 AND kind = 'user' AND (?1 IS NULL OR workspace_id = ?1) ORDER BY id")
             .bind(workspace).fetch_all(&self.0).await?)
     }
 
@@ -20,7 +20,7 @@ impl Store {
         after: Option<&str>,
         limit: usize,
     ) -> Result<Vec<Memory>> {
-        Ok(sqlx::query_as("SELECT * FROM bot_memories WHERE kind <> 'preference' AND archived = 0 AND organized = 0 AND (? IS NULL OR workspace_id = ?) AND (? IS NULL OR id > ?) ORDER BY id LIMIT ?")
+        Ok(sqlx::query_as("SELECT * FROM bot_memories WHERE kind <> 'user' AND archived = 0 AND organized = 0 AND (? IS NULL OR workspace_id = ?) AND (? IS NULL OR id > ?) ORDER BY id LIMIT ?")
             .bind(workspace).bind(workspace).bind(after).bind(after).bind((limit + 1) as i64).fetch_all(&self.0).await?)
     }
 
@@ -31,7 +31,7 @@ impl Store {
         workspace: Option<&str>,
         now: &str,
     ) -> Result<()> {
-        let result = sqlx::query("UPDATE bot_memories SET organized = ?, updated_at = ? WHERE kind <> 'preference' AND id = ? AND (? IS NULL OR workspace_id = ?)")
+        let result = sqlx::query("UPDATE bot_memories SET organized = ?, updated_at = ? WHERE kind <> 'user' AND id = ? AND (? IS NULL OR workspace_id = ?)")
             .bind(organized).bind(now).bind(id).bind(workspace).bind(workspace).execute(&self.0).await?;
         if result.rows_affected() == 0 {
             return Err(Error::NotFound);
@@ -54,9 +54,9 @@ impl Store {
         .bind(format!("mem_{}", uuid::Uuid::now_v7()))
         .bind(input.kind).bind(input.content).bind(sqlx::types::Json(&keywords.words))
         .bind(input.workspace_id).bind(input.session_id).bind(input.importance)
-        .bind(input.occurred_at).bind(input.sources).bind(author).bind(now).bind(now).bind(input.kind == MemoryKind::Preference)
+        .bind(input.occurred_at).bind(input.sources).bind(author).bind(now).bind(now).bind(input.kind == MemoryKind::User)
         .fetch_one(&mut *tx).await?;
-        if input.kind != MemoryKind::Preference {
+        if input.kind != MemoryKind::User {
             sqlx::query("INSERT INTO bot_memory_keywords (rowid, keywords) VALUES (?, ?)")
                 .bind(rowid)
                 .bind(keywords.index_text())
@@ -83,9 +83,9 @@ impl Store {
         // Feedback owns last_read_at; never write a previously read copy of that field.
         let rowid: i64 = sqlx::query_scalar(
             "UPDATE bot_memories SET organized = ?, kind = ?, content = ?, keywords = ?, importance = ?, occurred_at = ?, sources = ?, updated_at = ?
-             WHERE id = ? AND (? = 'user' OR (kind = 'preference') = (? = 'bot')) AND (? IS NULL OR workspace_id = ?) RETURNING rowid"
+             WHERE id = ? AND (? = 'user' OR (kind = 'user') = (? = 'bot')) AND (? IS NULL OR workspace_id = ?) RETURNING rowid"
         )
-        .bind(input.kind == MemoryKind::Preference).bind(input.kind).bind(input.content).bind(sqlx::types::Json(&keywords.words))
+        .bind(input.kind == MemoryKind::User).bind(input.kind).bind(input.content).bind(sqlx::types::Json(&keywords.words))
         .bind(input.importance).bind(input.occurred_at).bind(input.sources).bind(now)
         .bind(input.id).bind(editor).bind(editor).bind(workspace).bind(workspace)
         .fetch_optional(&mut *tx).await?.ok_or(if editor == MemoryAuthor::Bot { Error::Forbidden } else { Error::NotFound })?;
@@ -93,7 +93,7 @@ impl Store {
             .bind(rowid)
             .execute(&mut *tx)
             .await?;
-        if input.kind != MemoryKind::Preference {
+        if input.kind != MemoryKind::User {
             sqlx::query("INSERT INTO bot_memory_keywords (rowid, keywords) VALUES (?, ?)")
                 .bind(rowid)
                 .bind(keywords.index_text())
@@ -112,7 +112,7 @@ impl Store {
         now: &str,
     ) -> Result<()> {
         let result = sqlx::query(
-            "UPDATE bot_memories SET organized = (kind = 'preference'), archived = ?, updated_at = ? WHERE id = ? AND (? = 'user' OR (kind = 'preference') = (? = 'bot')) AND (? IS NULL OR workspace_id = ?)"
+            "UPDATE bot_memories SET organized = (kind = 'user'), archived = ?, updated_at = ? WHERE id = ? AND (? = 'user' OR (kind = 'user') = (? = 'bot')) AND (? IS NULL OR workspace_id = ?)"
         ).bind(input.archived).bind(now).bind(input.id).bind(editor).bind(editor).bind(workspace).bind(workspace)
             .execute(&self.0).await?;
         if result.rows_affected() == 0 {
@@ -130,14 +130,14 @@ impl Store {
         a: &str,
         b: &str,
         link: bool,
-        include_preferences: bool,
+        include_user_memories: bool,
         workspace: Option<&str>,
         now: &str,
     ) -> Result<u64> {
         let mut tx = self.0.begin_with("BEGIN IMMEDIATE").await?;
         let count: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM bot_memories WHERE id IN (?, ?) AND (? OR kind <> 'preference') AND archived = 0 AND (? IS NULL OR workspace_id = ?)"
-        ).bind(a).bind(b).bind(include_preferences).bind(workspace).bind(workspace).fetch_one(&mut *tx).await?;
+            "SELECT count(*) FROM bot_memories WHERE id IN (?, ?) AND (? OR kind <> 'user') AND archived = 0 AND (? IS NULL OR workspace_id = ?)"
+        ).bind(a).bind(b).bind(include_user_memories).bind(workspace).bind(workspace).fetch_one(&mut *tx).await?;
         if count != 2 {
             return Err(Error::NotFound);
         }
@@ -159,12 +159,12 @@ impl Store {
         &self,
         ids: &[String],
         workspace: Option<&str>,
-        include_preferences: bool,
+        include_user_memories: bool,
     ) -> Result<Vec<Memory>> {
         let mut query = QueryBuilder::<Sqlite>::new("SELECT * FROM bot_memories WHERE ");
         append_ids(&mut query, ids, workspace);
-        if !include_preferences {
-            query.push(" AND kind <> 'preference'");
+        if !include_user_memories {
+            query.push(" AND kind <> 'user'");
         }
         query.push(" ORDER BY id");
         Ok(query.build_query_as().fetch_all(&self.0).await?)
@@ -190,7 +190,7 @@ impl Store {
         let rows = sqlx::query(
             "SELECT m.*, -bm25(bot_memory_keywords) AS relevance
              FROM bot_memory_keywords JOIN bot_memories m ON m.rowid = bot_memory_keywords.rowid
-             WHERE bot_memory_keywords MATCH ? AND m.kind <> 'preference' AND m.archived = 0 AND (? IS NULL OR m.workspace_id = ?)
+             WHERE bot_memory_keywords MATCH ? AND m.kind <> 'user' AND m.archived = 0 AND (? IS NULL OR m.workspace_id = ?)
              ORDER BY bm25(bot_memory_keywords), m.id LIMIT 100"
         ).bind(keywords.query()).bind(workspace).bind(workspace).fetch_all(&self.0).await?;
         rows.into_iter()
@@ -257,7 +257,7 @@ impl Store {
         &self,
         id: &str,
         workspace: Option<&str>,
-        include_preferences: bool,
+        include_user_memories: bool,
         after: Option<&str>,
         limit: usize,
     ) -> Result<Vec<Memory>> {
@@ -265,11 +265,11 @@ impl Store {
             "SELECT m.* FROM bot_memories origin
              JOIN bot_memory_edges e ON e.memory_a_id = origin.id OR e.memory_b_id = origin.id
              JOIN bot_memories m ON m.id = CASE WHEN e.memory_a_id = origin.id THEN e.memory_b_id ELSE e.memory_a_id END
-             WHERE origin.id = ? AND (? OR (origin.kind <> 'preference' AND m.kind <> 'preference')) AND origin.archived = 0 AND m.archived = 0
+             WHERE origin.id = ? AND (? OR (origin.kind <> 'user' AND m.kind <> 'user')) AND origin.archived = 0 AND m.archived = 0
                AND (? IS NULL OR (origin.workspace_id = ? AND m.workspace_id = ?))
                AND (? IS NULL OR m.id > ?)
              ORDER BY m.id LIMIT ?"
-        ).bind(id).bind(include_preferences).bind(workspace).bind(workspace).bind(workspace).bind(after).bind(after)
+        ).bind(id).bind(include_user_memories).bind(workspace).bind(workspace).bind(workspace).bind(after).bind(after)
             .bind((limit + 1) as i64).fetch_all(&self.0).await?)
     }
 }

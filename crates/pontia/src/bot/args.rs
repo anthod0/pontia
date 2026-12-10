@@ -446,7 +446,7 @@ pub(super) enum WorkspaceCommand {
 
 #[derive(Debug, Args, Serialize)]
 pub(super) struct MemoryContent {
-    #[arg(long, value_parser = ["fact", "decision", "event", "lesson", "observation", "preference"])]
+    #[arg(long, value_parser = ["fact", "decision", "event", "lesson", "observation", "user"])]
     kind: String,
     /// Complete memory text
     #[arg(long, allow_hyphen_values = true)]
@@ -483,9 +483,9 @@ pub(super) struct MemoryEdge {
 #[derive(Debug, Subcommand, Serialize)]
 #[serde(tag = "action", content = "input", rename_all = "snake_case")]
 pub(super) enum MemoryCommand {
-    /// List active preferences in the current scope (Bot or Topic)
+    /// List active user memories in the current scope (Bot or Topic)
     List {},
-    /// Archive a preference (Bot or Topic)
+    /// Archive a user memory (Bot or Topic)
     Delete {
         #[arg(long)]
         id: String,
@@ -517,7 +517,7 @@ pub(super) enum MemoryCommand {
         #[arg(long)]
         session_id: Option<String>,
     },
-    /// Replace memory content (preferences for Bot or Topic, other memories for dreaming); omitted sources and event time are cleared
+    /// Replace memory content (user memories for Bot or Topic, other memories for dreaming); omitted sources and event time are cleared
     Update {
         #[arg(long)]
         id: String,
@@ -527,7 +527,7 @@ pub(super) enum MemoryCommand {
         #[arg(long, value_parser = ["low", "normal", "high"])]
         importance: String,
     },
-    /// Archive or restore a memory (preferences for Bot or Topic, other memories for dreaming)
+    /// Archive or restore a memory (user memories for Bot or Topic, other memories for dreaming)
     Archive {
         #[arg(long)]
         id: String,

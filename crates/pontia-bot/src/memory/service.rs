@@ -37,10 +37,10 @@ impl MemoryService {
         let allowed = match &command {
             List {} | Delete { .. } => bot,
             Create(input) => {
-                bot || (access.role == BotRole::Dreaming && input.kind != MemoryKind::Preference)
+                bot || (access.role == BotRole::Dreaming && input.kind != MemoryKind::User)
             }
             Update(input) => {
-                if input.kind == MemoryKind::Preference {
+                if input.kind == MemoryKind::User {
                     bot
                 } else {
                     access.role == BotRole::Dreaming
@@ -65,7 +65,7 @@ impl MemoryService {
         let now = (self.clock)().to_offset(time::UtcOffset::UTC);
         match command {
             List {} => Ok(MemoryResponse::Read {
-                memories: self.store.preferences(workspace).await?,
+                memories: self.store.user_memories(workspace).await?,
             }),
             Pending {
                 after,
@@ -273,9 +273,9 @@ impl MemoryService {
         use MemoryEdit::*;
         match edit {
             Create(input) => {
-                if input.kind != MemoryKind::Preference {
+                if input.kind != MemoryKind::User {
                     return Err(Error::InvalidInput(
-                        "Only preferences can be created from the Dashboard".into(),
+                        "Only user memories can be created from the Dashboard".into(),
                     ));
                 }
                 self.create(input, MemoryAuthor::User, now).await?;
@@ -314,7 +314,7 @@ impl MemoryService {
         input: MemoryEdge,
         link: bool,
         workspace: Option<&str>,
-        include_preferences: bool,
+        include_user_memories: bool,
         now: OffsetDateTime,
     ) -> Result<MemoryResponse> {
         validate_id(&input.memory_a_id)?;
@@ -333,7 +333,7 @@ impl MemoryService {
                 &a,
                 &b,
                 link,
-                include_preferences,
+                include_user_memories,
                 workspace,
                 &now.format(&Rfc3339)?,
             )

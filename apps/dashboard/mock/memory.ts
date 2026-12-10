@@ -5,7 +5,7 @@ export interface MockMemoryData extends MemoryGraph {
 }
 
 export function editMockMemory(data: MockMemoryData, edit: MemoryEdit) {
-  const full = data.memories.filter((m) => !m.archived && m.kind === "preference").length >= 30;
+  const full = data.memories.filter((m) => !m.archived && m.kind === "user").length >= 30;
   if (edit.action === "create") {
     if (full) return null;
     data.memories.push(
@@ -22,13 +22,13 @@ export function editMockMemory(data: MockMemoryData, edit: MemoryEdit) {
     const next = { ...memory, ...edit.input };
     if (
       full &&
-      next.kind === "preference" &&
+      next.kind === "user" &&
       !next.archived &&
-      (memory.kind !== "preference" || memory.archived)
+      (memory.kind !== "user" || memory.archived)
     )
       return null;
     Object.assign(memory, edit.input, {
-      organized: next.kind === "preference",
+      organized: next.kind === "user",
       updated_at: new Date().toISOString(),
     });
   } else {

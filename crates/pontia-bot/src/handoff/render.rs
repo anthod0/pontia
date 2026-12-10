@@ -183,22 +183,22 @@ pub(super) fn shared_document(
     if !roots.is_empty() {
         output.push('\n');
     }
-    for (index, preference) in memories
+    for (index, memory) in memories
         .iter()
-        .filter(|m| m.kind == MemoryKind::Preference)
+        .filter(|m| m.kind == MemoryKind::User)
         .enumerate()
     {
         if index == 0 {
-            output.push_str("## Preferences\n\n");
+            output.push_str("## User Memories\n\n");
         }
-        output.push_str(&record(&inline_data(&preference.id), &preference.content));
+        output.push_str(&record(&inline_data(&memory.id), &memory.content));
     }
     output.push_str(&bounded_section(
         MEMORY,
         4_000,
         memories
             .iter()
-            .filter(|m| m.kind != MemoryKind::Preference)
+            .filter(|m| m.kind != MemoryKind::User)
             .map(|memory| {
                 let metadata = format!("{} ({})", inline_data(&memory.id), memory.created_at);
                 (record(&metadata, &memory.content), metadata)

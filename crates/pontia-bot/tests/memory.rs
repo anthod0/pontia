@@ -888,18 +888,18 @@ async fn dashboard_list_pages_active_memories_by_update_time_and_matches_literal
 }
 
 #[tokio::test]
-async fn preferences_are_managed_by_bots_and_hidden_from_background_roles() {
+async fn user_memories_are_managed_by_bots_and_hidden_from_background_roles() {
     let f = Fixture::new().await;
-    let input = json!({"kind":"preference","content":"Use short replies","keywords":["style"],"workspace_id":"a"});
-    let pref = f.call("topic", "create", input.clone()).await.unwrap()["memory"].clone();
-    let id = &pref["id"];
+    let input = json!({"kind":"user","content":"Use short replies","keywords":["style"],"workspace_id":"a"});
+    let memory = f.call("topic", "create", input.clone()).await.unwrap()["memory"].clone();
+    let id = &memory["id"];
     let fact = f.create(Some("b"), &["style"]).await;
     let edge = json!({"memory_a_id":id,"memory_b_id":fact["id"]});
     f.service
         .edit_from_dashboard(serde_json::from_value(json!({"action":"link","input":edge})).unwrap())
         .await
         .unwrap();
-    let update = json!({"id":id,"kind":"preference","content":"Use brief replies","keywords":["style"],"importance":"normal"});
+    let update = json!({"id":id,"kind":"user","content":"Use brief replies","keywords":["style"],"importance":"normal"});
     f.call("bot-a", "update", update.clone()).await.unwrap();
     assert_eq!(
         f.call("topic", "list", json!({})).await.unwrap()["memories"][0]["content"],
@@ -963,9 +963,9 @@ async fn preferences_are_managed_by_bots_and_hidden_from_background_roles() {
 }
 
 #[tokio::test]
-async fn preference_limit_is_atomic_across_create_conversion_and_restore() {
+async fn user_memory_limit_is_atomic_across_create_conversion_and_restore() {
     let f = Fixture::new().await;
-    let input = json!({"kind":"preference","content":"Style","keywords":["style"]});
+    let input = json!({"kind":"user","content":"Style","keywords":["style"]});
     let archived = f.call("bot", "create", input.clone()).await.unwrap()["memory"]["id"].clone();
     f.call("bot", "archive", json!({"id":archived,"archived":true}))
         .await
@@ -978,7 +978,7 @@ async fn preference_limit_is_atomic_across_create_conversion_and_restore() {
         f.call("topic", "create", input)
     );
     let winner = match (a, b) {
-        (Ok(value), Err(Error::PreferenceLimit)) | (Err(Error::PreferenceLimit), Ok(value)) => {
+        (Ok(value), Err(Error::UserMemoryLimit)) | (Err(Error::UserMemoryLimit), Ok(value)) => {
             value["memory"]["id"].clone()
         }
         result => panic!("unexpected result: {result:?}"),
@@ -986,16 +986,16 @@ async fn preference_limit_is_atomic_across_create_conversion_and_restore() {
     assert!(matches!(
         f.call("bot", "archive", json!({"id":archived,"archived":false}))
             .await,
-        Err(Error::PreferenceLimit)
+        Err(Error::UserMemoryLimit)
     ));
     let fact = f.create(None, &["fact"]).await;
-    let mut update = json!({"id":winner,"kind":"preference","content":"edited","importance":"high","keywords":["edited"]});
+    let mut update = json!({"id":winner,"kind":"user","content":"edited","importance":"high","keywords":["edited"]});
     f.call("bot", "update", update.clone()).await.unwrap();
     update["id"] = fact["id"].clone();
     let convert = || serde_json::from_value(json!({"action":"update","input":update})).unwrap();
     assert!(matches!(
         f.service.edit_from_dashboard(convert()).await,
-        Err(Error::PreferenceLimit)
+        Err(Error::UserMemoryLimit)
     ));
     f.call("bot", "archive", json!({"id":winner,"archived":true}))
         .await

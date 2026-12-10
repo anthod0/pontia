@@ -9,7 +9,7 @@ pub enum MemoryKind {
     Event,
     Lesson,
     Observation,
-    Preference,
+    User,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, sqlx::Type, PartialEq, Eq)]

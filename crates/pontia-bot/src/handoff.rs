@@ -116,20 +116,20 @@ impl HandoffService {
         // Pad that fraction for ordering without SQLite's millisecond rounding.
         let mut tx = self.pool.begin().await?;
         let mut memories: Vec<Memory> = sqlx::query_as(
-            "SELECT * FROM bot_memories WHERE archived = 0 AND kind <> 'preference'
+            "SELECT * FROM bot_memories WHERE archived = 0 AND kind <> 'user'
              ORDER BY substr(created_at, 1, 19) DESC,
                  substr(rtrim(substr(created_at, 21), 'Z') || '000000000', 1, 9) DESC,
                  id DESC LIMIT 30",
         )
         .fetch_all(&mut *tx)
         .await?;
-        let preferences: Vec<Memory> = sqlx::query_as(
-            "SELECT * FROM bot_memories WHERE archived = 0 AND kind = 'preference' ORDER BY id",
+        let user_memories: Vec<Memory> = sqlx::query_as(
+            "SELECT * FROM bot_memories WHERE archived = 0 AND kind = 'user' ORDER BY id",
         )
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;
-        memories.extend(preferences);
+        memories.extend(user_memories);
         Ok(SharedContext {
             user,
             workspaces,

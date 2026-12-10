@@ -1153,7 +1153,7 @@ export interface ForkSessionOutcome {
   error: string | null;
 }
 
-export type MemoryKind = "fact" | "decision" | "event" | "lesson" | "observation" | "preference";
+export type MemoryKind = "fact" | "decision" | "event" | "lesson" | "observation" | "user";
 export type MemoryImportance = "low" | "normal" | "high";
 
 export interface MemoryView {
@@ -1185,7 +1185,7 @@ export interface MemoryGraph {
 }
 
 export type MemoryEdit =
-  | { action: "create"; input: { kind: "preference"; content: string; keywords: string[] } }
+  | { action: "create"; input: { kind: "user"; content: string; keywords: string[] } }
   | {
       action: "update";
       input: Pick<

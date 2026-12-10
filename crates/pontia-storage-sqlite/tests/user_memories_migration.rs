@@ -23,7 +23,7 @@ async fn expanding_memory_kinds_preserves_edges_and_search_rowids() {
          INSERT INTO bot_memory_edges (memory_a_id, memory_b_id) VALUES ('a', 'b');"
     ).execute(&pool).await.unwrap();
     let mut tx = pool.begin().await.unwrap();
-    sqlx::raw_sql(include_str!("../migrations/0120_memory_preferences.sql"))
+    sqlx::raw_sql(include_str!("../migrations/0120_user_memories.sql"))
         .execute(&mut *tx)
         .await
         .unwrap();

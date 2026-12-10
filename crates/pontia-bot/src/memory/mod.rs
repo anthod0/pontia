@@ -17,9 +17,9 @@ pub enum Error {
     #[error("Memory not found in the permitted scope")]
     NotFound,
     #[error(
-        "Limit of 30 active preferences reached. Merge or archive an existing preference first."
+        "Limit of 30 active user memories reached. Merge or archive an existing user memory first."
     )]
-    PreferenceLimit,
+    UserMemoryLimit,
     #[error(transparent)]
     Storage(sqlx::Error),
     #[error(transparent)]
@@ -35,9 +35,9 @@ pub type Result<T> = std::result::Result<T, Error>;
 impl From<sqlx::Error> for Error {
     fn from(error: sqlx::Error) -> Self {
         if let Some(db) = error.as_database_error()
-            && db.message() == "bot_preference_limit"
+            && db.message() == "bot_user_memory_limit"
         {
-            return Self::PreferenceLimit;
+            return Self::UserMemoryLimit;
         }
         Self::Storage(error)
     }
