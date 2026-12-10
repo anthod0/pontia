@@ -27,47 +27,60 @@ struct ActiveTopicRow {
     latest_content: Option<String>,
 }
 
-pub(crate) async fn load_active_topics(
-    pool: &sqlx::SqlitePool,
-    bot_id: &str,
-) -> sqlx::Result<Vec<ActiveTopic>> {
-    let rows = sqlx::query_as::<_, ActiveTopicRow>(
-        "SELECT t.id, t.title, t.last_activity_at, t.summary,
-                t.summary_updated_at, latest.kind AS latest_kind, latest.content AS latest_content
+const TOOL_TOPIC_SELECT: &str = "SELECT t.id, t.title, t.last_activity_at, t.summary, t.summary_updated_at,
+                t.last_activity_ms, t.archived_at, t.pinned, latest.kind AS latest_kind, latest.content AS latest_content
          FROM bot_topics t
          LEFT JOIN bot_messages latest ON latest.id = CASE WHEN t.summary IS NULL THEN coalesce(
              (SELECT tm.message_id FROM bot_topic_messages tm JOIN bot_messages m ON m.id=tm.message_id
               WHERE tm.topic_id=t.id AND m.kind='bot_reply'
               ORDER BY tm.message_timeline_ms DESC, tm.message_id DESC LIMIT 1),
              (SELECT tm.message_id FROM bot_topic_messages tm WHERE tm.topic_id=t.id
-              ORDER BY tm.message_timeline_ms DESC, tm.message_id DESC LIMIT 1)) END
-         WHERE t.bot_id=? AND t.status='open'
-         ORDER BY t.last_activity_ms DESC,t.id DESC",
-    )
-    .bind(bot_id)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|row| {
-            let mut topic = row.topic;
-            if let (Some(kind), Some(body)) = (row.latest_kind, row.latest_content) {
-                const LIMIT: usize = 110;
-                let mut snippet = crate::messages::summary(kind, &body, LIMIT + 1);
-                if let Some((end, _)) = snippet.char_indices().nth(LIMIT) {
-                    snippet.replace_range(end.., "…");
-                }
-                topic.latest_snippet = Some(snippet);
+              ORDER BY tm.message_timeline_ms DESC, tm.message_id DESC LIMIT 1)) END";
+
+pub(crate) async fn load_active_topics(
+    pool: &sqlx::SqlitePool,
+    bot_id: &str,
+) -> sqlx::Result<Vec<ActiveTopic>> {
+    let sql = format!(
+        "{TOOL_TOPIC_SELECT} WHERE t.bot_id=? AND t.status='open'
+                      ORDER BY t.last_activity_ms DESC,t.id DESC"
+    );
+    let rows = sqlx::query_as::<_, ActiveTopicRow>(&sql)
+        .bind(bot_id)
+        .fetch_all(pool)
+        .await?;
+    Ok(rows.into_iter().map(Into::into).collect())
+}
+
+impl From<ActiveTopicRow> for ActiveTopic {
+    fn from(row: ActiveTopicRow) -> Self {
+        let mut topic = row.topic;
+        if let (Some(kind), Some(body)) = (row.latest_kind, row.latest_content) {
+            const LIMIT: usize = 110;
+            let mut snippet = crate::messages::summary(kind, &body, LIMIT + 1);
+            if let Some((end, _)) = snippet.char_indices().nth(LIMIT) {
+                snippet.replace_range(end.., "…");
             }
-            topic
-        })
-        .collect())
+            topic.latest_snippet = Some(snippet);
+        }
+        topic
+    }
 }
 
 impl ConversationService {
-    pub async fn active_topics(&self, session: &str) -> Result<Vec<ActiveTopic>> {
-        let bot = self.require_bot(session).await?;
-        Ok(load_active_topics(&self.control.db(), &bot.bot_id).await?)
+    pub async fn bot_topic_page(
+        &self,
+        bot_id: &str,
+        filter: TopicListFilter,
+        before: Option<&str>,
+        limit: u32,
+    ) -> Result<TopicListPage<ActiveTopic>> {
+        use sqlx::FromRow;
+        self.topics()
+            .list_topic_rows(TOOL_TOPIC_SELECT, bot_id, filter, before, limit, |row| {
+                ActiveTopicRow::from_row(row).map(Into::into)
+            })
+            .await
     }
 
     pub async fn set_topic_summary(&self, session: &str, summary: &str) -> Result<()> {

@@ -140,7 +140,6 @@ struct SummaryRow {
     activity: TopicActivity,
     archived_at: Option<String>,
     pinned: bool,
-    last_activity_ms: i64,
     message_count: i64,
     open_todo_count: i64,
     latest_id: Option<String>,
@@ -219,8 +218,8 @@ pub enum TopicListFilter {
 }
 
 #[derive(Serialize)]
-pub struct TopicListPage {
-    pub topics: Vec<BotTopicSummary>,
+pub struct TopicListPage<T = BotTopicSummary> {
+    pub topics: Vec<T>,
     pub next_before: Option<String>,
 }
 

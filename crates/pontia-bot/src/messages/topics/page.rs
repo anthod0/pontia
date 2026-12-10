@@ -2,6 +2,7 @@ use super::*;
 use crate::conversation::peer::{PeerScope, peer_page};
 use crate::messages::MESSAGE_COLUMNS;
 use pontia_agent_control::queries::TimePage;
+use sqlx::{Row, sqlite::SqliteRow};
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -43,8 +44,23 @@ impl TopicService {
         before: Option<&str>,
         limit: u32,
     ) -> Result<TopicListPage> {
+        self.list_topic_rows(SUMMARY, bot, filter, before, limit, |row| {
+            SummaryRow::from_row(row).map(Into::into)
+        })
+        .await
+    }
+
+    pub(crate) async fn list_topic_rows<T>(
+        &self,
+        select: &str,
+        bot: &str,
+        filter: TopicListFilter,
+        before: Option<&str>,
+        limit: u32,
+        decode: impl Fn(&SqliteRow) -> sqlx::Result<T>,
+    ) -> Result<TopicListPage<T>> {
         check_limit(limit)?;
-        let mut query = sqlx::QueryBuilder::new(format!("{SUMMARY} WHERE t.bot_id="));
+        let mut query = sqlx::QueryBuilder::new(format!("{select} WHERE t.bot_id="));
         query.push_bind(bot);
         let archived = filter == TopicListFilter::Archived;
         query.push(if archived {
@@ -81,23 +97,23 @@ impl TopicService {
                 " ORDER BY t.pinned DESC,t.last_activity_ms DESC,t.id DESC LIMIT "
             })
             .push_bind(limit + 1);
-        let mut rows: Vec<SummaryRow> = query.build_query_as().fetch_all(&self.pool).await?;
+        let mut rows = query.build().fetch_all(&self.pool).await?;
         let next_before = if rows.len() > limit as usize {
             rows.pop();
             let last = rows.last().unwrap();
             Some(serde_json::to_string(&ListCursor {
                 bot: bot.into(),
                 filter,
-                pinned: last.pinned,
-                archived_at: last.archived_at.clone(),
-                ms: last.last_activity_ms,
-                id: last.topic.id.clone(),
+                pinned: last.try_get("pinned")?,
+                archived_at: last.try_get("archived_at")?,
+                ms: last.try_get("last_activity_ms")?,
+                id: last.try_get("id")?,
             })?)
         } else {
             None
         };
         Ok(TopicListPage {
-            topics: rows.into_iter().map(Into::into).collect(),
+            topics: rows.iter().map(decode).collect::<sqlx::Result<_>>()?,
             next_before,
         })
     }

@@ -21,14 +21,23 @@ pub(super) fn continuation(endpoint: &str, input: &Value, data: &Value) -> Optio
             format!("pontia bot memory {}", input["action"].as_str().unwrap()),
             next,
         )
-    } else if endpoint == "chat-history"
-        && matches!(input["action"].as_str(), Some("search" | "topic"))
+    } else if endpoint == "topic/list"
+        || (endpoint == "chat-history"
+            && matches!(input["action"].as_str(), Some("search" | "topic")))
     {
         let cursor = data.get("next_before").filter(|cursor| !cursor.is_null())?;
         let mut next = input.clone();
         next.as_object_mut().unwrap().remove("action");
         next["before"] = cursor.clone();
-        ("pontia bot chat-history".to_owned(), next)
+        (
+            if endpoint == "topic/list" {
+                "pontia bot topic list"
+            } else {
+                "pontia bot chat-history"
+            }
+            .to_owned(),
+            next,
+        )
     } else {
         return None;
     };

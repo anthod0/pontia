@@ -219,9 +219,17 @@ pub async fn create_topic(
     request: Result<Json<CreateTopicInput>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(input) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    create_topic_for_bot(&state, &bot_id, input).await
+}
+
+async fn create_topic_for_bot(
+    state: &BotState,
+    bot_id: &str,
+    input: CreateTopicInput,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let created = state
         .bots()
-        .create_topic(&bot_id, input)
+        .create_topic(bot_id, input)
         .await
         .map_err(|error| match error {
             pontia_core::Error::Conflict {
@@ -244,12 +252,21 @@ pub async fn update_topic(
     request: Result<Json<UpdateTopicInput>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(input) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    update_topic_for_bot(&state, &bot_id, &topic_id, input).await
+}
+
+async fn update_topic_for_bot(
+    state: &BotState,
+    bot_id: &str,
+    topic_id: &str,
+    input: UpdateTopicInput,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
     if input.title.is_none() && input.status.is_none() && input.pinned.is_none() {
         return Err(ApiError::invalid_request(
             "Provide a title, status, or pinned value",
         ));
     }
-    let topic = state.bots().update_topic(&bot_id, &topic_id, input).await?;
+    let topic = state.bots().update_topic(bot_id, topic_id, input).await?;
     Ok(ok(json!({"topic": topic})))
 }
 
@@ -504,16 +521,92 @@ pub async fn topic_set_summary(
     Ok(ok(json!({"updated": true})))
 }
 
+async fn main_bot_id(
+    state: &BotState,
+    headers: &HeaderMap,
+    session: &str,
+) -> Result<String, ApiError> {
+    super::bot_context::authorize_tool(state, headers, session).await?;
+    Ok(state
+        .bots()
+        .require_bot(session)
+        .await
+        .map_err(bot_tool_error)?
+        .bot_id)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BotCreateTopic {
+    title: String,
+    root_message_id: Option<String>,
+    #[serde(default)]
+    include_context: bool,
+}
+
+pub async fn topic_create(
+    State(state): State<BotState>,
+    headers: HeaderMap,
+    request: Result<Json<BotToolRequest<BotCreateTopic>>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    let bot_id = main_bot_id(&state, &headers, &request.session_id).await?;
+    let input = request.input;
+    create_topic_for_bot(
+        &state,
+        &bot_id,
+        CreateTopicInput {
+            title: input.title,
+            root_message_id: input.root_message_id,
+            include_context: input.include_context,
+            first_message: None,
+        },
+    )
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BotUpdateTopic {
+    topic_id: String,
+    #[serde(flatten)]
+    changes: UpdateTopicInput,
+}
+
+pub async fn topic_update(
+    State(state): State<BotState>,
+    headers: HeaderMap,
+    request: Result<Json<BotToolRequest<BotUpdateTopic>>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    let bot_id = main_bot_id(&state, &headers, &request.session_id).await?;
+    update_topic_for_bot(
+        &state,
+        &bot_id,
+        &request.input.topic_id,
+        request.input.changes,
+    )
+    .await
+}
+
 pub async fn topic_list(
     State(state): State<BotState>,
     headers: HeaderMap,
-    request: Result<Json<BotToolRequest<PeerList>>, JsonRejection>,
+    request: Result<Json<BotToolRequest<TopicListQuery>>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
-    super::bot_context::authorize_tool(&state, &headers, &request.session_id).await?;
-    Ok(ok(
-        json!({"topics":state.bots().active_topics(&request.session_id).await.map_err(bot_tool_error)?}),
-    ))
+    let bot_id = main_bot_id(&state, &headers, &request.session_id).await?;
+    let query = request.input;
+    let page = state
+        .bots()
+        .bot_topic_page(
+            &bot_id,
+            query.filter,
+            query.before.as_deref(),
+            query.limit.unwrap_or(30),
+        )
+        .await?;
+    Ok(ok(json!(page)))
 }
 
 pub async fn topic_send(

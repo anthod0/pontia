@@ -209,6 +209,8 @@ pub fn bot_local_router(state: BotState) -> Router {
         .route("/bot/send-to-user", post(api::bots::reply))
         .route("/bot/dreaming", post(api::dreaming_command))
         .route("/bot/topic/set-summary", post(api::bots::topic_set_summary))
+        .route("/bot/topic/create", post(api::bots::topic_create))
+        .route("/bot/topic/update", post(api::bots::topic_update))
         .route("/bot/topic/list", post(api::bots::topic_list))
         .route("/bot/topic/send", post(api::bots::topic_send))
         .route("/bot/peer/list", post(api::bots::peer_list))

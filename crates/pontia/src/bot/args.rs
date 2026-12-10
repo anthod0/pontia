@@ -127,7 +127,38 @@ fn read_peer_text(message: Option<String>) -> Result<String, String> {
 
 #[derive(Debug, Subcommand)]
 pub(super) enum TopicCommand {
-    List,
+    /// Create a topic for this Bot (main Bot only)
+    Create {
+        #[arg(long, allow_hyphen_values = true)]
+        title: String,
+        #[arg(long)]
+        root_message_id: Option<String>,
+        /// Import messages related to the root message
+        #[arg(long, requires = "root_message_id")]
+        include_context: bool,
+    },
+    /// Change one or more topic properties (main Bot only)
+    #[command(group(clap::ArgGroup::new("changes").args(["title", "status", "pinned"]).required(true).multiple(true)))]
+    Update {
+        #[arg(long)]
+        topic_id: String,
+        #[arg(long, allow_hyphen_values = true)]
+        title: Option<String>,
+        #[arg(long, value_parser = ["open", "archived"])]
+        status: Option<String>,
+        #[arg(long)]
+        pinned: Option<bool>,
+    },
+    /// List a page of topics (main Bot only)
+    List {
+        #[arg(long, default_value = "open", value_parser = ["open", "todo", "archived"])]
+        filter: String,
+        /// Continue from next_before in the preceding page
+        #[arg(long)]
+        before: Option<String>,
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..=100))]
+        limit: u32,
+    },
     /// Replace this topic's current progress summary (reads stdin when omitted)
     SetSummary {
         #[arg(long, allow_hyphen_values = true)]
@@ -158,8 +189,34 @@ impl TopicCommand {
                 };
                 Ok(("topic/set-summary", serde_json::json!({"summary": summary})))
             }
-            Self::List if in_topic => Err("Only the main Bot can list topics".into()),
-            Self::List => Ok(("topic/list", serde_json::json!({}))),
+            Self::Create { .. } | Self::Update { .. } | Self::List { .. } if in_topic => {
+                Err("Only the main Bot can manage topics".into())
+            }
+            Self::Create {
+                title,
+                root_message_id,
+                include_context,
+            } => Ok((
+                "topic/create",
+                serde_json::json!({ "title": title, "root_message_id": root_message_id, "include_context": include_context }),
+            )),
+            Self::Update {
+                topic_id,
+                title,
+                status,
+                pinned,
+            } => Ok((
+                "topic/update",
+                serde_json::json!({ "topic_id": topic_id, "title": title, "status": status, "pinned": pinned }),
+            )),
+            Self::List {
+                filter,
+                before,
+                limit,
+            } => Ok((
+                "topic/list",
+                serde_json::json!({"filter": filter, "before": before, "limit": limit}),
+            )),
             Self::Send {
                 topic_id,
                 to_main,

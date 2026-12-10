@@ -764,21 +764,22 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
     assert!(live.get("latest_snippet").is_none());
     assert_eq!(live["summary"], "Ready");
     assert!(live["summary_updated_at"].as_str().unwrap().ends_with('Z'));
+    for (endpoint, input) in [
+        ("topic/list", json!({})),
+        ("topic/create", json!({"title":"No"})),
+        ("topic/update", json!({"topic_id":"cold","pinned":true})),
+    ] {
+        for (caller, token) in [
+            ("topic", "topic"),
+            ("main-a", "topic"),
+            ("helper", "helper"),
+            ("reader", "reader"),
+        ] {
+            let (status, body) = chat_tool(&app, endpoint, caller, token, input.clone()).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{endpoint} {caller} {body}");
+        }
+    }
     for (endpoint, caller, token, input, expected) in [
-        (
-            "topic/list",
-            "topic",
-            "topic",
-            json!({}),
-            StatusCode::FORBIDDEN,
-        ),
-        (
-            "topic/list",
-            "main-a",
-            "topic",
-            json!({}),
-            StatusCode::FORBIDDEN,
-        ),
         (
             "topic/send",
             "main-a",
@@ -873,4 +874,87 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
         .0,
         StatusCode::FORBIDDEN
     );
+}
+
+#[tokio::test]
+async fn main_bot_creates_updates_and_pages_its_own_topics() {
+    let app = retrieval_fixture().await;
+    let call = |endpoint, input| chat_tool(&app, endpoint, "main-a", "main-a", input);
+    let mut ids = Vec::new();
+    for root in ["m1", "m2"] {
+        let (status, body) =
+            call("topic/create", json!({"title":root,"root_message_id":root})).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        ids.push(body["data"]["topic"]["id"].as_str().unwrap().to_owned());
+    }
+    let (status, body) = call(
+        "topic/create",
+        json!({"title":"Duplicate","root_message_id":"m1"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "topic_already_exists");
+    for input in [
+        json!({"topic_id":ids[0]}),
+        json!({"topic_id":ids[0],"color":"red","title":"bad"}),
+        json!({"topic_id":ids[0],"title":" "}),
+    ] {
+        assert_eq!(call("topic/update", input).await.0, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(
+        chat_tool(
+            &app,
+            "topic/update",
+            "main-b",
+            "main-b",
+            json!({"topic_id":ids[0],"status":"archived"})
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    let (status, body) = call(
+        "topic/update",
+        json!({"topic_id":ids[0],"title":"Pinned","pinned":true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, page) = call("topic/list", json!({"limit":1})).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["data"]["topics"][0]["title"], "Pinned");
+    let cursor = page["data"]["next_before"].as_str().unwrap();
+    let (status, page) = call("topic/list", json!({"limit":1,"before":cursor})).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["data"]["topics"][0]["id"], ids[1]);
+    assert!(page["data"]["next_before"].is_null());
+    assert_eq!(
+        call("topic/list", json!({"filter":"todo","before":cursor}))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    sqlx::query("INSERT INTO bot_todos(message_id,state,opened_by) VALUES ('m1','open','user')")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    for id in &ids {
+        sqlx::query("INSERT INTO schedules(schedule_id,cron_expr,profile_id,workspace_id,prompt,delivery_target_kind,delivery_target_id,delivery_topic_id,enabled,created_at,updated_at) VALUES (?,'* * * * *','p','w','prompt','bot','a',?,1,'a','a')")
+            .bind(id).bind(id).execute(&app.db).await.unwrap();
+    }
+    for (status, filter) in [("archived", "archived"), ("open", "todo")] {
+        let (code, body) = call("topic/update", json!({"topic_id":ids[0],"status":status})).await;
+        assert_eq!(code, StatusCode::OK, "{body}");
+        assert_eq!(body["data"]["topic"]["status"], status);
+        let (code, body) = call("topic/list", json!({"filter":filter})).await;
+        assert_eq!(code, StatusCode::OK, "{body}");
+        let topics = body["data"]["topics"].as_array().unwrap();
+        assert_eq!(topics.len(), 1);
+        assert_eq!(topics[0]["id"], ids[0]);
+    }
+    let enabled: Vec<String> =
+        sqlx::query_scalar("SELECT delivery_topic_id FROM schedules WHERE enabled")
+            .fetch_all(&app.db)
+            .await
+            .unwrap();
+    assert_eq!(enabled, [ids[1].clone()]);
 }

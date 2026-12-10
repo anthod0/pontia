@@ -926,9 +926,85 @@ async fn topic_commands_route_one_destination_and_preserve_stdin_and_reply() {
         history.requests.try_recv().unwrap()["input"],
         json!({"action":"topic","topic_id":"t","before":"cursor","limit":3})
     );
-    let mut list = Fixture::new("topic/list", json!({"topics":[]})).await;
+}
+
+#[tokio::test]
+async fn topic_management_serializes_changes_and_continues_filtered_pages() {
+    let mut create = Fixture::new("topic/create", json!({"topic":{"id":"t"}})).await;
+    let result = create
+        .cli(&[
+            "topic",
+            "create",
+            "--title",
+            "Review",
+            "--root-message-id",
+            "m",
+            "--include-context",
+            "--json",
+        ])
+        .await;
+    assert!(result.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()["topic"]["id"],
+        "t"
+    );
+    assert_eq!(
+        create.requests.try_recv().unwrap()["input"],
+        json!({"title":"Review","root_message_id":"m","include_context":true})
+    );
+
+    let mut update = Fixture::new("topic/update", json!({})).await;
+    for flags in [
+        vec![],
+        vec!["--status", "todo"],
+        vec!["--pinned", "sometimes"],
+    ] {
+        let args: Vec<_> = ["topic", "update", "--topic-id", "t"]
+            .into_iter()
+            .chain(flags)
+            .collect();
+        assert!(!update.cli(&args).await.status.success());
+    }
+    assert!(
+        update
+            .cli(&[
+                "topic",
+                "update",
+                "--topic-id",
+                "t",
+                "--title",
+                "Renamed",
+                "--status",
+                "open",
+                "--pinned",
+                "false"
+            ])
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        update.requests.try_recv().unwrap()["input"],
+        json!({"topic_id":"t","title":"Renamed","status":"open","pinned":false})
+    );
+
+    let cursor = "opaque ' cursor";
+    let mut list = Fixture::new("topic/list", json!({"topics":[],"next_before":cursor})).await;
     assert!(list.cli(&["topic", "list"]).await.status.success());
-    assert_eq!(list.requests.try_recv().unwrap()["input"], json!({}));
+    assert_eq!(
+        list.requests.try_recv().unwrap()["input"],
+        json!({"filter":"open","limit":30,"before":null})
+    );
+    let page = list
+        .cli(&["topic", "list", "--filter", "todo", "--limit", "1"])
+        .await;
+    assert!(page.status.success());
+    list.requests.try_recv().unwrap();
+    assert!(list.continue_page(&page).await.status.success());
+    assert_eq!(
+        list.requests.try_recv().unwrap()["input"],
+        json!({"filter":"todo","limit":1,"before":cursor})
+    );
 }
 
 #[tokio::test]
