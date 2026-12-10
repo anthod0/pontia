@@ -32,7 +32,7 @@
   }
 </script>
 
-<FailureNotice failure={entry.failure} recovered={chat.noticeRecovered(entry)} sessionId={entry.session_id} turnId={entry.turn_id ?? undefined}
+<FailureNotice failure={entry.failure} sessionId={entry.session_id} turnId={entry.turn_id ?? undefined}
   eventType={entry.kind} time={entry.created_at} client={bot ? clientDisplayName(bot.client_type) : undefined}
   onretry={chat.canRetryNotice(entry) ? () => chat.retryNotice(entry) : undefined} onlogin={openLogin} onmodel={() => settingsOpen = true} modelActionLabel={$t('model.choose')}
   onopensession={entry.session_id ? () => navigate('/chat/' + encodeURIComponent(entry.session_id!)) : undefined} />

@@ -17,7 +17,7 @@
   import SpinnerGapIcon from 'phosphor-svelte/lib/SpinnerGapIcon'
   import { copyText } from '$lib/copyText'
 
-  let { failure, sessionId, turnId, eventType, time, client, expanded = false, startup = false, recovered = false, onretry, onlogin, onmodel, modelActionLabel, onopensession }: {
+  let { failure, sessionId, turnId, eventType, time, client, expanded = false, startup = false, onretry, onlogin, onmodel, modelActionLabel, onopensession }: {
     failure: FailureInfo
     sessionId?: string | null
     turnId?: string
@@ -26,7 +26,6 @@
     client?: string
     expanded?: boolean
     startup?: boolean
-    recovered?: boolean
     onretry?: () => Promise<void>
     onlogin?: () => Promise<void>
     onmodel?: () => void
@@ -55,46 +54,42 @@
   }
 </script>
 
-{#if recovered}
-  <p class="text-xs text-muted-foreground">{$t('failure.recovered')} · {failure.summary}</p>
-{:else}
-  <Alert.Root class="my-2 border-destructive/25 bg-destructive/[0.035] dark:border-destructive/30 dark:bg-destructive/[0.06]">
-    <Icon class="size-7 rounded-full bg-destructive/10 p-1.5 text-destructive"/>
-    <Alert.Title class="line-clamp-none break-words text-sm font-medium">{failure.summary} {#if time}<MessageTime value={time}/>{/if}</Alert.Title>
-    <Alert.Description class="min-w-0">
-      <div class="flex flex-wrap items-center gap-2"><Badge variant="outline" class="bg-destructive/10">{$t(`failure.${failure.category}`)}</Badge>{#if failure.code}<code>{failure.code}</code>{/if}{client ?? ''}</div>
-      <Collapsible.Root bind:open class="w-full">
-        <div class="flex flex-wrap items-center gap-2">
-          {#if startup && onretry}
-            <Button size="sm" disabled={pending} onclick={() => run(onretry)}>
-              {#if pending}<SpinnerGapIcon class="animate-spin"/>{/if}{$t('common.retry')}
-            </Button>
-          {/if}
-          {#if failure.category === 'auth' && onlogin}
-            <Button size="sm" variant={startup ? 'outline' : 'default'} disabled={pending} onclick={() => run(onlogin)}>
-              {$t('failure.login', { client: client ?? '' })}
-            </Button>
-          {/if}
-          {#if modelFailure && onmodel}
-            <Button size="sm" variant={startup ? 'outline' : 'default'} onclick={onmodel}>{modelActionLabel ?? $t('failure.modelAction')}</Button>
-          {/if}
-          {#if !startup && onretry && (failure.retryable || !modelFailure)}
-            <Button size="sm" variant={modelFailure || failure.category === 'auth' ? 'outline' : 'default'} disabled={pending} onclick={() => run(onretry)}>
-              {#if pending}<SpinnerGapIcon class="animate-spin"/>{/if}{$t('common.retry')}
-            </Button>
-          {/if}
-          {#if onopensession && !modelFailure && failure.category !== 'auth'}
-            <Button size="sm" variant="outline" onclick={onopensession}>{$t('workflows.openSession')}</Button>
-          {/if}
-          <Collapsible.Trigger class="text-xs underline">{$t('failure.details')}</Collapsible.Trigger>
-        </div>
-        <Collapsible.Content>
-          {#if failure.detail}<pre class="max-h-[196px] overflow-auto whitespace-pre-wrap break-words py-2 font-mono text-xs">{failure.detail}</pre>{/if}
-          <div class="break-all font-mono text-xs">{[sessionId && `Session · ${sessionId}`, turnId && `Turn · ${turnId}`, eventType, time].filter(Boolean).join(' · ')}</div>
-          <Button size="xs" variant="ghost" onclick={async () => copied = await copyText(diagnostics)}>{$t(copied ? 'common.copied' : 'failure.copy')}</Button>
-        </Collapsible.Content>
-      </Collapsible.Root>
-      {#if actionError}<p role="alert">{actionError}</p>{/if}
-    </Alert.Description>
-  </Alert.Root>
-{/if}
+<Alert.Root class="my-2 border-destructive/25 bg-destructive/[0.035] dark:border-destructive/30 dark:bg-destructive/[0.06]">
+  <Icon class="size-7 rounded-full bg-destructive/10 p-1.5 text-destructive"/>
+  <Alert.Title class="line-clamp-none break-words text-sm font-medium">{failure.summary} {#if time}<MessageTime value={time}/>{/if}</Alert.Title>
+  <Alert.Description class="min-w-0">
+    <div class="flex flex-wrap items-center gap-2"><Badge variant="outline" class="bg-destructive/10">{$t(`failure.${failure.category}`)}</Badge>{#if failure.code}<code>{failure.code}</code>{/if}{client ?? ''}</div>
+    <Collapsible.Root bind:open class="w-full">
+      <div class="flex flex-wrap items-center gap-2">
+        {#if startup && onretry}
+          <Button size="sm" disabled={pending} onclick={() => run(onretry)}>
+            {#if pending}<SpinnerGapIcon class="animate-spin"/>{/if}{$t('common.retry')}
+          </Button>
+        {/if}
+        {#if failure.category === 'auth' && onlogin}
+          <Button size="sm" variant={startup ? 'outline' : 'default'} disabled={pending} onclick={() => run(onlogin)}>
+            {$t('failure.login', { client: client ?? '' })}
+          </Button>
+        {/if}
+        {#if modelFailure && onmodel}
+          <Button size="sm" variant={startup ? 'outline' : 'default'} onclick={onmodel}>{modelActionLabel ?? $t('failure.modelAction')}</Button>
+        {/if}
+        {#if !startup && onretry && (failure.retryable || !modelFailure)}
+          <Button size="sm" variant={modelFailure || failure.category === 'auth' ? 'outline' : 'default'} disabled={pending} onclick={() => run(onretry)}>
+            {#if pending}<SpinnerGapIcon class="animate-spin"/>{/if}{$t('common.retry')}
+          </Button>
+        {/if}
+        {#if onopensession && !modelFailure && failure.category !== 'auth'}
+          <Button size="sm" variant="outline" onclick={onopensession}>{$t('workflows.openSession')}</Button>
+        {/if}
+        <Collapsible.Trigger class="text-xs underline">{$t('failure.details')}</Collapsible.Trigger>
+      </div>
+      <Collapsible.Content>
+        {#if failure.detail}<pre class="max-h-[196px] overflow-auto whitespace-pre-wrap break-words py-2 font-mono text-xs">{failure.detail}</pre>{/if}
+        <div class="break-all font-mono text-xs">{[sessionId && `Session · ${sessionId}`, turnId && `Turn · ${turnId}`, eventType, time].filter(Boolean).join(' · ')}</div>
+        <Button size="xs" variant="ghost" onclick={async () => copied = await copyText(diagnostics)}>{$t(copied ? 'common.copied' : 'failure.copy')}</Button>
+      </Collapsible.Content>
+    </Collapsible.Root>
+    {#if actionError}<p role="alert">{actionError}</p>{/if}
+  </Alert.Description>
+</Alert.Root>

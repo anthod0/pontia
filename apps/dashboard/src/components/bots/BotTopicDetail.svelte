@@ -42,7 +42,7 @@
     ),
   )
   const laterContext = $derived(context.slice(earlierContext.length))
-  const replies = $derived(detail.entries.filter((entry) => entry.membership === 'reply' || entry.membership === undefined))
+  const replies = $derived(detail.entries.filter((entry) => (entry.membership === 'reply' || entry.membership === undefined) && chat.isEntryVisible(entry)))
   type TopicRow =
     | { kind: 'notice'; key: string; entry: BotNotice }
     | { kind: 'workflow'; key: string; entry: BotWorkflowEntry }

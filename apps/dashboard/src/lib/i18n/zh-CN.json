@@ -11,7 +11,6 @@
   "failure.details": "详情",
   "failure.modelAction": "换个模型新建会话",
   "failure.login": "重新登录 {client}",
-  "failure.recovered": "已恢复",
   "botTopics.createHint": "继续输入标题，可在列表底部新建话题",
   "botTopics.createNamed": "创建话题「{title}」",
   "botTopics.creatingNamed": "正在创建「{title}」…",

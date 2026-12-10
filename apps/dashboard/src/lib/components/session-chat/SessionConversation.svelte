@@ -32,7 +32,7 @@
 
   interface Props {
     workflows?: WorkflowListItemView[]
-    failureCard?: Snippet<[TurnView, boolean]>
+    failureCard?: Snippet<[TurnView]>
     hasSessionFailure?: boolean
     stepsCard?: Snippet<[NonNullable<SessionChatMessage['thoughtSteps']>, boolean, TurnView | undefined]>
     messages: SessionChatMessage[]
@@ -445,7 +445,9 @@
   {@const showDuration = running || turn?.state === 'completed'}
   {@const status = showProgress && !busy && !showBottomStatus && sessionState !== 'idle' ? sessionState : null}
   {#if turn?.failure && failureCard}
-    {@render failureCard(turn, displayTurns.slice(displayTurns.indexOf(displayTurn) + 1).some(later => !!later.reply && turnsById.get(later.turnId ?? '')?.state === 'completed'))}
+    {#if !displayTurns.slice(displayTurns.indexOf(displayTurn) + 1).some(later => !!later.reply && turnsById.get(later.turnId ?? '')?.state === 'completed')}
+      {@render failureCard(turn)}
+    {/if}
   {:else if showDuration || displayTurn.reply || status}
     <div class="not-prose flex min-w-0 flex-wrap items-center gap-x-1 text-sm text-muted-foreground" data-chat-turn-footer>
       {#if status}
@@ -504,7 +506,7 @@
         </div>
       {/each}
       {#each turns.filter(turn => turn.failure && !displayTurns.some(display => display.turnId === turn.turn_id)) as turn (turn.turn_id)}
-        {@render failureCard?.(turn, false)}
+        {@render failureCard?.(turn)}
       {/each}
     </Conversation.Content>
   {/if}

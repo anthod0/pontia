@@ -11,7 +11,6 @@
   "failure.details": "Details",
   "failure.modelAction": "Start a session with another model",
   "failure.login": "Sign in to {client}",
-  "failure.recovered": "Recovered",
   "botTopics.createHint": "Keep typing to create a topic at the bottom of the list",
   "botTopics.createNamed": "Create topic “{title}”",
   "botTopics.creatingNamed": "Creating “{title}”…",

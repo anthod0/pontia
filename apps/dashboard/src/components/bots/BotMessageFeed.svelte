@@ -6,11 +6,13 @@
   import { Button } from '$lib/components/ui/button/index.js'
   import ScrollToBottomButton from '../chat/ScrollToBottomButton.svelte'
   import { t } from '$lib/i18n'
+  import type { BotEntry } from '../../api/types'
   import type { BotTimeline } from '$lib/botTimeline.svelte'
   import { groupPeerExchanges, type BotFeedRow } from './peerExchanges'
   import { mobileToastLayout } from '$lib/components/ui/sonner/mobileToastLayout.svelte'
 
-  let { timeline, botId, typing, bottomInset=0, highlighted = null, root = $bindable(), row }: {
+  let { timeline, entries: visibleEntries, botId, typing, bottomInset=0, highlighted = null, root = $bindable(), row }: {
+    entries: BotEntry[]
     timeline: BotTimeline
     botId: string
     root?: HTMLElement
@@ -24,7 +26,7 @@
   $effect(() => { root = feed })
   // Keep an already mounted exchange keyed to the same message when history is prepended.
   let exchangeKeys = new Set<string>()
-  const entries = $derived(groupPeerExchanges(timeline.entries, botId, exchangeKeys))
+  const entries = $derived(groupPeerExchanges(visibleEntries, botId, exchangeKeys))
   let headerHeight = $state(0)
   let topInset = $state(0)
   const count = $derived(entries.length + Number(typing))
@@ -59,10 +61,10 @@
     if (!element) return
     exchangeKeys = new Set(rows.filter(row => row.kind === 'peer_exchange').map(row => row.id))
     const previousFirst = firstId
-    firstId = timeline.entries[0]?.id
+    firstId = visibleEntries[0]?.id
     // Dynamic rows above the old first page are measured after Svelte commits
     // the virtualizer's estimated prepend. Keep the reader's actual pixel offset.
-    if (previousFirst && firstId !== previousFirst && timeline.entries.some(row => row.id === previousFirst)) {
+    if (previousFirst && firstId !== previousFirst && visibleEntries.some(row => row.id === previousFirst)) {
       const top = element.getBoundingClientRect().top
       const anchor = [...element.querySelectorAll<HTMLElement>('[data-bot-entry-id]')]
         .find(node => node.getBoundingClientRect().bottom > top)

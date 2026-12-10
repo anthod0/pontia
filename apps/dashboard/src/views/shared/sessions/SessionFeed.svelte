@@ -93,11 +93,11 @@
   )
 </script>
 
-{#snippet failureCard(turn?: TurnView, recovered = false)}
+{#snippet failureCard(turn?: TurnView)}
   {@const failure = turn ? turn.failure : selectedSession?.failure}
   {#if selectedSession && failure}
     {@const event = chat.failureEvents.findLast(e => turn ? e.turn_id === turn.turn_id && ['turn.failed','turn.dispatch_failed','turn.interrupted'].includes(e.type) : ['session.error','session.exited'].includes(e.type))}
-    <FailureNotice {failure} {recovered} sessionId={selectedSession.session_id} turnId={turn?.turn_id} client={clientSessionLabel(selectedSession)}
+    <FailureNotice {failure} sessionId={selectedSession.session_id} turnId={turn?.turn_id} client={clientSessionLabel(selectedSession)}
       eventType={event?.type} time={event?.time ?? turn?.completed_at ?? selectedSession.updated_at}
       startup={!turn && chat.selectedTurns.length <= 1} expanded={chat.selectedTurns.length <= 1} onretry={() => chat.retryFailure(turn?.turn_id)} onlogin={openLogin} onmodel={() => chat.openNewChat()} />
   {/if}

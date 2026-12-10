@@ -870,7 +870,10 @@ test("offers retry only for the latest unanswered turn while the Bot is idle", a
     created_at: "2026-11-20T00:00:04Z",
   });
   stream.push({ type: "changed" });
-  await waitFor(() => expect(log.queryByRole("button", { name: "Retry" })).toBeNull());
+  await log.findByText("Done");
+  expect(log.queryByText(/Connection lost/)).toBeNull();
+  expect(document.querySelector('[data-bot-entry-id="failed"]')).toBeNull();
+  expect(log.queryByRole("button", { name: "Retry" })).toBeNull();
 });
 
 test.each(["auth", "quota"] as const)("opens the recovery dialog for %s", async (category) => {

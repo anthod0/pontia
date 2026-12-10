@@ -62,7 +62,7 @@
     {#if chat.view.topic}
       {#key chat.view.topic}<BotTopicDetail bind:this={chat.feed} {chat} {mobile} {bottomInset} bind:root={feedRoot} row={messageRow} {workflowRow} {noticeRow}/>{/key}
     {:else}
-    <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} botId={chat.botId} {bottomInset} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
+    <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} entries={timeline.entries.filter(chat.isEntryVisible)} botId={chat.botId} {bottomInset} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
       {#snippet row(entry)}
         {#if entry.kind === 'peer_exchange'}
           <BotPeerExchange exchange={entry} bot={timeline.bot} peer={bots.data?.find(bot => bot.bot_id === entry.peerId)} {mobile} />

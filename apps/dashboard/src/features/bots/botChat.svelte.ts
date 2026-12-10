@@ -18,7 +18,7 @@ import { createQuoteDraft } from "$lib/botQuoteDraft";
 import { translate, type Translator } from "$lib/i18n";
 import { showErrorToast } from "$lib/errorToast";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
-import type { BotMessage, BotNotice, WorkflowListItemView } from "../../api/types";
+import type { BotEntry, BotMessage, BotNotice, WorkflowListItemView } from "../../api/types";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
 export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
@@ -619,8 +619,12 @@ export function createBotChat(botId: string) {
     replyTodo,
     send,
     reload,
-    noticeRecovered(entry: BotNotice) {
-      return !!latestSuccessfulReply && compareBotEntries(latestSuccessfulReply, entry) > 0;
+    isEntryVisible(entry: BotEntry) {
+      return (
+        !("session_id" in entry) ||
+        !latestSuccessfulReply ||
+        compareBotEntries(latestSuccessfulReply, entry) <= 0
+      );
     },
     canRetryNotice(entry: BotNotice) {
       return canRetryNotice(entry) && (!!(entry.turn_id && entry.session_id) || !!pendingInput);

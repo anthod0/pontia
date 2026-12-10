@@ -1368,7 +1368,7 @@ test("sending from a located topic reply restores the latest messages before del
   delivery.resolve(message(99, "user_input", "Follow up"));
 });
 
-test("a located failure stays recovered when its successful reply is outside the window", async () => {
+test("a located failure stays hidden when its successful reply is outside the window", async () => {
   const earlier = message(2, "user_input", "Earlier request");
   const latest = message(42, "bot_reply", "Completed later");
   const notice = {
@@ -1394,8 +1394,8 @@ test("a located failure stays recovered when its successful reply is outside the
   render(BotChatPage, { botId: bot.bot_id });
   const log = within(await screen.findByRole("log"));
   await log.findByText(earlier.content);
-  await waitFor(() => expect(log.getByText(/Disconnected/)).toBeVisible());
-  await waitFor(() => expect(log.queryByRole("alert")).toBeNull());
+  await waitFor(() => expect(log.queryByText(/Disconnected/)).toBeNull());
+  expect(log.queryByRole("alert")).toBeNull();
   expect(log.queryByRole("button", { name: "Retry" })).toBeNull();
 });
 
