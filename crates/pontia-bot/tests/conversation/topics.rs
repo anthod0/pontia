@@ -778,7 +778,6 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         "## Open todos",
         "## Recent Topic Coordination",
         "## Helpers",
-        "## Recent Helper Replies",
         "release scope",
         "imported parent",
         "release note 25",
@@ -791,6 +790,7 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
     }
     for body in [
         "current topic input",
+        "## Recent Helper Replies",
         "main private history",
         "release note 00",
         "## Active Topics",
@@ -879,7 +879,7 @@ async fn topic_helpers_reply_and_notify_after_the_initiating_session_exits() {
     assert!(listed.iter().all(|h| h["session_id"] != main_helper));
     report_exit(&control, &session, "client_exit").await;
     let mut successor = None;
-    for source in sources {
+    for source in &sources {
         helpers
             .execute(HelperRequest {
                 session_id: source.clone(),
@@ -899,7 +899,7 @@ async fn topic_helpers_reply_and_notify_after_the_initiating_session_exits() {
             );
             assert!(reply.input.contains("Findings"));
         }
-        report_exit(&control, &source, "client_exit").await;
+        report_exit(&control, source, "client_exit").await;
         subscription.catch_up().await.unwrap();
         helpers
             .notification_delivery()
@@ -909,8 +909,29 @@ async fn topic_helpers_reply_and_notify_after_the_initiating_session_exits() {
         let inputs = client.inputs.lock().unwrap();
         let notice = inputs.last().unwrap();
         assert_eq!(Some(&notice.session_id), successor.as_ref());
-        assert!(notice.input.contains(&source) && notice.input.contains("session.exited"));
+        assert!(notice.input.contains(source) && notice.input.contains("session.exited"));
     }
+    let successor = successor.unwrap();
+    let handoff = instructions(&control, &successor).await;
+    assert!(handoff.contains("  - Latest reply:") && handoff.contains("`Findings`"));
+    assert!(!handoff.contains(&main_helper));
+    report_exit(&control, &successor, "client_exit").await;
+    conversation
+        .send_in_topic(&bot, "Continue", Some(&topic.id))
+        .await
+        .unwrap();
+    let next = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    let handoff = instructions(&control, &next).await;
+    assert!(handoff.contains("## Helpers\n\nNone yet."));
+    assert!(sources.iter().all(|source| !handoff.contains(source)));
+    assert!(!handoff.contains("Findings"));
 }
 
 #[tokio::test]

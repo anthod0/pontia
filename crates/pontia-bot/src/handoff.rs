@@ -57,13 +57,8 @@ pub struct HelperContext {
     pub initial_instruction_summary: Option<String>,
     pub last_instruction_summary: Option<String>,
     pub last_instruction_at: Option<String>,
-}
-
-#[derive(sqlx::FromRow)]
-struct HelperReply {
-    session_id: String,
-    summary: String,
-    created_at: String,
+    pub last_reply_at: Option<String>,
+    pub last_reply_summary: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -182,10 +177,7 @@ impl HandoffService {
             .iter()
             .filter(|h| h.state != SessionState::Exited)
             .collect();
-        let replies = self
-            .helper_replies(&bot.bot_id, Some(topic), &helpers)
-            .await?;
-        render::helper_sections(&mut text, &helpers, &replies);
+        render::helper_section(&mut text, &helpers);
         if let Some(service) = &self.workflows {
             let workflows = service
                 .list_unfinished_workflows(20, &DeliveryTarget::bot_topic(&bot.bot_id, topic), &[])
@@ -210,33 +202,6 @@ impl HandoffService {
         );
         text.push_str(&chat);
         Ok((text, included))
-    }
-
-    async fn helper_replies(
-        &self,
-        bot_id: &str,
-        topic: Option<&str>,
-        helpers: &[&HelperContext],
-    ) -> Result<Vec<HelperReply>, Error> {
-        let active_helper_ids = helpers
-            .iter()
-            .map(|helper| helper.session_id.as_str())
-            .collect::<Vec<_>>();
-        Ok(sqlx::query_as(
-            "SELECT session_id, last_reply_summary AS summary, last_reply_at AS created_at
-             FROM bot_helpers
-             WHERE bot_id = ? AND (? IS NULL OR initiator_topic_id=?) AND session_id IS NOT NULL
-               AND last_reply_summary IS NOT NULL AND last_reply_at IS NOT NULL
-               AND (session_id IN (SELECT value FROM json_each(?))
-                    OR julianday(last_reply_at) >= julianday('now', '-2 hours'))
-             ORDER BY last_reply_at DESC, session_id DESC LIMIT 30",
-        )
-        .bind(bot_id)
-        .bind(topic)
-        .bind(topic)
-        .bind(serde_json::json!(active_helper_ids).to_string())
-        .fetch_all(&self.pool)
-        .await?)
     }
 
     pub fn with_workflows(mut self, workflows: WorkflowQueryService) -> Self {
@@ -299,7 +264,6 @@ impl HandoffService {
             })
             .collect();
         helpers.sort_by(|a, b| a.session_id.cmp(&b.session_id));
-        let helper_replies = self.helper_replies(bot_id, None, &helpers).await?;
         let workflows = self
             .workflows
             .as_ref()
@@ -349,7 +313,6 @@ impl HandoffService {
             &shared.memories,
             profiles,
             &helpers,
-            &helper_replies,
             &workflows,
             &messages,
             &todos,

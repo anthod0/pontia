@@ -103,7 +103,7 @@ fn ids<'a>(text: &'a str, prefix: &str) -> Vec<&'a str> {
 async fn first_start_has_all_sections_and_does_not_create_user_file() {
     let f = Fixture::new().await;
     let doc = f.generate().await;
-    assert!(ids(section(&doc, "Recent Helper Replies"), "- [").is_empty());
+    assert!(!doc.contains("## Recent Helper Replies"));
     assert!(ids(section(&doc, "Unfinished Workflows"), "- [").is_empty());
     let unconfigured = HandoffService::new(
         f.pool.clone(),
@@ -363,6 +363,8 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
                 "exited" => Some("exited instruction secret".into()),
                 _ => None,
             },
+            last_reply_summary: (session != "idle").then(|| format!("{session} report")),
+            last_reply_at: (session != "idle").then(|| "2026-11-30T12:40:00Z".into()),
             last_instruction_at: (session == "running").then(|| "2026-11-30T12:30:00.456Z".into()),
         });
     }
@@ -396,6 +398,18 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
         ["also verify deployment notes"]
     );
     assert!(section_helpers.contains("  - Last instruction at: `2026-11-30T12:30:00.456Z`"));
+    for entry in section_helpers.split("\n- `").skip(1) {
+        let session = entry.split_once('`').unwrap().0;
+        if session == "idle" {
+            assert!(!entry.contains("Latest reply"));
+        } else {
+            assert!(entry.contains(&format!(
+                "  - Latest reply: [`2026-11-30T12:40:00Z`] `{session} report`"
+            )));
+        }
+    }
+    assert!(!doc.contains("exited report"));
+    assert!(!doc.contains("foreign report"));
     assert!(!doc.contains("exited instruction secret"));
     assert!(!doc.contains("unbound"));
     assert!(section(&doc, "Helpers").contains("work\\-idle"));
@@ -408,92 +422,6 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
             .unwrap(),
         doc
     );
-}
-
-#[tokio::test]
-async fn helper_replies_include_active_or_recent_helpers_only() {
-    let f = Fixture::new().await;
-    for (bot, session, summary, age) in [
-        (
-            "a",
-            "active-old",
-            "active helper report older than two hours",
-            "-3 hours",
-        ),
-        (
-            "a",
-            "closed-recent",
-            "recent closed helper report",
-            "-1 hour",
-        ),
-        ("a", "closed-old", "old closed helper report", "-3 hours"),
-        ("b", "foreign", "other bot report", "-1 hour"),
-    ] {
-        sqlx::query(
-            "INSERT INTO bot_helpers(reference, bot_id, session_id, last_reply_summary, last_reply_at)
-             VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))",
-        )
-        .bind(BotRole::Helper.new_session_reference(bot))
-        .bind(bot)
-        .bind(session)
-        .bind(summary)
-        .bind(age)
-        .execute(&f.pool)
-        .await
-        .unwrap();
-    }
-    let helpers = [HelperContext {
-        bot_id: "a".into(),
-        session_id: "active-old".into(),
-        role: BotRole::Helper,
-        workspace_id: Some("project".into()),
-        description: Some("active work".into()),
-        state: SessionState::Busy,
-        initial_instruction_summary: None,
-        last_instruction_summary: None,
-        last_instruction_at: None,
-    }];
-
-    let doc = f
-        .service
-        .generate("a", &helpers, &[], "default-id")
-        .await
-        .unwrap();
-    let replies = section(&doc, "Recent Helper Replies");
-    assert_eq!(ids(replies, "- ["), ["active-old", "closed-recent"]);
-    assert!(replies.contains("active helper report older than two hours"));
-    assert!(replies.contains("recent closed helper report"));
-    assert!(!replies.contains("old closed helper report"));
-    assert!(!doc.contains("other bot report"));
-    assert!(!section(&doc, "Helpers").contains("helper report"));
-}
-
-#[tokio::test]
-async fn helper_reply_budget_keeps_recent_whole_records_in_chronological_order() {
-    let f = Fixture::new().await;
-    for index in 0..30 {
-        sqlx::query(
-            "INSERT INTO bot_helpers(reference, bot_id, session_id, last_reply_summary, last_reply_at)
-             VALUES (?, 'a', ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))",
-        )
-        .bind(BotRole::Helper.new_session_reference("a"))
-        .bind(format!("helper-{index:02}"))
-        .bind(format!("reply-{index:02}-{}", "中".repeat(350)))
-        .bind(format!("-{} minutes", 30 - index))
-        .execute(&f.pool)
-        .await
-        .unwrap();
-    }
-
-    let doc = f.generate().await;
-    let replies = section(&doc, "Recent Helper Replies");
-    let visible = ids(replies, "- [");
-    assert!(!visible.is_empty());
-    assert!(visible.len() < 30);
-    assert_eq!(visible.last(), Some(&"helper-29"));
-    assert!(visible.windows(2).all(|pair| pair[0] < pair[1]));
-    assert!(estimate_tokens(replies) <= 2_200.0);
-    assert!(!replies.contains("reply-00-"));
 }
 
 #[tokio::test]

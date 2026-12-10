@@ -601,6 +601,8 @@ struct HelperContextRow {
     initial_instruction_summary: Option<String>,
     last_instruction_summary: Option<String>,
     last_instruction_at: Option<String>,
+    last_reply_at: Option<String>,
+    last_reply_summary: Option<String>,
 }
 
 pub(crate) async fn contexts(
@@ -610,7 +612,7 @@ pub(crate) async fn contexts(
 ) -> Result<Vec<HelperContext>> {
     let rows: Vec<HelperContextRow> = sqlx::query_as(
         "SELECT reference, session_id, initial_instruction_summary, last_instruction_summary,
-                last_instruction_at FROM bot_helpers
+                last_instruction_at, last_reply_at, last_reply_summary FROM bot_helpers
          WHERE bot_id = ? AND (? IS NULL OR initiator_topic_id=?) AND session_id IS NOT NULL ORDER BY session_id",
     )
     .bind(bot_id).bind(topic).bind(topic)
@@ -632,6 +634,8 @@ pub(crate) async fn contexts(
             initial_instruction_summary: row.initial_instruction_summary,
             last_instruction_summary: row.last_instruction_summary,
             last_instruction_at: row.last_instruction_at,
+            last_reply_at: row.last_reply_at,
+            last_reply_summary: row.last_reply_summary,
             state: session
                 .state
                 .parse()

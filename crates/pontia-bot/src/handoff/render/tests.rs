@@ -65,6 +65,8 @@ fn helper(id: &str, role: BotRole, description: &str) -> HelperContext {
         initial_instruction_summary: None,
         last_instruction_summary: None,
         last_instruction_at: None,
+        last_reply_at: None,
+        last_reply_summary: None,
     }
 }
 
@@ -111,7 +113,6 @@ fn untrusted_markdown_stays_inside_its_record_or_field() {
         &[profile(malicious)],
         &[&helper("sess-example", BotRole::Helper, malicious)],
         &[],
-        &[],
         &[message(
             "msg-example",
             MessageKind::UserInput,
@@ -134,7 +135,6 @@ fn untrusted_markdown_stays_inside_its_record_or_field() {
             "## Memory",
             "## Agent Profiles",
             "## Helpers",
-            "## Recent Helper Replies",
             "## Unfinished Workflows",
             "## Open todos",
             "## Recent Chat"
@@ -208,7 +208,6 @@ fn example_covers_project_temporary_retrieval_and_failed_delivery() {
             ),
         ],
         &[],
-        &[],
         &[
             message(
                 "msg-failed",
@@ -269,7 +268,6 @@ fn helper_instruction_summaries_are_escaped_and_deduplicated() {
         &[],
         &[],
         &[],
-        &[],
     );
     let (_, context) = doc.split_once("# Handoff context\n").unwrap();
     let helpers = context.split_once("## Helpers\n").unwrap().1;
@@ -289,11 +287,7 @@ fn helper_instruction_summaries_are_escaped_and_deduplicated() {
 
 #[test]
 fn omitted_records_count_toward_the_section_ceiling() {
-    for (header, budget, chronological) in [
-        (CHAT, 6_000, true),
-        (HELPER_REPLIES, 2_000, true),
-        (MEMORY, 4_000, false),
-    ] {
+    for (header, budget, chronological) in [(CHAT, 6_000, true), (MEMORY, 4_000, false)] {
         let ceiling = budget * 11 / 10;
         let oversized = "x".repeat(3 * ceiling);
         // This final entry fits with the header and older body alone, but not the placeholder.
@@ -310,11 +304,7 @@ fn omitted_records_count_toward_the_section_ceiling() {
 
 #[test]
 fn records_that_exceed_the_remaining_budget_do_not_hide_older_records() {
-    for (header, budget, chronological) in [
-        (CHAT, 6_000, true),
-        (HELPER_REPLIES, 2_000, true),
-        (MEMORY, 4_000, false),
-    ] {
+    for (header, budget, chronological) in [(CHAT, 6_000, true), (MEMORY, 4_000, false)] {
         let newest_body = "n".repeat(2 * budget);
         let skipped_body = "s".repeat(3 * budget / 2);
         let entries = [

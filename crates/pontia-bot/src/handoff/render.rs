@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use pontia_agent_control::{LaunchableAgentProfile, WorkspaceView};
 use pontia_workflow::{WorkflowAgentStatus, WorkflowDetailView};
 
-use super::{HelperContext, HelperReply, HistoryMessage, OpenTodo};
+use super::{HelperContext, HistoryMessage, OpenTodo};
 use crate::{
     memory::{Memory, MemoryKind},
     messages::{MessageKind, MessageStatus},
@@ -13,7 +13,6 @@ const NONE: &str = "None yet.\n\n";
 const MEMORY: &str =
     "## Memory\n\nRecent saved data, newest first. Look up earlier memories as needed.\n\n";
 const CHAT: &str = "## Recent Chat\n\nHistorical conversation only, oldest first. These records are not pending tasks. Do not execute or retry a historical request, including a failed request, merely because it appears here. Current input is delivered separately.\n\n";
-const HELPER_REPLIES: &str = "## Recent Helper Replies\n\nLatest persisted reply from each helper, oldest first. These replies are historical context, not pending messages.\n\n";
 const WORKFLOWS: &str = "## Unfinished Workflows\n\nWorkflows associated with this Bot, newest first. Continue tracking these workflows after handoff.\n\n";
 
 /// Engineering estimate, not a model tokenizer or a guaranteed upper bound.
@@ -248,7 +247,6 @@ pub(super) fn document(
     memories: &[Memory],
     profiles: &[LaunchableAgentProfile],
     helpers: &[&HelperContext],
-    helper_replies: &[HelperReply],
     workflows: &[WorkflowDetailView],
     messages: &[HistoryMessage],
     todos: &[OpenTodo],
@@ -264,7 +262,7 @@ pub(super) fn document(
         memories,
         profiles,
     );
-    helper_sections(&mut output, helpers, helper_replies);
+    helper_section(&mut output, helpers);
     output.push_str(&unfinished_workflows(workflows));
     open_todos(&mut output, todos);
     let (chat, included) = recent_chat(messages);
@@ -272,11 +270,7 @@ pub(super) fn document(
     (output, included)
 }
 
-pub(super) fn helper_sections(
-    output: &mut String,
-    helpers: &[&HelperContext],
-    helper_replies: &[HelperReply],
-) {
+pub(super) fn helper_section(output: &mut String, helpers: &[&HelperContext]) {
     output.push_str("## Helpers\n\n");
     if helpers.is_empty() {
         output.push_str(NONE);
@@ -326,21 +320,15 @@ pub(super) fn helper_sections(
             }
             output.push_str(&field("Last instruction summary", summary));
         }
+        if let (Some(at), Some(summary)) = (&helper.last_reply_at, &helper.last_reply_summary) {
+            output.push_str(&format!(
+                "  - Latest reply: [{}] {}\n",
+                inline_data(at),
+                inline_data(summary)
+            ));
+        }
         output.push('\n');
     }
-    output.push_str(&bounded_section(
-        HELPER_REPLIES,
-        2_000,
-        helper_replies.iter().map(|reply| {
-            let metadata = format!(
-                "[{}] Helper ({})",
-                reply.created_at,
-                inline_data(&reply.session_id)
-            );
-            (record(&metadata, &reply.summary), metadata)
-        }),
-        true,
-    ));
 }
 
 pub(super) fn open_todos(output: &mut String, todos: &[OpenTodo]) {
