@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { ConversationFlow } from './conversationFlow';
 	import { onMount } from 'svelte';
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
@@ -11,11 +12,11 @@
 	import type { Bot, Conversation, Message } from './mockData';
 	import { inlineTokens } from './text';
 
-	let { bot, query = $bindable(), filter = $bindable(), selected = $bindable(), onjump }: { bot: Bot; query: string; filter: string; selected: Message | null; onjump: (thread: Conversation, index: number) => void } = $props();
+	let { flow, bot, query = $bindable(), filter = $bindable(), selected = $bindable(), onjump }: { flow: ConversationFlow; bot: Bot; query: string; filter: string; selected: Message | null; onjump: (thread: Conversation, index: number) => void } = $props();
 	let field = $state<HTMLInputElement | null>(null);
 	onMount(() => field?.focus({ preventScroll: true }));
 	const options = ['All', 'Files', 'Images'];
-	const hits = $derived([bot, ...bot.topics].flatMap(thread => thread.messages.map((message, index) => {
+	const hits = $derived([bot, ...bot.topics].flatMap(thread => flow.view(thread).messages.map((message, index) => {
 		const tokens = inlineTokens(message.text);
 		return { thread, message, index, text: tokens.map(token => token.value).join(''), paths: tokens.flatMap(token => token.kind === 'link' ? [token.path] : []) };
 	})).sort((a,b) => b.message.time.localeCompare(a.message.time)));
@@ -69,7 +70,7 @@
 					{:else}<span class="size-5 shrink-0"><BotAvatarMark shape="mochi" color={bot.color} /></span>{/if}
 					<span class="min-w-0 flex-1">
 						{#if hit.path}<span class="block truncate text-[13px] leading-5 font-medium text-heading">{@render marked(hit.path.split('/').at(-1)!)}</span><span class="block truncate text-xs text-muted-foreground">{@render marked(hit.path)}</span>{/if}
-						<span class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class={!hit.path ? 'font-medium text-heading' : ''}>{hit.message.user ? 'You' : bot.title}</span><time class="ml-auto tabular-nums">{hit.message.time}</time></span>
+						<span class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class={!hit.path ? 'font-medium text-heading' : ''}>{hit.message.user ? 'You' : hit.message.sender ?? bot.title}</span><time class="ml-auto tabular-nums">{hit.message.time}</time></span>
 						{#if !hit.path}<span class="line-clamp-3 text-[13px] leading-5 [overflow-wrap:anywhere]">{@render marked(hit.text)}</span>{/if}
 					</span>
 				</button>

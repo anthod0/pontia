@@ -11,7 +11,7 @@
 	import FolderIcon from 'phosphor-svelte/lib/FolderIcon';
 	import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon';
 	import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
-	import StopIcon from 'phosphor-svelte/lib/StopIcon';
+	import { ConversationFlow } from './conversationFlow';
 	import CopyIcon from 'phosphor-svelte/lib/CopyIcon';
 	import { tick } from 'svelte';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
@@ -46,7 +46,17 @@
 	let toggle: HTMLButtonElement;
 
 	let owner = $derived(conversationBot(thread));
-	let interruptible = $derived(thread.kind === 'Session' && thread.status !== 'Completed');
+	const flow = new ConversationFlow();
+	const view = $derived(flow.view(thread));
+
+	$effect(() => {
+		if (feed && view.messages.length > thread.messages.length) feed.scrollTop = feed.scrollHeight;
+	});
+
+	function send(event: SubmitEvent) {
+		event.preventDefault();
+		void flow.send(thread, () => new Promise(resolve => setTimeout(resolve, 650)));
+	}
 	let badgeCount = $derived(1 + (owner ? savedMessages(owner, 'Todo').length : 0));
 
 	function select(next: Conversation) {
@@ -147,14 +157,15 @@
 		{#key thread}
 			<div bind:this={feed} role="log" aria-label="Messages" class={['min-h-0 flex-1 overflow-y-auto', thread.kind === 'Topic' ? 'px-14' : thread.kind === 'Bot' ? 'px-9' : 'px-8']}>
 				<ol class="mx-auto flex max-w-3xl flex-col gap-5 py-5">
-					{#each thread.messages as message, index}
-						{#if thread.kind === 'Topic' && index === 1}<li class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">End of imported context</li><li class="text-center text-xs text-muted-foreground">{thread.messages.length - 1} {thread.messages.length === 2 ? 'reply' : 'replies'} · December 10</li>{/if}
+					{#each view.messages as message, index}
+						{#if thread.kind === 'Topic' && index === 1}<li class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">End of imported context</li><li class="text-center text-xs text-muted-foreground">{view.messages.length - 1} {view.messages.length === 2 ? 'reply' : 'replies'} · December 10</li>{/if}
 						<li data-message={index} tabindex="-1" class={['group relative flex w-fit min-w-0 max-w-[90%] flex-col gap-1', message.user ? 'items-end self-end' : 'items-start']}>
 							{#if thread.kind === 'Session' && index === 1}<span class="my-2 text-sm text-muted-foreground">2 steps ›</span>{/if}
 							<div class={['leading-6', (message.user || thread.kind !== 'Session') && 'rounded-panel px-4 py-3', message.user ? 'border border-border bg-background' : thread.kind !== 'Session' && 'bg-muted']}>
+								{#if message.sender}<strong class="block text-xs font-medium text-primary">{message.sender}</strong>{/if}
 								<DemoInline text={message.text} onlink={openFile} onpreview={openPreview} />
 							</div>
-							<div class="flex items-center gap-2 px-1 text-xs text-muted-foreground">{#if message.mark === 'Bookmarks'}<BookmarkSimpleIcon class="size-3" weight="fill" />{/if}{#if thread.kind === 'Session' && !message.user && thread.status === 'Waiting for input'}Waiting for interaction · {/if}{message.time}{#if thread.kind === 'Session'}<CopyIcon class="size-3" />{/if}
+							<div class="flex items-center gap-2 px-1 text-xs text-muted-foreground">{#if message.mark === 'Bookmarks'}<BookmarkSimpleIcon class="size-3" weight="fill" />{/if}{#if thread.kind === 'Session' && !message.user && thread.status === 'Waiting for input' && index === thread.messages.length - 1}Waiting for interaction · {/if}{message.time}{#if thread.kind === 'Session'}<CopyIcon class="size-3" />{/if}
 								{#if !message.user && thread.kind !== 'Session'}
 									<button class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" aria-label="View message context" title="View context" onclick={() => { contextIndex = index; void reveal('Context'); }}><DotsThreeVerticalIcon class="size-3.5" /></button>
 								{/if}
@@ -174,28 +185,32 @@
 				</ol>
 			</div>
 		{/key}
-		<div class={['mx-auto mt-2 w-full max-w-3xl shrink-0 pb-4', thread.kind === 'Topic' ? 'px-14' : thread.kind === 'Bot' ? 'px-9' : 'px-8']} aria-hidden="true">
+		<div class={['mx-auto mt-2 w-full max-w-3xl shrink-0 pb-4', thread.kind === 'Topic' ? 'px-14' : thread.kind === 'Bot' ? 'px-9' : 'px-8']}>
 			{#if thread.kind === 'Session'}
 				<div class="mb-2 flex items-center gap-2 overflow-hidden whitespace-nowrap px-2 font-mono text-[11px] text-muted-foreground">
 					<img class="size-3.5" src={`/client-logos/${thread.client}.svg`} alt="" />{thread.client === 'codex' ? 'Codex' : 'Claude Code'}<FolderIcon />{thread.workspace}<GitBranchIcon />main <span class="text-success">+1</span><span class="text-busy">~1</span><span class="truncate">{thread.client === 'codex' ? 'GPT-5' : 'Claude Sonnet'}</span><DotsThreeVerticalIcon class="ml-auto shrink-0" />
 				</div>
 			{/if}
-			<div class={['border border-border bg-background p-1.5 text-muted-foreground', thread.kind === 'Topic' ? 'rounded-panel' : 'rounded-full']}>
+			<form onsubmit={send} class={['border border-border bg-background p-1.5 text-muted-foreground focus-within:border-primary', thread.kind === 'Topic' ? 'rounded-panel' : 'rounded-3xl']}>
 				{#if thread.kind === 'Topic'}
-					<div class="flex items-center gap-1.5 px-2 pt-1 text-[13px]"><HashIcon class="text-primary" />{thread.title}<XIcon class="ml-auto" /></div>
-					<div class="px-2 py-3 text-base">Reply in this topic…</div>
+					<div class="flex items-center gap-1.5 px-2 pt-1 text-[13px]"><HashIcon class="text-primary" />{thread.title}</div>
 				{/if}
-				<div class="flex min-h-9 items-center gap-3 pl-2"><PlusIcon class="size-5 shrink-0" />
-					{#if thread.kind !== 'Topic'}<span class="truncate text-base">{thread.kind === 'Bot' ? 'Message Bot…' : 'Follow up…'}</span>{/if}
-					<span class={['ml-auto flex h-9 shrink-0 items-center gap-1 rounded-full px-3 font-medium', interruptible ? 'bg-primary-solid text-white' : 'bg-muted']}>{#if interruptible}Stop <StopIcon weight="fill" />{:else}Send <ArrowUpIcon />{/if}</span>
+				<div class={['flex min-h-9 items-center gap-2 pl-2', thread.kind === 'Topic' && 'flex-wrap']}><PlusIcon class="size-5 shrink-0" />
+					<textarea aria-label="Next message" readonly rows="1" value={view.prompt} disabled={!view.pending && !view.prompt} placeholder={view.pending ? 'Waiting for reply…' : 'Conversation complete'} class={['min-w-0 flex-1 resize-none bg-transparent text-base text-foreground [field-sizing:content] focus-visible:outline-primary', thread.kind === 'Topic' && 'order-first basis-full py-2']} onkeydown={(event) => {
+						if (event.key === 'Enter') {
+							event.preventDefault();
+							if (!event.repeat) event.currentTarget.form?.requestSubmit();
+						}
+					}}></textarea>
+					<button type="submit" disabled={!view.prompt} class="ml-auto flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary-solid px-3 font-medium text-white disabled:bg-muted disabled:text-muted-foreground">Send <ArrowUpIcon /></button>
 				</div>
-			</div>
+			</form>
 		</div>
 	</section>
 	{#if visible}
 		<aside bind:this={panel} tabindex="-1" aria-label="Conversation sidebar" class="panel flex min-w-0 flex-col border-l border-border bg-surface outline-none">
 			{#key thread}
-				<DemoPanel bind:query bind:filter bind:selected {thread} {contextIndex} bind:tab bind:file bind:saved bind:workflowDetail {url} {recent} onopenfile={openFile} onpreview={openPreview} onclearfiles={() => recent = []} onjump={jump} onopensession={select} onclose={closePanel} />
+				<DemoPanel {flow} bind:query bind:filter bind:selected {thread} {contextIndex} bind:tab bind:file bind:saved bind:workflowDetail {url} {recent} onopenfile={openFile} onpreview={openPreview} onclearfiles={() => recent = []} onjump={jump} onopensession={select} onclose={closePanel} />
 			{/key}
 		</aside>
 	{/if}

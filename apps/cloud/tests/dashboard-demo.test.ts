@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { ConversationFlow } from "../src/lib/components/dashboard-demo/conversationFlow";
 import { bots, sessions, savedMessages } from "../src/lib/components/dashboard-demo/mockData";
 import { inlineTokens, markdownBlocks } from "../src/lib/components/dashboard-demo/text";
 
@@ -67,4 +68,41 @@ test("five selectable sessions cover distinct workspaces and stages of work", ()
   expect(new Set(sessions.map((session) => session.status))).toEqual(
     new Set(["Working", "Waiting for input", "Completed"]),
   );
+});
+
+test("every script opens halfway through and prefills its next user message", () => {
+  const flow = new ConversationFlow();
+  for (const thread of [...bots, ...bots.flatMap((bot) => bot.topics), ...sessions]) {
+    expect(thread.turns.length).toBeGreaterThanOrEqual(2);
+    const view = flow.view(thread);
+    expect(view.messages).toEqual(thread.messages);
+    expect(view.messages.length).toBe(thread.turns.length * 2);
+    expect(view.prompt).toBe(thread.turns[0].prompt.text);
+  }
+});
+
+test("sending while switching threads preserves each reply and stops at the end", async () => {
+  const flow = new ConversationFlow();
+  const [atlas, clover] = bots;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const sending = flow.send(atlas, () => promise);
+  expect(flow.view(atlas).messages.at(-1)).toEqual(atlas.turns[0].prompt);
+  expect(flow.view(atlas).pending).toBe(true);
+  expect(flow.view(atlas).prompt).toBe("");
+  await flow.send(atlas, () => Promise.reject(new Error("duplicate send")));
+  expect(flow.view(clover).messages).toEqual(clover.messages);
+  await flow.send(clover, () => Promise.resolve());
+  resolve();
+  await sending;
+  expect(flow.view(atlas).messages.at(-1)).toEqual(atlas.turns[0].reply);
+  expect(flow.view(atlas).prompt).toBe(atlas.turns[1].prompt.text);
+  await flow.send(atlas, () => Promise.resolve());
+  expect(flow.view(atlas).prompt).toBe("");
+  expect(flow.view(atlas).pending).toBe(false);
+  await flow.send(atlas, () => Promise.reject(new Error("completed script sent again")));
+  expect(flow.view(atlas).messages.slice(-2)).toEqual([
+    atlas.turns[1].prompt,
+    atlas.turns[1].reply,
+  ]);
+  expect(flow.view(clover).prompt).toBe(clover.turns[1].prompt.text);
 });

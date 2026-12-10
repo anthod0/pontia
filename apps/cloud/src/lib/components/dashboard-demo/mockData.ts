@@ -1,6 +1,7 @@
 export type Panel = "Files" | "Preview" | "Context" | "Search" | "Messages" | "Workflows" | "Git";
 export type Message = {
   user?: boolean;
+  sender?: string;
   time: string;
   text: string;
   workflow?: boolean;
@@ -9,6 +10,7 @@ export type Message = {
 type Thread = {
   title: string;
   messages: Message[];
+  turns: { prompt: Message; reply: Message }[];
 };
 
 type Topic = Thread & { kind: "Topic" };
@@ -44,15 +46,36 @@ export const files: Record<string, string> = {
     "> Focus returns to the project you opened.",
   ].join("\n"),
 };
+function turn(time: string, prompt: string, reply: string) {
+  return { prompt: { time, text: prompt, user: true }, reply: { time, text: reply } };
+}
+
 const topics: Topic[] = [
   {
     title: "Directory layout",
     kind: "Topic",
+    turns: [
+      turn(
+        "9:52 AM",
+        "Keep the owner visible.",
+        "At 360 px the milestone wraps under the name. The owner stays beside it, and all three rows fit without sideways scrolling.",
+      ),
+      turn(
+        "9:54 AM",
+        "Report back to Atlas.",
+        "Sent Atlas the narrow-screen result and the empty-workspace check. The directory layout is ready for the walkthrough.",
+      ),
+    ],
     messages: [
       {
         user: true,
         time: "9:43 AM",
-        text: "Let’s keep the directory easy to scan. What belongs on each project row?",
+        text: "Atlas asked us to review the directory layout. What belongs on each project row?",
+      },
+      {
+        time: "9:43 AM",
+        text: "Please include the empty workspace and a phone-width row in your review.",
+        sender: "Atlas",
       },
       {
         time: "9:44 AM",
@@ -69,11 +92,32 @@ const topics: Topic[] = [
   {
     title: "Keyboard navigation",
     kind: "Topic",
+    turns: [
+      turn(
+        "9:52 AM",
+        "Test a filtered list.",
+        "With only Mobile app visible, Enter opened its detail and Escape returned focus to Mobile app. The filter stayed in place.",
+      ),
+      turn(
+        "9:54 AM",
+        "Send Atlas the results.",
+        "Atlas has the keyboard checklist with passing results for the first, last and filtered rows.",
+      ),
+    ],
     messages: [
       {
         user: true,
         time: "9:45 AM",
         text: "Check that I can open a project and get back to the list without using a mouse.",
+      },
+      {
+        time: "9:46 AM",
+        text: "Please check the first and last project. I need the return path for Friday’s walkthrough.",
+        sender: "Atlas",
+      },
+      {
+        time: "9:47 AM",
+        text: "The first row regained focus. I’m repeating the check from the bottom of the list.",
       },
       {
         time: "9:48 AM",
@@ -88,6 +132,18 @@ const atlas: Bot = {
   kind: "Bot",
   topics,
   color: "#458588",
+  turns: [
+    turn(
+      "9:52 AM",
+      "Hide archived projects.",
+      "The default view now shows three active projects. I asked Clover to check the release dates against the owner sign-offs.",
+    ),
+    turn(
+      "9:54 AM",
+      "Share the walkthrough.",
+      "Clover confirmed Friday is the internal beta. I sent the preview and keyboard checklist to the three project owners for Friday’s walkthrough.",
+    ),
+  ],
   messages: [
     {
       user: true,
@@ -96,7 +152,7 @@ const atlas: Bot = {
     },
     {
       time: "9:42 AM",
-      text: "I’ve put the layout and keyboard checks into one workflow. The directory is ready for a first look.",
+      text: "I asked #Directory layout to check the rows and #Keyboard navigation to test focus. The directory is ready for a first look.",
       workflow: true,
     },
     {
@@ -118,8 +174,29 @@ export const bots: Bot[] = [
     kind: "Bot",
     color: "#689d6a",
     topics: [],
+    turns: [
+      turn(
+        "9:52 AM",
+        "Confirm the beta dates.",
+        "Noah confirmed the mobile build goes to staff Friday and customers Monday. Atlas asked which date belongs in the walkthrough.",
+      ),
+      turn(
+        "9:54 AM",
+        "Send Atlas the sign-off.",
+        "Sent Atlas the Friday milestone with Noah’s approval. The public release checklist still points to Monday.",
+      ),
+    ],
     messages: [
       { user: true, time: "9:50 AM", text: "Who still needs to sign off on the walkthrough?" },
+      {
+        time: "9:50 AM",
+        text: "Can you get me the signed-off milestone for Mobile app? The walkthrough still has a provisional date.",
+        sender: "Atlas",
+      },
+      {
+        time: "9:50 AM",
+        text: "I have the desktop approval. The mobile release checklist lists two dates.",
+      },
       {
         time: "9:51 AM",
         text: "Maya approved the design system. Should I ask Noah to confirm the mobile milestone before Friday?",
@@ -141,8 +218,24 @@ export const sessions: Session[] = [
     workspace: "directory",
     status: "Completed",
     kind: "Session",
+    turns: [
+      turn(
+        "9:52 AM",
+        "Try an empty workspace.",
+        "With zero projects the list shows Create project. Adding the first project replaces that prompt with its row.",
+      ),
+      turn(
+        "9:54 AM",
+        "Run the row tests.",
+        "All four fixtures passed: empty, first project, missing milestone and long owner name. The directory build is ready for review.",
+      ),
+    ],
     messages: [
       { user: true, time: "9:42 AM", text: "Build the project rows from the directory review." },
+      {
+        time: "9:43 AM",
+        text: "I’m using the design system, mobile app and developer portal as fixtures for the populated list.",
+      },
       {
         time: "9:46 AM",
         text: "The rows now show the owner and next milestone. I kept the empty workspace state separate.",
@@ -159,8 +252,28 @@ export const sessions: Session[] = [
     workspace: "directory",
     status: "Completed",
     kind: "Session",
+    turns: [
+      turn(
+        "9:52 AM",
+        "Reorder the open row.",
+        "I moved the open project from first to last. Escape restored focus to the same project ID at its new position.",
+      ),
+      turn(
+        "9:54 AM",
+        "Test a removed row.",
+        "When the open project disappeared, focus landed on the search field. Both reorder and removal now pass the regression tests.",
+      ),
+    ],
     messages: [
       { user: true, time: "9:45 AM", text: "Trace focus when a project closes." },
+      {
+        time: "9:46 AM",
+        text: "Closing the detail remounts the list. The old DOM reference points at a detached row.",
+      },
+      {
+        time: "9:47 AM",
+        text: "I saved the project ID before opening detail and look up the matching row after the list renders.",
+      },
       {
         time: "9:48 AM",
         text: "The list now restores focus by project ID. Both the first and last rows pass the [keyboard check](notes/keyboard-check.md).",
@@ -173,8 +286,28 @@ export const sessions: Session[] = [
     client: "codex",
     workspace: "design-system",
     status: "Working",
+    turns: [
+      turn(
+        "9:52 AM",
+        "Measure archived badges.",
+        "Archived badge text measured 3.8:1 on its gray background. A darker text token raises it to 5.2:1.",
+      ),
+      turn(
+        "9:54 AM",
+        "Apply the darker token.",
+        "Updated the archived badge and reran the palette check. Every milestone label now clears 4.5:1 in both themes.",
+      ),
+    ],
     messages: [
       { user: true, time: "9:46 AM", text: "Check the milestone badges against the new palette." },
+      {
+        time: "9:47 AM",
+        text: "I sampled the rendered text and background for each badge in the light and dark themes.",
+      },
+      {
+        time: "9:48 AM",
+        text: "The archived state uses a separate gray token, so it needs its own measurement.",
+      },
       {
         time: "9:50 AM",
         text: "The active badges pass. I’m checking the muted colors on archived rows now.",
@@ -187,8 +320,28 @@ export const sessions: Session[] = [
     client: "claude-code",
     workspace: "mobile-app",
     status: "Waiting for input",
+    turns: [
+      turn(
+        "9:52 AM",
+        "Use Friday internally.",
+        "The checklist now separates Friday’s staff build from Monday’s public rollout. Noah is listed as the release owner.",
+      ),
+      turn(
+        "9:54 AM",
+        "Notify Clover.",
+        "Clover received both dates and Noah’s sign-off. The walkthrough can use Friday without announcing the public launch early.",
+      ),
+    ],
     messages: [
       { user: true, time: "9:46 AM", text: "Update the release checklist for the mobile beta." },
+      {
+        time: "9:47 AM",
+        text: "The release calendar lists a staff build and a public rollout under the same beta milestone.",
+      },
+      {
+        time: "9:48 AM",
+        text: "Noah owns both entries. The release checklist currently has a single undated item.",
+      },
       {
         time: "9:50 AM",
         text: "The build is ready. Should the checklist use Friday’s internal date or Monday’s public launch?",
@@ -201,11 +354,31 @@ export const sessions: Session[] = [
     client: "codex",
     workspace: "developer-portal",
     status: "Completed",
+    turns: [
+      turn(
+        "9:52 AM",
+        "Try a missing milestone.",
+        "The sample printed null for a project without a milestone. I added a “No milestone yet” label to the quickstart output.",
+      ),
+      turn(
+        "9:54 AM",
+        "Verify both examples.",
+        "Ran the quickstart against both sample responses. The dated milestone and the empty label match the published examples.",
+      ),
+    ],
     messages: [
       {
         user: true,
         time: "9:46 AM",
         text: "Bring the quickstart in line with the projects endpoint.",
+      },
+      {
+        time: "9:47 AM",
+        text: "The old example reads milestone as a string. The endpoint now returns a milestone object or null.",
+      },
+      {
+        time: "9:48 AM",
+        text: "I switched the example to read the milestone title and used the owner from the same response.",
       },
       {
         time: "9:50 AM",

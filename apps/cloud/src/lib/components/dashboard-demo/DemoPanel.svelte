@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { ConversationFlow } from './conversationFlow';
 	import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon';
 	import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon';
 	import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon';
@@ -30,7 +31,8 @@
 	import BotAvatarMark from '../bot-story/BotAvatarMark.svelte';
 	import { type Message, conversationBot, previewUrl, savedMessages, type Conversation, type Panel } from './mockData';
 
-	let { query = $bindable(), filter = $bindable(), selected = $bindable(), thread, contextIndex, tab = $bindable(), file = $bindable(), saved = $bindable(), workflowDetail = $bindable(), url, recent, onopenfile, onclearfiles, onpreview, onjump, onopensession, onclose }: {
+	let { flow, query = $bindable(), filter = $bindable(), selected = $bindable(), thread, contextIndex, tab = $bindable(), file = $bindable(), saved = $bindable(), workflowDetail = $bindable(), url, recent, onopenfile, onclearfiles, onpreview, onjump, onopensession, onclose }: {
+		flow: ConversationFlow;
 		query: string; filter: string; selected: Message | null; thread: Conversation; contextIndex: number | null; recent: string[]; onopenfile: (path: string) => void; onclearfiles: () => void; onpreview: (url: string) => void; onjump: (thread: Conversation, index: number) => void; tab: Panel; file: string | null; saved: 'Todo' | 'Bookmarks'; workflowDetail: boolean; url: string; onopensession: (session: Conversation) => void; onclose: () => void;
 	} = $props();
 	const icons = { Context: ChatsTeardropIcon, Search: MagnifyingGlassIcon, Files: FileTextIcon, Preview: GlobeIcon, Messages: ChatTeardropDotsIcon, Workflows: TreeStructureIcon, Git: GitBranchIcon };
@@ -94,10 +96,10 @@
 		</Tabs.Root>
 	</Tabs.Content>
 	<Tabs.Content value="Context" class="flex min-h-0 flex-col">
-		<DemoContext {thread} selected={contextIndex} {onjump} onlink={onopenfile} {onpreview} />
+		<DemoContext {flow} {thread} selected={contextIndex} {onjump} onlink={onopenfile} {onpreview} />
 	</Tabs.Content>
 	<Tabs.Content value="Search" class="flex min-h-0 flex-col">
-		{#if owner}<DemoSearch bot={owner} bind:query bind:filter bind:selected {onjump} />{/if}
+		{#if owner}<DemoSearch {flow} bot={owner} bind:query bind:filter bind:selected {onjump} />{/if}
 	</Tabs.Content>
 	<Tabs.Content value="Files" class="flex min-h-0 flex-col">
 		<DemoFiles bind:file {recent} onopen={onopenfile} onclear={onclearfiles} />
