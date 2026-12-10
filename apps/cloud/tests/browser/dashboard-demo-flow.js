@@ -5,11 +5,18 @@ async function verifyConversationFlow(page, capture = async () => {}) {
   await page.setViewportSize({ width: 1440, height: 900 });
   const frame = page.locator(".dashboard-preview .window");
   const nav = frame.getByRole("navigation");
-  const field = frame.getByRole("textbox", { name: "Next message" });
+  const field = frame.getByRole("status", { name: "Next message" });
   const send = frame.getByRole("button", { name: "Send", exact: true });
   const feed = frame.getByRole("log");
   const rows = feed.locator("[data-message]");
-  const select = (name) => nav.getByRole("button", { name }).click();
+  async function checkFocus() {
+    if (!(await frame.evaluate((node) => node === document.activeElement)))
+      throw new Error("The demo window lost focus");
+  }
+  async function select(name) {
+    await nav.getByRole("button", { name }).click();
+    await checkFocus();
+  }
 
   async function checkWidth() {
     for (const target of [
@@ -36,13 +43,15 @@ async function verifyConversationFlow(page, capture = async () => {}) {
     await checkWidth();
     await capture(kind + "-prefill", frame);
     for (let step = 0; step < 2; step++) {
-      const prompt = await field.inputValue();
-      if (!prompt || !(await field.isEnabled())) throw new Error("Missing prefill in " + name);
-      if (step === 0) await field.press("Enter");
-      else if (kind === "topic") await page.keyboard.press("Enter");
+      const prompt = await field.innerText();
+      if (!prompt || !(await send.isEnabled())) throw new Error("Missing prefill in " + name);
+      if (step === 0) {
+        await field.click();
+        await checkFocus();
+      }
+      if (step === 0 || kind === "topic") await page.keyboard.press("Enter");
       else await send.click();
-      if (!(await frame.evaluate((node) => node.contains(document.activeElement))))
-        throw new Error("Sending a message moved focus outside the demo");
+      await checkFocus();
       const sentIndex = initial + step * 2;
       await rows.nth(sentIndex).getByText(prompt, { exact: true }).waitFor();
       if (step === 0 && kind === "bot") {
@@ -55,20 +64,19 @@ async function verifyConversationFlow(page, capture = async () => {}) {
         !(await feed.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop < 2))
       )
         throw new Error("New reply is below the visible log");
-      if (!(await frame.evaluate((node) => node.contains(document.activeElement))))
-        throw new Error("Receiving a reply moved focus outside the demo");
+      await checkFocus();
       if (step === 0) {
-        if ((await field.inputValue()) === prompt) throw new Error("Prefill did not advance");
+        if ((await field.innerText()) === prompt) throw new Error("Prefill did not advance");
         await capture(kind + "-reply", frame);
       }
     }
-    if (!(await field.isDisabled()) || !(await send.isDisabled()) || (await field.inputValue()))
+    if (!(await send.isDisabled()) || (await field.innerText()) !== "Conversation complete")
       throw new Error("Completed script still accepts input");
     await checkWidth();
     await capture(kind + "-complete", frame);
   }
   await select("Atlas");
-  if (!(await field.isDisabled())) throw new Error("Completed progress was lost");
+  if (!(await send.isDisabled())) throw new Error("Completed progress was lost");
   for (const width of [1024, 760]) {
     await page.setViewportSize({ width, height: 844 });
     await select("Clover");

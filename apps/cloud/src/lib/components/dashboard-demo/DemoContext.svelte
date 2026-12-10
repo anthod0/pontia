@@ -21,7 +21,7 @@
 {#if selected === null}
 	<Empty.Root class="min-h-0 p-8"><Empty.Header><Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground"><ChatsTeardropIcon class="size-6" /></Empty.Media><Empty.Title>No message selected</Empty.Title><Empty.Description class="text-sm/relaxed">Choose View context from a message's menu.</Empty.Description></Empty.Header></Empty.Root>
 {:else}
-	<div bind:this={scroller} class="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-surface pb-8">
+	<div tabindex="-1" bind:this={scroller} class="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-surface pb-8">
 		<div class="sticky top-0 z-20 bg-surface px-2.5"><div class="flex items-center gap-2 px-3 pt-3 pb-2 text-[13px] text-muted-foreground"><ChatsTeardropIcon class="size-4" />{messages.length} messages · {messages[0].time} – {messages.at(-1)?.time}</div></div>
 		<ol>
 			{#each messages as message, index}
@@ -34,7 +34,7 @@
 							{#each [index === selected && 'This message', message.mark === 'Todo' && 'Todo'].filter(Boolean) as badge}
 								<Badge variant="secondary" class="h-5 rounded-item bg-primary/14 px-1.5 text-xs font-medium text-primary">{badge}</Badge>
 							{/each}
-							<Button variant="ghost" size="sm" class="ml-auto h-7 gap-1 rounded-chip px-2.5 text-[13px] font-normal text-muted-foreground" onclick={() => onjump(thread, index)}><CrosshairSimpleIcon class="size-[15px]" />Show</Button>
+							<Button tabindex={-1} variant="ghost" size="sm" class="ml-auto h-7 gap-1 rounded-chip px-2.5 text-[13px] font-normal text-muted-foreground" onclick={() => onjump(thread, index)}><CrosshairSimpleIcon class="size-[15px]" />Show</Button>
 						</header>
 						<div class="mt-1 text-[15px] leading-[1.75] [overflow-wrap:anywhere]"><DemoInline text={message.text} {onlink} {onpreview} /></div></div>
 					</article>

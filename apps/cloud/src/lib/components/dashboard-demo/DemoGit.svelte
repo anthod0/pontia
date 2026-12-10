@@ -24,7 +24,7 @@
 	let file = $derived(selected === null ? null : changes[selected]);
 </script>
 {#snippet icon(Icon: typeof FileIcon, label: string, action?: () => void, disabled = false)}
-	<Button variant="ghost" size="icon-sm" class="rounded-full p-0" aria-label={label} title={label} aria-disabled={!action || disabled} {disabled} onclick={action}><Icon class="size-4" /></Button>
+	<Button tabindex={-1} variant="ghost" size="icon-sm" class="rounded-full p-0" aria-label={label} title={label} aria-disabled={!action || disabled} {disabled} onclick={action}><Icon class="size-4" /></Button>
 {/snippet}
 {#snippet stats(item: typeof changes[number])}
 	<span class="added">+{item.additions}</span>{#if item.deletions}<span class="deleted">−{item.deletions}</span>{/if}
@@ -32,7 +32,7 @@
 {#snippet stageActions()}
 	<span class="flex items-center gap-0.5">
 		{#each [[ArrowCounterClockwiseIcon, 'Discard changes'], [PlusIcon, 'Stage changes']] as const as [Icon, label]}
-			<Button variant="ghost" size="icon-xs" class="rounded-full text-muted-foreground hover:bg-border hover:text-heading" aria-disabled="true" aria-label={label} title={label}><Icon class="size-3.5" /></Button>
+			<Button tabindex={-1} variant="ghost" size="icon-xs" class="rounded-full text-muted-foreground hover:bg-border hover:text-heading" aria-disabled="true" aria-label={label} title={label}><Icon class="size-3.5" /></Button>
 		{/each}
 	</span>
 {/snippet}
@@ -48,7 +48,7 @@
 			{@render icon(CaretDownIcon, 'Next file', () => selected = selected! + 1, selected === changes.length - 1)}
 			{@render icon(ArrowClockwiseIcon, 'Refresh')}
 		</header>
-		<div class="min-h-0 flex-1 overflow-auto overscroll-contain font-mono text-xs leading-5"><div class="min-w-max">
+		<div tabindex="-1" class="min-h-0 flex-1 overflow-auto overscroll-contain font-mono text-xs leading-5"><div class="min-w-max">
 			<div class="flex bg-muted/70 text-muted-foreground"><span class="w-[4ch]"></span><span class="px-3 py-0.5">{file.header}</span></div>
 			{#each file.rows as row}
 				<div class="diff-row flex" data-mark={row.mark}>
@@ -59,31 +59,31 @@
 		</div></div>
 	{:else}
 		<header class="flex h-11 shrink-0 items-center gap-1 border-b pr-2.5 pl-2 max-lg:h-[52px]">
-			{#if !session}<button aria-disabled="true" class="flex h-7 min-w-0 items-center gap-2 rounded-chip px-2 text-[13px] font-medium text-heading hover:bg-muted"><FolderIcon class="size-3.5 text-muted-foreground" /><span class="truncate">atlas-studio</span><CaretDownIcon class="size-4 text-muted-foreground" /></button><span class="mx-1 h-4 w-px bg-border"></span>{/if}
+			{#if !session}<button tabindex="-1" aria-disabled="true" class="flex h-7 min-w-0 items-center gap-2 rounded-chip px-2 text-[13px] font-medium text-heading hover:bg-muted"><FolderIcon class="size-3.5 text-muted-foreground" /><span class="truncate">atlas-studio</span><CaretDownIcon class="size-4 text-muted-foreground" /></button><span class="mx-1 h-4 w-px bg-border"></span>{/if}
 			<span class="flex h-7 items-center gap-1.5 rounded-chip px-2 font-mono text-xs font-medium"><GitBranchIcon class="size-3.5 text-muted-foreground" />main</span>
 			{#if session}<span class="upstream truncate font-mono text-[11px] text-muted-foreground">→ origin/main</span>{/if}
 			<span class="flex-1"></span>{@render icon(ArrowClockwiseIcon, 'Refresh')}
-			<Button variant="ghost" size="icon-sm" class="rounded-full p-0" aria-label="More actions" aria-disabled="true"><DotsThreeVerticalIcon class="size-[18px]" /></Button>
+			<Button tabindex={-1} variant="ghost" size="icon-sm" class="rounded-full p-0" aria-label="More actions" aria-disabled="true"><DotsThreeVerticalIcon class="size-[18px]" /></Button>
 		</header>
-		<div class="min-h-0 flex-1 overflow-auto overscroll-contain pb-3">
-			<div class="px-2 pt-2 pb-1.5"><textarea rows="1" readonly aria-label="Commit message" placeholder="Message (Ctrl↵ to commit on main)" class="block min-h-[30px] w-full resize-none rounded-md border-0 bg-muted px-2 py-[5px] text-[13px] leading-5 placeholder:text-muted-foreground"></textarea>
-			<Button aria-disabled="true" class="mt-1.5 h-7 w-full gap-1.5 rounded-md text-[13px]"><CheckIcon class="size-3.5" />Commit</Button></div>
+		<div tabindex="-1" class="min-h-0 flex-1 overflow-auto overscroll-contain pb-3">
+			<div class="px-2 pt-2 pb-1.5"><p class="min-h-[30px] rounded-md bg-muted px-2 py-[5px] text-[13px] leading-5 text-muted-foreground">Message (Ctrl↵ to commit on main)</p>
+			<Button tabindex={-1} aria-disabled="true" class="mt-1.5 h-7 w-full gap-1.5 rounded-md text-[13px]"><CheckIcon class="size-3.5" />Commit</Button></div>
 			<div class="group sticky top-0 z-10 flex h-7 items-center bg-surface px-4 hover:bg-muted max-lg:h-10">
-				<button aria-expanded={changesOpen} class="flex h-full flex-1 items-center gap-x-2 text-left text-xs font-semibold" onclick={() => changesOpen = !changesOpen}><span class="w-4"><CaretDownIcon class={['size-3', !changesOpen && '-rotate-90']} /></span>Changes <span class="font-normal text-muted-foreground">{changes.length}</span></button>
-				<div class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">{@render stageActions()}</div>
+				<button tabindex="-1" aria-expanded={changesOpen} class="flex h-full flex-1 items-center gap-x-2 text-left text-xs font-semibold" onclick={() => changesOpen = !changesOpen}><span class="w-4"><CaretDownIcon class={['size-3', !changesOpen && '-rotate-90']} /></span>Changes <span class="font-normal text-muted-foreground">{changes.length}</span></button>
+				<div class="opacity-0 group-hover:opacity-100">{@render stageActions()}</div>
 			</div>
 			{#if changesOpen}<ul class="px-2 py-1.5">
 				{#each changes as item, index}
-					<li class="group relative"><button class="grid h-[30px] w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-item px-2 text-left text-[13px] hover:bg-muted max-lg:h-11" onclick={() => selected = index}>
+					<li class="group relative"><button tabindex="-1" class="grid h-[30px] w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-item px-2 text-left text-[13px] hover:bg-muted max-lg:h-11" onclick={() => selected = index}>
 						<span class={['text-center font-mono text-[11px] font-medium', item.status === 'A' ? 'added' : 'modified']}>{item.status}</span>
 						<span class="flex min-w-0 items-baseline gap-2"><span class="max-w-[68%] truncate">{item.name}</span><span class="truncate text-xs text-muted-foreground">{item.dir}</span></span>
 						<span class="flex gap-1.5 font-mono text-[11px] tabular-nums">{@render stats(item)}</span>
-					</button><div class="absolute top-[3px] right-1 hidden rounded-full bg-muted pl-2 group-hover:flex group-focus-within:flex">{@render stageActions()}</div></li>
+					</button><div class="absolute top-[3px] right-1 hidden rounded-full bg-muted pl-2 group-hover:flex">{@render stageActions()}</div></li>
 				{/each}
 			</ul>{/if}
 			<div class="sticky top-0 flex h-7 items-center border-t bg-surface px-4 hover:bg-muted max-lg:h-10">
-				<button aria-expanded={historyOpen} class="flex h-full flex-1 items-center gap-x-2 text-xs" onclick={() => historyOpen = !historyOpen}><span class="w-4"><CaretDownIcon class={['size-3', !historyOpen && '-rotate-90']} /></span><strong class="font-semibold">History</strong></button>
-				<button aria-disabled="true" class="flex h-[22px] items-center gap-1.5 rounded-chip px-[7px] font-mono text-[11px] font-medium text-muted-foreground"><GitBranchIcon class="size-3" />main<CaretDownIcon class="size-3" /></button>
+				<button tabindex="-1" aria-expanded={historyOpen} class="flex h-full flex-1 items-center gap-x-2 text-xs" onclick={() => historyOpen = !historyOpen}><span class="w-4"><CaretDownIcon class={['size-3', !historyOpen && '-rotate-90']} /></span><strong class="font-semibold">History</strong></button>
+				<button tabindex="-1" aria-disabled="true" class="flex h-[22px] items-center gap-1.5 rounded-chip px-[7px] font-mono text-[11px] font-medium text-muted-foreground"><GitBranchIcon class="size-3" />main<CaretDownIcon class="size-3" /></button>
 			</div>
 			{#if historyOpen}<ul class="@container px-2 pb-2">
 				{#each commits as commit, index}

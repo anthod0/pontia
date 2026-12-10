@@ -23,10 +23,10 @@
 					<span class="font-medium tracking-wide uppercase">{block.language}</span>
 					<span class="inline-flex items-center gap-1.5 px-2 py-1 font-sans text-xs font-medium" aria-hidden="true"><CopyIcon class="size-3.5" />Copy</span>
 				</div>
-				<pre class="demo-scroll overflow-x-auto px-4 pt-1 pb-4 font-mono text-xs leading-relaxed text-foreground"><code>{block.code}</code></pre>
+				<pre tabindex="-1" class="demo-scroll overflow-x-auto px-4 pt-1 pb-4 font-mono text-xs leading-relaxed text-foreground"><code>{block.code}</code></pre>
 			</div>
 		{:else if block.kind === 'table'}
-			<div class="demo-scroll my-4 max-w-full overflow-x-auto">
+			<div tabindex="-1" class="demo-scroll my-4 max-w-full overflow-x-auto">
 				<table class="w-full border-collapse text-left">
 					<thead><tr>{#each block.head as cell}<th class="border border-border bg-muted px-3 py-2 font-semibold text-heading"><DemoInline text={cell} /></th>{/each}</tr></thead>
 					<tbody>{#each block.rows as row}<tr>{#each row as cell}<td class="border border-border px-3 py-2"><DemoInline text={cell} /></td>{/each}</tr>{/each}</tbody>

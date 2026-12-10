@@ -19,23 +19,30 @@
 	const installCommand = installTokens.map((token) => token.text).join('');
 	let copyStatus = $state<'idle' | 'copied' | 'error'>('idle');
 	let demoFullscreen = $state(false);
-	let demoActive = $state(false);
 	let demoWindow = $state<HTMLDivElement>();
 	const desktop = new MediaQuery('(width > 600px)');
 
-	function withinDemo(target: EventTarget | null): boolean {
-		return target instanceof Node && Boolean(demoWindow?.contains(target));
+	let dashboard = $state<DashboardDemo>();
+
+	function activateDemo(event: PointerEvent) {
+		if (event.button !== 0) return;
+		event.preventDefault();
+		demoWindow?.focus({ preventScroll: true });
 	}
 
-	function deactivateAfterFocusLeaves() {
-		queueMicrotask(() => {
-			if (!withinDemo(document.activeElement)) demoActive = false;
-		});
+	function handleDemoKey(event: KeyboardEvent) {
+		if (event.key === 'Enter') {
+			event.preventDefault();
+			if (!event.repeat) dashboard?.send();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			demoFullscreen = false;
+			demoWindow?.blur();
+		}
 	}
 
 	$effect(() => {
 		if (!demoFullscreen) return;
-		demoActive = true;
 
 		const bodyOverflow = document.body.style.overflow;
 		document.body.style.overflow = 'hidden';
@@ -46,43 +53,7 @@
 	});
 
 	$effect(() => {
-		if (!desktop.current) {
-			demoFullscreen = false;
-			demoActive = false;
-			return;
-		}
-
-		const handlePointerDown = (event: PointerEvent) => {
-			if (!withinDemo(event.target)) demoActive = false;
-		};
-		const handleFocus = (event: FocusEvent) => {
-			demoActive = withinDemo(event.target);
-		};
-		const handleEscape = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape' || event.defaultPrevented || !demoActive) return;
-			event.preventDefault();
-			if (demoFullscreen) demoFullscreen = false;
-			else demoActive = false;
-		};
-		const handleWindowBlur = () => {
-			demoActive = false;
-		};
-		const handleWindowFocus = () => {
-			if (demoFullscreen) demoActive = true;
-		};
-		document.addEventListener('pointerdown', handlePointerDown);
-		document.addEventListener('focusin', handleFocus);
-		window.addEventListener('keydown', handleEscape);
-		window.addEventListener('blur', handleWindowBlur);
-		window.addEventListener('focus', handleWindowFocus);
-
-		return () => {
-			document.removeEventListener('pointerdown', handlePointerDown);
-			document.removeEventListener('focusin', handleFocus);
-			window.removeEventListener('keydown', handleEscape);
-			window.removeEventListener('blur', handleWindowBlur);
-			window.removeEventListener('focus', handleWindowFocus);
-		};
+		if (!desktop.current) demoFullscreen = false;
 	});
 
 	async function copyCommand() {
@@ -133,18 +104,16 @@
 
 	{#if desktop.current}
 		<figure class="dashboard-preview page-width enter" class:demo-expanded={demoFullscreen} style="--d: 5">
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The interactive demo window owns keyboard input.) -->
 			<div
 				bind:this={demoWindow}
 				class="window"
-				class:demo-active={demoActive}
 				class:fullscreen={demoFullscreen}
 				tabindex="0"
 				role="group"
 				aria-labelledby="hero-demo-caption"
-				onfocusin={() => (demoActive = true)}
-				onfocusout={deactivateAfterFocusLeaves}
-				onpointerdown={() => (demoActive = true)}
+				onpointerdowncapture={activateDemo}
+				onkeydown={handleDemoKey}
 			>
 				<div class="window-bar" aria-hidden="true">
 					<span class="lights"><i></i><i></i><i></i></span>
@@ -153,6 +122,7 @@
 				<button
 					type="button"
 					class="fullscreen-toggle"
+					tabindex="-1"
 					aria-label={demoFullscreen ? m.hero_demo_exit_fullscreen() : m.hero_demo_enter_fullscreen()}
 					title={demoFullscreen ? m.hero_demo_exit_fullscreen() : m.hero_demo_enter_fullscreen()}
 					onclick={() => (demoFullscreen = !demoFullscreen)}
@@ -165,7 +135,7 @@
 						<ArrowsOutIcon />
 					{/if}
 				</button>
-				<div class="dashboard-frame"><DashboardDemo /></div>
+				<div class="dashboard-frame"><DashboardDemo bind:this={dashboard} /></div>
 			</div>
 			<figcaption id="hero-demo-caption" class="sr-only">{m.hero_demo_caption()}</figcaption>
 		</figure>
@@ -206,12 +176,12 @@
 	.dashboard-preview { margin: 88px auto 0; padding-bottom: 96px; }
 	.dashboard-preview.demo-expanded { animation: none; }
 	.window { position: relative; overflow: hidden; outline: none; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 0 var(--inset-highlight) inset, 0 40px 80px -40px rgb(40 60 60 / 35%), 0 12px 24px -12px rgb(60 56 54 / 12%); transition: border-color 140ms ease, box-shadow 140ms ease; }
-	.window.demo-active { overscroll-behavior: contain; border-color: color-mix(in srgb, var(--primary) 45%, var(--border-strong)); box-shadow: 0 1px 0 var(--inset-highlight) inset, 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent), 0 40px 80px -40px rgb(40 60 60 / 35%), 0 12px 24px -12px rgb(60 56 54 / 12%); }
+	.window:focus { overscroll-behavior: contain; border-color: color-mix(in srgb, var(--primary) 45%, var(--border-strong)); box-shadow: 0 1px 0 var(--inset-highlight) inset, 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent), 0 40px 80px -40px rgb(40 60 60 / 35%), 0 12px 24px -12px rgb(60 56 54 / 12%); }
 	.window.fullscreen { --fullscreen-controls-height: 56px; position: fixed; z-index: 50; inset: 0; padding-top: var(--fullscreen-controls-height); border: 0; border-radius: 0; background: var(--muted); box-shadow: none; }
-	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .demo-scroll),
-	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .overflow-auto),
-	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .overflow-x-auto),
-	.window:not(.demo-active):not(.fullscreen) :global(.dashboard-demo .overflow-y-auto) { overflow: hidden !important; overscroll-behavior: auto !important; }
+	.window:not(:focus):not(.fullscreen) :global(.dashboard-demo .demo-scroll),
+	.window:not(:focus):not(.fullscreen) :global(.dashboard-demo .overflow-auto),
+	.window:not(:focus):not(.fullscreen) :global(.dashboard-demo .overflow-x-auto),
+	.window:not(:focus):not(.fullscreen) :global(.dashboard-demo .overflow-y-auto) { overflow: hidden !important; overscroll-behavior: auto !important; }
 	.window-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 40px; padding-inline: 14px; border-bottom: 1px solid var(--border); background: var(--muted); }
 	.lights { display: flex; gap: 7px; }
 	.lights i { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
@@ -219,13 +189,11 @@
 	.address :global(svg) { color: var(--olive); }
 	.fullscreen-toggle { position: absolute; z-index: 40; top: 6px; right: 8px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-field); color: var(--muted-foreground); }
 	.fullscreen-toggle:hover { background: var(--background); color: var(--foreground); }
-	.fullscreen-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 	.fullscreen-toggle :global(svg) { width: 16px; height: 16px; }
 	.dashboard-frame { height: 640px; overflow: hidden; }
 	.fullscreen .window-bar { display: none; }
 	.fullscreen .fullscreen-toggle { top: 8px; right: auto; left: 50%; display: flex; width: auto; height: 40px; padding: 0 8px 0 14px; transform: translateX(-50%); gap: 8px; border: 0; border-radius: 999px; background: var(--foreground); color: var(--background); box-shadow: 0 6px 20px rgb(0 0 0 / 24%); white-space: nowrap; }
 	.fullscreen .fullscreen-toggle:hover { background: color-mix(in srgb, var(--foreground) 88%, var(--background)); color: var(--background); }
-	.fullscreen .fullscreen-toggle:focus-visible { outline-offset: 2px; }
 	.fullscreen .fullscreen-toggle kbd { padding: 3px 7px; border: 1px solid color-mix(in srgb, var(--background) 28%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--background) 14%, transparent); font: 10px/1 var(--font-mono); }
 	.fullscreen .dashboard-frame { height: calc(100dvh - var(--fullscreen-controls-height)); }
 

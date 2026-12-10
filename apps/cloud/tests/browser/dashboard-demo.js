@@ -12,10 +12,45 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   const content = (name) => panel.getByRole("tabpanel", { name, exact: true });
   const messageLink = feed.getByRole("link", { name: /localhost/ });
 
+  const internalFocus = await frame.evaluateHandle((node) => {
+    const targets = [];
+    node.addEventListener("focusin", (event) => {
+      if (event.target !== node) targets.push(event.target.tagName);
+    });
+    return targets;
+  });
+
+  async function checkWindowFocus() {
+    const targets = await internalFocus.jsonValue();
+    if (targets.length) throw new Error("Internal controls took focus: " + targets.join(", "));
+    const invalid = await frame
+      .locator(
+        'button:not([tabindex="-1"]), a:not([tabindex="-1"]), input:not([tabindex="-1"]), textarea:not([tabindex="-1"]), select:not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])',
+      )
+      .evaluateAll((nodes) => nodes.map((node) => node.outerHTML));
+    if (invalid.length) throw new Error("Focusable demo control: " + invalid.join(", "));
+    if (!(await frame.evaluate((node) => document.activeElement === node)))
+      throw new Error("Interaction lost demo window focus");
+  }
+  async function checkJump(text) {
+    const visible = await feed
+      .locator("[data-message]")
+      .filter({ hasText: text })
+      .first()
+      .evaluate((node) => {
+        const row = node.getBoundingClientRect();
+        const log = node.closest("[role=log]").getBoundingClientRect();
+        return row.bottom > log.top && row.top < log.bottom;
+      });
+    if (!visible) throw new Error("Jump did not reveal " + text);
+    await checkWindowFocus();
+  }
+
   async function selectThread(name) {
     const row = nav.getByRole("button", { name, exact: false });
     const previous = await feed.innerText();
     await row.click();
+    await checkWindowFocus();
     if (
       (await row.getAttribute("aria-current")) !== "page" ||
       previous === (await feed.innerText())
@@ -39,6 +74,7 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   await capture("inactive", frame);
 
   await frame.locator(".window-bar").click();
+  await checkWindowFocus();
   const activeY = await wheelOverFeed();
   await page.waitForFunction(
     () => document.querySelector(".dashboard-demo [role=log]").scrollTop > 0,
@@ -50,6 +86,8 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
     throw new Error("Active demo scrolled the page at the message boundary");
   await capture("active", frame);
   await page.keyboard.press("Escape");
+  if (await frame.evaluate((node) => node.contains(document.activeElement)))
+    throw new Error("Escape left focus inside the demo");
   const escapedY = await wheelOverFeed();
   await page.waitForFunction((y) => scrollY > y, escapedY);
   await feed.evaluate((node) => (node.scrollTop = 0));
@@ -77,6 +115,7 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   await selectThread("Check focus restoration");
   await content("Files").waitFor();
   await tab("Git").click();
+  await checkWindowFocus();
   const git = content("Git");
   await git.getByRole("button", { name: /ProjectList.svelte/ }).click();
   await git.getByRole("button", { name: "Next file" }).click();
@@ -101,14 +140,12 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
     .getByText(/Should archived projects/)
     .waitFor();
   await content("Context").getByRole("button", { name: "Show", exact: true }).first().click();
-  if (!(await feed.locator(":focus").innerText()).includes("ready for Friday"))
-    throw new Error("Context jump did not focus the selected message");
+  await checkJump("ready for Friday");
   await tab("Search").click();
   const search = content("Search");
-  await search.getByRole("searchbox").fill("archived");
+  await checkWindowFocus();
   await search.getByRole("button", { name: /Should archived projects/ }).click();
-  if (!(await feed.locator(":focus").innerText()).includes("Should archived projects"))
-    throw new Error("Search jump did not focus the matching message");
+  await checkJump("Should archived projects");
   await tab("Workflows").click();
   await content("Workflows")
     .getByRole("button", { name: /Review the project directory/ })
@@ -118,14 +155,14 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   await content("Workflows")
     .getByRole("heading", { name: "Review the project directory" })
     .waitFor();
-  if (!(await panel.evaluate((node) => node === document.activeElement)))
-    throw new Error("Opening a message reference did not focus the destination");
+  await checkWindowFocus();
   await capture("04-workflow-reference", frame);
   await tab("Messages").click();
   await content("Messages").waitFor();
 
   const fullscreen = frame.getByRole("button", { name: "View Dashboard demo fullscreen" });
   await fullscreen.click();
+  await checkWindowFocus();
   await page.setViewportSize({ width: 1024, height: 460 });
   await feed.hover();
   await page.mouse.wheel(0, 180);
@@ -137,6 +174,7 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   await page.keyboard.press("Escape");
   await fullscreen.waitFor();
   await fullscreen.click();
+  await checkWindowFocus();
   await page.setViewportSize({ width: 600, height: 844 });
   await demo.waitFor({ state: "detached" });
   if (await page.locator("body").evaluate((body) => body.style.overflow))
@@ -144,6 +182,11 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   await page.setViewportSize({ width: 760, height: 844 });
   await feed.getByRole("link", { name: /localhost/ }).click();
   await content("Preview").waitFor();
+  await checkWindowFocus();
   await panel.getByRole("button", { name: "Close sidebar" }).click();
   await panel.waitFor({ state: "hidden" });
+  await checkWindowFocus();
+  await page.keyboard.press("Tab");
+  if (await frame.evaluate((node) => node.contains(document.activeElement)))
+    throw new Error("Tab entered a demo control");
 }

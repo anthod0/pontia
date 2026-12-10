@@ -25,6 +25,7 @@
 	import DemoGit from './DemoGit.svelte';
 	import DemoWorkflows from './DemoWorkflows.svelte';
 	import FolderIcon from 'phosphor-svelte/lib/FolderIcon';
+	import DemoTab from './DemoTab.svelte';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import { Badge } from '$lib/components/ui/badge';
 	import DemoInline from './DemoInline.svelte';
@@ -50,24 +51,24 @@
 		<Tabs.List variant="line" aria-label="Sidebar panels" class="h-full! min-w-0 flex-1 justify-start gap-0 overflow-x-auto p-0 pr-2 [scrollbar-width:none]">
 			{#each thread.kind === 'Session' ? sessionTabs : botTabs as name (name)}
 				{@const Icon = icons[name]}
-				<Tabs.Trigger value={name} onclick={() => { if (name === 'Workflows' && tab === name) workflowDetail = false; }} aria-label={name} title={name} class="relative h-full min-w-7 max-w-9 flex-1 px-0 after:inset-x-0 after:bottom-0! after:h-0.5 aria-selected:after:opacity-100">
+				<DemoTab value={name} onclick={() => { if (name === 'Workflows' && tab === name) workflowDetail = false; }} aria-label={name} title={name} class="relative h-full min-w-7 max-w-9 flex-1 px-0 after:inset-x-0 after:bottom-0! after:h-0.5 aria-selected:after:opacity-100">
 					<Icon />
 					{#if name === 'Workflows' || (name === 'Messages' && todos.length)}
 						<Badge class="absolute top-1.5 left-[calc(50%+4px)] h-4 min-w-4 rounded-chip bg-primary-solid px-1 text-[10px] text-white tabular-nums ring-2 ring-surface">{name === 'Workflows' ? 1 : todos.length}</Badge>
 					{/if}
-				</Tabs.Trigger>
+				</DemoTab>
 			{/each}
 		</Tabs.List>
-		<button class="grid size-7 shrink-0 place-items-center rounded-full hover:bg-muted" aria-label="Expand sidebar" aria-disabled="true"><CornersOutIcon class="size-4" /></button>
-		<button class="grid size-7 shrink-0 place-items-center rounded-full hover:bg-muted" aria-label="Close sidebar" onclick={onclose}><CaretRightIcon class="size-4" /></button>
+		<button tabindex="-1" class="grid size-7 shrink-0 place-items-center rounded-full hover:bg-muted" aria-label="Expand sidebar" aria-disabled="true"><CornersOutIcon class="size-4" /></button>
+		<button tabindex="-1" class="grid size-7 shrink-0 place-items-center rounded-full hover:bg-muted" aria-label="Close sidebar" onclick={onclose}><CaretRightIcon class="size-4" /></button>
 	</header>
-	<Tabs.Content value="Messages" class="min-h-0 overflow-y-auto p-3">
+	<Tabs.Content tabindex={-1} value="Messages" class="min-h-0 overflow-y-auto p-3">
 		<Tabs.Root bind:value={saved} class="min-w-0 flex-col gap-3">
 			<div class="flex flex-wrap items-center gap-1"><Tabs.List aria-label="Saved messages" class="h-[30px] w-fit rounded-full! p-0.5">
-				{#each lists as name}<Tabs.Trigger value={name} class="h-full rounded-full! px-2.5 text-xs aria-selected:bg-background aria-selected:text-heading">{name}<span class="text-xs text-muted-foreground">{name === 'Todo' ? todos.length : bookmarks.length}</span></Tabs.Trigger>{/each}
+				{#each lists as name}<DemoTab value={name} class="h-full rounded-full! px-2.5 text-xs aria-selected:bg-background aria-selected:text-heading">{name}<span class="text-xs text-muted-foreground">{name === 'Todo' ? todos.length : bookmarks.length}</span></DemoTab>{/each}
 			</Tabs.List>{#if thread.kind === 'Topic'}<span class="ml-auto flex items-center gap-1 px-1 text-xs text-muted-foreground"># This topic <CaretDownIcon /></span>{/if}</div>
 			{#each lists as name}
-				<Tabs.Content value={name}>
+				<Tabs.Content tabindex={-1} value={name}>
 					{#each name === 'Todo' ? todos : bookmarks as item}
 						<article class={name === 'Todo' ? 'mb-2 rounded-item border border-border bg-background p-3' : 'relative border-b border-border py-3 pr-8 last:border-0'}>
 							{#snippet topicTag()}
@@ -95,16 +96,16 @@
 			{/each}
 		</Tabs.Root>
 	</Tabs.Content>
-	<Tabs.Content value="Context" class="flex min-h-0 flex-col">
+	<Tabs.Content tabindex={-1} value="Context" class="flex min-h-0 flex-col">
 		<DemoContext {flow} {thread} selected={contextIndex} {onjump} onlink={onopenfile} {onpreview} />
 	</Tabs.Content>
-	<Tabs.Content value="Search" class="flex min-h-0 flex-col">
+	<Tabs.Content tabindex={-1} value="Search" class="flex min-h-0 flex-col">
 		{#if owner}<DemoSearch {flow} bot={owner} bind:query bind:filter bind:selected {onjump} />{/if}
 	</Tabs.Content>
-	<Tabs.Content value="Files" class="flex min-h-0 flex-col">
+	<Tabs.Content tabindex={-1} value="Files" class="flex min-h-0 flex-col">
 		<DemoFiles bind:file {recent} onopen={onopenfile} onclear={onclearfiles} />
 	</Tabs.Content>
-	<Tabs.Content value="Preview" class="flex min-h-0 flex-col">
+	<Tabs.Content tabindex={-1} value="Preview" class="flex min-h-0 flex-col">
 		<div class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2">
 			<span class="min-w-0 flex-1 truncate rounded-field border border-border bg-background px-2 py-1">{url || previewUrl}</span>
 			{#each [ArrowClockwiseIcon, DesktopIcon, ArrowSquareOutIcon, XIcon] as Icon}<span class="grid size-7 shrink-0 place-items-center"><Icon class="size-4" /></span>{/each}
@@ -122,10 +123,10 @@
 		</div></div>
 		<div class="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border px-3 text-xs text-muted-foreground"><span>Page not showing correctly?</span><span class="flex items-center gap-1 font-medium text-primary">Open in new tab <ArrowSquareOutIcon /></span></div>
 	</Tabs.Content>
-	<Tabs.Content value="Workflows" class="min-h-0 overflow-hidden">
+	<Tabs.Content tabindex={-1} value="Workflows" class="min-h-0 overflow-hidden">
 		<DemoWorkflows bind:detail={workflowDetail} {thread} {onopensession} />
 	</Tabs.Content>
-	<Tabs.Content value="Git" class="flex min-h-0 flex-col">
+	<Tabs.Content tabindex={-1} value="Git" class="flex min-h-0 flex-col">
 		<DemoGit session={thread.kind === 'Session'} />
 	</Tabs.Content>
 </Tabs.Root>
